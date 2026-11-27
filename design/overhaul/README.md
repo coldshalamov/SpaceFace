@@ -21,7 +21,10 @@ quality that anyone would notice".
 | [11 Work inventory](11_ORDER_OF_WORK.md) | The original tweaks and productions, retained for context |
 | [12 Live board](12_PIPELINE.md) | Status and observed results |
 | [14 Performance evidence](14_PERF_PLAN.md) | Dated measurements and experiments |
+| [15 The next run](15_NEXT_RUN.md) | The 2026-11-23 read of the whole game and the wave order that fixes it |
+| [16 Demo handoff](16_DEMO_HANDOFF.md) | What landed for the demo and what is still open |
 | [17 Stage-one campaign](17_AGENTIC_CAMPAIGN.md) | Product completion bar and campaign history |
+| [18 Zero-pop-in residency](18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md) | The asset-residency and shader-warmup architecture (cooking, closed-cast banks) |
 
 Follow the owner's direction and [root AGENTS.md](../../AGENTS.md). Start flight stability and performance work at
 [10 Engine](10_ENGINE.md). The live board records status. Historical receipts, handoffs, and queues supply evidence.

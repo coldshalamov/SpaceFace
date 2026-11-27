@@ -1,6 +1,7 @@
-<!-- LIFETIME: STABLE -->
-> **HISTORY — not a source of work.** Superseded on 2026-11-11 by `design/program/fleet/QUEUE.md`
-> (work) and `design/game/` (design). Read for background only; do not take tasks from this file.
+<!-- LIFETIME: ACTIVE_PROGRAM -->
+> **Live (2026-11-27).** This loop owns feel-guts repairs — the ship ignores you, the camera loses
+> the fight — and `scripts/check-rulings-guards.mjs` reads its guard section. Big chunks:
+> [`build_map.md`](../../build_map.md); feel design: [`design/overhaul/03_COMBAT.md`](../overhaul/03_COMBAT.md).
 
 # The Fun Convergence Loop — how "make it better" becomes work agents can do
 

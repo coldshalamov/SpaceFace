@@ -70,7 +70,9 @@ and was the #1 cause of "hard to fly." Three schemes ship, selectable in Setting
   gimbal arc while NPCs get 22°.
 - **G** = auto-fire. **X** = countermeasure. **Y** = the Bomb power's letter (it throws the impulse charge while one is aboard).
 - **1–5** = the five powers (owner, 2026-10-22; `design/expansion/05_ASSET_ROSTER.md` §7.2): **1** Pull · **2** Shove
-  (also **R**; it also sets off armed ordnance) · **3** Pin · **4** Bomb · **5** Rig. **,** cycles ordnance.
+  (also **R**; it also sets off armed ordnance) · **3** Pin · **4** Bomb · **5** Plow. **,** cycles ordnance.
+  (Ruling [R17](overhaul/00_RULINGS.md) names the fifth power **Plow** everywhere player-facing;
+  "Rig" in older documents means this same power.)
 
 **Classic** (`classic`) keeps Q/E strafe with A/D yaw and is the 1.x parity scheme. **Helm Assist**
 (`helm-assist`) is the mouse-nose scheme the original draft of this section proposed: yaw keys are
@@ -115,7 +117,9 @@ joints with tension telemetry and break thresholds. The whole verb is one thumb 
 - The same key is tap/hold, resolved deterministically on sim ticks, never wall time
   (`src/systems/masslineInputGrammar.js`, `MASSLINE_HOLD_S = 0.16`):
   - **tap while unattached** → latch;
-  - **tap while attached** (press and release with no line intent) → **cut**;
+  - **tap while attached** (press and release with no line intent) → **throw** the latched body
+    (ruling [R17](overhaul/00_RULINGS.md): one button, one grammar — tap to latch, tap to throw,
+    hold to reel);
   - **hold ≥ 0.16 s with line intent** → *line control*: W/S pay out and reel in, A/D orbit,
     **Shift** pumps. Intent is remembered for 0.22 s, so pressing the axis a beat early still lands.
 - **The line is deliberately near-unbreakable.** `breakTension = 10500000`,

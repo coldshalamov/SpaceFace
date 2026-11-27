@@ -7,7 +7,7 @@
 > `SMOOTH_PROGRAM_2026-11-05.md`). The same-picture rule below applies to optimizations that do not
 > intentionally change quality; it is not a blanket ban on the auto-selected quality tier.
 
-Current execution: [real-game campaign](../design/archive/perf/PERF_2026_10_14.md).
+Current execution: [real-game campaign](../design/perf/PERF_2026_10_14.md).
 The thresholds below are diagnostic prompts. For an optimization that does not intentionally change
 quality, lowering default resolution, texture fidelity, bloom, shadows, particles or population is
 not an accepted win. Separate callback cadence, world submission and simulation; an overlay's FPS

@@ -1,5 +1,11 @@
 # Swarm Expansion — Swarm as its own game
 
+> **Scope note (2026-11-27):** ruling [R19](../overhaul/00_RULINGS.md) caps fight scale at a wave
+> of dozens in composed groups, measured against the frame budget; instancing for hundreds of
+> hulls is dropped, and fodder crowds stay legal as one ingredient. Filter every addition through:
+> more things to throw, more things to throw into, or more reasons to. Read with
+> [`build_map.md`](../../build_map.md) chunk C.
+
 2026-10-02 — owner brainstorm, second pass. Companion to [`SWARM_ARCADE.md`](./SWARM_ARCADE.md)
 (the meta-game, juice, screens). That pass mostly re-dressed what already exists. The owner asked
 for more: "a deep brainstorm with all of gaming in mind, comparatively", new enemy types, attacks,

@@ -91,16 +91,16 @@ design/               current GDD/build plan plus historical design material
 loop decoupled from rendering. Content is data-driven. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for
 the full contract and [`docs/README.md`](docs/README.md) for task-oriented documentation routing.
 
-Current design authority lives in [`design/GDD_2_0.md`](design/GDD_2_0.md). The current program is the
-master plan in [`design/program/finish/MASTER_PLAN.md`](design/program/finish/MASTER_PLAN.md); dispatch
-and path ownership are in [`design/program/finish/MASTER_LANES.md`](design/program/finish/MASTER_LANES.md)
-and live outcome state is in
-[`design/program/finish/EXECUTION_STATUS_2026-11-06.md`](design/program/finish/EXECUTION_STATUS_2026-11-06.md).
+Current design authority lives in [`design/overhaul/`](design/overhaul/README.md) (started by the
+rulings in [`design/overhaul/00_RULINGS.md`](design/overhaul/00_RULINGS.md)). Big chunks of work for
+powerful agents live on [`build_map.md`](build_map.md); small polish and chores go through the
+INFERENCE workflows in [`design/inference-workflows/README.md`](design/inference-workflows/README.md).
+Status and observed results are on the live board,
+[`design/overhaul/12_PIPELINE.md`](design/overhaul/12_PIPELINE.md).
 
-> **Agents and contributors:** read [`AGENTS.md`](AGENTS.md) for engineering invariants, then the
-> master plan and master lanes above for current work. `ARCHITECTURE.md` (repo root) is the technical
-> contract; `design/GDD_2_0.md` is the design authority. Live write claims are in
-> [`design/program/NOW.md`](design/program/NOW.md).
+> **Agents and contributors:** read [`AGENTS.md`](AGENTS.md) first — it is the front door and names
+> where everything lives. `ARCHITECTURE.md` (repo root) is the technical contract;
+> [`docs/ORIENTATION.md`](docs/ORIENTATION.md) is the repo map.
 
 ### Dev helpers
 - `node scripts/check-data.mjs` — verify every data module's exports.
@@ -129,10 +129,9 @@ Desktop packaging is a shell concern only. It must not change gameplay, assets, 
 
 ## Current status and future work
 
-Implementation status changes quickly and is intentionally not duplicated here. The verified
-done/open split, acceptance state, retained future ideas, and exact resume order live in
-[`design/program/finish/EXECUTION_STATUS_2026-11-06.md`](design/program/finish/EXECUTION_STATUS_2026-11-06.md)
-and [`design/program/NOW.md`](design/program/NOW.md).
+Implementation status changes quickly and is intentionally not duplicated here. The live board is
+[`design/overhaul/12_PIPELINE.md`](design/overhaul/12_PIPELINE.md); open work is planned in
+[`build_map.md`](build_map.md).
 
 ---
 

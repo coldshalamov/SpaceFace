@@ -10,6 +10,11 @@ The authoritative execution contract is
 [`../program/INFERENCE_LANES.md`](../program/INFERENCE_LANES.md).
 Operator prompt: [`../program/INFERENCE_GOAL.txt`](../program/INFERENCE_GOAL.txt).
 
+The board's open jobs are the DRAFT rows of [`../program/INFERENCE_PLANTS.md`](../program/INFERENCE_PLANTS.md)
+and the OPEN lines of [`../program/INFERENCE_IDEAS.md`](../program/INFERENCE_IDEAS.md). Big chunks
+of work are **not** found here — they live on [`../../build_map.md`](../../build_map.md), whose
+chunks also write the small follow-up chores that land on this board.
+
 ## Core rule
 
 An `INFERENCE N` request means `N` sequential, **complete** production units unless the

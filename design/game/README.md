@@ -1,14 +1,15 @@
 # The game — the design authority
 
 **This folder is what SpaceFace is.** When any other document disagrees with it, this folder wins
-(after the owner's own words and `design/VISION.md`). Work comes from `design/program/fleet/QUEUE.md`
-only; this folder says what the work must produce.
+(after the owner's own words, `design/VISION.md`, and `design/overhaul/`, whose
+[rulings](../overhaul/00_RULINGS.md) amend this folder where they say so). Work is planned on
+[`build_map.md`](../../build_map.md) (big chunks) and the INFERENCE board
+([`../inference-workflows/README.md`](../inference-workflows/README.md)); this folder says what the
+work must produce.
 
-Copied onto master on 2026-11-11 from branch `experience-commissions/EC-G13-integration-director`
-(PR #943), where it was written, so every agent in the main checkout can read it. The per-area
-commission briefs (EC-S01…S25, G01…G21, A01…A07, Z01…Z04, C01) are in
-[`design/program/experience-commissions/commissions/`](../program/experience-commissions/commissions/)
-(landed 2026-11-14 from their PRs). They are plans; where one disagrees with this folder, this folder wins.
+The per-area commission briefs (EC-S01…S25, G01…G21, A01…A07, Z01…Z04, C01) were landed on master
+on 2026-11-14 from their PRs and are retained in git history; where a brief disagrees with this
+folder, this folder wins.
 
 | Doc | What it decides |
 |---|---|

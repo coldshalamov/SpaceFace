@@ -1,70 +1,58 @@
 <!-- LIFETIME: STABLE -->
-> **HISTORY — not a source of work.** Superseded on 2026-11-11 by `design/program/fleet/QUEUE.md`
-> (work) and `design/game/` (design). Read for background only; do not take tasks from this file.
+# design/program/ — what lives here
 
-# SpaceFace program control surface
+This folder holds the **INFERENCE board** (small, exact work for small agents), the **program banks
+and ticket ledgers** (open work with a standing home), and the fleet runner's packet surface.
+Everything else that used to live here — landed packets, receipts, old boards — is history and
+lives in git.
 
-> **Current front door (owner, 2026-11-06):** the [master plan](./finish/MASTER_PLAN.md) owns the 29
-> campaigns, [master lanes](./finish/MASTER_LANES.md) owns dispatch and path collisions, and
-> [execution status](./finish/EXECUTION_STATUS_2026-11-06.md) is the live outcome matrix. This
-> directory remains the mutation window (`NOW.md`), the queue/plan-family index, and retained
-> detail. The rows below are reference; they do not dispatch work.
+## The INFERENCE board
 
-This directory keeps short live mutation windows, machine-indexed work, executable packets, and
-retained evidence so an agent can orient without ingesting the repository's history.
-
-## Read by need
-
-| Need | Read |
+| File or folder | What it is |
 |---|---|
-| Build inhabited districts, optional military heists, huge surfaces/interiors and a coherent reactive story | [THE OPEN REACH](living-world/README.md) — eight source-grounded district briefs, native contracts, model commissions and executable agent handoffs; future gameplay remains planned |
-| Mature the existing game through concrete workflows and ten bounded cloud assignments | [Maturity and cloud implementation pack](../archive/program/maturity-cloud-2026-10-20/README.md) — source-backed companion to existing build-map rows, not a second queue |
-| Owner-directed production-quality planning and physics-playground first wave | [`PRODUCTION_QUALITY_COMPOUNDING.md`](./PRODUCTION_QUALITY_COMPOUNDING.md) — six finite bundles preserving NXB-001–060, resolved first-wave designs, bounded architecture; supporting plan, not a queue |
-| Design the mature world and commission genuinely missing 3D/content families | [World-depth target and production slices](../archive/program/world-depth-2026-10-02/README.md); routed through existing FINISH_LANES and INFERENCE §0.2, not another queue |
-| Make the game better with INFERENCE (look, infer, rotate — detect is a hint) | [`INFERENCE_LANES.md`](./INFERENCE_LANES.md) (prompt [`INFERENCE_GOAL.txt`](./INFERENCE_GOAL.txt)). Thin rows do not count |
-| INFERENCE overlay when the sim is busy but undesigned | [`INFERENCE_INTENTIONAL_FUN.md`](./INFERENCE_INTENTIONAL_FUN.md) (prompt [`INFERENCE_INTENTIONAL_FUN_GOAL.txt`](./INFERENCE_INTENTIONAL_FUN_GOAL.txt)). Fun Loop still owns guts |
-| Close the gap between the build and the owner's vision (combat feel, visual energy, living world, rewards) | [`VISION_ALIGNMENT_PLAN.md`](./VISION_ALIGNMENT_PLAN.md) — audited file-level gap map, the Big Five unlocks, phased fixes |
-| Harvest leftover worktrees / unused models | [`ORPHAN_HARVEST_GOAL.txt`](./ORPHAN_HARVEST_GOAL.txt) → [`ORPHAN_HARVEST_PLAYBOOK.md`](./ORPHAN_HARVEST_PLAYBOOK.md) + [`ORPHAN_HARVEST_LEDGER.md`](./ORPHAN_HARVEST_LEDGER.md) |
-| The game is hitching / not playing smoothly | the Finish Program's [Lane 1 board](./finish/LANE_1_MACHINE_AND_PICTURE.md) owns performance; [`design/perf/`](../perf/README.md) is the folded perf index |
-| Copy-ready prompt for any thread | [`AGENT_TASK_PROMPTS.md`](./AGENT_TASK_PROMPTS.md) |
-| First exact ready unit, every ready unit, or one parent row | `node scripts/program-dispatch.mjs --next`, `--ready`, or `--id PQ-XXX` |
-| Threads editing now and exact dirty hunks to preserve | [`NOW.md`](./NOW.md) |
-| Long-horizon VM / Blender / cloud-agent lanes (not the shared local checkout) | [`VM_LANES.md`](./VM_LANES.md) |
-| Finish the game — own an area end to end (the nine condensed lanes) | [`FINISH_LANES.md`](./FINISH_LANES.md) — open-ended area assignments absorbing the queue, §22, §23, §25 |
-| Maintain stable packet IDs, dependencies, broad checks/evidence | [`roadmap/program-queue.json`](./roadmap/program-queue.json) |
-| Executable instructions for admitted packets | [`roadmap/active/README.md`](./roadmap/active/README.md) |
-| Finite implementation/review/verification protocol | [`roadmap/00_EXECUTION_PROTOCOL.md`](./roadmap/00_EXECUTION_PROTOCOL.md) |
-| Verified outcomes | [`01_VERIFIED_DONE.md`](./01_VERIFIED_DONE.md) |
-| Admitted remaining work | [`02_REMAINING_WORK.md`](./02_REMAINING_WORK.md) |
-| Live acceptance evidence | [`03_LIVE_ACCEPTANCE_MATRIX.md`](./03_LIVE_ACCEPTANCE_MATRIX.md) |
-| Worktree/integration history when specifically needed | [`04_WORKTREE_AND_INTEGRATION.md`](./04_WORKTREE_AND_INTEGRATION.md) |
-| Retained unscheduled ideas | [`06_RETAINED_FUTURE_BACKLOG.md`](./06_RETAINED_FUTURE_BACKLOG.md) |
-| Plan-family navigation | [`PROGRAM_MAP.md`](./PROGRAM_MAP.md) |
+| [`INFERENCE_LANES.md`](./INFERENCE_LANES.md) | The authoritative INFERENCE execution contract (what counts as a unit, the loop, termination). Operator prompt: [`INFERENCE_GOAL.txt`](./INFERENCE_GOAL.txt). |
+| [`INFERENCE_PLANTS.md`](./INFERENCE_PLANTS.md) | The plants board: small authored world reactions. Build the OPEN rows exactly as written; never invent plants. |
+| [`INFERENCE_IDEAS.md`](./INFERENCE_IDEAS.md) | The directed chore catalog. Earlier sections are drained; new chores append under a `## SEED <source>` heading (see `build_map.md` § "The chores factory"). |
+| [`INFERENCE_CLASSES.md`](./INFERENCE_CLASSES.md) | The class-defect register for `class` units (one shared-helper repair everywhere + the check). |
+| [`INFERENCE_CONVERGENCE.md`](./INFERENCE_CONVERGENCE.md) | Developer-on-duty mindset, cross-session memory and intake caps. |
+| [`INFERENCE_INTENTIONAL_FUN.md`](./INFERENCE_INTENTIONAL_FUN.md) (+ `_GOAL.txt`) | The overlay for "busy sim, undesigned moments" (`INTENTIONAL` scope). |
+| [`inference-ledger.json`](./inference-ledger.json), [`inference-memory.json`](./inference-memory.json), [`INFERENCE_DETECT_LAST.json`](./INFERENCE_DETECT_LAST.json) | Data stores the INFERENCE scripts read and write (`scripts/inference-*.mjs`). |
+| [`../inference-workflows/`](../inference-workflows/README.md) | The 19 domain workflows and method docs (depth bars for INFERENCE units). |
 
-## State model
+## Program banks and ticket ledgers
 
-Lifecycle and acceptance are tracked separately:
+The full table with what is open in each lives in [`build_map.md`](../../build_map.md) § "Program
+banks and ticket ledgers". The folders:
 
-- lifecycle: `planned`, `ready`, `claimed`, `implemented`, `integrated`, plus `blocked`, `deferred`, `historical`;
-- acceptance: `unproven`, `focused_green`, `route_accepted`, `milestone_accepted`.
+- [`special-500/`](./special-500/) — 501 ratified special things; the ledger tracks their bespoke legs.
+- [`strategic-chaos/`](./strategic-chaos/README.md) — thirteen owner-requested tactical-chaos commissions (`node scripts/strategic-chaos.mjs brief SC-01`).
+- [`living-world/`](./living-world/README.md) — THE OPEN REACH district pack (`node scripts/living-world.mjs`).
+- [`experience-commissions/`](./experience-commissions/DISPATCH_INDEX.md) — the 52 landed commission briefs (plans for the still-unbuilt ones).
+- [`finish/chaos/`](./finish/chaos/README.md), [`finish/bible/`](./finish/bible/README.md), [`finish/campaigns/`](./finish/campaigns/) — the CHAOS units, the taste bible (rubrics, moments, verbs, bestiary, arenas), and the campaign status tails.
+- [`lw/`](./lw/LEDGER.md), [`velocity/`](./velocity/TICKETS.md), [`dominion/`](./dominion/TICKETS.md), [`atlas/`](./atlas/00_COMMON_CONTEXT.md), [`dust/`](./dust/README.md) — small standing ticket ledgers and the tone program.
+- [`jules/`](./jules/README.md) — the cloud-agent work-bank (audit branches before treating tasks as open).
+- [`06_RETAINED_FUTURE_BACKLOG.md`](./06_RETAINED_FUTURE_BACKLOG.md) — the retention index with stable IDs.
+- [`opening-experience-2026-10-27/`](./opening-experience-2026-10-27/) — implemented opening-route experiences with live-player acceptance debt.
+- [`asset-experience/`](./asset-experience/EXPERIENCE_OPPORTUNITIES.md) — seven player moments wired from existing stock (`scripts/asset-stocktake.mjs` reads the JSON).
 
-Never infer one axis from the other. A source asset can be implemented but not runtime-wired.
-Integrated code can retain an open route or visual acceptance debt. The legacy `blocked` value is
-retained for schema compatibility and has no current queue rows. Human-only action uses `deferred`;
-another thread, an in-repo dependency, a dirty unrelated path, Blender, a GPU, or a missing in-repo
-implementation never becomes durable task status.
+## The fleet runner's surface
 
-The queue's parent `state` field is a transitional legacy value and can contain acceptance-like
-labels. Exact `dispatchUnits` own claimability, dependencies, and terminal receipt references. Use
-the active packet and exact-revision receipts for separate claims; the compact dispatch command
-labels the parent field accordingly and omits narrative payloads.
+- [`fleet/packets/`](./fleet/packets/) — the packet directory `scripts/fleet/run.mjs <ID>` reads; write a new brief there to dispatch it.
+- [`fleet/graphics-asset-review/`](./fleet/graphics-asset-review/) — the **live asset-review campaign ledger** (`node scripts/fleet/asset-review.mjs summary`); the asset agent's workspace.
+- [`fleet/drafts/`](./fleet/drafts/) — live specs (asset findings for Codex, MOB, G10 recon, G16 one glass).
+- [`fleet/QUALITY.md`](./fleet/QUALITY.md) + [`fleet/FINISH-LINE.md`](./fleet/FINISH-LINE.md) — the whole-game stability routes and the first-hour bar.
+- [`fleet/PROTOCOL.md`](./fleet/PROTOCOL.md) — worker rules.
+- [`roadmap/active/`](./roadmap/active/) — the still-open admitted packets (PQ-049 express liner, PQ-050 fleet remaster, asteroid industry, physics-as-spectacle); [`roadmap/program-queue.json`](./roadmap/program-queue.json) is the packet identity store; [`roadmap/receipts/`](./roadmap/receipts/) is written by capture scripts.
+- [`NOW.md`](./NOW.md) — the shared-checkout mutation window: who is editing which exact paths right now.
 
-## Maintenance
+## Feel and campaign law
 
-- `NOW.md` contains only active mutation rows, exact dirty-hunk preservation notes, brief publication windows, and an expiry marker.
-- `VM_LANES.md` is the volatile board for Cursor cloud VMs and remote Blender work; it is not a substitute for `NOW.md` on a shared checkout.
-- Queue rows stay compact over time; exact dispatch units link receipts instead of embedding incident histories and test transcripts.
-- Active packets are the implementation handoff. Retire or replace them when the live seam changes materially.
-- The finishing agent updates its packet checkboxes, receipt, exact queue row, and affected global
-  status in one bounded transaction. It reports `DONE` or `NOT DONE`; no coordinator handoff is needed.
-- Run `node scripts/check-program-docs.mjs` after changing these control surfaces.
+- [`FUN_CONVERGENCE_LOOP.md`](./FUN_CONVERGENCE_LOOP.md) (+ `_GOAL.txt`) — the feel-guts loop; `scripts/check-rulings-guards.mjs` reads its guard section.
+- [`GRAPHICS_PROGRAM.md`](./GRAPHICS_PROGRAM.md), [`GRAPHICS_3D_CAMPAIGN.md`](./GRAPHICS_3D_CAMPAIGN.md) (+ `_GOAL.txt`), [`VISUAL_WORLD_CLEANUP.md`](./VISUAL_WORLD_CLEANUP.md), [`MODEL_STOCKTAKE.md`](./MODEL_STOCKTAKE.md), [`FLEET_VISUAL_INTEGRITY.md`](./FLEET_VISUAL_INTEGRITY.md), [`DYNAMIC_GRAPHICS_INVESTIGATION.md`](./DYNAMIC_GRAPHICS_INVESTIGATION.md), [`ASTEROID_WORKS_ART_CAMPAIGN.md`](./ASTEROID_WORKS_ART_CAMPAIGN.md) / [`ASTEROID_WORKS_PLAYFIELD.md`](./ASTEROID_WORKS_PLAYFIELD.md) — the graphics/3D/asset program law.
+- [`RACING_FLIGHT_PROGRAM.md`](./RACING_FLIGHT_PROGRAM.md) — the racing packets (RF-01…RF-08).
+- [`ARSENAL_EXPERIENCE.md`](./ARSENAL_EXPERIENCE.md) — the weapons-and-powers audit matrix.
+- [`ORPHAN_HARVEST_*`](./ORPHAN_HARVEST_PLAYBOOK.md), [`WORKTREE_RECOVERY.md`](./WORKTREE_RECOVERY.md) — orphaned-work recovery playbooks.
+
+Work is planned on [`../../build_map.md`](../../build_map.md) (chunks and banks) and dispatched
+through the INFERENCE contract or the fleet runner; status lives on
+[`../overhaul/12_PIPELINE.md`](../overhaul/12_PIPELINE.md).

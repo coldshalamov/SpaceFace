@@ -42,9 +42,15 @@ lands it.
   the owner's rulings (`00`), what has been inspected (`02`), and the live board
   ([`12_PIPELINE.md`](design/overhaul/12_PIPELINE.md)). For freezes, hitches, frame rate, and flight
   responsiveness, use the [playable-flight spec](design/overhaul/10_ENGINE.md).
-- History, not instructions: `design/program/**` (including `fleet/QUEUE.md` and `NOW.md`),
-  `build_map.md`, `design/game/` where `design/overhaul/00_RULINGS.md` overrides it, and every
-  packet, handoff and review file.
+- Where work is planned: **big chunks for powerful agents** live on [`build_map.md`](build_map.md);
+  **small polish, chores and plants** go through the INFERENCE board
+  ([`design/program/INFERENCE_LANES.md`](design/program/INFERENCE_LANES.md) and
+  [`design/inference-workflows/README.md`](design/inference-workflows/README.md)). No other file
+  opens a work queue.
+- History, not instructions: every retired packet, handoff, review, old board and superseded plan
+  lives in **git history** — retrieve it by commit; the working tree keeps none. An old document may
+  name paths that no longer exist or rules that are void; trust the live tree and
+  [`design/overhaul/00_RULINGS.md`](design/overhaul/00_RULINGS.md) over any of it.
 
 ## Engineering facts that keep the game working
 
@@ -76,12 +82,17 @@ Several agents edit this one folder at the same time.
 
 | Need | Start here |
 |---|---|
-| Repo map and module owners | [`docs/ORIENTATION.md`](docs/ORIENTATION.md), [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md) |
+| Repo map and how the docs fit together | [`docs/ORIENTATION.md`](docs/ORIENTATION.md) |
+| Module owners | [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md), then the nearest `AGENTS.md` |
 | How the engine fits together | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | What the game should be | [`design/overhaul/`](design/overhaul/README.md) |
+| Where the work is (big chunks, reservoir, refusals) | [`build_map.md`](build_map.md) |
+| Small polish, chores, plants (INFERENCE) | [`design/program/INFERENCE_LANES.md`](design/program/INFERENCE_LANES.md) → [`design/inference-workflows/README.md`](design/inference-workflows/README.md) |
+| What landed and who is building what | [`design/overhaul/12_PIPELINE.md`](design/overhaul/12_PIPELINE.md) |
 | Known traps and their causes | [`docs/COMMON_BUGS.md`](docs/COMMON_BUGS.md) |
-| Screens, HUD, menus | [`docs/UI_VISUAL_ITERATION.md`](docs/UI_VISUAL_ITERATION.md) |
+| Screens, HUD, menus | [`docs/UI_VISUAL_ITERATION.md`](docs/UI_VISUAL_ITERATION.md), [`design/frontend/STATION_STANDARD.md`](design/frontend/STATION_STANDARD.md) |
 | Ships, stations, props (Blender, GLB) | [`docs/visual-assets/README.md`](docs/visual-assets/README.md) |
+| A named task or symptom | [`docs/TASK_ROUTER.md`](docs/TASK_ROUTER.md) |
 
 ## Checking your work
 

@@ -1,6 +1,7 @@
-<!-- LIFETIME: VOLATILE -->
-> **HISTORY — not a source of work.** Superseded on 2026-11-11 by `design/program/fleet/QUEUE.md`
-> (work) and `design/game/` (design). Read for background only; do not take tasks from this file.
+<!-- LIFETIME: ACTIVE_PROGRAM -->
+> **Live (2026-11-27).** This catalog is the open chore list for INFERENCE runs: earlier sections are
+> drained (mark lines SHIPPED "already true" rather than rebuilding); new chores append under a
+> `## SEED <source>` heading written by a build-map chunk. Big chunks: [`build_map.md`](../../build_map.md).
 
 # INFERENCE ideas — directed grunt catalog
 

@@ -1,6 +1,6 @@
-<!-- LIFETIME: STABLE -->
-> **HISTORY — not a source of work.** Superseded on 2026-11-11 by `design/program/fleet/QUEUE.md`
-> (work) and `design/game/` (design). Read for background only; do not take tasks from this file.
+<!-- LIFETIME: ACTIVE_PROGRAM -->
+> **Live (2026-11-27).** The developer-on-duty mindset and cross-session memory for INFERENCE runs.
+> Big chunks: [`build_map.md`](../../build_map.md); design: [`design/overhaul/`](../overhaul/README.md).
 
 # INFERENCE hygiene playbook — the game is here; make it better
 

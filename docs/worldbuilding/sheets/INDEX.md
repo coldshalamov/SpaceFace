@@ -158,8 +158,9 @@ Legend: ✅ sheet exists · ☐ sheet pending · ⬩ prose home exists (no sheet
 - **Phase 6:** ✅ diff-back, this index finalized, `review/iteration-05.md`
 
 **Current inventory: 67 entity sheets** (17 character + 8 faction + 11 world + 6 commodity +
-8 chapter + 2 group + 4 gang + 4 rival + 4 crew + 3 ship), plus the prose canon and review
-history. Inventory is not implementation status.
+8 chapter + 2 group + 4 gang + 4 rival + 4 crew + 3 ship), plus `sheets/species/` (`bloom.md`
+adopted as canon per [`../CANON-LEDGER.md`](../CANON-LEDGER.md); `vethari.md` stays off-frame),
+plus the prose canon and review history. Inventory is not implementation status.
 
 ## How to use this index
 

@@ -9,17 +9,17 @@ because it is large or machine-generated.
 | Path | Class | Keep in Git? | Use for decisions? | Rule |
 |---|---|---:|---:|---|
 | `src/`, `styles/`, `electron/`, `scripts/`, `tools/`, `test/` | implementation | yes | yes | Product and verification source. |
-| `design/program/` | global status | yes | yes | Sole cross-program done/remaining/acceptance roll-up. |
-| `design/**` active suites | specification | yes | yes, within scope | Resolve ownership through `design/PLAN_REGISTRY.md`. |
+| `design/program/` | INFERENCE board + program banks | yes | yes, within each bank | Status lives on [`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md); this folder holds the chore boards and the open program banks (see its `README.md`). |
+| `design/**` active suites | specification | yes | yes, within scope | Resolve ownership through [`design/AGENTS.md`](../design/AGENTS.md) and `docs/POLICY_MANIFEST.md`. |
 | `docs/EVENT_ROUTING.md`, `docs/SYSTEM_REGISTRY.md` | generated navigation | yes | yes, after regeneration | Rebuild with `npm run build:indexes`; do not hand-maintain counts. |
 | `docs/worldbuilding/sheets/` | discovery index | yes | no, by itself | Locate prose and runtime records; prose owns voice, runtime code owns implementation truth. |
 | `assets/**/evidence/`, `.devshots/` | acceptance evidence | selective | yes, when hash-bound/current | Preserve accepted evidence; `.devshots/` is local by default and should be promoted deliberately. |
-| `.campaign/` | active controller state | no by default | yes, for the active campaign | Local/ignored. Never read SAFE review bodies; follow `design/production/ORCHESTRATOR_GOAL.md`. |
+| `.campaign/` | active controller state | no by default | yes, for the active campaign | Local/ignored. |
 | `terminals/`, `agent-tools/` | local transcripts | no | no | Ignored. Preserve a durable conclusion in a maintained document; use Git history for old tracked snapshots. |
 | `advisor-artifacts/`, `scratch/`, `.tmp/` | local diagnostics | no | no | Ignored. Promote only a named, reproducible result required by an acceptance record. |
 | root `/.tmp*`, `/.grok-scratch/`, build outputs | local scratch | no | no | Disposable and ignored. Never cite as durable proof. |
 | `skills/` | vendored generic guidance | yes while intentionally vendored | no | Not SpaceFace policy; root and nested `AGENTS.md` files win. |
-| `design/_ARCHIVE/` | historical reference | yes | no, unless revived explicitly | Never a build order or current status source. |
+| git history | archived plans, packets, handoffs, reviews | n/a | no, unless revived explicitly | The tree keeps no archive folders; retrieve a retired document by commit. |
 
 ## Promotion rule
 

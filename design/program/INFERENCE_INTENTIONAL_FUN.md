@@ -1,6 +1,6 @@
-<!-- LIFETIME: STABLE -->
-> **HISTORY — not a source of work.** Superseded on 2026-11-11 by `design/program/fleet/QUEUE.md`
-> (work) and `design/game/` (design). Read for background only; do not take tasks from this file.
+<!-- LIFETIME: ACTIVE_PROGRAM -->
+> **Live (2026-11-27).** The `INTENTIONAL` overlay for INFERENCE runs when the sim is busy but the
+> moments are undesigned. Big chunks: [`build_map.md`](../../build_map.md).
 
 # INFERENCE — Intentional Fun OS
 

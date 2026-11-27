@@ -1,4 +1,13 @@
-# SpaceFace — live agent commission dispatch index
+# SpaceFace — commission brief library
+
+> **Status corrected 2026-11-27.** The 52 commission PRs were all merged as briefs on master
+> 2026-11-14 (`build_map_done.md`, §37); nothing here is an open draft PR. The briefs are the
+> **plans** for the content they describe — those without code yet are open work; take them through
+> [`build_map.md`](../../build_map.md) (chunk/reservoir) and the INFERENCE board, not through new
+> PR branches. Repository authority: root `AGENTS.md`; design:
+> [`design/overhaul/`](../../overhaul/README.md); content law: [`design/game/README.md`](../../game/README.md)
+> (this folder's doc copies 10–19 are the pre-landing snapshots — `design/game/` is the live one).
+> Old PR-dispatch wording below is history.
 
 ## Enhanced agent workflow (2026-11-08)
 

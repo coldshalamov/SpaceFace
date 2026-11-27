@@ -1,10 +1,8 @@
-<!-- HISTORY-2026-11-20 -->
-> **History, not instructions (2026-11-20).** This file no longer assigns, orders or blocks any work.
-> Read it for facts about what was built or planned. The rule and the live board are in the root
-> `AGENTS.md` and `design/overhaul/12_PIPELINE.md`.
-
-> **HISTORY — not a source of work.** Superseded on 2026-11-11 by `design/program/fleet/QUEUE.md`
-> (work) and `design/game/` (design). Read for background only; do not take tasks from this file.
+<!-- LIFETIME: ACTIVE_PROGRAM -->
+> **The retention index (2026-11-27).** Valuable scope that is not yet a chunk or a chore. The
+> stable IDs below are provenance, not promises; admit an item by naming it on
+> [`build_map.md`](../../build_map.md) (chunk or reservoir) before building. Status:
+> [`design/overhaul/12_PIPELINE.md`](../overhaul/12_PIPELINE.md).
 
 # Retained Future Backlog
 

@@ -1,7 +1,7 @@
 # 20 — The first hour, designed end to end
 
 The first hour covers every normally reachable choice from the title and from Adventure's opening.
-Use this chapter for design and the [fleet queue](../program/fleet/QUEUE.md#whole-game-stability-and-performance)
+Use this chapter for design and the [stability routes](../program/fleet/QUALITY.md)
 for current work. Timings are design targets. Record actual route outcomes in the
 [quality checkpoint](../program/fleet/QUALITY.md).
 

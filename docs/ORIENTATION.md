@@ -1,57 +1,83 @@
 <!-- LIFETIME: STABLE -->
 # SpaceFace orientation
 
-This is a short map of the game and repository. Start at root [`AGENTS.md`](../AGENTS.md); the live
-status board is [`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md). For flight
-stability and performance start at [10 Engine](../design/overhaul/10_ENGINE.md).
-[`TASK_ROUTER.md`](./TASK_ROUTER.md) points to named workflows. These documents route work; they do
-not duplicate volatile status.
+This is the map of the game and the repository. Start at root [`AGENTS.md`](../AGENTS.md) — it
+carries the one rule and the engineering facts. From there, follow the route the task needs; every
+document below is section-addressable, so read the section the task names, not whole trees.
+
+## The doc system in one screen
+
+| Layer | Where | What it is |
+|---|---|---|
+| The rule | [`AGENTS.md`](../AGENTS.md) | The one rule (make a good game), the engineering facts, the shared-checkout contract. The only rulebook. |
+| Design truth | [`design/overhaul/`](../design/overhaul/README.md) | What the game is: the [rulings](../design/overhaul/00_RULINGS.md) (owner's words settled into law), [01 The game](../design/overhaul/01_THE_GAME.md), the per-area design pages (combat, swarm, adventure, progression, look, interface, sound), the [engine spec](../design/overhaul/10_ENGINE.md), the [inspection ledger](../design/overhaul/02_INSPECTION_LEDGER.md). |
+| Current design depth | [`design/game/`](../design/game/README.md) | Docs 09–20: creative direction, the Armory, the Pit, jobs and heists, outposts, arenas, the story, the ladder, the acceptance standard, what players expect, the first hour. The [rulings](../design/overhaul/00_RULINGS.md) amend these where they say so. |
+| Work | [`build_map.md`](../build_map.md) | The plan of work: big chunks for powerful agents, stage-two chunks, the reservoir of smaller ideas, and the chores factory. |
+| Small work | [`design/inference-workflows/`](../design/inference-workflows/README.md) + [`design/program/INFERENCE_*.md`](../design/program/INFERENCE_LANES.md) | The INFERENCE board: the execution contract, the 19 domain workflows, the [plants](../design/program/INFERENCE_PLANTS.md) (small authored world reactions) and the [idea catalog](../design/program/INFERENCE_IDEAS.md) (small exact chores). |
+| Live status | [`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md) | Who is building what, the measure, and what landed. The only status board. |
+| Engineering contracts | [`ARCHITECTURE.md`](../ARCHITECTURE.md), [`docs/MODULE_MAP.md`](./MODULE_MAP.md), [`docs/COMMON_BUGS.md`](./COMMON_BUGS.md), [`docs/VALIDATION_WORKFLOW.md`](./VALIDATION_WORKFLOW.md) | Technical law, module ownership, known traps, how to verify. |
+| Agent conduct | [`docs/AGENT_OPERATIONS.md`](./AGENT_OPERATIONS.md), [`docs/AGENT_LESSONS.md`](./AGENT_LESSONS.md) | The shared-checkout working agreement and the owner's durable preferences. |
+| Canon | [`docs/worldbuilding/`](./worldbuilding/README.md) | Narrative canon, character sheets, the world's facts. |
+
+**When two documents disagree:** the owner's newest words, then the [rulings](../design/overhaul/00_RULINGS.md),
+then [`design/overhaul/01_THE_GAME.md`](../design/overhaul/01_THE_GAME.md), then [`design/game/09–20`](../design/game/README.md),
+then [`design/FEEL_CONTRACT.md`](../design/FEEL_CONTRACT.md) bars, then everything else. The current
+build usually beats a stale document — agents built the system and did not always update the docs;
+fix the document in the same pass as the code.
 
 ## The game
 
-SpaceFace is a top-down 2.5D space game for browser and Electron. The player flies with momentum,
-mines, trades, fights, takes missions, upgrades, and builds passive income in a living universe.
-Its product intent is in [`design/VISION.md`](../design/VISION.md) and
-[`design/GDD_2_0.md`](../design/GDD_2_0.md); player controls are in the root `README.md`.
+SpaceFace is a top-down 2.5D physics space game for browser and Electron. One ship, guns, a mass
+rope, five powers; everything has weight and the room is a weapon. **Swarm** is the fight at full
+volume in 15-minute arena runs; **Adventure** is the same fight in a living world where you start
+as hired labour, build industry inside asteroids, and spend what it earns on god-tier gear. One
+simulation, one feel, two maxima: replay value and continuous value.
+[`design/overhaul/01_THE_GAME.md`](../design/overhaul/01_THE_GAME.md) is the definitive page.
 
 ## Runtime shape
 
-A flat `GameState`, event bus, and system registry run a fixed-step simulation separately from
-rendering. Simulation code stays independent of Three.js and uses `state.rng` and `state.simTime`
-for deterministic behavior. Rendering, DOM UI, audio, save, and presentation have separate owners;
-content is data-driven. Browser and Electron use the same game route. See
-[`ARCHITECTURE.md`](../ARCHITECTURE.md) for the technical contracts and
-[`docs/SYSTEM_REGISTRY.md`](./SYSTEM_REGISTRY.md) / [`docs/EVENT_ROUTING.md`](./EVENT_ROUTING.md)
-for generated indexes.
+A flat `GameState`, event bus, and system registry run a fixed-step 60 Hz simulation separately from
+rendering (usually in a worker). Simulation code never imports Three.js or touches the DOM;
+deterministic code uses `state.rng` and `state.simTime`. Rendering, DOM UI, audio, save, and
+presentation have separate owners; content is data-driven; one writer per piece of state. Browser
+and Electron boot the same game route. See [`ARCHITECTURE.md`](../ARCHITECTURE.md) for the technical
+contracts and [`docs/SYSTEM_REGISTRY.md`](./SYSTEM_REGISTRY.md) /
+[`docs/EVENT_ROUTING.md`](./EVENT_ROUTING.md) for generated indexes (regenerate with
+`npm run build:indexes`; never hand-edit).
 
 ## Repository map
 
 | Path | Contents and entry point |
 |---|---|
-| `src/` | Runtime code. Start with [`MODULE_MAP.md`](./MODULE_MAP.md), then read the nearest `AGENTS.md`. |
-| `src/core/`, `src/runtime/`, `src/systems/` | State, runtime assembly, and fixed-step simulation. |
-| `src/render/`, `src/ui/`, `src/audio/`, `src/save/` | Rendering, screens, sound, and persistence; each has local ownership guidance. |
-| `src/data/`, `src/world/`, `src/story/` | Catalogs, world state, and narrative systems. |
-| `assets/` | Authored ships, places, props, portraits, and art; start at `assets/AGENTS.md` and the asset docs. |
-| `design/` | Product intent and selected design specifications. Read only the section activated by the task. |
-| `design/program/fleet/` | The retired fleet queue and its packets — history. |
-| `docs/` | Engineering navigation, contracts, validation, and historical context. See `docs/README.md`. |
-| `test/`, `scripts/`, `tools/` | Tests, checks, and production tooling; read the nearest `AGENTS.md`. |
-| `styles/`, `electron/`, `schemas/` | Styling, desktop shell, and data schemas. |
-| `build/`, `dist/`, `node_modules/`, `.devshots/`, `scratch/` | Generated output or local evidence, not source authority. |
+| `src/` | Runtime code. Start with [`MODULE_MAP.md`](./MODULE_MAP.md), then the nearest `AGENTS.md` (every module folder has one). |
+| `assets/` | Authored ships, places, props, portraits; start at `assets/AGENTS.md` and [`docs/visual-assets/README.md`](./visual-assets/README.md). |
+| `design/` | Design truth (`overhaul/`, `game/`, `frontend/`), the work plan (`../build_map.md`), the INFERENCE board (`inference-workflows/`, `program/INFERENCE_*`), world/expansion design sources. |
+| `docs/` | This navigation layer plus engineering contracts, generated indexes, canon (`worldbuilding/`), asset docs. |
+| `test/`, `scripts/`, `tools/` | Tests, checks and production tooling; read the nearest `AGENTS.md`. |
+| `build/`, `dist/`, `node_modules/`, `.devshots/` | Generated output, local evidence and captures — not source authority. |
+| Git history | Everything archived or deleted. Old plans, packets, receipts and reviews live there; retrieve by commit, never by keeping them in the tree. |
 
-## Where to start
+## Where to start, by need
 
 | Need | Read |
 |---|---|
-| Current work and where things stand | [Root `AGENTS.md`](../AGENTS.md) → [`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md) |
+| Current work and where things stand | [`build_map.md`](../build_map.md) → [`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md) |
+| A big chunk of work (strong agent) | [`build_map.md`](../build_map.md) — pick a chunk, follow "How to take a chunk" |
+| Small polish, chores, plants (small agent) | [`design/program/INFERENCE_LANES.md`](../design/program/INFERENCE_LANES.md) → [`design/inference-workflows/README.md`](../design/inference-workflows/README.md) → the PLANTS/IDEAS row you take |
+| What the game is, or what any system should do | [`design/overhaul/01_THE_GAME.md`](../design/overhaul/01_THE_GAME.md) → the named design page (`03`–`09`) |
+| Flight response, freezes, hitches, frame rate | [`design/overhaul/10_ENGINE.md`](../design/overhaul/10_ENGINE.md) |
 | Find a code owner | [`MODULE_MAP.md`](./MODULE_MAP.md) → nearest `AGENTS.md` |
-| Trace state or update order | `ARCHITECTURE.md` → generated `SYSTEM_REGISTRY.md` / `EVENT_ROUTING.md` |
-| Diagnose a recurring defect | [`COMMON_BUGS.md`](./COMMON_BUGS.md) and the live owner |
-| Validate a change | [`VALIDATION_WORKFLOW.md`](./VALIDATION_WORKFLOW.md) and relevant test/check instructions |
-| Navigate a named specialty | [`TASK_ROUTER.md`](./TASK_ROUTER.md) |
-| Determine which documents direct work | [`POLICY_MANIFEST.md`](./POLICY_MANIFEST.md) |
+| Trace state or update order | [`ARCHITECTURE.md`](../ARCHITECTURE.md) → generated `SYSTEM_REGISTRY.md` / `EVENT_ROUTING.md` |
+| Diagnose a recurring defect | [`COMMON_BUGS.md`](./COMMON_BUGS.md) |
+| Validate a change | [`VALIDATION_WORKFLOW.md`](./VALIDATION_WORKFLOW.md) |
+| Screens, HUD, menus | [`UI_VISUAL_ITERATION.md`](./UI_VISUAL_ITERATION.md), [`design/frontend/STATION_STANDARD.md`](../design/frontend/STATION_STANDARD.md) + [`ORRERY.md`](../design/frontend/ORRERY.md) |
+| Ships, stations, props (Blender, GLB) | [`visual-assets/README.md`](./visual-assets/README.md), `tools/blender/forge/FORGE.md` |
+| Narrative/setting facts | [`worldbuilding/`](./worldbuilding/README.md) |
+| Named specialty or symptom | [`TASK_ROUTER.md`](./TASK_ROUTER.md) |
+| Which documents direct work | [`POLICY_MANIFEST.md`](./POLICY_MANIFEST.md) |
 
-Large references are section-addressable: read the section the active task names, not the entire
-file. Historical plans, reviews, captures, and agent notes explain prior decisions; they do not
-replace current user direction, live source, or relevant behavior checks.
+## Maintenance
+
+[`docs/AGENTS.md`](./AGENTS.md) governs this tree: verify code claims against the working tree,
+link to one canonical source instead of duplicating prose, keep generated indexes generated, and
+check that changed Markdown links resolve. History lives in git, not in the tree.

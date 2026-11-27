@@ -13,10 +13,11 @@ their text here.
 |---|---|---|
 | Inherited instructions | Root and nested `AGENTS.md` | Apply to the task and paths in scope. Root summarizes navigation and shared-tree safety; nested files describe local ownership/contracts. |
 | Current program or selected design | `ARCHITECTURE.md`, `design/game/`, [`design/overhaul/`](../design/overhaul/README.md) | Read the relevant section for technical contracts or product intent. |
+| Work plan | [`build_map.md`](../build_map.md) (big chunks, reservoir, refusals), the INFERENCE board ([`design/program/INFERENCE_LANES.md`](../design/program/INFERENCE_LANES.md), plants, ideas) | Where work is planned and dispatched. Nothing else in the repo opens a work queue. |
 | Executable contract | Tests, schemas, manifests, checks | Run the relevant check for the behavior or artifact being changed. These constrain behavior; they do not prescribe unrelated process. |
 | Generated index | `docs/SYSTEM_REGISTRY.md`, `docs/EVENT_ROUTING.md` | Use for navigation and regenerate from the owning source; do not hand-edit as authority. |
 | Current status | [`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md) | The live board carries task order and status. |
-| Historical evidence | Archived plans, old reviews, handoffs, receipts, completed-work records, the fleet queue and `NOW.md` | Use when the active task needs historical context. They do not dispatch work or override current direction. |
+| Historical evidence | Git history (retired plans, packets, handoffs, receipts) and the local `.devshots/` evidence tree | Retrieve by commit when the active task needs historical context. They do not dispatch work or override current direction. |
 | Local/generated residue | Captures, transcripts, build output, scratch and tool state | Inspect only for a named task or diagnostic need; never treat as policy or source authority. |
 
 ## Conflict handling

@@ -1,4 +1,12 @@
 # SPEC3-F6 — Bases, Claims & Tower Defense (specs 26–28)
+
+> **Scope note (2026-11-27):** rulings [R4](../overhaul/00_RULINGS.md) and [R9](../overhaul/00_RULINGS.md)
+> retire the Base Operations and Automation screens as primary interfaces and forbid any screen
+> whose main content is income per minute — the "ledger honesty" cr/min display and the passive
+> cr/min module framing below are superseded. The yard is played: an outside you fly around and an
+> inside you work with the rover. Raid defense as a playable fight is still wanted — see
+> [`build_map.md`](../../build_map.md) chunk E.
+
 **Thread:** F6 · **Reads:** `_context/02_SIM_ECONOMY_WORLD.md` §6, GDD §12 note · **Status:** PLAN
 **Thread pitch:** the ambitious layer — a place that is *yours*, sieges you defend like a flying
 tower-defense, and a faction war you can finally see and swing. Built almost entirely from systems

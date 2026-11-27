@@ -1,46 +1,46 @@
 <!-- LIFETIME: STABLE -->
-<!-- HISTORY-2026-11-20 -->
-> **History, not instructions (2026-11-20).** This file no longer assigns, orders or blocks any work.
-> Read it for facts about what was built or planned. The rule and the live board are in the root
-> `AGENTS.md` and `design/overhaul/12_PIPELINE.md`.
-
 # design/ agent orientation
 
-What the game should be: [`design/overhaul/`](./overhaul/README.md). The rule and the live board are
-in the root `AGENTS.md`; nothing in this folder assigns, orders or blocks work.
+What the game is: [`design/overhaul/`](./overhaul/README.md), under the owner's words and the
+[rulings](./overhaul/00_RULINGS.md). The rule and the live board are in the root `AGENTS.md`;
+nothing in this folder is a second rulebook.
 
-`ARCHITECTURE.md` is the technical contract, `VISION.md` the owner's statement of the fantasy and
-UVP, and `GDD_2_0.md` the product pillars and intended experience. Current code, checks, and
-player-route evidence are the implementation truth.
+`ARCHITECTURE.md` is the technical contract, `VISION.md` the owner's statement of the fantasy,
+`GDD_2_0.md` the product pillars, and current code, checks, and player-route evidence the
+implementation truth.
 
-Archived documents, handoffs, reviews, worker packets, transcripts, and tool plans are history, not
-current authority. Superseded ADRs and retired plan suites live in git history — retrieve by commit,
-never by keeping them in the working tree.
+## What each subtree is
 
-## Plan families
+| Path | What it is | When to read |
+|---|---|---|
+| `overhaul/` | The plan of record: rulings, 01 The game, per-area design pages, the engine spec, the live board, the next-run brief, the stage-one campaign, the residency architecture | Every session starts somewhere in here |
+| `game/` | Docs 09–20 — the design authority for content and craft (creative direction, the Armory, the Pit, jobs, outposts, arenas, story, ladder, acceptance standard, first hour) | When building or judging content and feel |
+| `frontend/` | `STATION_STANDARD.md` is the current visual guidance (owner, 2026-10-30); `ORRERY.md` (amended) is the retained visual language. Older frontend law is history | Any UI/HUD/menu work |
+| `../build_map.md` | The work plan: big chunks, stage-two chunks, reservoir, chores factory | When taking or planning work |
+| `inference-workflows/` | The INFERENCE board's 19 domain workflows and method docs | INFERENCE runs |
+| `program/INFERENCE_*.md` | The INFERENCE execution contract, plants board, idea catalog, class register, convergence memory, fun overlay | INFERENCE runs; `INFERENCE_GOAL.txt` is the operator prompt |
+| `program/FUN_CONVERGENCE_LOOP.md` | The feel-guts loop (fixed seeds, one hypothesis, before/after numbers) | Anything about flight/handling feel |
+| `program/strategic-chaos/`, `program/living-world/` | Source-grounded content programs (their scripts read them) | When their chunk calls for them |
+| `expansion/` | THE WEIGHT expansion bible (the build map's stage-two chunk N) | Stage-two content work |
+| `alien-ecology-program/`, `depth-program/` | Retained design sources for later programs (not queues) | When their slices are shaped |
+| `VISION.md`, `GDD_2_0.md`, `FEEL_CONTRACT.md` | The fantasy, the pillars, the feel bars — high in the authority order | Design judgment calls |
+| `adr/` | Architectural decision records | Architecture changes |
 
-- `spec2/` — polish/release intent and behavior references.
-- `spec3/` — expansion and ambition specs.
-- `vision/ALPHA_PROGRAM.md` — Alpha scope/order when activated through the program index.
-- `depth-program/`, `revamp/`, `graphics-sprints/`, `world-identity/` — focused plan families with
-  their own README/index.
-- `production/` — optional explicitly activated production-controller workflow, not the default way
-  to implement an ordinary feature.
+## Rules for this tree
 
-Both spec2 and spec3 may be active for different tasks. `spec2/00_MASTER_TASTE.md` is historical
-taste context: its non-diegetic HUD decision remains, while palette, glow, radius, surface, asset,
-and process recipes are non-binding.
-
-## Facts that still hold
-
-- Preserve valuable future intent, but label it retained/partial instead of claiming it is admitted
-  or implemented.
-- Plans specify outcomes and contracts, not universal visual recipes, asset ceilings, technique
-  quotas, iteration counts, or permanent ownership lanes.
+- One owner per document; consolidate rather than duplicate. When a document disagrees with the
+  build, fix the document in the same pass as the code.
+- Plans that are not yet chunks or chores belong in [`../build_map.md`](../build_map.md) (reservoir)
+  — not in new files beside these.
+- Archived plans, superseded programs, packets, receipts and reviews live in git history. Do not
+  recreate archive folders in the working tree.
+- Preserve valuable future intent, but label it retained/future instead of claiming it is admitted
+  or implemented; distill one-line survivals into the build map rather than keeping whole stale
+  trees on disk.
 - Runtime/build dependencies and authored media follow
-  [`../docs/OPEN_SOURCE_INTAKE.md`](../docs/OPEN_SOURCE_INTAKE.md) §0. That section names what to
-  bring in. License, performance, determinism/save, and maintenance stay documented.
+  [`../docs/OPEN_SOURCE_INTAKE.md`](../docs/OPEN_SOURCE_INTAKE.md) §0. License, performance,
+  determinism/save, and maintenance stay documented.
 - Acceptance comes from the relevant checks plus player-facing evidence where applicable; worker
   reports, self-scores, and transcript claims are not proof.
 
-For policy classification and conflict handling, see `docs/POLICY_MANIFEST.md`.
+For policy classification and conflict handling, see [`../docs/POLICY_MANIFEST.md`](../docs/POLICY_MANIFEST.md).

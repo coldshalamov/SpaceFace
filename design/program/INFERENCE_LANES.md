@@ -1,6 +1,8 @@
-<!-- LIFETIME: STABLE -->
-> **HISTORY — not a source of work.** Superseded on 2026-11-11 by `design/program/fleet/QUEUE.md`
-> (work) and `design/game/` (design). Read for background only; do not take tasks from this file.
+<!-- LIFETIME: ACTIVE_PROGRAM -->
+> **Live (2026-11-27).** The INFERENCE system is the small-work half of the plan: big chunks live on
+> [`build_map.md`](../../../build_map.md) (whose chunks also write the chores that land here), the
+> design is [`design/overhaul/`](../overhaul/README.md), status is
+> [`design/overhaul/12_PIPELINE.md`](../overhaul/12_PIPELINE.md). Any older banner below is history.
 
 # SpaceFace INFERENCE — think, complete, rotate
 

@@ -1,5 +1,13 @@
 # Swarm Arcade — making Swarm its own game
 
+> **Scope notes (2026-11-27), binding over the text below where they differ:** ruling
+> [R3](../overhaul/00_RULINGS.md) retires the between-round armory and the "Browse all" catalog
+> from Swarm — the in-run shop is the Bench every tenth round plus floor purchases; this plan's
+> Hangar/Workshop progression lives *outside* the run, which is compatible. Ruling [R19](../overhaul/00_RULINGS.md)
+> caps fight scale at a wave of dozens in composed groups, measured against the frame budget — not
+> hundreds. The run purse starts at zero; the persistent Bounty wallet is the crossing point
+> between runs. Read with [`build_map.md`](../../build_map.md) chunk C.
+
 2026-10-02 — owner brainstorm, recorded as direction. Builds on
 [`SWARM_PROGRAM.md`](./SWARM_PROGRAM.md) (the sandbox layer: stakes, opening armory, exhaustive
 shop, hulls for sale, arena events — shipped). This document is the next layer: the meta-game, the

@@ -3,7 +3,8 @@
 This folder is the narrative source library: the setting's voice, story intent, structured entity
 sheets, and the review trail that produced them. It is **not** a second build-status system.
 
-Global implementation status lives in [`design/program/README.md`](../../design/program/README.md).
+Global implementation status lives on
+[`design/overhaul/12_PIPELINE.md`](../../design/overhaul/12_PIPELINE.md).
 The technical contract and live code/checks decide what is actually wired; prose here may describe
 valuable future work that has not reached the game yet.
 
@@ -23,8 +24,9 @@ valuable future work that has not reached the game yet.
 6. `review/iteration-*.md` — historical critique receipts, never current canon or status authority.
 
 Repository-wide authority remains `ARCHITECTURE.md` for technical contracts,
-`design/GDD_2_0.md` for game design, and `design/program/README.md` for the unified execution
-roll-up.
+`design/GDD_2_0.md` for game design, [`design/overhaul/`](../../design/overhaul/README.md) for the
+plan of record, and [`design/overhaul/12_PIPELINE.md`](../../design/overhaul/12_PIPELINE.md) for
+live status.
 
 ## Canon, future work, and history
 
@@ -33,6 +35,9 @@ roll-up.
 | `vibe/vibe-CANONICAL.md` | **CANON** | House voice and tone. |
 | `vibe/vibe-01.md`, `vibe-02.md`, `vibe-03.md` | **SUPERSEDED DRAFTS** | Provenance only; do not copy their retired voice back into new work. |
 | `vibe/vibe-04-the-pit.md`, `vibe/SYMBOLISM-MOTIFS.md` | **CANON SUPPORT** | Place-specific texture and recurring motifs. |
+| [`CANON-LEDGER.md`](CANON-LEDGER.md) | **CANON ADJUDICATION** | Every PROPOSED-CANON line from the expansion bible, ruled ADOPTED/REJECTED. The newest top-level word on what is canon. |
+| [`REGISTERS.md`](REGISTERS.md) | **CANON SUPPORT** | Named registers for voices and surfaces. |
+| [`RECONCILIATION_STATUS_2026-07-27.md`](RECONCILIATION_STATUS_2026-07-27.md) | **THE FENCE** | Fences the unreconciled recovery-branch drafts (`CREATIVE-DIRECTION.md`, `STORY-PIPELINE.md`, several character and station sheets, `vethari.md`, `THE-STORYLINE.md`) as reference-not-canon. Read it before trusting any story file not listed in this table. |
 | `story/chapter-00-cold-start.md` + `story/chapter-01-CANONICAL.md` | **CANON B0 PAIR** | The prose frame plus the legacy-named canonical first-run HUD script. |
 | `story/chapter-01-honest-work.md` | **CANON B1** | The actual Honest Work / Tycho chapter. It is not the same run as the file above. |
 | `story/chapter-02-*` through `chapter-07-*` | **AUTHORED CANON INTENT** | B2-B7 chapter designs; runtime coverage must be checked separately. |
