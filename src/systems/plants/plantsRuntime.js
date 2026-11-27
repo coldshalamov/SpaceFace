@@ -143,6 +143,22 @@ import { pl79SwingingLoad } from './pl79SwingingLoad.js';
 import { pl80ScaleCheater } from './pl80ScaleCheater.js';
 import { pl81WarmBuoy } from './pl81WarmBuoy.js';
 import { pl82VigilLight } from './pl82VigilLight.js';
+import { pl84GoodTurn } from './pl84GoodTurn.js';
+import { pl85Known } from './pl85Known.js';
+import { pl86Itemised } from './pl86Itemised.js';
+import { pl87Copycat } from './pl87Copycat.js';
+import { pl88Crowd } from './pl88Crowd.js';
+import { pl89Hitchhiker } from './pl89Hitchhiker.js';
+import { pl90WrongTurn } from './pl90WrongTurn.js';
+import { pl91PriceOnYou } from './pl91PriceOnYou.js';
+import { pl92Clean } from './pl92Clean.js';
+import { pl93KilnSeven } from './pl93KilnSeven.js';
+import { pl95LostProperty } from './pl95LostProperty.js';
+import { pl96SomethingBig } from './pl96SomethingBig.js';
+import { pl97HonestScale } from './pl97HonestScale.js';
+import { pl98MirrorRock } from './pl98MirrorRock.js';
+import { pl99BackInFive } from './pl99BackInFive.js';
+import { pl100TheSeedling } from './pl100TheSeedling.js';
 import { outriderPlant } from './outriderPlant.js';
 import { overtimeMugPlant } from './overtimeMug.js';
 import { ownFaultPlant } from './ownFaultPlant.js';
@@ -361,6 +377,22 @@ const PLANTS = Object.freeze([
   pl80ScaleCheater,
   pl81WarmBuoy,
   pl82VigilLight,
+  pl84GoodTurn,
+  pl85Known,
+  pl86Itemised,
+  pl87Copycat,
+  pl88Crowd,
+  pl89Hitchhiker,
+  pl90WrongTurn,
+  pl91PriceOnYou,
+  pl92Clean,
+  pl93KilnSeven,
+  pl95LostProperty,
+  pl96SomethingBig,
+  pl97HonestScale,
+  pl98MirrorRock,
+  pl99BackInFive,
+  pl100TheSeedling,
   afterHoursCoachPlant,
   anselsDishPlant,
   badMagnetPlant,

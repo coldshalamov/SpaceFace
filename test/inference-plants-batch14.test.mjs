@@ -1,0 +1,509 @@
+// Batch 14 plants: PL-84..92 world-reacts-2 + PL-93/95..100 secrets-2 — every outcome branch.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { pl84GoodTurn, PL84_PUSHED_EVENT, PL84_TUNING as T84 } from '../src/systems/plants/pl84GoodTurn.js';
+import { pl85Known, PL85_VANE_EVENT, PL85_VENN_EVENT } from '../src/systems/plants/pl85Known.js';
+import { pl86Itemised, PL86_ARRIVED_EVENT, PL86_PAID_EVENT, PL86_LOST_EVENT } from '../src/systems/plants/pl86Itemised.js';
+import { pl87Copycat, PL87_TRIED_EVENT, PL87_LANDED_EVENT, PL87_APPLAUD_EVENT } from '../src/systems/plants/pl87Copycat.js';
+import { pl88Crowd, PL88_GATHERED_EVENT, PL88_WIN_EVENT, PL88_LOSE_EVENT } from '../src/systems/plants/pl88Crowd.js';
+import { pl89Hitchhiker, PL89_RUMOUR_EVENT, PL89_TUNING as T89 } from '../src/systems/plants/pl89Hitchhiker.js';
+import { pl90WrongTurn, PL90_CLEARED_EVENT, PL90_TUNING as T90 } from '../src/systems/plants/pl90WrongTurn.js';
+import { pl91PriceOnYou, PL91_ANNOUNCED_EVENT, PL91_ARRIVED_EVENT, PL91_TUNING as T91 } from '../src/systems/plants/pl91PriceOnYou.js';
+import { pl92Clean, PL92_WAVED_EVENT } from '../src/systems/plants/pl92Clean.js';
+import { pl93KilnSeven, PL93_SILENCED_EVENT, PL93_TUNING as T93 } from '../src/systems/plants/pl93KilnSeven.js';
+import { pl95LostProperty, PL95_HAT_EVENT, PL95_TUNING as T95 } from '../src/systems/plants/pl95LostProperty.js';
+import { pl96SomethingBig, PL96_CLOSE_EVENT } from '../src/systems/plants/pl96SomethingBig.js';
+import { pl97HonestScale, PL97_READ_EVENT, PL97_TUNING as T97 } from '../src/systems/plants/pl97HonestScale.js';
+import { pl98MirrorRock, PL98_UNLOCK_EVENT, PL98_TUNING as T98 } from '../src/systems/plants/pl98MirrorRock.js';
+import { pl99BackInFive, PL99_SEEN_EVENT, PL99_FISHING_EVENT, PL99_TUNING as T99 } from '../src/systems/plants/pl99BackInFive.js';
+import { pl100TheSeedling, PL100_PLANTED_EVENT, PL100_TUNING as T100 } from '../src/systems/plants/pl100TheSeedling.js';
+import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+
+function makeBus() {
+  const handlers = new Map();
+  const events = [];
+  return {
+    events,
+    on(event, handler) {
+      const list = handlers.get(event) || [];
+      list.push(handler);
+      handlers.set(event, list);
+      return () => {
+        const arr = handlers.get(event) || [];
+        const i = arr.indexOf(handler);
+        if (i >= 0) arr.splice(i, 1);
+      };
+    },
+    emit(event, payload) {
+      events.push({ name: event, payload });
+      for (const handler of [...(handlers.get(event) || [])]) handler(payload);
+    },
+    find(name) { return events.filter((e) => e.name === name); },
+  };
+}
+
+function boot(plant, sectorId) {
+  const state = {
+    simTime: 0, mode: 'flight', playerId: 1,
+    meta: { seed: 4242 }, player: {},
+    world: { currentSectorId: sectorId },
+    entities: new Map(), entityList: [], run: null, ui: {},
+    combat: { attachments: { byId: {} } }, input: {},
+  };
+  let nextId = 100;
+  const bus = makeBus();
+  const helpers = {
+    spawnEntity(spec) {
+      const e = {
+        ...spec, id: spec.id ?? nextId++, alive: true,
+        pos: spec.pos ? { x: spec.pos.x, z: spec.pos.z } : { x: 0, z: 0 },
+        vel: spec.vel ? { x: spec.vel.x, z: spec.vel.z } : { x: 0, z: 0 },
+        data: spec.data ? { ...spec.data } : {},
+      };
+      state.entities.set(e.id, e);
+      state.entityList.push(e);
+      return e;
+    },
+    queuePhysicsImpulse(entity, impulse) { entity.lastImpulse = impulse; },
+  };
+  const inst = Object.assign(Object.create(Object.getPrototypeOf(plant)), plant);
+  inst.init({ state, bus, helpers, registry: { get: () => null } });
+  const player = helpers.spawnEntity({ id: 1, type: 'ship', team: 1, mass: 60, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } });
+  state.entities.set(1, player);
+  return { state, bus, helpers, inst, player };
+}
+
+function tick(inst, state, seconds) {
+  const steps = Math.ceil(seconds * 60);
+  for (let i = 0; i < steps; i++) {
+    state.simTime += 1 / 60;
+    inst.update(1 / 60, state);
+  }
+}
+
+function latch(state, targetId) {
+  state.combat.attachments.byId.att1 = { targetId, ownerId: state.playerId };
+}
+
+test('census 295 and all 16 batch-14 modules wired', async () => {
+  assert.ok(PLANT_COUNT >= 295, `census ${PLANT_COUNT}`);
+  const src = (await import('node:fs')).readFileSync(new URL('../src/systems/plants/plantsRuntime.js', import.meta.url), 'utf8');
+  for (const mod of ['pl84GoodTurn', 'pl85Known', 'pl86Itemised', 'pl87Copycat', 'pl88Crowd',
+    'pl89Hitchhiker', 'pl90WrongTurn', 'pl91PriceOnYou', 'pl92Clean', 'pl93KilnSeven', 'pl95LostProperty',
+    'pl96SomethingBig', 'pl97HonestScale', 'pl98MirrorRock', 'pl99BackInFive', 'pl100TheSeedling']) {
+    assert.ok(src.includes(mod), `${mod} wired`);
+  }
+});
+
+test('PL-84: three strangers helped and the tug comes when you are disabled', () => {
+  const h = boot(pl84GoodTurn, 'sector_tethys_junction');
+  h.state.world.docks = [{ x: 500, z: 500 }];
+  // Two strangers is not enough.
+  h.bus.emit('plants:pl36:rescued', {});
+  h.bus.emit('plants:pl71:saved', {});
+  h.player.hull = 5; h.player.hullMax = 100;
+  tick(h.inst, h.state, 0.5);
+  assert.equal(h.bus.find(PL84_PUSHED_EVENT).length, 0, 'two good turns earn nothing yet');
+  // The third earns it.
+  h.bus.emit('plants:pl43:helpedAndSplit', {});
+  tick(h.inst, h.state, 0.5);
+  assert.equal(h.bus.find(PL84_PUSHED_EVENT).length, 1, 'the tug pushes you dockward');
+  assert.ok(h.state.entityList.find((e) => e.data.pl84GoodTurnTug), 'passing tug arrived');
+  assert.ok(h.player.lastImpulse, 'bounded impulse on the player');
+  assert.ok(h.player.lastImpulse.x > 0 && h.player.lastImpulse.z > 0, 'impulse points at the dock');
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Passing tug nudges you toward the dock — you earned it.'));
+  // Once per disable.
+  tick(h.inst, h.state, 0.5);
+  assert.equal(h.bus.find(PL84_PUSHED_EVENT).length, 1, 'not twice for the same breakdown');
+  h.inst.destroy();
+});
+
+test('PL-85: Vane’s mark makes room; a Venn lamp yields Helios traffic', () => {
+  const h = boot(pl85Known, 'sector_ceres_belt');
+  h.state.player.marks = { vane: true };
+  const civ = h.helpers.spawnEntity({ type: 'ship', team: 0, mass: 40, pos: { x: 100, z: 0 }, vel: { x: 10, z: 0 } });
+  h.player.pos.x = 0; h.player.pos.z = 0;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(civ.data.pl85GaveRoom, true, 'civilian gives room');
+  assert.ok(civ.lastImpulse, 'gentle lateral impulse');
+  assert.equal(h.bus.find(PL85_VANE_EVENT).length, 1);
+  // No mark: no room.
+  const h2 = boot(pl85Known, 'sector_ceres_belt');
+  const civ2 = h2.helpers.spawnEntity({ type: 'ship', team: 0, mass: 40, pos: { x: 100, z: 0 }, vel: { x: 10, z: 0 } });
+  tick(h2.inst, h2.state, 0.2);
+  assert.notEqual(civ2.data.pl85GaveRoom, true);
+  h2.inst.destroy();
+  // Venn lamp in Helios.
+  const h3 = boot(pl85Known, 'sector_helios_prime');
+  h3.state.world.vennLampLit = true;
+  const traffic = h3.helpers.spawnEntity({ type: 'ship', team: 0, mass: 40, pos: { x: 120, z: 0 }, vel: { x: 40, z: 0 } });
+  h3.player.pos.x = 0; h3.player.pos.z = 0;
+  tick(h3.inst, h3.state, 0.2);
+  assert.equal(traffic.data.pl85Yielded, true);
+  assert.ok(traffic.vel.x < 40, 'traffic slows to yield');
+  assert.equal(h3.bus.find(PL85_VENN_EVENT).length, 1);
+  h3.inst.destroy();
+  h.inst.destroy();
+});
+
+test('PL-86: three parked wrecks bring Tolliver; the dock settles it or you lose him', () => {
+  const h = boot(pl86Itemised, 'sector_ceres_belt');
+  for (let i = 0; i < 3; i++) {
+    const parked = h.helpers.spawnEntity({ type: 'ship', team: 0, mass: 40, pos: { x: i * 50, z: 300 }, data: { parked: true } });
+    h.bus.emit('entity:killed', { killerId: 1, targetId: parked.id });
+  }
+  assert.equal(h.state.world.pl86ParkedWrecked, 3);
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL86_ARRIVED_EVENT).length, 1, 'Tolliver arrives');
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Tolliver falls in behind you with a clipboard, reading the list.'));
+  // Settle at a dock.
+  h.bus.emit('dock:docked', { entityId: 1 });
+  assert.equal(h.bus.find(PL86_PAID_EVENT).length, 1);
+  assert.ok(h.bus.find('economy:chargeCredits').some((e) => e.payload.amount === 900));
+  h.inst.destroy();
+
+  // Or lose him out in the black.
+  const h2 = boot(pl86Itemised, 'sector_ceres_belt');
+  for (let i = 0; i < 3; i++) {
+    const parked = h2.helpers.spawnEntity({ type: 'ship', team: 0, mass: 40, pos: { x: i * 50, z: 300 }, data: { parked: true } });
+    h2.bus.emit('entity:killed', { killerId: 1, targetId: parked.id });
+  }
+  tick(h2.inst, h2.state, 0.2);
+  h2.player.pos.x = 5000; h2.player.pos.z = 5000;
+  tick(h2.inst, h2.state, 0.2);
+  assert.equal(h2.bus.find(PL86_LOST_EVENT).length, 1, 'lost him');
+  // Non-parked wrecks never count.
+  const h3 = boot(pl86Itemised, 'sector_ceres_belt');
+  const flying = h3.helpers.spawnEntity({ type: 'ship', team: 2, mass: 40, pos: { x: 0, z: 300 } });
+  h3.bus.emit('entity:killed', { killerId: 1, targetId: flying.id });
+  assert.equal(h3.state.world.pl86ParkedWrecked | 0, 0, 'a hostile in flight is not a parked ship');
+  h2.inst.destroy();
+  h3.inst.destroy();
+});
+
+test('PL-87: the kid copies your slingshot, spins out, later lands it — applauded', () => {
+  const h = boot(pl87Copycat, 'sector_ceres_belt');
+  h.state.simTime = 25; // past the replay guard
+  h.bus.emit('entity:killed', { killerId: 1, targetId: 999, thrownByPlayer: true });
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL87_TRIED_EVENT).length, 1, 'tries and spins out');
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'A kid in a skiff tries your slingshot — spins right out.'));
+  assert.equal(h.state.world.pl87SawTrick, true);
+  // Too soon in the same sector: no landing yet.
+  tick(h.inst, h.state, 5);
+  assert.equal(h.bus.find(PL87_LANDED_EVENT).length, 0);
+  // A different sector: they try again and land it.
+  h.state.world.currentSectorId = 'sector_vesta_forge';
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL87_LANDED_EVENT).length, 1, 'lands it later');
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'That kid from earlier just landed a clean slingshot.'));
+  // Applaud with the lamps.
+  h.bus.emit('lamps:flash', {});
+  assert.equal(h.bus.find(PL87_APPLAUD_EVENT).length, 1, 'applauded');
+  h.inst.destroy();
+
+  // Replay guard: an early thrown kill gathers no kid.
+  const h2 = boot(pl87Copycat, 'sector_helios_prime');
+  h2.bus.emit('entity:killed', { killerId: 1, targetId: 999, thrownByPlayer: true });
+  tick(h2.inst, h2.state, 0.2);
+  assert.equal(h2.bus.find(PL87_TRIED_EVENT).length, 0, 'nothing inside the first 20 s');
+  h2.inst.destroy();
+});
+
+test('PL-88: the crowd gathers, cheers the win, or eyes the wreck', () => {
+  const h = boot(pl88Crowd, 'sector_ceres_belt');
+  h.state.simTime = 25;
+  h.helpers.spawnEntity({ type: 'station', team: 0, mass: 999, pos: { x: 0, z: 0 }, data: { station: true } });
+  const hostile = h.helpers.spawnEntity({ type: 'ship', team: 2, mass: 60, pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 } });
+  h.player.pos.x = 100; h.player.pos.z = 0;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL88_GATHERED_EVENT).length, 1, 'spectators gather');
+  assert.equal(h.state.entityList.filter((e) => e.data.pl88Spectator).length, 3, 'three hulls in the ring');
+  // Win: the hostile is gone.
+  hostile.alive = false;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL88_WIN_EVENT).length, 1);
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Spectators cheer — dock lamps flash.'));
+  h.inst.destroy();
+
+  // Lose: they are already eyeing your wreck.
+  const h2 = boot(pl88Crowd, 'sector_ceres_belt');
+  h2.state.simTime = 25;
+  h2.helpers.spawnEntity({ type: 'station', team: 0, mass: 999, pos: { x: 0, z: 0 }, data: { station: true } });
+  h2.helpers.spawnEntity({ type: 'ship', team: 2, mass: 60, pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 } });
+  h2.player.pos.x = 100; h2.player.pos.z = 0;
+  tick(h2.inst, h2.state, 0.2);
+  h2.bus.emit('player:death', {});
+  assert.equal(h2.bus.find(PL88_LOSE_EVENT).length, 1);
+  assert.ok(h2.bus.find('toast').some((e) => e.payload.text === 'The spectators are already eyeing your wreck.'));
+  h2.inst.destroy();
+});
+
+test('PL-89: tow the hitchhiker across the gate and the Chart gets a pencil mark', () => {
+  const h = boot(pl89Hitchhiker, 'sector_tethys_junction');
+  h.player.pos.x = T89.anchor.x + 100; h.player.pos.z = T89.anchor.z;
+  tick(h.inst, h.state, 0.2);
+  const pod = h.state.entityList.find((e) => e.data.pl89Hitchhiker);
+  assert.ok(pod, 'hitchhiker pod waiting');
+  assert.equal(pod.data.scanLabel, 'HITCHHIKER POD');
+  // Cross into another sector with the pod close aboard.
+  h.state.world.currentSectorId = 'sector_ceres_belt';
+  pod.pos.x = h.player.pos.x + 50; pod.pos.z = h.player.pos.z;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL89_RUMOUR_EVENT).length, 1);
+  assert.equal(h.state.world.chartPencilMarks.length, 1, 'a pencil mark on the Chart');
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Hitchhiker pays with a rumour — a pencil mark appears on your Chart.'));
+  h.inst.destroy();
+
+  // Left behind at the gate: no rumour.
+  const h2 = boot(pl89Hitchhiker, 'sector_tethys_junction');
+  h2.player.pos.x = T89.anchor.x + 100; h2.player.pos.z = T89.anchor.z;
+  tick(h2.inst, h2.state, 0.2);
+  h2.state.world.currentSectorId = 'sector_ceres_belt';
+  h2.player.pos.x += 5000;
+  tick(h2.inst, h2.state, 0.2);
+  assert.equal(h2.bus.find(PL89_RUMOUR_EVENT).length, 0, 'no tow, no rumour');
+  h2.inst.destroy();
+});
+
+test('PL-90: the wedged hauler swings free on the Line; idle it stays wedged', () => {
+  const h = boot(pl90WrongTurn, 'sector_ceres_belt');
+  h.player.pos.x = T90.anchor.x + 100; h.player.pos.z = T90.anchor.z;
+  tick(h.inst, h.state, 0.2);
+  const hauler = h.state.entityList.find((e) => e.data.pl90WedgedHauler);
+  assert.ok(hauler, 'wedged hauler');
+  assert.equal(hauler.data.wedged, true);
+  assert.equal(hauler.mass, 420);
+  // Player Line on the hull swings the tail round.
+  latch(h.state, hauler.id);
+  tick(h.inst, h.state, 6);
+  assert.equal(h.bus.find(PL90_CLEARED_EVENT).length, 1, 'lane clears');
+  assert.equal(hauler.data.wedged, false);
+  assert.ok(h.bus.find('economy:grantCredits').some((e) => e.payload.amount === 700));
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Hauler swings free of the gap — lane clears.'));
+  h.inst.destroy();
+
+  // Nobody helps: still wedged.
+  const h2 = boot(pl90WrongTurn, 'sector_ceres_belt');
+  h2.player.pos.x = T90.anchor.x + 100; h2.player.pos.z = T90.anchor.z;
+  tick(h2.inst, h2.state, 0.2);
+  tick(h2.inst, h2.state, 5);
+  assert.equal(h2.bus.find(PL90_CLEARED_EVENT).length, 0, 'no free lunch');
+  h2.inst.destroy();
+});
+
+test('PL-91: enough chaos and a named hunter takes the contract — and arrives', () => {
+  const h = boot(pl91PriceOnYou, 'sector_ceres_belt');
+  h.state.simTime = 35; // past the guard
+  h.state.world.heat = 4;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL91_ANNOUNCED_EVENT).length, 1, 'contract announced');
+  const hunter = h.bus.find(PL91_ANNOUNCED_EVENT)[0].payload.hunter;
+  assert.ok(T91.hunterNames.includes(hunter), 'one of the named hunters');
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === `Static: '${hunter} took your contract. Arrival in 45 seconds.'`));
+  assert.equal(h.state.entityList.filter((e) => e.data.pl91Hunter).length, 0, 'not yet arrived');
+  tick(h.inst, h.state, 46);
+  assert.equal(h.bus.find(PL91_ARRIVED_EVENT).length, 1, 'the hunter arrives');
+  const hunterShip = h.state.entityList.find((e) => e.data.pl91Hunter);
+  assert.equal(hunterShip.team, 2, 'hostile');
+  assert.equal(hunterShip.data.scanLabel, hunter.toUpperCase());
+  h.inst.destroy();
+
+  // Quiet pilot: no contract. And crimes count too.
+  const h2 = boot(pl91PriceOnYou, 'sector_ceres_belt');
+  h2.state.simTime = 35;
+  tick(h2.inst, h2.state, 1);
+  assert.equal(h2.bus.find(PL91_ANNOUNCED_EVENT).length, 0);
+  for (let i = 0; i < 5; i++) h2.bus.emit('crime:recorded', {});
+  tick(h2.inst, h2.state, 0.2);
+  assert.equal(h2.bus.find(PL91_ANNOUNCED_EVENT).length, 1, 'five crimes also price you');
+  h2.inst.destroy();
+});
+
+test('PL-92: a clean sim-hour waves you past the gate — a crime resets it', () => {
+  const h = boot(pl92Clean, 'sector_ceres_belt');
+  h.helpers.spawnEntity({ type: 'prop', mass: 200, pos: { x: 100, z: 0 }, data: { gate: true } });
+  h.player.pos.x = 100; h.player.pos.z = 30;
+  h.state.world.pl92CleanSeconds = 3599;
+  tick(h.inst, h.state, 2);
+  assert.equal(h.bus.find(PL92_WAVED_EVENT).length, 1, 'waved straight past');
+  assert.equal(h.state.world.pl92CleanPass, true);
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Clean hour — patrols wave you straight past the gate queue.'));
+  h.inst.destroy();
+
+  // A crime wipes the slate.
+  const h2 = boot(pl92Clean, 'sector_ceres_belt');
+  h2.helpers.spawnEntity({ type: 'prop', mass: 200, pos: { x: 100, z: 0 }, data: { gate: true } });
+  h2.player.pos.x = 100; h2.player.pos.z = 30;
+  h2.state.world.pl92CleanSeconds = 3599;
+  h2.bus.emit('crime:recorded', {});
+  tick(h2.inst, h2.state, 2);
+  assert.equal(h2.bus.find(PL92_WAVED_EVENT).length, 0, 'no wave after a crime');
+  assert.ok(h2.state.world.pl92CleanSeconds < 3, 'the clock restarted');
+  h2.inst.destroy();
+});
+
+test('PL-93: KILN 7 towed to the Forge silences Kiln for a round', () => {
+  const h = boot(pl93KilnSeven, 'swarm');
+  h.state.run = {
+    kind: 'survival', wave: 2, phase: 'active',
+    arenaAnchor: { x: 0, z: 0 }, forgePos: { x: 300, z: -200 },
+  };
+  tick(h.inst, h.state, 0.2);
+  const wreck = h.state.entityList.find((e) => e.data.pl93KilnSeven);
+  assert.ok(wreck, 'the weathered wreck');
+  assert.equal(wreck.data.scanLabel, 'KILN 7');
+  assert.equal(wreck.pos.x, T93.wreckOffset.x, 'rests at the yard offset');
+  assert.equal(wreck.pos.z, T93.wreckOffset.z);
+  // Left alone: Kiln talks as usual.
+  tick(h.inst, h.state, 2);
+  assert.equal(h.bus.find(PL93_SILENCED_EVENT).length, 0);
+  // Towed to the pad.
+  wreck.pos.x = 300; wreck.pos.z = -200;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL93_SILENCED_EVENT).length, 1);
+  assert.equal(h.state.run.kilnSilentUntilWave, 3, 'one whole round of silence');
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'KILN 7 reaches the Forge. Kiln goes completely quiet for a round.'));
+  h.inst.destroy();
+});
+
+test('PL-95: the box comes off Benny’s roof at speed — and it is a hat', () => {
+  const h = boot(pl95LostProperty, 'sector_tethys_junction');
+  h.player.pos.x = T95.busRoutePos.x + 100; h.player.pos.z = T95.busRoutePos.z;
+  tick(h.inst, h.state, 0.3);
+  const bus = h.state.entityList.find((e) => e.data.benny);
+  assert.ok(bus, 'Benny’s bus on the route');
+  tick(h.inst, h.state, 0.3);
+  const box = h.state.entityList.find((e) => e.data.pl95RoofBox);
+  assert.ok(box, 'strapped box on the roof');
+  // Slow and latched: nothing.
+  latch(h.state, box.id);
+  h.player.vel.x = 10;
+  tick(h.inst, h.state, 0.5);
+  assert.equal(h.bus.find(PL95_HAT_EVENT).length, 0, 'too slow to pop the straps');
+  // At speed: the hat.
+  h.player.vel.x = 60;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL95_HAT_EVENT).length, 1);
+  assert.equal(h.state.player.cosmetics.busHat, true, 'the hat is yours');
+  assert.equal(h.state.player.wearingHat, true);
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === "Box pops open: it's a hat. Your ship wears it now."));
+  h.inst.destroy();
+});
+
+test('PL-96: quiet drift in the window and something enormous passes beneath', () => {
+  const h = boot(pl96SomethingBig, 'sector_triton_wake');
+  h.state.world.pl96ForceWindow = true;
+  h.player.vel.x = 5; // quiet drift
+  tick(h.inst, h.state, 0.2);
+  const leviathan = h.state.entityList.find((e) => e.data.pl96Leviathan);
+  assert.ok(leviathan, 'the shadow glides beneath Triton');
+  assert.equal(leviathan.data.scanLabel, 'UNKNOWN MASS');
+  assert.equal(leviathan.radius, 160, 'enormous');
+  // It drifts toward the quiet player and passes close.
+  for (let i = 0; i < 90 * 60; i++) {
+    h.state.simTime += 1 / 60;
+    h.inst.update(1 / 60, h.state);
+    if (h.bus.find(PL96_CLOSE_EVENT).length) break;
+  }
+  assert.equal(h.bus.find(PL96_CLOSE_EVENT).length, 1, 'passed close beneath the keel');
+  assert.ok(h.bus.find('audio:sfx').some((e) => e.payload.name === 'deep_hum'));
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Something enormous glides right beneath your keel.'));
+  h.inst.destroy();
+});
+
+test('PL-97: story cargo reads exactly 12.4 over and Tobias says nothing', () => {
+  const h = boot(pl97HonestScale, 'sector_nereid_shoal');
+  const cargo = h.helpers.spawnEntity({ type: 'prop', mass: 40, pos: { x: T97.scalePos.x + 30, z: T97.scalePos.z }, data: { storyCargo: true } });
+  h.player.pos.x = T97.scalePos.x + 200; h.player.pos.z = T97.scalePos.z;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL97_READ_EVENT).length, 1);
+  const reading = h.bus.find(PL97_READ_EVENT)[0].payload;
+  assert.equal(reading.over, 12.4, 'exactly 12.4 over');
+  assert.equal(reading.measuredMass, 40 + 12.4);
+  assert.equal(cargo.data.measuredMass, 52.4);
+  assert.equal(h.state.world.pl97TobiasSilentCheck, true);
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'The Scale reads 12.4 over. Fair Tobias checks it twice and says nothing.'));
+  h.inst.destroy();
+
+  // Ordinary cargo reads true — nothing.
+  const h2 = boot(pl97HonestScale, 'sector_nereid_shoal');
+  h2.helpers.spawnEntity({ type: 'prop', mass: 40, pos: { x: T97.scalePos.x + 30, z: T97.scalePos.z } });
+  h2.player.pos.x = T97.scalePos.x + 200; h2.player.pos.z = T97.scalePos.z;
+  tick(h2.inst, h2.state, 0.5);
+  assert.equal(h2.bus.find(PL97_READ_EVENT).length, 0, 'honest cargo, honest scale');
+  h2.inst.destroy();
+});
+
+test('PL-98: the Haumea mirror rock unlocks the reflection paint', () => {
+  const h = boot(pl98MirrorRock, 'sector_haumea_rift');
+  h.player.pos.x = T98.anchor.x + 300; h.player.pos.z = T98.anchor.z;
+  tick(h.inst, h.state, 0.2);
+  assert.ok(h.state.entityList.find((e) => e.data.pl98MirrorRock), 'mirror rock gleams');
+  // At range: nothing yet.
+  tick(h.inst, h.state, 1);
+  assert.equal(h.bus.find(PL98_UNLOCK_EVENT).length, 0);
+  // Close in.
+  h.player.pos.x = T98.anchor.x + 60; h.player.pos.z = T98.anchor.z;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL98_UNLOCK_EVENT).length, 1);
+  assert.ok(h.state.player.unlockedPaints.includes('haumea_mirror'));
+  assert.equal(h.state.world.pl98MirrorSeen, true);
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Your reflection in the Haumea rock wears different paint — unlocked.'));
+  h.inst.destroy();
+});
+
+test('PL-99: Back in 5 all game, Gone fishing after an ending — and 47-A safe', () => {
+  // 47-A guard: far from the berth nothing spawns.
+  const h0 = boot(pl99BackInFive, 'sector_helios_prime');
+  h0.player.pos.x = 0; h0.player.pos.z = 0;
+  tick(h0.inst, h0.state, 12.5);
+  assert.equal(h0.state.entityList.filter((e) => e.data.pl99Sign).length, 0, 'no sign anywhere near the 47-A corridor');
+  h0.inst.destroy();
+
+  const h = boot(pl99BackInFive, 'sector_helios_prime');
+  h.player.pos.x = T99.anchor.x + 80; h.player.pos.z = T99.anchor.z;
+  tick(h.inst, h.state, 0.2);
+  const sign = h.state.entityList.find((e) => e.data.pl99Sign);
+  assert.ok(sign, 'the berth window');
+  assert.equal(sign.data.scanLabel, 'Back in 5');
+  assert.equal(h.bus.find(PL99_SEEN_EVENT).length, 1);
+  assert.equal(h.bus.find(PL99_FISHING_EVENT).length, 0, 'still just back in 5');
+  h.inst.destroy();
+
+  // After an ending.
+  const h2 = boot(pl99BackInFive, 'sector_helios_prime');
+  h2.state.world.endingCompleted = true;
+  h2.player.pos.x = T99.anchor.x + 80; h2.player.pos.z = T99.anchor.z;
+  tick(h2.inst, h2.state, 0.3);
+  const sign2 = h2.state.entityList.find((e) => e.data.pl99Sign);
+  assert.equal(sign2.data.scanLabel, 'Gone fishing');
+  assert.equal(h2.bus.find(PL99_FISHING_EVENT).length, 1);
+  assert.ok(h2.bus.find('toast').some((e) => e.payload.text === 'The berth sign no longer says Back in 5. It reads: Gone fishing.'));
+  h2.inst.destroy();
+});
+
+test('PL-100: seedling 100 towed home takes root on your rock', () => {
+  const h = boot(pl100TheSeedling, 'sector_charon_expanse');
+  h.player.pos.x = T100.anchor.x + 100; h.player.pos.z = T100.anchor.z;
+  tick(h.inst, h.state, 0.2);
+  const pod = h.state.entityList.find((e) => e.data.pl100Seedling);
+  assert.ok(pod, 'the stencilled pod');
+  assert.equal(pod.data.scanLabel, '100');
+  // Never leaves Charon: nothing plants.
+  tick(h.inst, h.state, 1);
+  assert.equal(h.bus.find(PL100_PLANTED_EVENT).length, 0);
+  // Haul it across the line and home to the yard.
+  h.state.world.currentSectorId = 'sector_eunomia_gulf';
+  pod.pos.x = h.player.pos.x + 60; pod.pos.z = h.player.pos.z;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL100_PLANTED_EVENT).length, 0, 'crossed but not home yet');
+  h.state.world.playerYardPos = { x: h.player.pos.x + 100, z: h.player.pos.z };
+  pod.pos.x = h.player.pos.x + 120; pod.pos.z = h.player.pos.z;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL100_PLANTED_EVENT).length, 1, 'takes root');
+  assert.equal(h.state.world.pl100SeedlingPlanted, true);
+  assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Seedling 100 takes root on your rock. Harmless, and yours.'));
+  h.inst.destroy();
+});

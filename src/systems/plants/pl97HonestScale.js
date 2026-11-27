@@ -1,0 +1,76 @@
+// PL-97 The honest scale — put any story cargo on the Scale at Nereid and it reads
+// 12.4 over. Fair Tobias checks it twice and says nothing. (The echo of PL-16.)
+
+export const PL97_READ_EVENT = 'plants:pl97:readTwelvePointFour';
+
+export const PL97_TUNING = Object.freeze({
+  plId: 'pl97',
+  scalePos: { x: 620, z: 620 },
+  sector: 'sector_nereid_shoal',
+  hoverRangeWu: 110,
+  overMass: 12.4,
+});
+
+function isStoryCargo(e) {
+  return !!(e && e.data && (e.data.storyCargo === true || e.data.persistent === true));
+}
+
+function playerCarriesStoryCargo(state) {
+  const cargo = state.player && state.player.cargo;
+  if (!Array.isArray(cargo)) return false;
+  for (const item of cargo) {
+    if (item && (item.storyCargo === true || item.persistent === true || item.story === true)) return true;
+  }
+  return false;
+}
+
+export const pl97HonestScale = {
+  modes: ['flight'],
+  name: 'plants97',
+
+  init(ctx) {
+    this.destroy();
+    this.state = ctx.state;
+    this.bus = ctx.bus || null;
+    this.helpers = ctx.helpers || {};
+    this._read = false;
+  },
+
+  update(dt, state) {
+    if (!state || state.mode !== 'flight') return;
+    if (state.run && state.run.kind === 'survival') return;
+    if ((state.world && state.world.currentSectorId) !== PL97_TUNING.sector) return;
+    if (this._read) return;
+    const player = state.entities && state.entities.get(state.playerId);
+    if (!player || !player.pos) return;
+    const T = PL97_TUNING;
+
+    // Story cargo physically on the Scale, or in the hold while hovering over it.
+    let found = null;
+    const list = state.entityList || [];
+    for (const e of list) {
+      if (!e || e.alive === false || !e.pos) continue;
+      if (!isStoryCargo(e)) continue;
+      if (Math.hypot(e.pos.x - T.scalePos.x, e.pos.z - T.scalePos.z) <= T.hoverRangeWu) { found = e; break; }
+    }
+    const playerHovering = Math.hypot(player.pos.x - T.scalePos.x, player.pos.z - T.scalePos.z) <= T.hoverRangeWu;
+    if (!found && !(playerHovering && playerCarriesStoryCargo(state))) return;
+
+    this._read = true;
+    const baseMass = found ? (found.mass || 0) : 0;
+    const measuredMass = baseMass + T.overMass;
+    const world = (state.world = state.world && typeof state.world === 'object' ? state.world : {});
+    world.pl97TobiasSilentCheck = true;
+    if (found && found.data) found.data.measuredMass = measuredMass;
+    if (this.bus) {
+      this.bus.emit(PL97_READ_EVENT, { measuredMass, baseMass, over: T.overMass });
+      this.bus.emit('toast', { text: 'The Scale reads 12.4 over. Fair Tobias checks it twice and says nothing.', kind: 'info', ttl: 5 });
+    }
+  },
+
+  destroy() {
+    this.state = null;
+    this.bus = null;
+    this._read = false;
+  },
+};

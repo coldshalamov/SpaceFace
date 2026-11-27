@@ -373,15 +373,15 @@ Each is a trigger and the exact line. One line, once, shortly after the deed; ne
 | ID | What happens | What the player can do | State |
 |---|---|---|---|
 | PL-83 | **Too heavy.** Tow something above your class and the line creaks. A passing hauler: *"That's not going to hold."* It does not | Let go first, or chase the load when it snaps | SUPERSEDED (R12 — rope never snaps for mass) |
-| PL-84 | **A good turn.** After you have helped three strangers in a sector, the next time you are disabled a passing tug pushes you to the dock | Nothing. You earned it | OPEN |
-| PL-85 | **Known.** With Vane's mark on your hull civilians give you room. With a Venn lamp lit, Helios traffic yields | Notice | OPEN |
-| PL-86 | **Itemised.** Wreck three parked ships and Tolliver arrives with a clipboard and follows you, reading the list | Pay at a dock, or lose him | OPEN |
-| PL-87 | **Copycat.** A kid in a skiff who saw your slingshot tries it, and fails. Later, somewhere else, they try again and land it | Applaud, by flashing your lamps | OPEN |
-| PL-88 | **A crowd.** Fight within sight of a town and ships gather at a safe distance to watch | Win: the dock lamps flash. Lose: they are already eyeing your wreck | OPEN |
-| PL-89 | **Hitchhiker.** A pod at a gate with one lamp held out | Tow it to the next town. It pays with a rumour: a pencil mark on your Chart | OPEN |
-| PL-90 | **Wrong turn.** A very large hauler has missed the lane and is wedging itself into a gap | Shove its tail round and it clears. Leave it and that route is blocked until the tugs come | OPEN |
-| PL-91 | **A price on you.** Enough chaos and a named hunter takes the contract. Static gives his arrival time | Be ready, be elsewhere, or be waiting with something heavy | OPEN |
-| PL-92 | **Clean.** A full hour without a crime and patrols wave you past the gate queue | Enjoy it while it lasts | OPEN |
+| PL-84 | **A good turn.** After you have helped three strangers in a sector, the next time you are disabled a passing tug pushes you to the dock | Nothing. You earned it | SHIPPED batch14 — pl84GoodTurn.js (3 strangers helped/sector, disabled tug push dockward) |
+| PL-85 | **Known.** With Vane's mark on your hull civilians give you room. With a Venn lamp lit, Helios traffic yields | Notice | SHIPPED batch14 — pl85Known.js (Vane mark wide berth / Venn lamp Helios yield) |
+| PL-86 | **Itemised.** Wreck three parked ships and Tolliver arrives with a clipboard and follows you, reading the list | Pay at a dock, or lose him | SHIPPED batch14 — pl86Itemised.js (3 parked wrecks, Tolliver clipboard, pay or lose him) |
+| PL-87 | **Copycat.** A kid in a skiff who saw your slingshot tries it, and fails. Later, somewhere else, they try again and land it | Applaud, by flashing your lamps | SHIPPED batch14 — pl87Copycat.js (kid tries slingshot, fails, later lands it, applaud) |
+| PL-88 | **A crowd.** Fight within sight of a town and ships gather at a safe distance to watch | Win: the dock lamps flash. Lose: they are already eyeing your wreck | SHIPPED batch14 — pl88Crowd.js (spectator ring, win flash / lose eyeing wreck) |
+| PL-89 | **Hitchhiker.** A pod at a gate with one lamp held out | Tow it to the next town. It pays with a rumour: a pencil mark on your Chart | SHIPPED batch14 — pl89Hitchhiker.js (tow across gate, pencil rumour on Chart) |
+| PL-90 | **Wrong turn.** A very large hauler has missed the lane and is wedging itself into a gap | Shove its tail round and it clears. Leave it and that route is blocked until the tugs come | SHIPPED batch14 — pl90WrongTurn.js (wedged hauler, shove/Line tail round, 700cr) |
+| PL-91 | **A price on you.** Enough chaos and a named hunter takes the contract. Static gives his arrival time | Be ready, be elsewhere, or be waiting with something heavy | SHIPPED batch14 — pl91PriceOnYou.js (heat>=4/crimes>=5, named hunter in 45s) |
+| PL-92 | **Clean.** A full hour without a crime and patrols wave you past the gate queue | Enjoy it while it lasts | SHIPPED batch14 — pl92Clean.js (clean sim-hour, wave past gate queue) |
 | PL-121 | **Your berth.** Dock in the same berth five times running and the dockhand chalks your tag on the post and shoos strangers out of it | Be a regular; or sleep one night in a chalked berth that is not yours — the morning tow is gentle, the look is not | DRAFT 2026-11-11 |
 | PL-122 | **Red at home.** Come home wanted and your own berth's lamp burns red. Dock dark if you like: *"Saw nothing."* | Pay at the window; or keep flying dark, and he keeps seeing nothing | DRAFT 2026-11-11 |
 | PL-123 | **Someone's course.** Planted anchors dot a lane in a pattern that is plainly a swing line, and the builder watches from a rock with a timer | Run it clean and get the nod; or cut one anchor loose — the builder collects the pieces, and your description | SHIPPED (registered in src/systems/plants/) |
@@ -409,14 +409,14 @@ Each is a trigger and the exact line. One line, once, shortly after the deed; ne
 
 | ID | What happens | What the player can do | State |
 |---|---|---|---|
-| PL-93 | **KILN 7.** A wreck in the Foundry's Scrap Yard with that painted on it | Tow it to the Forge. She says nothing at all for one whole round | OPEN |
+| PL-93 | **KILN 7.** A wreck in the Foundry's Scrap Yard with that painted on it | Tow it to the Forge. She says nothing at all for one whole round | SHIPPED batch14 — pl93KilnSeven.js (Swarm: tow KILN 7 to Forge, Kiln silent one round) |
 | PL-94 | **Hot Fridge.** The Fridge survives the Vesta furnace | It comes out glowing, and for a minute everything it hits goes twice as far | SHIPPED batch6 — Hot Fridge state in pl11TheFridge.js (2x knockback for 60 s) |
-| PL-95 | **Lost property.** A box strapped to the roof of Benny's bus | Line it off at speed. It is a hat. Your ship can wear it | OPEN |
-| PL-96 | **Something big.** Once in a long while something enormous and slow passes far beneath Triton | Be there with your lamps off. It passes close | OPEN |
-| PL-97 | **The honest scale.** Put any story cargo on the Scale at Nereid | It reads 12.4 over. Fair Tobias checks it twice and says nothing | OPEN |
-| PL-98 | **Mirror rock.** A polished rock at Haumea | Your reflection is painted differently. Now you can be too | OPEN |
-| PL-99 | **Back in 5.** A berth at Helios with a sign in the window, all game | After any ending it reads *Gone fishing* | OPEN |
-| PL-100 | **The seedling.** A small pod at the edge of the Charon garden, stencilled *100* | Tow it home to your yard. Something grows on your rock. It is harmless and it is yours | OPEN |
+| PL-95 | **Lost property.** A box strapped to the roof of Benny's bus | Line it off at speed. It is a hat. Your ship can wear it | SHIPPED batch14 — pl95LostProperty.js (roof box off bus at speed, the hat) |
+| PL-96 | **Something big.** Once in a long while something enormous and slow passes far beneath Triton | Be there with your lamps off. It passes close | SHIPPED batch14 — pl96SomethingBig.js (Triton window, quiet drift, passes beneath) |
+| PL-97 | **The honest scale.** Put any story cargo on the Scale at Nereid | It reads 12.4 over. Fair Tobias checks it twice and says nothing | SHIPPED batch14 — pl97HonestScale.js (story cargo reads 12.4 over, Tobias silent) |
+| PL-98 | **Mirror rock.** A polished rock at Haumea | Your reflection is painted differently. Now you can be too | SHIPPED batch14 — pl98MirrorRock.js (Haumea reflection unlocks mirror paint) |
+| PL-99 | **Back in 5.** A berth at Helios with a sign in the window, all game | After any ending it reads *Gone fishing* | SHIPPED batch14 — pl99BackInFive.js (Helios sign Back in 5 -> Gone fishing post-ending) |
+| PL-100 | **The seedling.** A small pod at the edge of the Charon garden, stencilled *100* | Tow it home to your yard. Something grows on your rock. It is harmless and it is yours | SHIPPED batch14 — pl100TheSeedling.js (tow seedling home, planted on your rock) |
 | PL-124 | **The parked light.** Beat the light on the Tethys bypass three times, and one night it waits at the far end, dark, beside a small cairn of parts | Take one — it flashes once as you do; take them all, and the next run is not a race | SHIPPED (registered in src/systems/plants/) |
 | PL-125 | **Under the paint.** A scrape deep enough for the repair bay turns up a scratch under your hull's paint, older than your registration: 12.4 | Have it buffed out — it comes back with the next deep scrape; or leave it. It was there first | SHIPPED (registered in src/systems/plants/) |
 | PL-126 | **Keeping it.** Wear the lost hat past Benny's bus and he looks at it a long while: *"Keeping it, then."* Hand it back and it rides on the dash, in the window, every route | Keep it; or give it up, and always know where the bus is | SHIPPED (registered in src/systems/plants/) |
