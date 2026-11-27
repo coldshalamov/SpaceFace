@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { installIllustratedSurface } from './illustratedSurface.js';
+import { presentedAdvanceRatio } from './presentedClock.js';
 
 export const SCENARIO_47A_PROP_ASSET_IDS = Object.freeze({
   'asset.slice.47a_spindle': 'SF_47A_EVIDENCE_SPINDLE',
@@ -171,9 +172,16 @@ function mergeStaticMeshes(root, material, name, meshes) {
 
 function attachPulse(mesh, base = 1, amp = 0.35, hz = 1.4) {
   if (!mesh || !mesh.material) return;
+  // Decor advances with the drawn world, not the wall clock: integrate the frame's wall dt
+  // scaled by the presented-world ratio so a held world holds the pulse instead of jumping it.
+  let phase = 0, lastWallS = NaN;
   mesh.onBeforeRender = () => {
-    const now = typeof performance !== 'undefined' && performance.now ? performance.now() * 0.001 : Date.now() * 0.001;
-    mesh.material.emissiveIntensity = base + Math.sin(now * Math.PI * 2 * hz) * amp;
+    const wallS = typeof performance !== 'undefined' && performance.now ? performance.now() * 0.001 : Date.now() * 0.001;
+    if (Number.isFinite(lastWallS) && wallS > lastWallS) {
+      phase += (wallS - lastWallS) * presentedAdvanceRatio(wallS * 1000);
+    }
+    lastWallS = wallS;
+    mesh.material.emissiveIntensity = base + Math.sin(phase * Math.PI * 2 * hz) * amp;
   };
 }
 

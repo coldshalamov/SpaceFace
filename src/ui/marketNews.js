@@ -599,6 +599,35 @@ export function createMarketNews(ctx) {
   }
 
   on('traffic:passengerLinerReceipt', (p) => citeTrafficHeadline(p, 'passenger_receipt'));
+  // SEED-WL-05 — a settled Coldburn Rey race is a persistent cited record: the wire names
+  // the winner and whether the run was sabotaged, once per race, deduplicated by eventId.
+  on('coldburnRey:raceSettled', (p) => {
+    if (!p || !p.missionId || !p.winner) return null;
+    const eventId = `coldburn_race:${p.missionId}`;
+    if (model.log.some((rec) => rec && rec.eventId === eventId)) return null;
+    const who = p.winner === 'player'
+      ? 'You beat Coldburn Rey to the first receipt'
+      : p.winner === 'rey'
+        ? 'Coldburn Rey beat you to the first receipt'
+        : 'The relief race with Coldburn Rey ended with no winner';
+    const text = `${who}${p.sabotaged ? ' — the run was sabotaged' : ''}.`;
+    return commitHeadline(text, {
+      kind: 'coldburn_race',
+      sectorId: (state.world && state.world.currentSectorId) || null,
+      eventId,
+      source: 'coldburnRey:raceSettled',
+      sourceRef: eventId,
+    }, {
+      metadata: {
+        eventId,
+        source: 'coldburnRey:raceSettled',
+        sourceRef: eventId,
+        sectorId: (state.world && state.world.currentSectorId) || null,
+        winner: p.winner,
+        sabotaged: p.sabotaged === true,
+      },
+    });
+  });
   on('traffic:passengerLinerSuspended', (p) => citeTrafficHeadline(p, 'passenger_suspended'));
   // U8 — THE MARGIN RUNS IT: a rare or legendary physics stunt is witnessed news. Named,
   // cited, once per episode; ordinary tricks stay receipts, Crucible has its own scoring.

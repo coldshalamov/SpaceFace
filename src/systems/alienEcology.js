@@ -43,7 +43,7 @@ import {
 import {
   carrierSpecies, faunaSpeciesById, faunaScanFlinch, faunaWeaponScatter,
   faunaDebrisPile, faunaWakeLeadsHunter, faunaRepairYank, faunaVentFeeds,
-  faunaOrchardFogName, faunaBellInReach,
+  faunaOrchardFogName, faunaBellInReach, FAUNA_SPECIES,
 } from '../data/alienFauna.js';
 import { resolveFaunaApproachDrive } from '../data/faunaMotionRead.js';
 import { faunaFamilyId, faunaFamily } from '../data/discoveryPresentation.js';
@@ -442,10 +442,125 @@ export function warmFreighterSiteCenter(world) {
   return binding ? { x: binding.pose.x, z: binding.pose.z } : null;
 }
 
+// SEED-PC-04 — one ambient drifter for ordinary populated sectors with no alien site.
+// Kinematic scenery (collides/physicsBody false — never a combatant), dead-set persisted,
+// deterministic off its own seed string so site streams never reshuffle.
+function materializeAmbientDrifter(world, sector, active) {
+  const state = world.state;
+  if (!sector || !sector.id) return;
+  if (!Array.isArray(sector.stations) || sector.stations.length === 0) return;
+  if (state.run && state.run.kind === 'survival') return;
+  const species = Object.values(FAUNA_SPECIES).find((sp) => sp && sp.role === 'drifter');
+  if (!species) return;
+  const faunaKey = `ambient_drifter:${sector.id}`;
+  const rec = siteRecord(state, faunaKey);
+  if (rec.deadFauna[faunaKey]) return;
+  if (state.entityList.some((e) => e && e.alive !== false && e.data && e.data.ecology
+    && e.data.ecology.faunaKey === faunaKey)) return;
+  const rng = world.helpers.mulberry32(
+    world.helpers.hash32(state.meta && state.meta.seed || 1, sector.id, 'ambient-drifter'));
+  // Open pocket: the farthest-from-stations candidate of a small deterministic draw.
+  let best = null, bestD = -1;
+  for (let i = 0; i < 6; i += 1) {
+    const ang = rng() * Math.PI * 2;
+    const reach = 1400 + rng() * 1600;
+    const cx = Math.cos(ang) * reach, cz = Math.sin(ang) * reach;
+    let minD = Infinity;
+    for (const st of sector.stations) {
+      const sx = Number.isFinite(st.x) ? st.x : (st.pos && st.pos.x) || 0;
+      const sz = Number.isFinite(st.z) ? st.z : (st.pos && st.pos.z) || 0;
+      const d = Math.hypot(cx - sx, cz - sz);
+      if (d < minD) minD = d;
+    }
+    if (minD > bestD) { bestD = minD; best = { x: cx, z: cz }; }
+  }
+  const phase = rng() * Math.PI * 2;
+  const pos = world._toGlobal(best, sector.id);
+  const ent = world.helpers.spawnEntity({
+    type: 'fauna',
+    pos,
+    rot: phase,
+    radius: species.radius,
+    collides: false,
+    physicsBody: false,
+    homeSectorId: sector.id,
+    hull: 60,
+    data: {
+      name: effectiveRevelation(state) >= 2 ? species.name
+        : scannerBiologyLabel(effectiveRevelation(state), species.signature),
+      scanLabel: scannerBiologyLabel(effectiveRevelation(state), species.signature),
+      scannerSignalKind: 'anomaly',
+      strainId: null,
+      siteId: faunaKey,
+      anatomy: species.anatomy || null,
+      role: species.role || null,
+      capturable: false,
+      beamResist: species.beamResist || 0,
+      ecology: {
+        speciesId: species.id,
+        siteId: faunaKey,
+        faunaKey,
+        driveState: species.dormant ? 'dormant' : (species.sessile ? 'anchored' : 'drift'),
+        driveT: 0,
+        anchor: { x: pos.x, z: pos.z },
+        phase,
+        latency: 0,
+        attachTargetId: null,
+        migration: null,
+        stim: {},
+        feedTarget: null,
+        disguised: false,
+        chainTo: null,
+        bornAt: state.simTime || 0,
+      },
+    },
+  });
+  if (ent) {
+    const ae = ensureAlienEcologyState(state);
+    ae.ambientDrifter = { sectorId: sector.id, entityId: ent.id, faunaKey };
+    if (active && Array.isArray(active.dressing)) {
+      active.dressing.push({ id: ent.id, placeId: null, pos: ent.pos, paletteClass: 'alien' });
+    }
+  }
+}
+
+// The site-less half of the fauna tick: exactly the sector's one ambient drifter, driven
+// through the same posture/flee engine as site fauna with a synthetic open-drift site.
+function tickAmbientDrifter(world, state, ae, sectorId, player, dt) {
+  const ref = ae.ambientDrifter;
+  if (!ref || ref.sectorId !== sectorId) return;
+  const e = state.entities.get(ref.entityId);
+  if (!e || e.alive === false || !e.data || !e.data.ecology) {
+    ae.ambientDrifter = null;
+    return;
+  }
+  const now = Number(state.simTime) || 0;
+  const species = faunaSpeciesById(e.data.ecology.speciesId);
+  if (!species) return;
+  const site = AMBIENT_DRIFT_SITE_CACHE[ref.faunaKey] || (AMBIENT_DRIFT_SITE_CACHE[ref.faunaKey] = {
+    siteId: ref.faunaKey,
+    sectorId,
+    name: 'Open drift',
+    center: { x: 0, z: 0 },
+    arrivalBands: { long: 0, mid: 0, close: 0 },
+    strainId: null,
+  });
+  const rec = siteRecord(state, ref.faunaKey);
+  tickFauna(world, e, site, rec, true, [], player, now, dt, sectorId, false, false, stealthMult(state), [e]);
+}
+const AMBIENT_DRIFT_SITE_CACHE = {};
+
 export function materializeAlienEcology(world, sector, active, onlySites = null, { dressingOnly = false } = {}) {
   const state = world && world.state;
   const sites = onlySites || alienSitesForSector(sector && sector.id);
-  if (!sites.length || !world.helpers) return;
+  if (!world.helpers) return;
+  if (!sites.length) {
+    // SEED-PC-04: ordinary populated space is not empty space — one unmoored drifter
+    // walks the open pocket even where no alien site anchors a cast. Site sectors are
+    // untouched: this stream only ever runs when there is no site cast at all.
+    if (!onlySites && !dressingOnly) materializeAmbientDrifter(world, sector, active);
+    return;
+  }
   const epoch = 0;
   for (const definition of sites) {
     const site = definition.nursery ? { ...definition, center: nurserySiteCenter(state, definition) } : definition;
@@ -1561,7 +1676,10 @@ export function tickAlienEcology(world, dt) {
   const ae = ensureAlienEcologyState(state);
   tickHullExposure(world, state, ae, sectorId, player, dt);
   const sites = alienSitesForSector(sectorId);
-  if (!sites.length) return;
+  if (!sites.length) {
+    tickAmbientDrifter(world, state, ae, sectorId, player, dt);
+    return;
+  }
   reconcileClosedRefineryProps(world);
   const nursery = ALIEN_SITES[VEIL_NURSERY_ID];
   const active = state.world.activeSector;

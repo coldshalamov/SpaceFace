@@ -33,7 +33,11 @@ export function syncColdburnBid(host, info, board) {
   const rescued = Number(captain?.outcomes?.rescued) || 0;
   const rivalBidCr = Math.max(220, 300 - Math.min(4, robbed) * 15);
   const memoryLine = robbed ? 'Rey remembers the stolen hold and will take the outer approach.'
-    : rescued ? 'Rey remembers the tow that brought him home. He still intends to win.' : 'Two carriers, two supplied relief loads.';
+    : rescued ? 'Rey remembers the tow that brought him home. He still intends to win.'
+    : priorRace?.winner === 'player' ? 'Rey remembers losing the last race. He means to answer it.'
+    : priorRace?.winner === 'rey' ? 'Rey still flies the win he took last time.'
+    : priorRace?.winner ? 'The last race went into the void. Rey flies like it never happened.'
+    : 'Two carriers, two supplied relief loads.';
   board.slots.push({ id, source: 'coldburnBid', giverId: `relay-desk:${info.id}`,
     type: 'cargo_delivery', stationId: info.id, factionId: info.factionId,
     destStationId: destination.id, destSectorId: info.sectorId, minRep: -149,

@@ -57,6 +57,22 @@ export function formatNumber(value, state, options) {
   }
 }
 
+/**
+ * The ONE credit readout. "12,345 cr" in the player's locale, grouped by formatNumber.
+ * Negative values keep their sign ("-50 cr"); options.sign adds "+" for positive amounts
+ * ("+250 cr"). options.unit overrides the 'cr' suffix (e.g. 'Scrap'); options.bare omits
+ * the unit entirely for callers that compose their own suffix. Never re-implement per
+ * screen — INFERENCE_CLASSES.md guards this with test/player-money-format.test.mjs.
+ */
+export function formatCredits(value, state, options) {
+  const n = Number(value);
+  const safe = Number.isFinite(n) ? n : 0;
+  const magnitude = formatNumber(Math.round(Math.abs(safe)), state, options);
+  const sign = safe < 0 ? '-' : (options && options.sign && safe > 0 ? '+' : '');
+  const unit = options && options.bare ? '' : ` ${(options && options.unit) || 'cr'}`;
+  return `${sign}${magnitude}${unit}`;
+}
+
 /** The common case: a rounded credit/quantity readout in the player's locale. */
 export function formatCount(value, state, options) {
   return formatNumber(Math.max(0, Math.round(Number(value) || 0)), state, options);

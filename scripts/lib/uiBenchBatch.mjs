@@ -15,7 +15,7 @@ const MAX_NAVIGATION_CANCELLATIONS = 256;
 
 export function parseBenchArgs(argv) {
   const { options: o, positional } = parseOptions(argv, {
-    list: 'boolean', walk: 'boolean', demo: 'boolean', phone: 'boolean', headed: 'boolean',
+    list: 'boolean', walk: 'boolean', demo: 'boolean', phone: 'boolean', headed: 'boolean', 'worst-case': 'boolean',
     shot: 'list', bg: 'value', out: 'value', query: 'value', probe: 'value', max: 'value',
     viewport: 'value', viewports: 'value', 'timeout-ms': 'value', 'baseline-source': 'value',
     'reduced-motion': 'value', 'forced-colors': 'value',

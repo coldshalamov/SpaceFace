@@ -11,6 +11,7 @@
 //
 // Opened with the local-map binding (N by default). Canvas is DPI-scaled like the radar. Purely
 // read-only over movement/combat state (§0.6); explicit route cards can set the nav waypoint.
+import { formatCredits } from '../../core/numberFormat.js';
 import { LocalSpaceIntel, rankTradeRoutes } from '../navigation/localSpaceMapModel.js';
 import { chartMarkSizes } from '../../data/modelTruth.js';
 import { COMMODITIES } from '../../data/commodities.js';
@@ -800,7 +801,7 @@ export const localmapScreen = {
         const originName = stationName(r.originId);
         const destinationName = stationName(r.destinationId);
         const commodityName = commName(r.commodityId);
-        const expectedProfit = formatCredits(r.expectedProfit);
+        const expectedProfit = formatCredits(r.expectedProfit, this._ctx.state, { bare: true });
         const units = Math.max(0, Math.floor(Number(r.units) || 0));
         const fuel = Math.round(Number(r.fuel) || 0);
         const routeActionLabel = tradeRouteActionLabel({
@@ -1510,9 +1511,7 @@ function escapeAttr(value) {
   return escapeHtml(value);
 }
 
-function formatCredits(value) {
-  return Math.round(Math.max(0, Number(value) || 0)).toLocaleString();
-}
+
 
 /** The word on the route button: where the cargo is going, not a generic "set course". */
 export function tradeRouteVisibleAction(destinationName) {

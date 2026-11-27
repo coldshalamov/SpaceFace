@@ -1,3 +1,4 @@
+import { formatCredits } from '../../core/numberFormat.js';
 import { authoredCinderRoute, cinderJournalAction, CINDER_TAG } from '../../missions/cinderRoute.js';
 import { worksNextStep } from '../../data/worksContractWords.js';
 import { patrolPaperworkAction, patrolContractBrief } from '../../missions/patrolPaperwork.js';
@@ -767,9 +768,7 @@ function missionProgressLabel(m) {
   return Math.min(100, Math.round((prog / tgt) * 100)) + '% complete';
 }
 
-function formatCredits(value) {
-  return (Math.max(0, Math.round(Number(value) || 0))).toLocaleString('en-US') + ' cr';
-}
+
 
 function cargoLoad(state) {
   const cargo = state && state.player && state.player.cargo;

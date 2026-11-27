@@ -9,7 +9,7 @@ import { SECTORS } from '../data/sectors.js';
 import { COMMODITIES } from '../data/commodities.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
-import { formatNumber, resolveNumberLocale } from '../core/numberFormat.js';
+import { formatCount, formatNumber, resolveNumberLocale } from '../core/numberFormat.js';
 import { INSURANCE_DEFAULTS } from '../systems/economy.js';
 import { RANGE_RAIL_ROWS, rangeRungIndex, sentenceCase } from '../data/rangeRails.js';
 
@@ -48,10 +48,7 @@ function playerCreditLocale(state) {
   return resolveNumberLocale(state);
 }
 
-function formatCredits(amount, locale) {
-  const n = Math.max(0, Math.round(Number(amount) || 0));
-  return formatNumber(n, null, { locale });
-}
+
 
 // Station premium: the on-file deductible, or INSURANCE_DEFAULTS when the record never named one.
 function policyPremiumCr(shipId, insurance) {
@@ -458,15 +455,15 @@ export function buildRecoveryPlan(state, playerEntity) {
   }
 
   const insuranceStatus = (ship && ship.tier === 0
-    ? `STARTER RECOVERY · ${formatCredits(deductible, locale)} CR DEDUCTIBLE`
+    ? `STARTER RECOVERY · ${formatCount(deductible, null, { locale })} CR DEDUCTIBLE`
     : insured
-      ? `INSURED · COVERED ${formatCredits(quote.coveredCostCr, locale)} CR`
+      ? `INSURED · COVERED ${formatCount(quote.coveredCostCr, null, { locale })} CR`
       : `UNINSURED · ${Math.round((1 - rate) * 100)}% HULL SHARE`)
-    + (hardshipCoveredCr > 0 ? ` · ${formatCredits(hardshipCoveredCr, locale)} CR RECOVERY FUND` : '')
-    + (cargoPayoutCr > 0 ? ` · CARGO POLICY +${formatCredits(cargoPayoutCr, locale)} CR` : '');
+    + (hardshipCoveredCr > 0 ? ` · ${formatCount(hardshipCoveredCr, null, { locale })} CR RECOVERY FUND` : '')
+    + (cargoPayoutCr > 0 ? ` · CARGO POLICY +${formatCount(cargoPayoutCr, null, { locale })} CR` : '');
   const coverageNote = insured
-    ? `${formatCredits(deductibleCr, locale)} cr deductible`
-    : `${insuranceStatus} · ${HULL_POLICY_NAME} · ${formatCredits(premiumCr, locale)} cr premium`;
+    ? `${formatCount(deductibleCr, null, { locale })} cr deductible`
+    : `${insuranceStatus} · ${HULL_POLICY_NAME} · ${formatCount(premiumCr, null, { locale })} cr premium`;
 
   return {
     schemaVersion: 1,

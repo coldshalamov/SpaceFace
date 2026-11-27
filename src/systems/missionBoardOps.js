@@ -10,6 +10,7 @@ import { QUIET_PASSAGE, buildQuietPassageOffer } from '../data/heatLure.js';
 import { WARM_CARGO_CONTRACT, isShortageGateRepair } from '../data/economyContractTemplates.js';
 import { CLEAN_CYLINDER, buildCleanCylinderOffer } from '../data/cleanCylinder.js';
 import { hash32 } from '../core/rng.js';
+import { counted } from '../core/numberFormat.js';
 import { deliveryQuote } from '../physicalCargo/breakaway/payloadMath.js';
 import { adventureSpeedOffersForStation } from '../data/adventureSpeedContracts.js';
 import { endgamePullsUnlocked } from '../data/postEndingReplayChains.js';
@@ -2151,7 +2152,7 @@ export const missionBoardOps = {
         : `Take down a wanted ship near ${destName}`;
       case 'escort': return `Escort a convoy to ${destName}`;
       case 'patrol_clear': return `Clear ${p.clearCount} hostiles near ${destName}`;
-      case 'recon_scan': return `Scan ${p.scanTargets} ${Number(p.scanTargets) === 1 ? 'site' : 'sites'} near ${destName}`;
+      case 'recon_scan': return `Scan ${counted(p.scanTargets, 'site')} near ${destName}`;
       case 'passenger_transport': return p.passenger
         ? `Take ${p.passenger.name} to ${destName}`
         : `Take a passenger to ${destName}`;

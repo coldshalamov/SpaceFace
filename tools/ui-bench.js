@@ -123,6 +123,12 @@ const params = new URLSearchParams(location.search);
 // ?phone=1 (ui-bench --phone): the page is a touch phone — the deck's own CSS and root flag, exactly as
 // the mobile layer stamps them in the game, so menus are judged against the cascade a phone gets.
 const PHONE = params.get('phone') === '1';
+// --worst-case: a deterministic worst-length text stress pass. Credits overflow their usual width,
+// the station reads at its longest authored plausible length, the hull carries a long callsign.
+const WORST_CASE = params.get('worstCase') === '1';
+const HELIOS_STATION_NAME = WORST_CASE
+  ? 'Helios Anchorage of the Outer Northern Reaches'
+  : 'Helios Station';
 if (PHONE) {
   document.documentElement.dataset.sfMobile = '1';
   await loadCssSidecar(document, { id: 'sf-mobile-style', path: MOBILE_CSS_PATH,
@@ -177,7 +183,7 @@ function seedLawFineShot(state, bus) {
   const station = {
     id: 7701, type: 'station', alive: true, team: 0, factionId: 'faction_scn',
     radius: 90, hull: 4000, hullMax: 4000, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
-    data: { stationId: 'station_helios', name: 'Helios Station', factionId: 'faction_scn' },
+    data: { stationId: 'station_helios', name: HELIOS_STATION_NAME, factionId: 'faction_scn' },
   };
   benchLawFineBaseline = { heat: state.player.heat, lawSecurity: state.lawSecurity };
   state.player.heat = 0.4;
@@ -230,7 +236,7 @@ function seededState() {
   state.world.currentSectorId = 'sector_helios_prime';
   state.ui.docked = false;
   state.ui.dockedStationId = null;
-  state.player.credits = 18400;
+  state.player.credits = WORST_CASE ? 999999999 : 18400;
   state.player.ownedShips = [{ defId: 'ship_kestrel' }];
   state.player.activeShipIndex = 0;
   // A hull the instruments can read. Empty GameState has playerId 0 and no entity, so the
@@ -242,7 +248,7 @@ function seededState() {
     cap: 80, capMax: 100, energy: 80, energyMax: 100, maxSpeed: 180, fuel: 62, fuelMax: 100,
     boost: { energy: 70, max: 100, dashCost: 28, dashImpulse: 0, dashCdT: 0 },
     data: {
-      defId: 'ship_kestrel', callsign: 'KESTREL',
+      defId: 'ship_kestrel', callsign: WORST_CASE ? 'KESTREL OF THE FAR NORTHERN REACHES' : 'KESTREL',
       weapons: [{ id: 'bench-cannon', _heat: 22, heatMax: 100 }],
     },
   };
@@ -1567,7 +1573,7 @@ async function openOverlay(kind) {
     const stationEntity = {
       id: 7700, type: 'station', alive: true, team: 0, radius: 90, hull: 4000, hullMax: 4000,
       pos: { x: 260, y: 0, z: -140 }, vel: { x: 0, y: 0, z: 0 },
-      data: { stationId: 'station_helios', name: 'Helios Station', factionId: 'faction_scn' },
+      data: { stationId: 'station_helios', name: HELIOS_STATION_NAME, factionId: 'faction_scn' },
     };
     state.entities.set(stationEntity.id, stationEntity);
     if (!state.entityList.some((entity) => entity.id === stationEntity.id)) state.entityList.push(stationEntity);
@@ -1986,7 +1992,7 @@ async function mountFlightHud(opts = {}) {
       addEntity({
         id: 320, type: 'station', alive: true, team: 0, factionId: 'faction_scn', radius: 92,
         pos: { x: 980, y: 0, z: 540 }, vel: { x: 0, y: 0, z: 0 }, rot: 0.3,
-        data: { stationId: 'station_helios', name: 'Helios Station', services: ['trade', 'repair'] },
+        data: { stationId: 'station_helios', name: HELIOS_STATION_NAME, services: ['trade', 'repair'] },
       });
       addEntity({
         id: 321, type: 'station', alive: true, team: 0, factionId: 'faction_scn', radius: 70,
@@ -2163,16 +2169,16 @@ async function mountFlightHud(opts = {}) {
       const st = {
         id: 78, type: 'station', alive: true, team: 0, factionId: 'faction_scn', radius: 64,
         pos: near ? { x: 520, y: 0, z: -560 } : { x: 2600, y: 0, z: -1900 }, vel: { x: 0, y: 0, z: 0 },
-        name: 'Helios Station',
-        data: { stationId: 'station_helios', name: 'Helios Station', services: ['trade', 'repair'] },
+        name: HELIOS_STATION_NAME,
+        data: { stationId: 'station_helios', name: HELIOS_STATION_NAME, services: ['trade', 'repair'] },
       };
       state.entities.set(78, st);
       if (!state.entityList.some((e) => e && e.id === 78)) state.entityList.push(st);
       if (hudState === 'berth-run') {
         st.pos = { x: 700, y: 0, z: -620 };
         state.nav = state.nav || {};
-        state.nav.waypoint = { label: 'Helios Station', pos: { x: st.pos.x, z: st.pos.z }, targetEntityId: 78, waypointKind: 'local' };
-        state.nav.autopilot = { active: true, target: { x: st.pos.x, z: st.pos.z }, targetEntityId: 78, label: 'Helios Station', arrivalRadius: 36, status: 'armed' };
+        state.nav.waypoint = { label: HELIOS_STATION_NAME, pos: { x: st.pos.x, z: st.pos.z }, targetEntityId: 78, waypointKind: 'local' };
+        state.nav.autopilot = { active: true, target: { x: st.pos.x, z: st.pos.z }, targetEntityId: 78, label: HELIOS_STATION_NAME, arrivalRadius: 36, status: 'armed' };
         state.ui = state.ui || {};
         state.ui.berthAutopilotStationId = 78;
       }
@@ -2182,7 +2188,7 @@ async function mountFlightHud(opts = {}) {
       const st = {
         id: 78, type: 'station', alive: true, team: 0, factionId: 'faction_scn', radius: 64,
         pos: { x: 320, y: 0, z: -320 }, vel: { x: 0, y: 0, z: 0 },
-        data: { stationId: 'station_helios', name: 'Helios Station', services: ['trade', 'repair'] },
+        data: { stationId: 'station_helios', name: HELIOS_STATION_NAME, services: ['trade', 'repair'] },
       };
       state.entities.set(78, st);
       if (!state.entityList.some((e) => e && e.id === 78)) state.entityList.push(st);

@@ -60,7 +60,8 @@ async function shoot(page, id, outDir, base) {
   const bg = args.bg ? `&bg=${encodeURIComponent(bgUrl(args.bg))}` : '';
   const phone = args.phone ? '&phone=1' : '';
   const extra = args.query ? `&${args.query}` : '';
-  const url = `${base}?screen=${encodeURIComponent(id)}&chrome=0${phone}${extra}${bg}`;
+  const worstCase = args['worst-case'] ? '&worstCase=1' : '';
+  const url = `${base}?screen=${encodeURIComponent(id)}&chrome=0${phone}${extra}${worstCase}${bg}`;
   const restoreArrival = await createBenchArrival(page, url, { timeoutMs: args.timeoutMs });
   await restoreArrival();
   await settleAnimations(page);
