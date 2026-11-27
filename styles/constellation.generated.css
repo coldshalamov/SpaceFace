@@ -126,11 +126,12 @@ html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-sentence
 html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier .sf-entity-link { text-decoration:none !important; box-shadow:none !important; border:0 !important; color:inherit !important; background:none !important; cursor:pointer; }
 html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier .sf-entity-link:is(:hover, :focus-visible) { outline:none !important; text-decoration:underline !important; text-decoration-thickness:1px !important; text-underline-offset:4px; }
 
-/* the foot: ‹ BACK + ESC keycap (matches settings/save-load/help/credits/codex/mission-log/achievements) */
+/* the foot: ‹ Back + an Esc key hint, on its colour for focus (no lit baseline: it read as a stray
+   hairline under one key) */
 html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-foot.con-foot { grid-area:foot; display:flex; align-items:center; gap:clamp(18px, 2.8vw, 64px); min-height:0; margin:0; padding:0; border:0; background:none; position:relative; z-index:3; }
 html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-word { all:unset !important; box-sizing:border-box !important; cursor:pointer !important; display:inline-flex !important; align-items:baseline !important; gap:0 !important;
   padding:10px 0 12px !important; min-height:44px !important; font-family:var(--dp-face-label, "Archivo"), "Archivo", system-ui, sans-serif !important; font-stretch:112% !important; font-weight:650 !important; text-transform:uppercase !important; font-variation-settings:"wght" 650, "wdth" 112 !important; font-size:13.5px !important; letter-spacing:.1em !important; color:rgb(255 253 248) !important;
-  background:linear-gradient(0deg, rgb(236 230 216 / .28) 0 1.5px, transparent 1.5px) 0 100% / 120px 100% no-repeat !important; text-shadow:none !important; }
+  background:none !important; text-shadow:none !important; }
 html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-word::before { all:unset !important; content:"‹" !important; display:inline !important; margin-right:12px !important; font-size:15px !important; color:rgb(236 230 216 / .6) !important; }
 html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-word::after { all:unset !important; content:"ESC" / "" !important; display:inline-block !important; margin-left:16px !important; padding:3px 7px 4px !important;
   font-family:var(--dp-face-label, "Archivo"), "Archivo", system-ui, sans-serif !important; font-stretch:112% !important; font-weight:650 !important; text-transform:uppercase !important; font-variation-settings:"wght" 650, "wdth" 112 !important; font-size:12px !important; letter-spacing:.06em !important; line-height:1 !important;
@@ -587,3 +588,54 @@ html body #screens#screens > .k-screen.con-research :is(h1, .k-t-title) {
   font-family:var(--dp-face-display, "Archivo"), sans-serif !important;
   font-variation-settings:normal !important; font-weight:800 !important; letter-spacing:-.02em !important;
   font-size:40px !important; line-height:1.1 !important; color:#ffffff !important; }
+/* The Pilot Tree reading states effect, cost and prerequisite. That column scrolls so the
+   facts stay reachable beside the dial instead of running under the foot. On a phone the
+   page itself scrolls, and the title yields so the first line is not cut. */
+html body #screens#screens > #sf-pilottree.con-research > .con-side {
+  overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+@media (max-width:760px) {
+  html body #screens#screens > #sf-pilottree.con-research > .con-side { overflow:visible; }
+  html body #screens#screens > #sf-pilottree.con-research > .k-title .con-title {
+    font-size:clamp(28px, 8vw, 36px) !important; }
+  html body #screens#screens > #sf-pilottree.con-research > .k-title .con-sub { max-width:none; }
+}
+
+/* ── The detail card, the key and the way back on the research screens (2026-11-25) ──────────────
+   The card still had the old instrument finish: a scanline texture, a bone frame with an inset light,
+   a name set 25% wide, numerals at weight 250, and a gold key with a lit top edge in a wide face. The
+   screen titles were set 25% wide too, so "Research" stood stretched beside the normal-width titles of
+   the Swarm screens. On the tech tree the key came before the description, and a label sat as far from
+   its own value as from the next label, so nothing grouped. */
+html body #screens#screens > .k-screen.con-research.con-research.con-research :is(h1, .k-t-title, .con-title) { font-stretch:normal !important; text-shadow:none !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier { gap:0 !important; padding:20px 20px 18px !important; background:#141416 !important;
+  border:1px solid rgb(255 255 255 / .1) !important; border-radius:10px !important; box-shadow:none !important; }
+/* reading order: label, name, tagline, state, what it does, the facts, the key last */
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > * { order:5; margin-top:8px !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-dossier__kicker { order:0; margin-top:0 !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-dossier__name { order:1; margin-top:6px !important; font-stretch:normal !important; font-size:28px !important; line-height:1.15 !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-dossier__name + .con-sentence { order:2; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-dossier__state { order:3; color:#f4f5f7 !important; font-size:16px !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-dossier__verb { order:4; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-dossier__cost { margin-top:16px !important; }
+/* a label and its value are a pair: 3px between them, 20px before the next label */
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-caps { margin-top:20px !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-caps + * { margin-top:3px !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-actions { order:9; margin:18px 0 0 !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier :is(.con-dossier__kicker, .con-caps, .con-cost dt, .con-cost__sub) {
+  font-stretch:normal !important; font-variation-settings:normal !important; font-weight:600 !important; color:#9a9da4 !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-dossier__kicker span { margin:0 6px !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-cost dd { font-family:var(--dp-face-display, "Archivo"), sans-serif !important; font-stretch:normal !important;
+  font-variation-settings:normal !important; font-weight:800 !important; font-size:28px !important; line-height:1.1 !important; color:#ffffff !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-sentence { color:#c9cbcf !important; font-size:15px !important; line-height:1.45 !important; }
+/* the gold key: flat, normal width, the same white ring as every gold key */
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-actions .orr-lampkey { font-stretch:normal !important; font-variation-settings:normal !important; font-weight:700 !important; font-size:15px !important;
+  height:44px !important; min-height:44px !important; border-radius:8px !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-actions .orr-lampkey::before { box-shadow:none !important; border-radius:8px !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-actions .orr-lampkey:focus-visible { outline:2px solid #ffffff !important; outline-offset:2px !important; }
+/* ‹ Back: sentence case in the text face, an "Esc" hint, no lit baseline under it */
+html body #screens#screens > .k-screen.con-research.con-research.con-research > .k-foot .con-back.sf-back.k-word { background-image:none !important; text-transform:none !important; letter-spacing:0 !important;
+  font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important; font-stretch:normal !important;
+  font-weight:600 !important; font-size:14px !important; color:#f4f5f7 !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research > .k-foot .con-back.sf-back.k-word::after { content:"Esc" / "" !important; text-transform:none !important; letter-spacing:0 !important;
+  font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important; font-stretch:normal !important;
+  font-weight:600 !important; font-size:12px !important; box-shadow:none !important; border-radius:4px !important; }

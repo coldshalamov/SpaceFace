@@ -16,6 +16,9 @@ const POOL = (inset = '-40px -56px') => `content:""; position:absolute; z-index:
 
 // The Pilot Tree (#sf-pilottree) wears the Research Constellation's look (progression lead 2026-11-20).
 const T = 'html body #screens > :is(#sf-techtree, #sf-pilottree).con-research';
+// The research screens' own rules, at a weight that outranks the per-element rules below.
+const R2 = 'html body #screens#screens > .k-screen.con-research.con-research.con-research';
+const RD = R2 + ' .con-dossier.con-dossier.con-dossier';
 
 const RESEARCH = `
 ${T}.k-screen { box-sizing:border-box; display:grid !important;
@@ -139,11 +142,12 @@ ${T} .con-sentence, ${T} .con-empty { ${READ} font-size:clamp(13.5px, .78vw, 16p
 ${T} .con-dossier .sf-entity-link { text-decoration:none !important; box-shadow:none !important; border:0 !important; color:inherit !important; background:none !important; cursor:pointer; }
 ${T} .con-dossier .sf-entity-link:is(:hover, :focus-visible) { outline:none !important; text-decoration:underline !important; text-decoration-thickness:1px !important; text-underline-offset:4px; }
 
-/* the foot: ‹ BACK + ESC keycap (matches settings/save-load/help/credits/codex/mission-log/achievements) */
+/* the foot: ‹ Back + an Esc key hint, on its colour for focus (no lit baseline: it read as a stray
+   hairline under one key) */
 ${T} > .k-foot.con-foot { grid-area:foot; display:flex; align-items:center; gap:clamp(18px, 2.8vw, 64px); min-height:0; margin:0; padding:0; border:0; background:none; position:relative; z-index:3; }
 ${T} > .k-foot .con-back.sf-back.k-word { all:unset !important; box-sizing:border-box !important; cursor:pointer !important; display:inline-flex !important; align-items:baseline !important; gap:0 !important;
   padding:10px 0 12px !important; min-height:44px !important; ${LABEL_IMPORTANT} font-size:13.5px !important; letter-spacing:.1em !important; color:rgb(255 253 248) !important;
-  background:linear-gradient(0deg, rgb(${BONE} / .28) 0 1.5px, transparent 1.5px) 0 100% / 120px 100% no-repeat !important; text-shadow:none !important; }
+  background:none !important; text-shadow:none !important; }
 ${T} > .k-foot .con-back.sf-back.k-word::before { all:unset !important; content:"‹" !important; display:inline !important; margin-right:12px !important; font-size:15px !important; color:rgb(${BONE} / .6) !important; }
 ${T} > .k-foot .con-back.sf-back.k-word::after { all:unset !important; content:"ESC" / "" !important; display:inline-block !important; margin-left:16px !important; padding:3px 7px 4px !important;
   ${LABEL_IMPORTANT} font-size:12px !important; letter-spacing:.06em !important; line-height:1 !important;
@@ -610,6 +614,46 @@ html body #screens#screens > #sf-pilottree.con-research > .con-side {
     font-size:clamp(28px, 8vw, 36px) !important; }
   html body #screens#screens > #sf-pilottree.con-research > .k-title .con-sub { max-width:none; }
 }
+
+/* ── The detail card, the key and the way back on the research screens (2026-11-25) ──────────────
+   The card still had the old instrument finish: a scanline texture, a bone frame with an inset light,
+   a name set 25% wide, numerals at weight 250, and a gold key with a lit top edge in a wide face. The
+   screen titles were set 25% wide too, so "Research" stood stretched beside the normal-width titles of
+   the Swarm screens. On the tech tree the key came before the description, and a label sat as far from
+   its own value as from the next label, so nothing grouped. */
+${R2} :is(h1, .k-t-title, .con-title) { font-stretch:normal !important; text-shadow:none !important; }
+${RD} { gap:0 !important; padding:20px 20px 18px !important; background:#141416 !important;
+  border:1px solid rgb(255 255 255 / .1) !important; border-radius:10px !important; box-shadow:none !important; }
+/* reading order: label, name, tagline, state, what it does, the facts, the key last */
+${RD} > * { order:5; margin-top:8px !important; }
+${RD} > .con-dossier__kicker { order:0; margin-top:0 !important; }
+${RD} > .con-dossier__name { order:1; margin-top:6px !important; font-stretch:normal !important; font-size:28px !important; line-height:1.15 !important; }
+${RD} > .con-dossier__name + .con-sentence { order:2; }
+${RD} > .con-dossier__state { order:3; color:#f4f5f7 !important; font-size:16px !important; }
+${RD} > .con-dossier__verb { order:4; }
+${RD} > .con-dossier__cost { margin-top:16px !important; }
+/* a label and its value are a pair: 3px between them, 20px before the next label */
+${RD} > .con-caps { margin-top:20px !important; }
+${RD} > .con-caps + * { margin-top:3px !important; }
+${RD} > .con-actions { order:9; margin:18px 0 0 !important; }
+${RD} :is(.con-dossier__kicker, .con-caps, .con-cost dt, .con-cost__sub) {
+  font-stretch:normal !important; font-variation-settings:normal !important; font-weight:600 !important; color:#9a9da4 !important; }
+${RD} .con-dossier__kicker span { margin:0 6px !important; }
+${RD} .con-cost dd { font-family:var(--dp-face-display, "Archivo"), sans-serif !important; font-stretch:normal !important;
+  font-variation-settings:normal !important; font-weight:800 !important; font-size:28px !important; line-height:1.1 !important; color:#ffffff !important; }
+${RD} .con-sentence { color:#c9cbcf !important; font-size:15px !important; line-height:1.45 !important; }
+/* the gold key: flat, normal width, the same white ring as every gold key */
+${RD} .con-actions .orr-lampkey { font-stretch:normal !important; font-variation-settings:normal !important; font-weight:700 !important; font-size:15px !important;
+  height:44px !important; min-height:44px !important; border-radius:8px !important; }
+${RD} .con-actions .orr-lampkey::before { box-shadow:none !important; border-radius:8px !important; }
+${RD} .con-actions .orr-lampkey:focus-visible { outline:2px solid #ffffff !important; outline-offset:2px !important; }
+/* ‹ Back: sentence case in the text face, an "Esc" hint, no lit baseline under it */
+${R2} > .k-foot .con-back.sf-back.k-word { background-image:none !important; text-transform:none !important; letter-spacing:0 !important;
+  font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important; font-stretch:normal !important;
+  font-weight:600 !important; font-size:14px !important; color:#f4f5f7 !important; }
+${R2} > .k-foot .con-back.sf-back.k-word::after { content:"Esc" / "" !important; text-transform:none !important; letter-spacing:0 !important;
+  font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important; font-stretch:normal !important;
+  font-weight:600 !important; font-size:12px !important; box-shadow:none !important; border-radius:4px !important; }
 `;
 
 export const CONSTELLATION_CSS = RESEARCH + ACHIEVEMENTS;

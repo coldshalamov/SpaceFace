@@ -166,7 +166,10 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
         }
         li.style.left = '0px';
         li.style.top = '0px';
-        li.style.transform = `translate(${(px + g.rx * 0.3 * Math.sin(t * Math.PI / 180)).toFixed(1)}px, ${(py + 14).toFixed(1)}px) translateX(-50%)`;
+        // A hull off the front is tucked away behind the hero (its picture is hidden there), so its name sits on
+        // the hero's own name row instead of under that hidden picture: there the name was inside the hero's
+        // box, and on a long hull like the Pelican the hero was drawn over it. (Frontend pass, 2026-11-27.)
+        li.style.transform = `translate(${(px + g.rx * 0.3 * Math.sin(t * Math.PI / 180)).toFixed(1)}px, ${Math.max(py + 14, g.cy + g.ry + 14).toFixed(1)}px) translateX(-50%)`;
         li.style.textAlign = 'center';
         li.style.opacity = dim.toFixed(2);
         li.style.pointerEvents = dim < 0.4 ? 'none' : '';

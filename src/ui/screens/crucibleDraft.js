@@ -297,6 +297,28 @@ function launchEquipmentSummary(ctx, rows, offers, starterOnly = false) {
     Number.isFinite(credits) ? `${credits.toLocaleString()} ${currency} left` : '', available, tether].filter(Boolean).join(' · ');
 }
 
+/**
+ * The launch summary is a row of facts joined by a middle dot. On a real DOM each fact is a plain
+ * chip and the dots stay as text between them, so the element's own text, and what a reader hears,
+ * is the same string. Where there is no DOM (a test's stand-in) the string itself is the content.
+ */
+function paintLaunchSummary(host, summary) {
+  const doc = host && host.ownerDocument;
+  if (!summary || typeof host.replaceChildren !== 'function' || !doc || typeof doc.createTextNode !== 'function') {
+    host.textContent = summary;
+    return;
+  }
+  const frag = doc.createDocumentFragment();
+  summary.split(' · ').forEach((part, i) => {
+    if (i) frag.appendChild(doc.createTextNode(' · '));
+    const chip = doc.createElement('span');
+    chip.className = 'orr-armory-launch-chip';
+    chip.textContent = part;
+    frag.appendChild(chip);
+  });
+  host.replaceChildren(frag);
+}
+
 const SLOT_WORD = Object.freeze({
   weapon: 'Weapon', shield: 'Shield', engine: 'Engine', utility: 'Utility', thruster: 'Thruster',
 });
@@ -549,6 +571,7 @@ function createBenchShipView({ host, stage, onPick }) {
   let litIndex = -1;
   let disposed = false;
   let pinButtons = [];
+  let resizeObserver = null;
 
   const markSettled = () => {
     if (disposed || !host || !host.classList) return;
@@ -580,6 +603,11 @@ function createBenchShipView({ host, stage, onPick }) {
     placePins();
     markSettled();
   });
+  // The pins' spacing is measured in pixels, so it is laid out again when the picture is resized.
+  if (typeof ResizeObserver === 'function') {
+    resizeObserver = new ResizeObserver(() => placePins());
+    resizeObserver.observe(pins);
+  }
 
   function slotPoints(hullId, nodes) {
     const entry = manifest && manifest.hulls && manifest.hulls[hullId] && manifest.hulls[hullId].top;
@@ -587,6 +615,11 @@ function createBenchShipView({ host, stage, onPick }) {
     const counts = new Map();
     for (const n of nodes) counts.set(n.slotType, (counts.get(n.slotType) || 0) + 1);
     const seen = new Map();
+    // Slots sharing a socket step apart in shares of the picture, but never further than about
+    // 72px: on a large picture the outer pins stay beside their socket instead of drifting off.
+    // Every share below scales together, the least gap between pins included.
+    const side = pins.clientWidth || 0;
+    const scale = side > 0 ? Math.min(1, 343 / side) : 1;
     const raw = nodes.map((n, i) => {
       const ord = seen.get(n.slotType) || 0;
       seen.set(n.slotType, ord + 1);
@@ -599,8 +632,8 @@ function createBenchShipView({ host, stage, onPick }) {
         // cleanly across port/center/starboard so numbered pins never pile on top of each other.
         if (totalOfType > 1) {
           const offset = ord - (totalOfType - 1) / 2;
-          x += offset * (n.slotType === 'weapon' ? 21 : 18);
-          if (n.slotType === 'weapon') y += Math.abs(offset) * 4;
+          x += offset * (n.slotType === 'weapon' ? 21 : 18) * scale;
+          if (n.slotType === 'weapon') y += Math.abs(offset) * 4 * scale;
         }
         return { x, y };
       }
@@ -608,7 +641,7 @@ function createBenchShipView({ host, stage, onPick }) {
       const row = 20 + Math.floor(i / 2) * (60 / Math.max(1, Math.ceil(nodes.length / 2) - 1));
       return { x: col, y: Math.min(84, row) };
     });
-    const separated = separateBeads(raw, 19);
+    const separated = separateBeads(raw, 19 * scale);
     return separated.map((p) => ({
       x: Math.max(12, Math.min(88, p.x)),
       y: Math.max(12, Math.min(88, p.y)),
@@ -672,6 +705,7 @@ function createBenchShipView({ host, stage, onPick }) {
     dispose() {
       disposed = true;
       pinButtons = [];
+      if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null; }
     },
   };
 }
@@ -1939,7 +1973,7 @@ export const crucibleDraftScreen = {
     const summary = shop ? launchEquipmentSummary(context, loadoutRows, offers, starterOnly) : '';
     const launchesWithoutGun = (openingChoice || (shop && wave === 0 && context.state.run.telemetry?.zeroScrapOpening))
       && !loadoutRows.some(row => row.slotType === 'weapon' && (row.defId || row.intrinsicDefId));
-    if (this._launchSummary.textContent !== summary) this._launchSummary.textContent = summary;
+    if (this._launchSummary.textContent !== summary) paintLaunchSummary(this._launchSummary, summary);
     this._launchSummary.hidden = !summary;
     if (summary) this._skip.setAttribute('aria-describedby', this._launchSummary.id);
     else this._skip.removeAttribute('aria-describedby');

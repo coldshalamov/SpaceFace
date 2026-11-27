@@ -449,15 +449,16 @@ const RAW_SURFACES = Object.freeze([
     ownerFile: 'src/ui/screens/crucible.js',
     screenId: 'crucible',
     root: ['[data-screen="crucible"]'],
-    // A REAL public route: the title screen carries a "Crucible" button (mainMenu.js:243, PQ-133
-    // §12.2 direct main-menu entry). It is pressed before Launch, so this is a menu-phase surface.
+    // A REAL public route: the title screen carries the Swarm door (mainMenu.js, TITLE_DOORS.swarm; the
+    // mode was called Crucible when this route was written, and the route kept looking for that word
+    // until 2026-11-25). It is pressed before Launch, so this is a menu-phase surface.
     entry: {
       kind: 'boot-nested',
       parent: 'title',
       selector: '[data-screen="mainMenu"] [data-action="swarm"]',
-      text: 'Crucible',
+      text: 'Swarm',
       evidence: 'public-route',
-      detail: 'title → Crucible',
+      detail: 'title → Swarm',
     },
     owner: 'PQ-182',
     ownerLeaf: 'crucible-screens',

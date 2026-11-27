@@ -130,8 +130,12 @@ ${NG} .orr-yard > .orr-turntable__row > li.is-front::before {
   background:var(--dp-hand, #f2b950); box-shadow:0 0 8px rgb(242 185 80 / .45); border-radius:1px; }
 
 /* yard rear hulls a touch clearer as choices */
+/* The three names share one row under the ship (the carousel sets it), so the two off the front carry the same
+   8px of air above the name as the front one keeps for its gold dash, and their name key is the front name's
+   19px tall (2px above, 1px and the underline below): name and class line sit on one line across all three. */
+${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) { padding-top:8px !important; }
 ${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word { color:rgb(${BONE} / .84) !important;
-  padding:4px 8px !important; border-bottom:1px solid rgb(${BONE} / .28) !important; }
+  padding:2px 2px 1px !important; border-bottom:1px solid rgb(${BONE} / .28) !important; }
 ${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word:is(:hover, :focus-visible) {
   color:rgb(${WARM}) !important; border-bottom-color:var(--dp-hand, #f2b950) !important; }
 ${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word-sub { color:rgb(${BONE} / .68) !important; }
@@ -497,6 +501,35 @@ ${NGD} .sf-ng-sheet { margin-top:10px !important; padding-top:8px !important; bo
   ${NGD} > .sf-ng-footer.k-foot { gap:12px !important; }
   ${NGD} > .sf-ng-footer .k-word.sf-back::after { margin-left:12px !important; }
   ${NGD} > .sf-ng-footer .sf-ng-launch:has(> .orr-lampkey__word) { padding:0 22px 0 16px !important; letter-spacing:.1em !important; margin-left:auto !important; }
+}
+
+/* ── Frontend pass (2026-11-26) ─────────────────────────────────────────────────────────────────── */
+/* Above 800px tall the form column no longer held its own content: it ran 39px under its scroll fade
+   at 1440x900, 61px at 1600x900 and 40px at 1920x1080, so the seed's helper ("Blank is a random
+   universe; a seed always deals the same…") lost its second line. The difficulty stations close from
+   34px rows to 28px (the scale re-measures them; still over the 24px hit floor), the two spacer rows
+   between the pilot's name and the difficulty stand as one, as between every other pair of sections,
+   the spacer after the seed goes (nothing follows it but the column's own padding), and the seed's
+   helper and the first-flight helper take 6px of air instead of 12. The compact band (800px and under)
+   already closes them further and is left as it is. */
+@media (min-width:801px) and (min-height:801px) {
+  ${NGD} .orr-stopscale--y > .orr-stopscale__row > li > .k-word { min-height:28px !important; height:28px !important;
+    padding-top:0 !important; padding-bottom:0 !important; align-items:center !important; }
+  ${NGD} > .sf-ng-body > .orr-ng-gap + .orr-ng-gap,
+  ${NGD} > .sf-ng-body > .orr-ng-gap:last-child { display:none !important; }
+  ${NGD} .orr-ng-seed-field > #sf-ng-seed-desc { margin-top:6px !important; margin-bottom:4px !important; }
+  ${NGD} > .sf-ng-body > div > .k-words + .k-sentence { margin-top:6px !important; }
+}
+/* Up to 1099px tall (1440x900, 1536x864, 1800x1000): the window is shorter than 1080p with the same form
+   in it, so the footnote under Back / Launch also stands 56px above the foot of the frame, not 5vw. */
+@media (min-width:801px) and (min-height:801px) and (max-height:1099px) {
+  ${NGD} { padding-bottom:56px !important; }
+}
+/* The hull's name leads the stage, a size up on the screen's title, but their cap-tops did not stand on
+   one line: the hull's name began 4px lower at every size (the screen's title is set on a .95 line and
+   the hull's on 1.05). At .905 both begin the same distance under the plate's top edge. */
+@media (min-width:801px) {
+  ${NGD} .orr-ng-caption > .sf-slot-card-title { line-height:.905 !important; }
 }
 `;
 

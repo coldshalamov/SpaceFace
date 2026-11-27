@@ -132,6 +132,9 @@ ${PF} .sf-play__go:active { transform:translateY(1px); background:#e6ad42; box-s
 ${PF} .sf-play__key { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:6px;
   border:0; background:rgb(0 0 0 / .12); font:600 12px/1 var(--dp-face-read, "Instrument Sans");
   letter-spacing:0; text-transform:none; }
+/* On the gold key the cap is an outline in the key's own ink. (A 12% black chip on the gold was a second,
+   murkier gold — the cap hardly separated from the key. Frontend pass, 2026-11-27.) */
+${PF} .sf-play__go .sf-play__key { border:1px solid rgb(20 20 20 / .58); background:transparent; }
 ${PF} .sf-play__alt { margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; }
 ${PF} .sf-play__quiet { height:40px; margin:0; padding:0 14px; display:inline-flex; align-items:center; gap:10px; cursor:pointer;
   background:#1a1a1d; border:1px solid rgb(255 255 255 / .12); border-radius:8px; box-shadow:none;

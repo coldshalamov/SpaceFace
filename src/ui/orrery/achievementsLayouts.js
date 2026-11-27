@@ -158,6 +158,26 @@ ${A} > .con-medal-read::before { content:none; display:none; }
 /* the count figure pairs its numeral with its "of" word on one baseline */
 ${A} .con-medal-read__figure { align-items:baseline; }
 
+/* ── Frontend pass (2026-11-26) ───────────────────────────────────────────────────────────────────
+   The reading stood its seal in the left half of the card and its words under it, so the right half
+   stood empty at every size (242px of 538 at 1920x1080, 149px of 360 at 1440x900). From 1200px wide
+   the card has the room, and seal and words stand side by side: the seal takes a little over a third
+   of the card (it is sized in container units against the card, which is its own size container)
+   and the words take the rest. Narrower, and in the one-column phone layout, the words stack as
+   before. The five rows are fixed (kicker, name, line, figure, status): the seal spans them, an
+   unused one is nothing tall, and the words carry their own air. */
+@media (min-width: 1200px) {
+  ${A} > .con-medal-read { container-type:inline-size; }
+  ${A} > .con-medal-read:has(> .con-medal-read__dial) {
+    display:grid; grid-template-columns:auto minmax(0, 1fr); grid-template-rows:repeat(5, auto);
+    column-gap:18px; row-gap:0; align-items:center; align-content:center; }
+  ${A} > .con-medal-read > .con-medal-read__dial {
+    grid-column:1; grid-row:1 / span 5; align-self:center; --ms:min(clamp(150px, 12vw, 280px), 36cqw);
+    width:var(--ms); height:var(--ms); margin:0 !important; }
+  ${A} > .con-medal-read > :not(.con-medal-read__dial) { grid-column:2; min-width:0; }
+  ${A} > .con-medal-read > :not(.con-medal-read__dial) + :not(.con-medal-read__dial) { margin-top:clamp(6px, 1.1vh, 14px) !important; }
+}
+
 /* Short densify 561–699: constellationCssSource only lifts the category row onto its own foot
    line when height ≥520, so a short window in this band (600/640/651×461) keeps filters beside
    Back and clips CAREER off the right edge (offR 76/36/25). Tighten gap, tracking and the hang's

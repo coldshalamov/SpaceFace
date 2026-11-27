@@ -135,11 +135,13 @@ ${RF} > .sf-cru-stage:not(.orr-hull--on) .sf-cru-row {
 ${RF} > .sf-cru-stage:not(.orr-hull--on) .sf-cru-row + .sf-cru-row {
   margin-top:4px !important;
 }
+/* (The lit row's inner glow and lift went in the frontend pass of 2026-11-27: a chosen row is a flat gold edge
+   on a flat tint, the same as every chosen card of the Swarm family.) */
 ${RF} > .sf-cru-stage.orr-hull--on .sf-cru-row.is-lit,
 ${RF} > .sf-cru-stage:not(.orr-hull--on) .sf-cru-row.is-lit {
-  border:1px solid rgb(230 202 143 / .82) !important;
-  background:rgb(224 181 94 / .18) !important;
-  box-shadow:inset 0 0 18px rgb(224 181 94 / .12), 0 6px 18px rgb(0 0 1 / .5) !important;
+  border:1px solid #f2b950 !important;
+  background:rgb(242 185 80 / .14) !important;
+  box-shadow:none !important;
   color:#ffd98c !important;
 }
 
@@ -238,9 +240,12 @@ ${RF} .k-foot .k-word.k-word--primary:not(.is-lamp) {
 ${RF} .k-foot .k-word.k-word--primary .sf-cru-label {
   color:#121213 !important;
 }
+/* (the cap on the gold key: an outline in the key's ink, as on every gold key of the family) */
 ${RF} .k-foot .k-word.k-word--primary .sf-cru-kbd {
-  color:#ffd98c !important;
-  border-color:rgb(230 202 143 / .55) !important;
+  color:#141414 !important;
+  border:1px solid rgb(20 20 20 / .58) !important;
+  border-color:rgb(20 20 20 / .58) !important;
+  background:transparent !important;
 }
 @media (min-width:1800px) and (max-width:2199px) and (min-height:1000px) {
   ${RF} .k-foot .k-word.k-word--primary:not(.is-lamp) { font-size:17px !important; }
@@ -481,6 +486,17 @@ ${RF} > .k-title .sf-cru-preview {
   ${RF} .k-foot .k-word { max-width:100% !important; height:auto !important; min-height:36px !important; white-space:normal !important; overflow-wrap:anywhere; }
   ${RF} .k-foot .sf-cru-keynote, ${RF} .k-foot .sf-cru-fine { max-width:none !important; margin:4px 0 0 !important; font-size:12px !important; line-height:1.35 !important; }
 }
+
+/* —— Frontend pass (2026-11-25) —— */
+/* An empty slot with nothing to fit says so in one line, the size of a description. The sentence set
+   at name size wrapped inside the 300px card and orphaned its last word on a second line. */
+${RF} > .sf-cru-stage.orr-hull--on .orr-hp.is-bare .orr-hp__value {
+  font-size:14px !important; font-weight:400 !important; line-height:1.4 !important;
+  color:var(--dp-ink-mute, #9a9da4) !important; white-space:nowrap !important; }
+/* Each way on sits centred over its consequence. Left-aligned in a column as wide as its note, the
+   pair looked off-centre, though the group itself was centred. */
+${RF} > .k-foot .k-words > li { align-items:center !important; text-align:center !important; }
+${RF} > .k-foot .sf-cru-keynote { text-align:center !important; }
 
 `;
 

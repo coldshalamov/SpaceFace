@@ -74,6 +74,10 @@ ${ROW_LI} { order:2; flex:0 0 auto !important; }
    the still. uiStage skips per-frame draws while this plate covers title-field. */
 ${T}[data-k-stage]:not([data-attract="live"]) .k-world--plate { opacity:1 !important; }
 
+/* the mark is flat at rest, as on the first-run prompt: the band of light that crossed it every eleven
+   seconds was a sheen of the kind this pass took off the keys (frontend pass, 2026-11-26) */
+${T} .dp-logotype::after { display:none !important; content:none !important; }
+
 /* ── THE DOORS ─────────────────────────────────────────────────────────────────────────────── */
 /* A door is a card: its picture fills the top at full colour, and the words stand on a flat caption
    block underneath. A dark gradient used to be washed over the whole picture so the type could sit on
@@ -122,6 +126,8 @@ ${DOOR} > .of-door__line {
   display:-webkit-box !important; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden !important;
   position:static !important; clip:auto !important; clip-path:none !important; width:auto !important; height:auto !important;
   max-width:40ch; min-height:2.9em; margin:6px 0 0 !important; padding:0 !important; overflow-wrap:anywhere;
+  /* no orphan on the second line ("…in Madame Kiln's / Foundry"): the browser evened the break out */
+  text-wrap:pretty;
   font:400 14px/1.45 ${READ} !important; letter-spacing:0 !important; text-transform:none !important;
   color:#a3a6ad !important; opacity:1 !important; text-shadow:none !important; }
 ${DOOR} > .of-door__go {

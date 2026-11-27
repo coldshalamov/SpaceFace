@@ -344,6 +344,10 @@ html.sf-reduce-motion { --k-d-focus: 0ms; --k-d-settle: 0ms; --k-d-temp: 0ms; }
    §6.4 ring (2 px bone, 4 px offset) must therefore also be !important. Gamepad focus likewise. */
 .k-screen :focus-visible { outline: 2px solid var(--k-bone) !important; outline-offset: 4px !important; }
 html.sf-gamepad-focus .k-screen :is(button, a, input, select, textarea, [tabindex]):focus { outline: 2px solid var(--k-bone); outline-offset: 4px; box-shadow: none; }
+/* Each screen sheet gave its footer's ‹ Back key a "lit baseline": a 1.5px gradient under the key's
+   first 120px. Under a 148px key it read as a stray hairline under one key. The key shows focus with
+   its own colour, so the baseline is gone everywhere (frontend pass, 2026-11-25). */
+html body #screens#screens > .k-screen :is(.k-foot, .sf-ng-footer) .sf-back.sf-back.sf-back.sf-back.sf-back { background-image: none !important; }
 /* styles/ui.css styles `input[type=…]`, `select` and the range track/thumb at element+attribute
    specificity, which outranks a lone class. Restate the kit's own §6.4 values at element+class
    specificity so a kit control renders as written; no new value appears here. */
@@ -472,10 +476,19 @@ body.k-screen-top #modal-backdrop { background: none; }
   --sf-pop-settle: var(--dp-ease-settle, cubic-bezier(.16, 1, .3, 1));
   --sf-pop-over: var(--dp-ease-snap, cubic-bezier(.3, 1.6, .4, 1));
 }
+/* The popups keep that flat plate in flight too. The flight HUD's skin (visorHudSkin.js) re-points the
+   glass and the seam at the HUD's navy glass and pale rim on the body, so as soon as a run started every
+   dialog, the search palette, the dossier and the tooltips turned navy again. Each root restates the two
+   tokens: an element's own token outranks the one it would inherit (frontend pass, 2026-11-25). */
+#sf-confirm-root, .sf-find, .sf-drawerlayer, .sf-endgame--c, #sf-why-tip {
+  --sf-pop-glass: #191b1f;
+  --sf-pop-seam: var(--dp-rule-hi, rgb(232 226 212 / .22));
+}
 /* The corner brackets — shared by every pane (::before) and every focused key (::after). */
 @keyframes sf-pop-scrim { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sf-pop-draw { from { transform: scaleX(0); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
-@keyframes sf-pop-rise { from { opacity: 0; transform: translateY(7px); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
+/* A popup rises into place; it is never out of focus on the way (the rise used to start blurred). */
+@keyframes sf-pop-rise { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
 @keyframes sf-pop-tip { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 
 /* ── Confirm ─────────────────────────────────────────────────────────────────────────────────── */
@@ -554,10 +567,34 @@ body.k-screen-top #modal-backdrop { background: none; }
 .sf-confirm__key--lamp:hover, .sf-confirm__key--lamp:focus-visible {
   color: var(--dp-metal-0, #10131a);
   background: var(--dp-lamp-hot, #ffd98c); }
-.sf-confirm__key--hazard { box-shadow: inset 0 -2px 0 var(--dp-danger, #ff5038); }
+/* A destructive key is outlined in the danger colour, like every other key here (a hairline, 8px
+   corners). It used to carry a 2px red bar along its bottom edge, which read as a tab's underline. */
+.sf-confirm__key--hazard { border-color: var(--dp-danger, #ff5038); color: #ff8e7a; box-shadow: none; }
 .sf-confirm__key--hazard:hover, .sf-confirm__key--hazard:focus-visible {
-  color: var(--dp-metal-0, #10131a);
-  background: var(--dp-danger, #ff5038); }
+  color: #141414;
+  background: var(--dp-danger, #ff5038); border-color: var(--dp-danger, #ff5038); }
+/* ── A decision put to the player in flight (comms.js) speaks like the confirm dialog: a flat plate, a
+   hairline, sentence case, one flat gold key for the way forward. The base sheet's button rule set its
+   keys as tracked capitals, and the forward key was an outline. ── */
+#ui-root .sf-endgame--c .sf-endgame__panel--c { box-shadow: none !important; border-radius: 10px !important; }
+#ui-root .sf-endgame--c .sf-endgame__c-prompt {
+  font-family: var(--dp-face-display, "Archivo"), sans-serif !important; font-variation-settings: normal !important; font-stretch: normal !important;
+  font-weight: 800 !important; letter-spacing: -.01em !important; color: #ffffff !important; }
+#ui-root .sf-endgame--c .sf-endgame__c-hint { font-weight: 400 !important; color: #a3a6ad !important; }
+#ui-root .sf-endgame--c .sf-endgame__c-actions { border-top: 1px solid rgb(255 255 255 / .08) !important; padding-top: 16px !important; }
+#ui-root .sf-endgame--c .sf-endgame__c-actions button {
+  min-height: 40px !important; padding: 0 18px !important; border-radius: 8px !important;
+  font-family: var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important;
+  font-variation-settings: normal !important; font-stretch: normal !important; font-weight: 600 !important; font-size: 14px !important; line-height: 1 !important;
+  text-transform: none !important; letter-spacing: 0 !important;
+  color: #f4f5f7 !important; background: #1a1a1d !important; border: 1px solid rgb(255 255 255 / .14) !important; }
+#ui-root .sf-endgame--c .sf-endgame__c-actions button:is(:hover, :focus-visible) { background: #242428 !important; border-color: rgb(255 255 255 / .32) !important; }
+#ui-root .sf-endgame--c .sf-endgame__c-actions button:focus-visible { outline: 2px solid var(--dp-lamp, #f2b950) !important; outline-offset: 2px !important; }
+#ui-root .sf-endgame--c .sf-endgame__c-actions .sf-endgame__c-yes {
+  font-weight: 700 !important; color: #141414 !important; background: var(--dp-lamp, #f2b950) !important; border-color: var(--dp-lamp, #f2b950) !important; }
+#ui-root .sf-endgame--c .sf-endgame__c-actions .sf-endgame__c-yes:is(:hover, :focus-visible) {
+  color: #141414 !important; background: var(--dp-lamp-hot, #ffcf5c) !important; border-color: var(--dp-lamp-hot, #ffcf5c) !important; }
+#ui-root .sf-endgame--c .sf-endgame__c-actions .sf-endgame__c-yes:focus-visible { outline-color: #ffffff !important; }
 /* The Esc legend: a filled cap in the one face the UI reads in, on the radius scale the dialog sets. */
 .sf-confirm__kbd { display: inline-block; padding: 4px 7px 3px; border: 0; border-radius: 4px;
   background: var(--dp-field-ink, rgb(232 226 212 / .08));
@@ -649,7 +686,9 @@ html.sf-reduce-motion .sf-find__row, html.sf-reduce-motion .sf-find__row::before
 .sf-cru-card { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; gap: calc(8px * var(--k-s)); text-align: left; transition: opacity var(--k-d-focus) var(--k-ease); }
 .sf-cru-card > * { margin: 0; }
 .sf-cru-cards:focus-within .sf-cru-card, .sf-cru-cards:hover .sf-cru-card { opacity: 0.62; }
-.sf-cru-card:focus-visible, .sf-cru-card:hover { opacity: 1; outline: none; }
+/* The bright one has to outrank the dimming rule above. It used to be `.sf-cru-card:focus-visible`,
+   which is the weaker selector, so a list that held focus dimmed every card, the focused one too. */
+.sf-cru-cards:focus-within .sf-cru-card:is(:focus-visible, :hover), .sf-cru-cards:hover .sf-cru-card:is(:focus-visible, :hover), .sf-cru-card:is(:focus-visible, :hover) { opacity: 1; outline: none; }
 .sf-cru-card:focus-visible .sf-cru-verb, .sf-cru-card:hover .sf-cru-verb { color: var(--k-signal); }
 .sf-cru-note { margin: var(--k-gap) 0 0; }
 .sf-cru-note:empty { display: none; }
@@ -1133,3 +1172,38 @@ html.sf-reduce-motion #sf-sector-postcard, html.sf-reduce-motion #sf-sector-post
 .sf-arrival__voice { max-width: 56ch; font-style: italic; color: var(--dp-ink-mute, #b0aea6); }
 /* Photo mode keeps the picture clean of transient chrome. */
 body.k-photo #sf-sector-arrival { display: none; }
+
+/* ── First-run motion prompt (frontend pass, 2026-11-26) ──────────────────────────────────────────
+   The first thing a new player reads under the mark. It borrowed the frame's metal-ramp logotype (a
+   cream-to-gold gradient) and the light kit's pool, so the chosen word floated in a 34px glow, and the
+   two choices were set in two sizes (48.8px and 40px). It speaks the title's system now: the mark in
+   flat bone, no rule under it (as on the title), the two choices as two flat cards of one width, the
+   chosen one carrying the doors' 2px gold edge. Scoped to this one screen; the frame's own sheets are
+   not touched. */
+html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-logotype {
+  background: rgb(236 230 216); filter: drop-shadow(0 2px 14px rgb(0 0 0 / .45)); }
+html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-title__rule { display: none; }
+html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-frame__col.of-title-actions { width: auto; max-width: 100%; }
+html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-frame__col.of-title-actions::before { display: none; }
+/* both cards as wide as the wider one (the column closes on its own content), never wider than the frame */
+html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit {
+  flex-direction: column; align-items: stretch; gap: 12px;
+  width: max-content; min-width: min(240px, 100%); max-width: 100%; }
+html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit > li {
+  width: 100%; box-sizing: border-box; padding: 14px 18px 13px; background: #141416;
+  border: 1px solid rgb(255 255 255 / .12); border-radius: 10px; transition: border-color .16s ease-out; }
+html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit > li:has(> button:is(:hover, :focus-visible)) {
+  border-color: #f2b950; box-shadow: 0 0 0 1px #f2b950; }
+html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit > li > button.dp-lit__item {
+  display: block; height: auto; min-height: 0; margin: 0; padding: 0; text-align: left; white-space: normal;
+  background: none; border: 0; border-radius: 0; box-shadow: none; outline: none;
+  font: 700 24px/1.2 var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif;
+  letter-spacing: 0; text-transform: none; color: #f4f5f7; text-shadow: none; }
+html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit > li > button.dp-lit__item::before,
+html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit > li > button.dp-lit__item::after { display: none; content: none; }
+html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit > li > .dp-lit__note {
+  margin: 4px 0 0; padding: 0; font: 400 14px/1.4 var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif;
+  color: #a3a6ad; text-shadow: none; }
+/* No paragraph ends on one orphaned word ("…the run you are flying / now."): the browser moves a word
+   down from the line before. Browsers without it wrap as they always did. (frontend pass, 2026-11-26) */
+:where(p, li, dd, dt, figcaption, blockquote) { text-wrap: pretty; }

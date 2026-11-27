@@ -67,7 +67,9 @@ html body #screens > .k-screen.sf-crucible-fortify .sf-fortify-plan text { fill:
 .sf-fortify-position { margin:8px 0 0; min-height:1.5em; color:#ffffff; }
 .sf-fortify-sockets { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
 .sf-fortify-sockets button,.sf-fortify-device { min-height:40px; text-align:left; }
-.sf-fortify-shelf { overflow:auto; min-height:0; padding-right:8px; }
+/* The cards sit flush on the page's right edge (the footer's keys end there too). An 8px inset kept them
+   short of it to clear a scrollbar that only exists while the shelf overflows. */
+.sf-fortify-shelf { overflow:auto; min-height:0; padding-right:0; }
 .sf-fortify-device { width:100%; display:grid; grid-template-columns:52px minmax(0,1fr); align-items:start; gap:8px 14px; border:1px solid rgb(255 255 255 / .30); border-radius:8px; padding:12px 14px; background:rgb(18 18 19 / .97); color:#ffffff; cursor:pointer; text-transform:none !important; letter-spacing:normal !important; }
 .sf-fortify-device__body { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; min-width:0; }
 .sf-fortify-device strong { font:600 17px var(--dp-face-read); color:#ffffff; }
@@ -158,9 +160,9 @@ html body #screens > .k-screen.sf-crucible-fortify .sf-fortify-sockets button:ho
   border-color:rgb(255 255 255 / .62) !important; color:#ffffff; }
 html body #screens > .k-screen.sf-crucible-fortify .sf-fortify-sockets button[aria-pressed=true] {
   color:#ffd98c !important;
-  border:1px solid rgb(230 202 143 / .82) !important;
-  background:rgb(224 181 94 / .18) !important;
-  box-shadow:inset 0 0 16px rgb(224 181 94 / .12) !important; }
+  border:1px solid #f2b950 !important;
+  background:rgb(242 185 80 / .14) !important;
+  box-shadow:none !important; }
 html body #screens > .k-screen.sf-crucible-fortify .sf-fortify-shelf { display:flex; flex-direction:column; gap:8px; }
 html body #screens > .k-screen.sf-crucible-fortify .sf-fortify-device {
   flex:0 0 auto; padding:12px 14px;
@@ -173,10 +175,12 @@ html body #screens > .k-screen.sf-crucible-fortify .sf-fortify-device:hover {
   border-color:rgb(255 255 255 / .62);
   background:
     rgb(23 23 24 / .98); }
+/* (A chosen device or position is a flat gold edge on a flat tint — the inner glow and lift went in the
+   frontend pass of 2026-11-27, with the same glow on every other chosen card of the Swarm family.) */
 html body #screens > .k-screen.sf-crucible-fortify .sf-fortify-device[aria-pressed=true] {
-  border:1px solid rgb(230 202 143 / .82);
-  background:rgb(224 181 94 / .18);
-  box-shadow:inset 0 0 18px rgb(224 181 94 / .12), 0 6px 18px rgb(0 0 1 / .5);
+  border:1px solid #f2b950;
+  background:rgb(242 185 80 / .14);
+  box-shadow:none;
   color:#ffd98c; }
 html body #screens > .k-screen.sf-crucible-fortify .sf-fortify-state { flex:0 0 auto; margin-top:10px; padding:12px 14px; }
 html body #screens > .k-screen.sf-crucible-fortify .sf-fortify-state h2 { margin:0; }
@@ -398,6 +402,20 @@ html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual
 html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-stage {
   justify-content:flex-start !important; gap:32px !important; padding:0 !important; min-height:0 !important; }
 html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-filters { display:none !important; }
+/* The purse stands beside the keys as a plain card on their centre line. It was a loose gold line
+   bottom-aligned in the key row, its middle 8px under the keys'. */
+html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-foot.sf-cru-foot { align-items:center !important; gap:16px !important; }
+html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-foot .sf-cru-fine {
+  margin:0 !important; padding:0 12px !important; height:36px !important; display:inline-flex !important; align-items:center !important; gap:6px !important;
+  background:#141416 !important; border:1px solid rgb(255 255 255 / .08) !important; border-radius:8px !important;
+  font-size:13px !important; color:#9a9da4 !important; }
+/* Three offers are read side by side, so all three stay solid: the kit's spotlight (the others at 62%,
+   which let the paused scene through their text) is for long lists. The focused offer carries the same
+   2px gold edge as a door on the title and a pilot card. */
+html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card.sf-cru-card { opacity:1 !important; }
+html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card.sf-cru-card:is(:hover, :focus-visible) { border-color:rgb(255 255 255 / .32) !important; }
+html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card.sf-cru-card:focus-visible {
+  outline:2px solid #f2b950 !important; outline-offset:2px !important; border-color:#f2b950 !important; }
 
 /* The schematic Refit is built round its drawing, and the drawing is sized to the room between that
    screen's header and footer. So those two keep their height and lose the box: a title in one corner of

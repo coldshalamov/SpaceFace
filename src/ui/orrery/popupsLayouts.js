@@ -221,6 +221,23 @@ const CSS = `
   #screens .sf-drawer__verb:focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px !important; }
 }
 
+/* ── 4. The dossier is a floating sheet (2026-11-25) ──────────────────────────────────────────
+   It stood flush against the top and right edges of the screen, in a 2px ice-coloured frame with 2px
+   corners: its top and right sides were cut off by the screen edge. It sits 16px inside those edges
+   now, in the 1px neutral hairline and 10px corners of every other card. On a phone and on a very
+   short frame it still fills its side of the screen, as section 2 sets out. */
+#screens .sf-drawerlayer > .sf-drawer--entity.sf-drawer--entity {
+  top: 16px; right: 16px; max-height: calc(100% - 32px);
+  border-width: 1px !important; border-style: solid !important; border-color: rgb(255 255 255 / .14) !important;
+  border-radius: 10px !important; box-shadow: none !important; }
+@media (max-width: 640px) {
+  #screens .sf-drawerlayer > .sf-drawer--entity.sf-drawer--entity { top: 0; right: 0; max-height: none; border-radius: 0 !important; }
+}
+@media (min-width: 641px) and (max-height: 560px) {
+  #screens .sf-drawerlayer > .sf-drawer--entity.sf-drawer--entity {
+    top: 8px; right: 8px; max-height: none; border-radius: 10px 10px 0 0 !important; }
+}
+
 @media (forced-colors: active) {
   .sf-find .sf-find__pane, .sf-drawerlayer > .sf-drawer--entity { background: Canvas; color: CanvasText; border-color: CanvasText; }
   .sf-find .sf-find__dismiss:focus-visible { outline: 2px solid Highlight !important; }

@@ -135,9 +135,11 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     tablist.appendChild(tab); return tab;
   });
   // The third step is not a tab yet, but its number sits in the same chip as the first two (it was plain
-  // "03 Review equipment", so the stepper read two chips and one run of text).
+  // "03 Review equipment", so the stepper read two chips and one run of text). Only the label is ever
+  // rewritten (update() below) — writing the whole element's text would flatten the chip again.
   const nextStep = make('span', 'orr-prep-nextstep');
-  nextStep.append(make('span', 'orr-prep-step', '03'), make('span', '', 'Review equipment'));
+  const nextStepLabel = make('span', '', 'Review equipment');
+  nextStep.append(make('span', 'orr-prep-step', '03'), ' ', nextStepLabel);
   const summary = make('p', 'orr-prep-summary', '');
   const stakeNumbers = [];
   nav.append(tablist, nextStep, summary); root.insertBefore(nav, stage);
@@ -245,7 +247,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     const purseBits = startsAtZero ? ' · 0 Scrap to start'
       : isSwarm ? ` · ${purse.toLocaleString('en-US')} cr to spend` : '';
     summary.textContent = `${state.daily ? 'Daily · ' : ''}${modeName(state.ruleset)} · ${state.arenaLabel || 'Arena'} · ${loadout.hull.name}${purseBits}`;
-    nextStep.textContent = isSwarm ? '03 Review equipment' : '03 Launch';
+    nextStepLabel.textContent = isSwarm ? 'Review equipment' : 'Launch';
     if (isSwarm) enter.textContent = 'Review equipment →';
     // The purse is a mechanical counter: it rolls to the new stake and settles. Non-swarm terms
     // have no number to roll, so they arrive as plain readings.

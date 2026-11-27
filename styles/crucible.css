@@ -899,6 +899,116 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench
   color: #9a9da4 !important;
 }
 
+/* ---------------------------------------------------------------------------------------------
+   Layout pass (2026-11-25). The stage used to stop at 1040px wide (a cap the shared crucible block
+   in src/ui/deckplate/screens.js puts on every shop stage), which left the right 40% of the page
+   empty; the footer's keys were capped at 40ch inside three equal tracks, so they stopped short of
+   the right edge. The work now fills the page on the same gutter and title size as the other Swarm
+   screens: three columns on a laptop, and from 990px of height the slot list and its inspector share
+   the left column while the ship takes the rest.
+   --------------------------------------------------------------------------------------------- */
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench {
+  padding: 24px clamp(24px, 5vw, 96px) !important;
+  gap: 20px !important;
+}
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .k-title h1,
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .k-title .k-t-title {
+  font-size: 40px !important;
+  line-height: 1.1 !important;
+}
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .sf-cru-stage {
+  width: 100% !important;
+  max-width: none !important;
+  align-self: stretch !important;
+  grid-template-columns: minmax(380px, 1fr) minmax(300px, 0.85fr) minmax(360px, 1.05fr) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  gap: 20px !important;
+}
+/* the ship card and the inspector are placed straight into the stage's grid */
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__aside {
+  display: contents !important;
+}
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .sf-cru-stage > .sf-cru-rows {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  min-height: 0 !important;
+}
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__ship-card {
+  grid-column: 2;
+  grid-row: 1;
+  flex: none;
+  align-self: center;
+  width: 100%;
+  height: auto;
+}
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__ship-canvas {
+  flex: none;
+  aspect-ratio: 1 / 1;
+  margin-top: 8px;
+}
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__inspector {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: center;
+  min-width: 0;
+}
+/* footer: keys as wide as their words, in a row from the left, each with its note under it */
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .k-foot .k-words {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: flex-start !important;
+  align-items: flex-start !important;
+  gap: 12px 16px !important;
+}
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .k-foot .k-words > li {
+  flex: 0 1 auto !important;
+  width: auto !important;
+  min-width: 240px !important;
+  max-width: 400px !important;
+}
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .k-foot .sf-cru-keynote,
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .k-foot .sf-cru-fine {
+  max-width: 36ch !important;
+}
+
+/* Tall frames: the list and what it selected on the left, the ship at the full height of the page.
+   Both columns start on one top line under the title and end on one bottom line: the list takes the
+   room above its inspector, its rows growing a little (to 76px) and no further, so no card holds a
+   void. Sized by its words alone, the left column once stopped 143px short of the ship card. */
+@media (min-height: 990px) and (min-width: 761px) {
+  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .sf-cru-stage {
+    grid-template-columns: clamp(480px, 36%, 700px) minmax(0, 1fr) !important;
+    grid-template-rows: minmax(min-content, 1fr) auto !important;
+    gap: 16px 24px !important;
+  }
+  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .sf-cru-stage > .sf-cru-rows {
+    align-self: stretch;
+    justify-content: space-between;
+  }
+  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .sf-cru-stage > .sf-cru-rows > li {
+    flex: 1 1 auto !important;
+    max-height: 76px !important;
+  }
+  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__ship-card {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: stretch;
+    height: 100%;
+    min-height: 0;
+  }
+  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__ship-canvas {
+    flex: 1 1 auto;
+    aspect-ratio: auto;
+    margin-top: 12px;
+  }
+  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__inspector {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: end;
+  }
+}
+
 /* Compact laptop height (1366x650) */
 @media (max-height: 700px) and (min-width: 761px) {
   html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench {
@@ -1009,6 +1119,27 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench
     display: none !important;
   }
 }
+/* The layout pass above read on a phone: one column, the ship a card again, each key the full width */
+@media (max-width: 760px) {
+  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__ship-card {
+    grid-column: auto;
+    grid-row: auto;
+    align-self: stretch;
+    width: auto;
+  }
+  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__ship-canvas {
+    flex: 1 1 auto;
+    aspect-ratio: auto;
+  }
+  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .k-foot .k-words {
+    flex-direction: column;
+  }
+  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .k-foot .k-words > li {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+  }
+}
 
 /* ============================================================================================
    RUN OVER (.sf-runover) — footer row balance + ring-free Fatal Blow & Last Hits card
@@ -1031,10 +1162,12 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   filter: none;
   box-shadow: none;
 }
+/* The Enter cap on the gold Again key: an outline in the key's ink, as on every gold key of the Swarm family
+   (a 12% black chip was a second, murkier gold). Frontend pass, 2026-11-27. */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__key {
-  border: 0;
+  border: 1px solid rgb(20 20 20 / .58);
   border-radius: 6px;
-  background: rgb(0 0 0 / .12);
+  background: transparent;
   color: #141414;
 }
 /* Defeat / retired / extracted: full-width gold Again over ONE balanced row of quiet buttons (no orphaned Share!) */
@@ -1068,25 +1201,62 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   border-color: rgb(255 255 255 / .3);
 }
 
-/* Right-side ring-free Fatal Blow & Last Hits card */
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__impact {
-  position: absolute;
-  right: clamp(24px, 4.5vw, 72px);
-  top: 50%;
-  transform: translateY(-50%);
-  width: min(440px, calc(42vw - 32px));
-  padding: 20px 22px;
+/* Run Over is one row of two: the summary and the fatal-blow card stand on the same top and bottom
+   edges, and the card takes the width the summary leaves, up to 440px. The row is content-sized (it is
+   as tall as the taller column) and both columns stretch to it; centred apart, the two differed by
+   12px at each end. Pinned to the screen's right edge, the card left a hole between them (layout pass,
+   2026-11-25). */
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 440px);
+  grid-template-rows: minmax(0, auto);
+  grid-template-areas: none !important;
+  justify-content: start;
+  align-content: center;
+  align-items: stretch;
+  column-gap: 24px;
+  row-gap: 0 !important;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+  padding: 16px clamp(24px, 5vw, 96px) !important;
+}
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__plate {
+  grid-area: 1 / 1;
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  min-height: 0;
+  width: min(600px, calc(52vw - 24px));
+  max-height: 100%;
+}
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__again:focus-visible {
+  outline-color: #ffffff !important;
+  outline-offset: 2px !important;
+}
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__impact {
+  grid-area: 1 / 2;
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+  padding: 20px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "head" "stage" "vitals" "hits";
   gap: 16px;
-  background: rgb(18 18 20 / .92);
-  border: 1px solid rgb(255 255 255 / .08);
-  border-radius: 8px;
+  background: #141416;
+  border: 1px solid rgb(255 255 255 / .1);
+  border-radius: 10px;
   z-index: 2;
   pointer-events: none;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-head {
+  grid-area: head;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1105,8 +1275,10 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   color: #ff8e7a;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-stage {
+  grid-area: stage;
   position: relative;
-  height: 190px;
+  min-height: 190px;
+  container-type: size;
   display: grid;
   place-items: center;
   background: #0e0e10;
@@ -1114,9 +1286,13 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   border-radius: 8px;
   overflow: hidden;
 }
+/* The picture is 112 units of the diagram's 190 (the arrow's tip stops just short of the hull), so it
+   takes that share of the stage's height at every size. It is sized in container units and the stage
+   contains its size: set in percent, the picture fell back to its 1024px render while the card was
+   being measured, and stood as tall as the screen. */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-hull {
-  width: 112px;
-  height: 112px;
+  width: auto;
+  height: calc(100cqh * 112 / 190);
   object-fit: contain;
   display: block;
   z-index: 1;
@@ -1130,6 +1306,7 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   z-index: 2;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vitals {
+  grid-area: vitals;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
@@ -1172,6 +1349,7 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   background: #f4f5f7;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hits {
+  grid-area: hits;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1226,13 +1404,13 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   justify-content: center;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-bar {
-  width: 12px;
+  width: min(28px, 60%);
   border-radius: 3px 3px 0 0;
   background: rgb(255 112 88 / .48);
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-col.is-fatal .sf-runover__hit-bar {
   background: #ff5038;
-  box-shadow: 0 0 12px rgb(255 80 56 / .45);
+  box-shadow: none;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-who {
   font: 600 12px/1 var(--dp-face-read, "Instrument Sans", sans-serif);
@@ -1254,19 +1432,61 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
     gap: 12px;
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-stage {
-    height: 156px;
-  }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-hull {
-    width: 96px;
-    height: 96px;
+    min-height: 156px;
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-well {
     height: 36px;
   }
 }
 
+/* From 1180px the summary leaves the card its full 440px. There the picture is a 240px panel as tall
+   as the card, with the three vitals stacked beside it: across the card's whole width it was a 394x190
+   panel holding a drawing about 130px wide (layout pass, 2026-11-26). The diagram is drawn 240x190, so
+   the sheet is sized by the panel's height and centred on it. Narrower, the card keeps one column and
+   the picture takes whatever height the summary leaves above the last hits. */
+@media (min-width: 1180px) {
+  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__impact {
+    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "head head" "stage vitals" "hits hits";
+  }
+  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__arc-svg {
+    left: 50%;
+    right: auto;
+    width: auto;
+    aspect-ratio: 240 / 190;
+    transform: translateX(-50%);
+  }
+  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vitals {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 22px;
+  }
+  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital {
+    gap: 8px;
+  }
+  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-pct {
+    font-size: 20px;
+  }
+  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-word {
+    font-size: 13px;
+  }
+}
+@media (min-width: 1180px) and (max-height: 700px) {
+  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vitals {
+    gap: 14px;
+  }
+}
+
 @media (max-width: 760px) {
+  /* One column again: the summary over the card, the page scrolling as one. */
+  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover {
+    display: block !important;
+    padding: 0 !important;
+  }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__plate {
+    width: auto;
     padding: 16px 16px 12px;
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__title {
@@ -1325,7 +1545,7 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
     gap: 10px;
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-stage {
-    height: 108px;
+    min-height: 108px;
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-hull {
     width: 68px;
