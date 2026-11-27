@@ -101,6 +101,21 @@ import { pl17OldRacer } from './pl17OldRacer.js';
 import { pl18LostStop } from './pl18LostStop.js';
 import { pl19BellsTwin } from './pl19BellsTwin.js';
 import { pl20JC } from './pl20JC.js';
+import { pl21Lamplighter } from './pl21Lamplighter.js';
+import { pl22SlipwayKids } from './pl22SlipwayKids.js';
+import { pl23AnselsQueue } from './pl23AnselsQueue.js';
+import { pl24LeakingContainer } from './pl24LeakingContainer.js';
+import { pl25HeadcountBoard } from './pl25HeadcountBoard.js';
+import { pl26SleepingTug } from './pl26SleepingTug.js';
+import { pl27RejectedPlates } from './pl27RejectedPlates.js';
+import { pl28CoolantSnowball } from './pl28CoolantSnowball.js';
+import { pl29CrateDice } from './pl29CrateDice.js';
+import { pl30TheDoorToll } from './pl30TheDoorToll.js';
+import { pl31DrillFormation } from './pl31DrillFormation.js';
+import { pl32MailbagChutes } from './pl32MailbagChutes.js';
+import { pl33FuneralTow } from './pl33FuneralTow.js';
+import { pl34WicksWindows } from './pl34WicksWindows.js';
+import { pl35PhoebeQuiet } from './pl35PhoebeQuiet.js';
 import { outriderPlant } from './outriderPlant.js';
 import { overtimeMugPlant } from './overtimeMug.js';
 import { ownFaultPlant } from './ownFaultPlant.js';
@@ -277,6 +292,21 @@ const PLANTS = Object.freeze([
   pl18LostStop,
   pl19BellsTwin,
   pl20JC,
+  pl21Lamplighter,
+  pl22SlipwayKids,
+  pl23AnselsQueue,
+  pl24LeakingContainer,
+  pl25HeadcountBoard,
+  pl26SleepingTug,
+  pl27RejectedPlates,
+  pl28CoolantSnowball,
+  pl29CrateDice,
+  pl30TheDoorToll,
+  pl31DrillFormation,
+  pl32MailbagChutes,
+  pl33FuneralTow,
+  pl34WicksWindows,
+  pl35PhoebeQuiet,
   afterHoursCoachPlant,
   anselsDishPlant,
   badMagnetPlant,

@@ -91,21 +91,21 @@ or does not.
 
 | ID | Where | What happens | What the player can do | State |
 |---|---|---|---|---|
-| PL-21 | Helios | A lamplighter's skiff goes lamp to lamp along the crescent | Follow it; it ends at a dark one it cannot reach | OPEN |
-| PL-22 | Helios | Three kids in tiny skiffs race the Slipway | Beat their line and they follow you round the harbor for a minute | OPEN |
-| PL-23 | Tethys | Ansel's lunch queue: ships line up at the shutter | Wait your turn for a hull patch; jump it and get honked out | OPEN |
-| PL-24 | Tethys | A container with a loose door leaks small boxes down the track | Follow the trail, or shut the door with a bump | OPEN |
-| PL-25 | Ceres | The headcount board changes as barges really go in and out | Block a mouth and watch the number hang | OPEN |
-| PL-26 | Ceres | A miner asleep in a tug at Mouth Four | Bump it: *"I'm up. I'm up."* | OPEN |
-| PL-27 | Vesta | A pile of rejected plates on the apron | Throw one into the furnace: the next pour is bigger | OPEN |
-| PL-28 | Vesta | The coolant crew pelt each other with frozen lumps on their break | Join in. They aim at you now | OPEN |
-| PL-29 | Sker | Two hulls playing dice with a tumbling crate | Shove the crate mid-roll; each blames the other | OPEN |
-| PL-30 | Sker | The Door stops you: *"Toll."* | Pay, show Vane's mark, or try shoving the Door once | OPEN |
-| PL-31 | Dione | A drill formation wheels under the gate ring | Hold the gap in it for ten seconds: *"Again. With him."* | OPEN |
-| PL-32 | Io | Couriers sling mailbags at the chutes from further and further back | Take a bag and try; the chute keeps score | OPEN |
-| PL-33 | Pallas | A funeral tow passes and every light on Rib Street dims | Dim yours and be nodded to; do not and be remembered | OPEN |
-| PL-34 | Ashfall | Wick lights one window in the scar for each relief run finished | Count them | OPEN |
-| PL-35 | Phoebe | During the Quiet, a boost makes every ship in the harbor turn its lamps on you | Sit still, or explain yourself to Keeper Aud | OPEN |
+| PL-21 | Helios | A lamplighter's skiff goes lamp to lamp along the crescent | Follow it; it ends at a dark one it cannot reach | SHIPPED batch11 — pl21Lamplighter.js: lazy crescent spawn, lamp rhythm, stall at the dark one, player lights it. |
+| PL-22 | Helios | Three kids in tiny skiffs race the Slipway | Beat their line and they follow you round the harbor for a minute | SHIPPED batch11 — pl22SlipwayKids.js: lazy Slipway sprint; win and they escort 60 s, lose feeds PL-211. |
+| PL-23 | Tethys | Ansel's lunch queue: ships line up at the shutter | Wait your turn for a hull patch; jump it and get honked out | SHIPPED batch11 — pl23AnselsQueue.js: wait slow behind the queue for the patch; jump it and get honked out. |
+| PL-24 | Tethys | A container with a loose door leaks small boxes down the track | Follow the trail, or shut the door with a bump | SHIPPED batch11 — pl24LeakingContainer.js: leaking trail pays per box; bumping the door shut pays once and stops it. |
+| PL-25 | Ceres | The headcount board changes as barges really go in and out | Block a mouth and watch the number hang | SHIPPED batch11 — pl25HeadcountBoard.js: real barge count; plug the mouth 4 s and the board hangs, clear it and it resumes. |
+| PL-26 | Ceres | A miner asleep in a tug at Mouth Four | Bump it: *"I'm up. I'm up."* | SHIPPED batch11 — pl26SleepingTug.js: one real bump wakes Mouth Four with the exact line. |
+| PL-27 | Vesta | A pile of rejected plates on the apron | Throw one into the furnace: the next pour is bigger | SHIPPED batch11 — pl27RejectedPlates.js: furnace melts towed plates, stacking pl27NextPourBonus. |
+| PL-28 | Vesta | The coolant crew pelt each other with frozen lumps on their break | Join in. They aim at you now | SHIPPED batch11 — pl28CoolantSnowball.js: 4 s lump rhythm; a player-attributed return joins the fight and they aim at you. |
+| PL-29 | Sker | Two hulls playing dice with a tumbling crate | Shove the crate mid-roll; each blames the other | SHIPPED batch11 — pl29CrateDice.js: 5 s rolls; touching the crate mid-roll starts the blame. |
+| PL-30 | Sker | The Door stops you: *"Toll."* | Pay, show Vane's mark, or try shoving the Door once | SHIPPED batch11 — pl30TheDoorToll.js: the exact word, three honest ways — pay 250, Vane's mark, or learn. |
+| PL-31 | Dione | A drill formation wheels under the gate ring | Hold the gap in it for ten seconds: *"Again. With him."* | SHIPPED batch11 — pl31DrillFormation.js: hold the open slot speed-matched 10 s, exact line. |
+| PL-32 | Io | Couriers sling mailbags at the chutes from further and further back | Take a bag and try; the chute keeps score | SHIPPED batch11 — pl32MailbagChutes.js: player-thrown bags score by distance, chute best persists on world. |
+| PL-33 | Pallas | A funeral tow passes and every light on Rib Street dims | Dim yours and be nodded to; do not and be remembered | SHIPPED batch11 — pl33FuneralTow.js: dim lamps 3 s for the nod; boost past and Rib Street remembers. |
+| PL-34 | Ashfall | Wick lights one window in the scar for each relief run finished | Count them | SHIPPED batch11 — pl34WicksWindows.js: each Ashfall relief completion lights another window on the scar landmark. |
+| PL-35 | Phoebe | During the Quiet, a boost makes every ship in the harbor turn its lamps on you | Sit still, or explain yourself to Keeper Aud | SHIPPED batch11 — pl35PhoebeQuiet.js: boost in the Quiet turns every lamp on you; 5 s stillness settles it. |
 | PL-105 | Tethys | The standoff. Where the two halves' queues merge at the border gate, one Customs ship and one Pitborn ship end up nose to nose — every shift, neither yielding | Shove them apart and both halves honk thanks; or nudge your side's ship through, and the other half closes ranks on you for a week | SHIPPED (registered in src/systems/plants/) |
 | PL-106 | Sker | The parts sled. A scrapper on a sled works the Chop Line all day, catching what the claws drop. Take a part out of the air and the sled shadows you through the market till Market Night — bids run low with it there | Let the sled eat; or steal from a sled and haggle under its witness | SHIPPED (registered in src/systems/plants/) |
 | PL-107 | Ceres | The empty slot. A barge misses its number and the whole shift circles the Rock an extra lap rather than re-count. Lead the barge home and the mouth flashes thanks; slide into its slot yourself and the board counts you in — mouth right-of-way included | Return it; or fly as barge nine for a day, and Dessa Kroll reads the board twice | SHIPPED (registered in src/systems/plants/) |
@@ -232,7 +232,7 @@ Each is a trigger and the exact line. One line, once, shortly after the deed; ne
 | PL-187 | You thread the Charon arch on the inhale | *"Somebody threaded the arch on the inhale."* | DRAFT 2026-11-11 |
 | PL-209 | You relight a dead lane's beacons | *"Dead lane relit. Traffic appreciates it."* | DRAFT 2026-11-11 |
 | PL-210 | Slate mends something of yours overnight | *"Somebody left a welder work. It's done."* | DRAFT 2026-11-11 |
-| PL-211 | A Slipway kid beats you in a race | *"One of the crescent kids took a race."* | DRAFT 2026-11-11 |
+| PL-211 | A Slipway kid beats you in a race | *"One of the crescent kids took a race."* | SHIPPED batch11 — pl22SlipwayKids.js emits plants:pl211:kidWonRace; bandRadio maps to the authored player.kid_took_a_race (static_96). |
 | PL-240 | You wear the same mark into all five towns | *"That mark's been around. So has its rope."* | DRAFT 2026-11-11 |
 | PL-241 | The tug tows you in while you played dead | *"One derelict recovered. It waved."* | DRAFT 2026-11-11 |
 | PL-242 | A frozen Wasp rides the Cryo ice barge | *"The ice barge has a new figurehead."* | DRAFT 2026-11-11 |

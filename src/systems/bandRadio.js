@@ -283,6 +283,10 @@ export function deriveBandEventKeys(event, payload = {}, state = {}) {
     // PL-53: rode a freight string through a sector gate on the rope.
     return ['player.freight_stowaway'];
   }
+  if (event === 'plants:pl211:kidWonRace') {
+    // PL-211 via PL-22's lost race — authored line lives on player.kid_took_a_race (static_96).
+    return ['player.kid_took_a_race'];
+  }
   if (event === 'plants:pl135:bellCracked') {
     // PL-135 via PL-19's crack strike — same authored Static line as the radioObserver composition.
     return ['player.cracked_ceres_bell'];
@@ -585,7 +589,7 @@ export const bandRadio = {
       'plants:radio:beatTugToWreck', 'plants:radio:bellCracked', 'plants:radio:threeRaceWins',
       'plants:radio:fiveTownsOneDay', 'plants:radio:markAllTowns', 'plants:radio:ceresBellTwice',
       'plants:pl10:freightStowaway', 'plants:pl57:fridgeMoved',
-      'plants:pl111:beatTug', 'plants:pl185:lineCut', 'plants:pl135:bellCracked',
+      'plants:pl111:beatTug', 'plants:pl185:lineCut', 'plants:pl135:bellCracked', 'plants:pl211:kidWonRace',
       'claim:raidRepelled', 'claim:defenseResolved', 'massline:npcLineCut',
       // Lane Nine mercy batch (PL-305..PL-320): direct seams + plantsRadioObserverMercy
       // receipts (one per settled deed, emitted at most once per session).
