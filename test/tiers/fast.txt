@@ -38,6 +38,20 @@ test/ui-control-labels.test.mjs
 test/ui-gamepad-slider-select-nav.test.mjs
 test/ui-grammar-matrix.test.mjs
 test/player-counts.test.mjs
+test/player-money-format.test.mjs
+test/player-raw-ids.test.mjs
+test/ui-stage-popups.test.mjs
+test/render-clock-hygiene.test.mjs
+test/defined-content-census.test.mjs
+test/ovh-07-line-heads-and-orbit-fire.test.mjs
+test/ovh-02-all-arena-floor-shops.test.mjs
+test/ovh-12-08-automation-and-rock-cue.test.mjs
+test/inference-plants-batch6.test.mjs
+test/ui-panel-frame-contract.test.mjs
+test/boss-armor-plates.test.mjs
+test/adventure-arena-sites.test.mjs
+test/ledger-a12-c26-fixes.test.mjs
+test/inference-plants-batch9.test.mjs
 test/weapon-clips.test.mjs
 # The Q5 guards themselves: a new source-slice anti-pattern, a drifted tier manifest, or a
 # reference record that writes on a failed run must fail the fast tier.

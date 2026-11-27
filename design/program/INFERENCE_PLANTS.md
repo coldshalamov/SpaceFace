@@ -34,9 +34,9 @@ or does not.
 | PL-04 | **Scramble.** When cargo spills in a lane, nearby civilians each grab a pod and scatter; the owner hails for help | Help the owner, join the scramble, or grab the thieves | SHIPPED 1332907af733 |
 | PL-05 | **Road rage.** Shove the same civilian twice and they shove back once, badly, then run | Laugh; or it knocks you into something | SHIPPED b34318ddee21 |
 | PL-06 | **Tailgater.** Cut off a loaded hauler and it follows you for twenty seconds with its horn down | Outrun it, or lead it somewhere it will regret | SHIPPED 4fb8e0a3fb72 |
-| PL-07 | **Witness.** A crime seen by the bus is mentioned by Benny on open radio and the fine is waiting at your next dock | Stop the bus leaving, or do not be seen | OPEN |
+| PL-07 | **Witness.** A crime seen by the bus is mentioned by Benny on open radio and the fine is waiting at your next dock | Stop the bus leaving, or do not be seen | SHIPPED batch9 — `src/systems/plants/pl07Witness.js`: 18 s lane window, hold-on-Line/disabled drive cancels, radio report + dock-settled fine via economy:chargeCredits |
 | PL-08 | **Applause.** A slingshot kill within sight of a station makes its dock lamps flash twice | Do it on purpose | SHIPPED batch6 — pl08Applause.js: thrown kill near a station flashes dock lamps twice |
-| PL-09 | **The recovery tug.** A wreck left in a lane is collected by a real tug that comes from the nearest dock | Race it for the wreck; or cut its line | OPEN (877da7c6 reverted a756f3c3: minted a string-id tug, bypassed npcJobs, tug never left) |
+| PL-09 | **The recovery tug.** A wreck left in a lane is collected by a real tug that comes from the nearest dock | Race it for the wreck; or cut its line | SHIPPED batch9 — `src/systems/plants/pl09RecoveryTug.js`: leases a real working mover through npcJobsRuntime.requestTowAssist (numeric ids, own lease lifecycle); beat-it and line-cut outcomes feed PL-111/PL-185 |
 | PL-10 | **Getaway.** While wanted, riding a freight string or the Noon Train out of a sector loses the search | Learn the timetable | SHIPPED batch6 — pl10Getaway.js: gate crossing latched to freight; wanted drops the search |
 | PL-101 | **The far berth.** Cut the dock queue under boost and every horn behind you holds down; the dock berths you at the far pier. Cut in twice more and the pier is chalked with your tag — the walk is yours now | Queue like the rest; or own the joke and the exercise | DRAFT 2026-11-11 |
 | PL-102 | **Mistaken.** Park dead-still in a lane for a minute, lamps off. A patrol sweeps you with its lamp and taps your hull twice. Play dead through it and the recovery tug clamps on and tows you in as a wreck | Wave a lamp and be on your way; or ride the tow in and explain yourself at the dock | DRAFT 2026-11-11 |
@@ -218,7 +218,7 @@ Each is a trigger and the exact line. One line, once, shortly after the deed; ne
 | PL-58 | You win the Pit | *"Lights came up at the Pit last night."* | SHIPPED 86ea9fb8b546 |
 | PL-59 | You lose a search while wanted | *"Concord would like a word with a certain rope."* | SHIPPED 99136ecd8ae0 |
 | PL-60 | You finish a town's first job | the town's name, and *"says thanks, whoever you are."* | SHIPPED a96f601d0e9f |
-| PL-111 | You beat the recovery tug to a wreck | *"Today, the tug came second."* | DRAFT 2026-11-11 |
+| PL-111 | You beat the recovery tug to a wreck | *"Today, the tug came second."* | SHIPPED batch9 — `plants:pl111:beatTug` → `player.beat_tug` in bandRadio + 040-band |
 | PL-112 | You ride the Plume | *"Heard the Plume had a passenger."* | DRAFT 2026-11-11 |
 | PL-113 | You settle Tolliver's whole list at a dock | *"Kind Regards reports all square. Suspicious."* | DRAFT 2026-11-11 |
 | PL-134 | Your yard's lamp is lit for the first night | *"New light in the belt. Somebody's home."* | DRAFT 2026-11-11 |
@@ -227,7 +227,7 @@ Each is a trigger and the exact line. One line, once, shortly after the deed; ne
 | PL-160 | You return stolen cargo to its owner | *"Stolen goods came home today. No questions."* | DRAFT 2026-11-11 |
 | PL-161 | Your yard wins its first raid | *"The rock with the light kept its light."* | DRAFT 2026-11-11 |
 | PL-162 | You dock at all five towns in one day | *"Five towns, one rope, one day."* | DRAFT 2026-11-11 |
-| PL-185 | You cut another ship's tow line | *"A line was cut out there. Neat work."* | DRAFT 2026-11-11 |
+| PL-185 | You cut another ship's tow line | *"A line was cut out there. Neat work."* | SHIPPED batch9 — `plants:pl185:lineCut` → `player.line_cut` in bandRadio + 040-band |
 | PL-186 | You quench Rhea's hot cargo at Vesta's fall | *"Steam over Vesta. Somebody's freight ran hot."* | DRAFT 2026-11-11 |
 | PL-187 | You thread the Charon arch on the inhale | *"Somebody threaded the arch on the inhale."* | DRAFT 2026-11-11 |
 | PL-209 | You relight a dead lane's beacons | *"Dead lane relit. Traffic appreciates it."* | DRAFT 2026-11-11 |
@@ -260,16 +260,16 @@ Each is a trigger and the exact line. One line, once, shortly after the deed; ne
 
 | ID | What happens | What the player can do | State |
 |---|---|---|---|
-| PL-61 | **Stowaway.** A Wasp clings to a freight container and rides it across the arena | Shove the container; or let it arrive behind you | OPEN |
+| PL-61 | **Stowaway.** A Wasp clings to a freight container and rides it across the arena | Shove the container; or let it arrive behind you | SHIPPED batch9 — `src/systems/plants/pl61Stowaway.js` |
 | PL-62 | **The janitor.** In the breath between rounds a small sweeper crosses the floor collecting Scrap | Bump it and it drops everything. Kiln: *"Leave the staff alone."* | SHIPPED batch6 — pl62TheJanitor.js: between-rounds sweeper spills scrap when bumped |
 | PL-63 | **Crowd pleaser.** Three collision kills inside two seconds: the arena lights flash and Scrap rains from the stands | Do it on purpose | SHIPPED batch6 — pl63CrowdPleaser.js: 3 collision kills in 2 s flash + scrap rain |
-| PL-64 | **The heckler.** A spectator drone hovers at the rail | Put an enemy through it. Next round it is back, taped up | OPEN |
-| PL-65 | **Loose container.** One freight string in ten has a container that is not latched | A hard bump frees it. It is full of barrels | OPEN |
+| PL-64 | **The heckler.** A spectator drone hovers at the rail | Put an enemy through it. Next round it is back, taped up | SHIPPED batch9 — `src/systems/plants/pl64TheHeckler.js`, anchored to run.arenaAnchor |
+| PL-65 | **Loose container.** One freight string in ten has a container that is not latched | A hard bump frees it. It is full of barrels | SHIPPED batch9 — `src/systems/plants/pl65LooseContainer.js`, barrels carry volatileBarrel so they chain with PL-66 |
 | PL-66 | **Red barrels.** A few volatile barrels stand about the floor each round | Shoot one, or better, throw one. They chain | SHIPPED batch6 — pl66RedBarrels.js: volatile barrels detonate and chain |
 | PL-67 | **The gong.** A hanging plate in the Foundry | Hit it with a thrown body: everything near it is stunned for a second | SHIPPED batch6 — pl67TheGong.js: thrown-body gong ring stuns enemies in earshot |
-| PL-68 | **Leftovers.** When the Iron Maw dies its jaw stays on the floor | Throw something into it and it snaps shut. A trap you earned | OPEN |
+| PL-68 | **Leftovers.** When the Iron Maw dies its jaw stays on the floor | Throw something into it and it snaps shut. A trap you earned | SHIPPED batch9 — `src/systems/plants/pl68Leftovers.js`, 3 snaps then spent |
 | PL-69 | **Kiln's tip.** In round seven one gold Wasp crosses the arena and does not fight | Catch it on the Line for a Free Forge. Shoot it and get nothing | SHIPPED batch6 — pl69KilnsTip.js: round-7 gold Wasp pays a Free Forge token on the Line |
-| PL-70 | **Had enough.** The last enemy of a round, if it is small, runs for a gate | Let it go. It comes back at the next boss wearing a scarf, with a name | OPEN |
+| PL-70 | **Had enough.** The last enemy of a round, if it is small, runs for a gate | Let it go. It comes back at the next boss wearing a scarf, with a name | SHIPPED batch9 — `src/systems/plants/pl70HadEnough.js`, escape retires through entity:retired so wave-clear never sticks |
 | PL-114 | **Sponsorship.** Between rounds a banner drone circles the floor. Throw it into the lane and the freight takes its banner — the next Wasp through wears it, blind. Kiln: *"The sponsors are thrilled."* | Do it on purpose; the blind one charges someone | SHIPPED (registered in src/systems/plants/) |
 | PL-115 | **Lit up.** In Lights Out, anything crossing the lane's amber lights shows for a second — thrown rocks, Quiet Ghosts | Fight on the lane; or lead them across the amber and see them first | SHIPPED (registered in src/systems/plants/) |
 | PL-137 | **Bad magnet.** A Magnet drop pulls every piece of Scrap on the floor to you — plus the nearest live barrel. Kiln: *"Tidy. Careful."* | Bank it all; or steer, quickly | SHIPPED (registered in src/systems/plants/) |

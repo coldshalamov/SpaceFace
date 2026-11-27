@@ -256,6 +256,8 @@ export default defineFlavorPack({
         { id: 'static_82b', eventKey: 'player.ceres_bell_twice', text: 'Somebody rang the Ceres Bell. Twice.' },
         { id: 'static_82c', eventKey: 'player.freight_stowaway', text: 'Stowaway on the noon freight. We see you.' },
         { id: 'static_82d', eventKey: 'player.fridge_update', text: 'Fridge update.' },
+        { id: 'static_82e', eventKey: 'player.beat_tug', text: 'Today, the tug came second.' },
+        { id: 'static_82f', eventKey: 'player.line_cut', text: 'A line was cut out there. Neat work.' },
         { id: 'static_83', eventKey: 'player.rode_the_plume', text: 'Heard the Plume had a passenger.' },
         { id: 'static_84', eventKey: 'player.settled_whole_list', text: 'Kind Regards reports all square. Suspicious.' },
         { id: 'static_85', eventKey: 'player.yard_lamp_first_night', text: "New light in the belt. Somebody's home." },

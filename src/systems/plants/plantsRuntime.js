@@ -87,6 +87,13 @@ import { pl63CrowdPleaser } from './pl63CrowdPleaser.js';
 import { pl66RedBarrels } from './pl66RedBarrels.js';
 import { pl67TheGong } from './pl67TheGong.js';
 import { pl69KilnsTip } from './pl69KilnsTip.js';
+import { pl07Witness } from './pl07Witness.js';
+import { pl09RecoveryTug } from './pl09RecoveryTug.js';
+import { pl61Stowaway } from './pl61Stowaway.js';
+import { pl64TheHeckler } from './pl64TheHeckler.js';
+import { pl65LooseContainer } from './pl65LooseContainer.js';
+import { pl68Leftovers } from './pl68Leftovers.js';
+import { pl70HadEnough } from './pl70HadEnough.js';
 import { outriderPlant } from './outriderPlant.js';
 import { overtimeMugPlant } from './overtimeMug.js';
 import { ownFaultPlant } from './ownFaultPlant.js';
@@ -249,6 +256,13 @@ const PLANTS = Object.freeze([
   pl66RedBarrels,
   pl67TheGong,
   pl69KilnsTip,
+  pl07Witness,
+  pl09RecoveryTug,
+  pl61Stowaway,
+  pl64TheHeckler,
+  pl65LooseContainer,
+  pl68Leftovers,
+  pl70HadEnough,
   afterHoursCoachPlant,
   anselsDishPlant,
   badMagnetPlant,

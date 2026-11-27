@@ -283,6 +283,14 @@ export function deriveBandEventKeys(event, payload = {}, state = {}) {
     // PL-53: rode a freight string through a sector gate on the rope.
     return ['player.freight_stowaway'];
   }
+  if (event === 'plants:pl111:beatTug') {
+    if (!payload) return [];
+    return ['player.beat_tug'];
+  }
+  if (event === 'plants:pl185:lineCut') {
+    if (!payload) return [];
+    return ['player.line_cut'];
+  }
   if (event === 'plants:pl57:fridgeMoved') {
     // PL-57: the Fridge changed sectors — the Static files the update.
     return ['player.fridge_update'];
@@ -573,6 +581,7 @@ export const bandRadio = {
       'plants:radio:beatTugToWreck', 'plants:radio:bellCracked', 'plants:radio:threeRaceWins',
       'plants:radio:fiveTownsOneDay', 'plants:radio:markAllTowns', 'plants:radio:ceresBellTwice',
       'plants:pl10:freightStowaway', 'plants:pl57:fridgeMoved',
+      'plants:pl111:beatTug', 'plants:pl185:lineCut',
       'claim:raidRepelled', 'claim:defenseResolved', 'massline:npcLineCut',
       // Lane Nine mercy batch (PL-305..PL-320): direct seams + plantsRadioObserverMercy
       // receipts (one per settled deed, emitted at most once per session).
