@@ -50,7 +50,7 @@ test('hired trader names Ceres Refinery and Helios Station on seed 4242', () => 
   const line = formatTraderReceipt(trader);
   assert.match(line, /Ceres Refinery/);
   assert.match(line, /Helios Station/);
-  assert.match(line, /120u/);
+  assert.match(line, /120 units/);
   assert.doesNotMatch(line, /station_ceres|station_helios/);
   assert.ok(trader.lastReceipt.credited > 0);
 });

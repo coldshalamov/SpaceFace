@@ -174,27 +174,28 @@ test('a running trader reroute does not finish a fresh route using its old trave
   assert.ok(t.cycleProgress < .01);
 });
 
-test('trader receipt and player-facing formatter reconcile a partial passive payout', () => {
+test('trader receipt and player-facing formatter reconcile a full passive payout', () => {
+  // 05_ADVENTURE.md §5 / OVH-12: global passive token bucket retired; physical limits (cargo,
+  // fuel/upkeep, market saturation, raids) own throughput — an 80 cr cycle pays 80 cr in full,
+  // every cycle, and the receipt never names a cap.
   const { state, auto, bus } = boot();
   const def = TRADERS[0]; const t = { id: 'trader-1', defId: def.id, hotness: 0,
     route: { from: STATION, to: 'station_ceres', good: ORE } };
   state.automation.traders = [t];
-  auto._capBudget = 23;
   auto._traderCycleQuote = () => ({ profit: 80, tradeEff: 1, hotPenalty: 1, good: ORE,
     units: 10, buyA: 10, sellB: 20, fuelCost: 20 });
   auto._applyTradePressure = () => {}; auto._traderLossProb = () => 0;
   const receiptEvents = []; bus.on('automation:traderCycleCompleted', p => receiptEvents.push(p));
   const before = state.player.credits;
   auto._completeTraderCycle(t, def, state.automation, 0);
-  assert.equal(state.player.credits - before, 23);
-  assert.equal(t.lastReceipt.credited, 23); assert.equal(t.lastReceipt.grossProfit, 80);
-  assert.equal(t.lastReceipt.overflowDropped, 57);
-  assert.equal(receiptEvents[0].receipt.credited, 23);
-  assert.match(formatTraderReceipt(t), /net \+23 cr/);
-  assert.match(formatTraderReceipt(t), /57 cr.*cap/i);
+  assert.equal(state.player.credits - before, 80);
+  assert.equal(t.lastReceipt.credited, 80); assert.equal(t.lastReceipt.grossProfit, 80);
+  assert.equal(t.lastReceipt.overflowDropped, 0);
+  assert.equal(receiptEvents[0].receipt.credited, 80);
+  assert.match(formatTraderReceipt(t), /net \+80 cr/);
+  assert.doesNotMatch(formatTraderReceipt(t), /cap/i);
   auto._completeTraderCycle(t, def, state.automation, 0);
-  assert.equal(t.lastReceipt.credited, 0); assert.equal(t.lastReceipt.result, 'capped');
-  assert.match(formatTraderReceipt(t), /passive.*cap/i);
+  assert.equal(t.lastReceipt.credited, 80); assert.equal(t.lastReceipt.result, 'paid');
   assert.doesNotMatch(formatTraderReceipt(t), /spread covered no costs/i);
 });
 

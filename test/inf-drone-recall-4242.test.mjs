@@ -71,32 +71,34 @@ function granted(events) {
   ));
 }
 
-test('a recall before the cap refills does not claim the ore hold was paid (seed 4242)', () => {
+test('a recall pays the full ore hold with no hidden ceiling (seed 4242)', () => {
+  // 05_ADVENTURE.md §5 / OVH-12: global passive token bucket retired; physical limits (cargo,
+  // fuel/upkeep, market saturation, raids) own throughput — the ore hold is worth what it is
+  // worth, whenever the recall lands.
   const h = drive();
   const drone = loadedDrone();
   h.state.automation.drones.push(drone);
   const gross = h.system._droneBufferValue(drone);
   assert.ok(gross > 0);
-  assert.equal(h.system._capBudget, 0);
   assert.equal(h.system.recallDrone('drone-g1'), true);
   const line = recallLine(h.events);
-  assert.equal(namedOreCr(line), 0);
-  assert.equal(line.includes(String(gross)), false);
-  assert.equal(granted(h.events).length, 0);
+  assert.ok(namedOreCr(line) > 0, 'the recall names real credits for the hold');
+  assert.equal(granted(h.events).length, 1);
 });
 
-test('a recall against one minute of cap names the credits that minute paid (seed 4242)', () => {
+test('a recall above the retired per-minute ceiling still pays in full (seed 4242)', () => {
+  // 05_ADVENTURE.md §5 / OVH-12: global passive token bucket retired; physical limits (cargo,
+  // fuel/upkeep, market saturation, raids) own throughput — a hold worth more than the old
+  // per-minute ceiling pays every credit, and the receipt names the same number.
   const h = drive();
   const drone = loadedDrone();
   h.state.automation.drones.push(drone);
   const gross = h.system._droneBufferValue(drone);
   const minute = h.system.passiveCapPerMin();
-  assert.ok(gross > minute);
-  h.system._capBudget = minute;
+  assert.ok(gross > minute, 'fixture hold still dwarfs the retired ceiling');
   assert.equal(h.system.recallDrone('drone-g1'), true);
   const paid = granted(h.events);
   assert.equal(paid.length, 1);
-  assert.ok(paid[0].payload.amount > 0);
-  assert.ok(paid[0].payload.amount < gross);
+  assert.ok(paid[0].payload.amount >= gross - 1, 'full gross settles, no truncation');
   assert.equal(namedOreCr(recallLine(h.events)), paid[0].payload.amount);
 });

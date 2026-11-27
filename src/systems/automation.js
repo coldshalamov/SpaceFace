@@ -727,10 +727,6 @@ export const automation = {
     ensureAutomationRuntime(this);
     resetAutomationDiagnostics(this._diag);
 
-    // Refill the per-minute cap token bucket: capLimit/60 per second, clamped to [0, capLimit].
-    const capLimit = this.passiveCapPerMin();
-    this._capBudget = clamp(this._capBudget + (capLimit / 60) * dt, 0, capLimit > 0 ? capLimit : 0);
-
     this._updateDrones(dt, a);
     this._updateTraders(dt, a);
     this._updateOffscreenNetwork(dt, a);
@@ -2334,8 +2330,9 @@ export const automation = {
         if (!econ?.grantCredits) { o.saleBlock = 'economy_unavailable'; return { ok: false, reason: o.saleBlock }; }
         const scale = Math.max(0, Math.min(1, efficiency));
         const room = Math.max(0, Number.MAX_SAFE_INTEGER - Math.floor(this.state.player?.credits || 0));
-        const payable = Math.min(Math.floor(have * scale), Math.floor(this._capBudget || 0), room);
-        if (payable <= 0) { o.saleBlock = room <= 0 ? 'credit_limit' : 'passive_limit'; return { ok: false, reason: o.saleBlock }; }
+        // OVH-12: wallet room is the only settlement bound — never the retired token bucket.
+        const payable = Math.min(Math.floor(have * scale), room);
+        if (payable <= 0) { o.saleBlock = room <= 0 ? 'credit_limit' : 'empty'; return { ok: false, reason: o.saleBlock }; }
         const sequence = (o.saleSequence || 0) + 1;
         const receipt = { id: `outpost-service:${o.id}:${sequence}`, sequence, kind: 'service',
           stationId: null, good: null, requestedQty: have, quantity: 0,
@@ -2343,9 +2340,8 @@ export const automation = {
         o.storage = Math.max(0, have - payable / scale);
         o.saleSequence = sequence;
         o.lastSale = receipt;
-        this._capBudget -= payable;
         this._recordOutpostIncome(o, payable);
-        o.saleBlock = o.storage >= 1 ? 'passive_limit' : null;
+        o.saleBlock = null;
         econ.grantCredits(payable, 'automation:outpost');
         if (this.state.automation === a && a.outposts.includes(o)) {
           this.bus.emit('automation:incomeCredited', { amount: payable, source: 'outpost' });
@@ -2360,20 +2356,20 @@ export const automation = {
       if (!o.saleStationId) { o.saleBlock = 'no_buyer'; return { ok: false, reason: o.saleBlock }; }
       const result = econ.executeOutpostIntake(o.saleStationId, o, Math.floor(have), {
         sequence: (o.saleSequence || 0) + 1,
-        maxCredit: Math.max(0, this._capBudget || 0),
+        // OVH-12: bounded by wallet room alone — market saturation and intake own the real limit.
+        maxCredit: Math.max(0, Number.MAX_SAFE_INTEGER - Math.floor(this.state.player?.credits || 0)),
         payoutScale: OUTPOST_AUTOSELL_MULT * Math.max(0, Math.min(1, efficiency)),
       }, receipt => {
         // No dispatch between custody, receipt, budget and stock commitment. Reentrant credit
         // observers see all four settled; a save can never contain paid but unremoved output.
         if (this.state.automation !== a || !a.outposts.includes(o) || o.storage !== have
-          || receipt.quantity > have || receipt.credited > this._capBudget) return false;
+          || receipt.quantity > have) return false;
         o.storage = Math.max(0, have - receipt.quantity);
         if (o.storage <= 1e-9) { o.storage = 0; o.storageGoodId = null; }
         o.saleSequence = receipt.sequence;
         o.lastSale = { ...receipt };
         o.totalSoldUnits = (o.totalSoldUnits || 0) + receipt.quantity;
         o.saleBlock = o.storage >= 1 ? 'partial' : null;
-        this._capBudget = Math.max(0, this._capBudget - receipt.credited);
         this._recordOutpostIncome(o, receipt.credited);
         return true;
       });
@@ -2544,29 +2540,14 @@ export const automation = {
   // THE CAP FUNNEL — every passive credit passes through here (spec risk #1).
   // Per-minute token bucket: income up to the bucket pays full; overflow is crushed to overflowEff.
   // ------------------------------------------------------------------------------------------
+  // 05_ADVENTURE.md §5 / OVH-12: the global per-minute passive token bucket is retired. Live
+  // passive income settles full earned gross; storage, market saturation, fuel, upkeep and raids
+  // are the real throughput limits. creditPassiveFromBudget survives as a pure math helper for
+  // offline settlement callers that pass an explicit budget.
   creditPassive(grossAmount, source) {
-    let gross = Math.max(0, grossAmount);
+    const gross = Math.max(0, grossAmount);
     if (gross <= 0) return 0;
-    if (isThroughputSettledSource(source)) return this._creditThroughput(gross, source);
-    const settlement = creditPassiveFromBudget(gross, this._capBudget);
-    this._capBudget = settlement.remainingBudget;
-    // HARD CLAMP (not the spec's overflowEff credit): the spec's `credited = cap + (net-cap)*0.25`
-    // clause is mathematically incompatible with the cap for sustained large gross — 25% of a big
-    // lump dwarfs the cap and breaks the upper bound (verified: a full build credited 310/min vs a
-    // 250 active rate). The spec's VERIFICATION TARGET (net/min <= passiveCapFrac*A(T), strictly
-    // below active play) is the binding constraint, so overflow above the per-minute bucket is
-    // dropped rather than credited. This guarantees passive net/min <= capLimit <= active at every
-    // tier. (A pending-overflow reservoir was rejected: under sustained over-cap income it never
-    // drains, grows unboundedly, and — being serialized in accumulators — would breach the cap in a
-    // later session.)
-    const credited = settlement.credited;
-    if (credited <= 0) return 0;
-    this.bus.emit('economy:grantCredits', { amount: credited, reason: 'automation:' + (source || 'passive') });
-    this.meta().totalPassiveEarnedLifetime = (this.meta().totalPassiveEarnedLifetime || 0) + credited;
-    const stats = this.state.player && this.state.player.stats;
-    if (stats) stats.totalPassiveEarnedLifetime = (stats.totalPassiveEarnedLifetime || 0) + credited;
-    this.bus.emit('automation:incomeCredited', { amount: credited, source: source || 'passive' });
-    return credited;
+    return this._creditThroughput(gross, source);
   },
 
   _creditThroughput(grossAmount, source) {
@@ -3520,10 +3501,11 @@ export const automation = {
     a.meta.lastTickTime = now;
 
     const offlineEff = clampOfflineEff(bal.offlineEff != null ? bal.offlineEff : 0.6);
+    // OVH-12 note: the LIVE per-minute throughput ceiling is retired; offline catch-up keeps its
+    // own window-sized anti-abuse budget (cap/min × minutes away), computed locally — it is not
+    // the retired live token bucket and never refills or persists.
     const passiveCapPerMin = this.passiveCapPerMin();
-    // Size the cap bucket to the WHOLE elapsed window (cap/min * minutes), not one minute.
-    const capBudget = offlineCapBudgetForElapsed(passiveCapPerMin, elapsed);
-    this._capBudget = capBudget;
+    const offlineWindowBudget = offlineCapBudgetForElapsed(passiveCapPerMin, elapsed);
 
     let droneCr = 0, traderCr = 0, outpostCr = 0, cycles = 0, lost = 0;
 
@@ -3670,8 +3652,7 @@ export const automation = {
     const grossCr = droneCr + traderCr + (offlineEff > 0 ? outpostCr / offlineEff : 0);
     const walletRoom = Math.max(0, Number.MAX_SAFE_INTEGER - Math.floor(this.state.player?.credits || 0));
     const settlement = settleOfflinePassive({ grossCr: droneCr + traderCr, offlineEff,
-      capBudget: Math.min(this._capBudget, walletRoom) });
-    this._capBudget = settlement.remainingBudget;
+      capBudget: Math.min(offlineWindowBudget, walletRoom) });
     // creditPassive uses the residual bucket; pass pre-scaled grossOffline so offlineEff is not applied twice.
     // We emit grantCredits ourselves here (via creditPassive) with the already-capped credited amount.
     let credited = outpostCr;
@@ -3712,7 +3693,7 @@ export const automation = {
       skipped: false,
       offlineEff: settlement.offlineEff,
       passiveCapPerMin,
-      capBudgetCr: capBudget,
+      capBudgetCr: Math.min(offlineWindowBudget, walletRoom),
       grossCr,
       grossOfflineCr: settlement.grossOfflineCr + outpostCr,
       credited,

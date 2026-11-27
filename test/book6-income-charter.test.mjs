@@ -42,7 +42,7 @@ function observation(captain,missionId,markerId){return {version:1,captainId:cap
 
 test('earned Book 6 routes to Belt Outpost and ordinary fleet research stays locked',()=>{
  const h=harness();h.state.ui.docked=false;
- const next=automationNextAction(h.state);assert.equal(next.action,'openSeedCharterRoute');assert.match(next.body,/9,000 cr once, 18 cr\/min/);
+ const next=automationNextAction(h.state);assert.equal(next.action,'openSeedCharterRoute');assert.match(next.body,/9,000 cr once, 18 cr per minute upkeep/);
  const journal=storyActionForBeat({beat:6},h.state);assert.equal(journal.mapAction.stationId,'station_beltout');assert.match(journal.body,/buying the charter is not income/);
  assert.equal(describeAutomationPurchase('trader',TRADERS[0],h.state).disabled,true);
  assert.equal(h.a.hireTrader('trader_hauler_l'),false);assert.equal(h.state.player.credits,27007);
@@ -112,22 +112,29 @@ test('the remittance line is short, repeats each paid cycle, and falls silent af
  assert.match(seedCharterRecord(h.state).body,/95 cr reached your wallet on cycle 4/);
 });
 
-test('ordinary trader cycle uses actual economy, upkeep, market pressure and cap before story reads it',()=>{
- const h=harness();const t=commission(h);h.a._capBudget=100; // explicit cap fixture; no clock/flight claim
+test('ordinary trader cycle uses actual economy, upkeep and market pressure before story reads it',()=>{
+ // 05_ADVENTURE.md §5 / OVH-12: global passive token bucket retired; physical limits (cargo,
+ // fuel/upkeep, market saturation, raids) own throughput — the cycle pays its full profit.
+ const h=harness();const t=commission(h);
  const quote=h.a._traderCycleQuote(t,TRADERS[0]);assert.ok(quote.profit>0);
  const upkeepBefore=h.state.player.credits;h.a._drainUpkeep(60,h.state.automation);assert.equal(upkeepBefore-h.state.player.credits,18);
  const before=h.state.player.credits;h.a._completeTraderCycle(t,TRADERS[0],h.state.automation,0);
  const cycle=h.events.find(x=>x.name==='automation:traderCycleCompleted');assert.ok(cycle);assert.equal(cycle.payload.receipt.result,'paid');
- assert.equal(h.state.player.credits-before,cycle.payload.receipt.credited);assert.ok(cycle.payload.receipt.credited<=100);
+ assert.equal(h.state.player.credits-before,cycle.payload.receipt.credited);assert.equal(cycle.payload.receipt.credited,Math.round(Math.max(0,quote.profit)));
  assert.equal(h.state.story.flags.seed_charter_remittance.amount,cycle.payload.receipt.credited);
  assert.equal(h.state.story.flags.weighing_receipt.outcome,'cleared_unverified');assert.equal(h.state.story.flags.helix_unmasked,undefined);
 });
 
-test('capped receipts remain pending and later positive receipt can speak',()=>{
- const h=harness();const t=commission(h);h.a._capBudget=0;h.a._completeTraderCycle(t,TRADERS[0],h.state.automation,0);
+test('unpaid receipts remain pending and later positive receipt can speak',()=>{
+ // 05_ADVENTURE.md §5 / OVH-12: global passive token bucket retired; physical limits (cargo,
+ // fuel/upkeep, market saturation, raids) own throughput. A zero-credit cycle now means the
+ // route itself paid nothing (stubbed), never a hidden ceiling — the pending/speak story logic
+ // is what this test protects.
+ const h=harness();const t=commission(h);const realCredit=h.a.creditPassive;
+ h.a.creditPassive=()=>0;h.a._completeTraderCycle(t,TRADERS[0],h.state.automation,0);
  assert.equal(t.lastReceipt.credited,0);assert.equal(h.state.story.flags.seed_charter_remittance,undefined);
  assert.match(seedCharterRecord(h.state).body,/still pending/);
- h.a.reroute(t.id);h.a._capBudget=100;h.a._completeTraderCycle(t,TRADERS[0],h.state.automation,0);
+ h.a.reroute(t.id);h.a.creditPassive=realCredit;h.a._completeTraderCycle(t,TRADERS[0],h.state.automation,0);
  assert.ok(t.lastReceipt.credited>0);assert.equal(h.state.story.flags.seed_charter_remittance.cycle,2);
  assert.equal(h.events.filter(x=>x.name==='comms:popup').length,1);
 });

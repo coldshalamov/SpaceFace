@@ -552,19 +552,21 @@ test('§9 milestone: extract → refine → fabricate → launch → deliver thr
 });
 
 test('site receipts preserve an unsaturated automation credit settlement', () => {
+  // 05_ADVENTURE.md §5 / OVH-12: global passive token bucket retired; physical limits (cargo,
+  // fuel/upkeep, market saturation, raids) own throughput — full gross settles in one pass.
   const h = makeRealPassiveBridge(100);
   assert.equal(h.siteSys._creditPassive(40), 40);
-  assert.equal(h.automationSys._capBudget, 60);
   assert.deepEqual(h.events.find((event) => event.name === 'economy:grantCredits')?.payload,
     { amount: 40, reason: 'automation:site:courier' });
 });
 
-test('site receipts preserve a saturated automation credit settlement', () => {
+test('site receipts settle full gross even beyond the retired ceiling', () => {
+  // 05_ADVENTURE.md §5 / OVH-12: global passive token bucket retired; physical limits (cargo,
+  // fuel/upkeep, market saturation, raids) own throughput — a 100 cr delivery pays 100 cr.
   const h = makeRealPassiveBridge(25);
-  assert.equal(h.siteSys._creditPassive(100), 25);
-  assert.equal(h.automationSys._capBudget, 0);
+  assert.equal(h.siteSys._creditPassive(100), 100);
   assert.deepEqual(h.events.find((event) => event.name === 'economy:grantCredits')?.payload,
-    { amount: 25, reason: 'automation:site:courier' });
+    { amount: 100, reason: 'automation:site:courier' });
 });
 
 test('determinism: identical harness runs produce identical outcomes', () => {

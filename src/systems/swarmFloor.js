@@ -418,7 +418,8 @@ export function createSwarmFloorDirector(ctx) {
 
   function arm({ arenaId = null, at = null, installedAt = null, wave = 0, seed = 1 } = {}) {
     teardown('rearm');
-    if (arenaId !== FOUNDRY_ARENA_ID) return;
+    // OVH-02 — any arena with a row in SWARM_FLOOR_PLANS arms its floor shops; an unplanned
+    // arena still mounts nothing because the plan lookup is the only gate.
     const plan = swarmFloorPlanFor(arenaId);
     const anchor = at && Number.isFinite(at.x) && Number.isFinite(at.z) ? at : null;
     if (!plan || !anchor) return;

@@ -135,27 +135,27 @@ test('receiving demand limits a sale, retains the remainder and refuses a repeat
   assert.equal(h.state.player.credits, balance);
 });
 
-test('passive and wallet ceilings preserve unsold output and report only realized credits', () => {
+test('the wallet ceiling preserves unsold output and sales report only realized credits', () => {
+  // 05_ADVENTURE.md §5 / OVH-12: global passive token bucket retired; physical limits (cargo,
+  // fuel/upkeep, market saturation, raids) own throughput. The wallet credit limit is the only
+  // settlement ceiling left — sales settle in full below it.
   const h = boot(), o = storedOutput(h, 20);
-  const market = h.econ.ensureMarket(o.saleStationId)[FUEL], stockBefore = market.stock;
+  const market = h.econ.ensureMarket(o.saleStationId)[FUEL];
   const one = h.econ.quoteOutpostIntake(o.saleStationId, o, 1, { maxCredit: 100_000 });
   assert.ok(one.ok && one.credited > 1);
-  h.inst._capBudget = one.credited - 1;
-  const before = h.state.player.credits;
-  assert.equal(h.inst._sellOutpost(o).reason, 'passive_limit');
-  assert.equal(o.storage, 20);
-  assert.equal(market.stock, stockBefore);
-  assert.equal(h.state.player.credits, before);
-  h.inst._capBudget = one.credited;
   const sold = h.inst._sellOutpost(o);
-  assert.equal(sold.receipt.quantity, 1);
-  assert.equal(o.storage, 19);
-  assert.equal(h.inst._capBudget, 0);
+  assert.equal(sold.ok, true, 'a sale below the wallet limit settles in full, never passive_limit');
+  assert.equal(o.storage, 0, 'the whole stored output sells — no hidden ceiling holds residue');
+  assert.ok(o.totalSaleCredits >= one.credited);
+  // The wallet ceiling still protects the credit limit: a full wallet refuses the sale cleanly.
+  const o2 = storedOutput(h, 5);
   h.state.player.credits = Number.MAX_SAFE_INTEGER;
-  h.inst._capBudget = 10_000;
-  assert.equal(h.inst._sellOutpost(o).reason, 'credit_limit');
-  assert.equal(o.storage, 19);
-  assert.equal(o.totalSaleCredits, one.credited);
+  const stockBefore = h.econ.ensureMarket(o2.saleStationId)[FUEL].stock;
+  const before = h.state.player.credits;
+  assert.equal(h.inst._sellOutpost(o2).reason, 'credit_limit');
+  assert.equal(o2.storage, 5, 'unsold output is preserved when the wallet cannot accept it');
+  assert.equal(h.econ.ensureMarket(o2.saleStationId)[FUEL].stock, stockBefore);
+  assert.equal(h.state.player.credits, before);
 });
 
 test('outpost settlement rejects foreign custody, stale receipts and reentrant liquidation', () => {
@@ -280,7 +280,6 @@ test('Continue retains inputs, output, paid expansion, buyer and last receipt wi
   const h = boot(), o = storedOutput(h, 10);
   supply(h, o, 4);
   const one = h.econ.quoteOutpostIntake(o.saleStationId, o, 1, { maxCredit: 10_000 });
-  h.inst._capBudget = one.credited;
   h.inst._sellOutpost(o);
   h.inst.upgradeOutpost(o.id);
   const before = structuredClone(o), creditsBefore = h.state.player.credits;
@@ -296,9 +295,12 @@ test('Continue retains inputs, output, paid expansion, buyer and last receipt wi
   for (const key of ['id', 'inputStock', 'storage', 'level', 'saleStationId', 'lastSale', 'saleSequence', 'totalSaleCredits'])
     assert.deepEqual(restored[key], before[key], key);
   assert.equal(h.state.player.credits, creditsBefore);
-  h.inst._capBudget = 0;
-  assert.equal(h.inst._sellOutpost(restored).ok, false);
-  assert.equal(restored.storage, 9);
+  // 05_ADVENTURE.md §5 / OVH-12: global passive token bucket retired — the first sale already
+  // settled the whole buffer, so the restored outpost has nothing left and says so honestly.
+  const resale = h.inst._sellOutpost(restored);
+  assert.equal(resale.ok, false);
+  assert.equal(resale.reason, 'empty');
+  assert.equal(restored.storage, 0);
 });
 
 test('expanded presence reuses bounded authored annexes and releases only its own runtime actors', () => {

@@ -589,6 +589,7 @@ export const flightV3 = {
         : null;
       if (orbitAssist.active) {
         input = orbitAssist.input;
+        input.orbitYawRate = orbitAssist.telemetry.desiredYawRate;
         // A nose still swinging onto the tangent must not thrust across (or against) the orbit
         // it is chasing: forward throttle follows cos(heading error) while the assist steers.
         const headingGate = orbitHeadingThrustGate(orbitAssist.telemetry);
@@ -640,6 +641,17 @@ export const flightV3 = {
     if (isPlayer && !input.velocityVectoring && !(autopilot && autopilot.active)
         && !(orbitAssist && orbitAssist.active) && input.unvectoredCruiseSteering !== true) {
       input = { ...input, unvectoredCruiseSteering: true };
+    }
+    // OVH-07 Orbit-Fire: latched to a fixed or overwhelmingly heavier anchor, the orbit frees the
+    // nose from the tangent (assistedTurnBound stands down) so fixed mounts can bear inside ±110°.
+    if (isPlayer && tether && tether.active === true && orbitAnchor) {
+      const anchorFixed = orbitAnchor.physicsBody && orbitAnchor.physicsBody.dynamic === false;
+      const playerMass = Number.isFinite(body && body.mass) ? body.mass : (Number.isFinite(entity.mass) ? entity.mass : 0);
+      const anchorMass = Number.isFinite(orbitAnchor.mass) ? orbitAnchor.mass
+        : (orbitAnchor.physicsBody && Number.isFinite(orbitAnchor.physicsBody.mass) ? orbitAnchor.physicsBody.mass : 0);
+      if (anchorFixed || (playerMass > 0 && anchorMass >= playerMass * 3)) {
+        input = { ...input, anchoredOrbit: true };
+      }
     }
     _stepArgs.dt = dt;
     _stepArgs.body = body;

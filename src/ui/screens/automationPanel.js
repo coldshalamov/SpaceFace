@@ -61,9 +61,9 @@ export function describeDroneEarnings(state, assetOrDef = {}) {
   if (assetOrDef.program?.templateId === 'mine_to_depot') {
     return { settlement: 'throughput', grossPerMin, capPerMin, cappedPerMin: null, text: 'Depot sales · settled at the actual sale receipt' };
   }
-  const cappedPerMin = Math.min(grossPerMin, capPerMin);
-  return { settlement: 'passive', grossPerMin, capPerMin, cappedPerMin,
-    text: `Up to ~${Math.round(cappedPerMin)} cr per minute, capped · shared ceiling, before upkeep` };
+  // OVH-12: the shared ceiling is retired — output value is the honest figure.
+  return { settlement: 'passive', grossPerMin, capPerMin, cappedPerMin: null,
+    text: `Up to ~${Math.round(grossPerMin)} cr per minute, before upkeep` };
 }
 
 function droneRecoveryText(state, drone) {
@@ -1278,13 +1278,13 @@ export const automationScreen = {
       bead.setAttribute('cx', (32 + 26 * Math.cos(theta)).toFixed(1));
       bead.setAttribute('cy', (34 - 26 * Math.sin(theta)).toFixed(1));
     }
+    // OVH-12: no payout ceiling remains; the second line carries the physical cost instead.
     const captxt = this._els && this._els.captxt;
     if (captxt) {
-      const over = Math.max(0, rate) - cap;
-      captxt.textContent = over > 0.5
-        ? `over +${fmtCr(over)} — payout limited`
-        : `+${fmtCr(Math.max(0, cap - Math.max(0, rate)))} cr left under the cap`;
-      captxt.dataset.state = over > 0.5 ? 'over' : 'headroom';
+      const a = this._auto();
+      const upkeep = estimateUpkeepPerMin(a);
+      captxt.textContent = upkeep > 0.5 ? `upkeep ${fmtCr(upkeep)} cr per minute` : 'no upkeep due';
+      delete captxt.dataset.state;
     }
     this._syncFlow(rate, cap);
   },
@@ -1529,7 +1529,6 @@ export const automationScreen = {
     frag.appendChild(renderIndustryStrip(readout, { cycle: this._cycleNote || '' }));
     const summary = summarizeAutomationOperations(this._ctx.state);
     const next = automationNextAction(this._ctx.state);
-    const capLoad = describeAutomationCapLoad(summary);
     const action = next.action || 'switchTab';
     const actionTarget = next.targetRef != null ? next.targetRef : next.tab;
     const actionTitle = next.actionTitle || next.cta;
@@ -1561,8 +1560,8 @@ export const automationScreen = {
       </div>
       <div class="au-summary" aria-label="Automation summary">
         ${metricHtml('Assets', String(summary.activeAssets), [`${summary.drones} drones /`, `${summary.traders} traders /`, `${summary.outposts} outposts`])}
-        ${metricHtml('Est. net value', `${fmtCr(summary.netRatePerMin)} cr per minute`, [`output ${fmtCr(summary.grossRatePerMin)} -`, `upkeep ${fmtCr(summary.upkeepPerMin)}`, 'before payout limits'])}
-        ${metricHtml('Cap Load', capLoad.label, capLoad.detail)}
+        ${metricHtml('Est. net value', `${fmtCr(summary.netRatePerMin)} cr per minute`, [`output ${fmtCr(summary.grossRatePerMin)} -`, `upkeep ${fmtCr(summary.upkeepPerMin)}`, 'settled in full'])}
+        ${metricHtml('Gross output', `${fmtCr(summary.grossRatePerMin)} cr per minute`, ['storage, markets and upkeep', 'set the real limit'])}
         ${metricHtml('Lifetime paid', `${fmtCr(summary.totalPassiveEarnedLifetime)} cr`, summary.distressedAssets ? `before upkeep · ${summary.distressedAssets} distressed` : 'before upkeep')}
       </div>`;
     frag.appendChild(wrap);
@@ -2469,16 +2468,6 @@ export function automationNextAction(state) {
       cta,
       options);
   }
-  if (summary.capUsedPct >= 90) {
-    const capLoad = describeAutomationCapLoad(summary);
-    const overCap = capLoad.state === 'over-cap';
-    return nextAction('drones', 'Raise automation ceiling',
-      overCap
-        ? `Output value is over the payout cap: ${automationCapConsequence(summary)}. Research logistics tiers or rebalance before buying more.`
-        : 'Production is near the cap. Research logistics tiers or rebalance before buying more.',
-      overCap ? `${fmtCr(capLoad.overagePerMin)} cr per minute above the cap` : `${Math.round(summary.capUsedPct)}% of the cap in use`,
-      'Review Drones');
-  }
   if (!(a.traders || []).length) {
     const trader = TRADERS[0] || {};
     const purchase = describeAutomationPurchase('trader', trader, state);
@@ -2662,8 +2651,9 @@ export function formatTraderReceipt(t) {
   const r = t && t.lastReceipt;
   if (!r) return '';
   const legs = `${escapeHtml(String(r.qty))} units ${escapeHtml(traderPortLine(r.from, r.to))} · bought @${fmtCr(r.buyUnit)} · sold @${fmtCr(r.sellUnit)} · fuel ${fmtCr(r.fuelCost)}`;
-  if (r.result === 'paid') return `Last delivery #${r.n}: ${legs} · net +${fmtCr(r.credited)} cr${r.overflowDropped > 0 ? ` · ${fmtCr(r.overflowDropped)} cr withheld by the passive income cap` : ''}${r.walletWithheld > 0 ? ` · ${fmtCr(r.walletWithheld)} cr above the credit limit` : ''}`;
-  if (r.result === 'capped') return `Last delivery #${r.n}: ${legs} · no payout — passive income cap reached`;
+  // OVH-12: the passive income cap is retired — 'capped' and cap-withholding can no longer
+  // occur; the wallet credit limit remains a real bound.
+  if (r.result === 'paid') return `Last delivery #${r.n}: ${legs} · net +${fmtCr(r.credited)} cr${r.walletWithheld > 0 ? ` · ${fmtCr(r.walletWithheld)} cr above the credit limit` : ''}`;
   if (r.result === 'wallet_full') return `Last delivery #${r.n}: ${legs} · no payout — credit limit reached`;
   return `Last delivery #${r.n}: ${legs} · no payout — spread covered no costs`;
 }

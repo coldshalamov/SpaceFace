@@ -15,6 +15,15 @@ export const LINE_CLASSES = Object.freeze([
   Object.freeze({ index: 8, label: 'VIII', fullControlMassT: 1_000_000, unlockTonnageT: 10_000_000, hardware: Object.freeze({ winch: 'the_line', cableWidth: 2.5, anchorPads: 5, cableColor: '#ffffff' }) }),
 ]);
 
+// OVH-07 / 03_COMBAT §2.2 — the rope's physical budget scales with Line Class. Class I is the
+// historical proven envelope (mult 1.0) so 47-A and every existing snap test is untouched.
+export const LINE_CLASS_BUDGET_MULT = Object.freeze({ 1: 1.0, 2: 1.35, 3: 1.8, 4: 2.4, 5: 3.2, 6: 4.3, 7: 5.8, 8: 8.0 });
+
+export function lineClassBudgetMultiplier(classIndex) {
+  const idx = Math.max(1, Math.min(8, Math.floor(Number(classIndex) || 1)));
+  return LINE_CLASS_BUDGET_MULT[idx] || 1.0;
+}
+
 export const LINE_CLASS_BY_INDEX = Object.freeze(Object.fromEntries(
   LINE_CLASSES.map((row) => [row.index, row]),
 ));

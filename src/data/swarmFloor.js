@@ -111,6 +111,137 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
       Object.freeze({ id: 'foundry-tap-east', dx: 320, dz: 120 }),
     ]),
   }),
+  // OVH-02 — the mid-round floor shops are the Pit's economy, not a Foundry privilege: every
+  // playable arena carries the same four shop kinds on its own wall line, in its own voice.
+  // Wall guns are real WEAPONS defIds matched to the room's character, debuting on waves 2 and 3.
+  ceres_belt: Object.freeze({
+    wallGuns: Object.freeze([
+      Object.freeze({ id: 'ceres-gun-west', defId: 'wpn_autocannon_s', dx: -290, dz: 110, wave: 2 }),
+      Object.freeze({ id: 'ceres-gun-ridge', defId: 'wpn_flak_turret_s', dx: 180, dz: -240, wave: 3 }),
+    ]),
+    crateSpots: Object.freeze([
+      Object.freeze({ dx: 150, dz: 60 }),
+      Object.freeze({ dx: -180, dz: -120 }),
+      Object.freeze({ dx: 30, dz: -210 }),
+    ]),
+    forge: Object.freeze({ id: 'ceres-forge', dx: -40, dz: -300 }),
+    taps: Object.freeze([
+      Object.freeze({ id: 'ceres-tap-south', dx: -110, dz: 290 }),
+      Object.freeze({ id: 'ceres-tap-east', dx: 300, dz: 90 }),
+    ]),
+  }),
+  tethys_hub: Object.freeze({
+    wallGuns: Object.freeze([
+      Object.freeze({ id: 'tethys-gun-dockside', defId: 'wpn_plasma_cone_s', dx: 270, dz: 140, wave: 2 }),
+      Object.freeze({ id: 'tethys-gun-gallery', defId: 'wpn_arc_caster', dx: -250, dz: -170, wave: 3 }),
+    ]),
+    crateSpots: Object.freeze([
+      Object.freeze({ dx: 130, dz: -90 }),
+      Object.freeze({ dx: -170, dz: 130 }),
+      Object.freeze({ dx: 10, dz: 200 }),
+    ]),
+    forge: Object.freeze({ id: 'tethys-forge', dx: 60, dz: -290 }),
+    taps: Object.freeze([
+      Object.freeze({ id: 'tethys-tap-west', dx: -300, dz: 60 }),
+      Object.freeze({ id: 'tethys-tap-ring', dx: 200, dz: -230 }),
+    ]),
+  }),
+  lagrange_crucible: Object.freeze({
+    wallGuns: Object.freeze([
+      Object.freeze({ id: 'crucible-gun-south', defId: 'wpn_pulse_laser_m', dx: -60, dz: 300, wave: 2 }),
+      Object.freeze({ id: 'crucible-gun-north', defId: 'wpn_railgun_m', dx: 90, dz: -280, wave: 3 }),
+    ]),
+    crateSpots: Object.freeze([
+      Object.freeze({ dx: 180, dz: 20 }),
+      Object.freeze({ dx: -190, dz: -60 }),
+      Object.freeze({ dx: -20, dz: 150 }),
+    ]),
+    forge: Object.freeze({ id: 'crucible-forge', dx: -10, dz: -305 }),
+    taps: Object.freeze([
+      Object.freeze({ id: 'crucible-tap-west', dx: -310, dz: -40 }),
+      Object.freeze({ id: 'crucible-tap-east', dx: 310, dz: -40 }),
+    ]),
+  }),
+  cinder_sluice: Object.freeze({
+    wallGuns: Object.freeze([
+      Object.freeze({ id: 'cinder-gun-flare', defId: 'wpn_incinerator_m', dx: 230, dz: -200, wave: 2 }),
+      Object.freeze({ id: 'cinder-gun-slag', defId: 'wpn_concussion_cannon_m', dx: -280, dz: 130, wave: 3 }),
+    ]),
+    crateSpots: Object.freeze([
+      Object.freeze({ dx: 120, dz: 110 }),
+      Object.freeze({ dx: -140, dz: -160 }),
+      Object.freeze({ dx: 200, dz: -40 }),
+    ]),
+    forge: Object.freeze({ id: 'cinder-forge', dx: 30, dz: -295 }),
+    taps: Object.freeze([
+      Object.freeze({ id: 'cinder-tap-west', dx: -295, dz: -90 }),
+      Object.freeze({ id: 'cinder-tap-east', dx: 290, dz: 130 }),
+    ]),
+  }),
+  cryo_drift: Object.freeze({
+    wallGuns: Object.freeze([
+      Object.freeze({ id: 'cryo-gun-shard', defId: 'wpn_inertial_shunt_s', dx: -270, dz: -140, wave: 2 }),
+      Object.freeze({ id: 'cryo-gun-beam', defId: 'wpn_beam_laser_m', dx: 250, dz: 170, wave: 3 }),
+    ]),
+    crateSpots: Object.freeze([
+      Object.freeze({ dx: 160, dz: -70 }),
+      Object.freeze({ dx: -120, dz: 150 }),
+      Object.freeze({ dx: 40, dz: -190 }),
+    ]),
+    forge: Object.freeze({ id: 'cryo-forge', dx: -70, dz: -285 }),
+    taps: Object.freeze([
+      Object.freeze({ id: 'cryo-tap-west', dx: -285, dz: 110 }),
+      Object.freeze({ id: 'cryo-tap-east', dx: 285, dz: -110 }),
+    ]),
+  }),
+  storm_lattice: Object.freeze({
+    wallGuns: Object.freeze([
+      Object.freeze({ id: 'storm-gun-spire', defId: 'wpn_arc_caster', dx: 0, dz: 305, wave: 2 }),
+      Object.freeze({ id: 'storm-gun-lattice', defId: 'wpn_emp_disruptor_m', dx: -240, dz: -190, wave: 3 }),
+    ]),
+    crateSpots: Object.freeze([
+      Object.freeze({ dx: 190, dz: 90 }),
+      Object.freeze({ dx: -160, dz: 40 }),
+      Object.freeze({ dx: 20, dz: -160 }),
+    ]),
+    forge: Object.freeze({ id: 'storm-forge', dx: 90, dz: -290 }),
+    taps: Object.freeze([
+      Object.freeze({ id: 'storm-tap-west', dx: -305, dz: 30 }),
+      Object.freeze({ id: 'storm-tap-east', dx: 305, dz: 30 }),
+    ]),
+  }),
+  asteroid_mill: Object.freeze({
+    wallGuns: Object.freeze([
+      Object.freeze({ id: 'mill-gun-crusher', defId: 'wpn_mass_driver', dx: 280, dz: -110, wave: 2 }),
+      Object.freeze({ id: 'mill-gun-blade', defId: 'wpn_glaive_s', dx: -260, dz: 160, wave: 3 }),
+    ]),
+    crateSpots: Object.freeze([
+      Object.freeze({ dx: 140, dz: 140 }),
+      Object.freeze({ dx: -200, dz: -30 }),
+      Object.freeze({ dx: 60, dz: -200 }),
+    ]),
+    forge: Object.freeze({ id: 'mill-forge', dx: -30, dz: -310 }),
+    taps: Object.freeze([
+      Object.freeze({ id: 'mill-tap-west', dx: -290, dz: -130 }),
+      Object.freeze({ id: 'mill-tap-east', dx: 290, dz: 150 }),
+    ]),
+  }),
+  the_hive: Object.freeze({
+    wallGuns: Object.freeze([
+      Object.freeze({ id: 'hive-gun-swarm', defId: 'wpn_micro_barrage_m', dx: -270, dz: 150, wave: 2 }),
+      Object.freeze({ id: 'hive-gun-spit', defId: 'wpn_plasma_cannon_m', dx: 260, dz: -160, wave: 3 }),
+    ]),
+    crateSpots: Object.freeze([
+      Object.freeze({ dx: 170, dz: -30 }),
+      Object.freeze({ dx: -150, dz: -140 }),
+      Object.freeze({ dx: -40, dz: 210 }),
+    ]),
+    forge: Object.freeze({ id: 'hive-forge', dx: 20, dz: -295 }),
+    taps: Object.freeze([
+      Object.freeze({ id: 'hive-tap-west', dx: -300, dz: -60 }),
+      Object.freeze({ id: 'hive-tap-east', dx: 300, dz: 100 }),
+    ]),
+  }),
 });
 
 export function swarmFloorPlanFor(arenaId) {

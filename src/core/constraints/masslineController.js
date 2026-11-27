@@ -110,7 +110,7 @@ export function stepMassline(args = {}) {
   const tensionRatio = t.tension / Math.max(def.maxTension, 1);
   const stall = clamp(1 - Math.max(0, tensionRatio - 0.65) / 0.75, 0.08, 1);
   const lengthRate = Math.abs(reelVelocity) * stall;
-  const restLength = moveToward(prev.restLength, targetLength, lengthRate * dt);
+  let restLength = moveToward(prev.restLength, targetLength, lengthRate * dt);
 
   const radialWork = Math.max(0, t.tension * Math.abs(restLength - prev.restLength));
   const idleEnergy = def.energyPerIdleS * dt;
@@ -147,7 +147,15 @@ export function stepMassline(args = {}) {
   const yankRatio = yank / yankBudget;
 
   const overloadRatio = Math.max(tensionRatio, impulseRatio, yankRatio);
-  if (overloadRatio > 1 && def.automaticBreak !== false) {
+  const catastrophic = overloadRatio >= def.catastrophicRatio;
+  // OVH-07 overload slip (opt-in on def): an overloaded higher-class line pays out under load
+  // instead of fatiguing toward a break. A catastrophic yank still breaks exactly as before.
+  const slipping = def.overloadSlip === true && tensionRatio > 1 && !catastrophic && def.automaticBreak !== false;
+  if (slipping) {
+    restLength = clamp(restLength + (tensionRatio - 1) * def.reelOutSpeed * dt, def.minLength, def.maxLength);
+    events.push({ type: 'attachment:slipping', attachmentId: t.attachmentId, tensionRatio });
+    overloadS = Math.max(0, overloadS - dt * 1.8);
+  } else if (overloadRatio > 1 && def.automaticBreak !== false) {
     overloadS += dt;
     integrity -= Math.max(0, overloadRatio - 1) * def.integrityDamagePerOverloadS * dt;
   } else {
@@ -155,7 +163,6 @@ export function stepMassline(args = {}) {
   }
   integrity = clamp(integrity, 0, 1);
 
-  const catastrophic = overloadRatio >= def.catastrophicRatio;
   const yankDominant = yankRatio >= tensionRatio && yankRatio >= impulseRatio;
   const graceS = def.overloadGraceS * (yankDominant ? (1 + 2.8 * harden) : 1);
   const fatiguedBreak = overloadS >= graceS || integrity <= 0;
@@ -180,6 +187,8 @@ export function stepMassline(args = {}) {
     });
   } else if (overheatLatched) {
     state = 'overheated';
+  } else if (slipping) {
+    state = 'slipping';
   } else if (requestedReel < -0.01) {
     state = 'reeling-in';
   } else if (requestedReel > 0.01) {
@@ -279,6 +288,27 @@ function normalizeDef(defLike = {}) {
   d.defaultLength = clamp(positive(d.defaultLength, DEFAULT_MASSLINE_DEF.defaultLength), d.minLength, d.maxLength);
   return d;
 }
+
+// OVH-07 — scale a winch/break def by Line Class. Class I returns the normalized def untouched
+// (bit-identical policy, preserving 47-A and every existing snap test); higher classes widen the
+// tension/yank/impulse budget and reel speeds, and reach further.
+export function scaleMasslineDefForClass(defLike, classIndex) {
+  const def = normalizeDef(defLike);
+  const idx = Math.max(1, Math.min(8, Math.floor(Number(classIndex) || 1)));
+  if (idx <= 1) return def;
+  const mult = LINE_CLASS_BUDGET_MULT[idx] || 1.0;
+  return {
+    ...def,
+    maxTension: def.maxTension * mult,
+    maxYank: (def.maxYank || 420) * mult,
+    maxImpulse: def.maxImpulse * mult,
+    reelInSpeed: def.reelInSpeed * mult,
+    reelOutSpeed: def.reelOutSpeed * mult,
+    maxLength: def.maxLength * (1 + 0.12 * (idx - 1)),
+  };
+}
+
+const LINE_CLASS_BUDGET_MULT = Object.freeze({ 1: 1.0, 2: 1.35, 3: 1.8, 4: 2.4, 5: 3.2, 6: 4.3, 7: 5.8, 8: 8.0 });
 
 function normalizeRuntime(runtime, def) {
   const r = runtime && typeof runtime === 'object' ? runtime : createMasslineRuntime(def);

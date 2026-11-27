@@ -3,7 +3,7 @@ import { entityLocalPointToWorld, socketLocalPosition, socketWorldPosition, worl
 import { ensureCombatant, entityKey } from './runtime.js';
 import { appendCombatTrace } from './trace.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { createMasslineRuntime, stepMassline } from '../core/constraints/masslineController.js';
+import { createMasslineRuntime, stepMassline, scaleMasslineDefForClass } from '../core/constraints/masslineController.js';
 import { SIM_DT } from '../core/sim.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -562,9 +562,15 @@ export function createAttachmentService(context) {
     });
     if (bus) bus.emit('tether:attached', {
       actorId: owner.id,
+      ownerGeneration: attachment.ownerGeneration,
       ...(controller ? { controllerId: controller.id } : {}),
       ...(typeof (spec && spec.controlMode) === 'string' ? { controlMode: spec.controlMode } : {}),
       targetId: target.id,
+      targetGeneration: attachment.targetGeneration,
+      sourceX: sourceWorld.x,
+      sourceZ: sourceWorld.z,
+      targetX: targetWorld.x,
+      targetZ: targetWorld.z,
       attachmentId: id,
       attachmentDefId: def.id,
       sourceSocketId: sourceSocket.id,
@@ -685,6 +691,8 @@ export function createAttachmentService(context) {
       ownerId: attachment.ownerId != null ? attachment.ownerId : null,
       controllerId: attachment.controllerId != null ? attachment.controllerId : null,
       targetId: attachment.targetId,
+      ownerGeneration: attachment.ownerGeneration,
+      targetGeneration: attachment.targetGeneration,
       attachmentId: attachment.id,
       reason,
       tension: attachment.lastTension,
@@ -1133,7 +1141,12 @@ export function createAttachmentService(context) {
       const masslinePolicy = def.massline && def.massline.enabled;
       if (masslinePolicy && state.tick - attachment.createdTick >= grace) {
         const activePolicy = policyForAttachment(def, owner, attachment);
-        const masslineDef = masslineDefFor(def, { ...activePolicy, break: breakPolicy }, automaticBreak);
+        // OVH-07: the player's own Line scales its rope budget with Line Class (Class I is
+        // bit-identical to the proven envelope). NPC lines and the legacy 47-A def never scale.
+        const lineClassIndex = attachment.ownerId === state.playerId
+          ? (state.lineProgression && state.lineProgression.classIndex) || 1 : 1;
+        const masslineDef = scaleMasslineDefForClass(
+          masslineDefFor(def, { ...activePolicy, break: breakPolicy }, automaticBreak), lineClassIndex);
         if (!attachment.masslineRuntime) {
           // Seed the winch from the ACTUAL attachment rest length, not the def's defaultLength,
           // so a neutral (no-reel) command holds the engagement distance rather than drifting the
