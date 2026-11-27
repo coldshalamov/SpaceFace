@@ -52,6 +52,7 @@ test/boss-armor-plates.test.mjs
 test/adventure-arena-sites.test.mjs
 test/ledger-a12-c26-fixes.test.mjs
 test/inference-plants-batch9.test.mjs
+test/inference-plants-batch10.test.mjs
 test/weapon-clips.test.mjs
 # The Q5 guards themselves: a new source-slice anti-pattern, a drifted tier manifest, or a
 # reference record that writes on a failed run must fail the fast tier.

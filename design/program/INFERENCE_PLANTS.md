@@ -71,14 +71,14 @@ or does not.
 |---|---|---|---|
 | PL-11 | **The Fridge.** One household fridge drifts in the Ceres belt. It cannot be destroyed. It is the best throwable in the game. Static reports its last known position | Throw it at everything; lose it; find it again three sectors away | SHIPPED batch6 — pl11TheFridge.js: the indestructible Household Fridge drifts the belt |
 | PL-12 | **The Sofa.** Bolted to a dead hull at Pallas, with a standing lamp. Park beside it for ten seconds and your lights dim and the radio plays something quiet | Nothing. That is the point | SHIPPED batch6 — pl12TheSofa.js: Pallas sofa + lamp quiet moment |
-| PL-13 | **The number station.** A beacon at Orcus blinks a pattern. The pattern is a position at Sedna | Go there. There is a cache, and a second beacon | OPEN |
-| PL-14 | **Do Not Tilt.** A pod stencilled DO NOT TILT. Deliver it to Phoebe without one hard knock and a bell rings by itself | Carry it like an egg — or do not, and hear what was inside | OPEN |
+| PL-13 | **The number station.** A beacon at Orcus blinks a pattern. The pattern is a position at Sedna | Go there. There is a cache, and a second beacon | SHIPPED batch10 — pl13NumberStation.js: Orcus beacon encodes the Sedna coordinate; cache + second beacon pay once through economy:grantCredits. |
+| PL-14 | **Do Not Tilt.** A pod stencilled DO NOT TILT. Deliver it to Phoebe without one hard knock and a bell rings by itself | Carry it like an egg — or do not, and hear what was inside | SHIPPED batch10 — pl14DoNotTilt.js: hauled like an egg across the gate; bell rings clean in Phoebe, knocked opens dust. |
 | PL-15 | **The box seat.** A window high in the Foundry with a silhouette in it. Put an enemy through it: *"Mind the glass."* | Do it again: *"That's coming out of your deposit."* | SHIPPED batch6 — pl15BoxSeat.js: Foundry box-seat glass, Kiln bills you |
-| PL-16 | **12.4.** The number is scratched on a wall somewhere in each of the five towns | Find all five; Kessler has one line about it | OPEN |
-| PL-17 | **The old racer.** A single light on the Tethys bypass that paces you if you match its speed | Beat it; it never mentions it | OPEN |
-| PL-18 | **The lost stop.** A bus shelter floating at Triton. Wait thirty seconds and Benny arrives: *"This isn't on my route."* | Get on. It goes to Helios | OPEN |
-| PL-19 | **The Bell's twin.** A small bell in a Ceres service mouth. Ring both bells within five seconds and a hidden mouth's lamp comes on | Go in | OPEN |
-| PL-20 | **J.C.** A scorch mark and the initials at places Juno reached before you. After a job together it reads *J.C. + you* | Get there first for once | OPEN |
+| PL-16 | **12.4.** The number is scratched on a wall somewhere in each of the five towns | Find all five; Kessler has one line about it | SHIPPED batch10 — pl16TwelvePointFour.js: 12.4 plaques in all five towns, off the 47-A path; Kessler line once at five. |
+| PL-17 | **The old racer.** A single light on the Tethys bypass that paces you if you match its speed | Beat it; it never mentions it | SHIPPED batch10 — pl17OldRacer.js: speed-matched pacing duel down the Tethys bypass; beaten it flashes once and never speaks. |
+| PL-18 | **The lost stop.** A bus shelter floating at Triton. Wait thirty seconds and Benny arrives: *"This isn't on my route."* | Get on. It goes to Helios | SHIPPED batch10 — pl18LostStop.js: 30 patient seconds at the Triton shelter bring Benny with his exact line; boarding rides world.enterSector to Helios Prime. |
+| PL-19 | **The Bell's twin.** A small bell in a Ceres service mouth. Ring both bells within five seconds and a hidden mouth's lamp comes on | Go in | SHIPPED batch10 — pl19BellsTwin.js: twin service-mouth bell, dual-ring inside 5 s lights the hidden mouth cache; extreme strikes crack bells (feeds PL-135). |
+| PL-20 | **J.C.** A scorch mark and the initials at places Juno reached before you. After a job together it reads *J.C. + you* | Get there first for once | SHIPPED batch10 — pl20JC.js: J.C. scorch plaques in Ceres/Pallas/Io; a job with Juno relabels them all J.C. + you; third site can be tagged first. |
 | PL-104 | **Inventory.** The gap behind Sker's Chop Line fits one small ship exactly. Spend a Market Night closed in behind it and the claws work round you till morning; Tinker Zell chalks a stock number on your hull | Sleep free, wearing a stock number; or take a normal berth | SHIPPED (registered in src/systems/plants/) |
 | PL-155 | **Fair trade.** The second beacon at Sedna blinks a second pattern, slower. It marks a hatch in the dark, out past the last lamp. Whatever you post in comes back as something else, about the same weight | Post junk, receive junk; post something you love; or post nothing | SHIPPED (registered in src/systems/plants/) |
 | PL-248 | **The crossing shadow.** At one hour of the day the Slipway's counterweight throws its shadow across exactly one window on the Tower side, and the light in that window goes out while it passes | Be there; that is all of it | SHIPPED (registered in src/systems/plants/) |
@@ -222,7 +222,7 @@ Each is a trigger and the exact line. One line, once, shortly after the deed; ne
 | PL-112 | You ride the Plume | *"Heard the Plume had a passenger."* | DRAFT 2026-11-11 |
 | PL-113 | You settle Tolliver's whole list at a dock | *"Kind Regards reports all square. Suspicious."* | DRAFT 2026-11-11 |
 | PL-134 | Your yard's lamp is lit for the first night | *"New light in the belt. Somebody's home."* | DRAFT 2026-11-11 |
-| PL-135 | You crack the Ceres Bell | *"Bell sounds different. Nobody's saying who."* | DRAFT 2026-11-11 |
+| PL-135 | You crack the Ceres Bell | *"Bell sounds different. Nobody's saying who."* | SHIPPED batch10 — crack strike in pl19BellsTwin.js emits plants:pl135:bellCracked; bandRadio maps to player.cracked_ceres_bell. |
 | PL-136 | You win three races in one day | *"Somebody get that rope a licence."* | DRAFT 2026-11-11 |
 | PL-160 | You return stolen cargo to its owner | *"Stolen goods came home today. No questions."* | DRAFT 2026-11-11 |
 | PL-161 | Your yard wins its first raid | *"The rock with the light kept its light."* | DRAFT 2026-11-11 |
