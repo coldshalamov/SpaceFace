@@ -116,6 +116,21 @@ import { pl32MailbagChutes } from './pl32MailbagChutes.js';
 import { pl33FuneralTow } from './pl33FuneralTow.js';
 import { pl34WicksWindows } from './pl34WicksWindows.js';
 import { pl35PhoebeQuiet } from './pl35PhoebeQuiet.js';
+import { pl36EscapePod } from './pl36EscapePod.js';
+import { pl37SlippingLoad } from './pl37SlippingLoad.js';
+import { pl38TugOfWar } from './pl38TugOfWar.js';
+import { pl39HoldThis } from './pl39HoldThis.js';
+import { pl40TailInRock } from './pl40TailInRock.js';
+import { pl41GateRacer } from './pl41GateRacer.js';
+import { pl42TolliverTow } from './pl42TolliverTow.js';
+import { pl43JunoHeavyLoad } from './pl43JunoHeavyLoad.js';
+import { pl44HeavyTrapPod } from './pl44HeavyTrapPod.js';
+import { pl45LooseWasps } from './pl45LooseWasps.js';
+import { pl46WreckArgument } from './pl46WreckArgument.js';
+import { pl47HotContainer } from './pl47HotContainer.js';
+import { pl48RockShower } from './pl48RockShower.js';
+import { pl49WeddingConvoy } from './pl49WeddingConvoy.js';
+import { pl50LostDrone } from './pl50LostDrone.js';
 import { outriderPlant } from './outriderPlant.js';
 import { overtimeMugPlant } from './overtimeMug.js';
 import { ownFaultPlant } from './ownFaultPlant.js';
@@ -307,6 +322,21 @@ const PLANTS = Object.freeze([
   pl33FuneralTow,
   pl34WicksWindows,
   pl35PhoebeQuiet,
+  pl36EscapePod,
+  pl37SlippingLoad,
+  pl38TugOfWar,
+  pl39HoldThis,
+  pl40TailInRock,
+  pl41GateRacer,
+  pl42TolliverTow,
+  pl43JunoHeavyLoad,
+  pl44HeavyTrapPod,
+  pl45LooseWasps,
+  pl46WreckArgument,
+  pl47HotContainer,
+  pl48RockShower,
+  pl49WeddingConvoy,
+  pl50LostDrone,
   afterHoursCoachPlant,
   anselsDishPlant,
   badMagnetPlant,

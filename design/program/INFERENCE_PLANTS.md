@@ -156,21 +156,21 @@ or does not.
 
 | ID | What happens | What the player can do | State |
 |---|---|---|---|
-| PL-36 | A pilot in an escape pod drifts toward a hazard, holding something | Tow them clear; take the thing; both | OPEN |
-| PL-37 | A hauler with a slipping load: *"Hold the back end, would you?"* | Line the load through one turn. They pay in whatever fell off | OPEN |
-| PL-38 | Two pirates in a tug of war over one crate on one rope | Cut the rope; take the crate; pull on a third rope | OPEN |
-| PL-39 | A patrol is pulling over a smuggler, who throws a pod your way: *"Hold this."* | Keep it, hand it over, or throw it back | OPEN |
-| PL-40 | A rock with a ship's tail sticking out of it | Pull it free. The log says it weighed more than it should | OPEN |
-| PL-41 | A racer at any gate: first to the next beacon, ropes allowed | Win, lose, or sling them into the beacon | OPEN |
-| PL-42 | Tolliver towing a ship with its pilot still aboard, complaining on open radio | Help him. Help them. Stay out of it | OPEN |
-| PL-43 | Juno, stuck with a load too heavy for her | Help and split it. Ignore her and she manages — and tells everyone | OPEN |
-| PL-44 | A distress call that is a trap. The tell: the "pod" is far too heavy on the Line | Notice, and throw it at whoever is waiting | OPEN |
-| PL-45 | A dozen Wasps loose in a lane. Static: *"Somebody left the Pit door open."* | A free round, with traffic | OPEN |
-| PL-46 | A licensed salvor and a scavenger arguing over a wreck you made | Give it to one, or tow it away from both | OPEN |
-| PL-47 | A convoy with one container glowing hot; the others keep their distance | Leave it. Or do not | OPEN |
-| PL-48 | A rock shower crosses a lane | Dodge it, shelter behind a hauler, or send it back | OPEN |
-| PL-49 | A wedding convoy, ships joined by ribbons | Fly under the ribbons; do not break one. Or break one | OPEN |
-| PL-50 | A lost drone that copies every move you make | Lead it home to Vesta. Its owner has been looking | OPEN |
+| PL-36 | A pilot in an escape pod drifts toward a hazard, holding something | Tow them clear; take the thing; both | SHIPPED batch12 — pl36EscapePod.js: drifting pod + sealed case toward hazard; rescue/thing/both pay independently, untouched is lost. |
+| PL-37 | A hauler with a slipping load: *"Hold the back end, would you?"* | Line the load through one turn. They pay in whatever fell off | SHIPPED batch12 — pl37SlippingLoad.js: exact hail, hold the slipping load 5 s through the turn, tipped in what fell off. |
+| PL-38 | Two pirates in a tug of war over one crate on one rope | Cut the rope; take the crate; pull on a third rope | SHIPPED batch12 — pl38TugOfWar.js: pirate deadlock; cut the rope or win it with a third rope hauled 200 WU clear. |
+| PL-39 | A patrol is pulling over a smuggler, who throws a pod your way: *"Hold this."* | Keep it, hand it over, or throw it back | SHIPPED batch12 — pl39HoldThis.js: exact toss line; keep/hand over/return-to-sender all honest physical outcomes. |
+| PL-40 | A rock with a ship's tail sticking out of it | Pull it free. The log says it weighed more than it should | SHIPPED batch12 — pl40TailInRock.js: wedged heavy tail pops free on a rated yank or 85 WU haul, exact toast. |
+| PL-41 | A racer at any gate: first to the next beacon, ropes allowed | Win, lose, or sling them into the beacon | SHIPPED batch12 — pl41GateRacer.js: beacon race with ropes allowed; win/lose/sling-them-in-on-a-technicality. |
+| PL-42 | Tolliver towing a ship with its pilot still aboard, complaining on open radio | Help him. Help them. Stay out of it | SHIPPED batch12 — pl42TolliverTow.js: complaining pilot on open radio; help tower, help pilot, or stay out. |
+| PL-43 | Juno, stuck with a load too heavy for her | Help and split it. Ignore her and she manages — and tells everyone | SHIPPED batch12 — pl43JunoHeavyLoad.js: haul alongside Juno 220 WU splits it and sets world.junoJobTogether (feeds PL-20); walk away and she tells the dock. |
+| PL-44 | A distress call that is a trap. The tell: the "pod" is far too heavy on the Line | Notice, and throw it at whoever is waiting | SHIPPED batch12 — pl44HeavyTrapPod.js: mass-320 decoy tell; player-thrown reversal crushes a raider, walking up springs the ambush. |
+| PL-45 | A dozen Wasps loose in a lane. Static: *"Somebody left the Pit door open."* | A free round, with traffic | SHIPPED batch12 — pl45LooseWasps.js: six Wasps spill into traffic with the exact Static line; clearing all six pays 1200. |
+| PL-46 | A licensed salvor and a scavenger arguing over a wreck you made | Give it to one, or tow it away from both | SHIPPED batch12 — pl46WreckArgument.js: player-made wrecks draw salvor vs scavenger (120 s cooldown, never before simTime 30, never in Helios); give/keep outcomes. |
+| PL-47 | A convoy with one container glowing hot; the others keep their distance | Leave it. Or do not | SHIPPED batch12 — pl47HotContainer.js: wide-berth convoy tell; latch or hard bump vents it, exact toast. |
+| PL-48 | A rock shower crosses a lane | Dodge it, shelter behind a hauler, or send it back | SHIPPED batch12 — pl48RockShower.js: directional sweep; ride the hauler lee or send a rock back upstream. |
+| PL-49 | A wedding convoy, ships joined by ribbons | Fly under the ribbons; do not break one. Or break one | SHIPPED batch12 — pl49WeddingConvoy.js: lazy Helios spawn far off 47-A; slow clean pass flashes gold, boosting through snaps the ribbon into horn chorus. |
+| PL-50 | A lost drone that copies every move you make | Lead it home to Vesta. Its owner has been looking | SHIPPED batch12 — pl50LostDrone.js: mirrors your motion once close; Ceres-to-Vesta handoff home pays 1400 with exact toast. |
 | PL-108 | **Moving house.** A tug with a family's whole life strapped on takes a turn too hard and a chair comes loose. Hand it back: *"Take the chair. Just the chair."* | Keep the chair; or Line the whole rack off, and be chased across two sectors, sadly, on open radio | SHIPPED (registered in src/systems/plants/) |
 | PL-109 | **His own fault.** A hotshot boosts past you, clips your wing and tumbles off ahead: *"My boost. My fault."* | Tow them upright for a trade; or strip the wreck while they watch, and be held at the next gate on the strength of their radio | SHIPPED (registered in src/systems/plants/) |
 | PL-110 | **Still even.** Pass Juno Castellane head-on anywhere and she flashes her lamps once. The third time, a hail: *"Still even."* | Flash back; or shove her once, and the next three jobs you eye are done before you dock | SHIPPED (registered in src/systems/plants/) |
