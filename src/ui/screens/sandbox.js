@@ -42,6 +42,15 @@ import { injectOrrery } from '../orrery/tokens.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { svg as orrSvg, arcD, ticksD } from '../orrery/svg.js';
 
+/**
+ * A12 — the documented third production guard as an exported, testable pure check: the dev
+ * harness mounts only in dev, unless a test harness explicitly overrides through ctx.
+ */
+export function canMountSandbox(isDev, ctx) {
+  if (ctx && ctx.allowDevOverride === true) return true;
+  return isDev === true;
+}
+
 const COMBAT_LAB_SEED_MAX = 0xffffffff;
 const COMBAT_LAB_DIGEST_MAX = 96;
 /** The choice dial's geometry: a 270° arc gauge on the library's dial convention — degrees, 0 at
@@ -235,6 +244,14 @@ export const sandboxScreen = {
   id: 'sandbox',
 
   mount(rootEl, ctx) {
+    // A12 guard (3): never render the dev harness in a production build. The screen pops
+    // itself back off the stack so a stale deep-link cannot leave a dead frame up.
+    if (!canMountSandbox(IS_DEV, ctx)) {
+      if (rootEl) rootEl.innerHTML = '';
+      const bus = ctx && ctx.bus;
+      if (bus && typeof bus.emit === 'function') bus.emit('ui:popScreen', { screen: 'sandbox' });
+      return;
+    }
     const doc = rootEl.ownerDocument || document;
     injectOrrery(doc);
     injectSandboxLayouts(doc);

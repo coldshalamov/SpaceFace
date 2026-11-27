@@ -28,6 +28,7 @@ import { addEnvironmentHeat } from '../systems/environmentMaterials.js';
 import { GRAVITY_MARK_STATUS_ID } from '../data/combatDefs.js';
 import { swarmFortifyDevice, SWARM_FORTIFY_SCHEMA_VERSION } from '../data/swarmFortify.js';
 import { swarmPilotHasActed } from '../systems/swarmSafety.js';
+import { resolveBossPlateDamageMod } from './bossArmorPlates.js';
 import { crossfireDisciplineFor } from '../ai/temperament.js';
 import { ironKrakenCoreDamageMultiplier } from './ironKraken.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -249,6 +250,26 @@ export function createDamageRouter(context, statusService, options = {}) {
     if (directional.factor !== 1) {
       for (const channel of catalog.damageModel.channelOrder) {
         packet.channels[channel] = (packet.channels[channel] || 0) * directional.factor;
+      }
+    }
+    // build_map row 448: rope-detachable boss armor plates. Intact plate arcs shed the hit at
+    // 0.55x; a torn-off plate leaves a 1.65x weak point. Only entities carrying initialized
+    // armorPlates are consulted — ordinary ships and the 47-A replay never reach this branch.
+    // A torn plate thrown back at its boss cracks harder still, on the same geometry.
+    if (!shieldOnly && !structural && target && target.data && Array.isArray(target.data.armorPlates)) {
+      const hitFrom = (packet && packet.hit && packet.hit.pos)
+        || (input && input.origin) || (attacker && attacker.pos) || null;
+      const plateMod = resolveBossPlateDamageMod(target, hitFrom);
+      if (plateMod && plateMod.mult !== 1) {
+        let mult = plateMod.mult;
+        const thrownPlate = input && input.sourceEntity && input.sourceEntity.data;
+        if (plateMod.state === 'exposed' && thrownPlate && thrownPlate.detachedBossPlate === true
+          && String(thrownPlate.bossEntityId) === String(target.id)) {
+          mult *= Number.isFinite(thrownPlate.impactDamageScale) ? thrownPlate.impactDamageScale : 1.85;
+        }
+        for (const channel of catalog.damageModel.channelOrder) {
+          packet.channels[channel] = (packet.channels[channel] || 0) * mult;
+        }
       }
     }
     const coreFactor = shieldOnly || structural || difficultyInvariantDisablePacket(packet)

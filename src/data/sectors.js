@@ -948,7 +948,7 @@ const CORE_SECTORS = [
       { type: 'nebula',         center: { x: 700,  z: 400  }, radius: 900, intensity: 0.45 },
     ],
     pois: [
-      { id: 'poi_merc',    type: 'colony',   name: 'Mercenary Outpost', factionId: 'faction_quiet' },
+      { id: 'poi_merc',    type: 'colony',   name: 'Quiet Staging Berth', factionId: 'faction_quiet' },
       {
         id: 'poi_cruiser', type: 'derelict', name: 'Derelict Cruiser',
         flavorTargetRef: 'landmark_c1_wreck_cathedral_concord_vigilant',
@@ -958,7 +958,7 @@ const CORE_SECTORS = [
         },
       },
       // V2 §6 / M3: a claimable industrial moon — a body the player can claim and build on.
-      { id: 'poi_claim_pallas', type: 'colony', name: 'Pallas Industrial Moon', claimable: true, size: 'M' },
+      { id: 'poi_claim_pallas', type: 'colony', name: 'Io Ore Moon', claimable: true, size: 'M' },
       {
         id: 'poi_io_shepherds_ring', type: 'anomaly', name: "Shepherd's Ring",
         pos: { x: -1100, z: 700 }, runtimeOwner: 'alienEcology', scannerSignalKind: 'anomaly',

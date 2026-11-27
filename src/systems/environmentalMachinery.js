@@ -66,6 +66,7 @@ import {
   ALL_WEATHER_VOLUMES,
 } from '../data/environmentalMachinery.js';
 import { getDressingRow } from '../world/dressingTable.js';
+import { updateAdventureArenaSites } from './adventureArenaSites.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { updateWeatherMeteors, retireWeatherMeteor } from './weatherMeteors.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
@@ -428,6 +429,10 @@ export const environmentalMachinery = {
   update(_dt, state) {
     // One native mechanism, prepared here before physics; the yard owns its job only.
     this.registry?.get?.('tethysSwitchyard')?.bindNative?.();
+    // PQ-133.11 — live Adventure arena laws. Adventure-only and radius-gated; the 47-A route
+    // never enters an activation circle, so the replay is bit-identical by construction
+    // (proven by check:sim, not by assumption).
+    updateAdventureArenaSites(state, this.bus, _dt, this._weatherHelpers);
     this._industryDt = Number.isFinite(_dt) ? _dt : 0;
     const sectorId = state && state.world && state.world.currentSectorId;
     const inFlight = !!(state && state.mode === 'flight');

@@ -122,9 +122,11 @@ test('the spawned lance reads standing while the writ-house door does the vettin
   assert.equal(denied?.text, 'You. No.', 'the refusal speaks Quiet');
 });
 
-test('the Mercenary Outpost label survives as the camp approach marker', () => {
+test('the Quiet staging berth label survives as the camp approach marker', () => {
   const poi = sector().pois.find((row) => row.id === 'poi_merc');
   assert.ok(poi, 'the authored outpost POI still exists');
-  assert.equal(poi.name, 'Mercenary Outpost');
+  // C26: the colony marker was renamed so station_io_merc is the one 'Mercenary Outpost' —
+  // two places with one name contradicted each other on the same map.
+  assert.equal(poi.name, 'Quiet Staging Berth');
   assert.equal(poi.factionId, 'faction_quiet');
 });

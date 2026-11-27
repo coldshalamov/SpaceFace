@@ -33,6 +33,7 @@ import { SURVIVAL_COHORT_TAG, levelForWave } from './waveMaterialization.js';
 import { GAUNTLET_REGENT_FIGHT_ID, SURVIVAL_WAVE_OWNER_PREFIX } from './survivalWave.js';
 import { swarmPilotHasActed, findSwarmLocalSeat } from './swarmSafety.js';
 import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_TAG } from '../data/swarmMawOffcut.js';
+import { initBossArmorPlates, accumulateBossPlateTear } from '../combat/bossArmorPlates.js';
 
 const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 
@@ -228,9 +229,110 @@ function withSwarmBossRites(system) {
   return system;
 }
 
+/**
+ * build_map row 448 — rope-detachable boss armor plates ride the same wrapper pattern as the
+ * swarm rites: the system mutates, never forks. Each fixed step lazily initializes plates on
+ * every live capital boss, accumulates tear while the player holds a Massline on it, and when
+ * a plate tears free spawns the physical throwable plate through the one spawn seam, stamps
+ * the tear ledger, and speaks: boss:plateDetached, an audio/vfx cue pair, and a plain toast.
+ * Whip impacts and player releases on the boss feed the tear as one-shot bursts. Adventure
+ * contract bosses and swarm champions share the machinery; non-bosses never see it.
+ */
+function withBossArmorPlates(system) {
+  const original = { init: system.init, update: system.update, destroy: system.destroy };
+  const unsubs = [];
+  let context = null;
+
+  function detach(contextRef, boss, outcome) {
+    const state = contextRef.state;
+    const bus = contextRef.bus;
+    const spawn = contextRef.helpers && contextRef.helpers.spawnEntity;
+    const plate = outcome.plate;
+    let detachedEntityId = null;
+    if (typeof spawn === 'function') {
+      const entity = spawn(outcome.spawnSpec);
+      if (entity && entity.id != null) {
+        detachedEntityId = entity.id;
+        plate.detachedEntityId = entity.id;
+      }
+    }
+    if (bus && typeof bus.emit === 'function') {
+      bus.emit('boss:plateDetached', {
+        bossId: boss.id,
+        plateId: plate.id,
+        detachedEntityId,
+        exposedArcCenterDeg: plate.arcCenterDeg,
+        exposedArcHalfDeg: plate.arcHalfDeg,
+      });
+      bus.emit('audio:sfx', { id: 'boss_plate_tear', pos: boss.pos && { x: boss.pos.x, z: boss.pos.z } });
+      bus.emit('vfx:burst', { kind: 'armor_plate_tear', pos: outcome.spawnSpec.pos });
+      bus.emit('toast', { text: 'Armor plate ripped off — weak spot exposed!', kind: 'good', ttl: 2.6 });
+    }
+  }
+
+  function tickBosses(state, dt) {
+    const fights = state.capitalBossEncounters && state.capitalBossEncounters.fights;
+    if (!fights || !state.entities || typeof state.entities.get !== 'function') return;
+    for (const record of Object.values(fights)) {
+      if (!record || record.terminal || record.bossId == null) continue;
+      const boss = state.entities.get(record.bossId);
+      if (!boss || boss.alive === false || !boss.pos) continue;
+      if (!boss.data) boss.data = {};
+      if (!Array.isArray(boss.data.armorPlates)) {
+        initBossArmorPlates(boss, boss.data.prowSurface ? boss.data : null);
+        if (!Array.isArray(boss.data.armorPlates)) continue;
+      }
+      const player = state.player || null;
+      const reelInSpeed = player && player.reelIn === true ? 24 : 0;
+      const outcome = accumulateBossPlateTear(state, boss, dt, {
+        headId: player && player.lineHeadId,
+        reelInSpeed,
+      });
+      if (outcome && outcome.detached) detach(context, boss, outcome);
+    }
+  }
+
+  function burstOn(payload, amount) {
+    if (!payload || payload.targetId == null || !context) return;
+    const state = context.state;
+    const boss = state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(payload.targetId) : null;
+    if (!boss || !boss.data || !Array.isArray(boss.data.armorPlates)) return;
+    const outcome = accumulateBossPlateTear(state, boss, 1 / 60, {
+      headId: state.player && state.player.lineHeadId,
+      burst: amount,
+    });
+    if (outcome && outcome.detached) detach(context, boss, outcome);
+  }
+
+  system.init = function (ctx) {
+    original.init.call(system, ctx);
+    context = ctx;
+    const listen = (event, fn) => {
+      const off = ctx.bus.on(event, fn);
+      if (typeof off === 'function') unsubs.push(off);
+      else if (ctx.bus && typeof ctx.bus.off === 'function') unsubs.push(() => ctx.bus.off(event, fn));
+    };
+    listen('tether:releaseRated', (p) => burstOn(p, 30));
+    listen('tether:whipImpact', (p) => burstOn(p, p && p.rating === 'crushing' ? 46 : 22));
+  };
+  if (typeof original.update === 'function') {
+    system.update = function (dt, state) {
+      original.update.call(system, dt, state);
+      if (context && state) tickBosses(state, Number.isFinite(dt) && dt > 0 ? dt : 1 / 60);
+    };
+  }
+  system.destroy = function () {
+    for (const off of unsubs.splice(0)) off();
+    if (typeof original.destroy === 'function') original.destroy.call(system);
+    context = null;
+  };
+  return system;
+}
+
 /** Production port construction, shared by the registry singleton and per-runtime instances. */
 export function createProductionCapitalBossEncounters() {
-  return withSwarmBossRites(withLastArgument(createCapitalBossEncounters({
+  return withBossArmorPlates(withSwarmBossRites(withLastArgument(createCapitalBossEncounters({
     observe(record, state, helpers) {
       if (isLastArgumentFight(record)) return observeLastArgument(record, state, helpers);
       const swarmFight = isSwarmFightId(record.fightId);
@@ -369,7 +471,7 @@ export function createProductionCapitalBossEncounters() {
         spawnEntity: (spec) => owner.spawnOwnedCapitalBossActor(mission, spec),
       });
     },
-  })));
+  }))));
 }
 
 /** The production singleton registered by the browser registry and the Node factory table. */

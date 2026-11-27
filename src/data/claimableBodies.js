@@ -168,7 +168,7 @@ const SITE_HISTORIES = Object.freeze({
       + 'shipped nothing of the kind.',
   }),
   poi_claim_pallas: Object.freeze({
-    title: 'Pallas Industrial Moon — Foreclosed Mid-Shift',
+    title: 'Io Ore Moon — Foreclosed Mid-Shift',
     body: 'A Free collective built the seamed moon out as a full extraction floor: hab ring, ore '
       + 'lifts, union boards. Foreclosed mid-shift when the Collective defaulted on its mercenary '
       + 'escort contract. The boards still carry the last rotation; the lifts were left loaded.',
@@ -278,7 +278,7 @@ export const CLAIMABLE_BODY_SITES = Object.freeze([
   claimSite('sector_ceres_belt', 'poi_claim_rookery', 'Rookery Prospect', 'S', -1900, 1100, 'place_rock_metallic_ore_boulder'),
   claimSite('sector_vesta_forge', 'poi_claim_kilnside', 'Kilnside Lease', 'S', 1650, 1350, 'place_rock_slag_boulder'),
   claimSite('sector_pallas_drift', 'poi_claim_drift_nine', 'Drift Claim Nine', 'M', -2050, 1250, 'place_rock_reef_metal_monolith'),
-  claimSite('sector_io_reach', 'poi_claim_pallas', 'Pallas Industrial Moon', 'M', 320, 1280, 'place_rock_metallic_ore_monolith'),
+  claimSite('sector_io_reach', 'poi_claim_pallas', 'Io Ore Moon', 'M', 320, 1280, 'place_rock_metallic_ore_monolith'),
   claimSite('sector_charon_expanse', 'poi_colony', 'Abandoned Mining Colony', 'S', -620, 1420, 'place_charon_colony_service_barge'),
   claimSite('sector_sker_haven', 'poi_claim_morrow', 'Morrow Freehold', 'M', 2100, -1450, 'place_rock_ice_monolith'),
   claimSite('sector_veil_nebula', 'poi_claim_lacuna', 'Lacuna Survey Moon', 'L', -2300, 1700, 'place_rock_crystal_monolith'),
