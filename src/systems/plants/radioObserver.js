@@ -30,6 +30,7 @@ export const RADIO_BELL_CRACKED_EVENT = 'plants:radio:bellCracked';
 export const RADIO_THREE_RACE_WINS_EVENT = 'plants:radio:threeRaceWins';
 export const RADIO_FIVE_TOWNS_EVENT = 'plants:radio:fiveTownsOneDay';
 export const RADIO_MARK_TOWNS_EVENT = 'plants:radio:markAllTowns';
+export const RADIO_CERES_BELL_TWICE_EVENT = 'plants:radio:ceresBellTwice';
 
 // The belt's street-life towns by public station id (src/data/sectors.js): Helios Station,
 // Ceres Refinery, Tethys Trade Hub, Forge Foundry, Reach Station, Sker Bazaar, Drift Market,
@@ -105,6 +106,7 @@ export const radioObserverPlant = {
     on('mission:completed', (p = {}) => this._onRaceCompleted(p));
     on('dock:docked', (p = {}) => this._onDocked(p));
     on('sector:exit', () => { this._bellId = null; this._nextBellScanAtS = -Infinity; });
+    on('plants:pl245:ring', (p = {}) => this._onCeresBellRing(p));
     on('game:newGame', () => this._hardReset());
   },
 
@@ -143,6 +145,20 @@ export const radioObserverPlant = {
     this._townsToday = new Set();      // distinct town stations docked this core day
     this._markTowns = new Map();       // markKey -> Set<stationId>
     this._lastBellCrackAtS = -Infinity;
+    this._ceresBellRings = [];       // simTimes of Bell rings, pruned to a 60 s window
+    this._ceresBellTwiceAtS = -Infinity;
+  },
+
+  // PL-51: the Ceres Bell rung twice inside a minute — Static notices patterns, not accidents.
+  _onCeresBellRing(p) {
+    if (!this.bus) return;
+    const now = this._now();
+    this._ceresBellRings.push(now);
+    while (this._ceresBellRings.length && now - this._ceresBellRings[0] > 60) this._ceresBellRings.shift();
+    if (this._ceresBellRings.length < 2) return;
+    if (now - this._ceresBellTwiceAtS < 60) return;
+    this._ceresBellTwiceAtS = now;
+    this.bus.emit(RADIO_CERES_BELL_TWICE_EVENT, { rings: this._ceresBellRings.length, t: now });
   },
 
   _now() {

@@ -76,6 +76,17 @@ import { oneShotShortPlant } from './oneShotShortPlant.js';
 import { openDoorPlant } from './openDoorPlant.js';
 import { openHatchPlant } from './openHatch.js';
 import { otherSidePlant } from './otherSide.js';
+import { pl02FenderBender } from './pl02FenderBender.js';
+import { pl08Applause } from './pl08Applause.js';
+import { pl10Getaway } from './pl10Getaway.js';
+import { pl11TheFridge } from './pl11TheFridge.js';
+import { pl12TheSofa } from './pl12TheSofa.js';
+import { pl15BoxSeat } from './pl15BoxSeat.js';
+import { pl62TheJanitor } from './pl62TheJanitor.js';
+import { pl63CrowdPleaser } from './pl63CrowdPleaser.js';
+import { pl66RedBarrels } from './pl66RedBarrels.js';
+import { pl67TheGong } from './pl67TheGong.js';
+import { pl69KilnsTip } from './pl69KilnsTip.js';
 import { outriderPlant } from './outriderPlant.js';
 import { overtimeMugPlant } from './overtimeMug.js';
 import { ownFaultPlant } from './ownFaultPlant.js';
@@ -227,6 +238,17 @@ import { windowWarmerPlant } from './windowWarmer.js';
 import { yourWakePlant } from './yourWake.js';
 
 const PLANTS = Object.freeze([
+  pl02FenderBender,
+  pl08Applause,
+  pl10Getaway,
+  pl11TheFridge,
+  pl12TheSofa,
+  pl15BoxSeat,
+  pl62TheJanitor,
+  pl63CrowdPleaser,
+  pl66RedBarrels,
+  pl67TheGong,
+  pl69KilnsTip,
   afterHoursCoachPlant,
   anselsDishPlant,
   badMagnetPlant,

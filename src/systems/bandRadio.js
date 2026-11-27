@@ -275,6 +275,18 @@ export function deriveBandEventKeys(event, payload = {}, state = {}) {
     // PL-240: the same hull mark worn into five distinct towns.
     return ['player.mark_all_five_towns'];
   }
+  if (event === 'plants:radio:ceresBellTwice') {
+    // PL-51: the Ceres Bell rung twice inside a minute.
+    return ['player.ceres_bell_twice'];
+  }
+  if (event === 'plants:pl10:freightStowaway') {
+    // PL-53: rode a freight string through a sector gate on the rope.
+    return ['player.freight_stowaway'];
+  }
+  if (event === 'plants:pl57:fridgeMoved') {
+    // PL-57: the Fridge changed sectors — the Static files the update.
+    return ['player.fridge_update'];
+  }
   // --- Lane Nine mercy batch (SMALL MERCIES §E PL-305..PL-320): the Static reports quiet
   // generosity. The mercy plant modules named by the rows had not landed when this battery
   // ran, so the two rows with a pure single-event read map directly here and the rest read
@@ -559,7 +571,8 @@ export const bandRadio = {
       'plants:weldersSparks', 'plants:chasedThief', 'plants:pl146:call', 'plants:mistakenTow',
       'plants:figurehead', 'plants:pl247:scandal', 'plants:strangerDelivered',
       'plants:radio:beatTugToWreck', 'plants:radio:bellCracked', 'plants:radio:threeRaceWins',
-      'plants:radio:fiveTownsOneDay', 'plants:radio:markAllTowns',
+      'plants:radio:fiveTownsOneDay', 'plants:radio:markAllTowns', 'plants:radio:ceresBellTwice',
+      'plants:pl10:freightStowaway', 'plants:pl57:fridgeMoved',
       'claim:raidRepelled', 'claim:defenseResolved', 'massline:npcLineCut',
       // Lane Nine mercy batch (PL-305..PL-320): direct seams + plantsRadioObserverMercy
       // receipts (one per settled deed, emitted at most once per session).
