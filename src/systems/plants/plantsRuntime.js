@@ -131,6 +131,18 @@ import { pl47HotContainer } from './pl47HotContainer.js';
 import { pl48RockShower } from './pl48RockShower.js';
 import { pl49WeddingConvoy } from './pl49WeddingConvoy.js';
 import { pl50LostDrone } from './pl50LostDrone.js';
+import { pl71StalledCadet } from './pl71StalledCadet.js';
+import { pl72RangeDrone } from './pl72RangeDrone.js';
+import { pl73RibStreetBall } from './pl73RibStreetBall.js';
+import { pl74PaintPod } from './pl74PaintPod.js';
+import { pl75SnaggedTender } from './pl75SnaggedTender.js';
+import { pl76LighthouseBeam } from './pl76LighthouseBeam.js';
+import { pl77ScarKite } from './pl77ScarKite.js';
+import { pl78FoldingStall } from './pl78FoldingStall.js';
+import { pl79SwingingLoad } from './pl79SwingingLoad.js';
+import { pl80ScaleCheater } from './pl80ScaleCheater.js';
+import { pl81WarmBuoy } from './pl81WarmBuoy.js';
+import { pl82VigilLight } from './pl82VigilLight.js';
 import { outriderPlant } from './outriderPlant.js';
 import { overtimeMugPlant } from './overtimeMug.js';
 import { ownFaultPlant } from './ownFaultPlant.js';
@@ -337,6 +349,18 @@ const PLANTS = Object.freeze([
   pl48RockShower,
   pl49WeddingConvoy,
   pl50LostDrone,
+  pl71StalledCadet,
+  pl72RangeDrone,
+  pl73RibStreetBall,
+  pl74PaintPod,
+  pl75SnaggedTender,
+  pl76LighthouseBeam,
+  pl77ScarKite,
+  pl78FoldingStall,
+  pl79SwingingLoad,
+  pl80ScaleCheater,
+  pl81WarmBuoy,
+  pl82VigilLight,
   afterHoursCoachPlant,
   anselsDishPlant,
   badMagnetPlant,

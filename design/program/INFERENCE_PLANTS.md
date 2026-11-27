@@ -301,18 +301,18 @@ Each is a trigger and the exact line. One line, once, shortly after the deed; ne
 
 | ID | Where | What happens | What the player can do | State |
 |---|---|---|---|---|
-| PL-71 | Dione | A cadet stalls out of the formation | Nudge them back before Baig counts four | OPEN |
-| PL-72 | Dione | A range drone slips its rail as the flag goes red | Catch it and hand it back. Sorrel has one word | OPEN |
-| PL-73 | Pallas | A child's ball comes bouncing down Rib Street off the plates | Bounce it back to the window it came from | OPEN |
-| PL-74 | Io | A paint pod drifts loose from the crew on the Plate | Bump it into the Plate: a stripe in a third colour, until the next repaint | OPEN |
-| PL-75 | Charon | A pruning tender is snagged in the growth | Pull gently. Too hard and you tear what it was pruning | OPEN |
-| PL-76 | Veil | The lighthouse beam sweeps | Fly inside it for one full turn. The keeper flashes it twice | OPEN |
-| PL-77 | Ashfall | A kite on a long tether, flown from the scar | Fly under it. Snag it and a window goes dark for a while | OPEN |
-| PL-78 | Kepler | A stall starts folding with a customer's ship still inside | Hold it open with your hull | OPEN |
-| PL-79 | Hyperion | A load swings loose on an anchor, back and forth across the Cut | Time your pass. Or catch it | OPEN |
-| PL-80 | Nereid | Somebody has a nose on the Scale | Bump them off. The board flips. Fair Tobias: *"Thank you."* | OPEN |
-| PL-81 | Sedna | One buoy in your chain of lights has gone dark; a scavenger is sitting on it for the warmth | Shoo it, or leave it and tow out another | OPEN |
-| PL-82 | Eunomia | Boosting near the Graves blows out a vigil light | Tow a lamp back and relight it. Little Oda is watching | OPEN |
+| PL-71 | Dione | A cadet stalls out of the formation | Nudge them back before Baig counts four | SHIPPED batch13 — pl71StalledCadet.js: Baig counts on cadence; player nudge/latch back into the slot before four saves the cadet. |
+| PL-72 | Dione | A range drone slips its rail as the flag goes red | Catch it and hand it back. Sorrel has one word | SHIPPED batch13 — pl72RangeDrone.js: catch the slipped drone back to Sorrel's rail; exact one-word line. |
+| PL-73 | Pallas | A child's ball comes bouncing down Rib Street off the plates | Bounce it back to the window it came from | SHIPPED batch13 — pl73RibStreetBall.js: player-touched ball back through the Rib Street window. |
+| PL-74 | Io | A paint pod drifts loose from the crew on the Plate | Bump it into the Plate: a stripe in a third colour, until the next repaint | SHIPPED batch13 — pl74PaintPod.js: paint pod onto the Plate splashes the third-colour stripe on world. |
+| PL-75 | Charon | A pruning tender is snagged in the growth | Pull gently. Too hard and you tear what it was pruning | SHIPPED batch13 — pl75SnaggedTender.js: gentle Line pull frees tender intact (650); hard yank tears the growth. |
+| PL-76 | Veil | The lighthouse beam sweeps | Fly inside it for one full turn. The keeper flashes it twice | SHIPPED batch13 — pl76LighthouseBeam.js: deterministic 24 s beam sweep; riding one full continuous turn flashes twice. |
+| PL-77 | Ashfall | A kite on a long tether, flown from the scar | Fly under it. Snag it and a window goes dark for a while | SHIPPED batch13 — pl77ScarKite.js: gentle pass under or snag and a scar window goes dark 180 s. |
+| PL-78 | Kepler | A stall starts folding with a customer's ship still inside | Hold it open with your hull | SHIPPED batch13 — pl78FoldingStall.js: hull in the doorway 4 s lets the customer back clear (550); else it folds shut. |
+| PL-79 | Hyperion | A load swings loose on an anchor, back and forth across the Cut | Time your pass. Or catch it | SHIPPED batch13 — pl79SwingingLoad.js: deterministic pendulum; time the pass or latch-damp the swing (600). |
+| PL-80 | Nereid | Somebody has a nose on the Scale | Bump them off. The board flips. Fair Tobias: *"Thank you."* | SHIPPED batch13 — pl80ScaleCheater.js: shove/pull the cheater off the Scale and the board flips true; exact Fair Tobias line. |
+| PL-81 | Sedna | One buoy in your chain of lights has gone dark; a scavenger is sitting on it for the warmth | Shoo it, or leave it and tow out another | SHIPPED batch13 — pl81WarmBuoy.js: shoo the scavenger to relight, or tow the spare into the gap (700) and let them keep the warmth. |
+| PL-82 | Eunomia | Boosting near the Graves blows out a vigil light | Tow a lamp back and relight it. Little Oda is watching | SHIPPED batch13 — pl82VigilLight.js: boost wash blows the vigil out; spare lamp relights it for Oda's quiet nod. |
 | PL-116 | Hyperion | Right of way. Dutch clips onto your anchor head-on — same anchor, opposite spin. One of you has to let go first: *"After you."* | Let go and be waved through; or hold on, and find out what two ships on one anchor do | SHIPPED (registered in src/systems/plants/) |
 | PL-117 | Rhea | Magpie reads you. Passing the Seam, Magpie calls your hold out on open radio, item by item. Pass him empty and he reads that too: *"Nothing. Bold."* | Fly around; or carry exactly what you want the lane to know about | SHIPPED (registered in src/systems/plants/) |
 | PL-118 | Veil | Pips counts. Pips paces you along the buoy line, counting aloud, always right. Passing you: *"Two."* | Count your own ships; or come back with a passenger pod and hear *"Three."* | SHIPPED (registered in src/systems/plants/) |
