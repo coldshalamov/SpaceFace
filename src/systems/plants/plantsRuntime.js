@@ -165,6 +165,14 @@ import { jobBorrowedAccordingToYou } from './jobBorrowedAccordingToYou.js';
 import { jobWrongAddress } from './jobWrongAddress.js';
 import { jobFreeLunch } from './jobFreeLunch.js';
 import { heistWholeString } from './heistWholeString.js';
+import { jobBellLoad } from './jobBellLoad.js';
+import { heistNinthMouthDoor } from './heistNinthMouthDoor.js';
+import { jobPlateWithYourName } from './jobPlateWithYourName.js';
+import { jobColdSideFurnace } from './jobColdSideFurnace.js';
+import { heistWarshipPourPlate } from './heistWarshipPourPlate.js';
+import { jobSecondOwnerHull } from './jobSecondOwnerHull.js';
+import { jobVanesFavor } from './jobVanesFavor.js';
+import { heistVanesOwnHull } from './heistVanesOwnHull.js';
 import { outriderPlant } from './outriderPlant.js';
 import { overtimeMugPlant } from './overtimeMug.js';
 import { ownFaultPlant } from './ownFaultPlant.js';
@@ -405,6 +413,14 @@ const PLANTS = Object.freeze([
   jobWrongAddress,
   jobFreeLunch,
   heistWholeString,
+  jobBellLoad,
+  heistNinthMouthDoor,
+  jobPlateWithYourName,
+  jobColdSideFurnace,
+  heistWarshipPourPlate,
+  jobSecondOwnerHull,
+  jobVanesFavor,
+  heistVanesOwnHull,
   afterHoursCoachPlant,
   anselsDishPlant,
   badMagnetPlant,

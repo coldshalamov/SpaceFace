@@ -66,3 +66,4 @@ test/reference-append-only-safety.test.mjs
 test/all-sectors-and-races-c24-c25.test.mjs
 test/ovh-14-stage-killers-and-tumbler-heist.test.mjs
 test/town-jobs-heists-part1.test.mjs
+test/town-jobs-heists-part2.test.mjs

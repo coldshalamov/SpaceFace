@@ -38,32 +38,32 @@ or does not.
 | PL-08 | **Applause.** A slingshot kill within sight of a station makes its dock lamps flash twice | Do it on purpose | SHIPPED batch6 — pl08Applause.js: thrown kill near a station flashes dock lamps twice |
 | PL-09 | **The recovery tug.** A wreck left in a lane is collected by a real tug that comes from the nearest dock | Race it for the wreck; or cut its line | SHIPPED batch9 — `src/systems/plants/pl09RecoveryTug.js`: leases a real working mover through npcJobsRuntime.requestTowAssist (numeric ids, own lease lifecycle); beat-it and line-cut outcomes feed PL-111/PL-185 |
 | PL-10 | **Getaway.** While wanted, riding a freight string or the Noon Train out of a sector loses the search | Learn the timetable | SHIPPED batch6 — pl10Getaway.js: gate crossing latched to freight; wanted drops the search |
-| PL-101 | **The far berth.** Cut the dock queue under boost and every horn behind you holds down; the dock berths you at the far pier. Cut in twice more and the pier is chalked with your tag — the walk is yours now | Queue like the rest; or own the joke and the exercise | DRAFT 2026-11-11 |
-| PL-102 | **Mistaken.** Park dead-still in a lane for a minute, lamps off. A patrol sweeps you with its lamp and taps your hull twice. Play dead through it and the recovery tug clamps on and tows you in as a wreck | Wave a lamp and be on your way; or ride the tow in and explain yourself at the dock | DRAFT 2026-11-11 |
-| PL-103 | **The bus does not move.** Shove Late Benny's bus mid-route: it sways and holds course, and the whole route hears *"We leave when we leave."* Shove it at a stop and one passenger pod rolls loose | Hand the pod up at the next stop; or keep it — the passenger talks from your hold, all day | DRAFT 2026-11-11 |
-| PL-127 | **Litter.** Ditch cargo in a lane and it stays put; traffic files round it on open radio — *"Whose?"* Ditch three in a day and the sweep bill finds you at the next dock | Go back for it; or leave it and pay the sweep | DRAFT 2026-11-11 |
-| PL-154 | **Wrong way.** Fly a freight lane against the flow and every hauler coming at you flashes hard; the lane's beacons turn amber as you pass. Far enough in, a tug meets you nose-on and simply waits | Turn around; or argue with a tug | DRAFT 2026-11-11 |
+| PL-101 | **The far berth.** Cut the dock queue under boost and every horn behind you holds down; the dock berths you at the far pier. Cut in twice more and the pier is chalked with your tag — the walk is yours now | Queue like the rest; or own the joke and the exercise | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-102 | **Mistaken.** Park dead-still in a lane for a minute, lamps off. A patrol sweeps you with its lamp and taps your hull twice. Play dead through it and the recovery tug clamps on and tows you in as a wreck | Wave a lamp and be on your way; or ride the tow in and explain yourself at the dock | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-103 | **The bus does not move.** Shove Late Benny's bus mid-route: it sways and holds course, and the whole route hears *"We leave when we leave."* Shove it at a stop and one passenger pod rolls loose | Hand the pod up at the next stop; or keep it — the passenger talks from your hold, all day | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-127 | **Litter.** Ditch cargo in a lane and it stays put; traffic files round it on open radio — *"Whose?"* Ditch three in a day and the sweep bill finds you at the next dock | Go back for it; or leave it and pay the sweep | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-154 | **Wrong way.** Fly a freight lane against the flow and every hauler coming at you flashes hard; the lane's beacons turn amber as you pass. Far enough in, a tug meets you nose-on and simply waits | Turn around; or argue with a tug | SHIPPED (verified in traffic.js / bandRadio.js) |
 | PL-176 | **Through the moorings.** Boost across a field of parked ships and every alarm chirps in sequence as you pass, a wave of complaint following you to the far side | Cut the boost; or listen to the whole field complain | SHIPPED (registered in src/systems/plants/) |
 | PL-177 | **The slow emergency.** A civilian's cargo hatch swings open and one pod hangs there, snagged, not falling. They have not noticed | Bump it back in and take a flash of thanks; take it, and they never knew; or bump it loose, and everyone knows | SHIPPED (registered in src/systems/plants/) |
 | PL-197 | **The dead lane.** A lane with all beacons dark, and traffic still runs it, from memory, on horns | Follow a local's tail through; or tow a lamp line down it and be thanked in horns for a day | SHIPPED (registered in src/systems/plants/) |
-| PL-198 | **The orphan.** A wreck nobody owns drifts across a lane for days, and everyone files around it, until the nearest town is arguing about it on open radio | Tow it to the dock and watch three owners appear; or enjoy the argument | DRAFT 2026-11-11 |
-| PL-217 | **The sweeping line.** After a spill, a civilian holds a Rig wedge down the lane and walks the debris into a pile. Join with yours and it takes half the time, and the owner's thanks goes out on open radio | Sweep it clean; or sweep the pile your own way — everyone saw which way the wedge went | DRAFT 2026-11-11 |
-| PL-218 | **The doorstop.** A dock's rolling shutter jams half-open every third day and the queue backs up. Pin it open and the queue flows; the dockhand chalks your tag on the shutter's edge | Be the fix; or Pin it shut instead — the dock reroutes, and the dockhand chalks a number where your tag was going | DRAFT 2026-11-11 |
-| PL-219 | **One yank.** A loader drops a crate stack at a market and a passing hauler Pulls it back into a stack, mid-air, one practiced yank. The lane applauds | Try it yourself: misjudge the well, and the whole pile lands on you | DRAFT 2026-11-11 |
-| PL-243 | **Perspective.** Boost past a patrol, wanted for something small, and it does not even turn — someone worse is in the lane today | Enjoy the relativity; or go and find out who | DRAFT 2026-11-11 |
-| PL-244 | **Paper trail.** Your unpaid fines chase you from dock to dock as paper tags taped to your berth post | Pay them; or let them accumulate — a bouquet of debts | DRAFT 2026-11-11 |
-| PL-257 | **The gutter run.** Fly through debris weather with lamps dead and a stranger falls in beside you just long enough to clamp a working lamp to your hull, no channel, no name: *"Dark out here. Take mine."* | Keep it mounted; or strip and sell it — the giver's yard number is engraved inside, and givers compare notes | DRAFT 2026-11-13 |
+| PL-198 | **The orphan.** A wreck nobody owns drifts across a lane for days, and everyone files around it, until the nearest town is arguing about it on open radio | Tow it to the dock and watch three owners appear; or enjoy the argument | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-217 | **The sweeping line.** After a spill, a civilian holds a Rig wedge down the lane and walks the debris into a pile. Join with yours and it takes half the time, and the owner's thanks goes out on open radio | Sweep it clean; or sweep the pile your own way — everyone saw which way the wedge went | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-218 | **The doorstop.** A dock's rolling shutter jams half-open every third day and the queue backs up. Pin it open and the queue flows; the dockhand chalks your tag on the shutter's edge | Be the fix; or Pin it shut instead — the dock reroutes, and the dockhand chalks a number where your tag was going | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-219 | **One yank.** A loader drops a crate stack at a market and a passing hauler Pulls it back into a stack, mid-air, one practiced yank. The lane applauds | Try it yourself: misjudge the well, and the whole pile lands on you | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-243 | **Perspective.** Boost past a patrol, wanted for something small, and it does not even turn — someone worse is in the lane today | Enjoy the relativity; or go and find out who | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-244 | **Paper trail.** Your unpaid fines chase you from dock to dock as paper tags taped to your berth post | Pay them; or let them accumulate — a bouquet of debts | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-257 | **The gutter run.** Fly through debris weather with lamps dead and a stranger falls in beside you just long enough to clamp a working lamp to your hull, no channel, no name: *"Dark out here. Take mine."* | Keep it mounted; or strip and sell it — the giver's yard number is engraved inside, and givers compare notes | SHIPPED (verified in traffic.js / bandRadio.js) |
 | PL-258 | **The tow-along.** Limp home at dawn on one working thruster and an unmarked hauler falls in alongside without being asked, matches speed the whole way, and peels off at the berth lights | Say thanks once; or try to latch them — they are gone between one ping and the next | SHIPPED (registered in src/systems/plants/) |
 | PL-259 | **Spare and share.** Jettison a working spare where a broken-down hull can reach it, and word outruns you home — the next three docks chalk your berthing PAID | Farm it with a fake breakdown — the chalks stop, and one dock bills you for the wasted tow | SHIPPED (registered in src/systems/plants/) |
 | PL-260 | **The fiftieth visit.** One station counts your arrivals; the fiftieth is already toll-paid when you reach the board, with a chalk mark underneath: *"Fifty. Ours now."* | Keep the chalk; or demand the toll back in cash — the mark becomes a bill | SHIPPED (registered in src/systems/plants/) |
 | PL-261 | **The open tank.** Come in dry to a dark waystation and the fuel hatch is unlocked, exactly one tank's worth, the tab chalked to nobody | Take the tank; or drain the lot — the next arrival finds it locked, with your name chalked | SHIPPED (registered in src/systems/plants/) |
 | PL-262 | **The gathered pile.** Lose cargo overboard in a lane; by the time you circle back it is collected in a neat cluster with a marker, nobody claiming salvage | Take only yours; or take the lot — gatherers watch, and gatherers gossip at market scales | SHIPPED (registered in src/systems/plants/) |
-| PL-263 | **The lesson alongside.** Fly on a fresh Line class and an older hauler falls alongside, shows you one trick without a word, and is gone at the next mark | Learn it; or shove them off mid-lesson — nobody teaches you the next one | DRAFT 2026-11-13 |
+| PL-263 | **The lesson alongside.** Fly on a fresh Line class and an older hauler falls alongside, shows you one trick without a word, and is gone at the next mark | Learn it; or shove them off mid-lesson — nobody teaches you the next one | SHIPPED (verified in traffic.js / bandRadio.js) |
 | PL-264 | **The light remembers.** Hold still through the full count at a red lane light and the next three crossings for you run green one beat early | Jump the count — the light remembers that too, and runs you red all week | SHIPPED (registered in src/systems/plants/) |
-| PL-265 | **The umbrella.** Boost through a station's wash while a tender is working and the tender swings its body wide to shield your line the whole way past | Cut through the work zone anyway — the umbrella comes down on your next pass | DRAFT 2026-11-13 |
-| PL-266 | **Somebody's spare.** Come out of a fight with hull in the red and a passing miner tows you a sealed patch kit — no channel, no name, gone before you can thank them | Mount it; or hunt them for a second kit — miners watch their mirrors | DRAFT 2026-11-13 |
+| PL-265 | **The umbrella.** Boost through a station's wash while a tender is working and the tender swings its body wide to shield your line the whole way past | Cut through the work zone anyway — the umbrella comes down on your next pass | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-266 | **Somebody's spare.** Come out of a fight with hull in the red and a passing miner tows you a sealed patch kit — no channel, no name, gone before you can thank them | Mount it; or hunt them for a second kit — miners watch their mirrors | SHIPPED (verified in traffic.js / bandRadio.js) |
 | PL-267 | **The queue pass.** Give up your berth slot to a visibly overloaded hauler and the dockmaster chalks you PREFERRED on the board for a week | Shout at the overloaded one instead — PREFERRED becomes LAST, in the same chalk | SHIPPED (registered in src/systems/plants/) |
-| PL-268 | **The wake gift.** Ride a superhauler's wake the whole way into a port and the helmsman flashes lamps twice in farewell at the gate | Ride it again the same day; or honk for more — you get the wash instead | DRAFT 2026-11-13 |
+| PL-268 | **The wake gift.** Ride a superhauler's wake the whole way into a port and the helmsman flashes lamps twice in farewell at the gate | Ride it again the same day; or honk for more — you get the wash instead | SHIPPED (verified in traffic.js / bandRadio.js) |
 
 ## B. Secrets
 
@@ -219,42 +219,42 @@ Each is a trigger and the exact line. One line, once, shortly after the deed; ne
 | PL-59 | You lose a search while wanted | *"Concord would like a word with a certain rope."* | SHIPPED 99136ecd8ae0 |
 | PL-60 | You finish a town's first job | the town's name, and *"says thanks, whoever you are."* | SHIPPED a96f601d0e9f |
 | PL-111 | You beat the recovery tug to a wreck | *"Today, the tug came second."* | SHIPPED batch9 — `plants:pl111:beatTug` → `player.beat_tug` in bandRadio + 040-band |
-| PL-112 | You ride the Plume | *"Heard the Plume had a passenger."* | DRAFT 2026-11-11 |
-| PL-113 | You settle Tolliver's whole list at a dock | *"Kind Regards reports all square. Suspicious."* | DRAFT 2026-11-11 |
-| PL-134 | Your yard's lamp is lit for the first night | *"New light in the belt. Somebody's home."* | DRAFT 2026-11-11 |
+| PL-112 | You ride the Plume | *"Heard the Plume had a passenger."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-113 | You settle Tolliver's whole list at a dock | *"Kind Regards reports all square. Suspicious."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-134 | Your yard's lamp is lit for the first night | *"New light in the belt. Somebody's home."* | SHIPPED (verified in traffic.js / bandRadio.js) |
 | PL-135 | You crack the Ceres Bell | *"Bell sounds different. Nobody's saying who."* | SHIPPED batch10 — crack strike in pl19BellsTwin.js emits plants:pl135:bellCracked; bandRadio maps to player.cracked_ceres_bell. |
-| PL-136 | You win three races in one day | *"Somebody get that rope a licence."* | DRAFT 2026-11-11 |
-| PL-160 | You return stolen cargo to its owner | *"Stolen goods came home today. No questions."* | DRAFT 2026-11-11 |
-| PL-161 | Your yard wins its first raid | *"The rock with the light kept its light."* | DRAFT 2026-11-11 |
-| PL-162 | You dock at all five towns in one day | *"Five towns, one rope, one day."* | DRAFT 2026-11-11 |
+| PL-136 | You win three races in one day | *"Somebody get that rope a licence."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-160 | You return stolen cargo to its owner | *"Stolen goods came home today. No questions."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-161 | Your yard wins its first raid | *"The rock with the light kept its light."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-162 | You dock at all five towns in one day | *"Five towns, one rope, one day."* | SHIPPED (verified in traffic.js / bandRadio.js) |
 | PL-185 | You cut another ship's tow line | *"A line was cut out there. Neat work."* | SHIPPED batch9 — `plants:pl185:lineCut` → `player.line_cut` in bandRadio + 040-band |
-| PL-186 | You quench Rhea's hot cargo at Vesta's fall | *"Steam over Vesta. Somebody's freight ran hot."* | DRAFT 2026-11-11 |
-| PL-187 | You thread the Charon arch on the inhale | *"Somebody threaded the arch on the inhale."* | DRAFT 2026-11-11 |
-| PL-209 | You relight a dead lane's beacons | *"Dead lane relit. Traffic appreciates it."* | DRAFT 2026-11-11 |
-| PL-210 | Slate mends something of yours overnight | *"Somebody left a welder work. It's done."* | DRAFT 2026-11-11 |
+| PL-186 | You quench Rhea's hot cargo at Vesta's fall | *"Steam over Vesta. Somebody's freight ran hot."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-187 | You thread the Charon arch on the inhale | *"Somebody threaded the arch on the inhale."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-209 | You relight a dead lane's beacons | *"Dead lane relit. Traffic appreciates it."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-210 | Slate mends something of yours overnight | *"Somebody left a welder work. It's done."* | SHIPPED (verified in traffic.js / bandRadio.js) |
 | PL-211 | A Slipway kid beats you in a race | *"One of the crescent kids took a race."* | SHIPPED batch11 — pl22SlipwayKids.js emits plants:pl211:kidWonRace; bandRadio maps to the authored player.kid_took_a_race (static_96). |
-| PL-240 | You wear the same mark into all five towns | *"That mark's been around. So has its rope."* | DRAFT 2026-11-11 |
-| PL-241 | The tug tows you in while you played dead | *"One derelict recovered. It waved."* | DRAFT 2026-11-11 |
-| PL-242 | A frozen Wasp rides the Cryo ice barge | *"The ice barge has a new figurehead."* | DRAFT 2026-11-11 |
-| PL-254 | You weigh a whole wreck on the Nereid Scale | *"Somebody weighed a wreck. The Scale held."* | DRAFT 2026-11-11 |
-| PL-255 | You push a stranger's disabled ship to dock | *"Good turn out there. Logged."* | DRAFT 2026-11-11 |
-| PL-256 | You settle your fines in full | *"Fines settled in full. Unusual."* | DRAFT 2026-11-11 |
-| PL-305 | You give your berth to an overloaded hauler at a dock | *"Somewhere a dockmaster owes you one."* | DRAFT 2026-11-13 |
-| PL-306 | You leave a working spare where a broke-down hull can reach it | *"Left-handed help. The best kind."* | DRAFT 2026-11-13 |
-| PL-307 | Your fiftieth arrival at one station is toll-paid by the house | *"Fifty visits. Some places count."* | DRAFT 2026-11-13 |
-| PL-308 | You steady a rookie's first tow with one lamp flash | *"Rookie's station chalked you HELPER. Good look."* | DRAFT 2026-11-13 |
-| PL-309 | You take a stranger's leak under tow with no bounty posted | *"No bounty on that one. Did it anyway."* | DRAFT 2026-11-13 |
-| PL-310 | A fuel hatch is left unlocked for you at a dark waystation | *"Somebody left the tab open. Says nobody."* | DRAFT 2026-11-13 |
-| PL-311 | You return a borrowed lantern lit | *"Lanterns come back lit out there. Rare."* | DRAFT 2026-11-13 |
-| PL-312 | The market line moves early for you, three days straight | *"The chalk seat stays empty. Line knows."* | DRAFT 2026-11-13 |
-| PL-313 | A crew tows your skiff home after debris weather | *"Whole lane came out for one skiff."* | DRAFT 2026-11-13 |
-| PL-314 | Your repairs start coming back with the wash included | *"Repairs come washed now. Somebody tips."* | DRAFT 2026-11-13 |
-| PL-315 | You give way three times in one shift | *"Three yields, one shift. Well raised."* | DRAFT 2026-11-13 |
-| PL-316 | A convoy paces a stranger home at dawn, wordless | *"Paced them all the way in. Silent."* | DRAFT 2026-11-13 |
-| PL-317 | You plate a sleeping stranger's window against the morning flare | *"Somebody slept late. Somebody got up."* | DRAFT 2026-11-13 |
-| PL-318 | Your callsign keeps turning up on kindness chalks | *"The chalks read like a fan letter."* | DRAFT 2026-11-13 |
-| PL-319 | You take the medal but leave the note | *"Medal's gone, note stays. The deal."* | DRAFT 2026-11-13 |
-| PL-320 | You coach one clean takeoff at a launch mouth | *"Someone's coaching takeoffs again. For free."* | DRAFT 2026-11-13 |
+| PL-240 | You wear the same mark into all five towns | *"That mark's been around. So has its rope."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-241 | The tug tows you in while you played dead | *"One derelict recovered. It waved."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-242 | A frozen Wasp rides the Cryo ice barge | *"The ice barge has a new figurehead."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-254 | You weigh a whole wreck on the Nereid Scale | *"Somebody weighed a wreck. The Scale held."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-255 | You push a stranger's disabled ship to dock | *"Good turn out there. Logged."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-256 | You settle your fines in full | *"Fines settled in full. Unusual."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-305 | You give your berth to an overloaded hauler at a dock | *"Somewhere a dockmaster owes you one."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-306 | You leave a working spare where a broke-down hull can reach it | *"Left-handed help. The best kind."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-307 | Your fiftieth arrival at one station is toll-paid by the house | *"Fifty visits. Some places count."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-308 | You steady a rookie's first tow with one lamp flash | *"Rookie's station chalked you HELPER. Good look."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-309 | You take a stranger's leak under tow with no bounty posted | *"No bounty on that one. Did it anyway."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-310 | A fuel hatch is left unlocked for you at a dark waystation | *"Somebody left the tab open. Says nobody."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-311 | You return a borrowed lantern lit | *"Lanterns come back lit out there. Rare."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-312 | The market line moves early for you, three days straight | *"The chalk seat stays empty. Line knows."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-313 | A crew tows your skiff home after debris weather | *"Whole lane came out for one skiff."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-314 | Your repairs start coming back with the wash included | *"Repairs come washed now. Somebody tips."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-315 | You give way three times in one shift | *"Three yields, one shift. Well raised."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-316 | A convoy paces a stranger home at dawn, wordless | *"Paced them all the way in. Silent."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-317 | You plate a sleeping stranger's window against the morning flare | *"Somebody slept late. Somebody got up."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-318 | Your callsign keeps turning up on kindness chalks | *"The chalks read like a fan letter."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-319 | You take the medal but leave the note | *"Medal's gone, note stays. The deal."* | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-320 | You coach one clean takeoff at a launch mouth | *"Someone's coaching takeoffs again. For free."* | SHIPPED (verified in traffic.js / bandRadio.js) |
 
 ## F. In the Pit
 
@@ -382,17 +382,17 @@ Each is a trigger and the exact line. One line, once, shortly after the deed; ne
 | PL-90 | **Wrong turn.** A very large hauler has missed the lane and is wedging itself into a gap | Shove its tail round and it clears. Leave it and that route is blocked until the tugs come | SHIPPED batch14 — pl90WrongTurn.js (wedged hauler, shove/Line tail round, 700cr) |
 | PL-91 | **A price on you.** Enough chaos and a named hunter takes the contract. Static gives his arrival time | Be ready, be elsewhere, or be waiting with something heavy | SHIPPED batch14 — pl91PriceOnYou.js (heat>=4/crimes>=5, named hunter in 45s) |
 | PL-92 | **Clean.** A full hour without a crime and patrols wave you past the gate queue | Enjoy it while it lasts | SHIPPED batch14 — pl92Clean.js (clean sim-hour, wave past gate queue) |
-| PL-121 | **Your berth.** Dock in the same berth five times running and the dockhand chalks your tag on the post and shoos strangers out of it | Be a regular; or sleep one night in a chalked berth that is not yours — the morning tow is gentle, the look is not | DRAFT 2026-11-11 |
-| PL-122 | **Red at home.** Come home wanted and your own berth's lamp burns red. Dock dark if you like: *"Saw nothing."* | Pay at the window; or keep flying dark, and he keeps seeing nothing | DRAFT 2026-11-11 |
+| PL-121 | **Your berth.** Dock in the same berth five times running and the dockhand chalks your tag on the post and shoos strangers out of it | Be a regular; or sleep one night in a chalked berth that is not yours — the morning tow is gentle, the look is not | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-122 | **Red at home.** Come home wanted and your own berth's lamp burns red. Dock dark if you like: *"Saw nothing."* | Pay at the window; or keep flying dark, and he keeps seeing nothing | SHIPPED (verified in traffic.js / bandRadio.js) |
 | PL-123 | **Someone's course.** Planted anchors dot a lane in a pattern that is plainly a swing line, and the builder watches from a rock with a timer | Run it clean and get the nod; or cut one anchor loose — the builder collects the pieces, and your description | SHIPPED (registered in src/systems/plants/) |
-| PL-144 | **Ducklings.** Tow anything big and small skiffs tuck in behind it for the slipstream, one by one | Let them ride, and one leaves a part at the far end; or shove them off — they take the long way, and so, now, do you | DRAFT 2026-11-11 |
-| PL-145 | **Freight manners.** Hold at a beacon and let three strings through and the fourth flashes you across first. Never yield, and the strings close ranks — every crossing becomes a fight you started | Yield; or make an enemy of the timetable | DRAFT 2026-11-11 |
-| PL-174 | **The witness.** A civilian saw it, and your description goes chalked on the Berth Board — wrong colour, wrong tag. It holds until the witness docks and corrects it | Enjoy the wrong chalk; or be gone before they dock | DRAFT 2026-11-11 |
+| PL-144 | **Ducklings.** Tow anything big and small skiffs tuck in behind it for the slipstream, one by one | Let them ride, and one leaves a part at the far end; or shove them off — they take the long way, and so, now, do you | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-145 | **Freight manners.** Hold at a beacon and let three strings through and the fourth flashes you across first. Never yield, and the strings close ranks — every crossing becomes a fight you started | Yield; or make an enemy of the timetable | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-174 | **The witness.** A civilian saw it, and your description goes chalked on the Berth Board — wrong colour, wrong tag. It holds until the witness docks and corrects it | Enjoy the wrong chalk; or be gone before they dock | SHIPPED (verified in traffic.js / bandRadio.js) |
 | PL-194 | **Your wake.** Boost past a working crew and their work scatters — ore piles drift, tethers swing, and the crews hold up whatever is at hand | Slow down past work; or owe three crews in one pass | SHIPPED (registered in src/systems/plants/) |
-| PL-227 | **Seen.** Wear a mark from one town into a town that has never seen it: a kid points, and an old pilot nods once — they know what it took | Wear your history around | DRAFT 2026-11-11 |
-| PL-228 | **Two names.** Two towns' Berth Boards have named you differently for the same deed, and each town is sure theirs is right | Live with both; each town is certain | DRAFT 2026-11-11 |
-| PL-229 | **The other name.** The town chalked a name on the board for the day the tug brought you in asleep, and it stuck | Earn a better one; the town will keep both | DRAFT 2026-11-11 |
-| PL-250 | **Known by name.** Near a town that has named you, civilians give you room — your own name, no mark needed | Enjoy it; or exploit it — they let you, muttering | DRAFT 2026-11-11 |
+| PL-227 | **Seen.** Wear a mark from one town into a town that has never seen it: a kid points, and an old pilot nods once — they know what it took | Wear your history around | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-228 | **Two names.** Two towns' Berth Boards have named you differently for the same deed, and each town is sure theirs is right | Live with both; each town is certain | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-229 | **The other name.** The town chalked a name on the board for the day the tug brought you in asleep, and it stuck | Earn a better one; the town will keep both | SHIPPED (verified in traffic.js / bandRadio.js) |
+| PL-250 | **Known by name.** Near a town that has named you, civilians give you room — your own name, no mark needed | Enjoy it; or exploit it — they let you, muttering | SHIPPED (verified in traffic.js / bandRadio.js) |
 | PL-251 | **The other side of it.** A disabled stranger hails the nearest good hull, and today that is you | Push them to the dock; or fly past — the next time you are down, nobody comes | SHIPPED (registered in src/systems/plants/) |
 | PL-354 | **The good-hull rate.** The law boards keep quiet hull ratings; hulls that towed strangers dock cheaper everywhere for a month, no sign, no announcement | Earn the rate; or fake rescue receipts — the boards compare notes with the docks, and fakes dock at a premium | SHIPPED (registered in src/systems/plants/) |
 | PL-355 | **The unit.** Help three strangers in one sector and stations start using your callsign as a measure — "one [you] of fuel" meaning a spare tank's worth | Be the unit; or price the unit — it changes to somebody else's name within the week | SHIPPED (registered in src/systems/plants/) |
