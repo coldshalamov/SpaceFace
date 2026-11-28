@@ -80,3 +80,4 @@ test/ws5-combat-juice-audio-hud.test.mjs
 test/ws6-overlay-a11y-polish.test.mjs
 test/wsa-heat-and-killfeed.test.mjs
 test/wsb-feel-responsiveness-pack.test.mjs
+test/wsd-swarm-arena-stages-and-bosses.test.mjs
