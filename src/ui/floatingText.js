@@ -245,6 +245,61 @@ export function seatPadCardNearAnchor(anchor, size, obstacles, bounds, maxDispla
   return null;
 }
 
+/**
+ * T12: pool-slot priority under load. Pure — decides which pooled node a spawn may use, or
+ * whether the incoming word should be dropped instead of evicting something the pilot is
+ * reading. Pass order: dead slots, then off-screen, then lower-priority or non-player work,
+ * then (never steal fresh player numbers for background noise), then the oldest slot.
+ */
+export function selectFloatingTextSlot(nodes, { head = 0, priority = 1, playerRelevant = false } = {}) {
+  if (!Array.isArray(nodes) || !nodes.length) return { index: -1, stolen: false };
+  const count = nodes.length;
+  // Pass 1: first dead slot from the round-robin head.
+  for (let k = 0; k < count; k++) {
+    const idx = (head + k) % count;
+    if (!nodes[idx].alive) return { index: idx, stolen: false };
+  }
+  const oldestWhere = (pred) => {
+    let best = -1;
+    let bestAge = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const n = nodes[i];
+      if (!n || !n.alive || !pred(n)) continue;
+      const age = Number(n.age) || 0;
+      if (age > bestAge) { bestAge = age; best = i; }
+    }
+    return best;
+  };
+  // Pass 2: oldest live slot already off screen — nobody is reading it.
+  const off = oldestWhere((n) => n.offScreen === true);
+  if (off >= 0) return { index: off, stolen: true };
+  // Pass 3: oldest live slot of strictly lower priority, or non-player work when the incoming
+  // word is player-relevant.
+  const lower = oldestWhere((n) => (Number(n.priority) || 1) < priority || (playerRelevant && !n.playerRelevant));
+  if (lower >= 0) return { index: lower, stolen: true };
+  // Pass 4: background noise never evicts fresh player numbers.
+  if (!playerRelevant) {
+    const allFreshPlayer = nodes.every((n) => n && n.alive && n.playerRelevant
+      && (Number(n.age) || 0) < (Number(n.life) || 0.95) * 0.65);
+    if (allFreshPlayer) return { index: -1, stolen: false };
+  }
+  // Pass 5: oldest live slot.
+  const oldest = oldestWhere(() => true);
+  return oldest >= 0 ? { index: oldest, stolen: true } : { index: -1, stolen: false };
+}
+
+/**
+ * Player-relevance of one floating word: the pilot's own hits (taken or dealt), pickups,
+ * credits, bounty, salvage rights, weak-point hits, and every control/world receipt.
+ */
+export function floatingTextPlayerRelevant(cls, opts = {}) {
+  if (opts.controlReceipt || opts.worldReceipt) return true;
+  if (opts.playerHit === true || opts.playerCaused === true) return true;
+  if (opts.weakPoint === true) return true;
+  const c = typeof cls === 'string' ? cls : '';
+  return /credit|pickup|bounty|salvage|weak|player|earn|loot/.test(c);
+}
+
 export function createFloatingText(ctx) {
   const { state, helpers, bus } = ctx;
   const ledger = ctx.floatLedger || floatLedger;
@@ -284,7 +339,7 @@ export function createFloatingText(ctx) {
     layer.appendChild(el);
     nodes.push({ el, mark, label, alive: false, age: 0, life: 1, x: 0, y: 0, vy: 0, vx: 0, oy: 0,
       targetId: null, entity: null, wx: 0, wz: 0, damage: 0, damageClass: null,
-      entry: null, w: 0, h: 0, textDirty: true });
+      entry: null, w: 0, h: 0, textDirty: true, offScreen: false, priority: 1, playerRelevant: false });
   }
   let head = 0;
   let activeCount = 0;
@@ -638,9 +693,18 @@ export function createFloatingText(ctx) {
       if (adm.action === 'merged') return adm.entry.node || undefined;
       entry = adm.entry;
     }
-    let n = null;
-    for (let k = 0; k < POOL; k++) { const idx = (head + k) % POOL; if (!nodes[idx].alive) { n = nodes[idx]; head = (idx + 1) % POOL; break; } }
-    if (!n) { n = nodes[head]; head = (head + 1) % POOL; retire(n); }   // steal oldest-ish
+    // T12: the pool steal is priority-aware — background noise dies before it evicts a number
+    // the pilot is reading, and player-relevant words always find a home.
+    const priority = floatPriority(cls, { earned: opts.worldReceipt });
+    const playerRelevant = floatingTextPlayerRelevant(cls, opts);
+    const pick = selectFloatingTextSlot(nodes, { head, priority, playerRelevant });
+    if (pick.index < 0) {
+      if (entry) { ledger.release(entry); }
+      return undefined;
+    }
+    let n = nodes[pick.index];
+    head = (pick.index + 1) % POOL;
+    if (n.alive) retire(n);
     activeCount++;
     n.alive = true; n.age = 0; n.life = opts.life || 0.95;
     n.entry = entry; n.w = 0; n.h = 0; n.sizeAskedAt = -Infinity;
@@ -649,6 +713,9 @@ export function createFloatingText(ctx) {
       entry.refresh = (t) => { n.label.textContent = t; n.age = 0; n.w = 0; n.h = 0; n.sizeAskedAt = -Infinity; };
       entry.evict = () => { entry.node = null; n.entry = null; retire(n); };
     }
+    n.priority = priority;
+    n.playerRelevant = playerRelevant;
+    n.offScreen = false;
     n.targetId = targetId != null ? targetId : null;
     n.entity = targetId != null ? state.entities.get(targetId) : null;
     n.damage = opts.damage || 0;
@@ -727,7 +794,8 @@ export function createFloatingText(ctx) {
     }
     const big = amount >= 25 || p.killing;
     spawn(String(Math.round(amount)), cls + (big ? ' sf-ft--big' : ''), wx, wz, p.targetId,
-      { life: big ? 0.95 : 0.72, vy: big ? 58 : 42, damage: amount, damageClass: cls });
+      { life: big ? 0.95 : 0.72, vy: big ? 58 : 42, damage: amount, damageClass: cls,
+        playerHit, playerCaused });
   }, { presentation: true });
   // INST-14: "SHIELD DOWN" does not float over the fight; alerts/voice floor owns shield-break telemetry.
   on('entity:killed', (p) => { if (p && p.pos) spawn('DESTROYED', 'sf-ft--kill', p.pos.x, p.pos.z, null, { life: 1.3, vy: 26 }); }, { presentation: true });
@@ -896,6 +964,7 @@ export function createFloatingText(ctx) {
         && state.entities.get(n.targetId) === n.entity) { wx = n.entity.pos.x; wz = n.entity.pos.z; }
       _ftWorld.x = wx; _ftWorld.z = wz;
       const s = helpers.worldToScreen(_ftWorld, _ftScreen);
+      n.offScreen = !s || s.onScreen === false;
       const t = n.age / n.life;
       const rise = n.worldReceipt ? -45 : n.vy * n.age + n.oy;
       const drift = n.worldReceipt ? 0 : n.vx * n.age;
