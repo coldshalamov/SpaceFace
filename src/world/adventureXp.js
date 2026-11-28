@@ -25,7 +25,8 @@ const XP = Object.freeze({
   mineBatchXp: 3,           // …paid in batches of 3 XP so the bar ticks, not the toast feed
   salePerCr: 1 / 100,
   saleMax: 150,
-  poiDiscovery: 40,
+  poiDiscovery: 15,
+  poiSectorCap: 60,
   sectorDiscovery: 60,
 });
 export const ADVENTURE_XP = XP;
@@ -46,6 +47,7 @@ export function installAdventureXp(owner) {
   const bus = owner.bus;
   if (!state || !bus || typeof bus.on !== 'function') return [];
   let mineUnits = 0;
+  const poiXpBySector = new Map();
   const earn = (xp, source, label) => {
     const amount = Math.max(0, Math.round(xp));
     if (amount <= 0 || !adventureLive(state)) return;
@@ -93,8 +95,19 @@ export function installAdventureXp(owner) {
     const xp = Math.min(XP.saleMax, Math.max(1, profit * XP.salePerCr));
     earn(xp, 'sale', `Sold ${counted(Number(p.qty) || 0, 'unit')} for ${Math.round(profit)} cr profit`);
   }));
-  unsubs.push(bus.on('poi:discovered', () => earn(XP.poiDiscovery, 'discovery', 'New place found')));
+  unsubs.push(bus.on('poi:discovered', (p) => {
+    // W4-5: one sector's scan can never pay more than poiSectorCap — a blanket sweep is a
+    // survey, not a level.
+    const sectorId = (p && p.sectorId) || (state.world && state.world.currentSectorId) || '_unknown';
+    const banked = poiXpBySector.get(sectorId) || 0;
+    const remaining = Math.max(0, XP.poiSectorCap - banked);
+    const grant = Math.min(XP.poiDiscovery, remaining);
+    if (grant > 0) {
+      poiXpBySector.set(sectorId, banked + grant);
+      earn(grant, 'discovery', 'New place found');
+    }
+  }));
   unsubs.push(bus.on('sector:discovered', () => earn(XP.sectorDiscovery, 'discovery', 'New sector charted')));
-  unsubs.push(bus.on('game:newGame', () => { mineUnits = 0; }));
+  unsubs.push(bus.on('game:newGame', () => { mineUnits = 0; poiXpBySector.clear(); }));
   return unsubs;
 }

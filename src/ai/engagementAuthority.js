@@ -1,4 +1,5 @@
 import { normalizeCombatDoctrineId } from './combatDoctrine.js';
+import { shouldBlockForAdventureSense } from './adventureSenses.js';
 import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
 import {
   RulesOfEngagement,
@@ -146,6 +147,18 @@ export function authorizeAIEngagement({
 
   const liveHostile = hostile == null ? isHostileForAI(state, self, target) : hostile === true;
   if (!liveHostile) return denied('target_not_hostile');
+
+  // Adventure senses: an ordinary world ship that has not seen, heard, or been warned about
+  // the player cannot offend against them. Scripted/arena actors are exempt inside the gate.
+  // Lawful responders are exempt: a CONTROL dispatch or a wanted-status enforcement IS the
+  // alert — the law does not need to spot you first.
+  if (target.id === state.playerId && !recentlyDamaged && !ai.lawful) {
+    const senseCheck = shouldBlockForAdventureSense(state, self, target, {
+      nowS: Number.isFinite(state.simTime) ? state.simTime : (tick / 60),
+      recentlyDamaged,
+    });
+    if (senseCheck.blocked) return denied(senseCheck.sense === 'returning' ? 'adventure_returning' : 'adventure_unaware');
+  }
 
   const windowS = Number(ai.noFireResponseWindowS);
   if (!Number.isFinite(windowS) || windowS < MIN_AI_RESPONSE_WINDOW_S) return denied('noFireResponseWindowS');

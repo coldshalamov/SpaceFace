@@ -2779,7 +2779,7 @@ export function validateOfferHistoryMix(mix = OFFER_HISTORY_MIX, types = MISSION
 export const STORY_BEATS = [
   { beat: 0, id: 'cold_start',     objective: 'Contract 47-A: sample the 12.4t mass discrepancy, dock Helios. Payment withheld. Status pending.',
     headlineVerb: 'mine',
-    reward: { credits: 400, rp: 4, rep: { faction: 'home', amount: 5 }, unlock: 'mod_mining_laser_s' }, introduces: 'mining', next: 1 },
+    reward: { credits: 450, rep: { faction: 'home', amount: 5 }, unlock: 'mod_mining_laser_s' }, introduces: 'mining', next: 1 },
   // W-BOOKS-0-2 (§34.7): B1/B2 play the 06 script's ordered mission list — the sealed
   // alloy run, the Scale 4 weigh, and the infested hauler's furnace detail, then the
   // cinder board, the Compost Run, the Nest, and the register contract on Elroy. The

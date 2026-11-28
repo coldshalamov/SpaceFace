@@ -68,3 +68,4 @@ test/ovh-14-stage-killers-and-tumbler-heist.test.mjs
 test/town-jobs-heists-part1.test.mjs
 test/town-jobs-heists-part2.test.mjs
 test/pkg1-combat-feel-readability.test.mjs
+test/pkg2-adventure-first-hour.test.mjs

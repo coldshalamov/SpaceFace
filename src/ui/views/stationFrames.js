@@ -78,7 +78,7 @@ export function stationFrameHtml() {
 export function marketFrameHtml() {
   return `<nav class="dp-work__index dp-frame__scroll sx-mkt__list" aria-label="Commodities"></nav>` +
     `<section class="dp-work__stage dp-frame__scroll sx-mkt__stage" id="sx-market-instrument" role="tabpanel" aria-describedby="sx-market-driver-summary">` +
-      `<div class="sx-mkt__analysis"><div class="sx-mkt__quote"></div>` +
+      `<div class="sx-mkt__analysis"><div class="k-t-fine sx-mkt__guide">Prices follow local trends until an event breaks them. Buy low on a slide, sell where demand is climbing.</div><div class="sx-mkt__quote"></div>` +
         `<details class="so-route-disclosure"><summary>Route intelligence</summary>` +
           `<div class="sx-mkt__routes" aria-label="Trade routes"></div>` +
         `</details>` +

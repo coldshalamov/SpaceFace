@@ -1978,6 +1978,7 @@ ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt.is-live { animation:sf-receipt-in 
 @media (max-width:600px) {
   ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt { left:0 !important; right:0 !important; max-width:none !important; bottom:calc(100% + 8px) !important; }
 }
+.sx-mkt__guide { font-size:12px; line-height:1.35; opacity:0.68; padding:2px 0 6px; letter-spacing:0.01em; }
 `;
 
 export function injectStationStandard(doc = globalThis.document) {

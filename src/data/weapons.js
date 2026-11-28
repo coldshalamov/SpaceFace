@@ -120,7 +120,7 @@ export const SHIPPED_WEAPONS = [
 
   // --- MEDIUM (M slot) ---
   {
-    id: 'wpn_pulse_laser_m', name: 'Pulse Laser M', slotType: 'weapon', size: 'M', tier: 2, mass: 5, price: 14000, requiresTech: 'tech_beam_focusing',
+    id: 'wpn_pulse_laser_m', name: 'Pulse Laser M', slotType: 'weapon', size: 'M', tier: 2, mass: 5, price: 14000,
     sentence: 'The starter bolt, one size heavier: every hit shoves a light hull visibly.',
     dmg: 12, rof: 6.0, dps: 72, damageType: 'energy', energyCost: 4,
     projSpeed: 340, range: 260, tracking: 'fixed', spreadDeg: 0.9,
@@ -133,7 +133,7 @@ export const SHIPPED_WEAPONS = [
     npcProfile: { spreadDeg: 0.6 },
   },
   {
-    id: 'wpn_bank_stream_m', name: 'Bank Stream M', slotType: 'weapon', size: 'M', tier: 2, mass: 7, price: 16000, requiresTech: 'tech_kinetic_drivers',
+    id: 'wpn_bank_stream_m', name: 'Bank Stream M', slotType: 'weapon', size: 'M', tier: 2, mass: 7, price: 16000,
     sentence: 'A bright fixed stream. Banks off stone. Each shot is light; the ribbon is the gun.',
     dmg: 5.14, rof: 14, dps: 71.96, damageType: 'kinetic', energyCost: 0.6,
     projSpeed: 520, range: 280, tracking: 'fixed', spreadDeg: 0.8,
@@ -142,7 +142,7 @@ export const SHIPPED_WEAPONS = [
     impulsePerHit: 12, tumbleTorque: 1.2, impulseProvenance: 'bank_stream',
   },
   {
-    id: 'wpn_autocannon_m', name: 'Heavy Autocannon M', slotType: 'weapon', size: 'M', tier: 2, mass: 9, price: 19000, requiresTech: 'tech_kinetic_drivers',
+    id: 'wpn_autocannon_m', name: 'Heavy Autocannon M', slotType: 'weapon', size: 'M', tier: 2, mass: 9, price: 19000,
     sentence: 'A heavier slug: rock-and-shove on lights, honest damage on plates.',
     dmg: 18, rof: 4.0, dps: 72, damageType: 'kinetic', energyCost: 2,
     projSpeed: 340, range: 260, tracking: 'fixed', spreadDeg: 1.6,
@@ -189,7 +189,7 @@ export const SHIPPED_WEAPONS = [
     impulsePerHit: 12, tumbleTorque: 1.2, impulseProvenance: 'veil_cutter_pressure',
   },
   {
-    id: 'wpn_railgun_m', name: 'Railgun M', slotType: 'weapon', size: 'M', tier: 2, mass: 9, price: 21000, requiresTech: 'tech_kinetic_drivers',
+    id: 'wpn_railgun_m', name: 'Railgun M', slotType: 'weapon', size: 'M', tier: 2, mass: 9, price: 21000,
     sentence: 'A long, honest spear: punches straight through up to three hulls and staggers whatever survives.',
     mount: 'spinal',
     // Gun-curve bench 2026-11-20 (03 §3.1 Needle: "one shot kills it"): dmg 60 needed two shots
@@ -214,7 +214,7 @@ export const SHIPPED_WEAPONS = [
     impulsePerHit: 36, tumbleTorque: 5, impulseProvenance: 'plasma_pressure',
   },
   {
-    id: 'wpn_missile_rack_m', name: 'Missile Rack M', slotType: 'weapon', size: 'M', tier: 2, mass: 7, price: 24000, requiresTech: 'tech_guided_ordnance',
+    id: 'wpn_missile_rack_m', name: 'Missile Rack M', slotType: 'weapon', size: 'M', tier: 2, mass: 7, price: 24000,
     sentence: 'Fire-and-forget hunters: each hit carries a real shoulder, and they keep coming.',
     mount: 'launcher',
     dmg: 70, splashDmg: 35, splashRadius: 40, rof: 0.8, dps: 56, damageType: 'explosive', energyCost: 4,
@@ -292,7 +292,7 @@ export const SHIPPED_WEAPONS = [
     // Retired from sale (owner 2026-10-22): the PULL power marks the locked target it lands on. Owned copies keep working;
     // the Crucible draft is the swarm seam's to align.
     retiredInto: 'pull',
-    id: 'wpn_gravity_marker_s', name: 'Gravity Marker S', slotType: 'weapon', size: 'S', tier: 2, mass: 3, price: 18000, requiresTech: 'tech_graviton_drives',
+    id: 'wpn_gravity_marker_s', name: 'Gravity Marker S', slotType: 'weapon', size: 'S', tier: 2, mass: 3, price: 18000,
     sentence: 'Marks a hull so wells and sinks grip it three times as hard.',
     dmg: 3, rof: 0.25, dps: 0.75, damageType: 'emp', energyCost: 7,
     projSpeed: 320, range: 240, tracking: 'fixed', spreadDeg: 0.5,
@@ -308,7 +308,7 @@ export const SHIPPED_WEAPONS = [
     // Retired from sale (owner 2026-10-22): the Line latches a target and slingshots off a rock. Owned copies keep working;
     // the Crucible draft is the swarm seam's to align.
     retiredInto: 'line',
-    id: 'wpn_momentum_sink_s', name: 'Momentum Sink S', slotType: 'weapon', size: 'S', tier: 2, mass: 3, price: 21000, requiresTech: 'tech_graviton_drives',
+    id: 'wpn_momentum_sink_s', name: 'Momentum Sink S', slotType: 'weapon', size: 'S', tier: 2, mass: 3, price: 21000,
     sentence: 'Latches a target to your frame — or slingshots you off a rock.',
     dmg: 3, rof: 0.2, dps: 0.6, damageType: 'emp', energyCost: 9,
     projSpeed: 320, range: 240, tracking: 'fixed', spreadDeg: 0.45,
@@ -322,7 +322,7 @@ export const SHIPPED_WEAPONS = [
     // Retired from sale (owner 2026-10-22): the ram plate module turns closing speed into the hit. Owned copies keep working;
     // the Crucible draft is the swarm seam's to align.
     retiredInto: 'mod_ram_plate',
-    id: 'wpn_inertial_shunt_s', name: 'Inertial Shunt S', slotType: 'weapon', size: 'S', tier: 2, mass: 4, price: 24000, requiresTech: 'tech_graviton_drives',
+    id: 'wpn_inertial_shunt_s', name: 'Inertial Shunt S', slotType: 'weapon', size: 'S', tier: 2, mass: 4, price: 24000,
     sentence: 'The ram plate: your closing speed becomes their problem.',
     dmg: 3, rof: 0.2, dps: 0.6, damageType: 'kinetic', energyCost: 8,
     projSpeed: 320, range: 240, tracking: 'fixed', spreadDeg: 0.6,
@@ -343,7 +343,7 @@ export const SHIPPED_WEAPONS = [
     // Wasp (~54.76 % of governed cruise 105), enough to clear one visible depth in 2 s. 920 ÷ 150
     // ≈ 6.13 wu/s on a gunship stays below tumbleDeltaV (18). The kill comes from the environment,
     // not the gun (STEP 9 forbidden shortcut #1). Helm-loss duration is the universal hitstun law.
-    id: 'wpn_concussion_cannon_m', name: 'Concussion Cannon M', slotType: 'weapon', size: 'M', tier: 2, mass: 9, price: 26000, requiresTech: 'tech_kinetic_drivers',
+    id: 'wpn_concussion_cannon_m', name: 'Concussion Cannon M', slotType: 'weapon', size: 'M', tier: 2, mass: 9, price: 26000,
     sentence: 'The payload is momentum: one hit throws a light hull a screen.',
     dmg: 12, rof: 1.0, dps: 12, damageType: 'kinetic', energyCost: 6,
     projSpeed: 340, range: 260, tracking: 'fixed', spreadDeg: 1.2,
@@ -365,7 +365,7 @@ export const SHIPPED_WEAPONS = [
     // never as a projectile — impulsePerHit is the blast momentum the detonation imparts through the
     // physics authority (756 at centre = 45 % of Wasp cruise). dmg 0 is honest: the mine throws,
     // it does not damage.
-    id: 'wpn_vector_mine_m', name: 'Vector Mine M', slotType: 'weapon', size: 'M', tier: 2, mass: 7, price: 22000, requiresTech: 'tech_guided_ordnance',
+    id: 'wpn_vector_mine_m', name: 'Vector Mine M', slotType: 'weapon', size: 'M', tier: 2, mass: 7, price: 22000,
     sentence: 'A dropped scatter charge: shoves every hull nearby, damages none.',
     mount: 'launcher',
     dmg: 0, rof: 0.5, dps: 0, damageType: 'kinetic', energyCost: 22,

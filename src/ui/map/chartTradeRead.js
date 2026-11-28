@@ -13,6 +13,7 @@
 // only an optional previous sell): the chart then draws no trend arrow rather than inventing one.
 
 import { knownStationQuotes } from '../marketIntelligence.js';
+import { marketRegimeStateFor } from '../../economy/marketModel.js';
 
 function stationSectorIndex(sectors) {
   const index = new Map();
@@ -36,6 +37,14 @@ function trendOf(quote, raw) {
   return 'flat';
 }
 
+/** Map a live market regime to the chart's three trend arrows. */
+export function regimeToTrend(kind) {
+  if (kind === 'climb' || kind === 'squeeze') return 'rising';
+  if (kind === 'slide' || kind === 'glut') return 'falling';
+  if (kind === 'steady' || kind === 'swing') return 'flat';
+  return null;
+}
+
 export function sectorTradeRead(state, commodityId, sectors) {
   const bySector = new Map();
   const memory = state && state.player && state.player.marketMemory;
@@ -47,10 +56,14 @@ export function sectorTradeRead(state, commodityId, sectors) {
     if (!sectorId) continue;
     const raw = memory[quote.stationId] && memory[quote.stationId][commodityId];
     let row = bySector.get(sectorId);
-    if (!row) { row = { buy: null, buyStationId: null, sell: null, sellStationId: null, trend: null }; bySector.set(sectorId, row); }
+    if (!row) { row = { buy: null, buyStationId: null, sell: null, sellStationId: null, trend: null, regime: null, regimeLabel: null }; bySector.set(sectorId, row); }
     if (quote.buy != null && (row.buy == null || quote.buy < row.buy)) { row.buy = quote.buy; row.buyStationId = quote.stationId; }
     if (quote.sell != null && (row.sell == null || quote.sell > row.sell)) {
-      row.sell = quote.sell; row.sellStationId = quote.stationId; row.trend = trendOf(quote, raw);
+      row.sell = quote.sell; row.sellStationId = quote.stationId;
+      const regimeState = state ? marketRegimeStateFor(state, quote.stationId, commodityId, nowS) : null;
+      row.trend = regimeToTrend(regimeState && regimeState.kind) || trendOf(quote, raw);
+      row.regime = (regimeState && regimeState.kind) || null;
+      row.regimeLabel = (regimeState && regimeState.label) || null;
     }
   }
   let cheapest = null;

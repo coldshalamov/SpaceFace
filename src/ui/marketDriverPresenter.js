@@ -177,12 +177,19 @@ export function presentMarketDrivers({ state, stationId, commodity, entry, cycle
   const regimeText = regimeState ? regimeState.label : regimeLabel(regime);
   const cycleDirection = regime === 'climb' || regime === 'squeeze' ? 'up'
     : regime === 'slide' || regime === 'glut' ? 'down' : 'variable';
-  const cycleDriver = driver('cycle', 'Short-term trend', regimeText.replace(/ demand| pricing| market| curve/i, ''), `The current short-term formula regime is ${regimeText.toLocaleLowerCase()}.`, cycleDirection, regime);
+  // W4-3 / R20: the live trend is every pilot's to read on their very first dock. Market Sense
+  // adds the duration and the deeper read; without it the plain direction word stands alone.
+  const TREND_WORDS = { climb: 'Climbing', slide: 'Sliding', squeeze: 'Squeezing', glut: 'Oversupplied', swing: 'Swinging', steady: 'Steady' };
+  const senseOwned = pilotHas(state, 'trader_market_sense');
+  const elapsedMin = regimeState && Number.isFinite(regimeState.elapsed) ? Math.floor(regimeState.elapsed / 60) : null;
+  const trendWord = TREND_WORDS[regime] || regimeText.replace(/ demand| pricing| market| curve/i, '');
+  const cycleExplanation = senseOwned && elapsedMin != null
+    ? `Running for ${elapsedMin} min — the current short-term formula regime is ${regimeText.toLocaleLowerCase()}.`
+    : `${trendWord} — the current short-term trend.`;
+  const cycleDriver = driver('cycle', 'Short-term trend', trendWord, cycleExplanation, cycleDirection, regime);
 
   const standing = standingDriver(state, station, entry, reputation);
-  // Market Sense (Trading, ruling 2026-11-20): the short-term trend is named only for a pilot who
-  // has learned to read it; everyone else reads the curve's shape.
-  const trendRow = pilotHas(state, 'trader_market_sense') ? [cycleDriver] : [];
+  const trendRow = [cycleDriver];
   const primary = Object.freeze(standing
     ? [roleDriver, geographyDriver, conflictDriver, ...trendRow, standing]
     : [roleDriver, geographyDriver, conflictDriver, ...trendRow]);
@@ -293,7 +300,9 @@ export function lastMoveCause({ state, stationId, commodity, entry } = {}) {
     });
   }
   const regime = (regimeState && regimeState.kind) || 'steady';
-  // No news is not a line: the exchange shows a cause only when there is one to name.
-  if (!pilotHas(state, 'trader_market_sense')) return Object.freeze({ text: '', eventId: null, kind: 'cycle' });
-  return Object.freeze({ text: `Last move: ${regimeLabel(regime)}`, eventId: null, kind: 'cycle' });
+  // W4-3 / R20: the regime IS the mover when nothing else is — every pilot reads that much;
+  // Market Sense appends how long it has been running.
+  const mins = regimeState && Number.isFinite(regimeState.elapsed) ? Math.floor(regimeState.elapsed / 60) : null;
+  const suffix = pilotHas(state, 'trader_market_sense') && mins != null ? ` (${mins} min)` : '';
+  return Object.freeze({ text: `Last move: ${regimeLabel(regime)}${suffix}`, eventId: null, kind: 'cycle' });
 }
