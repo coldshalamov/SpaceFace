@@ -1,6 +1,7 @@
 <!-- LIFETIME: DURABLE -->
-> **HISTORY — not a source of work.** Superseded on 2026-11-11 by `design/program/fleet/QUEUE.md`
-> (work) and `design/game/` (design). Read for background only; do not take tasks from this file.
+> **HISTORY — not a source of work.** Superseded (2026-11-27): work is planned on `build_map.md` (chunks) and dispatched
+> through the INFERENCE board (`design/program/INFERENCE_LANES.md`) or a fleet packet;
+> `design/overhaul/12_PIPELINE.md` owns status. Read for background only.
 
 # Visual world cleanup — one game, real jets, no floating parts
 

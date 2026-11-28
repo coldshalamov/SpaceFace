@@ -18,7 +18,7 @@ program changes what the player *does* or how clearly they understand it.
 
 Related: `design/VISION.md` (the fantasy — read it all), `design/program/strategic-chaos/` (13
 written but unbuilt commissions; this program builds the GTA-shaped ones), the master plan
-(`../MASTER_PLAN.md`) and its lanes. INFERENCE agents: `design/inference-workflows/` and
+(`build_map.md` chunks) and the INFERENCE board. INFERENCE agents: `design/inference-workflows/` and
 `design/program/INFERENCE_LANES.md` remain the workflow; **this README and IDEAS.md are the seed**.
 
 ---
@@ -138,4 +138,4 @@ follow you* — then check the SpaceFace capture does each of those beats.
   against §1 "Never" and §5, plus one independent review.
 - Determinism references are versioned, never overwritten. No per-frame cost without a matched
   laptop before/after.
-- Shared checkout rules from `AGENTS.md` and `../MASTER_LANES.md` apply.
+- Shared checkout rules from `AGENTS.md` apply.
