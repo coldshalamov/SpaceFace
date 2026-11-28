@@ -181,7 +181,7 @@ always out-saturates the chrome.
 
 The old faces (Saira SemiCondensed tracked caps) are what the owner called "harsh fonts."
 They do not appear on this screen again. (Structural rules of
-[`INSTRUMENT_GRAMMAR.md`](./frontend/INSTRUMENT_GRAMMAR.md) — 12px floor, color-by-meaning,
+[`STATION_STANDARD.md`](./frontend/STATION_STANDARD.md) — 12px floor, color-by-meaning,
 motion-only-when-a-value-moves, enumerated text banks, one biggest element — still bind.
 Its specific typefaces and cold token hues are superseded *for this screen*; if the owner
 approves the built result, this becomes the candidate direction for the rest of the game.)
@@ -445,6 +445,6 @@ its layout was already unfrozen; its palette and type are now void), the survey/
 in [`ASTEROID_OPS_VISION.md`](./ASTEROID_OPS_VISION.md) and
 [`ASTEROID_WORKS_PLAYFIELD.md`](./program/ASTEROID_WORKS_PLAYFIELD.md) §5.5, and the
 type/token hues (not the structural rules) of
-[`INSTRUMENT_GRAMMAR.md`](./frontend/INSTRUMENT_GRAMMAR.md). The campaign's §3
+[`STATION_STANDARD.md`](./frontend/STATION_STANDARD.md). The campaign's §3
 vanilla-collapse ban and §6 leaf discipline remain fully in force, with this file as the
 positive target. `SCREENS_D` B.10 stays void.

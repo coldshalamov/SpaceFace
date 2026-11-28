@@ -3,7 +3,7 @@
 
 > **Detailed subordinate specification.** Current cross-program status and next actions live in
 > [`design/program/README.md`](../program/README.md) and
-> [`design/program/02_REMAINING_WORK.md`](../program/02_REMAINING_WORK.md). This file owns detailed
+> [`build_map.md`](../../build_map.md). This file owns detailed
 > chunk intent and acceptance shape, not the current completion count.
 
 **Status:** EXECUTION PLAN. This is a supporting depth-program roadmap, subordinate to `AGENTS.md`, `ARCHITECTURE.md`, `design/GDD_2_0.md`, `design/vision/ALPHA_PROGRAM.md`, and any activated live spec. Live code, current checks, and player-facing evidence decide what ships.

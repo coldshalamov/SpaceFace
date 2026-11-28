@@ -15,10 +15,10 @@ expiresAfterDays: 2
 -->
 
 The [Finish Program](finish/README.md) governs current work; the
-[master plan](finish/MASTER_PLAN.md) owns the 29 campaigns and
-[master lanes](finish/MASTER_LANES.md) owns dispatch. This board records active exact writes, not
+[`build_map.md`](../../build_map.md) owns the work chunks and
+the INFERENCE board owns small work. This board records active exact writes, not
 every agent on the machine. Outcome state is
-[EXECUTION_STATUS_2026-11-06.md](finish/EXECUTION_STATUS_2026-11-06.md).
+[`design/overhaul/12_PIPELINE.md`](../overhaul/12_PIPELINE.md).
 
 **Current owner priority:** finish the master plan. Diagnose first, then build; smoothness and
 player-visible outcomes outrank test-only green. Small, barely noticeable quality losses for medium

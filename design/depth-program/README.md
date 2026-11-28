@@ -7,7 +7,7 @@ status system.
 ## Read order
 
 1. [`../program/README.md`](../program/README.md) — sole whole-program status and pickup surface.
-2. [`../program/02_REMAINING_WORK.md`](../program/02_REMAINING_WORK.md) — admitted Depth chunks and
+2. [`../../build_map.md`](../../build_map.md) — the chunks and reservoir that admit Depth scope and
    their current next outcomes.
 3. [`BUILD_PLAN.md`](BUILD_PLAN.md) — canonical 31-chunk Depth scope, dependencies, and acceptance
    intent.
@@ -32,7 +32,7 @@ status system.
 
 ## Status and activation
 
-- [`../program/02_REMAINING_WORK.md`](../program/02_REMAINING_WORK.md) owns the live Depth roll-up.
+- [`design/overhaul/12_PIPELINE.md`](../overhaul/12_PIPELINE.md) owns live status; admitted Depth scope is named on [`../../build_map.md`](../../build_map.md).
 - The detailed ledger records evidence and remaining chunk detail. `DONE`, `IN-PROGRESS`, or a green
   narrow check there does not replace normal-route, visual, full-regression, and git proof.
 - Valuable Depth-adjacent ideas not yet admitted belong in

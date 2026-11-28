@@ -10,8 +10,8 @@
 # The Finish Program — the outcome boards under the master plan
 
 **Owner direction, 2026-10-28; current program, 2026-11-06.** The
-[master plan](./MASTER_PLAN.md) now owns the 29 campaigns and the
-[master lanes](./MASTER_LANES.md) file owns dispatch, the collision map and the lane prompts. This
+[`build_map.md`](../../../build_map.md) owns the work chunks and the
+INFERENCE board owns small work. This
 README and the three boards are the **outcome detail** for the work the master plan names: the
 diagnosis, the owner rulings, the shared protocol and the product bars. If a document conflicts,
 `MASTER_PLAN.md` Part 0 and `MASTER_LANES.md` win on process; this file wins on the product bars.
@@ -36,9 +36,9 @@ practical. This is the owner's final review requirement, not a recurring gate fo
 | [`STUDIO.md`](./STUDIO.md) | Controller, departments, asset processing, worker handoffs and current execution capacity |
 | [`TOOLS.md`](./TOOLS.md) | optional terminal CLI examples last smoke-tested 2026-10-28 |
 | [`SMOOTH_PROGRAM_2026-11-05.md`](./SMOOTH_PROGRAM_2026-11-05.md) | **owner priority 2026-11-05: PLAYABLE FIRST** — why the 3D world froze while the HUD kept moving, the measurement kit, landed rounds, the ranked performance backlog, owner decisions and the smoothness finish line |
-| [`MASTER_PLAN.md`](./MASTER_PLAN.md) | **owner direction 2026-11-06: the master plan** — 29 campaigns (engine, ship, world, look, process) + how agents must work (diagnose first, no tunnel vision, 90%-wonky is a defect) + the launch prompt |
-| [`MASTER_LANES.md`](./MASTER_LANES.md) | **current dispatch** — the 29 campaigns grouped into seven parallel lanes, the path-collision map, and the copy-paste prompt for each lane |
-| [`EXECUTION_STATUS_2026-11-06.md`](./EXECUTION_STATUS_2026-11-06.md) | **live outcome state** — claimed vs verified vs next action for every campaign, the reviewer gates, and the takeover decisions |
+| `MASTER_PLAN.md` (git history) | **superseded** — its campaigns live on as [`build_map.md`](../../../build_map.md) chunks and the bible below |
+| `MASTER_LANES.md` (git history) | **superseded** — dispatch is root `AGENTS.md` + the INFERENCE contract |
+| `EXECUTION_STATUS_2026-11-06.md` (git history) | **superseded** — live status is [`design/overhaul/12_PIPELINE.md`](../../overhaul/12_PIPELINE.md) |
 | [`DIRECTION.md`](./DIRECTION.md) | **creative direction (Claude, 2026-11-06, at the owner's request)** — the game I see, three ways to fly, the 30 moments that define "done", Swarm and Adventure decisions, 16 Hotspots, asset plan, Hotspots lane prompt |
 | [`bible/`](./bible/README.md) | **the game bible** — quality rubrics, the 30 moments in detail, verbs, 15 ships, bestiary, 7 arenas + wave recipes, 16 Hotspot dossiers, world, LOOK (luminous light), FEEL (real-feel layer), ASSETS (refinery), ENGINE (target architecture); prompts for LIGHT, FEEL, REFINERY |
 | [`KIT.md`](./KIT.md) | **the KIT** — Hull + Kit + Fit + Livery + Wear: visible Freelancer-style loadouts, variant factory, places from parts, parallel vision QA; lead + vision-batch prompts (takes over master-plan P4) |

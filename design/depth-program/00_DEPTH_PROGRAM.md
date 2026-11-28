@@ -1,7 +1,7 @@
 # Depth Program — actualization pipelines for SpaceFace
 
 > **Supporting intake map.** The current 31-chunk status is rolled up in
-> [`design/program/02_REMAINING_WORK.md`](../program/02_REMAINING_WORK.md); detailed chunk scope is
+> [`build_map.md`](../../build_map.md) (chunks and reservoir); detailed chunk scope is
 > in `BUILD_PLAN.md`. This older four-pipeline view is not a second live backlog.
 
 **Status:** SUPPORTING PLAN · **Authority:** below `ARCHITECTURE.md`, `design/GDD_2_0.md`, `design/vision/ALPHA_PROGRAM.md`, and any activated live task spec. This folder references live specs; it does not override them.
