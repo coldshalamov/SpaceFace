@@ -76,7 +76,7 @@ ${W} .sx-sw-row { ${PLAIN} position:relative; display:grid; grid-template-column
   padding:9px 4px 9px 28px !important; min-height:0 !important; height:auto !important; text-align:left; }
 ${W} .sx-sw-row > .sx-sw-row__thumb { grid-column:1; grid-row:1 / span 2; align-self:center; }
 ${W} .sx-sw-row > .sx-sw-row__body { grid-column:2; grid-row:1; display:block; min-width:0; }
-${W} .sx-sw-row .sx-sw-row__name, ${W} .sx-sw-row .sx-sw-row__sub { display:block; grid-area:auto; white-space:normal; overflow-wrap:anywhere; }
+${W} .sx-sw-row .sx-sw-row__name, ${W} .sx-sw-row .sx-sw-row__sub { display:block; grid-area:auto; white-space:normal !important; overflow-wrap:anywhere !important; overflow:visible !important; text-overflow:clip !important; max-width:100% !important; }
 ${W} .sx-sw-row > .k-row__num { grid-column:2; grid-row:2; grid-area:auto; justify-self:start; white-space:normal; overflow-wrap:anywhere; }
 ${W} .sx-sw-row::after { display:none !important; }
 ${W} .sx-sw-row::before { content:"" !important; display:block !important; position:absolute !important; left:4px !important; top:50% !important;
@@ -241,7 +241,8 @@ ${W} .sx-sw-preset--save .sx-sw-preset__sub, ${W} .sx-sw-preset--save .k-word-su
 ${W} .sx-sw-preset--save.is-dim .sx-sw-preset__sub { color:rgb(${BONE} / .5) !important; }
 
 /* ---- the screen's verbs: chevron words; disabled reads dim; a live verb lights ----------------- */
-${W} .sx-sw-verbs { ${PLAIN} gap:2px 24px !important; align-items:center; }
+${W} .sx-sw-verbs { ${PLAIN} gap:2px 24px !important; align-items:center; width:fit-content !important;
+  background:rgba(11, 14, 19, 0.76) !important; border:1px solid rgba(255,255,255,0.12) !important; border-radius:6px !important; padding:6px 14px !important; }
 ${W} .sx-sw-verb { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 0 !important; font-size:12px !important;
   letter-spacing:.18em !important; color:rgb(${BONE} / .8) !important; text-decoration:none !important;
   text-shadow:0 1px 5px rgb(${POOL} / .85), 0 0 12px rgb(${POOL} / .4) !important; }
@@ -287,7 +288,7 @@ ${W} text.orr-power__syslabel { display:inline; font-family:var(--dp-face-label,
    1:1 (scaling its engraved words below the 12px floor is not an option), so the two long bottom
    words step inside instead — a nudge, not a re-layout */
 ${W} text.orr-power__syslabel:first-of-type { transform:translateX(9px); }
-${W} text.orr-power__syslabel:last-of-type { transform:translateX(-11px); }
+${W} text.orr-power__syslabel:last-of-type { transform:translateX(-26px); }
 ${W} text.orr-power__syslabel.is-fitted { fill:rgb(248 244 234); }
 ${W} text.orr-power__syslabel.is-stock { fill:rgb(${BONE} / .82); }
 ${W} text.orr-power__syslabel.is-lit { fill:var(--dp-hand, #f2b950); }

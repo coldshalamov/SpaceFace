@@ -20,7 +20,7 @@ import { sellableCargoQuantity, slotFitFor } from '../../systems/cargo.js';
 import { freeSlotCount } from '../../data/cargoSlots.js';
 import { shipworksStationAccess } from '../../systems/ships.js';
 import { escapeHtml } from '../comms.js';
-import { pluralWord } from '../numberFormat.js';
+import { pluralWord, counted } from '../numberFormat.js';
 import { entitySpanHtml } from '../entityResolver.js';
 import { enhanceSelects } from '../uiPrimitives.js';
 import { MAP_FOCUS, openGalaxyMap } from '../mapAuthority.js';
@@ -63,7 +63,7 @@ export function describeDroneEarnings(state, assetOrDef = {}) {
   }
   // OVH-12: the shared ceiling is retired — output value is the honest figure.
   return { settlement: 'passive', grossPerMin, capPerMin, cappedPerMin: null,
-    text: `Up to ~${Math.round(grossPerMin)} cr per minute, before upkeep` };
+    text: `Up to ${fmtCr(Math.round(grossPerMin))} cr per minute before upkeep` };
 }
 
 function droneRecoveryText(state, drone) {
@@ -408,7 +408,7 @@ const CSS = `
 #sf-automation .au-cta:hover { filter: brightness(1.1); translate: 0 -1px; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 50%, transparent); }
 #sf-automation .au-cta:active { translate: 0 1px; box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 25%, transparent); }
 #sf-automation .au-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-#sf-automation .au-metric { min-width: 0; border: 1px solid var(--panel-edge); border-radius: 4px;
+#sf-automation .au-metric { min-width: 0; overflow: hidden; overflow-wrap: break-word; border: 1px solid var(--panel-edge); border-radius: 4px;
   background: color-mix(in srgb, var(--panel) 70%, transparent); padding: 10px 12px; transition: border-color .15s ease, background .15s ease; }
 #sf-automation .au-metric:hover { border-color: var(--panel-edge-2); background: color-mix(in srgb, var(--panel) 85%, transparent); }
 #sf-automation .au-metric .k { font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
@@ -1060,7 +1060,7 @@ export const automationScreen = {
         <div class="au-top">
           <div class="au-title">Automation</div>
           <div class="au-top-right">
-            <div class="au-credits">CR <span data-cr>0</span></div>
+            <div class="au-credits"><span data-cr>0</span> cr</div>
             <button class="au-close" type="button" data-close aria-label="Close operations board">Close</button>
           </div>
         </div>
@@ -1523,7 +1523,7 @@ export const automationScreen = {
       const operation = describeOutpostOperation(outpost, def);
       const paid = outpost.lastSale ? `last payment ${fmtCr(outpost.lastSale.credited)} cr`
         : 'no payment received';
-      return { ...line, text: `${line.name} — ${operation.statusLabel}; ${displayFlowNumber(operation.storage.stored)} ${operation.storage.unit} stored; ${paid}.` };
+      return { ...line, text: `${line.name} — ${operation.statusLabel}; ${counted(operation.storage.stored, 'unit')} stored; ${paid}.` };
     });
     if (readout.lines.length) readout.sentence = readout.lines.map(line => line.text).join(' ');
     frag.appendChild(renderIndustryStrip(readout, { cycle: this._cycleNote || '' }));
@@ -1561,8 +1561,8 @@ export const automationScreen = {
       <div class="au-summary" aria-label="Automation summary">
         ${metricHtml('Assets', String(summary.activeAssets), [`${summary.drones} drones /`, `${summary.traders} traders /`, `${summary.outposts} outposts`])}
         ${metricHtml('Est. net value', `${fmtCr(summary.netRatePerMin)} cr per minute`, [`output ${fmtCr(summary.grossRatePerMin)} -`, `upkeep ${fmtCr(summary.upkeepPerMin)}`, 'settled in full'])}
-        ${metricHtml('Gross output', `${fmtCr(summary.grossRatePerMin)} cr per minute`, ['storage, markets and upkeep', 'set the real limit'])}
-        ${metricHtml('Lifetime paid', `${fmtCr(summary.totalPassiveEarnedLifetime)} cr`, summary.distressedAssets ? `before upkeep · ${summary.distressedAssets} distressed` : 'before upkeep')}
+        ${metricHtml('Gross output', `${fmtCr(summary.grossRatePerMin)} cr per minute`, ['Physical limits apply'])}
+        ${metricHtml('Lifetime paid', `${fmtCr(summary.totalPassiveEarnedLifetime)} cr`, summary.distressedAssets ? `${summary.distressedAssets} distressed` : 'All settled')}
       </div>`;
     frag.appendChild(wrap);
   },
@@ -1829,13 +1829,13 @@ export const automationScreen = {
               <span class="au-flow-v">${escapeHtml(rateText(input.actualPerMin, 'units per minute'))}${input.short ? ' · short' : ''} · ${escapeHtml(displayFlowNumber(input.stored))} stored</span>`).join('')
           : `<strong>No feedstock</strong><span class="au-flow-v">self-contained facility</span>`;
         const outputRate = comparisonRateText(operation.output.actualPerMin, operation.output.targetPerMin, operation.output.unit);
-        const storageText = `${displayFlowNumber(operation.storage.stored)}/${displayFlowNumber(operation.storage.capacity)} ${operation.storage.unit} stored`;
+        const storageText = `${displayFlowNumber(operation.storage.stored)}/${displayFlowNumber(operation.storage.capacity)} ${pluralWord(operation.storage.capacity, 'unit', 'units')} stored`;
         const card = document.createElement('div');
         card.className = 'au-card au-outpost';
         card.innerHTML = `
           <div class="grow">
             <div class="au-outpost-head">
-              <div class="nm">${prettyId(def.id)} <span class="au-pill">Level ${level}</span> <span class="au-pill">${o.sectorId ? entitySpanHtml('sector:' + o.sectorId, escapeHtml(prettyId(o.sectorId))) : 'unsited'}</span></div>
+              <div class="nm">${outpostDisplayName(def.id)} <span class="au-pill">Level ${level}</span> <span class="au-pill">${o.sectorId ? entitySpanHtml('sector:' + o.sectorId, escapeHtml(prettyId(o.sectorId))) : 'unsited'}</span></div>
             </div>
             <div class="au-outpost-flow" data-state="${escapeHtml(operation.state)}" role="img" aria-label="${escapeHtml(operation.accessibleSummary)}">
               <div class="au-flow-node">
@@ -2699,6 +2699,17 @@ function lockedEl(text) {
 
 function prettyId(id) {
   return escapeHtml(prettyLabel(id));
+}
+
+// Display-only outpost kind names: the underlying ids never change.
+const OUTPOST_KIND_LABELS = Object.freeze({
+  outpost_fuelsynth: 'Fuel Synth',
+  outpost_habhub: 'Hab Hub',
+  outpost_refinery: 'Refinery',
+});
+function outpostDisplayName(id) {
+  if (OUTPOST_KIND_LABELS[id]) return escapeHtml(OUTPOST_KIND_LABELS[id]);
+  return prettyId(id);
 }
 
 function prettyLabel(id) {

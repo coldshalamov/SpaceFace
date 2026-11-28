@@ -1,6 +1,7 @@
 // Market display only. Prices, affordability, selection and transaction ownership remain in market.js.
 // An explicit read model keeps the rendered register testable without importing game simulation.
 import { qtyDialSvg } from '../orrery/marketLayouts.js';
+import { counted } from '../numberFormat.js';
 import { escapeMarkup as escapeHtml } from './identity.js';
 import { commodityGlyphHtml } from './commodityGlyphs.js';
 import { itemThumbHtml } from '../icons/itemThumbnails.js';
@@ -420,10 +421,10 @@ export function saleLineHtml({ sell, saleQty, saleQuote }) {
       const attrs = `data-sale-line data-sale-qty="${q}" data-sale-credits="${net}" data-sale-gross="${gross}" data-sale-travel="${travel}" data-sale-operating="${operating}" data-sale-net="${net}"`;
       // A cost that is zero is not a cost: the line only itemises what actually comes off the sale.
       if (!travel && !operating) {
-        return `<p class="k-sentence sx-mkt-sale" ${attrs}>If sold: ${fmt(q)} units → ${fmt(gross)} cr${partial}</p>`;
+        return `<p class="k-sentence sx-mkt-sale" ${attrs}>If sold: ${counted(q, 'unit')} → ${fmt(gross)} cr${partial}</p>`;
       }
       const costs = (travel ? ` − ${fmt(travel)} cr travel` : '') + (operating ? ` − ${fmt(operating)} cr operating` : '');
-      return `<p class="k-sentence sx-mkt-sale" ${attrs}>If sold: ${fmt(q)} units → ${fmt(gross)} cr after slippage${costs} = ${fmt(net)} cr net${partial}</p>`;
+      return `<p class="k-sentence sx-mkt-sale" ${attrs}>If sold: ${counted(q, 'unit')} → ${fmt(gross)} cr after slippage${costs} = ${fmt(net)} cr net${partial}</p>`;
     }
     return `<p class="k-sentence sx-mkt-sale" data-sale-line data-sale-qty="${q}" data-sale-credits="${gross}">If sold: ${fmt(q)} × ${fmt(avg)} cr = ${fmt(gross)} cr${partial}</p>`;
   }

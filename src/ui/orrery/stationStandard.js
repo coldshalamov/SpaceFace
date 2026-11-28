@@ -814,8 +814,8 @@ ${P} .sx-mkt .sx-mkt-table th { padding:7px 8px !important; border:0 !important;
   text-align:left; text-transform:uppercase !important; font-size:12px !important; font-weight:700 !important;
   letter-spacing:.07em !important; color:${ICE} !important; white-space:nowrap; }
 ${P} .sx-mkt .sx-mkt-table th:first-child { padding-left:10px !important; width:auto; }
-${P} .sx-mkt .sx-mkt-table th:nth-child(2) { width:90px; }
-${P} .sx-mkt .sx-mkt-table th:nth-child(3) { width:54px; }
+${P} .sx-mkt .sx-mkt-table th:nth-child(2) { width:78px; }
+${P} .sx-mkt .sx-mkt-table th:nth-child(3) { width:78px; }
 ${P} .sx-mkt .sx-mkt-table th:nth-child(4) { width:64px; }
 ${P} .sx-mkt .sx-mkt-table :is(th, td).k-num { text-align:right !important; }
 ${P} .sx-mkt .sx-mkt-row td { height:30px !important; padding:0 8px !important; border:0 !important;
@@ -826,7 +826,7 @@ ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__name { padding-left:10px !important; fon
   white-space:normal !important; overflow:visible !important; text-overflow:clip !important; color:rgb(${BONE}) !important; }
 ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__price { color:#e8f6fb !important; font-weight:600; }
 ${P} .sx-mkt .sx-mkt-row__tr { display:inline-block; margin-left:6px; font-family:${NUM} !important; font-size:12px !important; letter-spacing:0 !important; }
-${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__stock, ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__sell { color:rgb(${BONE} / .82) !important; }
+${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__stock, ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__sell { color:rgb(${BONE} / .82) !important; overflow:visible !important; text-overflow:clip !important; }
 ${P} .sx-mkt .sx-mkt-row:hover td { background:rgb(158 220 233 / .08) !important; }
 
 /* the stage: telemetry readouts & order console */

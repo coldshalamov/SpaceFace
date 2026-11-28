@@ -41,11 +41,31 @@ function paint(el) {
     const r = el.getBoundingClientRect();
     const vw = globalThis.innerWidth || 1440;
     const vh = globalThis.innerHeight || 900;
+    // Never seat over a sibling band below the scroller (a modal foot bar with its own tabs and
+    // controls — base-claimed's Overview/Ledger/Construction read straight through the pill at
+    // 1440×900). The cue belongs inside the scrollable content, above any such band: measure the
+    // band's top edge and clamp the rim to it. A flex sibling that simply starts where the
+    // scroller ends changes nothing.
+    let rim = r.bottom;
+    let clampedBySibling = false;
+    const scanSiblings = (start) => {
+      for (let sib = start; sib; sib = sib.nextElementSibling) {
+        if (sib.classList && sib.classList.contains(`${MARK}--foot`)) continue;
+        if (typeof sib.getBoundingClientRect !== 'function') continue;
+        const sr = sib.getBoundingClientRect();
+        if (sr.height > 0 && sr.width > 0 && sr.top < rim && sr.top > r.top + 40) {
+          rim = sr.top;
+          clampedBySibling = true;
+        }
+      }
+    };
+    scanSiblings(el.nextElementSibling);
+    if (el.parentElement) scanSiblings(el.parentElement.nextElementSibling);
     // Seat flush on the scroller's bottom fade rim rather than 38px up inside the last text row
-    const seatTop = Math.max(r.top + 8, Math.min(r.bottom - 22, vh - 98));
-    // Reserve the left seat only near the bottom-right station controls. A full-width
-    // phone list higher up needs its right seat, clear of the row's leading label.
-    const leftSeat = r.right > vw - 240 && seatTop > vh - 180;
+    const seatTop = Math.max(r.top + 8, Math.min(rim - 26, vh - 98));
+    // Reserve the left seat only near the bottom-right station controls. When clamped above a
+    // modal footer band (like base-claimed's Overview/Ledger/Construction tabs), stay on the right.
+    const leftSeat = !clampedBySibling && r.right > vw - 240 && seatTop > vh - 180;
     foot.style.top = `${Math.max(0, Math.round(seatTop))}px`;
     foot.style.left = `${Math.max(0, Math.round(leftSeat ? r.left + 14 : Math.max(r.left + 8, r.right - 92)))}px`;
   }
@@ -54,9 +74,11 @@ function paint(el) {
 /** @param {HTMLElement} el the scroll container (overflow auto), whose rail runs down its left edge */
 export function syncScrollExtent(el) {
   if (!el || typeof el.querySelector !== 'function') return;
+  const doc = el.ownerDocument || globalThis.document;
+  if (!doc) return;
   let mark = el.querySelector(`:scope > .${MARK}`);
   if (!mark) {
-    mark = el.ownerDocument.createElement('i');
+    mark = doc.createElement('i');
     mark.className = MARK;
     mark.setAttribute('aria-hidden', 'true');
     el.insertBefore(mark, el.firstChild);
@@ -67,7 +89,7 @@ export function syncScrollExtent(el) {
   // context; the cue sits at its bottom rim, unmasked.
   let foot = el.nextElementSibling;
   if (!foot || !foot.classList.contains('orr-extent--foot')) {
-    foot = el.ownerDocument.createElement('i');
+    foot = doc.createElement('i');
     foot.className = `${MARK} ${MARK}--foot`;
     foot.setAttribute('aria-hidden', 'true');
     el.insertAdjacentElement('afterend', foot);

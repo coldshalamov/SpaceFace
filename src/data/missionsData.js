@@ -167,7 +167,7 @@ export const MISSION_STANDING_LADDER = [
     maxRisk: 3,
     name: 'Accepted Contracts',
     short: 'Accepted+',
-    unlocks: 'R3 higher-risk escorts, smuggling, and combat contracts',
+    unlocks: 'tier 3 higher-risk escorts, smuggling, and combat contracts',
   },
   {
     minRep: 150,

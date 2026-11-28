@@ -386,7 +386,7 @@ function finalDispositionDossierHtml(mission, filing, options = {}) {
 // cy 90 (was 96): the arc's ends clear the ON FAILURE / ON SUCCESS label line instead of touching
 // its baseline; labels 226/302 → 214/314 give the arc's ends and the gauge head's bloom their own
 // air instead of starting at the labels' last glyph; flatY 34 keeps NO CHANGE above the raised crown
-const CT_STAND = { cx: 264, cy: 90, r: 46, half: 40, keyY: 61, labelY: 61, labelL: 214, labelR: 314, flatY: 34 };
+const CT_STAND = { cx: 264, cy: 90, r: 46, half: 40, keyY: 61, labelY: 61, labelL: 232, labelR: 314, flatY: 34 };
 const CT_STAND_COMPACT = { cx: 192, cy: 76, r: 40, half: 40, keyY: 48, labelY: 51, labelL: 158, labelR: 226, flatY: 28 };
 
 /**

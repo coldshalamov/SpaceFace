@@ -95,7 +95,7 @@ function renderDrones(screen) {
   return cards;
 }
 
-test('tier-1 shop and owned cards say 113 capped, shared and before upkeep; shop has Buy and no Throttle', () => {
+test('tier-1 shop and owned cards say the honest uncapped figure before upkeep; shop has Buy and no Throttle', () => {
   const h = boot();
   try {
     h.state.player.ownedShips = [{ defId: 'ship_ranger',
@@ -105,9 +105,11 @@ test('tier-1 shop and owned cards say 113 capped, shared and before upkeep; shop
     h.state.player.researchedNodes = ['tech_drone_control'];
     const earnings = describeDroneEarnings(h.state, MK1);
     assert.equal(earnings.capPerMin, 112.5);
-    assert.equal(earnings.cappedPerMin, 112.5);
+    assert.equal(earnings.cappedPerMin, null);
     assert.equal(earnings.grossPerMin, MK1.mineRate * 60 * COMMODITIES.find((c) => c.id === 'cmdty_ore_iron').basePrice);
-    for (const token of ['113', 'capped', 'shared', 'before upkeep']) assert.ok(earnings.text.includes(token));
+    const expectedFigure = String(Math.round(earnings.grossPerMin));
+    for (const token of [expectedFigure, 'cr per minute', 'before upkeep']) assert.ok(earnings.text.includes(token));
+    assert.ok(!/capped|shared/.test(earnings.text), 'the retired cap is never mentioned');
     const cards = renderDrones(screenFor(h.state));
     const owned = cards.find((c) => c.className === 'au-card');
     const shop = cards.filter((c) => c.className.includes('au-shop--drones'));
@@ -128,14 +130,14 @@ test('tier-1 shop and owned cards say 113 capped, shared and before upkeep; shop
   } finally { h.dispose(); }
 });
 
-test('multiple manual drones describe one shared ceiling, while depot sales preserve their actual receipt', () => {
+test('multiple manual drones describe one honest uncapped figure, while depot sales preserve their actual receipt', () => {
   const h = boot();
   try {
     const group = { ...h.g, count: 2 };
     const earnings = describeDroneEarnings(h.state, group);
     assert.equal(earnings.grossPerMin, describeDroneEarnings(h.state, MK1).grossPerMin * 2);
-    assert.equal(earnings.cappedPerMin, 112.5);
-    assert.match(earnings.text, /shared ceiling/);
+    assert.equal(earnings.cappedPerMin, null);
+    assert.match(earnings.text, /cr per minute before upkeep/);
     h.state.automation.drones.push({ ...h.g, id: 'other' });
     for (const g of h.state.automation.drones) assert.equal(describeDroneEarnings(h.state, g).capPerMin, 112.5);
     h.g.program = { templateId: 'mine_to_depot' };

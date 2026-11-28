@@ -23,6 +23,7 @@ ${screen} {
   mask:none; backdrop-filter:none;
 }
 ${screen}.is-empty { width:min(94vw, 880px); align-self:center; }
+${screen} > .orr-extent--foot { position:absolute !important; top:auto !important; left:auto !important; right:22px !important; bottom:66px !important; }
 ${screen}::before, ${screen}::after { display:none; }
 ${page} {
   position:relative; flex:1 1 auto; min-height:0; min-width:0; display:flex; flex-direction:column;

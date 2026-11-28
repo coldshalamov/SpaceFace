@@ -1524,6 +1524,21 @@ html body #screens > .sx-berth.orr-station .sx-sw.orr-sw--jig .sx-sw__rail .sx-s
   }
   ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-preset--save { scroll-margin-block:12px !important; }
 }
+/* 1440×900 desktop (wider than the 1366 short-desktop bands, taller than their 800px ceilings):
+   the readings column overflowed mid-button, so SAVE FIT sat half-sliced on the pane's bottom
+   edge. The column tightens a little and scrolls with a 16px foot pad, and the save band pins
+   to the foot of the scroll window — fully visible at every scroll position, covering readings
+   passing behind it, exactly like the pinned treatment the narrow bands already use. */
+@media (min-width:1367px) and (min-height:801px) and (max-height:1000px) {
+  ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw__stats { padding-bottom:16px !important; }
+  ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw__stats .sx-sw-bands { gap:4px 14px !important; }
+  ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw__stats .sx-sw-hero { padding-bottom:2px !important; }
+  ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw__stats .sx-sw-band--presets {
+    position:sticky !important; bottom:0 !important; z-index:3 !important; margin-top:8px !important;
+    background:rgb(8 10 13 / .98) !important; padding-top:4px !important; padding-bottom:4px !important;
+  }
+  ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-preset--save { scroll-margin-block:12px !important; }
+}
 /* The identity line must clear Save Fit throughout the short desktop range. Start at 1001px:
    the adjacent 1001–1100 layout uses the same jig but otherwise kept the old three-row hero. */
 @media (min-width:1001px) and (max-width:1366px) and (min-height:641px) and (max-height:800px) {
