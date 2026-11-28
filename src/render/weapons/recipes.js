@@ -870,15 +870,32 @@ export function listWeaponRecipes() {
   return RECIPES_BY_VARIANT;
 }
 
+// W1: forged hero forms tint their shots so each legendary reads its own color at a glance.
+// Keys match swarmMods.js `forgedStyle`; values override the recipe's core/sheath flight colors.
+export const FORGED_STYLE_ACCENTS = Object.freeze({
+  wrecking_ball: Object.freeze({ core: '#ffb066', sheath: '#b84d1f' }),
+  pinball: Object.freeze({ core: '#ffe066', sheath: '#d4a017' }),
+  skewer: Object.freeze({ core: '#e8fbff', sheath: '#7fd4e8' }),
+  sunlance: Object.freeze({ core: '#fff7e0', sheath: '#ffd873' }),
+  ricochet_saw: Object.freeze({ core: '#e8f4ff', sheath: '#9fb8cc' }),
+  event_horizon: Object.freeze({ core: '#c9a0ff', sheath: '#5c2e8a' }),
+});
+
+export function forgedStyleAccent(forgedStyle) {
+  return FORGED_STYLE_ACCENTS[forgedStyle] || null;
+}
+
 export function flightColorsForEntity(recipe, entity, out = null) {
   const flight = recipe.flight;
   const target = out || {};
+  const accent = entity && entity.data && entity.data.forgedStyle
+    ? FORGED_STYLE_ACCENTS[entity.data.forgedStyle] : null;
   if (entity && entity.team === 1 && flight.enemyCoreColor) {
     target.core = flight.enemyCoreColor;
     target.sheath = flight.enemySheathColor || flight.sheathColor;
     return target;
   }
-  target.core = flight.coreColor;
-  target.sheath = flight.sheathColor;
+  target.core = accent ? accent.core : flight.coreColor;
+  target.sheath = accent ? accent.sheath : flight.sheathColor;
   return target;
 }

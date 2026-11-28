@@ -47,6 +47,9 @@ export const ADDITIONAL_ACTION_VFX_RECIPES = Object.freeze({
       // Adjudicator 44-C: a lawful seal declared on the lane — the same official teal as the
       // scan/patrol family, held on the declaring hull's emitters.
       lawful_interdict:{verb:'command',primitive:'induction',color:0x85d0da,life:1.8,surfaceWork:true},
+      // Reaver reinforcement call: the amber-over-crimson signal flare on the calling hull —
+      // the hottest, longest telegraph in the family so the caller is impossible to miss.
+      pack_call:{verb:'ignition',primitive:'compression',color:0xff8a3c,life:2.2,surfaceWork:true},
     }},
   'ai:flee': {verb:'vent',primitive:'compression',color:0xdcb99d,life:.85,continuous:false},
   'ai:formationBroken': {verb:'disrupt',primitive:'induction',color:0xe2a983,life:.8,surfaceWork:true,continuous:false},
@@ -220,7 +223,7 @@ export function resolveAdditionalActionVfxReceipt(name,p,state) {
   if(name==='presentation:cue')return resolveWorldCueReceipt(p,state);
   if(name==='ai:telegraph'||name==='ai:flee'){
     const source=body(state,p.entityId);if(!point(source?.pos)||source.alive===false)return null;
-    if(name==='ai:telegraph'&&!['engine_flare','attach_spool','weapon_charge','detonator_fuse','shield_lance','wake_mines','field_spool','pd_curtain','sensor_ghost','broadside_charge','swarmer_vent','broadside_desperation','pirate_stalk','scan_sweep','return_fire_warning','attackRun','alphaStrike','furnace_preheat','mothlight_iris','lawful_interdict'].includes(p.kind))return null;
+    if(name==='ai:telegraph'&&!['engine_flare','attach_spool','weapon_charge','detonator_fuse','shield_lance','wake_mines','field_spool','pd_curtain','sensor_ghost','broadside_charge','swarmer_vent','broadside_desperation','pirate_stalk','scan_sweep','return_fire_warning','attackRun','alphaStrike','furnace_preheat','mothlight_iris','lawful_interdict','pack_call'].includes(p.kind))return null;
     const aft=name==='ai:flee'||p.kind==='engine_flare';
     const a=(source.rot||0)+(aft?Math.PI:0),r=source.radius||6;
     return {...p,targetId:source.id,sourceId:source.id,

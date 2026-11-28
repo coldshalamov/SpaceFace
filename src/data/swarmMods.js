@@ -106,12 +106,14 @@ export function swarmTapModById(id) {
  * reservation for later packets — those guns take the ordinary Forged form today.
  */
 export const SWARM_FORGE_HERO_FORMS = Object.freeze([
-  Object.freeze({ match: 'concussion_cannon', form: 'Wrecking Ball', pierce: 2 }),
-  Object.freeze({ match: 'bank_stream', form: 'Pinball', pierce: 0 }),
-  Object.freeze({ match: 'railgun', form: 'Skewer', pierce: 3 }),
-  Object.freeze({ match: 'heavy_beam', form: 'Sunlance', pierce: 0 }),
-  Object.freeze({ match: 'disc_launcher', form: 'Ricochet Saw', pierce: 1 }),
-  Object.freeze({ match: 'singularity_mortar', form: 'Event Horizon', pierce: 0 }),
+  // W1: each hero form now carries its bespoke deterministic trait set — consumed in
+  // weapons.js (mechanics), render/weapons/recipes.js (look) and audioSystem.js (voice).
+  Object.freeze({ match: 'concussion_cannon', form: 'Wrecking Ball', pierce: 2, impulseMult: 1.55, forgedStyle: 'wrecking_ball' }),
+  Object.freeze({ match: 'bank_stream', form: 'Pinball', pierce: 0, extraBounces: 2, forgedStyle: 'pinball' }),
+  Object.freeze({ match: 'railgun', form: 'Skewer', pierce: 3, speedMult: 1.25, forgedStyle: 'skewer' }),
+  Object.freeze({ match: 'heavy_beam', form: 'Sunlance', pierce: 0, beamWidthMult: 1.35, shieldBurnBonus: 0.25, forgedStyle: 'sunlance' }),
+  Object.freeze({ match: 'disc_launcher', form: 'Ricochet Saw', pierce: 1, extraBounces: 2, forgedStyle: 'ricochet_saw' }),
+  Object.freeze({ match: 'singularity_mortar', form: 'Event Horizon', pierce: 0, fieldRadiusMult: 1.3, forgedStyle: 'event_horizon' }),
 ]);
 
 export function swarmForgeHeroRow(defId) {
@@ -130,6 +132,24 @@ export function swarmForgeFormName(defId, weaponName) {
 export function swarmForgePierceRank(defId) {
   const hero = swarmForgeHeroRow(defId);
   return hero && Number.isInteger(hero.pierce) ? hero.pierce : 0;
+}
+
+/**
+ * W1: the bespoke forged trait set for a hero form (impulse/speed/bounce/width/field scaling
+ * plus the presentation `forgedStyle` key), or null when the gun has no hero form. Pure read.
+ */
+export function swarmForgeTraits(defId) {
+  const hero = swarmForgeHeroRow(defId);
+  if (!hero) return null;
+  return {
+    forgedStyle: hero.forgedStyle || null,
+    impulseMult: Number.isFinite(hero.impulseMult) ? hero.impulseMult : 1,
+    speedMult: Number.isFinite(hero.speedMult) ? hero.speedMult : 1,
+    extraBounces: Number.isInteger(hero.extraBounces) ? hero.extraBounces : 0,
+    beamWidthMult: Number.isFinite(hero.beamWidthMult) ? hero.beamWidthMult : 1,
+    shieldBurnBonus: Number.isFinite(hero.shieldBurnBonus) ? hero.shieldBurnBonus : 0,
+    fieldRadiusMult: Number.isFinite(hero.fieldRadiusMult) ? hero.fieldRadiusMult : 1,
+  };
 }
 
 /** A pad's price line: the current step's offer and what it charges, in plain words. */

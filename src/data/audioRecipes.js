@@ -120,6 +120,23 @@ export const RECIPES = [
     pitchRange: [0.93, 1.09],
   },
   {
+    // Pack call horn (W1): the Reaver reinforcement call — an ascending brass-industrial horn,
+    // low and urgent, nothing like a weapon charge's tight spool. Heard once per caller.
+    id: 'sfx_pack_call_horn',
+    category: 'ui',
+    type: 'oscillator',
+    wave: 'sawtooth',
+    baseFreq: 174,
+    freqSweep: [174, 348],
+    sweepTimeS: 0.42,
+    gainEnvelope: { attack: 0.03, sustain: 0.18, release: 0.5 },
+    filterType: 'bandpass', filterFreq: 620, filterQ: 1.6,
+    distortionAmount: 0.32, distortionCurve: 'tanh',
+    subBass: { startFreq: 87, endFreq: 130, dur: 0.5, gain: 0.55 },
+    transientClick: { gain: 0.2 },
+    pitchRange: [0.97, 1.04],
+  },
+  {
     // Bank stream (W4-3): a ricochet-stream mount, not a cannon — bright fast metallic pings
     // ripping off rock and hull, tight and high against the autocannon's sub-heavy thump.
     id: 'sfx_wpn_bank_stream',

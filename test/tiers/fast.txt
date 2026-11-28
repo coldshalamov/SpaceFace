@@ -72,3 +72,4 @@ test/pkg2-adventure-first-hour.test.mjs
 test/pkg3-swarm-shop-tree-pacing.test.mjs
 test/pkg4-adventure-progression-economy.test.mjs
 test/pkg5-polish-focus-audio.test.mjs
+test/ws1-combat-feel-polish.test.mjs

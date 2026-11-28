@@ -13,7 +13,7 @@
 // THRESHOLDS ARE IDENTICAL to the original kestrelDamage.js so the Kestrel check (which asserts exact
 // state strings + the 5-state renderContract array) keeps passing byte-for-byte.
 import * as THREE from 'three';
-import { bodyHitEnabled, bodyDamageTier, lampFlicker, plumeStutter } from '../vfx/bodyHitRead.js';
+import { bodyHitEnabled, lampFlicker, plumeStutter } from '../vfx/bodyHitRead.js';
 
 // Hull-fraction thresholds for each named state (spec §9.11). Ordered high→low. Frozen — the Kestrel
 // check asserts these exact boundary behaviors, so do not renumber.
@@ -34,6 +34,19 @@ export function damageStateFor(hullFrac) {
   if (hullFrac < 0.50) return 'damaged';
   if (hullFrac < 0.75) return 'stressed';
   return 'operational';
+}
+
+/**
+ * True while the entity sits in a continuously animated damage state (damaged or critical): the
+ * nav-light flicker, plume sputter and sensor intermittents are clock-driven, so the renderer must
+ * call updateDamageState every frame even when hull/shield stop changing. Operational/stressed
+ * hulls are static presentations and pay only the hull-change write.
+ */
+export function isAnimatedDamageState(entity) {
+  if (!entity || !Number.isFinite(entity.hull) || !Number.isFinite(entity.hullMax) || entity.hullMax <= 0) return false;
+  if (entity.hull <= 0) return false;
+  const frac = entity.hull / entity.hullMax;
+  return frac < 0.50;
 }
 
 // Cache a cheap deterministic RNG per-mesh so flicker/shedding looks stable-ish, not white-noise.
@@ -129,7 +142,10 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
     if (plume && plume.material) {
       if (stateId === 'critical') {
         plume.material.opacity = bodyHitEnabled()
-          ? plumeBaseOpacity * plumeStutter(entityId, now, bodyDamageTier(frac, 1) || 3, reducedFlash)
+          // Critical is hull < 25%, but bodyDamageTier's own fire band stops at 10%: a ship at
+          // 11-24% read as tier-2 sparks while every other critical cue (shed panels, dead lamps)
+          // shouted fire. The critical state always stutters at BODY_TIER_FIRE (3).
+          ? plumeBaseOpacity * plumeStutter(entityId, now, 3, reducedFlash)
           : plumeBaseOpacity * (0.5 + 0.4 * rng()) * flicker(13, 0.4);
       }
       // For non-critical states the drive-fan onBeforeRender re-asserts plume opacity from speed each
@@ -149,6 +165,7 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
       root.userData.damageState = stateId;
       root.userData.hullFrac = frac;
     }
+    root.userData._dmgAnimated = stateId === 'damaged' || stateId === 'critical';
     if (stateId === lastVisualState && stateId !== 'critical' && stateId !== 'damaged') return;
     lastVisualState = stateId;
     setStateVisuals(

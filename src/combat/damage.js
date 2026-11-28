@@ -409,13 +409,16 @@ export function createDamageRouter(context, statusService, options = {}) {
     const postShieldRaw = emptyChannelsInto(model.channelOrder, ROUTE_SCRATCH[1]);
     let shieldDamage = 0;
 
+    // W1: a packet may author bonus shield burn (Sunlance forge form) — the shield pool
+    // loses more hp per raw point and the overflow conversion stays consistent.
+    const packetShieldMult = Number.isFinite(packet.shieldMult) && packet.shieldMult > 0 ? packet.shieldMult : 1;
     for (const channel of model.channelOrder) {
       const raw = packet.channels[channel] || 0;
       penetratingRaw[channel] = raw * penetration;
       // The bypassed fraction skips the shield pool entirely.
       const bypassed = raw * shieldBypass;
       const normal = (raw - penetratingRaw[channel] - bypassed);
-      const multiplier = positiveMultiplier(model.shieldMultipliers[channel]);
+      const multiplier = positiveMultiplier(model.shieldMultipliers[channel]) * packetShieldMult;
       const potentialHp = normal * multiplier;
       const absorbedHp = Math.min(Math.max(0, target.shield || 0), potentialHp);
       target.shield = Math.max(0, (target.shield || 0) - absorbedHp);
@@ -1070,6 +1073,8 @@ export function normalizeDamagePacket(packet = {}, channelOrder = ['kinetic', 't
       .filter((status) => status && typeof status.id === 'string')
       .map((status) => ({ id: status.id, stacks: Math.max(1, Math.floor(status.stacks || 1)), durationTicks: integerOrUndefined(status.durationTicks) })) : [],
     hit: normalizeHit(packet.hit),
+    // W1: authored bonus shield burn (Sunlance forge form) survives normalization.
+    shieldMult: Number.isFinite(packet.shieldMult) && packet.shieldMult > 0 ? packet.shieldMult : 1,
     subsystemShare: packet.subsystemShare == null ? null : clamp01(Number(packet.subsystemShare) || 0),
     shieldBypass,
     flags: packet.flags && typeof packet.flags === 'object' ? { ...packet.flags } : {},

@@ -46,6 +46,10 @@ test('a real hull kill retains original salvage and lets the shared aftermath ow
     const midFrameSave = JSON.parse(JSON.stringify(runtime.snapshot()));
     assert.equal(midFrameSave.outcome, 'defeat');
     assert.equal(midFrameSave.bindings.find(row => row.role === 'boss').tombstone, true);
+    // The kill's wreck bodies mint on the deferred spawn lane (aftermathWrecks stands down inside
+    // the entity:killed emit so mining's immediateWreckPlan stays the synchronous mint); drain it
+    // exactly where the step's lifetimeSweep would have, as every sibling aftermath fixture does.
+    if (typeof helpers.drainEntitySpawnJobs === 'function') helpers.drainEntitySpawnJobs();
     const residue = state.entityList.filter(body => !originalIds.has(body.id));
     assert.equal(residue.length, 2, 'ordinary kill has the existing hulk plus companion shard');
     assert.equal(residue.every(body => body.type === 'wreck' && body.data.persistenceOwner === 'aftermathWrecks'), true);
