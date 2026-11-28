@@ -160,6 +160,11 @@ import { pl98MirrorRock } from './pl98MirrorRock.js';
 import { pl99BackInFive } from './pl99BackInFive.js';
 import { pl100TheSeedling } from './pl100TheSeedling.js';
 import { tumblerVaultHeistPlant } from './tumblerVaultHeist.js';
+import { jobFiveMinutesLate } from './jobFiveMinutesLate.js';
+import { jobBorrowedAccordingToYou } from './jobBorrowedAccordingToYou.js';
+import { jobWrongAddress } from './jobWrongAddress.js';
+import { jobFreeLunch } from './jobFreeLunch.js';
+import { heistWholeString } from './heistWholeString.js';
 import { outriderPlant } from './outriderPlant.js';
 import { overtimeMugPlant } from './overtimeMug.js';
 import { ownFaultPlant } from './ownFaultPlant.js';
@@ -395,6 +400,11 @@ const PLANTS = Object.freeze([
   pl99BackInFive,
   pl100TheSeedling,
   tumblerVaultHeistPlant,
+  jobFiveMinutesLate,
+  jobBorrowedAccordingToYou,
+  jobWrongAddress,
+  jobFreeLunch,
+  heistWholeString,
   afterHoursCoachPlant,
   anselsDishPlant,
   badMagnetPlant,
