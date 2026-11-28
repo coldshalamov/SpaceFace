@@ -23,6 +23,7 @@ import { dressLampKey } from '../orrery/lampKey.js';
 import { arcGauge } from '../orrery/instruments.js';
 import { openReplay, requestReplaySeek, resolveReplayRecording } from './replay.js';
 import { laneSetMode } from '../../core/simLaneCommands.js';
+import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
 import { analyzeMomentStream } from '../../presentation/momentMachine/index.js';
 import { getFlightFootage, createFootageViewer, resolveFlightClipFrames, encodeFlightVideo } from './flightFootage.js';
 import { exportTheaterClip } from './theaterExport.js';
@@ -1233,6 +1234,7 @@ function buildContent(container, ctx) {
   const onKey = (ev) => {
     if (view.disposed) return;
     const inOverlay = openState && openState.view === view;
+    if (trapOverlayTab(container, ev)) { ev.stopImmediatePropagation(); return; }
     if (ev.key === 'Escape' && inOverlay) {
       ev.preventDefault();
       ev.stopImmediatePropagation();
@@ -1320,6 +1322,7 @@ export const clipsScreen = {
 
   onShow(ctx) {
     if (ctx && ctx.state && ctx.state.mode === 'flight') laneSetMode(ctx.state, ctx.bus, 'paused');
+    if (this._view && this._view.container) focusFirstControl(this._view.container);
     cue('open');
   },
 

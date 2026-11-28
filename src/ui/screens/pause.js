@@ -21,6 +21,7 @@ import { MAP_FOCUS, mapHandoffAction, openGalaxyMap } from '../mapAuthority.js';
 import { localizeText } from '../../localization/sourceText.js';
 import { coreText } from '../localizedCoreCopy.js';
 import { entitySpanHtml } from '../entityResolver.js';
+import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
 import { escapeHtml } from '../comms.js';
 import { canQuit, requestQuit } from '../quitGame.js';
 import { laneSetMode } from '../../core/simLaneCommands.js';
@@ -994,8 +995,9 @@ function enterPhoto(rootEl, ctx) {
   const hint = el('p', 'k-fine sf-photo-hint', photoHintText());
   hint.setAttribute('role', 'status');
   const bar = el('div', 'sf-photo-bar');
-  bar.setAttribute('role', 'region');
-  bar.setAttribute('aria-label', 'Photo mode');
+  bar.setAttribute('role', 'dialog');
+  bar.setAttribute('aria-modal', 'true');
+  bar.setAttribute('aria-label', 'Photo mode controls');
   // The scales ride the kit's .k-range instrument (bone hairline + tick thumb), the same slider
   // the settings Scales use, with the same explicit slider ARIA (views/settingsControls.js).
   const exposure = el('input', 'k-range');
@@ -1100,6 +1102,7 @@ function enterPhoto(rootEl, ctx) {
   settle(hint, { from: 'bottom', state: 'photo-hint' });
   settle(bar, { from: 'bottom', delay: 60, state: 'photo-bar' });
   const onKey = (ev) => {
+    if (trapOverlayTab(bar, ev)) { ev.stopImmediatePropagation(); return; }
     if (ev.key !== 'Escape') return;
     ev.preventDefault();
     ev.stopImmediatePropagation();
@@ -1120,6 +1123,7 @@ function enterPhoto(rootEl, ctx) {
   document.body.classList.add('k-photo');
   rootEl.style.visibility = 'hidden';
   rootEl.setAttribute('aria-hidden', 'true');
+  focusFirstControl(bar, captureBtn);
   photo = { hint, bar, onKey, onMove, onWheel, fade, rootEl, ctx, exposure };
   cue('open');
 }

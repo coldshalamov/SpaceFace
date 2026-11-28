@@ -120,6 +120,22 @@ export const RECIPES = [
     pitchRange: [0.93, 1.09],
   },
   {
+    // Bank stream (W4-3): a ricochet-stream mount, not a cannon — bright fast metallic pings
+    // ripping off rock and hull, tight and high against the autocannon's sub-heavy thump.
+    id: 'sfx_wpn_bank_stream',
+    category: 'weapon',
+    type: 'oscillator',
+    wave: 'triangle',
+    baseFreq: 1180,
+    freqSweep: [1180, 640],
+    sweepTimeS: 0.045,
+    gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.055 },
+    filterType: 'bandpass', filterFreq: 1650, filterQ: 2.2,
+    distortionAmount: 0.18, distortionCurve: 'tanh',
+    transientClick: { gain: 0.35 },
+    pitchRange: [0.95, 1.07],
+  },
+  {
     id: 'sfx_wpn_beam_laser',
     category: 'weapon',
     type: 'continuous_oscillator',
@@ -811,6 +827,7 @@ export const RECIPES = [
     wave: 'triangle',
     baseFreq: 392, freqSweep: [392, 587], sweepTimeS: 0.22,
     gainEnvelope: { attack: 0.02, sustain: 0.04, release: 0.35 },
+    subBass: { startFreq: 196, endFreq: 294, dur: 0.34, gain: 0.42 },
     repeatCount: 2, repeatIntervalS: 0.18,
     gainMult: 0.65,
   },
@@ -1828,7 +1845,8 @@ export const RECIPES = [
     type: 'noise_filtered',
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.015, sustain: 0.0, release: 0.22 },
-    filterType: 'bandpass', filterFreq: 460, filterQ: 5.2,
+    filterType: 'bandpass', filterFreq: 460, filterQ: 6.0,
+    distortionAmount: 0.28, distortionCurve: 'tanh',
   },
   {
     id: 'sfx_tether_crack',
@@ -1864,6 +1882,9 @@ export const RECIPES = [
     wave: 'sine',
     baseFreq: 45,
     gainEnvelope: { attack: 0.005, sustain: 0.0, release: 0.35 },
+    distortionAmount: 0.45, distortionCurve: 'tanh',
+    subBass: { startFreq: 95, endFreq: 28, dur: 0.38, gain: 0.9 },
+    transientClick: { gain: 0.7 },
   },
 
   // --- Dash & Cruise SFX ---
@@ -3029,6 +3050,9 @@ export const RECIPES = [
     sweepTimeS: 0.07,
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.16 },
     filterType: 'highpass', filterFreq: 240,
+    distortionAmount: 0.22, distortionCurve: 'tanh',
+    transientClick: { gain: 0.45 },
+    pitchRange: [0.95, 1.06],
   },
   {
     id: 'sfx_massline_bridle_chord',

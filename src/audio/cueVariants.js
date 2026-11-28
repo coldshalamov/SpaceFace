@@ -41,6 +41,7 @@ export const HEARD_ROUTINE_CUE_IDS = Object.freeze([
   'sfx_wpn_pulse_laser',
   'sfx_wpn_autocannon',
   'sfx_wpn_flak',
+  'sfx_wpn_bank_stream',
   'sfx_wpn_railgun',
   'sfx_wpn_missile',
 ]);

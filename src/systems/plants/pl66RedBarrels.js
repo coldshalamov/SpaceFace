@@ -117,7 +117,7 @@ export const pl66RedBarrels = {
     if (this.bus) {
       this.bus.emit(PL66_DETONATED_EVENT, { barrelId, cause, pos: { x: barrel.pos.x, z: barrel.pos.z }, t: now });
       this.bus.emit('entity:retired', { id: barrelId, cause: 'plants:pl66:detonated', t: now });
-      this.bus.emit('audio:cue', { id: 'explosion', position: barrel.pos, gain: 0.9, rate: 1 });
+      this.bus.emit('audio:cue', { id: 'sfx_explosion_small', position: barrel.pos, gain: 0.9, rate: 1 });
     }
     return true;
   },

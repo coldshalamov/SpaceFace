@@ -17,6 +17,7 @@ import { createSpring, reducedMotion } from '../orrery/motion.js';
 import { createCounter, decrypt } from '../orrery/text.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { laneSetMode } from '../../core/simLaneCommands.js';
+import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
 import { getFlightFootage, createFootageViewer } from './flightFootage.js';
 import { createTheaterSession } from './theaterSession.js';
 
@@ -850,6 +851,7 @@ function buildContent(container, recording, ctx, options = {}) {
   const onKey = (ev) => {
     if (view.disposed) return;
     const inOverlay = openState && openState.view === view;
+    if (trapOverlayTab(container, ev)) { ev.stopImmediatePropagation(); return; }
     if (ev.key === 'Escape' && inOverlay) {
       ev.preventDefault();
       ev.stopImmediatePropagation();
@@ -986,6 +988,7 @@ export const replayScreen = {
 
   onShow(ctx) {
     if (ctx && ctx.state && ctx.state.mode === 'flight') laneSetMode(ctx.state, ctx.bus, 'paused');
+    if (this._view && this._view.container) focusFirstControl(this._view.container);
     cue('open');
   },
 

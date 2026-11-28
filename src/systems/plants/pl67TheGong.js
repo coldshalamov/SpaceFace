@@ -111,6 +111,6 @@ export const pl67TheGong = {
       }
     }
     this.bus.emit(PL67_RING_EVENT, { strikerId, stunned, t: now });
-    this.bus.emit('audio:cue', { id: 'explosion', position: center, gain: 0.7, rate: 0.5 });
+    this.bus.emit('audio:cue', { id: 'sfx_explosion_small', position: center, gain: 0.7, rate: 0.5 });
   },
 };
