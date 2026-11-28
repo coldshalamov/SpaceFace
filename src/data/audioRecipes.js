@@ -1440,6 +1440,66 @@ export const RECIPES = [
     filterType: 'bandpass', filterFreq: 1400, filterQ: 1.6,
   },
   {
+    // WS5: gun overheat vent — thermal lockout clack plus a pressurized coolant exhale, the
+    // voice of a gun that just shut itself down. Replaces the generic ui_deny button click.
+    id: 'sfx_wpn_overheat_vent',
+    category: 'weapon',
+    type: 'noise_burst',
+    noiseColor: 'white',
+    gainEnvelope: { attack: 0.004, sustain: 0.05, release: 0.37 },
+    filterType: 'bandpass', filterFreq: 2600, filterQ: 0.9,
+    transientClick: { gain: 0.55 },
+  },
+  {
+    // WS5: approaching-heat warning — a brief tense thermal tick as the gun crosses 80% heat.
+    id: 'sfx_wpn_heat_warn',
+    category: 'weapon',
+    type: 'noise_burst',
+    noiseColor: 'pink',
+    gainEnvelope: { attack: 0.001, sustain: 0.01, release: 0.12 },
+    filterType: 'bandpass', filterFreq: 3400, filterQ: 4.2,
+    transientClick: { gain: 0.4 },
+  },
+  {
+    // WS5: power-slot ready detent — a crisp quiet mechanical chime, near-zero fatigue, so the
+    // pilot hears a cooled power come back without looking at the rail.
+    id: 'sfx_power_slot_ready',
+    category: 'ui',
+    type: 'oscillator',
+    wave: 'triangle',
+    baseFreq: 1180,
+    freqSweep: [1180, 1560],
+    sweepTimeS: 0.05,
+    gainEnvelope: { attack: 0.004, sustain: 0.01, release: 0.07 },
+    filterType: 'bandpass', filterFreq: 1800, filterQ: 2.0,
+  },
+  {
+    // WS5: shield recharge spin-up — a warm low rising hum, clearly distinct from the bright
+    // shimmer of a full restore: the first breath of the shield coming back, not the finish.
+    id: 'sfx_shield_regen_start',
+    category: 'ui',
+    type: 'oscillator',
+    wave: 'sine',
+    baseFreq: 220,
+    freqSweep: [220, 440],
+    sweepTimeS: 0.24,
+    gainEnvelope: { attack: 0.03, sustain: 0.06, release: 0.22 },
+    filterType: 'bandpass', filterFreq: 700, filterQ: 1.4,
+  },
+  {
+    // WS5: room-kill punch — deep resonant industrial crunch with a sub-bass drop, the single
+    // unmistakable payoff when the room answers: a thrown rock, a wall, a hazard does the kill.
+    id: 'sfx_room_kill_punch',
+    category: 'weapon',
+    type: 'noise_burst',
+    noiseColor: 'brown',
+    gainEnvelope: { attack: 0.002, sustain: 0.03, release: 0.34 },
+    filterType: 'lowpass', filterFreq: 900, filterQ: 1.1,
+    distortionAmount: 0.5, distortionCurve: 'tanh',
+    subBass: { startFreq: 120, endFreq: 38, dur: 0.3, gain: 0.9 },
+    transientClick: { gain: 0.6 },
+  },
+  {
     id: 'sfx.armorHit',
     category: 'weapon',
     type: 'noise_burst',

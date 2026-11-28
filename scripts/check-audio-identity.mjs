@@ -342,6 +342,10 @@ const EMITTED_CUES = {
   confirm: { distinct: true },
   deny: { distinct: true }, alert: { distinct: true }, warning: { distinct: true }, error: { distinct: true },
   lock_acquired: { distinct: true }, scan_resolve: { distinct: true },
+  // WS5 combat juice cues — each a registered semantic recipe, never a click collapse.
+  sfx_wpn_overheat_vent: { distinct: true }, sfx_wpn_heat_warn: { distinct: true },
+  sfx_power_slot_ready: { distinct: true }, sfx_shield_regen_start: { distinct: true },
+  sfx_room_kill_punch: { distinct: true },
   // Gameplay
   loot_collect: { distinct: true }, mining_core_fizzle: { distinct: true },
   shield_break: { distinct: true }, cm_chaff: { distinct: true }, cm_ecm: { distinct: true },

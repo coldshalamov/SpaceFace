@@ -100,11 +100,10 @@ const PALETTES = {
 //
 // REAL semantic states + the file:line where color is currently the ONLY differentiator:
 //
-//   RADAR BLIPS (src/ui/radar.js) — ALL ship/drone blips are identical 3.2px SQUARES (radar.js:102-103);
-//   hostile vs neutral vs friendly is conveyed by FILL COLOR ALONE (blipColor radar.js:23-35, COL:18-21,
-//   FACTION_COLOR:13-17). Asteroid (small dot, radar.js:99), pickup (diamond, :97) and station (square,
-//   :100-101) already have distinct shapes; the gap is ship hostility. Each ship state below therefore
-//   carries a distinct `shape` the lead can draw so a protanope can read threat without color.
+//   RADAR BLIPS (src/ui/radar.js) — RESOLVED: blips are no longer color-only squares. radar.js
+//   draws each ship state's distinct kit glyph silhouette through `semanticShape` (hostile,
+//   neutral and friendly read by shape alone), so a protanope reads threat without color. The
+//   state mapping below stays as the canonical semantic record of who is who.
 //     - hostile : e.team !== playerTeam && e.team !== 0           (radar.js:30,33)
 //     - neutral : team 0 / unaligned                              (radar.js:34, COL.neutral :19)
 //     - friendly: same faction tint, same/ally team              (radar.js:31 returns FACTION_COLOR)

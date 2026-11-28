@@ -698,6 +698,7 @@ function renderFlightBrief(ctx) {
 /* ---------- photo mode (Task B §1.7, sheet moment 12, PQ-159.03) ---------- */
 
 let photo = null;
+let photoOpener = null;
 // FB-085: the pause route owns P (BINDINGS.photo) — the handler lives while this screen is top.
 let pausePhotoKeyHandler = null;
 // The Capture button's acknowledgement label reverts after this long (the result is a saved
@@ -988,6 +989,8 @@ function bindPhotoKeys(photoState) {
  *  untouched. Filters stay off by default. */
 function enterPhoto(rootEl, ctx) {
   if (photo) return;
+  // WS6: remember who opened Photo so exit returns focus to the very control they used.
+  photoOpener = document.activeElement || null;
   const state = ctx && ctx.state;
   const photoState = enterPhotoMode(state);
   if (state && !state.bus && ctx.bus) state.bus = ctx.bus;
@@ -1147,7 +1150,10 @@ function exitPhoto(rootEl, ctx) {
   exitPhotoMode(ctx && ctx.state);
   photo = null;
   cue('close');
-  if (els && els.bResume) try { els.bResume.focus(); } catch (e) {}
+  // WS6: focus returns to the control that opened Photo when it still lives, else the resume key.
+  const restoreTo = (photoOpener && photoOpener.isConnected) ? photoOpener : (els && els.bResume);
+  photoOpener = null;
+  if (restoreTo) try { restoreTo.focus(); } catch (e) {}
   renderFlightBrief(ctx);
 }
 

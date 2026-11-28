@@ -22,6 +22,7 @@
 
 import { searchEntities, findRowOpens } from './entityResolver.js';
 import { ensurePopupsLayout } from './orrery/popupsLayouts.js';
+import { trapOverlayTab } from './overlayFocusTrap.js';
 
 const MAX_ROWS = 12;
 
@@ -163,9 +164,8 @@ export function createGlobalFind(ctx) {
     // The flight-hosted drawer is a child of the palette. Its controls own their Enter and Tab.
     if (pane.inert || !pane.contains(ev.target)) return;
     if (ev.key === 'Tab') {
-      ev.preventDefault();
-      ev.stopPropagation();
-      (document.activeElement === input ? pane.querySelector('.sf-find__dismiss') : input).focus();
+      // WS6: the full ring — input -> visible result rows -> drawer controls -> dismiss -> input.
+      trapOverlayTab(pane, ev);
       return;
     }
     if (ev.key === 'Escape') {

@@ -7,6 +7,7 @@ import {
 } from '../data/contactHail.js';
 import { firstIronContactIdentity, firstIronCourseCurrent } from '../data/heliosFirstIronContact.js';
 import { markTold } from '../systems/deedRecord.js';
+import { trapOverlayTab, focusFirstControl } from './overlayFocusTrap.js';
 import { isUiInteractionFenced } from './input.js';
 import { createMorphLabel } from './effects/morphLabel.js';
 import { factionIcon, icon as stationIcon } from './station/icons.js';
@@ -261,6 +262,9 @@ export function createContactHailPrompt(ctx) {
       return button;
     }));
     panel.hidden = false;
+    // WS6: keyboard/pad users land inside the panel and get their focus back when it closes.
+    if (!panel.contains(document.activeElement)) openerEl = document.activeElement;
+    focusFirstControl(panel);
     if (stage && !panelHandle) {
       panelHandle = stage.show('prompt', panel, { id: 'contact-hail', severity: 'info' });
     }
@@ -325,6 +329,22 @@ export function createContactHailPrompt(ctx) {
   }
 
   function onKeyDown(event) {
+    // WS6: while the details panel is open it owns Escape and Tab — Escape closes and restores
+    // focus without popping Pause underneath; Tab cycles inside the panel instead of leaking.
+    if (!panel.hidden) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        hidePanel();
+        if (openerEl && openerEl.isConnected) { try { openerEl.focus(); } catch (_) {} }
+        openerEl = null;
+        return;
+      }
+      if (event.key === 'Tab') {
+        trapOverlayTab(panel, event);
+        return;
+      }
+    }
     if (isUiInteractionFenced(state) || !active || event.altKey || event.ctrlKey || event.metaKey) return;
     // The decision deck owns the digits while any decision is live — the hail panel's numbered
     // choices step aside rather than race it (pre-deck, both capture listeners fired).
@@ -370,6 +390,7 @@ export function createContactHailPrompt(ctx) {
     root.remove();
   }
 
+  let openerEl = null;
   closeBtn.addEventListener('click', closeChannel);
   hailButton.addEventListener('click', () => request('pointer'));
   panel.addEventListener('click', onPanelClick);
