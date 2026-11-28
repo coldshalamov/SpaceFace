@@ -64,3 +64,4 @@ test/source-slice-eval-guard.test.mjs
 test/test-tiers.test.mjs
 test/reference-append-only-safety.test.mjs
 test/all-sectors-and-races-c24-c25.test.mjs
+test/ovh-14-stage-killers-and-tumbler-heist.test.mjs

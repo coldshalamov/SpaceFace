@@ -67,6 +67,7 @@ import {
 } from '../data/environmentalMachinery.js';
 import { getDressingRow } from '../world/dressingTable.js';
 import { updateAdventureArenaSites } from './adventureArenaSites.js';
+import { updateStageKillers } from './stageKillers.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { updateWeatherMeteors, retireWeatherMeteor } from './weatherMeteors.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
@@ -433,6 +434,7 @@ export const environmentalMachinery = {
     // never enters an activation circle, so the replay is bit-identical by construction
     // (proven by check:sim, not by assumption).
     updateAdventureArenaSites(state, this.bus, _dt, this._weatherHelpers);
+    updateStageKillers(state, this.bus, _dt, this._weatherHelpers);
     this._industryDt = Number.isFinite(_dt) ? _dt : 0;
     const sectorId = state && state.world && state.world.currentSectorId;
     const inFlight = !!(state && state.mode === 'flight');

@@ -150,6 +150,10 @@ export function deriveBandEventKeys(event, payload = {}, state = {}) {
     // PL-54: Ten near misses in one minute — Static: "Traffic advisory: there's one of those out today."
     return ['player.ten_near_misses'];
   }
+  if (event === 'tumblerVault:claimed') {
+    // OVH-14: cracking the Sedna prototype vault is Lane Nine news.
+    return ['player.tumbler_vault_heist'];
+  }
   if (event === 'band:lostWantedSearch') {
     return ['player.lost_wanted_search'];
   }

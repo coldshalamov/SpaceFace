@@ -249,6 +249,7 @@ export default defineFlavorPack({
         { id: 'static_79', eventKey: 'player.ten_near_misses', text: "Traffic advisory: there's one of those out today." },
         { id: 'static_80', eventKey: 'player.lost_wanted_search', text: 'Concord would like a word with a certain rope.' },
         { id: 'static_81', eventKey: 'player.town_first_job', text: 'Helios Prime says thanks, whoever you are.' },
+        { id: 'static_119', eventKey: 'player.tumbler_vault_heist', text: 'Somebody cracked the Sedna prototype vault. The Tumbler is loose.' },
         // Lane Nine (Static radio) plant rows — design/program/INFERENCE_PLANTS.md §E PL-111..PL-256.
         // The Says text is final copy, byte-exact; each eventKey is the runtime trigger seam mapped
         // in systems/bandRadio.js deriveBandEventKeys (+ plantsRadioObserver compositions).

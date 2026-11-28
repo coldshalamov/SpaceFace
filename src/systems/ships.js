@@ -2000,6 +2000,8 @@ export const ships = {
     bus.on('ships:grantModule', (p) => this.grantModule({
       defId: p && p.defId,
       reason: (p && p.reason) || 'reward',
+      provenance: p && p.provenance,
+      condition: p && p.condition,
     }));
     bus.on('tech:researched', () => this.recomputeActiveShip());
     bus.on('cargo:changed', () => { this._cargoMassRefreshPending = true; });
