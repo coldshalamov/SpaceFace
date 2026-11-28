@@ -70,7 +70,7 @@ These are real, and they are bigger than a metadata edit:
   stations that fall back to a cylinder. the 3D-picture rows on `build_map.md` (chunk H).
 - Buyable ships other than Hitch, one hull at a time, at the chase camera. `PQ-050`.
 - Shelf bodies we already own (Corsair, Arclight, tanker, cutter, faction kits)
-  only after the opening picture is honest. Still `PQ-193`, later waves.
+  only after the opening picture is honest. Still the chunk-H rows, later waves.
 - The liner’s remaining acceptance. `PQ-049.05`.
 
 ### 3. Performance that must not change the picture
