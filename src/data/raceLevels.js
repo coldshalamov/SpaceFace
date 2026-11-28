@@ -626,9 +626,9 @@ const CONTRACTS = Object.freeze([
   }),
 ]);
 
-// AL-RACE-2 — three non-practice contracts on three of the six sector circuits.
-// Same offer shape as the story originals: pace kind, racing steer lock, 900 s window.
-// The other three new courses stay fully selectable through practice.
+// AL-RACE-2/C25 — non-practice contracts on ALL six sector circuits, tiered by the
+// hazard work each lap demands (Pallas 1100 up to Sker/Kepler 1400). Same offer shape
+// as the story originals: pace kind, racing steer lock, 900 s window.
 const SECTOR_CONTRACTS = Object.freeze([
   Object.freeze({
     id: 'contract_pallas_reef',
@@ -659,6 +659,51 @@ const SECTOR_CONTRACTS = Object.freeze([
     brief: 'One lap of the Vesta furnace circuit. The belt gathers and the storm sheet carries, both on the same shift clock.',
     summary: 'One lap of the Vesta furnace. Two hazard windows.',
     gridLine: 'Hold. The foundry does not wait for your read.',
+  }),
+  Object.freeze({
+    id: 'contract_ceres_sluice',
+    levelId: 'level_ceres_sluice',
+    courseRevision: 1,
+    practice: false,
+    laps: 1,
+    steerLock: 'racing',
+    racingKind: 'pace',
+    reward_cr: 1200,
+    duration_s: 900,
+    title: 'Sluice window',
+    brief: 'One lap of the Ceres sluice. The current exhausts downstream on surge and goes quiet on calm — three crossings on one clock.',
+    summary: 'One lap of the Ceres sluice. Time the calm.',
+    gridLine: 'Hold. The sluice keeps its own clock.',
+  }),
+  Object.freeze({
+    id: 'contract_haumea_fissure',
+    levelId: 'level_haumea_fissure',
+    courseRevision: 1,
+    practice: false,
+    laps: 1,
+    steerLock: 'racing',
+    racingKind: 'pace',
+    reward_cr: 1300,
+    duration_s: 900,
+    title: 'Fissure line',
+    brief: 'One lap of the Haumea fissure. Dense ice through the north arc and the drill throws on surge — the cleared line is the only purse line.',
+    summary: 'One lap of the Haumea fissure. Dense ice and the drill cycle.',
+    gridLine: 'Hold. The ice does not move for you.',
+  }),
+  Object.freeze({
+    id: 'contract_kepler_scar',
+    levelId: 'level_kepler_scar',
+    courseRevision: 1,
+    practice: false,
+    laps: 1,
+    steerLock: 'racing',
+    racingKind: 'pace',
+    reward_cr: 1400,
+    duration_s: 900,
+    title: 'Scar descent',
+    brief: 'One lap of the Kepler scar. The glow eats the west descent and old-war mass fills the north arc — short exposure, clean line, posted purse.',
+    summary: 'One lap of the Kepler scar. Radiation on the descent.',
+    gridLine: 'Hold. The glow does not pay for sightseeing.',
   }),
   Object.freeze({
     id: 'contract_sker_wreckrun',

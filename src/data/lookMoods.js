@@ -415,6 +415,17 @@ export const LOOK_MOOD_BY_PROFILE = deepFreeze({
   charon_expanse: 'cold_drift',
   ashfall_reach: 'ember_ash',
   pale_ice: 'pale_ice',
+  // C24 — the ten frontier rigs wear the moods their light describes.
+  nyx_march: 'neon_noir',
+  hyperion_cut: 'dust_gold',
+  kepler_scar: 'forge_heat',
+  orcus_shadow: 'cold_drift',
+  rhea_cinder: 'ember_ash',
+  phoebe_echo: 'void_signal',
+  proteus_well: 'cold_drift',
+  triton_wake: 'pale_ice',
+  eunomia_gulf: 'sodium_yard',
+  sedna_dark: 'void_signal',
 });
 
 export function resolveLookMoodId(profile) {

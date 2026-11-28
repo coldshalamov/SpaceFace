@@ -150,8 +150,11 @@ test('way-of-life sectors resolve their own authored rig and key tint', () => {
   // PLACES-1: the Reach now wears its own rig — an unmapped fringe-class sector (frontier rows
   // resolve by palette tint) still falls back to the family profile.
   assert.equal(resolveSectorVisualProfile({ id: 'sector_io_reach' }).id, 'io_reach');
+  // C24: Kepler now wears its own rig — an unmapped fringe-class sector id still falls back
+  // to the family profile by palette tint.
+  assert.equal(resolveSectorVisualProfile({ id: 'sector_kepler_scar' }).id, 'kepler_scar');
   assert.equal(resolveSectorVisualProfile({
-    id: 'sector_kepler_scar', palette: SECTOR_PALETTE_CLASSES.fringe,
+    id: 'sector_unmapped_fringe', palette: SECTOR_PALETTE_CLASSES.fringe,
   }).id, 'fringe');
 });
 
@@ -264,6 +267,18 @@ test('live bloom defaults resolve through renderer and render-graph behavior for
     charon_expanse: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.97 },
     ashfall_reach: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.97 },
     pale_ice: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.96 },
+    // C24: the ten frontier rigs inherit their palette family's post block — nyx/proteus/eunomia
+    // from fringe, hyperion/kepler/rhea from belt, orcus/phoebe/triton/sedna from anomaly.
+    nyx_march: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.96 },
+    hyperion_cut: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.97 },
+    kepler_scar: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.97 },
+    orcus_shadow: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.97 },
+    rhea_cinder: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.97 },
+    phoebe_echo: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.97 },
+    proteus_well: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.96 },
+    triton_wake: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.97 },
+    eunomia_gulf: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.96 },
+    sedna_dark: { bloomStrength: 0.40, bloomThreshold: 1.00, exposure: 0.97 },
   };
 
   assert.equal(DEFAULT_BLOOM_STRENGTH, 0.40);

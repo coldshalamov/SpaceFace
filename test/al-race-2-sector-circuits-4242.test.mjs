@@ -144,15 +144,19 @@ test('nine unique circuits across the six required sectors; legacy catalog froze
     'sector_pallas_drift', 'sector_sker_haven', 'sector_vesta_forge',
   ]);
   for (const level of RACING_CIRCUITS) assert.equal(raceLevelForSector(level.sectorId), level);
-  // The story roster gained a sixth contract upstream (contract_textile_rematch) after
-  // this plan was written; the invariant that survives is originals + exactly three new.
+  // C25: the invariant is now originals + exactly six new — every sector-signature circuit
+  // carries a paid non-practice contract, tiered by the hazard work each lap demands.
   const stories = storyContracts();
   const sector = circuitContracts().filter((row) => SECTOR_RACE_LEVELS.some((l) => l.id === row.levelId));
-  assert.equal(circuitContracts().length, stories.length + 3);
-  assert.equal(sector.length, 3);
+  assert.equal(circuitContracts().length, stories.length + 6);
+  assert.equal(sector.length, 6);
   assert.deepEqual(circuitContracts().filter((row) => !stories.includes(row)).map((r) => r.id).sort(),
-    ['contract_pallas_reef', 'contract_sker_wreckrun', 'contract_vesta_furnace']);
-  const rewards = { contract_pallas_reef: 1100, contract_vesta_furnace: 1200, contract_sker_wreckrun: 1400 };
+    ['contract_ceres_sluice', 'contract_haumea_fissure', 'contract_kepler_scar',
+     'contract_pallas_reef', 'contract_sker_wreckrun', 'contract_vesta_furnace']);
+  const rewards = {
+    contract_pallas_reef: 1100, contract_vesta_furnace: 1200, contract_ceres_sluice: 1200,
+    contract_haumea_fissure: 1300, contract_kepler_scar: 1400, contract_sker_wreckrun: 1400,
+  };
   for (const row of sector) {
     assert.equal(row.reward_cr, rewards[row.id]);
     assert.equal(row.laps, 1); assert.equal(row.duration_s, 900);
@@ -1420,7 +1424,7 @@ test('the board enumerates nine circuits; sector cards are Time-trial gated', ()
     const text = textLines(root).join('\n');
     assert.ok(/9 circuits/.test(text), 'catalog-derived circuit count, not "three"');
     const cards = findAll(root, (n) => n.dataset?.contractId);
-    assert.equal(cards.length, 18, 'nine practices plus nine contracts');
+    assert.equal(cards.length, 21, 'nine practices plus twelve contracts (C25: all six sector circuits paid)');
     // Time-trial mode: a sector practice card is selectable.
     const pallas = cards.find((c) => c.dataset.contractId === 'practice_level_pallas_reef');
     assert.ok(pallas, 'the Pallas card renders');

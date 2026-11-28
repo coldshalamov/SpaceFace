@@ -542,6 +542,109 @@ const PER_SECTOR_RIGS = Object.freeze({
         lightAngle: 0.500, ringTilt: 0,
       },
     } },
+  // C24 — the ten remaining frontier sectors, each with its own authored rig so no frontier
+  // sector falls back to a shared family tint. Every hero lightAngle is atan2(ndcY, -ndcX) —
+  // the same side as the body's authored screenNdc (test/x1-one-sun.test.mjs).
+  // Nyx March: a quiet customs fence — cool violet-indigo light, sharp rim, sparse rocks, no hero.
+  sector_nyx_march: { base: 'fringe', id: 'nyx_march',
+    lighting: { ambient: 0.13, key: 2.85, rim: 1.70, fill: 0.35, keyColor: 0xc8c4f2, fillColor: 0x7a74a8 },
+    composition: {
+      planetChance: 0.06, ringChance: 0, planetTypes: ['rocky'], signatureHero: null,
+    } },
+  // Hyperion Cut: oxidized rust-amber sunlight through ancient wreck-dust, dusty rocky hero upper-left.
+  sector_hyperion_cut: { base: 'belt', id: 'hyperion_cut',
+    lighting: { ambient: 0.15, key: 2.90, rim: 1.40, fill: 0.42, keyColor: 0xf2b27a, fillColor: 0xa8765a },
+    composition: {
+      planetChance: 0.10, ringChance: 0, planetTypes: ['rocky'],
+      signatureHero: {
+        kind: 'planet', type: 'rocky', ring: false, frac: 0.12,
+        offset: [-0.28, 0.18], screenNdc: [-0.46, 0.28],
+        lightAngle: 0.547, ringTilt: 0,
+      },
+    } },
+  // Kepler Scar: harsh high-contrast desert glare — bleached-amber key, deep cool shadow bounce.
+  sector_kepler_scar: { base: 'belt', id: 'kepler_scar',
+    lighting: { ambient: 0.12, key: 3.45, rim: 1.55, fill: 0.35, keyColor: 0xffe0b0, fillColor: 0x5a6e8c },
+    composition: {
+      planetChance: 0.10, ringChance: 0, planetTypes: ['rocky'],
+      signatureHero: {
+        kind: 'planet', type: 'rocky', ring: false, frac: 0.12,
+        offset: [0.30, 0.17], screenNdc: [0.48, 0.26],
+        lightAngle: 2.645, ringTilt: 0,
+      },
+    } },
+  // Orcus Shadow: deep eclipse light — pale silver-slate key, dim icy fill, large shadowed ice world.
+  sector_orcus_shadow: { base: 'anomaly', id: 'orcus_shadow',
+    lighting: { ambient: 0.12, key: 2.30, rim: 1.50, fill: 0.35, keyColor: 0xcdd6e4, fillColor: 0x5e7488 },
+    composition: {
+      planetChance: 0.08, ringChance: 0, planetTypes: ['ice'],
+      signatureHero: {
+        kind: 'planet', type: 'ice', ring: false, frac: 0.15,
+        offset: [-0.28, 0.20], screenNdc: [-0.42, 0.30],
+        lightAngle: 0.620, ringTilt: 0,
+      },
+    } },
+  // Rhea Cinder: furnace-cinder orange key with dark soot fill over a glowing slag belt.
+  sector_rhea_cinder: { base: 'belt', id: 'rhea_cinder',
+    lighting: { ambient: 0.13, key: 3.10, rim: 1.45, fill: 0.35, keyColor: 0xff9a52, fillColor: 0x4e3c34 },
+    composition: {
+      planetChance: 0.10, ringChance: 0, planetTypes: ['rocky'],
+      signatureHero: {
+        kind: 'planet', type: 'rocky', ring: false, frac: 0.12,
+        offset: [0.28, 0.16], screenNdc: [0.44, 0.24],
+        lightAngle: 2.642, ringTilt: 0,
+      },
+    } },
+  // Phoebe Echo: cool teal-cyan echo light over a ringed ice body — a quiet harbor.
+  sector_phoebe_echo: { base: 'anomaly', id: 'phoebe_echo',
+    lighting: { ambient: 0.14, key: 2.70, rim: 1.50, fill: 0.36, keyColor: 0xa8e4e0, fillColor: 0x4f7a86 },
+    composition: {
+      planetChance: 0.08, ringChance: 0, planetTypes: ['ice'],
+      signatureHero: {
+        kind: 'planet', type: 'ice', ring: true, frac: 0.13,
+        offset: [-0.28, 0.18], screenNdc: [-0.46, 0.28],
+        lightAngle: 0.547, ringTilt: 0.14,
+      },
+    } },
+  // Proteus Well: deep-well teal-blue key with heavy deep-sea slate bounce, dim gas giant.
+  sector_proteus_well: { base: 'fringe', id: 'proteus_well',
+    lighting: { ambient: 0.13, key: 2.60, rim: 1.45, fill: 0.44, keyColor: 0x7ec4d8, fillColor: 0x3c5468 },
+    composition: {
+      planetChance: 0.08, ringChance: 0, planetTypes: ['gas', 'ice'],
+      signatureHero: {
+        kind: 'planet', type: 'gas', ring: false, frac: 0.13,
+        offset: [0.28, 0.17], screenNdc: [0.46, 0.26],
+        lightAngle: 2.627, ringTilt: 0,
+      },
+    } },
+  // Triton Wake: crisp glacial cyan-white key over deep blue void, icy moon upper-left.
+  sector_triton_wake: { base: 'anomaly', id: 'triton_wake',
+    lighting: { ambient: 0.12, key: 2.85, rim: 1.60, fill: 0.35, keyColor: 0xd8f2fa, fillColor: 0x3e5a78 },
+    composition: {
+      planetChance: 0.08, ringChance: 0, planetTypes: ['ice'],
+      signatureHero: {
+        kind: 'planet', type: 'ice', ring: false, frac: 0.12,
+        offset: [-0.28, 0.17], screenNdc: [-0.44, 0.26],
+        lightAngle: 0.533, ringTilt: 0,
+      },
+    } },
+  // Eunomia Gulf: a wide legal gulf — warm tungsten-sodium key, cool dusk fill, wide quiet sky, no hero.
+  sector_eunomia_gulf: { base: 'fringe', id: 'eunomia_gulf',
+    lighting: { ambient: 0.15, key: 2.95, rim: 1.40, fill: 0.42, keyColor: 0xffc47e, fillColor: 0x7e8aa0 },
+    composition: {
+      planetChance: 0.08, ringChance: 0, planetTypes: ['rocky'], signatureHero: null,
+    } },
+  // Sedna Dark: the deepest rim darkness — dim distant starlight, deep indigo bounce, a faint far ice world.
+  sector_sedna_dark: { base: 'anomaly', id: 'sedna_dark',
+    lighting: { ambient: 0.12, key: 2.35, rim: 1.55, fill: 0.35, keyColor: 0xb9c4e0, fillColor: 0x3c4270 },
+    composition: {
+      planetChance: 0.06, ringChance: 0, planetTypes: ['ice'],
+      signatureHero: {
+        kind: 'planet', type: 'ice', ring: false, frac: 0.10,
+        offset: [0.28, 0.20], screenNdc: [0.42, 0.30],
+        lightAngle: 2.522, ringTilt: 0,
+      },
+    } },
 });
 
 const DERIVED_PROFILES = {};
@@ -602,6 +705,17 @@ export const PROFILE_BY_ID = new Map([
   ['sector_eris_margin', SECTOR_VISUAL_PROFILES.pale_ice],
   ['sector_nereid_shoal', SECTOR_VISUAL_PROFILES.pale_ice],
   ['sector_veil_nebula', SECTOR_VISUAL_PROFILES.anomaly],
+  // C24 — every remaining frontier sector resolves through its own explicit profile row.
+  ['sector_nyx_march', SECTOR_VISUAL_PROFILES.nyx_march],
+  ['sector_hyperion_cut', SECTOR_VISUAL_PROFILES.hyperion_cut],
+  ['sector_kepler_scar', SECTOR_VISUAL_PROFILES.kepler_scar],
+  ['sector_orcus_shadow', SECTOR_VISUAL_PROFILES.orcus_shadow],
+  ['sector_rhea_cinder', SECTOR_VISUAL_PROFILES.rhea_cinder],
+  ['sector_phoebe_echo', SECTOR_VISUAL_PROFILES.phoebe_echo],
+  ['sector_proteus_well', SECTOR_VISUAL_PROFILES.proteus_well],
+  ['sector_triton_wake', SECTOR_VISUAL_PROFILES.triton_wake],
+  ['sector_eunomia_gulf', SECTOR_VISUAL_PROFILES.eunomia_gulf],
+  ['sector_sedna_dark', SECTOR_VISUAL_PROFILES.sedna_dark],
 ]);
 
 export function resolveSectorVisualProfile(sector) {
