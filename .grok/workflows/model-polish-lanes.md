@@ -67,7 +67,7 @@ These are real, and they are bigger than a metadata edit:
 
 - Opening traffic that is still a kitbash or a tube, reverse thrust that is still a
   needle, buoys, pods, the rescue can, the gate, the mining drone, wrecks, and
-  stations that fall back to a cylinder. `PQ-193`.
+  stations that fall back to a cylinder. the 3D-picture rows on `build_map.md` (chunk H).
 - Buyable ships other than Hitch, one hull at a time, at the chase camera. `PQ-050`.
 - Shelf bodies we already own (Corsair, Arclight, tanker, cutter, faction kits)
   only after the opening picture is honest. Still `PQ-193`, later waves.
