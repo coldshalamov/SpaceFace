@@ -15,6 +15,11 @@ export const HANGAR_TRACKS = Object.freeze([
 const TRACK_BY_ID = new Map(HANGAR_TRACKS.map((row) => [row.id, row]));
 const RANK_CAP = 5;
 
+// W3: with stat carryover retired (04_SWARM §5 / B30) the five stat tracks sell nothing.
+// Only tracks whose effect is genuinely live may be bought; HANGAR_TRACKS stays intact for
+// save-schema and legacy service marks.
+const RETIRED_STAT_TRACK_IDS = new Set(['plating', 'shield', 'war_chest', 'broker', 'magnet']);
+
 export function emptyHangar() {
   return { bounty: 0, ranks: {}, settledKeys: [], ownedHulls: [], rerollsUsed: 0 };
 }
@@ -121,6 +126,9 @@ export function trackPrice(trackId, rank) {
 
 export function buyTrack(hangar, trackId) {
   const bag = migrateHangar(hangar);
+  // Retired stat tracks sell nothing — legacy ranks stay preserved on the profile as
+  // service marks, but the shop never takes new bounty for a dead effect.
+  if (isRetiredHangarTrack(trackId)) return { ok: false, reason: 'retired', hangar: bag };
   const rank = hangarRank(bag, trackId);
   const price = trackPrice(trackId, rank);
   if (price == null) return { ok: false, reason: 'maxed', hangar: bag };
@@ -189,6 +197,21 @@ export function hangarHullRackView(hangar) {
 // 04_SWARM.md §5 / B30: nothing makes the next run stronger. The tracks remain as cosmetic
 // service marks on the profile; their stat carryover is retired.
 export const HANGAR_STAT_CARRYOVER_ENABLED = false;
+
+/**
+ * The tracks a pilot may actually buy today. When stat carryover is retired the five stat
+ * tracks are legacy service marks only — existing ranks stay on the profile untouched, but
+ * no new rank is for sale. `rerolls` (and any future non-stat track) stays live.
+ */
+export function activeHangarTracks() {
+  if (HANGAR_STAT_CARRYOVER_ENABLED) return HANGAR_TRACKS;
+  return HANGAR_TRACKS.filter((track) => !RETIRED_STAT_TRACK_IDS.has(track.id));
+}
+
+/** True when the track is a retired stat track (service-mark only, never for sale). */
+export function isRetiredHangarTrack(trackId) {
+  return !HANGAR_STAT_CARRYOVER_ENABLED && RETIRED_STAT_TRACK_IDS.has(trackId);
+}
 
 export function purseBonusFor(hangar) {
   if (!HANGAR_STAT_CARRYOVER_ENABLED) return 0;

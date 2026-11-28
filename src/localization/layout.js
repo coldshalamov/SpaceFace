@@ -383,6 +383,12 @@ export function wrapCanvasLines(measureWidth, text, maxW) {
       lines.push(chunk);
       return;
     }
+    // A single word only slightly wider than the box (a label like "Snowplow") stays whole:
+    // a few percent of bleed reads far better than a mid-word break shedding a trailing letter.
+    if (measure(chunk) <= width * 1.15) {
+      lines.push(chunk);
+      return;
+    }
     let rest = chunk;
     while (rest) {
       if (measure(rest) <= width) {

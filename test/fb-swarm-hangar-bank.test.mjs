@@ -314,12 +314,18 @@ test('state.player.credits is unchanged by the bank', () => {
 });
 
 test('buyTrack spends hangar bounty', () => {
-  const bought = buyTrack(migrateHangar({ bounty: 250, ranks: {} }), 'plating');
+  // WS3 (04_SWARM §5 / B30): plating is a retired stat track — the sale must be refused with
+  // no bounty spent; the live rerolls track carries the buy-flow proof instead.
+  const refused = buyTrack(migrateHangar({ bounty: 250, ranks: {} }), 'plating');
+  assert.equal(refused.ok, false);
+  assert.equal(refused.reason, 'retired');
+  assert.equal(refused.hangar.bounty, 250);
+  const bought = buyTrack(migrateHangar({ bounty: 250, ranks: {} }), 'rerolls');
   assert.equal(bought.ok, true);
   assert.equal(bought.price, 100);
   assert.equal(bought.rank, 1);
   assert.equal(bought.hangar.bounty, 150);
-  assert.equal(bought.hangar.ranks.plating, 1);
+  assert.equal(bought.hangar.ranks.rerolls, 1);
 });
 
 test('buyHull refuses any id matching /saucer/i', () => {

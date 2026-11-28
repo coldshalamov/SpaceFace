@@ -194,6 +194,20 @@ const BEND_SIBLINGS_BY_ID = new Map(PILOT_BEND_GROUPS.flatMap((group) => group.b
   Object.freeze(group.bends.filter((sibling) => sibling !== id)),
 ])));
 
+/**
+ * W3: the bend group a node belongs to — `{ groupId, power, siblings }` with the sibling ids
+ * a pick would lock — or null for ordinary nodes. Pure data read for cards and the tree.
+ */
+export function pilotBendGroupFor(nodeId) {
+  const group = PILOT_BEND_GROUPS.find((row) => row.bends.includes(nodeId));
+  if (!group) return null;
+  return Object.freeze({
+    groupId: group.id,
+    power: group.power,
+    siblings: Object.freeze(group.bends.filter((id) => id !== nodeId)),
+  });
+}
+
 /** One card record by id — a branch node or an evolution — or null. Pure. */
 export function getPilotCard(id) {
   return NODE_BY_ID.get(id) || EVOLUTION_BY_ID.get(id) || null;
@@ -344,6 +358,17 @@ export function pilotNodeStanding(card, pilot, door) {
   if (card.needs && !(Array.isArray(pilot?.nodes) && pilot.nodes.includes(card.needs))) {
     const first = NODE_BY_ID.get(card.needs);
     return { state: 'locked', needs: `Needs ${first ? first.name : card.needs} first` };
+  }
+  // W3: one bend per power. A node locked because its sibling bend was taken says so in
+  // plain words and names the taken sibling — the most specific lock reason wins over tier gates.
+  const bend = pilotBendGroupFor(card.id);
+  if (bend && lockedPilotNodeIds(pilot).has(card.id)) {
+    const takenId = bend.siblings.find((id) => Array.isArray(pilot?.nodes) && pilot.nodes.includes(id));
+    const takenNode = takenId && NODE_BY_ID.get(takenId);
+    return {
+      state: 'locked',
+      needs: `One bend per power — you took ${takenNode ? takenNode.name : takenId || 'the other bend'}`,
+    };
   }
   const gate = tierGate(card.tier);
   const held = heldIn(pilot, card.branch);
