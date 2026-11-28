@@ -1,4 +1,4 @@
-import { builderMachineLock } from '../data/pilotWork.js';
+import { builderAdjacencyMult, builderBonusDroneSlots, builderMachineLock, builderStorageMult } from '../data/pilotWork.js';
 import { asteroidSiteReadMethods } from './asteroidSiteReadModel.js';
 export { getAsteroidSiteFromState, findAsteroidSiteFromState, projectAsteroidSiteFromState, canInstallAsteroidSiteFromState, canPackFillAsteroidSiteFromState } from './asteroidSiteReadModel.js';
 import { readOrchardSaveSection } from '../data/anvilOrchard.js';
@@ -2480,7 +2480,8 @@ export const asteroidSites = {
     if (!site) return { ok: false, reason: 'no-site' };
     if (!Array.isArray(site.drones)) site.drones = [];
     const empire = ensureEmpireState(this.state?.sites, this.state?.simTime);
-    const maxDrones = getSiteDroneCapacity(site, empire);
+    // builder_drone_wing - one extra transport drone slot per claimed rock.
+    const maxDrones = getSiteDroneCapacity(site, empire) + builderBonusDroneSlots(this.state);
     if (site.drones.length >= maxDrones) {
       return { ok: false, reason: 'max-drones', maxDrones };
     }
@@ -3250,9 +3251,10 @@ export const asteroidSites = {
 
     // Apply orbital bulk silo + doctrine lane capacity bonuses smoothly on runtime capacities
     const bonusLaneCap = (synergies.summary.orbitalStorageBonus || 0) + (empMods.laneCapacityBonus || 0);
-    if (bonusLaneCap > 0) {
+    const storageMult = builderStorageMult(this.state);
+    if (bonusLaneCap > 0 || storageMult !== 1) {
       for (const comp of rt.laneComps) {
-        rt.capacity[comp.key] = (rt.capacity[comp.key] || 0) + bonusLaneCap;
+        rt.capacity[comp.key] = ((rt.capacity[comp.key] || 0) + bonusLaneCap) * storageMult;
       }
     }
 
@@ -3297,7 +3299,7 @@ export const asteroidSites = {
       const synMod = synergies.machineModifiers[m.id];
       if (def.id === 'sm_extractor' || def.id === 'sm_gas_tap') {
         const cap = machineCapability(def, rt.geo[m.id], m.mode);
-        const yieldMult = (synMod?.yieldMult ?? 1) * neighbourMult;
+        const yieldMult = (synMod?.yieldMult ?? 1) * neighbourMult * builderAdjacencyMult(this.state);
         if (def.usesGeology && !cap.geologyLive && cap.powerGen <= 0) {
           status.state = 'no-geology';
         } else if (cap.powerDraw > 0 && powerRatio <= 0) {

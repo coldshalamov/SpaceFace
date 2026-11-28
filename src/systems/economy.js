@@ -25,6 +25,7 @@ import { winnowCarrierHandoffReady } from '../world/vestaWinnowRecovery.js';
 //   stock target. We honor the schema field names (equilibrium = role-modified drift target,
 //   baseEq = fixed reference). Absolute early ROI is now moderated for M3 career parity.
 import { COMMODITIES } from '../data/commodities.js';
+import { traderDentScale, traderFeeScale } from '../data/pilotWork.js';
 import { TALLY_THREE, tallyThreeSource } from '../data/tallyThree.js';
 import { ILEX_ARK, validIlexOutcome } from '../data/ilexArk.js';
 import { ECONOMY_BALANCE as BALANCE } from '../data/economyDerived.js';
@@ -2675,7 +2676,9 @@ export const economy = {
     const avgMidPrice = ctx ? marketAvgMidAt(ctx, tNow,
       Math.min(stockNow, stockAfter), Math.max(stockNow, stockAfter)) : def.basePrice;
     const standingPriceMultiplier = side === 'buy' ? standing.buy : sellMultiplier;
-    const marketUnitAvg = side === 'buy' ? avgMidPrice * (1 + spread / 2) : avgMidPrice * (1 - spread / 2);
+    // trader_broker_margin - the house take on the spread drops by a third on both sides.
+    const feeScale = traderFeeScale(state);
+    const marketUnitAvg = side === 'buy' ? avgMidPrice * (1 + (spread / 2) * feeScale) : avgMidPrice * (1 - (spread / 2) * feeScale);
     const unitAvg = marketUnitAvg * standingPriceMultiplier;
     const total = settleCredits(unitAvg * qty, side);
     if (total === null) return { ok: false, reason: 'invalid_total' };
@@ -2982,7 +2985,7 @@ export const economy = {
       const realCost = realQty === qty ? cost : round(this.quote(stationId, commodityId, 'buy', realQty).total);
       // The trade's physical signature is a dent, not a stock write: the shelf heals
       // back to rest on the good's own half-life, and the price follows the closed form.
-      appendDent(entry, commodityId, state.simTime || 0, -realQty);
+      appendDent(entry, commodityId, state.simTime || 0, -realQty * traderDentScale(state));
       this.chargeCredits(realCost, 'trade:buy:' + commodityId);
       this.recomputeLivePrices(entry, def, stationId, commodityId);
       const unitAvg = realCost / realQty;
@@ -3009,7 +3012,7 @@ export const economy = {
       if (!(removed > 0)) return { ok: false, reason: 'no_cargo' };
       const realQty = removed;
       const realGross = realQty === qty ? gross : round(this.quote(stationId, commodityId, 'sell', realQty).total);
-      appendDent(entry, commodityId, state.simTime || 0, realQty);
+      appendDent(entry, commodityId, state.simTime || 0, realQty * traderDentScale(state));
       this.grantCredits(realGross, 'trade:sell:' + commodityId);
       this.recomputeLivePrices(entry, def, stationId, commodityId);
       const unitAvg = realGross / realQty;

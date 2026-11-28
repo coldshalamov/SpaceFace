@@ -53,6 +53,8 @@ import {
   frontierRumorOwned,
   TETHYS_BLACK_MARKET_DISCOVERY,
 } from '../../../data/frontierRumors.js';
+import { expeditionBarRumorsForSector } from '../../../data/expeditionSignposts.js';
+import { stationInfo } from '../../../economy/stationMarketProfile.js';
 import { DOSS_ARCHIVE_CONTACT_ID, dossArchiveMapOffer } from '../../../data/dossArchive.js';
 import { CERES_RETURN_CONTACT, CERES_RETURN_STATION } from '../../../story/ceresShiftReturn.js';
 import { cinderDepartureChoices, cinderDepartureOfferCurrent, isCinderDepartureChoice } from '../cinderDepartureConversation.js';
@@ -386,6 +388,15 @@ export function createBarScreen(ctx) {
     `</section>`;
   }
 
+  function expeditionRumorStripHtml(state) {
+    // W4-7: the five physical expeditions are signposted in bar talk one jump out.
+    const info = stationInfo(state, sid());
+    const rumors = expeditionBarRumorsForSector(info && info.sectorId, info && info.neighbors);
+    if (!rumors.length) return '';
+    const lines = rumors.map((r) => `<li class="k-sentence">${escapeHtml(r)}</li>`).join('');
+    return `<section class="sx-bar-offer" aria-label="Expedition talk"><p class="k-sentence sx-bar-offer__state">Talk in the bar:</p><ul>${lines}</ul></section>`;
+  }
+
   function tethysRumorGuidanceHtml(state) {
     const guidance = tethysRumorGuidance(state, sid());
     if (!guidance) return '';
@@ -542,7 +553,7 @@ export function createBarScreen(ctx) {
           (choices.length
             ? choices.map((ch) => `<li><button type="button" ${stationControlAttrs('choice')} class="k-word k-word--emph sx-choice" data-choice="${escapeHtml(ch.id)}"${ch.disabled ? ` disabled title="${escapeHtml(ch.reason || '')}"` : ''}>${escapeHtml(ch.label)}</button></li>`).join('')
             : `<li class="k-sentence sx-muted">They have nothing to say.</li>`) +
-        `</ul>` + campaignHandoffHtml(state) + firstShiftMarketHtml(state) + missionOfferHtml(state) + frontierRumorOfferHtml() + tethysRumorGuidanceHtml(state) + dossArchiveMapOfferHtml(state, c) +
+        `</ul>` + campaignHandoffHtml(state) + firstShiftMarketHtml(state) + missionOfferHtml(state) + frontierRumorOfferHtml() + expeditionRumorStripHtml(state) + tethysRumorGuidanceHtml(state) + dossArchiveMapOfferHtml(state, c) +
       `</div>`;
 
     appendVonnFreightLossMapOffer(state, c);

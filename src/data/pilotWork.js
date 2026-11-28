@@ -12,7 +12,7 @@
 // player installs a new one. Old saves get the covering skills granted free by the v25->26
 // migration, so nobody's board shrinks.
 
-import { activePilotRecord, getPilotCard } from './pilotTree.js';
+import { activePilotRecord, getPilotCard, pilotHas } from './pilotTree.js';
 
 export const BUILDER_MACHINE_SKILL = Object.freeze({
   sm_gas_tap: 'builder_foundations',
@@ -88,4 +88,55 @@ export function traderTrendLine(state, regimeState) {
 export function traderHasBestBuyer(state) {
   const pilot = activePilotRecord(state);
   return !!(pilot && Array.isArray(pilot.nodes) && pilot.nodes.includes('trader_best_buyer'));
+}
+
+// W4-6: the expanded work branches' effect reads. Pure; identity without the node.
+
+/** trader_soft_hands - the player's own trades dent local prices half as hard. */
+export function traderDentScale(state) {
+  return pilotHas(state, 'trader_soft_hands') ? 0.5 : 1;
+}
+/** trader_broker_margin - the house take on every buy and sell drops by a third. */
+export function traderFeeScale(state) {
+  return pilotHas(state, 'trader_broker_margin') ? 0.67 : 1;
+}
+/** trader_golden_route - trade profits pay half again as much experience. */
+export function traderSaleXpMult(state) {
+  return pilotHas(state, 'trader_golden_route') ? 1.5 : 1;
+}
+/** prospector_quick_rover - the rover cruises a quarter faster. */
+export function prospectorRoverSpeedScale(state) {
+  return pilotHas(state, 'prospector_quick_rover') ? 0.75 : 1;
+}
+/** prospector_quick_rover - the drill head cools a third again as fast. */
+export function prospectorDrillCoolingMult(state) {
+  return pilotHas(state, 'prospector_quick_rover') ? 1.35 : 1;
+}
+/** prospector_deep_assay - deep seams pull a quarter more ore. */
+export function prospectorDeepYieldMult(state) {
+  return pilotHas(state, 'prospector_deep_assay') ? 1.25 : 1;
+}
+/** prospector_motherlode - every mined rock yields a third more ore. */
+export function prospectorYieldMult(state) {
+  return pilotHas(state, 'prospector_motherlode') ? 1.33 : 1;
+}
+/** builder_tight_seams - machines touching rock or vein gain a quarter adjacency output. */
+export function builderAdjacencyMult(state) {
+  return pilotHas(state, 'builder_tight_seams') ? 1.25 : 1;
+}
+/** builder_drone_wing - one extra transport drone slot per claimed rock. */
+export function builderBonusDroneSlots(state) {
+  return pilotHas(state, 'builder_drone_wing') ? 1 : 0;
+}
+/** builder_drone_wing - a fifth less upkeep. */
+export function builderUpkeepScale(state) {
+  return pilotHas(state, 'builder_drone_wing') ? 0.8 : 1;
+}
+/** builder_foreman - yards store half again as much. */
+export function builderStorageMult(state) {
+  return pilotHas(state, 'builder_foreman') ? 1.5 : 1;
+}
+/** builder_foreman - raids wear the yard half as much. */
+export function builderRaidWearScale(state) {
+  return pilotHas(state, 'builder_foreman') ? 0.5 : 1;
 }

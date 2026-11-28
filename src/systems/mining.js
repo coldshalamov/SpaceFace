@@ -1,4 +1,5 @@
 import { pilotHas } from '../data/pilotTree.js';
+import { prospectorDeepYieldMult, prospectorYieldMult } from '../data/pilotWork.js';
 import {applyFundedBeamRepair, beamRepairReserve, beamRepairScrap} from './beamRepairResources.js';
 import { isHeliosClaimCutter } from './heliosClaimOpening.js';
 import { crackerRunLoadRecovery } from '../data/worldOneOffs.js';
@@ -1242,7 +1243,8 @@ export const mining = {
     const destroyed = d.oreHP <= 0;
     const yieldPerHp = hpMax > 0 ? yieldTotal / hpMax : 0;
     const delivered = lost * yieldPerHp * seam.yieldMult;
-    d._oreCarry += delivered;
+    // prospector_motherlode - the player's rocks yield a third more ore.
+    d._oreCarry += delivered * (piloted ? prospectorYieldMult(state) : 1);
     let richClaim = null;
     const claimKind = minerId === state.playerId ? 'player'
       : isHeliosClaimCutter(state, miner, ast) ? 'npc' : null;
@@ -1257,7 +1259,8 @@ export const mining = {
         simTime: state.simTime,
       });
       if (richClaim) {
-        d._oreCarry += richClaim.claimedBonusU;
+        // prospector_deep_assay - deep seams pull a quarter more.
+        d._oreCarry += richClaim.claimedBonusU * (piloted ? prospectorDeepYieldMult(state) : 1);
         d._richBonusPending = (d._richBonusPending || 0) + richClaim.claimedBonusU;
         d._richLotSource = {
           richOpportunityId: richClaim.opportunityId,

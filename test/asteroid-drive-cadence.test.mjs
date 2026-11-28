@@ -13,7 +13,7 @@
 //   6. browser key auto-repeat is NOT the movement clock. The drill clock is.
 //
 // The discriminating assertion in here is the timestamp of the SECOND cell. It lands at the hold
-// delay (~0.183 s), not at the cruise interval (0.25 s) and not at the old 0.06 s rocket beat
+// delay (now 0.14 s after the W4 retune), not at the cruise interval and not at the old 0.06 s rocket beat
 // (~0.067 s), so both named constants are load-bearing: zero MOVE_HOLD_DELAY_S and this file goes
 // red, widen the cruise interval and it goes red for a different reason.
 import assert from 'node:assert/strict';
@@ -159,8 +159,10 @@ function holdRun(state, controls, direction, holdSteps, settleSteps = 90) {
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 {
   assert.ok(MOVE_HOLD_DELAY_S > 0, 'a zero hold delay would make every tap chainable');
-  assert.ok(MOVE_HOLD_DELAY_S >= 0.15 && MOVE_HOLD_DELAY_S <= 0.22,
-    `hold delay must be the authored ~180 ms, got ${MOVE_HOLD_DELAY_S}`);
+  // W4 early-pacing retune (2026-11-20): the hold delay tightened 0.18 -> 0.14 so the rig answers
+  // faster; the cruise band 0.22-0.28 s/cell is untouched law.
+  assert.ok(MOVE_HOLD_DELAY_S >= 0.12 && MOVE_HOLD_DELAY_S <= 0.22,
+    `hold delay must sit in the retuned 120-220 ms band, got ${MOVE_HOLD_DELAY_S}`);
   assert.ok(MOVE_CRUISE_INTERVAL_S >= CRUISE_BAND[0] && MOVE_CRUISE_INTERVAL_S <= CRUISE_BAND[1],
     `cruise beat must sit in the authored ${CRUISE_BAND[0]}–${CRUISE_BAND[1]} s/cell band, got ${MOVE_CRUISE_INTERVAL_S}`);
   assert.equal(MOVE_COOLDOWN_BASE, MOVE_CRUISE_INTERVAL_S, 'the sim beat IS the cruise interval');

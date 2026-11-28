@@ -6,8 +6,8 @@ export const trigger = deepFreeze({
   id: 'blackbox_runs', tier: 'ambient', deck: 'civilian', weight: 1,
   zoneTypes: ['derelict_field'], script: 'selfRegistered', pressureCost: 8,
   cooldownS: 300, proximity: true,
-  earlyWindowGuaranteeDay: 0, earlyDelayS: [60, 150],
-  gates: { sectorIds: ['sector_vesta_forge'] },
+  earlyWindowGuaranteeDay: 0, earlyDelayS: [20, 50],
+  gates: { sectorIds: ['sector_io_reach'] },
 });
 export const runtime = BLACKBOX_RUNS_RUNTIME;
 

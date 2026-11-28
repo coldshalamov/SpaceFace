@@ -63,14 +63,23 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   'trader_long_memory',
   'trader_market_sense',
   'trader_best_buyer',
+  'trader_soft_hands',
+  'trader_broker_margin',
+  'trader_golden_route',
   // Mining (Adventure only)
   'prospector_steady_beam',
   'prospector_deep_bite',
   'prospector_ore_magnet',
+  'prospector_quick_rover',
+  'prospector_deep_assay',
+  'prospector_motherlode',
   // Building (Adventure only): each opens a few claim machine kinds (src/data/pilotWork.js).
   'builder_foundations',
   'builder_tight_packing',
   'builder_yard_hand',
+  'builder_tight_seams',
+  'builder_drone_wing',
+  'builder_foreman',
   // Evolutions
   'evolution_orbital_saw',
   'evolution_wrecking_ball',

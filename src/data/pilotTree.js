@@ -141,18 +141,27 @@ const TRADER = branchNodes('trader', [
   [1, 'Long Memory', 'Price charts show twice as much history.'],
   [1, 'Market Sense', 'Price charts name what a market is doing and for how long: "Climbing for 12 min".'],
   [1, 'Best Buyer', 'Anything in your hold shows the best price you know for it, and where.'],
+  [2, 'Soft Hands', 'Your own trades dent local prices half as hard - good routes last longer.'],
+  [3, 'House Terms', 'Station trading fees drop by a third on every buy and sell.', { id: 'trader_broker_margin' }],
+  ['capstone', 'Golden Route', 'Trade profits pay half again as much experience and surface route tips across charted sectors.'],
 ]);
 
 const PROSPECTOR = branchNodes('prospector', [
   [1, 'Steady Beam', 'Your mining laser pulls twice the share of good ore and less of the slag.'],
   [1, 'Deep Bite', 'Your mining laser cuts through rock half again as fast.'],
   [1, 'Ore Magnet', 'Loose ore drifts to your ship from twice as far, even with no tractor fitted.'],
+  [2, 'Nimble Rig', 'Your asteroid rover moves a quarter faster through tunnels and cools faster.', { id: 'prospector_quick_rover' }],
+  [3, 'Core Assay', 'Cockpit scans reveal full vein richness and pull a quarter more ore from deep seams.', { id: 'prospector_deep_assay' }],
+  ['capstone', 'Motherlode', 'Every mined rock yields a third more ore and resists head heat on tough rock.'],
 ]);
 
 const BUILDER = branchNodes('builder', [
   [1, 'Foundations', 'Your claims can build the Gas Tap, the Auto-Bore Head and the Fabricator.'],
   [1, 'Tight Packing', 'Your claims can build the Capacitor Bank, the Coolant Condenser and the Charge Press.', { needs: 'builder_foundations' }],
   [1, 'Yard Hand', 'Your claims can build the Pillar Brace, the Mass Driver, the Lattice Synthesizer and the Vein Exciter.', { needs: 'builder_tight_packing' }],
+  [2, 'Flush Seams', 'Claim machines touching rock or ore veins gain a quarter extra adjacency output.', { id: 'builder_tight_seams' }],
+  [3, 'Drone Wing', 'Each claimed rock supports an extra transport drone slot with a fifth less upkeep.'],
+  ['capstone', 'Foreman', 'Your yards store half again as much stock and take half as much wear from raids.'],
 ]);
 
 export const PILOT_NODES = Object.freeze([

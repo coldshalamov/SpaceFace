@@ -32,6 +32,7 @@ const XP = Object.freeze({
 export const ADVENTURE_XP = XP;
 
 import { counted } from '../core/numberFormat.js';
+import { traderSaleXpMult } from '../data/pilotWork.js';
 
 function adventureLive(state) {
   if (!state || state.mode === 'menu') return false;
@@ -92,7 +93,7 @@ export function installAdventureXp(owner) {
     if (!p || p.side !== 'sell') return;
     const profit = Number(p.profit);
     if (!(profit > 0)) return;
-    const xp = Math.min(XP.saleMax, Math.max(1, profit * XP.salePerCr));
+    const xp = Math.min(XP.saleMax, Math.max(1, profit * XP.salePerCr * traderSaleXpMult(state)));
     earn(xp, 'sale', `Sold ${counted(Number(p.qty) || 0, 'unit')} for ${Math.round(profit)} cr profit`);
   }));
   unsubs.push(bus.on('poi:discovered', (p) => {

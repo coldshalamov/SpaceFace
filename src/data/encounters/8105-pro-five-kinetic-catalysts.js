@@ -8,8 +8,8 @@ export const trigger = deepFreeze({
   id: 'kinetic_catalysts_trial', tier: 'ambient', deck: 'civilian', weight: 1,
   zoneTypes: ['derelict_field'], script: 'selfRegistered', pressureCost: 6,
   cooldownS: 1800, proximity: true,
-  earlyWindowGuaranteeDay: 0, earlyDelayS: [75, 210],
-  gates: { sectorIds: ['sector_vesta_forge'] },
+  earlyWindowGuaranteeDay: 0, earlyDelayS: [20, 50],
+  gates: { sectorIds: ['sector_ceres_belt'] },
 });
 export const runtime = KINETIC_CATALYST_TRIAL_RUNTIME;
 export default defineEncounter(trigger, {

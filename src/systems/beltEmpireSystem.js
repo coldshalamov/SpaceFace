@@ -16,6 +16,7 @@ import {
 } from '../data/beltEmpireData.js';
 import { machineCapability, round3 } from './siteProduction.js';
 import { storeTotal } from './siteLogistics.js';
+import { builderRaidWearScale } from '../data/pilotWork.js';
 import { SECTORS, dangerIndex } from '../data/sectors.js';
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
@@ -738,7 +739,7 @@ export function stepBeltEmpireSector(sitesSys, state, dtS) {
  */
 export function raidWorstGuardedRock(sitesSys, sectorId, matrix, shortfall = 1) {
   // How far short the belt's guard fell (0..1): part of a guard keeps part of the stock.
-  const share = RAID_RULES.lootShare * Math.max(0, Math.min(1, Number.isFinite(shortfall) ? shortfall : 1));
+  const share = RAID_RULES.lootShare * Math.max(0, Math.min(1, Number.isFinite(shortfall) ? shortfall : 1)) * builderRaidWearScale(sitesSys?.state);
   const byId = sitesSys?.state?.sites?.byId;
   if (!byId || !matrix || !Array.isArray(matrix.sites)) return null;
   let target = null;

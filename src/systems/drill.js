@@ -13,6 +13,8 @@ import { fillSlots, freeSlotCount } from '../data/cargoSlots.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { recordFieldExtraction, fieldMemoryReadout } from './fieldDepletion.js';
 import { asteroidHasDrillProgress } from '../world/resourceBodyRecords.js';
+import { prospectorDrillCoolingMult, prospectorRoverSpeedScale } from '../data/pilotWork.js';
+import { pilotHas } from '../data/pilotTree.js';
 
 function updateCableTrail(d, col, row) {
   if (!d.cableTrail) d.cableTrail = [];
@@ -50,8 +52,8 @@ export const SCAN_ACTIVE_S = 0.9;
 //   • a press against rock lands a bore bite instead (BORE_BITE_S), never a silent no-op.
 // The 0.06 s rocket this replaces is illegal by name in ASTEROID_WORKS_PLAYFIELD.md §3, and so is
 // a merely slower rocket: the tap/hold split below is the law, not the number.
-export const MOVE_HOLD_DELAY_S = 0.18;      // a hold shorter than this commits one cell, never two
-export const MOVE_CRUISE_INTERVAL_S = 0.24; // seconds per cell once the chain is cruising
+export const MOVE_HOLD_DELAY_S = 0.14;      // a hold shorter than this commits one cell, never two
+export const MOVE_CRUISE_INTERVAL_S = 0.22; // seconds per cell once the chain is cruising
 export const MOVE_COOLDOWN_BASE = MOVE_CRUISE_INTERVAL_S;
 export const MOVE_COOLDOWN_CARGO = 0.03;    // full holds → 0.27 s/cell, still inside the band
 // The run-up (overhaul 05 §3.2). The first cells of a drive keep the deliberate beat above: that is
@@ -495,8 +497,8 @@ function commitAvatarMove(d, nc, nr, cooldownVal) {
   updateCableTrail(d, nc, nr);
 }
 
-function recoverRig(d, dt) {
-  d.drillTemp = Math.max(0, d.drillTemp - DRILL_HEAT_COOLING * dt);
+function recoverRig(d, dt, state) {
+  d.drillTemp = Math.max(0, d.drillTemp - DRILL_HEAT_COOLING * prospectorDrillCoolingMult(state) * dt);
   d.drillEnergy = Math.min(DRILL_ENERGY_MAX, d.drillEnergy + DRILL_ENERGY_RECOVERY * dt);
   if (d.overheated && d.drillTemp <= DRILL_HEAT_RESUME) d.overheated = false;
   if (d.energyDepleted && d.drillEnergy >= DRILL_ENERGY_RESUME) d.energyDepleted = false;
@@ -1824,7 +1826,7 @@ export const drill = {
         d.avatar.drillTarget = null;
       }
       d.avatar.drillBlocked = false;
-      recoverRig(d, dt);
+      recoverRig(d, dt, this.state);
       return;
     }
 
@@ -1839,7 +1841,7 @@ export const drill = {
       d.avatar.isDrilling = false;
       d.avatar.drillTarget = null;
       d.avatar.drillBlocked = false;
-      recoverRig(d, dt);
+      recoverRig(d, dt, this.state);
       return;
     }
 
@@ -1850,7 +1852,7 @@ export const drill = {
     // press instead stamps the flat hold delay, so the EARLIEST a second cell can ever land is
     // MOVE_HOLD_DELAY_S after the first — that is what makes law §11.7 a real boundary instead of
     // an accident of whatever the cruise interval happens to be.
-    const cruiseVal = moveCooldownForLoad(loadFactor);
+    const cruiseVal = moveCooldownForLoad(loadFactor) * prospectorRoverSpeedScale(this.state);
     const cooldownVal = impulse ? MOVE_HOLD_DELAY_S : cruiseVal;
 
     const target = d.field[nc][nr];
@@ -1864,7 +1866,7 @@ export const drill = {
       d.avatar.isDrilling = false;
       d.avatar.drillTarget = { col: nc, row: nr };
       d.avatar.drillBlocked = true;
-      recoverRig(d, dt);
+      recoverRig(d, dt, this.state);
       if (d.moveCooldown <= 0) {
         this.bus.emit('drill:warn', {
           text: 'Machine housing ahead — dismantle it from the build console to reclaim the cell.',
@@ -1880,7 +1882,7 @@ export const drill = {
       d.avatar.isDrilling = false;
       d.avatar.drillTarget = null;
       d.avatar.drillBlocked = false;
-      recoverRig(d, dt);
+      recoverRig(d, dt, this.state);
       if (d.moveCooldown <= 0) {
         // A straight held run down open tunnel shortens its own beat; a tap or a turn restarts it.
         const straight = !impulse && d.cruiseDx === dx && d.cruiseDy === dy;
@@ -1899,7 +1901,7 @@ export const drill = {
         d.avatar.isDrilling = false;
         d.avatar.drillTarget = { col: nc, row: nr };
         d.avatar.drillBlocked = true;
-        recoverRig(d, dt);
+        recoverRig(d, dt, this.state);
         if (!alreadyBlocked) {
           this.bus.emit('drill:warn', {
             text: 'Gas ahead. Press again to cut the pocket.',
@@ -1919,7 +1921,7 @@ export const drill = {
         d.avatar.drillBlocked = false;
         const heatBlocked = d.overheated;
         const energyBlocked = d.energyDepleted;
-        recoverRig(d, dt);
+        recoverRig(d, dt, this.state);
         if (d.moveCooldown <= 0) {
           const parts = [];
           if (heatBlocked) parts.push(drillHeatLimitCopy());
@@ -1941,7 +1943,7 @@ export const drill = {
         d.avatar.isDrilling = false;
         d.avatar.drillTarget = { col: nc, row: nr };
         d.avatar.drillBlocked = true;
-        recoverRig(d, dt);
+        recoverRig(d, dt, this.state);
         if (d.moveCooldown <= 0) {
           const names = { 2: 'Drill MK2', 3: 'Drill MK3', 4: 'Industrial Drill' };
           const need = names[req] || 'a better drill';
@@ -1964,7 +1966,7 @@ export const drill = {
         d.avatar.isDrilling = false;
         d.avatar.drillTarget = { col: nc, row: nr };
         d.avatar.drillBlocked = true;
-        recoverRig(d, dt);
+        recoverRig(d, dt, this.state);
         if (!(d.remainderHold > 0) || d.remainderAt?.col !== nc || d.remainderAt?.row !== nr) {
           const rockEnt = drillSessionTarget(this.state, d);
           const units = veinUnits(target);
@@ -2007,7 +2009,8 @@ export const drill = {
       }
       target.hp = workDt >= telemetry.remainingS ? 0 : target.hp - telemetry.effectiveDps * workDt;
       d.drillEnergy = workDt >= energyS ? 0 : d.drillEnergy - telemetry.energyPerS * workDt;
-      d.drillTemp = workDt >= heatS ? 100 : d.drillTemp + telemetry.heatPerS * workDt;
+      const motherlodeHeat = materialHardness(target) >= 1.15 && pilotHas(this.state, 'prospector_motherlode') ? 0.7 : 1;
+      d.drillTemp = workDt >= heatS ? 100 : d.drillTemp + telemetry.heatPerS * motherlodeHeat * workDt;
       if (d.drillEnergy <= 0) d.energyDepleted = true;
       if (d.drillTemp >= 100) d.overheated = true;
 

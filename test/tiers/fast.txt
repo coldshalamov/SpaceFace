@@ -70,3 +70,4 @@ test/town-jobs-heists-part2.test.mjs
 test/pkg1-combat-feel-readability.test.mjs
 test/pkg2-adventure-first-hour.test.mjs
 test/pkg3-swarm-shop-tree-pacing.test.mjs
+test/pkg4-adventure-progression-economy.test.mjs

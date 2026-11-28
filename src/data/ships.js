@@ -151,7 +151,7 @@ export const SHIPS = [
     outfitSpace: 50, weaponCapacity: 16, engineCapacity: 9, designMass: 83,
     bankFactor: 0.70,
     driveId: 'drive_reaction_m',  // medium reaction drive — the all-rounder
-    energyCap: 200, energyRegen: 28, collisionRadius: 18, price: 95000,
+    energyCap: 200, energyRegen: 28, collisionRadius: 18, price: 68000,
     boost: { max: 220, drainRate: 34, regenRate: 26, dashImpulse: 160, dashCooldown: 2.0 },
     // multirole: one front + one rear = defend itself coming and going
     slots: { weapon: ['M', { size:'M', facing:'rear' }], shield: ['M'], engine: ['M'], cargo: ['M','M'], mining: ['M'], utility: ['M','M'], thruster: ['M'] },
@@ -174,7 +174,7 @@ export const SHIPS = [
     outfitSpace: 46, weaponCapacity: 24, engineCapacity: 18, designMass: 56,
     bankFactor: 1.15,
     driveId: 'drive_gravimetric_s',  // gravimetric field drive — snaps into obedience, bounded envelope for dueling
-    energyCap: 260, energyRegen: 38, collisionRadius: 16, price: 110000,
+    energyCap: 260, energyRegen: 38, collisionRadius: 16, price: 78000,
     boost: { max: 260, drainRate: 32, regenRate: 32, dashImpulse: 200, dashCooldown: 1.6 },  // best burst+dash in class
     // interceptor: 2 front + 1 turret for all-aspect coverage on the attack run
     slots: { weapon: ['M', 'M', { size:'M', facing:'turret' }], shield: ['M'], engine: ['L'], cargo: [], mining: [], utility: ['S','S'], thruster: ['M'] },
@@ -197,9 +197,9 @@ export const SHIPS = [
     outfitSpace: 96, weaponCapacity: 9, engineCapacity: 9, designMass: 157,
     bankFactor: 0.30,
     driveId: 'drive_pulse_plate_m',  // pulse-plate drive — discrete high-impulse burns move the armored barge
-    energyCap: 240, energyRegen: 26, collisionRadius: 24, price: 130000,
+    energyCap: 240, energyRegen: 26, collisionRadius: 24, price: 92000,
     // FB-062 — Forge fabricates the barge in-house and sells the run at fabrication cost.
-    shopOffers: { station_forge: { price: 104000 } },
+    shopOffers: { station_forge: { price: 78000 } },
     boost: { max: 120, drainRate: 50, regenRate: 12, dashImpulse: 60, dashCooldown: 4.0 },  // a brick — barely moves, doesn't run
     // slow barge: a turret so it can swat pests while its drill works
     slots: { weapon: [{ size:'M', facing:'turret' }], shield: ['M','M'], engine: ['M'], cargo: ['M','M','M'], mining: ['L','L','L','L'], utility: ['M','M'], thruster: ['M'] },
@@ -222,9 +222,9 @@ export const SHIPS = [
     outfitSpace: 46, weaponCapacity: 6, engineCapacity: 9, designMass: 100,
     bankFactor: 0.30,
     driveId: 'drive_torch_l',  // open-cycle torch — sustained axial force is the job; the yard hull is a drive with a frame
-    energyCap: 220, energyRegen: 24, collisionRadius: 22, price: 118000, // 22 keeps a travel-ceiling tick (18.67 WU) under the 85%-of-radius tunnelling bound shared with the Bastion; the yard hull is the widest small frame (halfWidth 0.68)
+    energyCap: 220, energyRegen: 24, collisionRadius: 22, price: 85000, // 22 keeps a travel-ceiling tick (18.67 WU) under the 85%-of-radius tunnelling bound shared with the Bastion; the yard hull is the widest small frame (halfWidth 0.68)
     // FB-062 — the tug is Forge yard stock, priced as a shop build rather than a brokered hull.
-    shopOffers: { station_forge: { price: 94000 } },
+    shopOffers: { station_forge: { price: 72000 } },
     boost: { max: 160, drainRate: 40, regenRate: 20, dashImpulse: 90, dashCooldown: 3.2 },  // a tug shoves; it does not sprint
     // working hull: one dorsal ring covers the yard; the deep utility bay is the point
     slots: { weapon: [{ size:'M', facing:'turret' }], shield: ['M'], engine: ['M'], cargo: ['S'], mining: [], utility: ['M','M','M'], thruster: ['M'] },
@@ -248,7 +248,7 @@ export const SHIPS = [
     outfitSpace: 132, weaponCapacity: 72, engineCapacity: 18, designMass: 172,
     bankFactor: 0.55,
     driveId: 'drive_gravimetric_m',  // gravimetric vector drive M — FB-059 warship field drive
-    energyCap: 420, energyRegen: 52, collisionRadius: 22, price: 320000,
+    energyCap: 420, energyRegen: 52, collisionRadius: 22, price: 220000,
     boost: { max: 200, drainRate: 36, regenRate: 30, dashImpulse: 120, dashCooldown: 2.4 },  // warship: steady, not flashy
     // corvette: 2 front + 1 broadside gun each side
     slots: { weapon: ['L', 'L', { size:'L', facing:'left' }, { size:'L', facing:'right' }], shield: ['L','L'], engine: ['L'], cargo: ['M'], mining: [], utility: ['M','M','M'], thruster: ['L'] },
@@ -271,9 +271,9 @@ export const SHIPS = [
     outfitSpace: 130, weaponCapacity: 18, engineCapacity: 18, designMass: 291,
     bankFactor: 0.25,
     driveId: 'drive_reaction_l',  // large reaction drive — the ponderous bulk hauler's long-burn motor
-    energyCap: 360, energyRegen: 40, collisionRadius: 30, price: 380000,
+    energyCap: 360, energyRegen: 40, collisionRadius: 30, price: 260000,
     // FB-062 — an Atlas is poured on the Tethys freight slips; no other yard builds the class.
-    shopOffers: { station_tethys: { price: 355000, exclusive: true } },
+    shopOffers: { station_tethys: { price: 240000, exclusive: true } },
     boost: { max: 320, drainRate: 26, regenRate: 36, dashImpulse: 320, dashCooldown: 2.0 },  // the escape-king: huge dash, fast recharge, ponderous otherwise
     // PQ-140.01: keep carrying speed while turning; mass and the real flight solver supply the radius.
     heavyMotion: { minTurnSpeed: 16, turnStartAngle: 0.60, turnCarryForward: 0.15 },
@@ -298,7 +298,7 @@ export const SHIPS = [
     outfitSpace: 116, weaponCapacity: 24, engineCapacity: 18, designMass: 141,
     bankFactor: 0.90,
     driveId: 'drive_field_sail_m',  // magnetoplasma field sail — quiet, efficient long-range cruise for deep survey
-    energyCap: 500, energyRegen: 64, collisionRadius: 18, price: 290000,
+    energyCap: 500, energyRegen: 64, collisionRadius: 18, price: 195000,
     boost: { max: 280, drainRate: 28, regenRate: 34, dashImpulse: 180, dashCooldown: 1.8 },  // long-endurance cruise boost
     // explorer: twin front + a turret for self-defense deep in hostile space
     slots: { weapon: ['M', 'M', { size:'M', facing:'turret' }], shield: ['M','M'], engine: ['L'], cargo: ['M','M'], mining: [], utility: ['L','L','L','L'], thruster: ['M'] },
@@ -322,7 +322,7 @@ export const SHIPS = [
     outfitSpace: 188, weaponCapacity: 84, engineCapacity: 18, designMass: 282,
     bankFactor: 0.40,
     driveId: 'drive_gravimetric_m',  // gravimetric vector drive M — FB-059 gunship heavy field drive
-    energyCap: 720, energyRegen: 84, collisionRadius: 26, price: 384000,
+    energyCap: 720, energyRegen: 84, collisionRadius: 26, price: 340000,
     boost: { max: 180, drainRate: 40, regenRate: 24, dashImpulse: 90, dashCooldown: 3.0 },  // a wall of guns that advances, doesn't chase
     // PQ-140.01: a gunship banks through a line change instead of pinning in place.
     heavyMotion: { minTurnSpeed: 18, turnStartAngle: 0.66, turnCarryForward: 0.13 },
@@ -347,7 +347,7 @@ export const SHIPS = [
     outfitSpace: 248, weaponCapacity: 108, engineCapacity: 18, designMass: 474,
     bankFactor: 0.30,
     driveId: 'drive_torch_xl',  // capital torch drive XL — FB-059 capital battlecruiser torch variant
-    energyCap: 900, energyRegen: 100, collisionRadius: 32, price: 456000,
+    energyCap: 900, energyRegen: 100, collisionRadius: 32, price: 420000,
     boost: { max: 160, drainRate: 42, regenRate: 22, dashImpulse: 70, dashCooldown: 3.2 },
     // PQ-140.01: broad turn commitment makes this hull a navigable obstacle, not a turret.
     heavyMotion: { minTurnSpeed: 20, turnStartAngle: 0.72, turnCarryForward: 0.11 },
@@ -405,7 +405,7 @@ export const SHIPS = [
     outfitSpace: 240, weaponCapacity: 96, engineCapacity: 18, designMass: 760,
     bankFactor: 0.10,
     driveId: 'drive_inertialess_s',  // player uses the native velocity-command drive, never a yaw-rate trick
-    energyCap: 2200, energyRegen: 170, collisionRadius: 19, price: 4200000,
+    energyCap: 2200, energyRegen: 170, collisionRadius: 19, price: 1500000,
     boost: { max: 360, drainRate: 22, regenRate: 48, dashImpulse: 400, dashCooldown: 1.4 },  // mega boost: fleet-largest pool, fleet-strongest kick
     // Two L hardpoints plus a full-turret L mount: the disc fights in any direction it is already
     // facing — the turret is the saucer's native arc.

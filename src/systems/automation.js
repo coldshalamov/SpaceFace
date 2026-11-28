@@ -23,6 +23,7 @@
 // Pure-data deps only (no 'three'). Reads economy via the registry (priceOf/quote/getMarket),
 // danger from the SECTORS catalog (dangerIndex), the player tier from player.droneTierCap.
 import { DRONES, TRADERS, OUTPOSTS, AUTO_BALANCE } from '../data/automation.js';
+import { builderUpkeepScale } from '../data/pilotWork.js';
 import { CLAIM_REFINERY_RECIPES, CLAIM_REFINERY_INPUT_IDS } from '../data/sites.js';
 import { TECH_NODES, techDisplayName } from '../data/tech.js';
 import { SECTORS, dangerIndex } from '../data/sectors.js';
@@ -2470,11 +2471,12 @@ export const automation = {
     if (map === DRONE_BY_ID && inst && isFuelStranded(inst)) return 0;
     const def = map.get(inst.defId);
     const upkeep = (def ? def.upkeepPerMin : inst.upkeepPerMin) || 0;
+    const scale = builderUpkeepScale(this.state);
     if (map === DRONE_BY_ID && inst.status !== 'distressed'
       && inst.program?.templateId === 'mine_to_depot' && inst.operation) {
-      return operatingCostPerMin(upkeep, inst.operation.operatingState);
+      return operatingCostPerMin(upkeep, inst.operation.operatingState) * scale;
     }
-    return upkeep;
+    return upkeep * scale;
   },
 
   _distressAll(a) {

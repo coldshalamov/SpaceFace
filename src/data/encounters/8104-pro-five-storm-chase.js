@@ -6,9 +6,10 @@ import { STORM_CHASE_ENCOUNTER_RUNTIME, STORM_CHASE_ENCOUNTER_ID } from '../../f
 export const encounterOrder = 8104;
 export const trigger = deepFreeze({
   id: STORM_CHASE_ENCOUNTER_ID, tier: 'ambient', deck: 'civilian', weight: 0.8,
-  zoneTypes: ['derelict_field'], script: 'selfRegistered', pressureCost: 8,
+  zoneTypes: ['mining_belt', 'ambush_lane'], script: 'selfRegistered', pressureCost: 8,
   cooldownS: 900, proximity: true,
-  gates: { sectorIds: ['sector_vesta_forge'] },
+  earlyWindowGuaranteeDay: 0, earlyDelayS: [20, 50],
+  gates: { sectorIds: ['sector_pallas_drift'] },
 });
 export const runtime = STORM_CHASE_ENCOUNTER_RUNTIME;
 export default defineEncounter(trigger, {
