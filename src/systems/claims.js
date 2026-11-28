@@ -48,8 +48,9 @@
 // F6-owned legacy-outpost migration exactly once (see _migrateLegacyOutposts).
 import {
   BODY_MODULES, BODY_MODULE_BY_ID, BODY_SLOTS_BY_SIZE, CLAIM_COST,
-  BODY_SPECIALIZATIONS, BODY_SPECIALIZATION_BY_ID,
+  BODY_SPECIALIZATIONS, BODY_SPECIALIZATION_BY_ID, claimModuleUnlockStatus,
 } from '../data/claimableBodies.js';
+import { builderClaimCostScale, builderDefenseMult, builderRepairMult, builderRaidWearScale } from '../data/pilotWork.js';
 import { CLAIM_REFINERY_INPUT_IDS } from '../data/sites.js';
 import {
   OUTPUT_STORE_FULL_LINE, CLAIM_INPUT_SET, SPEC_RAID_EVERY_S, RAID_SECURITY_FLOOR,
@@ -394,13 +395,15 @@ export const claims = {
       return false;
     }
     const player = this.state.player;
-    if (player.credits < CLAIM_COST) {
-      const missing = CLAIM_COST - (Number(player.credits) || 0);
+    // Field Kit (Building, t2): a pilot who carries their own kit pays a fifth less to stake a rock.
+    const claimCost = Math.round(CLAIM_COST * builderClaimCostScale(this.state));
+    if (player.credits < claimCost) {
+      const missing = claimCost - (Number(player.credits) || 0);
       this.bus.emit('toast', { text: 'Need ' + fmtCr(missing) + ' more cr to claim ' + (poi.name || 'this body'), kind: 'error', ttl: 3 });
       return false;
     }
     // charge via the canonical economy path
-    this.bus.emit('economy:chargeCredits', { amount: CLAIM_COST, reason: 'claim_body' });
+    this.bus.emit('economy:chargeCredits', { amount: claimCost, reason: 'claim_body' });
     const size = poi.size || 'M';
     const body = {
       id: 'claim_' + (_nextClaimId++),
@@ -439,8 +442,11 @@ export const claims = {
       return false;
     }
     const player = this.state.player;
-    if (mod.techReq && !player.researchedNodes.includes(mod.techReq)) {
-      this.bus.emit('toast', { text: 'Research required: ' + techDisplayName(mod.techReq), kind: 'error', ttl: 3 });
+    // WS-E: the Pilot Tree is the one progression ladder — a legacy save's researched tech
+    // node still honours the unlock, but the words the player reads name the pilot skill.
+    const unlock = claimModuleUnlockStatus(mod, this.state);
+    if (!unlock.unlocked) {
+      this.bus.emit('toast', { text: unlock.reasonText, kind: 'error', ttl: 3 });
       return false;
     }
     if (mod.requiresSpec && (!body.spec || body.spec.id !== mod.requiresSpec || body.spec.status !== 'active')) {
@@ -465,12 +471,14 @@ export const claims = {
       ? this._prepareTravelInfrastructure(body, mod)
       : null;
     if (mod.effect === 'travel_sling' && !travelRoute) return false;
-    if (player.credits < mod.cost) {
-      const missing = mod.cost - (Number(player.credits) || 0);
+    // Field Kit (Building, t2): yard modules cost a fifth less to raise.
+    const modCost = Math.round(mod.cost * builderClaimCostScale(this.state));
+    if (player.credits < modCost) {
+      const missing = modCost - (Number(player.credits) || 0);
       this.bus.emit('toast', { text: 'Need ' + fmtCr(missing) + ' more cr for ' + mod.name, kind: 'error', ttl: 3 });
       return false;
     }
-    this.bus.emit('economy:chargeCredits', { amount: mod.cost, reason: 'build_module' });
+    this.bus.emit('economy:chargeCredits', { amount: modCost, reason: 'build_module' });
     for (const id of Object.keys(mod.materials || {})) {
       removeCargo(this.state, id, mod.materials[id]);
     }
@@ -1525,7 +1533,8 @@ export const claims = {
         this._receipt(bastion, 'raid_warning', 'Raid warning — hostiles moving on ' + body.name);
         this.bus.emit('claim:raidWarning', { bodyId: body.id, bastionId: bastion.id, sectorId: body.sectorId });
       }
-      const rating = claimDefenseRating(body, bodies);
+      // Hardened Pads (Building, t3): claim batteries hit half again as hard on the repel dice.
+      const rating = Math.round(claimDefenseRating(body, bodies) * builderDefenseMult(state));
       if (this._rng() < repelChance(rating)) {
         spec.totals.raidsRepelled += 1;
         spec.deterrenceUntil = t + SPEC_DETERRENCE_S;
@@ -1831,7 +1840,9 @@ export const claims = {
     for (const bucket of [spec.store.input, spec.store.output]) {
       for (const id of Object.keys(bucket)) {
         const have = bucket[id] || 0;
-        const lost = Math.floor(have * settlement.lossFrac);
+        // Foreman (Building capstone): hardened stores wear less in a raid.
+        const effectiveLossFrac = settlement.lossFrac * builderRaidWearScale(this.state);
+        const lost = Math.floor(have * effectiveLossFrac);
         if (have - lost > 0) goodsSaved[id] = (goodsSaved[id] || 0) + (have - lost);
         if (lost <= 0) continue;
         bucket[id] -= lost;
@@ -1841,7 +1852,9 @@ export const claims = {
       }
     }
     const def = BODY_SPECIALIZATION_BY_ID.get(spec.id);
-    spec.upkeepDebt = (spec.upkeepDebt || 0) + ((def && def.upkeepPerMin) || 0) * settlement.repairMin;
+    // Hardened Pads (Building, t3): repair crews work twice as fast — half the debt, half the downtime.
+    const repairScale = 1 / Math.max(1, builderRepairMult(this.state));
+    spec.upkeepDebt = (spec.upkeepDebt || 0) + ((def && def.upkeepPerMin) || 0) * (settlement.repairMin * repairScale);
     spec.totals.lostU += lostU;
     if (outcome === 'defended') {
       spec.totals.raidsRepelled += 1;
@@ -1850,7 +1863,7 @@ export const claims = {
       spec.totals.raidsSuffered += 1;
       if (settlement.cooldown > 0) {
         spec.status = 'raided';
-        spec.statusUntil = (this.state.simTime || 0) + settlement.cooldown;
+        spec.statusUntil = (this.state.simTime || 0) + Math.round(settlement.cooldown * repairScale);
       }
     }
     const sector = SECTOR_BY_ID.get(body.sectorId);
@@ -1879,7 +1892,7 @@ export const claims = {
       sectorId: body.sectorId, outcome, lostU, goodsLost, goodsSaved,
       repDelta: settlement.rep,
       dangerDelta: settlement.danger,
-      repairDebtCr: Math.round(((def && def.upkeepPerMin) || 0) * settlement.repairMin),
+      repairDebtCr: Math.round(((def && def.upkeepPerMin) || 0) * (settlement.repairMin * repairScale)),
       text: summary,
     });
     this.bus.emit(outcome === 'defended' ? 'claim:raidRepelled' : 'claim:raided', {

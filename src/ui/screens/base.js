@@ -11,6 +11,8 @@ import {
   CLAIMABLE_BODY_SITES,
 } from '../../data/claimableBodies.js';
 import { TECH_NODES } from '../../data/tech.js';
+import { claimModuleUnlockStatus } from '../../data/claimableBodies.js';
+import { builderClaimCostScale } from '../../data/pilotWork.js';
 import { relayDispatchReadiness } from '../../systems/claimsReadModel.js';
 import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
 import { commodityDisplayName } from '../commodityNames.js';
@@ -98,11 +100,11 @@ export function describeBaseBuildAction(mod, player = {}, body = {}) {
   const modules = Array.isArray(body.modules) ? body.modules : [];
   const slots = Math.max(0, Number(body.slots) || 0);
   const usedSlots = modules.length;
-  const researched = new Set(player.researchedNodes || []);
+  const stateShim = { player };
+  const unlock = claimModuleUnlockStatus(mod, stateShim);
   const credits = Math.max(0, Number(player.credits) || 0);
-  const cost = Math.max(0, Number(mod.cost) || 0);
+  const cost = Math.round(Math.max(0, Number(mod.cost) || 0) * builderClaimCostScale(stateShim));
   const built = modules.includes(mod.id);
-  const techOk = !mod.techReq || researched.has(mod.techReq);
   const afford = credits >= cost;
   const slotFree = usedSlots < slots;
   const materials = player.cargo && player.cargo.items || {};
@@ -118,13 +120,12 @@ export function describeBaseBuildAction(mod, player = {}, body = {}) {
       title: mod.name + ' is already installed on this base.',
     };
   }
-  if (!techOk) {
-    const req = techName(mod.techReq);
+  if (!unlock.unlocked) {
     return {
       state: 'locked',
       disabled: true,
-      label: 'Research ' + req,
-      title: mod.name + ' requires ' + req + ' before this base can build it.',
+      label: 'Learn ' + unlock.skillName,
+      title: mod.name + ' requires Pilot skill ' + unlock.skillName + ' (' + unlock.branchName + ') before this base can build it.',
     };
   }
   if (mod.requiresSpec && (!body.spec || body.spec.id !== mod.requiresSpec || body.spec.status !== 'active')) {
@@ -294,9 +295,11 @@ export function recommendBaseBuildPlan(player = {}, body = {}) {
     return {
       kind: blocked.action.state === 'locked' ? 'warn' : 'bad',
       state: blocked.action.state,
-      label: blocked.action.state === 'locked' ? 'RESEARCH NEXT' : 'PREP NEXT',
+      label: blocked.action.state === 'locked' ? 'PILOT SKILL NEXT' : 'PREP NEXT',
       title: blocked.mod.name,
-      body: blocked.action.title,
+      body: blocked.action.state === 'locked'
+        ? 'Learn the Pilot skill first: ' + blocked.action.title
+        : blocked.action.title,
       moduleId: blocked.mod.id,
     };
   }
@@ -1015,7 +1018,10 @@ export const baseScreen = {
       card.dataset.baseSection = mod.id;
       const built = body.modules.includes(mod.id);
       const buildAction = describeBaseBuildAction(mod, player, body);
-      const techLabel = mod.techReq ? ' · ' + techName(mod.techReq) : '';
+      const stateShim = { player };
+      const unlock = claimModuleUnlockStatus(mod, stateShim);
+      const techLabel = !unlock.unlocked && unlock.skillName ? ' · ' + unlock.skillName : '';
+      const effectiveCost = Math.round(mod.cost * builderClaimCostScale(stateShim));
       const materialLabel = Object.entries(mod.materials || {})
         .map(([id, qty]) => qty + ' ' + commodityDisplayName(id))
         .join(' · ');
@@ -1023,7 +1029,7 @@ export const baseScreen = {
         itemThumbHtml({ id: mod.id }, { size: 'md', showCrest: false, className: 'base-mod__thumb' }) +
         '<div class="nm">' + escapeHtml(mod.name) + (built ? ' <span class="orr-base__built">✓ Built</span>' : '') + '</div>' +
         '<div class="desc">' + escapeHtml(mod.desc || '') + '</div>' +
-        '<div class="meta"><span>' + mod.cost.toLocaleString() + ' cr' + escapeHtml(techLabel)
+        '<div class="meta"><span>' + effectiveCost.toLocaleString() + ' cr' + escapeHtml(techLabel)
           + (materialLabel ? ' · ' + escapeHtml(materialLabel) : '') + '</span></div>';
       if (!built) {
         const btn = document.createElement('button');

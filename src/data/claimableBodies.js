@@ -21,16 +21,20 @@
 //   - On-Site Refinery        → tech_deep_core_mining (the industry capstone for serious refining).
 //   - Quantum Teleporter      → tech_graviton_drives (the drives capstone; "rewrites the map"
 //     thematically matches the drive tier that makes collapsed lanes trivial).
+import { pilotHas, getPilotCard, getPilotBranch } from './pilotTree.js';
+
 export const BODY_MODULES = [
   {
     id: 'mod_depot', name: 'Cargo Depot', desc: 'A dropoff point for your drones. Drones assigned a depot template route here. Stores overflow ore.',
     cost: 4500, techReq: 'tech_outpost_charter',
+    pilotSkillReq: 'builder_foundations',
     slots: 1,
     effect: 'depot', // a MOVE beacon named 'depot' resolves here when built
   },
   {
     id: 'mod_refinery', name: 'On-Site Refinery', desc: 'Auto-refines raw ore into materials at a fixed rate, no station visit needed. Lighter, dearer goods to ship.',
     cost: 12000, techReq: 'tech_deep_core_mining',
+    pilotSkillReq: 'builder_yard_hand',
     slots: 1,
     effect: 'refine', // ticks: converts ore -> refined commodity at a rate
     refineRate: 0.5,  // ore-units/sec
@@ -38,6 +42,7 @@ export const BODY_MODULES = [
   {
     id: 'mod_teleporter', name: 'Quantum Teleporter', desc: 'Links this body to a chosen station. Collapses your worst lane to a single jump — classic automation that rewrites the map.',
     cost: 45000, techReq: 'tech_graviton_drives',
+    pilotSkillReq: 'builder_foreman',
     slots: 1,
     effect: 'teleport', // enables instant travel between body and linked station
   },
@@ -45,6 +50,7 @@ export const BODY_MODULES = [
     id: 'mod_throughline_sling', name: 'Throughline Sling',
     desc: 'Fabricates a permanent acceleration ring and nav relay on the clear line to this claim’s linked station. Travel Burn is amplified only while the ship remains inside that physical corridor.',
     cost: 18000, techReq: 'tech_graviton_drives',
+    pilotSkillReq: 'builder_tight_seams',
     requiresSpec: 'spec_refinery',
     slots: 1,
     effect: 'travel_sling',
@@ -62,12 +68,14 @@ export const BODY_MODULES = [
     id: 'mod_sensor_post', name: 'Sensor Post',
     desc: 'Extends discovery pulses to hidden POIs across this claim’s sector and files one free local rumor card per sector-day. It does not reveal exact positions or widen combat contact scans.',
     cost: 11000, techReq: 'tech_long_range_survey',
+    pilotSkillReq: 'builder_tight_packing',
     slots: 1,
     effect: 'sensor_post',
   },
   {
     id: 'mod_defense', name: 'Defense Battery', desc: 'Automated turret that protects the body from raids. Required on dangerous frontier claims.',
     cost: 8000, techReq: 'tech_outpost_charter',
+    pilotSkillReq: 'builder_foundations',
     slots: 1,
     effect: 'defense',
     defenseRating: 40, // reduces the body's intervention/raid risk
@@ -358,3 +366,34 @@ export function claimSensorPostActive(state, sectorId = null) {
     && Array.isArray(body.modules)
     && body.modules.includes('mod_sensor_post'));
 }
+
+// WS-E: the Pilot Tree is the one progression ladder. Each body module's pilot skill stands in
+// front of the build button; a legacy save that already researched the old tech node keeps the
+// module unlocked forever (backward compatibility is a ruling, not a courtesy).
+export function claimModuleUnlockStatus(mod, state) {
+  if (!mod || typeof mod !== 'object') return { unlocked: false, via: null, skillId: null, skillName: null, branchName: null, reasonText: '' };
+  if (!mod.pilotSkillReq && !mod.techReq) {
+    return { unlocked: true, via: 'free', skillId: null, skillName: null, branchName: null, reasonText: '' };
+  }
+  if (mod.pilotSkillReq && pilotHas(state, mod.pilotSkillReq)) {
+    return { unlocked: true, via: 'pilot', skillId: mod.pilotSkillReq, skillName: null, branchName: null, reasonText: '' };
+  }
+  if (mod.techReq && Array.isArray(state && state.player && state.player.researchedNodes)
+    && state.player.researchedNodes.includes(mod.techReq)) {
+    return { unlocked: true, via: 'legacy_research', skillId: null, skillName: null, branchName: null, reasonText: '' };
+  }
+  const card = mod.pilotSkillReq ? getPilotCard(mod.pilotSkillReq) : null;
+  const branch = card ? getPilotBranch(card.branch) : null;
+  const skillName = (card && card.name) || mod.pilotSkillReq || 'a pilot skill';
+  const branchName = (branch && branch.name) || 'Building';
+  return {
+    unlocked: false,
+    via: null,
+    skillId: mod.pilotSkillReq || null,
+    skillName,
+    branchName,
+    reasonText: `Requires Pilot skill: ${skillName} (${branchName})`,
+  };
+}
+
+

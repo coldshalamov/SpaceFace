@@ -13,6 +13,11 @@ import {
   builderUpkeepScale,
   builderStorageMult,
   builderRaidWearScale,
+  TRADER_VOLUME_QTY,
+  traderServiceScale,
+  traderVolumeBuyScale,
+  builderClaimCostScale,
+  builderDefenseMult,
 } from '../../data/pilotWork.js';
 
 /**
@@ -21,6 +26,8 @@ import {
  */
 export function activeTradingSkillBadges(state) {
   const out = [];
+  if (traderServiceScale(state) < 1) out.push('Quick Turn · −33% repair & fuel');
+  if (traderVolumeBuyScale(state, TRADER_VOLUME_QTY) < 1) out.push('Bulk Ledger · 10+ lot volume break');
   if (traderFeeScale(state) < 1) out.push('House Terms · −33% broker fee');
   if (traderDentScale(state) < 1) out.push('Soft Hands · gentler price impact');
   if (traderSaleXpMult(state) > 1) out.push('Golden Route · +50% trade XP');
@@ -76,6 +83,8 @@ export function activeBuilderSkillSummary(state) {
   if (builderBonusDroneSlots(state) > 0) parts.push('+1 drone bay');
   if (builderUpkeepScale(state) < 1) parts.push('−20% upkeep');
   if (builderStorageMult(state) > 1) parts.push('+50% storage');
+  if (builderClaimCostScale(state) < 1) parts.push('−20% claim & build cost');
+  if (builderDefenseMult(state) > 1) parts.push('+50% battery · 2× yard repair');
   if (builderRaidWearScale(state) < 1) parts.push('−50% raid wear');
   if (!parts.length) return null;
   return 'Building skills working: ' + parts.join(' · ');

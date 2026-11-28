@@ -25,7 +25,7 @@ import { winnowCarrierHandoffReady } from '../world/vestaWinnowRecovery.js';
 //   stock target. We honor the schema field names (equilibrium = role-modified drift target,
 //   baseEq = fixed reference). Absolute early ROI is now moderated for M3 career parity.
 import { COMMODITIES } from '../data/commodities.js';
-import { traderDentScale, traderFeeScale } from '../data/pilotWork.js';
+import { traderDentScale, traderFeeScale, traderServiceScale, traderVolumeBuyScale, traderVolumeSellMult } from '../data/pilotWork.js';
 import { TALLY_THREE, tallyThreeSource } from '../data/tallyThree.js';
 import { ILEX_ARK, validIlexOutcome } from '../data/ilexArk.js';
 import { ECONOMY_BALANCE as BALANCE } from '../data/economyDerived.js';
@@ -311,7 +311,10 @@ export function serviceUnitCr(state, baseCr, service = null) {
   // yard service ('repair' | 'refuel') reads the berth's condition.
   const condition = stationId && service ? stationServiceMult(state, stationId, service) : 1;
   const chit = stationId ? swarmCrossoverServiceDiscount() : 0;
-  return baseCr * (1 - rankServiceDiscount(state, info && info.factionId)) * (1 - chit) * condition;
+  // Quick Turn (Trading, t2): a pilot who turns berths fast pays a third less on the two
+  // docked yard services the card names — hull repair and refuel. Undocked and ammo stay list.
+  const quickTurn = stationId && (service === 'repair' || service === 'refuel') ? traderServiceScale(state) : 1;
+  return baseCr * (1 - rankServiceDiscount(state, info && info.factionId)) * (1 - chit) * condition * quickTurn;
 }
 
 /**
@@ -2678,8 +2681,22 @@ export const economy = {
     const standingPriceMultiplier = side === 'buy' ? standing.buy : sellMultiplier;
     // trader_broker_margin - the house take on the spread drops by a third on both sides.
     const feeScale = traderFeeScale(state);
-    const marketUnitAvg = side === 'buy' ? avgMidPrice * (1 + (spread / 2) * feeScale) : avgMidPrice * (1 - (spread / 2) * feeScale);
-    const unitAvg = marketUnitAvg * standingPriceMultiplier;
+    // Bulk Ledger (Trading, t3): a lot of 10+ units reads a volume break — keener buy cost,
+    // richer sell payout. When the card is not owned the math below is bit-identical to the
+    // pure book path, so nothing else in the market moves.
+    const volBuy = traderVolumeBuyScale(state, qty);
+    const volSell = traderVolumeSellMult(state, qty);
+    let unitAvg;
+    if (volBuy === 1 && volSell === 1) {
+      const marketUnitAvg = side === 'buy' ? avgMidPrice * (1 + (spread / 2) * feeScale) : avgMidPrice * (1 - (spread / 2) * feeScale);
+      unitAvg = marketUnitAvg * standingPriceMultiplier;
+    } else {
+      const buyUnitFactor = (1 + (spread / 2) * feeScale) * standing.buy * volBuy;
+      // Hard non-inversion guard: even with every benefit stacked, same-port sell never
+      // reaches 99.5% of same-port buy — a buy-10/sell-10 loop cannot mint credits.
+      const sellUnitFactor = Math.min((1 - (spread / 2) * feeScale) * sellMultiplier * volSell, buyUnitFactor * 0.995);
+      unitAvg = avgMidPrice * (side === 'buy' ? buyUnitFactor : sellUnitFactor);
+    }
     const total = settleCredits(unitAvg * qty, side);
     if (total === null) return { ok: false, reason: 'invalid_total' };
     // ECON-10: attribution of the scarcity already in this quote, never an extra payout.
@@ -2711,7 +2728,7 @@ export const economy = {
           const acceptStockAfter = stockNow - acceptQty;
           const acceptMid = ctx ? marketAvgMidAt(ctx, tNow,
             Math.min(stockNow, acceptStockAfter), Math.max(stockNow, acceptStockAfter)) : def.basePrice;
-          acceptUnitAvg = acceptMid * (1 + spread / 2) * standingPriceMultiplier;
+          acceptUnitAvg = acceptMid * (1 + (spread / 2) * feeScale) * standingPriceMultiplier * traderVolumeBuyScale(state, acceptQty);
           acceptTotal = settleCredits(acceptUnitAvg * acceptQty, side);
         } else {
           acceptUnitAvg = 0;

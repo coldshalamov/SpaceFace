@@ -1,5 +1,5 @@
 import { pilotHas } from '../data/pilotTree.js';
-import { prospectorDeepYieldMult, prospectorYieldMult } from '../data/pilotWork.js';
+import { prospectorDeepYieldMult, prospectorYieldMult, prospectorBeamHeatScale, prospectorSeamRampCap } from '../data/pilotWork.js';
 import {applyFundedBeamRepair, beamRepairReserve, beamRepairScrap} from './beamRepairResources.js';
 import { isHeliosClaimCutter } from './heliosClaimOpening.js';
 import { crackerRunLoadRecovery } from '../data/worldOneOffs.js';
@@ -916,7 +916,8 @@ export const mining = {
       const heatMult = richSeam && richSeam.state === 'open' ? RICH_SEAM_HEAT_MULT : 1;
       heat = Math.min(
         heatMax,
-        prev + (beam.heatRate > 0 ? beam.heatRate : BEAM_HEAT_RATE) * heatMult * dt,
+        // Clean Cut (Mining, t2): a steady hand runs the beam a third cooler.
+        prev + (beam.heatRate > 0 ? beam.heatRate : BEAM_HEAT_RATE) * heatMult * prospectorBeamHeatScale(state) * dt,
       );
     } else {
       const cool = beam.coolRate > 0 ? beam.coolRate : BEAM_COOL_RATE;
@@ -1242,7 +1243,13 @@ export const mining = {
     const pctNow = 1 - d.oreHP / hpMax;
     const destroyed = d.oreHP <= 0;
     const yieldPerHp = hpMax > 0 ? yieldTotal / hpMax : 0;
-    const delivered = lost * yieldPerHp * seam.yieldMult;
+    // Seam Sense (Mining, t3): holding the beam on the seam ramps yield toward the cap over
+    // the seam-track window — the same sustained-lock clock the cut bonus already reads.
+    const seamRampCap = piloted ? prospectorSeamRampCap(state) : 1;
+    const seamRamp = seamRampCap > 1 && seam.onSeam && this._seamTrack
+      ? 1 + Math.max(0, Math.min(1, (this._seamTrack.elapsed || 0) / SEAM_TRACK_S)) * (seamRampCap - 1)
+      : 1;
+    const delivered = lost * yieldPerHp * seam.yieldMult * seamRamp;
     // prospector_motherlode - the player's rocks yield a third more ore.
     d._oreCarry += delivered * (piloted ? prospectorYieldMult(state) : 1);
     let richClaim = null;

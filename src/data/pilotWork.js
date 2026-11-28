@@ -133,6 +133,43 @@ export function builderUpkeepScale(state) {
   return pilotHas(state, 'builder_drone_wing') ? 0.8 : 1;
 }
 /** builder_foreman - yards store half again as much. */
+/** Quick Turn (trader, t2): docked repair/refuel quotes run a third less. */
+export function traderServiceScale(state) {
+  return pilotHas(state, 'trader_quick_turn') ? 2 / 3 : 1;
+}
+
+/** Bulk Ledger (trader, t3): 10+ units in one transaction earns the volume break. */
+export const TRADER_VOLUME_QTY = 10;
+export function traderVolumeBuyScale(state, qty) {
+  return pilotHas(state, 'trader_bulk_ledger') && qty >= TRADER_VOLUME_QTY ? 0.92 : 1;
+}
+export function traderVolumeSellMult(state, qty) {
+  return pilotHas(state, 'trader_bulk_ledger') && qty >= TRADER_VOLUME_QTY ? 1.08 : 1;
+}
+
+/** Clean Cut (prospector, t2): the beam builds a third less heat. */
+export function prospectorBeamHeatScale(state) {
+  return pilotHas(state, 'prospector_clean_cut') ? 2 / 3 : 1;
+}
+
+/** Seam Sense (prospector, t3): sustained seam lock ramps yield toward this cap. */
+export function prospectorSeamRampCap(state) {
+  return pilotHas(state, 'prospector_seam_sense') ? 1.33 : 1;
+}
+
+/** Field Kit (builder, t2): claim fees and yard module builds cost a fifth less. */
+export function builderClaimCostScale(state) {
+  return pilotHas(state, 'builder_field_kit') ? 0.8 : 1;
+}
+
+/** Hardened Pads (builder, t3): batteries hit half again as hard, yards self-repair twice as fast. */
+export function builderDefenseMult(state) {
+  return pilotHas(state, 'builder_hardened_pads') ? 1.5 : 1;
+}
+export function builderRepairMult(state) {
+  return pilotHas(state, 'builder_hardened_pads') ? 2.0 : 1;
+}
+
 export function builderStorageMult(state) {
   return pilotHas(state, 'builder_foreman') ? 1.5 : 1;
 }

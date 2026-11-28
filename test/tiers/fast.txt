@@ -81,3 +81,4 @@ test/ws6-overlay-a11y-polish.test.mjs
 test/wsa-heat-and-killfeed.test.mjs
 test/wsb-feel-responsiveness-pack.test.mjs
 test/wsd-swarm-arena-stages-and-bosses.test.mjs
+test/wse-progression-unification-and-work-branches.test.mjs

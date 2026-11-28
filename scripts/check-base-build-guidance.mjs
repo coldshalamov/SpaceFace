@@ -18,8 +18,18 @@ let guidance = describeBaseBuildAction(depot, {
 }, { name: 'Arden Moon', modules: [], slots: 3 });
 assert.equal(guidance.state, 'locked');
 assert.equal(guidance.disabled, true);
-assert.equal(guidance.label, 'Research Outpost Charter');
-assert.match(guidance.title, /requires Outpost Charter/);
+assert.equal(guidance.label, 'Learn Foundations');
+assert.match(guidance.title, /requires Pilot skill Foundations \(Building\)/);
+
+// The Pilot Tree unlocks the module — the ladder is the one progression door.
+guidance = describeBaseBuildAction(depot, {
+  credits: 100000,
+  researchedNodes: [],
+  pilot: { nodes: ['builder_foundations'], points: { builder: 1 } },
+}, { name: 'Arden Moon', modules: [], slots: 3 });
+assert.equal(guidance.state, 'available');
+assert.equal(guidance.disabled, false);
+assert.equal(guidance.label, 'Build');
 
 guidance = describeBaseBuildAction(depot, {
   credits: 1000,
@@ -73,8 +83,8 @@ plan = recommendBaseBuildPlan({
 assert.equal(plan.state, 'locked');
 assert.equal(plan.kind, 'warn');
 assert.equal(plan.moduleId, 'mod_depot');
-assert.equal(plan.label, 'RESEARCH NEXT');
-assert.match(plan.body, /Outpost Charter/);
+assert.equal(plan.label, 'PILOT SKILL NEXT');
+assert.match(plan.body, /Foundations/);
 
 plan = recommendBaseBuildPlan({
   credits: 1000,
