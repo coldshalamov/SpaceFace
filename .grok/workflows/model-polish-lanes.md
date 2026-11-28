@@ -1,9 +1,10 @@
 # Model polish lanes
 
 This is a workflow, not a new graphics queue. Heavy picture work still belongs to the
-packets that already own it: `PQ-193` (the picture never looks broken), `PQ-050`
-(one flyable ship at a time), `PQ-136` (unused packs), and `PQ-049.05` (the liner).
-Hitch / Kestrel stays frozen. Do not open `PQ-194`.
+plans that already own it: the 3D-picture and unused-pack rows on [`build_map.md`](../../build_map.md)
+(chunk H and the graphics bank), `PQ-050` (fleet remaster acceptance,
+[`design/program/roadmap/active/PQ-050.md`](../../design/program/roadmap/active/PQ-050.md)), and
+`PQ-049.05` (the liner). Hitch / Kestrel stays frozen.
 
 Run it with `/workflow model-polish-lanes`.
 
