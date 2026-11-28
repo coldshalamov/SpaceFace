@@ -333,7 +333,10 @@ export function firstDockHandoffVisible(state, stationId) {
 function firstDockDepartureTarget(chips) {
   const issue = (Array.isArray(chips) ? chips : []).find((chip) => chip && (chip.kind === 'bad' || chip.kind === 'warn'));
   if (issue && issue.targetTab) return issue.targetTab;
-  return 'services';
+  // W4: services are verbs on the hub fascia, not a retired tab — an issue without its own
+  // target resolves at the concourse where the service bar lives.
+  if (issue) return 'concourse';
+  return 'services'; // no issue: the step's one verb is undock
 }
 
 /** The sell → job → launch steps for the first-dock handoff strip. */
@@ -361,7 +364,7 @@ export function firstDockHandoffSteps(state = {}) {
         ? 'Open the Market and sell it, then refill the hold.'
         : (sold
             ? 'Credits banked, hold clear for the next run.'
-            : 'Your hold is empty. Open the Market to see what Helios pays for ore.'),
+            : 'Your hold is empty. Open the Market to see what this port pays.'),
       kind: marketDone ? 'ok' : 'warn',
       done: marketDone,
       targetTab: 'market',
@@ -385,8 +388,8 @@ export function firstDockHandoffSteps(state = {}) {
       label: 'Launch',
       title: departure.state === 'ready' ? 'Safe to undock' : 'Fix launch risks',
       text: departure.state === 'ready'
-        ? 'Fuel, hull and job all look good.'
-        : departure.status + ' — fix it on the ' + stationTabLabel(firstDockDepartureTarget(departureChips)) + ' before you undock.',
+        ? 'Fuel, hull and job all look good — undock when ready.'
+        : departure.status + ' — service the ship on the Hub (Repair/Refuel/Rearm) before you undock.',
       kind: departure.state === 'risk' ? 'bad' : (departure.state === 'check' ? 'warn' : 'ok'),
       done: departure.state === 'ready' && missionDone,
       targetTab: firstDockDepartureTarget(departureChips),

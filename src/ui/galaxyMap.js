@@ -1,5 +1,6 @@
 import { getCinderglassJobMapMarkers } from '../features/cinderglassJob/integration.js';
 import { worksObjectiveLine } from '../data/worksContractWords.js';
+import { expeditionSignpostsForSector } from '../data/expeditionSignposts.js';
 import { getSalvageTenderMapMarkers, filterSalvageTenderMapContacts } from '../features/salvageTender/readModel.js';
 import { crackerRunWorkLoadRead, isCrackerRunWorkLoad } from './crackerRunGuidance.js';
 import { commodityDisplayName } from './commodityNames.js';
@@ -6428,6 +6429,17 @@ _stepAnimation(now) {
       }
 
       html += sectorCauseIntelHtml(cause);
+
+      // W4: expedition leads heard in bars are charted here — the signposts' chart notes
+      // turn bar talk into a place on the map.
+      {
+        const leads = expeditionSignpostsForSector(t.id);
+        if (leads.length) {
+          html += `<div class="gm-ins-section"><div class="gm-ins-title">Expedition Leads</div>` +
+            leads.map((sp) => `<div class="gm-ins-note">${escapeMapHtml(sp.chartNote)}</div>`).join('') +
+            `</div>`;
+        }
+      }
 
       if (record) {
         const stationCount = (record.stations && record.stations.length) || 0;

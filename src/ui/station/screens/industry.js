@@ -1,4 +1,5 @@
 import { industryFrameHtml } from '../../views/stationFrames.js';
+import { activeBuilderSkillSummary } from '../marketPresentation.js';
 import { commodityDisplayName } from '../../commodityNames.js';
 // src/ui/station/screens/industry.js — "Industry" fabrication as a kit panel (Frontend Task C §1.7).
 // Left: the processes under a k-caps per category — each blueprint a row (output × qty, the tier
@@ -296,7 +297,13 @@ export function createIndustryScreen(ctx) {
   }
   function renderListBody(state) {
     const stn = stationType(ctx);
+    // W4: owned building skills print once at the head of the floor they are already bending.
+    const builderLine = activeBuilderSkillSummary(state);
+    const builderHtml = builderLine
+      ? `<p class="k-sentence sx-ind-skills"><span class="k-good">${escapeHtml(builderLine)}</span></p>`
+      : '';
     listEl.innerHTML =
+      builderHtml +
       `<div class="sx-ind-spindle" role="tablist" aria-label="Fabrication process and blueprints">` +
         CAT_ORDER.map((category) => {
           const blueprints = BLUEPRINTS.filter((bp) => bp.category === category);

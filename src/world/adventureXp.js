@@ -48,7 +48,33 @@ export function installAdventureXp(owner) {
   const bus = owner.bus;
   if (!state || !bus || typeof bus.on !== 'function') return [];
   let mineUnits = 0;
-  const poiXpBySector = new Map();
+  // W4: the per-sector scan cap persists on the save — the store lives in
+  // state.world.discovery.poiXpBySector so a reload remembers a swept sector. Bare unit-test
+  // mocks without state.world fall back to a closure store.
+  const fallbackPoiXp = {};
+  const fallbackCapNotified = {};
+  function poiXpStore() {
+    const world = state.world;
+    if (world && typeof world === 'object') {
+      if (!world.discovery || typeof world.discovery !== 'object') world.discovery = {};
+      if (!world.discovery.poiXpBySector || typeof world.discovery.poiXpBySector !== 'object') {
+        world.discovery.poiXpBySector = {};
+      }
+      return world.discovery.poiXpBySector;
+    }
+    return fallbackPoiXp;
+  }
+  function poiCapNotifiedStore() {
+    const world = state.world;
+    if (world && typeof world === 'object') {
+      if (!world.discovery || typeof world.discovery !== 'object') world.discovery = {};
+      if (!world.discovery.poiCapNotified || typeof world.discovery.poiCapNotified !== 'object') {
+        world.discovery.poiCapNotified = {};
+      }
+      return world.discovery.poiCapNotified;
+    }
+    return fallbackCapNotified;
+  }
   const earn = (xp, source, label) => {
     const amount = Math.max(0, Math.round(xp));
     if (amount <= 0 || !adventureLive(state)) return;
@@ -100,15 +126,31 @@ export function installAdventureXp(owner) {
     // W4-5: one sector's scan can never pay more than poiSectorCap — a blanket sweep is a
     // survey, not a level.
     const sectorId = (p && p.sectorId) || (state.world && state.world.currentSectorId) || '_unknown';
-    const banked = poiXpBySector.get(sectorId) || 0;
+    const store = poiXpStore();
+    const banked = Number(store[sectorId]) || 0;
     const remaining = Math.max(0, XP.poiSectorCap - banked);
     const grant = Math.min(XP.poiDiscovery, remaining);
     if (grant > 0) {
-      poiXpBySector.set(sectorId, banked + grant);
+      store[sectorId] = banked + grant;
       earn(grant, 'discovery', 'New place found');
+    } else if (remaining <= 0) {
+      // W4: the first time a scan finds something new in a capped sector, say why nothing
+      // paid — once per sector, never as spam.
+      const notified = poiCapNotifiedStore();
+      if (!notified[sectorId]) {
+        notified[sectorId] = true;
+        bus.emit('toast', {
+          text: 'Sector fully surveyed — scan elsewhere for more survey XP.',
+          kind: 'info', ttl: 4,
+        });
+      }
     }
   }));
   unsubs.push(bus.on('sector:discovered', () => earn(XP.sectorDiscovery, 'discovery', 'New sector charted')));
-  unsubs.push(bus.on('game:newGame', () => { mineUnits = 0; poiXpBySector.clear(); }));
+  unsubs.push(bus.on('game:newGame', () => {
+    mineUnits = 0;
+    for (const key of Object.keys(poiXpStore())) delete poiXpStore()[key];
+    for (const key of Object.keys(poiCapNotifiedStore())) delete poiCapNotifiedStore()[key];
+  }));
   return unsubs;
 }

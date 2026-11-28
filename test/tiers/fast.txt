@@ -75,3 +75,4 @@ test/pkg5-polish-focus-audio.test.mjs
 test/ws1-combat-feel-polish.test.mjs
 test/ws2-adventure-senses-visible.test.mjs
 test/ws3-swarm-shop-window-polish.test.mjs
+test/ws4-adventure-discovery-receipts.test.mjs

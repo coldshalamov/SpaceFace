@@ -72,22 +72,31 @@ export function expeditionSignpostsForSector(sectorId) {
 }
 
 /**
- * Bar rumors a pilot drinking in `sectorId` can hear: the expeditions in this sector, plus any
- * expedition whose hub neighbors it. `neighbors` is the sector's neighbor id list when the
- * caller knows it; rumors from one jump over always travel.
+ * Bar rumor ROWS a pilot drinking in `sectorId` can hear — full signpost rows so the bar can
+ * offer a Chart button per rumor. Heard when the expedition lives in this sector or a neighbor,
+ * OR when the bar's own station (`stationId`) is one of the expedition's `nearbyHubs` — hub
+ * talk carries even off the lane. Pure read.
  */
-export function expeditionBarRumorsForSector(sectorId, neighbors = []) {
+export function expeditionBarRumorRowsForSector(sectorId, neighbors = [], stationId = null) {
   const near = new Set([sectorId, ...(Array.isArray(neighbors) ? neighbors : [])]);
-  // Hub-sector gossip carries one jump in every direction: each expedition's rumor is also
-  // heard where its home sector is the neighbor.
   const out = [];
   for (const row of PRO_FIVE_SIGNPOSTS) {
-    if (near.has(row.sectorId)) out.push(row.barRumor);
+    if (near.has(row.sectorId)) { out.push(row); continue; }
+    if (stationId && Array.isArray(row.nearbyHubs) && row.nearbyHubs.includes(stationId)) out.push(row);
   }
   // Always seed the core hubs' talk even without a neighbor map: the five expeditions span
   // Vesta, Io, Ceres and Pallas, and bar talk at the major hubs crosses the lane.
   if (!out.length && (sectorId === 'sector_helios_prime' || sectorId === 'sector_tethys_junction')) {
-    out.push(PRO_FIVE_SIGNPOSTS[0].barRumor);
+    out.push(PRO_FIVE_SIGNPOSTS[0]);
   }
   return Object.freeze(out);
+}
+
+/**
+ * Bar rumors a pilot drinking in `sectorId` can hear: the expeditions in this sector, plus any
+ * expedition whose hub neighbors it. `neighbors` is the sector's neighbor id list when the
+ * caller knows it; rumors from one jump over always travel.
+ */
+export function expeditionBarRumorsForSector(sectorId, neighbors = [], stationId = null) {
+  return Object.freeze(expeditionBarRumorRowsForSector(sectorId, neighbors, stationId).map((row) => row.barRumor));
 }

@@ -1,4 +1,5 @@
 import { traderHasBestBuyer, traderHistorySpanS, traderTrendLine } from '../../../data/pilotWork.js';
+import { activeTradingSkillBadges, goldenRouteTipForCommodity } from '../marketPresentation.js';
 import { bestKnownSell } from '../../marketIntelligence.js';
 import { maxAffordableQuantity } from '../../../economy/tradePlanning.js';
 import { MARKET_FILTERS, marketFamily, marketBrowserHtml, marketRowHtml, marketQuoteHtml, marketTradeHtml, marketReceiptRow as rowKV, saleLineHtml, rememberedSurveyFreshness, presentSupplyChain } from '../../views/marketPresentation.js';
@@ -1408,6 +1409,19 @@ export function createMarketScreen(ctx) {
     for (const row of quoteEl.querySelectorAll('.k-row')) paintRow(row, false);
   }
 
+  // W4: owned trading skills print on the quote they are already bending — the pilot sees
+  // House Terms and Soft Hands working at the exact moment the numbers move.
+  function renderTradingSkillReceipts(state, commodityId) {
+    const badges = activeTradingSkillBadges(state);
+    const sectorId = state && state.world && state.world.currentSectorId;
+    const tip = goldenRouteTipForCommodity(state, commodityId, sectorId);
+    if (!badges.length && !tip) return;
+    const rows = badges.map((b) => `<div class="k-row sx-mkt-skill"><span class="k-good">${escapeHtml(b)}</span></div>`);
+    if (tip) rows.push(`<div class="k-row sx-mkt-skill"><span>${escapeHtml(tip)}</span></div>`);
+    quoteEl.insertAdjacentHTML('beforeend',
+      `<section class="sx-mkt-skills" aria-label="Trading skills at work">` + rows.join('') + `</section>`);
+  }
+
   function renderLaunderLedger(state) {
     const html = marketLaunderLedgerHtml(state);
     if (!html) return;
@@ -2010,6 +2024,7 @@ export function createMarketScreen(ctx) {
     }
     dressStage();
     renderLaunderLedger(state);
+    renderTradingSkillReceipts(state, r.id);
     instrumentStage(state, r, { buy, sell, demandLevel: demand, demandWord: demandWord(demand) });
     syncTicker();
   }
