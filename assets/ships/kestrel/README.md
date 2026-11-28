@@ -6,7 +6,7 @@ preflight in `.grok/skills/spaceface-blender-material-truth/SKILL.md`. This pack
 identity and technical contracts; it does not waive the repository-wide material-truth bar.
 
 The starter ship and the first reference implementation of the SpaceFace hero-asset standard
-(see `design/spec3/SPEC3-F9-asset-pipeline.md` and `design/graphics-sprints/FULL_GRAPHICS_REVAMP_GOAL.md`).
+(see `design/spec3/SPEC3-F9-asset-pipeline.md` and `the retired graphics-revamp goal (git history)`).
 It is a bespoke, authored hull — not a generic procedural family build — that coexists with the
 catalog via a narrow override seam.
 

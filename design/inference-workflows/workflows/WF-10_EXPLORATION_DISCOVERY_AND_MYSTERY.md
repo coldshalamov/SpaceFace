@@ -23,7 +23,7 @@ A hidden pickup behind an asteroid is not a unit. A question-mark icon with a sc
 
 ## Scale
 
-- **1x:** one discovery chain with four candidate mysteries.
+- **1x:** one discovery chain with two or three real alternatives (`02` §2) — candidate mysteries.
 - **3x:** three chains using different clue and operation types in one region.
 - **5x:** five-unit exploration portfolio spanning environmental, historical, traffic/social, technical and player-created discovery.
 

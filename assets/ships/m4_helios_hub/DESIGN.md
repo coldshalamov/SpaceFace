@@ -1,7 +1,7 @@
 # Helios Hub Environment Visual Family
 
 **Packet:** `M4-HELIOS-HUB-ENV-VISUAL-FAMILY-001`  
-**Status:** candidates — promote to live place IDs only after finalize validators pass  
+**Status:** PROMOTED — `place_station_trade_hub` (HELIOS-GOLDEN-PRODUCTION-V1) is live; this prose predates promotion  
 **Quality floor:** SF-K0 Borrowed Time craft bar (continuous masslines, 1024 PBR, bevel law, LOD merge)
 
 ## Family identity

@@ -134,7 +134,7 @@ A 1x recovery passes when:
 - cold play confirms the intended experience;
 - canonical route, settings and save remain stable;
 - regression protects the simple contract;
-- reviewer issues KEEP.
+- a look at the frame confirms the change.
 
 A 5x sprint additionally needs:
 

@@ -31,7 +31,7 @@ For this workflow, 5x may be one five-unit sector tranche rather than five unrel
 
 Audit:
 
-- current Ceres reference-sector program and five-minute gate;
+- Ceres reference-sector sheets (`design/reference-sector/`);
 - current Physics-as-Spectacle dependency chain;
 - existing accepted gameplay foundations and open defects;
 - current pocket topology, cast, traffic/jobs, sites, hazards and events;
@@ -164,5 +164,5 @@ WF-17 3x — Refinery → Working Seam → Ambush Run five-minute route.
 ```
 
 ```text
-WF-17 5x — complete Ceres production benchmark using PR #91 reference-sector program.
+WF-17 5x — complete Ceres production benchmark using `design/reference-sector/SECTOR_IDENTITY_SHEETS.md`.
 ```

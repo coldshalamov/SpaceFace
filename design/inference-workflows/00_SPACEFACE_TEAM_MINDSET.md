@@ -28,7 +28,7 @@ SpaceFace is not compelling because it has a long feature list. It is compelling
 
 The player should be able to say:
 
-> “I was going to deliver ore, saw a hauler under inspection, hitched onto a fast liner, cut loose near a cargo launch, stole a pod, used a Mass Seed to bunch the pursuing skiffs, blasted one into an asteroid, and escaped by slinging around the refinery moon.”
+> “I was going to deliver ore, saw a hauler under inspection, hitched onto a fast liner, cut loose near a cargo launch, stole a pod, used Pull to bunch the pursuing skiffs, blasted one into an asteroid, and escaped by slinging around the refinery moon.”
 
 That anecdote is a better product target than a checklist containing “cargo,” “crime,” “gravity,” and “NPC jobs.”
 

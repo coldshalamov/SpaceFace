@@ -22,7 +22,7 @@ A new hull with the label “Repair Tender” is not a unit. A generic ship foll
 
 ## Scale
 
-- **1x:** one occupation or response package; four or more candidate interpretations.
+- **1x:** one occupation or response package; two or three real alternatives considered (`02` §2), no candidate dossier.
 - **3x:** three complementary roles forming a local causal chain — roles YOU derive from the pocket's actual economy, not a chain copied from these docs.
 - **5x:** five-role ecology spanning distinct economic functions (production, transport, authority/predation, response, opportunism are the *function classes*, not a cast list); one group incident and ten-minute portfolio proof.
 

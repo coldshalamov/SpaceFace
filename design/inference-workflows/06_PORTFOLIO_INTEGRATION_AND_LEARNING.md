@@ -141,7 +141,7 @@ Reject or defer a portfolio when:
 
 ## Ceres-first relationship
 
-The professional Ceres reference-sector program remains the current benchmark for proving the method. These workflows may produce units for Ceres or later sectors, but they do not bypass the R5/five-minute gate or Physics-as-Spectacle sequence.
+The Ceres reference-sector work (`design/reference-sector/`, the Physics-as-Spectacle program) is the worked example of the method, not a gate. ("R5" there was the old Physics-as-Spectacle requirement ID, not the gun-curve ruling.) Nothing holds production behind a review: R13 and root `AGENTS.md` void every review-before-landing step.
 
 After Ceres, the strongest propagation tests are contrasting applications:
 

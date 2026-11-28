@@ -2,7 +2,8 @@
 
 Use this when the problem is described as a symptom rather than a department.
 
-With no symptom given, run `node scripts/inference-detect.mjs` first: the
+With no symptom given, look at play first (`02` §1); `node scripts/inference-detect.mjs` is an
+optional count hint at most once per batch — it never assigns the unit. The
 director board suggests a mode and lists starved domains. Only eight workflows
 have structural metrics feeding them (see `WORKFLOW_INDEX.json` `detect` field);
 the other eleven are reachable only through the board's starved / opportunity /
@@ -65,6 +66,11 @@ Use `WF-16`, with `WF-11` for asset families or the appropriate behavioral workf
 Use `WF-19`; every unit must name the visible content tranche it enables.
 
 ## Portfolio combinations
+
+> The combinations below are **chunk-scale sequences** — plan them on `build_map.md`. An
+> INFERENCE run rotates kinds; it does not execute a five-stage expansion campaign
+> (§0.0: INFERENCE makes what exists right; new places belong to chunks).
+ combinations
 
 ### Lived industrial pocket
 

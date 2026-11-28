@@ -1,3 +1,5 @@
+> **Status corrected 2026-11-27:** this folder documents the PQ-049.01 candidate epoch. The live body is the forge-v1 rebuild bound in the release manifest and `src/render/partsLibrary.js`; read the prose for craft history, not for current wiring status.
+
 # Material and shape audit — Massline Express Liner v1
 
 Planned asset identity: `SF_WHOLESHIP_MASSLINE_EXPRESS_LINER_V1`

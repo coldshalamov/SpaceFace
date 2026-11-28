@@ -5,9 +5,10 @@ This map is a low-context starting point. It does not replace `build_map.md`, `A
 ## 1. Authority stack
 
 1. Current user direction.
-2. `ARCHITECTURE.md` — determinism, single writers, update ownership, browser/Electron parity.
-3. `design/GDD_2_0.md` — product pillars and intended experience.
-4. `build_map.md` and `design/program/` — dispatch, leases, packet and acceptance truth.
+2. `design/VISION.md` and [`design/overhaul/00_RULINGS.md`](../overhaul/00_RULINGS.md) — the owner's words and the rulings that settle conflicts.
+3. `design/overhaul/` — the plan of record; `design/game/09-20` beneath it.
+4. `ARCHITECTURE.md` — determinism, single writers, update ownership, browser/Electron parity.
+5. `build_map.md` (chunks) and `design/program/` (`INFERENCE_LANES.md` as the execution contract) — dispatch and acceptance truth.
 5. Current active packet.
 6. These inference workflows — creative/production method only.
 7. Historical plans and reference libraries — archaeology, not current completion truth.
@@ -100,7 +101,7 @@ Start at:
 - `src/data/sectorActivityPockets.js`
 - `src/data/planets.js`
 - World Site/environmental-machinery/claims/beacons owners identified through module map
-- current PQ-018/PQ-020/PQ-024 or successor packets
+- the owning chunk on `build_map.md`
 
 Rules:
 
@@ -141,7 +142,7 @@ Start at:
 - `src/systems/story.js`
 - `src/data/narrative.js`
 - ledger/story-evidence owners located through module map
-- current PQ-019/PQ-021/PQ-025 or successor packets
+- the owning chunk on `build_map.md`
 
 Rules:
 
@@ -226,9 +227,9 @@ Rules:
 
 Start at:
 
-- `design/archive/perf/PERF_BUDGET.md`
+- `design/perf/PERF_BUDGET.md`
 - `docs/VALIDATION_WORKFLOW.md`
-- `design/program/roadmap/00_EXECUTION_PROTOCOL.md`
+- `design/overhaul/10_ENGINE.md` (the live playable-flight spec)
 - current broker/scenario manifests
 - existing route and focused checks for the selected owner
 
@@ -238,7 +239,7 @@ Rules:
 - A normal-route claim requires current candidate-bound evidence.
 - A screenshot does not prove simulation truth; a headless test does not prove experience quality.
 - At 3x/5x, measure the portfolio together—not only units in isolation.
-- The integrator, not the feature agent, updates global status.
+- Status lives on `design/overhaul/12_PIPELINE.md`; whoever lands a change updates it. Review happens after landing and is fixed forward (R13).
 
 ## 14. Exact-path discipline
 

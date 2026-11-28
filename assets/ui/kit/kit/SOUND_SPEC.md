@@ -72,4 +72,4 @@ Two refusals built into the player, both floors rather than preferences:
 
 The game ships **muted by default**. These cues are authored to be pleasant at the default
 volume if that is ever changed, but nothing here changes the default: raising it is a product
-decision, and `FIELD_HARDWARE_PROGRAM.md` §7 lists it as a question P41 asks.
+decision, and `the retired FIELD_HARDWARE_PROGRAM (git history)` §7 lists it as a question P41 asks.

@@ -11,18 +11,18 @@ no transfer line does not belong here.
   arXiv:1504.04909, 2015): keep the best solution **per behavioral cell** instead
   of one global optimum; the archive of diverse elites beats single-objective
   search for creative spaces. → Transfer: the director board's mode cells and the
-  slate **slots** in `01_SCALE_AND_DISPATCH.md` §6; fingerprint axes as the
+  candidate selection in `01_SCALE_AND_DISPATCH.md` §4; fingerprint axes as the
   behavior descriptors (`scripts/lib/inferenceCore.mjs`: `buildDirectorBoard`,
   `checkSlate`). Bounded: a handful of hand-chosen cells, not a full QD archive.
 - Lehman & Stanley — novelty search ("Abandoning Objectives", Evol. Comp. 2011):
   novelty is measured against an **archive of everything already found**, not the
   current generation. → Transfer: distinctness checked against the recorded
-  corpus, not only the tranche (`sameIdea` vs memory; `01` §7).
+  corpus, not only the tranche (`sameIdea` in `scripts/lib/inferenceCore.mjs`).
 - Doshi & Hauser — "Generative AI enhances individual creativity but reduces the
   collective diversity of novel content" (Science Advances, 2024): AI-assisted
   ideas are individually better but collectively more similar. → Transfer:
   independent divergent passes with one reference-blind, repo-native pass
-  (`02` Phase 4); printed-examples-are-spent rule.
+  (`02` §2 "Generate"); printed-examples-are-spent rule.
 - Liang et al. — "Encouraging Divergent Thinking in LLMs through Multi-Agent
   Debate" (arXiv:2305.19118): self-reflection suffers Degeneration-of-Thought —
   once confident, a context cannot generate novel alternatives; genuinely
@@ -31,8 +31,8 @@ no transfer line does not belong here.
   existing two-strike rule stops infinite self-revision.
 - Madaan et al. — "Self-Refine" (arXiv:2303.17651): self-feedback improves output
   only in some regimes and cannot be the acceptance authority. → Transfer: the
-  creator never issues its own verdict (`05` Independence rule; enforced by
-  `inference-record.mjs` requiring a review artifact).
+  creator never issues its own verdict self-review disclosed but valid (`05`); `inference-record.mjs` takes
+  `--review` only as optional metadata.
 - Zheng et al. — "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena"
   (arXiv:2306.05685): position bias and verbosity bias flip verdicts. →
   Transfer: pairwise evidence shown in both orders; a flipped verdict records
@@ -42,7 +42,7 @@ no transfer line does not belong here.
   (arXiv:2410.21819): evaluators score familiar (low-perplexity, own-style) text
   higher. → Transfer: prefer a different model/context for review; calibrate
   against named accepted/cut anchor units; the human reel is the uncorrelated
-  check (`05` Human taste gates).
+  check (the human reel as the uncorrelated check — `05` Portfolio review).
 - Eval-driven agent practice: behavior-specific scenarios with synthetic fixtures
   and deterministic seeds, defined by product intent rather than by the agent
   being tested. → Transfer: `test/inference-core.test.mjs` (16 pinned failure

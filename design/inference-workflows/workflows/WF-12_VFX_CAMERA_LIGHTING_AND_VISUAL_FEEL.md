@@ -93,7 +93,7 @@ This prevents every event from competing at maximum brightness.
 - Consume current semantic/physics receipts; never infer or fabricate simulation outcomes.
 - Particle/debris velocity inherits object and impact motion.
 - Use pooling, instancing, bounded lights, LOD and priority admission.
-- Camera response scales with real momentum/importance, respects player zoom and reduced motion.
+- The camera answers the player — their ship was hit hard, they boosted, they were thrown — and their hero beats, one at a time, through `src/render/shakeAdmission.js` (ruling R10). Every other impact is felt on the body that was hit: flash, sparks, dent, tumble, sound. Hitstop is presentation-only, <= 60 ms, at most once per 0.8 s, hero beats only.
 - Speed language opens composition and lengthens trails without destroying aiming/readability.
 - Lighting should briefly affect nearby bodies where valuable but remain bounded.
 - Judge bloom-off and grayscale hierarchy as well as final frame.
@@ -121,7 +121,7 @@ A 1x family passes when:
 - normal/reduced-motion/alternate-cue behavior works;
 - effect reads at normal, close and speed-opened camera;
 - performance/pool cleanup pass;
-- independent reviewer issues KEEP.
+- a look at the frame confirms the change.
 
 A 5x grammar additionally needs:
 
@@ -154,5 +154,5 @@ WF-12 3x — Massline latch, load/tension and release visual grammar.
 ```
 
 ```text
-WF-12 5x — boost → latch → fling → collision kill → Mass Seed/Repulsor escape showcase.
+WF-12 5x — boost → latch → fling → collision kill → power escape showcase.
 ```

@@ -25,7 +25,7 @@ A data row with damage, HP and speed differences is not a unit.
 
 ## Scale
 
-- **1x:** one enemy role with at least four candidates and three encounter proofs.
+- **1x:** one enemy role; two or three real alternatives considered (`02` §2), no candidate dossier; three encounter proofs.
 - **3x:** three-role mini-ecology: pressure, control/support and payoff/heavy.
 - **5x:** five-role combat portfolio across at least three mass/behavior classes, with swarm, elite and environmental encounter compositions.
 

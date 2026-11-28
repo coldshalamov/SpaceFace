@@ -10,7 +10,7 @@ accepted evidence are preserved.
 ## 0. Scope and authority
 
 - Repair is bounded by the causal review of 2026-09-10
-  (`design/archive/program/roadmap/receipts/PQ-022-reauthor-causal-review-2026-09-10.md`), which returned the
+  (`the PQ-022 re-author review (git history)`), which returned the
   navigation buoy with three named defects and required a diagnostic-close capture lane.
 - Frozen identity preserved: asset id `SF_PLACE_HELIOS_NAV_SPIRE`, root `SF_M4_HELIOS_NAV_SPIRE_ROOT`,
   exact runtime envelope (glTF min `[-1.4, -5.0, -1.4]`, max `[1.575, 10.3, 1.4]`), non-mesh
@@ -37,7 +37,7 @@ stills (ordinary belt framing) and the builder's four-azimuth head rig.
 ## 2. Fiction-development agreement and material bill
 
 Canon anchor: Helios corridor lane furniture is faction-neutral, service-grade navigation hardware
-(`design/program/WORLD_VISUAL_CENSUS.md`; the buoy is the shared lane marker beside `poi_*`
+(``build_map.md` chunk H`; the buoy is the shared lane marker beside `poi_*`
 stations). Manufacturer/repair history below is `ART EXTRAPOLATION` in the corridor's established
 salvage-and-service economy.
 

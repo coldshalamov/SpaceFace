@@ -7,7 +7,7 @@ throughout the workflow docs; agents that read them before ideating converge on
 them, and repeated runs average toward "competent Freelancer-with-tethers" instead
 of natively SpaceFace-weird. Countermeasures, enforced elsewhere and repeated here:
 
-- the **repo-native divergence pass** (02, Phase 4) never reads this file;
+- the **repo-native divergence pass** (`02` §2 "Generate") never reads this file;
 - at least one accepted candidate per slate traces to **no** reference game;
 - the board flags any reference used 3+ times in 30 days — **rotate away from
   flagged references** or state why the mechanism is genuinely load-bearing;

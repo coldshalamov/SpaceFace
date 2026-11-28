@@ -1,3 +1,5 @@
+> **Status corrected 2026-11-27:** this folder documents the PQ-049.01 candidate epoch. The live body is the forge-v1 rebuild bound in the release manifest and `src/render/partsLibrary.js`; read the prose for craft history, not for current wiring status.
+
 # G0 pre-authoring dossier — Massline Express Liner v1
 
 ## Candidate identity

@@ -78,7 +78,7 @@ WF-05 1x — Concussion Cannon: low damage, high impulse, terrain/convoy/escape 
 ```
 
 ```text
-WF-05 3x — Mass Seed Anchor, attractive Well and Repulsor as a coherent field toolkit.
+WF-05 3x — Pin, Shove and a Line-feel module as a coherent control toolkit.
 ```
 
 ```text

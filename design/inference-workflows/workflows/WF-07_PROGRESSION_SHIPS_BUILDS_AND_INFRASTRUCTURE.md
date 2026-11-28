@@ -33,7 +33,7 @@ Audit:
 
 - ship catalog, ownership, modules, slot classes and outfitting;
 - weapons/physics tools and existing specialized Masslines;
-- technology/research/fabrication data;
+- the Pilot Tree owner (`design/overhaul/06_PROGRESSION_AND_ECONOMY.md`), Line Class (`src/data/lineProgression.js`), and the gear purchase/found/made owners — research no longer gates equipment (R1);
 - mining/drill/Asteroid Ops/claims/construction;
 - map/scanner/route access;
 - faction reputation, law, missions and economy;
@@ -150,7 +150,7 @@ WF-07 1x — midgame Frame Coupler milestone enabling meteor hitchhiking and orb
 ```
 
 ```text
-WF-07 3x — physical-control build path: Concussion, Mass Seed and advanced Massline integration.
+WF-07 3x — physical-control build path: Concussion, Pin and advanced Line integration.
 ```
 
 ```text

@@ -7,7 +7,7 @@ that prove the assembly.
 
 The frames these were built to match are in
 [`design/archive/frontend-direction/approved/`](../../../design/archive/frontend-direction/approved), and the
-frames outrank this and every other document.
+frames are the design reference; asset status authority stays with the manifests, release build reports and `check:assets:live` per `assets/AGENTS.md` (the old approved-frames archive lives only in git history).
 
 ---
 

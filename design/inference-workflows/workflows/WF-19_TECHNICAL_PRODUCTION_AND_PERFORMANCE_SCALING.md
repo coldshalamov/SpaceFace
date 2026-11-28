@@ -34,7 +34,7 @@ Audit:
 - G0–G7 visual production standard;
 - current pooling/instancing/batching/LOD/culling/admission;
 - validation broker/scenarios and route costs;
-- worktree/lease/program control;
+- shared-checkout seam discipline (root `AGENTS.md` forbids second copies and worktrees);
 - actual content-production iteration times and failure rates.
 
 ## Creative process

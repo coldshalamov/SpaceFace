@@ -131,7 +131,7 @@ A 1x family passes when:
 - mix remains readable in ordinary play;
 - VFX/action sync is correct;
 - settings/accessibility/provenance pass;
-- cold reviewer issues KEEP from audio-plus-video evidence.
+- a look at the frame confirms the change from audio-plus-video evidence.
 
 A 5x tranche additionally needs:
 

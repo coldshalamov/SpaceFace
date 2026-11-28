@@ -35,7 +35,7 @@ mechanics.
 ## Procedural locals
 
 Procedural station contacts currently have deterministic IDs but a synthetic name-and-role generator.
-They intentionally receive the deterministic canvas fallback instead of borrowing one of the seven
+They generated faces replaced the canvas fallback (owner ruling 2026-10-03, assets/portraits/AGENTS.md; this prose predates it) instead of borrowing one of the seven
 deleted role singleton photographs. Replacing that fallback with authored imagery requires a separate
 station-roster migration: stable local biographies, names, locations, and one identity per portrait.
 Adding a prettier role pool would reintroduce the same false identity at a larger file count.

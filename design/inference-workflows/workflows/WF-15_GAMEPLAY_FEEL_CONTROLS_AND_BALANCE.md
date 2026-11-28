@@ -133,7 +133,7 @@ A 1x defect passes when:
 - cold play confirms improved feel;
 - normal route and relevant ships/classes pass;
 - seconds-scale regression protects the causal behavior;
-- reviewer issues KEEP.
+- a look at the frame confirms the change.
 
 A 5x tranche additionally needs:
 
