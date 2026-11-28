@@ -82,6 +82,9 @@ The playable-flight spec, current priorities and acceptance live in
 (cook off-flight, closed-cast sector banks, canonical shader warmup — implemented 2026-11-26, with
 its offline package promotion staged).
 
+Use the [performance execution guide](design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md) to choose
+and measure changes across the simulation, rendering, assets, UI, startup, and platform paths.
+
 **The chunk:** the frame never lies. Locked 30 minimum in representative fights, 60 as the target,
 no frame over 100 ms, no multi-second loading wall, world speed 0.97+, sim step under 8 ms at the
 95th percentile. Fix causes with architecture (data layout, batching, time-slicing, streaming,
@@ -913,22 +916,34 @@ owner's 2026-11-18/20/21 words). Older documents (worldbuilding canon, spec3, de
 their own R1–R15 from `docs/worldbuilding/CREATIVE-DIRECTION.md` — those are a different, older
 list. When a document says "ruling R10", check which family it means before obeying it.
 
-**Open design conflicts only the owner or director can settle** (found by the 2026-11-27 coverage
-sweeps, recorded so they stop being re-litigated by accident):
+**Taste and canon conflicts — the owner's standing ruling (2026-11-27):** the owner does not
+arbitrate style guides, style-history questions, or canon variants. Agents settle them by
+judgment — the more literary/interesting/fitting option, at the A-list bar — and keep playing;
+the owner's feedback, when it comes, overrules after the fact and re-trains the default. Nothing
+holds waiting for an owner pick. The build is still truth wherever it exists. Settled under this
+rule (2026-11-27; all are overridable by owner feedback):
 
-1. **Station shape:** `12_PIPELINE`'s SCREENS-1 lane builds a page-based station ("arrival page
-   with one service button and five doors"); [`design/revamp/STATION_MINIGAME_MORPHOLOGY.md`](design/revamp/STATION_MINIGAME_MORPHOLOGY.md)
-   explicitly rejects that pattern in favour of object-first manipulation. One of them wins.
-2. **B0's shape:** the spine overlay says the B0 beat ends at a Helios dock; the committed
-   chapter-00/01-CANONICAL pair opens with a pre-loaded crate and a Pit arrival. Two committed
-   canon sources disagree.
-3. **Vale's first sighting:** B0's contract text (chapter-00/STORY-SPINE) vs B1 (ANTAGONIST sheet).
-4. **Gate 3's sector:** four worldbuilding files place it in four bands (Tethys, Io, S3–S4
-   corridor, Dione). Pick one.
-5. **Endgame gate:** raw credits vs net worth for the B7 gate (STORY-PIPELINE wire debt #6).
-6. **SPEC3-F5's crafting/rarity edges** vs the no-crafting-treadmill refusal (above).
-7. **`world_ember` / `world_meridian`** sheet ids match no world id; **Verge** doc id vs live
-   `faction_verge_layers`; **chapter-05b's** stray "GRAND INQUISITOR VARIANT" heading.
+1. **Station shape:** [`design/overhaul/08_INTERFACE.md`](design/overhaul/08_INTERFACE.md) §7 is
+   the law (docking sweeps the camera into a lit bay; your fitted ship is the hero; four places
+   along the bay + Undock; one Service strip). `12_PIPELINE`'s SCREENS-1 lane builds to that spec.
+   [`design/revamp/STATION_MINIGAME_MORPHOLOGY.md`](design/revamp/STATION_MINIGAME_MORPHOLOGY.md)
+   is a quarry for object-first interaction ideas *inside* that shape, not a competing layout.
+2. **B0's shape:** the committed chapter-00/01-CANONICAL pair wins (pre-loaded 12.4 t crate, Pit
+   arrival, payment withheld). The spine overlay's "dock Helios" framing is amended in place.
+3. **Vale's first sighting:** B0's contract authorization line ("APPROVED: VALE, D.") — the
+   ANTAGONIST sheet now says B0, with B1 as the echo.
+4. **Gate 3's sector:** Tethys Junction — the build decides (`src/data/gateThree.js`
+   `sectorId: 'sector_tethys_junction'`); the three worldbuilding files that placed it elsewhere
+   are corrected.
+5. **Endgame gate:** net worth ≥100 k (holdings, hull, gear, yard — not raw cash) and rep ≥50.
+   The gate reads the run's whole history, which is the "reckoning built from your run" theme.
+6. **`world_ember` → `world_s67-cinder`** (Outpost 9 is canon-placed in the outer band per
+   `worlds/s67-cinder.md`); **`world_meridian` → `world_s23-meridian`**. Verge prose id vs live
+   `faction_verge_layers`: same faction, noted in CANON-LEDGER.
+7. **SPEC3-F5's crafting/rarity edges:** the no-crafting-treadmill / no-rarity-grind refusals
+   stand (they are owner-ruled, not style calls). F5 designs may keep flavour rarity and
+   build-identity choices, but no grind loop, no rarity-as-stat-count, no dismantle-for-blueprint
+   treadmill.
 
 Everything below was ruled out by the owner or by a director call the owner has not overturned.
 A chunk that violates one has failed:

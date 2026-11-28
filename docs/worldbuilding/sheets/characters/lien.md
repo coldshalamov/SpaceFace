@@ -7,7 +7,7 @@
 id: npc_lien
 name: Lien
 role: MTS declining-sectors desk officer
-station_sector: world_meridian (Meridian Exchange, MTS offices)
+station_sector: world_s23-meridian (Meridian Exchange, MTS offices)
 faction: faction_mts
 voice_register: |
   Actuarial calm. Never raises the voice. Speaks in basis points and index

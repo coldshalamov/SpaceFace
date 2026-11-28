@@ -18,7 +18,7 @@ Vale is a practical person who understands what the system is and has concluded 
 
 **How Vale appears:**
 
-**B1 ("Honest Work"):** Vale's name appears on a contract. Not on the board — on the authorization line of the contract document, which is visible if the player reads the full contract text (most don't). The authorization reads "APPROVED: VALE, D. / MID-SECTOR ADMIN / REF 44-C." Nothing else.
+**B0 (Cold Start):** Vale's name appears on the 47-A contract's authorization line (the committed chapter-00 text and the fenced reconciliation agree; the B1 reading below is a later echo, not the first sighting). Not on the board — on the authorization line of the contract document, which is visible if the player reads the full contract text (most don't). The authorization reads "APPROVED: VALE, D. / MID-SECTOR ADMIN / REF 44-C." Nothing else.
 
 **B3 ("Bigger Boat"):** A comms popup from an unnamed sender: "Your recent work has been noted. The board will have something appropriate for your current capacity." No signature. The message header, if the player checks it, shows origin: Concord Relay 3, forwarded through four intermediate stations. One of the forwarding stations is the one where Hale works customs. The message arrives the cycle after the player completes their first B2 bounty.
 

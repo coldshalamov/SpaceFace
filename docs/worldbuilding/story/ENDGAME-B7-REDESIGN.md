@@ -13,7 +13,7 @@ The endgame is not a reward. It is a recognition. Five choices, each of which is
 
 ---
 
-**THE CHOICE (presented after reaching 100,000 credits net worth and rep ≥50 with chosen faction):**
+**THE CHOICE (presented after reaching net worth ≥100,000 credits (holdings, hull, gear and yard — not raw cash; ruling 2026-11-27: the gate should read the run's whole history) and rep ≥50 with chosen faction):**
 
 No cutscene. No speech. A contract board update, a comms message, and a graffiti line that appears on the player's bulkhead simultaneously. Two contracts sit on the board (A, B); one graffiti line is not clickable but is there (C); one prompt appears only if the player holds the ledger and tries to leave (D); one appears only if the player declines all four and returns to the Kurtz figure's station (E). The board contracts expire the moment the player commits to any of the five paths. Nothing tells the player the fifth exists.
 

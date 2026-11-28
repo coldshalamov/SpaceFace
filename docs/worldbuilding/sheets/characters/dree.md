@@ -7,7 +7,7 @@
 id: npc_dree
 name: Inspector Sula Dree
 role: Concord customs inspector, Gate 3 (formerly junior sweep officer)
-station_sector: world_io / Gate 3 (contested band)
+station_sector: world_tethys (Gate 3 lives in Tethys Junction per the build: `src/data/gateThree.js`) / Gate 3 (contested band)
 faction: faction_scn
 voice_register: |
   Precise, procedural, decent. The voice of someone who believes the file

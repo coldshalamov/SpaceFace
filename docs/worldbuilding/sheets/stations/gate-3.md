@@ -7,7 +7,7 @@
 id: station_gate_3
 name: Gate 3
 type: Concord customs checkpoint (gate station)
-sector: contested band (S3–S4 corridor)
+sector: Tethys Junction (settled 2026-11-27 by the build: `src/data/gateThree.js` `sectorId: 'sector_tethys_junction')
 faction: faction_scn
 the_tell: |
   Seventeen years of REG 44-C second fines, one per line, same hand. The

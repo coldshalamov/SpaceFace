@@ -8,7 +8,7 @@ Read alongside the mechanic spec. Do not replace it.
 
 **B0: COLD START**
 
-Mechanic: sample the 47-A mass discrepancy (mine/recover the marked assay), dock Helios, settle. Mining remains the tutorial verb; the **logged** story is mass 12.4t → 0 / payment withheld.
+Mechanic: the pre-loaded 12.4 t crate tows wrong from the first minute; the Pit withholds payment (committed chapter-00/01-CANONICAL pair wins; this overlay's older "dock Helios" B0 framing is superseded — ruling 2026-11-27). Mining remains the tutorial verb; the **logged** story is mass 12.4t → 0 / payment withheld.
 
 Narrative: This is Contract 47-A. The player doesn't know that yet. Full contract text (optional deep-read): mass on accept **12.4t**, authorization **VALE, D. / REF 44-C** (code VALE-ALA-47A). On delivery the sample is gone, payment is withheld, status stays PENDING/OPEN. Board still lists 47-A. Persistent cargo **UNCLASSIFIED COMPOSITE — 3.1 kg** is already in the hold as PERSONAL EFFECTS.
 

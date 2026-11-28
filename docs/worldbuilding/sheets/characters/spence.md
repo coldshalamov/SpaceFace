@@ -7,7 +7,7 @@
 id: npc_spence
 name: Spence
 role: Retired dockhand, Outpost 9 bar fixture
-station_sector: world_ember (Outpost 9)
+station_sector: world_s67-cinder (Outpost 9 is canon-placed in the S6–S7 outer band per worlds/s67-cinder.md) (Outpost 9)
 faction: independent
 voice_register: |
   Silence. When he speaks, one word, about the weather or the drink. The man

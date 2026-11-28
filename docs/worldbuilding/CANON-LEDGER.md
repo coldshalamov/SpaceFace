@@ -31,7 +31,7 @@ build/asset rosters, which are program matter, not canon.*
 | §12 The Archive block (R10) | **ADOPTED** — `orgs/factions-CANONICAL.md` ARCHIVE, promoted to CANON |
 | §12 "The Reading Room of B7 is an Archive office" | **ADOPTED** — `orgs/factions-CANONICAL.md` ARCHIVE "Reach" line |
 | §13 The Pitborn block (R10) | **ADOPTED** — `orgs/factions-CANONICAL.md` PITBORN, promoted to CANON with Ashfall/Sker homes + Cull pointer |
-| §14 Verge additions: nine directives (PRESENT, VACATE, HOLD, WITNESS, RETURN, ISOLATE, CLOSE, OPEN, APPEAL), Measure Engines as the Line's root, waking as gates close | **ADOPTED** — `orgs/factions-CANONICAL.md` VERGE, promoted to CANON with Directives/Voice lines |
+| §14 Verge additions: (live data id is `faction_verge_layers`; doc prose says "Verge" — same faction) nine directives (PRESENT, VACATE, HOLD, WITNESS, RETURN, ISOLATE, CLOSE, OPEN, APPEAL), Measure Engines as the Line's root, waking as gates close | **ADOPTED** — `orgs/factions-CANONICAL.md` VERGE, promoted to CANON with Directives/Voice lines |
 | §14 The Appeal court — Appeals Clerk weighs carried evidence; Sleeping Jury wakes per testimony | **ADOPTED** — canon mechanism recorded in `orgs/factions-CANONICAL.md` VERGE (gate law is literal, evidence is weighed); build row owns the encounter |
 | §14 Verge look/flight (nacre white, disable-not-destroy, mass-reading) | **ADOPTED** — `orgs/factions-CANONICAL.md` VERGE (they measure; they never counted) |
 | Appendix — the six formatted canon blocks for the open factions | **ADOPTED** — folded as the six CANON sections in `orgs/factions-CANONICAL.md`; the appendix remains the extended reference (INFERENCE EXP-11 owns the verbatim transcription) |

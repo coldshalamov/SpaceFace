@@ -7,7 +7,7 @@
 id: station_outpost_9
 name: Outpost 9
 type: independent trade outpost (bar, black market, berth)
-sector: world_ember (S6–S7, Cinder-Sker lane fringe)
+sector: world_s67-cinder (S6–S7, Cinder-Sker lane fringe)
 faction: none (independent; Vael pulled currency business six years ago)
 the_tell: |
   The warmest dive in the outer sector, which is not warm. Sodium and UV

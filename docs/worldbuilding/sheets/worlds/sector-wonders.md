@@ -12,7 +12,7 @@ Hollow = Pallas, Cinder = Charon, Skerris = Sker Haven
 | Sector | Wonder | What it is |
 |---|---|---|
 | Helios Prime | **the Directorate Tower** | a white glass spire whose windows are lit in rows like a ledger; every light is a desk |
-| Dione Lane | **Gate 3 and its dormant Auditor** | the oldest working gate in the Core, with a Verge Gate Auditor dormant in the ring; Hale and Inspector Sula Dree work customs here |
+| Tethys Junction | **Gate 3 and its dormant Auditor** | the oldest working gate in the Core, with a Verge Gate Auditor dormant in the ring; Hale and Inspector Sula Dree work customs here | *(location settled 2026-11-27 by the build: `src/data/gateThree.js`)*
 | Ceres Belt | **the Cathedral** | an ore-hollowed rock the size of a station, cut into vaults by sixty years of crews |
 | Vesta Forge | **the Furnace Crown** | a ring of foundry stacks venting light like a crown on fire |
 | Hyperion Cut | **the Cut** | a straight canyon of light two thousand units long, seen end-on |
