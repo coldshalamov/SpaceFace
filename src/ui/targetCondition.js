@@ -15,6 +15,7 @@
 import { ACTION_DEFS } from '../data/combatDefs.js';
 import { HEAVY_AS_TERRAIN_MASS } from '../combat/impulseKernel.js';
 import { WEAPONS } from '../data/weapons.js';
+import { adventureSenseFor, isAdventureSensesActive } from '../ai/adventureSenses.js';
 
 // The powered attack verb the control statuses already govern: the specialists' burst pays
 // capacitor, needs weapon+sensor capabilities, and is tag-blocked by tumbling/overheated.
@@ -163,6 +164,14 @@ export function targetConditionReadout(state, target) {
   const simTimeS = Number.isFinite(state.simTime) ? state.simTime : ((state.tick | 0) / TICK_HZ);
   const packCall = Number.isFinite(target.data && target.data.packCallUntil)
     && target.data.packCallUntil > simTimeS ? true : null;
+  // W2: Adventure senses as standing facts. SUSPICIOUS and RETURNING TO POST hold while the
+  // state does; SPOTTED is the brief first flash of engagement so steady combat stays clean.
+  const sense = isAdventureSensesActive(state, target) ? adventureSenseFor(state, target) : null;
+  const suspicious = sense && sense.state === 'suspicious' ? true : null;
+  const returningToPost = sense && sense.state === 'returning' ? true : null;
+  const spotted = sense && sense.state === 'engaged'
+    && (sense.lastTransitionFrom === 'unaware' || sense.lastTransitionFrom === 'suspicious')
+    && (simTimeS - sense.lastTransitionS) <= 2.5 ? true : null;
   const hullCritical = (target.type === 'ship' || target.type === 'drone')
     && Number.isFinite(target.hull) && Number.isFinite(target.hullMax) && target.hullMax > 0
     && target.hull > 0 && target.hull < target.hullMax * 0.25 ? true : null;
@@ -171,8 +180,12 @@ export function targetConditionReadout(state, target) {
   const table = state.combat && state.combat.entities;
   const runtime = table ? table[String(target.id)] : null;
   if (!runtime) {
-    if (!heavyMass && !warhead && !armorMismatch && !packCall && !hullCritical && !shieldDown) return null;
+    if (!heavyMass && !warhead && !armorMismatch && !packCall && !hullCritical && !shieldDown
+      && !suspicious && !returningToPost && !spotted) return null;
     const parts = [];
+    if (spotted) parts.push('SPOTTED');
+    if (suspicious) parts.push('SUSPICIOUS');
+    if (returningToPost) parts.push('RETURNING TO POST');
     if (packCall) parts.push('CALLING PACK');
     if (hullCritical) parts.push('HULL CRITICAL');
     if (shieldDown) parts.push('SHIELD DOWN');
@@ -189,6 +202,9 @@ export function targetConditionReadout(state, target) {
       packCall,
       hullCritical,
       shieldDown,
+      suspicious,
+      returningToPost,
+      spotted,
       text: parts.join(' · '),
     });
   }
@@ -216,6 +232,9 @@ export function targetConditionReadout(state, target) {
     : null;
 
   const parts = [];
+  if (spotted) parts.push('SPOTTED');
+  if (suspicious) parts.push('SUSPICIOUS');
+  if (returningToPost) parts.push('RETURNING TO POST');
   if (packCall) parts.push('CALLING PACK');
   if (hullCritical) parts.push('HULL CRITICAL');
   if (shieldDown) parts.push('SHIELD DOWN');
@@ -243,6 +262,9 @@ export function targetConditionReadout(state, target) {
     packCall,
     hullCritical,
     shieldDown,
+    suspicious,
+    returningToPost,
+    spotted,
     text: parts.join(' · '),
   });
 }

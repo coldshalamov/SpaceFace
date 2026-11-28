@@ -75,6 +75,8 @@ import { selectIncomingMassCue, INCOMING_MASS_CUE_KIND, INCOMING_MASS_CUE_TICKS 
 import { driveCounterplay, isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
 import { PackBrain } from '../ai/pack/packBrain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
+import { updateAdventureSenses, bindAdventureSensesHostility, adventureSenseSteeringOverride } from '../ai/adventureSenses.js';
+bindAdventureSensesHostility(isHostileForAI);
 import { placeCounterplayAdventure, clearCounterplayAdventure } from '../ai/counterplay/adventure.js';
 
 // Set when this module body runs. The doctrine arena must stay false.
@@ -279,6 +281,34 @@ export function shapeHeavyManeuverRequest(request, state) {
   return next;
 }
 
+/**
+ * W2: Adventure senses steer the ship. A suspicious hostile turns onto the disturbance bearing
+ * and closes at 0.45x forward with cold guns; a returning one slews back to its post at 0.75x.
+ * Same contract as shapeHeavyManeuverRequest: shapes a normalized request clone, never mutates
+ * a frozen request, never touches entity transforms. Engaged/unaware ships pass through.
+ */
+export function shapeAdventureSenseManeuverRequest(request, state) {
+  if (!request || request.brake) return request;
+  const entity = entityForManeuver(state, request.entityId);
+  if (!entity || !entity.pos) return request;
+  const player = state && state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(state.playerId) : null;
+  if (!player) return request;
+  const override = adventureSenseSteeringOverride(state, entity, player);
+  if (!override) return request;
+  const desiredHeading = Math.atan2(override.goalZ - entity.pos.z, override.goalX - entity.pos.x);
+  const forward = Math.max(0, Math.min(1, Number.isFinite(override.speedScale) ? override.speedScale : 1));
+  const baseForce = request.forceLocal && typeof request.forceLocal === 'object' ? request.forceLocal : {};
+  const nextForce = { ...baseForce, forward };
+  if (Object.isFrozen(request.forceLocal) || Object.isFrozen(request)) Object.freeze(nextForce);
+  const next = { ...request, targetHeading: desiredHeading, forceLocal: nextForce };
+  if (request[NORMALIZED_THRUSTER_REQUEST_FLAG] === true) {
+    Object.defineProperty(next, NORMALIZED_THRUSTER_REQUEST_FLAG, { value: true });
+  }
+  if (Object.isFrozen(request)) Object.freeze(next);
+  return next;
+}
+
 function entityForManeuver(state, entityId) {
   const entities = state && state.entities;
   return entities && typeof entities.get === 'function' ? entities.get(entityId) : null;
@@ -470,7 +500,9 @@ export function createTacticalAISystem({
         const frame = actorIsNemesis && sensorPort && typeof sensorPort.frameFor === 'function'
           ? sensorPort.frameFor(request.entityId, state.tick) : null;
         return basePort.request(shapeCapitalBossManeuverRequest(shapeHeavyManeuverRequest(
-          actorIsNemesis ? shapeNemesisManeuverRequest(request, state, frame) : request, state,
+          shapeAdventureSenseManeuverRequest(
+            actorIsNemesis ? shapeNemesisManeuverRequest(request, state, frame) : request, state,
+          ), state,
         ), state));
       },
     };
@@ -718,6 +750,7 @@ export function createTacticalAISystem({
       let phT = phOn ? nowNs() : 0;
       // The shared "where is the player" fix every brain reads this tick (cloak, reveals, timeout).
       updatePlayerAwareness(state);
+      updateAdventureSenses(state, ctxRef && ctxRef.bus);
       emitIncomingMassCue(state, ctxRef && ctxRef.bus);
       if (productionPortDefaults) placeCounterplayAdventure(ctxRef);
       const bindingVersion = entityIndexVersion(state);

@@ -28,12 +28,18 @@ export const LOST_PLAYER_RETURN_S = 8.0;
 const recordsByState = new WeakMap();
 
 function recordsFor(state) {
-  let recs = recordsByState.get(state);
-  if (!recs) {
-    recs = new Map();
-    recordsByState.set(state, recs);
+  // SpaceFace reuses the SAME state object across sector jumps: the records bag is keyed by
+  // sector, so a jump clears every stale sense record automatically.
+  const sectorId = state && state.world ? state.world.currentSectorId : null;
+  let bag = recordsByState.get(state);
+  if (!bag) {
+    bag = { sectorId, recs: new Map() };
+    recordsByState.set(state, bag);
+  } else if (bag.sectorId !== sectorId) {
+    bag.recs.clear();
+    bag.sectorId = sectorId;
   }
-  return recs;
+  return bag.recs;
 }
 
 /** Drop every sense record for a state — sector transitions and tests. */
@@ -81,9 +87,14 @@ export function evaluateAdventureSense(state, entity, target, opts = {}) {
       postZ: home && Number.isFinite(home.z) ? home.z : (entity.pos ? entity.pos.z : 0),
       suspiciousSinceS: null,
       lastSeenS: -Infinity,
+      suspiciousProgress: 0,
+      lastTransitionS: -Infinity,
+      lastTransitionFrom: null,
     };
     recs.set(key, rec);
   }
+
+  const prevSense = rec.sense;
 
   const tx = target && target.pos ? target.pos.x : 0;
   const tz = target && target.pos ? target.pos.z : 0;
@@ -141,12 +152,126 @@ export function evaluateAdventureSense(state, entity, target, opts = {}) {
     }
   }
 
+  // Progress of the suspicion fuse: 0 unaware/engaged/returning, climbing 0..1 while suspicious.
+  if (rec.sense === SENSE_STATE.SUSPICIOUS && rec.suspiciousSinceS != null) {
+    rec.suspiciousProgress = Math.max(0, Math.min(1, (nowS - rec.suspiciousSinceS) / SUSPICIOUS_ALERT_S));
+  } else {
+    rec.suspiciousProgress = 0;
+  }
+  if (rec.sense !== prevSense) {
+    rec.lastTransitionS = nowS;
+    rec.lastTransitionFrom = prevSense;
+  }
+
   return Object.freeze({
     state: rec.sense,
     dist,
     perception,
     distFromPost,
+    suspiciousProgress: rec.suspiciousProgress,
+    lastTransitionS: rec.lastTransitionS,
+    lastTransitionFrom: rec.lastTransitionFrom,
+    postX: rec.postX,
+    postZ: rec.postZ,
   });
+}
+
+/**
+ * Pure read of one entity's live sense record — null when the entity has no record or senses
+ * do not apply. Never advances the machine; use evaluateAdventureSense / updateAdventureSenses.
+ */
+export function adventureSenseFor(state, entity) {
+  if (!state || !entity || entity.id == null) return null;
+  if (!isAdventureSensesActive(state, entity)) return null;
+  const bag = recordsByState.get(state);
+  const rec = bag && bag.recs ? bag.recs.get(String(entity.id)) : null;
+  if (!rec) return null;
+  return Object.freeze({
+    state: rec.sense,
+    postX: rec.postX,
+    postZ: rec.postZ,
+    suspiciousProgress: rec.suspiciousProgress || 0,
+    lastTransitionS: rec.lastTransitionS,
+    lastTransitionFrom: rec.lastTransitionFrom,
+  });
+}
+
+/**
+ * W2: the per-tick Adventure sense driver. Advances every hostile ordinary ship/drone against
+ * the living player so the machine moves even before a fire window opens, stamps transition
+ * times, and announces every state change on the bus. Swarm/scripted/peaceful actors exempt.
+ */
+export function updateAdventureSenses(state, bus = null) {
+  if (!state) return 0;
+  if (state.run && state.run.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive') return 0;
+  // state.player is metadata (credits/tether/targetId) with no pos — the live ship entity
+  // is state.entities.get(state.playerId). The state.player fallback covers pure-test fixtures.
+  const player = (state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null)
+    || (state.player && state.player.pos ? state.player : null);
+  if (!player || player.alive === false || !player.pos) return 0;
+  const hostileForAI = updateAdventureSenses._hostileForAI || null;
+  const nowS = Number.isFinite(state.simTime) ? state.simTime : 0;
+  let advanced = 0;
+  const list = state.entityList || [];
+  for (const entity of list) {
+    if (!entity || entity.alive === false || !entity.pos) continue;
+    if (!isAdventureSensesActive(state, entity)) continue;
+    // Only threats to the player ever grow suspicious — peaceful civilians/friendlies never do.
+    if (hostileForAI) {
+      if (!hostileForAI(state, entity, player)) continue;
+    } else if (entity.team != null && player.team != null && entity.team === player.team) continue;
+    const recs = recordsFor(state);
+    const rec = recs.get(String(entity.id));
+    const prev = rec ? rec.sense : SENSE_STATE.UNAWARE;
+    const damaged = Number.isFinite(entity.data && entity.data.ai && entity.data.ai.lastDamagedS)
+      ? (nowS - entity.data.ai.lastDamagedS) < 4 : false;
+    evaluateAdventureSense(state, entity, player, { nowS, recentlyDamaged: damaged });
+    const after = recs.get(String(entity.id));
+    if (after && after.sense !== prev) {
+      advanced += 1;
+      if (bus && typeof bus.emit === 'function') {
+        bus.emit('ai:senseTransition', {
+          entityId: entity.id, from: prev, to: after.sense,
+          x: entity.pos.x, z: entity.pos.z, simTime: nowS,
+        });
+      }
+    }
+  }
+  return advanced;
+}
+
+/** Bind the canonical hostility predicate once (avoids a static import cycle). */
+export function bindAdventureSensesHostility(isHostileForAI) {
+  updateAdventureSenses._hostileForAI = typeof isHostileForAI === 'function' ? isHostileForAI : null;
+}
+
+/**
+ * W2: pure steering law for a sensed-but-not-engaged Adventure ship. Suspicious ships turn
+ * toward the disturbance and close cautiously with weapons cold; returning ships break off
+ * and fly home. Anything engaged or unaware keeps its ordinary doctrine behavior (null).
+ */
+export function adventureSenseSteeringOverride(state, entity, target) {
+  const sense = adventureSenseFor(state, entity);
+  if (!sense) return null;
+  if (sense.state === SENSE_STATE.SUSPICIOUS && target && target.pos) {
+    return Object.freeze({
+      mode: 'investigate',
+      goalX: target.pos.x,
+      goalZ: target.pos.z,
+      speedScale: 0.45,
+      holdFire: true,
+    });
+  }
+  if (sense.state === SENSE_STATE.RETURNING) {
+    return Object.freeze({
+      mode: 'return_to_post',
+      goalX: sense.postX,
+      goalZ: sense.postZ,
+      speedScale: 0.75,
+      holdFire: true,
+    });
+  }
+  return null;
 }
 
 /**

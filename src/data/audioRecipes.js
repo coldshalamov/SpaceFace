@@ -120,6 +120,36 @@ export const RECIPES = [
     pitchRange: [0.93, 1.09],
   },
   {
+    // Sense suspicious (W2): a ship's passive scan sweeps across you — a soft low inquisitive
+    // chirp, quiet enough that a pack of scans never becomes noise.
+    id: 'sfx_sense_suspicious',
+    category: 'ui',
+    type: 'oscillator',
+    wave: 'sine',
+    baseFreq: 340,
+    freqSweep: [340, 420],
+    sweepTimeS: 0.16,
+    gainEnvelope: { attack: 0.02, sustain: 0.05, release: 0.14 },
+    filterType: 'bandpass', filterFreq: 520, filterQ: 1.8,
+    pitchRange: [0.98, 1.03],
+  },
+  {
+    // Sense alert (W2): the spot sting — two crisp rising tones, unmistakable against the
+    // pack-call horn's long brass climb.
+    id: 'sfx_sense_alert',
+    category: 'ui',
+    type: 'oscillator',
+    wave: 'square',
+    baseFreq: 620,
+    freqSweep: [620, 930],
+    sweepTimeS: 0.12,
+    gainEnvelope: { attack: 0.004, sustain: 0.08, release: 0.16 },
+    filterType: 'bandpass', filterFreq: 1100, filterQ: 2.4,
+    distortionAmount: 0.12, distortionCurve: 'tanh',
+    transientClick: { gain: 0.15 },
+    pitchRange: [0.99, 1.02],
+  },
+  {
     // Pack call horn (W1): the Reaver reinforcement call — an ascending brass-industrial horn,
     // low and urgent, nothing like a weapon charge's tight spool. Heard once per caller.
     id: 'sfx_pack_call_horn',
