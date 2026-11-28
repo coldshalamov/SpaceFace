@@ -10,7 +10,7 @@ runs through the existing internal lab API and remains non-promoting. Fixed
 anchors and movable masses are distinct physical supports in novelty signatures.
 Fresh output can be directed with `--out=.devshots/causal-foundry`.
 
-Do not apply this while `src/data/encounters/**` and `index.generated.js` are owned by the world/encounter program (open PR #264). Foundry scenes already run through `src/testing/lab/runScenario.js`. They are lab scenarios, not four-axis encounter modules, and they stay out of the default encounter index.
+Do not apply this while `src/data/encounters/**` and `index.generated.js` are owned by the world/encounter program (PR #264, which is MERGED — land the one-line patch or drop it; nothing blocks on the stale gate). Foundry scenes already run through `src/testing/lab/runScenario.js`. They are lab scenarios, not four-axis encounter modules, and they stay out of the default encounter index.
 
 ## Do not patch
 

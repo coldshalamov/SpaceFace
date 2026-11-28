@@ -1,5 +1,10 @@
 # GLASSWAKE — source candidate and local integration
 
+> **2026-11-27 disposition correction:** this feature is fully integrated — registered in `src/runtime/authoritativeSystemManifest.js`, save-wired, encounter data
+`8101–8105-pro-five-*.js` present, `test/pro-five-*.test.mjs` green. The "Codex owns
+integration" framing below is history.
+
+
 ## Disposition and provenance
 
 This is the remote implementation candidate for task `stormChase`. Codex owns integration into the current local tree, review, Adventure player-truth acceptance, and the accepted feature commit. The candidate intentionally does not edit shared registry, save, mirror, renderer, generated catalog, status, or balance files.

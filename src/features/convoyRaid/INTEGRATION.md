@@ -1,5 +1,10 @@
 # SWITCHBACK — convoyRaid source candidate
 
+> **2026-11-27 disposition correction:** this feature is fully integrated — registered in `src/runtime/authoritativeSystemManifest.js`, save-wired, encounter data
+`8101–8105-pro-five-*.js` present, `test/pro-five-*.test.mjs` green. The "Codex owns
+integration" framing below is history.
+
+
 ## Authority and disposition
 
 This candidate was built against `coldshalamov/SpaceFace` master at exact base

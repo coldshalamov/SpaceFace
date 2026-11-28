@@ -114,5 +114,5 @@ another sector. Another active race, docking or a pending jump prevents arming a
 
 The complementary build packets, implementation owners and acceptance checks are in
 [`RACING_FLIGHT_PROGRAM.md`](../design/program/RACING_FLIGHT_PROGRAM.md). They separate the
-shipped mechanics from larger work such as authored safe corridors, actual rival ships, ghosts,
+shipped mechanics from larger work such as authored safe corridors, actual rival ships (personal ghosts have landed: `src/systems/racingGhosts.js` + `src/render/racingGhostView.js`),
 the broader five-story mission program and ship-class competitive records.

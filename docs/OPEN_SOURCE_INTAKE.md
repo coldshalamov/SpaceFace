@@ -3,7 +3,7 @@
 
 SpaceFace should use battle-tested open-source tools, libraries, and compatible assets where they improve quality, throughput, or reliability. Intake stays deliberate: a dependency or asset must raise the ceiling without a second pipeline, unclear rights, a hidden runtime cost, or a visual identity that fights the game.
 
-The page loads ESM through the import map in `index.html`. Three.js r184 is vendored. `three.quarks` and Rapier are already on that map. A new runtime library has to fit that path. A tool that only runs in the build may be a normal dependency.
+The page loads ESM through the import map in `index.html`. Three.js r186 is vendored. `three.quarks` and Rapier are already on that map. A new runtime library has to fit that path. A tool that only runs in the build may be a normal dependency.
 
 ## 0. What to get (owner, 2026-09-22)
 
@@ -17,7 +17,7 @@ This is the list. A campaign that needs one of these uses that one. It does not 
 | KTX2 / Basis, already in `KTX2Loader` | Texture residency. Keep release maps on it | A second texture codec |
 | `three.quarks` | The particle runtime. New force shapes go through it | A second particle library |
 | Rapier `@dimforge/rapier3d-compat` | The physics. Stay on it | Jolt, Havok, PhysX, or a second world |
-| Vendored Three r184, including `BatchedMesh` | Same-material hulls that should share a draw, once the probe says draws are the cost | Replacing the renderer, or a React/three stack |
+| Vendored Three r186, including `BatchedMesh` | Same-material hulls that should share a draw, once the probe says draws are the cost | Replacing the renderer, or a React/three stack |
 | Three's existing fflate 0.8.2 (MIT) | Synchronous gzip when an exit-save exceeds browser storage; the existing gzip decoder loads it | Normal saves that fit, or a second save format |
 | `src/render/bloom.js` | The picture's glow. It is a purpose-built pyramid with one color-managed composite | `UnrealBloomPass` or `pmndrs/postprocessing`. The name "Unreal" on Three's example pass is a bloom recipe, and this game already has its own |
 
@@ -146,7 +146,7 @@ Also retain dimensions, coordinate/orientation assumptions, material/color-space
 ## 5. Promotion pipeline
 
 Runtime activation, 2026-10-10: `saveSystem.js` imports the unmodified fflate supplied by the
-installed Three 0.184.0 dependency at `node_modules/three/examples/jsm/libs/fflate.module.js`.
+installed Three 0.186.1 dependency at `node_modules/three/examples/jsm/libs/fflate.module.js`.
 2026-10-13: the file is now vendored byte-for-byte at `vendor/fflate.module.js` and imported from there, because a relative
 import into `node_modules` fails the clean-checkout import test (`test/performance-dirty-ranges.test.mjs`). Same version,
 same MIT notice (it is in the file header); no code change.

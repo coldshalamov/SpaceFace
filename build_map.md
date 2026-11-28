@@ -847,9 +847,23 @@ salvage crew with a working reef edge; Razor-Ring first).
   drive charge, KURTZ→ASHFALL WITNESS labels, Free Frontier sheet expansion, six new character
   sheets) — re-home it unfenced; the **endgame gate numbers** (100 k credits vs net-worth, rep ≥50)
   need one owner ruling.
-- **Two unlanded session plans** (`.zcode/plans/`): a **kill feed + damage-direction indicator**
-  (neither exists in `src/ui/`) and a **mission-cargo sell guard** (a guard could not be confirmed
-  in `economy.js`; the plan says its absence bricks missions). Verify then build or drop.
+- **One unlanded session plan** (`.zcode/plans/plan-sess_d80df08d`): a **kill feed +
+  damage-direction indicator** — the design is complete, nothing exists in `src/ui/`. (The second
+  plan, the mission-cargo sell guard, has since LANDED: `isUnsellableCargo()` in
+  `src/systems/cargoReservations.js` guards the market/tradeLogic sell paths.)
+- **Causal-foundry lab patch** ([`tools/causal-foundry/ADAPTER.md`](tools/causal-foundry/ADAPTER.md)):
+  a small ready patch (name `collisionConsequences` in `src/testing/lab/systemBundles.js`) sat
+  behind "open PR #264" — **PR #264 is merged** and the patch is confirmed absent. Land the line
+  or drop it; the stale gate must not hold.
+- **Lab known-gaps G7/G8** ([`src/testing/lab/KNOWN_GAPS.md`](src/testing/lab/KNOWN_GAPS.md)):
+  G7 — refactor the ~11.5k-line `scripts/lib/pq017WorldSitePublicRoute.mjs` into
+  `scripts/lib/routeDriver/` with a diagnostic collector (it is fail-fast and hides later defects);
+  G8 — build a certifying `sf lab soak` seed/fuzz executor. Neither has a build-map row until now.
+- **Pro-experience acceptance debts** (the three `src/features/*/handoff/READY.md` files):
+  cold browser-worker Continue unverified for breakwaterSpur, cinderglassJob and
+  counterweightCircuit; counterweightCircuit additionally names integrated 3D authored admission,
+  ordinary completion of all seven player events, actual-camera fairness/medal pacing, and
+  mobile play.
 - **Encounter library** ([`design/expansion/07_MISSIONS_AND_ENCOUNTERS.md`](design/expansion/07_MISSIONS_AND_ENCOUNTERS.md)):
   the E-01–E-48 encounter bank, the Colossi roster, and the world events (Rock Rain, Derailment
   cascade) — stage-two content behind chunk N's gate.

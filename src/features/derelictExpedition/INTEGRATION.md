@@ -1,5 +1,10 @@
 # BLACKBOX RUNS — source candidate integration
 
+> **2026-11-27 disposition correction:** this feature is fully integrated — registered in `src/runtime/authoritativeSystemManifest.js`, save-wired, encounter data
+`8101–8105-pro-five-*.js` present, `test/pro-five-*.test.mjs` green. The "Codex owns
+integration" framing below is history.
+
+
 ## Disposition and source contract
 
 This is an executable source candidate for Codex to integrate and accept on the current local tree. The feature, production system adapter, encounter adapter, physical layout/choreography, presentation host, and focused tests are implemented. Shared registration, save-envelope wiring, generated discovery, worker presentation wiring, native physics qualification, and Adventure player acceptance remain with Codex, as required by the commission.

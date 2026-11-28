@@ -26,4 +26,7 @@ Solved with `carefulInvestigation` and `visualOnlyFiling` only. Neither reads `p
 
 ## Left unapplied
 
+> **2026-11-27 correction:** all three items below are now wired (`lossInvestigation.js:166` stamps `wreckCourtCaseId`; `salvage.js` imports `buildAdventureOffer`; `saveSystem.js` serializes `wreckCourt`). Kept for the review's reasoning; the list is history.
+
+
 The loss-investigation communicator hook, economy/heat/fact intents, and the save blob are described in `ADAPTER.md`. They are not wired. Silhouettes are extruded meshes from `assets/wreck-court/variants.json`, not Forge GLBs.

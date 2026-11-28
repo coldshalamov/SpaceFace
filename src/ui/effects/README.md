@@ -8,7 +8,7 @@ primitive-count promise.
 
 This directory is the shared view-only effect seam. The former command-deck bible is retained as a
 concept/reference quarry:
-[`design/revamp/COMMAND_DECK_EFFECTS_AND_GAMEPLAY_BIBLE.md`](../../../design/revamp/COMMAND_DECK_EFFECTS_AND_GAMEPLAY_BIBLE.md).
+[`the retired command-deck bible (git history)`](../../../design/revamp/COMMAND_DECK_EFFECTS_AND_GAMEPLAY_BIBLE.md).
 It is not a mandatory visual recipe, palette, or completion checklist.
 
 Its §1 may be consulted for candidate effects. Root `AGENTS.md`, the owning screen, current checks,

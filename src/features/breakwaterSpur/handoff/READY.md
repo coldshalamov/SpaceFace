@@ -29,4 +29,4 @@ This is a source candidate, not a published or whole-game release approval.
 
 The controller retains creation and integration patches in dated run artifacts.
 Do not apply historical patches over the integrated owners. Current Finish
-outcomes are recorded in design/program/finish/INTEGRATION_COVERAGE.md.
+outcomes are recorded in `build_map.md`.
