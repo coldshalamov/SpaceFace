@@ -13,6 +13,7 @@
 // THRESHOLDS ARE IDENTICAL to the original kestrelDamage.js so the Kestrel check (which asserts exact
 // state strings + the 5-state renderContract array) keeps passing byte-for-byte.
 import * as THREE from 'three';
+import { bodyHitEnabled, bodyDamageTier, lampFlicker, plumeStutter } from '../vfx/bodyHitRead.js';
 
 // Hull-fraction thresholds for each named state (spec §9.11). Ordered high→low. Frozen — the Kestrel
 // check asserts these exact boundary behaviors, so do not renumber.
@@ -79,22 +80,33 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
   let lastState = 'operational';
   let lastVisualState = null;
 
-  function setStateVisuals(stateId, frac, now) {
+  function setStateVisuals(stateId, frac, now, entityId = root.uuid, reducedFlash = false) {
     // ----- emissive light groups: failed lights are the most readable damage cue -----
     const flicker = (period, depth) => 1 - depth * (0.5 + 0.5 * Math.sin(now * period)); // 1→(1-depth)
     if (stateId === 'operational' || stateId === 'stressed') {
       for (let i = 0; i < navLights.length; i++) navLights[i].material.emissiveIntensity = navLightBase[i];
       for (let i = 0; i < sensorSlits.length; i++) sensorSlits[i].material.emissiveIntensity = sensorBase[i];
     } else if (stateId === 'damaged') {
-      // A nav-light group dims — the most readable non-HUD damage cue (§9.11 #3).
-      for (let i = 0; i < navLights.length; i++) navLights[i].material.emissiveIntensity = navLightBase[i] * 0.10;
+      // A nav-light group dims — the most readable non-HUD damage cue (§9.11 #3). With the
+      // body-hit read live, wounded lamps genuinely flicker instead of sitting at a flat dim.
+      const severity = 0.45;
+      for (let i = 0; i < navLights.length; i++) {
+        navLights[i].material.emissiveIntensity = bodyHitEnabled()
+          ? navLightBase[i] * (0.15 + 0.35 * lampFlicker(`${entityId}:nav:${i}`, now, severity, reducedFlash))
+          : navLightBase[i] * 0.10;
+      }
       for (let i = 0; i < sensorSlits.length; i++) sensorSlits[i].material.emissiveIntensity = sensorBase[i];
     } else { // critical
+      const severity = 1;
       for (let i = 0; i < navLights.length; i++) {
-        navLights[i].material.emissiveIntensity = navLightBase[i] * flicker(11 + i * 3, 0.85);
+        navLights[i].material.emissiveIntensity = bodyHitEnabled()
+          ? navLightBase[i] * lampFlicker(`${entityId}:nav:${i}`, now, severity, reducedFlash)
+          : navLightBase[i] * flicker(11 + i * 3, 0.85);
       }
       for (let i = 0; i < sensorSlits.length; i++) {
-        sensorSlits[i].material.emissiveIntensity = sensorBase[i] * flicker(7 + i * 2, 0.7);
+        sensorSlits[i].material.emissiveIntensity = bodyHitEnabled()
+          ? sensorBase[i] * lampFlicker(`${entityId}:sensor:${i}`, now, 0.85, reducedFlash)
+          : sensorBase[i] * flicker(7 + i * 2, 0.7);
       }
     }
 
@@ -116,7 +128,9 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
     if (driveCore) driveCore.visible = true;
     if (plume && plume.material) {
       if (stateId === 'critical') {
-        plume.material.opacity = plumeBaseOpacity * (0.5 + 0.4 * rng()) * flicker(13, 0.4);
+        plume.material.opacity = bodyHitEnabled()
+          ? plumeBaseOpacity * plumeStutter(entityId, now, bodyDamageTier(frac, 1) || 3, reducedFlash)
+          : plumeBaseOpacity * (0.5 + 0.4 * rng()) * flicker(13, 0.4);
       }
       // For non-critical states the drive-fan onBeforeRender re-asserts plume opacity from speed each
       // frame, so we leave it to that path (don't fight it).
@@ -135,9 +149,15 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
       root.userData.damageState = stateId;
       root.userData.hullFrac = frac;
     }
-    if (stateId === lastVisualState && stateId !== 'critical') return;
+    if (stateId === lastVisualState && stateId !== 'critical' && stateId !== 'damaged') return;
     lastVisualState = stateId;
-    setStateVisuals(stateId, frac, now != null ? now : (typeof performance !== 'undefined' ? performance.now() * 0.001 : 0));
+    setStateVisuals(
+      stateId,
+      frac,
+      now != null ? now : (typeof performance !== 'undefined' ? performance.now() * 0.001 : 0),
+      entity.id != null ? entity.id : root.uuid,
+      Boolean(entity.data && entity.data._reducedFlash),
+    );
   };
 
   // Stash the resolved parts + state for inspection/diagnostics (mirrors the Kestrel's surface).

@@ -107,11 +107,11 @@ export function swarmTapModById(id) {
  */
 export const SWARM_FORGE_HERO_FORMS = Object.freeze([
   Object.freeze({ match: 'concussion_cannon', form: 'Wrecking Ball', pierce: 2 }),
-  Object.freeze({ match: 'bank_stream', form: null }),
-  Object.freeze({ match: 'railgun', form: null }),
-  Object.freeze({ match: 'heavy_beam', form: null }),
-  Object.freeze({ match: 'disc_launcher', form: null }),
-  Object.freeze({ match: 'singularity_mortar', form: null }),
+  Object.freeze({ match: 'bank_stream', form: 'Pinball', pierce: 0 }),
+  Object.freeze({ match: 'railgun', form: 'Skewer', pierce: 3 }),
+  Object.freeze({ match: 'heavy_beam', form: 'Sunlance', pierce: 0 }),
+  Object.freeze({ match: 'disc_launcher', form: 'Ricochet Saw', pierce: 1 }),
+  Object.freeze({ match: 'singularity_mortar', form: 'Event Horizon', pierce: 0 }),
 ]);
 
 export function swarmForgeHeroRow(defId) {

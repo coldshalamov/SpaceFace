@@ -9,7 +9,11 @@ import {
 import { resolveWeaponPresentationFamily } from '../vfxProfiles.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
 
-export const HULL_SCORCH_CAPACITY = 32;
+export const HULL_SCORCH_CAPACITY = 96;
+
+// W2-3 — lasting enemy battle scars: a scorch burned into an enemy hull stays readable
+// across the whole fight instead of evaporating in 4-8 s.
+export const ENEMY_HULL_SCORCH_MIN_LIFE_S = 24;
 
 // Cooling curve shared by the pool and the tests: heat starts at the weapon's initial
 // temperature and falls with a 1.5-power blackbody tail, so scars linger visibly through
@@ -388,6 +392,10 @@ export class HullScorchPool {
     s.width = spec.width || 1.6;
     s.height = spec.height || 1.1;
     s.life = Math.max(0.6, spec.life || 4);
+    if (spec.targetId != null && !spec.persistent && !spec.ephemeral
+      && (spec.markKind == null || spec.markKind === CONTACT_MARK_KINDS.scorch)) {
+      s.life = Math.max(ENEMY_HULL_SCORCH_MIN_LIFE_S, finiteOr(spec.life, 4));
+    }
     s.age = 0;
     s.opacity = Math.max(0, finiteOr(spec.opacity, 1));
     s.heat0 = Math.min(1, Math.max(0, finiteOr(spec.heat, 0.8)));

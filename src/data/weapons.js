@@ -71,10 +71,12 @@ export const SHIPPED_WEAPONS = [
   {
     id: 'wpn_autocannon_s', name: 'Autocannon S', slotType: 'weapon', size: 'S', tier: 1, mass: 4, price: 5200,
     sentence: 'Armor-chewing slugs that knock light hulls around while they bite.',
-    dmg: 14, rof: 2.2, dps: 31, damageType: 'kinetic', energyCost: 1.5,
+    dmg: 16, rof: 3.0, dps: 48, damageType: 'kinetic', energyCost: 1.5,
     projSpeed: 320, range: 240, tracking: 'fixed', spreadDeg: 2.2,
-    heatPerShot: 9, heatMax: 100, heatDissip: 28, armorPierce: 0.5,
-    impulsePerHit: 28, tumbleTorque: 4, impulseProvenance: 'small_autocannon_slug',
+    heatPerShot: 7, heatMax: 100, heatDissip: 26, armorPierce: 0.65,
+    impulsePerHit: 56, tumbleTorque: 4, impulseProvenance: 'small_autocannon_slug',
+    // NPC copies keep the pre-retune payload so deterministic replays stay bit-identical.
+    npcProfile: { dmg: 14, rof: 2.2, dps: 31, armorPierce: 0.5, impulsePerHit: 28, heatPerShot: 9, heatDissip: 28 },
   },
   {
     id: 'wpn_flak_turret_s', name: 'Flak/PD Turret S', slotType: 'weapon', size: 'S', tier: 2, mass: 3, price: 11000,
@@ -121,11 +123,14 @@ export const SHIPPED_WEAPONS = [
     id: 'wpn_pulse_laser_m', name: 'Pulse Laser M', slotType: 'weapon', size: 'M', tier: 2, mass: 5, price: 14000, requiresTech: 'tech_beam_focusing',
     sentence: 'The starter bolt, one size heavier: every hit shoves a light hull visibly.',
     dmg: 12, rof: 6.0, dps: 72, damageType: 'energy', energyCost: 4,
-    projSpeed: 340, range: 260, tracking: 'fixed', spreadDeg: 0.6,
+    projSpeed: 340, range: 260, tracking: 'fixed', spreadDeg: 0.9,
+    heatPerShot: 10, heatMax: 100, heatDissip: 18,
     // Impulse is 7.5 % of Wasp cruise (mass 16, governed 105 WU/s) per full hit: 126 momentum —
     // the starter plink scaled up with the damage (S: 84). Every direct upgrade in the kit
     // raises the shove with the DPS; the energy family is no exception.
     impulsePerHit: 126, tumbleTorque: 0.12, impulseProvenance: 'medium_pulse_bolt',
+    // NPC copies keep the tight pre-trade-off spread so deterministic replays hold.
+    npcProfile: { spreadDeg: 0.6 },
   },
   {
     id: 'wpn_bank_stream_m', name: 'Bank Stream M', slotType: 'weapon', size: 'M', tier: 2, mass: 7, price: 16000, requiresTech: 'tech_kinetic_drivers',
@@ -185,7 +190,7 @@ export const SHIPPED_WEAPONS = [
   },
   {
     id: 'wpn_railgun_m', name: 'Railgun M', slotType: 'weapon', size: 'M', tier: 2, mass: 9, price: 21000, requiresTech: 'tech_kinetic_drivers',
-    sentence: 'A long, honest spear: punches plates at range and staggers whatever survives.',
+    sentence: 'A long, honest spear: punches straight through up to three hulls and staggers whatever survives.',
     mount: 'spinal',
     // Gun-curve bench 2026-11-20 (03 §3.1 Needle: "one shot kills it"): dmg 60 needed two shots
     // on the reference Wasp; 140 is one. NPC copies carry their own dmgOverride (40 / 36). It also
@@ -196,6 +201,10 @@ export const SHIPPED_WEAPONS = [
     // CW-WPN (INV-22 item 7): the needle answers on the hull (03_COMBAT.md:131-132) - a small
     // backward nudge per shot through the existing physical-impulse path.
     recoilImpulse: 140,
+    // Native pierce: the player railgun carries a piercing core through two extra hulls.
+    attackTraits: [['mod_piercing_core', 2]],
+    // NPC railguns keep their single-hull behavior so deterministic replays hold.
+    npcProfile: { attackTraits: [] },
   },
   {
     id: 'wpn_plasma_cannon_m', name: 'Plasma Cannon M', slotType: 'weapon', size: 'M', tier: 3, mass: 8, price: 42000, requiresTech: 'tech_plasma_dynamics',

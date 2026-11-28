@@ -188,6 +188,43 @@ export function rockKickSpeed(def, radius) {
 // mirrors src/systems/weapons.js (player dissipation runs 15 % hot). `sustainS` is null for a
 // gun that never overheats when held (the reason is `sustainReason`).
 const PLAYER_HEAT_PACING = 1.15;
+export const GUN_FAMILY_LABELS = Object.freeze({
+  hose: 'Stream',
+  pew: 'Pulse',
+  burn: 'Thermal',
+  needle: 'Piercer',
+  thump: 'Impact',
+  boom: 'Ordnance',
+  trick: 'Special',
+});
+
+/**
+ * Plain-English shop figures for a weapon def: what it actually does, in words a pilot
+ * reads in two seconds. Returns null for anything that is not a valid weapon.
+ */
+export function formatWeaponShopFigures(def) {
+  if (!def || typeof def !== 'object' || typeof def.id !== 'string'
+    || (!Number.isFinite(def.dmg) && def.continuous !== true)) return null;
+  const figs = weaponShopFigures(def);
+  if (!figs) return null;
+  const continuous = def.continuous === true;
+  const rateText = figs.rate != null ? `${figs.rate}/s` : 'Beam';
+  const punchText = continuous ? `${Math.round(figs.dps)}/s` : `${Math.round(figs.punch)} dmg`;
+  const reachText = `${Math.round(figs.reach)} m`;
+  const kickText = figs.kick >= 400 ? 'Heavy kick' : figs.kick >= 80 ? 'Med kick' : figs.kick > 0 ? 'Light kick' : 'No kick';
+  const sustainText = figs.sustainS != null ? `${figs.sustainS}s burst` : 'Cool';
+  return Object.freeze({
+    family: figs.family,
+    familyLabel: GUN_FAMILY_LABELS[figs.family] || figs.family,
+    rateText,
+    punchText,
+    reachText,
+    kickText,
+    sustainText,
+    summary: `${rateText} · ${punchText} · ${reachText} · ${kickText} · ${sustainText}`,
+  });
+}
+
 export function weaponShopFigures(def) {
   if (!def || typeof def !== 'object') return null;
   const n = (v) => (Number.isFinite(v) ? v : 0);

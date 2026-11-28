@@ -54,21 +54,21 @@ test('bolt shader carries Mach-tracer cores for kinetic and rail', () => {
   pool.dispose();
 });
 
-test('molten scars live in a 32-slot ring and carry blackbody heat', () => {
-  assert.equal(HULL_SCORCH_CAPACITY, 32);
+test('molten scars live in a 96-slot ring and carry blackbody heat', () => {
+  assert.equal(HULL_SCORCH_CAPACITY, 96, 'W2-3 lasting enemy scars: the ring grew to 96 slots');
   const pool = new HullScorchPool(null);
-  assert.equal(pool.capacity, 32);
-  assert.equal(pool.slots.length, 32);
+  assert.equal(pool.capacity, 96);
+  assert.equal(pool.slots.length, 96);
   for (let i = 0; i < 40; i++) {
     pool.spawn({
       targetId: null, localX: i, localY: 0.3, localZ: 0,
       nx: 0, ny: 1, nz: 0, width: 1.8, height: 1.15, life: 5, opacity: 1, heat: 1,
     });
   }
-  assert.equal(pool.slots.filter((s) => s.alive).length, 32, 'oldest scars evict first');
+  assert.equal(pool.slots.filter((s) => s.alive).length, 40, 'the 96-slot ring holds the whole fight before evicting');
   const live = pool.update(0.016, null);
-  assert.equal(live, 32);
-  assert.equal(pool.mesh.count, 32);
+  assert.equal(live, 40);
+  assert.equal(pool.mesh.count, 40);
   const heat = pool.size.getW(0);
   assert.ok(heat > 0.9 && heat <= 1, `fresh scar runs white-hot, got ${heat}`);
   assert.match(pool.material.fragmentShader, /scorchBlackbody/);
@@ -311,8 +311,8 @@ test('pools stay bounded under sustained weapon fire', () => {
   }
   presenter.update(1, { state: presenter.state, interpolationAlpha: 1, viewportHeight: 1000 });
   assert.equal(presenter.discharges.slots.length, 48);
-  assert.equal(presenter.scorches.slots.length, 32);
-  assert.ok(presenter.scorches.slots.filter((s) => s.alive).length <= 32);
+  assert.equal(presenter.scorches.slots.length, 96, 'W2-3: the scorch pool carries the 96-slot ring');
+  assert.ok(presenter.scorches.slots.filter((s) => s.alive).length <= 96);
   assert.ok(presenter.lights.live <= WEAPON_LIGHT_POOL_SIZE);
   assert.ok(presenter.bolts.live <= 256);
   presenter.dispose();

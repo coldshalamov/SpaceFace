@@ -44,6 +44,11 @@ import { isDynamicPhysicsBodyEntity } from '../../core/physicsAuthority.js';
 import { modelTruthPlanarRadius } from '../../data/modelTruth.js';
 
 export const PACK_PHASE = Object.freeze({ APPROACH: 0, WINDUP: 1, STRIKE: 2, RECOVER: 3 });
+
+// Wounded fallback: a pack hull beaten below 30 % breaks off once, runs out the clock on a
+// recovery leg, and only then rejoins the script — a wounded animal read, not a freeze.
+export const WOUNDED_FALLBACK_HULL_FRAC = 0.30;
+export const WOUNDED_FALLBACK_TICKS = 150;
 const APPROACH_PHASE_NAME = 'ingress';
 const RECOVER_PHASE_NAME = 'extend';
 
@@ -113,6 +118,8 @@ function newRecord(entity, arch, tick, seed) {
     phase: PACK_PHASE.APPROACH,
     phaseTick: tick,
     cooldownUntil: tick + Math.floor(hashUnit(seed, id, 'first') * 90),
+    woundedFallbackDone: false,
+    woundedFallbackUntil: -1,
     authRetryAt: 0,
     cycle: 0,
     strikeX: 0, strikeZ: 0, closest: Infinity,
@@ -442,6 +449,23 @@ export class PackBrain {
     if (panicked && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
     }
+    // Wounded fallback: below 30 % hull a pack hull breaks off once and runs a recovery leg.
+    if (arch.attack !== 'ram_fuse' && e.hullMax > 0 && e.hull > 0
+      && e.hull / e.hullMax <= WOUNDED_FALLBACK_HULL_FRAC && !rec.woundedFallbackDone) {
+      rec.woundedFallbackDone = true;
+      rec.woundedFallbackUntil = tick + WOUNDED_FALLBACK_TICKS;
+      rec.phase = PACK_PHASE.RECOVER;
+      rec.phaseTick = tick;
+      rec.cooldownUntil = Math.max(rec.cooldownUntil, tick + WOUNDED_FALLBACK_TICKS);
+      if (ctx.bus && typeof ctx.bus.emit === 'function') {
+        ctx.bus.emit('ai:doctrinePhase', {
+          entityId: rec.id,
+          doctrineId: arch.doctrineId || 'pack',
+          phase: 'wounded_fallback',
+          tick,
+        });
+      }
+    }
     switch (rec.phase) {
       case PACK_PHASE.APPROACH: {
         const armed = !panicked && !searching && tick >= rec.cooldownUntil && dist <= arch.ingressWU;
@@ -525,7 +549,8 @@ export class PackBrain {
     } else if (rec.phase === PACK_PHASE.RECOVER) {
       // Break off along the run, then swing back to the ring on the far side.
       const rx = rec.strikeX || -toPx / dist; const rz = rec.strikeZ || -toPz / dist;
-      if (panicked) { goalX = -toPx / dist; goalZ = -toPz / dist; }
+      if (rec.woundedFallbackDone && tick < rec.woundedFallbackUntil) { goalX = -toPx / dist; goalZ = -toPz / dist; }
+      else if (panicked) { goalX = -toPx / dist; goalZ = -toPz / dist; }
       else if (age < arch.recoverTicks * 0.5) { goalX = rx; goalZ = rz; }
       else {
         const s = this._ringSlot(rec, predX, predZ, ex, ez, arch.ringWU * 1.15, hasFlight ? f : -1);

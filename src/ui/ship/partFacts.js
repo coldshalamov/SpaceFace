@@ -26,6 +26,7 @@ import { WEAPONS } from '../../data/weapons.js';
 import { BOMB_DEFS, BOMB_IDS } from '../../data/bombs.js';
 import { ATTACK_TRAIT_BY_ID } from '../../data/attackTraits.js';
 import { arsenalSentence, arsenalIdentity } from '../../data/arsenalIdentity.js';
+import { formatWeaponShopFigures } from '../../data/gunFamilies.js';
 
 const MODULE_BY_ID = new Map(MODULES.map((def) => [def.id, def]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
@@ -385,6 +386,7 @@ export function partFacts(id) {
     intentLabel: intent.label,
     previewId,
     previewState: previewId ? 'ready' : 'not-built',
+    weaponFigures: weapon ? formatWeaponShopFigures(weapon) : null,
   });
 }
 

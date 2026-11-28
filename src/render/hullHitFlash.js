@@ -109,6 +109,29 @@ export function syncHullHitFlash(entityId, group, now, reducedFlash = false, boo
   return level;
 }
 
+/**
+ * Pre-warm a group's flash record: builds the WeakMap entry and pre-allocates every material
+ * clone once, without swapping any mesh material and leaving the record inactive. The first
+ * combat hit then costs zero material clones — the clone is already warm on the shelf.
+ */
+export function warmHullHitFlash(group) {
+  if (!group) return 0;
+  let rec = records.get(group);
+  if (!rec) {
+    rec = { meshes: [], orig: [], clones: [], active: false };
+    records.set(group, rec);
+  }
+  if (rec.meshes.length === 0 || rec.meshes[0].parent == null) buildRecord(group, rec);
+  for (let i = 0; i < rec.meshes.length; i += 1) {
+    if (!rec.clones[i]) {
+      const clone = rec.orig[i].clone();
+      clone.userData = { ...(rec.orig[i].userData || {}), sfHitFlashClone: true };
+      rec.clones[i] = clone;
+    }
+  }
+  return rec.meshes.length;
+}
+
 /** Test/inspection hook: how many meshes of a group the flash would touch. */
 export function hullFlashMeshCount(group) {
   const rec = { meshes: [], orig: [], clones: [] };

@@ -14,6 +14,7 @@
 // kernel's own recompute skip (src/combat/subsystems.js recomputeCombatantModifiers).
 import { ACTION_DEFS } from '../data/combatDefs.js';
 import { HEAVY_AS_TERRAIN_MASS } from '../combat/impulseKernel.js';
+import { WEAPONS } from '../data/weapons.js';
 
 // The powered attack verb the control statuses already govern: the specialists' burst pays
 // capacitor, needs weapon+sensor capabilities, and is tag-blocked by tumbling/overheated.
@@ -73,6 +74,64 @@ function fireGate(runtime, entity, tick) {
   return null;
 }
 
+const WEAPON_DEF_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
+
+function playerWeaponDefs(state) {
+  const defs = [];
+  const playerEntity = state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(state.playerId) : null;
+  const fitted = playerEntity && playerEntity.data && playerEntity.data.weapons;
+  if (Array.isArray(fitted) && fitted.length) {
+    for (const entry of fitted) {
+      const id = typeof entry === 'string' ? entry : (entry && (entry.defId || entry.id));
+      const def = id && WEAPON_DEF_BY_ID.get(id);
+      if (def) defs.push(def);
+    }
+    if (defs.length) return defs;
+  }
+  const owned = state.player && state.player.ownedShips;
+  const activeShip = Array.isArray(owned) && Number.isFinite(state.player.activeShipIndex)
+    ? owned[state.player.activeShipIndex] : null;
+  const fittings = activeShip && activeShip.fittings;
+  if (Array.isArray(fittings)) {
+    for (const fit of fittings) {
+      const id = fit && (fit.defId || fit.id);
+      const def = id && WEAPON_DEF_BY_ID.get(id);
+      if (def) defs.push(def);
+    }
+  } else if (fittings && typeof fittings === 'object') {
+    for (const key of Object.keys(fittings)) {
+      const fit = fittings[key];
+      if (key.includes('weapon') || (fit && String(fit.slotType || '') === 'weapon') || (fit && WEAPON_DEF_BY_ID.get(fit.defId || fit.id))) {
+        const def = fit && WEAPON_DEF_BY_ID.get(fit.defId || fit.id);
+        if (def) defs.push(def);
+      }
+    }
+  }
+  return defs;
+}
+
+/**
+ * Is the player pointing the wrong guns at this target? True only when the target is a live
+ * heavy-armored ship/drone AND every fitted player weapon is a light, low-penetration gun —
+ * the moment the panel should say SWITCH GUN OR THROW.
+ */
+export function playerArmorMismatchFor(state, target) {
+  if (!state || !target || target.alive === false) return false;
+  if (target.type !== 'ship' && target.type !== 'drone') return false;
+  const heavyArmor = !(target.shield > 0)
+    && Number(target.armorMax) > 0 && Number(target.armorHp) > 0
+    && (Number(target.mass) >= 60 || Number(target.armorMax) >= 80);
+  if (!heavyArmor) return false;
+  const defs = playerWeaponDefs(state);
+  if (!defs.length) return false;
+  return defs.every((def) => def.size === 'S' && !def.continuous
+    && def.damageType !== 'emp' && def.damageType !== 'thermal'
+    && (Number(def.armorPierce) || 0) < 0.35
+    && (Number(def.impulsePerHit) || 0) < 250
+    && (Number(def.dmg) || 0) < 40);
+}
+
 /**
  * The delivered-condition facts for one target, or null when the target carries no combat
  * runtime (rocks, wrecks, clean hulls before first damage) — except two standing hull
@@ -95,19 +154,22 @@ export function targetConditionReadout(state, target) {
   const warhead = (target.type === 'ship' || target.type === 'drone')
     && target.data && typeof target.data.detonator === 'object' && target.data.detonator !== null
     ? true : null;
+  const armorMismatch = playerArmorMismatchFor(state, target) ? true : null;
   const table = state.combat && state.combat.entities;
   const runtime = table ? table[String(target.id)] : null;
   if (!runtime) {
-    if (!heavyMass && !warhead) return null;
+    if (!heavyMass && !warhead && !armorMismatch) return null;
     const parts = [];
     if (warhead) parts.push('WARHEAD · PROXIMITY FUSED');
     if (heavyMass) parts.push('HEAVY MASS · SHOVE RESISTANT');
+    if (armorMismatch) parts.push('HEAVY PLATE — SWITCH GUN OR THROW');
     return Object.freeze({
       steer: null,
       fire: null,
       burn: null,
       heavyMass,
       warhead,
+      armorMismatch,
       text: parts.join(' · '),
     });
   }
@@ -137,6 +199,7 @@ export function targetConditionReadout(state, target) {
   const parts = [];
   if (warhead) parts.push('WARHEAD · PROXIMITY FUSED');
   if (heavyMass) parts.push('HEAVY MASS · SHOVE RESISTANT');
+  if (armorMismatch) parts.push('HEAVY PLATE — SWITCH GUN OR THROW');
   if (steer) {
     // A tumble IS the helm-out fact; a wrecked drive spells it (its lock has no clock).
     parts.push(steer.secondsLeft != null ? `${steer.label} ${fmtSeconds(steer.secondsLeft)}` : `${steer.label} · HELM OUT`);
@@ -154,6 +217,7 @@ export function targetConditionReadout(state, target) {
     burn: burn ? Object.freeze(burn) : null,
     heavyMass: heavyMass || null,
     warhead: warhead || null,
+    armorMismatch,
     text: parts.join(' · '),
   });
 }
