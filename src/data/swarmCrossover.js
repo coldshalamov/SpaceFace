@@ -20,6 +20,9 @@
 //
 // Pure frozen data + pure functions. No bus, no RNG, no DOM.
 
+import { WEAPONS } from './weapons.js';
+import { SHIPS } from './ships.js';
+
 export const SWARM_SAUCER_EARN_WAVE = 30;
 export const SWARM_YARD_CHIT_EARN_WAVE = 20;
 export const SWARM_YARD_CHIT_SERVICE_DISCOUNT = 0.10;
@@ -46,7 +49,27 @@ export const SWARM_CROSSOVER_CATALOG = Object.freeze([
 const CROSSOVER_BY_ID = new Map(SWARM_CROSSOVER_CATALOG.map((row) => [row.id, row]));
 
 export function emptyCrossover() {
-  return { earned: {} };
+  return { earned: {}, seenWeapons: {}, seenHulls: {} };
+}
+
+const WEAPON_IDS = new Set(WEAPONS.map((w) => w.id));
+const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
+const HULL_IDS = new Set(SHIPS.map((h) => h.id || h.defId));
+const HULL_BY_ID = new Map(SHIPS.map((h) => [h.id || h.defId, h]));
+
+function migrateSeenBag(raw, validIds) {
+  const out = {};
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  for (const [id, row] of Object.entries(src)) {
+    if (!validIds.has(id)) continue;
+    const rec = row && typeof row === 'object' ? row : {};
+    out[id] = {
+      firstWave: Number.isInteger(rec.firstWave) && rec.firstWave > 0 ? rec.firstWave : null,
+      bestWave: Number.isInteger(rec.bestWave) && rec.bestWave > 0 ? rec.bestWave : null,
+      seenAt: typeof rec.seenAt === 'string' && rec.seenAt ? rec.seenAt : null,
+    };
+  }
+  return out;
 }
 
 /** The migrated ledger slice: only catalog ids, only honest stamps. */
@@ -64,6 +87,86 @@ export function migrateCrossover(raw) {
       at: typeof rec.at === 'string' && rec.at ? rec.at : null,
     };
   }
+  out.seenWeapons = migrateSeenBag(raw && raw.seenWeapons, WEAPON_IDS);
+  out.seenHulls = migrateSeenBag(raw && raw.seenHulls, HULL_IDS);
+  return out;
+}
+
+/**
+ * The Shop Window ledger (W4-2): everything a Swarm run has put in the pilot's hands is
+ * recorded — not earned, SEEN — so the window can answer "where does Adventure sell this?"
+ * Pure: unknown ids drop, first wave keeps the earliest sighting, best wave the deepest.
+ */
+export function recordSwarmDiscovery(crossover, { weaponIds = [], hullId = null, wave = 1, at = null } = {}) {
+  const next = migrateCrossover(crossover);
+  const freshWeapons = [];
+  const freshHulls = [];
+  const w = Number.isInteger(wave) && wave > 0 ? wave : 1;
+  const stamp = typeof at === 'string' && at ? at : null;
+  const record = (bag, id, fresh) => {
+    const prev = next[bag][id];
+    if (!prev) {
+      next[bag][id] = { firstWave: w, bestWave: w, seenAt: stamp };
+      fresh.push(id);
+      return;
+    }
+    next[bag][id] = {
+      firstWave: prev.firstWave != null ? Math.min(prev.firstWave, w) : w,
+      bestWave: prev.bestWave != null ? Math.max(prev.bestWave, w) : w,
+      seenAt: prev.seenAt || stamp,
+    };
+  };
+  for (const id of Array.isArray(weaponIds) ? weaponIds : []) {
+    if (typeof id === 'string' && WEAPON_IDS.has(id)) record('seenWeapons', id, freshWeapons);
+  }
+  if (typeof hullId === 'string' && HULL_IDS.has(hullId)) record('seenHulls', hullId, freshHulls);
+  return { crossover: next, freshWeapons, freshHulls };
+}
+
+/** One crisp Adventure line for a weapon the Swarm run put in the pilot's hands. */
+export function adventureSourceClueForWeapon(weaponId) {
+  if (weaponId === 'wpn_tumbler_m') return 'Prototype vault heist in Sedna Dark';
+  const def = WEAPON_BY_ID.get(weaponId);
+  if (!def) return null;
+  if (def.salvageOnly) return 'Salvage find in Adventure wrecks';
+  const price = Number(def.price);
+  if (price > 0) return `Sold at Adventure shipyards (${price.toLocaleString('en-US')} cr)`;
+  return 'Earned on Adventure contracts';
+}
+
+/** One crisp Adventure line for a hull the Swarm run put the pilot inside. */
+export function adventureSourceClueForHull(hullId) {
+  if (hullId === 'ship_saucer') return 'Clear Swarm Round 30, then buy at any Adventure shipyard';
+  const def = HULL_BY_ID.get(hullId);
+  if (!def) return null;
+  const price = Number(def.price);
+  if (price > 0) return `Sold at Adventure shipyards (${price.toLocaleString('en-US')} cr)`;
+  return 'Earned in Adventure';
+}
+
+/** The sorted window rows: everything seen, with its Adventure clue. */
+export function swarmShopWindowEntries(crossover) {
+  const bag = migrateCrossover(crossover);
+  const out = [];
+  for (const [defId, rec] of Object.entries(bag.seenWeapons)) {
+    const def = WEAPON_BY_ID.get(defId);
+    out.push({
+      kind: 'weapon', defId,
+      name: (def && def.name) || defId,
+      clue: adventureSourceClueForWeapon(defId),
+      firstWave: rec.firstWave, bestWave: rec.bestWave,
+    });
+  }
+  for (const [defId, rec] of Object.entries(bag.seenHulls)) {
+    const def = HULL_BY_ID.get(defId);
+    out.push({
+      kind: 'hull', defId,
+      name: (def && def.name) || defId,
+      clue: adventureSourceClueForHull(defId),
+      firstWave: rec.firstWave, bestWave: rec.bestWave,
+    });
+  }
+  out.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind.localeCompare(b.kind)));
   return out;
 }
 

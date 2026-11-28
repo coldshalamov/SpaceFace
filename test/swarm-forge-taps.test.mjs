@@ -207,7 +207,7 @@ test('the Forge pad and two Taps install at their authored spots with live label
     const tapE = h.padById('foundry-tap-east');
     assert.ok(forge && tapW && tapE);
     assert.equal(forge.data.swarmFloorPad.kind, 'forge');
-    assert.equal(forge.data.swarmFloorPad.label, 'THE FORGE · 5000');
+    assert.equal(forge.data.swarmFloorPad.label, 'THE FORGE · 3500');
     assert.equal(forge.data.swarmFloorPad.price, SWARM_FORGE_PRICE);
     // The Forge sits behind the furnace on the north wall, off the freight lane.
     const south = h.padById('foundry-gun-south');
@@ -218,7 +218,7 @@ test('the Forge pad and two Taps install at their authored spots with live label
       assert.equal(tap.data.swarmFloorPad.kind, 'tap');
       assert.equal(tap.data.swarmFloorPad.price, SWARM_TAP_PRICES[0]);
       // Plain-voice labels: the pad reads <plain name> · <price>, no TAP prefix.
-      assert.ok(/^[A-Z ]+ · 1500$/.test(tap.data.swarmFloorPad.label),
+      assert.ok(/^[A-Z ]+ · 900$/.test(tap.data.swarmFloorPad.label),
         `tap shows its round offer and the first price step: ${tap.data.swarmFloorPad.label}`);
     }
     // The pair never pours the same bottle in the same round.
@@ -226,14 +226,14 @@ test('the Forge pad and two Taps install at their authored spots with live label
   } finally { h.destroy(); }
 });
 
-test('THE FORGE at 5000 makes Forged <name> with x1.4 damage and x1.35 knock, once per gun', () => {
-  const h = boot({ credits: 5000 });
+test('THE FORGE at 3500 (W4-1 floor pacing) makes Forged <name> with x1.4 damage and x1.35 knock, once per gun', () => {
+  const h = boot({ credits: 3500 });
   try {
     assert.equal(swarmHeldWeaponDefId(h.state), 'wpn_pulse_laser_s',
       'the gun you hold is the primary mount');
     const forge = h.padById('foundry-forge');
     h.collect(forge);
-    assert.equal(h.state.run.credits, 0, 'the wallet paid the full 5000');
+    assert.equal(h.state.run.credits, 0, 'the wallet paid the full 3500');
     const rec = h.state.run.modifiers.find((m) => m && m.kind === SWARM_FORGE_RECORD_KIND);
     assert.ok(rec, 'a swarm_forge row landed on the run ledger through the canonical receipt');
     assert.equal(rec.defId, 'wpn_pulse_laser_s');
@@ -278,7 +278,7 @@ test('a held Free Forge forges once and clears the flag without touching the pur
 });
 
 test('a short purse is refused: Need N more, deny cue, no record', () => {
-  const h = boot({ credits: 4999 });
+  const h = boot({ credits: 3499 });
   try {
     const forge = h.padById('foundry-forge');
     h.collect(forge);
@@ -286,7 +286,7 @@ test('a short purse is refused: Need N more, deny cue, no record', () => {
     assert.equal(refuse.reason, 'insufficient_funds');
     assert.equal(refuse.missing, 1);
     assert.ok(h.events.toasts.some((t) => t.text === 'Need 1 more · THE FORGE'));
-    assert.equal(h.state.run.credits, 4999);
+    assert.equal(h.state.run.credits, 3499);
     assert.equal(h.state.run.modifiers.filter((m) => m && m.kind === SWARM_FORGE_RECORD_KIND).length, 0);
   } finally { h.destroy(); }
 });
@@ -339,15 +339,15 @@ test('the shared till sells four bottles at stepping prices, then offers no purc
       assert.equal(owned.length, i + 1);
       assert.equal(owned[i].offerId, wantModId);
     }
-    assert.deepEqual(priceSeen, [1500, 2000, 2500, 3000], 'the till steps 1500→3000');
-    assert.equal(h.state.run.credits, 100000 - 9000);
+    assert.deepEqual(priceSeen, [900, 1400, 2000, 2800], 'the till steps 900→2800 (W4-1 floor pacing)');
+    assert.equal(h.state.run.credits, 100000 - 7100);
     // The till is dry: both pads read MODS SOLD OUT and there is no decision to arm.
     assert.equal(tapW().data.swarmFloorPad.label, 'MODS SOLD OUT');
     assert.equal(tapE().data.swarmFloorPad.label, 'MODS SOLD OUT');
     assert.equal(swarmFloorPadQuote(tapW()), null);
     assert.equal(h.collect(tapW()).acceptedAmount, 0);
     assert.equal(h.events.bought.length, 4);
-    assert.equal(h.state.run.credits, 100000 - 9000, 'the till never took a fifth coin');
+    assert.equal(h.state.run.credits, 100000 - 7100, 'the till never took a fifth coin');
     assert.equal(swarmTapCount(h.state.run), 4);
     assert.equal(swarmOwnedTapMods(h.state).length, 4, 'the HUD row would show four bottles');
   } finally { h.destroy(); }
@@ -498,7 +498,7 @@ test('the forge receipt outlives the room: forged name survives a re-arm', () =>
     assert.equal(w.forgeForm, 'Forged Pulse Laser S');
     // And a second crossing still refuses through the ledger, not the pad.
     h.collect(forge());
-    assert.equal(h.state.run.credits, 5000, 're-arm never reset the forge receipt');
+    assert.equal(h.state.run.credits, 6500, 're-arm never reset the forge receipt');
   } finally { h.destroy(); }
 });
 

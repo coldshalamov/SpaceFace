@@ -14,7 +14,7 @@
 //
 // `volatile_wake` and `second_reel` are deliberately absent — they are later packets.
 
-export const SWARM_FORGE_PRICE = 5000;
+export const SWARM_FORGE_PRICE = 3500;
 export const SWARM_FORGE_DMG_MULT = 1.4;
 export const SWARM_FORGE_IMPULSE_MULT = 1.35;
 export const SWARM_FORGE_LABEL = `THE FORGE · ${SWARM_FORGE_PRICE}`;
@@ -22,7 +22,7 @@ export const SWARM_FORGE_RECORD_KIND = 'swarm_forge';
 
 export const SWARM_TAP_RECORD_KIND = 'swarm_tap';
 /** Price by purchase number (1..4); a fifth buy is refused outright. */
-export const SWARM_TAP_PRICES = Object.freeze([1500, 2000, 2500, 3000]);
+export const SWARM_TAP_PRICES = Object.freeze([900, 1400, 2000, 2800]);
 export const SWARM_TAP_MAX_PURCHASES = SWARM_TAP_PRICES.length;
 
 /**

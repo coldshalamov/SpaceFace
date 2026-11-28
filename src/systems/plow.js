@@ -38,16 +38,34 @@ function bodyMass(e) {
 export const LANDSLIDE_CAPACITY_MULT = 2;
 export const LANDSLIDE_MASS_MULT = 3;
 export const LANDSLIDE_LAUNCH_MULT = 2;
-function plowTuning(state) {
+// juggernaut_dozer_blade — the wedge rides the bow on its own while the boost burn is on.
+export function shouldAutoDozerPlow(state, player) {
+  const boost = (state && state.player && state.player.boostActive) || (player && player.boost && player.boost.active);
+  return !!(boost && pilotHas(state, 'juggernaut_dozer_blade'));
+}
+
+function plowTuning(state, player = null) {
   const k = FIELD_DEFS.cone.plow;
-  if (!pilotHas(state, 'conjurer_avalanche')) return k;
-  return {
-    ...k,
-    capacity: k.capacity * LANDSLIDE_CAPACITY_MULT,
-    maxMass: k.maxMass * LANDSLIDE_MASS_MULT,
-    launchSpeed: k.launchSpeed * LANDSLIDE_LAUNCH_MULT,
-    takesEnemies: true,
-  };
+  const out = { ...k };
+  // The Plow bend pair (W4-4): Deep Scoop holds half again as much and tighter; High Sluice
+  // fires half again as fast and heavier. Mutually exclusive through the bend group.
+  if (pilotHas(state, 'conjurer_plow_scoop')) {
+    out.capacity = out.capacity * 1.5;
+    if (Number.isFinite(out.dropDistance)) out.dropDistance = out.dropDistance * 1.35;
+  }
+  if (pilotHas(state, 'conjurer_plow_sluice')) {
+    out.launchSpeed = out.launchSpeed * 1.5;
+    out.maxMass = out.maxMass * 1.5;
+  }
+  if (shouldAutoDozerPlow(state, player)) {
+    out.launchSpeed = out.launchSpeed * 1.25;
+  }
+  if (!pilotHas(state, 'conjurer_avalanche')) return out;
+  out.capacity = out.capacity * LANDSLIDE_CAPACITY_MULT;
+  out.maxMass = out.maxMass * LANDSLIDE_MASS_MULT;
+  out.launchSpeed = out.launchSpeed * LANDSLIDE_LAUNCH_MULT;
+  out.takesEnemies = true;
+  return out;
 }
 
 /** Landslide's extra catch: a hostile ship no heavier than the player. */
@@ -162,7 +180,7 @@ export function tickPlow({ state, rt, player, dt, helpers, bus }) {
 
 /** Launch everything aboard along the nose. Returns how many bodies left. */
 export function launchPlow({ state, rt, player, bus }) {
-  const k = plowTuning(state);
+  const k = plowTuning(state, player);
   const plow = ensurePlow(rt);
   if (!player || !player.pos || plow.held.length === 0) { plow.held.length = 0; return 0; }
   const rot = finite(player.rot);

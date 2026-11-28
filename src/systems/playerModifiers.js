@@ -217,7 +217,22 @@ export function swarmWeaponImpulseScale(state, entity, defId) {
   if (!entity || entity.id !== state.playerId) return 1;
   const mods = swarmPlayerMods(state);
   const forge = mods.forged.get(defId) ? SWARM_FORGE_IMPULSE_MULT : 1;
-  return mods.knockMult * forge;
+  // bruiser_cue_sight — the kick-gun's hits land harder on rock: the second bounce the sight
+  // previews is the throw the hit starts.
+  const cueSight = pilotHas(state, 'bruiser_cue_sight') ? 1.15 : 1;
+  return mods.knockMult * forge * cueSight;
+}
+
+/** bruiser_cue_sight — the aim line draws one bounce further. */
+export function pilotCueSightBounces(state) {
+  return pilotHas(state, 'bruiser_cue_sight') ? 2 : 1;
+}
+
+/** rigger_hummingbird — orbiting an anchor, ship and guns run a third faster. */
+export const PILOT_HUMMINGBIRD_MULT = 1.3;
+function hummingbirdActive(state) {
+  const tether = state && state.player && state.player.tether;
+  return !!(tether && tether.active && pilotHas(state, 'rigger_hummingbird'));
 }
 
 /** Pierce rank a forged slug carries into the attack spec (Wrecking Ball = 2). */
@@ -249,7 +264,7 @@ export function swarmWeaponDisplayName(state, w) {
 // ---- pure read-site scales (player only; 1 outside a live swarm run) ---------
 
 export function swarmModFireRateScale(state) {
-  return swarmPlayerMods(state).rofMult;
+  return swarmPlayerMods(state).rofMult * (hummingbirdActive(state) ? PILOT_HUMMINGBIRD_MULT : 1);
 }
 export function swarmModHeatScale(state) {
   return swarmPlayerMods(state).heatMult;
@@ -301,7 +316,9 @@ const SCALED_PROFILE_CACHE = new WeakMap(); // profile -> { sig, scaled }
 registerPropulsionScaler((profile, entity, state) => {
   if (!profile || !entity || !state || entity.id !== state.playerId) return profile;
   const mods = swarmPlayerMods(state);
-  const a = mods.accelMult, t = mods.turnMult, s = mods.topSpeedMult;
+  // rigger_hummingbird — on the Line, the hull itself runs a third faster.
+  const hum = hummingbirdActive(state) ? PILOT_HUMMINGBIRD_MULT : 1;
+  const a = mods.accelMult * hum, t = mods.turnMult, s = mods.topSpeedMult * hum;
   if (a === 1 && t === 1 && s === 1) return profile;
   const sig = `${a}|${t}|${s}`;
   const hit = SCALED_PROFILE_CACHE.get(profile);

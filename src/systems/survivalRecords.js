@@ -53,6 +53,7 @@ import {
 } from './survivalCircuit.js';
 import {
   applyCrossoverResult,
+  recordSwarmDiscovery,
   crossoverFactsFor,
   emptyCrossover,
   migrateCrossover,
@@ -2072,6 +2073,24 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     });
   if (crossEval.earned.length) {
     compact.crossoverEarned = crossEval.earned.map((entry) => entry.id);
+  }
+  // W4-2 Shop Window: every settled run also records what the pilot FLEW — the fitted guns
+  // and the hull — into the discovery ledger, so the window can point at the Adventure
+  // source for each. Practice discovers honestly: seeing is not earning.
+  if (!isCircuit) {
+    const loadoutRows = run && run.telemetry && Array.isArray(run.telemetry.loadout) ? run.telemetry.loadout : [];
+    const pickIds = compact.picks.map((pick) => pick && pick.defId).filter(Boolean);
+    const weaponIds = [...new Set([
+      ...loadoutRows.map((row) => row && row.defId).filter((id) => typeof id === 'string' && id.startsWith('wpn_')),
+      ...pickIds.filter((id) => typeof id === 'string' && id.startsWith('wpn_')),
+    ])];
+    const hullId = (run && run.telemetry && run.telemetry.hullId)
+      || (result && result.hullId)
+      || null;
+    const discoveryWave = Number.isInteger(compact.deepestWave) && compact.deepestWave > 0 ? compact.deepestWave : 1;
+    crossEval.crossover = recordSwarmDiscovery(crossEval.crossover, {
+      weaponIds, hullId, wave: discoveryWave, at: recordedAt,
+    }).crossover;
   }
   // SWARM-06: challenge purses and the Threat wager's Bounty multiplier ride the Hangar bounty —
   // Swarm's own wallet. bank.hangar is this module's bag, so the additions are honest writes.

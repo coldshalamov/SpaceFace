@@ -172,9 +172,12 @@ export function resolveRigTarget() {
 // the player's own — NPCs never carry one, so no site needs a second owner check beyond the ones
 // that already separate player deploys from NPC ones.
 
-/** conjurer_quick_cast — each power's recovery time × 0.75. */
-export function pilotPowerCooldownScale(state) {
-  return pilotHas(state, 'conjurer_quick_cast') ? 0.75 : 1;
+/** conjurer_quick_cast — each power's recovery time × 0.75. conjurer_shove_wave —
+ * Shove's own recharge comes back a further quarter faster (the bend's width lives in the field). */
+export function pilotPowerCooldownScale(state, power = null) {
+  let scale = pilotHas(state, 'conjurer_quick_cast') ? 0.75 : 1;
+  if (power === 'shove' && pilotHas(state, 'conjurer_shove_wave')) scale *= 0.75;
+  return scale;
 }
 
 /** conjurer_wide_bore — each power's radius or range × 1.4. */

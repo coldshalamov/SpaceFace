@@ -1,6 +1,6 @@
 // SWARM-01 runtime. The Hangar writes the Crucible profile and the run wallet. Adventure credits stay put.
 
-import { hangarRank, migrateHangar } from '../data/swarmHangar.js';
+import { HANGAR_STAT_CARRYOVER_ENABLED, hangarRank, migrateHangar } from '../data/swarmHangar.js';
 import { swarmEarnedHullDefIds } from '../data/swarmCrossover.js';
 
 export function applyHangarToPlayer(state, hangar) {
@@ -27,8 +27,10 @@ export function applyHangarToPlayer(state, hangar) {
   if (!entity) return true;
   entity.data = entity.data || {};
   if (entity.data.hangarApplied === true) return true;
-  const hullMul = 1 + hangarRank(bag, 'plating') * 0.05;
-  const shieldMul = 1 + hangarRank(bag, 'shield') * 0.05;
+  // 04_SWARM.md §5 / B30: carryover retired — plating and shield ranks are cosmetic service
+  // marks; the hull flies exactly as the shipyard sold it.
+  const hullMul = HANGAR_STAT_CARRYOVER_ENABLED ? 1 + hangarRank(bag, 'plating') * 0.05 : 1;
+  const shieldMul = HANGAR_STAT_CARRYOVER_ENABLED ? 1 + hangarRank(bag, 'shield') * 0.05 : 1;
   if (Number.isFinite(entity.hullMax) && hullMul > 1) {
     entity.hullMax = Math.round(entity.hullMax * hullMul);
     if (Number.isFinite(entity.hull)) entity.hull = Math.min(entity.hullMax, Math.round(entity.hull * hullMul));

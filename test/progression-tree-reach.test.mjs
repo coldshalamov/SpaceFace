@@ -6,6 +6,7 @@ import { test } from 'node:test';
 
 import { PILOT_LIVE_NODE_IDS } from '../src/data/pilotLive.js';
 import {
+  PILOT_BEND_GROUPS,
   PILOT_BRANCHES,
   PILOT_EVOLUTIONS,
   PILOT_NODES,
@@ -36,9 +37,25 @@ for (const door of ['swarm', 'adventure']) {
       ...PILOT_NODES.filter((n) => PILOT_LIVE_NODE_IDS.has(n.id) && inDoor(n)).map((n) => n.id),
       ...PILOT_EVOLUTIONS.filter((e) => PILOT_LIVE_NODE_IDS.has(e.id)).map((e) => e.id),
     ].sort();
+    // W4-4 bend groups are mutually exclusive by design: one bend per power, so a single
+    // climb can never hold both siblings. The honest reach contract: every non-bend live node
+    // is reached, and each bend group contributes exactly one of its pair.
+    const bendIds = new Set(PILOT_BEND_GROUPS.flatMap((g) => [...g.bends]));
+    const wantNonBend = want.filter((id) => !bendIds.has(id));
     for (const order of [(cards) => cards[0], (cards) => cards[cards.length - 1]]) {
       const pilot = climb(door, order);
-      assert.deepEqual([...pilot.nodes].sort(), want, `${door}: the whole live tree is reachable`);
+      const got = [...pilot.nodes].sort();
+      assert.deepEqual(got.filter((id) => !bendIds.has(id)), wantNonBend,
+        `${door}: every non-bend live node is reachable`);
+      for (const group of PILOT_BEND_GROUPS) {
+        const inDoor2 = group.bends.filter((id) => {
+          const node = PILOT_NODES.find((n) => n.id === id);
+          return node && inDoor(node);
+        });
+        if (!inDoor2.length) continue;
+        const taken = group.bends.filter((id) => pilot.nodes.includes(id));
+        assert.equal(taken.length, 1, `${door}: exactly one ${group.id} bend is taken — the sibling locks`);
+      }
     }
   });
 }

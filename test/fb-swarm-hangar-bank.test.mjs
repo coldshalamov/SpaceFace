@@ -359,10 +359,10 @@ test('migrateProfile at schema 1 keeps hangar', () => {
   assert.deepEqual(fresh.hangar, emptyHangar());
 });
 
-test('magnet multiplier applies only for survival', () => {
+test('magnet carryover is retired: the multiplier is 1 at every rank (04_SWARM.md §5 / B30 — nothing makes the next run stronger; ranks are cosmetic marks)', () => {
   const hangar = migrateHangar({ ranks: { magnet: 2 } });
   const mul = magnetMultiplier(hangar);
-  assert.equal(mul, 1.3);
+  assert.equal(mul, 1);
   const survival = {
     run: { kind: 'survival', telemetry: { hangar } },
     playerId: null,
@@ -378,7 +378,8 @@ test('magnet multiplier applies only for survival', () => {
     playerId: null,
     entities: null,
   };
-  assert.equal(playerPickupMagnetRange(survival), MAGNET_RANGE * mul);
+  assert.equal(playerPickupMagnetRange(survival), MAGNET_RANGE * mul,
+    'with the multiplier retired to 1, survival pickup range is the base range');
   assert.equal(playerPickupMagnetRange(adventure), MAGNET_RANGE);
   assert.equal(playerPickupMagnetRange(unranked), MAGNET_RANGE);
 });
@@ -389,7 +390,8 @@ test('no Hangar purse reaches a run; a run funded another way keeps its own cred
   useCrucibleMetaStorage(storage);
   const profile = emptyCrucibleProfile();
   profile.hangar = migrateHangar({ ranks: { war_chest: 2 } });
-  assert.equal(purseBonusFor(profile.hangar), 200);
+  assert.equal(purseBonusFor(profile.hangar), 0,
+    '04_SWARM.md §5 / B30: war chest ranks are cosmetic service marks — no purse reaches a run');
   assert.equal(saveCrucibleMeta(profile, storage), true);
   const state = createGameState(SEED);
   state.player.credits = 4242;

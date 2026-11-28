@@ -186,16 +186,23 @@ export function hangarHullRackView(hangar) {
   }));
 }
 
+// 04_SWARM.md §5 / B30: nothing makes the next run stronger. The tracks remain as cosmetic
+// service marks on the profile; their stat carryover is retired.
+export const HANGAR_STAT_CARRYOVER_ENABLED = false;
+
 export function purseBonusFor(hangar) {
+  if (!HANGAR_STAT_CARRYOVER_ENABLED) return 0;
   return hangarRank(hangar, 'war_chest') * 100;
 }
 
 export function brokerMultiplier(hangar) {
+  if (!HANGAR_STAT_CARRYOVER_ENABLED) return 1;
   const rank = hangarRank(hangar, 'broker');
   return Math.max(0, 1 - rank * 0.04);
 }
 
 export function magnetMultiplier(hangar) {
+  if (!HANGAR_STAT_CARRYOVER_ENABLED) return 1;
   const rank = hangarRank(hangar, 'magnet');
   return rank > 0 ? 1 + rank * 0.15 : 1;
 }

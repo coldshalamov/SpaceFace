@@ -17,6 +17,7 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   // Knockback
   'bruiser_heavy_slugs',
   'bruiser_stagger',
+  'bruiser_cue_sight',
   'bruiser_billiards',
   'bruiser_pass_it_on',
   'bruiser_wall_splat',
@@ -25,6 +26,7 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   'rigger_long_reel',
   'rigger_quick_latch',
   'rigger_sweet_spot',
+  'rigger_hummingbird',
   'rigger_crane',
   'rigger_whip_snap',
   'rigger_hurricane',
@@ -32,9 +34,13 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   'conjurer_quick_cast',
   'conjurer_wide_bore',
   'conjurer_implode',
+  'conjurer_vortex',
   'conjurer_heavy_shove',
+  'conjurer_shove_wave',
   'conjurer_echo',
   'conjurer_combo',
+  'conjurer_plow_scoop',
+  'conjurer_plow_sluice',
   'conjurer_avalanche',
   // Ramming
   'juggernaut_ram_plate',
@@ -44,6 +50,7 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   'juggernaut_run_up',
   'juggernaut_shoulder_check',
   'juggernaut_last_stand',
+  'juggernaut_dozer_blade',
   'juggernaut_juggernaut',
   // Stealth
   'ghost_cloak',

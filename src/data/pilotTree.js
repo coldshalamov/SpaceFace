@@ -83,6 +83,7 @@ const GUNNER = branchNodes('gunner', [
 const BRUISER = branchNodes('bruiser', [
   [1, 'Heavy Slugs', 'Heavy guns knock what they hit about a third further.'],
   [1, 'Stagger', 'A hard knock stops them firing for a second.'],
+  [1, 'Cue Sight', 'Your kick-gun aim line previews the second bounce and hits rocks harder.'],
   [2, 'Billiards', 'Knock one flying: it kills the first enemy it meets, whatever its hull.'],
   [3, 'Pass It On', 'Your flying body knocks the next one flying too.'],
   [3, 'Wall Splat', 'Anything you knock into a wall or station dies.'],
@@ -93,6 +94,7 @@ const RIGGER = branchNodes('rigger', [
   [1, 'Long Reel', 'Your Line reaches half again as far.'],
   [1, 'Quick Latch', 'Up close, your Line grabs the instant you press.'],
   [2, 'Sweet Spot', 'The lit window lasts twice as long; throws inside leave faster.'],
+  [2, 'Hummingbird', 'Orbiting an anchor, your ship moves and fires a third faster.'],
   [2, 'Crane', 'On your Line, everything hits twice as heavy.'],
   [3, 'Whip Snap', 'Throw mid-whip and it leaves half again as fast.'],
   ['capstone', 'Hurricane', 'Anything you throw with the Line leaves twice as fast.'],
@@ -103,8 +105,12 @@ const CONJURER = branchNodes('conjurer', [
   [1, 'Wide Bore', 'Every power reaches further and covers more ground.'],
   [2, 'Implode', 'Pull becomes a small, fierce well — triple strength, packed tight.'],
   [2, 'Heavy Shove', 'Shove throws with twice the force.'],
+  [2, 'Vortex', 'Pull becomes a wide swirling maelstrom — half again as wide, twice as long.'],
+  [2, 'Shockwave', 'Shove sweeps nearly twice as wide and recharges a quarter faster.', { id: 'conjurer_shove_wave' }],
   [3, 'Echo', 'Pull, Shove and Bomb echo: half strength, half a second later.'],
   [3, 'Combo', 'Two powers on one body in two seconds? It blows up.'],
+  [3, 'Deep Scoop', 'Your Plow catches half again as many rocks and holds them tighter.', { id: 'conjurer_plow_scoop' }],
+  [3, 'High Sluice', 'Your Plow fires its captured load half again as fast and handles heavier rock.', { id: 'conjurer_plow_sluice' }],
   ['capstone', 'Landslide', 'The Plow holds double, hauls heavier rock, scoops enemies no heavier than you, fires double-fast.', { id: 'conjurer_avalanche' }],
 ]);
 
@@ -116,6 +122,7 @@ const JUGGERNAUT = branchNodes('juggernaut', [
   [2, 'Run-Up', 'Hold boost: your top speed climbs to double.'],
   [2, 'Shoulder Check', 'Boost into them: knocked away like a Thump hit.'],
   [3, 'Last Stand', 'Hull nearly gone? Every ram you land repairs you.'],
+  [3, 'Dozer Blade', 'While boosting, your Plow wedge rides your bow automatically.'],
   ['capstone', 'Juggernaut', 'Above cruise speed, nothing you hit hurts you, and everything you hit takes double.'],
 ]);
 
@@ -164,7 +171,11 @@ export const PILOT_EVOLUTIONS = Object.freeze([
 
 // The fifteen power bends were cut (2026-11-20): none had an effect in the build. The export stays
 // (empty) so the lock machinery below keeps one code path if bends return as real nodes.
-export const PILOT_BEND_GROUPS = Object.freeze([]);
+export const PILOT_BEND_GROUPS = Object.freeze([
+  Object.freeze({ id: 'bend_pull', power: 'pull', bends: Object.freeze(['conjurer_implode', 'conjurer_vortex']) }),
+  Object.freeze({ id: 'bend_shove', power: 'shove', bends: Object.freeze(['conjurer_heavy_shove', 'conjurer_shove_wave']) }),
+  Object.freeze({ id: 'bend_plow', power: 'rig', bends: Object.freeze(['conjurer_plow_scoop', 'conjurer_plow_sluice']) }),
+]);
 
 const NODE_BY_ID = new Map(PILOT_NODES.map((node) => [node.id, node]));
 const EVOLUTION_BY_ID = new Map(PILOT_EVOLUTIONS.map((node) => [node.id, node]));

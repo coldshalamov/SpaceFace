@@ -85,11 +85,24 @@ function pilotReachScaled(value, player, state) {
 export const PILOT_IMPLODE_RADIUS = 0.5;
 export const PILOT_IMPLODE_STRENGTH = 3;
 export const PILOT_HEAVY_SHOVE_STRENGTH = 2;
+// The bend siblings (W4-4): Vortex trades Implode's crush for a wide, long maelstrom;
+// Shockwave trades Heavy Shove's force for near-double sweep (the recharge lives in powerVerbs).
+export const PILOT_VORTEX_RADIUS = 1.5;
+export const PILOT_VORTEX_STRENGTH = 1.15;
+export const PILOT_VORTEX_DURATION = 2;
+export const PILOT_SHOVE_WAVE_RADIUS = 1.75;
+export const PILOT_SHOVE_WAVE_STRENGTH = 1.1;
 const UNBENT = Object.freeze({ radius: 1, strength: 1 });
 function pilotRadialShape(kind, player, state) {
   if (!state || !player || player.id !== state.playerId) return UNBENT;
+  if (kind === 'well' && pilotHas(state, 'conjurer_vortex')) {
+    return { radius: PILOT_VORTEX_RADIUS, strength: PILOT_VORTEX_STRENGTH, durationMult: PILOT_VORTEX_DURATION };
+  }
   if (kind === 'well' && pilotHas(state, 'conjurer_implode')) {
     return { radius: PILOT_IMPLODE_RADIUS, strength: PILOT_IMPLODE_STRENGTH };
+  }
+  if (kind === 'repulsor' && pilotHas(state, 'conjurer_shove_wave')) {
+    return { radius: PILOT_SHOVE_WAVE_RADIUS, strength: PILOT_SHOVE_WAVE_STRENGTH, durationMult: 1 };
   }
   if (kind === 'repulsor' && pilotHas(state, 'conjurer_heavy_shove')) {
     return { radius: 1, strength: PILOT_HEAVY_SHOVE_STRENGTH };
@@ -154,7 +167,7 @@ export function playerFieldSpec(kind, player, state) {
     volume: fieldVolumeOf(def),
     innerRadius: def.innerRadius || 0,
     innerSoft: def.innerSoft || 0,
-    durationS: def.durationS,
+    durationS: def.durationS * (shape.durationMult || 1),
     ownerId: player.id,
     team: player.team,
   };
