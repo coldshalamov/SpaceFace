@@ -662,9 +662,10 @@ as written — agents build plants, they do not invent them).
 
 **Where chores live:**
 
-- [`design/program/INFERENCE_PLANTS.md`](design/program/INFERENCE_PLANTS.md) — 315 plants shipped;
-  **58 DRAFT rows are the open plant backlog** (sections A–J plus the Suggestions list). Radio
-  lines (section E) are the easy ones: at most one per two physical plants.
+- [`design/program/INFERENCE_PLANTS.md`](design/program/INFERENCE_PLANTS.md) — **373 plants shipped,
+  0 open** (the ledger was fully cleared 2026-11-27). New plants enter through the Suggestions list
+  at the bottom, written by the lead designer or a chunk owner; agents build plants, they do not
+  invent them. Radio lines (section E) are the easy ones: at most one per two physical plants.
 - [`design/program/INFERENCE_IDEAS.md`](design/program/INFERENCE_IDEAS.md) — the directed catalog.
   Earlier sections are drained (mark lines SHIPPED "already true" rather than rebuilding); new
   chores append under a dated `## SEED <source>` heading.
@@ -682,10 +683,11 @@ Rules: bounded to one sitting; paths disjoint from any live claim; no new system
 recipe or content file without a parent ruling; at most one new test file; a vague line is
 rejected. Group chores by cause and owner family so small agents batch them with shared checks.
 
-**Open chores right now** (2026-11-27): the 58 DRAFT plants above; the class/finish/remove sweep
-targets in [`INFERENCE_LANES.md`](design/program/INFERENCE_LANES.md) §14 (parked defects, the words
-the player reads, accessibility parity, composition, reach); and every `SEED` section appended by
-chunk landings.
+**Open chores right now** (2026-11-27): the class/finish/remove sweep targets in
+[`INFERENCE_LANES.md`](design/program/INFERENCE_LANES.md) §14 (parked defects, the words the player
+reads, accessibility parity, composition, reach); every `SEED` section appended by chunk landings;
+and the follow-up chores listed inside each chunk above. The plants backlog is cleared — write new
+ones when a chunk opens a small, physical moment.
 
 ---
 
