@@ -1,0 +1,15 @@
+{
+  "packageKey": "ceres-breaker-cutter-head",
+  "packageSha256": "bd13469a8678e9120532d4710732030c0b8eb130455205a192f0a5d33826aed8",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Main body has panel seams and lit details; several dark mechanical primitives lack mapped UVs. The missing-UV warning was traced to packaged COLLISION_* nodes explicitly marked nonRender; it does not identify a visible unmapped material.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/material-review-ceres-weapons/place_ceres_breaker_cutter_head_inspect.png",
+    ".devshots/material-review-ceres-weapons/_sheet_inspect.png",
+    "scripts/build-render-package-pilots.mjs",
+    "src/render/assetLoader.js"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
+  "performance": "No shipping changes in this inspection."
+}

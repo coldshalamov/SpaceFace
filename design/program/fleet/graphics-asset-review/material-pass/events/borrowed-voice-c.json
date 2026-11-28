@@ -1,0 +1,12 @@
+{
+  "packageKey": "borrowed-voice-c",
+  "packageSha256": "0d49f8da5cf04571641d8c6f8b6f2f1e186409bb5d708fd3dd9d26980e0229a3",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Broken top component and handles remain recognizable; broad sides are smooth and the pale damage area warrants closer inspection.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-a/borrowed_voice_c_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

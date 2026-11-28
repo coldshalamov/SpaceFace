@@ -1,0 +1,30 @@
+{
+  "system": "Helios flat shapes observed during engine check",
+  "status": "needs follow-up",
+  "reviewed": "Developer relocation near a Pelican in Helios showed several large flat gray bars near the lower frame and a blue diamond at left. Their entity, mesh, material and intended role are not established; screenshot is not evidence of a texture defect by itself. A second developer capture reproduced many bars with a debris-field warning. Briefly setting the shard cloud and parallax groups invisible did not remove the bars, but that is inconclusive because the game may re-enable them before the captured frame. The hazard-zone mesh is a plausible source: it draws large slate-colored flat quads for ring segments and motes; direct isolation is underway. A first hazard-mesh toggle also failed to remove the bars, but is likewise inconclusive for the same reason; a persistent toggle is in progress. A persistent visibility override on sf-storm-zones removed the broad gray bars in the developer capture, confirming the hazard mesh as their owner. The first 1.2-unit half-width cap still looked conspicuous. A revised 0.35-unit half-width and 4-unit mote half-length produced thin visible streaks in the same Helios developer route, with the debris-field warning visible; the live mesh widths measured about 0.7 world units. A later raycast at the blue shape's earlier screen location hit the Helios cold-locker resolving stand-in; in the accompanying frame it appears as a box rather than the earlier flat blue shape, and its asset state was loading. This is evidence of a pending asset at that location, not conclusive proof of the earlier blue pixels.",
+  "changes": "Bound the existing hazard ring and mote widths and mote length without changing their counts, hue, motion or mesh allocation.",
+  "evidence": [
+    ".devshots/ion-twin-pelican-fixture/integrated.png",
+    ".devshots/ion-twin-pelican-fixture/report.json",
+    ".devshots/ion-twin-pelican-fixture/actual.json",
+    ".devshots/helios-flat-shapes-trace/integrated.png",
+    ".devshots/helios-flat-shapes-batches/batches.json",
+    ".devshots/helios-flat-shapes-isolation/baseline.png",
+    ".devshots/helios-flat-shapes-isolation/no-shards.png",
+    ".devshots/helios-flat-shapes-isolation/no-parallax.png",
+    ".devshots/helios-storm-isolation/baseline.png",
+    ".devshots/helios-storm-isolation/no-storm.png",
+    ".devshots/helios-storm-isolation/storm.json",
+    ".devshots/helios-flat-shapes-trace/before-width.png",
+    ".devshots/helios-flat-shapes-trace/first-cap.png",
+    ".devshots/helios-flat-shapes-trace/integrated.png",
+    ".devshots/helios-flat-shapes-trace/storm-stats.json",
+    "test/inf-storm-body.test.mjs",
+    ".devshots/helios-blue-diamond-trace/integrated.png",
+    ".devshots/helios-blue-diamond-trace/hits.json"
+  ],
+  "remaining": "Check hazard readability at distant approach and on the ordinary travel route; trace the cold locker replacement and determine whether the earlier blue shape was its resolving state. Measure gameplay performance if a frame-time claim is needed.",
+  "performance": "Same mesh, quad counts, draw call, and buffer allocation; bounded arithmetic added. Seven geometry tests passed. Frame time was not measured.",
+  "source": "src/render/stormZoneField.js",
+  "sha256": "95c9e107f34206ba252a6cc0eb30514a40189cbdeb61d0f0f195dbbec3723674"
+}

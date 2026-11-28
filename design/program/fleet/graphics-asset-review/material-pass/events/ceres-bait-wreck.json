@@ -1,0 +1,13 @@
+{
+  "packageKey": "ceres-bait-wreck",
+  "packageSha256": "4ed170831736c06ccb3ef01b8c8f9934ab765b45a08302bcbbe10cef8ee05d46",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Coiled structure and tank retain rings and surface markings; broad dark cylinder is smooth from this angle.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/landmark-material-review-a/place_ceres_bait_wreck_inspect.png",
+    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

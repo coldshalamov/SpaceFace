@@ -1,0 +1,12 @@
+{
+  "packageKey": "pallet-jack-lod1",
+  "packageSha256": "abb05e0d25a3cbafbc54e394869999fde3d9857abeabd750886aed402e062907",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD1 inspect view: Fork arms and compact body remain recognizable; large surfaces look relatively smooth. Packaged geometry has 6234 vertex references and 4774 indexed triangles; preview observed 25 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-b/pallet_jack_lod1_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6e580578a1b2f146d41357dab484efb5c818fdd242c36027418b2afb37a9e42b",
+  "contentHash": "e233affb3511f8516f6ebf54b92dcdf3f7f2f5d403717c52a437315819737f97",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,11 +23,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "409ecb638f098c031fd412b6f22a5d726a6985741aad666930efdfba133d1c63",
+      "geometryHash": "62763f81ab9c51d26c23dfea7325123295bdf10ae54c11cf9469bb523f2ab45c",
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.0",
       "indexCount": 420,
       "indexed": true,
-      "materialHash": "c4d232af0c91939b2fe36a452cebf6eacd8473e0a14efdb01faee1a6dd88c9f2",
+      "materialHash": "285085d538b2d7962f386a3bfbfa25b00f12987ffa25656e109907ddf70b4bec",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -48,11 +48,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "08e446226e96e56bfd6dd87364b57b1b059df0c1b7cb21236578f3f3813c3dba",
+      "geometryHash": "5aef2a8ca006d9bc88fca855a973f7c25f639676014acbc70355e0eea3465bab",
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.1",
       "indexCount": 240,
       "indexed": true,
-      "materialHash": "ef83aaa905288b1ffc8a4f70a3e53b116e2023318bdaa0f61fc2789039568538",
+      "materialHash": "5e380869f146cbd4e93634b064befba6aff16508f76f0eed000309daa8f4dff0",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8ca56cffeeb399c03faf0a53e015f7b9786b007eccb7db7a817881612a976d40",
+      "geometryHash": "53493268d322fb86052f897ac5ad991c045f7fe0d6d3e4695de95de12e7a3dd0",
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.2",
       "indexCount": 36,
       "indexed": true,
@@ -98,7 +98,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "62ffe97402ff2e9d21c9f2c040f9e7ef89af52b565fe98092ed483565887bdf0",
+      "geometryHash": "d24d8848f225bcef58c3f5b6c59aa36733d0940ec2158907686614e0456f876c",
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.3",
       "indexCount": 36,
       "indexed": true,
@@ -123,11 +123,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5eed73ff19ec25b4876e95f8ff649be1da7d9590c881447517f9a6b1b8c996c2",
+      "geometryHash": "0b173b64dad4d3499d327df3e510dda9cb402ab15f933dc7f583b2fd99f062bb",
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.4",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
+      "materialHash": "9966a6657be75991b7eeae34aa869e1ad7a177e0bd48cc48f6c373116cefde40",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -148,11 +148,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e594bcd24fe0f57e5b7407a4c3f1bbfe0e762e4cced0bbbae12e4e4ee7ae3e4f",
+      "geometryHash": "a94791e52680debb9470304d911a6b824ac513120b7d0d98d3dbc7eb897975a8",
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.5",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "405b71ddc09f4d9a81f50904a6daf5d00fa5b9ef6e798ebe36b4422a42216719",
+      "materialHash": "a165aa6b0dd346c69f27437158b0d744b6d172fa8887eee968366d89d9a07784",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -173,11 +173,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a5ebc33dd9e8192afb3da6685ed07d68dc780167d2b3ca7b79ff78193ec2a28b",
+      "geometryHash": "2a930b7b94b93788fee6cced737122a7134fdcc8d7b70b146f04d4ee99a84c01",
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.6",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "2df5fe4085e82053eaa20e316736ad31f0b587906b276af912a790c1f5999fe3",
+      "materialHash": "d3651868d558474574a0b8595f1994ecca147912e7834803be15bfef47e66c63",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -198,11 +198,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c6d23f4f8fa2fada2bbcc06a01c3afb3148de1a45062ec211c94da279f60643c",
+      "geometryHash": "5f096c8a37df112c3b0738504f69f83d1e858835157c1cafedc463f3ed465bbf",
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.7",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "695c76668ce8672d176ef9f02fee907860d57dfaa883528137c2258347e01671",
+      "materialHash": "b27db0266046f9a8047052b8585f14d834dc45fe210597ddfd124c08f7c8c9e9",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -223,11 +223,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ee0853b03fae3ebf39de2cf08d1a763bd1b7b0615d245017228fbfe60971a8cf",
+      "geometryHash": "168240225695544eab7dd47a4dd081a3075b81d3d2b293f40a76ce704ca1fd9f",
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.8",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "f6ac19da4caa1b500dda88b075a51b39f92241b30bb252f2dcf2a8ef20fa2a41",
+      "materialHash": "cdcc8ad5b289cb3b78f6b6ab5666aa819c036ba74ba2a606ec9201d097d4403f",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -240,25 +240,18 @@
   "lods": [],
   "materials": [
     {
-      "hash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
-      "id": "material:143624083cd581b0939afdce",
-      "name": "esk_bare_steel",
+      "hash": "285085d538b2d7962f386a3bfbfa25b00f12987ffa25656e109907ddf70b4bec",
+      "id": "material:285085d538b2d7962f386a3b",
+      "name": "esk_paint_service_blue",
       "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "2df5fe4085e82053eaa20e316736ad31f0b587906b276af912a790c1f5999fe3",
-      "id": "material:2df5fe4085e82053eaa20e31",
-      "name": "esk_paint_civic_bone",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "405b71ddc09f4d9a81f50904a6daf5d00fa5b9ef6e798ebe36b4422a42216719",
-      "id": "material:405b71ddc09f4d9a81f50904",
-      "name": "esk_patch_plate",
-      "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "445c58dd17d49c031fa46fe70138f092e2b97e76938aea7865a3dc68eb769f23",
@@ -268,11 +261,60 @@
       "textures": []
     },
     {
-      "hash": "695c76668ce8672d176ef9f02fee907860d57dfaa883528137c2258347e01671",
-      "id": "material:695c76668ce8672d176ef9f0",
+      "hash": "5e380869f146cbd4e93634b064befba6aff16508f76f0eed000309daa8f4dff0",
+      "id": "material:5e380869f146cbd4e93634b0",
+      "name": "esk_struct_alloy",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "9966a6657be75991b7eeae34aa869e1ad7a177e0bd48cc48f6c373116cefde40",
+      "id": "material:9966a6657be75991b7eeae34",
+      "name": "esk_bare_steel",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "a165aa6b0dd346c69f27437158b0d744b6d172fa8887eee968366d89d9a07784",
+      "id": "material:a165aa6b0dd346c69f274371",
+      "name": "esk_patch_plate",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "b27db0266046f9a8047052b8585f14d834dc45fe210597ddfd124c08f7c8c9e9",
+      "id": "material:b27db0266046f9a8047052b8",
       "name": "esk_paint_industrial_ochre",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "be22fc38209109d7bc12285f39f62e37dd1a3ce1207285a7efa5c1f152eab929",
@@ -282,25 +324,32 @@
       "textures": []
     },
     {
-      "hash": "c4d232af0c91939b2fe36a452cebf6eacd8473e0a14efdb01faee1a6dd88c9f2",
-      "id": "material:c4d232af0c91939b2fe36a45",
-      "name": "esk_paint_service_blue",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "ef83aaa905288b1ffc8a4f70a3e53b116e2023318bdaa0f61fc2789039568538",
-      "id": "material:ef83aaa905288b1ffc8a4f70",
-      "name": "esk_struct_alloy",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "f6ac19da4caa1b500dda88b075a51b39f92241b30bb252f2dcf2a8ef20fa2a41",
-      "id": "material:f6ac19da4caa1b500dda88b0",
+      "hash": "cdcc8ad5b289cb3b78f6b6ab5666aa819c036ba74ba2a606ec9201d097d4403f",
+      "id": "material:cdcc8ad5b289cb3b78f6b6ab",
       "name": "esk_pipe_steel",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "d3651868d558474574a0b8595f1994ecca147912e7834803be15bfef47e66c63",
+      "id": "material:d3651868d558474574a0b859",
+      "name": "esk_paint_civic_bone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -946,19 +995,27 @@
       "sha256": "25d8a8ae4503d48debca1f1937868fe7dfb03640c026d297387e4a299989e675"
     },
     "sourceGlb": {
-      "bytes": 23624,
-      "sha256": "464274899982bd867fdf999b2858511d6eac249705865f595243a514621fae5a",
+      "bytes": 86896,
+      "sha256": "cfbd644d06b4ea3b11073703071a2daf67b0c5b012cbcdb4c59082791c39a4c3",
       "uri": "place_parts_rack.glb"
     },
     "sourceManifest": {
-      "bytes": 8702,
-      "sha256": "e294254b8f00542ca9ede2b93135a15a7c90bc8251ea6a8cc7c9df331790cd26",
+      "bytes": 8884,
+      "sha256": "bd847af1447475f8075741a8a5b09eb1a654296e140c67224f3e26d91d062807",
       "uri": "assets/ships/render-packages/inputs/parts-rack.json"
     }
   },
   "render": {
-    "bytes": 21940,
-    "sha256": "7f6059246153e95a2971a46068fb484a0faf36820fdee66e7748198d8aaea298",
+    "bytes": 29936,
+    "resources": [
+      {
+        "bytes": 54142,
+        "mimeType": "image/ktx2",
+        "sha256": "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
+        "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
+      }
+    ],
+    "sha256": "47e19d02d16bd111ba5f53edffd478f0ac354de91efdacc2287e18f5d0f5f9a1",
     "uri": "render.glb"
   },
   "runtime": {
@@ -995,47 +1052,47 @@
     },
     "materialProfiles": [
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 3,
         "role": "service"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 4,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 5,
         "role": "signal"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 6,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 7,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 8,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 9,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 10,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 11,
         "role": "mechanical"
       }
@@ -1290,7 +1347,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_parts_rack.glb"
   },
-  "runtimeHash": "5a628acd651da63b4efe208230b04d3e14391986a25bef992f69538dd7fa1c73",
+  "runtimeHash": "872e2354a64cd0370271f9a30fdeb02caf15686f6f869b6dde4ec8fed72a5fc8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

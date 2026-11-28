@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-frag-pipe-tangle",
+  "packageSha256": "4fe28892605186420e76c9f6404ab8cf3e01957cdd1d0b1f94b99aa80fc238c0",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Tangled dark pipes have joints and edge highlights; assess their readability at gameplay scale.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-b/place_aftermath_frag_pipe_tangle_inspect.png",
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

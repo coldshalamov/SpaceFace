@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/place_mining_drone/Material_Hull_ao_1k.png",
+  "sha256": "f5b0de2d85b50166b1e4c3337fb305c9274a4f2c192e6ce62db8a3293b26508f",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a ambient-occlusion map. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-6/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

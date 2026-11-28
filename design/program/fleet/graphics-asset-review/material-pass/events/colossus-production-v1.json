@@ -1,0 +1,12 @@
+{
+  "packageKey": "colossus-production-v1",
+  "packageSha256": "6e39bf44db0738197817160513086d53a2f180c6e7b163c44721587b881cdeb2",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Long capital silhouette, red lighting and windows are legible; dark hull surface detail is difficult to judge at this view scale.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-a/colossus_production_v1_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

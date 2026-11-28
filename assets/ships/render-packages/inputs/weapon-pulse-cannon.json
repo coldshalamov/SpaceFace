@@ -8,6 +8,7 @@
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
       "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
       "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
       "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c"
     ],
@@ -30,12 +31,13 @@
     "metadataUrl": "assets/ships/release/render-packages/weapon-pulse-cannon/render-package.json",
     "outputDir": "assets/ships/release/render-packages/weapon-pulse-cannon",
     "releaseAssetId": "weapon_pulse_cannon",
-    "releaseBytes": 454680,
-    "releaseSha256": "9eee342e0b28e0bdcc19722891a79d5aaee4db480d29fc25ff40cd6af048d284",
+    "releaseBytes": 746140,
+    "releaseSha256": "19fa3347fdd72be3e1643081e40ae95b6acb76017e007590e07ebcb14d39c323",
     "runtimeAssetId": "SF_WEAPON_PULSE_CANNON",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
       "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
       "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
       "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c"
     ],
@@ -49,11 +51,11 @@
     "ktx2Textures": 12,
     "meshoptBufferViews": 25,
     "release": "assets/ships/release/parts/weapons/weapon_pulse_cannon.glb",
-    "releaseBytes": 454680,
-    "releaseSha256": "9eee342e0b28e0bdcc19722891a79d5aaee4db480d29fc25ff40cd6af048d284",
+    "releaseBytes": 746140,
+    "releaseSha256": "19fa3347fdd72be3e1643081e40ae95b6acb76017e007590e07ebcb14d39c323",
     "source": "assets/ships/parts/weapons/weapon_pulse_cannon.glb",
-    "sourceBytes": 387040,
-    "sourceSha256": "93d8350497bcc7f900802cf272d5dd7433e947e24c90b127ad1dff72135f7eeb",
+    "sourceBytes": 768652,
+    "sourceSha256": "766758ad4a5c33d94a031f47401c1efa35a1bade6d26bfecfe9b23757b2f6da8",
     "textures": 12
   },
   "runtime": {
@@ -396,8 +398,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 454680,
-    "sha256": "9eee342e0b28e0bdcc19722891a79d5aaee4db480d29fc25ff40cd6af048d284",
+    "bytes": 746140,
+    "sha256": "19fa3347fdd72be3e1643081e40ae95b6acb76017e007590e07ebcb14d39c323",
     "uri": "assets/ships/release/parts/weapons/weapon_pulse_cannon.glb"
   }
 }

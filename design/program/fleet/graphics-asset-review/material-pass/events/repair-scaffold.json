@@ -1,0 +1,18 @@
+{
+  "packageKey": "repair-scaffold",
+  "packageSha256": "e5a138352e613518156c959b4a611ea59e6ecd12fea7a88d5dd05560aa1ef39e",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged and final packed isolated views; current package material structure.",
+  "changes": "Added shared perforated steel deck surface and panel detail to the blue basket and jaws; retained lights and framing.",
+  "evidence": [
+    ".devshots/scaffold-panel-final/place_repair_scaffold_inspect.png",
+    ".devshots/maintenance-deck-final/place_repair_scaffold_inspect.png",
+    ".devshots/everyday-material-batch2/place_repair_scaffold_inspect.png",
+    ".devshots/maintenance-deck-packed-preview/place_repair_scaffold_inspect.png",
+    "test/maintenance-deck-surface.test.mjs",
+    ".devshots/scaffold-panel-packed-preview/place_repair_scaffold_inspect.png",
+    "test/authority-panel-surface.test.mjs"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
+  "performance": "Four packed primitives before and after; reuses the existing grate and panel images. Actual gameplay frame-time effect remains unmeasured."
+}

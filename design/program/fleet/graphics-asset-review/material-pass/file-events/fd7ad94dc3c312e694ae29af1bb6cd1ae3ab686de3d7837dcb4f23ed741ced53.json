@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/quiet-planets-2.png",
+  "sha256": "1bc822c69b617db39ef0c3da3b97ebdb01b8aca97bf3740f9ff10cbed67d96a3",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (1254x1254). Four detailed planets show lava, blue atmosphere, pale terrain and ochre terrain. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

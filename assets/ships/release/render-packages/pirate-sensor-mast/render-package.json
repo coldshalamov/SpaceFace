@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ed168438e388f304f1f8824a0a13144a2ebaaa25c77d24c4bc27551d25f800e7",
+  "contentHash": "3f576db80f6d0b72f5de25a6679f59d0a9e1ea96b940e2e6ef156d28f6833266",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -95,11 +95,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5d5c173c2396e26ed2166b9a0525859cba682d606796b0a1cd0ccba99efef016",
+      "geometryHash": "9482d7ce12a609a589b22fd2504e6abbaa39b40dad6d8c7ca0486466d06ed356",
       "id": "sf.render.pirate-sensor-mast.mesh.col-hi.primitive.1",
       "indexCount": 876,
       "indexed": true,
-      "materialHash": "de6cb84edd89ae45bd670d253be01ce6083632c25b7745be39b877836d91eb12",
+      "materialHash": "ca2d3db2771b9bf17232c6fade10ab822a6aa0666129abed8abc75c456ebff9f",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.pirate-sensor-mast.static-opaque-lane.1",
       "nodeId": "sf.render.pirate-sensor-mast.mesh.col-hi",
@@ -170,11 +170,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0784fab7418742715a48eb9ab5dbfc00a769340034ff084881a5e050a95e27d5",
+      "geometryHash": "86930395c1a00ef75814dc246e89b439cf122b43d5304298acd69db3f69e28b2",
       "id": "sf.render.pirate-sensor-mast.mesh.col-hi.primitive.4",
       "indexCount": 996,
       "indexed": true,
-      "materialHash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
+      "materialHash": "f3f50c3bef0b4fe1c7e72ec4da56d7d964261d39ad1bd37100d247ff83809e16",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.pirate-sensor-mast.static-opaque-lane.1",
       "nodeId": "sf.render.pirate-sensor-mast.mesh.col-hi",
@@ -220,11 +220,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cfe501777b5e014d08fac7c957e0fa34bd5725c4f9c34768264f088282ec9e53",
+      "geometryHash": "71553645d8d64c8a068269f47b18ffc3d0bf1e399270826077e0af6e9ff78927",
       "id": "sf.render.pirate-sensor-mast.mesh.col-hi.primitive.6",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "405b71ddc09f4d9a81f50904a6daf5d00fa5b9ef6e798ebe36b4422a42216719",
+      "materialHash": "6a80aad7848385a7ef4d60a43bfa04831e9127b7b702e4b3a7afde2680605153",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.pirate-sensor-mast.static-opaque-lane.1",
       "nodeId": "sf.render.pirate-sensor-mast.mesh.col-hi",
@@ -245,11 +245,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "676eda8c5c9e35e46c0e8af8c687603c1994159b80e58d6fa1d857621aca1993",
+      "geometryHash": "391ec495160af90d8a847e5ba77e95f4ef85070694002363d438bdb352e604f9",
       "id": "sf.render.pirate-sensor-mast.mesh.col-hi.primitive.7",
       "indexCount": 228,
       "indexed": true,
-      "materialHash": "e76428a023b51c64a1243fbd3f92ab31c3075a17d4f9f6ffd436fb1213f5609e",
+      "materialHash": "16cb71a58d1cd9211154abc270ddd07ef4c755cfc97f91916e2e61fedf0df5a2",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.pirate-sensor-mast.static-opaque-lane.1",
       "nodeId": "sf.render.pirate-sensor-mast.mesh.col-hi",
@@ -276,32 +276,46 @@
       "textures": []
     },
     {
-      "hash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
-      "id": "material:143624083cd581b0939afdce",
-      "name": "esk_bare_steel",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "405b71ddc09f4d9a81f50904a6daf5d00fa5b9ef6e798ebe36b4422a42216719",
-      "id": "material:405b71ddc09f4d9a81f50904",
-      "name": "esk_patch_plate",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "de6cb84edd89ae45bd670d253be01ce6083632c25b7745be39b877836d91eb12",
-      "id": "material:de6cb84edd89ae45bd670d25",
-      "name": "esk_paint_rust",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "e76428a023b51c64a1243fbd3f92ab31c3075a17d4f9f6ffd436fb1213f5609e",
-      "id": "material:e76428a023b51c64a1243fbd",
+      "hash": "16cb71a58d1cd9211154abc270ddd07ef4c755cfc97f91916e2e61fedf0df5a2",
+      "id": "material:16cb71a58d1cd9211154abc2",
       "name": "esk_paint_authority_navy",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "comms_atlas",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "6a80aad7848385a7ef4d60a43bfa04831e9127b7b702e4b3a7afde2680605153",
+      "id": "material:6a80aad7848385a7ef4d60a4",
+      "name": "esk_patch_plate",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "comms_atlas",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "ca2d3db2771b9bf17232c6fade10ab822a6aa0666129abed8abc75c456ebff9f",
+      "id": "material:ca2d3db2771b9bf17232c6fa",
+      "name": "esk_paint_rust",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "comms_atlas",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "f0d8b86f276ed9e28482a52e204a0077eb4375206b39f72df7703cded517ac73",
@@ -309,6 +323,20 @@
       "name": "esk_light_hooded_red",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "f3f50c3bef0b4fe1c7e72ec4da56d7d964261d39ad1bd37100d247ff83809e16",
+      "id": "material:f3f50c3bef0b4fe1c7e72ec4",
+      "name": "esk_bare_steel",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "comms_atlas",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "f6ac19da4caa1b500dda88b075a51b39f92241b30bb252f2dcf2a8ef20fa2a41",
@@ -1355,19 +1383,19 @@
       "sha256": "f1e21dd4fb94b63132f805803340e928f1a214ac82359a346bf7529853560c60"
     },
     "sourceGlb": {
-      "bytes": 31988,
-      "sha256": "cc40948a556d1909216879cebb233491ce28d29dd33e6e0fae851a7dd3e57634",
+      "bytes": 75704,
+      "sha256": "385f167136c9d06da680ae30cd27fa78b5b6c6f1a5d02d25a2e0c7d1e79fc04a",
       "uri": "place_pirate_sensor_mast.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 13505,
+      "sha256": "e76563bb110554317dd8499ece0ed95d9a2c411bb800540472c1d0f1dc78bfd0",
+      "uri": "assets/ships/render-packages/inputs/pirate-sensor-mast.json"
     }
   },
   "render": {
-    "bytes": 30928,
-    "sha256": "32339fc9364c3a38c879a74f6507bc29bbcc5ae8c9713dea2439ab421c2349a8",
+    "bytes": 68008,
+    "sha256": "84f7898a60eaf5ed5d1a619d7fb81db1a4d655af9bf595663a47d39809ac40da",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1447,7 +1475,7 @@
         "role": "mechanical"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 26,
         "role": "hull"
       },
@@ -1462,7 +1490,7 @@
         "role": "mechanical"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 29,
         "role": "hull"
       },
@@ -1472,12 +1500,12 @@
         "role": "signal"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 31,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 32,
         "role": "hull"
       }
@@ -1705,7 +1733,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_pirate_sensor_mast.glb"
   },
-  "runtimeHash": "9ae90beb48677ac821f01c85e86eab0037d4e2e5f67ff8fb3836af118f683099",
+  "runtimeHash": "9b40c544ec6ed43353712d0b2956dcd819ef0b22b71c9d9ae35506d4b16ebf3e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

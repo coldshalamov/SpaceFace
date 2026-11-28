@@ -1,0 +1,16 @@
+{
+  "packageKey": "shuttle-dock",
+  "packageSha256": "f9b45a4b596c13994be64a82e7e5bb9f02c31c51b27c6d5b8e383c400a7c065c",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Large deck and walkway are flat colored while navigation lights and structure provide detail. Candidate development-source preview inspected; packaged model rebuilt. Packaged inspect view checked before restoring original glass sidedness.",
+  "changes": "Added the shared maintenance grate to the dock deck and shared panel texture to the civic structure. Preserved the original single-sided glass behavior.",
+  "evidence": [
+    ".devshots/industrial-civic-material-review/place_shuttle_dock_inspect.png",
+    ".devshots/industrial-civic-material-review/_sheet_inspect.png",
+    ".devshots/civic-candidate-shuttle_dock/__codex_shuttle_dock_inspect.png",
+    "test/industrial-surfaces.test.mjs",
+    ".devshots/industrial-civic-packaged-final/place_shuttle_dock_inspect.png"
+  ],
+  "remaining": "Inspect the final packaged glass setting in view and ordinary player-route appearance; assess frame-time and GPU-memory impact.",
+  "performance": "Packed primitive count remains 12; surface images are shared with existing packages. Gameplay performance and GPU residency are unmeasured."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-cooked-rock-pebble",
+  "packageSha256": "270efe1dc298b4085c3368742407dfbad48662a70b45d82c01df2d0619316eac",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock has bright orange seams and green points in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-a/place_rock_cooked_rock_pebble_inspect.png",
+    ".devshots/rock-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

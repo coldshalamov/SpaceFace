@@ -1,0 +1,13 @@
+{
+  "packageKey": "debris-chunk",
+  "packageSha256": "e856c0e9dad2d35505f90df797f3ce5b7b1ab2851a504a37f524f1791e48438f",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Open ringed frame and broken plates show structural detail; inspect the dark faces in gameplay.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-a/place_debris_chunk_inspect.png",
+    ".devshots/world-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

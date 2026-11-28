@@ -1,0 +1,13 @@
+{
+  "packageKey": "extraction-mast",
+  "packageSha256": "1f4b5a3c75581ce0745ab71ce481cc53b4dbad64c502277569d790fc74e90380",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Mast trusses and lights are visible; inspect the base and top housing at closer scale.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-a/place_extraction_mast_inspect.png",
+    ".devshots/world-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

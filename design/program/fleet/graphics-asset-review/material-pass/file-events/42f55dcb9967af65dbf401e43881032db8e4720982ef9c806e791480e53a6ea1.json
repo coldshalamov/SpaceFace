@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/bastion/source/textures/bastion_armor_orm.png",
+  "sha256": "b7d8fa5775d5537c416e670e01d6fccc2485f0e0e1bb4576445dcc2dcb9ba83d",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a packed material-channel image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-3/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

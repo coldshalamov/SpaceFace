@@ -1,0 +1,13 @@
+{
+  "packageKey": "swarm-jackal",
+  "packageSha256": "e7395d02d2f8df137ab9c52e2fad8d733d8b31531c654570ef8db2ced8e10273",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Orange armor and dark deck show panel details in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-core/swarm_jackal_inspect.png",
+    ".devshots/ship-material-review-core/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
+  "performance": "No shipping changes in this inspection."
+}

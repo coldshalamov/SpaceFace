@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/stations/station_sedna.thumb.webp",
+  "sha256": "5287b923a1b7d1d7831f1bd0e636ad4d3103ff4659a3393d3e82fe6c934f87ec",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 768x512 thumbnail in the labeled station thumbnail sheet. It matches the composition of the corresponding full-size station illustration at sheet scale; the dark industrial imagery remains hard to judge at actual UI size.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-thumbnails-index.png",
+    ".devshots/station-art-index.png"
+  ],
+  "remaining": "Verify the actual runtime mapping, crop and legibility in the player-facing UI."
+}

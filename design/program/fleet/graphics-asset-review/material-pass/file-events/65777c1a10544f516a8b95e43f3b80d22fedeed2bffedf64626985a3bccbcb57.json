@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/stations/station_hyperion_claim.webp",
+  "sha256": "464c4e09095422a1fd7bee4c4afc42e93a48475b0617fc04d5f183f28f6b4d64",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 1536x1024 station illustration in the labeled full-image contact sheet. It shares the industrial space-station style, warm lights and dark palette of the set; detail readability in its actual UI remains unverified.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-art-index.png",
+    "src/ui/loadingPresenter.js",
+    "src/ui/screens/codex.js"
+  ],
+  "remaining": "Check its actual runtime use, crop and legibility, and inspect its separate thumbnail variant."
+}

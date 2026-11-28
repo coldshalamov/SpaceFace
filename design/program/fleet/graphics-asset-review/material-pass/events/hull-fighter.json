@@ -1,0 +1,12 @@
+{
+  "packageKey": "hull-fighter",
+  "packageSha256": "9243a59a9543fd02ea3321e5b4c340c401410a7564ef260960cd7a44a7ed1f9c",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Pointed nose and angular wings are visible; dark armor faces look smooth at this view scale. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/hull_fighter_inspect.png"
+  ],
+  "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

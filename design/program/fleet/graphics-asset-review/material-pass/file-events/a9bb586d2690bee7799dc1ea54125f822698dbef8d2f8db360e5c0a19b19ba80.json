@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/stations/station_forge.thumb.webp",
+  "sha256": "2fe669e9d95873c13f56890ecdeb6d8cbcca6cd0b901b96595c0a2326f91e67b",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 768x512 thumbnail in the labeled station thumbnail sheet. It matches the composition of the corresponding full-size station illustration at sheet scale; the dark industrial imagery remains hard to judge at actual UI size.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-thumbnails-index.png",
+    ".devshots/station-art-index.png"
+  ],
+  "remaining": "Verify the actual runtime mapping, crop and legibility in the player-facing UI."
+}

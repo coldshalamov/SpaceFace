@@ -6,28 +6,28 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "33c7f426e8630f14d8637b7f8cac44b4b2e9a4126927b51bd39d267c1661feca",
+  "contentHash": "e542236f4907efa33285b919f9536b963e79329a13f0fa87f2ef2a4345cc7b79",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           0.24001650755242876,
-          0.5600177114372102,
+          0.5600177135372335,
           0.4000000059604645
         ],
         "min": [
           -0.23999510578274325,
-          -0.00001770905302439507,
+          -0.000017706953001128678,
           -1.3200000524520874
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b026bd57f4f951dd135308da9bd39347de262d2cdbf017a2b00b01af475001e1",
+      "geometryHash": "b26e4a8c35707d3d26265d75bd06fb4355f04e7b39b0774c39ef6d2b95568885",
       "id": "sf.render.io-reach-wreck.mesh.brokennave.primitive.0",
       "indexCount": 144,
       "indexed": true,
-      "materialHash": "13e8c6d9f3f115b82d3ce6dcf30dab57d24992b786610d0d4ef13f764449c0ae",
+      "materialHash": "d14cc87e3cd53cced382fc3e6fa808dce86a4b04bd6ea38bc4626f5fce2da7c6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.io-reach-wreck.static-opaque-lane.1",
       "nodeId": "sf.render.io-reach-wreck.mesh.brokennave",
@@ -38,21 +38,21 @@
       "bounds": {
         "max": [
           0.6000580249526086,
-          0.249974669809544,
-          0.22005798501749663
+          0.24997467190956726,
+          0.21995300134133378
         ],
         "min": [
           -0.7600579915740076,
-          0.07003264886657615,
-          -0.2800580023028436
+          0.07003265096659941,
+          -0.27995301862668087
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cf8449ec7dc610f30907cd509abaeafd6ef1205e53023bc05aeb2e0676c62d44",
+      "geometryHash": "a5f7a4dab2cea954935df783db895bdf50c612656996b44942fe6ecd727595d7",
       "id": "sf.render.io-reach-wreck.mesh.brokennave.primitive.1",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "63e3cbab0505b220cb0e46e136eeed868020605def1e04b643215013d0f65e7b",
+      "materialHash": "f6b220d365bef2c3a18f1475c63a8f6b60f2b0de23a8a008f4b1422634ebb849",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.io-reach-wreck.static-opaque-lane.1",
       "nodeId": "sf.render.io-reach-wreck.mesh.brokennave",
@@ -65,18 +65,32 @@
   "lods": [],
   "materials": [
     {
-      "hash": "13e8c6d9f3f115b82d3ce6dcf30dab57d24992b786610d0d4ef13f764449c0ae",
-      "id": "material:13e8c6d9f3f115b82d3ce6dc",
+      "hash": "d14cc87e3cd53cced382fc3e6fa808dce86a4b04bd6ea38bc4626f5fce2da7c6",
+      "id": "material:d14cc87e3cd53cced382fc3e",
       "name": "NaveHull",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "authority_panels",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
-      "hash": "63e3cbab0505b220cb0e46e136eeed868020605def1e04b643215013d0f65e7b",
-      "id": "material:63e3cbab0505b220cb0e46e1",
+      "hash": "f6b220d365bef2c3a18f1475c63a8f6b60f2b0de23a8a008f4b1422634ebb849",
+      "id": "material:f6b220d365bef2c3a18f1475",
       "name": "TranseptStub",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "authority_panels",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -96,7 +110,7 @@
         0.8600000292062759,
         0,
         -0.07999998331069946,
-        0.2800000011920929,
+        0.28000000329211616,
         -0.46000002324581146,
         1
       ],
@@ -124,7 +138,7 @@
         0.8600000292062759,
         0,
         -0.07999998331069946,
-        0.2800000011920929,
+        0.28000000329211616,
         -0.46000002324581146,
         1
       ]
@@ -232,36 +246,44 @@
       "sha256": "a2dcd668a229faa3f44af2e726978d3daec62ab9a0c37cd0fc2ae7b8b94132a4"
     },
     "sourceGlb": {
-      "bytes": 6880,
-      "sha256": "125b29b8e68ed16edc94f4c752200d34cd6b8d1ac5d0a49737aba9f9600b19e7",
+      "bytes": 59888,
+      "sha256": "84ad478827c62929e5a9367900cbfdb451a89d7f934ffedcc01a362bd355bb29",
       "uri": "place_io_reach_wreck.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 4496,
+      "sha256": "7111f6b16d79331769bf7496bc2731e479ea8578dda0e72289f3c01b7eff343e",
+      "uri": "assets/ships/render-packages/inputs/io-reach-wreck.json"
     }
   },
   "render": {
-    "bytes": 4536,
-    "sha256": "3e38b46b8994e90d2004f15037caeee35f2971f1636b91387db41d0589c21535",
+    "bytes": 7816,
+    "resources": [
+      {
+        "bytes": 52019,
+        "mimeType": "image/ktx2",
+        "sha256": "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
+        "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
+      }
+    ],
+    "sha256": "f356aa13e09b460c901b64d4a7af6510e11f8900446d89a4a8ba1175362b312c",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         -0.07999998331069946,
-        0.2800000011920929,
+        0.28000000329211616,
         -0.46000002324581146
       ],
       "max": [
         0.6000580249526086,
-        0.5600177114372102,
+        0.5600177135372335,
         0.4000000059604645
       ],
       "min": [
         -0.7600579915740076,
-        -0.00001770905302439507,
+        -0.000017706953001128678,
         -1.3200000524520874
       ],
       "size": [
@@ -271,7 +293,7 @@
       ]
     },
     "hidden": [],
-    "legacyPart": false,
+    "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
       "hull": 1,
@@ -279,12 +301,12 @@
     },
     "materialProfiles": [
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 3,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 4,
         "role": "mechanical"
       }
@@ -307,14 +329,15 @@
           0.8600000292062759,
           0,
           -0.07999998331069946,
-          0.2800000011920929,
+          0.28000000329211616,
           -0.46000002324581146,
           1
         ],
         "name": "rendersfrenderio-reach-wreckstatic-opaque-lane1",
         "planIndex": 3,
         "tags": {
-          "canopy": false
+          "canopy": false,
+          "lod": "lod0"
         }
       },
       {
@@ -333,14 +356,15 @@
           0.8600000292062759,
           0,
           -0.07999998331069946,
-          0.2800000011920929,
+          0.28000000329211616,
           -0.46000002324581146,
           1
         ],
         "name": "rendersfrenderio-reach-wreckstatic-opaque-lane1_1",
         "planIndex": 4,
         "tags": {
-          "canopy": false
+          "canopy": false,
+          "lod": "lod0"
         }
       }
     ],
@@ -348,19 +372,19 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_io_reach_wreck.glb"
   },
-  "runtimeHash": "73d7b70031462afd31ae50e26f67db5ce3844939afdc993d8c88f2dadd1d2669",
+  "runtimeHash": "b528ec977e59960932b5e9c537e03a8a65247dd7684690211a4b16c9783fe153",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           0.6000580249526086,
-          0.5600177114372102,
+          0.5600177135372335,
           0.4000000059604645
         ],
         "min": [
           -0.7600579915740076,
-          -0.00001770905302439507,
+          -0.000017706953001128678,
           -1.3200000524520874
         ]
       },

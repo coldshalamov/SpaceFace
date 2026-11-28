@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/fin_wedge/fin_wedge_trim_sheet_1k.jpg",
+  "sha256": "a42ea43114c55ef6691ea7140491651b2e6a02ed5a860c9a9615bbbdc68ec01d",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-2/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

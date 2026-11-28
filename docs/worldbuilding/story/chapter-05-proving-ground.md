@@ -41,7 +41,7 @@ This is the Quiet faction graffiti. The Quiet move messages and small contraband
 
 ## THE REUNION (B5's main event, optional, at Meridian)
 
-If the player goes to Meridian Exchange and looks for Callum — and the player will only do this if they've been reading the Thread-B leads, which most players haven't — Callum is not hiding. He's not a villain lurking in a back room. He's a broker with a booth at the exchange, trading in commodity futures, wearing clean clothes. He has a good reputation. He is polite. He does not recognize Wren immediately — it has been seven years and Wren spent four of them frozen.
+If the player goes to Meridian Exchange and looks for Callum — and the player will only do this if they've been reading the Thread-B leads, which most players haven't — Callum is not hiding. He's not a villain lurking in a back room. He's a broker with a booth at the exchange, trading in commodity futures, wearing clean clothes. He has a good reputation. He is polite. He does not recognize Wren immediately — it has been nine years and Wren spent four of them frozen.
 
 The reunion is not dramatic. The reunion is two people who never answer the question asked. They argue about *where* the question can be asked. Information changes hands while they argue about the venue.
 

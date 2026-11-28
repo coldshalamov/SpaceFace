@@ -1,0 +1,13 @@
+{
+  "packageKey": "ceres-grave-shard",
+  "packageSha256": "b7a241c47da5c43e7bdb8bab2134c45bf04157e6e88c53bc1e737879ef708a03",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Dark deck and framing contain several lit fittings; broad faces should be checked under gameplay lighting.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/landmark-material-review-a/place_ceres_grave_shard_inspect.png",
+    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

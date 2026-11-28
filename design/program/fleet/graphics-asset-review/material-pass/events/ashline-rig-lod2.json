@@ -1,0 +1,12 @@
+{
+  "packageKey": "ashline-rig-lod2",
+  "packageSha256": "c6fe5bc6e9c4aaf9dd30015fa4e090f623d3c17444ffe67789973eefd28719e7",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Forked front, frame and warm illuminated lines remain recognizable. Packaged geometry has 5809 vertex references and 4191 indexed triangles; preview observed 15 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-a/ashline_rig_lod2_inspect.png"
+  ],
+  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

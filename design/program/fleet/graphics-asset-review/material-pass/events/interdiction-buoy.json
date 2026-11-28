@@ -1,0 +1,13 @@
+{
+  "packageKey": "interdiction-buoy",
+  "packageSha256": "503a76dedb86d56f6a8871aab8cd3dd6dd870a776bf1bf9e30d72ef7769abcc3",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Layered frame and signal lights read clearly; inspect the broad dark plate and other sides.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-a/place_interdiction_buoy_inspect.png",
+    ".devshots/world-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

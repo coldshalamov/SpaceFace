@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/fin_crystalline/fin_crystalline_wear_mask_1k.jpg",
+  "sha256": "e969d457ca30c1a7a5b48c82ba2a8bdfe36ddf158e2a62915399ad3d57d53914",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear mask. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-2/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

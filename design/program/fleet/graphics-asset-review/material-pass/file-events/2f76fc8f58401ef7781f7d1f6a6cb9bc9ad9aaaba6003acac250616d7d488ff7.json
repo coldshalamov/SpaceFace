@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/fuel_cells.webp",
+  "sha256": "77f9d26b74973876cb8a7a26b8e3e57cec0f04b7a208f717016c6ec2d78c0b8f",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled equipment or commodity image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

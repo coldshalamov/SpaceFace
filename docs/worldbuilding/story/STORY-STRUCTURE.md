@@ -40,7 +40,7 @@ Otherwise, Wren is running contracts. The artifact search is background — he's
 
 One search returns a name: CALLUM OAKES. Current status: ACTIVE. Last known location: MERIDIAN EXCHANGE. Occupation: INDEPENDENT BROKER. The name sits in the player's log. It doesn't flash. It doesn't trigger a mission. Callum is at Meridian Exchange. Wren can go to Meridian Exchange whenever he wants.
 
-**B5 (Proving Ground):** If the player goes to Meridian Exchange and finds Callum, Callum is not hiding. He's not a villain lurking in a back room. He's a broker with a booth at the exchange, trading in commodity futures, wearing clean clothes. He has a good reputation. He is polite. He does not recognize Wren immediately — it has been seven years and Wren spent four of them frozen.
+**B5 (Proving Ground):** If the player goes to Meridian Exchange and finds Callum, Callum is not hiding. He's not a villain lurking in a back room. He's a broker with a booth at the exchange, trading in commodity futures, wearing clean clothes. He has a good reputation. He is polite. He does not recognize Wren immediately — it has been nine years and Wren spent four of them frozen.
 
 When Callum recognizes him, the conversation is not dramatic:
 

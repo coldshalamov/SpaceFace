@@ -1,0 +1,11 @@
+{
+  "path": "assets/fx/thruster/rcs_inner_streak_v1.png",
+  "sha256": "98ee738a3599a844f6ef438bb32dae1782d5477e9e50021fb2c6c46a106496f7",
+  "status": "needs follow-up",
+  "reviewed": "Inspected individual image in the labeled contact sheet (128x64). A small bright tapered inner streak mask. Listed in the deterministic thruster texture catalog.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fx-surface-index.png"
+  ],
+  "remaining": "Inspect the animated layered effect on the ordinary player route and assess visibility, visual consistency and practical performance."
+}

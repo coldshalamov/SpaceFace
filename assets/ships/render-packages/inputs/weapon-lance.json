@@ -8,6 +8,7 @@
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
       "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
       "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
       "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c"
     ],
@@ -30,12 +31,13 @@
     "metadataUrl": "assets/ships/release/render-packages/weapon-lance/render-package.json",
     "outputDir": "assets/ships/release/render-packages/weapon-lance",
     "releaseAssetId": "weapon_lance",
-    "releaseBytes": 426368,
-    "releaseSha256": "86cddf30b18fd392d5c9c27b937ca77c22c68a2a54cc24965524082d978b389d",
+    "releaseBytes": 715936,
+    "releaseSha256": "2be3f0abd7d4b2b69d1573629508fc5a365c9dcab954983b2bdc25c2a973ea0d",
     "runtimeAssetId": "SF_WEAPON_LANCE",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
       "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
       "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
       "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c"
     ],
@@ -49,11 +51,11 @@
     "ktx2Textures": 12,
     "meshoptBufferViews": 27,
     "release": "assets/ships/release/parts/weapons/weapon_lance.glb",
-    "releaseBytes": 426368,
-    "releaseSha256": "86cddf30b18fd392d5c9c27b937ca77c22c68a2a54cc24965524082d978b389d",
+    "releaseBytes": 715936,
+    "releaseSha256": "2be3f0abd7d4b2b69d1573629508fc5a365c9dcab954983b2bdc25c2a973ea0d",
     "source": "assets/ships/parts/weapons/weapon_lance.glb",
-    "sourceBytes": 314192,
-    "sourceSha256": "a19f5cb3876d5d3e7af87fc7d8f3a0d36b566100aa6d94d28715241392c2f964",
+    "sourceBytes": 694132,
+    "sourceSha256": "a33e5a701fe37d0525b6e8bb995eb5d59b97662aca80ca7a92168f30b8febf3d",
     "textures": 12
   },
   "runtime": {
@@ -336,8 +338,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 426368,
-    "sha256": "86cddf30b18fd392d5c9c27b937ca77c22c68a2a54cc24965524082d978b389d",
+    "bytes": 715936,
+    "sha256": "2be3f0abd7d4b2b69d1573629508fc5a365c9dcab954983b2bdc25c2a973ea0d",
     "uri": "assets/ships/release/parts/weapons/weapon_lance.glb"
   }
 }

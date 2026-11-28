@@ -1,0 +1,15 @@
+{
+  "packageKey": "illicit-transfer-frame",
+  "packageSha256": "fa866c1e170136afc8355405a431afbc915344a9d64200daf4fc638d778580af",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, textured candidate, and final packed release in isolated inspect views; current packed material structure.",
+  "changes": "Added shared generated metal wear to six structural roles, preserving hazard, ID, and signal materials.",
+  "evidence": [
+    ".devshots/transfer-frame-wear-final/place_illicit_transfer_frame_inspect.png",
+    ".devshots/everyday-material-next/place_illicit_transfer_frame_inspect.png",
+    ".devshots/everyday-wear-next-stamped/__codex_illicit_transfer_frame_wear_inspect.png",
+    "test/parts-rack-surface.test.mjs"
+  ],
+  "remaining": "Inspect the final release on the player route and verify gameplay cost.",
+  "performance": "Nine packed primitives before and after; reuses the same 54 KB compressed image as rack and sorter. Actual frame-time effect remains unmeasured."
+}

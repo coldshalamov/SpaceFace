@@ -1,0 +1,12 @@
+{
+  "packageKey": "helios-span-dmc",
+  "packageSha256": "430ea44678dfef7ca3d368a936975524abf2b8ffe2e443ffcb3998a6fd3e6646",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Orange spine distinguishes cargo ship; blocky cargo side panels look minimally detailed.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/helios_span_dmc_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

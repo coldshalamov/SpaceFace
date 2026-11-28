@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.arena.ricochet-foundry@2x.webp",
+  "sha256": "670181a8cf20ee17047bbb817eefc924614ea33bcfda05a782b196b0f693b5f5",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the loading illustration on a contact sheet: Orange-lit Foundry machinery on a reflective deck. The 1280x720 WebP counterpart has identical decoded RGBA pixels to the PNG. The integrated Swarm setup-to-Round 1 route displayed the Foundry loading picture successfully.",
+  "changes": "Encoded a lossless WebP copy and changed the loading presenter to use it.",
+  "evidence": [
+    ".devshots/arena-loading-lossless/contact.jpg",
+    ".devshots/encode-arena-loading-lossless.mjs",
+    "src/ui/loadingPresenter.js",
+    ".devshots/swarm-loading-webp-route/frames/01-09-title-to-round1.png",
+    ".devshots/swarm-loading-webp-route/summary.md"
+  ],
+  "remaining": "Inspect other arena routes and supported browser/device variants; measure image decode and actual loading behavior.",
+  "performance": "File size 920,930 bytes. The WebP variant retains original pixel dimensions and pixels; in-game decoding cost is unmeasured."
+}

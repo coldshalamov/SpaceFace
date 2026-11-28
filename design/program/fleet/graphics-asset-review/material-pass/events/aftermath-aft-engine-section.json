@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-aft-engine-section",
+  "packageSha256": "76c08e444271472d34e1f8afbc4d05b04b068fa68c6d6354a30995d4c629d71c",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Panelled hull, dark fins and debris are visible; inspect the recessed face in context.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-a/place_aftermath_aft_engine_section_inspect.png",
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

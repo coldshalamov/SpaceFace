@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/pod_repair_patch/pod_repair_patch_wear_mask_1k.jpg",
+  "sha256": "1ccc7bb8a6e9958f41e29d9c5ca31cf28721d02e594143226ea05edaf1427a3e",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear-mask-labeled image. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-7/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

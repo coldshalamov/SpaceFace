@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/stations/station_beltout.thumb.webp",
+  "sha256": "8d0ea4b630ca57f830d542987a8904e9735b8f89bc79c1abcd828c544fb076b8",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 768x512 thumbnail in the labeled station thumbnail sheet. It matches the composition of the corresponding full-size station illustration at sheet scale; the dark industrial imagery remains hard to judge at actual UI size.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-thumbnails-index.png",
+    ".devshots/station-art-index.png"
+  ],
+  "remaining": "Verify the actual runtime mapping, crop and legibility in the player-facing UI."
+}

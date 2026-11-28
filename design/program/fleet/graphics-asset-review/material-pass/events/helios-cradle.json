@@ -1,0 +1,12 @@
+{
+  "packageKey": "helios-cradle",
+  "packageSha256": "6d0cb7167687407343617ac60399c5b92b73b1068d3c74d0898264b6f390923c",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Warm engine strip, nose windows and cargo machinery are distinct; some broad armor surfaces appear smooth.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-a/helios_cradle_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

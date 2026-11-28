@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/stations/station_haumea_rift.webp",
+  "sha256": "ab826b510e3a2e0854d647c6a9dcbc712ccf5b931d3e49a675821e47915b470a",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 1536x1024 station illustration in the labeled full-image contact sheet. It shares the industrial space-station style, warm lights and dark palette of the set; detail readability in its actual UI remains unverified.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-art-index.png",
+    "src/ui/loadingPresenter.js",
+    "src/ui/screens/codex.js"
+  ],
+  "remaining": "Check its actual runtime use, crop and legibility, and inspect its separate thumbnail variant."
+}

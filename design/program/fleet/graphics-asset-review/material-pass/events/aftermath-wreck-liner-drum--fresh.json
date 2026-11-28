@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-liner-drum--fresh",
+  "packageSha256": "e5fe63bf16be72d202d467a0901b0a14e430c1103412e8587c43b837bcc79cbb",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Fresh drum has lit windows and panelled hull, with broad dark cut surfaces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-d-retry/place_aftermath_wreck_liner_drum__fresh_inspect.png",
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

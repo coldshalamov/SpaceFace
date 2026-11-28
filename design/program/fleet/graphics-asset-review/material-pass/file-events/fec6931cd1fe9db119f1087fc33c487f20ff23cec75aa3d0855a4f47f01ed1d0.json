@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/atlas/source/textures/atlas_armor_normal.png",
+  "sha256": "b0466b7b395a92c4c2b6bd9860dabd5d63c4c94e6b273c8ce084ae4bb23a6700",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a normal-map-labeled image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-3/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

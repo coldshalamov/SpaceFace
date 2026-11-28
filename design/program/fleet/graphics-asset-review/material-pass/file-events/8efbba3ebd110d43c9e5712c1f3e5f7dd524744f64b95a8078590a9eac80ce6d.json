@@ -1,0 +1,11 @@
+{
+  "path": "assets/fx/thruster/plume_inner_flipbook_v1.png",
+  "sha256": "f3fadb3158f126c2a9880830e428774dea7a6598f70a68c98285eca83d247879",
+  "status": "needs follow-up",
+  "reviewed": "Inspected individual image in the labeled contact sheet (256x256). A 4x4 atlas of blurred plume shapes intended as inner flow frames. Listed in the deterministic thruster texture catalog.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fx-surface-index.png"
+  ],
+  "remaining": "Inspect the animated layered effect on the ordinary player route and assess visibility, visual consistency and practical performance."
+}

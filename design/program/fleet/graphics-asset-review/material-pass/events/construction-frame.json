@@ -1,0 +1,15 @@
+{
+  "packageKey": "construction-frame",
+  "packageSha256": "96a0bf27eaf2ffa000145bcc52899bed429290812bb0cbcf04f237d6c5eda2a8",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged and final packed isolated inspect views; package material and geometry structure checked.",
+  "changes": "Added shared panel detail to the civic surface.",
+  "evidence": [
+    ".devshots/habitat-construction-final/place_construction_frame_inspect.png",
+    ".devshots/cargo-service-review-retry/place_construction_frame_inspect.png",
+    ".devshots/habitat-construction-preview/_sheet_inspect.png",
+    "test/habitat-construction-surface.test.mjs"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay cost.",
+  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured."
+}

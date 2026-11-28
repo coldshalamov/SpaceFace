@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/greeble_nav_lights/Material_Hull_ao_1k.png",
+  "sha256": "677d7e3a6bacd552125fbbdcef759b9985fba789265ebc5c21e9fae70401974d",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This source image's actual runtime binding and rendered effect have not been established. It is byte-identical to assets/ships/parts/textures/greeble_vents/Material_Accent_ao_1k.png.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-3/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

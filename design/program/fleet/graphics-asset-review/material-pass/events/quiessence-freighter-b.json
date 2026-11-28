@@ -1,0 +1,13 @@
+{
+  "packageKey": "quiessence-freighter-b",
+  "packageSha256": "956caf90c7f9fe0c04bbd07a3ef65f94226b6e59cb8c9923eadab509f5df4c21",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Freighter has repeated cargo panels and lights; inspect broad side surfaces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-c/place_quiessence_freighter_b_inspect.png",
+    ".devshots/world-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

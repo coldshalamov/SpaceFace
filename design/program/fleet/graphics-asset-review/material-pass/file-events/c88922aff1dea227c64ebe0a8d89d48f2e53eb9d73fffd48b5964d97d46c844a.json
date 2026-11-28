@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/fin_stabilator/Material_Accent_ao_1k.png",
+  "sha256": "b563cbce0226d6d46479540030a314fb98f8f6c2c9fc072d2202ad5e49750034",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-2/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

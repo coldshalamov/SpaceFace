@@ -1,0 +1,13 @@
+{
+  "packageKey": "drill-platform",
+  "packageSha256": "4756eea516760badcb6ec2569fbce60b9333b5cca9fd20510dffa3597f39d15b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Deck has panel divisions; tower and lights read distinctly.",
+  "changes": "None yet.",
+  "evidence": [
+    ".devshots/place-material-review-industrial/place_drill_platform_inspect.png",
+    ".devshots/place-material-review-industrial/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Address blank surfaces where noted.",
+  "performance": "No shipping changes in this inspection."
+}

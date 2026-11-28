@@ -1,0 +1,21 @@
+{
+  "packageKey": "works-fabricator",
+  "packageSha256": "ec3ff2ccf9e50660710175d1aa282120ef35ede9f516bec0cb611c4dd3c3d0be",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view shows a detailed grooved deck but smooth, dark long frame members. The baked material-ID map identifies the frame, and both LOD0 and LOD1 base-color atlases have many tightly packed narrow islands. Two staged candidates used the frame ID and existing generated worn-steel source to add detail only to dark frame pixels. Neither the first nor a higher-contrast variant produced a meaningful visible improvement in matched isolated LOD0 views; both were rejected. A temporary magenta diagnostic on the same ID mask appeared on the major frame members, confirming that the mask reaches the visible geometry. A third candidate using a coarser generated worn-paint source still showed little visible improvement in the packaged LOD0 view and was rejected.",
+  "changes": "None; experimental atlas changes were not integrated.",
+  "evidence": [
+    ".devshots/works-material-review-d/place_works_fabricator_inspect.png",
+    "assets/works/fabricator/source/textures/fabricator_atlas_lod0_id.png",
+    ".devshots/fabricator_atlas_lod0_basecolor.png",
+    ".devshots/fabricator-ids.mjs",
+    ".devshots/fabricator-paint-lod0-isolated/package-visual/works-fabricator-current-inspect.png",
+    ".devshots/fabricator-paint-lod0-isolated/package-visual/works-fabricator-candidate-inspect.png",
+    ".devshots/fabricator-paint-v2-lod0-isolated/package-visual/works-fabricator-candidate-inspect.png",
+    ".devshots/fabricator-id-diagnostic-isolated/package-visual/works-fabricator-candidate-inspect.png",
+    ".devshots/fabricator-paint-v3-lod0-isolated/package-visual/works-fabricator-candidate-inspect.png",
+    ".devshots/fabricator-paint-v3-candidate/generated-paint.png"
+  ],
+  "remaining": "The frame mask is confirmed. Investigate how its dark base color and material response suppress surface variation, then inspect a worthwhile treatment at both detail levels and on the ordinary player route.",
+  "performance": "Both LOD0 trial comparisons reported three draws before and after; no shipping changes or gameplay frame-time measurements."
+}

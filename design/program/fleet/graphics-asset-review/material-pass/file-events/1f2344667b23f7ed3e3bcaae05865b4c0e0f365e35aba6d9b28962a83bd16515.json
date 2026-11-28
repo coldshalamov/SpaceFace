@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/drifter/reference/workboat_canopy_tub.png",
+  "sha256": "9ff98ed06b8755fd6038862ddb56a9cfa2770fe42ac54105c927b61562711d80",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a visual reference image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-4/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

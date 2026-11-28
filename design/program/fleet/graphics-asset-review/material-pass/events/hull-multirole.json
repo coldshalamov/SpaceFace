@@ -1,0 +1,12 @@
+{
+  "packageKey": "hull-multirole",
+  "packageSha256": "4d6327c55fe1fc8cc7f4783e85b6a7c4509b4baa2c2fec3150bd8c11abfd1b99",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Long nose and purple-highlighted elements are clear; dark armor faces appear relatively smooth. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/hull_multirole_inspect.png"
+  ],
+  "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,16 @@
+{
+  "packageKey": "habitat-pod",
+  "packageSha256": "1f52956b4f9c4225e4cfeaab037911e4f5f890962b4e7bfe2c753c5d5e0e24c6",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged and final packed isolated inspect views; package material and geometry structure checked.",
+  "changes": "Added shared panel detail to the civic surface. Added shared solar cells and smoothed the curved hull normals.",
+  "evidence": [
+    ".devshots/habitat-construction-final/place_habitat_pod_inspect.png",
+    ".devshots/everyday-material-batch2/place_habitat_pod_inspect.png",
+    ".devshots/habitat-construction-preview/_sheet_inspect.png",
+    "test/habitat-construction-surface.test.mjs",
+    ".devshots/habitat-smooth-preview/place_habitat_pod_inspect.png"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay cost.",
+  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured."
+}

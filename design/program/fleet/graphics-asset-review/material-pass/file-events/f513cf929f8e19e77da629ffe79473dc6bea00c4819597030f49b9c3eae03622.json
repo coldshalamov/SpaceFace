@@ -1,0 +1,14 @@
+{
+  "path": "assets/ships/parts/textures/cockpit_recessed/cockpit_recessed_trim_sheet_1k.jpg",
+  "sha256": "819ea7397a76bb3682b50c420ba69ce02d1d56eeb9dc2d9b38cf9311049c944e",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This is a source image; its actual runtime binding and rendered effect have not been established. Full-resolution view shows a monochrome scratched cockpit-shaped image, unlike neighboring schematic trim sheets. The source and release GLBs examined do not bind an image with this name; this alone does not prove the file is unused elsewhere.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-1/contact.png",
+    "assets/ships/parts/cockpits/cockpit_recessed.glb",
+    "assets/ships/release/parts/cockpits/cockpit_recessed.glb"
+  ],
+  "remaining": "Check whether the cockpit-shaped image is intentionally mapped or is an inconsistent source; assess the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

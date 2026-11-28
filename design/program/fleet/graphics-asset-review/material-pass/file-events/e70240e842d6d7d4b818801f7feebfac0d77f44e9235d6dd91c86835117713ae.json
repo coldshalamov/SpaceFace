@@ -1,0 +1,13 @@
+{
+  "path": "assets/works/extractor/source/textures/extractor_paint_worn_v2.png",
+  "sha256": "b341bd2377dc6ce4a3e248c132f77e2b6defcbf4782bebbc9c7d2e58540a5ea4",
+  "status": "needs follow-up",
+  "reviewed": "Generated worn pale-metal surface inspected in isolated package views at both detail levels.",
+  "changes": "Used to update existing extractor atlases; no new runtime texture.",
+  "evidence": [
+    ".devshots/extractor-paint-v2-lod0-isolated/package-visual/works-extractor-candidate-inspect.png",
+    ".devshots/extractor-paint-v2-lod1-isolated/package-visual/works-extractor-candidate-inspect.png",
+    "tools/art/apply-extractor-paint.mjs"
+  ],
+  "remaining": "Verify ordinary player installation; the rebuild hook was exercised on disposable GLBs, but a complete asset rebuild was not run."
+}

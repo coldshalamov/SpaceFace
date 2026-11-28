@@ -1,0 +1,13 @@
+{
+  "packageKey": "memorial-array",
+  "packageSha256": "d0711bd4865ed0d6f64ca50330617d0562254db0357f6b5b2bbd30680277b710",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Circular array has panelled rim and repeated lights; inspect from other angles.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-b/place_memorial_array_inspect.png",
+    ".devshots/world-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

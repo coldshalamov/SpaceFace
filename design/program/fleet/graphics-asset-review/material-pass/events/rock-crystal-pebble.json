@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-crystal-pebble",
+  "packageSha256": "9ad73420589a04914662075e257a186310bcda8fc4ac64c0c2faff1b5f5b6c07",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Purple crag surface and crystal spikes read consistently across the family in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-a/place_rock_crystal_pebble_inspect.png",
+    ".devshots/rock-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

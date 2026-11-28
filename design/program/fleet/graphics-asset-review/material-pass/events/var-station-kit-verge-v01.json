@@ -1,0 +1,16 @@
+{
+  "packageKey": "var-station-kit-verge-v01",
+  "packageSha256": "166b1043a40a8cc212dec433943ea9c77140ad5b3b4898ed0b78ac25dc86bf38",
+  "status": "needs follow-up",
+  "reviewed": "Baseline and final packed isolated inspect views of verge; representative light and dark variants staged for comparison.",
+  "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
+  "evidence": [
+    ".devshots/station-kit-final-look/var_station_kit_verge_v01_inspect.png",
+    ".devshots/station-kit-final-look/_sheet_inspect.png",
+    ".devshots/station-base-material-review/var_station_kit_verge_v01_inspect.png",
+    ".devshots/station-base-material-review/_sheet_inspect.png",
+    "test/station-kit-surface.test.mjs"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay performance.",
+  "performance": "8 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured."
+}

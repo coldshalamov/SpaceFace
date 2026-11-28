@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/quantum_core.webp",
+  "sha256": "dfc03e3adddaa4e88c4da74c50a8c99b30f99ce3f65684a865315c0826e8c72e",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled equipment or commodity image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

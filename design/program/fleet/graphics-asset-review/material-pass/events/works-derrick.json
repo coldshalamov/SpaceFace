@@ -1,0 +1,12 @@
+{
+  "packageKey": "works-derrick",
+  "packageSha256": "de20cfa5b3c1ed2bfd59ef40297d79aed6dbedb139bf642da5258c6576fb5234",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Tall lattice and hook are clearly structured; slender members make material detail difficult to judge at this scale.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/works-material-review-d/place_works_derrick_inspect.png"
+  ],
+  "remaining": "Inspect closer and assembled ordinary player-route views before adjusting surface materials; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

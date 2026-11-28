@@ -1,0 +1,15 @@
+{
+  "packageKey": "tanker-coupling",
+  "packageSha256": "f8eea332581ec3f27d7bd545ecf9d61f12f8c76b00cf5c1fc87aebec1c5d05ec",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged and final packed isolated views; current package structure checked.",
+  "changes": "Added shared grating to the maintenance deck; retained hazard band and lights.",
+  "evidence": [
+    ".devshots/tanker-drone-final/place_tanker_coupling_inspect.png",
+    ".devshots/cargo-service-review-retry/place_tanker_coupling_inspect.png",
+    ".devshots/tanker-drone-packed-preview/place_tanker_coupling_inspect.png",
+    "test/tanker-drone-surface.test.mjs"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
+  "performance": "9 packed primitives before and after; reuses an existing shared compressed image. Gameplay frame-time effect is unmeasured."
+}

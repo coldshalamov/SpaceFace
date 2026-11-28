@@ -1,0 +1,13 @@
+{
+  "path": "assets/works/refinery/source/textures/refinery_lod2_basecolor.png",
+  "sha256": "ee62677f524914d32e7639c1370c003ea79998fcb473e6231e22089eaf658c23",
+  "status": "needs follow-up",
+  "reviewed": "Viewed LOD2 source base-color atlas: broad nearly black islands and dark brown/rust regions have subtle detail; the isolated packaged refinery preview is also difficult to read. Source-level observation does not establish the deployed texture or actual lighting. Selected runtime source embeds this image byte-for-byte, but its exported mesh nodes contain LOD0 and LOD1 only, with no LOD2 refinery mesh.",
+  "changes": "None.",
+  "evidence": [
+    "assets/works/refinery/source/textures/refinery_lod2_basecolor.png",
+    ".devshots/works-material-review-d/place_works_refinery_inspect.png",
+    "assets/ships/parts/works/place_works_refinery.glb"
+  ],
+  "remaining": "Check source-to-runtime mapping, ordinary player-route lighting, surface detail and LOD transitions before adjusting the texture."
+}

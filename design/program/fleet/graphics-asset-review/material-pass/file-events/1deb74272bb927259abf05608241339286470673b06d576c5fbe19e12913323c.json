@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/hull_miner/hull_miner_trim_sheet_1k.jpg",
+  "sha256": "bbfa4670a8ce84d52a91cbab17d4247f8b76afa45da146dcf54a506de9ded7c8",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-4/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

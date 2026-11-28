@@ -1,0 +1,16 @@
+{
+  "packageKey": "customs-pylon",
+  "packageSha256": "21197b43592704f9739b360a3cfc0511ebf827ab2ad67ed06322533b52cb6e75",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged, and final packed isolated views; current package material structure.",
+  "changes": "Added shared generated painted-panel detail to navy authority surfaces; retained lights and markings.",
+  "evidence": [
+    ".devshots/authority-panel-final/place_customs_pylon_inspect.png",
+    ".devshots/everyday-material-batch2/place_customs_pylon_inspect.png",
+    ".devshots/authority-panel-packed-preview/place_customs_pylon_inspect.png",
+    ".devshots/authority-panel-grid-preview/place_customs_pylon_inspect.png",
+    "test/authority-panel-surface.test.mjs"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
+  "performance": "5 packed primitives before and after; shared panel image is 52 KB compressed. Actual gameplay frame-time effect remains unmeasured."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/drifter/source/textures/drifter_hull_orm.png",
+  "sha256": "57420f857f889058ddf09cedc6ebdfa17b11b671fdb90017c280afcc5c6f5277",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a packed material-channel image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-5/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

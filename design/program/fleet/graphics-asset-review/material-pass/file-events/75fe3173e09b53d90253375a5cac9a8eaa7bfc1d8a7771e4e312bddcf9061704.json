@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/hornet/source/textures/hornet_accent_basecolor.png",
+  "sha256": "a977a8814bf1061e4d1b37e3c09dca29f1393c350cf4b3bcec8223f5da167965",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a base-color image. Runtime use and rendered effect are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-7/contact.png"
+  ],
+  "remaining": "Trace runtime use and inspect the asset in context before accepting its appearance.",
+  "performance": "No shipping change in this inspection."
+}

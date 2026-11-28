@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/drifter/source/textures/drifter_accent_normal.png",
+  "sha256": "aa738158e5822dfc81445c63cca5529817aa2adfd6380ac10cf497cc038ea288",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a normal-map-labeled image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-4/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

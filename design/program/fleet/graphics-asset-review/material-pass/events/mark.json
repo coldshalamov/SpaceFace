@@ -1,0 +1,13 @@
+{
+  "packageKey": "mark",
+  "packageSha256": "f06912d1e08c24eb38509fff567b818cca570fb740df6510fcb66f95be5ff690",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Lit claim marker has panelled top and a faceted rock-like base; inspect its context.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-b/place_claim_mark_inspect.png",
+    ".devshots/world-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

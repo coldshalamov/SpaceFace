@@ -1,3 +1,6 @@
+<!-- FENCED REFERENCE: not canon -->
+> **Fenced reference.** Per [RECONCILIATION_STATUS_2026-07-27.md](RECONCILIATION_STATUS_2026-07-27.md) this recovery-branch draft is retained for provenance only; committed canon and [design/overhaul/00_RULINGS.md](../../design/overhaul/00_RULINGS.md) outrank it.
+
 # SPACEFACE — ART PROMPTS (image-generation pack)
 
 *Self-contained prompts for concept art, headshots, ships, places, artifacts, graffiti plates.

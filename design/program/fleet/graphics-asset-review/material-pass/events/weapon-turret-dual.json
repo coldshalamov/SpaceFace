@@ -1,0 +1,19 @@
+{
+  "packageKey": "weapon-turret-dual",
+  "packageSha256": "9ba928255f071aef7268ec29c7f8dd2b1130b584cdea6a37949f3d88931b6d0a",
+  "status": "needs follow-up",
+  "reviewed": "Baseline and final packed isolated inspect views; material and primitive structure checked.",
+  "changes": "Replaced the flat ceramic housing albedo with a shared detailed panel texture and mapped its housing surfaces.",
+  "evidence": [
+    ".devshots/weapon-housing-final-look/weapon_turret_dual_inspect.png",
+    ".devshots/weapon-housing-final-look/_sheet_inspect.png",
+    ".devshots/material-review-ceres-weapons/weapon_turret_dual_inspect.png",
+    ".devshots/material-review-ceres-weapons/_sheet_inspect.png",
+    ".devshots/weapon-turret-stage-look/weapon_turret_dual_inspect.png",
+    ".devshots/weapon-turret-isolate/weapon_turret_dual_inspect.png",
+    ".devshots/weapon-turret-scene-isolate-retry/report.json",
+    "test/weapon-housing-surface.test.mjs"
+  ],
+  "remaining": "Inspect other sides and mounted ordinary player-route appearance; measure gameplay cost.",
+  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured."
+}

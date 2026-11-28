@@ -144,7 +144,7 @@ Design application: wherever REF 44-C appears in-game, it should be typeset iden
 
 The kill feed increments by 1 for every event that crosses the board: +1 BOUNTY, +1 NEUTRAL, +1 UNKNOWN. The number is always 1. No event adds more than 1 to the total. The total is never shown. The player is always looking at this cycle's increment.
 
-At the end of Choice C (the only honest option), the kill feed prints one final line: +1 UNKNOWN. This is the player's own death. The system logged it. The system logged it as it logs everything: an increment of 1, no name attached, status unknown.
+At the end of Choice C (the only honest option), the kill feed prints one final line: +1 UNKNOWN. No name. The count continues. The system logged it. The system logged it as it logs everything: an increment of 1, no name attached, status unknown.
 
 The +1 is also the graffiti's format: "THEY WERE CARRYING MEDICINE." One line. One fact. The graffiti never enumerates. Neither does the kill feed. The difference is the kill feed says +1. The graffiti says what that 1 was carrying.
 

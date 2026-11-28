@@ -1,0 +1,16 @@
+{
+  "packageKey": "power-skid",
+  "packageSha256": "b1d7407b30bf9e5748469bbfe1acef860602b00ccae9315eadf9475741122071",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of the standard skid and material slots. Authored shell and cabinet coexist with plain structural platform and fittings. Matched isolated previews showed the plain structural platform gain visible panel divisions when the skid’s existing panel texture was tiled; the tank, cabinet and lights retained their existing appearance. Both versions used ten draws.",
+  "changes": "Reused the existing embedded panel image on the structural alloy and adjusted its UV scale; no new image was added. Release positions, normals and node transforms match the original.",
+  "evidence": [
+    ".devshots/everyday-material-next/place_power_skid_inspect.png",
+    ".devshots/everyday-wear-next-stamped/__codex_power_skid_wear_inspect.png",
+    ".devshots/standard-skid-structure-tiling-isolated/package-visual/power-skid-current-inspect.png",
+    ".devshots/standard-skid-structure-tiling-isolated/package-visual/power-skid-candidate-inspect.png",
+    "test/veil-research-edge.test.mjs"
+  ],
+  "remaining": "Inspect the fully loaded skid at ordinary player scale and measure representative gameplay and GPU cost.",
+  "performance": "Both isolated previews used ten draws. Reuses the skid’s existing compressed panel image; no new texture payload. The structural material now samples that image, so actual frame-time impact remains unmeasured. Release grew from 63,492 to 66,144 bytes."
+}

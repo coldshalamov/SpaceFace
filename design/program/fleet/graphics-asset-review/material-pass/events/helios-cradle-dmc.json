@@ -1,0 +1,12 @@
+{
+  "packageKey": "helios-cradle-dmc",
+  "packageSha256": "ab655a97e7793f705b6807c1ebf286fde43d4e8c19b894611d961e62c47b34d2",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Red-orange trim differentiates this cradle variant; broad armor faces appear smooth alongside detailed cargo machinery.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-a/helios_cradle_dmc_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

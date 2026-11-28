@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/hull_gunship/hull_gunship_trim_sheet_1k.jpg",
+  "sha256": "9736e0b3407bbca18c88c5124b1abe38ceee39fd21204c407ff2aa8844252bc5",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-4/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

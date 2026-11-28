@@ -1,0 +1,13 @@
+{
+  "packageKey": "wasp-mts-escort",
+  "packageSha256": "13e2171a0050d6609be946af9293b408b935cb616ce524c1040a5d4cccce1800",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-fighters/wasp_mts_escort_inspect.png",
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "743cc3942d82d16f64b9f508ab8445fc5002b54e7d36ae4ba127f91c3901a595",
+  "contentHash": "ded2280f856ea76e122b94695c7001aecc2ee97abc55de02d78f338ec19b3c8c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -116,11 +116,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "722e548923ca9d2635c41e31c657408e39cfe6da42426eafc87a3e4fe546ea5e",
+      "geometryHash": "b057f4ec19390307f856e103c56cd72dc1644805bad5401355fa9dfe7fe09f13",
       "id": "sf.render.tanker-coupling.mesh.base.primitive.0",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "f7b4b4e644b409cbcb6304cd02f6aed938041962775c5e0e438c8a154483182b",
+      "materialHash": "9219d93a76039df4ec9e989fde326c8d4378e806bfc5ff2eb79e32890e22b1d8",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.tanker-coupling.static-opaque-lane.1",
       "nodeId": "sf.render.tanker-coupling.mesh.base",
@@ -191,7 +191,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e2b347dff5af8d55f46acef4fcab36e689e0cbfe71c74199b02d774558595641",
+      "geometryHash": "14b601718774bd96b7e842f117e2dbf11af29e3cdacdea9b6c23fe26ff0ce195",
       "id": "sf.render.tanker-coupling.mesh.base.primitive.3",
       "indexCount": 528,
       "indexed": true,
@@ -200,7 +200,7 @@
       "meshName": "render:sf.render.tanker-coupling.static-opaque-lane.1",
       "nodeId": "sf.render.tanker-coupling.mesh.base",
       "primitiveIndex": 3,
-      "vertexCount": 192
+      "vertexCount": 288
     },
     {
       "bounds": {
@@ -266,7 +266,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3677da35620ec14c7c52023446b15cf7d80c7b8954dd4532098b7a34ace0e523",
+      "geometryHash": "5e2c4a37a4917a44447abe7681373157f7fb4f71e774320c3b23809080555635",
       "id": "sf.render.tanker-coupling.mesh.base.primitive.6",
       "indexCount": 516,
       "indexed": true,
@@ -275,7 +275,7 @@
       "meshName": "render:sf.render.tanker-coupling.static-opaque-lane.1",
       "nodeId": "sf.render.tanker-coupling.mesh.base",
       "primitiveIndex": 6,
-      "vertexCount": 216
+      "vertexCount": 288
     },
     {
       "bounds": {
@@ -291,7 +291,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e62e8849560fc24afca8bfe1d013d1460dd2f5886ca0805c6387a240340a063a",
+      "geometryHash": "530dee4e65feb41c3c18a5451fd42203289b2c1bce9745b42d6bb0ccf605f55c",
       "id": "sf.render.tanker-coupling.mesh.base.primitive.7",
       "indexCount": 396,
       "indexed": true,
@@ -300,7 +300,7 @@
       "meshName": "render:sf.render.tanker-coupling.static-opaque-lane.1",
       "nodeId": "sf.render.tanker-coupling.mesh.base",
       "primitiveIndex": 7,
-      "vertexCount": 144
+      "vertexCount": 216
     },
     {
       "bounds": {
@@ -316,7 +316,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "78552ca6ddf6ee5d2a3f0f21795bf65aba2d999872f84716ac841f66656d9bb1",
+      "geometryHash": "976fa1a2c86f05f6fff52389a013291acc8da228573d0d094730728899549039",
       "id": "sf.render.tanker-coupling.mesh.base.primitive.8",
       "indexCount": 300,
       "indexed": true,
@@ -325,7 +325,7 @@
       "meshName": "render:sf.render.tanker-coupling.static-opaque-lane.1",
       "nodeId": "sf.render.tanker-coupling.mesh.base",
       "primitiveIndex": 8,
-      "vertexCount": 142
+      "vertexCount": 220
     }
   ],
   "hlods": [],
@@ -368,6 +368,20 @@
       "textures": []
     },
     {
+      "hash": "9219d93a76039df4ec9e989fde326c8d4378e806bfc5ff2eb79e32890e22b1d8",
+      "id": "material:9219d93a76039df4ec9e989f",
+      "name": "esk_deck_grate",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "maintenance_grate",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "a481df9859cff377575cc61f69cff3a91ad70f7e436ea6edc7771d3fe10c5c74",
       "id": "material:a481df9859cff377575cc61f",
       "name": "esk_light_flood",
@@ -385,13 +399,6 @@
       "hash": "f6ac19da4caa1b500dda88b075a51b39f92241b30bb252f2dcf2a8ef20fa2a41",
       "id": "material:f6ac19da4caa1b500dda88b0",
       "name": "esk_pipe_steel",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "f7b4b4e644b409cbcb6304cd02f6aed938041962775c5e0e438c8a154483182b",
-      "id": "material:f7b4b4e644b409cbcb6304cd",
-      "name": "esk_deck_grate",
       "pipelineKey": "opaque:front",
       "textures": []
     }
@@ -1529,19 +1536,27 @@
       "sha256": "16d9479d56919f2cd50a51016e7d9fbab1906a65c9e65cfbc6b874642dd48fd1"
     },
     "sourceGlb": {
-      "bytes": 26528,
-      "sha256": "5a0797a2c8fdc08e0e5849c6de51cc826acb151c53173f0c63683a0e6a1f30fd",
+      "bytes": 84132,
+      "sha256": "2b23ad203ea677056da8b3304e87b9aa4ac3f9a630f64a277f9271739ebdcd21",
       "uri": "place_tanker_coupling.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 14513,
+      "sha256": "8591af9ebcec9755918d20a7ac8d2dd668e6678b913b93d7c5f6d827131bb700",
+      "uri": "assets/ships/render-packages/inputs/tanker-coupling.json"
     }
   },
   "render": {
-    "bytes": 25836,
-    "sha256": "947b1857b1cabaaded4c4f36ba2f1130a14d343c3d0175d628be71c3c84d3371",
+    "bytes": 27572,
+    "resources": [
+      {
+        "bytes": 57531,
+        "mimeType": "image/ktx2",
+        "sha256": "5bc5cfca278c1504ed2feb6e2833a4fac484a51f39de69bc8b4b03872b34f1e8",
+        "uri": "../_shared/images/5bc5cfca278c1504ed2feb6e2833a4fac484a51f39de69bc8b4b03872b34f1e8.ktx2"
+      }
+    ],
+    "sha256": "f8eea332581ec3f27d7bd545ecf9d61f12f8c76b00cf5c1fc87aebec1c5d05ec",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1653,7 +1668,7 @@
     },
     "materialProfiles": [
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 3,
         "role": "hull"
       },
@@ -1948,7 +1963,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_tanker_coupling.glb"
   },
-  "runtimeHash": "714870caca608bf4c0eacdeb2cf49230a0327576e9f5323b6d026564de1b0451",
+  "runtimeHash": "f4c897a619763a7c4676a8f0041e462f376620c4144a09bfc6c9e2d6c9380c0c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

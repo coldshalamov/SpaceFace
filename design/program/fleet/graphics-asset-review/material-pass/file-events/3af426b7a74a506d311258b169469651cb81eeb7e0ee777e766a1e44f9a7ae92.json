@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/sedna_ringworld_city.png",
+  "sha256": "5ab5a2ed3c81ef255aaa4cd759c7f01e2504d8d02a8ef580ce1ebb26a4effc29",
+  "status": "needs follow-up",
+  "reviewed": "Generated industrial city albedo and inspected it mapped to the Sedna arc in matched isolated KTX2 previews.",
+  "changes": "Created reusable 512px source image embedded in the source GLB and compressed release.",
+  "evidence": [
+    ".devshots/sedna-city-ktx-isolated/package-visual/sedna-ringworld-arc-candidate-inspect.png"
+  ],
+  "remaining": "Inspect on the fully loaded landmark during ordinary play and assess residency.",
+  "performance": "One 512px image; GPU residency unmeasured."
+}

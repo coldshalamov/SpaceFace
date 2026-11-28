@@ -1,0 +1,13 @@
+{
+  "packageKey": "seamed-asteroid",
+  "packageSha256": "bb116cb0d72f9789b94656c9107687bea0d786a49f4238ce7d87f80d45a39879",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Detailed rock has a bright yellow-green seam; inspect its color and transitions from other angles in gameplay.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-outpost-material-review/place_asteroid_seamed_inspect.png",
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

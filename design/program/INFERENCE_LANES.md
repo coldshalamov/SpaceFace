@@ -152,7 +152,7 @@ not by adding three rows.
 
 If the owner asks to take a section, develop an area, or fill out the game/world,
 that intent outranks catalog-first selection even when the request is called
-INFERENCE. Use the relevant existing [`FINISH_LANES.md`](./FINISH_LANES.md) area
+INFERENCE. Use the relevant [`build_map.md`](../../build_map.md) chunk
 and its current live owners. Do not create another map, queue, or lane. Bare
 INFERENCE and explicit catalog/row requests keep §0.1; named-domain requests
 keep their existing scope unless the owner explicitly asks for area ownership.

@@ -1,0 +1,11 @@
+{
+  "key": "station-kit-preview-failure",
+  "status": "needs follow-up",
+  "reviewed": "Attempted isolated inspect views for 12 station-kit variants; renderer returned incomplete appearance admission, so none of these frames count as visual review. A later retry produced all 12 isolated views.",
+  "evidence": [
+    ".devshots/station-kit-material-review/report.json",
+    ".devshots/station-kit-material-review-retry/_sheet_inspect.png"
+  ],
+  "remaining": "The retry succeeded; inspect station variants at player scale and assess the admission failure if it recurs.",
+  "changes": "None."
+}

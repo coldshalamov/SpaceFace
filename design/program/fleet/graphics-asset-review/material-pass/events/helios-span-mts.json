@@ -1,0 +1,16 @@
+{
+  "packageKey": "helios-span-mts",
+  "packageSha256": "aa6c1c491fe3b15c2dd08f55185cf1b0f86891e0100d4312723de46038b25a91",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Yellow spine and dark cargo stacks are clear; broad cargo panel surfaces appear plain. Follow-up tested doubling UV scale for the box, blue-gray and teal armor materials across three LODs. A matched packaged view showed no clear improvement. A second candidate bound the 256px small-engine metal sheet to those three materials; preview metadata confirmed 256px maps, but the cargo still appeared largely unchanged at the inspected scale. Neither candidate was integrated.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/helios_span_mts_inspect.png",
+    ".devshots/helios-span-cargo-isolated/package-visual/helios-span-mts-current-inspect.png",
+    ".devshots/helios-span-cargo-isolated/package-visual/helios-span-mts-uv-only-inspect.png",
+    ".devshots/helios-span-cargo-isolated/package-visual/helios-span-mts-candidate-inspect.png",
+    ".devshots/helios-span-cargo-isolated/package-visual/report.json"
+  ],
+  "remaining": "Identify the visible cargo material and inspect closer or on the player route before another treatment; assess practical cost.",
+  "performance": "No shipping changes. The matched previews used 20 draws. The replacement-map candidate would add a 256px image reference; actual GPU residency and frame time are unmeasured."
+}

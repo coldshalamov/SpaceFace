@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/greeble_hatches/greeble_hatches_wear_mask_1k.jpg",
+  "sha256": "6b5ae717d96a7d9d670580cb7ac825e8ae4ac19ecd91a53d2deeade125fd8a42",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear mask. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-3/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

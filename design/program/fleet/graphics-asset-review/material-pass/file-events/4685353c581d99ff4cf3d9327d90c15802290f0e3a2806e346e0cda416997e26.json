@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/place_asteroid_seamed/place_asteroid_seamed_wear_mask_1k.jpg",
+  "sha256": "a33dc51bdad0a1d592e705ef99f64d4d8fbfbd6eb695f7ed5dcce1532abd9b50",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear-mask-labeled image. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-5/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6ecebd4b2a12a11be10d229f4dcf98147b6a9f350719e6106afee7f0946276f5",
+  "contentHash": "a890ec1276f05382e46e2321b8d6e4b35b569f67210830a87d01dc33629a07c5",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -147,7 +147,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f1db5c8507f605e948326183a01e065a497b93143d8ac61310494beeae60d65e",
+      "geometryHash": "c3cab8f977924d11840ac18d76e266bd437a99a6e05e8325f4dc93d7f7a4260d",
       "id": "sf.render.thimble-recorder.node.lod0-armor.primitive.0",
       "indexCount": 504,
       "indexed": true,
@@ -740,19 +740,19 @@
       "sha256": "6adf6051074f59117da9bb31a1814dd4f189a7e59614e9184fa1ba126692d27b"
     },
     "sourceGlb": {
-      "bytes": 339968,
-      "sha256": "5ca41debe7cc66efd0df473905a2032c398f9186c1a35fa54671a3859b43a8ff",
+      "bytes": 345396,
+      "sha256": "8437e414af31a434b762de3bf746d84576ebac8b266545f4c19a07e7d71dfdda",
       "uri": "thimble_recorder.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 7130,
+      "sha256": "04edc8f8789ad4d6d7262c846e90e8b57bb76fdda710b8b90ffc5a45a94c2904",
+      "uri": "assets/ships/render-packages/inputs/thimble-recorder.json"
     }
   },
   "render": {
-    "bytes": 341488,
-    "sha256": "c9029ccc41602bf3160dee3e8052c7b5c3e46de526e585f2f424f506de03df2c",
+    "bytes": 341836,
+    "sha256": "50c4f59f93cca1dcf1a203172909b6ba3c49a8a18b65b74e83eb54cd8148a596",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1030,7 +1030,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/thimble_recorder.glb"
   },
-  "runtimeHash": "96506c2f93ad616f6907b0e917e10d6fc625b10786bbd78d379a230da9385336",
+  "runtimeHash": "708a496f30de08aba2a317174792eaa694034842754b97d6912e9ca70a6d6b56",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

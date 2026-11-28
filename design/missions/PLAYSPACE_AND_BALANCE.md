@@ -1,5 +1,8 @@
 # Designing for how SpaceFace actually moves
 
+> **Provenance (2026-11-27):** rescued from the September finish-expansion pack. The sibling
+> program/asset/effect/workflow brief indexes it cites live only in git history.
+
 ## Use a current reference flight, not cinematic intuition
 
 The shipping game is planar motion seen through an oblique top-down camera. Objects can move much faster after a sling or shove than nominal cruise. A mission that looks spacious in a static editor may become an unreadable blink in flight. Current V3 movement, the speed-normalized Feel Contract and actual camera projection therefore define the scale of every scene. [S07–S09, S12, S22]

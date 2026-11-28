@@ -1,0 +1,19 @@
+{
+  "packageKey": "thimble-recorder",
+  "packageSha256": "50c4f59f93cca1dcf1a203172909b6ba3c49a8a18b65b74e83eb54cd8148a596",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Ring attachment and lid fasteners stand out, while the large dark box sides look plain. Follow-up matched isolated package previews showed that rescaling the existing armor UVs adds visible panel seams to the top plate, while the side casing remains dark and plain. The source and released model retain identical position, normal and node-transform values. The prior brushed-metal mapping candidate affected the ring and was not used. A developer relocation to the Ceres Last Shift site found the recorder entity and reached flight, but the screenshot does not clearly identify the recorder or demonstrate its texture; the in-world visual remains unverified.",
+  "changes": "Rescaled existing armor UVs on the top plate in the authoring and release GLBs and rebuilt the runtime package; reused the same textures and material.",
+  "evidence": [
+    ".devshots/wholeships-material-review-d/thimble_recorder_inspect.png",
+    ".devshots/thimble-uv-isolated/package-visual/thimble-recorder-current-inspect.png",
+    ".devshots/thimble-uv-isolated/package-visual/thimble-recorder-candidate-inspect.png",
+    ".devshots/thimble-uv-isolated/package-visual/report.json",
+    ".devshots/verify-thimble-geometry.mjs",
+    "test/last-shift-recorder-visual.test.mjs",
+    ".devshots/thimble-ceres-world-fixture/report.json",
+    ".devshots/thimble-ceres-world-fixture/integrated.png"
+  ],
+  "remaining": "Inspect ordinary player-route presentation and decide whether the dark side casing needs an affordable treatment; measure gameplay performance and texture residency.",
+  "performance": "Matched isolated previews used four draws each with the same texture set. Release GLB grew from 339,968 to 345,396 bytes; frame time and GPU residency not measured."
+}

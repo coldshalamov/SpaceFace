@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/repair_tender/source/textures/tender_canopy_orm.png",
+  "sha256": "1c75faa0105a3985bb58c51b221e9cd9a1691e9b788f9fccea0f82b909df6e6d",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a packed material-channel image. Runtime use and rendered effect are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-13/contact.png"
+  ],
+  "remaining": "Trace runtime use and inspect the asset in context before accepting its appearance.",
+  "performance": "No shipping change in this inspection."
+}

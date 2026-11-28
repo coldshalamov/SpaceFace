@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/armory/workshop.webp",
+  "sha256": "dde2fa7f7aa2abf0c350090f125145068335c501314986a2e2990f1b3504ef70",
+  "status": "needs follow-up",
+  "reviewed": "Viewed a letterboxed workshop scene, distinct from the isolated object icons in the labeled armory contact sheet (1280x853). src/ui/icons/itemThumbnails.js identifies this directory as one of the item artwork roots.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/armory-icons-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Confirm the specific runtime mapping and inspect its actual UI presentation and legibility before considering this file complete."
+}

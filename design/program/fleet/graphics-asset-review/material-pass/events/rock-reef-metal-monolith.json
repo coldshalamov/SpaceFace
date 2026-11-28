@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-reef-metal-monolith",
+  "packageSha256": "f0dbfe659c5ca9124f85629af504502841d148c8aa47ef35739ed0ba0818a5b2",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Dark crag surface has fine highlights; resembles metallic ore closely in this lighting.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-b/place_rock_reef_metal_monolith_inspect.png",
+    ".devshots/rock-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides, ordinary player-route scale and distinctiveness between material families; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

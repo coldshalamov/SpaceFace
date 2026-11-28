@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-aft-cargo-module",
+  "packageSha256": "34f2d2f87b256e71e01f5ab95af4ba472e7bb44badeb4452f16bb9f50448c8eb",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Striped cargo shell and broken contents read as wreckage; exposed dark fragments need a closer angle.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-a/place_aftermath_aft_cargo_module_inspect.png",
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

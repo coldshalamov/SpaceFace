@@ -1,0 +1,24 @@
+{
+  "packageKey": "aftermath-deb-liner-hull-panel",
+  "packageSha256": "b8b474377343e65f3f8923ea9a96c32e5d42ff1594b63f6532bb345444b5979b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Hull shows fine panel detail and bright windows; broad broken cut face appears plain. Inspected the source GLB and its shared scorch base-color image: the large Drum scorch triangles have nonzero UV area (the largest maps about 7.08 UV square units), so the blank-looking face is not explained by a completely collapsed UV. The source scorch material has a very dark base-color factor (approximately 0.0086, 0.0065, 0.0052 in glTF linear RGB); renderer treatment and the actual face assignment still need checking before changing it. A rendered material-isolation test colored Forge_massline_express_liner_wk_scorch red and confirmed that it covers the broad plain broken face. Baseline and isolated renders both reported 9 draws. A separate candidate reusing the existing hull panel map is queued for preview. The isolated candidate attempted to reuse the existing hull panel map with a brighter material factor, but the cut face still looked largely smooth in the preview. The candidate has not been integrated; the diagnostic did not separately prove the replacement map was bound. Generated a dark damaged-surface candidate and queued a 512px runtime preview that explicitly records texture binding; the candidate has not been integrated. The 512x512 generated candidate has mean opposite-edge RGB differences of 9.47/255 horizontally and 11.71/255 vertically; seamless tiling is not established and must be judged on the model. A rendered 512px generated damaged-surface candidate was confirmed bound to the scorch material and used 9 draws like baseline. At the original UV scale the detail repeats too finely and still reads largely smooth; a larger-scale candidate is in progress. Scaled candidate preview timed out after 180 seconds waiting for fleet-look readiness before producing any frames; the result is inconclusive, not a visual rejection. A retry with page-error and failed-request logging also timed out waiting for preview readiness without reporting either; a startup-state capture is queued to identify the failure. Startup diagnostic timed out after 90 seconds on the SpaceFace boot overlay showing Reading the opening scenario, before fleet-look became ready; no browser error or failed request was reported. This is a startup failure, not a verdict on the candidate. The scaled 512px candidate subsequently rendered with a confirmed material binding and 9 draws. It adds faint streaks, but the cut face still reads largely smooth and the pattern resembles rock rather than exposed ship structure; rejected rather than integrated. The boot trace succeeded on this run after earlier timeouts, without establishing their cause.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-a/place_aftermath_deb_liner_hull_panel_inspect.png",
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png",
+    ".devshots/aftermath-scorch-map.png",
+    ".devshots/liner-cut-test/baseline.png",
+    ".devshots/liner-cut-test/red.png",
+    ".devshots/liner-panel-test/baseline.png",
+    ".devshots/liner-panel-test/red.png",
+    ".devshots/liner-cut-texture-512.png",
+    ".devshots/liner-cut-texture-test/baseline.png",
+    ".devshots/liner-cut-texture-test/red.png",
+    ".devshots/liner-cut-startup-diagnostic/startup.png",
+    ".devshots/liner-cut-boot-trace/baseline.png",
+    ".devshots/liner-cut-boot-trace/red.png"
+  ],
+  "remaining": "Develop a more legible, appropriate exposed-structure finish for the cut face and inspect it in ordinary gameplay, including practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

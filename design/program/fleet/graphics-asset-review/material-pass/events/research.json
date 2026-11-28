@@ -1,0 +1,13 @@
+{
+  "packageKey": "research",
+  "packageSha256": "004a2ab6d12e2142eadcd187ab17a685ad2521ffffd8ba52202055698017bc1c",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Array arms and central hub remain distinct at this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-base-material-review/place_station_research_inspect.png",
+    ".devshots/station-base-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

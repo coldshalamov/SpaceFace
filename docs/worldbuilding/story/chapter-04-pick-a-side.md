@@ -84,7 +84,7 @@ This is the moral x-ray. The clerk's laugh is not the laugh of a man who doesn't
 | character | `npc_mira` | Free Captains runs through her freight system (player doesn't see) |
 | faction | `faction_mts` | Traders Guild door |
 | faction | `faction_scn` | Patrol Authority door |
-| faction | `faction_reach` | Free Captains door |
+| faction | `faction_free` | Free Captains door |
 | world | `world_io` | clearing station in the contested band |
 | chapter-beat | B4 | pick-a-side; grand-inquisitor-ui |
 

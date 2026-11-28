@@ -1,0 +1,12 @@
+{
+  "packageKey": "scissorwake-lod1",
+  "packageSha256": "62d9ebb520842659892a5beef52b8d8b568a81838be0ed40b3be140cf7724984",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD1 inspect view: Long forked arms and orange light strips remain recognizable. Packaged geometry has 6057 vertex references and 5830 indexed triangles; preview observed 19 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-c/scissorwake_lod1_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/greeble_rcs/greeble_rcs_trim_sheet_1k.jpg",
+  "sha256": "c2beb3838707f04a020bbc8ebb978f70d140904a1adbc44198a69bd359f2af89",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image's actual runtime binding and rendered effect have not been established. It is byte-identical to assets/ships/parts/textures/greeble_pipes/greeble_pipes_trim_sheet_1k.jpg, assets/ships/parts/textures/greeble_vents/greeble_vents_trim_sheet_1k.jpg.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-3/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

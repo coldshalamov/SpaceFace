@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/drifter/source/textures/drifter_warning_normal.png",
+  "sha256": "d1ed82cec8dcfae949f87d441c6fac9ef3dcd3824bda3a460bd80aa4fdd7c6c2",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a normal-map-labeled image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-5/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/stations/station_coalition.webp",
+  "sha256": "7771d47cb9ad3100f0d3513bc92aabfa9bb7a0a8c0e806e6608ea0c8c203e28b",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 1536x1024 station illustration in the labeled full-image contact sheet. It shares the industrial space-station style, warm lights and dark palette of the set; detail readability in its actual UI remains unverified.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-art-index.png",
+    "src/ui/loadingPresenter.js",
+    "src/ui/screens/codex.js"
+  ],
+  "remaining": "Check its actual runtime use, crop and legibility, and inspect its separate thumbnail variant."
+}

@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/stations/station_eunomia.webp",
+  "sha256": "339e23ae680d35caa1294a55f6323c682bcf00546a2c2c5dc3ae08fc70b4e628",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 1536x1024 station illustration in the labeled full-image contact sheet. It shares the industrial space-station style, warm lights and dark palette of the set; detail readability in its actual UI remains unverified.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-art-index.png",
+    "src/ui/loadingPresenter.js",
+    "src/ui/screens/codex.js"
+  ],
+  "remaining": "Check its actual runtime use, crop and legibility, and inspect its separate thumbnail variant."
+}

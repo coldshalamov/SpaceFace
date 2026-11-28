@@ -1,0 +1,12 @@
+{
+  "packageKey": "ironback-production-v1",
+  "packageSha256": "60753655fb45e2da6d680d43a2487c920a9f1ea3fca2a4ba145a4fa9766a1079",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Segmented body and red spine are clear; darker broad armor surfaces need closer inspection.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-b/ironback_production_v1_inspect.png"
+  ],
+  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

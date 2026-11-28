@@ -1,0 +1,12 @@
+{
+  "packageKey": "towline-odo",
+  "packageSha256": "8a59893e48dc15bd16f021bed42eead9357a060c8f343f40f601dde733570b1e",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Long teal hull and rear drum are recognizable; broad body finish and open nose need closer inspection.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-d/towline_odo_inspect.png"
+  ],
+  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

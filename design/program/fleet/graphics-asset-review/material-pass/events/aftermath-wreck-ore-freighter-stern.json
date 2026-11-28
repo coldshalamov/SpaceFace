@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-ore-freighter-stern",
+  "packageSha256": "0159425b5a75939a3248dc9bd84ec9987e6c989cd9820f0a820a08493ee015a6",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Stern shows panelled cabin, lit windows and cargo, with dark cut details.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-d-retry/place_aftermath_wreck_ore_freighter_stern_inspect.png",
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

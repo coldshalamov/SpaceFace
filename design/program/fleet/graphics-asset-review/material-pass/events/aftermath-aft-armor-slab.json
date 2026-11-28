@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-aft-armor-slab",
+  "packageSha256": "4211d529062f1df0eed6bfc6df8290797e1321d7d0277b54318682c4f82b4b34",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Dark armor slab and detached plate are visible; check the broad dark face from another angle.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-a/place_aftermath_aft_armor_slab_inspect.png",
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,11 @@
+{
+  "path": "assets/ships/release/render-packages/_shared/images/12e70c57785770abfd4815b8aeb3eed3581f99b0785a1aab47d588f9487275dd.ktx2",
+  "sha256": "12e70c57785770abfd4815b8aeb3eed3581f99b0785a1aab47d588f9487275dd",
+  "status": "needs follow-up",
+  "reviewed": "Compressed runtime image is derived from the inspected source and shared by the two monolith packages.",
+  "evidence": [
+    ".devshots/monolith-stone-candidate/_sheet_inspect.png",
+    ".devshots/monolith-stone-packaged-isolated/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect packaged appearance in Adventure and measure gameplay texture cost."
+}

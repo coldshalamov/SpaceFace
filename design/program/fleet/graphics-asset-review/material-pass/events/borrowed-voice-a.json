@@ -1,0 +1,18 @@
+{
+  "packageKey": "borrowed-voice-a",
+  "packageSha256": "3830704abb82d60cab937170a72c3b29c65be697912e45dc4a087d3a4b2d563e",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Dish, handles and illuminated panel read clearly; large box side panels are smooth and subdued beside the detailed top. A matched packaged trial tripled UVs on the existing armor, hull and brushed-metal maps. The top gained more closely spaced panel lines, but existing side seams became less legible, so the candidate was rejected.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-a/borrowed_voice_a_inspect.png",
+    ".devshots/inspect-borrowed-voice.mjs",
+    ".devshots/inspect-borrowed-uv.mjs",
+    ".devshots/borrowed-voice-bounds.mjs",
+    ".devshots/borrowed-voice-uv-isolated/package-visual/borrowed-voice-a-current-inspect.png",
+    ".devshots/borrowed-voice-uv-isolated/package-visual/borrowed-voice-a-candidate-inspect.png",
+    ".devshots/borrowed-voice-uv-isolated/package-visual/report.json"
+  ],
+  "remaining": "Inspect the ordinary player route and its side panels at gameplay scale; if improvement is warranted, target side faces without degrading their existing seams, and assess practical rendering cost.",
+  "performance": "Rejected trial used eight draws in both matched isolated previews and changed no shipping asset. Runtime frame time remains unmeasured."
+}

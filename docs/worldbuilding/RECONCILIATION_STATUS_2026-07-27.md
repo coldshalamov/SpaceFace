@@ -32,5 +32,5 @@ are integrated as *reference drafts* so the work is not lost, not as law.
 For each file: diff against the nearest committed-canon counterpart (if any), resolve conflicts in
 favor of committed canon unless there is an explicit product decision, then remove the file from the
 "unreconciled" list above. When the list is empty, delete this banner. The reconciliation task is
-tracked in the program backlog under M5-STORY (`design/program/02_REMAINING_WORK.md`), which the
+tracked in the program backlog under M5-STORY (`build_map.md`), which the
 repo already marks PARTIAL — these drafts are input to that work, not completion of it.

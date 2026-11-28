@@ -1,0 +1,17 @@
+{
+  "system": "Beacon lamp scaling",
+  "status": "needs follow-up",
+  "reviewed": "Ordinary Adventure opening seed 4242 showed a large solid cyan quadrilateral near Helios; scene inspection identified sf-beacon-lamp-494 at the same screen coordinates, with approximately 101 x 121 x 121 world-unit bounds on a procedural buoy. The root scales by beacon radius and the bead previously applied a world-unit radius again. After the fix, the same entity measured approximately 7.3 x 8.7 x 8.8 world units. The ordinary Adventure opening frame no longer shows the cyan rectangle.",
+  "changes": "Compensate lamp local position and scale for the buoy root world scale, preserving world-unit size and mast height. No new geometry, materials, textures or draw calls.",
+  "source": "src/render/beaconLampLife.js",
+  "sha256": "198a406a797964e3f3afe21ba2fd713ed1b8c1512eeb0ac9f2ee7d48a3c1e3d5",
+  "evidence": [
+    ".devshots/spindle-opening-route/frames/01-25-objective.png",
+    ".devshots/opening-blue-panel-route/report-before.json",
+    "test/inf-beacon-lamp.test.mjs",
+    ".devshots/opening-blue-panel-route/report.json",
+    ".devshots/opening-blue-panel-route/scene.png"
+  ],
+  "remaining": "Measure any performance effect. The rescue package boundary test fails on a pre-lamp stand-in bound comparison; other beacon variants need ordinary-route inspection.",
+  "performance": "Same bead and draw count; bounded per-beacon world-scale calculation added, frame-time impact not measured."
+}

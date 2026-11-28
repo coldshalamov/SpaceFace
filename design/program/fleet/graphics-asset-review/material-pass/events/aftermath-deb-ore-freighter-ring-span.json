@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-deb-ore-freighter-ring-span",
+  "packageSha256": "f746f551f3d5c1e6fbd3d9b0913b3f00a11262e328b082938880a005ca3be96e",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Curved structural span is largely dark and plain at this view; inspect its other side in context.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-b/place_aftermath_deb_ore_freighter_ring_span_inspect.png",
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,12 @@
+{
+  "packageKey": "ranger-production-v1-lod1",
+  "packageSha256": "940094970c49696ecad87aeaaced02d9daefd2d1c304b833b00fc649651e6e2e",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD1 inspect view: Dark swept hull, teal lights and rear pods remain recognizable. Packaged geometry has 11385 vertex references and 11290 indexed triangles; preview observed 19 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-c/ranger_production_v1_lod1_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

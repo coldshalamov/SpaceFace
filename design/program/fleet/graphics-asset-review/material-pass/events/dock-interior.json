@@ -1,0 +1,18 @@
+{
+  "packageKey": "dock-interior",
+  "packageSha256": "03ac80587eed36016f6043223c163b91d718b104358a3363a7058495772d8bc1",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Dock interior has lighting and fittings, but its very large exterior wall reads as a blank dark gradient. Final packaged inspect view shows readable panel detail on the formerly flat exterior wall. A forced-dock station capture reached Shipyard, but displayed a schematic instead of the dock backdrop; the script subsequently timed out on a spatial-slot selector. This does not establish the ordinary player route.",
+  "changes": "Scaled the main armor UVs and lightened the armor factor so the existing panel image reads on the wall; no new image or geometry.",
+  "evidence": [
+    ".devshots/world-material-review-a/place_dock_interior_inspect.png",
+    ".devshots/world-material-review-a/_sheet_inspect.png",
+    ".devshots/dock-walls-packaged-final/place_dock_interior_inspect.png",
+    ".devshots/dock-uv-candidate-v2/__codex_dock_test_inspect.png",
+    "test/dock-wall-surfaces.test.mjs",
+    ".devshots/station-restore/graphics-dock-surface-current/tab-shipworks.png",
+    "scripts/capture-station-tabs.mjs"
+  ],
+  "remaining": "Find and inspect the player route that displays the dock backdrop; assess frame-time and GPU-memory impact.",
+  "performance": "Packed primitive, material and image counts remain unchanged. Gameplay performance and GPU-memory impact are unmeasured."
+}

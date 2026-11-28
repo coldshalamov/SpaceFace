@@ -1,0 +1,14 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.arena.storm-lattice@2x.webp",
+  "sha256": "748df2d8ea2ff7c0d2afe1430cd4c2e5b15d333bef1dc68e5b670b428afed50c",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the loading illustration on a contact sheet: Electrical towers and arcs on a reflective industrial deck. The 1280x720 WebP counterpart has identical decoded RGBA pixels to the PNG.",
+  "changes": "Encoded a lossless WebP copy and changed the loading presenter to use it.",
+  "evidence": [
+    ".devshots/arena-loading-lossless/contact.jpg",
+    ".devshots/encode-arena-loading-lossless.mjs",
+    "src/ui/loadingPresenter.js"
+  ],
+  "remaining": "Confirm the loading artwork is rendered correctly on supported player routes; assess transfer and decode behavior.",
+  "performance": "File size 1,083,688 bytes. The WebP variant retains original pixel dimensions and pixels; in-game decoding cost is unmeasured."
+}

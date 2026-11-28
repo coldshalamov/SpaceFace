@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/weapon_lance/weapon_lance_trim_sheet_1k.jpg",
+  "sha256": "0f8d4ba2237ae5b59a44e9348fbf8e12824d0f37cf55157131f941cc1e490af8",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-8/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

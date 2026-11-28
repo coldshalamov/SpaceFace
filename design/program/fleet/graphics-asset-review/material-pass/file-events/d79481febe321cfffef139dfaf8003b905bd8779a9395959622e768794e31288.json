@@ -1,0 +1,11 @@
+{
+  "path": "assets/fx/thruster/rcs_sheath_puff_v1.png",
+  "sha256": "07dfe0b3b22ef2aae03fce8bf28f99b21022b233a3c9c1636bc292f0c3b9486a",
+  "status": "needs follow-up",
+  "reviewed": "Inspected individual image in the labeled contact sheet (128x64). A faint small-scale sheath and puff mask. Listed in the deterministic thruster texture catalog.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fx-surface-index.png"
+  ],
+  "remaining": "Inspect the animated layered effect on the ordinary player route and assess visibility, visual consistency and practical performance."
+}

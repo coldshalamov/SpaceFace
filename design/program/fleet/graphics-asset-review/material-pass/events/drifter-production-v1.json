@@ -1,0 +1,13 @@
+{
+  "packageKey": "drifter-production-v1",
+  "packageSha256": "c5104aa4f14200fb2094e4c8e8823809adac0d42ef283067c9cd57a3a9311da3",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Dark hull, orange trim and illuminated details read similarly across the LOD views.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-fighters/drifter_production_v1_inspect.png",
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-frag-plate-curl",
+  "packageSha256": "b89f3bb986210b412af8fe4ffba86f811384e8e6c255b715f4951ad609be8b12",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Bent plate shows ribbed panels and rivets with a dark plain fragment alongside.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-b/place_aftermath_frag_plate_curl_inspect.png",
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

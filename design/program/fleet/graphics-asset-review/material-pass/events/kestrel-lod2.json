@@ -1,0 +1,21 @@
+{
+  "packageKey": "kestrel-lod2",
+  "packageSha256": "14b0100ebd408b9dd4c2b982f783d864dd773b6c014cb368b0663a98a66cc6b2",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Prominent cyan hull stripe from full model is absent in this view. A matched packaged candidate restores the full-detail cyan light geometry on this existing material. The isolated view shows the strip continuously. Current LOD policy keeps player, named, interactive, mission-critical and non-hostile ships at full detail; separate lower-detail files are eligible for anonymous hostile ships.",
+  "changes": "Replaced only the cyan-light mesh with the full-detail light geometry while retaining its existing material and node.",
+  "evidence": [
+    ".devshots/ship-material-review-core/kestrel_lod2_inspect.png",
+    ".devshots/ship-material-review-core/_sheet_inspect.png",
+    ".devshots/kestrel-cyan-isolated/package-visual/kestrel-lod2-current-inspect.png",
+    ".devshots/kestrel-cyan-isolated/package-visual/kestrel-lod2-candidate-inspect.png",
+    ".devshots/kestrel-cyan-isolated/package-visual/report.json",
+    ".devshots/inspect-kestrel-lods.mjs",
+    ".devshots/kestrel-cyan-info.mjs",
+    ".devshots/make-kestrel-cyan-lods.mjs",
+    "src/render/wholeShipLodPolicy.js",
+    "test/inference-pic-01-npc-kestrel-body.test.mjs"
+  ],
+  "remaining": "Inspect actual LOD transitions in ordinary gameplay, including other viewing angles and light separation; measure frame time on representative hardware. Kestrel material-truth V6 tests cannot complete because their expected build report is absent.",
+  "performance": "Matched isolated previews report 34 draws before and after; existing texture and material counts are unchanged. Cyan geometry increases from 3 to 18 triangles. Release GLB grows from 472,460 to 483,080 bytes. Gameplay frame time is unmeasured."
+}

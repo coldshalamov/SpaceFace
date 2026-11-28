@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/cockpit_dome/Material_Hull_ao_1k.png",
+  "sha256": "e97abe34e6356ec2cbdb29a0b4632835f3c101fcc421664f67f15a6e4571a382",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This is a source image; its actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-1/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty areas in a mask may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

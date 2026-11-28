@@ -1,0 +1,22 @@
+{
+  "packageKey": "engine-ion-twin",
+  "packageSha256": "bacdce71c652ff985423ed7511c7639a87310a0fb90917fd027fd6cce90d1238",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Twin housings and cyan accents visible; broad cylindrical sides are plain in this view. Follow-up inspected the shared trim sheet and traced its UVs: the initial generated replacement was too subtle, but an adjusted 512px version adds visible panel and maintenance detail to the upper deck in matched packaged views. The cyan markings remain, and the cylinders remain dark and subdued. The engine is referenced by Pelican, Ironback, and the large reaction drive. A developer relocation found two live Pelicans in Helios, but the selected ship exposed no engine_ion_twin nodes in its current view root and the screenshot did not identify this engine. It therefore does not establish mounted use or appearance.",
+  "changes": "Replaced the existing color trim sheet with a detailed 512px generated and adjusted sheet; same material and texture slots, original geometry and transforms.",
+  "evidence": [
+    ".devshots/part-material-review-a/engine_ion_twin_inspect.png",
+    ".devshots/part-material-review-a/_sheet_inspect.png",
+    "assets/ships/parts/textures/engine_ion_twin/trim_sheet_detailed.png",
+    ".devshots/ion-twin-detail-isolated/package-visual/engine-ion-twin-current-inspect.png",
+    ".devshots/ion-twin-detail-isolated/package-visual/engine-ion-twin-candidate-inspect.png",
+    ".devshots/ion-twin-detail-isolated/package-visual/engine-ion-twin-candidate-place.png",
+    ".devshots/ion-twin-detail-isolated/package-visual/report.json",
+    ".devshots/verify-ion-twin-geometry.mjs",
+    ".devshots/ion-twin-pelican-fixture/report.json",
+    ".devshots/ion-twin-pelican-fixture/actual.json",
+    ".devshots/ion-twin-pelican-fixture/integrated.png"
+  ],
+  "remaining": "Inspect mounted ordinary-route presentation, especially dark cylinders; measure performance and texture residency. The broad authored-plan suite reports an LOD expectation mismatch in initial ship admission (lod2 versus lod0), outside the image change.",
+  "performance": "Both matched isolated views used 17 draws and three images. The color map was reduced from 1024 to 512 pixels, with unchanged texture count; the release GLB increased from 157,040 to 447,012 bytes. GPU residency, download/startup and gameplay frame time are unmeasured."
+}

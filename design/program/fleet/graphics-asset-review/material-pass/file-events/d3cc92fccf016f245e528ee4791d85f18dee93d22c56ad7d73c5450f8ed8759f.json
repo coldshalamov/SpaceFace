@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/engine_ion_small/trim_sheet_detailed.png",
+  "sha256": "6afaad490f79231c151d135e4dce2018eb1fe51b16a61b574f8ead7cf29c6bc4",
+  "status": "needs follow-up",
+  "reviewed": "Generated 256px trim sheet inspected directly and in a matched package preview; panel and wear detail is visible after a cap UV remap.",
+  "changes": "Added source artwork embedded in engine_ion_small authoring and release assets.",
+  "evidence": [
+    ".devshots/ion-small-detail-isolated/package-visual/engine-ion-small-candidate-inspect.png"
+  ],
+  "remaining": "Inspect mounted ordinary-route appearance and measure actual performance.",
+  "performance": "Replaces an existing 256px texture with no added slot; frame-time and residency unmeasured."
+}

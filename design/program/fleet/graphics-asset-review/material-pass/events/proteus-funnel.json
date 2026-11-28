@@ -1,0 +1,16 @@
+{
+  "packageKey": "proteus-funnel",
+  "packageSha256": "4a4d6b6403cde652299f13a4845051dd3b84d47620fa195766dba48dd7824778",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Long housing has illuminated strips and a panelled top; inspect its dark side surfaces. Temporary sixfold brightness comparisons for the two dark hull materials did not visibly resolve the broad wall; the source design calls for a near-black cut interior.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-c/place_proteus_funnel_inspect.png",
+    ".devshots/world-material-review-c/_sheet_inspect.png",
+    ".devshots/proteus-material-isolation/place_proteus_funnel_hull.png",
+    ".devshots/proteus-material-isolation/place_proteus_funnel_deep.png",
+    "tools/blender/forge/ships/place_proteus_funnel.py"
+  ],
+  "remaining": "Inspect in the Adventure sector and develop a legible treatment that preserves the dark cut interior.",
+  "performance": "No shipping changes in this inspection."
+}

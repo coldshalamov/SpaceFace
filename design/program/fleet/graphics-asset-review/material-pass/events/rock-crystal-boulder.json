@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-crystal-boulder",
+  "packageSha256": "76958a57e02d2ad8593f6e1cca8c34575261dc2af6e4da346344aef20ad1d1bc",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Purple crag surface and crystal spikes read consistently across the family in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-a/place_rock_crystal_boulder_inspect.png",
+    ".devshots/rock-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -141,12 +141,12 @@ docs/worldbuilding/
   sheets/
     README.md            (this file)
     INDEX.md             (master entity × sheet × chapter map)
-    characters/          (17 files)
-    factions/            (8 files)
-    worlds/              (11 files)
+    characters/          (24 files; 17 canon + 7 fenced expansion)
+    factions/            (9 files; free-frontier is fenced)
+    worlds/              (12 files incl. sector-wonders)
     commodities/         (6 files; narrative concepts, not runtime cmdty_* IDs)
     chapters/            (8 beat sheets)
-    groups/ gangs/ rivals/ crew/ ships/
+    groups/ gangs/ rivals/ crew/ ships/ species/ stations/
   DOSTOYEVSKY-LAYER.md   (craft scaffold and element map)
   story/
     chapter-00-cold-start.md         (B0 prose frame)

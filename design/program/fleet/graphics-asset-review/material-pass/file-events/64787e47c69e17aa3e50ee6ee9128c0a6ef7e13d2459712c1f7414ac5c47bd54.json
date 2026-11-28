@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/fortify_reflector.webp",
+  "sha256": "d3f1ae0ca150ea5bfbd1e05bd3be72c90cc4fc5b2973ac3f7827eac740954143",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled weapon or device image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

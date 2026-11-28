@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/drifter/source/textures/drifter_hull_basecolor.png",
+  "sha256": "eae62c307fbe0000a2df9a1282a44ab8c7d8e50db1c565316c372b8ddff80ed3",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a base-color image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-5/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

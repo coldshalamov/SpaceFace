@@ -1,0 +1,14 @@
+{
+  "packageKey": "works-conduit-lane-cross",
+  "packageSha256": "c362d0d92b97653b0f8da19bbcae8df3c35471b915980b8ff9f233a80566917f",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Crossing rails and central machinery are distinct; the perimeter girders have broad flat ochre faces. The package uses a shared mapped material, including normal and ORM maps; apparent flatness is a visual observation rather than a missing-map diagnosis. The assembled lane network was also inspected at work and site distances: connections read as a continuous patterned route at the work distance, where the isolated side-panel flatness is less prominent.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/works-conduits-material-review/place_works_conduit_lane_cross_inspect.png",
+    ".devshots/works-conduits-network-review/conduit_network_lane_work.png",
+    ".devshots/works-conduits-network-review/conduit_network_lane_site.png"
+  ],
+  "remaining": "Inspect in the ordinary player route and assess whether the close-up surface inconsistency warrants a targeted atlas change without harming seams or rendering performance.",
+  "performance": "No shipping changes in this inspection."
+}

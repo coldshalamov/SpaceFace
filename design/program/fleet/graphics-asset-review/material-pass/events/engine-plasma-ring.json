@@ -1,0 +1,17 @@
+{
+  "packageKey": "engine-plasma-ring",
+  "packageSha256": "ffe0ee3e086bbf920e3b4cf417651202b76e3c422bd7b3158ed8e8cc41b83c48",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect views showed the original housing, outer ring and drive details all uniformly cyan and emissive. A matched candidate gives the physical housing and outer ring a worn metal surface while retaining the cyan inner ring and drive effects. Both views report seven draws.",
+  "changes": "Assigned a new mechanical material to the housing and outer ring and reused the generated 256px ion-small trim sheet; retained the existing emissive material on energy details. Source and release positions, normals and node transforms remain unchanged.",
+  "evidence": [
+    ".devshots/part-material-review-a/engine_plasma_ring_inspect.png",
+    ".devshots/plasma-housing-isolated/package-visual/engine-plasma-ring-current-inspect.png",
+    ".devshots/plasma-housing-isolated/package-visual/engine-plasma-ring-candidate-inspect.png",
+    ".devshots/plasma-housing-isolated/package-visual/report.json",
+    ".devshots/verify-plasma-housing-geometry.mjs",
+    "assets/ships/parts/textures/engine_ion_small/trim_sheet_detailed.png"
+  ],
+  "remaining": "Inspect the mounted engine through the ordinary player route at gameplay scale, including the retained cyan energy elements; measure loading, GPU texture residency and frame time.",
+  "performance": "Matched isolated previews report seven draws each. The release has four images rather than three and grows from 70,128 to 158,024 bytes; runtime texture residency, shader compilation and frame-time impact have not been measured."
+}

@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9f5c007eb99f2057ed2964086f8b189274924d0f94f56896e91c98bdb9344844",
+  "contentHash": "c118fb1782e1a6dd6de8101c49863459445fe779529e810cb8fcceec4d1a2d14",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,7 +70,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9850d31cc6898979a3a824e762531ea7e21df4db763d28e00ee30cc8638f4008",
+      "geometryHash": "7f86df7268736c92d1fff9a939b8800591e0c2064adce686bd48402cdcfe0138",
       "id": "sf.render.customs-pylon.mesh.aperture.primitive.0",
       "indexCount": 372,
       "indexed": true,
@@ -79,7 +79,7 @@
       "meshName": "render:sf.render.customs-pylon.static-opaque-lane.1",
       "nodeId": "sf.render.customs-pylon.mesh.aperture",
       "primitiveIndex": 0,
-      "vertexCount": 190
+      "vertexCount": 268
     },
     {
       "bounds": {
@@ -145,11 +145,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a28e066c65cd0ca4411023399e1362473427bf567fd257e8d167eccd62210ebb",
+      "geometryHash": "f85c7d3e82622b59cc2de888e1c0a6a1fe102b58546587e6c9679e9787e79791",
       "id": "sf.render.customs-pylon.mesh.aperture.primitive.3",
       "indexCount": 144,
       "indexed": true,
-      "materialHash": "e76428a023b51c64a1243fbd3f92ab31c3075a17d4f9f6ffd436fb1213f5609e",
+      "materialHash": "fc7a1976bd12468a02d1f410646b9b78d1bff2968cbe3947f8b989a9851edda5",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.customs-pylon.static-opaque-lane.1",
       "nodeId": "sf.render.customs-pylon.mesh.aperture",
@@ -208,18 +208,25 @@
       "textures": []
     },
     {
-      "hash": "e76428a023b51c64a1243fbd3f92ab31c3075a17d4f9f6ffd436fb1213f5609e",
-      "id": "material:e76428a023b51c64a1243fbd",
-      "name": "esk_paint_authority_navy",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "ef83aaa905288b1ffc8a4f70a3e53b116e2023318bdaa0f61fc2789039568538",
       "id": "material:ef83aaa905288b1ffc8a4f70",
       "name": "esk_struct_alloy",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "fc7a1976bd12468a02d1f410646b9b78d1bff2968cbe3947f8b989a9851edda5",
+      "id": "material:fc7a1976bd12468a02d1f410",
+      "name": "esk_paint_authority_navy",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "authority_panels",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -767,19 +774,27 @@
       "sha256": "32253fa961cbc488a4f4fa6c324f38615b461f809857082c58f56768b0a8628b"
     },
     "sourceGlb": {
-      "bytes": 15412,
-      "sha256": "02848eaa176d03408a6721d372ed1bf4ebf5cb9d4554b8588f6a96cff5abfc0f",
+      "bytes": 69564,
+      "sha256": "e5f9d32c47763ba758f07c7331a420942b894892b9364b2b3fe7e26c65bedc9a",
       "uri": "place_customs_pylon.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 8340,
+      "sha256": "7b645e682b64c9bbc54ca6f498a401a3460f5ae14c08d581485afc596f6475ad",
+      "uri": "assets/ships/render-packages/inputs/customs-pylon.json"
     }
   },
   "render": {
-    "bytes": 14156,
-    "sha256": "e5737c7a1936e36ca98f39cffc854692779022e8409ab452ca895fef8c469af4",
+    "bytes": 15712,
+    "resources": [
+      {
+        "bytes": 52019,
+        "mimeType": "image/ktx2",
+        "sha256": "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
+        "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
+      }
+    ],
+    "sha256": "21197b43592704f9739b360a3cfc0511ebf827ab2ad67ed06322533b52cb6e75",
     "uri": "render.glb"
   },
   "runtime": {
@@ -868,7 +883,7 @@
         "role": "warning"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 6,
         "role": "hull"
       },
@@ -1020,7 +1035,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_customs_pylon.glb"
   },
-  "runtimeHash": "0d397f1510d249dd7ce7c03804d10b7c7617d9e4a583155a2bf9c95228f9a43f",
+  "runtimeHash": "40cf457ec1b603c04b26d6fa3be9256a95c18bd6607faf0441b2578cdd89452d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

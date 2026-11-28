@@ -1,0 +1,17 @@
+{
+  "packageKey": "47a-rescue-capsule",
+  "packageSha256": "83ee56bcb80c707b9fc357b9dac2b2694056e6465cea4b3fd1c753690dee70f6",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Panel seams visible on the hull; lights and orange band read distinctly. Follow-up inspected the broad front end plate and traced it to a dark mechanical material that already samples a shared machinery atlas. A generated hatch was packed into unused atlas space and mapped to the front plate across all three LODs; a matched isolated package comparison showed no clear visual improvement under the existing material and lighting. The candidate was rejected rather than replace a shared texture with a capsule-specific resident copy for an imperceptible result.",
+  "changes": "None yet.",
+  "evidence": [
+    ".devshots/place-material-review-industrial/place_47a_rescue_capsule_inspect.png",
+    ".devshots/place-material-review-industrial/_sheet_inspect.png",
+    ".devshots/capsule-hatch-isolated/package-visual/47a-rescue-capsule-current-inspect.png",
+    ".devshots/capsule-hatch-isolated/package-visual/47a-rescue-capsule-candidate-inspect.png",
+    ".devshots/capsule-hatch-isolated/package-visual/report.json",
+    ".devshots/capsule-machinery-occupied.png"
+  ],
+  "remaining": "Inspect the ordinary player route and other angles; the front plate may need material or lighting treatment that retains shared texture residency, rather than the rejected atlas candidate.",
+  "performance": "No shipping changes. Both isolated candidate and current packages submitted nine draws; candidate would have replaced a shared atlas with a unique 512px atlas, so texture residency could increase and was not accepted."
+}

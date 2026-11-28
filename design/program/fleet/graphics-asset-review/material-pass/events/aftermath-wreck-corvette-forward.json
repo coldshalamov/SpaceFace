@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-corvette-forward",
+  "packageSha256": "143810ad68756427803c772a4fc34c88234247923423c0c172bf5bb60f13d775",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Corvette forward wreck shows a coherent painted hull and mounts; inspect broken surfaces and sides.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-b/place_aftermath_wreck_corvette_forward_inspect.png",
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

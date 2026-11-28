@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/weapon_railgun/weapon_railgun_trim_sheet_1k.jpg",
+  "sha256": "f8e64aca48b7f5e56f3760dbe137b1aaee69645379ac4f32eb2b58c0e6638ce3",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-8/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

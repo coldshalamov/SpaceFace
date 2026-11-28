@@ -1,0 +1,16 @@
+{
+  "packageKey": "var-station-kit-drift-v01",
+  "packageSha256": "b5cda913e4c08af7059b9d32738c43453ce98b878f3e3668ad33c207fbe664cd",
+  "status": "needs follow-up",
+  "reviewed": "Baseline and final packed isolated inspect views of drift; representative light and dark variants staged for comparison.",
+  "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
+  "evidence": [
+    ".devshots/station-kit-final-look/var_station_kit_drift_v01_inspect.png",
+    ".devshots/station-kit-final-look/_sheet_inspect.png",
+    ".devshots/station-kit-material-review-retry/var_station_kit_drift_v01_inspect.png",
+    ".devshots/station-kit-material-review-retry/_sheet_inspect.png",
+    "test/station-kit-surface.test.mjs"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay performance.",
+  "performance": "7 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured."
+}

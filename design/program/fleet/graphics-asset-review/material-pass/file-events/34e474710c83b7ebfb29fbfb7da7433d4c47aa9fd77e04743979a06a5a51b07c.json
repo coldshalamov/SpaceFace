@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/polymers.webp",
+  "sha256": "5e2556cae96c45b24e595d2cc53410c3d67bd1ef10a82653af9832b611a8cbd4",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled equipment or commodity image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

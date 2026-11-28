@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/place_station_trade_hub/orm.png",
+  "sha256": "2ec7e75f50d61241995bf53885abaef2dc51eb4d410206107dfe609d637eaf1d",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a packed material-channel image. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-7/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/stations/station_nereid_claim.thumb.webp",
+  "sha256": "bc39a5f99b71ec49fd25ea7fdbef99278327e7c6c28ee0b5adce99cc4d2f2a1a",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 768x512 thumbnail in the labeled station thumbnail sheet. It matches the composition of the corresponding full-size station illustration at sheet scale; the dark industrial imagery remains hard to judge at actual UI size.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-thumbnails-index.png",
+    ".devshots/station-art-index.png"
+  ],
+  "remaining": "Verify the actual runtime mapping, crop and legibility in the player-facing UI."
+}

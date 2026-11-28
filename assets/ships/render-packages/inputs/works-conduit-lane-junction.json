@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/works-conduit-lane-junction/render-package.json",
     "outputDir": "assets/ships/release/render-packages/works-conduit-lane-junction",
     "releaseAssetId": "place_works_conduit_lane_junction",
-    "releaseBytes": 492456,
-    "releaseSha256": "dddb5fd0c008676450ab8d2512fae0e35ca530aaa444d14aa03ea04d2b4f18c2",
+    "releaseBytes": 491444,
+    "releaseSha256": "18a2223aade22864164562c15d409b0609469555e553156eb61da25ef88a998b",
     "rootNode": "place_works_conduit_lane_junction",
     "runtimeAssetId": "place_works_conduit_lane_junction",
     "sharedKtx2Hashes": [
@@ -47,13 +47,13 @@
     "id": "place_works_conduit_lane_junction",
     "kind": "part:places",
     "ktx2Textures": 3,
-    "meshoptBufferViews": 24,
+    "meshoptBufferViews": 22,
     "release": "assets/ships/release/parts/works/place_works_conduit_lane_junction.glb",
-    "releaseBytes": 492456,
-    "releaseSha256": "dddb5fd0c008676450ab8d2512fae0e35ca530aaa444d14aa03ea04d2b4f18c2",
+    "releaseBytes": 491444,
+    "releaseSha256": "18a2223aade22864164562c15d409b0609469555e553156eb61da25ef88a998b",
     "source": "assets/ships/parts/works/place_works_conduit_lane_junction.glb",
-    "sourceBytes": 445772,
-    "sourceSha256": "b221ec951a1d5991093b881e3298032f25113b115843abfc5f0ba5b273ee5792",
+    "sourceBytes": 445760,
+    "sourceSha256": "4e5e85e8962d9565b9a7ddaa59e23da67052e56a67a5c3d3ce8520eee1978c9c",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -166,8 +166,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 492456,
-    "sha256": "dddb5fd0c008676450ab8d2512fae0e35ca530aaa444d14aa03ea04d2b4f18c2",
+    "bytes": 491444,
+    "sha256": "18a2223aade22864164562c15d409b0609469555e553156eb61da25ef88a998b",
     "uri": "assets/ships/release/parts/works/place_works_conduit_lane_junction.glb"
   }
 }

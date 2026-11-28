@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/stations/station_smuggler.thumb.webp",
+  "sha256": "16b77901add7a469690a8aeafafc6dc10ae6d1ccb598876aa3debdf4e2e4ff28",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 768x512 thumbnail in the labeled station thumbnail sheet. It matches the composition of the corresponding full-size station illustration at sheet scale; the dark industrial imagery remains hard to judge at actual UI size.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-thumbnails-index.png",
+    ".devshots/station-art-index.png"
+  ],
+  "remaining": "Verify the actual runtime mapping, crop and legibility in the player-facing UI."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/weapon_heavy_cannon/Material_Accent_ao_1k.png",
+  "sha256": "81305e3788926929c56e6f6454f3ff4aff6dd976e7ce39f5f3555813eb58edbf",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a ambient-occlusion map. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-8/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

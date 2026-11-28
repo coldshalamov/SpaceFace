@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/munitions.webp",
+  "sha256": "735febcb8dfe704eae61b40d47f1340fb1214aaba141a80ff80e0bc6bd0410d0",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled equipment or commodity image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

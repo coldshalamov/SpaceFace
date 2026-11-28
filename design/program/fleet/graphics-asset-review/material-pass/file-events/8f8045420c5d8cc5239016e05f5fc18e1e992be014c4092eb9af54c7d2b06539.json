@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/stations/station_sker.webp",
+  "sha256": "db62caf896cdc2f5849e4274de82f15afff2e1e259ce6834ce675ebf0421bb4a",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 1536x1024 station illustration in the labeled full-image contact sheet. It shares the industrial space-station style, warm lights and dark palette of the set; detail readability in its actual UI remains unverified.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-art-index.png",
+    "src/ui/loadingPresenter.js",
+    "src/ui/screens/codex.js"
+  ],
+  "remaining": "Check its actual runtime use, crop and legibility, and inspect its separate thumbnail variant."
+}

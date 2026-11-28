@@ -1,0 +1,12 @@
+{
+  "packageKey": "helios-arclight",
+  "packageSha256": "a278fbed7b998bb4e12c13d476368063b3569f8b5733c251958785b42958f8a4",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Open ribs and teal-lit arcs distinguish the ship; narrow hull surfaces need closer inspection to assess material detail.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-a/helios_arclight_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

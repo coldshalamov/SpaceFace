@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/parts/textures/engine_ion_twin/trim_sheet_detailed.png",
+  "sha256": "a1a797a080eab7e9827cdfc99ed8d8f1e5e8e48f995f52cf79bdea4964fdcbdc",
+  "status": "needs follow-up",
+  "reviewed": "Generated and adjusted 512px color trim sheet inspected directly and in matched packaged engine previews; upper deck panel detail is visible, cylinder detail remains subdued.",
+  "changes": "Added as authoring artwork embedded in engine_ion_twin source; corresponding KTX2 embedded in release and package.",
+  "evidence": [
+    ".devshots/ion-twin-detail-isolated/package-visual/engine-ion-twin-candidate-inspect.png",
+    ".devshots/ion-twin-detail-isolated/package-visual/report.json"
+  ],
+  "remaining": "Inspect normal mounted use and assess actual performance and loading.",
+  "performance": "Replaces an existing 1024px color map, no added texture slots; 512px compressed candidate increases release download bytes; GPU performance unmeasured."
+}

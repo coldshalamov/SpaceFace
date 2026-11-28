@@ -48,7 +48,7 @@ The script is divided into the cold open and the 8 narrative beats.
     3.  `KESSLER: Spindle mass is overloading the spool. Compensate or reel.` (10 words)
         *   *Trigger:* On spindle artificial mass spike event (mass overloads spool).
 *   **Tutorial Hint Lines:**
-    1.  `SYSTEM: TETHER: Aim at the attachment point and press tether-fire. Hold stable.` (12 words)
+    1.  `SYSTEM: LINE: Tap to latch. Hold to reel. Tap again while attached to throw. (R17 grammar.)` (12 words)
         *   *Trigger:* On spindle approach (fires concurrently with Kessler's first line).
     2.  `SYSTEM: REEL: Use reel keys to control tension. Keep the bar green.` (12 words)
         *   *Trigger:* On first tether latch.

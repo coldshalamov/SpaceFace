@@ -1,0 +1,24 @@
+{
+  "packageKey": "rock-junk-boulder",
+  "packageSha256": "1980bc65cfff5030c9107f1090a81cccbe6f2f15b1357c2036f3496baf50dba0",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock and orange scrap bands are distinct; block-like scrap pieces remain fairly plain. The metal and warning surfaces use a shared panel base-color map; the rock material is assigned a runtime triplanar profile. A matched 3x UV-scale trial produced finer lines without a clear improvement. A detailed dark metal sheet made the orange scrap too dark, and brighter material factors did not restore its contrast. A generated pale panel sheet kept the color but its fine details were not visibly clearer at this framing. All candidates were rejected. Source UV analysis found 728 of 1,316 close-detail brushed-metal triangles with near-zero UV area, but these triangles represent approximately 0.015% of that mesh\u2019s geometric surface area. The warning-band UVs are not similarly collapsed. Repairing those tiny triangles alone is unlikely to resolve the visible smooth band.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-a/place_rock_junk_boulder_inspect.png",
+    ".devshots/rock-material-review-a/_sheet_inspect.png",
+    ".devshots/inspect-rock-junk.mjs",
+    "src/render/authoredMaterialProfiles.js",
+    ".devshots/rock-junk-uv-isolated/package-visual/rock-junk-boulder-current-inspect.png",
+    ".devshots/rock-junk-uv-isolated/package-visual/rock-junk-boulder-candidate-inspect.png",
+    ".devshots/rock-junk-detail-isolated/package-visual/rock-junk-boulder-candidate-inspect.png",
+    ".devshots/rock-junk-bright-isolated/package-visual/rock-junk-boulder-candidate-inspect.png",
+    ".devshots/rock-junk-generated-candidate/panels.png",
+    ".devshots/rock-junk-generated-isolated/package-visual/rock-junk-boulder-candidate-inspect.png",
+    ".devshots/rock-junk-generated-isolated/package-visual/report.json",
+    ".devshots/rock-junk-uv-stats.mjs",
+    ".devshots/rock-junk-uv-area.mjs"
+  ],
+  "remaining": "Inspect the boulder in ordinary player context at gameplay scale and investigate whether the warning-band surface is worth changing; independently review the other size variants.",
+  "performance": "No production change. Each matched isolated comparison reported six draws. The generated trial replaces a 512px color map with a 256px compressed map, but runtime sharing, image residency and gameplay frame time were not measured."
+}

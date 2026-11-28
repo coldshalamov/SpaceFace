@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-liner-bow",
+  "packageSha256": "01fbfc573010d5a0d97781d1565afe80d1a632218734f48577a8d1ea07e15950",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Bow has lit windows, paint bands and panel detail; inspect dark sides.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-c/place_aftermath_wreck_liner_bow_inspect.png",
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

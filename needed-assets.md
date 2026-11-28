@@ -2,7 +2,7 @@
 
 > **Role:** ACTIVE COVERAGE INVENTORY, not a completion ledger or quality ceiling. Use it to find
 > missing visual subjects and story roles. Verify what is actually shipped through `assets/AGENTS.md`,
-> the live manifests/checks, and the graphics rows in `design/program/02_REMAINING_WORK.md`.
+> the live manifests/checks, and the graphics rows in `build_map.md`.
 > `design/PLAN_REGISTRY.md` owns the relationship between this inventory and the active graphics plans.
 >
 > Story roles come from `docs/worldbuilding/vibe/vibe-CANONICAL.md`, `STORY-STRUCTURE.md`, and

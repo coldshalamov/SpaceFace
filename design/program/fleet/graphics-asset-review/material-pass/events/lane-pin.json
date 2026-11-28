@@ -1,0 +1,13 @@
+{
+  "packageKey": "lane-pin",
+  "packageSha256": "54fcfea96704e5d47babf11e6382436c6f8ca04919a7c84e3cd648ef1084bb21",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Beacon has bright rings and a panelled base; inspect shaded sides.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-b/place_lane_pin_inspect.png",
+    ".devshots/world-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

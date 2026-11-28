@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/atlas/source/textures/atlas_ceramic_basecolor.png",
+  "sha256": "d3b809aa5eacbf066ab255c0c5e4e4d5013439fc58b7c289c9fb1cf3006630a2",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a base-color image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-3/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/weapon_pulse_cannon/weapon_pulse_cannon_wear_mask_1k.jpg",
+  "sha256": "3bf41b1f2e15ec9f7ad56fd0c7ddd7d004885833f3900e0d518e9f407c4170ce",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear-mask-labeled image. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-8/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

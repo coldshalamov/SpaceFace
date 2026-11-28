@@ -540,7 +540,14 @@ Agent-facing, player-invisible, but load-bearing for every other chunk:
    after measuring the 42-body Ceres cost, beams and missiles joining the three responses, spent
    crystals recharging on sim time, enemies treating the lattice as terrain, the five arena stamps,
    friendly-fire rule for splinters, focus-and-shelter recipes.
-7. **The vm-drop inbox is retired** (2026-11-27): the remote-VM perf fleet is not running; the
+7. **The travel wedge** (from `design/graphics-sprints/MODERN_PARITY_LOOP.md`): a hard-edged dark
+   wedge occludes stars at cruise-boost ~2.4k WU — the L0–L2 deep-field composite quad's edge stops
+   covering the view at travel speed. Pre-existing, reproducible
+   (`node scripts/capture-gameplay.mjs 8123 --scenario cruise-boost`), player-visible. Also open
+   from the same file: the black-floor toe decision (an owner call — it would reverse the
+   documented "true black stays black" rule in `bloom.js`), the missing deep-flight scenario in
+   `gfx-parity-loop.mjs`, and the camera-distance/celestial-scale composition gap.
+8. **The vm-drop inbox is retired** (2026-11-27): the remote-VM perf fleet is not running; the
    repo's own audits recorded the patch stack as imported (`build_map_done.md` era) and the later
    quiet-latch wave landed as PERF-01…09. Only two categories were left pending and both wait on
    the remote machine that no longer runs: the nine `*-chase` per-hull chase-pass REVISEs (fresh
@@ -564,12 +571,20 @@ and update them where they live.
 | **Living Warfare** | [`design/program/lw/LEDGER.md`](design/program/lw/LEDGER.md) | LW-02 Cargo Weir Ambush · LW-03 committed fire for two doctrine roles · LW-04 the `breaker_yard` Swarm act (waves 32–34) · LW-05 Iron Kraken maturity · LW-06 role-distinct silhouettes · LW-07 evidence + performance. All `designed`, none built; red teams pending slice completion. |
 | **Velocity** | [`design/program/velocity/TICKETS.md`](design/program/velocity/TICKETS.md) | VX-01 stern view forward sight at speed · VX-03 Blackout Courier pursuit stage 2 (spec drafted in-ledger) · VX-04 rival legibility · VX-05 speed/course/turn cues · VX-06 QA/perf harness. |
 | **Dominion** | [`design/program/dominion/TICKETS.md`](design/program/dominion/TICKETS.md) | DM-01/DM-02 site UX + forensic repair (blocked on read-model extraction) · DM-B seeded two-layout A/B fixture. |
-| **Dust (tone + sky)** | [`design/program/dust/README.md`](design/program/dust/README.md) | P1–P7 done; **P3 "broody frame" punch list open**: star-floor banded coverage, the Ceres nebula-to-void seam, the planet terminator's second paint path, the hero rig absent in some sectors. `TONE_BIBLE.md` is the binding dark-comedy register. |
+| **Dust (tone + sky)** | [`design/program/dust/README.md`](design/program/dust/README.md) | P1–P7 done; **P3 "broody frame" punch list is six items open**: star-floor banded coverage, the Ceres
+nebula-to-void seam, the planet terminator's second paint path, the hero rig absent in some
+sectors, idle-thruster glow verification, and the real-frame re-capture. `TONE_BIBLE.md` is the binding dark-comedy register. |
 | **Experience commissions** | [`design/program/experience-commissions/commissions/`](design/program/experience-commissions/commissions/) | 52 briefs landed 2026-11-14; **no code yet for S01, S03, S05–S12, S16–S25, G02–G04, G06–G11, G16–G21, A01–A05, A07, Z02–Z04** — each brief is the plan; the order is [`design/game/10_THE_GAME.md`](design/game/10_THE_GAME.md) §6. Includes EC-G14 (race from the Tethys bypass, practice at the Dione range), EC-C01 (the last five minutes), EC-G12 (your wreck stays where you died, a rival already heading there). |
 | **Fleet quality routes** | [`design/program/fleet/QUALITY.md`](design/program/fleet/QUALITY.md) + [`FINISH-LINE.md`](design/program/fleet/FINISH-LINE.md) | QUAL-01…09 acceptance ends (packaged updater, active-step/save stalls, sustained-cadence freezes, physical-device touch) and the first-hour bar (boot→title ≤10 s, PLAY→first hostile ≤5 s warm, Adventure→flying ≤10–15 s, zero clipped strings, one clear what-next on every frame). |
 | **Graphics asset review** | [`design/program/fleet/graphics-asset-review/`](design/program/fleet/graphics-asset-review/) *(the asset agent's live workspace — coordinate, do not reorganize)* | 123 models diagnosed `needs follow-up` (precise defects named); ~1,784 identity groups still ambiguous; ordinary-play verification over the ~485 passed models; motion-state captures. Authority: `node scripts/fleet/asset-review.mjs summary`. |
-| **Retained future backlog** | [`design/program/06_RETAINED_FUTURE_BACKLOG.md`](design/program/06_RETAINED_FUTURE_BACKLOG.md) | The standing retention index with stable IDs (PERF-SYSTEM-ORDER-CONSTRAINTS declarative boot-time order table, the retained unwired render modules as an idea quarry, PQ-049 express-liner packet, PQ-050 fleet remaster leaves with Hornet stalled, and the S2/S3/RV/WI/WB family rows). Admit items onto this map before building. |
+| **Retained future backlog + admitted packets** | [`design/program/06_RETAINED_FUTURE_BACKLOG.md`](design/program/06_RETAINED_FUTURE_BACKLOG.md) + [`design/program/roadmap/active/`](design/program/roadmap/active/) | The retention index with stable IDs (PERF-SYSTEM-ORDER-CONSTRAINTS declarative boot-time order table; the retained unwired render modules as an idea quarry; the S2/S3/RV/WI/WB family rows). The admitted packets beside it: **PQ-050 fleet remaster — all 22 one-ship units implemented; what remains is acceptance flips (PQ-050.01–.22), GFX-1 Forge trade hub, and merge-red adjudication**; **PQ-049 express liner** (5 leaves, ready/unproven); **PHYSICS_AS_SPECTACLE_PROGRAM** (claimed; the R5 Ceres five-minute gate is open — the same gate KNOWN-REDS lists red); **ASTEROID_INDUSTRY_EXPANSION** (stages 1–2 next, 3–7 open). Admit items onto this map before building. |
 | **Engine campaign tails** | [`design/program/finish/campaigns/*/STATUS.md`](design/program/finish/campaigns/) | X1 owner art-approval gate is OPEN (it gates X2 asset mass-production: Swarm silhouettes, boss chunks, arena kits, planets, prop replacements); E4 SoA/data-oriented sim core diagnosed (2.05 ms/tick @211 bodies, first migration target); E7 frame-solid V8 profile (no code yet); E9 load-in-seconds (31.6 MB eager closure, road = mode-scoped module graphs); P2 preview clips + duplicate merging for the top ~20 parts. |
+| **SFQ-M mission residuals** | [`design/program/admit-sfq-m/DISPOSITIONS.md`](design/program/admit-sfq-m/DISPOSITIONS.md) | 9 of 36 mission briefs resolved to residuals and 5 parked (the table in the file is the truth), each with named owners: a wreck that is a ship the player actually lost (needs persistent per-hull history from worldRecords/save); a restitution offer from `custodyConsequences.js`; a shortage→delivery+repair offer via economyContracts; a room with a different law (Crucible ruleset variation); move-the-nursery ecology state; a fossil/evidence site-runtime ops; persistent machine protocol state; plus two parked with reasons (M18/M23). |
+| **Asset-experience player moments** | [`design/program/asset-experience/EXPERIENCE_OPPORTUNITIES.md`](design/program/asset-experience/EXPERIENCE_OPPORTUNITIES.md) | Seven legibility-wiring jobs using existing stock only — e.g. the distress capsule through the Wasp screen (route B2 `elroy`, a real tethered capsule body, no survivorPod rig misuse) — each naming exact owners (`embodiedMissions.js`, `set-piece-authored.js`, `visualOverrides.js`, `partsLibrary.js`). |
+| **Universe Atlas & Physical Travel** | [`design/program/atlas/`](design/program/atlas/00_COMMON_CONTEXT.md) | A live open program the map had not surfaced: Phase 1 is the only gate met; the Atlas, Continuous Map, Route Execution, Travel Burn and Physical Lanes gates are unmet (three never exercised against a live route); ledger rulings R-1/R-2/R-3/R-4/R-6/R-7 still required. Checks live: `check:atlas`, `check:journey:textile`. Nearest neighbours: chunk D's berth autopilot and MAPS-1/2 — reconcile before building here. |
+| **Review WIP patch packets** | [`review/`](review/README.md) | Six decision-gated unlanded patch sets preserved for handoff: `brood-feature-wip` (19 ordered patches; promotion gated on the owner's Brood-art redesign), `brood-resident-handoff-wip`, `brood-splitter-followon`, `ceres-disturbance-wip`, `latch-nine-wip` (`LATCH_NINE_RELEASE_PROMOTED` false), `native-save-ghost-compat-v1`. Not dispatchable until their gates open; record here so they are not lost. |
+| **Asset-bank open goals** | [`design/asset-bank/OPEN_GOALS.md`](design/asset-bank/OPEN_GOALS.md) | **SF-ORCHARD** — reconcile the preserved unlanded Orchard work (`src/core/anvilOrchardNative.js` exists) with current upstream and complete ordinary-route/render acceptance; **SF-ASSETBANK** — 156 models / 12 recipes with consumer acceptance open; **SF-ASSET-QUALITY** — weak-silhouette repairs. Plus `BP-08` §P6: five engines and six weapons are authored but unregistered in `parts_manifest.json`. |
+| **Mobile flight deck continuation** | [`design/mobile/AGENT_TASKS.md`](design/mobile/AGENT_TASKS.md) | The release-gate continuation plan for the mobile flight deck on `feature/mobile-flight-deck-20261004`; `src/systems/touch.js` exists but `src/mobile/*` never landed on this checkout. Chunk I owns the ground; reconcile before resuming. |
 
 Also still owed from the fleet queue (plans without another home): **FUNGUS-01 progressive
 infestation** (owner 2026-11-15: a story-led spread from clean areas to increasingly infested
@@ -681,16 +696,19 @@ chunk row (or a set of chores) before building it. Sources in parentheses.
 **The mission library** ([`design/missions/`](design/missions/), rescued from the September
 finish-expansion pack): **M01–M36 are fully-authored ordinary-world mission designs** — physical
 layout, ≥2 approaches, failure/aftermath, reward logic, model/VFX/audio dependency links, and
-acceptance tests. Only nine (M01, M11, M13, M15, M20, M24, M25, M29, M30) were ever built. The
-~27 unbuilt ones are concrete authored content: M02 breakaway freight, M03 warm cargo narrow
-margin, M04 counterweight shift, M06 the moving manifest, M07 cargo in the wake, M08 the impounded
-machine, M09 the salvage dispute, M10 false bloom, M12 quiet passage, M14 a rival remembers, M16
-build your own escape, M17 the working battlefield, M18 the honest shortcut, M19 arena of useful
-wrecks, M21 Cinder Nursery the physical return, M22 the sample that must arrive alive, M23 glue
-meet mass, M26 the station that kept breathing, M27 dead-letter delivery, M28 a place for the
-missing piece, M31 the Mason moves the cover, M32 two ships one mistake, M33 at the edge of order,
-M34 the harvest somebody else owns, M35 the route that closes ahead, M36 the universe keeps
-working. The staged math every brief cites is
+acceptance tests. Dispositions per [`design/program/admit-sfq-m/DISPOSITIONS.md`](design/program/admit-sfq-m/DISPOSITIONS.md)
+(verified against `src/data/encounters/1100–1106`, `src/features/*` and named tests, 2026-11-27):
+**22 built or already true** — M02 breakaway freight, M03, M04 counterweight shift, M05, M06 the
+moving manifest, M07 cargo in the wake, M08 the impounded machine, M09 the salvage dispute, M10
+false bloom, M12 quiet passage, M14 a rival remembers, M16 build your own escape, M17 the working
+battlefield, M19 arena of useful wrecks, M21 Cinder Nursery, M22 the sample that must arrive
+alive, M26 the station that kept breathing, M27 dead-letter delivery, M28 a place for the missing
+piece, M31 the Mason moves the cover, M33 at the edge of order, M34 the harvest somebody else owns.
+**5 parked with reasons** — M18 the honest shortcut, M23 glue meet mass, M32 two ships one
+mistake, M35 the route that closes ahead, M36 the universe keeps working. **9 residuals with
+named owners** (the never-built ones) — M01, M11, M13, M15, M20, M24, M25, M29, M30; their
+one-line asks live in the admit-sfq-m ledger (e.g. a wreck that is a ship the player actually
+lost; a restitution offer; shortage→delivery; a room with a different law). The staged math every brief cites is
 [`design/missions/PLAYSPACE_AND_BALANCE.md`](design/missions/PLAYSPACE_AND_BALANCE.md)
 (time-to-contact, turning/catch space, release runway, the three-mass-scale reference scene).
 [`design/missions/SEED_QUARRY.md`](design/missions/SEED_QUARRY.md) holds 18 authored optional
@@ -776,6 +794,59 @@ salvage crew with a working reef edge; Razor-Ring first).
   `14_OUTPOSTS_AND_WAYSTATIONS.md`): the written beats for the five towns, six outposts and
   fourteen waystations — including Ceres' Bell Load job and The Door heist, confirmed still
   unplanned. The brief is the plan.
+- **The spec3 open-design block** (verified against HEAD 2026-11-27; the largest un-extracted
+  open set): **F1-12 econ warfare** — supply strike / market flood / toll war verbs through the
+  existing `injectEvent`, blockade-runner contracts, the Charon `bounty_board` archetype,
+  wreck-towing contracts paid by mass × distance. **F2 mining mastery** — asteroid behaviour
+  signatures, on-seam tracking bonus, volatile pockets, purity tiers with an `industry_supply`
+  mission type, vein events that boom a market. **F4-19/20/22** — velocity-lead NPC aim
+  (deliberately dodgeable), projectile momentum inheritance, missile LOS/fuel/flare rules, turret
+  policies, the verb-ammo family (cruise disruptor, snare mine, breacher torpedo), 12 named
+  hunters with grudge escalation. **F5-23/24/25** — physics-enforced outfitting: nested capacity
+  budgets, live cargo mass in derived stats, mount gating, ghost-preview fit UX; **needs an owner
+  call** — its crafting/rarity edges brush the refusals. **F6-26/27/28** — 12–16 claimable bodies
+  (`src/data/claimableBodies.js` still has ~2), outposts→claims unification with a save
+  migration, the flown tower-defense siege (the concrete design behind R4's raid law), war-map
+  overlay and strike chains. **F7-29/31** — trader itineraries, patrol beats, anomaly
+  triangulation sites, the rumor economy, one cross-sector Vael mystery. **F8/F9** — the
+  cueRouter/vfxCues one-seam juice architecture, Blender exporter gate, gltf-transform
+  compression. F3-18's trauma model must pass through `shakeAdmission` (R10). Read each at
+  [`design/spec3/`](design/spec3/).
+- **Alien-ecology Phase 14 setpieces AE-140–149** ([`design/alien-ecology-program/10_EXECUTION_ROADMAP.md`](design/alien-ecology-program/10_EXECUTION_ROADMAP.md)):
+  first precursor intervention, giant migration, failed quarantine gate, machine route revocation,
+  integrated wreck cathedral, field silence/grief-static, the Vethari vessel-scale shadow,
+  return-leg evidence, creator-machine unresolved signal, postgame deep route. Named in no other
+  AE doc; plus AE-157's audio mix and the live-specimen market premium. Cycles 1–3 and the Bolus
+  are already built (`alienEcology.js`, `theBolus.js`, `foldAberrant.js`).
+- **Combat-convergence acceptance suite CEC-A…F** ([`design/combat-convergence/10_REFERENCE_ENCOUNTERS_AND_ACCEPTANCE.md`](design/combat-convergence/10_REFERENCE_ENCOUNTERS_AND_ACCEPTANCE.md)):
+  reproducible player routes that serve chunk B's done-when directly; plus packet 07's three
+  authored compositions (the debris forge, the broken gate, the silent vault no-kill theft) and
+  packet 05's gather-and-launch attractor + material-combination table.
+- **depth-program §3-B/F/G/H** ([`design/depth-program/BUILD_PLAN.md`](design/depth-program/BUILD_PLAN.md)):
+  the 20-ship roster (Vael bio line, Fulfillment GEO line, Reach sub-culture line, Authority
+  line), 15 props (Dish Relay, Claim Stele, Memorial Buoy, Dead-Drop Buoy, The Index…), the §3-G
+  cast beyond rows 424/426 (Clerk Yune, Dr. Suhl, Warrant Orrin, Boss Vane, Dustwife Senna,
+  Latch-Child, The Question…), and 8 chance encounters (Distress From Inside, Wreck That Knows
+  You, Corridor Massacre, Echo of the Player, Spared Return…). Stage-two content behind chunk N.
+- **revamp detail remainders** ([`design/revamp/detail/`](design/revamp/detail/)): Route-Risk
+  Preview, Known-vs-Live Prices, Map-Confidence-not-fog, Evidence-Cargo-Item,
+  Evidence-Scan-Draws-Heat, Smuggler-Compartment Conceal, Ledger-Corruption Readout,
+  Sensor-Contradiction Beat, gate traffic-control, hazard language/counterplay,
+  consequence-when-attacked, rescue-craft-on-cue; plus BP-04's Silt/air atmospheric-economy
+  surfacing and NPC trade loop phase 2, and BP-05's Callum-at-Meridian, Elroy kill-feed civilian
+  flicker, VALE HOLDINGS registry sightings, and Helix paper-faction threads.
+- **Worldbuilding extractions** (from the 162-file canon sweep): **SIDE-STORIES' 13-mission slate**
+  (GHOST TAIL, PALIMPSEST, HUMANITARIAN, ELROY EXTRACT…) has no runtime route — chunk J owns it or
+  it is marked not-planned; the **HUD 3-phase complicity arc** (HUD-META-ARC + COMMS-MICRO-POPUPS:
+  the Phase-2 flag and the permanent `CONTRACT 47-A: PENDING` entry at B6) targets `missions.js`/
+  `hud.js`; **STORY-PIPELINE's 12-item open wire debt** is the most concrete player-facing-canon
+  backlog in the folder (B0 dock destination, Kessler wall text, Choice C loop text, Vale line on
+  drive charge, KURTZ→ASHFALL WITNESS labels, Free Frontier sheet expansion, six new character
+  sheets) — re-home it unfenced; the **endgame gate numbers** (100 k credits vs net-worth, rep ≥50)
+  need one owner ruling.
+- **Two unlanded session plans** (`.zcode/plans/`): a **kill feed + damage-direction indicator**
+  (neither exists in `src/ui/`) and a **mission-cargo sell guard** (a guard could not be confirmed
+  in `economy.js`; the plan says its absence bricks missions). Verify then build or drop.
 - **Encounter library** ([`design/expansion/07_MISSIONS_AND_ENCOUNTERS.md`](design/expansion/07_MISSIONS_AND_ENCOUNTERS.md)):
   the E-01–E-48 encounter bank, the Colossi roster, and the world events (Rock Rain, Derailment
   cascade) — stage-two content behind chunk N's gate.
@@ -788,8 +859,9 @@ salvage crew with a working reef edge; Razor-Ring first).
   records the canonical cast/place bindings — Rook=Cinder bounty broker, Voss=Hollow, Mira=Bourse,
   Drift=Meridian, Quinn=Outpost 9 — with the Vael-hospitality destination still open; verify the
   bindings against `src/ui/station/barContacts.js` before touching anything). (2) the worldbuilding
-  gaps: `com_*` → `cmdty_*` commodity mapping, and Free Frontier's canon sheet (runtime has
-  `faction_free`; canon is only an unreconciled draft).
+  gaps: `com_*` → `cmdty_*` commodity mapping. Free Frontier's canon decision was made
+  (CANON-LEDGER 2026-10-26; live `faction_free`); what remains is sheet reconciliation and its
+  narrative treatment, not a canon decision.
 - **Mid-game starvation re-measure** (`docs/program-compass/2026-09-ACTUAL-GAME.md`, measured
   2026-09-21 on two seeds): hours 3–10 were empty — the encounter director stopped offering fights
   after hour 2, all income sat in hours 0–3, and full VISION chains completed zero times. Re-run
@@ -802,9 +874,9 @@ salvage crew with a working reef edge; Razor-Ring first).
 - **BLACK FLAG unfinished edges** ([`docs/BLACK_FLAG.md`](docs/BLACK_FLAG.md)): broader
   stunt/device acceptance beyond the boarding rendezvous; a living-pilot NPC tow into the final
   docking cradle "has not passed physical validation".
-- **The oldest open code notes** (`review/README.md`, 2026-08): the tractor `magnetRange` is wired
-  in data but nothing in mining reads it; and an orphan-`.test.mjs` audit was never run. Verify
-  against live code before treating either as real.
+- **The oldest open code notes** (`review/README.md`, 2026-08): the tractor `magnetRange` defect
+  is **verified fixed** (`src/systems/mining.js` reads `derived.magnetRange`); the orphan-`.test.mjs`
+  audit remains unrun.
 - **PR-intake live bugs** (`build_map_done.md` era, re-verified against HEAD before fixing):
   `swarmSupply.js` spend-before-accept exploit; `lawForSite` no callers; Asteroid Mill and Hive
   missing from `lawArenaDressing` `LAW_ARENA_IDS`; `yune.trust` miskeyed.
@@ -823,6 +895,23 @@ binding ones are [`design/overhaul/00_RULINGS.md`](design/overhaul/00_RULINGS.md
 owner's 2026-11-18/20/21 words). Older documents (worldbuilding canon, spec3, depth-program) cite
 their own R1–R15 from `docs/worldbuilding/CREATIVE-DIRECTION.md` — those are a different, older
 list. When a document says "ruling R10", check which family it means before obeying it.
+
+**Open design conflicts only the owner or director can settle** (found by the 2026-11-27 coverage
+sweeps, recorded so they stop being re-litigated by accident):
+
+1. **Station shape:** `12_PIPELINE`'s SCREENS-1 lane builds a page-based station ("arrival page
+   with one service button and five doors"); [`design/revamp/STATION_MINIGAME_MORPHOLOGY.md`](design/revamp/STATION_MINIGAME_MORPHOLOGY.md)
+   explicitly rejects that pattern in favour of object-first manipulation. One of them wins.
+2. **B0's shape:** the spine overlay says the B0 beat ends at a Helios dock; the committed
+   chapter-00/01-CANONICAL pair opens with a pre-loaded crate and a Pit arrival. Two committed
+   canon sources disagree.
+3. **Vale's first sighting:** B0's contract text (chapter-00/STORY-SPINE) vs B1 (ANTAGONIST sheet).
+4. **Gate 3's sector:** four worldbuilding files place it in four bands (Tethys, Io, S3–S4
+   corridor, Dione). Pick one.
+5. **Endgame gate:** raw credits vs net worth for the B7 gate (STORY-PIPELINE wire debt #6).
+6. **SPEC3-F5's crafting/rarity edges** vs the no-crafting-treadmill refusal (above).
+7. **`world_ember` / `world_meridian`** sheet ids match no world id; **Verge** doc id vs live
+   `faction_verge_layers`; **chapter-05b's** stray "GRAND INQUISITOR VARIANT" heading.
 
 Everything below was ruled out by the owner or by a director call the owner has not overturned.
 A chunk that violates one has failed:

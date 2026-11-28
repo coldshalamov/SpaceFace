@@ -1,0 +1,12 @@
+{
+  "packageKey": "kilnback",
+  "packageSha256": "bca6e5370b67d751659f9eee42e983d24d3644d7641767b721577a0f9e14a51a",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Glowing top grilles and red band are distinct, but large rounded side surfaces appear smooth.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-b/kilnback_inspect.png"
+  ],
+  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

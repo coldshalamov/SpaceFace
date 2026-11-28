@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/place_asteroid_rock_b/normal.png",
+  "sha256": "155e6b3fc2c0bf29acc31fe365af3225e8ccf64eb6e6dd025e9f0363fcdc31b4",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a normal map. This source image’s actual runtime binding and rendered effect have not been established. The current source and release rock B GLBs list forge_machinery albedo, normal and ORM images rather than this file name; this does not rule out indirect authoring use or image derivation.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-5/contact.png"
+  ],
+  "remaining": "Trace any indirect authoring relationship and assess the specific image’s rendered effect if used; the named source and release GLBs do not establish a direct binding.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

@@ -1,0 +1,19 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.arena.ricochet-foundry@2x.png",
+  "sha256": "5f8c5f1bdcdb70e722f878a4e30015aff5ebf4389dde2797cd0c123ea8d7359a",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 1280x720 Foundry loading illustration: orange-lit machinery and a visibly worn reflective floor. The normal gameplay deck is darker and less detailed, as recorded in the foundry-deck system event. The loading presenter references this 2x image. A lossless WebP counterpart was checked against the source: decoded RGBA pixels are identical. The integrated Swarm setup-to-Round 1 route displayed the Foundry loading picture successfully.",
+  "changes": "None.",
+  "evidence": [
+    "assets/ui/kit/assets/tiles/tile.arena.ricochet-foundry@2x.png",
+    "src/ui/loadingPresenter.js",
+    ".devshots/foundry-current-manual-route/frames/01-22-results.png",
+    ".devshots/test-foundry-lossless.mjs",
+    ".devshots/arena-loading-lossless/contact.jpg",
+    ".devshots/encode-arena-loading-lossless.mjs",
+    ".devshots/swarm-loading-webp-route/frames/01-09-title-to-round1.png",
+    ".devshots/swarm-loading-webp-route/summary.md"
+  ],
+  "remaining": "Inspect other arena routes and supported browser/device variants; measure image decode and actual loading behavior.",
+  "performance": "Original PNG is 1,302,129 bytes. A pixel-identical lossless PNG re-encode tested at 1,904,142 bytes and was rejected. Runtime decode and GPU cost are unmeasured."
+}

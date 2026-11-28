@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/pelican/source/textures/pelican_armor_basecolor.png",
+  "sha256": "5179aaac9153783df85c3b6866aa9d7c83744c0106c1b7f91abd37c9edcd9b9a",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a base-color image. Runtime use and rendered effect are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-11/contact.png"
+  ],
+  "remaining": "Trace runtime use and inspect the asset in context before accepting its appearance.",
+  "performance": "No shipping change in this inspection."
+}

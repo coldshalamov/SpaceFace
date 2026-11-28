@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/deep-sky/sky-fringe-pale-ice-shelf.png",
+  "sha256": "df8ad09888540ed9265e9be878458b7b63b0fc86cdf8ce0bf91df5761b8f770c",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (2048x1024). Faint blue dark planetary silhouettes against a near-black field. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

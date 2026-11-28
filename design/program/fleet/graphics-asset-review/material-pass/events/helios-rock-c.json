@@ -1,0 +1,13 @@
+{
+  "packageKey": "helios-rock-c",
+  "packageSha256": "1b613978043bb9140eaffb2c871dc7b9a6b7f6fe6348586295c5528b29074df6",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Detailed rock carries illuminated tall structures; inspect the structure surfaces and other sides in context.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-outpost-material-review/place_asteroid_rock_c_inspect.png",
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

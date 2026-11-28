@@ -1,0 +1,18 @@
+{
+  "packageKey": "habitat-pod-derelict",
+  "status": "needs follow-up",
+  "evidence": [
+    ".devshots/habitat-construction-final/place_habitat_pod_derelict_inspect.png",
+    ".devshots/habitat-construction-preview/_sheet_inspect.png",
+    "test/habitat-construction-surface.test.mjs",
+    ".devshots/habitat-derelict-baseline/place_habitat_pod_derelict_inspect.png",
+    ".devshots/habitat-smooth-preview/place_habitat_pod_derelict_inspect.png",
+    ".devshots/habitat-stripe-isolation-retry/place_habitat_pod_derelict_glass.png",
+    ".devshots/habitat-stripe-isolation-retry/place_habitat_pod_derelict_damage.png"
+  ],
+  "packageSha256": "e6dccf52268cda52ff40889e5a60781ffc47cc761a271c8ca90f259d4c76dbf8",
+  "reviewed": "Baseline, staged and final packed isolated inspect views; package material and geometry structure checked.",
+  "changes": "Added shared panel detail to the civic surface. Added shared solar cells and smoothed the curved hull normals.",
+  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay cost. Pre-existing striped area near the broken wing remains; hiding the window material or damage materials during the preview draw did not remove it.",
+  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured."
+}

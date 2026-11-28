@@ -9,7 +9,7 @@
 
 **transponder_lineage:** The Tessera's transponder ID is a palimpsest. The registry entry is a layering of names nobody remembers. The ship has had at least four prior owners on file and several more off. The transponder the player flies under has been in the system longer than the player has owned the ship, and the operation's pre-casting (B0) routed cargo against the ID the ship had before Wren, because the system files the ship, not the pilot.
 
-**narrative_function:** The Tessera is the protagonist's home, the operation's deployment mechanism, and the cargo hold that carries the unreconciled weight. The ship's manifest has carried the second Vethari fragment (3.1kg, PERSONAL EFFECTS) for five years. The ship's transponder has carried the operation's filings for longer. The ship remembers every body it used to carry. The ship is haunted. The player is the ghost.
+**narrative_function:** The Tessera is the protagonist's home, the operation's deployment mechanism, and the cargo hold that carries the unreconciled weight. The ship's manifest has carried the second Vethari fragment (3.1kg, PERSONAL EFFECTS) for six months. The ship's transponder has carried the operation's filings for longer. The ship remembers every body it used to carry. The ship is haunted. The player is the ghost.
 
 **dostoyevsky_layer** (`guilt_as_physiology`): The Tessera is the body that keeps the score. The ship's recycler is original equipment, unserviced, producing the air that drives Wren's sleepwalking graffiti (B6). The ship's STABLE LOAD line that won't clear (B0) is the ship remembering what the manifest won't. The ship's "fine" reactor is the ship's confession in the register of equipment status.
 

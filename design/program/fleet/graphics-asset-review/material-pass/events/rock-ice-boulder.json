@@ -1,0 +1,14 @@
+{
+  "packageKey": "rock-ice-boulder",
+  "packageSha256": "0abb0559e7c1f1d7fde7f1cde992730cb14362e9106a7edd68a04277ad4dda0d",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Blue-white fractured ice has visible surface detail; beige attached plates look comparatively flat and need another view. A closer look at the existing view shows a fine grid on the beige plates, while green spike-like pieces are visibly simpler. Source inspection shows CANOPY geometry uses an untextured glossy opaque material and the stone roles are also factor-only; the identity of each visible spike is not confirmed. No texture change was selected without that confirmation. In source coordinates the LOD0_CANOPY mesh extends to y=6.38, above the stone (maximum y=5.33) and the ceramic plate (4.47); together with its blue-green factor this makes it a plausible source of the tall green projection, but this is an inference rather than a rendered material-isolation check.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-a/place_rock_ice_boulder_inspect.png",
+    ".devshots/rock-material-review-a/_sheet_inspect.png",
+    "assets/ships/parts/places/place_rock_ice_boulder.glb"
+  ],
+  "remaining": "Isolate the canopy material in a rendered view, assess whether its smooth projections should remain glass-like or need a surface treatment, then check the ordinary player route and rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

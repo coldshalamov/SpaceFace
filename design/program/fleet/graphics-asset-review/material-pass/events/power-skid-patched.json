@@ -1,0 +1,19 @@
+{
+  "packageKey": "power-skid-patched",
+  "packageSha256": "903fc1a7d5c2470295006687c792db6f5f29271ad2c68f63bf1fb8e59cd6b104",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and material structure. Large cabinet and tank look generic; radiator is an overbright solid panel compared with the standard skid. Tested the staged packaged wear candidate and an unchanged control rebuilt with the current pipeline. A new candidate starts from existing release geometry rather than re-exporting the tank. The isolated compressed preview shows panel seams on the cabinet, patch, and cylindrical tank; the tank remains smooth and the radiator is less clipped while still glowing. Both previews used eight draws. A development Haumea-sector jump reached a skid placement, but the skid is not distinguishable in the captured frame.",
+  "changes": "Mapped the standard skid’s shared compressed panel texture onto cabinet, patch and tank; lowered the radiator emissive strength from 2.2 to 0.6; preserved release positions, normals and transforms.",
+  "evidence": [
+    ".devshots/everyday-material-next/place_power_skid_patched_inspect.png",
+    ".devshots/everyday-wear-next-stamped/__codex_power_skid_patched_wear_inspect.png",
+    ".devshots/patched-skid-packed-preview/place_power_skid_patched_inspect.png",
+    ".devshots/patched-skid-packed-nontank/place_power_skid_patched_inspect.png",
+    ".devshots/patched-skid-cylinder-isolated/package-visual/power-skid-patched-current-inspect.png",
+    ".devshots/patched-skid-cylinder-isolated/package-visual/power-skid-patched-candidate-inspect.png",
+    ".devshots/patched-skid-haumea-fixture/report.json",
+    ".devshots/patched-skid-haumea-fixture/integrated.png"
+  ],
+  "remaining": "Inspect the fully loaded skid at normal travel scale and verify GPU residency and gameplay performance. The kit-placement suite has an unrelated sector-cap assertion failure in sector_helios_prime seed 47.",
+  "performance": "Eight draws before and after in the isolated preview; release grows from 25,568 to 42,800 bytes and uses the standard skid’s existing 5,550-byte KTX2 base-color image. Actual runtime sharing and gameplay cost remain unmeasured. Release positions, normals and node matrices match the original exactly."
+}

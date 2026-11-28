@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "cfb17af394ce8d611f2d65709782c743cbb0c825e2af5ea11178053a1e07ede2",
+  "contentHash": "132f59fe4e9eea8f53d44653849a8403de5dd872a23f4825e4782bb8ccf5a361",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -155,7 +155,7 @@
       "id": "sf.render.mothlight-lamp.node.lod0-ceramic.primitive.0",
       "indexCount": 3024,
       "indexed": true,
-      "materialHash": "9a4a64f7374fccd62cf4f9d68951f3666b3ac8db485b7986cc5eb734158ee768",
+      "materialHash": "3107b37f72aef59660d61dbd2a86ed34cdd4f642460249652f036113943cd395",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Ceramic",
       "nodeId": "sf.render.mothlight-lamp.node.lod0-ceramic",
@@ -193,14 +193,14 @@
   "lods": [],
   "materials": [
     {
-      "hash": "42caff71f4b88e009dddfb97b1bcbe62225ef90062acc8c6857d7bebaf584177",
-      "id": "material:42caff71f4b88e009dddfb97",
-      "name": "Material_MechanicalDark",
+      "hash": "3107b37f72aef59660d61dbd2a86ed34cdd4f642460249652f036113943cd395",
+      "id": "material:3107b37f72aef59660d61dbd",
+      "name": "Material_Ceramic",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
+          "name": "forge_panel_albedo",
           "slot": "baseColor",
           "uri": null
         },
@@ -225,9 +225,9 @@
       ]
     },
     {
-      "hash": "9a4a64f7374fccd62cf4f9d68951f3666b3ac8db485b7986cc5eb734158ee768",
-      "id": "material:9a4a64f7374fccd62cf4f9d6",
-      "name": "Material_Ceramic",
+      "hash": "42caff71f4b88e009dddfb97b1bcbe62225ef90062acc8c6857d7bebaf584177",
+      "id": "material:42caff71f4b88e009dddfb97",
+      "name": "Material_MechanicalDark",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -645,19 +645,19 @@
       "sha256": "125a3f4399040cf88f485ac849ae49e58bc53c2eb1bc95a8487cac5fbf7442c4"
     },
     "sourceGlb": {
-      "bytes": 340400,
-      "sha256": "f855feea7c39d688c2dd65cb8b6508e9f74ff07fde15786344b31457e33f1dae",
+      "bytes": 343760,
+      "sha256": "36b62ab7d5919d9eaa9f106ad2242064c1cf5fb065f5c745adf56abf4b7b4502",
       "uri": "mothlight_lamp.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 6283,
+      "sha256": "976a99e678e0db57cc57b2c9e4d2d0bad06a422e97f6bc4fd56a939ad690edc2",
+      "uri": "assets/ships/render-packages/inputs/mothlight-lamp.json"
     }
   },
   "render": {
     "bytes": 341364,
-    "sha256": "f5ba242bb669ea557b88498422b448e773eca47ea0c43dc9a9607a8458383980",
+    "sha256": "8263efdbe7e5002386f75c2abe7d81d0db4c5d3097a20524802785c5d282897a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -884,7 +884,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/mothlight_lamp.glb"
   },
-  "runtimeHash": "40ee5d0fb983ebd739be478746a141f63b3352d86b86942fed1dd1d987f8d5fe",
+  "runtimeHash": "1ca8baf7f8502f32be92178354985a2ebfbb2ae1d7bafebe6b83cc7f4995e70f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

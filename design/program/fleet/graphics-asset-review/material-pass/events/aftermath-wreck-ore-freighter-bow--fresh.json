@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-ore-freighter-bow--fresh",
+  "packageSha256": "774d8db2e433e03833f14a32a153d85d0534ef5d01f0de4f07593c07cf5efc17",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Fresh bow has lit details and panels; inspect its dark framework.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-d-retry/place_aftermath_wreck_ore_freighter_bow__fresh_inspect.png",
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

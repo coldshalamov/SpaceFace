@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-deb-ore-freighter-drive-bell",
+  "packageSha256": "e6fa8a7d7e7319ee97c4139463f023589c087629dcb9f94799e189e6725bb405",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Open drive housing has patterned outer shell, with dark beams and recessed inner surfaces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-b/place_aftermath_deb_ore_freighter_drive_bell_inspect.png",
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

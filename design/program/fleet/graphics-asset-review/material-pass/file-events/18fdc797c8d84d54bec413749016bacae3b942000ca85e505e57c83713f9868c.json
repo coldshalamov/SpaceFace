@@ -1,0 +1,10 @@
+{
+  "path": "assets/ships/release/render-packages/_shared/images/5bc5cfca278c1504ed2feb6e2833a4fac484a51f39de69bc8b4b03872b34f1e8.ktx2",
+  "sha256": "5bc5cfca278c1504ed2feb6e2833a4fac484a51f39de69bc8b4b03872b34f1e8",
+  "status": "needs follow-up",
+  "reviewed": "Generated steel deck texture and staged packed views.",
+  "remaining": "Final packaged and player-route views and gameplay cost remain unverified.",
+  "evidence": [
+    ".devshots/maintenance-deck-packed-preview/_sheet_inspect.png"
+  ]
+}

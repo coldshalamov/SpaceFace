@@ -1,0 +1,13 @@
+{
+  "packageKey": "anvil-storm-orchard",
+  "packageSha256": "43294e92cef7b06d2d4bf5cbfaec70783dd1cb72cd11716fdfeb92067cfcdfba",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Open structural trusses support three devices with panelled tops; inspect dark and underside surfaces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/landmark-material-review-a/place_anvil_storm_orchard_inspect.png",
+    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

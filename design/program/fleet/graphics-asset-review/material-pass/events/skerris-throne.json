@@ -1,0 +1,13 @@
+{
+  "packageKey": "skerris-throne",
+  "packageSha256": "148b3b86f8d0495a345845c62a447652f6a3f1a8cbce6ab84a6319c1af52b5c1",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Large illuminated structure has layered rings and fittings; inspect darker surfaces closer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-d/place_landmark_skerris_throne_inspect.png",
+    ".devshots/world-material-review-d/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

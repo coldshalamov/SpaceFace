@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/fin_crystalline/fin_crystalline_trim_sheet_1k.jpg",
+  "sha256": "faa5b6a7e5f084cf1f3fa50bccf636f192651133d521c40be764f139b9f8f7f4",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-2/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

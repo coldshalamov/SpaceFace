@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2910a62c32bc72244b08b878ff10fc26749a74f345ef65a601cbb2790acd0d6a",
+  "contentHash": "882f430c66220adc45597b66dd3ec54ad8a00b62e525530d486b50f05e3dbc62",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,9 +23,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8961f547913c26aad6c5393d61f4f919322b8477706d6229d6da99b87a604b20",
+      "geometryHash": "2bb9b0c58bf39f61b18c335bc2a9bbab277d9c37ceb67f711ffd6fdcd61d9f5f",
       "id": "sf.render.phoebe-shard-sphere.mesh.shard00.primitive.0",
-      "indexCount": 2160,
+      "indexCount": 1440,
       "indexed": true,
       "materialHash": "ec131ec35bee659210ce5af2ee4594b97175d43b63093a77b30c41549c799671",
       "materialPipelineKey": "opaque",
@@ -3042,19 +3042,19 @@
       "sha256": "d5b88885ada5633e280dc057598694187d02826cb0354ab0d116f3a3235b419c"
     },
     "sourceGlb": {
-      "bytes": 72188,
-      "sha256": "59a22977b1fc3872bb79d10580f96c3f498d114f06f0cb2545932cceaf84ffee",
+      "bytes": 65332,
+      "sha256": "60f86e17739c8e1000fb19c71a0566636bdd974c21c69a41190559407bbfff4c",
       "uri": "place_phoebe_shard_sphere.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 32549,
+      "sha256": "b16eeabce3cc7529a0bbe2040782d66a15e0ca4e6a61da097bd60748262853b0",
+      "uri": "assets/ships/render-packages/inputs/phoebe-shard-sphere.json"
     }
   },
   "render": {
-    "bytes": 21712,
-    "sha256": "420d8e1114fd111c5cebb91bdce8a1214ffe166bf7e8db6cbefdeb0f9048eb08",
+    "bytes": 23140,
+    "sha256": "bf026d7585300f25c5cce8d07e09fd80f8742ee36c8e8ec37e5d8a113644c7e4",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3126,7 +3126,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_phoebe_shard_sphere.glb"
   },
-  "runtimeHash": "bf7a475f82ccbc0c9663c0ebc16d69f51d832b8117e26c64ae8b3fd015db4fe8",
+  "runtimeHash": "54f1798971e0b52c13b2a223c1b11bf79de977c9350fa8f24c364a5ec95b1029",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

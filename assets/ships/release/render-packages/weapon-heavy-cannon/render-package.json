@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "50bd76dc235af11b2cc16922ed46b1d431bf0831e8ddb8fa85d1c3efd99d5884",
+  "contentHash": "cb19b33cb660f877b297fc69186e069bd5e1efca3e9eb6083479a659e082d61c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,7 +70,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "64ab5a6ab99518d5029e87bf1e276783269b34b010cfac55ac4312be663c462b",
+      "geometryHash": "9916f74ab5a84277a642667df92257a8308833d8de32ddf5a568dc666cc6b186",
       "id": "sf.render.weapon-heavy-cannon.node.heavy-muzzle-glow.primitive.0",
       "indexCount": 216,
       "indexed": true,
@@ -95,7 +95,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d2b2647ee1c9b005157afbb0dd75c7a54f2f772fe27d56a6b98ea4cb1cbe1ec3",
+      "geometryHash": "c2d6865c4b44d87940d4fdd5c13bfc35aec69069ff018da09b364320f3443788",
       "id": "sf.render.weapon-heavy-cannon.node.remaster-material-mechanical-brushednickel.primitive.0",
       "indexCount": 1056,
       "indexed": true,
@@ -120,7 +120,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "56a46f09c2b772eebdef60d96c3f63e711ca2aa3f25390a69f5199842e2dceb0",
+      "geometryHash": "c6052d81dbeca810beba32ba0aeed071ae61e34d89543fed7cb6138e325b6f8d",
       "id": "sf.render.weapon-heavy-cannon.node.remaster-material-mechanical-shadowenamel.primitive.0",
       "indexCount": 684,
       "indexed": true,
@@ -145,7 +145,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "84eb61f2f0dd2000389dbe778d67e02bbea4900ad6d517adb4d742077149f3da",
+      "geometryHash": "6b7e5c58d2cb023f081c88e78d832b52ddd2b4d80f3403f35356ebb05ff53525",
       "id": "sf.render.weapon-heavy-cannon.node.weapon-heavy-cannon-material-hull-merged.primitive.0",
       "indexCount": 3360,
       "indexed": true,
@@ -170,16 +170,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "27d5f8d9218539dfa80c19220dd2d7d3baed0595179105247ba928b6cca87699",
+      "geometryHash": "f16dfd5e5d4e0894f17010362e3d14131c459add4e4f08da79c9dd7701d0a952",
       "id": "sf.render.weapon-heavy-cannon.node.weapon-heavy-cannon-material-hull-merged.primitive.1",
       "indexCount": 1116,
       "indexed": true,
-      "materialHash": "dc94a28d84c8ece3128cbf014a6a74eca4e04bc090ab179f8762d37b4dba933f",
+      "materialHash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_heavy_cannon_Material_Hull_Merged.001",
       "nodeId": "sf.render.weapon-heavy-cannon.node.weapon-heavy-cannon-material-hull-merged",
       "primitiveIndex": 1,
-      "vertexCount": 356
+      "vertexCount": 319
     },
     {
       "bounds": {
@@ -195,7 +195,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f956ac3a339af5fc5831f571ee0fbf72ae01409e9fa48e2295042aac5e52362a",
+      "geometryHash": "a7e6643e6197930c35f0878eaa06f73f241db75c4c77714ab19a94b0e11ef44e",
       "id": "sf.render.weapon-heavy-cannon.node.weapon-heavy-cannon-material-mechanical-merged.primitive.0",
       "indexCount": 2736,
       "indexed": true,
@@ -211,6 +211,38 @@
   "kind": "part",
   "lods": [],
   "materials": [
+    {
+      "hash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
+      "id": "material:13a07682cbe8f2ec05c27238",
+      "name": "Material_Hull_VitreousCeramic",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "weapon_housing_panels",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
     {
       "hash": "3e89ecd14466b59bdaf35c00c9a37317f7966cd6ad117b606a0d63b466a122b5",
       "id": "material:3e89ecd14466b59bdaf35c00",
@@ -256,38 +288,6 @@
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": []
-    },
-    {
-      "hash": "dc94a28d84c8ece3128cbf014a6a74eca4e04bc090ab179f8762d37b4dba933f",
-      "id": "material:dc94a28d84c8ece3128cbf01",
-      "name": "Material_Hull_VitreousCeramic",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "Material_Hull_VitreousCeramic_base",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
     },
     {
       "hash": "fd5cd111187e5e081661850337b4cc777991e0e7eeacd898f17f132e3e7a2262",
@@ -1535,24 +1535,30 @@
       "sha256": "1e31f3b557c2122f229a09ec78c35881db7659a7e9142b32cbaf28b70c72e2f5"
     },
     "sourceGlb": {
-      "bytes": 443508,
-      "sha256": "208dc9a7b878bf355ccd9b6762b06e2f669efa400602bd6153fd52c379220c8f",
+      "bytes": 734628,
+      "sha256": "4b1a71b5c449d4754aadd1ad5d93ca59ca5a9a11951a5e7e73b42bfe04fd385f",
       "uri": "weapon_heavy_cannon.glb"
     },
     "sourceManifest": {
-      "bytes": 14988,
-      "sha256": "671c0c40fd6922ed8d40c70dc9b4394f30bce3d4c0821cd65c75c341f86a18fc",
+      "bytes": 15136,
+      "sha256": "529e7f3ffa59b9f2f02eae26bbd132f04a4b541f396b330d1016ab96768ffb13",
       "uri": "assets/ships/render-packages/inputs/weapon-heavy-cannon.json"
     }
   },
   "render": {
-    "bytes": 68208,
+    "bytes": 66348,
     "resources": [
       {
         "bytes": 191857,
         "mimeType": "image/ktx2",
         "sha256": "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
         "uri": "../_shared/images/22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf.ktx2"
+      },
+      {
+        "bytes": 293414,
+        "mimeType": "image/ktx2",
+        "sha256": "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
+        "uri": "../_shared/images/5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc.ktx2"
       },
       {
         "bytes": 6496,
@@ -1567,7 +1573,7 @@
         "uri": "../_shared/images/9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c.ktx2"
       }
     ],
-    "sha256": "4f1f0b09ae91a58c5e5c793b45e9842bc931f222aab8e04e2e99941b6f0b6e78",
+    "sha256": "dfe7520e2cf4377589e7d2a978e2c1749b37d01db61e553096a8f53e5592786a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1885,7 +1891,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_heavy_cannon.glb"
   },
-  "runtimeHash": "c52e266c7f40b2c6fb4759689e29013808a3feb94a26ed99453c74380799ce8e",
+  "runtimeHash": "34629736ef3b80dc8c77dffec30a7a7d6efe4489a8abe061ae8c169084c5eb5d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

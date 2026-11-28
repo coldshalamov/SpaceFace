@@ -1,0 +1,15 @@
+{
+  "key": "roster-ship-part-selection",
+  "source": "src/render/partsLibrary.js",
+  "sourceSha256": "43857ae4c16a6ffb46c57a8b1fac63d90fe4559797769ee719ece1514e3e2c2d",
+  "status": "needs follow-up",
+  "reviewed": "For each of the 15 SHIPS definitions, the current authored preload selector chose a complete wholeship body and no separate cockpit. The selected bodies include the player starter Kestrel. This is a selector-level observation; it does not establish that modular cockpit and engine parts are unreachable in every non-roster or special entity.",
+  "changes": "No runtime change. Prioritize player-roster whole-ship assets for route-visible improvements and retain modular-part reviews for other possible callers.",
+  "evidence": [
+    "src/data/ships.js",
+    ".devshots/check-roster-cockpits.mjs",
+    "src/render/partsLibrary.js"
+  ],
+  "remaining": "Inspect ordinary player and other gameplay routes, including non-roster ships, to determine which modular parts actually appear.",
+  "performance": "No shipping change."
+}

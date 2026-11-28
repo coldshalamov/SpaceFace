@@ -1,0 +1,13 @@
+{
+  "packageKey": "military",
+  "packageSha256": "b8896bd47ff1f1718a730002a131e7344ef2047725335917ca420707fb1da67e",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Tiered hull and red/white lights read distinctly.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-base-material-review/place_station_military_inspect.png",
+    ".devshots/station-base-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,12 @@
+{
+  "packageKey": "borrowed-voice-c-lod2",
+  "packageSha256": "e604c199241f71205d09355e00cf7c3ae74a566e736fd950b9a533f43e091822",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Small mast stump, handle and cyan indicator persist; pale fungal organ and housing remain smooth. Packaged geometry has 1383 vertex references and 1080 indexed triangles; preview observed 8 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-a/borrowed_voice_c_lod2_inspect.png"
+  ],
+  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

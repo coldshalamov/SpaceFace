@@ -1,0 +1,16 @@
+{
+  "packageKey": "drill-platform-cold",
+  "packageSha256": "e01ca0d0400615fd328d83b623c92ba4d075bf64d3ae278cd945f15ada069f31",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. House and structural rings are broad untextured ochre surfaces, alongside finer trusses. Candidate development-source preview inspected; packaged model rebuilt. Final packaged inspect view checked.",
+  "changes": "Added mapped panel detail to the painted industrial housing using the existing shared panel texture.",
+  "evidence": [
+    ".devshots/industrial-civic-material-review/place_drill_platform_cold_inspect.png",
+    ".devshots/industrial-civic-material-review/_sheet_inspect.png",
+    ".devshots/civic-candidate-drill_platform_cold/__codex_drill_platform_cold_inspect.png",
+    "test/industrial-surfaces.test.mjs",
+    ".devshots/industrial-civic-packaged-final/place_drill_platform_cold_inspect.png"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and assess frame-time and GPU-memory impact.",
+  "performance": "Packed primitive count remains 6; the panel image is shared with existing packages. Gameplay performance and GPU residency are unmeasured."
+}

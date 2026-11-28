@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/armory/missile.webp",
+  "sha256": "aa74868cb83e544ae89ae897859a515ac13042c1ace64cd54417b1be7df69a9b",
+  "status": "needs follow-up",
+  "reviewed": "Viewed an isolated equipment illustration with detailed worn industrial surfaces, consistent with the other equipment icons in the labeled armory contact sheet (400x400). src/ui/icons/itemThumbnails.js identifies this directory as one of the item artwork roots.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/armory-icons-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Confirm the specific runtime mapping and inspect its actual UI presentation and legibility before considering this file complete."
+}

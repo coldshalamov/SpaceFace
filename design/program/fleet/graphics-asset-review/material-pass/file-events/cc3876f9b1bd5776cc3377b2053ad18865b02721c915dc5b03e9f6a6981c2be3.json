@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/fin_swept_smuggler/fin_swept_smuggler_trim_sheet_1k.jpg",
+  "sha256": "0b99d14941ef5d4fa04525ef4eb218f2ae43483634d715b6159cc055563887ad",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image's actual runtime binding and rendered effect have not been established. It is byte-identical to assets/ships/parts/textures/fin_delta/fin_delta_trim_sheet_1k.jpg, assets/ships/parts/textures/greeble_antennas/greeble_antennas_trim_sheet_1k.jpg.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-2/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

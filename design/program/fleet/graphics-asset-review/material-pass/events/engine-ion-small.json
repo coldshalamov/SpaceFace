@@ -1,0 +1,26 @@
+{
+  "packageKey": "engine-ion-small",
+  "packageSha256": "152d638262677d9ed009b352ad9f103d409b2503c4f9de5a6f2d84fbbd494aa2",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Rings and dark housing visible; cylinder end is smooth. Follow-up inspected its 256px trim sheet, tested a generated same-size replacement, and remapped 24 cap triangles from radial to planar UVs without splitting shared vertices. Matched packaged views still showed the front cap largely flat and no clear improvement, so neither candidate was integrated. Both previews reported seven draws. The initial UV trial had selected the opposite cap. A corrected trial remapped the broad visible cap (24 triangles, 28 unshared vertices), but the matched preview still showed it as nearly uniform; this corrected candidate was also rejected. The next material investigation should verify actual sampled UVs and shader behavior rather than assume a texture replacement is enough. High-contrast checker diagnostics confirmed that the visible cap is the x=2.5 end and that its planar UV remapping samples the trim sheet. A brighter generated sheet and that cap mapping show panel seams and wear on the housing and visible surface detail on the cap in the matched packaged preview. Both versions use seven draws.",
+  "changes": "Replaced the existing 256px color trim sheet and remapped 24 visible end-cap triangles to planar UVs; source/release geometry and transforms are unchanged.",
+  "evidence": [
+    ".devshots/part-material-review-a/engine_ion_small_inspect.png",
+    ".devshots/part-material-review-a/_sheet_inspect.png",
+    ".devshots/ion-small-engine_ion_small_trim_sheet_1k.png",
+    ".devshots/ion-small-detail-isolated/package-visual/engine-ion-small-current-inspect.png",
+    ".devshots/ion-small-detail-isolated/package-visual/engine-ion-small-before-cap.png",
+    ".devshots/ion-small-detail-isolated/package-visual/engine-ion-small-candidate-inspect.png",
+    ".devshots/ion-small-detail-isolated/package-visual/report.json",
+    ".devshots/ion-small-cap-selection.mjs",
+    ".devshots/ion-small-front-selection.mjs",
+    ".devshots/ion-small-detail-isolated/package-visual/engine-ion-small-opposite-cap.png",
+    ".devshots/ion-small-checker-isolated/package-visual/first-cap-checker.png",
+    ".devshots/ion-small-checker-isolated/package-visual/engine-ion-small-candidate-inspect.png",
+    ".devshots/ion-small-detail-isolated/package-visual/engine-ion-small-candidate-place.png",
+    ".devshots/verify-ion-small-geometry.mjs",
+    "assets/ships/parts/textures/engine_ion_small/trim_sheet_detailed.png"
+  ],
+  "remaining": "Inspect a mounted engine through ordinary player equipment and verify the appearance at gameplay scale; assess GPU residency, loading and frame-time impact.",
+  "performance": "Matched isolated previews use seven draws and the same three images; color map remains 256px. Release GLB grew from 225,628 to 249,204 bytes; actual loading, texture residency and gameplay frame time are unmeasured."
+}

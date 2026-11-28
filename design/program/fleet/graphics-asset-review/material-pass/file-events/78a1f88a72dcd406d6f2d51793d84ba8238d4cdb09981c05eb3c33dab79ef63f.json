@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/bomb_scrambler.webp",
+  "sha256": "34dd1148db4d1c2adf79cb1dcf76669ff605db0666e35350a379feaa8c9c967d",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled weapon or device image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

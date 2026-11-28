@@ -1,0 +1,13 @@
+{
+  "packageKey": "resonant-cathedral",
+  "packageSha256": "ba22adf575da482ad5627f7bc8d9eda2e6efbc6cc56e49f39970708da6968717",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Illuminated landmark shows repeated structures and vivid purple lights; inspect its dark surfaces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-c/place_landmark_resonant_cathedral_inspect.png",
+    ".devshots/world-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

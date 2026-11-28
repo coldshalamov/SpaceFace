@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e49b04f96da6a72cd33a8ccae248bd1b5b8721e2e13122a3d23d358008302d29",
+  "contentHash": "ae3180e4f3f723f17a28763b16d7df18a8484809fed2836faad822c3c1ccff40",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,16 +70,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "40b9d484fdf5db18d7bfa14d19d232526109072b219929f8c13420b1c13b3afd",
+      "geometryHash": "1a4e1708d316878a6c590d645c77ae943d127db8f864bda4421fc7b93ff3d2c1",
       "id": "sf.render.weapon-lance.node.remaster-material-hull-vitreousceramic.primitive.0",
       "indexCount": 528,
       "indexed": true,
-      "materialHash": "dc94a28d84c8ece3128cbf014a6a74eca4e04bc090ab179f8762d37b4dba933f",
+      "materialHash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_FoldedLancePetal_0",
       "nodeId": "sf.render.weapon-lance.node.remaster-material-hull-vitreousceramic",
       "primitiveIndex": 0,
-      "vertexCount": 256
+      "vertexCount": 208
     },
     {
       "bounds": {
@@ -195,16 +195,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0d93dabb115f3c2da6498b456c977eca5995c03b8ef92a8936118c532e274502",
+      "geometryHash": "23d0c95f19afdbf2b66e5fabdf4864dbfabaefd0bae34dbb2455fdc3127b112b",
       "id": "sf.render.weapon-lance.node.weapon-lance-material-hull-merged.primitive.1",
       "indexCount": 996,
       "indexed": true,
-      "materialHash": "dc94a28d84c8ece3128cbf014a6a74eca4e04bc090ab179f8762d37b4dba933f",
+      "materialHash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_lance_Material_Hull_Merged.001",
       "nodeId": "sf.render.weapon-lance.node.weapon-lance-material-hull-merged",
       "primitiveIndex": 1,
-      "vertexCount": 335
+      "vertexCount": 295
     },
     {
       "bounds": {
@@ -236,6 +236,38 @@
   "kind": "part",
   "lods": [],
   "materials": [
+    {
+      "hash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
+      "id": "material:13a07682cbe8f2ec05c27238",
+      "name": "Material_Hull_VitreousCeramic",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "weapon_housing_panels",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
     {
       "hash": "3e89ecd14466b59bdaf35c00c9a37317f7966cd6ad117b606a0d63b466a122b5",
       "id": "material:3e89ecd14466b59bdaf35c00",
@@ -281,38 +313,6 @@
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": []
-    },
-    {
-      "hash": "dc94a28d84c8ece3128cbf014a6a74eca4e04bc090ab179f8762d37b4dba933f",
-      "id": "material:dc94a28d84c8ece3128cbf01",
-      "name": "Material_Hull_VitreousCeramic",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "Material_Hull_VitreousCeramic_base",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
     },
     {
       "hash": "fd5cd111187e5e081661850337b4cc777991e0e7eeacd898f17f132e3e7a2262",
@@ -1416,24 +1416,30 @@
       "sha256": "c2bee69e6faf536f207222142ad8fd9523561341b1dbfbede88177989d6b55d5"
     },
     "sourceGlb": {
-      "bytes": 426368,
-      "sha256": "86cddf30b18fd392d5c9c27b937ca77c22c68a2a54cc24965524082d978b389d",
+      "bytes": 715936,
+      "sha256": "2be3f0abd7d4b2b69d1573629508fc5a365c9dcab954983b2bdc25c2a973ea0d",
       "uri": "weapon_lance.glb"
     },
     "sourceManifest": {
-      "bytes": 12677,
-      "sha256": "412a146a4995d1976eceb9e6d4b886c3a0b5b140948e44f881253627352bde70",
+      "bytes": 12825,
+      "sha256": "1c4296cd8d4c6bc815beefcf9368cc52ca7c8b7486b371e81b27e1dde6260d66",
       "uri": "assets/ships/render-packages/inputs/weapon-lance.json"
     }
   },
   "render": {
-    "bytes": 52188,
+    "bytes": 49204,
     "resources": [
       {
         "bytes": 191857,
         "mimeType": "image/ktx2",
         "sha256": "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
         "uri": "../_shared/images/22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf.ktx2"
+      },
+      {
+        "bytes": 293414,
+        "mimeType": "image/ktx2",
+        "sha256": "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
+        "uri": "../_shared/images/5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc.ktx2"
       },
       {
         "bytes": 6496,
@@ -1448,7 +1454,7 @@
         "uri": "../_shared/images/9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c.ktx2"
       }
     ],
-    "sha256": "ff6ee15624e30316f9b3b2593cf6181b8400c4c2fdbe7d6bf70cd2e856de838e",
+    "sha256": "b644480a4be510454dc1594bf93ee337b2b123686787ccfd1a4dcdc0c7c4c9cf",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1799,7 +1805,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_lance.glb"
   },
-  "runtimeHash": "18d9f107cc8b64247d5fca40422eaf2fe91754d15363cfe615a46b464b0d5eab",
+  "runtimeHash": "7899f3c4b92881ac2e7539799e2cc714dbfa4b867a95e00ff885e59d884d034d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

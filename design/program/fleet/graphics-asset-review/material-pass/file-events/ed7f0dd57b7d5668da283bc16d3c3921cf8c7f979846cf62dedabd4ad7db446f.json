@@ -1,0 +1,13 @@
+{
+  "path": "assets/works/refinery/source/textures/refinery_lod0_basecolor.png",
+  "sha256": "1597e7002955ed41a8957a8e6362699f6fc1fd96a2bd4951c5baa008eb2e9452",
+  "status": "needs follow-up",
+  "reviewed": "Viewed LOD0 source base-color atlas: broad nearly black islands and dark brown/rust regions have subtle detail; the isolated packaged refinery preview is also difficult to read. Source-level observation does not establish the deployed texture or actual lighting. Selected runtime source LOD0_refinery uses an embedded image byte-identical to this file.",
+  "changes": "None.",
+  "evidence": [
+    "assets/works/refinery/source/textures/refinery_lod0_basecolor.png",
+    ".devshots/works-material-review-d/place_works_refinery_inspect.png",
+    "assets/ships/parts/works/place_works_refinery.glb"
+  ],
+  "remaining": "Check source-to-runtime mapping, ordinary player-route lighting, surface detail and LOD transitions before adjusting the texture."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/hull_corvette/hull_corvette_wear_mask_1k.jpg",
+  "sha256": "8062339589ec7eeb7c29497f007bf10008f3b09bfdc0fb245addc85e56ce15fd",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear mask. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-3/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

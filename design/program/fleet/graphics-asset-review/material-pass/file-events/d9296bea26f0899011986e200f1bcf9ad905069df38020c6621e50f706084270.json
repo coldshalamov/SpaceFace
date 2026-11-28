@@ -1,0 +1,14 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.arena.cinder-sluice@2x.png",
+  "sha256": "089ada71a6feab4d1bc280b1b756da59e4083a9b9c2e6faa69bc7f4df759910d",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the loading illustration on a contact sheet: Industrial barriers surrounding bright molten channels. The 1280x720 WebP counterpart has identical decoded RGBA pixels to the PNG.",
+  "changes": "Retained source PNG; loading presenter uses the lossless WebP copy.",
+  "evidence": [
+    ".devshots/arena-loading-lossless/contact.jpg",
+    ".devshots/encode-arena-loading-lossless.mjs",
+    "src/ui/loadingPresenter.js"
+  ],
+  "remaining": "Confirm the loading artwork is rendered correctly on supported player routes; assess transfer and decode behavior.",
+  "performance": "File size 1,651,644 bytes. The WebP variant retains original pixel dimensions and pixels; in-game decoding cost is unmeasured."
+}

@@ -1,0 +1,11 @@
+{
+  "path": "assets/fx/sprites/spark_ember_sheet.png",
+  "sha256": "1bce5f7ba299d8db9e98a991f180882fca3d028928dd60e7a14451b8aba02dc5",
+  "status": "needs follow-up",
+  "reviewed": "Inspected individual image in the labeled contact sheet (1024x1024). The 4x4 atlas expands and fades amber particles; later frames are deliberately faint. Referenced by the instanced combat flipbook renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fx-surface-index.png"
+  ],
+  "remaining": "Inspect the animated layered effect on the ordinary player route and assess visibility, visual consistency and practical performance."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "mining",
+  "packageSha256": "55fe971b6da2f631c6fb9e11b8a932b275784fb2fbf10881060ef48222b3a5d6",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Mining machinery and industrial structure visible.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-base-material-review/place_station_mining_inspect.png",
+    ".devshots/station-base-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

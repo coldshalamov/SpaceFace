@@ -1,6 +1,7 @@
 # MOB — recon draft for MOB-01..04 (pinch zoom · phone HUD · touch labels · phone quality tier)
 
-One draft for the four `NEEDS-PACKET` mobile rows in `design/program/fleet/QUEUE.md` (MOB-01..04).
+One recon draft for the mobile rows (MOB-01..04) — the old queue is retired; the live
+work items live on `build_map.md` (chunk I) and `design/program/fleet/QUALITY.md` (QUAL-08).
 Recon only — the lead splits these into four builder packets.
 
 ## 1. What the player must see

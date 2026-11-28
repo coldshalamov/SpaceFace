@@ -1,0 +1,13 @@
+{
+  "packageKey": "greeble-armor-plates",
+  "packageSha256": "04a8520e3b8f618f6d31573b446c9945d968a399cf55b5f0afd69f9fa44ab2b5",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Multiple plate pieces show a uniform grid finish in isolation.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-b/greeble_armor_plates_inspect.png",
+    ".devshots/part-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

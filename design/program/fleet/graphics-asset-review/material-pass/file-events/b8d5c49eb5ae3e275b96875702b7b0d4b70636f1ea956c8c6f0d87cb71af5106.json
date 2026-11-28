@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/deep-sky/belt-ochre-shoal.png",
+  "sha256": "ec17591f9c56e515aa53e2d8b97643e1aa7ddb8933ff545997e7d9933b0e4669",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (2048x1024). Faint dark cloud and an amber-brown distant feature. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

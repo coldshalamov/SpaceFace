@@ -1,0 +1,13 @@
+{
+  "packageKey": "skid-quad",
+  "packageSha256": "0f0a7093d563d17ed0e7dfe5e111d86e5910619a0ad46a51d1d18c8a508868c9",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Four legs and luminous hooks sit on a grid-like plate; assess when mounted.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-b/skid_quad_inspect.png",
+    ".devshots/part-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

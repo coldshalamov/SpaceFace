@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/parts/textures/hull_freighter/hull_freighter_wear_mask_1k.jpg",
+  "sha256": "f68eda3105f14f0c64dfda93f2aa5aa62a683f3430340e41a9d871e1abc8bacf",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear-mask-labeled image. Despite its mask filename, the image visibly contains colored metal panels; its intended binding needs checking. This source image’s actual runtime binding and rendered effect have not been established. Inspected the authoring and release hull GLB image and material slots: neither embeds an image under this mask name; the authoring GLB base color visually matches the separate trim sheet, and the release embeds a compressed base-color image. This does not establish whether the mask file is used elsewhere or indirectly during authoring.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-4/contact.png",
+    ".devshots/freighter-source-trace/embedded-basecolor.png"
+  ],
+  "remaining": "Trace any indirect authoring consumers and assess the freighter model in game. The filenames alone do not establish a runtime material defect.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

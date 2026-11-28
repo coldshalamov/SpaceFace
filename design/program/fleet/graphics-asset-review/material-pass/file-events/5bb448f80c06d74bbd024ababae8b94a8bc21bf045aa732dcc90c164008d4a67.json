@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/stations/station_hyperion_cut.webp",
+  "sha256": "51d980f8f1cc0033fbc0123e6eb3c604da6a1d5caf9bdcc6e2b6535f52657808",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 1536x1024 station illustration in the labeled full-image contact sheet. It shares the industrial space-station style, warm lights and dark palette of the set; detail readability in its actual UI remains unverified.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-art-index.png",
+    "src/ui/loadingPresenter.js",
+    "src/ui/screens/codex.js"
+  ],
+  "remaining": "Check its actual runtime use, crop and legibility, and inspect its separate thumbnail variant."
+}

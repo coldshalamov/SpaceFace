@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-deb-ore-freighter-hopper-lid",
+  "packageSha256": "75108f6d75cf1bffd8ca538994a37e9f0147ee34ddd4c8ea1c975eb873c63ec6",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Striped lid and broken debris show surface detail; inspect dark fragments closer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-b/place_aftermath_deb_ore_freighter_hopper_lid_inspect.png",
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,16 @@
+{
+  "packageKey": "var-station-kit-understory-v01",
+  "packageSha256": "82534e9302d0f67f24021c85ac52b5c83e749a7390a7827ca5f602e1b52ca3a7",
+  "status": "needs follow-up",
+  "reviewed": "Baseline and final packed isolated inspect views of understory; representative light and dark variants staged for comparison.",
+  "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
+  "evidence": [
+    ".devshots/station-kit-final-look/var_station_kit_understory_v01_inspect.png",
+    ".devshots/station-kit-final-look/_sheet_inspect.png",
+    ".devshots/station-kit-material-review-retry/var_station_kit_understory_v01_inspect.png",
+    ".devshots/station-kit-material-review-retry/_sheet_inspect.png",
+    "test/station-kit-surface.test.mjs"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay performance.",
+  "performance": "9 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured."
+}

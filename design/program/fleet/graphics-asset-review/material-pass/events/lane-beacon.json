@@ -1,0 +1,13 @@
+{
+  "packageKey": "lane-beacon",
+  "packageSha256": "8d9e963631df151b83a47bc05f00367a4502c1dabe7387744564a056762fbe8b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Lattice, signal lights and head structure read distinctly.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-base-material-review/place_lane_beacon_inspect.png",
+    ".devshots/station-base-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

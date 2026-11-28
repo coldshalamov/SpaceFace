@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/colossus/source/textures/colossus_armor_basecolor.png",
+  "sha256": "a0c9a559d5451fdce4bdcefa19f7c0a0293db237b1f8e6f578cc0f5805d97926",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a base-color image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-4/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

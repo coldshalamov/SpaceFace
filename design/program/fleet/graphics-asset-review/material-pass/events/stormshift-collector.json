@@ -1,0 +1,12 @@
+{
+  "packageKey": "stormshift-collector",
+  "packageSha256": "5f8d4491c48ebbcb0982a9e392e97ce3caacabdcac7e3ae96dee1252e714efc2",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Wide forked body and fan-like appendages are distinct; dark body panels need closer finish inspection.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-d/ship_stormshift_collector_v01_inspect.png"
+  ],
+  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

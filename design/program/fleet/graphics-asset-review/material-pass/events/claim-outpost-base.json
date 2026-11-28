@@ -1,0 +1,13 @@
+{
+  "packageKey": "claim-outpost-base",
+  "packageSha256": "a0a73fa9d318c38bc65969c7d6bfa7a631cfe881bcb5784c9e88c479ced875b3",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Open truss structure and illuminated panels read clearly; small central housings look smooth at this distance.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-outpost-material-review/place_claim_outpost_base_inspect.png",
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

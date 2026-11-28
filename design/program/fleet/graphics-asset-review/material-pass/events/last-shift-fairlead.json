@@ -1,0 +1,13 @@
+{
+  "packageKey": "last-shift-fairlead",
+  "packageSha256": "1cb9529a616b6fb0f8fbe8aa75e7ea653c297b03b9ed75c0fa6251e1ebb7e9d0",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Platform has visible panels and mechanical fittings, with some dark surfaces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-b/place_last_shift_fairlead_inspect.png",
+    ".devshots/world-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

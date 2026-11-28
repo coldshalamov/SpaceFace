@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-metallic-ore-boulder",
+  "packageSha256": "f4989080dd8719f9a3ec2d723c07431c3369fe66ee1d5ba94db8051f3145abce",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Dark crag surface has fine highlights; resembles reef-metal closely in this lighting.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-b/place_rock_metallic_ore_boulder_inspect.png",
+    ".devshots/rock-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides, ordinary player-route scale and distinctiveness between material families; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

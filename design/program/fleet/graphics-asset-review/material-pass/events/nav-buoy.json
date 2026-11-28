@@ -1,0 +1,13 @@
+{
+  "packageKey": "nav-buoy",
+  "packageSha256": "562dd629725f3c3ee0715bda0982aad66e59fab6089920d919afc5def6b6f1fd",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Cyan light, gold structure and small hardware read distinctly.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-base-material-review/place_nav_buoy_inspect.png",
+    ".devshots/station-base-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

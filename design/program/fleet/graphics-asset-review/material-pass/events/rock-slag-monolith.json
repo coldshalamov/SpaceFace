@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-slag-monolith",
+  "packageSha256": "be6aaf585ee952ea2519ae1541422faf7404d9a2608b9359f66f98a995a33b1c",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Crag surface and bright orange bands read across the family; inspect band scale in play.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-b/place_rock_slag_monolith_inspect.png",
+    ".devshots/rock-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides, ordinary player-route scale and distinctiveness between material families; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

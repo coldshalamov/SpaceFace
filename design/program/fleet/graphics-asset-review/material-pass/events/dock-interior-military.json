@@ -1,0 +1,16 @@
+{
+  "packageKey": "dock-interior-military",
+  "packageSha256": "fe00193f28bc9e2dff484e0a49bad4f8cc16b115ed81e02779c2e386fbab1eae",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Military variant has interior trim and lighting, with a large blank-looking exterior wall. Final packaged inspect view shows readable panel detail on the formerly flat exterior wall.",
+  "changes": "Scaled the main armor UVs and lightened the armor factor so the existing panel image reads on the wall; no new image or geometry.",
+  "evidence": [
+    ".devshots/world-material-review-a/place_dock_interior_military_inspect.png",
+    ".devshots/world-material-review-a/_sheet_inspect.png",
+    ".devshots/dock-walls-packaged-final/place_dock_interior_military_inspect.png",
+    ".devshots/dock-uv-candidate-v2/__codex_dock_test_inspect.png",
+    "test/dock-wall-surfaces.test.mjs"
+  ],
+  "remaining": "Inspect the ordinary player route, including the shipworks view, and assess frame-time and GPU-memory impact.",
+  "performance": "Packed primitive, material and image counts remain unchanged. Gameplay performance and GPU-memory impact are unmeasured."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "breakaway-sp07",
+  "packageSha256": "74f2a15bf118b22d0740c26f4a4bc0e340098d4910dd077d120af87a7937f6b9",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Frame and suspended ring show highlights, but broad support faces look smooth.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/landmark-material-review-a/place_breakaway_sp07_inspect.png",
+    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,12 @@
+{
+  "packageKey": "towline-mara-lod1",
+  "packageSha256": "7464ea5a84ec0c2c9278ada36ba8774ad83435835f8df989746fbf86f75a4892",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD1 inspect view: Red fork arms and center cylinder remain recognizable; inspect LOD2 highlight changes during transition. Packaged geometry has 4259 vertex references and 2674 indexed triangles; preview observed 8 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-c/towline_mara_lod1_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

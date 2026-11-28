@@ -1,0 +1,12 @@
+{
+  "packageKey": "wasp-quiet-ghost",
+  "packageSha256": "7d3977bacbc5dcdf8005bdc665b5e576b2a771b36553901625d63e1a0a023a2c",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Swept dark hull and violet strips read as a coherent variant; inspect plating at player distance.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-d/wasp_quiet_ghost_inspect.png"
+  ],
+  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

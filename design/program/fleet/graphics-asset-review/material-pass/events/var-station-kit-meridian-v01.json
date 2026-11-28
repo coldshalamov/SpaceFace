@@ -1,0 +1,16 @@
+{
+  "packageKey": "var-station-kit-meridian-v01",
+  "packageSha256": "89b09a1a83887d504b82a5566227a081e795ed78abe868fc00b707cd788aebf1",
+  "status": "needs follow-up",
+  "reviewed": "Baseline and final packed isolated inspect views of meridian; representative light and dark variants staged for comparison.",
+  "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
+  "evidence": [
+    ".devshots/station-kit-final-look/var_station_kit_meridian_v01_inspect.png",
+    ".devshots/station-kit-final-look/_sheet_inspect.png",
+    ".devshots/station-kit-material-review-retry/var_station_kit_meridian_v01_inspect.png",
+    ".devshots/station-kit-material-review-retry/_sheet_inspect.png",
+    "test/station-kit-surface.test.mjs"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay performance.",
+  "performance": "7 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured."
+}

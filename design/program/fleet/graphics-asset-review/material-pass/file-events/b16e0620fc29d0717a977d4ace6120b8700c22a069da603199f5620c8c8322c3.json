@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/gem_ruby.webp",
+  "sha256": "8616434b09be78c0fd264fc25b956eacfcde0d76d0c7b9a5c1a5cd0cd12a818f",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled resource or mineral image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

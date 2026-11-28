@@ -1,0 +1,18 @@
+{
+  "packageKey": "hush-gap",
+  "packageSha256": "b215391b0becd85af53e9ebcf03c6ebb73305465321459980fd787a2572a9b52",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Simple dark disc appears in this isolated view. Bright shapes may be preview-environment effects; inspect gameplay placement. Adventure sector data references this package as a landmark; its actual in-world composition has not been visually checked. A developer relocation to Eunomia Gulf shows the loaded authored landmark from near its edge: a dark, largely featureless disc fills much of the view, with colored lighting visible across it. Runtime scene inspection reports authored state and an untextured hull material; this is not a pending stand-in. Lore describes it as a world-shaped gap, so the smooth surface is plausibly intentional rather than evidence of a missing texture.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-a/place_hush_gap_inspect.png",
+    ".devshots/world-material-review-a/_sheet_inspect.png",
+    "src/data/frontierRegions/south.js",
+    ".devshots/hush-gap-world-fixture/report.json",
+    ".devshots/hush-gap-loaded-fixture/actual.json",
+    ".devshots/hush-gap-loaded-fixture/integrated.png",
+    "src/data/flavor/100-rim-poi-lore.js"
+  ],
+  "remaining": "Assess the landmark from a normal approach and greater distance; decide whether its colored lighting and edge convey an absence convincingly without compromising the intended void.",
+  "performance": "No shipping change. Loaded view uses an untextured material; frame-time effect has not been measured."
+}

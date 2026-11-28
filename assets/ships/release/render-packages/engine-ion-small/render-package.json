@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ae8d25d71b608be979b04109d342ff477c380ad9779c70af4085ea56691d52ab",
+  "contentHash": "75fd26dba6f2091c5407072db252a6a435ea57669bc610f0eec39c68e040d77a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.engine-ion-small.node.det-owner-stencil.primitive.0",
       "indexCount": 576,
       "indexed": true,
-      "materialHash": "d5a9a54c41d8573feaac620c15a07a866f33b095afb224efe53f3def7f2ae582",
+      "materialHash": "31f0d0c143ed18c2b67fc506341ea724f57c1c10c34d83a4774f850eb62a5e4d",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.001",
       "nodeId": "sf.render.engine-ion-small.node.det-owner-stencil",
@@ -52,7 +52,7 @@
       "id": "sf.render.engine-ion-small.node.det-patch-plate.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "40aa65f7386432a77386f195aca4d3b1a8957b41de8a95b00ade7670ab6c06a4",
+      "materialHash": "65edc36bf5a0ee61e0dabaae31f85c02f65307b6605442d4742ead6157e144f6",
       "materialPipelineKey": "opaque",
       "meshName": "Cube",
       "nodeId": "sf.render.engine-ion-small.node.det-patch-plate",
@@ -77,7 +77,7 @@
       "id": "sf.render.engine-ion-small.node.engine-ion-small-material-mechanical-merged.primitive.0",
       "indexCount": 11064,
       "indexed": true,
-      "materialHash": "4fb7e7a633128c75325d02fee8325d7b5bfca7911c18781aa5041cffb8d9fba3",
+      "materialHash": "ec238c29496fd94986e4322be8e05d06f484490df692353ff4325b54fafed088",
       "materialPipelineKey": "opaque",
       "meshName": "engine_ion_small_Material_Mechanical_Merged",
       "nodeId": "sf.render.engine-ion-small.node.engine-ion-small-material-mechanical-merged",
@@ -102,7 +102,7 @@
       "id": "sf.render.engine-ion-small.node.hook-drive-core.primitive.0",
       "indexCount": 396,
       "indexed": true,
-      "materialHash": "d5a9a54c41d8573feaac620c15a07a866f33b095afb224efe53f3def7f2ae582",
+      "materialHash": "31f0d0c143ed18c2b67fc506341ea724f57c1c10c34d83a4774f850eb62a5e4d",
       "materialPipelineKey": "opaque",
       "meshName": "HOOK_DRIVE_CORE",
       "nodeId": "sf.render.engine-ion-small.node.hook-drive-core",
@@ -127,7 +127,7 @@
       "id": "sf.render.engine-ion-small.node.hook-drive-fan.primitive.0",
       "indexCount": 1320,
       "indexed": true,
-      "materialHash": "4fb7e7a633128c75325d02fee8325d7b5bfca7911c18781aa5041cffb8d9fba3",
+      "materialHash": "ec238c29496fd94986e4322be8e05d06f484490df692353ff4325b54fafed088",
       "materialPipelineKey": "opaque",
       "meshName": "HOOK_DRIVE_FAN",
       "nodeId": "sf.render.engine-ion-small.node.hook-drive-fan",
@@ -152,7 +152,7 @@
       "id": "sf.render.engine-ion-small.node.hook-drive-plume.primitive.0",
       "indexCount": 168,
       "indexed": true,
-      "materialHash": "d5a9a54c41d8573feaac620c15a07a866f33b095afb224efe53f3def7f2ae582",
+      "materialHash": "31f0d0c143ed18c2b67fc506341ea724f57c1c10c34d83a4774f850eb62a5e4d",
       "materialPipelineKey": "opaque",
       "meshName": "HOOK_DRIVE_PLUME",
       "nodeId": "sf.render.engine-ion-small.node.hook-drive-plume",
@@ -173,11 +173,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e465188b9af0c6443f24325974d6627d1983e6a1c0eb9038d63c1bc28aacbf1b",
+      "geometryHash": "6301f9df17b9665d5d8ea323d786e958e4e4ef1769fb69ec54fca3e080862022",
       "id": "sf.render.engine-ion-small.node.lod0-engine-ion-small-main.primitive.0",
       "indexCount": 720,
       "indexed": true,
-      "materialHash": "40aa65f7386432a77386f195aca4d3b1a8957b41de8a95b00ade7670ab6c06a4",
+      "materialHash": "65edc36bf5a0ee61e0dabaae31f85c02f65307b6605442d4742ead6157e144f6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_ENGINE_ION_SMALL_MAIN",
       "nodeId": "sf.render.engine-ion-small.node.lod0-engine-ion-small-main",
@@ -190,8 +190,34 @@
   "lods": [],
   "materials": [
     {
-      "hash": "40aa65f7386432a77386f195aca4d3b1a8957b41de8a95b00ade7670ab6c06a4",
-      "id": "material:40aa65f7386432a77386f195",
+      "hash": "31f0d0c143ed18c2b67fc506341ea724f57c1c10c34d83a4774f850eb62a5e4d",
+      "id": "material:31f0d0c143ed18c2b67fc506",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "engine_ion_small_trim_sheet_1k",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "engine_ion_small_wear_mask_1k",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "spaceface_neutral_normal_4x4",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "65edc36bf5a0ee61e0dabaae31f85c02f65307b6605442d4742ead6157e144f6",
+      "id": "material:65edc36bf5a0ee61e0dabaae",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -216,35 +242,9 @@
       ]
     },
     {
-      "hash": "4fb7e7a633128c75325d02fee8325d7b5bfca7911c18781aa5041cffb8d9fba3",
-      "id": "material:4fb7e7a633128c75325d02fe",
+      "hash": "ec238c29496fd94986e4322be8e05d06f484490df692353ff4325b54fafed088",
+      "id": "material:ec238c29496fd94986e4322b",
       "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "engine_ion_small_trim_sheet_1k",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "engine_ion_small_wear_mask_1k",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "spaceface_neutral_normal_4x4",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "d5a9a54c41d8573feaac620c15a07a866f33b095afb224efe53f3def7f2ae582",
-      "id": "material:d5a9a54c41d8573feaac620c",
-      "name": "Material_Accent",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -611,19 +611,19 @@
       "sha256": "f5ef89c552bb258c747700268678f536225c41036324830230bedff2a53d049a"
     },
     "sourceGlb": {
-      "bytes": 225628,
-      "sha256": "8f9e4ac1f091ceeb36fe6a54036b87b86265c28963f1457039438f5c9bd19375",
+      "bytes": 249204,
+      "sha256": "259f5877ed900eca3ee4867b4b5b7a44f9ed81312a8857e5a64e8a928dd07f89",
       "uri": "engine_ion_small.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 5517,
+      "sha256": "1fe0b9b04ddbdbcc48549fc83f9638bf409a3df4430c9767256580e9a3bb892d",
+      "uri": "assets/ships/render-packages/inputs/engine-ion-small.json"
     }
   },
   "render": {
-    "bytes": 223748,
-    "sha256": "fcf71578873fcd63d6782228cf544a1095843c275d66522e8827c1880786aec4",
+    "bytes": 240748,
+    "sha256": "152d638262677d9ed009b352ad9f103d409b2503c4f9de5a6f2d84fbbd494aa2",
     "uri": "render.glb"
   },
   "runtime": {
@@ -943,7 +943,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_ion_small.glb"
   },
-  "runtimeHash": "36a4a2d62e2386012b5b4a6bab12d53676448863e249b61832dde8bf2b15adba",
+  "runtimeHash": "2a750ef042cd13ccda4ff93545226d6fbb6c71a97f70534e49bcf3c3e126cf0b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

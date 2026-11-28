@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/fin_radiator_grid/Material_Accent_ao_1k.png",
+  "sha256": "649859807d30f0c033cf20601d35959dcc2a0b5309f232fde2d3c69e43c95bd4",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-2/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

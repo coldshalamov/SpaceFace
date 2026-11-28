@@ -1,0 +1,13 @@
+{
+  "packageKey": "ceres-second-measure-crossbeam",
+  "packageSha256": "ef419eaf52c20cfea14dafc2ae3e39330597c1982010a98e984098155dd3b840",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Crossbeam has visible plates and mechanical bracing; check shaded sides.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/landmark-material-review-a/place_ceres_second_measure_crossbeam_inspect.png",
+    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

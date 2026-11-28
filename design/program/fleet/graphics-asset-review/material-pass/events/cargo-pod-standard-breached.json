@@ -1,0 +1,15 @@
+{
+  "packageKey": "cargo-pod-standard-breached",
+  "packageSha256": "a96baf4477ee3813a7913df095fd80393cc23f67f5ba2d23d3e561aa48414c28",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged and final packed isolated views; current package material structure.",
+  "changes": "Added shared corrugated steel detail to shell and end plates; retained hazard, scorch, identity and fittings.",
+  "evidence": [
+    ".devshots/cargo-bent-final/place_cargo_pod_standard_breached_inspect.png",
+    ".devshots/cargo-service-review-retry/place_cargo_pod_standard_breached_inspect.png",
+    ".devshots/cargo-shell-complete-preview/place_cargo_pod_standard_breached_inspect.png",
+    "test/cargo-pod-surface.test.mjs"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and gameplay cost. Inspect the damaged face in context.",
+  "performance": "Six packed primitives before and after; both variants share a 23 KB compressed image. Gameplay frame-time effect is unmeasured."
+}

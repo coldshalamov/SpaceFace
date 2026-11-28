@@ -1,0 +1,9 @@
+{
+  "key": "embedded-texture-sharing",
+  "source": "src/render/embeddedKtx2Textures.js",
+  "sourceSha256": "86ab64dab9fc722caefb5404ede8d6a59d8f9dc078ae8cd3e0aab54e78100998",
+  "status": "needs follow-up",
+  "reviewed": "Inspected current embedded KTX2 decoding and sampled package payload hashes. Identical forge textures recur across many shipped models; embedded decoding already coalesces identical bytes via shared image source and canonical texture banks.",
+  "changes": "No production changes.",
+  "remaining": "Assess whether shared external image resources reduce real route load cost without increasing request or GPU cost; do not infer GPU memory savings from duplicate packaged bytes."
+}

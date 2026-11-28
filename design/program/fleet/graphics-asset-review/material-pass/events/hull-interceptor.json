@@ -1,0 +1,12 @@
+{
+  "packageKey": "hull-interceptor",
+  "packageSha256": "e2505436e86ee9d6d02d7e8f688040e6f4a21bb35f77c5f5054290fb0a816ce1",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Thin frame and wing appendages read in silhouette; its dark finishes are difficult to evaluate at this scale. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/hull_interceptor_inspect.png"
+  ],
+  "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

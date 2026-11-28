@@ -1,0 +1,12 @@
+{
+  "packageKey": "ilex-vault-lod2",
+  "packageSha256": "f9d00c9921ccc6d3deedc33a351bc400eedef188802219cdcea5ebc32c72206b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Green segmented pod and lit top frame remain recognizable; inspect dark end facets during transition. Packaged geometry has 1989 vertex references and 1340 indexed triangles; preview observed 6 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-b/ilex_vault_lod2_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "ash-pin",
+  "packageSha256": "c73e7f9ee737c9a25fb6601c5e5a7184e6d98dc80330de28b0c5b0b750b553b6",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Platform shows panel lines and a central fitting; inspect side faces in context.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/landmark-material-review-a/place_ash_pin_inspect.png",
+    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

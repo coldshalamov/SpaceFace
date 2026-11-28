@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-aft-dock-collar",
+  "packageSha256": "f2ccd51cc7456f2c1a67f6bbebf088007fe0b2757a75c712655299a69e49160e",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Only small separated pieces are apparent at this framing; inspect another angle and in context.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-a/place_aftermath_aft_dock_collar_inspect.png",
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

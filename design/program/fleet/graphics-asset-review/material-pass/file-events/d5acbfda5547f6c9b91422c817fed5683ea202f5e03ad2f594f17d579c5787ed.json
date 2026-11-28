@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/gem_prism.webp",
+  "sha256": "9482bac7d511a9562a37d86a52ae438a39aaa525f351acbe31136931cafd6dbc",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled resource or mineral image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

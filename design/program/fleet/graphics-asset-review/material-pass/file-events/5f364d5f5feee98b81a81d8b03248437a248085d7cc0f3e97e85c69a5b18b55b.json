@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/fin_stabilator/Material_Mechanical_ao_1k.png",
+  "sha256": "22d94544d646c9397c595c15327da26f9c5aad2ebd25371fd694c77dd93e902c",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-2/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

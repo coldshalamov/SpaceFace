@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/drifter/source/textures/drifter_canopy_normal.png",
+  "sha256": "2a37097d002c7245b2a672ff0336249e5af2653458bc882bd86d30d9558ab784",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a normal-map-labeled image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-5/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

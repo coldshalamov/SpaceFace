@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/cockpit_dome/Material_Glass_ao_1k.png",
+  "sha256": "14613fb26ae580b19bd9b1cc6c2b3f42a47c695c507f1865fcba979d90c14cc3",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This is a source image; its actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-1/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty areas in a mask may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

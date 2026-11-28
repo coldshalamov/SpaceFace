@@ -1,0 +1,15 @@
+{
+  "packageKey": "comms-array",
+  "packageSha256": "d70f28bf4178ef856085e9262d4250214bc8c513f3e231501c4fd3980621f327",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged and final packed isolated inspect views; material and primitive structure checked.",
+  "changes": "Mapped a radial dish surface and panelled kiosk and pedestal into one compressed atlas; preserved signals and glass.",
+  "evidence": [
+    ".devshots/comms-array-final/place_comms_array_inspect.png",
+    ".devshots/place-material-review-industrial/place_comms_array_inspect.png",
+    ".devshots/comms-array-final-stage-look/place_comms_array_inspect.png",
+    "test/comms-array-surface.test.mjs"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
+  "performance": "Seven packed primitives before and after; one new 512 x 256 compressed atlas. Gameplay frame-time and GPU memory impact are unmeasured."
+}

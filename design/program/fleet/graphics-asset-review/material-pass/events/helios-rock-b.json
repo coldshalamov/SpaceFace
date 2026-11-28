@@ -1,0 +1,13 @@
+{
+  "packageKey": "helios-rock-b",
+  "packageSha256": "36e93933c5660aee2377151706472836aa40942bf6db105e77d3421c55140c8f",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Rock has the same detailed surface; an attached pale structure has much smoother surfaces and merits a closer view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-outpost-material-review/place_asteroid_rock_b_inspect.png",
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

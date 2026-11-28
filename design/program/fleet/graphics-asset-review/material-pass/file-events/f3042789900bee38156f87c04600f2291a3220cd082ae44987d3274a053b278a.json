@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/hull_fighter/Material_Mechanical_ao_1k.png",
+  "sha256": "fd3b8b5f3c1c4b69bda271f1dd4c0ec3e97c4a344c90ac88aec36e361b07ee23",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-3/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

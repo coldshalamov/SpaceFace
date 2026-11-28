@@ -1,0 +1,16 @@
+{
+  "packageKey": "ceres-second-measure-keel",
+  "packageSha256": "b71adac91b8f2f7a38a0558c63235d5e8064f251b92d83a197ac9a7c7c3ff757",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Upper deck has detailed panels and machinery, while a very large dark side reads as a blank gradient. Material isolation and final packaged inspect view showed existing panels become visible on the large side after lightening the armor.",
+  "changes": "Lightened the armor base color without adding a texture, material or geometry; updated the authoring palette for the keel.",
+  "evidence": [
+    ".devshots/landmark-material-review-a/place_ceres_second_measure_keel_inspect.png",
+    ".devshots/landmark-material-review-a/_sheet_inspect.png",
+    ".devshots/ceres-keel-material-isolation/place_ceres_second_measure_keel_armor.png",
+    ".devshots/ceres-keel-final/place_ceres_second_measure_keel_inspect.png",
+    "test/ceres-keel-material.test.mjs"
+  ],
+  "remaining": "Inspect the keel assembled and in the ordinary player route; measure gameplay frame time if making a performance claim.",
+  "performance": "The final package retains 5 materials, 6 images and 15 primitives. Gameplay frame time is unmeasured."
+}

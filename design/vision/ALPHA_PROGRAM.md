@@ -1,5 +1,11 @@
 # SpaceFace Full Solo Alpha — execution ledger
 
+> **HISTORY (2026-11-27).** Superseded as an authority by the 2026-11-18/20 rulings
+> ([`design/overhaul/00_RULINGS.md`](../overhaul/00_RULINGS.md)) and
+> [`design/overhaul/17_AGENTIC_CAMPAIGN.md`](../overhaul/17_AGENTIC_CAMPAIGN.md); retained as
+> the M0–M6 scope record. Its "24-region galaxy" framing predates the current 25-sector world.
+
+
 **Status:** Active · **authority:** current product-sprint execution authority beneath
 `ARCHITECTURE.md`, `design/GDD_2_0.md`, and `design/spec2/00_MASTER_TASTE.md`.
 `ARCHITECTURE.md` and the GDD own technical/design law; the spec2 taste document is historical

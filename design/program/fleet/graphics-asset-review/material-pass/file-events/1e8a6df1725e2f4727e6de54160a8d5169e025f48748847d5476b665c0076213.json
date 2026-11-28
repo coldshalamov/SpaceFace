@@ -1,0 +1,10 @@
+{
+  "path": "assets/incubator/everyday_space_kit/textures/parts_rack_wear.png",
+  "sha256": "c4e891984154df3930d676b9ffd4ab03fe272a078e1f97c109f7c9a85d7b5da0",
+  "status": "needs follow-up",
+  "reviewed": "Generated surface and isolated release-asset views for rack and sorter.",
+  "remaining": "Player-route appearance and gameplay frame-time impact remain unverified.",
+  "evidence": [
+    ".devshots/everyday-wear-final/_sheet_inspect.png"
+  ]
+}

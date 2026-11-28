@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/engine_ion_small/engine_ion_small_wear_mask_1k.jpg",
+  "sha256": "c20a78bbaf26026e049518fa2ffe60549a6b849fb7a07b5c79f5df25377c29ab",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear mask. This is a source image; its actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-1/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty areas in a mask may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

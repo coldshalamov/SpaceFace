@@ -1,0 +1,13 @@
+{
+  "packageKey": "wasp-frag-aft",
+  "packageSha256": "967e1d9e958bd57460b5bd7355ee8c3b7eeb99b1cdd0718596829d9a42f0d171",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Aft fragment has glowing accents and layered geometry; inspect dark hull surfaces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-d/place_wasp_frag_aft_inspect.png",
+    ".devshots/world-material-review-d/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "fin-delta",
+  "packageSha256": "afd557d568fe4dcbb1f5a927a039b0bc58b8f8212ebe01ce513f16ef196e4b6a",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Fine grid and dark tip visible.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-a/fin_delta_inspect.png",
+    ".devshots/part-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
+  "performance": "No shipping changes in this inspection."
+}

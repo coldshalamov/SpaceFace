@@ -1,0 +1,16 @@
+{
+  "path": "assets/ships/opening_route_props/textures/opening_infra_v1/barge_painted_hull_basecolor.png",
+  "sha256": "918dcd6efe90b5073548f4dfd8861ca4eb3512e17b5f58aa893456428ac9eae9",
+  "status": "needs follow-up",
+  "reviewed": "Inspected 1024x1024 basecolor source image on contact sheet. Base-color image has subtle mottled coloration; inspect on the model to assess whether its detail reads at gameplay scale. Blender remaster scripts associate these maps with barge or mining drone candidates; the build metadata describes KTX2 output as candidate-only. The current conveyor-barge render package lists six forge_panel and forge_machinery textures rather than these names; this does not by itself prove or disprove image-content reuse.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/opening-infra-texture-review/sheet-1.jpg",
+    "assets/ships/opening_route_props/textures/opening_infra_v1/surface-map-build.json",
+    "tools/blender/remaster_opening_conveyor_barge_v3.py",
+    ".devshots/inspect-opening-map-binding.mjs",
+    "assets/ships/release/render-packages/conveyor-barge/render.glb"
+  ],
+  "remaining": "Establish whether the source image content reaches the current shipped package and inspect the actual material on the ordinary player route.",
+  "performance": "No shipping change; image dimensions are recorded above, while runtime compression, residency and sampling are not established."
+}

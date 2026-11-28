@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/base_refinery.webp",
+  "sha256": "de0f2535c08a2173c0334987af626f6fdd5af024aa998acae77e5a18a581d69b",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled equipment or commodity image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

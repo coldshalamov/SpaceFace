@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-aft-radiator-panel",
+  "packageSha256": "dc0ea6fe5f96e45de21f90ce2cc47f72f31a2877738aae6ec384697ae2a84d52",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. The visible pieces are extremely thin at this angle; inspect face-on and in context.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-a/place_aftermath_aft_radiator_panel_inspect.png",
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

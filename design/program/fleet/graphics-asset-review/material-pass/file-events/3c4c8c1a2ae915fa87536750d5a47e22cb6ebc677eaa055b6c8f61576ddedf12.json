@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/deep-sky/sky-ashfall-burn-front.png",
+  "sha256": "98ef1fda09610e564ad489fd2b2288c86c3c4a01da986765350f916f83957fa9",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (2048x1024). A dark rust-colored planetary arc with a smaller bright body. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

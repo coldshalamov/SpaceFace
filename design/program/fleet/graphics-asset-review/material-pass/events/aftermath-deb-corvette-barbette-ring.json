@@ -1,0 +1,15 @@
+{
+  "packageKey": "aftermath-deb-corvette-barbette-ring",
+  "packageSha256": "79f06187b2b96bc7b38ddea7eef68f91424f85b8d03f8085baa0a85c2384de5c",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Corrugated top contrasts with a largely smooth dark cylindrical side; assess side detail in context. A temporary 4x color-factor draw comparison did not visibly reveal the cylindrical panel pattern, so that candidate was not shipped.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-a/place_aftermath_deb_corvette_barbette_ring_inspect.png",
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png",
+    ".devshots/aftermath-barbette-brightness/place_aftermath_deb_corvette_barbette_ring_inspect.png",
+    ".devshots/aftermath-barbette-brightness/place_aftermath_deb_corvette_barbette_ring_bright.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

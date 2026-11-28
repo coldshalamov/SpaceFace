@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/greeble_armor_plates/Material_Hull_ao_1k.png",
+  "sha256": "ccae9a7618186da7e1f62a03146e65ac420a163fb6aeffb70d9cd78933c36fee",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-2/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

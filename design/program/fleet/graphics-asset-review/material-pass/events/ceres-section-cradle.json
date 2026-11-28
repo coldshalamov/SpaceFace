@@ -1,0 +1,15 @@
+{
+  "packageKey": "ceres-section-cradle",
+  "packageSha256": "a68ae7f66b2ed8e56ce93a57910534b46bed8ea1e6952a3cb2f92a5179ca83b2",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Exposed truss reads as structured; several dark mechanical primitives lack mapped UVs. The missing-UV warning was traced to packaged COLLISION_* nodes explicitly marked nonRender; it does not identify a visible unmapped material.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/material-review-ceres-weapons/place_ceres_section_cradle_inspect.png",
+    ".devshots/material-review-ceres-weapons/_sheet_inspect.png",
+    "scripts/build-render-package-pilots.mjs",
+    "src/render/assetLoader.js"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
+  "performance": "No shipping changes in this inspection."
+}

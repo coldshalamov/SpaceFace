@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/pod_cargo_container/Material_Mechanical_ao_1k.png",
+  "sha256": "1a5e57350822bcd0cdb03f4dc88a26b4a281ba170756106cf0e2df2b298a2cd2",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a ambient-occlusion map. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-7/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

@@ -5682,7 +5682,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_concord_v01.glb",
       "tris": 54966,
-      "bytes": 4139728,
+      "bytes": 4480528,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5732,7 +5732,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_meridian_v01.glb",
       "tris": 45992,
-      "bytes": 3387028,
+      "bytes": 3446640,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5782,7 +5782,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_drift_v01.glb",
       "tris": 51729,
-      "bytes": 3792964,
+      "bytes": 3932816,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5832,7 +5832,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_reach_v01.glb",
       "tris": 47814,
-      "bytes": 3420492,
+      "bytes": 3567800,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5882,7 +5882,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_quiet_v01.glb",
       "tris": 38857,
-      "bytes": 2892468,
+      "bytes": 3056032,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5932,7 +5932,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_vael_v01.glb",
       "tris": 47013,
-      "bytes": 3405384,
+      "bytes": 3566268,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5982,7 +5982,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_frontier_v01.glb",
       "tris": 46849,
-      "bytes": 3508396,
+      "bytes": 3668416,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6032,7 +6032,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_choir_v01.glb",
       "tris": 46151,
-      "bytes": 3322684,
+      "bytes": 3457292,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6082,7 +6082,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_helix_v01.glb",
       "tris": 51910,
-      "bytes": 3786224,
+      "bytes": 4015948,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6133,7 +6133,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_understory_v01.glb",
       "tris": 50001,
-      "bytes": 3364644,
+      "bytes": 3493784,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6183,7 +6183,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_fulfillment_v01.glb",
       "tris": 60562,
-      "bytes": 4152260,
+      "bytes": 4440304,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6233,7 +6233,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_archive_v01.glb",
       "tris": 79240,
-      "bytes": 5892200,
+      "bytes": 6294604,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6283,7 +6283,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_pitborn_v01.glb",
       "tris": 55023,
-      "bytes": 3900656,
+      "bytes": 4048268,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6333,7 +6333,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_verge_v01.glb",
       "tris": 52610,
-      "bytes": 3671896,
+      "bytes": 3835244,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6710,7 +6710,7 @@
       "file": "works/place_works_conduit_lane_junction.glb",
       "tris": 1136,
       "triangleMetric": "lod0",
-      "bytes": 445772,
+      "bytes": 445760,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -7647,7 +7647,7 @@
       "priority": "P1",
       "file": "weapons/weapon_gatling.glb",
       "tris": 4432,
-      "bytes": 3723616,
+      "bytes": 4101112,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull_VitreousCeramic",
@@ -7704,7 +7704,7 @@
       "priority": "P1",
       "file": "weapons/weapon_heavy_cannon.glb",
       "tris": 3056,
-      "bytes": 405880,
+      "bytes": 784104,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -7760,7 +7760,7 @@
       "priority": "P1",
       "file": "weapons/weapon_lance.glb",
       "tris": 1536,
-      "bytes": 314192,
+      "bytes": 694132,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -7816,7 +7816,7 @@
       "priority": "P1",
       "file": "weapons/weapon_pulse_cannon.glb",
       "tris": 2684,
-      "bytes": 387040,
+      "bytes": 768652,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -7872,7 +7872,7 @@
       "priority": "P1",
       "file": "weapons/weapon_railgun.glb",
       "tris": 2412,
-      "bytes": 176896,
+      "bytes": 557588,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull_VitreousCeramic",
@@ -7928,7 +7928,7 @@
       "priority": "P1",
       "file": "weapons/weapon_turret_dual.glb",
       "tris": 2512,
-      "bytes": 379920,
+      "bytes": 756092,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -12387,7 +12387,7 @@
       "priority": "P1",
       "file": "places/place_io_reach_wreck.glb",
       "mount": "origin",
-      "bytes": 6880,
+      "bytes": 301400,
       "tris": 72,
       "bounds": {
         "min": [
@@ -12414,7 +12414,7 @@
       "priority": "P1",
       "file": "places/place_nyx_false_gate.glb",
       "mount": "origin",
-      "bytes": 22796,
+      "bytes": 321528,
       "tris": 292,
       "bounds": {
         "min": [
@@ -12441,7 +12441,7 @@
       "priority": "P1",
       "file": "places/place_orcus_signal_plinth.glb",
       "mount": "origin",
-      "bytes": 4356,
+      "bytes": 3473492,
       "tris": 36,
       "bounds": {
         "min": [
@@ -12551,7 +12551,7 @@
       "priority": "P1",
       "file": "places/place_triton_aperture_monolith.glb",
       "mount": "origin",
-      "bytes": 6092,
+      "bytes": 3475836,
       "tris": 60,
       "bounds": {
         "min": [

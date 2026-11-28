@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/hull_interceptor/Material_Hull_ao_1k.png",
+  "sha256": "6d8cb84d223fe0c989f4bd7dc5cc87c3bf98c94416abdfce23bb3f5724ecf391",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a ambient-occlusion map. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-4/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

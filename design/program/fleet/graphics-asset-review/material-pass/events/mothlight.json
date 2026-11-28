@@ -1,0 +1,13 @@
+{
+  "packageKey": "mothlight",
+  "packageSha256": "e1928ebe3cfe0b3b06bbc402b0e1e82bae62f7181fbdeb5509ccf95f9cedc8e0",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Triangular body and paired circular tops are distinctive, but the large orange discs look smooth beside the more detailed body. A magnified crop of the same inspect frame reveals panel lines on both shallow dish wings. Their material is the 1024px mapped armor finish; the earlier smooth appearance is predominantly a viewing-scale issue.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-b/mothlight_inspect.png",
+    ".devshots/mothlight-detail.png"
+  ],
+  "remaining": "Inspect the ship at actual player distances and during motion before deciding whether stronger dish surface contrast is needed.",
+  "performance": "No shipping changes in this inspection."
+}

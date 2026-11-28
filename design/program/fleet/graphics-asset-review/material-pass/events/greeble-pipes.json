@@ -1,0 +1,13 @@
+{
+  "packageKey": "greeble-pipes",
+  "packageSha256": "173182dd76b1649d6838dac844bb7b8cb7c19a59b5b89b950c533d3f7f706dc8",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Pipes and lit end rings are distinct against a grid-like base.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-b/greeble_pipes_inspect.png",
+    ".devshots/part-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/weapon_lance/Material_Hull_ao_1k.png",
+  "sha256": "efb5c2a5fcfcf4b24c6e350ae0a5f7aa2b2c87c15fb87d6e672d3f313d7d0933",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a ambient-occlusion map. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-8/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

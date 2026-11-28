@@ -1,0 +1,20 @@
+{
+  "packageKey": "works-rover",
+  "packageSha256": "b62b28b704a7cb7b236494792a9b36e2aa23c168d31770a012a1c07b7a51a469",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated views show the large central Scar housing is smooth beside detailed tracks. A scratch remap of its close-detail UVs to an existing atlas region adds ribs, but the same remap at the simplified detail level produces a visibly different grid; clamping its out-of-region UVs did not resolve the mismatch. The source lower-detail atlas differs materially, so the candidate was rejected.",
+  "changes": "None; experimental remaps were not integrated.",
+  "evidence": [
+    ".devshots/works-material-review-d/place_works_rover_inspect.png",
+    "assets/works/rover/source/textures/rover_atlas_lod0_basecolor.png",
+    ".devshots/inspect-works-rover.mjs",
+    ".devshots/works-rover-bounds.mjs",
+    ".devshots/works-rover-scar-nodes.mjs",
+    ".devshots/works-rover-remap-isolated/package-visual/works-rover-candidate-inspect.png",
+    ".devshots/works-rover-all-remap-isolated/package-visual/works-rover-candidate-inspect.png",
+    ".devshots/works-rover-clamped-remap-isolated/package-visual/works-rover-candidate-inspect.png",
+    ".devshots/rover-lod1-atlas-small.png"
+  ],
+  "remaining": "Design a coordinated housing texture and UV treatment for both detail levels; check the ordinary player route.",
+  "performance": "Both isolated candidates and their baselines recorded 20 draws; runtime frame performance was not measured. No shipping changes."
+}

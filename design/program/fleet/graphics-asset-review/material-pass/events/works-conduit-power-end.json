@@ -1,0 +1,14 @@
+{
+  "packageKey": "works-conduit-power-end",
+  "packageSha256": "3a2d5c14b24b4ecea39afe8ca051ca0058621d84ddc9b4e0e53fa00f0bf73e73",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Yellow conductor and terminal are visible, but the long gray-green casing appears plain. The package uses a shared mapped material, including normal and ORM maps; apparent flatness is a visual observation rather than a missing-map diagnosis. The assembled power network was also inspected at work and site distances: connections read as a continuous patterned route at the work distance, where the isolated side-panel flatness is less prominent.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/works-conduits-material-review/place_works_conduit_power_end_inspect.png",
+    ".devshots/works-conduits-network-review/conduit_network_power_work.png",
+    ".devshots/works-conduits-network-review/conduit_network_power_site.png"
+  ],
+  "remaining": "Inspect in the ordinary player route and assess whether the close-up surface inconsistency warrants a targeted atlas change without harming seams or rendering performance.",
+  "performance": "No shipping changes in this inspection."
+}

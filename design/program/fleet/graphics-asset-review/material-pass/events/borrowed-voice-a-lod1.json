@@ -1,0 +1,12 @@
+{
+  "packageKey": "borrowed-voice-a-lod1",
+  "packageSha256": "cae2fee863799ace094964c7decc70412ad28c0f5b5b534cacdbcd4605f7cc94",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD1 inspect view: Dish, handle and cyan indicator persist; the housing sides remain smooth. Packaged geometry has 2674 vertex references and 2714 indexed triangles; preview observed 8 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-a/borrowed_voice_a_lod1_inspect.png"
+  ],
+  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

@@ -1,0 +1,13 @@
+{
+  "scope": "assets/portraits/locals/*.jpg",
+  "status": "inventory only; visual review outstanding",
+  "findings": "64 distinct 768x768 JPEG portraits, 8,648,295 bytes in total, selected by role in src/data/localPortraits.js. The current station bar caller requests an eager large portrait with size 1024; the 64-pixel size in mountContactPortrait is its default, not the size used by that caller. These files would require about 144 MiB if all were decoded to RGBA simultaneously, but actual residency and concurrent decoding have not been measured. No resize is justified without inspecting the bar display and its CSS dimensions. The station layout defines a large portrait width up to 760 CSS pixels before later contextual overrides (src/ui/orrery/stationTabsLayouts.js); the exact rendered size varies by layout and viewport.",
+  "evidence": [
+    ".devshots/local-portraits-index.png",
+    "src/data/localPortraits.js",
+    "src/ui/portraitArt.js",
+    "src/ui/station/screens/bar.js",
+    "src/ui/orrery/stationTabsLayouts.js"
+  ],
+  "remaining": "Inspect the contact sheet and ordinary station bar display before assessing consistency or changing portrait resolution. Individual image files are not marked visually reviewed by this inventory note."
+}

@@ -1,0 +1,14 @@
+{
+  "packageKey": "works-conduit-lane-t",
+  "packageSha256": "65662cc877da266442fb54d4221b66b7a35a255578a613b811bdf73ed4914e98",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Branch rails and ties are legible, while the broad ochre perimeter faces have little visible surface detail. The package uses a shared mapped material, including normal and ORM maps; apparent flatness is a visual observation rather than a missing-map diagnosis. The assembled lane network was also inspected at work and site distances: connections read as a continuous patterned route at the work distance, where the isolated side-panel flatness is less prominent.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/works-conduits-material-review/place_works_conduit_lane_t_inspect.png",
+    ".devshots/works-conduits-network-review/conduit_network_lane_work.png",
+    ".devshots/works-conduits-network-review/conduit_network_lane_site.png"
+  ],
+  "remaining": "Inspect in the ordinary player route and assess whether the close-up surface inconsistency warrants a targeted atlas change without harming seams or rendering performance.",
+  "performance": "No shipping changes in this inspection."
+}

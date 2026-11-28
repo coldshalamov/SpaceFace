@@ -1,0 +1,13 @@
+{
+  "packageKey": "ceres-refinery",
+  "packageSha256": "1be8e67203775c4dbe26e584c8565789fcf5c60b503c06da0010c6be961f64e2",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Industrial towers and lights read distinctly at this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-base-material-review/place_station_refinery_inspect.png",
+    ".devshots/station-base-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

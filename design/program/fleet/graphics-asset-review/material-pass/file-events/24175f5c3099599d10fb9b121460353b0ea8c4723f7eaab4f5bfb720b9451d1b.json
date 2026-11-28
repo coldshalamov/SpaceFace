@@ -1,0 +1,11 @@
+{
+  "path": "assets/fx/sprites/energy_wisp_sheet.png",
+  "sha256": "1da99ecb2f6dd673c77abd63002f5ba8b42183b64535120bd8122857d333d126",
+  "status": "needs follow-up",
+  "reviewed": "Inspected individual image in the labeled contact sheet (1024x1024). Sixteen blue electrical strokes are visible, with varying shapes across the atlas. Referenced by the instanced combat flipbook renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fx-surface-index.png"
+  ],
+  "remaining": "Inspect the animated layered effect on the ordinary player route and assess visibility, visual consistency and practical performance."
+}

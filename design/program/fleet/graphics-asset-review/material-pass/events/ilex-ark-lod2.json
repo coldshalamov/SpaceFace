@@ -1,0 +1,12 @@
+{
+  "packageKey": "ilex-ark-lod2",
+  "packageSha256": "884109d4a99d5403ba20f80555ac19e10421118734f31c74eab23fa0f10bd465",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Long center hull and six green pods remain legible. Packaged geometry has 15293 vertex references and 10136 indexed triangles; preview observed 37 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-a/ilex_ark_lod2_inspect.png"
+  ],
+  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

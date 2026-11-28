@@ -1,0 +1,13 @@
+{
+  "packageKey": "blackmarket",
+  "packageSha256": "a348f732c0d0cff90b2f91890813a204db66b2eae9924d0c9bb33ddd5e20e972",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Distinct lit clustered station; inspect dark hull surfaces closer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-base-material-review/place_station_blackmarket_inspect.png",
+    ".devshots/station-base-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

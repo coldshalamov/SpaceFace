@@ -1,0 +1,12 @@
+{
+  "packageKey": "kilnback-cask-lod2",
+  "packageSha256": "f27360dfcff027028b3373cffff3fb2421ba3fa2fbebfdddcb982008ffc31734",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Ribbed cylinder, red end bands and cyan indicator remain recognizable. Packaged geometry has 1376 vertex references and 808 indexed triangles; preview observed 5 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-b/kilnback_cask_lod2_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

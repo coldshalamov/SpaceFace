@@ -1,0 +1,12 @@
+{
+  "packageKey": "hornet-scn-customs-cutter",
+  "packageSha256": "a6a9d41fa5e91cd9d7a45a0b00e0e67e89412699062b86827387d804dc6e8fd4",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Light plated wings, dark canopy and blue illuminated strips read clearly and coherently.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/hornet_scn_customs_cutter_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

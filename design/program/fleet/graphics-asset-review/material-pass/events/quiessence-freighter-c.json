@@ -1,0 +1,13 @@
+{
+  "packageKey": "quiessence-freighter-c",
+  "packageSha256": "66c501b344f391080238873392c708411d95a147df786c8928e48d242dee50ca",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Long freighter deck has repeated machinery and lights; inspect shaded hull sides.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-c/place_quiessence_freighter_c_inspect.png",
+    ".devshots/world-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

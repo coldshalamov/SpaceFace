@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/hull_interceptor/hull_interceptor_trim_sheet_1k.jpg",
+  "sha256": "fff08ebff76ff2d504640faef54816c4b465a33eec10b4a387bef9c93c8744d2",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-4/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

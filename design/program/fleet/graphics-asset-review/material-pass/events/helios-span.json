@@ -1,0 +1,12 @@
+{
+  "packageKey": "helios-span",
+  "packageSha256": "daeae816c45221ec82b67d7e164d1b163e3ced7583dd750610828cda37525381",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Cargo blocks, windows and blue spine are readable; cargo side panels are broad and minimally detailed.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-a/helios_span_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

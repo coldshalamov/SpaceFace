@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/hull_corvette/hull_corvette_trim_sheet_1k.jpg",
+  "sha256": "264c16f85f1438c28ed9469a305814013312c93896a1ee7d7e75f8dd89643205",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-3/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

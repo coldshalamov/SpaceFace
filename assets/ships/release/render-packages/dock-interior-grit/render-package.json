@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "daa7257b8da368a90c89d368ec31ffc4875219ba39b0cbfb739a549f035d13e7",
+  "contentHash": "93f90ec7e40bbaacf701a21e38abb22eb225e3b1e76c4dfa8a275e87f90d61d7",
   "dynamicGroups": [
     {
       "id": "sf.render.dock-interior-grit.mesh.lod0-hook-nav-port.dynamic",
@@ -76,11 +76,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6268b2cac64880ec3b45c419a537c46bf2a9c3bfc9833242653095644627bad1",
+      "geometryHash": "a4bd5a774ba2616afdb9afce033d189230eab01f321cd0760bd91f6a95c2f85e",
       "id": "sf.render.dock-interior-grit.mesh.lod0-armor.primitive.0",
       "indexCount": 11280,
       "indexed": true,
-      "materialHash": "507a620df3c494db7540952df80968aabf29241b92a6a0c6060e050620ac8be2",
+      "materialHash": "cdeb412aa6ee2caf30f56ef5962f6c7462db9731693ad484da717ac8ca64aa64",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.dock-interior-grit.mesh.lod0-armor",
@@ -380,7 +380,7 @@
       "id": "sf.render.dock-interior-grit.mesh.lod0-motion-dock-clamp-l-armor.primitive.0",
       "indexCount": 564,
       "indexed": true,
-      "materialHash": "507a620df3c494db7540952df80968aabf29241b92a6a0c6060e050620ac8be2",
+      "materialHash": "cdeb412aa6ee2caf30f56ef5962f6c7462db9731693ad484da717ac8ca64aa64",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_DOCK_CLAMP_L_Armor",
       "nodeId": "sf.render.dock-interior-grit.mesh.lod0-motion-dock-clamp-l-armor",
@@ -430,7 +430,7 @@
       "id": "sf.render.dock-interior-grit.mesh.lod0-motion-dock-clamp-r-armor.primitive.0",
       "indexCount": 564,
       "indexed": true,
-      "materialHash": "507a620df3c494db7540952df80968aabf29241b92a6a0c6060e050620ac8be2",
+      "materialHash": "cdeb412aa6ee2caf30f56ef5962f6c7462db9731693ad484da717ac8ca64aa64",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_DOCK_CLAMP_R_Armor",
       "nodeId": "sf.render.dock-interior-grit.mesh.lod0-motion-dock-clamp-r-armor",
@@ -480,7 +480,7 @@
       "id": "sf.render.dock-interior-grit.mesh.lod0-motion-dock-umbilical-armor.primitive.0",
       "indexCount": 564,
       "indexed": true,
-      "materialHash": "507a620df3c494db7540952df80968aabf29241b92a6a0c6060e050620ac8be2",
+      "materialHash": "cdeb412aa6ee2caf30f56ef5962f6c7462db9731693ad484da717ac8ca64aa64",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_DOCK_UMBILICAL_Armor",
       "nodeId": "sf.render.dock-interior-grit.mesh.lod0-motion-dock-umbilical-armor",
@@ -610,38 +610,6 @@
       "hash": "38d1a2eb13fa667b7ec0d9774c9ce77efe9bafe27898604e73b5ce0ac9c0d871",
       "id": "material:38d1a2eb13fa667b7ec0d977",
       "name": "Material_Hull_line_white",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "507a620df3c494db7540952df80968aabf29241b92a6a0c6060e050620ac8be2",
-      "id": "material:507a620df3c494db7540952d",
-      "name": "Material_Armor",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -821,6 +789,38 @@
         {
           "colorSpace": "linear",
           "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "cdeb412aa6ee2caf30f56ef5962f6c7462db9731693ad484da717ac8ca64aa64",
+      "id": "material:cdeb412aa6ee2caf30f56ef5",
+      "name": "Material_Armor",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -1998,19 +1998,19 @@
       "sha256": "884744361a9394fb17fe5758600fe3e910e97e598c982d467beea7bb17259d5b"
     },
     "sourceGlb": {
-      "bytes": 383024,
-      "sha256": "5e6d078ed81084104ebbe97b80c956b1daf7dbf66c367b754e67c35374bf8c70",
+      "bytes": 383052,
+      "sha256": "3838ca912bdf62b0f0da0680ffe7d9935b76e0cf6dff8566ff8d413ecc072b6c",
       "uri": "place_dock_interior_grit.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 14356,
+      "sha256": "ae0d15bfb543c0b059d6ced5fc69b3c85f18a10a244ab04c9b58852cb099a89c",
+      "uri": "assets/ships/render-packages/inputs/dock-interior-grit.json"
     }
   },
   "render": {
-    "bytes": 384588,
-    "sha256": "a4851a20af878cbb500b2d1a8b8b2249ea4fd1727e6cd2f37a530124f4f4549a",
+    "bytes": 384616,
+    "sha256": "0633039bbbbde7d4d8b47c34f1a478e0145dea61ff77e8210d78c69b3dce461d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2944,7 +2944,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_dock_interior_grit.glb"
   },
-  "runtimeHash": "4559e55a2579481809c5516ccb45fbe923a69e9e7b6603332f36cc38900a057c",
+  "runtimeHash": "caa0d27ff0ae6c193fb07571e253aa8101c38f36c1e296d684938a69f3e2ba7b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

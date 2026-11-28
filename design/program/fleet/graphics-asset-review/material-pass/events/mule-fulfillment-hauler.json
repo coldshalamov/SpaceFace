@@ -1,0 +1,12 @@
+{
+  "packageKey": "mule-fulfillment-hauler",
+  "packageSha256": "9391a1714b1a604abbdc49ea862e83f20b2d046e27b07267d17d94e8be94d1dd",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Cargo blocks show repeated panel divisions and light spine; inspect fine detail close up.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-c/mule_fulfillment_hauler_inspect.png"
+  ],
+  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

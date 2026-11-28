@@ -1,0 +1,12 @@
+{
+  "packageKey": "borrowed-voice-ring-lod1",
+  "packageSha256": "5ac120086b933147ff627640007efd1daba28dddc530bd1a02d896e0f3c6258d",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD1 inspect view: Open segmented ring and pale fungal fans retain their silhouette; fans remain visually flat. Packaged geometry has 12337 vertex references and 11082 indexed triangles; preview observed 15 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-a/borrowed_voice_ring_lod1_inspect.png"
+  ],
+  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

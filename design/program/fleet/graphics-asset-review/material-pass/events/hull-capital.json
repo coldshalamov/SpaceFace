@@ -1,0 +1,12 @@
+{
+  "packageKey": "hull-capital",
+  "packageSha256": "37a74114e0581186faa2dcb33e870b09170a6472cc805ce514d665dcb426149e",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Large angular rear body and side structures read in silhouette, but dark broad panels obscure surface detail. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/hull_capital_inspect.png"
+  ],
+  "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

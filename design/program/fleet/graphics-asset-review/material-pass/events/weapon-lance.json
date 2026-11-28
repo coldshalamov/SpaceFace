@@ -1,0 +1,16 @@
+{
+  "packageKey": "weapon-lance",
+  "packageSha256": "b644480a4be510454dc1594bf93ee337b2b123686787ccfd1a4dcdc0c7c4c9cf",
+  "status": "needs follow-up",
+  "reviewed": "Baseline and final packed isolated inspect views; material and primitive structure checked.",
+  "changes": "Replaced the flat ceramic housing albedo with a shared detailed panel texture and mapped its housing surfaces.",
+  "evidence": [
+    ".devshots/weapon-housing-final-look/weapon_lance_inspect.png",
+    ".devshots/weapon-housing-final-look/_sheet_inspect.png",
+    ".devshots/material-review-ceres-weapons/weapon_lance_inspect.png",
+    ".devshots/material-review-ceres-weapons/_sheet_inspect.png",
+    "test/weapon-housing-surface.test.mjs"
+  ],
+  "remaining": "Inspect other sides and mounted ordinary player-route appearance; measure gameplay cost.",
+  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured."
+}

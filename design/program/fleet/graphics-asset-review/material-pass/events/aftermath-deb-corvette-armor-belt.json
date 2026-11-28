@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-deb-corvette-armor-belt",
+  "packageSha256": "06c0a243642867a433878b742d5f29701bf3d556d8bcf246dee2d1e1d1c64a57",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Dark open frame and painted edge bands are visible; inspect broad sides in context.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-a/place_aftermath_deb_corvette_armor_belt_inspect.png",
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

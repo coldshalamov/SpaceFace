@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-corvette-turret",
+  "packageSha256": "6659d1ff3dda8e7443cb46e4f22f1e929bf2e1aa63ee8dd448c57aae8606ceaa",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Turret housing and paired barrels are visible, with broad dark areas.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-c/place_aftermath_wreck_corvette_turret_inspect.png",
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

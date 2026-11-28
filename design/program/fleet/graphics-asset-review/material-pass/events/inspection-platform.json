@@ -1,0 +1,19 @@
+{
+  "packageKey": "inspection-platform",
+  "packageSha256": "ae73f827ed58f22f3ac44e735038b83188b3185fb9c834ab00dccd3c659d2042",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged, and final packed isolated views; current package material structure.",
+  "changes": "Added shared generated panel detail to navy equipment, retaining its separate grate, lights and glass.",
+  "evidence": [
+    ".devshots/authority-panel-final/place_inspection_platform_inspect.png",
+    ".devshots/maintenance-deck-final/place_inspection_platform_inspect.png",
+    ".devshots/everyday-material-batch2/place_inspection_platform_inspect.png",
+    ".devshots/maintenance-deck-packed-preview/place_inspection_platform_inspect.png",
+    "test/maintenance-deck-surface.test.mjs",
+    ".devshots/authority-panel-packed-preview/place_inspection_platform_inspect.png",
+    ".devshots/authority-panel-grid-preview/place_inspection_platform_inspect.png",
+    "test/authority-panel-surface.test.mjs"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
+  "performance": "8 packed primitives before and after; shared panel image is 52 KB compressed. Actual gameplay frame-time effect remains unmeasured."
+}

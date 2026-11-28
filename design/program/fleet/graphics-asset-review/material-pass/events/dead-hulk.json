@@ -1,0 +1,13 @@
+{
+  "packageKey": "dead-hulk",
+  "packageSha256": "9e14c79864cae63a5ba9833dc815206ae43e9b99243337acf8cd16a50aa360f5",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Dark cylindrical wreck has rings and lit structural details; inspect shaded hull surfaces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-a/place_dead_hulk_inspect.png",
+    ".devshots/world-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

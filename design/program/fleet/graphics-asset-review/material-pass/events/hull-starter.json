@@ -1,0 +1,12 @@
+{
+  "packageKey": "hull-starter",
+  "packageSha256": "30cf60ba72555969bc542bfe11f76d27c37a556356717260937364017ac879aa",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Compact boat-shaped shell is distinguishable; much of the dark hull reads as a smooth shaded surface. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/hull_starter_inspect.png"
+  ],
+  "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

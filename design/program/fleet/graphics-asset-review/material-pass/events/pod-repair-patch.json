@@ -1,0 +1,13 @@
+{
+  "packageKey": "pod-repair-patch",
+  "packageSha256": "c8b11681e77c9adb6d925de74e3bfe584917dca6558e4a48895fe557f8f5b02b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Dark central patch is simple against a grid surround.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-b/pod_repair_patch_inspect.png",
+    ".devshots/part-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

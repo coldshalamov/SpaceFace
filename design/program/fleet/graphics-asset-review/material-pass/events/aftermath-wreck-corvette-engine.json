@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-corvette-engine",
+  "packageSha256": "421e7872b04ef77c765e823f9a646a3951c4b342b5a551f31b83bc39008ca837",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Damaged engine section shows painted bands, layered mechanics and lit details; inspect its broken end.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-b/place_aftermath_wreck_corvette_engine_inspect.png",
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

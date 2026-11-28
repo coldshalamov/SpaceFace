@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-aft-armor-slab-authored-down",
+  "packageSha256": "76acc9dc54d5bc9304fb02dd924e3b707544b4a8687d10a2cb2f63e21ce7281a",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Dark slab and small detached plate are visible; inspect broad face from another angle.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-c/place_aftermath_aft_armor_slab_authored_down_inspect.png",
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

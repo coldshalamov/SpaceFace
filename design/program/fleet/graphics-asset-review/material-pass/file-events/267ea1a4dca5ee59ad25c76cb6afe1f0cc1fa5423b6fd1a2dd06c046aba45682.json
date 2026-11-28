@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/ore_platinum.webp",
+  "sha256": "ba5a8e52a307cc5e6bce3b486292b2d223cded7cd05b0e28b8f8b7f3974dd45c",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled resource or mineral image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

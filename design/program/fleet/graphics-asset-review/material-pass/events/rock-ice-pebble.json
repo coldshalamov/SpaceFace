@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-ice-pebble",
+  "packageSha256": "c963db60dfb7e3f80f6e1e9f1c6778bfdcbc7c332d1783454fca828f9fe3bfc4",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Blue-white fractured ice has visible surface detail; beige attached plates look comparatively flat and need another view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-a/place_rock_ice_pebble_inspect.png",
+    ".devshots/rock-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

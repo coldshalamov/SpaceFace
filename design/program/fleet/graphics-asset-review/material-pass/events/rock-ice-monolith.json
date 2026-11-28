@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-ice-monolith",
+  "packageSha256": "829e8bd67fd3a762b924b247d94f7c5396d704a55f3f88dbd5c77f6594dcbf12",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Blue-white fractured ice has visible surface detail; beige attached plates look comparatively flat and need another view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-a/place_rock_ice_monolith_inspect.png",
+    ".devshots/rock-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

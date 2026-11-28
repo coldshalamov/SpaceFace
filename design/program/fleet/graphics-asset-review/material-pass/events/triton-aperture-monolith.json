@@ -1,0 +1,16 @@
+{
+  "packageKey": "triton-aperture-monolith",
+  "packageSha256": "f3c47a1e17be3beae3b0977e03723fff1bb99e91173101fa3679bad2b3e7754a",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. A plain block-like aperture and colored inset dominate this landmark in isolation; inspect its Adventure context and surface treatment. The development-source preview shows carved stone detail while retaining the signal. The final packaged view was checked with other scene meshes hidden to remove an overlapping preview artifact.",
+  "changes": "Added mapped carved-stone detail using one new shared compressed image; the landmark geometry and signal material were retained.",
+  "evidence": [
+    ".devshots/world-material-review-d/place_triton_aperture_monolith_inspect.png",
+    ".devshots/world-material-review-d/_sheet_inspect.png",
+    ".devshots/monolith-stone-candidate/__codex_place_triton_aperture_monolith_inspect.png",
+    "test/monolith-stone-surfaces.test.mjs",
+    ".devshots/monolith-stone-packaged-isolated/place_triton_aperture_monolith_inspect.png"
+  ],
+  "remaining": "Inspect in its Adventure sector, review simple geometry, and assess gameplay frame time and GPU texture residency.",
+  "performance": "Packed primitive and triangle counts unchanged; one 77,598-byte compressed image is shared across the two packages. Gameplay performance and GPU memory are unmeasured."
+}

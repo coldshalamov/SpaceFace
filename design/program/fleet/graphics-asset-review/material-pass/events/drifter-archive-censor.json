@@ -1,0 +1,12 @@
+{
+  "packageKey": "drifter-archive-censor",
+  "packageSha256": "c34764e0820cdca6ddd523c21da1c8316acbdf534c0f33b2bb1a7680f6a1ba28",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Dark swept hull, violet markings and windows read as one design; assess smaller plating and material detail closer in game.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-a/drifter_archive_censor_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

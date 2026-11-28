@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2bdc5a6344f9a3b3c7cab565bffd96f250a789105cc9e4ba5740634c48fb4e95",
+  "contentHash": "f65a08049e906fd67d115c140a9703f59847be1162ac1422bc053be2f7e01d99",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "558c8d0e0af31e4a4ae3de68347febbe5ec0f42114a7323a06221b02336d5fb5",
+      "geometryHash": "6f5e92338efe5a1464e44a0c21099472ede3f53a94198223d95d4027a64fc098",
       "id": "sf.render.drill-platform-cold.mesh.bit-clamp.primitive.0",
       "indexCount": 192,
       "indexed": true,
@@ -32,7 +32,7 @@
       "meshName": "render:sf.render.drill-platform-cold.static-opaque-lane.1",
       "nodeId": "sf.render.drill-platform-cold.mesh.bit-clamp",
       "primitiveIndex": 0,
-      "vertexCount": 80
+      "vertexCount": 108
     },
     {
       "bounds": {
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "aceb521a96687fddcb0287652e75b1b454861ec1fffb4cdb71a3b3834f421a44",
+      "geometryHash": "36df187b542a4dd6d850b25258ab71429a599581eb5487eb03e0cfc62f08c4a9",
       "id": "sf.render.drill-platform-cold.mesh.bit-clamp.primitive.1",
       "indexCount": 156,
       "indexed": true,
@@ -57,7 +57,7 @@
       "meshName": "render:sf.render.drill-platform-cold.static-opaque-lane.1",
       "nodeId": "sf.render.drill-platform-cold.mesh.bit-clamp",
       "primitiveIndex": 1,
-      "vertexCount": 56
+      "vertexCount": 84
     },
     {
       "bounds": {
@@ -98,11 +98,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "41c3bdeaca0922b0e8f03890689a211cbd111da95792b418f04c8b36cdd85ec9",
+      "geometryHash": "f575c3bd46a0ddaf5aa00e7c1e60531eb300bf585c512c64f943cf78f33f7e6f",
       "id": "sf.render.drill-platform-cold.mesh.bit-clamp.primitive.3",
       "indexCount": 180,
       "indexed": true,
-      "materialHash": "695c76668ce8672d176ef9f02fee907860d57dfaa883528137c2258347e01671",
+      "materialHash": "60c23f642e9bed009bc6cc4a40797f9c0c2801e710458b6b8906e77cee79b4be",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.drill-platform-cold.static-opaque-lane.1",
       "nodeId": "sf.render.drill-platform-cold.mesh.bit-clamp",
@@ -193,11 +193,18 @@
       "textures": []
     },
     {
-      "hash": "695c76668ce8672d176ef9f02fee907860d57dfaa883528137c2258347e01671",
-      "id": "material:695c76668ce8672d176ef9f0",
+      "hash": "60c23f642e9bed009bc6cc4a40797f9c0c2801e710458b6b8906e77cee79b4be",
+      "id": "material:60c23f642e9bed009bc6cc4a",
       "name": "esk_paint_industrial_ochre",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "authority_panels",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "6c55db37a0352026e716da349ee59bc3b7c312b1c5ba232279b67042c4d0ef86",
@@ -1144,19 +1151,27 @@
       "sha256": "d1214c94efcc8e5ed0d8a1775ac2c4a646dde0ba9bf68cf28cade622727d2f09"
     },
     "sourceGlb": {
-      "bytes": 22572,
-      "sha256": "6ecf03f02e43f7db1367360263f382890b85e9010b1c563885dc28b1c21815c0",
+      "bytes": 77496,
+      "sha256": "5e1f59b471ee89127f098064309dda4116adc15908e407964e433b25a6a00821",
       "uri": "place_drill_platform_cold.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 12418,
+      "sha256": "15221de7e9cde3e84685eeb43a6c8ab08a19cc8a5d9475941c4110e38b0f6239",
+      "uri": "assets/ships/render-packages/inputs/drill-platform-cold.json"
     }
   },
   "render": {
-    "bytes": 34544,
-    "sha256": "642eb1190213b747bf2bd5e6bf2f9939453fc4727d3385bf5e0a19017b2a1374",
+    "bytes": 36320,
+    "resources": [
+      {
+        "bytes": 52019,
+        "mimeType": "image/ktx2",
+        "sha256": "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
+        "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
+      }
+    ],
+    "sha256": "e01ca0d0400615fd328d83b623c92ba4d075bf64d3ae278cd945f15ada069f31",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1207,7 +1222,7 @@
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 6,
         "role": "hull"
       },
@@ -1391,7 +1406,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_drill_platform_cold.glb"
   },
-  "runtimeHash": "49c5ea941dd89c169a2498551ad797346ecb1cd177925a8480e62ee7899d739f",
+  "runtimeHash": "de8aace30757a7a82caab3c5e01909596a1cb8e5c15e06ed2be8a643717a6830",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

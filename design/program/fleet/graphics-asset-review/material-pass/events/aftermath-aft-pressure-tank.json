@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-aft-pressure-tank",
+  "packageSha256": "aa6dc6cd96952546a0564db5fa63aac4bd71a84781733bc33bcaf44a466052cd",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Tank surface has fine repetitive striping; check aliasing and dark fractured end in motion.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-a/place_aftermath_aft_pressure_tank_inspect.png",
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

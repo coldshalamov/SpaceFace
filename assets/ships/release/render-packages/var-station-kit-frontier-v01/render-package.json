@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "92d0ebdc02c282179ab46caf06b6608c0ffff84cbe4a052ca5b23185a7c3d600",
+  "contentHash": "5d30261f1643cbf6aec98749156b88500090a800305f915a0a0c68d9d1eff585",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -576,11 +576,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8d8faca8d93e90c455097a1cc7150ec3b13f4e9193468a1b5efb71b2e2f1c9ba",
+      "geometryHash": "7c6fda1da012421d959db4c3a0df757f711ce65b21b1dc2949824fe274181e48",
       "id": "sf.render.var-station-kit-frontier-v01.mesh.lod0-armor.primitive.0",
       "indexCount": 19800,
       "indexed": true,
-      "materialHash": "e57a29054338e37dde165e12f1275d3b8dd13734ad4be8a12c809186a276db62",
+      "materialHash": "f96caf669495faeb54b0164e7c0bd198f6656b2bb42175c90df1350e3e553ebc",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.var-station-kit-frontier-v01.mesh.lod0-armor",
@@ -651,11 +651,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "13ccb53e898ba55403de46eb5d34702a808dc2a2d1ad1b671750ec839f338a77",
+      "geometryHash": "209c5c8f014b7197b1211b1a0ca6b63d3caaa231b9df82a7b36ac012a3392f9a",
       "id": "sf.render.var-station-kit-frontier-v01.mesh.lod0-hull.primitive.0",
       "indexCount": 11832,
       "indexed": true,
-      "materialHash": "6687380e2820340cd4867e68b274f72cb0bd540cf27a0ab0129fb02e8392bff8",
+      "materialHash": "ad611dfc4b6f7b0540ee365655d58d16ea1024422c5d36f879c7df40773d0b7f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.var-station-kit-frontier-v01.mesh.lod0-hull",
@@ -801,11 +801,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ccde235075f0e5bb2227ed626410488efa108f7c83a84cb2d7f9bb9520345f2b",
+      "geometryHash": "907292a8abd08ce6825a75d9982862389951f9c2f0ff59928bff80bdf877ff30",
       "id": "sf.render.var-station-kit-frontier-v01.mesh.lod1-armor.primitive.0",
       "indexCount": 9048,
       "indexed": true,
-      "materialHash": "e57a29054338e37dde165e12f1275d3b8dd13734ad4be8a12c809186a276db62",
+      "materialHash": "f96caf669495faeb54b0164e7c0bd198f6656b2bb42175c90df1350e3e553ebc",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.var-station-kit-frontier-v01.mesh.lod1-armor",
@@ -876,11 +876,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "841ef73d56456ccb5fca950af92c76a6148d1d7a78f23711b8b2b8f90fd9ecb7",
+      "geometryHash": "23df9e8299389caec5ba74899171c8a96fe88acbc33eb1607dc3861f3d92984a",
       "id": "sf.render.var-station-kit-frontier-v01.mesh.lod1-hull.primitive.0",
       "indexCount": 1614,
       "indexed": true,
-      "materialHash": "6687380e2820340cd4867e68b274f72cb0bd540cf27a0ab0129fb02e8392bff8",
+      "materialHash": "ad611dfc4b6f7b0540ee365655d58d16ea1024422c5d36f879c7df40773d0b7f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.var-station-kit-frontier-v01.mesh.lod1-hull",
@@ -1026,11 +1026,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a55b7477c79893c4ae527a221106d56eeb234ef7e07a2d65fafa01c908ed73b",
+      "geometryHash": "3e9ad340dcc19998290fd880f8a57392dbe8f7e041900907e5dc154737d13d77",
       "id": "sf.render.var-station-kit-frontier-v01.mesh.lod2-armor.primitive.0",
       "indexCount": 7758,
       "indexed": true,
-      "materialHash": "e57a29054338e37dde165e12f1275d3b8dd13734ad4be8a12c809186a276db62",
+      "materialHash": "f96caf669495faeb54b0164e7c0bd198f6656b2bb42175c90df1350e3e553ebc",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.var-station-kit-frontier-v01.mesh.lod2-armor",
@@ -1101,11 +1101,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a8be8be6069a62f61203a5395764b7e54e5584e2e694782b101aa14a3da81a7d",
+      "geometryHash": "6f4d8313d22ede5a9b7d93c6c985b43876fb085c377fa0c2c039bed92d3a7750",
       "id": "sf.render.var-station-kit-frontier-v01.mesh.lod2-hull.primitive.0",
       "indexCount": 33,
       "indexed": true,
-      "materialHash": "6687380e2820340cd4867e68b274f72cb0bd540cf27a0ab0129fb02e8392bff8",
+      "materialHash": "ad611dfc4b6f7b0540ee365655d58d16ea1024422c5d36f879c7df40773d0b7f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.var-station-kit-frontier-v01.mesh.lod2-hull",
@@ -1282,38 +1282,6 @@
       ]
     },
     {
-      "hash": "6687380e2820340cd4867e68b274f72cb0bd540cf27a0ab0129fb02e8392bff8",
-      "id": "material:6687380e2820340cd4867e68",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
       "hash": "6f050f15154c44475596ad7b6fded133a2b7c3f7e4b49faa6ab0492e68638b40",
       "id": "material:6f050f15154c44475596ad7b",
       "name": "Material_Accent",
@@ -1353,6 +1321,38 @@
       "textures": []
     },
     {
+      "hash": "ad611dfc4b6f7b0540ee365655d58d16ea1024422c5d36f879c7df40773d0b7f",
+      "id": "material:ad611dfc4b6f7b0540ee3656",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "b3f5be65e91a2a0092b44359ab82bb1c048c4a9ae333f572fc053c40d175c256",
       "id": "material:b3f5be65e91a2a0092b44359",
       "name": "Material_MechanicalDark",
@@ -1385,9 +1385,9 @@
       ]
     },
     {
-      "hash": "e57a29054338e37dde165e12f1275d3b8dd13734ad4be8a12c809186a276db62",
-      "id": "material:e57a29054338e37dde165e12",
-      "name": "Material_Armor",
+      "hash": "f2a6f21073a6a70e2005c8e4f988189823f74d8dce60c792efae953fa1e3f959",
+      "id": "material:f2a6f21073a6a70e2005c8e4",
+      "name": "Material_Hull_rust",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -1417,9 +1417,9 @@
       ]
     },
     {
-      "hash": "f2a6f21073a6a70e2005c8e4f988189823f74d8dce60c792efae953fa1e3f959",
-      "id": "material:f2a6f21073a6a70e2005c8e4",
-      "name": "Material_Hull_rust",
+      "hash": "f96caf669495faeb54b0164e7c0bd198f6656b2bb42175c90df1350e3e553ebc",
+      "id": "material:f96caf669495faeb54b0164e",
+      "name": "Material_Armor",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -2785,19 +2785,19 @@
       "sha256": "030b3bd977b499f5781aba821ab77db766fc0504386d6c3073a68fa9ce06ac90"
     },
     "sourceGlb": {
-      "bytes": 1073768,
-      "sha256": "7df279fa75f3478a4b1033f8b1b12a7ac7046ee505d0f79b85b3264ea6d0d25c",
+      "bytes": 1073832,
+      "sha256": "a423b3bde434dda78d9da4e5e51fa94b46b557f989a1b9408c13ecd6b985d9cd",
       "uri": "var_station_kit_frontier_v01.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 18819,
+      "sha256": "1ecda1b08820eca806af4c66c8b8a8cbb80848250b926ee1c2b5863aae5e5e71",
+      "uri": "assets/ships/render-packages/inputs/var-station-kit-frontier-v01.json"
     }
   },
   "render": {
-    "bytes": 1080664,
-    "sha256": "99026de07ece23bc8fe900a5305c753fe7383640f96213a672f7440fc5e4de1e",
+    "bytes": 1080728,
+    "sha256": "1a23dd7c3353c304beecf83c5292f9bcc4d07ea5eefe742a5d2600caf0fcd146",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4286,7 +4286,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_frontier_v01.glb"
   },
-  "runtimeHash": "e0da7f3a027fe71f6d4b33960622ee727ab06892b3eaf6e57089c2fd299bba2f",
+  "runtimeHash": "55cbb19adf3334fa95e9bc9f55854d6580fb194ab38d6e6685b8f6fc2477243c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

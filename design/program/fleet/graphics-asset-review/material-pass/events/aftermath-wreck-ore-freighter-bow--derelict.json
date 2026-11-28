@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-ore-freighter-bow--derelict",
+  "packageSha256": "760748769b69a47a7b5c463260f1f70c97af0bb593f1b2a54dc2dec0683e8b2a",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Derelict bow has faded surfaces and exposed cargo; inspect shaded sides.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-d-retry/place_aftermath_wreck_ore_freighter_bow__derelict_inspect.png",
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,19 @@
+{
+  "key": "foundry-prop-materials",
+  "source": "src/render/arenaSets/foundrySet.js",
+  "sourceSha256": "6ba1da2c48cb6f0e846ef98e54a3ee962f18f641ab0ca88784c9d1e78d10e494",
+  "status": "needs follow-up",
+  "reviewed": "The normal Swarm opening frame shows the repeated cargo and structures at gameplay scale. The corresponding four packaged LOD1 props have UVs for their mapped materials. A development runtime inspection on the integrated-GPU path found mapped UV-bearing cargo and merged static props; it also found Lambert materials without normal maps and procedural machinery using untextured box geometry. A temporary trial added box UVs and reused the floor image on the shared machinery material; its gameplay-scale view did not show a clear improvement and the trial was rejected. Scene effects and entities moved between screenshots.",
+  "changes": "No production change in this review.",
+  "evidence": [
+    ".devshots/foundry-macro-integrated-route/frames/01-17-results.png",
+    ".devshots/inspect-foundry-uv.mjs",
+    ".devshots/foundry-prop-map-runtime/report.json",
+    ".devshots/foundry-prop-map-runtime/frame.png",
+    ".devshots/foundry-machinery-wear-trial/current.png",
+    ".devshots/foundry-machinery-wear-trial/candidate.png",
+    ".devshots/foundry-machinery-wear-trial.mjs"
+  ],
+  "remaining": "Assess other views and whether material detail can be improved without harming actual frame time on integrated GPUs; the runtime inspection does not attribute every merged primitive to one source asset.",
+  "performance": "No shipping change. The rejected trial would have added UV data and a texture sample to the procedural material, with actual GPU cost unmeasured. Existing authored color maps remain on the inspected path; the integrated path intentionally drops normal maps."
+}

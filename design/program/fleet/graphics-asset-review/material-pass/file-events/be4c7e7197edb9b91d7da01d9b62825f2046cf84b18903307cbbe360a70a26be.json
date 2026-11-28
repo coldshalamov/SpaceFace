@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/stations/station_hyperion_claim.thumb.webp",
+  "sha256": "9038632dcd0db09b8c20c342ca93be60fdce64c759532d76d4e9e9c0540a6e2c",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 768x512 thumbnail in the labeled station thumbnail sheet. It matches the composition of the corresponding full-size station illustration at sheet scale; the dark industrial imagery remains hard to judge at actual UI size.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-thumbnails-index.png",
+    ".devshots/station-art-index.png"
+  ],
+  "remaining": "Verify the actual runtime mapping, crop and legibility in the player-facing UI."
+}

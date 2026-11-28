@@ -1,0 +1,15 @@
+{
+  "packageKey": "repair-scaffold-bent",
+  "packageSha256": "e40eb340a751906591702277c4bb7621aab093a2154d198f4024d85ceeddd7f2",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged and final packed isolated views; current package material structure.",
+  "changes": "Applied same shared grating and blue-hardware surface as intact scaffold, preserving damaged shape and scorch material.",
+  "evidence": [
+    ".devshots/cargo-bent-final/place_repair_scaffold_bent_inspect.png",
+    ".devshots/cargo-service-review-retry/place_repair_scaffold_bent_inspect.png",
+    ".devshots/bent-scaffold-packed-retry/place_repair_scaffold_bent_inspect.png",
+    "test/bent-scaffold-surface.test.mjs"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and gameplay cost.",
+  "performance": "Four packed primitives before and after; both images are already shared with intact scaffold. Gameplay impact remains unmeasured."
+}

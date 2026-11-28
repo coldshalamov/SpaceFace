@@ -1,0 +1,16 @@
+{
+  "packageKey": "ore-bulk-container",
+  "packageSha256": "0ca1c5cd79ffdd3a207f9e0f39177f992ebb4ba7f8fb391369bb34028837dbdf",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged and final packed isolated views; checker and tint diagnosed the low-contrast material; package UV and materials checked.",
+  "changes": "Added UVs to mapped surfaces and corrugated, lighter industrial wall paint; preserved ore and structure.",
+  "evidence": [
+    ".devshots/ore-container-final/place_ore_bulk_container_inspect.png",
+    ".devshots/place-material-review-industrial/place_ore_bulk_container_inspect.png",
+    ".devshots/ore-container-checker-diagnostic/place_ore_bulk_container_inspect.png",
+    ".devshots/ore-container-tint-diagnostic/place_ore_bulk_container_inspect.png",
+    "test/ore-container-surface.test.mjs"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
+  "performance": "Five packed primitives before and after. New wall color texture and UV data change package memory; gameplay frame-time and GPU-memory impacts are unmeasured."
+}

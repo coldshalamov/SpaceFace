@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "58a1b2065c05a4118317b9899a99d90a0c006ab9abaabb9d7e2372ce52818e04",
+  "contentHash": "5ded3555ad25c61a811ed143dc2ef8f60f107242f55f61d851d746a90cd52b63",
   "dynamicGroups": [
     {
       "id": "sf.render.var-station-kit-reach-v01.mesh.lod0-hook-nav-port-reach.dynamic",
@@ -592,11 +592,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a876b41206441f5549ec7e6ff8edcfe7626a2df97c971a5f9884011c88124023",
+      "geometryHash": "2a74ba79efa6f53edebdaacaa8dfb824ae28aaad009d67ded9f75711ea77b6bc",
       "id": "sf.render.var-station-kit-reach-v01.mesh.lod0-armor.primitive.0",
       "indexCount": 10200,
       "indexed": true,
-      "materialHash": "427c11c7d180f2c7602b4834c43708f85896562b5e24dc61f6a7870c6a0d5f51",
+      "materialHash": "7c21265bad80cf3c425fcbd937c8ff0c40e0d6b62fc72fda135962864b331cc7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.var-station-kit-reach-v01.mesh.lod0-armor",
@@ -667,11 +667,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "50813e53c2e5b9120aba097e1514b91cb3b0571567e9931d22e7a7023804fc9a",
+      "geometryHash": "833f0e8ca769f2600d05fd0fa4f791baf9cb6fd3a17ad06f114eafbadb5afda4",
       "id": "sf.render.var-station-kit-reach-v01.mesh.lod0-hull.primitive.0",
       "indexCount": 16584,
       "indexed": true,
-      "materialHash": "a1675931e9fb0255126aabcf8698df8bbefe327ba6c9a8974104fbb2d090ba05",
+      "materialHash": "fdf668eb55d94bdafec76d461df1d619ea8c1350ff7360e18bc3634abf43f4f7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.var-station-kit-reach-v01.mesh.lod0-hull",
@@ -767,11 +767,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e6d26c507ed1a581f331617df4435d9531bd02b2a4179f1a119bf045084ca7ee",
+      "geometryHash": "7eabc1df8d6f5907d1d9f2f382037adc6a5fa0d594cc7d5fb95d47c78ba82348",
       "id": "sf.render.var-station-kit-reach-v01.mesh.lod1-armor.primitive.0",
       "indexCount": 1683,
       "indexed": true,
-      "materialHash": "427c11c7d180f2c7602b4834c43708f85896562b5e24dc61f6a7870c6a0d5f51",
+      "materialHash": "7c21265bad80cf3c425fcbd937c8ff0c40e0d6b62fc72fda135962864b331cc7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.var-station-kit-reach-v01.mesh.lod1-armor",
@@ -842,11 +842,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "95a8781e6e3f5508d47c385e278c0b34df168a87b0227be7ff6257cad316a321",
+      "geometryHash": "0e88142877b6b58bed6e1fd422edddd3403a889effa3c17e1ef617f5a455e5bf",
       "id": "sf.render.var-station-kit-reach-v01.mesh.lod1-hull.primitive.0",
       "indexCount": 8856,
       "indexed": true,
-      "materialHash": "a1675931e9fb0255126aabcf8698df8bbefe327ba6c9a8974104fbb2d090ba05",
+      "materialHash": "fdf668eb55d94bdafec76d461df1d619ea8c1350ff7360e18bc3634abf43f4f7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.var-station-kit-reach-v01.mesh.lod1-hull",
@@ -942,11 +942,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ee4489e1b8d01716227bb5d0fdcdad56ad0cff1c4b6f992dbf3128b81e4274cf",
+      "geometryHash": "1d0dd1d5171cc170f6752d99893d27fa7c79682a92eee4c7cc8a90a61400091c",
       "id": "sf.render.var-station-kit-reach-v01.mesh.lod2-armor.primitive.0",
       "indexCount": 42,
       "indexed": true,
-      "materialHash": "427c11c7d180f2c7602b4834c43708f85896562b5e24dc61f6a7870c6a0d5f51",
+      "materialHash": "7c21265bad80cf3c425fcbd937c8ff0c40e0d6b62fc72fda135962864b331cc7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.var-station-kit-reach-v01.mesh.lod2-armor",
@@ -1017,11 +1017,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "94c3b2582e6e7576ccc506e06673fb361cbc241bff5147731ed45c9648733fea",
+      "geometryHash": "4a2e976931c9f9c19cd8b96e6b0e10fea02b417d311599ab1cf7a07324733674",
       "id": "sf.render.var-station-kit-reach-v01.mesh.lod2-hull.primitive.0",
       "indexCount": 7749,
       "indexed": true,
-      "materialHash": "a1675931e9fb0255126aabcf8698df8bbefe327ba6c9a8974104fbb2d090ba05",
+      "materialHash": "fdf668eb55d94bdafec76d461df1d619ea8c1350ff7360e18bc3634abf43f4f7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.var-station-kit-reach-v01.mesh.lod2-hull",
@@ -1141,38 +1141,6 @@
       ]
     },
     {
-      "hash": "427c11c7d180f2c7602b4834c43708f85896562b5e24dc61f6a7870c6a0d5f51",
-      "id": "material:427c11c7d180f2c7602b4834",
-      "name": "Material_Armor",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
       "hash": "4a3dc553deaf2555448d5c7a55eca1016d5538aac0681c2319f5df285a1c4dc4",
       "id": "material:4a3dc553deaf2555448d5c7a",
       "name": "Material_Emissive_NavRed_reach",
@@ -1180,9 +1148,9 @@
       "textures": []
     },
     {
-      "hash": "a1675931e9fb0255126aabcf8698df8bbefe327ba6c9a8974104fbb2d090ba05",
-      "id": "material:a1675931e9fb0255126aabcf",
-      "name": "Material_Hull",
+      "hash": "7c21265bad80cf3c425fcbd937c8ff0c40e0d6b62fc72fda135962864b331cc7",
+      "id": "material:7c21265bad80cf3c425fcbd9",
+      "name": "Material_Armor",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -1302,6 +1270,38 @@
         {
           "colorSpace": "linear",
           "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "fdf668eb55d94bdafec76d461df1d619ea8c1350ff7360e18bc3634abf43f4f7",
+      "id": "material:fdf668eb55d94bdafec76d46",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -2392,19 +2392,19 @@
       "sha256": "eafbebeb8d69fba4cc7f4e2964a606d41e2746c4bf5b87f1f3079067348c17aa"
     },
     "sourceGlb": {
-      "bytes": 1036196,
-      "sha256": "5f1e64c260250a5fd420ff1e7a7a8f11b7d4e78ec11ff16b477133015b238ca0",
+      "bytes": 1036256,
+      "sha256": "0c506f76dcd3b15e281359e7c642d4483a6543c257ca187b313d5f3c748bc364",
       "uri": "var_station_kit_reach_v01.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 16843,
+      "sha256": "06a2fa618cdc14f074e7b50e0e4aebb76c19e3dc5b5efb14ebbee4636a8e9235",
+      "uri": "assets/ships/render-packages/inputs/var-station-kit-reach-v01.json"
     }
   },
   "render": {
-    "bytes": 1041796,
-    "sha256": "b2fe713fe3b795d01e604af57100e53e7c7d8c61f131e723cb7123905974a7c1",
+    "bytes": 1041860,
+    "sha256": "cccdf24384fe754fb75764692f535cd678aa8269356345d3e913e91c5b7d15a9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3844,7 +3844,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_reach_v01.glb"
   },
-  "runtimeHash": "e0265a39ef866e9bdc90aa843523fc092ee54f4a84a53ef53a657ab385d8538d",
+  "runtimeHash": "5af60f0020e052f088520d47ed794fd871a90ada41012bad5c31d95922ce86a4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

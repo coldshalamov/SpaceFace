@@ -1,0 +1,10 @@
+{
+  "path": "assets/ships/release/render-packages/_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2",
+  "sha256": "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
+  "status": "needs follow-up",
+  "reviewed": "Generated surface and isolated release-asset views for rack and sorter.",
+  "remaining": "Player-route appearance and gameplay frame-time impact remain unverified.",
+  "evidence": [
+    ".devshots/everyday-wear-final/_sheet_inspect.png"
+  ]
+}

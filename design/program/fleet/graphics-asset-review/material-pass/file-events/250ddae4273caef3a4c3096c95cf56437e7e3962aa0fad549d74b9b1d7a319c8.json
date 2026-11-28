@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/helios_cradle/source/textures/cradle_hull_normal.png",
+  "sha256": "919da3fea0cbb5d739958a87ff2a8c2d6d9b3726d954cfaf6e94cfdbdb9aaadc",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a normal-map-labeled image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-6/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

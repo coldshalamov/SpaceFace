@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-deb-liner-drive-pod",
+  "packageSha256": "9a92ab2efc0e036cac8e4bfa1da36590c9271d1ef87f33632385f8ed0577b712",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Damaged face is dark with layered beams; inspect another angle for surface definition.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-a/place_aftermath_deb_liner_drive_pod_inspect.png",
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

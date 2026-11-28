@@ -427,7 +427,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b29b819e12741ab53b658048a54ce796502663b02e1c92efb77c6a8496fae91e",
+  "contentHash": "06d51bad5fa6110d21a56ef0d1038fe0f9a297bac01fb5d0e7fe444728b72f7c",
   "dynamicGroups": [
     {
       "id": "sf.render.kestrel-lod1.mesh.lod1-hook-drive-core.dynamic",
@@ -764,27 +764,27 @@
     {
       "bounds": {
         "max": [
-          4.799478530883789,
-          2.3100566313679822,
-          0.32203594420588294
+          4.800000190734863,
+          2.349913392282476,
+          0.09979552226122052
         ],
         "min": [
-          -10.19947624206543,
-          2.1672399594370715,
-          -0.2620476243320731
+          -10.199999809265137,
+          2.207086767934809,
+          -0.09979552971180111
         ]
       },
       "drawMode": 4,
-      "geometryHash": "60032ef894206142060218473501e35c657f33ca1852f16c370503806534b318",
+      "geometryHash": "75f00106580ddc3dda19ea2b4c8d3db31a8eb316f847760e56a1b56e80ab88f6",
       "id": "sf.render.kestrel-lod1.mesh.lod1-lights-cyan.primitive.0",
-      "indexCount": 24,
+      "indexCount": 54,
       "indexed": true,
       "materialHash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Lights_Cyan",
       "nodeId": "sf.render.kestrel-lod1.mesh.lod1-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 16
+      "vertexCount": 32
     },
     {
       "bounds": {
@@ -2297,21 +2297,21 @@
     {
       "id": "sf.render.kestrel-lod1.mesh.lod1-lights-cyan",
       "localTransform": [
-        7.499477386474609,
+        7.5,
         0,
         0,
         0,
         0,
-        7.499477386474609,
+        7.5,
         0,
         0,
         0,
         0,
-        7.499477386474609,
+        7.5,
         0,
-        -2.6999988555908203,
-        2.238648295402527,
-        0.029994159936904907,
+        -2.6999998092651367,
+        2.2785000801086426,
+        -3.725290298461914e-9,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2325,21 +2325,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kestrel-lod1.body",
       "worldTransform": [
-        7.499477386474609,
+        7.5,
         0,
         0,
         0,
         0,
-        7.499477386474609,
+        7.5,
         0,
         0,
         0,
         0,
-        7.499477386474609,
+        7.5,
         0,
-        -2.6999988555908203,
-        2.238648295402527,
-        0.029994159936904907,
+        -2.6999998092651367,
+        2.2785000801086426,
+        -3.725290298461914e-9,
         1
       ]
     },
@@ -4585,19 +4585,19 @@
       "sha256": "2c3090a824f2514def41e0baa5591010c92ea29feff1303cd593abe6c265fd18"
     },
     "sourceGlb": {
-      "bytes": 602284,
-      "sha256": "5a43e7e2197aec0097682d87d3f98f9aa8e4efd9d3f4e590b07f5ef89938e6cf",
+      "bytes": 626468,
+      "sha256": "b291ce010982bdbffea39bdbe69c55959c3b713ea9a8d689258468c2d1c4368e",
       "uri": "kestrel_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 34583,
+      "sha256": "ec83fa417be1aa14047e838630f08a2b1e29fe7488c110235988fc7747cb2980",
+      "uri": "assets/ships/render-packages/inputs/kestrel-lod1.json"
     }
   },
   "render": {
-    "bytes": 615744,
-    "sha256": "7084e710b767382dbff104bb89e121467c76db2748fb2aa5b1f1f0961baa49d9",
+    "bytes": 615844,
+    "sha256": "dea17bce7f673a82c71e2ee1a56a3f005d9b590dca82f1fd23b0ad9c55c01ae2",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7169,21 +7169,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.499477386474609,
+          7.5,
           0,
           0,
           0,
           0,
-          7.499477386474609,
+          7.5,
           0,
           0,
           0,
           0,
-          7.499477386474609,
+          7.5,
           0,
-          -2.6999988555908203,
-          2.238648295402527,
-          0.029994159936904907,
+          -2.6999998092651367,
+          2.2785000801086426,
+          -3.725290298461914e-9,
           1
         ],
         "name": "LOD1_Lights_Cyan",
@@ -7926,7 +7926,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kestrel_lod1.glb"
   },
-  "runtimeHash": "88edd7c7ae17f40da4b0b974245792464ecaeb1caeb921510ba38dbb4ed7e365",
+  "runtimeHash": "6813045d00c35a1fe8f32c48743e3902a5d1cd20f6c32286233bd169b4516c85",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

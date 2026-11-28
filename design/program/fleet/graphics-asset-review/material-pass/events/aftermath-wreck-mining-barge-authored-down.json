@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-mining-barge-authored-down",
+  "packageSha256": "537fb364a185f81c7dc969cbec9851519ff30c9b225887720b89f9bfef9e3579",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Separated barge sections and ring framework are visible; dark small surfaces need closer inspection.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-d-retry/place_aftermath_wreck_mining_barge_authored_down_inspect.png",
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

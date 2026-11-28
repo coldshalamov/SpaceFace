@@ -1,0 +1,13 @@
+{
+  "packageKey": "tally-post",
+  "packageSha256": "93a8aaa43e154ef0ff7c8aea87c4aecdd79fb400fd5c37040a161bd43a60b16c",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Gate-like post has lit signage and panelled top; inspect broad plain columns in context.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-d/place_tally_post_inspect.png",
+    ".devshots/world-material-review-d/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

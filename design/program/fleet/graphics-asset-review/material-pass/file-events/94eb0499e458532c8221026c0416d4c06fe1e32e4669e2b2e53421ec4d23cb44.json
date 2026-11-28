@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/stations/station_orcus_shadow.thumb.webp",
+  "sha256": "dc7b15194252ee4f37d2f619309ca6951604ce41ce3bbba451e271955da7c8e6",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 768x512 thumbnail in the labeled station thumbnail sheet. It matches the composition of the corresponding full-size station illustration at sheet scale; the dark industrial imagery remains hard to judge at actual UI size.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-thumbnails-index.png",
+    ".devshots/station-art-index.png"
+  ],
+  "remaining": "Verify the actual runtime mapping, crop and legibility in the player-facing UI."
+}

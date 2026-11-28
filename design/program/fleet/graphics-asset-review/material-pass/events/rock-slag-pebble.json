@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-slag-pebble",
+  "packageSha256": "b700096765f5ce0cc38e1760090660fcea5541922fd8dfdd6a923c858de5c293",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Crag surface and bright orange bands read across the family; inspect band scale in play.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-b/place_rock_slag_pebble_inspect.png",
+    ".devshots/rock-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides, ordinary player-route scale and distinctiveness between material families; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

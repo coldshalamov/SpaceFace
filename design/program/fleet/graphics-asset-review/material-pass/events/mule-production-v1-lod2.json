@@ -1,0 +1,12 @@
+{
+  "packageKey": "mule-production-v1-lod2",
+  "packageSha256": "af853a221d412880a27ab0a5e6860e1db2e52b9bca686f43335b9f6ab318ab0b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Cargo blocks, cockpit and lights remain legible. Packaged geometry has 6005 vertex references and 4304 indexed triangles; preview observed 17 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-b/mule_production_v1_lod2_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

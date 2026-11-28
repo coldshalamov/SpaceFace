@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8f78c6ecc94088e494a7b33cb6bf6c258dbfe9f2dae404dead2cfd47c874eb37",
+  "contentHash": "b45c73dcf11c1ed8aaeb524712b09d6b1fdd336df4207c3a47ed90b20bc0bae7",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -576,11 +576,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a0ea307b0811061a4e1ee4aba857293b8ebe16074c99541c962aaaeec1e3563c",
+      "geometryHash": "55d38aeb4f0cf4ed49d17b57cc645a4ee3ea634dad2098a81eb815a9ca9df4da",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod0-armor.primitive.0",
       "indexCount": 11232,
       "indexed": true,
-      "materialHash": "0aadbec9ff8a8cc0df12ea4e5f7d67960ee99fc4f0cade149aecf090387aa1b7",
+      "materialHash": "db7226c019c14f39d093d3db1370a622a3770d72b102454d03c9f2e8a9eb8fdd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod0-armor",
@@ -626,11 +626,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0b4c280dfab10614a0877dbfa97e19ff074c52e52e2689f8fe91b87615d57e6c",
+      "geometryHash": "87dacb4c95e1aaa548be758ce4e6163fca5301a639f328150be791dcaf20445e",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod0-hull.primitive.0",
       "indexCount": 13764,
       "indexed": true,
-      "materialHash": "105b426f94fe3a7d27182b1c29e247674de3c17e2455f0c97d3d03ae20f97f80",
+      "materialHash": "ee301d49ca398859787b235518ede6e3122884c1aa0f1a0794b9b2d84022943e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod0-hull",
@@ -751,11 +751,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dd9568ac137b966500c897231f305b87690ebcc37876361a29ffa567630b00b2",
+      "geometryHash": "ff7f8f3b53952e0bb5806487cd0fcd5d2373c1ec1c12759a263118704ddce90c",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod1-armor.primitive.0",
       "indexCount": 1338,
       "indexed": true,
-      "materialHash": "0aadbec9ff8a8cc0df12ea4e5f7d67960ee99fc4f0cade149aecf090387aa1b7",
+      "materialHash": "db7226c019c14f39d093d3db1370a622a3770d72b102454d03c9f2e8a9eb8fdd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod1-armor",
@@ -801,11 +801,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6a45ebea484d7f98b9d974995fa62897efd4cd10a98cebf131634555c027e807",
+      "geometryHash": "02966a6865d918743879de49ac263f22d0eb301de88aeee60d60049e7945c5a9",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod1-hull.primitive.0",
       "indexCount": 8388,
       "indexed": true,
-      "materialHash": "105b426f94fe3a7d27182b1c29e247674de3c17e2455f0c97d3d03ae20f97f80",
+      "materialHash": "ee301d49ca398859787b235518ede6e3122884c1aa0f1a0794b9b2d84022943e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod1-hull",
@@ -926,11 +926,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fe611fa8b4697b6eea36570bd71076539bef45d3a5b290400c0a976b07e7d314",
+      "geometryHash": "f31b6cdff066ba755c736c5f15973f86de787e0b46b26d81dd1fb2f2d6669179",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-armor.primitive.0",
       "indexCount": 48,
       "indexed": true,
-      "materialHash": "0aadbec9ff8a8cc0df12ea4e5f7d67960ee99fc4f0cade149aecf090387aa1b7",
+      "materialHash": "db7226c019c14f39d093d3db1370a622a3770d72b102454d03c9f2e8a9eb8fdd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod2-armor",
@@ -976,11 +976,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3bddf114f42518ed67a9806c87e7540415d6e7196cee3b8ebcfde5fe2733a2fd",
+      "geometryHash": "7c9af104c44a7470c24447af59513e4f0e755ec27c13ce0cf6f94892e64d258c",
       "id": "sf.render.var-station-kit-drift-v01.mesh.lod2-hull.primitive.0",
       "indexCount": 7755,
       "indexed": true,
-      "materialHash": "105b426f94fe3a7d27182b1c29e247674de3c17e2455f0c97d3d03ae20f97f80",
+      "materialHash": "ee301d49ca398859787b235518ede6e3122884c1aa0f1a0794b9b2d84022943e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.var-station-kit-drift-v01.mesh.lod2-hull",
@@ -1092,70 +1092,6 @@
   "kind": "place",
   "lods": [],
   "materials": [
-    {
-      "hash": "0aadbec9ff8a8cc0df12ea4e5f7d67960ee99fc4f0cade149aecf090387aa1b7",
-      "id": "material:0aadbec9ff8a8cc0df12ea4e",
-      "name": "Material_Armor",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "105b426f94fe3a7d27182b1c29e247674de3c17e2455f0c97d3d03ae20f97f80",
-      "id": "material:105b426f94fe3a7d27182b1c",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
     {
       "hash": "1d9d36072753b5e06156b1cf2ffc608a2176f9c5d64d20b2b8a1bd2776c6691b",
       "id": "material:1d9d36072753b5e06156b1cf",
@@ -1285,11 +1221,75 @@
       ]
     },
     {
+      "hash": "db7226c019c14f39d093d3db1370a622a3770d72b102454d03c9f2e8a9eb8fdd",
+      "id": "material:db7226c019c14f39d093d3db",
+      "name": "Material_Armor",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "ea42517e40f5456ad8e81b20c98c078af3ac620113a3d3661a3aceecc9a18f47",
       "id": "material:ea42517e40f5456ad8e81b20",
       "name": "Material_Emissive_Amber_dmc",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "ee301d49ca398859787b235518ede6e3122884c1aa0f1a0794b9b2d84022943e",
+      "id": "material:ee301d49ca398859787b2355",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -2376,19 +2376,19 @@
       "sha256": "4ef9b194fc4dbb1499fdaa85cb8693fdb1f3f289e7f7806f1e4486e3a1ec2bfe"
     },
     "sourceGlb": {
-      "bytes": 1150052,
-      "sha256": "932c0a14258d03508937b358eb66bc225434dd5fb8d97b2b2c913dc9d9768375",
+      "bytes": 1150120,
+      "sha256": "5d1003f46e98286c8361e053661c20af72ecb1da9df3427ab3f6dd6d2f8c76dd",
       "uri": "var_station_kit_drift_v01.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 16086,
+      "sha256": "d2dfeac487f7c30e87d1cdfab32dbbdcf61bd7ad8e44bcb0c2aecc887804699c",
+      "uri": "assets/ships/render-packages/inputs/var-station-kit-drift-v01.json"
     }
   },
   "render": {
-    "bytes": 1155620,
-    "sha256": "8700a54ed826bf36aca7b151e321bf3e45902d3a25e4d5ec964ae5ad40798fa1",
+    "bytes": 1155688,
+    "sha256": "b5cda913e4c08af7059b9d32738c43453ce98b878f3e3668ad33c207fbe664cd",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3718,7 +3718,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_drift_v01.glb"
   },
-  "runtimeHash": "50105310f4085ab49f1f28d26414bec89bc56f41733f9512980953b1806efd3b",
+  "runtimeHash": "2bfdfb3fc05c7937a6d74d4b0ff799d5273e2e0fb068b748f296f335737f997a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

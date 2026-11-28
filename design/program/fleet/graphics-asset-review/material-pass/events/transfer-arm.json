@@ -1,0 +1,13 @@
+{
+  "packageKey": "transfer-arm",
+  "packageSha256": "ed81782e520c8a1f207f10823668e64f02f821b1155c30014d39ad23de760ef4",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Exposed truss, lights and actuator read distinctly.",
+  "changes": "None yet.",
+  "evidence": [
+    ".devshots/place-material-review-industrial/place_transfer_arm_inspect.png",
+    ".devshots/place-material-review-industrial/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Address blank surfaces where noted.",
+  "performance": "No shipping changes in this inspection."
+}

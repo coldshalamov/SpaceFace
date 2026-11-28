@@ -1,0 +1,16 @@
+{
+  "packageKey": "io-reach-wreck",
+  "packageSha256": "f356aa13e09b460c901b64d4a7af6510e11f8900446d89a4a8ba1175362b312c",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Wreck appears as plain intersecting box forms with untextured surfaces in this isolated view; inspect in its Adventure sector. The final packaged view has visible panel marks. Bright overlapping shapes in the ordinary isolated preview disappeared when other scene meshes were hidden during capture.",
+  "changes": "Added UVs and the existing shared panel image to the constructed surfaces, preserving the landmark identity and shape.",
+  "evidence": [
+    ".devshots/world-material-review-b/place_io_reach_wreck_inspect.png",
+    ".devshots/world-material-review-b/_sheet_inspect.png",
+    ".devshots/world-landmark-panel-final/place_io_reach_wreck_inspect.png",
+    ".devshots/world-landmark-panel-isolated/place_io_reach_wreck_inspect.png",
+    "test/landmark-panel-surfaces.test.mjs"
+  ],
+  "remaining": "Inspect the landmark in its Adventure sector and improve the simple geometry if needed; assess practical gameplay rendering cost.",
+  "performance": "Two packed primitives remain, with one shared image added. Gameplay frame time and GPU texture residency are unmeasured."
+}

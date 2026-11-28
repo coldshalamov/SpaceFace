@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "632567d912e2cae46739ca616bcd570f7e49cd00ad432dcc77072b49381ebdc0",
+  "contentHash": "4f076119275943dd55036165b55ea2402b8813a8a84ba4cc28fe7b8e8a02a57c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8ba75c713380f28a444c099bfee8f0dc799163a7ec0d6d33bd943d8bfee4a63a",
+      "geometryHash": "4bfa9377108738770238fd610936a885c143a2eb58abe03bbd5ea4232611e9b0",
       "id": "sf.render.works-conduit-power-junction.mesh.lod0-merged-material-atlas.primitive.0",
       "indexCount": 4788,
       "indexed": true,
@@ -98,7 +98,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0be151c8cb5e74120c76eee9a451dae7c69260e1191187919e7b89d70cbb773d",
+      "geometryHash": "9f2aaae3c379324f16b2ab3ab2821ac9070ef2b032072d7e8c2a60d31bf2adc7",
       "id": "sf.render.works-conduit-power-junction.mesh.lod1-merged-material-atlas.primitive.0",
       "indexCount": 2100,
       "indexed": true,
@@ -148,7 +148,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c01b59e49488196c15dc47a5caa9eebe7cf9583927165d8d803f16da507d0af5",
+      "geometryHash": "da4be828a194de13acd93b007059c8d3e8c968791ad9a15730c7135383314ccc",
       "id": "sf.render.works-conduit-power-junction.mesh.lod1-service-lid.primitive.0",
       "indexCount": 36,
       "indexed": true,
@@ -157,7 +157,7 @@
       "meshName": "LOD1_service_lid",
       "nodeId": "sf.render.works-conduit-power-junction.mesh.lod1-service-lid",
       "primitiveIndex": 0,
-      "vertexCount": 36
+      "vertexCount": 24
     }
   ],
   "hlods": [],
@@ -556,18 +556,18 @@
       "sha256": "e08b659208324867cb2145e9506d7b87ea0213ae553db825d4f46dc459c73eb7"
     },
     "sourceGlb": {
-      "bytes": 529832,
-      "sha256": "33c78d6a33fd93b92e504331c07bc526eb5564e027b4238d23b7d4c473f2d18d",
+      "bytes": 529600,
+      "sha256": "9b23a993c7cf4c3fb2490b5710db5886a00d0680500265768c627d7ab26cb3aa",
       "uri": "place_works_conduit_power_junction.glb"
     },
     "sourceManifest": {
       "bytes": 6903,
-      "sha256": "938b9cf4be890af961f269a83e8fdd9d84b9f5587a6c94bb55092b7f9a716773",
+      "sha256": "ee63a2e662f20baa36f312ac70bcb914e9631afd2b18b25bea9ec4600f23f5fd",
       "uri": "assets/ships/render-packages/inputs/works-conduit-power-junction.json"
     }
   },
   "render": {
-    "bytes": 73084,
+    "bytes": 71944,
     "resources": [
       {
         "bytes": 62182,
@@ -588,7 +588,7 @@
         "uri": "../_shared/images/af9fb6d2a0099132cf496e7e2adf511ac40c720b7662f7285a37f01bc4f391c1.ktx2"
       }
     ],
-    "sha256": "68026878ac535d9124e09f23ef1583decb3354fe7057f814183a605e9e772e0c",
+    "sha256": "8d00ac23cdabd11fdb1f723eb9c438564d10d6e4825025121141f29441946437",
     "uri": "render.glb"
   },
   "runtime": {
@@ -894,7 +894,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_conduit_power_junction.glb"
   },
-  "runtimeHash": "faa094e9cbe9a487d1d7ec13b424c5b3fb5c62ee19e06b6dda795fdcfe17a41c",
+  "runtimeHash": "28b4d7d4e7b693a6817fb3e003b993480347d245b8102259bb8bce7989d0c988",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

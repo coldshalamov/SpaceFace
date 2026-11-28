@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-frag-strut-shard",
+  "packageSha256": "e190dacd004d1857c07e029eebc650fd04f568de801b45f561d805db5293468c",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Long strut and loose panels have fine ribbed detail; inspect additional faces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-b/place_aftermath_frag_strut_shard_inspect.png",
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

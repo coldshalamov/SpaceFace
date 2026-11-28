@@ -1,0 +1,14 @@
+{
+  "path": "assets/ships/parts/textures/cockpit_recessed/cockpit_recessed_wear_mask_1k.jpg",
+  "sha256": "bdfde80e1566df021b847f66b658315832fc248f0dc5281ecc365ee87a7ecfe0",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear mask. This is a source image; its actual runtime binding and rendered effect have not been established. Despite its name, an image with this name is bound as the base-color map on the cockpit source and release hull, mechanical, and accent materials.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-1/contact.png",
+    "assets/ships/parts/cockpits/cockpit_recessed.glb",
+    "assets/ships/release/parts/cockpits/cockpit_recessed.glb"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty areas in a mask may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

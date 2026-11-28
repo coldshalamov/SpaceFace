@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-frag-rib-cluster",
+  "packageSha256": "f7dd00a90eee988deab03a09cfcff02da0fc1f88e15d06288cfcd8ce10338c5b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Separated beams and fragments have dark faces and some rib detail; inspect in context.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-b/place_aftermath_frag_rib_cluster_inspect.png",
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

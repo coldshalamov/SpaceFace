@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/stations/station_rhea_cinder.thumb.webp",
+  "sha256": "b1fa165db8d14725a7ecafb6219c7cb1d5dc78d798557c7a5111deee7a9b3f83",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 768x512 thumbnail in the labeled station thumbnail sheet. It matches the composition of the corresponding full-size station illustration at sheet scale; the dark industrial imagery remains hard to judge at actual UI size.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-thumbnails-index.png",
+    ".devshots/station-art-index.png"
+  ],
+  "remaining": "Verify the actual runtime mapping, crop and legibility in the player-facing UI."
+}

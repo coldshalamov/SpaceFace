@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-ore-freighter-hopper-authored-down",
+  "packageSha256": "a30d8b3ad347a5fbff316b2dce1a6c8a5e3698235b1a67a03d93ddf6c95fba2e",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Reduced hopper has colored fragments and dark panels; inspect in gameplay.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-d-retry/place_aftermath_wreck_ore_freighter_hopper_authored_down_inspect.png",
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

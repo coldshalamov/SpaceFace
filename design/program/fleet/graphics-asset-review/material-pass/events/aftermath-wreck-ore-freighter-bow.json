@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-ore-freighter-bow",
+  "packageSha256": "d27d77cf197c6537fa1d2ddbbabde139dc4fee27ece53e4320c72e3df693896b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Bow and cargo rings show layered structure and painted panels; inspect dark hull faces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-d-retry/place_aftermath_wreck_ore_freighter_bow_inspect.png",
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,11 @@
+{
+  "path": "assets/fx/thruster/plume_vapor_soft_v1.png",
+  "sha256": "0f7d44529f1454902479c6920c30bb0851e06c7d5f36d75c703858cdefe0c0bf",
+  "status": "needs follow-up",
+  "reviewed": "Inspected individual image in the labeled contact sheet (256x128). A faint directional vapor mask intended to be layered. Listed in the deterministic thruster texture catalog.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fx-surface-index.png"
+  ],
+  "remaining": "Inspect the animated layered effect on the ordinary player route and assess visibility, visual consistency and practical performance."
+}

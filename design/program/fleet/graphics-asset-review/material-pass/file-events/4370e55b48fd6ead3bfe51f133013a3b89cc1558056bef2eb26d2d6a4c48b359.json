@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/reference/ashline_rig_wholeship_selected.jpg",
+  "sha256": "c860c776c48f88dacda700a9a6dee723bb4b7a34ece26ce0c3a35ca042200a44",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a visual reference image. Concept-like reference image; this is not a rendered runtime model. Runtime use and rendered effect are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-13/contact.png"
+  ],
+  "remaining": "Trace runtime use and inspect the asset in context before accepting its appearance.",
+  "performance": "No shipping change in this inspection."
+}

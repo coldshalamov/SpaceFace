@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fb89e5c7641e4cb9ba70fbf933d3a23bbfcffbb8489d0dd2095a60d82589d1d2",
+  "contentHash": "3f570f23a20ad63479ece75577f04da084d874d14068e5898f2de7356f4fdda7",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,11 +70,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "412c0c7f145e820835bed798221388128a1d8bc94741a260e712c61498e073ef",
+      "geometryHash": "7a840e8613a08726049720dc581b2308d595b820ecf562514f1f754d7e426057",
       "id": "sf.render.repair-scaffold.mesh.basket.primitive.0",
       "indexCount": 108,
       "indexed": true,
-      "materialHash": "c4d232af0c91939b2fe36a452cebf6eacd8473e0a14efdb01faee1a6dd88c9f2",
+      "materialHash": "87fc2d7ee4d39859d8997a68d0a48407b5edd69391f59151b21382cd2c0c002d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.repair-scaffold.static-opaque-lane.1",
       "nodeId": "sf.render.repair-scaffold.mesh.basket",
@@ -120,11 +120,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7158227e05800ed62a78aa1993bf0f5ee37afc519784ad3a48e1f9614c289638",
+      "geometryHash": "b42fecf83fa6c0acb2d228592c5424b656f3d958d03b7583ab7d5900066531b0",
       "id": "sf.render.repair-scaffold.mesh.basket.primitive.2",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "f7b4b4e644b409cbcb6304cd02f6aed938041962775c5e0e438c8a154483182b",
+      "materialHash": "9219d93a76039df4ec9e989fde326c8d4378e806bfc5ff2eb79e32890e22b1d8",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.repair-scaffold.static-opaque-lane.1",
       "nodeId": "sf.render.repair-scaffold.mesh.basket",
@@ -176,18 +176,32 @@
       "textures": []
     },
     {
-      "hash": "c4d232af0c91939b2fe36a452cebf6eacd8473e0a14efdb01faee1a6dd88c9f2",
-      "id": "material:c4d232af0c91939b2fe36a45",
+      "hash": "87fc2d7ee4d39859d8997a68d0a48407b5edd69391f59151b21382cd2c0c002d",
+      "id": "material:87fc2d7ee4d39859d8997a68",
       "name": "esk_paint_service_blue",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "authority_panels",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
-      "hash": "f7b4b4e644b409cbcb6304cd02f6aed938041962775c5e0e438c8a154483182b",
-      "id": "material:f7b4b4e644b409cbcb6304cd",
+      "hash": "9219d93a76039df4ec9e989fde326c8d4378e806bfc5ff2eb79e32890e22b1d8",
+      "id": "material:9219d93a76039df4ec9e989f",
       "name": "esk_deck_grate",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "maintenance_grate",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -980,19 +994,33 @@
       "sha256": "f20d902a1fa9ab89479ff55ff924d60eb86b9274e45fb8a579128acc252447f1"
     },
     "sourceGlb": {
-      "bytes": 19512,
-      "sha256": "a1104bfd148988a292a678e1559c8d02cbcde24f2fcdd9fdb988087ec0383d60",
+      "bytes": 131516,
+      "sha256": "80f26091cb73a0610aa9c220a388c75c6300392dfd167489c63aa85f1069fd75",
       "uri": "place_repair_scaffold.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 11023,
+      "sha256": "5736c0faa5d733c7b5294154783a3318a3b8192de6a95233cb10ced4e8ede5e1",
+      "uri": "assets/ships/render-packages/inputs/repair-scaffold.json"
     }
   },
   "render": {
-    "bytes": 17424,
-    "sha256": "e2374f6bbcbc2aaa952cd100e60fbfc6f0c8f625417f9243a1500887d5d8358f",
+    "bytes": 19200,
+    "resources": [
+      {
+        "bytes": 52019,
+        "mimeType": "image/ktx2",
+        "sha256": "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
+        "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
+      },
+      {
+        "bytes": 57531,
+        "mimeType": "image/ktx2",
+        "sha256": "5bc5cfca278c1504ed2feb6e2833a4fac484a51f39de69bc8b4b03872b34f1e8",
+        "uri": "../_shared/images/5bc5cfca278c1504ed2feb6e2833a4fac484a51f39de69bc8b4b03872b34f1e8.ktx2"
+      }
+    ],
+    "sha256": "e5a138352e613518156c959b4a611ea59e6ecd12fea7a88d5dd05560aa1ef39e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1066,7 +1094,7 @@
     },
     "materialProfiles": [
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 3,
         "role": "service"
       },
@@ -1076,7 +1104,7 @@
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 5,
         "role": "hull"
       },
@@ -1201,7 +1229,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_repair_scaffold.glb"
   },
-  "runtimeHash": "d1482fab8d3fed0ea26755b286e77fdc0b34ee1985ec910d808a6509988c35e4",
+  "runtimeHash": "525e36ab6feddeab6a484e002931e7abbe5002f277f40959078af9a374670792",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

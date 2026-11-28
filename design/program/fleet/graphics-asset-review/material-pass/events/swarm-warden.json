@@ -1,0 +1,13 @@
+{
+  "packageKey": "swarm-warden",
+  "packageSha256": "aa8532b2d76da75239e57944d1206369f53e9c0788e463f074a43d5398d48949",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Light armor and dark central surfaces show panel details in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-core/swarm_warden_inspect.png",
+    ".devshots/ship-material-review-core/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "var-station-trade-hub-scn-overlay-v01",
+  "packageSha256": "1c7a7893469279a5d90fc6602de63f3fbe455ad4e271055dafcc7c6f454092f8",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Partial ring and framework need inspection mounted on the station.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-d/var_station_trade_hub_scn_overlay_v01_inspect.png",
+    ".devshots/world-material-review-d/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

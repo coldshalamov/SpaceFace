@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/place_station_military/place_station_military_trim_sheet_1k.jpg",
+  "sha256": "e47f9a0f9e31493bce928e5d4c0b5822d9987829b1ecd528d121b02e2d0ae9d1",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-7/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "pod-utility",
+  "packageSha256": "c85f3f5572badece556769fa71a775ef19ffda5b28db30a27f69e921f453bf0d",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Utility body has grid and large luminous face; assess against the host hull.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-b/pod_utility_inspect.png",
+    ".devshots/part-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

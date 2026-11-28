@@ -1,0 +1,14 @@
+{
+  "packageKey": "works-conduit-power-t",
+  "packageSha256": "65b0695277d6ae93ebfeb5211eef7f4cb608d9cf577782be8cb4b5afee52e2f3",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Curved central connector and branches are distinct, but broad casing faces appear smooth. The package uses a shared mapped material, including normal and ORM maps; apparent flatness is a visual observation rather than a missing-map diagnosis. The assembled power network was also inspected at work and site distances: connections read as a continuous patterned route at the work distance, where the isolated side-panel flatness is less prominent.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/works-conduits-material-review/place_works_conduit_power_t_inspect.png",
+    ".devshots/works-conduits-network-review/conduit_network_power_work.png",
+    ".devshots/works-conduits-network-review/conduit_network_power_site.png"
+  ],
+  "remaining": "Inspect in the ordinary player route and assess whether the close-up surface inconsistency warrants a targeted atlas change without harming seams or rendering performance.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "atlas-production-v1-lod2",
+  "packageSha256": "7e5fcebe35716613affd156d85bf9360217119aad49b4c23580fff4dafe16bec",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Cargo-box geometry changes significantly compared with the full model.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-core/atlas_production_v1_lod2_inspect.png",
+    ".devshots/ship-material-review-core/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
+  "performance": "No shipping changes in this inspection."
+}

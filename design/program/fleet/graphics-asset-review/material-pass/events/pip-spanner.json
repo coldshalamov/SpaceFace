@@ -1,0 +1,14 @@
+{
+  "packageKey": "pip-spanner",
+  "packageSha256": "f54364ce6e366c768c50911423a149e11ef0b2474e979e5c3f70136b6cb4ba65",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Curved machinery and colored panels are visible, with a bright scene shape covering its center. Scene-mesh-isolated draw: The center is unobscured; the apparatus shows panel detail and dark mechanical surfaces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-c/place_pip_spanner_inspect.png",
+    ".devshots/world-material-review-c/_sheet_inspect.png",
+    ".devshots/world-material-review-c-isolated/place_pip_spanner_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

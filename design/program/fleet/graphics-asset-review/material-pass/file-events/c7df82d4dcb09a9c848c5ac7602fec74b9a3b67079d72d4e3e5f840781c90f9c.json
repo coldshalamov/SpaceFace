@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/greeble_vents/Material_Mechanical_ao_1k.png",
+  "sha256": "15d5a348df960c7ab753b3aac5a299ecc055c9dd3ade4db301043f17281b06d9",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-3/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

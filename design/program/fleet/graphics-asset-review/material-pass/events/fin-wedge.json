@@ -1,0 +1,13 @@
+{
+  "packageKey": "fin-wedge",
+  "packageSha256": "df8851cf1a0caba6febeaa8821be0eefb9d7445d0efdb0f8b9298fd04d15b654",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Dark panel and small structural details visible.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/material-review-ceres-weapons/fin_wedge_inspect.png",
+    ".devshots/material-review-ceres-weapons/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
+  "performance": "No shipping changes in this inspection."
+}

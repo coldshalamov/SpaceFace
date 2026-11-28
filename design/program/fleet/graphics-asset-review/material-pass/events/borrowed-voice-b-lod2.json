@@ -1,0 +1,12 @@
+{
+  "packageKey": "borrowed-voice-b-lod2",
+  "packageSha256": "a8f28b09d50748688ea7693509885fe5d295fb41351ab27fc4e51bf9ea2993bc",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Fork antenna and cyan indicator persist; pale fungal organ and housing remain smooth. Packaged geometry has 1487 vertex references and 1146 indexed triangles; preview observed 7 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-a/borrowed_voice_b_lod2_inspect.png"
+  ],
+  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

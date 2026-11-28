@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-silicate-boulder",
+  "packageSha256": "6ac52fa21eaa700ee7c31f6230425567d3db46635563876ae08496a14365c1ad",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Brown rocky surface has fine texture across the family in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-b/place_rock_silicate_boulder_inspect.png",
+    ".devshots/rock-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides, ordinary player-route scale and distinctiveness between material families; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

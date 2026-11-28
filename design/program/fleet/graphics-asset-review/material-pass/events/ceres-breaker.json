@@ -1,0 +1,15 @@
+{
+  "packageKey": "ceres-breaker",
+  "packageSha256": "59e7e910672430e8158e2da846450c8560a4e2e2f6aa9782d498016c0404299a",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Large truss and hull show structural panel detail; several dark mechanical primitives lack mapped UVs and need targeted assessment. The missing-UV warning was traced to packaged COLLISION_* nodes explicitly marked nonRender; it does not identify a visible unmapped material.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/material-review-ceres-weapons/ceres_breaker_inspect.png",
+    ".devshots/material-review-ceres-weapons/_sheet_inspect.png",
+    "scripts/build-render-package-pilots.mjs",
+    "src/render/assetLoader.js"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
+  "performance": "No shipping changes in this inspection."
+}

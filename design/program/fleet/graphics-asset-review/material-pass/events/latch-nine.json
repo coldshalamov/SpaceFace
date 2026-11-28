@@ -1,0 +1,13 @@
+{
+  "packageKey": "latch-nine",
+  "packageSha256": "aa19441abb9f67312cb1beb6319d816d786085fcf04dd1d9d07bb052cf616f59",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Framed industrial module has deck details and lights; inspect underside.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-b/place_latch_nine_inspect.png",
+    ".devshots/world-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

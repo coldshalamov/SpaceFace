@@ -1,0 +1,12 @@
+{
+  "packageKey": "pelican-production-v1-lod2",
+  "packageSha256": "5d50476dafc790b8070b1206dd1aecf87c0b420feb4f432b6d7cbac5fcf561e9",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Orange forked bow and pale engine body remain recognizable. Packaged geometry has 4962 vertex references and 4040 indexed triangles; preview observed 16 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-b/pelican_production_v1_lod2_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

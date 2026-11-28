@@ -1,0 +1,13 @@
+{
+  "packageKey": "wasp-free-militia",
+  "packageSha256": "1d0cc8872611ce8f5bc630264fe29f6ce7fc975b0dc6901c45bd44581ce02f8d",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-fighters/wasp_free_militia_inspect.png",
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

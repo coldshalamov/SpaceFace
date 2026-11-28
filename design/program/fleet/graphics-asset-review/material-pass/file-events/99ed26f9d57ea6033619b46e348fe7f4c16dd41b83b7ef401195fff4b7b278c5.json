@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/place_asteroid_rock_c/place_asteroid_rock_c_trim_sheet_1k.jpg",
+  "sha256": "127d673e69893f81618ad2df9a77e66f9bd9d17bfc241f504649e0e64516477b",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. The trim sheet appears very dark at contact-sheet scale; its binding and actual rendered effect require tracing. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-5/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

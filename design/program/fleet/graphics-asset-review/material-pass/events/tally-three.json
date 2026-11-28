@@ -1,0 +1,13 @@
+{
+  "packageKey": "tally-three",
+  "packageSha256": "a13751f405017be38f1bd094fd297b8d54f8e9afaa7467764d47a8079cdc55e5",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Long industrial ship has visible panels and mechanical detail; inspect shaded faces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-d/place_tally_three_inspect.png",
+    ".devshots/world-material-review-d/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "var-station-trade-hub-free-overlay-v01",
+  "packageSha256": "a94c4f380381ae8e017fa83c21df6782a24df9c779d423415d14382f42625ac4",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Open overlay ring has small fittings; inspect mounted on its station.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-d/var_station_trade_hub_free_overlay_v01_inspect.png",
+    ".devshots/world-material-review-d/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

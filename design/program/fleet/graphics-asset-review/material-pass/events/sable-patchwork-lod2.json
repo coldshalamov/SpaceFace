@@ -1,0 +1,12 @@
+{
+  "packageKey": "sable-patchwork-lod2",
+  "packageSha256": "bb6fe1ccbab03332b2b5cc670c85b039a8f96cb259c201e4432ce4c1aef8cb44",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Three rounded hull sections and blue cross-bands remain legible. Packaged geometry has 8426 vertex references and 5518 indexed triangles; preview observed 17 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-c/sable_patchwork_lod2_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

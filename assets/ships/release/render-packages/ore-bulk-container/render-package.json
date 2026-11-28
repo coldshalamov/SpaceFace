@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7f0e98ab6c5c81605711dce747dfad4995e1e4842502789eaf8ff16b27481f28",
+  "contentHash": "8f25d3bac0360db2854ddca45cd5f1b0deacde8fe066f2bba331ce57e53b016d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,7 +70,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0cc8a934ca12c8a513f4c6452345fe4bd13fbf63fe8dd32f465d7fbf7cb6c776",
+      "geometryHash": "16a658546113e4eddeb0da7e13b0fefdd4b448ed04fe10f2ec551e5fc55a139a",
       "id": "sf.render.ore-bulk-container.mesh.floor.primitive.0",
       "indexCount": 11280,
       "indexed": true,
@@ -79,7 +79,7 @@
       "meshName": "render:sf.render.ore-bulk-container.static-opaque-lane.1",
       "nodeId": "sf.render.ore-bulk-container.mesh.floor",
       "primitiveIndex": 0,
-      "vertexCount": 8644
+      "vertexCount": 9110
     },
     {
       "bounds": {
@@ -145,7 +145,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a7786f294c647dc6a4471ea60132a69a26ce54964dea70410797f19dd44d5c98",
+      "geometryHash": "2c4b62ae395eef0fa954f19756f2ca3480b1b6cd9ae8f2064727d1ff3d3f8ec0",
       "id": "sf.render.ore-bulk-container.mesh.floor.primitive.3",
       "indexCount": 1128,
       "indexed": true,
@@ -154,7 +154,7 @@
       "meshName": "render:sf.render.ore-bulk-container.static-opaque-lane.1",
       "nodeId": "sf.render.ore-bulk-container.mesh.floor",
       "primitiveIndex": 3,
-      "vertexCount": 880
+      "vertexCount": 936
     },
     {
       "bounds": {
@@ -170,16 +170,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "62a4ccdfa4cbe58d87a084057c0068c6d339ec689107470b80283e61d14f470c",
+      "geometryHash": "39f1f9fd8a77e41dd8cf6d485e2b3030a6b1a365ee4c157d929993c1d9efbc64",
       "id": "sf.render.ore-bulk-container.mesh.floor.primitive.4",
       "indexCount": 2256,
       "indexed": true,
-      "materialHash": "d6f326191e9b6041da3fcbaf4b63e51570e8acb56978eeefa84ed78eb5dffab2",
+      "materialHash": "49724fe5cc81b4c12b1b7e69dc9bd3d3f0a035ae1c3423fc6b8d597b4243f9a7",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.ore-bulk-container.static-opaque-lane.1",
       "nodeId": "sf.render.ore-bulk-container.mesh.floor",
       "primitiveIndex": 4,
-      "vertexCount": 1728
+      "vertexCount": 1840
     }
   ],
   "hlods": [],
@@ -199,6 +199,20 @@
       "name": "Material_Stone",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "49724fe5cc81b4c12b1b7e69dc9bd3d3f0a035ae1c3423fc6b8d597b4243f9a7",
+      "id": "material:49724fe5cc81b4c12b1b7e69",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "ore_container_panels",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "5ef013365e942f1ac873c307ca54a13fa701007aa7b44366c2578f5021f209c3",
@@ -227,38 +241,6 @@
         {
           "colorSpace": "linear",
           "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "d6f326191e9b6041da3fcbaf4b63e51570e8acb56978eeefa84ed78eb5dffab2",
-      "id": "material:d6f326191e9b6041da3fcbaf",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -1969,19 +1951,19 @@
       "sha256": "c1fb19afbdd1c574b6a038a68b28485498e2c75dc3818bfd1adb9bb6e9437b42"
     },
     "sourceGlb": {
-      "bytes": 224920,
-      "sha256": "7b397d72efb5bffc6e009ddcb1c76e35b66da4721c7c8b878df8eeb837b75ec2",
+      "bytes": 324088,
+      "sha256": "83026cab3120bf5555117ab3561eac6d7524761636b6cf6d2ac1edd9ae9d6100",
       "uri": "place_ore_bulk_container.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 19621,
+      "sha256": "64ffffd1c93d92da523a1f1bc4511c54c3105f28d06fa44c4efbcf11ad2706d9",
+      "uri": "assets/ships/render-packages/inputs/ore-bulk-container.json"
     }
   },
   "render": {
-    "bytes": 191940,
-    "sha256": "0efe89b268867f5ea7a270fac7c934d41cc8ab1bda79531805321935b0f898c8",
+    "bytes": 248832,
+    "sha256": "0ca1c5cd79ffdd3a207f9e0f39177f992ebb4ba7f8fb391369bb34028837dbdf",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2055,7 +2037,7 @@
     },
     "materialProfiles": [
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 4,
         "role": "mechanical"
       },
@@ -2070,12 +2052,12 @@
         "role": "geology"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 7,
         "role": "mechanical"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 8,
         "role": "hull"
       }
@@ -2222,7 +2204,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ore_bulk_container.glb"
   },
-  "runtimeHash": "f36ef45004b91b8d85b73e0b2af7cb541a76be6e9da6cd112c4e7cac476ac0a1",
+  "runtimeHash": "1a4ff3a600244dc0c80764d2573e019d565ed4955d61fdd977d3d75633622280",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,0 +1,13 @@
+{
+  "packageKey": "pod-cargo-container",
+  "packageSha256": "b787252fad65d79ae1f994d5a39c6a6bc59bb6722dfc33894079f87d8179dbe9",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Cargo box has structural ribs and panel divisions in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-b/pod_cargo_container_inspect.png",
+    ".devshots/part-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

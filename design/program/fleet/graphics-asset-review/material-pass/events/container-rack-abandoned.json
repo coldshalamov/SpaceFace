@@ -1,0 +1,12 @@
+{
+  "packageKey": "container-rack-abandoned",
+  "packageSha256": "8cfd0764675b73ef28b50a1d652b10d070d1dc0b1cc72323a8a821920b5132ff",
+  "status": "needs follow-up",
+  "reviewed": "Current packaged asset in isolated inspect view. Untextured open truss variant; visual context and wear should be assessed against the intact rack.",
+  "changes": "None yet.",
+  "evidence": [
+    ".devshots/cargo-service-review-retry/place_container_rack_abandoned_inspect.png"
+  ],
+  "remaining": "Inspect other views and player context, improve visible inconsistencies as appropriate, and assess practical cost.",
+  "performance": "No shipping changes yet."
+}

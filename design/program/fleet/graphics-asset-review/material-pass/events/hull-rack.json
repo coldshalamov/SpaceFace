@@ -1,0 +1,23 @@
+{
+  "packageKey": "hull-rack",
+  "packageSha256": "43093f2d983566f0f733ce8d587eb17447150cda8cb95e78a857fb2b5aa470f9",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Exposed truss and skeletal frame dominate this view. In a developer Hyperion-sector fixture, a nearby authored-loading stand-in appeared severely clipped white; hiding its boundary removed that shape. Stand-in location varied in subsequent runs, so a material fix has not been established. Matched isolated previews show panel seams on the two previously blank patch plates; a broader mapped-frame candidate was rejected because the thin trusses showed little benefit. Both previews had six draws. The source/release material parity check flags a pre-existing sidedness difference; comparison to the original source and release confirms only the intended patch texture and extra changed on either side. A fixed Tethys fixture confirmed the white rack was an authored-loading stand-in. A controlled 35-percent nonemissive-color candidate reduced glare while retaining a readable silhouette and the light; the integrated package carries those optional stand-in colors. In the integrated fixture the camera had zoomed out during combat, limiting direct comparison.",
+  "changes": "Mapped an existing compressed authority panel image onto the two patch plates; retained original frame, lights, geometry, and release normals. Added authored stand-in colors to five nonemissive rack materials, preserving the red light.",
+  "evidence": [
+    ".devshots/place-material-review-industrial/place_hull_rack_inspect.png",
+    ".devshots/place-material-review-industrial/_sheet_inspect.png",
+    ".devshots/hyperion-shaft-focus-fixture/meshes.json",
+    ".devshots/hyperion-shaft-focus-fixture/without-hull-rack.png",
+    ".devshots/hull-rack-panels-isolated/package-visual/hull-rack-candidate-inspect.png",
+    ".devshots/hull-rack-patch-isolated/package-visual/hull-rack-current-inspect.png",
+    ".devshots/hull-rack-patch-isolated/package-visual/hull-rack-candidate-inspect.png",
+    "test/tethys-watch-overlook.test.mjs",
+    ".devshots/hull-rack-tethys-material/before.png",
+    ".devshots/hull-rack-tethys-moderate/dim.png",
+    ".devshots/hull-rack-tethys-final/before.png",
+    "test/standin-authored-color.test.mjs"
+  ],
+  "remaining": "Inspect the loaded rack and adjusted stand-in on ordinary player travel, including close readability; measure representative GPU residency and frame time.",
+  "performance": "Six isolated draws before and after; release grows from 36,412 to 90,528 bytes with one 52,019-byte KTX2 image identical to other kit assets. Runtime sharing and gameplay performance are unmeasured. Stand-in colors use the existing map-free shader with no added draw calls or texture sampling."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "outpost-catcher",
+  "packageSha256": "ded59cf11d17ada5e6e8ec4e55e0c29a0f0108663287e305dfe46ceab8cb68b3",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Outpost frame has illuminated fittings and grating; inspect shaded faces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-b/place_claim_outpost_catcher_inspect.png",
+    ".devshots/world-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,12 @@
+{
+  "packageKey": "massline-express-liner-v1-lod1",
+  "packageSha256": "f7c266762df6ccd16e452443b662745eb8e5e01c57dab6b99a172240f1d54321",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD1 inspect view: Pale hull, dark bands and window rows remain legible. Packaged geometry has 15176 vertex references and 13472 indexed triangles; preview observed 14 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-b/massline_express_liner_v1_lod1_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

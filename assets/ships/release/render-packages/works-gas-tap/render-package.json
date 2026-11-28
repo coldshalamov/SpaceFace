@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9d25a3359de2688bec988cd82fa491466463ac45a7038067fd14db7909ec45d5",
+  "contentHash": "b46a7043961061cef8cef9f3b631adbd9da01a8520bbdce6b75d88d1f50c707f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.works-gas-tap.mesh.lod0-gas-tap.primitive.0",
       "indexCount": 6156,
       "indexed": true,
-      "materialHash": "a14b3d3fbb15c97ffe2b805f5a253df8451232f016da409c14aa40dc2420b98a",
+      "materialHash": "4796edf82dab34b548935f45237286683685dd667e3303f6b4ce652ae7e9515f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_gas_tap",
       "nodeId": "sf.render.works-gas-tap.mesh.lod0-gas-tap",
@@ -52,7 +52,7 @@
       "id": "sf.render.works-gas-tap.mesh.lod0-gauge-needle.primitive.0",
       "indexCount": 96,
       "indexed": true,
-      "materialHash": "a14b3d3fbb15c97ffe2b805f5a253df8451232f016da409c14aa40dc2420b98a",
+      "materialHash": "4796edf82dab34b548935f45237286683685dd667e3303f6b4ce652ae7e9515f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_gauge_needle",
       "nodeId": "sf.render.works-gas-tap.mesh.lod0-gauge-needle",
@@ -77,7 +77,7 @@
       "id": "sf.render.works-gas-tap.mesh.lod0-lamp.primitive.0",
       "indexCount": 84,
       "indexed": true,
-      "materialHash": "a14b3d3fbb15c97ffe2b805f5a253df8451232f016da409c14aa40dc2420b98a",
+      "materialHash": "4796edf82dab34b548935f45237286683685dd667e3303f6b4ce652ae7e9515f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_lamp",
       "nodeId": "sf.render.works-gas-tap.mesh.lod0-lamp",
@@ -102,7 +102,7 @@
       "id": "sf.render.works-gas-tap.mesh.lod0-valve-wheel.primitive.0",
       "indexCount": 1056,
       "indexed": true,
-      "materialHash": "a14b3d3fbb15c97ffe2b805f5a253df8451232f016da409c14aa40dc2420b98a",
+      "materialHash": "4796edf82dab34b548935f45237286683685dd667e3303f6b4ce652ae7e9515f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_valve_wheel",
       "nodeId": "sf.render.works-gas-tap.mesh.lod0-valve-wheel",
@@ -127,7 +127,7 @@
       "id": "sf.render.works-gas-tap.mesh.lod1-gas-tap.primitive.0",
       "indexCount": 2958,
       "indexed": true,
-      "materialHash": "6f0d0a205c9a1e45078435795a539389a43ea474b5a82e131a55a16e1a450b87",
+      "materialHash": "8c185ebceecaac3ae34fd7dc51f57809a3146504127fd109dd3eae4bf44deb7e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_gas_tap",
       "nodeId": "sf.render.works-gas-tap.mesh.lod1-gas-tap",
@@ -152,7 +152,7 @@
       "id": "sf.render.works-gas-tap.mesh.lod1-gauge-needle.primitive.0",
       "indexCount": 96,
       "indexed": true,
-      "materialHash": "6f0d0a205c9a1e45078435795a539389a43ea474b5a82e131a55a16e1a450b87",
+      "materialHash": "8c185ebceecaac3ae34fd7dc51f57809a3146504127fd109dd3eae4bf44deb7e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_gauge_needle",
       "nodeId": "sf.render.works-gas-tap.mesh.lod1-gauge-needle",
@@ -177,7 +177,7 @@
       "id": "sf.render.works-gas-tap.mesh.lod1-lamp.primitive.0",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "6f0d0a205c9a1e45078435795a539389a43ea474b5a82e131a55a16e1a450b87",
+      "materialHash": "8c185ebceecaac3ae34fd7dc51f57809a3146504127fd109dd3eae4bf44deb7e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_lamp",
       "nodeId": "sf.render.works-gas-tap.mesh.lod1-lamp",
@@ -202,7 +202,7 @@
       "id": "sf.render.works-gas-tap.mesh.lod1-valve-wheel.primitive.0",
       "indexCount": 420,
       "indexed": true,
-      "materialHash": "6f0d0a205c9a1e45078435795a539389a43ea474b5a82e131a55a16e1a450b87",
+      "materialHash": "8c185ebceecaac3ae34fd7dc51f57809a3146504127fd109dd3eae4bf44deb7e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_valve_wheel",
       "nodeId": "sf.render.works-gas-tap.mesh.lod1-valve-wheel",
@@ -215,9 +215,9 @@
   "lods": [],
   "materials": [
     {
-      "hash": "6f0d0a205c9a1e45078435795a539389a43ea474b5a82e131a55a16e1a450b87",
-      "id": "material:6f0d0a205c9a1e4507843579",
-      "name": "Material_GasTapAtlas_LOD1",
+      "hash": "4796edf82dab34b548935f45237286683685dd667e3303f6b4ce652ae7e9515f",
+      "id": "material:4796edf82dab34b548935f45",
+      "name": "Material_GasTapAtlas_LOD0",
       "pipelineKey": "opaque:double",
       "textures": [
         {
@@ -247,9 +247,9 @@
       ]
     },
     {
-      "hash": "a14b3d3fbb15c97ffe2b805f5a253df8451232f016da409c14aa40dc2420b98a",
-      "id": "material:a14b3d3fbb15c97ffe2b805f",
-      "name": "Material_GasTapAtlas_LOD0",
+      "hash": "8c185ebceecaac3ae34fd7dc51f57809a3146504127fd109dd3eae4bf44deb7e",
+      "id": "material:8c185ebceecaac3ae34fd7dc",
+      "name": "Material_GasTapAtlas_LOD1",
       "pipelineKey": "opaque:double",
       "textures": [
         {
@@ -732,19 +732,19 @@
       "sha256": "a86f9a34e5ee42c701540b764edd9fb1b373cd7183c3bf16a2c65283b1544bf2"
     },
     "sourceGlb": {
-      "bytes": 318260,
-      "sha256": "e3241539bcca7d39d09b9b9e663e4c6636cea6511331eac21fcaaaabc6a6ef0c",
+      "bytes": 326512,
+      "sha256": "813e82557089ec3c17944562a84c9e963f6523c119097f177db34c152d017a1a",
       "uri": "place_works_gas_tap.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 6652,
+      "sha256": "b5e7522e5b718b99774165a9f77c3b47ad375dea7bab31246dd93e77a45a1f88",
+      "uri": "assets/ships/render-packages/inputs/works-gas-tap.json"
     }
   },
   "render": {
-    "bytes": 311704,
-    "sha256": "d543fb82a0c0368940118bf9b4efa6b3091d334c007e0961dd89dbb45bbc9815",
+    "bytes": 317640,
+    "sha256": "494a93f1f13efd2e560767074438d5e40415af75594a5501f0111ceb368d82a6",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1153,7 +1153,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_gas_tap.glb"
   },
-  "runtimeHash": "82ec9209a9e317c5e38ecf551430852bc28503ebde0e013dcdd08f59ad20a2c5",
+  "runtimeHash": "a56c5447590a7e5a03ada1cb40d8d781414fbdaa333ad0c47a2256a3f054b646",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

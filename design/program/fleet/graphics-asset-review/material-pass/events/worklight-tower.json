@@ -1,0 +1,13 @@
+{
+  "packageKey": "worklight-tower",
+  "packageSha256": "04cb3756c5ac0ba07ecba8e619a3ac50b2b39cc1f2ab4caef68beadaba9bf0ee",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Truss and lamps read clearly; inspect dark base and housing.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-d-retry/place_worklight_tower_inspect.png",
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

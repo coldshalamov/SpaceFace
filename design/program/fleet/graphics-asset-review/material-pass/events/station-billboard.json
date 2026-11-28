@@ -1,0 +1,13 @@
+{
+  "packageKey": "station-billboard",
+  "packageSha256": "b5383912b9cf81d9a4d48c7f9324aab4d6db127f7200a91d7d2030cbe4873e28",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Large display has detailed graphics and illuminated corner lights; inspect supporting structure.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-d/place_station_billboard_inspect.png",
+    ".devshots/world-material-review-d/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

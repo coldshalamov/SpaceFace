@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/bomb_goo.webp",
+  "sha256": "ccab7e1b09b779a57b3886f640cb0b29baaedcbcca45d0fe83bf41527f3b4c1d",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled weapon or device image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

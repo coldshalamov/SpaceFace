@@ -1,0 +1,12 @@
+{
+  "packageKey": "ashline-lode-vael",
+  "packageSha256": "79dd1ecba0ad81fa8417cecc4ec1361614766280bbecea25a5684e6cb81d4355",
+  "status": "needs follow-up",
+  "reviewed": "Current asset in isolated inspect view. Variant keeps the lode surface language with teal lighting accents.",
+  "changes": "None; no obvious inconsistent material found in this view.",
+  "evidence": [
+    ".devshots/ship-material-review-ashline/ashline_lode_vael_inspect.png"
+  ],
+  "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
+  "performance": "No shipping changes yet."
+}

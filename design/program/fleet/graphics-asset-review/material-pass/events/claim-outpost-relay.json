@@ -1,0 +1,13 @@
+{
+  "packageKey": "claim-outpost-relay",
+  "packageSha256": "14d048cc5c33fb492f355cfaf4ebc9d87a8c4620f60bb0f3200da8e837508002",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Outpost trusses and lit central relay read distinctly; inspect dark faces at closer framing.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-outpost-material-review/place_claim_outpost_relay_inspect.png",
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

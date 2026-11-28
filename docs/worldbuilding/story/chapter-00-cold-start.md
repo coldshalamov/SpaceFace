@@ -18,7 +18,7 @@ HUD: DEPARTURE CLEARED.
 HUD: CONTRACT 47-A ACCEPTED. ALLOY RUN. MASS 12.4T.
 ```
 
-The second manifest line is the fragment. It has been at the bottom of the list since the day the player got the ship. It cannot be sold, jettisoned, or scanned. The game treats it as part of the ship. The player has stopped seeing it. It weighs 3.1 kilograms and it has been there for five years.
+The second manifest line is the fragment. It has been at the bottom of the list since the day the player got the ship. It cannot be sold, jettisoned, or scanned. The game treats it as part of the ship. The player has stopped seeing it. It weighs 3.1 kilograms and it has been there for six months.
 
 The first manifest line is the contract. The crate was on the dock before the player agreed to haul it. The player agreed to haul it because it was already on the ship and the alternative was unloading it, and unloading sealed Concord cargo under REG 44-C is the kind of thing that gets you flagged at the next gate. The player is a courier. The cargo was placed for the courier. The contract formalized an arrangement the loading bay had already made.
 

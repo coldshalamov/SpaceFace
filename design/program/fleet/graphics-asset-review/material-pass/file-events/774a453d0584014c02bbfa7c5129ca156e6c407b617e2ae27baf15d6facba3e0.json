@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/weapon_turret_dual/Material_Accent_ao_1k.png",
+  "sha256": "e65226483d5098dfc5b1f30a723a148e96a5e2105a4450378004d6834cb105a9",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a ambient-occlusion map. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-8/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

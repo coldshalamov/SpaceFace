@@ -1,0 +1,12 @@
+{
+  "packageKey": "ironback-production-v1-lod1",
+  "packageSha256": "54bbae09288e1784d27ece9aba9cc2e27bbbf48752074e0d09184181282d98fd",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD1 inspect view: Segmented hull, red spine and warm nose lights remain recognizable. Packaged geometry has 18371 vertex references and 18058 indexed triangles; preview observed 19 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-b/ironback_production_v1_lod1_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

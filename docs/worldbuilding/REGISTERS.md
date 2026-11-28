@@ -7,7 +7,9 @@ These are voice references, not repository policy. Lore stays on the sheets.
 Examples cite `src/data/barks.js` or `src/data/narrative.js`; update those citations
 when editing a cited line. Preserve each faction's character while improving dialogue.
 
-## The eight
+## The eight houses below predate the 2026-10-26 adoption of six more (Understory, Fulfillment,
+Archive, Pitborn, Verge-Layers, Free Frontier — see CANON-LEDGER and
+sheets/characters/: dree, ivo, lien, pell, spence, sump, wex); those have no register yet. The eight
 
 Canon houses from `orgs/factions-CANONICAL.md`. Not a ninth house.
 

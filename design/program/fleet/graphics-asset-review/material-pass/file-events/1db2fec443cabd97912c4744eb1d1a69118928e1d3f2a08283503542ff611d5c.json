@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/pod_47a_evidence_spindle/panel_albedo.png",
+  "sha256": "673b9f89c6d454fec756eed9fadb3921f23b0337506adf736adcc6b7d804e104",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the image as applied to the evidence spindle in matched isolated previews. It is a contrast-adjusted derivative of the forge panel atlas.",
+  "changes": "Added the authoring copy of the panel image embedded in the source GLB.",
+  "evidence": [
+    ".devshots/spindle-strong-isolated/package-visual/pod-47a-evidence-spindle-candidate-inspect.png"
+  ],
+  "remaining": "Inspect the spindle in ordinary gameplay and measure GPU cost.",
+  "performance": "Replaces an existing 512px release atlas; texture count unchanged and runtime impact unmeasured."
+}

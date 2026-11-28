@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/stations/station_phoebe_echo.webp",
+  "sha256": "80c8d17d4d3588388deca3edd93d83ab64e35ff05b1839c7e99d718c38fac391",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 1536x1024 station illustration in the labeled full-image contact sheet. It shares the industrial space-station style, warm lights and dark palette of the set; detail readability in its actual UI remains unverified.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-art-index.png",
+    "src/ui/loadingPresenter.js",
+    "src/ui/screens/codex.js"
+  ],
+  "remaining": "Check its actual runtime use, crop and legibility, and inspect its separate thumbnail variant."
+}

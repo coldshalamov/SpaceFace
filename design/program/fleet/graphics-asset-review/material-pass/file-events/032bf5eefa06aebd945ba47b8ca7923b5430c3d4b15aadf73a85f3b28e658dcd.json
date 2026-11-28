@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/deep-sky/sector-skies/sky_anomaly_electromagnetic_scar.png",
+  "sha256": "5c493d45214977b1e1ef534648dc65a6de0dacf6ea4314ec8dc319165668a8a6",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (2048x1024). Nearly black sector image with faint diffuse structure at contact-sheet scale. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

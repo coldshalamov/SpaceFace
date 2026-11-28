@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/bomb_thermite.webp",
+  "sha256": "e9b7811b0fe4d00d8c6f0b8b5ee294331ee6602c5949a872906c1b067190d05b",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled weapon or device image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

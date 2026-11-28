@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-corvette-forward--stripped-heavy",
+  "packageSha256": "821ed98da4d0c4468b67d94d6dae5f71ba18b59aee233dcf6c64db20321e043b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Stripped hull has painted surfaces and fittings; inspect dark broken faces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-c/place_aftermath_wreck_corvette_forward__stripped_heavy_inspect.png",
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

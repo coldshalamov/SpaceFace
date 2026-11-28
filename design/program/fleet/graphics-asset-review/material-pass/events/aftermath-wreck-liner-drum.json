@@ -1,0 +1,15 @@
+{
+  "packageKey": "aftermath-wreck-liner-drum",
+  "packageSha256": "0a7eeeb4febf36d8b8a39dcd990d9f4b75ac853edcd418cb13038425c6e22ddc",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Broken drum exposes large dark flat cut surfaces alongside panelled hull. Temporary brightness comparisons of scorched, dark and torn materials did not resolve the broad smooth-looking face; source geometry has UV-mapped scorch caps.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-c/place_aftermath_wreck_liner_drum_inspect.png",
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png",
+    ".devshots/liner-cut-material-isolation/place_aftermath_wreck_liner_drum_scorch.png",
+    ".devshots/liner-scorch-map.png"
+  ],
+  "remaining": "Identify the rendered cut-face material and make its surface legible while preserving damaged appearance; inspect in the ordinary route.",
+  "performance": "No shipping changes in this inspection."
+}

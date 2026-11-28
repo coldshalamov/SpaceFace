@@ -54,7 +54,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0fcb1e800a00ce76857f8fb4d2865d25efb350a31db8dc8c097608f57ef39b54",
+  "contentHash": "53f80106eec835903deca3f60be1ab319c9f70d63636bfb661738f08d3410e02",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -71,7 +71,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "072b68e1b8e59cecd46a8bb9b5aced431a3a960a7300b35d2622eb65780e9ddf",
+      "geometryHash": "afbb8eb570782bc13599133cb54f195885c496a138ea152fb59fd697f227be29",
       "id": "sf.render.weapon-gatling.node.det-ammo-feed.primitive.0",
       "indexCount": 360,
       "indexed": true,
@@ -80,7 +80,7 @@
       "meshName": "render:sf.render.weapon-gatling.static-opaque-lane.1",
       "nodeId": "sf.render.weapon-gatling.node.det-ammo-feed",
       "primitiveIndex": 0,
-      "vertexCount": 203
+      "vertexCount": 183
     },
     {
       "bounds": {
@@ -96,7 +96,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1c73775f98de530f41b286523a11f87a8a236f97aefd83cb4718e0c6f4fb5d0c",
+      "geometryHash": "fe02d9f08ad7cab670cbf64cfda2747f28b04c96aff3debea69c901e6af3b09e",
       "id": "sf.render.weapon-gatling.node.det-ammo-feed.primitive.1",
       "indexCount": 324,
       "indexed": true,
@@ -105,7 +105,7 @@
       "meshName": "render:sf.render.weapon-gatling.static-opaque-lane.1",
       "nodeId": "sf.render.weapon-gatling.node.det-ammo-feed",
       "primitiveIndex": 1,
-      "vertexCount": 179
+      "vertexCount": 170
     },
     {
       "bounds": {
@@ -121,16 +121,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "212af6df363c9b87888fe687193d2542954423930427c1b9c16602af78cb67de",
+      "geometryHash": "464b2ecaa7b1818d9f7b15d60a00a3ca19d5a00e4ce909532be5796a4bdd4d1a",
       "id": "sf.render.weapon-gatling.node.det-ammo-feed.primitive.2",
       "indexCount": 1056,
       "indexed": true,
-      "materialHash": "dc94a28d84c8ece3128cbf014a6a74eca4e04bc090ab179f8762d37b4dba933f",
+      "materialHash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.weapon-gatling.static-opaque-lane.1",
       "nodeId": "sf.render.weapon-gatling.node.det-ammo-feed",
       "primitiveIndex": 2,
-      "vertexCount": 343
+      "vertexCount": 309
     },
     {
       "bounds": {
@@ -146,7 +146,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ec1df2b2ee8fcc07ab0f4d75f68da53e5eeb9d930792941bae79a2ace0a3183d",
+      "geometryHash": "0a9aa03753ad3ec9e0bacba208d31b7e986189ce3545d0d732fd114c55e993c9",
       "id": "sf.render.weapon-gatling.node.gatling-barrel-cluster.primitive.0",
       "indexCount": 756,
       "indexed": true,
@@ -171,7 +171,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "712b9103ddbdf3f5b3195faa81b685931700342a2190fbcc8d855135461c1c93",
+      "geometryHash": "62a874e4cb34004ab2bde5b5e048e6475102409ba4b2c05ddfece637dd3ffa37",
       "id": "sf.render.weapon-gatling.node.gatling-coils-merged.primitive.0",
       "indexCount": 6300,
       "indexed": true,
@@ -221,7 +221,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "36651f9a18e64b02ed2623681bb23c777c42fe1c0ae0c8a8fd9abc6fb898b902",
+      "geometryHash": "736390ac087091926c9365bd72d6bf084c7837eb1a6e664cc9a8e0f2e5313eff",
       "id": "sf.render.weapon-gatling.node.remaster-material-mechanical-brushednickel.primitive.0",
       "indexCount": 1296,
       "indexed": true,
@@ -246,7 +246,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d927a32e904a2a5a755ff9b2985885437ef3ebafb600ec8b51fd151e477cb1cd",
+      "geometryHash": "70fefa10e0c58cac4b3c061067fe7908214a396b6469d6edf585a59d814d3bd9",
       "id": "sf.render.weapon-gatling.node.remaster-material-mechanical-shadowenamel.primitive.0",
       "indexCount": 1860,
       "indexed": true,
@@ -262,6 +262,38 @@
   "kind": "part",
   "lods": [],
   "materials": [
+    {
+      "hash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
+      "id": "material:13a07682cbe8f2ec05c27238",
+      "name": "Material_Hull_VitreousCeramic",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "weapon_housing_panels",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
     {
       "hash": "a3835271b1d8aa0e92a83e88144470e27803661fa3c16b9c7844fe3323fb7261",
       "id": "material:a3835271b1d8aa0e92a83e88",
@@ -353,38 +385,6 @@
         {
           "colorSpace": "linear",
           "name": "Material_Hull_ServiceOchre_ao-Material_Hull_ServiceOchre_rough",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "dc94a28d84c8ece3128cbf014a6a74eca4e04bc090ab179f8762d37b4dba933f",
-      "id": "material:dc94a28d84c8ece3128cbf01",
-      "name": "Material_Hull_VitreousCeramic",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "Material_Hull_VitreousCeramic_base",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
           "slot": "occlusion",
           "uri": null
         }
@@ -1459,19 +1459,27 @@
       "sha256": "839726028586604f6c057e4cfa2a0524e78d3fc17cd814710e34af91a744a80e"
     },
     "sourceGlb": {
-      "bytes": 3127508,
-      "sha256": "fcee22c5c8d39e224def77729be54ca50cf780253720f0d172de55d8575ec701",
+      "bytes": 3418968,
+      "sha256": "fbc936ff3b80b5ebd287f52cf5ee45c011f653432e39fd89ae8868d232aa2fb3",
       "uri": "weapon_gatling.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 12869,
+      "sha256": "0c30f2ac0c76792f267e427681f21ffe82cffca01bbb9c91016c58d3bf268cc8",
+      "uri": "assets/ships/render-packages/inputs/weapon-gatling.json"
     }
   },
   "render": {
-    "bytes": 3120628,
-    "sha256": "ec0dd8bb212502999ff4f73da3a09c8143747582598fdd59cb8eadb07030d5a0",
+    "bytes": 3118800,
+    "resources": [
+      {
+        "bytes": 293414,
+        "mimeType": "image/ktx2",
+        "sha256": "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
+        "uri": "../_shared/images/5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc.ktx2"
+      }
+    ],
+    "sha256": "da30e27301ec1140dcd202346fc37082e5044aa64bfa69b0dd958f44c55c310f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1892,7 +1900,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_gatling.glb"
   },
-  "runtimeHash": "d1e4eaaefe086e4672d4e18dbae4d4f0938ce5110151747172a3e6c32a13921d",
+  "runtimeHash": "10a9f0202cc2d8d6098206cad8680c8bedd3e499c128a755a9d4fcb5684e248e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

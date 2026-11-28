@@ -1,0 +1,13 @@
+{
+  "packageKey": "wasp",
+  "packageSha256": "3afaa10877253ef4530d1548ab46e562106d160927a328b9b4593d81276da087",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-fighters/wasp_production_v1_inspect.png",
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

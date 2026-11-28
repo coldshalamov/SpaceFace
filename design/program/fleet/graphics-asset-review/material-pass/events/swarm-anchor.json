@@ -1,0 +1,13 @@
+{
+  "packageKey": "swarm-anchor",
+  "packageSha256": "b5f30fa1f843e1124270738c57ed53a7cab3f28bb41ff59d6b3e03467f868dde",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Light hull has panel detail around the central emissive ring in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-core/swarm_anchor_inspect.png",
+    ".devshots/ship-material-review-core/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
+  "performance": "No shipping changes in this inspection."
+}

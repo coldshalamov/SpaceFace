@@ -53,8 +53,9 @@ the map above resolves the numbering collision without moving content.
 
 Start with [`sheets/README.md`](sheets/README.md) for schemas and
 [`sheets/INDEX.md`](sheets/INDEX.md) for the full entity-to-prose map. The current corpus contains
-67 entity sheets: 17 characters, 8 factions, 11 worlds, 6 commodities, 8 chapter beats, 2 groups,
-4 gangs, 4 rivals, 4 crew, and 3 ships.
+86 sheet files (24 characters, 9 factions, 12 worlds, 6 commodities, 8 chapter beats, 2 groups,
+4 gangs, 4 rivals, 4 crew, 5 ships, 2 species, 4 stations); the expansion and station sheets are
+fenced references (see RECONCILIATION_STATUS).
 
 Two deliberate implementation gaps remain visible instead of being papered over:
 

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b7c82199db1be782ae27513c5ebdaaea346ad32c5dd7cbd85d0f782863217db7",
+  "contentHash": "c94a74f953c17ef6eafc597f3d53ec129a8601b8c9f4a6efe3f630b9c0a05789",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -77,7 +77,7 @@
       "id": "sf.render.works-refinery.mesh.lod0-refinery.primitive.0",
       "indexCount": 22074,
       "indexed": true,
-      "materialHash": "bac79f40e3d2e4050b38168823170dcbddf873bf9ce8d9fd9c92692b1ba477ce",
+      "materialHash": "766bf6702030db7e2adb162aac965b167b2a88d389216f1da3ae6e75d1eef777",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_refinery",
       "nodeId": "sf.render.works-refinery.mesh.lod0-refinery",
@@ -186,8 +186,8 @@
       "textures": []
     },
     {
-      "hash": "bac79f40e3d2e4050b38168823170dcbddf873bf9ce8d9fd9c92692b1ba477ce",
-      "id": "material:bac79f40e3d2e4050b381688",
+      "hash": "766bf6702030db7e2adb162aac965b167b2a88d389216f1da3ae6e75d1eef777",
+      "id": "material:766bf6702030db7e2adb162a",
       "name": "Material_Refinery_LOD0",
       "pipelineKey": "opaque:double",
       "textures": [
@@ -598,19 +598,19 @@
       "sha256": "a1b6f96bc99a804bcb60aebd839cdb4969a15047c2efb2aef2727a2e16b6a029"
     },
     "sourceGlb": {
-      "bytes": 3295360,
-      "sha256": "4c3a39f2721f4e184e461ba219992a400e3c49267ba7403af951833fb02e5e11",
+      "bytes": 3315456,
+      "sha256": "c22f99c12b2b459af40e06b619d8a35227f743eb8f11d3fdca8275d5791ef8ff",
       "uri": "place_works_refinery.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 5850,
+      "sha256": "18b1dd8456e7a6a886e662797c3e58ea785494d3caeafbdf9f609a33c1490ab7",
+      "uri": "assets/ships/render-packages/inputs/works-refinery.json"
     }
   },
   "render": {
-    "bytes": 2840764,
-    "sha256": "feb140ca1502e34bb9e8400e1c99e07d56db9314d4a63557f68ea91600bb966f",
+    "bytes": 2845748,
+    "sha256": "f5a8695f70e858b0258c186bb93c11974a0c3409139fe543ced300b4fbc99cb9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -950,7 +950,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_refinery.glb"
   },
-  "runtimeHash": "794cc2c115b81cd7a62fb7b428f0e887c27fadf782ab04cd8252f4a77997845d",
+  "runtimeHash": "9ab0b670233aef504fccdd56a97a7213c505f7771ee77d6042ac595f7c4d1796",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

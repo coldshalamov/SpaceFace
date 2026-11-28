@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/stations/station_drift.thumb.webp",
+  "sha256": "773547e7eff06cea2a6b77c510c2b17de0bd193535131d4484d27a00ec4682cc",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 768x512 thumbnail in the labeled station thumbnail sheet. It matches the composition of the corresponding full-size station illustration at sheet scale; the dark industrial imagery remains hard to judge at actual UI size.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-thumbnails-index.png",
+    ".devshots/station-art-index.png"
+  ],
+  "remaining": "Verify the actual runtime mapping, crop and legibility in the player-facing UI."
+}

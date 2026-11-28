@@ -1,0 +1,13 @@
+{
+  "packageKey": "helios-rock-a",
+  "packageSha256": "e4e02b72ada77dcd920f874d6102204dc42c333953ed9913c33e3c428e259d4e",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Rough jagged rock displays dense varied surface detail and blue highlights; no flat rock face is apparent from this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-outpost-material-review/place_asteroid_rock_a_inspect.png",
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

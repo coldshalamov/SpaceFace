@@ -1,0 +1,11 @@
+{
+  "path": "assets/fx/thruster/rcs_vapor_dissipate_v1.png",
+  "sha256": "86bac67d4679eb41bf271cba6bdef228da170660c7fe30dcff28d3d4cddc4fc5",
+  "status": "needs follow-up",
+  "reviewed": "Inspected individual image in the labeled contact sheet (128x64). A very faint vapor-dissipation mask intended for layering. Listed in the deterministic thruster texture catalog.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fx-surface-index.png"
+  ],
+  "remaining": "Inspect the animated layered effect on the ordinary player route and assess visibility, visual consistency and practical performance."
+}

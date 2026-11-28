@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/quiet-ringed-planet-2.png",
+  "sha256": "b2cf4309e0852c176fb6d456275e6c38b0a83056370a3eb4118793718f8b9020",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (1254x1254). A bright orange banded planet with a pale ring. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

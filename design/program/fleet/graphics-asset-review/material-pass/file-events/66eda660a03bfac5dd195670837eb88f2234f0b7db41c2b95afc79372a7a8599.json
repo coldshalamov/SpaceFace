@@ -1,0 +1,11 @@
+{
+  "path": "assets/ships/parts/textures/monolith_carved_stone.png",
+  "sha256": "afaa0ae1567afcf14cd2731e4bbcc3c154a15338a8bfa731245b7be441f9b03a",
+  "status": "needs follow-up",
+  "reviewed": "Generated image inspected directly and applied to two development previews.",
+  "evidence": [
+    ".devshots/monolith-stone-candidate/_sheet_inspect.png",
+    ".devshots/monolith-stone-packaged-isolated/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect packaged appearance in Adventure and measure gameplay texture cost."
+}

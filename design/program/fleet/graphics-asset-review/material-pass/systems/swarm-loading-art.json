@@ -1,0 +1,17 @@
+{
+  "key": "swarm-loading-art",
+  "source": "src/ui/loadingPresenter.js",
+  "sourceSha256": "d320c06fa00acfb77a2aab9eed72533d840b6d939101206a49200315efe3d643",
+  "status": "needs follow-up",
+  "reviewed": "Inspected all five arena illustrations and verified lossless WebP decodes pixel-identically to each 1280x720 PNG. Normal Swarm setup-to-Round 1 showed the integrated Foundry loading artwork. Other four routes remain unobserved.",
+  "changes": "Changed the loading presenter to reference lossless WebP copies while retaining the PNG artwork for other callers.",
+  "evidence": [
+    ".devshots/arena-loading-lossless/contact.jpg",
+    ".devshots/encode-arena-loading-lossless.mjs",
+    ".devshots/swarm-loading-webp-route/frames/01-09-title-to-round1.png",
+    ".devshots/swarm-loading-webp-route/summary.md",
+    "test/loading-launch-place.test.mjs"
+  ],
+  "remaining": "Inspect the other four loading routes and supported devices; measure actual decode and load behavior.",
+  "performance": "Five PNGs total 7,675,976 bytes and their lossless WebP counterparts total 5,356,412 bytes, a 30.2% reduction in encoded bytes. Only the selected picture is needed for a launch. Decode time, memory use and gameplay frame time are unmeasured."
+}

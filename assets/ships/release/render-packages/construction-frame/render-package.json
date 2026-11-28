@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "23c0c104298fdea3b8e238800501ae0eab861ea61926de20bd78ed65f3d62082",
+  "contentHash": "9001820757cf3f9c9f3afca738b4a9445cbcb25a149680e89494d3197fd52286",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -116,7 +116,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5679cca29fe7887ce94fecc82afde453d1825fd9159bdcc85147db1220e5d8f2",
+      "geometryHash": "fed146bef6a43997198d02766bb447e65a6141626d52031ba074c57f40d820c7",
       "id": "sf.render.construction-frame.mesh.end-a.primitive.0",
       "indexCount": 672,
       "indexed": true,
@@ -125,7 +125,7 @@
       "meshName": "render:sf.render.construction-frame.static-opaque-lane.1",
       "nodeId": "sf.render.construction-frame.mesh.end-a",
       "primitiveIndex": 0,
-      "vertexCount": 332
+      "vertexCount": 488
     },
     {
       "bounds": {
@@ -191,11 +191,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5cc26536578006776a890acd3c1d8da5d6ca75c34c6cc21e30df12ba5d9e354e",
+      "geometryHash": "79d38b058350cb357df5c9c319631b862de5f74cd1cdbdf7497348fbe24c4037",
       "id": "sf.render.construction-frame.mesh.end-a.primitive.3",
       "indexCount": 396,
       "indexed": true,
-      "materialHash": "2df5fe4085e82053eaa20e316736ad31f0b587906b276af912a790c1f5999fe3",
+      "materialHash": "5c8fa167559a0bf775084c4047a9c5739cf8706cb99f301d3249a69d7084a632",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.construction-frame.static-opaque-lane.1",
       "nodeId": "sf.render.construction-frame.mesh.end-a",
@@ -215,18 +215,25 @@
       "textures": []
     },
     {
-      "hash": "2df5fe4085e82053eaa20e316736ad31f0b587906b276af912a790c1f5999fe3",
-      "id": "material:2df5fe4085e82053eaa20e31",
-      "name": "esk_paint_civic_bone",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "445c58dd17d49c031fa46fe70138f092e2b97e76938aea7865a3dc68eb769f23",
       "id": "material:445c58dd17d49c031fa46fe7",
       "name": "esk_light_repair",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "5c8fa167559a0bf775084c4047a9c5739cf8706cb99f301d3249a69d7084a632",
+      "id": "material:5c8fa167559a0bf775084c40",
+      "name": "esk_paint_civic_bone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "authority_panels",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "ef83aaa905288b1ffc8a4f70a3e53b116e2023318bdaa0f61fc2789039568538",
@@ -1957,19 +1964,27 @@
       "sha256": "af38004d6ce857aa096e85bfc56b24811c6e0e544e884f775d2b6c3f8e327aaa"
     },
     "sourceGlb": {
-      "bytes": 38340,
-      "sha256": "067296cf4f21847b27c6c9a0cc92432b3190893737aaaf003ccc4fcb44a3f551",
+      "bytes": 96408,
+      "sha256": "da4ead810537772f31e11548e87d4cb2fb8491ecc5b1b2f540e21cc1a893da97",
       "uri": "place_construction_frame.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 20646,
+      "sha256": "c4924afc4de32061d99d49dfa1082740ba2606680ad8418c0237d36f1c265c25",
+      "uri": "assets/ships/render-packages/inputs/construction-frame.json"
     }
   },
   "render": {
-    "bytes": 38000,
-    "sha256": "d3c225b804e6c8e2233ed1ea365bd23035b00bf76b4ac9357f3031808da2300d",
+    "bytes": 40976,
+    "resources": [
+      {
+        "bytes": 52019,
+        "mimeType": "image/ktx2",
+        "sha256": "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
+        "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
+      }
+    ],
+    "sha256": "96a0bf27eaf2ffa000145bcc52899bed429290812bb0cbcf04f237d6c5eda2a8",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2095,7 +2110,7 @@
         "role": "mechanical"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 7,
         "role": "hull"
       }
@@ -2215,7 +2230,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_construction_frame.glb"
   },
-  "runtimeHash": "da9438d1134f9bc095edd7aa08f126d003fe77981b750b227f97a92c0080947e",
+  "runtimeHash": "477af8c02ceab73bc50e3bb97356c7c84b331231b235c1c693feb02041644afa",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

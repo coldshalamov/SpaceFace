@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-ore-freighter-bow--stripped",
+  "packageSha256": "3788f152fc6413c5a585cacd34cb6a5b2bf45ea32b0b9a481648692cf7970cdf",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Stripped bow has darker exposed structure and muted paint; inspect cut surfaces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-d-retry/place_aftermath_wreck_ore_freighter_bow__stripped_inspect.png",
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

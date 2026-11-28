@@ -1,0 +1,13 @@
+{
+  "packageKey": "skid-trio",
+  "packageSha256": "a5521390df794d57f796c0023c647e170427d687b1d024b32b2ff45acdf00978",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Rails and legs read as simple dark mechanical parts.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-b/skid_trio_inspect.png",
+    ".devshots/part-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

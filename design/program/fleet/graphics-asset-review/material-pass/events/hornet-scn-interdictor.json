@@ -1,0 +1,12 @@
+{
+  "packageKey": "hornet-scn-interdictor",
+  "packageSha256": "44f8de2f15acd322d469515dc2f2333e8539e569f057d0a4ec3353b4f5bb044a",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: White plated wings and blue strips read clearly; compare distinguishing markings in play.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/hornet_scn_interdictor_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/armory/shield.webp",
+  "sha256": "a09adadb38da577e2f5d883f3b2aaa448e74f0d4625171a01311d3e32ffc4d0e",
+  "status": "needs follow-up",
+  "reviewed": "Viewed an isolated equipment illustration with detailed worn industrial surfaces, consistent with the other equipment icons in the labeled armory contact sheet (400x400). src/ui/icons/itemThumbnails.js identifies this directory as one of the item artwork roots.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/armory-icons-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Confirm the specific runtime mapping and inspect its actual UI presentation and legibility before considering this file complete."
+}

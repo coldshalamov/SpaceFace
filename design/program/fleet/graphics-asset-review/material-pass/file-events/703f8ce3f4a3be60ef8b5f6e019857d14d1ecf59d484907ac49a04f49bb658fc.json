@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/fortify_turret.webp",
+  "sha256": "c8f7299b8ab2a72f0a27f0ca85ee4dde7375c310b2763429cdfe41c3fc6531b1",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled weapon or device image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

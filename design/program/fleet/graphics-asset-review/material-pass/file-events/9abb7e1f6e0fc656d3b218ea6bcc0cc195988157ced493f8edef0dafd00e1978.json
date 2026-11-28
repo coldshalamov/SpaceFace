@@ -1,0 +1,10 @@
+{
+  "path": "assets/incubator/everyday_space_kit/textures/solar_cells.png",
+  "sha256": "3cfe7e8a1c5bdd81fc57370e4175127743fae6cd26680e547163090ab1c63124",
+  "status": "needs follow-up",
+  "reviewed": "Generated cell texture and packed isolated view.",
+  "remaining": "Player-route appearance and gameplay frame-time impact remain unverified.",
+  "evidence": [
+    ".devshots/solar-array-coarse-preview/place_solar_array_inspect.png"
+  ]
+}

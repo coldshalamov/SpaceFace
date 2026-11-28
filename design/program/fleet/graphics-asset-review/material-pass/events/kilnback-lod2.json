@@ -1,0 +1,12 @@
+{
+  "packageKey": "kilnback-lod2",
+  "packageSha256": "7e1259c5039233d2686d8e539db7d2323b67daffadbc3aacafc53fa7045d895b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Rounded dark body, red band and glowing upper grille remain recognizable. Packaged geometry has 8159 vertex references and 5424 indexed triangles; preview observed 42 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-b/kilnback_lod2_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

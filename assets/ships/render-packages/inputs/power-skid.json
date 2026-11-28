@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/power-skid/render-package.json",
     "outputDir": "assets/ships/release/render-packages/power-skid",
     "releaseAssetId": "place_power_skid",
-    "releaseBytes": 63492,
-    "releaseSha256": "82e77d511202b6453d33c7d00b419b9e1af1d580c488d4ea612bc16be3eb60a2",
+    "releaseBytes": 66144,
+    "releaseSha256": "8f6dd3243948ee420ff2383a2f477a4ed6ed7105528ebb28560ab80499537be6",
     "rootNode": "power_skid",
     "runtimeAssetId": "place_power_skid",
     "slot": "place",
@@ -38,13 +38,13 @@
     "id": "place_power_skid",
     "kind": "part:places",
     "ktx2Textures": 3,
-    "meshoptBufferViews": 28,
+    "meshoptBufferViews": 29,
     "release": "assets/ships/release/parts/places/place_power_skid.glb",
-    "releaseBytes": 63492,
-    "releaseSha256": "82e77d511202b6453d33c7d00b419b9e1af1d580c488d4ea612bc16be3eb60a2",
+    "releaseBytes": 66144,
+    "releaseSha256": "8f6dd3243948ee420ff2383a2f477a4ed6ed7105528ebb28560ab80499537be6",
     "source": "assets/incubator/everyday_space_kit/source/power_skid.glb",
-    "sourceBytes": 104804,
-    "sourceSha256": "b0e8d6a758899227aaf3d11a456ab33890a8c2a5ba9332eed0a2486142fe49fd",
+    "sourceBytes": 107380,
+    "sourceSha256": "f244b3c9c46ce916801c2b2517b7c966496de0a83351e9289b760173d943e820",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -234,8 +234,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 63492,
-    "sha256": "82e77d511202b6453d33c7d00b419b9e1af1d580c488d4ea612bc16be3eb60a2",
+    "bytes": 66144,
+    "sha256": "8f6dd3243948ee420ff2383a2f477a4ed6ed7105528ebb28560ab80499537be6",
     "uri": "assets/ships/release/parts/places/place_power_skid.glb"
   }
 }

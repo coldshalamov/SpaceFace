@@ -1,0 +1,11 @@
+{
+  "path": "assets/ships/release/render-packages/_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2",
+  "sha256": "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
+  "status": "needs follow-up",
+  "reviewed": "Generated painted-panel texture and final isolated packaged views.",
+  "remaining": "Player-route appearance and gameplay cost remain unverified.",
+  "evidence": [
+    ".devshots/authority-panel-grid-preview/_sheet_inspect.png",
+    ".devshots/authority-panel-final/_sheet_inspect.png"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "path": "assets/incubator/everyday_space_kit/textures/maintenance_grate.png",
+  "sha256": "261c58aa242b99266e88926458306de31e494c7da81f83fc98ad55647d635fe3",
+  "status": "needs follow-up",
+  "reviewed": "Generated steel deck texture and staged packed views.",
+  "remaining": "Final packaged and player-route views and gameplay cost remain unverified.",
+  "evidence": [
+    ".devshots/maintenance-deck-packed-preview/_sheet_inspect.png"
+  ]
+}

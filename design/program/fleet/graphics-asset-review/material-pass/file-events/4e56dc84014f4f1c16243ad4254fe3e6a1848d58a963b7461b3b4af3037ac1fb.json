@@ -1,0 +1,11 @@
+{
+  "path": "assets/ships/release/render-packages/_shared/images/124b2d25c65058ddc79e41fa3d317a84b65d955018b486c906c1590f6e39b5eb.ktx2",
+  "sha256": "124b2d25c65058ddc79e41fa3d317a84b65d955018b486c906c1590f6e39b5eb",
+  "status": "needs follow-up",
+  "reviewed": "Generated cargo texture and final packed isolated views.",
+  "remaining": "Player-route appearance and gameplay cost remain unverified.",
+  "evidence": [
+    ".devshots/cargo-shell-complete-preview/_sheet_inspect.png",
+    ".devshots/cargo-bent-final/_sheet_inspect.png"
+  ]
+}

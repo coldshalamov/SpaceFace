@@ -1,0 +1,13 @@
+{
+  "path": "assets/works/gas_tap/source/textures/gas_tap_paint_worn_v2.png",
+  "sha256": "47b936abdeee7edfa252c1a620c2e017f68b5b61dcb964f1b151933472e89e5f",
+  "status": "needs follow-up",
+  "reviewed": "Generated industrial paint source used for the gas tap atlas tile. Inspected the generated texture and the resulting close and simplified detail level package views.",
+  "changes": "New authoring source; the shipped image remains in the existing shared atlas.",
+  "evidence": [
+    ".devshots/gas-tap-paint-v2-lod0-isolated/package-visual/works-gas-tap-candidate-inspect.png",
+    ".devshots/gas-tap-paint-v2-lod1-isolated/package-visual/works-gas-tap-candidate-inspect.png",
+    "tools/art/apply-gas-tap-paint.mjs"
+  ],
+  "remaining": "Verify ordinary player installation; the export hook was exercised through Blender on a disposable LOD, but a complete rebuild was not run."
+}

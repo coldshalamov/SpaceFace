@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-cooked-rock-boulder",
+  "packageSha256": "6b8c4fdcd6c2ff1e671d2ff862265af21cc86340af8816b6c05cab89c81d2449",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock has bright orange seams and green points in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-a/place_rock_cooked_rock_boulder_inspect.png",
+    ".devshots/rock-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

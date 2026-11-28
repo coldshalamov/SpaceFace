@@ -1,0 +1,12 @@
+{
+  "packageKey": "salvage-cutter",
+  "packageSha256": "41650f77d8bbf5f27d7ab57557517653796da8da10d728b2c320dd66ee43044a",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Glowing forked nose and framed rear structure read clearly; broad dark body surfaces need closer inspection.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-d/salvage_cutter_inspect.png"
+  ],
+  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/engine_vector/Material_Mechanical_ao_1k.png",
+  "sha256": "51b2c7c4ad337a115bd1955d0f6e9626efc50ee8bcaac0ebd217521dbbd9ef8c",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This source image's actual runtime binding and rendered effect have not been established. It is byte-identical to assets/ships/parts/textures/engine_vector/Material_Accent_ao_1k.png, assets/ships/parts/textures/engine_vector/Material_Hull_ao_1k.png.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-2/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

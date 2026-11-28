@@ -1,0 +1,13 @@
+{
+  "packageKey": "fin-stabilator",
+  "packageSha256": "a63b3be6a622b99a4ce1ac7f7c85d9287a76b6d6d4166c60b1b002b349698215",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Grid surface and cyan lights visible.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/material-review-ceres-weapons/fin_stabilator_inspect.png",
+    ".devshots/material-review-ceres-weapons/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
+  "performance": "No shipping changes in this inspection."
+}

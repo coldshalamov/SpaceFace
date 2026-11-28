@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "cac39e6774b1808bb0618f95064602c7c883afb39186d1693a5adc5f8f9a59a9",
+  "contentHash": "44aa26e0f39f20261a938a2f18f12d2bed78d8d79e8e871722a9194728330999",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -95,11 +95,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cede4840628da8575462512cae9a7caf884f8dcbfcacb4468c6976b5ecd3ddfe",
+      "geometryHash": "5c635a74ce314c51f73b173761f852a11794b3a5245a38bd6bad24e1cafe0783",
       "id": "sf.render.welding-drone.mesh.arm0-a.primitive.1",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "c4d232af0c91939b2fe36a452cebf6eacd8473e0a14efdb01faee1a6dd88c9f2",
+      "materialHash": "87fc2d7ee4d39859d8997a68d0a48407b5edd69391f59151b21382cd2c0c002d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.welding-drone.static-opaque-lane.1",
       "nodeId": "sf.render.welding-drone.mesh.arm0-a",
@@ -124,7 +124,7 @@
       "id": "sf.render.welding-drone.mesh.arm0-a.primitive.2",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "6afd4c662783ee0c598ebf5cc1a783c2dd027a24be310d9cfb96d392d41cb586",
+      "materialHash": "76dfa2829c62a55ef4a4f46bd35221d60eb76bd060a1a76db559a2c8272b2b53",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.welding-drone.static-opaque-lane.1",
       "nodeId": "sf.render.welding-drone.mesh.arm0-a",
@@ -145,7 +145,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8b7f7454b183a1a888e55056996458ba4e3514eea5973849bf4a23f7296a2ed6",
+      "geometryHash": "3dc0378cbe3942d2e72f4da77d9048a24ec339d52b853ffe7400e7e15b23a90a",
       "id": "sf.render.welding-drone.mesh.arm0-a.primitive.3",
       "indexCount": 300,
       "indexed": true,
@@ -154,7 +154,7 @@
       "meshName": "render:sf.render.welding-drone.static-opaque-lane.1",
       "nodeId": "sf.render.welding-drone.mesh.arm0-a",
       "primitiveIndex": 3,
-      "vertexCount": 142
+      "vertexCount": 220
     },
     {
       "bounds": {
@@ -233,18 +233,25 @@
       "textures": []
     },
     {
-      "hash": "6afd4c662783ee0c598ebf5cc1a783c2dd027a24be310d9cfb96d392d41cb586",
-      "id": "material:6afd4c662783ee0c598ebf5c",
+      "hash": "76dfa2829c62a55ef4a4f46bd35221d60eb76bd060a1a76db559a2c8272b2b53",
+      "id": "material:76dfa2829c62a55ef4a4f46b",
       "name": "esk_glass",
-      "pipelineKey": "opaque:front",
+      "pipelineKey": "opaque:double",
       "textures": []
     },
     {
-      "hash": "c4d232af0c91939b2fe36a452cebf6eacd8473e0a14efdb01faee1a6dd88c9f2",
-      "id": "material:c4d232af0c91939b2fe36a45",
+      "hash": "87fc2d7ee4d39859d8997a68d0a48407b5edd69391f59151b21382cd2c0c002d",
+      "id": "material:87fc2d7ee4d39859d8997a68",
       "name": "esk_paint_service_blue",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "authority_panels",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "f6ac19da4caa1b500dda88b075a51b39f92241b30bb252f2dcf2a8ef20fa2a41",
@@ -848,19 +855,27 @@
       "sha256": "57f03a51c34f16e1b078ae94a7ed98e488b990c501cbdeaa0c77263a265d64e1"
     },
     "sourceGlb": {
-      "bytes": 18716,
-      "sha256": "a9590b4c9f7d8b99ea5d92cdc78723cb88d74d2ad762d377c3ff7105c6594b36",
+      "bytes": 71372,
+      "sha256": "25ae8b3f7c5651b5b3c68d430d8291111a99d29b168cd87d661bc7c6541090bb",
       "uri": "place_welding_drone.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 8788,
+      "sha256": "1d68cb831da7e1a94777605a1044fd01d617888c60cd6c5d10c28963d8c13c41",
+      "uri": "assets/ships/render-packages/inputs/welding-drone.json"
     }
   },
   "render": {
-    "bytes": 17412,
-    "sha256": "f0f084fdd38de72ca4d34c3c0eaf3540982fe18144677ecfb78e66e4aaeec20f",
+    "bytes": 18588,
+    "resources": [
+      {
+        "bytes": 52019,
+        "mimeType": "image/ktx2",
+        "sha256": "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
+        "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
+      }
+    ],
+    "sha256": "2d0eda7a3db9ecaec5983cf3ed3c3a808b08d01790bfa968069fd0c79620ff7f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -941,7 +956,7 @@
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 4,
         "role": "service"
       },
@@ -1135,7 +1150,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_welding_drone.glb"
   },
-  "runtimeHash": "c363930d5add1954a119a383629133ea59d7591d822a4d3c879c22955524b99d",
+  "runtimeHash": "615f65af3683730d09e119a880e55b32161f0d2fc9f7ee488c60d8e6f43fe939",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

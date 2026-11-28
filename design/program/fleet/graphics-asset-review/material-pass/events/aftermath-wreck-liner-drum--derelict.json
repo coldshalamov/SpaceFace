@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-liner-drum--derelict",
+  "packageSha256": "b3ad437f897d293847bab0cc604170754491f649a307cddf01da140164dbec9d",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Derelict drum has dark cut surfaces and faded shell; inspect in gameplay.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-c/place_aftermath_wreck_liner_drum__derelict_inspect.png",
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

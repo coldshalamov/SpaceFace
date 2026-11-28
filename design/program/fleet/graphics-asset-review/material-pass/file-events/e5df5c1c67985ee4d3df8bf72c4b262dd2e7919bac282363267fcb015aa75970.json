@@ -1,0 +1,11 @@
+{
+  "path": "assets/incubator/everyday_space_kit/textures/cargo_corrugation.png",
+  "sha256": "302bf4754e6a1402b7b08fc81d240ef2e994f4836e0d8f0c1b6d6aea07567036",
+  "status": "needs follow-up",
+  "reviewed": "Generated cargo texture and final packed isolated views.",
+  "remaining": "Player-route appearance and gameplay cost remain unverified.",
+  "evidence": [
+    ".devshots/cargo-shell-complete-preview/_sheet_inspect.png",
+    ".devshots/cargo-bent-final/_sheet_inspect.png"
+  ]
+}

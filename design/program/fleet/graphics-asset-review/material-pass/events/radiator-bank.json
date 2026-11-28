@@ -1,0 +1,13 @@
+{
+  "packageKey": "radiator-bank",
+  "packageSha256": "0cab631d15ec8a18816b1b11bc9943e58fe48462adb51e2959a20480be115911",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Illuminated radiator and framing are clear; inspect its flat dark housing and unlit side.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-c/place_radiator_bank_inspect.png",
+    ".devshots/world-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

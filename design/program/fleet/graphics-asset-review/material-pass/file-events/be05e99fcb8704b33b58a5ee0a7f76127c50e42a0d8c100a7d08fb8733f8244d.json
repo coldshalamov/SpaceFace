@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/deep-sky/sector-skies/sky_galactic_spur.png",
+  "sha256": "4a0da05e51a23ac5b6db29185ed2ae9948210dea23605663dbdac80edfb2a8ab",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (2048x1024). Very dark sector image with a subtle diffuse spur at contact-sheet scale. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

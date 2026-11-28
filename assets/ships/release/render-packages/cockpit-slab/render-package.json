@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ae46bf8488fe9e259520634b21f316a711ea5f0ae69bfe07d77814fedfa57218",
+  "contentHash": "6ac7c7ecd8bd9383cfdf837404dd255b91dd926ad0a267fb84fdb607d07e7b51",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -102,7 +102,7 @@
       "id": "sf.render.cockpit-slab.node.det-dock-scuff.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "a2f1aedbd857fa7bac6767ebf3c1fa645578eb556eef475ae86b94f8a101d79a",
+      "materialHash": "a0d2803a6bad4c4b18575b5e3efd9ec9379bd0fff7e9fc3a8af318302f3d26f9",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.009",
       "nodeId": "sf.render.cockpit-slab.node.det-dock-scuff",
@@ -323,11 +323,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "53e6c9311b05b65a90f7c5ebc1ae8692f98637ac70ae3c69bacbd88413392757",
+      "geometryHash": "22b1010ed7ff1ee05b68ea6c41503f3e121c164d847370bf51434270728b469f",
       "id": "sf.render.cockpit-slab.node.slab-bridge-block.primitive.0",
       "indexCount": 576,
       "indexed": true,
-      "materialHash": "a2f1aedbd857fa7bac6767ebf3c1fa645578eb556eef475ae86b94f8a101d79a",
+      "materialHash": "a0d2803a6bad4c4b18575b5e3efd9ec9379bd0fff7e9fc3a8af318302f3d26f9",
       "materialPipelineKey": "opaque",
       "meshName": "Slab_Bridge_Block",
       "nodeId": "sf.render.cockpit-slab.node.slab-bridge-block",
@@ -406,14 +406,14 @@
       ]
     },
     {
-      "hash": "a2f1aedbd857fa7bac6767ebf3c1fa645578eb556eef475ae86b94f8a101d79a",
-      "id": "material:a2f1aedbd857fa7bac6767eb",
+      "hash": "a0d2803a6bad4c4b18575b5e3efd9ec9379bd0fff7e9fc3a8af318302f3d26f9",
+      "id": "material:a0d2803a6bad4c4b18575b5e",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "cockpit_slab_trim_sheet_1k",
+          "name": "SF_shared_ion_small_detail",
           "slot": "baseColor",
           "uri": null
         },
@@ -1853,19 +1853,19 @@
       "sha256": "6f4ff945746a968a89c828da66be838943056c131d1e12b37c126408fdca374b"
     },
     "sourceGlb": {
-      "bytes": 533024,
-      "sha256": "32104d973ec1df2a1f85908edf053c23964a4fe48fa372ce6d0060f3f0a4ba89",
+      "bytes": 620508,
+      "sha256": "4854430935f40095d8f771cef3e0c478afdfdb9b6de19d6429ec22ecb082252b",
       "uri": "cockpit_slab.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 15197,
+      "sha256": "3fd44b1b5343c4ed6bdf626aec90f34ba76483ccc16c767efaa432bfcc3ce79a",
+      "uri": "assets/ships/render-packages/inputs/cockpit-slab.json"
     }
   },
   "render": {
-    "bytes": 523208,
-    "sha256": "6a9b41c0e26f9abb34a2285f3049a815656e9e7cfbbafbd194efb6ba33ea6c1d",
+    "bytes": 608856,
+    "sha256": "373a06dc7c890be5f9b227ac8c8d29820f4b0226fb5a6b9c8c8a575b8d482740",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2347,7 +2347,7 @@
     "slot": "cockpit",
     "url": "assets/ships/release/parts/cockpits/cockpit_slab.glb"
   },
-  "runtimeHash": "44328e1c2a52dd222dc962bb2af0a2dafffa9ff8c2ce6235f2e47758a95daff2",
+  "runtimeHash": "e6d6e61e28311814c0ce916709cec27cff22c65a37fc9d2296ccfb753c2bd4c3",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

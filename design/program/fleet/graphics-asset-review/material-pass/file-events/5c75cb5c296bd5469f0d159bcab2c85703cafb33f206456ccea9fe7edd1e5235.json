@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/deep-sky/core-lantern-shelf.png",
+  "sha256": "15b77d5746ae286e20bc2126693a8fea27311a290ffdde36cba9421ea83b56a4",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (2048x1024). A blue illuminated cloud form with surrounding dark field. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

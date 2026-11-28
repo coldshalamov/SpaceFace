@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4c4d4b14149c9b40cd5672a3b6f12fbae0203ed9f44cfb4cffdb9a31f5557670",
+  "contentHash": "ebecdc531670992ed2a297fc5cba6106470e5fc3807663a10b30c8bf7893d05a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,16 +23,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "92810a706e32083be5965dda9944a0d4814206f1ebe4174a3c606d687c709e53",
+      "geometryHash": "7d4fc26cb0ffe38e8d11db17e4bcb5fc99f179dfe548013fde27b4a3883ddd90",
       "id": "sf.render.nyx-false-gate.mesh.falsegatering.primitive.0",
       "indexCount": 768,
       "indexed": true,
-      "materialHash": "5f145baa3e32bcb4ece76fc4cc1f51b97dbad2a521542a54ae49e610f22aa72b",
+      "materialHash": "b85b98061d6a0b7fc0c7505cf8ee8d0a78749536ccf48941be48619a03218250",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.nyx-false-gate.static-opaque-lane.1",
       "nodeId": "sf.render.nyx-false-gate.mesh.falsegatering",
       "primitiveIndex": 0,
-      "vertexCount": 499
+      "vertexCount": 264
     },
     {
       "bounds": {
@@ -65,18 +65,25 @@
   "lods": [],
   "materials": [
     {
-      "hash": "5f145baa3e32bcb4ece76fc4cc1f51b97dbad2a521542a54ae49e610f22aa72b",
-      "id": "material:5f145baa3e32bcb4ece76fc4",
-      "name": "GateRing",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "75bcc54ae37d72fe920614c863036500fee999ea72470166674c9efa9846ebff",
       "id": "material:75bcc54ae37d72fe920614c8",
       "name": "WeldBar",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "b85b98061d6a0b7fc0c7505cf8ee8d0a78749536ccf48941be48619a03218250",
+      "id": "material:b85b98061d6a0b7fc0c7505c",
+      "name": "GateRing",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "authority_panels",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -232,19 +239,27 @@
       "sha256": "a2895c717fa9ec86d43a0790a692993d9dbac21982e7cc577e4414e5285c6383"
     },
     "sourceGlb": {
-      "bytes": 22796,
-      "sha256": "7313f71da6460c401fbb945e185f6bc82d3d082a2544942768769d02386b002d",
+      "bytes": 66188,
+      "sha256": "8f5b21f3acaa8dfcc504baa9622dc000629e4b3a44ed597ae771cf76d8054a7e",
       "uri": "place_nyx_false_gate.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 4508,
+      "sha256": "6e8c811e7a0ddd11eec512c51582b17b3c9d11cff43fe63a36d00e88e4b9d21b",
+      "uri": "assets/ships/render-packages/inputs/nyx-false-gate.json"
     }
   },
   "render": {
-    "bytes": 7308,
-    "sha256": "7f003b7a9c9a7cf791f44b75ef9ac088b7adb319852282ed2f3dda728c07fa8d",
+    "bytes": 9064,
+    "resources": [
+      {
+        "bytes": 52019,
+        "mimeType": "image/ktx2",
+        "sha256": "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
+        "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
+      }
+    ],
+    "sha256": "69ca12cbf89a2099737676d3670498bac6d4df5c2ed2f4b8c1f8aee0dc667d04",
     "uri": "render.glb"
   },
   "runtime": {
@@ -271,14 +286,14 @@
       ]
     },
     "hidden": [],
-    "legacyPart": false,
+    "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
       "hull": 2
     },
     "materialProfiles": [
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 3,
         "role": "hull"
       },
@@ -313,7 +328,8 @@
         "name": "rendersfrendernyx-false-gatestatic-opaque-lane1",
         "planIndex": 3,
         "tags": {
-          "canopy": false
+          "canopy": false,
+          "lod": "lod0"
         }
       },
       {
@@ -339,7 +355,8 @@
         "name": "rendersfrendernyx-false-gatestatic-opaque-lane1_1",
         "planIndex": 4,
         "tags": {
-          "canopy": false
+          "canopy": false,
+          "lod": "lod0"
         }
       }
     ],
@@ -347,7 +364,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_nyx_false_gate.glb"
   },
-  "runtimeHash": "0219a6e700c3aba6dc7a2f0051c6163aea84849b693e61d3beab27e97785967c",
+  "runtimeHash": "eaab06d9ca9fa4873811b7cb9808a886b18ee0b5ec3b709dc6c053c188d0ae08",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

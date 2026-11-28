@@ -1,0 +1,13 @@
+{
+  "packageKey": "candle-fleet",
+  "packageSha256": "935a19645130f3230637de96c2059935650ed9887667bca3e5de81701713843b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Ring of illuminated repeated fixtures is legible; small underlying surfaces need closer framing.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/landmark-material-review-a/place_landmark_candle_fleet_inspect.png",
+    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

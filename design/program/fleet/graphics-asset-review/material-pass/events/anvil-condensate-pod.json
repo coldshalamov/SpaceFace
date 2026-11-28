@@ -1,0 +1,13 @@
+{
+  "packageKey": "anvil-condensate-pod",
+  "packageSha256": "3602c6b38736133bbd4304c20863ee4c87a668037a0ea39a48b320daacd3dcef",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Bright cylindrical pod has panel lines and illuminated strips, with some smooth curved sides.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/landmark-material-review-a/place_anvil_condensate_pod_inspect.png",
+    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

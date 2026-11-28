@@ -1,0 +1,12 @@
+{
+  "packageKey": "helios-lark",
+  "packageSha256": "2bd473d83866c83e6d0e9b9cde22bef98c0e7522368d1118297a15e69e8596f2",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Teal engine rings and long hull silhouette read clearly; large hull panels look relatively smooth at this scale.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-a/helios_lark_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

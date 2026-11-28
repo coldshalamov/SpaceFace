@@ -1,0 +1,12 @@
+{
+  "packageKey": "helios-span-reach",
+  "packageSha256": "e54c86948552de657e801438ea0016ef1412ee88ca47f89e27bd5ff9ff758635",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Red spine contrasts with cargo blocks; cargo side panels have little visible fine detail.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/helios_span_reach_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/ice_water.webp",
+  "sha256": "062376ccfdd5a03dd482ad568e8bb75d3a962481fa64c80920501c0b1a362c22",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled resource or mineral image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

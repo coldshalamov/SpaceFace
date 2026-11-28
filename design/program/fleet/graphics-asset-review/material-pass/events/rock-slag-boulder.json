@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-slag-boulder",
+  "packageSha256": "85ad3dda5aaac72d1a950dbcac9742614af2eb940d16a0f4255cdf8a6a8fbca6",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Crag surface and bright orange bands read across the family; inspect band scale in play.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-b/place_rock_slag_boulder_inspect.png",
+    ".devshots/rock-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides, ordinary player-route scale and distinctiveness between material families; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

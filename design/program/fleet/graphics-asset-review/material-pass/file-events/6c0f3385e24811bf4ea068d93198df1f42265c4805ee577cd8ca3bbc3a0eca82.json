@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/stations/station_ashcache.thumb.webp",
+  "sha256": "02debb2f53365e94893766b2186bd5b49da65e35ffab6a1e0c3cef4e79d18219",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 768x512 thumbnail in the labeled station thumbnail sheet. It matches the composition of the corresponding full-size station illustration at sheet scale; the dark industrial imagery remains hard to judge at actual UI size.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-thumbnails-index.png",
+    ".devshots/station-art-index.png"
+  ],
+  "remaining": "Verify the actual runtime mapping, crop and legibility in the player-facing UI."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/hull_freighter/Material_Hull_ao_1k.png",
+  "sha256": "6567eb1d6e19e8c677cadca9d2424af6fc92b5cfa8f0aa837b26dd1ab3e49ecd",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a ambient-occlusion map. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-4/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

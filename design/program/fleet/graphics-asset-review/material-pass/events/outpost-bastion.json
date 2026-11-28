@@ -1,0 +1,13 @@
+{
+  "packageKey": "outpost-bastion",
+  "packageSha256": "49aa1a38d76352b6eabc3e564e25cd625e3379e6840f3aa7b97a672a97a5be2e",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Ringed truss has layered structure and lighting; examine dark faces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-b/place_claim_outpost_bastion_inspect.png",
+    ".devshots/world-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

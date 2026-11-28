@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/hull_frigate/hull_frigate_wear_mask_1k.jpg",
+  "sha256": "caaf76f78dc577eadd048f9c3fc15d36e785ffb5f0eebd669d93b513b01acd80",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear-mask-labeled image. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-4/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

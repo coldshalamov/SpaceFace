@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/engine_plasma_ring/Material_Accent_ao_1k.png",
+  "sha256": "c92d5f51caf1257ecbdb372ad5044bf2862a9e60b0eccf87f72d4bf97bd2eb6a",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This is a source image; its actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-1/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty areas in a mask may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

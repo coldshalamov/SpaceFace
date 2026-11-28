@@ -1,0 +1,12 @@
+{
+  "packageKey": "hull-freighter",
+  "packageSha256": "befbe05d436dd27d66b7c714f5c78e73b9e14963839a465d87e86d7964a84c1d",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Wide body and top ribs are readable, but dark side panels have little visible texture. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/hull_freighter_inspect.png"
+  ],
+  "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

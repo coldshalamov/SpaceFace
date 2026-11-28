@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/stations/station_eris_margin.webp",
+  "sha256": "d4644e0405fd06df81b8e0acb8c4cdd166fc28e21c1fedc240722286bb7765bd",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 1536x1024 station illustration in the labeled full-image contact sheet. It shares the industrial space-station style, warm lights and dark palette of the set; detail readability in its actual UI remains unverified.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-art-index.png",
+    "src/ui/loadingPresenter.js",
+    "src/ui/screens/codex.js"
+  ],
+  "remaining": "Check its actual runtime use, crop and legibility, and inspect its separate thumbnail variant."
+}

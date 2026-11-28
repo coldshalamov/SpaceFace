@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "034931e27becd433dd09560dd3a8e1eacd895fe3cad52ac7656718b78e3545b4",
+  "contentHash": "7011b613d5b143212c5bed53155d764fe825c88240d72cb65e68237c29405a2f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,7 +70,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5679d0c579c762b5e76dd1950113cb8a92f1c0bae71cdd7e03719abf0566c53f",
+      "geometryHash": "afea97c57ccef554275802951bfe646fa93b1dc215285cf0a93d95534e91aa5c",
       "id": "sf.render.weapon-railgun.node.rail-accent-slit.primitive.0",
       "indexCount": 144,
       "indexed": true,
@@ -95,16 +95,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5757d75b61404f86695910eab24fcbd6d13564fe3c4d9e27d30fa1f46d2005fc",
+      "geometryHash": "0b62026c407d9fd624e3114243d32da272fd3bb3970458155a34b2f28ab2ad25",
       "id": "sf.render.weapon-railgun.node.rail-breech.primitive.0",
       "indexCount": 996,
       "indexed": true,
-      "materialHash": "dc94a28d84c8ece3128cbf014a6a74eca4e04bc090ab179f8762d37b4dba933f",
+      "materialHash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
       "materialPipelineKey": "opaque",
       "meshName": "TEMP_castReceiver.001",
       "nodeId": "sf.render.weapon-railgun.node.rail-breech",
       "primitiveIndex": 0,
-      "vertexCount": 332
+      "vertexCount": 286
     },
     {
       "bounds": {
@@ -120,11 +120,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c584a9572696476b85ec00684b86397242f12004b3471e344a6ada61a105372c",
+      "geometryHash": "bb2b8b5996ba6c4fadccffc6cfbdf89990523deecea83735f4d1d3c89c39ed85",
       "id": "sf.render.weapon-railgun.node.remaster-material-hull-vitreousceramic.primitive.0",
       "indexCount": 768,
       "indexed": true,
-      "materialHash": "dc94a28d84c8ece3128cbf014a6a74eca4e04bc090ab179f8762d37b4dba933f",
+      "materialHash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_InsulatedRailClamp0",
       "nodeId": "sf.render.weapon-railgun.node.remaster-material-hull-vitreousceramic",
@@ -134,18 +134,18 @@
     {
       "bounds": {
         "max": [
-          5.755251407623291,
-          0.2289228479016362,
-          0.281906348968202
+          5.755250930786133,
+          0.2289228353064839,
+          0.2819063957367563
         ],
         "min": [
-          1.814247727394104,
-          0.025419987494892063,
-          -0.2819360916859449
+          1.8142478466033936,
+          0.02542000567797978,
+          -0.2819359596405649
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3e6a250c7422c461c6d5d99fa696cb39d1f4a1cd4cdcf4a4077c89a5122f1a46",
+      "geometryHash": "db023894fd0e0d4eb93786b2ba4d083c3b6c68feb786ca1c6a727dc11787e0ed",
       "id": "sf.render.weapon-railgun.node.remaster-material-mechanical-brushednickel.primitive.0",
       "indexCount": 648,
       "indexed": true,
@@ -195,7 +195,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a9345cb22a69d24b4873dea0631d18759b6eb248ae6c1f58c448d91a2b5a2fa6",
+      "geometryHash": "a47fb82a9c980b80b81de78e92e660f75e1491372a49f8d7176a440ac0be4f61",
       "id": "sf.render.weapon-railgun.node.weapon-railgun-material-accent-merged.primitive.0",
       "indexCount": 2880,
       "indexed": true,
@@ -220,7 +220,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a52e68a834234825961a5f3ef1dbb3f3b00079dce5e3e752de43b66a90609b05",
+      "geometryHash": "0f589d4ffdf4ab2e0f5f68268c3a68167d3ffd43a2cee29d3ef504dd1b8653d8",
       "id": "sf.render.weapon-railgun.node.weapon-railgun-material-mechanical-merged.primitive.0",
       "indexCount": 1764,
       "indexed": true,
@@ -236,6 +236,38 @@
   "kind": "part",
   "lods": [],
   "materials": [
+    {
+      "hash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
+      "id": "material:13a07682cbe8f2ec05c27238",
+      "name": "Material_Hull_VitreousCeramic",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "weapon_housing_panels",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
     {
       "hash": "3e89ecd14466b59bdaf35c00c9a37317f7966cd6ad117b606a0d63b466a122b5",
       "id": "material:3e89ecd14466b59bdaf35c00",
@@ -281,38 +313,6 @@
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": []
-    },
-    {
-      "hash": "dc94a28d84c8ece3128cbf014a6a74eca4e04bc090ab179f8762d37b4dba933f",
-      "id": "material:dc94a28d84c8ece3128cbf01",
-      "name": "Material_Hull_VitreousCeramic",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "Material_Hull_VitreousCeramic_base",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
     },
     {
       "hash": "ffe807b15567637e0a14ecd2b181338323291a386eb295a45d3db0af1b78eefb",
@@ -841,21 +841,21 @@
     {
       "id": "sf.render.weapon-railgun.node.remaster-material-mechanical-brushednickel",
       "localTransform": [
-        1.9705018401145935,
+        1.9705015420913696,
         0,
         0,
         0,
         0,
-        1.9705018401145935,
+        1.9705015420913696,
         0,
         0,
         0,
         0,
-        1.9705018401145935,
+        1.9705015420913696,
         0,
-        3.7847495675086975,
-        0.12717141769826412,
-        -0.000014871358871459961,
+        3.784749388694763,
+        0.12717142049223185,
+        -0.000014781951904296875,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -868,21 +868,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-railgun.body",
       "worldTransform": [
-        1.9705018401145935,
+        1.9705015420913696,
         0,
         0,
         0,
         0,
-        1.9705018401145935,
+        1.9705015420913696,
         0,
         0,
         0,
         0,
-        1.9705018401145935,
+        1.9705015420913696,
         0,
-        3.7847495675086975,
-        0.12717141769826412,
-        -0.000014871358871459961,
+        3.784749388694763,
+        0.12717142049223185,
+        -0.000014781951904296875,
         1
       ]
     },
@@ -1429,19 +1429,27 @@
       "sha256": "4cd4a1b33f54179f6c73715f4e7573c67fdb42466a886300db7f82332d4e757b"
     },
     "sourceGlb": {
-      "bytes": 64500,
-      "sha256": "a829ebc039f09881da602125a4b3b68ec453c61fd8146cd23aad402280ea61f0",
+      "bytes": 355788,
+      "sha256": "b093e3f10e2246c71e0cb32a3c5fe4149acacdab80f91862d51285ebe79d968e",
       "uri": "weapon_railgun.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 13053,
+      "sha256": "17ac73e480ca25f61ff276fdfd2d724608f2b862231027471e9c67ffeafb8051",
+      "uri": "assets/ships/render-packages/inputs/weapon-railgun.json"
     }
   },
   "render": {
-    "bytes": 62180,
-    "sha256": "273a87490a4668f4b20544cd3d9807512a91009456d979071815667c3de44fb2",
+    "bytes": 59756,
+    "resources": [
+      {
+        "bytes": 293414,
+        "mimeType": "image/ktx2",
+        "sha256": "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
+        "uri": "../_shared/images/5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc.ktx2"
+      }
+    ],
+    "sha256": "1f11e4068a6402ad067d414ceb5456c3f9f7d9bf2d4abf6f216ad3fd1fad2699",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1734,21 +1742,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.9705018401145935,
+          1.9705015420913696,
           0,
           0,
           0,
           0,
-          1.9705018401145935,
+          1.9705015420913696,
           0,
           0,
           0,
           0,
-          1.9705018401145935,
+          1.9705015420913696,
           0,
-          3.7847495675086975,
-          0.12717141769826412,
-          -0.000014871358871459961,
+          3.784749388694763,
+          0.12717142049223185,
+          -0.000014781951904296875,
           1
         ],
         "name": "Remaster_Material_Mechanical_BrushedNickel",
@@ -1792,7 +1800,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_railgun.glb"
   },
-  "runtimeHash": "e4bae0d0d77ddaa301b507653a18a33e9b7fccc508f41715527cbdb6b5df69a7",
+  "runtimeHash": "e34288ff22a27f7f8926cb0d3a4e27322c1978223b12f6af28ec859a7274b0e7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

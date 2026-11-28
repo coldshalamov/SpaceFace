@@ -1,0 +1,13 @@
+{
+  "packageKey": "fin-radiator-grid",
+  "packageSha256": "392b47643e51d15edbef99881326302c2ba842329d20791c71f29cd626c88a9b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Ribs and cyan edge light read distinctly.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-a/fin_radiator_grid_inspect.png",
+    ".devshots/part-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
+  "performance": "No shipping changes in this inspection."
+}

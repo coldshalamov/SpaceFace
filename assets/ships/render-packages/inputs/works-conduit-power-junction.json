@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/works-conduit-power-junction/render-package.json",
     "outputDir": "assets/ships/release/render-packages/works-conduit-power-junction",
     "releaseAssetId": "place_works_conduit_power_junction",
-    "releaseBytes": 529832,
-    "releaseSha256": "33c78d6a33fd93b92e504331c07bc526eb5564e027b4238d23b7d4c473f2d18d",
+    "releaseBytes": 529600,
+    "releaseSha256": "9b23a993c7cf4c3fb2490b5710db5886a00d0680500265768c627d7ab26cb3aa",
     "rootNode": "place_works_conduit_power_junction",
     "runtimeAssetId": "place_works_conduit_power_junction",
     "sharedKtx2Hashes": [
@@ -49,11 +49,11 @@
     "ktx2Textures": 3,
     "meshoptBufferViews": 19,
     "release": "assets/ships/release/parts/works/place_works_conduit_power_junction.glb",
-    "releaseBytes": 529832,
-    "releaseSha256": "33c78d6a33fd93b92e504331c07bc526eb5564e027b4238d23b7d4c473f2d18d",
+    "releaseBytes": 529600,
+    "releaseSha256": "9b23a993c7cf4c3fb2490b5710db5886a00d0680500265768c627d7ab26cb3aa",
     "source": "assets/ships/parts/works/place_works_conduit_power_junction.glb",
     "sourceBytes": 534056,
-    "sourceSha256": "eb73e66968d3b7c2d22e4f5f506015d265506bf7f28316a763051354945ee47a",
+    "sourceSha256": "320cfee6ed7a329bea8482d9bf38553580bea9f68484c8ef6a8d2c51178912bb",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -166,8 +166,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 529832,
-    "sha256": "33c78d6a33fd93b92e504331c07bc526eb5564e027b4238d23b7d4c473f2d18d",
+    "bytes": 529600,
+    "sha256": "9b23a993c7cf4c3fb2490b5710db5886a00d0680500265768c627d7ab26cb3aa",
     "uri": "assets/ships/release/parts/works/place_works_conduit_power_junction.glb"
   }
 }

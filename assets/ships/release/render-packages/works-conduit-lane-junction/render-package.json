@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e75603d3e456d4d641ba7b9c7dacb1192669f8cda8c81aafdf81773ea6f73bf5",
+  "contentHash": "2208c6b00b9c097a7ef739e42c3a7755947fd120a4ef2fe7da2aff29e1843c58",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "82297c859fea7d34bdc9c31fa62385a60ade8bb32aac41a666b4862fd702ad56",
+      "geometryHash": "32f1b4a7172d3e41c4f192f88d72744ccfbcf82bdc326c5ead24729a25b344a9",
       "id": "sf.render.works-conduit-lane-junction.mesh.lod0-flow-mesh.primitive.0",
       "indexCount": 480,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "61ef14d62aa21f3add49504bb2d79ecafec794ef25b9476dc3e5ce3d1f1a97e0",
+      "geometryHash": "cf1a8ce4e6d2eec5051c3aca70af5c249b38f2066ffa0439f7ce03622bcd64df",
       "id": "sf.render.works-conduit-lane-junction.mesh.lod0-merged-material-atlas.primitive.0",
       "indexCount": 2892,
       "indexed": true,
@@ -62,18 +62,18 @@
     {
       "bounds": {
         "max": [
-          0.28999999165534973,
-          0.2389919700950114,
-          0.28999999165534973
+          0.5099999904632568,
+          0.23902737165593713,
+          0.5099999904632568
         ],
         "min": [
-          -0.28999999165534973,
-          0.22100802334847766,
-          -0.28999999165534973
+          -0.5099999904632568,
+          0.22097262178755195,
+          -0.5099999904632568
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df12ce848057fc13dacc92dae7903de7d00d5a6cf96b43fe757e878f50141a84",
+      "geometryHash": "b016cbdf5c63873af39edd37fa48290dd83fb5c4d35733ab0e794d1e11e2ca2d",
       "id": "sf.render.works-conduit-lane-junction.mesh.lod0-service-lid.primitive.0",
       "indexCount": 36,
       "indexed": true,
@@ -98,7 +98,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "78213fcf63f6e386c811295fff3aa6b0259ae9e86e2ee4a941bcb405a9d3b3d3",
+      "geometryHash": "d0caebec7b75256c76aa9e3b1855a15899ab31c826080d53e87fae82c0bc982e",
       "id": "sf.render.works-conduit-lane-junction.mesh.lod1-flow-mesh.primitive.0",
       "indexCount": 192,
       "indexed": true,
@@ -123,7 +123,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e06ed46e0f8fe9da1e7d39f7a936f0d22120e8b5c52042673a5619e61af6febe",
+      "geometryHash": "fed7d576eae8617949f4a76228e4f31168a253926cc1ea25d5fd0c067b8b1f63",
       "id": "sf.render.works-conduit-lane-junction.mesh.lod1-merged-material-atlas.primitive.0",
       "indexCount": 1908,
       "indexed": true,
@@ -137,18 +137,18 @@
     {
       "bounds": {
         "max": [
-          0.28999999165534973,
-          0.2389919700950114,
-          0.28999999165534973
+          0.5099999904632568,
+          0.23902737165593713,
+          0.5099999904632568
         ],
         "min": [
-          -0.28999999165534973,
-          0.22100802334847766,
-          -0.28999999165534973
+          -0.5099999904632568,
+          0.22097262178755195,
+          -0.5099999904632568
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d527b5806941195ba7fdd26482d965a258f6d08c55e58d9ad27397c299e9dcbd",
+      "geometryHash": "41fe237765ebb24eca4acd2f5ebe9ad57edfb8799b5835e83084868b24079e78",
       "id": "sf.render.works-conduit-lane-junction.mesh.lod1-service-lid.primitive.0",
       "indexCount": 36,
       "indexed": true,
@@ -157,7 +157,7 @@
       "meshName": "LOD1_service_lid",
       "nodeId": "sf.render.works-conduit-lane-junction.mesh.lod1-service-lid",
       "primitiveIndex": 0,
-      "vertexCount": 32
+      "vertexCount": 24
     }
   ],
   "hlods": [],
@@ -302,17 +302,17 @@
     {
       "id": "sf.render.works-conduit-lane-junction.mesh.lod0-service-lid",
       "localTransform": [
-        0.28999999165534973,
+        0.5099999904632568,
         0,
         0,
         0,
         0,
-        0.28999999165534973,
+        0.5099999904632568,
         0,
         0,
         0,
         0,
-        0.28999999165534973,
+        0.5099999904632568,
         0,
         0,
         -0.020000003278255463,
@@ -332,17 +332,17 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-conduit-lane-junction.body",
       "worldTransform": [
-        0.28999999165534973,
+        0.5099999904632568,
         0,
         0,
         0,
         0,
-        0.28999999165534973,
+        0.5099999904632568,
         0,
         0,
         0,
         0,
-        0.28999999165534973,
+        0.5099999904632568,
         0,
         0,
         0.22999999672174454,
@@ -454,17 +454,17 @@
     {
       "id": "sf.render.works-conduit-lane-junction.mesh.lod1-service-lid",
       "localTransform": [
-        0.28999999165534973,
+        0.5099999904632568,
         0,
         0,
         0,
         0,
-        0.28999999165534973,
+        0.5099999904632568,
         0,
         0,
         0,
         0,
-        0.28999999165534973,
+        0.5099999904632568,
         0,
         0,
         -0.020000003278255463,
@@ -484,17 +484,17 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-conduit-lane-junction.body",
       "worldTransform": [
-        0.28999999165534973,
+        0.5099999904632568,
         0,
         0,
         0,
         0,
-        0.28999999165534973,
+        0.5099999904632568,
         0,
         0,
         0,
         0,
-        0.28999999165534973,
+        0.5099999904632568,
         0,
         0,
         0.22999999672174454,
@@ -556,18 +556,18 @@
       "sha256": "407c327dcb809f525e853dad40db71ea4410a0bab486f2d32a36932fab79dbfb"
     },
     "sourceGlb": {
-      "bytes": 492456,
-      "sha256": "dddb5fd0c008676450ab8d2512fae0e35ca530aaa444d14aa03ea04d2b4f18c2",
+      "bytes": 491444,
+      "sha256": "18a2223aade22864164562c15d409b0609469555e553156eb61da25ef88a998b",
       "uri": "place_works_conduit_lane_junction.glb"
     },
     "sourceManifest": {
       "bytes": 6878,
-      "sha256": "5ab18abc59b64872dcddd27e8fe631e4590668fd3b53042a6d336c250683422d",
+      "sha256": "3e6a4eae059a0e7404c59d885fee4471e69412dcacf1c9291f4741984c115857",
       "uri": "assets/ships/render-packages/inputs/works-conduit-lane-junction.json"
     }
   },
   "render": {
-    "bytes": 64440,
+    "bytes": 63428,
     "resources": [
       {
         "bytes": 61979,
@@ -588,7 +588,7 @@
         "uri": "../_shared/images/b2658a56e89706cf505ff7f0f82314c3f17a80a9bcae6c1e4755c8a0eec25092.ktx2"
       }
     ],
-    "sha256": "27c8a97bdc69b939707a8ed43de03f9a6435bb0eb8d4f2d1650aebbfb7b2461c",
+    "sha256": "d70a4170739ab7068ebe79e8cae5a5179c77bf4b4a776bd1d0c02ccdb4be3d24",
     "uri": "render.glb"
   },
   "runtime": {
@@ -838,17 +838,17 @@
       {
         "canopy": false,
         "matrix": [
-          0.28999999165534973,
+          0.5099999904632568,
           0,
           0,
           0,
           0,
-          0.28999999165534973,
+          0.5099999904632568,
           0,
           0,
           0,
           0,
-          0.28999999165534973,
+          0.5099999904632568,
           0,
           0,
           0.22999999672174454,
@@ -865,17 +865,17 @@
       {
         "canopy": false,
         "matrix": [
-          0.28999999165534973,
+          0.5099999904632568,
           0,
           0,
           0,
           0,
-          0.28999999165534973,
+          0.5099999904632568,
           0,
           0,
           0,
           0,
-          0.28999999165534973,
+          0.5099999904632568,
           0,
           0,
           0.22999999672174454,
@@ -894,7 +894,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_conduit_lane_junction.glb"
   },
-  "runtimeHash": "6cf982577417cb42ce69e68fa195630590206a32db3903a83df5a8856c339a34",
+  "runtimeHash": "8ff6e5dcdce294d66faeae85abf9e99d79ff688c21b308a612c632bb3fbe643f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,0 +1,12 @@
+{
+  "packageKey": "kestrel-understory-growth",
+  "packageSha256": "1c2f90c45ebfc9a22fa8eb764b21e0b6d9b26d31ed757feb65880400e031d2a9",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: The package preview shows a long dark green-lit vessel; the growth itself is difficult to distinguish at this scale and needs a close in-world view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-b/kestrel_understory_growth_inspect.png"
+  ],
+  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

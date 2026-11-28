@@ -1,0 +1,13 @@
+{
+  "packageKey": "outpost-fence",
+  "packageSha256": "01a5b92edb61fd3c1137c447d9f6181c598a566f9ec4274305eefef2f017b439",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Outpost trusses and illuminated outline are legible; inspect central dark faces.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-b/place_claim_outpost_fence_inspect.png",
+    ".devshots/world-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

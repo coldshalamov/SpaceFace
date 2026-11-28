@@ -1,0 +1,12 @@
+{
+  "packageKey": "wreck-cathedral",
+  "packageSha256": "59d10b23d743b98731eb5d0ee7b8f9d1528aabef7b71ca58ac646df261d06cfc",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Large skeletal wreck has visible structural layering, but the wide framing makes fine material consistency hard to assess.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/works-material-review-d/place_landmark_wreck_cathedral_inspect.png"
+  ],
+  "remaining": "Inspect closer and assembled ordinary player-route views before adjusting surface materials; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

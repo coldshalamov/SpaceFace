@@ -1,0 +1,13 @@
+{
+  "packageKey": "freight-platform",
+  "packageSha256": "18bc053a5e5e519248fe4cc0743b0d2f45447b4a3855d145ee40d4623fe87396",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Cargo blocks and perimeter platform have visible divisions in this view.",
+  "changes": "None yet.",
+  "evidence": [
+    ".devshots/place-material-review-industrial/place_freight_platform_inspect.png",
+    ".devshots/place-material-review-industrial/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Address blank surfaces where noted.",
+  "performance": "No shipping changes in this inspection."
+}

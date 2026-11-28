@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-silicate-monolith",
+  "packageSha256": "633ff84f8751e587454bfa46c4d2f3807939fe1e14b63c22ccd0e890c25156be",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Brown rocky surface has fine texture across the family in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-b/place_rock_silicate_monolith_inspect.png",
+    ".devshots/rock-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides, ordinary player-route scale and distinctiveness between material families; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

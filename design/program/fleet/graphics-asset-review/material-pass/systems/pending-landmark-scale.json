@@ -1,0 +1,15 @@
+{
+  "key": "pending-landmark-scale",
+  "source": "src/render/partsLibrary.js",
+  "sourceSha256": "3abca77dacc05951e9e043eb2076430e2c068a88a1b3351eb35235b6ef8dcd0e",
+  "status": "needs follow-up",
+  "reviewed": "In a development sector jump the Sedna landmark stand-in scaled to approximately 672 million because the landmark lacked a model-truth row and measured bounds were multiplied by a diameter/epsilon estimate. After the fix the matching scene recorded scale approximately 420 for a target radius of 420. Sedna reached authored-root after its loading stand-in in a development fixture.",
+  "changes": "Use measured authored bounds as the envelope when the catalog lacks bounds, and a unit estimate when neither is known.",
+  "evidence": [
+    ".devshots/sedna-city-world-fixture/scene.json",
+    "test/landmark-pending-bounds.test.mjs",
+    ".devshots/sedna-load-inspect/timeline.json"
+  ],
+  "remaining": "Inspect ordinary travel, confirm full authored model replaces the stand-in and investigate washed-out stand-in materials. Measure representative gameplay performance.",
+  "performance": "Sizing change adds no per-frame work or draw calls; gameplay performance unmeasured."
+}

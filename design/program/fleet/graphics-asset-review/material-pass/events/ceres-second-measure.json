@@ -1,0 +1,13 @@
+{
+  "packageKey": "ceres-second-measure",
+  "packageSha256": "a8060825c2d2b75c0e86548b63052c3e3448230bf84457b1642d68de597a9cdb",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Three detached hull sections contain panels and structure; inspect at closer gameplay scale.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/landmark-material-review-a/place_ceres_second_measure_inspect.png",
+    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

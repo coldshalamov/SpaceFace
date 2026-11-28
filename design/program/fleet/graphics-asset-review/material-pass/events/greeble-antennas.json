@@ -1,0 +1,13 @@
+{
+  "packageKey": "greeble-antennas",
+  "packageSha256": "f978670daf142c7036e0c2bee732a842fe071f570ed7ca9dc6149d0722137fad",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Antenna ring and dish sit on a grid-like base; assess the base when mounted.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-b/greeble_antennas_inspect.png",
+    ".devshots/part-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

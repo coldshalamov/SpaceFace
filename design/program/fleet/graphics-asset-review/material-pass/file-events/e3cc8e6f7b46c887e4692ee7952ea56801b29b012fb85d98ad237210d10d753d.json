@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/deep-sky/sector-skies/sky_core_trade_constellation.png",
+  "sha256": "f358767e1569446debad96cce5c2361e17681991e653b5070f4e7918e462aa1e",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (2048x1024). Nearly black sector image with a faint curved feature at contact-sheet scale. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

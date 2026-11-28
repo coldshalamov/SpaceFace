@@ -1,0 +1,13 @@
+{
+  "packageKey": "wasp-frag-bow",
+  "packageSha256": "49519f8c46a4924ff3ae0729ea800d04479f0e69692f4464e23d5c5d9e920cb0",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Bow fragment has glowing accents and a smooth dark nose; inspect from another angle.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-d/place_wasp_frag_bow_inspect.png",
+    ".devshots/world-material-review-d/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

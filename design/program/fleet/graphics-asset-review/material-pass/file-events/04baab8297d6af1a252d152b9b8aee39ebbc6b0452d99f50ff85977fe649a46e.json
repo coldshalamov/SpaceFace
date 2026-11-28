@@ -1,0 +1,11 @@
+{
+  "path": "assets/fx/thruster/plume_sheath_noise_v1.png",
+  "sha256": "3e095e1f99bff82b6813dd10c4e69b716d0a65e180382c656cdd20b23daf4da0",
+  "status": "needs follow-up",
+  "reviewed": "Inspected individual image in the labeled contact sheet (256x128). A soft directional sheath mask, brightest near its origin. Listed in the deterministic thruster texture catalog.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fx-surface-index.png"
+  ],
+  "remaining": "Inspect the animated layered effect on the ordinary player route and assess visibility, visual consistency and practical performance."
+}

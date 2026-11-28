@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/drifter/reference/cargo_well_rim_interior.png",
+  "sha256": "d57f4c1edd7739fd2085f30c01e7bb927a81702123d2c62a09b7f8f85a07ebd7",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a visual reference image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-4/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

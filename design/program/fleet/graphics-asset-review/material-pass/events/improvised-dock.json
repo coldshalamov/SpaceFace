@@ -1,0 +1,13 @@
+{
+  "packageKey": "improvised-dock",
+  "packageSha256": "2d039d0cf965051070efdb197c430bb77337aa29a8e3bf146d9a8622b8dc3591",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Dock shows lights, framing and deck grating; inspect large side housings and dark areas.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-a/place_improvised_dock_inspect.png",
+    ".devshots/world-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

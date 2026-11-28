@@ -1,0 +1,17 @@
+{
+  "packageKey": "salvage-clamp",
+  "packageSha256": "458195bfafd965f7f9fc577a506cd70a35649dc6653b6d41a52d07d9c53f515c",
+  "status": "needs follow-up",
+  "reviewed": "Compared matched packaged renders: formerly flat base and winch now have visible panel seams, with the existing industrial palette and signal light preserved. Verified source and release node transforms, positions, and normals match the previous versions.",
+  "changes": "Mapped existing 256 px forge panel albedo onto the rust-painted and bare-metal surfaces. An earlier candidate accidentally used the normal texture as albedo; it was corrected before integration.",
+  "evidence": [
+    ".devshots/industrial-civic-material-review/place_salvage_clamp_inspect.png",
+    ".devshots/salvage-panels-isolated/package-visual/salvage-clamp-current-inspect.png",
+    ".devshots/salvage-panels-isolated/package-visual/salvage-clamp-candidate-inspect.png",
+    ".devshots/salvage-panels-isolated/package-visual/report.json",
+    ".devshots/salvage-clamp-world-fixture/report.json",
+    ".devshots/salvage-clamp-world-fixture/integrated.png"
+  ],
+  "remaining": "A Pallas Drift developer fixture found one placed clamp, but the captured frame does not identify it clearly. Inspect the loaded model on the ordinary Adventure route and measure GPU and gameplay cost.",
+  "performance": "Matched isolated views use 5 draw calls before and after. Reuses the 5,550-byte compressed forge albedo; release GLB grows from 22,308 to 35,552 bytes. GPU residency and gameplay frame-time impact are unmeasured."
+}

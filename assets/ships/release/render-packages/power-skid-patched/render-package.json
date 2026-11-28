@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ce4094334e3c264456bb348f9e8ecdb06645c794c97ad218105051b55d61a7a3",
+  "contentHash": "67ba915216e8f3129a0d72aa0ae63be77ad5ab9ef14f210105698eb5c4e0c830",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -95,11 +95,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a4a77918da5e4d09a4b8764be729531b757d7d4e6eacae12e26982b03c057f5e",
+      "geometryHash": "7023621291fdcdc942412ce8c43a80c0cc19806ee41610139a5b0f2ee5ba7107",
       "id": "sf.render.power-skid-patched.mesh.cab-patch.primitive.1",
       "indexCount": 108,
       "indexed": true,
-      "materialHash": "de6cb84edd89ae45bd670d253be01ce6083632c25b7745be39b877836d91eb12",
+      "materialHash": "13fa4aeabb8c90e357bbd1aa51ac2a56e6cee9f3b473b9e1b09d895a9e735863",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid-patched.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid-patched.mesh.cab-patch",
@@ -145,11 +145,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bcac56b7a4fe769c934250c4d637c4a1995457a1adbf0dfbdb1ae82c9ca0a653",
+      "geometryHash": "2d3b2e5413605a95c95352af33d4eb868351b117f8204df5643040d67447696a",
       "id": "sf.render.power-skid-patched.mesh.cab-patch.primitive.3",
       "indexCount": 1380,
       "indexed": true,
-      "materialHash": "71880284f6aae962fa407931b8a2638883486d46b4b48204760ab51ad34edd50",
+      "materialHash": "cf9e82bfecdb9858e8fb704f1e5db0ee3d78007ef4c16b947ac6d122b53a1746",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid-patched.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid-patched.mesh.cab-patch",
@@ -170,11 +170,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "beab719cde475e59d0e533f93df49776b1f8b332630e1ff244d93cb1680766f2",
+      "geometryHash": "f84f4aead79960b4a6616d2c6e903bdeb7684505270e066c776c0cf409898a83",
       "id": "sf.render.power-skid-patched.mesh.cab-patch.primitive.4",
       "indexCount": 108,
       "indexed": true,
-      "materialHash": "405b71ddc09f4d9a81f50904a6daf5d00fa5b9ef6e798ebe36b4422a42216719",
+      "materialHash": "9a5607098db12bf51a9b297c2e404ca396bf2b62879de5c254cdf3aa01c20b20",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid-patched.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid-patched.mesh.cab-patch",
@@ -262,6 +262,20 @@
   "lods": [],
   "materials": [
     {
+      "hash": "13fa4aeabb8c90e357bbd1aa51ac2a56e6cee9f3b473b9e1b09d895a9e735863",
+      "id": "material:13fa4aeabb8c90e357bbd1aa",
+      "name": "esk_paint_rust",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
       "id": "material:143624083cd581b0939afdce",
       "name": "esk_bare_steel",
@@ -276,25 +290,32 @@
       "textures": []
     },
     {
-      "hash": "405b71ddc09f4d9a81f50904a6daf5d00fa5b9ef6e798ebe36b4422a42216719",
-      "id": "material:405b71ddc09f4d9a81f50904",
+      "hash": "9a5607098db12bf51a9b297c2e404ca396bf2b62879de5c254cdf3aa01c20b20",
+      "id": "material:9a5607098db12bf51a9b297c",
       "name": "esk_patch_plate",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
-      "hash": "71880284f6aae962fa407931b8a2638883486d46b4b48204760ab51ad34edd50",
-      "id": "material:71880284f6aae962fa407931",
+      "hash": "cf9e82bfecdb9858e8fb704f1e5db0ee3d78007ef4c16b947ac6d122b53a1746",
+      "id": "material:cf9e82bfecdb9858e8fb704f",
       "name": "esk_tank_shell",
       "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "de6cb84edd89ae45bd670d253be01ce6083632c25b7745be39b877836d91eb12",
-      "id": "material:de6cb84edd89ae45bd670d25",
-      "name": "esk_paint_rust",
-      "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "ef83aaa905288b1ffc8a4f70a3e53b116e2023318bdaa0f61fc2789039568538",
@@ -1208,19 +1229,19 @@
       "sha256": "62846583a3a5b20597b712863160cf6da6185944e87d30bbacffa8ef1b5c0cc5"
     },
     "sourceGlb": {
-      "bytes": 25568,
-      "sha256": "80fcb7e90916ba6e4c8e4edab999c74b0f147f7f9728dc8758e13b3703591e26",
+      "bytes": 42284,
+      "sha256": "3f44fd71b6b161e2acfb54122466e6d297b8cbf8adf71652388c3d3f599d340b",
       "uri": "place_power_skid_patched.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 12022,
+      "sha256": "eaf90c695cab5c4f1fbfbd9954acae7e40c5c1d2f2b974c7187137af8fdeb40c",
+      "uri": "assets/ships/render-packages/inputs/power-skid-patched.json"
     }
   },
   "render": {
-    "bytes": 22324,
-    "sha256": "ed0facc9cbd2bc8720ce344ce6736cdfae0aa185cf1ebe4c37fd705331995149",
+    "bytes": 31404,
+    "sha256": "903fc1a7d5c2470295006687c792db6f5f29271ad2c68f63bf1fb8e59cd6b104",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1300,7 +1321,7 @@
         "role": "mechanical"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 23,
         "role": "hull"
       },
@@ -1310,12 +1331,12 @@
         "role": "mechanical"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 25,
         "role": "mechanical"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 26,
         "role": "mechanical"
       },
@@ -1558,7 +1579,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_power_skid_patched.glb"
   },
-  "runtimeHash": "f6c9d2df70abda58e1604e1a635061c9fe2f2bba94ceed5af01dcf280acf2838",
+  "runtimeHash": "d075fbaf6dd89ba8a1f5697418b5189df6013b5fe80026945357f78b77bcb784",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

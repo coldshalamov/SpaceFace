@@ -8,6 +8,7 @@
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
       "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
       "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
       "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c"
     ],
@@ -30,12 +31,13 @@
     "metadataUrl": "assets/ships/release/render-packages/weapon-turret-dual/render-package.json",
     "outputDir": "assets/ships/release/render-packages/weapon-turret-dual",
     "releaseAssetId": "weapon_turret_dual",
-    "releaseBytes": 436524,
-    "releaseSha256": "26c9e1c24e0548930cce598b4b3b35516cbac3415025d8f753b7fcbf87b0babf",
+    "releaseBytes": 728668,
+    "releaseSha256": "623a2c3792243b293707ea5280049bf1746c3afd141e5653ff03554326f0e510",
     "runtimeAssetId": "SF_WEAPON_TURRET_DUAL",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
       "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
       "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
       "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c"
     ],
@@ -49,11 +51,11 @@
     "ktx2Textures": 12,
     "meshoptBufferViews": 27,
     "release": "assets/ships/release/parts/weapons/weapon_turret_dual.glb",
-    "releaseBytes": 436524,
-    "releaseSha256": "26c9e1c24e0548930cce598b4b3b35516cbac3415025d8f753b7fcbf87b0babf",
+    "releaseBytes": 728668,
+    "releaseSha256": "623a2c3792243b293707ea5280049bf1746c3afd141e5653ff03554326f0e510",
     "source": "assets/ships/parts/weapons/weapon_turret_dual.glb",
-    "sourceBytes": 379920,
-    "sourceSha256": "6a11d18cfe15e9b5c3838473824593d86032fbf98b3ffa8a25a695f6b01c9780",
+    "sourceBytes": 756092,
+    "sourceSha256": "1c906199fad09daf19d28cd75c8aefe46a94d733200cc9c9b7c833b8b5ddfe48",
     "textures": 12
   },
   "runtime": {
@@ -396,8 +398,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 436524,
-    "sha256": "26c9e1c24e0548930cce598b4b3b35516cbac3415025d8f753b7fcbf87b0babf",
+    "bytes": 728668,
+    "sha256": "623a2c3792243b293707ea5280049bf1746c3afd141e5653ff03554326f0e510",
     "uri": "assets/ships/release/parts/weapons/weapon_turret_dual.glb"
   }
 }

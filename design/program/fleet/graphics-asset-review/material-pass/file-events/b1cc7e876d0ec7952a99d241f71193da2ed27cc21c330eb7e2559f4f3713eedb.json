@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/thumbs/ore_precious.webp",
+  "sha256": "0bee30eda95b4fc5b606849b0cd10c945bf5ab463469ac0c88baffeb7ac59969",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the labeled resource or mineral image in the full item-thumbnail contact sheet (192x192). The set has consistent studio lighting and shaded illustrated surfaces at sheet scale; no change was selected from this view. src/ui/icons/itemThumbnails.js resolves this directory for item thumbnails.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/item-thumbnails-index.png",
+    "src/ui/icons/itemThumbnails.js"
+  ],
+  "remaining": "Inspect its actual in-game thumbnail size and legibility, and confirm its specific runtime mapping before considering this file complete."
+}

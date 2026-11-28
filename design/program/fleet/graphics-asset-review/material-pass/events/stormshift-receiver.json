@@ -1,0 +1,12 @@
+{
+  "packageKey": "stormshift-receiver",
+  "packageSha256": "cdb1643837ec201971b250ad7b32ccdc9905c642c340531e4015b06d3dfd43e4",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Open arms, cyan illuminated panels and broad top housing are legible; inspect housing surface close up.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-d/ship_stormshift_receiver_v01_inspect.png"
+  ],
+  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

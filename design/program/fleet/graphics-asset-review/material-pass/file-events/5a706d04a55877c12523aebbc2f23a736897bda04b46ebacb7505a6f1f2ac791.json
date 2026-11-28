@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/greeble_vents/greeble_vents_wear_mask_1k.jpg",
+  "sha256": "c9a9ed4a6ccad1375779ca5e7bc9edaf619845ef5baea4a5613f87ada7f276f4",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear mask. This source image's actual runtime binding and rendered effect have not been established. It is byte-identical to assets/ships/parts/textures/greeble_pipes/greeble_pipes_wear_mask_1k.jpg, assets/ships/parts/textures/greeble_rcs/greeble_rcs_wear_mask_1k.jpg.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-3/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

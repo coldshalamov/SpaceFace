@@ -1,0 +1,16 @@
+{
+  "packageKey": "aftermath-wreck-liner-boatbay",
+  "packageSha256": "f76d3ac7f0b220803345c0213f6b0fc50e128df935c0315a2819f207f07e7373",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Panelled hull and lit windows contrast with a broad smooth exposed cut face. Temporary brightness comparisons of scorched, dark and torn materials did not resolve the broad smooth-looking face; source geometry has UV-mapped scorch caps.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-c/place_aftermath_wreck_liner_boatbay_inspect.png",
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png",
+    ".devshots/liner-cut-material-isolation/place_aftermath_wreck_liner_boatbay_scorch.png",
+    ".devshots/liner-scorch-map.png",
+    ".devshots/liner-cut-material-isolation-b/place_aftermath_wreck_liner_boatbay_frame.png"
+  ],
+  "remaining": "Identify the rendered cut-face material and make its surface legible while preserving damaged appearance; inspect in the ordinary route.",
+  "performance": "No shipping changes in this inspection."
+}

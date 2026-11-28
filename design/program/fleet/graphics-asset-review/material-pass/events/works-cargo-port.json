@@ -1,0 +1,13 @@
+{
+  "packageKey": "works-cargo-port",
+  "packageSha256": "8f634d6fba1bad031d53a2733b206b0757535fe22fcb0bad24897e9e29f2e9f9",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Cargo facility has panelled structures and machinery; inspect in its assembled works context.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-d-retry/place_works_cargo_port_inspect.png",
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/place_nav_buoy/place_nav_buoy_wear_mask_1k.jpg",
+  "sha256": "98da1c3e6e112673bdbf74a8aaabd9cd985c6d15e6b72d9b433b4729ce6ee08c",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear-mask-labeled image. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-6/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

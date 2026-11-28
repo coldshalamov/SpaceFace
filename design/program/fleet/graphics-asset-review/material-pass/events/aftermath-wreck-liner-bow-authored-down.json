@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-wreck-liner-bow-authored-down",
+  "packageSha256": "13ecc2850d9d02bb556d9cee1acfb52e91ddfd7a5b6eeb9ccb53d3c79034c864",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Dark bow retains fine panel lines; inspect readability in gameplay.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-c/place_aftermath_wreck_liner_bow_authored_down_inspect.png",
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

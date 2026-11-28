@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/engine_plasma_ring/engine_plasma_ring_wear_mask_1k.jpg",
+  "sha256": "9c2e5c45ad7c3b466996a867754347a155e39d32acf5368294faa714cc2fd921",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear mask. This is a source image; its actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-1/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty areas in a mask may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

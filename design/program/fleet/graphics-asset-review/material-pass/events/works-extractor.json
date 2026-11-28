@@ -1,0 +1,25 @@
+{
+  "packageKey": "works-extractor",
+  "packageSha256": "dbb209b5602276aad171238f41fbe6aadf4f2a8b2dc430650cd9389c7fb41ffe",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect views showed pale machinery faces much smoother than the rails and orange head. The original two atlases each contain many near-solid pale-metal islands. A generated pale painted-metal texture was applied selectively to those color values on both atlases. The first high-contrast trial looked too much like stone and was rejected; a lower-contrast version gives the broad beam a subtler worn finish in matched isolated close and simplified detail views. A developer-mounted Works fixture loaded the extractor in a carved gallery: the head and frame read clearly, but at that camera distance the pale beam wear is hard to distinguish.",
+  "changes": "Updated pale-metal RGB in the existing LOD0 and LOD1 atlases with a generated paint surface, preserving atlas size, texture count, alpha, geometry and UVs. Kept the generated source image. The Blender export path reapplies the surface using the baked atlas as an idempotent mask for each LOD and the combined exports.",
+  "evidence": [
+    ".devshots/works-material-review-d/place_works_extractor_inspect.png",
+    "assets/works/extractor/source/textures/extractor_paint_worn_v2.png",
+    ".devshots/extractor_atlas_lod0_basecolor.png",
+    ".devshots/inspect-extractor-atlases.mjs",
+    ".devshots/extractor-paint-lod0-isolated/package-visual/works-extractor-candidate-inspect.png",
+    ".devshots/extractor-paint-v2-lod0-isolated/package-visual/works-extractor-current-inspect.png",
+    ".devshots/extractor-paint-v2-lod0-isolated/package-visual/works-extractor-candidate-inspect.png",
+    ".devshots/extractor-paint-v2-lod1-isolated/package-visual/works-extractor-candidate-inspect.png",
+    ".devshots/verify-extractor-paint.mjs",
+    ".devshots/asteroid-works/works-part-place_works_extractor-work.png",
+    ".devshots/asteroid-works/works-part-place_works_extractor-site.png",
+    "tools/art/apply-extractor-paint.mjs",
+    "tools/blender/build_works_extractor.py",
+    ".devshots/check-extractor-rebuild.mjs"
+  ],
+  "remaining": "Inspect the ordinary player installation and visible LOD transition. The Works screenshot is a developer-mounted fixture and the surface wear is difficult to judge at its shown scale. The Blender hook ran on a disposable LOD and reproduced current LOD0/LOD1 authoring atlas pixels, but a full asset rebuild was not run.",
+  "performance": "Both matched isolated LOD0 and LOD1 views report five draws before and after; atlas dimensions and texture count are unchanged. Release GLB increased from 2014412 to 2100160 bytes. Gameplay frame time and GPU residency were not measured."
+}

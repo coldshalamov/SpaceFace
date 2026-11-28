@@ -1,0 +1,11 @@
+{
+  "path": "assets/incubator/everyday_space_kit/textures/authority_panels.png",
+  "sha256": "a891062035e6f1fcaef8c550d10b8a5d07ca59c64335e7d50f36a09ecd477063",
+  "status": "needs follow-up",
+  "reviewed": "Generated painted-panel texture and final isolated packaged views.",
+  "remaining": "Player-route appearance and gameplay cost remain unverified.",
+  "evidence": [
+    ".devshots/authority-panel-grid-preview/_sheet_inspect.png",
+    ".devshots/authority-panel-final/_sheet_inspect.png"
+  ]
+}

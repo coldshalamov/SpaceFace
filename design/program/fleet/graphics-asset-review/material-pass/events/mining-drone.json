@@ -1,0 +1,17 @@
+{
+  "packageKey": "mining-drone",
+  "packageSha256": "c523996a46ff97100c2cbac2a7cc8c17effe2e3621658e3a8609602ad6a3a5f1",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Orange body, fins and drill show detailed components in this view. Current packaged images are named forge_panel and forge_machinery, not the names in the separately reviewed opening-infrastructure source-map set; matching image content has not been established.",
+  "changes": "None yet.",
+  "evidence": [
+    ".devshots/place-material-review-industrial/place_mining_drone_inspect.png",
+    ".devshots/place-material-review-industrial/_sheet_inspect.png",
+    ".devshots/inspect-opening-map-binding.mjs",
+    ".devshots/opening-infra-texture-review/sheet-1.jpg",
+    ".devshots/opening-infra-texture-review/sheet-2.jpg",
+    ".devshots/opening-infra-texture-review/sheet-3.jpg"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Address blank surfaces where noted.",
+  "performance": "No shipping changes in this inspection."
+}

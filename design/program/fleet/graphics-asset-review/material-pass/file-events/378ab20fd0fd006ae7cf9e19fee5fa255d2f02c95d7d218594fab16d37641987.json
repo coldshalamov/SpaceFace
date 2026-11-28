@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/engine_ion_small/engine_ion_small_trim_sheet_1k.jpg",
+  "sha256": "029672fe0fe479667d3f36dc7f488e1c264acea53ca83b64d02ba8b96d319b54",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This is a source image; its actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-1/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty areas in a mask may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

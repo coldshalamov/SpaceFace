@@ -1,0 +1,15 @@
+{
+  "packageKey": "utility-module",
+  "packageSha256": "1eb60f87693f9a6f9b50e6aad923745520d99979be975075b1e66494a2001466",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged and final packed isolated inspect views; target material and package structure checked.",
+  "changes": "Added shared panel seams and fasteners to civic body; retained teal band, lights and hardware.",
+  "evidence": [
+    ".devshots/utility-module-final/place_utility_module_inspect.png",
+    ".devshots/place-material-review-industrial/place_utility_module_inspect.png",
+    ".devshots/utility-module-preview/place_utility_module_inspect.png",
+    "test/tanker-drone-surface.test.mjs"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
+  "performance": "11 packed primitives before and after; reuses the existing compressed panel image. Gameplay frame-time effect is unmeasured."
+}

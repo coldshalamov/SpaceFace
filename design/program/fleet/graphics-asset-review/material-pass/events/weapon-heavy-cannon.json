@@ -1,0 +1,16 @@
+{
+  "packageKey": "weapon-heavy-cannon",
+  "packageSha256": "dfe7520e2cf4377589e7d2a978e2c1749b37d01db61e553096a8f53e5592786a",
+  "status": "needs follow-up",
+  "reviewed": "Baseline and final packed isolated inspect views; material and primitive structure checked.",
+  "changes": "Replaced the flat ceramic housing albedo with a shared detailed panel texture and mapped its housing surfaces.",
+  "evidence": [
+    ".devshots/weapon-housing-final-look/weapon_heavy_cannon_inspect.png",
+    ".devshots/weapon-housing-final-look/_sheet_inspect.png",
+    ".devshots/material-review-ceres-weapons/weapon_heavy_cannon_inspect.png",
+    ".devshots/material-review-ceres-weapons/_sheet_inspect.png",
+    "test/weapon-housing-surface.test.mjs"
+  ],
+  "remaining": "Inspect other sides and mounted ordinary player-route appearance; measure gameplay cost.",
+  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured."
+}

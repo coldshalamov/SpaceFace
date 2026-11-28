@@ -1,0 +1,25 @@
+{
+  "packageKey": "cockpit-slab",
+  "packageSha256": "373a06dc7c890be5f9b227ac8c8d29820f4b0226fb5a6b9c8c8a575b8d482740",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Dark slab looks plain at this angle; inspect mounted and under normal lighting. The source inspection identifies separate glass, mechanical and hull materials that share the same trim sheet; existing seams, scuffs and bolts are present. The dark frame does not establish that the whole object needs a new map. A staged replacement on hull alone preserved the glass but initially stretched the panel image along vertical sides. Projecting the hull UVs by face at a denser scale produced readable panel seams on the former blank frame in matched isolated views. Current and candidate each reported 27 draws.",
+  "changes": "Reused the existing ion-small 256px metal panel texture on the hull material and adjusted the bridge-block UVs to fit its different faces. The glass and mechanical materials keep their original map; source and release positions, normals, and node transforms match the prior versions.",
+  "evidence": [
+    ".devshots/part-material-review-a/cockpit_slab_inspect.png",
+    ".devshots/part-material-review-a/_sheet_inspect.png",
+    ".devshots/inspect-cockpit-slab.mjs",
+    ".devshots/cockpit-slab-cockpit_slab_trim_sheet_1k.png",
+    ".devshots/cockpit-slab-hull-isolated/package-visual/cockpit-slab-candidate-inspect.png",
+    ".devshots/cockpit-slab-box-isolated/package-visual/cockpit-slab-candidate-inspect.png",
+    ".devshots/cockpit-slab-box-dense-isolated/package-visual/cockpit-slab-current-inspect.png",
+    ".devshots/cockpit-slab-box-dense-isolated/package-visual/cockpit-slab-candidate-inspect.png",
+    ".devshots/cockpit-slab-box-dense-isolated/package-visual/cockpit-slab-candidate-place.png",
+    ".devshots/cockpit-slab-box-dense-isolated/package-visual/report.json",
+    ".devshots/verify-cockpit-slab-box-geometry.mjs",
+    "assets/ships/parts/textures/engine_ion_small/trim_sheet_detailed.png",
+    ".devshots/check-roster-cockpits.mjs",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/roster-ship-part-selection.json"
+  ],
+  "remaining": "Inspect the mounted cockpit on the ordinary player route at gameplay scale and check the material seams from other angles. Measure GPU texture residency and gameplay frame-time impact. Selector check of all 15 roster definitions requests complete whole ships with no separate cockpit, so that check does not establish an ordinary roster route that reaches this asset; investigate non-roster or special-entity use.",
+  "performance": "Matched isolated previews report 27 draws before and after. One 256px compressed color texture is added, with no new material; release GLB grew from 533,024 to 620,508 bytes. Geometry is unchanged; runtime texture sharing, GPU residency, loading and frame-time impact are unmeasured."
+}

@@ -1,0 +1,16 @@
+{
+  "path": "assets/ships/opening_route_props/textures/opening_infra_v1/drone_sensor_optic_emissive.png",
+  "sha256": "77cf3c65aa22d3b0512f5fa5d2c0ce73dd311f79c0816b9691f3e7ae63e05535",
+  "status": "needs follow-up",
+  "reviewed": "Inspected 256x256 emissive source image on contact sheet. Emissive map has repeated luminous bars against a dark field; its actual lighting appearance needs an in-model check. Blender remaster scripts associate these maps with barge or mining drone candidates; the build metadata describes KTX2 output as candidate-only. The current mining-drone render package lists six forge_panel and forge_machinery textures rather than these names; this does not by itself prove or disprove image-content reuse.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/opening-infra-texture-review/sheet-2.jpg",
+    "assets/ships/opening_route_props/textures/opening_infra_v1/surface-map-build.json",
+    "tools/blender/remaster_opening_mining_drone_v3.py",
+    ".devshots/inspect-opening-map-binding.mjs",
+    "assets/ships/release/render-packages/mining-drone/render.glb"
+  ],
+  "remaining": "Establish whether the source image content reaches the current shipped package and inspect the actual material on the ordinary player route.",
+  "performance": "No shipping change; image dimensions are recorded above, while runtime compression, residency and sampling are not established."
+}

@@ -1,0 +1,16 @@
+{
+  "packageKey": "crusher-module",
+  "packageSha256": "b6c9e5b29665ff96e5772d4e6ffec94790474a99f71d725073842f74eb47acbf",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Large ochre housing and hopper are flat colored; broad grey cheek is also plain. Candidate development-source preview inspected; packaged model rebuilt. Final packaged inspect view checked.",
+  "changes": "Added mapped panel detail to the painted industrial housing and armor plates using the existing shared panel texture.",
+  "evidence": [
+    ".devshots/industrial-civic-material-review/place_crusher_module_inspect.png",
+    ".devshots/industrial-civic-material-review/_sheet_inspect.png",
+    ".devshots/civic-candidate-crusher_module/__codex_crusher_module_inspect.png",
+    "test/industrial-surfaces.test.mjs",
+    ".devshots/industrial-civic-packaged-final/place_crusher_module_inspect.png"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and assess frame-time and GPU-memory impact.",
+  "performance": "Packed primitive count remains 9; the panel image is shared with existing packages. Gameplay performance and GPU residency are unmeasured."
+}

@@ -191,7 +191,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bc4b94b41dbe936c2443b6b79083c959736dbf3a55786603efe95eec1e2bb042",
+  "contentHash": "503d3ba889ce4ab5262c4196fc5d05140aeb45b2bcc013028ffe6457ac244887",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -212,7 +212,7 @@
       "id": "sf.render.ceres-second-measure-keel.mesh.lod0-armor.primitive.0",
       "indexCount": 3384,
       "indexed": true,
-      "materialHash": "6be0662eb345820adaf1967bcc4aa501f04e1bc30006e9bf14a6301b218a95e1",
+      "materialHash": "eba0eeba845c1d38c86718cc2a512d89260ac1ea3f25a893ca7af370416802eb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.ceres-second-measure-keel.mesh.lod0-armor",
@@ -337,7 +337,7 @@
       "id": "sf.render.ceres-second-measure-keel.mesh.lod1-armor.primitive.0",
       "indexCount": 1368,
       "indexed": true,
-      "materialHash": "6be0662eb345820adaf1967bcc4aa501f04e1bc30006e9bf14a6301b218a95e1",
+      "materialHash": "eba0eeba845c1d38c86718cc2a512d89260ac1ea3f25a893ca7af370416802eb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.ceres-second-measure-keel.mesh.lod1-armor",
@@ -462,7 +462,7 @@
       "id": "sf.render.ceres-second-measure-keel.mesh.lod2-armor.primitive.0",
       "indexCount": 600,
       "indexed": true,
-      "materialHash": "6be0662eb345820adaf1967bcc4aa501f04e1bc30006e9bf14a6301b218a95e1",
+      "materialHash": "eba0eeba845c1d38c86718cc2a512d89260ac1ea3f25a893ca7af370416802eb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.ceres-second-measure-keel.mesh.lod2-armor",
@@ -671,9 +671,9 @@
       ]
     },
     {
-      "hash": "6be0662eb345820adaf1967bcc4aa501f04e1bc30006e9bf14a6301b218a95e1",
-      "id": "material:6be0662eb345820adaf1967b",
-      "name": "Material_Armor",
+      "hash": "a8b0c1aad2d4f5d0d656019479c81075034ab0659042fda95aae33dd0322568c",
+      "id": "material:a8b0c1aad2d4f5d0d6560194",
+      "name": "Material_Accent",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -703,9 +703,9 @@
       ]
     },
     {
-      "hash": "a8b0c1aad2d4f5d0d656019479c81075034ab0659042fda95aae33dd0322568c",
-      "id": "material:a8b0c1aad2d4f5d0d6560194",
-      "name": "Material_Accent",
+      "hash": "eba0eeba845c1d38c86718cc2a512d89260ac1ea3f25a893ca7af370416802eb",
+      "id": "material:eba0eeba845c1d38c86718cc",
+      "name": "Material_Armor",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -1526,18 +1526,18 @@
     },
     "sourceGlb": {
       "bytes": 229808,
-      "sha256": "b8b0cdd789cd4de83f5766554c7ec3f72c03ea31f26d641a2c625411161b2c33",
+      "sha256": "3de8d7312943ee9294d89847637283fb3fab25e6cefd084f9ea75ac564d486b5",
       "uri": "place_ceres_second_measure_keel.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 11286,
+      "sha256": "5371f6fdba64740c635efa5b2fd704f58e441a9d725126ba4d85be70b108c39e",
+      "uri": "assets/ships/render-packages/inputs/ceres-second-measure-keel.json"
     }
   },
   "render": {
     "bytes": 233512,
-    "sha256": "f88938e944a232e5f59a2b9fecc77c698742047c2904fa39b343e3c12405e561",
+    "sha256": "b71adac91b8f2f7a38a0558c63235d5e8064f251b92d83a197ac9a7c7c3ff757",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2265,7 +2265,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ceres_second_measure_keel.glb"
   },
-  "runtimeHash": "4f0cedec8efadcbc1833e198a87f6c7955b2a7da10d01d5c780169a0575ffd5a",
+  "runtimeHash": "ec16b64df22ae7dd3b111951fa0960f62ebd50a800e786d4081ab12a6b93f24e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

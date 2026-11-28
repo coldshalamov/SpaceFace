@@ -1,0 +1,13 @@
+{
+  "packageKey": "cockpit-dome",
+  "packageSha256": "c132827dae9a6ba620e6fda97f3b50a53eb970fdcc7bb0a464f091a339de196d",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Tinted canopy contrasts with the plain frame; inspect when mounted on hull.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-a/cockpit_dome_inspect.png",
+    ".devshots/part-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
+  "performance": "No shipping changes in this inspection."
+}

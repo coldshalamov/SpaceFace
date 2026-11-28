@@ -1,0 +1,17 @@
+{
+  "packageKey": "conveyor-truss",
+  "packageSha256": "dcb6e4c62a21db8e9f059b71ab2181af4db51b60d2a6bb763cee5deeb69c491e",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Truss structure and conveyor belt are distinct in this view. The Foundry set selects the authored LOD1 when available. A development runtime inspection found mapped, UV-bearing cargo and merged static props on this integrated-GPU path; the normal Round 1 capture shows their gameplay-scale surroundings. The runtime material inspection does not identify each merged source individually.",
+  "changes": "None yet.",
+  "evidence": [
+    ".devshots/place-material-review-industrial/place_conveyor_truss_inspect.png",
+    ".devshots/place-material-review-industrial/_sheet_inspect.png",
+    ".devshots/inspect-foundry-uv.mjs",
+    ".devshots/foundry-prop-map-runtime/report.json",
+    ".devshots/foundry-prop-map-runtime/frame.png",
+    ".devshots/foundry-macro-integrated-route/frames/01-17-results.png"
+  ],
+  "remaining": "Check the individual asset at other player-route angles and distances; determine whether apparent smoothness warrants a targeted change and measure practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -52,7 +52,7 @@ The thin, authoritarian line keeping the core sectors under administrative lock.
 
 ---
 
-## faction_mts — Meridian Transit Syndicate
+## faction_mts — Meridian Trade Syndicate
 *   **ID:** `faction_mts`
 *   **Short Name:** Meridian
 *   **Personality:** Corporate (Mercantile/Transactional)
@@ -88,7 +88,7 @@ The massive corporate conglomerate owning the jump networks, cargo routes, and m
 
 ---
 
-## faction_dmc — Drift Mining Collective
+## faction_dmc — Drift Miners Collective
 *   **ID:** `faction_dmc`
 *   **Short Name:** Drift
 *   **Personality:** Lawful (Blue-Collar/Industrial)
@@ -124,7 +124,7 @@ A rough, legitimate union of asteroid miners, station riggers, and refinery crew
 
 ---
 
-## faction_reach — Outer Reach
+## faction_reach — Crimson Reach
 *   **ID:** `faction_reach`
 *   **Short Name:** Reach
 *   **Personality:** Hostile (Predatory Outlaws)
@@ -196,7 +196,7 @@ A highly secret network of contraband runners, data-thieves, and deep-space rese
 
 ---
 
-## faction_vael — Vael Syndicate
+## faction_vael — Vael Remnant
 *   **ID:** `faction_vael`
 *   **Short Name:** Vael
 *   **Personality:** Hostile (Inscrutable / Contract-Obsessed)
@@ -232,7 +232,7 @@ A culturally insular faction from the Veil Nebula region specializing in hazardo
 
 ---
 
-## faction_free — Free Belters
+## faction_free — Free Frontier
 *   **ID:** `faction_free`
 *   **Short Name:** Frontier
 *   **Personality:** Independent (Frontier Spacers)

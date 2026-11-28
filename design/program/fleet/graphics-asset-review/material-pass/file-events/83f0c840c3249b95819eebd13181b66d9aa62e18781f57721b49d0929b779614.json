@@ -1,0 +1,14 @@
+{
+  "path": "assets/background/foundry-worn-steel.png",
+  "sha256": "7ea9421f639611edf6a273d85509017c960bbe694a596cee6953e5ae52ee7c09",
+  "status": "needs follow-up",
+  "reviewed": "Generated 256px brushed-steel color map was inspected on frozen Swarm comparison and the integrated ordinary Electron Round 1 route.",
+  "changes": "Replaced the preceding weak-wear image in the same slot.",
+  "evidence": [
+    ".devshots/foundry-brushed-visual/current.png",
+    ".devshots/foundry-brushed-visual/candidate.png",
+    ".devshots/foundry-brushed-integrated/19-round-start.png"
+  ],
+  "remaining": "Measure matched gameplay performance on representative devices; assess repetition across plates.",
+  "performance": "Same texture slot and 256x256 RGB dimensions as predecessor; 81,892 bytes on disk. Matched gameplay frame cost unknown."
+}

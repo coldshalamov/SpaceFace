@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/fin_delta/Material_Mechanical_ao_1k.png",
+  "sha256": "3843f4c6f45edf417537d5efa4f39caa1f2984c3c91b989d866face7e46cc773",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-2/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

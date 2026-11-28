@@ -1,0 +1,13 @@
+{
+  "packageKey": "hornet-production-v1-lod1",
+  "packageSha256": "c4cb2d11e34540a6b103b269700e75b0e87eb1b6045682e0996f2319b5014bce",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Orange hull retains major colors and silhouette in LOD views, though small wing panel details drop out.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-fighters/hornet_production_v1_lod1_inspect.png",
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

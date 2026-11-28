@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/pod_cargo_container/pod_cargo_container_trim_sheet_1k.jpg",
+  "sha256": "f9cefeb4e546cf7eb47a8044355e46690afdd77bed067005a9f54f618c39f598",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-7/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

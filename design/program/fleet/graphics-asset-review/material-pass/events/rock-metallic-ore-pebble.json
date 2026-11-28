@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-metallic-ore-pebble",
+  "packageSha256": "415035441bf180e3ce27914006c395cd2ea0e5796404cf6e3081bf54dbf624f8",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Dark crag surface has fine highlights; resembles reef-metal closely in this lighting.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-b/place_rock_metallic_ore_pebble_inspect.png",
+    ".devshots/rock-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides, ordinary player-route scale and distinctiveness between material families; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

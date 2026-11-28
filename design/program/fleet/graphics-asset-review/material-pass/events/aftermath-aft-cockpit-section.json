@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-aft-cockpit-section",
+  "packageSha256": "c3c45c6a2f2be7c964c6c878ee6c3c2d83ce85a2193b3427bb28934602d994ec",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Light hull shows panel detail and emissive cabin windows, with a broad dark underside.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-a/place_aftermath_aft_cockpit_section_inspect.png",
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

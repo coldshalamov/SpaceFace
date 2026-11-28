@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-frag-grating-sheet",
+  "packageSha256": "3c5df6517b037d843478cfae84b4995374d9d8ecd0eff86ae326acd7feab4c5e",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Open grate is thin and dark in this view; inspect face-on and in the field.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-b/place_aftermath_frag_grating_sheet_inspect.png",
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "whistle",
+  "packageSha256": "9cd3717394ad99abc2def5c58ce940f829c197c5a814447d2881f210f9d82f7f",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Ring and support have structural detail; inspect from the opposite side.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-d-retry/place_whistle_inspect.png",
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

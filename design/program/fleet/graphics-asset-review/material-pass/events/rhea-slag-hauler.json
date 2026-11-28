@@ -1,0 +1,13 @@
+{
+  "packageKey": "rhea-slag-hauler",
+  "packageSha256": "20de87bebedc98e5c4f3260f9abe034a4569d5f448dcde58e22cd97b14470be2",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Long industrial structure has rings and fittings; dark surfaces need closer inspection.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-c/place_rhea_slag_hauler_inspect.png",
+    ".devshots/world-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

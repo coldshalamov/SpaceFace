@@ -1,0 +1,17 @@
+{
+  "packageKey": "kestrel",
+  "packageSha256": "58bf4cafb5cffa2337afd17a25ac803e140f475ff9e911ae173eb963f896cf1c",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Cyan hull stripe disappears from lower-detail views; check the transition in play. The cyan light geometry was restored to both lower-detail packages in matched isolated previews; the middle-distance light was offset slightly to avoid visible overlap with its simplified hull. Current LOD policy keeps player, named, interactive, mission-critical and non-hostile ships at full detail; separate lower-detail files are eligible for anonymous hostile ships.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-core/kestrel_inspect.png",
+    ".devshots/ship-material-review-core/_sheet_inspect.png",
+    ".devshots/kestrel-cyan-lift-isolated/package-visual/kestrel-lod1-candidate-inspect.png",
+    ".devshots/kestrel-cyan-isolated/package-visual/kestrel-lod2-candidate-inspect.png",
+    "src/render/wholeShipLodPolicy.js",
+    "test/inference-pic-01-npc-kestrel-body.test.mjs"
+  ],
+  "remaining": "Inspect the integrated light through real gameplay LOD transitions and assess frame time.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "engine-industrial",
+  "packageSha256": "11a25e2fd6b024551b1af9110ad013fb74121691df0379d409788d06ee900aef",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Exposed rings and dark housing visible; cylinder end is smooth.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-a/engine_industrial_inspect.png",
+    ".devshots/part-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
+  "performance": "No shipping changes in this inspection."
+}

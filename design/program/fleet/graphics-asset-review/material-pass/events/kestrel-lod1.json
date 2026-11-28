@@ -1,0 +1,21 @@
+{
+  "packageKey": "kestrel-lod1",
+  "packageSha256": "dea17bce7f673a82c71e2ee1a56a3f005d9b590dca82f1fd23b0ad9c55c01ae2",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Prominent cyan hull stripe from full model is absent in this view. A matched packaged candidate restores the full-detail cyan light geometry on this existing material. A 0.04-unit upward offset prevents visible speckling against the simplified hull in the isolated view. Current LOD policy keeps player, named, interactive, mission-critical and non-hostile ships at full detail; separate lower-detail files are eligible for anonymous hostile ships.",
+  "changes": "Replaced only the cyan-light mesh with the full-detail light geometry while retaining its existing material and node. Raised its node 0.04 units to clear the lower-detail hull.",
+  "evidence": [
+    ".devshots/ship-material-review-core/kestrel_lod1_inspect.png",
+    ".devshots/ship-material-review-core/_sheet_inspect.png",
+    ".devshots/kestrel-cyan-lift-isolated/package-visual/kestrel-lod1-current-inspect.png",
+    ".devshots/kestrel-cyan-lift-isolated/package-visual/kestrel-lod1-candidate-inspect.png",
+    ".devshots/kestrel-cyan-lift-isolated/package-visual/report.json",
+    ".devshots/inspect-kestrel-lods.mjs",
+    ".devshots/kestrel-cyan-info.mjs",
+    ".devshots/make-kestrel-cyan-lift.mjs",
+    "src/render/wholeShipLodPolicy.js",
+    "test/inference-pic-01-npc-kestrel-body.test.mjs"
+  ],
+  "remaining": "Inspect actual LOD transitions in ordinary gameplay, including other viewing angles and light separation; measure frame time on representative hardware. Kestrel material-truth V6 tests cannot complete because their expected build report is absent.",
+  "performance": "Matched isolated previews report 38 draws before and after; existing texture and material counts are unchanged. Cyan geometry increases from 8 to 18 triangles. Release GLB grows from 602,284 to 626,468 bytes. Gameplay frame time is unmeasured."
+}

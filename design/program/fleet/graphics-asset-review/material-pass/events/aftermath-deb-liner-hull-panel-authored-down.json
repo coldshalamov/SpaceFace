@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-deb-liner-hull-panel-authored-down",
+  "packageSha256": "50d2b99af5e9ccc2ccfde7f41aa20ce18d4e231903784a0b66b9129b9f2a5aff",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Hull shows panels, but its large cut face reads as a smooth gradient.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-c/place_aftermath_deb_liner_hull_panel_authored_down_inspect.png",
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

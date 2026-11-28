@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/deep-sky/sector-skies/sky_helios_orbital_void.png",
+  "sha256": "a23209ad8608b2ea37add0789abe1453e60774155068b9c45355db653ff64d92",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (2048x1024). Nearly black sector image with sparse faint detail at contact-sheet scale. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "ceres-second-measure-long-plate",
+  "packageSha256": "c16a043a8672713fa1ad6890b94905d74a5feaff22de4336efdd99a7711132b4",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Long section has panels and bracing; inspect shaded sides in context.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/landmark-material-review-a/place_ceres_second_measure_long_plate_inspect.png",
+    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

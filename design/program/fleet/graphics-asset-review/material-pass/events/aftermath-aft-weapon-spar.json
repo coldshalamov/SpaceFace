@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-aft-weapon-spar",
+  "packageSha256": "9b8a3501107c37752123d967b2b21ea2d0323ed4c75cca99158c3c0d12f5cb10",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Weapon mount and long spars are visible; their dark surfaces need a closer view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-a/place_aftermath_aft_weapon_spar_inspect.png",
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

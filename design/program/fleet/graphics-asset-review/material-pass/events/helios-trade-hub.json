@@ -1,0 +1,13 @@
+{
+  "packageKey": "helios-trade-hub",
+  "packageSha256": "c86405b24975dc2a887d57ce9f2dc8ac3105a7440e6b8da105b620f6740cb8ca",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Detailed windows and radial station structure read well at this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-base-material-review/place_station_trade_hub_inspect.png",
+    ".devshots/station-base-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

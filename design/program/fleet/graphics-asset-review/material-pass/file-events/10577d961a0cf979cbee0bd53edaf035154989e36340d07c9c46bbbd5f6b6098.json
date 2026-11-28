@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/stations/station_expanse.webp",
+  "sha256": "61f3ecab07be416278a1ac7e006a6e388606e0de0d8ef4a98001ad373144d083",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 1536x1024 station illustration in the labeled full-image contact sheet. It shares the industrial space-station style, warm lights and dark palette of the set; detail readability in its actual UI remains unverified.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-art-index.png",
+    "src/ui/loadingPresenter.js",
+    "src/ui/screens/codex.js"
+  ],
+  "remaining": "Check its actual runtime use, crop and legibility, and inspect its separate thumbnail variant."
+}

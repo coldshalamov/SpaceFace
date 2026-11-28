@@ -1,0 +1,16 @@
+{
+  "packageKey": "borrowed-voice-b",
+  "packageSha256": "4e3c27398193c11f1c921af24afa4da4ba1f797ce72fd16b9547de35af7f6b8c",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Broken antenna and illuminated top panel are distinct; broad sides look smooth, and the pale broken area deserves an in-world check. The pale feature is the intentional folded fungal relay organ, confirmed from its source. A 256px generated fibrous texture on its existing UVs produced visible grain but darkened the small feature in an isolated renderer trial. A brighter 256px organic texture trial adds visible grain on the recorder without the earlier heavy darkening.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-a/borrowed_voice_b_inspect.png",
+    ".devshots/borrowed-organ-candidate/baseline.png",
+    ".devshots/borrowed-organ-candidate/candidate.png",
+    ".devshots/borrowed-organ-candidate/b-baseline.png",
+    ".devshots/borrowed-organ-candidate/b-bright.png"
+  ],
+  "remaining": "Develop a dry, pale organic finish that remains readable at player distance; validate the ordinary player route and practical rendering cost before shipping.",
+  "performance": "Temporary preview had unchanged draw counts (recorder 7, ring 15); residency and gameplay frame-time impact are unmeasured. No shipping changes."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/engine_resonator/Material_Accent_ao_1k.png",
+  "sha256": "03908657e3dfddbf7a5f99b14ae0c6f0f6608fa229b6bd453d68f4a4ee4ef251",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This is a source image; its actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-1/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty areas in a mask may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

@@ -25,7 +25,7 @@ The player walks the floor. The player is the only person on the floor who has k
 
 ## THE RECOGNITION
 
-Callum does not recognize Wren immediately. This is not a performance. It has been seven years. Wren spent four of them frozen. The man who walks up to the booth is thirty-one, looks thirty-five, and carries himself like a man who learned to move quietly in a place where sound meant detection. Callum is looking at futures. Callum looks up the way a broker looks up — to see if the person at the booth is a client or a waste of time. Callum sees a pilot. The assessment takes half a second. The assessment is: not a client.
+Callum does not recognize Wren immediately. This is not a performance. It has been nine years. Wren spent four of them frozen. The man who walks up to the booth is thirty-one, looks thirty-five, and carries himself like a man who learned to move quietly in a place where sound meant detection. Callum is looking at futures. Callum looks up the way a broker looks up — to see if the person at the booth is a client or a waste of time. Callum sees a pilot. The assessment takes half a second. The assessment is: not a client.
 
 Then Callum sees who the pilot is. The recognition is not dramatic. The recognition is the broker's face recalculating. The assessment changes. The new assessment is: a problem that is cheaper to solve with a data chip than with a scene.
 

@@ -1,0 +1,12 @@
+{
+  "packageKey": "hull-miner",
+  "packageSha256": "10968e069107f8c0ccb93f88794f7a5d52a4fefe8f14910fc0a41095932f2a84",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Broad hull and top rig are visible; large dark side panels lack readable material detail. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/hull_miner_inspect.png"
+  ],
+  "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

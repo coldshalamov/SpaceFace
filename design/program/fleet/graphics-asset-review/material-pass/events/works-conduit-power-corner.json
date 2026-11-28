@@ -1,0 +1,14 @@
+{
+  "packageKey": "works-conduit-power-corner",
+  "packageSha256": "f502a2aab0d3e896756105406249c3b0ca87f3c571fe7f9287d2e621f605867b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Yellow inner conduit contrasts with a wide, smooth gray-green outer casing. The package uses a shared mapped material, including normal and ORM maps; apparent flatness is a visual observation rather than a missing-map diagnosis. The assembled power network was also inspected at work and site distances: connections read as a continuous patterned route at the work distance, where the isolated side-panel flatness is less prominent.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/works-conduits-material-review/place_works_conduit_power_corner_inspect.png",
+    ".devshots/works-conduits-network-review/conduit_network_power_work.png",
+    ".devshots/works-conduits-network-review/conduit_network_power_site.png"
+  ],
+  "remaining": "Inspect in the ordinary player route and assess whether the close-up surface inconsistency warrants a targeted atlas change without harming seams or rendering performance.",
+  "performance": "No shipping changes in this inspection."
+}

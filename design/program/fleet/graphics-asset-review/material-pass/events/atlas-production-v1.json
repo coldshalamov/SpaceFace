@@ -1,0 +1,13 @@
+{
+  "packageKey": "atlas-production-v1",
+  "packageSha256": "bc4380bc8526846880398878a3f1a978ff222c9cd03a75e8a64e01eca0ea1c83",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Panelled cargo and machinery in top view; LODs substantially alter cargo-box silhouette.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-core/atlas_production_v1_inspect.png",
+    ".devshots/ship-material-review-core/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
+  "performance": "No shipping changes in this inspection."
+}

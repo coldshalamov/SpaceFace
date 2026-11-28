@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-crystal-monolith",
+  "packageSha256": "7a51df5162f2118bac949ef72689a80e08328e9b9aeb44204ea5ffe3846c3f5f",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Purple crag surface and crystal spikes read consistently across the family in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-a/place_rock_crystal_monolith_inspect.png",
+    ".devshots/rock-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

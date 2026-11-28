@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/salvage_cutter/source/textures/cutter_canopy_basecolor.png",
+  "sha256": "46e69b310e2def4803f6737e80d01d60102c483b9aa76f299b8c8199ae5dfaad",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a base-color image. Runtime use and rendered effect are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-14/contact.png"
+  ],
+  "remaining": "Trace runtime use and inspect the asset in context before accepting its appearance.",
+  "performance": "No shipping change in this inspection."
+}

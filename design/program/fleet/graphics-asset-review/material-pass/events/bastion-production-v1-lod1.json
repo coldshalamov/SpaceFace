@@ -1,0 +1,13 @@
+{
+  "packageKey": "bastion-production-v1-lod1",
+  "packageSha256": "26fb3f205c863e6684ff960a56dbcbe9f0598a0310f75fc9469149c5ab046a14",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Dark hull and red stripe remain coherent in this angle.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-core/bastion_production_v1_lod1_inspect.png",
+    ".devshots/ship-material-review-core/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-junk-monolith",
+  "packageSha256": "ead33de9225426d5b7c4f8f2f5c98200a7e5403fcf3a6ac6ee166f0e9d575286",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock and orange scrap bands are distinct; block-like scrap pieces remain fairly plain.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-a/place_rock_junk_monolith_inspect.png",
+    ".devshots/rock-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

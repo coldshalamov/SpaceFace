@@ -1,0 +1,16 @@
+{
+  "packageKey": "traffic-signal",
+  "packageSha256": "c67aa1ee6a87565b27c5fc366961e6e78a0bfcf1df77dd72f06a55969fbdd97c",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Bright signal faces remain legible; base and structural support are flat colored. Matched isolated previews show panel divisions on the previously flat housing, support, counterweight and yellow base; the signal colors remain legible. Both previews used eight draws. Original release positions, normals and node transforms are unchanged; material comparison shows only the intended four nonemissive roles gained maps and extras. A developer Dione sector jump located two signal entities, but the captured signal is too small to judge its detailed surface.",
+  "changes": "Mapped the existing authority panel texture to the body and base; retained signal lenses and lighting.",
+  "evidence": [
+    ".devshots/industrial-civic-material-review/place_traffic_signal_inspect.png",
+    ".devshots/traffic-signal-base-isolated/package-visual/traffic-signal-current-inspect.png",
+    ".devshots/traffic-signal-base-isolated/package-visual/traffic-signal-candidate-inspect.png",
+    ".devshots/traffic-signal-dione-fixture/report.json",
+    ".devshots/traffic-signal-dione-fixture/integrated.png"
+  ],
+  "remaining": "Inspect the fully loaded signal during ordinary player travel, including its small rear solar panel, and measure GPU residency and gameplay performance.",
+  "performance": "Eight draws in both isolated previews. One 52,019-byte KTX2 image is identical to existing authority-kit textures; release grows from 17,928 to 73,768 bytes. Runtime sharing and gameplay frame time remain unmeasured."
+}

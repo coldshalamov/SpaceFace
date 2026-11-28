@@ -1,0 +1,18 @@
+{
+  "packageKey": "mothlight-lamp",
+  "packageSha256": "8263efdbe7e5002386f75c2abe7d81d0db4c5d3097a20524802785c5d282897a",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Orange tubular body, pale fins and glowing tip are distinct; the broad fins look smooth at this scale. The ceramic fins use a map already present on the armor; assigning the model\u2019s existing panel color map gives the fin faces visible seams in matched close-detail and LOD2 isolated previews.",
+  "changes": "Reassigned the existing panel color map to the ceramic material while retaining the original color, normal and other materials; geometry and transforms are unchanged.",
+  "evidence": [
+    ".devshots/wholeships-material-review-c/mothlight_lamp_inspect.png",
+    ".devshots/inspect-mothlight-lamp.mjs",
+    ".devshots/mothlight-lamp-uv.mjs",
+    ".devshots/mothlight-lamp-panels-isolated/package-visual/mothlight-lamp-current-inspect.png",
+    ".devshots/mothlight-lamp-panels-isolated/package-visual/mothlight-lamp-candidate-inspect.png",
+    ".devshots/mothlight-lamp-lod2-panels-isolated/package-visual/mothlight-lamp-lod2-candidate-inspect.png",
+    ".devshots/verify-mothlight-lamp-0.mjs"
+  ],
+  "remaining": "Inspect the deployed lamp in ordinary gameplay at actual size and check LOD transitions; assess runtime frame time and material sampling cost.",
+  "performance": "Close-detail and LOD2 isolated previews each report four draws before and after. Material and image counts are unchanged, and source/release positions, normals and transforms match. Gameplay frame time is unmeasured. All three scoped package freshness checks passed. The four visual test cases passed; a combined command also started seven simulation tests and was stopped while a CPU-intensive simulation remained running, so that suite is incomplete."
+}

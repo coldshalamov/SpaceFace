@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/engine_vector/engine_vector_trim_sheet_1k.jpg",
+  "sha256": "73e64773d6d4fd90b7c199244f58616378074d541ae0260387c06822bcd9b8e8",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-2/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

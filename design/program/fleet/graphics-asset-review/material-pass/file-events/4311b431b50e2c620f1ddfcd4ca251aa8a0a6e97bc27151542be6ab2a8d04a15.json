@@ -1,0 +1,14 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.arena.cryo-drift@2x.webp",
+  "sha256": "6026ce4dbbd013092f2ad68f6fc6d3ed70bbc06052eb9f6f6f4103ebcc5a715d",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the loading illustration on a contact sheet: Large ice rocks over an industrial arena. The 1280x720 WebP counterpart has identical decoded RGBA pixels to the PNG.",
+  "changes": "Encoded a lossless WebP copy and changed the loading presenter to use it.",
+  "evidence": [
+    ".devshots/arena-loading-lossless/contact.jpg",
+    ".devshots/encode-arena-loading-lossless.mjs",
+    "src/ui/loadingPresenter.js"
+  ],
+  "remaining": "Confirm the loading artwork is rendered correctly on supported player routes; assess transfer and decode behavior.",
+  "performance": "File size 1,122,140 bytes. The WebP variant retains original pixel dimensions and pixels; in-game decoding cost is unmeasured."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "greeble-nav-lights",
+  "packageSha256": "4b5e1133100a4c591278d512de62d92c01cce4ffa9e4330c8f8764ec5fc6407b",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Cyan lights sit on a broad grid-like base; assess when mounted.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-b/greeble_nav_lights_inspect.png",
+    ".devshots/part-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

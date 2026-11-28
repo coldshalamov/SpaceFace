@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/engine_ion_twin/Material_Mechanical_ao_1k.png",
+  "sha256": "5d345ffdf02c7d8839f4cd1a25c6072cef27fa87f230a9cf633d357ba7a0473d",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a AO mask. This is a source image; its actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-1/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty areas in a mask may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

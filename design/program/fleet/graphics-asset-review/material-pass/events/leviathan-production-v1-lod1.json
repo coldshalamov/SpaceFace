@@ -1,0 +1,12 @@
+{
+  "packageKey": "leviathan-production-v1-lod1",
+  "packageSha256": "61af3037e5bdda5c0db545bd9f87d3db35e9675519122e2de0f52aa51f0322ce",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD1 inspect view: Long hull, blue bow lights and window rows remain legible. Packaged geometry has 32245 vertex references and 21512 indexed triangles; preview observed 23 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-b/leviathan_production_v1_lod1_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

@@ -1,0 +1,12 @@
+{
+  "packageKey": "prospector-skiff",
+  "packageSha256": "7db3c9fd627f5393fd60c1136bc7af6a427166a62eeb7be84278373a202c291e",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Yellow side lights, nose and top cargo are clear; broad side surfaces look subdued.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-c/prospector_skiff_inspect.png"
+  ],
+  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

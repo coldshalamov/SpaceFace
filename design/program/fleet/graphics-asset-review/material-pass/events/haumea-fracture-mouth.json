@@ -1,0 +1,24 @@
+{
+  "packageKey": "haumea-fracture-mouth",
+  "packageSha256": "5c0fbd5f5b4895fc1d692c3e64ee97a7726634f3de8442e78c0eb8ff107e2ecb",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Two plain block-like surfaces appear in this isolated view. Bright shapes may be preview-environment effects; inspect gameplay placement. Adventure sector data references this package as a landmark; its actual in-world composition has not been visually checked. A development sector jump reached the Ice Fissure and showed a large pale slab at the edge of the frame; source inspection confirms IceSheets use an untextured IceSheet material. Prepared a scratch candidate that adds UVs and the existing rock-triplanar ice base-color to that material; packaged visual comparison is queued. The frame is not an ordinary travel route or a complete view of the landmark. The compressed staged candidate was visually inspected: it replaces blank slab shading with a rough ice-like texture, while retaining the rectangular silhouette. The isolated current and candidate each reported two draws and 36 triangles. The candidate adds one 512px KTX2 texture; its actual GPU residency and gameplay frame cost remain unmeasured. A staged sector fixture is running. In a development sector fixture, the staged KTX2 candidate replaced the visible blank blue surface with detailed blue ice; the integrated render GLB is byte-identical to the staged GLB. Eight-second fixture samples gave baseline median/p95 16.665/16.670 ms and candidate 16.665/16.670 ms; baseline max 49.995 ms, candidate max 16.670 ms. These separate runs are not controlled hardware-wide performance proof. Scoped package freshness and the Haumea seed placement test pass after correcting the test reader for glTF byte stride and accessor offset.",
+  "changes": "Mapped an existing ice base-color onto the previously untextured sheets; retained geometry and used an embedded compressed KTX2 release texture.",
+  "evidence": [
+    ".devshots/world-material-review-a/place_haumea_fracture_mouth_inspect.png",
+    ".devshots/world-material-review-a/_sheet_inspect.png",
+    "src/data/frontierRegions/north.js",
+    ".devshots/haumea-world-fixture/integrated.png",
+    ".devshots/haumea-world-fixture/report.json",
+    ".devshots/haumea-ice-candidate/place_haumea_fracture_mouth.glb",
+    ".devshots/haumea-ice-ktx-visual/package-visual/haumea-fracture-mouth-current-inspect.png",
+    ".devshots/haumea-ice-ktx-visual/package-visual/haumea-fracture-mouth-candidate-inspect.png",
+    ".devshots/haumea-ice-candidate/place_haumea_fracture_mouth_ktx2.glb",
+    ".devshots/haumea-world-ktx-fixture/integrated.png",
+    ".devshots/haumea-world-fixture-timing/timing.json",
+    ".devshots/haumea-world-ktx-fixture-timing/timing.json",
+    "test/seed-sc-09-haumea-fissure-4242.test.mjs"
+  ],
+  "remaining": "Inspect the full integrated landmark on ordinary Adventure travel, assess its rectangular geometry, and verify GPU residency and gameplay performance across representative devices.",
+  "performance": "Two draws and 36 triangles in both isolated previews. Adds a 512px KTX2 texture; release GLB grows from 3,912 to 94,284 bytes. Short sector-fixture timing showed no median or p95 frame-interval difference; GPU memory and normal gameplay performance remain unmeasured."
+}

@@ -1,0 +1,13 @@
+{
+  "packageKey": "claim-outpost-refinery",
+  "packageSha256": "1e8f5d655e14b4a161d3d289ca6fa69d7c1665510286091f65582c5fdc2847ad",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Outpost trusses and cylindrical machinery read distinctly; examine cylinders and dark faces at closer framing.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-outpost-material-review/place_claim_outpost_refinery_inspect.png",
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

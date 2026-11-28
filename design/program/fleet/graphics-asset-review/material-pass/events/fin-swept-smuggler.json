@@ -1,0 +1,13 @@
+{
+  "packageKey": "fin-swept-smuggler",
+  "packageSha256": "c5bf1321a211d84a03a1033ab3bbf4e98009e2d551f4ce7ce408ba292c222668",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Grid edge and smooth dark inset visible.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/material-review-ceres-weapons/fin_swept_smuggler_inspect.png",
+    ".devshots/material-review-ceres-weapons/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
+  "performance": "No shipping changes in this inspection."
+}

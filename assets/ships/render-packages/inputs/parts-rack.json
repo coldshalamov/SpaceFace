@@ -5,8 +5,10 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_parts_rack",
@@ -26,10 +28,13 @@
     "metadataUrl": "assets/ships/release/render-packages/parts-rack/render-package.json",
     "outputDir": "assets/ships/release/render-packages/parts-rack",
     "releaseAssetId": "place_parts_rack",
-    "releaseBytes": 23624,
-    "releaseSha256": "464274899982bd867fdf999b2858511d6eac249705865f595243a514621fae5a",
+    "releaseBytes": 86896,
+    "releaseSha256": "cfbd644d06b4ea3b11073703071a2daf67b0c5b012cbcdb4c59082791c39a4c3",
     "rootNode": "parts_rack",
     "runtimeAssetId": "place_parts_rack",
+    "sharedKtx2Hashes": [
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_parts_rack.glb"
   },
@@ -37,20 +42,20 @@
     "contractNodeCount": 0,
     "id": "place_parts_rack",
     "kind": "part:places",
-    "ktx2Textures": 0,
-    "meshoptBufferViews": 24,
+    "ktx2Textures": 1,
+    "meshoptBufferViews": 36,
     "release": "assets/ships/release/parts/places/place_parts_rack.glb",
-    "releaseBytes": 23624,
-    "releaseSha256": "464274899982bd867fdf999b2858511d6eac249705865f595243a514621fae5a",
+    "releaseBytes": 86896,
+    "releaseSha256": "cfbd644d06b4ea3b11073703071a2daf67b0c5b012cbcdb4c59082791c39a4c3",
     "source": "assets/incubator/everyday_space_kit/source/parts_rack.glb",
-    "sourceBytes": 30388,
-    "sourceSha256": "325688b1c3ed509076792d47d2199e24a8efcd61d1c2fd4659d81a438e02fd74",
+    "sourceBytes": 333892,
+    "sourceSha256": "764a29886763ad901f8e14a2d40a7eb42b00f3dcde5d8788546ae905ed9c432c",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
       "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
     },
-    "textures": 0
+    "textures": 1
   },
   "runtime": {
     "assetId": "place_parts_rack",
@@ -247,8 +252,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 23624,
-    "sha256": "464274899982bd867fdf999b2858511d6eac249705865f595243a514621fae5a",
+    "bytes": 86896,
+    "sha256": "cfbd644d06b4ea3b11073703071a2daf67b0c5b012cbcdb4c59082791c39a4c3",
     "uri": "assets/ships/release/parts/places/place_parts_rack.glb"
   }
 }

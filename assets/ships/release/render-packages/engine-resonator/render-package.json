@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8dea33c285d913d24ea489203a546d8daf598436a551870c57a37fb1d76ab56a",
+  "contentHash": "fcd83435a737b6754da6b3c766f9f716c503c477330e783d1670e32db2b296df",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -52,7 +52,7 @@
       "id": "sf.render.engine-resonator.mesh.engine-resonator-material-mechanical-merged.primitive.0",
       "indexCount": 4824,
       "indexed": true,
-      "materialHash": "3b40b6dcf35e8289b31aed0ae323b0e97e881892027d7a6052fe945acbe2591a",
+      "materialHash": "ab177eede513264a0f52b8b47b0a738e3b267acefd527bfab9f14de829b758ab",
       "materialPipelineKey": "opaque",
       "meshName": "engine_resonator_Material_Mechanical_Merged",
       "nodeId": "sf.render.engine-resonator.mesh.engine-resonator-material-mechanical-merged",
@@ -148,11 +148,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f5d4bc0ef28e6fa0e73eef3e7535e8f11c90f51b2d07791edbc7d1f4794e2bf0",
+      "geometryHash": "9047859545d8e74f0978f571b787b38102f9253a74238ec031a340d49a6e6131",
       "id": "sf.render.engine-resonator.mesh.lod0-engine-resonator-main.primitive.0",
       "indexCount": 936,
       "indexed": true,
-      "materialHash": "dbc41523ddf5b551c6144781efa2462ac848e67a9d1e0dbf14a3796ea53b6ab9",
+      "materialHash": "e016745240e554a7b9e76922c94e725db943e966388bdc936d6f6841cc997474",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_ENGINE_RESONATOR_MAIN",
       "nodeId": "sf.render.engine-resonator.mesh.lod0-engine-resonator-main",
@@ -165,14 +165,14 @@
   "lods": [],
   "materials": [
     {
-      "hash": "3b40b6dcf35e8289b31aed0ae323b0e97e881892027d7a6052fe945acbe2591a",
-      "id": "material:3b40b6dcf35e8289b31aed0a",
+      "hash": "ab177eede513264a0f52b8b47b0a738e3b267acefd527bfab9f14de829b758ab",
+      "id": "material:ab177eede513264a0f52b8b4",
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "spaceface_neutral_baseColor_4x4",
+          "name": "weapon_housing_panels",
           "slot": "baseColor",
           "uri": null
         },
@@ -197,14 +197,14 @@
       ]
     },
     {
-      "hash": "dbc41523ddf5b551c6144781efa2462ac848e67a9d1e0dbf14a3796ea53b6ab9",
-      "id": "material:dbc41523ddf5b551c6144781",
+      "hash": "e016745240e554a7b9e76922c94e725db943e966388bdc936d6f6841cc997474",
+      "id": "material:e016745240e554a7b9e76922",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "spaceface_neutral_baseColor_4x4",
+          "name": "weapon_housing_panels",
           "slot": "baseColor",
           "uri": null
         },
@@ -1051,19 +1051,19 @@
       "sha256": "0f828b6fc5e42adb8c20cd43834240f348aff19c343c1201b59f552325343cad"
     },
     "sourceGlb": {
-      "bytes": 90532,
-      "sha256": "8d82c154110068a2a4999c2561e02aa8eeed753803a8e4c0b034f7514e3d539b",
+      "bytes": 150560,
+      "sha256": "2dcc064c12db99ef966103fe1489a0ff6608898b3cc9d1f63567024500ec40b9",
       "uri": "engine_resonator.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 10471,
+      "sha256": "5bfcf8e1389f197a37efc3fe1407edda2023dc3814a7f4bd3ca8b56655e0e220",
+      "uri": "assets/ships/render-packages/inputs/engine-resonator.json"
     }
   },
   "render": {
-    "bytes": 69492,
-    "sha256": "4184e7baaa7e63a29aa3cecd7a35623690d5942a9c99d819d55ced3139582c10",
+    "bytes": 124904,
+    "sha256": "c7ad3e43fe0baa0e73b33717baaf8e21e1cd0c5bac05ace61e32aea786748134",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1352,7 +1352,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_resonator.glb"
   },
-  "runtimeHash": "034633b9ecf4ac174c1a3bfa1835b1492eceb6244794c95526f8c688f805d811",
+  "runtimeHash": "e5db8ea220fabf877591fa139b0e5d92c346a536b546e53a226768235334b801",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

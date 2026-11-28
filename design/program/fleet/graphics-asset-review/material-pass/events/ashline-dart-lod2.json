@@ -1,0 +1,12 @@
+{
+  "packageKey": "ashline-dart-lod2",
+  "packageSha256": "7c342568c7eca882d37d1c68ee5648c65b632243194fb133c40cbf626ebe0b97",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Pointed hull and orange illuminated lines remain recognizable. Packaged geometry has 5029 vertex references and 4233 indexed triangles; preview observed 15 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-a/ashline_dart_lod2_inspect.png"
+  ],
+  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

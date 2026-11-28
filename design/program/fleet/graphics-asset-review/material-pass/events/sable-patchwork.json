@@ -1,0 +1,12 @@
+{
+  "packageKey": "sable-patchwork",
+  "packageSha256": "957befa3b4a59e8be3e1c170915e942744f6eb8c4ee9a0484dad15b320be38fa",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Three rounded hull sections and blue bands are distinguishable; their large surfaces appear smooth in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-c/sable_patchwork_inspect.png"
+  ],
+  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

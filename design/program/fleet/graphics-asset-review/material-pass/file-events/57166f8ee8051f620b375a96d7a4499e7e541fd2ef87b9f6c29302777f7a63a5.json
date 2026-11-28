@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/ashline_dart/source/textures/dart_hull_normal.png",
+  "sha256": "5c31911e89276ba08e1813cbb95bc7bb516a8d22ce188d6fc4a379ac9cb3e3a9",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a normal-map-labeled image. The image appears solid white in this view. The current ashline_dart source and release GLBs bind forge_panel_normal for Material_Hull, not an image with this filename; indirect authoring use or other model bindings remain unverified. Runtime use and rendered effect of this individual file are not established. Pixel inspection confirms a constant RGB 255,255,255 image. The separate source/wholeships/ashline_dart_production_v1_lod0.glb names it in the hull normal slot. The source image has not been shown to be byte-identical to the embedded image, and use of this source GLB by the current player route remains unverified. The runtime identity table points the active dart ship to release/parts/wholeships/ashline_dart.glb; that release binds forge_panel_normal for its hull, rather than this white named image.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-1/contact.png",
+    "src/data/wholeShipVisualIdentity.js"
+  ],
+  "remaining": "Trace any other consumers of the separate production_v1 source model and compare its embedded pixels; inspect the current active model in ordinary play.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

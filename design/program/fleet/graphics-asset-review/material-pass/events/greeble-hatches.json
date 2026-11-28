@@ -1,0 +1,13 @@
+{
+  "packageKey": "greeble-hatches",
+  "packageSha256": "9aa698d3f13dd8ee544b145d31bb023df1a7818aadc33fc85a7464b19fbf85f9",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Hatches have distinct dark or metallic faces and grid-like surrounds.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-b/greeble_hatches_inspect.png",
+    ".devshots/part-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

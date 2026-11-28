@@ -1,0 +1,15 @@
+{
+  "packageKey": "cargo-pod-hazmat",
+  "packageSha256": "c19ea753943f2dc43e51c4f85459734a68d7b440cc4327a8e7d53f8b02cfa380",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged and final packed isolated views; current package material structure.",
+  "changes": "Added shared corrugated steel detail to shell and end plates; retained hazard, scorch, identity and fittings.",
+  "evidence": [
+    ".devshots/cargo-bent-final/place_cargo_pod_hazmat_inspect.png",
+    ".devshots/everyday-material-batch2/place_cargo_pod_hazmat_inspect.png",
+    ".devshots/cargo-shell-complete-preview/place_cargo_pod_hazmat_inspect.png",
+    "test/cargo-pod-surface.test.mjs"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and gameplay cost.",
+  "performance": "Six packed primitives before and after; both variants share a 23 KB compressed image. Gameplay frame-time effect is unmeasured."
+}

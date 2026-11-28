@@ -1,0 +1,12 @@
+{
+  "packageKey": "towline-debris-lod2",
+  "packageSha256": "5e88dd72f30f2d738973e33c296b697898c45d22c0c58f207a0ecfad5f1b02d8",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Open rectangular frame and surface divisions remain recognizable; large sides appear plain. Packaged geometry has 1978 vertex references and 954 indexed triangles; preview observed 2 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-c/towline_debris_lod2_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

@@ -8,7 +8,7 @@ This document preserves the authored story beats, physical mission ideas, and pl
 were too detailed for the canonical routing map. It organizes them under the packets that already
 own the work:
 
-- [`PQ-032`](../program/roadmap/active/PQ-032.md) owns the single campaign spine, its ending gate,
+- [`PQ-032`](../../build_map.md (chunk J)) owns the single campaign spine, its ending gate,
   and the existing endings.
 - [`PQ-152`](../program/roadmap/active/PQ-152.md) owns ten authored set-piece slots and the
   physical mission verbs.

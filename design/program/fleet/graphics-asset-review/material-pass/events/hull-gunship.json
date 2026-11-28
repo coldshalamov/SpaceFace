@@ -1,0 +1,12 @@
+{
+  "packageKey": "hull-gunship",
+  "packageSha256": "955026fd21098bbbdde6c65d8b99f3996b27773d435bfeedcfc6f894ff913f56",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Wide hull and raised red detail are identifiable; large side plates are dark and plain. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/hull_gunship_inspect.png"
+  ],
+  "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/fleet_player_bodies_v1/drifter/reference/winglet_root_airfoil.png",
+  "sha256": "6ac547c1f4a96eb5e94f1a8379fad21b9a3f50cf71ef1213b6f4774bc82ad04d",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a visual reference image. Runtime use and rendered effect of this individual file are not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fleet-textures-batch-4/contact.png"
+  ],
+  "remaining": "Trace this file to its authoring or runtime consumers and inspect the corresponding model in game.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

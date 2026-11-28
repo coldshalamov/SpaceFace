@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/quiet-planets.png",
+  "sha256": "c6db88beb27f9e1a3e017d617433bea9477f6abb2896df094f62670c3f8157b2",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (1254x1254). Four detailed planets show blue, banded, icy and cratered surfaces. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

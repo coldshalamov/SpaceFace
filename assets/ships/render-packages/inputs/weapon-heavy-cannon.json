@@ -8,6 +8,7 @@
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
       "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
       "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
       "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c"
     ],
@@ -30,12 +31,13 @@
     "metadataUrl": "assets/ships/release/render-packages/weapon-heavy-cannon/render-package.json",
     "outputDir": "assets/ships/release/render-packages/weapon-heavy-cannon",
     "releaseAssetId": "weapon_heavy_cannon",
-    "releaseBytes": 443508,
-    "releaseSha256": "208dc9a7b878bf355ccd9b6762b06e2f669efa400602bd6153fd52c379220c8f",
+    "releaseBytes": 734628,
+    "releaseSha256": "4b1a71b5c449d4754aadd1ad5d93ca59ca5a9a11951a5e7e73b42bfe04fd385f",
     "runtimeAssetId": "SF_WEAPON_HEAVY_CANNON",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
       "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
       "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
       "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c"
     ],
@@ -49,11 +51,11 @@
     "ktx2Textures": 12,
     "meshoptBufferViews": 21,
     "release": "assets/ships/release/parts/weapons/weapon_heavy_cannon.glb",
-    "releaseBytes": 443508,
-    "releaseSha256": "208dc9a7b878bf355ccd9b6762b06e2f669efa400602bd6153fd52c379220c8f",
+    "releaseBytes": 734628,
+    "releaseSha256": "4b1a71b5c449d4754aadd1ad5d93ca59ca5a9a11951a5e7e73b42bfe04fd385f",
     "source": "assets/ships/parts/weapons/weapon_heavy_cannon.glb",
-    "sourceBytes": 405880,
-    "sourceSha256": "dbc7c4f7b828af4eb96465c6a3712077efea228a58f99db998655b650825c393",
+    "sourceBytes": 784104,
+    "sourceSha256": "7a03247655516b85235b6979194f8715ba19bd2fa6a2b13053290c7c47335a2f",
     "textures": 12
   },
   "runtime": {
@@ -372,8 +374,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 443508,
-    "sha256": "208dc9a7b878bf355ccd9b6762b06e2f669efa400602bd6153fd52c379220c8f",
+    "bytes": 734628,
+    "sha256": "4b1a71b5c449d4754aadd1ad5d93ca59ca5a9a11951a5e7e73b42bfe04fd385f",
     "uri": "assets/ships/release/parts/weapons/weapon_heavy_cannon.glb"
   }
 }

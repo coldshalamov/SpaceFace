@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/engine_resonator/housing_panels.png",
+  "sha256": "2bf2d8d961c0c227d005e582dadd6ae2159c251b221de83a79606220baffe28a",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the image and its application in matched isolated resonator previews. The image is a contrast-adjusted derivative of the existing weapon housing panels.",
+  "changes": "Added as the authoring copy of the resonator panel image embedded in its source GLB.",
+  "evidence": [
+    ".devshots/resonator-strong-isolated/package-visual/engine-resonator-candidate-inspect.png"
+  ],
+  "remaining": "Inspect the textured engine mounted during ordinary gameplay and measure GPU cost.",
+  "performance": "Embedded 512px compressed color map replaces a neutral map in the release model; runtime impact is unmeasured."
+}

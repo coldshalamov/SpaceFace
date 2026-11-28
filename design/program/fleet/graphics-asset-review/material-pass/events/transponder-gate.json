@@ -1,0 +1,13 @@
+{
+  "packageKey": "transponder-gate",
+  "packageSha256": "5f4f2d80f6a72a95ce3b45e95cae7c4c9c70dcc4ac9e5f115e72f35961ce68e5",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Trussed gate has lights and warning markings; inspect its broad columns at gameplay distance.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-d/place_transponder_gate_inspect.png",
+    ".devshots/world-material-review-d/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

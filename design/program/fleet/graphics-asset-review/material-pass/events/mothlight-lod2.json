@@ -1,0 +1,12 @@
+{
+  "packageKey": "mothlight-lod2",
+  "packageSha256": "9d424d979c71e6c6e9b5dd34c6f72d8201c6a08617dd42658ad27d694e463696",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD2 inspect view: Triangular hull and twin dishes remain distinct; LOD2 shows more faceted dish shading in the isolated view. Packaged geometry has 5090 vertex references and 4284 indexed triangles; preview observed 34 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-b/mothlight_lod2_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

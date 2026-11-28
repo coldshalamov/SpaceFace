@@ -1,0 +1,13 @@
+{
+  "packageKey": "fab",
+  "packageSha256": "e0c00058850f5a1687122f78d7aa2664ef56eb0139d9cfd5b84332a296ae9452",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Truss frames and dense lighting read well; inspect large hull faces closer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-base-material-review/place_station_fab_inspect.png",
+    ".devshots/station-base-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

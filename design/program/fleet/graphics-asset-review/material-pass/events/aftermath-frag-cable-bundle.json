@@ -1,0 +1,13 @@
+{
+  "packageKey": "aftermath-frag-cable-bundle",
+  "packageSha256": "d03f71a089dd1e40363fe9df69916bd956c7a18283d099e15fdd29ef9a23e6dc",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Bundle reads as angular dark rods with occasional bands; close view needed to judge surface detail.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/aftermath-material-review-b/place_aftermath_frag_cable_bundle_inspect.png",
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

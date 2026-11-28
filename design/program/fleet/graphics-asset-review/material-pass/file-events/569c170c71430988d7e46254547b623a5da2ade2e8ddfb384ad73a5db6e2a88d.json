@@ -1,0 +1,16 @@
+{
+  "path": "assets/ships/opening_route_props/textures/opening_infra_v1/drone_radiator_normal.png",
+  "sha256": "98d6fdb24d08f14565fbb8fc73a772927de2b011684a69fe091332369cb55fb6",
+  "status": "needs follow-up",
+  "reviewed": "Inspected 256x256 normal source image on contact sheet. Normal map appears largely uniform with subtle fine variation in the contact sheet; its lighting effect needs an in-model check. Blender remaster scripts associate these maps with barge or mining drone candidates; the build metadata describes KTX2 output as candidate-only. The current mining-drone render package lists six forge_panel and forge_machinery textures rather than these names; this does not by itself prove or disprove image-content reuse.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/opening-infra-texture-review/sheet-2.jpg",
+    "assets/ships/opening_route_props/textures/opening_infra_v1/surface-map-build.json",
+    "tools/blender/remaster_opening_mining_drone_v3.py",
+    ".devshots/inspect-opening-map-binding.mjs",
+    "assets/ships/release/render-packages/mining-drone/render.glb"
+  ],
+  "remaining": "Establish whether the source image content reaches the current shipped package and inspect the actual material on the ordinary player route.",
+  "performance": "No shipping change; image dimensions are recorded above, while runtime compression, residency and sampling are not established."
+}

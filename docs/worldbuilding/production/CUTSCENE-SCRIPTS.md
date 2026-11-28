@@ -1,3 +1,6 @@
+<!-- FENCED REFERENCE: not canon -->
+> **Fenced reference.** Per [RECONCILIATION_STATUS_2026-07-27.md](RECONCILIATION_STATUS_2026-07-27.md) this recovery-branch draft is retained for provenance only; committed canon and [design/overhaul/00_RULINGS.md](../../design/overhaul/00_RULINGS.md) outrank it.
+
 # SPACEFACE — CUTSCENE SCRIPTS (video-generation prompts)
 
 *Eight cinematics as self-contained video-gen prompts. Feed each SHOT paragraph to a video

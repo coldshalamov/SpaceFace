@@ -1,0 +1,12 @@
+{
+  "packageKey": "towline-kit-lod1",
+  "packageSha256": "89d2363cb46609b1eafa9c310820fa3cec432aa9413c2ff0f8127df8067a3c46",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD1 inspect view: Broad platform and top fittings remain recognizable with visible tiled divisions. Packaged geometry has 4959 vertex references and 2818 indexed triangles; preview observed 9 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-c/towline_kit_lod1_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

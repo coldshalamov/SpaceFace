@@ -1,0 +1,12 @@
+{
+  "packageKey": "red-kite",
+  "packageSha256": "340006036a8760138939a14da372b4f5e48c2ccf4328f44196c3e88e39b1397f",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Red triangular wings and dark canopy have clean silhouette; broad wings look comparatively flat. Closer visual examination of the existing view shows a dense pattern of panel seams across the red wings, so their apparent flatness at small scale is not a missing-texture diagnosis.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-c/red_kite_inspect.png"
+  ],
+  "remaining": "Inspect the ship at ordinary gameplay scale and across LOD transitions; determine whether existing wing detail remains legible before changing it, and assess rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

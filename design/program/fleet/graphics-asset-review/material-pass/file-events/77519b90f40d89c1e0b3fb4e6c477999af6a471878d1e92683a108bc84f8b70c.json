@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/cockpit_slab/cockpit_slab_wear_mask_1k.jpg",
+  "sha256": "b4d4c2b5aab5734b2bc2c80ba0e5bdb181a41738d1d8d934119e9da6f8b1fe43",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear mask. This is a source image; its actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-1/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty areas in a mask may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

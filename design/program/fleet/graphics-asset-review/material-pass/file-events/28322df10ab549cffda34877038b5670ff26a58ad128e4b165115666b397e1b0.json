@@ -1,0 +1,11 @@
+{
+  "path": "assets/fx/thruster/plume_core_flow_v1.png",
+  "sha256": "f71ea13dc464d2c79f6fb94b9542d9be858187822a198f356e658dc42787560d",
+  "status": "needs follow-up",
+  "reviewed": "Inspected individual image in the labeled contact sheet (256x128). A soft directional bright core mask; it is intended for a layered plume rather than direct opaque display. Listed in the deterministic thruster texture catalog.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/fx-surface-index.png"
+  ],
+  "remaining": "Inspect the animated layered effect on the ordinary player route and assess visibility, visual consistency and practical performance."
+}

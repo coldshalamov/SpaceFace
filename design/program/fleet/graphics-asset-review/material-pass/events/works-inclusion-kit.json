@@ -1,0 +1,12 @@
+{
+  "packageKey": "works-inclusion-kit",
+  "packageSha256": "cea36c4a9dd3fea844bc12824a787566c9fc19322d1d2c495aadddbaffc2fbad",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Multiple small components are visible together, but their surfaces are too small in this view to assess individually.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/works-material-review-d/place_works_inclusion_kit_inspect.png"
+  ],
+  "remaining": "Inspect closer and assembled ordinary player-route views before adjusting surface materials; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

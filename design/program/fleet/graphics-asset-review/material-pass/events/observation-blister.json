@@ -1,0 +1,27 @@
+{
+  "packageKey": "observation-blister",
+  "packageSha256": "92f10b9eaa41a1852fbf8e644684b800300909373c6c89ded7e453d94c2b2217",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Intentional smooth reflective dome contrasts with plain base and support; inspect in context. Source inspection shows untextured civic-painted ring and stalk beside the deliberately smooth glass dome. A scratch candidate maps the existing authority-panel texture to those two meshes. The first packaged comparison stopped because source and released geometry yielded a tiny camera-position difference (under 0.0001 in the reported coordinates); a bounded-tolerance comparison is running. No candidate was integrated. The first authoring-source preview added support detail but regressed the dome normals, so it was rejected. A second candidate was built from the existing release mesh with all POSITION and NORMAL arrays verified unchanged; its isolated preview preserves the smooth dome and adds panel lines and wear to the stalk and ring. Both versions reported six draws; the base remains untextured. The final compressed candidate also textures the lower base with the same panel image and preserves the smooth dome in the staged preview. It was integrated into source, release and package; the scoped package freshness check and Veil placement test pass. A Triton placement test still pins old utility/habitat/observation release hashes, and the Triton monolith seed test reads quantized compressed positions as raw floats; both checks initially failed and were repaired as described below. Follow-up: the Triton dressing hash pins were updated after comparing decoded world-space bounds against HEAD (maximum difference under 1.3e-14); its eight tests now pass. The Triton monolith test now decodes meshopt and normalized quantized positions and applies node transforms, and passes. A development jump to Veil did not find a spawned observation-blister entity, so it did not verify the in-world image. A corrected development fixture searched both live entities and world dressing and found the North Observation Blister in Veil. The integrated prop is visible in the game scene, but occupies roughly 50 pixels and its bright rim obscures fine support detail; this is not an ordinary travel-route check or proof of texture readability.",
+  "changes": "Mapped a shared KTX2 panel surface to the base, stalk and ring while preserving release geometry, normals, dome and lights.",
+  "evidence": [
+    ".devshots/industrial-civic-material-review/place_observation_blister_inspect.png",
+    ".devshots/industrial-civic-material-review/_sheet_inspect.png",
+    ".devshots/observation-support-candidate/observation_blister.glb",
+    ".devshots/observation-support-visual/package-visual/report.json",
+    ".devshots/observation-support-release-visual/package-visual/observation-blister-current-inspect.png",
+    ".devshots/observation-support-release-visual/package-visual/observation-blister-candidate-inspect.png",
+    ".devshots/observation-support-candidate/observation_blister_release_preview.glb",
+    ".devshots/observation-support-v2-visual/package-visual/observation-blister-current-inspect.png",
+    ".devshots/observation-support-v2-visual/package-visual/observation-blister-candidate-inspect.png",
+    "test/veil-research-edge.test.mjs",
+    "test/triton-field-lab-dressing.test.mjs",
+    "test/seed-sc-17-triton-watcher-4242.test.mjs",
+    ".devshots/observation-veil-fixture/report.json",
+    ".devshots/observation-veil-focus-fixture/integrated.png",
+    ".devshots/observation-veil-focus-fixture/crop.png",
+    ".devshots/observation-veil-focus-fixture/report.json"
+  ],
+  "remaining": "Inspect ordinary player travel and closer gameplay framing for support readability, and measure gameplay performance and texture residency.",
+  "performance": "Isolated current and candidate previews each reported six draws. One 52,019-byte KTX2 image is byte-identical to the texture already used by passenger platform and shuttle dock; actual texture residency and gameplay frame time are unmeasured."
+}

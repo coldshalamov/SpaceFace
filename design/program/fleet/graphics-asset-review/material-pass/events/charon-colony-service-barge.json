@@ -1,0 +1,13 @@
+{
+  "packageKey": "charon-colony-service-barge",
+  "packageSha256": "d94c3cf2ff5eac1daa6ac828fad84d4b0dc8cd8473b1da406d7f451965b59209",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Long barge has deck fittings and warning lights; some dark structural surfaces need closer inspection.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-a/place_charon_colony_service_barge_inspect.png",
+    ".devshots/world-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

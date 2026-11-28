@@ -1,0 +1,12 @@
+{
+  "packageKey": "towline-debris",
+  "packageSha256": "bff32ea5b5858e02a7510ba0c366c13428b6e576313aed78cff9128206b5dd25",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Open rectangular frame has visible top panel lines; inner and outside side faces look smooth.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-d/towline_debris_inspect.png"
+  ],
+  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

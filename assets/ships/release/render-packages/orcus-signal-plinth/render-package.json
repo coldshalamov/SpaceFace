@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c2fdbb8ca7869e818da8a4dd0efe1765b9c1d6f6cf1885486f61ee983f540672",
+  "contentHash": "eba34ae129de60714fbb9c01dbc197469d1b0c6dbf56a07523f20c00e3e52426",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,11 +48,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3415904745312d3a15dac34b23947f6a2697e80822844bcf36deb4d09e47d902",
+      "geometryHash": "6d33dafc30edba567aef88ae2aaa061aa79fbc2632185c9e11746654ee10f0b6",
       "id": "sf.render.orcus-signal-plinth.mesh.signalfacelamp.primitive.1",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "b9c7eb4ca3be798d6d6893d3ddc618f21285ec0515e753cd39dc45fd5430f10a",
+      "materialHash": "00f7138082c54f9c5fe99ae4126d184d545b91d70fded342785ef5e8441fe938",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.orcus-signal-plinth.static-opaque-lane.1",
       "nodeId": "sf.render.orcus-signal-plinth.mesh.signalfacelamp",
@@ -65,11 +65,18 @@
   "lods": [],
   "materials": [
     {
-      "hash": "b9c7eb4ca3be798d6d6893d3ddc618f21285ec0515e753cd39dc45fd5430f10a",
-      "id": "material:b9c7eb4ca3be798d6d6893d3",
+      "hash": "00f7138082c54f9c5fe99ae4126d184d545b91d70fded342785ef5e8441fe938",
+      "id": "material:00f7138082c54f9c5fe99ae4",
       "name": "PlinthStone",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "monolith_carved_stone",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "da66c130f9442717a78012d7441dddbc7972a17c552c1f7d4a97a9d7bc43c83b",
@@ -232,19 +239,27 @@
       "sha256": "c578dc4c97529a6801589d335425562206a5b55951c5ddb29567ef7fe6763e69"
     },
     "sourceGlb": {
-      "bytes": 4356,
-      "sha256": "f364d4d2455f6d78bae25b7c3f3984f441ac9e397396e4fc65bfe3e46cdf8654",
+      "bytes": 83540,
+      "sha256": "0a3740a86f5418f162820719ec075b989cecb45a417c8746709b696c0a7f32d6",
       "uri": "place_orcus_signal_plinth.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 4652,
+      "sha256": "4258c921e254d23a38eb963cb5514c7c11ff2432f358bfd3416302890bf53575",
+      "uri": "assets/ships/render-packages/inputs/orcus-signal-plinth.json"
     }
   },
   "render": {
-    "bytes": 4200,
-    "sha256": "146bf42093182321936e5b0fd034a66ae6c964557d1e23c71a40c907ad863521",
+    "bytes": 6512,
+    "resources": [
+      {
+        "bytes": 77598,
+        "mimeType": "image/ktx2",
+        "sha256": "12e70c57785770abfd4815b8aeb3eed3581f99b0785a1aab47d588f9487275dd",
+        "uri": "../_shared/images/12e70c57785770abfd4815b8aeb3eed3581f99b0785a1aab47d588f9487275dd.ktx2"
+      }
+    ],
+    "sha256": "e16b8e831ac04b560038e0dbddd0bd5775cdb88583cb25214f269a5734c2c8b9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -271,7 +286,7 @@
       ]
     },
     "hidden": [],
-    "legacyPart": false,
+    "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
       "hull": 1,
@@ -284,7 +299,7 @@
         "role": "signal"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 5,
         "role": "hull"
       }
@@ -314,7 +329,8 @@
         "name": "rendersfrenderorcus-signal-plinthstatic-opaque-lane1",
         "planIndex": 4,
         "tags": {
-          "canopy": false
+          "canopy": false,
+          "lod": "lod0"
         }
       },
       {
@@ -340,7 +356,8 @@
         "name": "rendersfrenderorcus-signal-plinthstatic-opaque-lane1_1",
         "planIndex": 5,
         "tags": {
-          "canopy": false
+          "canopy": false,
+          "lod": "lod0"
         }
       }
     ],
@@ -348,7 +365,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_orcus_signal_plinth.glb"
   },
-  "runtimeHash": "af9fdbbf6f02caf799a2bfc0c4f713a228367754530365b079d8a7ef0ab9a3bf",
+  "runtimeHash": "69cd935a579cdba7c713e0a66816d9966f66868828b7be99df60fc72e2f48a18",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

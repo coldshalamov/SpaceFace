@@ -1,0 +1,13 @@
+{
+  "packageKey": "greeble-rcs",
+  "packageSha256": "e8a5becd0dfa75c11716f76f84773b2f57ccece33e67b8a273fca5e7517bae50",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Thruster cones and lights sit on a grid-like base.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-b/greeble_rcs_inspect.png",
+    ".devshots/part-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

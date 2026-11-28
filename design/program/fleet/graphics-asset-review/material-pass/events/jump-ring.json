@@ -1,0 +1,13 @@
+{
+  "packageKey": "jump-ring",
+  "packageSha256": "133e80ce7e9697ac4e8e90256475f00fb9ed1cff80c6bdb726242ef0feffc356",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Cyan ring lights and structural segments read distinctly.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-base-material-review/place_gate_jump_ring_inspect.png",
+    ".devshots/station-base-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

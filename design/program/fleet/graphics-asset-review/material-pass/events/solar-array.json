@@ -1,0 +1,14 @@
+{
+  "packageKey": "solar-array",
+  "packageSha256": "df0d8571f1dd3c72cd7a312f948fcbf9ae467fb6b16841f6e093da3340e7ba37",
+  "status": "needs follow-up",
+  "reviewed": "Baseline and packed candidate isolated views; candidate render GLB is byte-identical to shipped package. Package rebuilt only to externalize the existing solar image for reuse.",
+  "changes": "Added generated photovoltaic cell grid to eight existing panel faces; preserved structural parts and navigation lights. The same image is now shared with habitat wings.",
+  "evidence": [
+    ".devshots/everyday-material-batch2/place_solar_array_inspect.png",
+    ".devshots/solar-array-coarse-preview/place_solar_array_inspect.png",
+    "test/solar-array-surface.test.mjs"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and gameplay frame-time impact.",
+  "performance": "Eight packed primitives before and after; compressed solar image shared across packages. Gameplay impact unmeasured."
+}

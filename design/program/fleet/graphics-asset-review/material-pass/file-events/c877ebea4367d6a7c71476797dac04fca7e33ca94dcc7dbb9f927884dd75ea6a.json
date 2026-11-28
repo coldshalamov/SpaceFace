@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/helios-amber-estuary.png",
+  "sha256": "d266e7f48f32f76d0f64a9940f80467ea07e17b2a98bec7b3c780d5c43cfdd73",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (1672x941). A detailed blue and gold nebula spans a dark background. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

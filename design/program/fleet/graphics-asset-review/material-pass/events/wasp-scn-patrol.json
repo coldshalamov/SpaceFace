@@ -1,0 +1,13 @@
+{
+  "packageKey": "wasp-scn-patrol",
+  "packageSha256": "77de2ca5cda19f80ccb166eb86c1db1ffc55b8fb1ab5ad338ed0895020771710",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/ship-material-review-fighters/wasp_scn_patrol_inspect.png",
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

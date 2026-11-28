@@ -1,0 +1,13 @@
+{
+  "packageKey": "rock-silicate-pebble",
+  "packageSha256": "d50ed8ad2478ab6477522cbed9f886e701f23a70910ebdd2b2c1ae05b567a812",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Brown rocky surface has fine texture across the family in this view.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-material-review-b/place_rock_silicate_pebble_inspect.png",
+    ".devshots/rock-material-review-b/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect other sides, ordinary player-route scale and distinctiveness between material families; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

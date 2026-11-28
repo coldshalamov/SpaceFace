@@ -1,0 +1,28 @@
+{
+  "packageKey": "works-refinery",
+  "packageSha256": "f5a8695f70e858b0258c186bb93c11974a0c3409139fe543ced300b4fbc99cb9",
+  "status": "needs follow-up",
+  "reviewed": "Matched isolated views at the same camera and lighting showed the site model has a bright red tank and stack while the work model rendered those parts very dark brown. The site palette is deliberately brightened for a small 19px/cell view. A targeted color lift to the work atlas brings those parts closer while retaining the site atlas and original surface variation. A developer-mounted Works fixture shows the updated work model with recognizable red tank and stack; the site model is tiny at its natural zoom. The two registers are view modes, not evidence of a camera-distance LOD transition.",
+  "changes": "Brightened only the work-view tank and stack RGB within their existing atlas using the baked material-ID mask; preserved alpha, other atlas regions, geometry, UVs, site materials, texture count and dimensions. The selected-runtime export reapplies the change from its original bake.",
+  "evidence": [
+    ".devshots/works-material-review-d/place_works_refinery_inspect.png",
+    "assets/ships/parts/works/place_works_refinery.glb",
+    ".devshots/refinery-lod1-site-basecolor.png",
+    "src/ui/asteroid/worksPartLoader.js",
+    ".devshots/asteroid-works/works-part-place_works_refinery-work.png",
+    ".devshots/asteroid-works/works-part-place_works_refinery-site.png",
+    "tools/art/apply-refinery-work-colors.mjs",
+    "tools/blender/build_works_refinery.py",
+    ".devshots/refinery-lod-matched/package-visual/works-refinery-lod0-inspect.png",
+    ".devshots/refinery-lod-matched/package-visual/works-refinery-lod1-inspect.png",
+    ".devshots/refinery-lod-matched/package-visual/report.json",
+    ".devshots/refinery-tank-isolated/package-visual/works-refinery-current-inspect.png",
+    ".devshots/refinery-tank-isolated/package-visual/works-refinery-candidate-inspect.png",
+    ".devshots/verify-refinery-tank.mjs",
+    ".devshots/check-refinery-rebuild.mjs",
+    ".devshots/asteroid-works/works-part-place_works_refinery-work.png",
+    ".devshots/asteroid-works/works-part-place_works_refinery-site.png"
+  ],
+  "remaining": "Inspect the ordinary player installation and work-to-site switch. The fixture is developer-mounted; the selected-runtime export hook was verified on a disposable GLB, but a complete export was not run. The generic full authoring rebuild path does not apply the selected-runtime color adjustment.",
+  "performance": "Both matched work-view previews and both isolated registers use three draws. Texture count and dimensions are unchanged; the release GLB grew from 3295360 to 3315456 bytes. Gameplay frame time and GPU residency were not measured."
+}

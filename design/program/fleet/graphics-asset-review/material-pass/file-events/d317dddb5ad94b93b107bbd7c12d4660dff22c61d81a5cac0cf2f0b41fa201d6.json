@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/stations/station_ceres.thumb.webp",
+  "sha256": "775f4a52c56aeb3bfa9c33278e16f18c792a8f1d89397f116cf72e47877ba583",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 768x512 thumbnail in the labeled station thumbnail sheet. It matches the composition of the corresponding full-size station illustration at sheet scale; the dark industrial imagery remains hard to judge at actual UI size.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-thumbnails-index.png",
+    ".devshots/station-art-index.png"
+  ],
+  "remaining": "Verify the actual runtime mapping, crop and legibility in the player-facing UI."
+}

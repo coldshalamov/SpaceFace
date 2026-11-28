@@ -1,0 +1,13 @@
+{
+  "packageKey": "graffiti",
+  "packageSha256": "93d641982fe0e7a2a4d625c6497b79e867b64531f05d5ce5b860fac032fc655f",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Detailed rock has small colored additions, which are difficult to judge at this framing.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/rock-outpost-material-review/place_asteroid_graffiti_inspect.png",
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

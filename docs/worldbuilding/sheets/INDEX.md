@@ -88,11 +88,10 @@ Legend: ✅ sheet exists · ☐ sheet pending · ⬩ prose home exists (no sheet
 | `faction_helix` | Helix Directorate | Helix | ✅ `factions/helix.md` | `orgs/factions-CANONICAL.md#Helix Directorate` |
 | `faction_vael` | Vael Remnant | Vael | ✅ `factions/vael.md` | `orgs/factions-CANONICAL.md#Vael Remnant` |
 
-> Note: the corpus canon has **Helix Directorate** as the 8th faction. "Free
-> Frontier" / `faction_free` exists in `src/data/factions.js` as a playable
-> faction and as a comms sender (`FREE FRONTIER RELAY`) but has no canon
-> faction sheet. Live data now also exposes `faction_helix`, so the remaining
-> gap is Free Frontier's missing narrative treatment. Preserve it for an explicit canon decision.
+> Note: Free Frontier's canon decision was made 2026-10-26 (CANON-LEDGER: ADOPTED;
+> `orgs/factions-CANONICAL.md` FRONTIER section; live `faction_free`). Its sheet
+> (`factions/free-frontier.md`) is a fenced expansion draft awaiting reconciliation, and the
+> remaining gap is its narrative treatment.
 
 ## Worlds / Sectors (`sheets/worlds/`)
 
@@ -157,10 +156,12 @@ Legend: ✅ sheet exists · ☐ sheet pending · ⬩ prose home exists (no sheet
 - **Phase 5:** ✅ 8 chapters + 8 chapter sheets + chapter-01 footer
 - **Phase 6:** ✅ diff-back, this index finalized, `review/iteration-05.md`
 
-**Current inventory: 67 entity sheets** (17 character + 8 faction + 11 world + 6 commodity +
-8 chapter + 2 group + 4 gang + 4 rival + 4 crew + 3 ship), plus `sheets/species/` (`bloom.md`
-adopted as canon per [`../CANON-LEDGER.md`](../CANON-LEDGER.md); `vethari.md` stays off-frame),
-plus the prose canon and review history. Inventory is not implementation status.
+**Current inventory: 86 sheet files** (24 character + 9 faction + 12 world + 6 commodity +
+8 chapter + 2 group + 4 gang + 4 rival + 4 crew + 3 ship + 2 species + 4 stations), plus the
+prose canon and review history. Not yet indexed in the tables above: characters
+dree/ivo/lien/pell/spence/sump/wex, faction `faction_free`, world `sector-wonders.md`, ships
+`cpv-2214` and `variance-adjustment`, and the four stations — all fenced expansion material
+except sector-wonders (canon). Inventory is not implementation status.
 
 ## How to use this index
 

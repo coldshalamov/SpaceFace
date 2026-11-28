@@ -1,0 +1,12 @@
+{
+  "packageKey": "colossus-production-v1-lod1",
+  "packageSha256": "bc337c28f31af01119c44832f3f3abce80d9267d7d851f51e823ae5836238699",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD1 inspect view: Long capital silhouette, red spine and rows of windows remain legible. Packaged geometry has 29820 vertex references and 23698 indexed triangles; preview observed 19 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-a/colossus_production_v1_lod1_inspect.png"
+  ],
+  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}

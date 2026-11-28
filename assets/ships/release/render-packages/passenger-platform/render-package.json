@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4af78405900dc3089b04928c83fab1d8278d8ed90ec733a4f0f3ddd90c146d3d",
+  "contentHash": "971a951da0deecab0933daee644ce936d899505813137aa9facee1efc5d16e75",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -191,11 +191,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6fcbaa6c9abc3c414682ab3751c6111dfc543c047fdc11120d03e90a7057468e",
+      "geometryHash": "162847d836d1c8dc6c8c47fa111371a1d4680d80f65c144795692f43963cc834",
       "id": "sf.render.passenger-platform.mesh.cglow0.primitive.2",
       "indexCount": 216,
       "indexed": true,
-      "materialHash": "2df5fe4085e82053eaa20e316736ad31f0b587906b276af912a790c1f5999fe3",
+      "materialHash": "5c8fa167559a0bf775084c4047a9c5739cf8706cb99f301d3249a69d7084a632",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.passenger-platform.static-opaque-lane.1",
       "nodeId": "sf.render.passenger-platform.mesh.cglow0",
@@ -297,11 +297,18 @@
       "textures": []
     },
     {
-      "hash": "2df5fe4085e82053eaa20e316736ad31f0b587906b276af912a790c1f5999fe3",
-      "id": "material:2df5fe4085e82053eaa20e31",
+      "hash": "5c8fa167559a0bf775084c4047a9c5739cf8706cb99f301d3249a69d7084a632",
+      "id": "material:5c8fa167559a0bf775084c40",
       "name": "esk_paint_civic_bone",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "authority_panels",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "6afd4c662783ee0c598ebf5cc1a783c2dd027a24be310d9cfb96d392d41cb586",
@@ -1959,19 +1966,27 @@
       "sha256": "b915b1735ece3bdab64d4e7bd965a8d6f857b35f196cc7815313c6dd6338eb21"
     },
     "sourceGlb": {
-      "bytes": 23812,
-      "sha256": "fb908ad30ed4c86a4e2cda9b3a7ea92ec0e2f7d182bba5aa343600d535435071",
+      "bytes": 77712,
+      "sha256": "78854db9fb509577183d795e68a8159be4b0b184605fbbe61a17c0136d0f1aed",
       "uri": "place_passenger_platform.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 19456,
+      "sha256": "28e583b7484f289c55fe0de34ac1e7cfb74e109a3d36f8d6320c7541d41896e2",
+      "uri": "assets/ships/render-packages/inputs/passenger-platform.json"
     }
   },
   "render": {
-    "bytes": 24784,
-    "sha256": "4fe8ac483d36f504d80a999c8dc39475c460f2c4ad2923590fcf4f58bc239538",
+    "bytes": 26204,
+    "resources": [
+      {
+        "bytes": 52019,
+        "mimeType": "image/ktx2",
+        "sha256": "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
+        "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
+      }
+    ],
+    "sha256": "547945f3b59deb664bcacc4e92a7ddb0178d3461d97e6ab620a8bf38a987fbc6",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2097,7 +2112,7 @@
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 40,
         "role": "hull"
       },
@@ -2313,7 +2328,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_passenger_platform.glb"
   },
-  "runtimeHash": "e301299ffadcb351e5fb4563bd6041c8c28486b06058033a63ea8de56bfdf602",
+  "runtimeHash": "74cac941dee3716dc9d6971d6511a2f9a92fc50723bfb25f438cee25f7ad6e46",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

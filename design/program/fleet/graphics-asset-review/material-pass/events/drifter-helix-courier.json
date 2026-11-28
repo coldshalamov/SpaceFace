@@ -1,0 +1,12 @@
+{
+  "packageKey": "drifter-helix-courier",
+  "packageSha256": "60fd1fd989cad64f700ce6d4240256cc9cdcbbda0a2c37376e508a733612d6f6",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Swept dark hull and bright white bands read consistently; compare its plating detail at player distance.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/wholeships-material-review-a/drifter_helix_courier_inspect.png"
+  ],
+  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

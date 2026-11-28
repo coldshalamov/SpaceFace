@@ -1,0 +1,13 @@
+{
+  "packageKey": "quiessence-freighter-a",
+  "packageSha256": "1a08dac642ffce287cc0f3c3877076e01ebeab57fa51c0c315790cb50f3408ad",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Freighter shows lit windows and an open framed cargo section; inspect dark sides.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-c/place_quiessence_freighter_a_inspect.png",
+    ".devshots/world-material-review-c/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

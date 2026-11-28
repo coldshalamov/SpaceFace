@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0810b29b932f5e92239bb00110651f8b5ed34c9dc839b68b419ef060fa51a414",
+  "contentHash": "44c0d96dc8dc037bea3b70f7f36ef8d19d3595cd24b1f4c6a481f66be2c46366",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -116,11 +116,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b134c9281ad96a1df3ffb466e6aceadbdfbc61be7af20b71066c7e7533795fd5",
+      "geometryHash": "10deb512fcc7eac727c43d2feb1870f348f378679153143cc387a5024791daeb",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.0",
       "indexCount": 396,
       "indexed": true,
-      "materialHash": "e7b6d4f2887c2d8cee4620fc022e1af88f84e9b4e675c4380234f068736d7ed7",
+      "materialHash": "d37a51ad7ebe6dabbf6233f2beb317388aa3570e5edf77a3eae158d80f115e84",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -141,11 +141,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5f64fcd6c49bad72cf6326e01764093f9fda7a65cc894b90157747d513687cd2",
+      "geometryHash": "c071d722f4d11752ec9e6c414e7d089e6702e7d05c01a45d69959de4213770e2",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.1",
       "indexCount": 168,
       "indexed": true,
-      "materialHash": "405b71ddc09f4d9a81f50904a6daf5d00fa5b9ef6e798ebe36b4422a42216719",
+      "materialHash": "a165aa6b0dd346c69f27437158b0d744b6d172fa8887eee968366d89d9a07784",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -166,11 +166,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "895c98a2b122da53575da15fa670b058ca13b3f531613408f3b49a4f24f876d4",
+      "geometryHash": "7aa4f8e06739f79aaf434c930bc6796958d711291f5a27e114bfdc118057ef3d",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.2",
       "indexCount": 300,
       "indexed": true,
-      "materialHash": "695c76668ce8672d176ef9f02fee907860d57dfaa883528137c2258347e01671",
+      "materialHash": "b27db0266046f9a8047052b8585f14d834dc45fe210597ddfd124c08f7c8c9e9",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -191,7 +191,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ce8a8fc74fb6a40eed5ab4fbb27beceac2bc343d9ddcecfa7f159aad0450c3fe",
+      "geometryHash": "d3e8d3ec695d74384b93cf210874d316952c0c1350cf8fe2c9e4f743059e25ae",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.3",
       "indexCount": 36,
       "indexed": true,
@@ -216,7 +216,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9c8f2569e8d242ab75d6466cffebaceecafef83e4e7b5b29eba8f13a1dbc1bf3",
+      "geometryHash": "00e96cb5b580e1d5e98c76195e1d6732dc70cff83569ebccad04d9ba42d3b719",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.4",
       "indexCount": 72,
       "indexed": true,
@@ -241,11 +241,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b8c64b13905787714971acf518365763bc805b392cec01ddeb7e0ab18a58e4af",
+      "geometryHash": "5ec42d38e5b1ec9c29d3e26a63b55fd28a0d1140369e95c084e1724fde90ca60",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.5",
       "indexCount": 516,
       "indexed": true,
-      "materialHash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
+      "materialHash": "9966a6657be75991b7eeae34aa869e1ad7a177e0bd48cc48f6c373116cefde40",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -266,11 +266,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "872881ae754de2ee8aa870b007af53bc4e61f9802aa9c7416227cceaa43b8abb",
+      "geometryHash": "7b8a65e217c1d79cda73ffc3566c9c452fa8399686996fcdacc0b15077f8dcc0",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.6",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "ef83aaa905288b1ffc8a4f70a3e53b116e2023318bdaa0f61fc2789039568538",
+      "materialHash": "5e380869f146cbd4e93634b064befba6aff16508f76f0eed000309daa8f4dff0",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -291,7 +291,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "462e8e35a8adc22c25ad0d043996aec588f13511d17204ab1e98ae5d0b9e53e9",
+      "geometryHash": "b279d1d3a23d25f9bbfb73ff349b2667897e5582faf024098b9f280cc3dbb445",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.7",
       "indexCount": 36,
       "indexed": true,
@@ -316,11 +316,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a0a913dff2d0c3ebbe7c41360f5b334a334ab344a7bd79de1fb3e28a6bcd0f6e",
+      "geometryHash": "459897befb9c8bcbdc03fbb2276c89c31aff24fc0a4893c10f0b2641ab2e145e",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.8",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "01f412e3f0fdec2e47df35033460e28928da5997ea2424b9c0409193507c7d5a",
+      "materialHash": "472a700b01e49f9cc4822fb0cbf3c9e5e1c42528095d0e1c3b450ec3a0938256",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -333,25 +333,18 @@
   "lods": [],
   "materials": [
     {
-      "hash": "01f412e3f0fdec2e47df35033460e28928da5997ea2424b9c0409193507c7d5a",
-      "id": "material:01f412e3f0fdec2e47df3503",
+      "hash": "472a700b01e49f9cc4822fb0cbf3c9e5e1c42528095d0e1c3b450ec3a0938256",
+      "id": "material:472a700b01e49f9cc4822fb0",
       "name": "esk_scorch",
       "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
-      "id": "material:143624083cd581b0939afdce",
-      "name": "esk_bare_steel",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "405b71ddc09f4d9a81f50904a6daf5d00fa5b9ef6e798ebe36b4422a42216719",
-      "id": "material:405b71ddc09f4d9a81f50904",
-      "name": "esk_patch_plate",
-      "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "5305fc668e4d72b1033337139ca107da7ea825b4e3f7570330e1052d54f1585a",
@@ -361,11 +354,60 @@
       "textures": []
     },
     {
-      "hash": "695c76668ce8672d176ef9f02fee907860d57dfaa883528137c2258347e01671",
-      "id": "material:695c76668ce8672d176ef9f0",
+      "hash": "5e380869f146cbd4e93634b064befba6aff16508f76f0eed000309daa8f4dff0",
+      "id": "material:5e380869f146cbd4e93634b0",
+      "name": "esk_struct_alloy",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "9966a6657be75991b7eeae34aa869e1ad7a177e0bd48cc48f6c373116cefde40",
+      "id": "material:9966a6657be75991b7eeae34",
+      "name": "esk_bare_steel",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "a165aa6b0dd346c69f27437158b0d744b6d172fa8887eee968366d89d9a07784",
+      "id": "material:a165aa6b0dd346c69f274371",
+      "name": "esk_patch_plate",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "b27db0266046f9a8047052b8585f14d834dc45fe210597ddfd124c08f7c8c9e9",
+      "id": "material:b27db0266046f9a8047052b8",
       "name": "esk_paint_industrial_ochre",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "be22fc38209109d7bc12285f39f62e37dd1a3ce1207285a7efa5c1f152eab929",
@@ -375,18 +417,18 @@
       "textures": []
     },
     {
-      "hash": "e7b6d4f2887c2d8cee4620fc022e1af88f84e9b4e675c4380234f068736d7ed7",
-      "id": "material:e7b6d4f2887c2d8cee4620fc",
+      "hash": "d37a51ad7ebe6dabbf6233f2beb317388aa3570e5edf77a3eae158d80f115e84",
+      "id": "material:d37a51ad7ebe6dabbf6233f2",
       "name": "esk_paint_logistics_teal",
       "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "ef83aaa905288b1ffc8a4f70a3e53b116e2023318bdaa0f61fc2789039568538",
-      "id": "material:ef83aaa905288b1ffc8a4f70",
-      "name": "esk_struct_alloy",
-      "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "parts_rack_wear",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "f0d8b86f276ed9e28482a52e204a0077eb4375206b39f72df7703cded517ac73",
@@ -1689,19 +1731,27 @@
       "sha256": "42fc2c22ed6b628f22957df618dc5c9eace0f2bc9819c3cdbc8d1c16a4d4d6eb"
     },
     "sourceGlb": {
-      "bytes": 26248,
-      "sha256": "c50646f62c9427742c85f2d943e816fc5619ae4065c0b174ce072dc9e2aa2b70",
+      "bytes": 92360,
+      "sha256": "a0c8e7e95280bb1e3988b6df5c4929c0bbfb73de2f744bc4403432aa4548bbb5",
       "uri": "place_illicit_transfer_frame.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 16937,
+      "sha256": "2a7d09a11b6828b57773070195bf12e96f6b1a26272e8902d67dffd51fce069e",
+      "uri": "assets/ships/render-packages/inputs/illicit-transfer-frame.json"
     }
   },
   "render": {
-    "bytes": 27564,
-    "sha256": "d340569d0692b5ef688f3347824116eacfd330a163bd819bfdddf11a363fabdc",
+    "bytes": 36752,
+    "resources": [
+      {
+        "bytes": 54142,
+        "mimeType": "image/ktx2",
+        "sha256": "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
+        "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
+      }
+    ],
+    "sha256": "fa866c1e170136afc8355405a431afbc915344a9d64200daf4fc638d778580af",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1813,47 +1863,47 @@
     },
     "materialProfiles": [
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 33,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 34,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 35,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 36,
         "role": "warning"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 37,
         "role": "signal"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 38,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 39,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 40,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 41,
         "role": "rubber"
       }
@@ -2108,7 +2158,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb"
   },
-  "runtimeHash": "744643223f9ca166678872d2c90b7227e405be673b1eed633382aec3696973ce",
+  "runtimeHash": "37982ef7f30c16716e6a7ccf6fef9f7d6a788ebda21456ca97f2a42e9b10d2c2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

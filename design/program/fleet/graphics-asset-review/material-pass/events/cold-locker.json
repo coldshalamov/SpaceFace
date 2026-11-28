@@ -1,0 +1,18 @@
+{
+  "packageKey": "cold-locker",
+  "packageSha256": "450eb03ed7ce1cd12b68c312b20dadd1f57026988787c3ff151d13662e4e1d31",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view. Panels, vents and lights visible on the box in this view. A developer relocation in Helios found the cold locker at the earlier blue shape location. Its live boundary rendered a translucent blue resolving marker at two samples about ten seconds apart, while authoredAssetState was loading. The player was then pulled away and the boundary left the scene, so the time to replace it with the detailed model remains unknown. A separate later capture raycast hit its authored low-detail resolving stand-in at that same screen area.",
+  "changes": "None yet.",
+  "evidence": [
+    ".devshots/place-material-review-industrial/place_cold_locker_inspect.png",
+    ".devshots/place-material-review-industrial/_sheet_inspect.png",
+    ".devshots/helios-blue-diamond-trace/hits.json",
+    ".devshots/helios-blue-diamond-trace/integrated.png",
+    ".devshots/helios-locker-loading/observations.json",
+    ".devshots/helios-locker-loading/frame-0.png",
+    ".devshots/helios-locker-loading/frame-1.png"
+  ],
+  "remaining": "Determine why and how long the live locker stays pending on the ordinary route; inspect the committed model in context and assess practical cost. The earlier blue shape is consistent with the recorded marker but was not sampled in that exact frame.",
+  "performance": "No shipping changes in this inspection."
+}

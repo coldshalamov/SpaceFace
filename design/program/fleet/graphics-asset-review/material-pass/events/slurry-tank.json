@@ -1,0 +1,13 @@
+{
+  "packageKey": "slurry-tank",
+  "packageSha256": "f9327bb82ae7660e461bba555094d3071beadaab8b99d23a6d1b3d1a26303e43",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Three vessels have bands and fittings; inspect shaded sides and their support frame.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-d/place_slurry_tank_inspect.png",
+    ".devshots/world-material-review-d/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

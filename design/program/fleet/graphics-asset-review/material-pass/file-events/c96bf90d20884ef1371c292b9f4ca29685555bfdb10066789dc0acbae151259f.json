@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/stations/station_depot3.webp",
+  "sha256": "881a8c8b00722c20ef50e59999a1b199f2dcbd4ed66e2fc8a8702b399610031d",
+  "status": "needs follow-up",
+  "reviewed": "Viewed the 1536x1024 station illustration in the labeled full-image contact sheet. It shares the industrial space-station style, warm lights and dark palette of the set; detail readability in its actual UI remains unverified.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/station-art-index.png",
+    "src/ui/loadingPresenter.js",
+    "src/ui/screens/codex.js"
+  ],
+  "remaining": "Check its actual runtime use, crop and legibility, and inspect its separate thumbnail variant."
+}

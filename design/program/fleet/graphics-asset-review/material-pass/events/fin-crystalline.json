@@ -1,0 +1,13 @@
+{
+  "packageKey": "fin-crystalline",
+  "packageSha256": "df85d32a2b01a6d4c644a2cbbedf9dff00d21fe78344580554b125929338762a",
+  "status": "needs follow-up",
+  "reviewed": "Isolated inspect view of modular component. Fine grid and cyan light bars visible.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/part-material-review-a/fin_crystalline_inspect.png",
+    ".devshots/part-material-review-a/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
+  "performance": "No shipping changes in this inspection."
+}

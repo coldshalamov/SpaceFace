@@ -1,0 +1,11 @@
+{
+  "path": "assets/background/deep-sky/anomaly-cold-halo.png",
+  "sha256": "ed60a291e15d1667d35bbb89f3ae908b25640de59098977970a93a8ec4d81724",
+  "status": "needs follow-up",
+  "reviewed": "Inspected image in the labeled contact sheet (2048x1024). A dark blue halo and nearby small body against a black field. Background use is defined in the deep-sky or painted-planet renderer.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/background-surface-index.png"
+  ],
+  "remaining": "Inspect the layered ordinary player-route appearance and assess readability, transitions and practical texture residency; the companion compressed version requires its own check."
+}

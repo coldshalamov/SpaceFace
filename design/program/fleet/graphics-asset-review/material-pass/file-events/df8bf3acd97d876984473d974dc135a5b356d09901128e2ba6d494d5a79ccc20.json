@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/engine_vector/engine_vector_wear_mask_1k.jpg",
+  "sha256": "9b0bb67a0bc7ec112cd128972f4c691fab9cce76bfbe3fa599706f2391f51857",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a wear mask. This source image's actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-2/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

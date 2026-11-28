@@ -1,0 +1,13 @@
+{
+  "packageKey": "var-station-trade-hub-mts-overlay-v01",
+  "packageSha256": "a3cb2b6ebdeede7235ccf5f06fad7df10e8cc929cf9ba758c58968105ec04585",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Overlay ring has lit modules; inspect mounted on its station.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-d/var_station_trade_hub_mts_overlay_v01_inspect.png",
+    ".devshots/world-material-review-d/_sheet_inspect.png"
+  ],
+  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

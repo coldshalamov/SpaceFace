@@ -1,0 +1,15 @@
+{
+  "packageKey": "welding-drone",
+  "packageSha256": "2d0eda7a3db9ecaec5983cf3ed3c3a808b08d01790bfa968069fd0c79620ff7f",
+  "status": "needs follow-up",
+  "reviewed": "Baseline, staged and final packed isolated views; current package structure checked.",
+  "changes": "Added shared painted-panel detail to the body; retained glass, lights and arms.",
+  "evidence": [
+    ".devshots/tanker-drone-final/place_welding_drone_inspect.png",
+    ".devshots/cargo-service-review-retry/place_welding_drone_inspect.png",
+    ".devshots/tanker-drone-packed-preview/place_welding_drone_inspect.png",
+    "test/tanker-drone-surface.test.mjs"
+  ],
+  "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
+  "performance": "6 packed primitives before and after; reuses an existing shared compressed image. Gameplay frame-time effect is unmeasured."
+}

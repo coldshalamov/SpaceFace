@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/place_station_trade_hub/normal.png",
+  "sha256": "34d528cfbcf175a409d63f0737134dedc630492752e52de97fdb894d38dfd359",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a normal map. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-7/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

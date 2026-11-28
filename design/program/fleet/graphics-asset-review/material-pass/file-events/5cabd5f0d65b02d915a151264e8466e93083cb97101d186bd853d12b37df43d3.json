@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/place_gate_jump_ring/basecolor.png",
+  "sha256": "b646c11aa7a865a88e2e489fc4b05542cc5d3514152ec303b8ca7029a9cc20fc",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a base-color image. This source image’s actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-6/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty mask regions may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

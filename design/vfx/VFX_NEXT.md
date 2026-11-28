@@ -13,7 +13,7 @@ implemented here as the five substrates. Its §9/§11 gate runtime assets and ma
 evidence behind the Ceres gate and an R8 lease; this packet stays clear of all of it. The R1 camera
 bands in [`CAMERA_VISIBLE_BUBBLE.md`](../graphics-sprints/CAMERA_VISIBLE_BUBBLE.md) control framing.
 
-Code and promotion notes: [`src/vfxnext/README.md`](../../src/vfxnext/README.md).
+Code and promotion notes: [`the removed `src/vfxnext/` (git history) README.md`](../../src/vfxnext/README.md).
 
 ## 1. What the brief asked for, and where it landed
 

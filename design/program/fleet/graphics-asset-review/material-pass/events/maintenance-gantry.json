@@ -1,0 +1,17 @@
+{
+  "packageKey": "maintenance-gantry",
+  "packageSha256": "bd9f9f4809b7124d5c18621d797b51e73110f5a7db663dbb59f02bd62ffa9d2e",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged inspect view. Gantry has lit rails and structural detail; inspect dark or thin supports at gameplay scale. The Foundry set selects the authored LOD1 when available. A development runtime inspection found mapped, UV-bearing cargo and merged static props on this integrated-GPU path; the normal Round 1 capture shows their gameplay-scale surroundings. The runtime material inspection does not identify each merged source individually.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/world-material-review-b/place_maintenance_gantry_inspect.png",
+    ".devshots/world-material-review-b/_sheet_inspect.png",
+    ".devshots/inspect-foundry-uv.mjs",
+    ".devshots/foundry-prop-map-runtime/report.json",
+    ".devshots/foundry-prop-map-runtime/frame.png",
+    ".devshots/foundry-macro-integrated-route/frames/01-17-results.png"
+  ],
+  "remaining": "Check the individual asset at other player-route angles and distances; determine whether apparent smoothness warrants a targeted change and measure practical rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

@@ -1,0 +1,12 @@
+{
+  "packageKey": "hull-frigate",
+  "packageSha256": "0fdc86fe7c4a933113c4189bdefd47693d6bb1d6f32176b7803e28e252ffe79f",
+  "status": "needs follow-up",
+  "reviewed": "Packaged isolated inspect view: Tall rear housing and long side bars are distinct; broad side surfaces appear dark and flat. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/hulls-material-review-a/hull_frigate_inspect.png"
+  ],
+  "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
+  "performance": "No shipping changes in this inspection."
+}

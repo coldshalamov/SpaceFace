@@ -1,0 +1,15 @@
+{
+  "key": "swarm-performance-observation",
+  "source": "src/render/renderer.js",
+  "sourceSha256": "1a6f9711413e26156ed70edc1f9a6544be1abed88633b89063c93ea98ed4f240",
+  "status": "needs follow-up",
+  "reviewed": "Profiled a 30-second Electron Swarm route on Intel integrated graphics at 1920x1080. The active route averaged 24.3 submissions/s at the configured cap with p95 66.7 ms and median 205 draw calls. Main-thread profile attributes material time to Three.js and render-frame work; it does not isolate a single texture or prove GPU causation. The short preceding ordinary run had 17–18 FPS samples with ten hostiles.",
+  "changes": "No performance code change; concurrent rendering work is present in the shared checkout.",
+  "evidence": [
+    ".devshots/graphics-swarm-performance-profile/profile.txt",
+    ".devshots/graphics-swarm-performance-profile/report.json",
+    ".devshots/foundry-brushed-integrated/report.json"
+  ],
+  "remaining": "Measure matched old/new floor texture gameplay, and address the active renderer/simulation cadence without reducing picture fidelity.",
+  "performance": "Profiling adds overhead; these data are diagnostic, not matched before/after or release acceptance."
+}

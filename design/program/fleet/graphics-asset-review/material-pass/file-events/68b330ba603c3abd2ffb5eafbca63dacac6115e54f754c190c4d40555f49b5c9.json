@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/parts/textures/cockpit_dome/cockpit_dome_trim_sheet_1k.jpg",
+  "sha256": "67417817a32493d18f8b4029faea29d3bb53e37c12c39f596b418ec0b99ca562",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in contact sheet as a trim sheet. This is a source image; its actual runtime binding and rendered effect have not been established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/texture-review-batch-1/contact.png"
+  ],
+  "remaining": "Trace the image to its authoring or runtime consumer and assess the corresponding model in game; dark or empty areas in a mask may be unused UV space.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

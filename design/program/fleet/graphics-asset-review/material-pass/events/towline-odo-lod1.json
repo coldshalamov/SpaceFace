@@ -1,0 +1,12 @@
+{
+  "packageKey": "towline-odo-lod1",
+  "packageSha256": "543f7e52cf807dbeb9fd0af9831b97277e654d7f3d2ffcfadc734b939ecc3463",
+  "status": "needs follow-up",
+  "reviewed": "Isolated packaged LOD1 inspect view: Teal hull and orange drum remain recognizable. Packaged geometry has 3263 vertex references and 2418 indexed triangles; preview observed 9 draws.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/lod-material-review-c/towline_odo_lod1_inspect.png"
+  ],
+  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+}
