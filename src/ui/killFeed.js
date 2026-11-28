@@ -1,0 +1,269 @@
+// WSA Part 2: the quiet combat kill feed. Pure resolvers (no DOM, no sim writes) plus a small
+// presenter — top-right, pointer-events none, at most four rows, gone after 4.5 s. Muted and
+// deaf players get the same "that one is down, and why" beat the audio floor carries.
+
+import { ENEMY_TYPES } from '../data/enemies.js';
+import { SHIPS } from '../data/ships.js';
+import { getMotionReduced } from './accessibility.js';
+
+const ENEMY_NAME_BY_ID = new Map();
+for (const row of (Array.isArray(ENEMY_TYPES) ? ENEMY_TYPES : [])) {
+  if (row && row.id && row.name) ENEMY_NAME_BY_ID.set(row.id, row.name);
+}
+const SHIP_NAME_BY_ID = new Map();
+for (const row of (Array.isArray(SHIPS) ? SHIPS : [])) {
+  if (row && row.id && row.name) SHIP_NAME_BY_ID.set(row.id, row.name);
+}
+
+// Bodies a kill feed never names: rocks, salvage, debris, munitions.
+const NON_COMBAT_TYPES = new Set(['asteroid', 'pickup', 'debris', 'projectile', 'mine', 'rock', 'cargo', 'canister']);
+
+function titleCaseWords(value) {
+  return String(value || '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+}
+
+function readableName(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const trimmed = raw.trim();
+  // A raw snake_case id is never player-facing copy.
+  if (/^[a-z][a-z0-9]*(_[a-z0-9]+)+$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+/**
+ * Plain-English victim name, or null for bodies the feed skips. The live entity's own name or
+ * callsign first, then the enemy-type and ship-definition catalogs, then a title-cased type
+ * word for genuine combat hulls. Never a raw snake_case id.
+ */
+export function resolveKillVictimName(payload, state) {
+  if (!payload || typeof payload !== 'object') return null;
+  const entity = state && state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(payload.id) : null;
+  const type = (entity && entity.type) || payload.type || payload.victimType || null;
+  if (type && NON_COMBAT_TYPES.has(type)) return null;
+  if (entity) {
+    const d = entity.data || {};
+    const ai = d.ai || {};
+    const named = [d.name, ai.name, d.callsign, d.scanLabel].map(readableName).find(Boolean);
+    if (named) return named;
+    const enemyId = d.enemyId || d.enemyTypeId || payload.victimClass;
+    if (enemyId && ENEMY_NAME_BY_ID.has(enemyId)) return ENEMY_NAME_BY_ID.get(enemyId);
+    const shipId = d.shipId || d.defId;
+    if (shipId && SHIP_NAME_BY_ID.has(shipId)) return SHIP_NAME_BY_ID.get(shipId);
+  }
+  const victimClass = payload.victimClass || (entity && entity.data && entity.data.enemyId) || null;
+  if (victimClass && ENEMY_NAME_BY_ID.has(victimClass)) return ENEMY_NAME_BY_ID.get(victimClass);
+  const shipClass = payload.shipId || (entity && entity.data && entity.data.defId) || null;
+  if (shipClass && SHIP_NAME_BY_ID.has(shipClass)) return SHIP_NAME_BY_ID.get(shipClass);
+  if (type && (type === 'ship' || type === 'boss' || type === 'base' || type === 'drone')) {
+    const fallback = titleCaseWords(payload.victimClass || type);
+    return fallback || null;
+  }
+  return null;
+}
+
+const CAUSE_LABELS = Object.freeze({
+  thrown: 'Thrown',
+  massline: 'Massline',
+  massline_throw: 'Massline',
+  massline_whip: 'Massline',
+  terrain: 'Wall crush',
+  terrain_collision: 'Wall crush',
+  collision: 'Collision',
+  ship_collision: 'Collision',
+  field: 'Burn',
+  hazard: 'Burn',
+  corona: 'Burn',
+  reentry: 'Burn',
+  thermal: 'Burn',
+  plasma: 'Plasma',
+  furnace: 'Furnace',
+  crusher: 'Rock slam',
+  sinkhole: 'Rock slam',
+  explosive: 'Blast',
+  shockwave: 'Blast',
+  kinetic: 'Guns',
+  direct: 'Guns',
+  generic: 'Guns',
+  beam: 'Beam',
+  railgun: 'Railgun',
+  ram: 'Ram',
+});
+
+/**
+ * Concise 1–2 word cause label covering every live cause: the canonical kill causality
+ * vocabulary (kinetic/explosive/terrain_collision/ship_collision), the chain-cause words, and
+ * the environmental causes — with the presentation surface refining a terrain kill.
+ */
+export function resolveKillCauseLabel(payload) {
+  if (!payload || typeof payload !== 'object') return 'Guns';
+  const presentation = payload.presentation || null;
+  const cause = typeof payload.cause === 'string' ? payload.cause
+    : (presentation && typeof presentation.cause === 'string' ? presentation.cause : 'generic');
+  const surface = presentation && typeof presentation.surface === 'string' ? presentation.surface : null;
+  if (cause === 'terrain_collision' || cause === 'terrain') {
+    if (surface === 'craft') return 'Ram';
+    return 'Wall crush';
+  }
+  if (cause === 'ship_collision') return surface === 'terrain' ? 'Wall crush' : 'Collision';
+  if (CAUSE_LABELS[cause]) return CAUSE_LABELS[cause];
+  return 'Guns';
+}
+
+/**
+ * Whether a kill earns a row: player-caused kills always; in Swarm every kill; otherwise only
+ * kills within 900 WU of the player ship. Never the player's own death, never non-ship bodies,
+ * never when the pilot switched the feed off in settings.
+ */
+export function shouldShowKillFeedEntry(payload, state) {
+  if (!payload || typeof payload !== 'object' || !state) return false;
+  if (state.settings && state.settings.gameplay && state.settings.gameplay.showKillFeed === false) return false;
+  if (payload.id != null && payload.id === state.playerId) return false;
+  if (!resolveKillVictimName(payload, state)) return false;
+  const presentation = payload.presentation || null;
+  const playerCaused = (payload.killerId != null && payload.killerId === state.playerId)
+    || !!(presentation && presentation.playerCaused === true);
+  if (playerCaused) return true;
+  const run = state.run;
+  if (run && (run.kind === 'survival' || run.kind === 'swarm') && run.phase !== 'inactive') return true;
+  const pos = payload.pos || (payload.x != null ? { x: payload.x, z: payload.z } : null);
+  const player = state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(state.playerId) : null;
+  if (pos && player && player.pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)) {
+    const dist = Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z);
+    if (dist <= 900) return true;
+  }
+  return false;
+}
+
+/** One feed row's worth of copy, or null when the kill earns none. */
+export function formatKillFeedEntry(payload, state) {
+  if (!shouldShowKillFeedEntry(payload, state)) return null;
+  const victim = resolveKillVictimName(payload, state);
+  if (!victim) return null;
+  const presentation = payload.presentation || null;
+  const playerCaused = (payload.killerId != null && payload.killerId === state.playerId)
+    || !!(presentation && presentation.playerCaused === true);
+  return {
+    victim,
+    cause: resolveKillCauseLabel(payload),
+    playerCaused,
+    killerLabel: playerCaused ? 'You' : null,
+  };
+}
+
+const FEED_CSS = `
+.sf-killfeed { position:absolute; top:76px; right:18px; z-index:12; display:flex; flex-direction:column;
+  align-items:flex-end; gap:4px; pointer-events:none; max-width:300px; }
+.sf-killfeed__row { display:flex; align-items:baseline; gap:7px; padding:3px 9px;
+  background:color-mix(in srgb, var(--dp-ink-dim, #10181f) 55%, transparent);
+  border-radius:2px; font-size:12px; letter-spacing:0.02em; line-height:1.3;
+  opacity:0; transform:translateX(10px); transition:opacity 180ms ease-out, transform 180ms ease-out; }
+.sf-killfeed__row.is-live { opacity:0.92; transform:translateX(0); }
+.sf-killfeed__row.is-fading { opacity:0; transform:translateX(6px); transition:opacity 320ms ease-in, transform 320ms ease-in; }
+.sf-killfeed__row--still { transition:none !important; }
+.sf-killfeed__killer { color:var(--dp-hand, #ffb84d); font-weight:600; }
+.sf-killfeed__victim { color:var(--dp-phos, #cfe6ee); }
+.sf-killfeed__cause { color:var(--dp-ink-dim, #8fa3b0); font-size:12px; opacity:0.82; }
+.sf-killfeed__row.is-world .sf-killfeed__victim { color:color-mix(in srgb, var(--dp-phos, #cfe6ee) 55%, transparent); }
+.sf-killfeed__row.is-world .sf-killfeed__cause { color:color-mix(in srgb, var(--dp-ink-dim, #8fa3b0) 70%, transparent); }
+`;
+
+const MAX_ROWS = 4;
+const ROW_TTL = 4.5;
+
+/**
+ * The quiet kill feed presenter. Rows arrive on entity:killed, slide in unless motion is
+ * reduced, hold, then fade and free themselves. `tick(dt)` is driven by the HUD frame so the
+ * feed pauses with the sim and leaks no timers.
+ */
+export function createKillFeed({ bus, state, root } = {}) {
+  const doc = (root && root.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+  if (!doc) throw new Error('createKillFeed needs a document');
+  if (!doc.getElementById('sf-killfeed-style')) {
+    const style = doc.createElement('style');
+    style.id = 'sf-killfeed-style';
+    style.textContent = FEED_CSS;
+    (doc.head || doc.documentElement).appendChild(style);
+  }
+  const el = doc.createElement('div');
+  el.className = 'sf-killfeed';
+  el.setAttribute('aria-live', 'off');
+  (root || doc.body).appendChild(el);
+
+  const rows = [];
+
+  function removeRow(row) {
+    if (row.node.parentNode) row.node.parentNode.removeChild(row.node);
+    const at = rows.indexOf(row);
+    if (at >= 0) rows.splice(at, 1);
+  }
+
+  function push(entry) {
+    if (!entry || !entry.victim) return null;
+    const still = getMotionReduced();
+    const node = doc.createElement('div');
+    node.className = 'sf-killfeed__row' + (entry.playerCaused ? ' is-player' : ' is-world') + (still ? ' sf-killfeed__row--still' : '');
+    if (entry.killerLabel) {
+      const killer = doc.createElement('span');
+      killer.className = 'sf-killfeed__killer';
+      killer.textContent = entry.killerLabel;
+      node.appendChild(killer);
+    }
+    const victim = doc.createElement('span');
+    victim.className = 'sf-killfeed__victim';
+    victim.textContent = entry.victim;
+    node.appendChild(victim);
+    if (entry.cause) {
+      const cause = doc.createElement('span');
+      cause.className = 'sf-killfeed__cause';
+      cause.textContent = entry.cause;
+      node.appendChild(cause);
+    }
+    el.appendChild(node);
+    const row = { node, age: 0, live: false, fading: false };
+    rows.push(row);
+    // Reveal on the next frame so the transition runs (instant when motion is reduced).
+    if (still) node.classList.add('is-live');
+    else if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => node.classList.add('is-live'));
+    else node.classList.add('is-live');
+    while (rows.length > MAX_ROWS) removeRow(rows[0]);
+    return row;
+  }
+
+  function tick(dt) {
+    const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.5) : 0;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i];
+      row.age += step;
+      if (row.age >= ROW_TTL) {
+        if (getMotionReduced()) { removeRow(row); continue; }
+        if (!row.fading) {
+          row.fading = true;
+          row.node.classList.add('is-fading');
+          row.node.classList.remove('is-live');
+        }
+        if (row.age >= ROW_TTL + 0.4) removeRow(row);
+      }
+    }
+  }
+
+  function clear() {
+    for (let i = rows.length - 1; i >= 0; i--) removeRow(rows[i]);
+  }
+
+  const unsubscribe = bus && typeof bus.on === 'function'
+    ? bus.on('entity:killed', (payload) => {
+        const entry = formatKillFeedEntry(payload, state);
+        if (entry) push(entry);
+      }, { presentation: true })
+    : null;
+
+  function destroy() {
+    if (typeof unsubscribe === 'function') { try { unsubscribe(); } catch (_) { /* bus teardown is best effort */ } }
+    clear();
+    if (el.parentNode) el.parentNode.removeChild(el);
+  }
+
+  return { el, push, tick, clear, destroy };
+}

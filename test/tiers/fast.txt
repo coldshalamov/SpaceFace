@@ -78,3 +78,4 @@ test/ws3-swarm-shop-window-polish.test.mjs
 test/ws4-adventure-discovery-receipts.test.mjs
 test/ws5-combat-juice-audio-hud.test.mjs
 test/ws6-overlay-a11y-polish.test.mjs
+test/wsa-heat-and-killfeed.test.mjs

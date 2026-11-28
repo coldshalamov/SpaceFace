@@ -76,8 +76,13 @@ test('gun readiness follows cooldown, heat vent and capacitor, then returns to a
   gun._heat = 100;
   assert.equal(line(state, 'wpn_snarl_s').status, 'cooldown');
   gun._heat = 0;
+  // weaponVentUntil is retired (per-gun _lockUntil is the one law) — a stale ship-wide vent
+  // deadline must NOT cool the gun anymore.
   ship.data.weaponVentUntil = 11;
+  assert.equal(line(state, 'wpn_snarl_s').status, 'armed');
+  gun._lockUntil = 12;
   assert.match(line(state, 'wpn_snarl_s').text, /cooling$/);
+  gun._lockUntil = 0;
   state.simTime = 11;
   ship.cap = 0;
   assert.equal(line(state, 'wpn_snarl_s').status, 'cooldown');

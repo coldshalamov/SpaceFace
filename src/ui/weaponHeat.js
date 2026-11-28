@@ -51,3 +51,38 @@ export function weaponHeatSummary(weapons, out = null, simTime = null) {
   summary.armed = true;
   return summary;
 }
+
+/**
+ * Per-mount heat descriptors for the cluster's per-gun strip — the exact arithmetic of
+ * `weaponHeatSummary` (heatMax fallback 100, `_heat`, the shared amber band, `_lockUntil`
+ * against simTime), per gun instead of aggregated. Up to 6 mounted slots. Pass `out` to reuse
+ * one scratch array across frames: entries are mutated in place, never freshly allocated.
+ */
+export function weaponHeatSlots(weapons, simTime = null, out = null) {
+  const slots = out || [];
+  let count = 0;
+  if (Array.isArray(weapons)) {
+    const hasClock = Number.isFinite(simTime);
+    for (let i = 0; i < weapons.length && count < 6; i++) {
+      const w = weapons[i];
+      if (!w) continue;
+      const hMax = Number.isFinite(w.heatMax) ? w.heatMax : 100;
+      const hCur = w._heat || 0;
+      let frac = hMax > 0 ? hCur / hMax : 0;
+      if (frac < 0) frac = 0; else if (frac > 1) frac = 1;
+      const lockUntil = Number(w._lockUntil);
+      const locked = hasClock && Number.isFinite(lockUntil) && simTime < lockUntil;
+      const desc = slots[count] || (slots[count] = {});
+      desc.index = i;
+      desc.defId = w.defId || null;
+      desc.frac = frac;
+      desc.pct = Math.round(frac * 100);
+      desc.amber = frac >= HEAT_AMBER_BAND;
+      desc.locked = locked || (hMax > 0 && hCur >= hMax);
+      desc.lockRemainingS = locked ? lockUntil - simTime : 0;
+      count++;
+    }
+  }
+  slots.length = count;
+  return slots;
+}

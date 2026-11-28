@@ -60,9 +60,7 @@ function gunReadiness(state, ship, accepts, emptyText = 'no primary weapon') {
   const guns = (ship?.data?.weapons || []).filter(w => accepts(w.defId));
   if (!guns.length) return { status: 'empty', text: emptyText };
   const simT = state.simTime || 0;
-  if ((ship.data.weaponVentUntil || 0) > simT) {
-    return { status: 'cooldown', text: 'cooling' };
-  }
+  // The ship-wide weaponVentUntil is retired: per-gun _lockUntil below is the one law.
   const ready = guns.some(w => {
     if ((w._lockUntil || 0) > simT) return false;
     const def = weapons.get(w.defId) || {};
