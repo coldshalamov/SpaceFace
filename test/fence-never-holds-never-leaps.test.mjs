@@ -100,6 +100,14 @@ test('a 400 ms delivery burst is caught up near 1x, not re-seated or leapt', () 
   assert.equal(r.gapResets, 0);
 });
 
+test('an 800 ms backlog is too deep to close near 1x: it re-seats once and the drawn pose heals, no teleport', () => {
+  const r = run({ burstMs: 800 });
+  assert.equal(r.gapResets, 1, 'the presented moment re-seats instead of replaying 0.8 s at 2x');
+  // The body really is ~125 wu further on. The drawn pose keeps last frame's place and the
+  // correction blend carries it there over a few frames (it snapped the whole way before).
+  assert.ok(r.maxShock < 25, `worst per-frame jump beyond continuation ${r.maxShock.toFixed(2)} wu`);
+});
+
 // ENGINE slice 3 — the player's ship (the lead body) is drawn at the stream's estimated now, a
 // whole playout delay ahead of the interpolated world. Through a silence it holds with the world
 // (same coast bound) and never steps back or leaps.

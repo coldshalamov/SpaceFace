@@ -104,9 +104,13 @@ const PLAYOUT_MAX_FRAME_GAP_S = 0.5;
  * the gap in one frame (the old τ = 30 ms was ~3× too fast and read as a jump).
  */
 export const PLAYOUT_CORRECTION_TAU_S = 0.1;
-/** Ordinary presented-rate correction bounds: a few percent either side of the stream's own rate. */
+/**
+ * Ordinary presented-rate correction bounds. Speeding up is held to a few percent (a fast-forward
+ * is the blip); slowing down keeps its 20 % so the playout reserve rebuilds after a dry spell —
+ * every world layer slows with it, which reads as one steady picture.
+ */
 const PLAYOUT_RATE_FAST = 1.08;
-const PLAYOUT_RATE_SLOW = 0.92;
+const PLAYOUT_RATE_SLOW = 0.8;
 /** A measured stream rate below this is a slow stream (it re-seeds the rate quickly on recovery). */
 const PLAYOUT_SLOW_STREAM_RATE = 0.8;
 /** The player-lead clock's servo bounds around the same stream rate (it shares the world's pace). */
@@ -655,6 +659,10 @@ export function createSnapshotFence(options = {}) {
   let blendDt = 0;
   let blendPrevPresentedS = NaN;   // presented time of the previous drawn frame
   let blendHistoryChanged = false; // a pack committed since the previous drawn frame
+  // A backlog re-seat moved the presented moment forward this frame. Each body is then somewhere
+  // else for a good reason; its drawn pose keeps last frame's place and the heal carries it over a
+  // few frames instead of teleporting it (a jump past BLEND_TELEPORT_WU still snaps).
+  let blendReseatHeal = false;
   let blendSeenSequence = -1;
   let blendPrevValid = false;
   const blendPrevPair = { a: -1, b: -1, alpha: 1 };
@@ -683,7 +691,20 @@ export function createSnapshotFence(options = {}) {
       }
       rec.gen = gen; rec.ox = 0; rec.oz = 0; rec.oyaw = 0; rec.wx = 0; rec.wz = 0; rec.wyaw = 0;
     } else if (rec.frame !== blendFrame) {
-      if (blendHistoryChanged && blendPrevValid) {
+      if (blendReseatHeal) {
+        const jx = rec.dx - x;
+        const jz = rec.dz - z;
+        const jump = Math.hypot(jx, jz);
+        if (jump > BLEND_JUMP_WU && jump <= BLEND_TELEPORT_WU) {
+          rec.ox = jx; rec.oz = jz;
+          rec.wx = 0; rec.wz = 0;
+        } else {
+          rec.ox = 0; rec.oz = 0; rec.wx = 0; rec.wz = 0;
+        }
+        const dyaw = wrapPi((rec.ryaw + rec.oyaw) - yaw);
+        rec.oyaw = Math.abs(dyaw) > BLEND_YAW_JUMP_RAD && Math.abs(dyaw) < Math.PI * 0.75 ? dyaw : 0;
+        rec.wyaw = 0;
+      } else if (blendHistoryChanged && blendPrevValid) {
         const was = id === leadEntityId
           ? (blendPrevLeadValid ? rawPoseForPair(blendPrevLeadPair, id, blendScratch, slotHint) : null)
           : rawPoseForPair(blendPrevPair, id, blendScratch, slotHint);
@@ -1001,6 +1022,7 @@ export function createSnapshotFence(options = {}) {
       // Blend bookkeeping: the moment drawn last frame, and whether history changed since.
       blendPrevPresentedS = presentedValid ? presentedTime : NaN;
       blendHistoryChanged = current.sequence !== blendSeenSequence;
+      blendReseatHeal = false;
       blendSeenSequence = current.sequence;
       // Learn the reply cadence before the silence decision. A new commit's sim delta is the
       // cadence sample (not the presented-clock delta, which is 0 on frames between replies and
@@ -1111,7 +1133,10 @@ export function createSnapshotFence(options = {}) {
         // the delayed target is behind the pose we already drew.
         const target = current.simTime - playoutDelayS;
         presentedTime = reset ? target : Math.max(presentedTime, target);
-        drawnRecords.clear();
+        // A new stream forgets every drawn pose. A re-seat inside one stream keeps them: the
+        // drawn-pose blend heals each body from where it was last drawn (see blendReseatHeal).
+        if (reset) drawnRecords.clear();
+        blendReseatHeal = !reset;
         blendPrevPresentedS = NaN;
         clearPresentedPair();
         rateWallS = 0;
