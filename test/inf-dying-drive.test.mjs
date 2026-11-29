@@ -101,16 +101,16 @@ test('actual player stream applies hull dimming each frame and restores healthy 
   const ship = { id: 9, hull: 100, hullMax: 100 }, socket = [{ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 }];
   const drive = { drive: 1, throttle: 1 };
   for (let i = 0; i < 80; i++) stream.update(1/60, socket, drive, { reducedFlash: true }, ship, 1);
-  const healthy = stream._throats[0].material.uniforms.uRadiance.value;
+  const healthy = stream._throat.material.uniforms.uRadiance.value;
   ship.hull = 5;
   stream.update(1/60, socket, drive, { reducedFlash: true }, ship, 1);
-  const hurt = stream._throats[0].material.uniforms.uRadiance.value;
+  const hurt = stream._throat.material.uniforms.uRadiance.value;
   stream.update(1/60, socket, drive, { reducedFlash: true }, ship, 8);
   assert.ok(hurt < healthy);
-  assert.ok(Math.abs(stream._throats[0].material.uniforms.uRadiance.value - hurt) < 1e-4);
+  assert.ok(Math.abs(stream._throat.material.uniforms.uRadiance.value - hurt) < 1e-4);
   ship.hull = 100;
   stream.update(1/60, socket, drive, { reducedFlash: true }, ship, 9);
-  assert.ok(stream._throats[0].material.uniforms.uRadiance.value > hurt);
+  assert.ok(stream._throat.material.uniforms.uRadiance.value > hurt);
   stream.dispose();
 });
 

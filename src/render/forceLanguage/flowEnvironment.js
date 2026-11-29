@@ -1,6 +1,6 @@
 import { hasActiveSpatialHash } from '../../core/spatialQuery.js';
 import { readFrameOrigin } from '../frameCoordinates.js';
-import { presentedAnchorXZ } from '../presentedAnchor.js';
+import { presentedAnchorFrameEpoch, presentedAnchorXZ } from '../presentedAnchor.js';
 import { worldNowFor } from '../worldFrame.js';
 
 export const FLOW_ENVIRONMENT_CAPACITY = 3;
@@ -11,6 +11,49 @@ const MAX_SCAN = 1024;
 const CADENCE = 0.08;
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+
+// One shared neighbourhood read per drawn frame. Every field emitter that refreshes in the same
+// frame asks about largely the same bodies (fields cluster round the fight), so the solid/identity
+// test and the presented anchor of each candidate are resolved once per frame and shared by all
+// emitters instead of each emitter paying a fence resolve per candidate. Keyed by entity id with
+// retained records; the frame epoch comes from the shared presented-anchor frame, so outside an
+// open frame (fixtures, standalone callers) every read is resolved directly as before.
+const _sharedBodies = new Map();
+const SHARED_PRUNE_AT = 4096;
+let _sharedEpoch = 0;
+const _sharedPrune = (rec, id) => { if (rec.epoch !== _sharedEpoch) _sharedBodies.delete(id); };
+const _sharedAnchor = { x: 0, z: 0 };
+const _unsharedBody = { epoch: 0, entity: null, state: null, alpha: NaN, ok: false, x: 0, z: 0 };
+
+function resolveBody(rec, state, entity, alpha) {
+  rec.entity = entity; rec.state = state; rec.alpha = alpha;
+  // Prefer the immutable object occupying the current ID, not a stale indexed identity.
+  rec.ok = solid(entity, null) && !(state.entities?.get && state.entities.get(entity.id) !== entity);
+  if (rec.ok) {
+    presentedAnchorXZ(entity, alpha, _sharedAnchor);
+    rec.x = _sharedAnchor.x; rec.z = _sharedAnchor.z;
+  }
+  return rec;
+}
+
+function sharedBody(state, entity, alpha) {
+  const epoch = presentedAnchorFrameEpoch();
+  if (epoch === 0) return resolveBody(_unsharedBody, state, entity, alpha);
+  if (epoch !== _sharedEpoch) {
+    _sharedEpoch = epoch;
+    if (_sharedBodies.size > SHARED_PRUNE_AT) _sharedBodies.forEach(_sharedPrune);
+  }
+  let rec = _sharedBodies.get(entity.id);
+  if (rec === undefined) {
+    rec = { epoch: 0, entity: null, state: null, alpha: NaN, ok: false, x: 0, z: 0 };
+    _sharedBodies.set(entity.id, rec);
+  }
+  if (rec.epoch !== epoch || rec.entity !== entity || rec.state !== state || rec.alpha !== alpha) {
+    rec.epoch = epoch;
+    resolveBody(rec, state, entity, alpha);
+  }
+  return rec;
+}
 
 function materialFor(entity) {
   if (entity.type === 'asteroid') return entity.data?.typeId === 'ast_icy' ? 2 : 1;
@@ -132,13 +175,12 @@ export class FlowEnvironment {
   }
 
   _consider(entity) {
-    if (!solid(entity, this._excludeId)) return;
-    // Prefer the immutable object occupying the current ID, not a stale indexed identity.
-    if (this._state.entities?.get && this._state.entities.get(entity.id) !== entity) return;
+    if (!entity || entity.id == null || entity.id === this._excludeId) return;
+    const shared = sharedBody(this._state, entity, this._alpha);
+    if (!shared.ok) return;
     for (let i = 0; i < this.count; i++) if (this._bodies[i] === entity) return;
-    presentedAnchorXZ(entity, this._alpha, this._anchor);
-    const dx = this._anchor.x - this._origin.x - this._x;
-    const dz = this._anchor.z - this._origin.z - this._z;
+    const dx = shared.x - this._origin.x - this._x;
+    const dz = shared.z - this._origin.z - this._z;
     const distance = Math.max(0, Math.hypot(dx, dz) - entity.radius);
     if (distance > this._radius) return;
     let at = this.count;

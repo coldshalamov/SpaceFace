@@ -34,9 +34,11 @@ const FORGE_VERT = /* glsl */`
     float radius = mix(uMouthRadius, uAftRadius, aTube)
       * (0.76 + 0.24 * cos(aTube * 9.424778));
     vec3 local = vec3(position.x * radius, position.y * radius, aTube * uLength);
-    vec4 world = modelMatrix * vec4(local, 1.0);
+    // Every forge of one drive is one instance of one draw; the instance carries its nozzle pose.
+    mat4 forgeMatrix = modelMatrix * instanceMatrix;
+    vec4 world = forgeMatrix * vec4(local, 1.0);
     vWorldPos = world.xyz;
-    vNormal = normalize(mat3(modelMatrix) * vec3(position.x, position.y, 0.0));
+    vNormal = normalize(mat3(forgeMatrix) * vec3(position.x, position.y, 0.0));
     gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
@@ -119,10 +121,16 @@ function buildForgeGeometry(T) {
   return geo;
 }
 
-/** One steady forge. Sits at a nozzle and points along the direction the live plume leaves. */
+/**
+ * The steady forges of one drive: one per nozzle, all drawn as instances of ONE submission. Each
+ * forge sits at its nozzle and points along the direction the live plume leaves. The collar reads
+ * the drive envelope, which every nozzle of one drive shares, so the uniforms are common and only
+ * the pose is per instance. `opts.count` is the number of nozzles (default 1).
+ */
 export class DriveForge {
   constructor(T = THREE, opts = {}) {
     this.THREE = T;
+    this.count = Math.max(1, Math.min(8, Math.floor(opts.count || 1)));
     this.mouthScale = opts.mouthScale ?? FORGE_MOUTH_SCALE;
     this.aftScale = opts.aftScale ?? FORGE_AFT_SCALE;
     this.geometry = buildForgeGeometry(T);
@@ -145,15 +153,25 @@ export class DriveForge {
       depthWrite: false,
       depthTest: true,
       blending: T.AdditiveBlending,
+      // Both faces of the collar are shaded. Additive light with no depth write is
+      // order-independent, so the back and front faces go out in one submission (the two-pass
+      // transparent split adds an identical second draw and nothing to the picture).
       side: T.DoubleSide,
-      forceSinglePass: opts.forceSinglePass === true,
+      forceSinglePass: true,
       toneMapped: false,
     });
-    this.mesh = new T.Mesh(this.geometry, this.material);
+    this.mesh = new T.InstancedMesh(this.geometry, this.material, this.count);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 6;
     this.mesh.visible = false;
+    this.mesh.count = 0;
     this._aim = new T.Vector3();
+    this._pose = new T.Object3D();
+    this._shown = new Uint8Array(this.count);
+    // Per-forge nozzle pose (world-in-parent). The draw sits at the first shown nozzle so the
+    // transparent sort sees the collar where it is; instances are stored relative to it.
+    this._poses = Array.from({ length: this.count }, () => new T.Matrix4());
+    this._relative = new T.Matrix4();
   }
 
   attach(parent) {
@@ -164,14 +182,49 @@ export class DriveForge {
     if (camera) this.material.uniforms.uCamPos.value.copy(camera.position);
   }
 
+  _hide(index) {
+    this._shown[index] = 0;
+    this._poses[index].makeScale(0, 0, 0);
+    this._publishCount();
+  }
+
+  _publishCount() {
+    // Instances past the last shown forge are not submitted; a hidden forge below it is a
+    // zero-scale instance (no fragments).
+    let n = 0;
+    let anchor = -1;
+    for (let i = 0; i < this.count; i++) {
+      if (!this._shown[i]) continue;
+      n = i + 1;
+      if (anchor < 0) anchor = i;
+    }
+    this.mesh.count = n;
+    this.mesh.visible = n > 0;
+    if (anchor < 0) return;
+    const e = this._poses[anchor].elements;
+    const ax = e[12], ay = e[13], az = e[14];
+    if (this.mesh.position.x !== ax || this.mesh.position.y !== ay || this.mesh.position.z !== az) {
+      this.mesh.position.set(ax, ay, az);
+      this.mesh.updateMatrixWorld();
+    }
+    for (let i = 0; i < n; i++) {
+      const rel = this._relative.copy(this._poses[i]);
+      rel.elements[12] -= ax; rel.elements[13] -= ay; rel.elements[14] -= az;
+      this.mesh.setMatrixAt(i, rel);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
   /**
    * @param {{x:number,y:number,z:number,aftX?:number,aftY?:number,aftZ?:number}|null} nozzle where the bell is; its current aft axis is authoritative
    * @param {{x:number,y:number,z:number}|null} aft fallback direction for legacy callers only
    * @param {object} env current drive envelope; reads drive, boost and throatRadius
+   * @param {number} [index] which nozzle's forge (0..count-1)
    */
-  update(nozzle, aft, env) {
+  update(nozzle, aft, env, index = 0) {
+    const slot = Number.isInteger(index) && index >= 0 && index < this.count ? index : 0;
     if (!nozzle) {
-      this.mesh.visible = false;
+      this._hide(slot);
       return;
     }
 
@@ -186,7 +239,7 @@ export class DriveForge {
     const aimZ = hasNozzleAxis ? nozzle.aftZ : aft && aft.z;
     const aimLen = Math.hypot(aimX || 0, aimY || 0, aimZ || 0);
     if (!(aimLen > 1e-6)) {
-      this.mesh.visible = false;
+      this._hide(slot);
       return;
     }
 
@@ -200,15 +253,20 @@ export class DriveForge {
     u.uMouthRadius.value = throat * this.mouthScale;
     u.uAftRadius.value = throat * this.aftScale;
 
-    this.mesh.position.set(nozzle.x, nozzle.y, nozzle.z);
+    const pose = this._pose;
+    pose.position.set(nozzle.x, nozzle.y, nozzle.z);
     this._aim.set(
       nozzle.x + aimX / aimLen,
       nozzle.y + aimY / aimLen,
       nozzle.z + aimZ / aimLen,
     );
-    this.mesh.lookAt(this._aim);
-    this.mesh.updateMatrixWorld();
-    this.mesh.visible = drive > 0.004;
+    pose.lookAt(this._aim);
+    const shown = drive > 0.004;
+    pose.scale.setScalar(shown ? 1 : 0);
+    pose.updateMatrix();
+    this._poses[slot].copy(pose.matrix);
+    this._shown[slot] = shown ? 1 : 0;
+    this._publishCount();
   }
 
   inspect() {
@@ -219,18 +277,20 @@ export class DriveForge {
       temporalModulation: false,
       aimSource: 'current-nozzle-axis',
       visible: !!this.mesh.visible,
+      instances: this.mesh.count,
       lengthWU: this.material.uniforms.uLength.value,
       mouthRadius: this.material.uniforms.uMouthRadius.value,
     };
   }
 
   contextLossResources() {
-    return [this.mesh, this.geometry, this.material].filter(Boolean);
+    return [this.mesh, this.geometry, this.material, this.mesh.instanceMatrix].filter(Boolean);
   }
 
   dispose() {
     this.geometry.dispose();
     this.material.dispose();
+    this.mesh.dispose();
     if (this.mesh.parent) this.mesh.parent.remove(this.mesh);
   }
 }

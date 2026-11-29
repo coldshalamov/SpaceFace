@@ -57,7 +57,7 @@ function makeStream() {
 function sample(stream, sockets, owner, info) {
   stream.update(DT, sockets, info, A11Y, owner);
   const shape = stream._plumeShape;
-  const throat = stream._throats[0];
+  const throat = stream._throat;
   const dr = throat.material.uniforms.uDrive.value;
   const sm = Math.max(0, Math.min(1, dr / 0.45));
   const lit = sm * sm * (3 - 2 * sm);

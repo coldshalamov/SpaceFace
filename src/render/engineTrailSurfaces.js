@@ -230,7 +230,9 @@ export function createRibbonTrailMaterial(color) {
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    // Additive, no depth write: both faces in one submission draw the same picture as two passes.
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
 }
 
@@ -277,7 +279,9 @@ export function createBatchedRibbonTrailMaterial() {
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    // Additive, no depth write: both faces in one submission draw the same picture as two passes.
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
 }
 
@@ -352,7 +356,9 @@ export function createTrailStreakMaterial(color) {
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    // Additive, no depth write: both faces in one submission draw the same picture as two passes.
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
 }
 
@@ -368,7 +374,9 @@ export function createInstancedTrailStreakMaterial() {
     depthWrite: false,
     depthTest: true,
     blending: THREE.AdditiveBlending,
+    // Additive, no depth write: both faces in one submission draw the same picture as two passes.
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
 }
 

@@ -612,7 +612,10 @@ export function createContrailMaterial(T, opts = {}) {
     depthWrite: false,
     depthTest: true,
     blending: T.AdditiveBlending,
+    // Both faces of the sheath are shaded in one submission: additive light with no depth write is
+    // order-independent, so the two-pass transparent split only doubled the draw.
     side: T.DoubleSide,
+    forceSinglePass: true,
     toneMapped: false,
   });
 }

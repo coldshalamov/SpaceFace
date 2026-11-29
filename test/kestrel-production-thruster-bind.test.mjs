@@ -124,7 +124,7 @@ test('live Kestrel plume remains visible when the legacy HDR-energy toggle is of
   const plasma = system._energy && system._energy.plasmaStream;
   assert.ok(plasma && plasma.group && plasma.group.visible,
     'normal forward thrust must publish a visible production plume');
-  assert.ok(plasma._throats.some((throat) => throat.visible),
+  assert.ok(plasma._throat.visible && plasma._throat.count > 0,
     'at least one plume element must reach the live draw list');
 
   system._disposeEnergy();

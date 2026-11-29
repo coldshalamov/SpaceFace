@@ -429,8 +429,8 @@ test('VFX providers publish off-graph tier and raw texture resources', () => {
   plasma._centerTex = centerTexture;
   plasma._ribbons = { contextLossResources: () => [{ isBufferGeometry: true }] };
   plasma._trails = [{ contextLossResources: () => [contrailTexture] }];
-  plasma._forges = [];
-  plasma._throats = [];
+  plasma._forge = null;
+  plasma._throat = null;
   const plasmaResources = plasma.contextLossResources();
   assert.ok(plasmaResources.includes(centerTexture), 'plasma center texture must be published');
   assert.ok(plasmaResources.includes(contrailTexture), 'contrail path texture must be published');

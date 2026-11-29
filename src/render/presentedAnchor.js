@@ -21,12 +21,63 @@ const MAX_CONTINUITY_SPAN_WU = 400;
 // Reused scratch for the fence read (one anchor at a time; never retained).
 const _fencePoseScratch = { x: 0, y: 0, z: 0, rot: 0, valid: false };
 
+// One presented-pose cache per drawn frame. Inside an open anchor frame every reader of the same
+// id (field-flow neighbourhoods, tethers, status matter, beams) shares one fence resolve instead of
+// each paying the bracket lookup again. The fence pose only changes between frames, so the cache is
+// opened at the start of a frame's effect update and closed after it; outside an open frame every
+// read goes straight to the fence exactly as before. Records are retained per id (no per-frame
+// allocation once an id has been seen) and pruned when they go unread for a long time.
+const POSE_CACHE_PRUNE_AT = 2048;
+const POSE_CACHE_STALE_FRAMES = 600;
+const _poseCache = new Map();
+let _frameOpen = false;
+let _frameEpoch = 0;
+let _frameFence = null;
+const _pruneVisit = (rec, id) => {
+  if (rec.epoch < _frameEpoch - POSE_CACHE_STALE_FRAMES) _poseCache.delete(id);
+};
+
+/** Open the shared presented-pose cache for one drawn frame's effect update. */
+export function beginPresentedAnchorFrame() {
+  _frameEpoch++;
+  _frameOpen = true;
+  _frameFence = getLatestSnapshotFence();
+  if (_poseCache.size > POSE_CACHE_PRUNE_AT) _poseCache.forEach(_pruneVisit);
+}
+
+/** Close the frame cache; later reads resolve against the fence directly again. */
+export function endPresentedAnchorFrame() {
+  _frameOpen = false;
+  _frameFence = null;
+}
+
+/** Current open anchor-frame epoch, or 0 while no frame is open. Lets readers key their own per-frame caches. */
+export function presentedAnchorFrameEpoch() {
+  return _frameOpen ? _frameEpoch : 0;
+}
+
+function resolveFencePose(fence, entityId, slotHint) {
+  const pose = fence.presentedPose(entityId, _fencePoseScratch, slotHint);
+  return pose && pose.valid === true ? pose : null;
+}
+
 function fencePresentedPose(entity, slotHint = -1) {
   if (!entity || entity.packetLineEndpoint || !Number.isSafeInteger(entity.id)) return null;
   const fence = getLatestSnapshotFence();
   if (!fence || typeof fence.presentedPose !== 'function') return null;
-  const pose = fence.presentedPose(entity.id, _fencePoseScratch, slotHint);
-  return pose && pose.valid === true ? pose : null;
+  if (!_frameOpen || fence !== _frameFence) return resolveFencePose(fence, entity.id, slotHint);
+  let rec = _poseCache.get(entity.id);
+  if (rec === undefined) {
+    rec = { epoch: 0, valid: false, x: 0, y: 0, z: 0, rot: 0 };
+    _poseCache.set(entity.id, rec);
+  }
+  if (rec.epoch !== _frameEpoch) {
+    rec.epoch = _frameEpoch;
+    const pose = resolveFencePose(fence, entity.id, slotHint);
+    rec.valid = pose !== null;
+    if (pose) { rec.x = pose.x; rec.y = pose.y; rec.z = pose.z; rec.rot = pose.rot; }
+  }
+  return rec.valid ? rec : null;
 }
 
 function representativeAnchorPose(state, entity) {

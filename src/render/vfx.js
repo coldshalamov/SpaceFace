@@ -122,7 +122,9 @@ import {
 } from './vfxProfiles.js';
 import { createRenderFrameMembrane } from './frameCoordinates.js';
 import { createBroodPresentation } from './broodPresentation.js';
-import { presentedAnchorRot, presentedAnchorXZ } from './presentedAnchor.js';
+import {
+  beginPresentedAnchorFrame, endPresentedAnchorFrame, presentedAnchorRot, presentedAnchorXZ,
+} from './presentedAnchor.js';
 import { representativeActorForId, representativePlayer, structuralActorIsSuperseded } from './representativeCombatActors.js';
 import { tetherVisualRadius } from '../runtime/combatLineFrames.js';
 import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
@@ -5450,7 +5452,8 @@ export const vfx = {
     if (entities && typeof entities.get === 'function') {
       bindKillStreak(layer.handoff, entities, now, indexedTypeScan(this.state, 'wrecks'));
     }
-    layer.update(now, (id, generation) => collisionVisualEntity(this, id, generation), this._isReduced(), entities);
+    this._causeEntityResolver ||= (id, generation) => collisionVisualEntity(this, id, generation);
+    layer.update(now, this._causeEntityResolver, this._isReduced(), entities);
   },
 
   _noteHullScarFromContact(p, tx, tz, severity) {
@@ -8144,7 +8147,8 @@ export const vfx = {
     }
     if (!rim) return false;
     const plan = resolveMasslineLatchRimPlan(tether, target, load, whip, rim.plan);
-    return updateMasslineLatchRim(rim, plan, dt, (x, z) => this._toLocalXZ(x, z, this._spawnLocalXZ));
+    this._latchRimLocalizer ||= (x, z) => this._toLocalXZ(x, z, this._spawnLocalXZ);
+    return updateMasslineLatchRim(rim, plan, dt, this._latchRimLocalizer);
   },
 
   _powerFx: null,
@@ -11699,7 +11703,18 @@ export const vfx = {
     return !!(this.state?.fields?.active?.length) || this.state?.hullBurst?.phase === 'active';
   },
 
+  // One drawn frame of effects. Every anchor reader inside it shares one presented-pose read per
+  // body (presentedAnchor.js frame cache); the cache is closed again before the frame is drawn.
   update(frameDt) {
+    beginPresentedAnchorFrame();
+    try {
+      this._updateFrame(frameDt);
+    } finally {
+      endPresentedAnchorFrame();
+    }
+  },
+
+  _updateFrame(frameDt) {
     if (this._destroyed === true) return;
     this._frameLowContactEmits = 0;
     this._vfxFrameSeq = (this._vfxFrameSeq || 0) + 1;
@@ -11953,10 +11968,10 @@ export const vfx = {
         this._scene.add(this._emergentPools.group);
       }
       if (this._emergentPools) {
-        this._emergentPools.update(this.state, (x, z, out) => this._toLocalXZ(x, z, out));
+        this._emergentPools.update(this.state, this._materialFieldLocalizer);
       }
     } else if (this._emergentPools) {
-      this._emergentPools.update(this.state, (x, z, out) => this._toLocalXZ(x, z, out));
+      this._emergentPools.update(this.state, this._materialFieldLocalizer);
     }
     // The sim ledger owns travel, attachments and expiry. Keep the presenter awake through its
     // short retirement even after the final mechanism has left the ledger.
@@ -13963,7 +13978,8 @@ export const vfx = {
     const energy = this._energy;
     const stream = energy && energy.plasmaStream;
     if (!stream || typeof stream.eventLightSource !== 'function') return false;
-    const release = () => this._releasePlayerPlumeEventLight();
+    this._plumeLightRelease ||= () => this._releasePlayerPlumeEventLight();
+    const release = this._plumeLightRelease;
     if (!player || !player.alive || player.type !== 'ship'
       || (player.flags && player.flags.docked)) {
       return release();

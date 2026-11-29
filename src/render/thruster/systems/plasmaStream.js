@@ -44,7 +44,9 @@ const THROAT_VERT = /* glsl */`
   varying vec2 vUv;
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    // One instance per bell: the instance carries the bell position, the camera-facing turn and the
+    // lamp radius, so every throat of the drive is one submission.
+    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
   }
 `;
 const THROAT_FRAG = /* glsl */`
@@ -93,6 +95,8 @@ const THROAT_FRAG = /* glsl */`
   }
 `;
 
+const THROAT_COUNT = 4;
+
 function createThroatMesh(T, color) {
   const geo = new T.PlaneGeometry(2, 2);
   const mat = new T.ShaderMaterial({
@@ -110,13 +114,17 @@ function createThroatMesh(T, color) {
     depthWrite: false,
     depthTest: true,
     blending: T.AdditiveBlending,
+    // A camera-facing additive disc has no visible back face to draw: one submission, not the
+    // two-pass transparent split.
     side: T.DoubleSide,
+    forceSinglePass: true,
     toneMapped: false,
   });
-  const mesh = new T.Mesh(geo, mat);
+  const mesh = new T.InstancedMesh(geo, mat, THROAT_COUNT);
   mesh.renderOrder = 11;
   mesh.frustumCulled = false;
   mesh.visible = false;
+  mesh.count = 0;
   return mesh;
 }
 
@@ -136,7 +144,9 @@ export class PlasmaStreamSystem {
     this._cam = { x: 0, y: 8, z: 12 };
     this._camObj = null;
     this.group = null;
-    this._throats = [];
+    // Every bell's throat lamp is one instance of one draw.
+    this._throat = null;
+    this._throatPose = new this.THREE.Object3D();
     this._time = 0;
     this._disposed = false;
     this._active = false;
@@ -164,9 +174,9 @@ export class PlasmaStreamSystem {
     this._ribbons = new PlasmaRibbonPlume(this.THREE, {});
     this._trails = [];
     this._trailNozzles = [];
-    // One forge per line: the mouth each line is drawn out of. Paired with the trail rather than
-    // with the bell, because it has to follow the line's heading, not the hull's.
-    this._forges = [];
+    // One forge mouth per line, each line's collar an instance of one forge draw. Paired with the
+    // trail rather than with the bell, because it has to follow the line's heading, not the hull's.
+    this._forge = null;
 
     // Rotational memory of the exhaust (owner ruling 2026-09-30: the jet flows back through a
     // turn instead of swinging rigidly with the hull). The recorder keeps the bell's heading
@@ -204,10 +214,9 @@ export class PlasmaStreamSystem {
     for (let i = 0; i < 4; i++) {
       this._trails.push(new ContrailTrail(this.THREE, {}));
       this._trailNozzles.push({ x: 0, y: 0, z: 0, aftX: -1, aftZ: 0 });
-      this._forges.push(new DriveForge(this.THREE, {}));
     }
+    this._forge = new DriveForge(this.THREE, { count: this._trails.length });
     this._contrail = this._trails[0];
-    this._forge = this._forges[0];
     this._env = createDriveEnvelope();
     // The visible gas of the live jet (head/tail), nozzle-local. See ribbon/plumeSlug.js: the
     // jet is a slug that is emitted at the throat and detaches on release, not a mesh scaled
@@ -280,7 +289,7 @@ export class PlasmaStreamSystem {
     // Contrails first, then the plume over them, then the throat quads. Traversals that take the last
     // matching mesh therefore keep landing where they used to.
     for (let i = 0; i < this._trails.length; i++) this._trails[i].attach(this.group);
-    for (let i = 0; i < this._forges.length; i++) this._forges[i].attach(this.group);
+    this._forge.attach(this.group);
     this._ribbons.attach(this.group);
     if (this._camObj) {
       this._setTrailCameras(this._camObj);
@@ -291,12 +300,9 @@ export class PlasmaStreamSystem {
     // look-dev gates) keep measuring the wake strips, not these quads.
     const throatCfg = this.recipe.throat || {};
     const throatColor = throatCfg.color || [0.5, 0.9, 1];
-    for (let ti = 0; ti < 4; ti++) {
-      const throat = createThroatMesh(T, throatColor);
-      throat.name = `sf-plasma-throat-${ti}`;
-      this.group.add(throat);
-      this._throats.push(throat);
-    }
+    this._throat = createThroatMesh(T, throatColor);
+    this._throat.name = 'sf-plasma-throat';
+    this.group.add(this._throat);
 
     scene.add(this.group);
     return this.group;
@@ -311,7 +317,7 @@ export class PlasmaStreamSystem {
     this._hasNozzle = false;
     this._lag.reset();
     this._lightSource.on = false;
-    for (let i = 0; i < this._throats.length; i++) this._throats[i].visible = false;
+    if (this._throat) { this._throat.visible = false; this._throat.count = 0; }
     if (this._ribbons) this._ribbons.reset();
     if (this._trails) {
       for (let i = 0; i < this._trails.length; i++) this._trails[i].reset();
@@ -343,11 +349,12 @@ export class PlasmaStreamSystem {
     add(this._centerTex);
     addProvider(this._ribbons);
     for (const trail of this._trails || []) addProvider(trail);
-    for (const forge of this._forges || []) addProvider(forge);
-    for (const throat of this._throats || []) {
-      add(throat);
-      add(throat.geometry);
-      add(throat.material);
+    addProvider(this._forge);
+    if (this._throat) {
+      add(this._throat);
+      add(this._throat.geometry);
+      add(this._throat.material);
+      add(this._throat.instanceMatrix);
     }
     return resources;
   }
@@ -361,10 +368,7 @@ export class PlasmaStreamSystem {
       for (let i = 0; i < this._trails.length; i++) this._trails[i].dispose();
       this._trails.length = 0;
     }
-    if (this._forges) {
-      for (let i = 0; i < this._forges.length; i++) this._forges[i].dispose();
-      this._forges.length = 0;
-    }
+    if (this._forge) this._forge.dispose();
     this._contrail = null;
     this._forge = null;
     this._lag = null;
@@ -373,11 +377,12 @@ export class PlasmaStreamSystem {
       this._centerTex = null;
     }
     if (this.group && this.group.parent) this.group.parent.remove(this.group);
-    for (let i = 0; i < this._throats.length; i++) {
-      this._throats[i].geometry.dispose();
-      this._throats[i].material.dispose();
+    if (this._throat) {
+      this._throat.geometry.dispose();
+      this._throat.material.dispose();
+      this._throat.dispose();
+      this._throat = null;
     }
-    this._throats.length = 0;
     this.group = null;
   }
 
@@ -645,10 +650,10 @@ export class PlasmaStreamSystem {
     let trailLive = 0;
     for (let ti = 0; ti < this._trails.length; ti++) {
       const trail = this._trails[ti];
-      const forge = this._forges[ti];
+      const forge = this._forge;
       if (ti >= nTrail) {
         trail.update(frameDt, null, this._ribbonShape);
-        forge.update(null, null, this._ribbonShape, 1);
+        forge.update(null, null, this._ribbonShape, ti);
         continue;
       }
       const sock = list ? list[ti] : this._fallbackNozzle;
@@ -671,7 +676,7 @@ export class PlasmaStreamSystem {
       // The forge takes its aim from the nozzle axis; the legacy `aft` fallback is never needed
       // here, so no dead aim vector is maintained.
       forge.setCamera(this._camObj);
-      forge.update(nz, null, this._ribbonShape, trail.bandFlash(this._ribbonShape.drive));
+      forge.update(nz, null, this._ribbonShape, ti);
     }
     this._active = emitting || trailLive >= 2 || slug.live || throatLive;
 
@@ -698,18 +703,29 @@ export class PlasmaStreamSystem {
     const throatOpacity = (throatCfg.opacity != null ? throatCfg.opacity : 0.9) * flashScale;
     const throatRadiance = (throatCfg.radiance != null ? throatCfg.radiance : 2.4)
       * (1 + boostSm * 0.35 + ignition * 0.55) * flashScale * dying.dim;
-    for (let ti = 0; ti < this._throats.length; ti++) {
-      const throat = this._throats[ti];
-      const sock = throatLive && list && ti < nSock ? list[ti] : null;
-      if (!sock) { throat.visible = false; continue; }
-      throat.visible = true;
-      throat.position.set(sock.x || 0, sock.y || 0, sock.z || 0);
-      throat.scale.setScalar(throatRadius);
-      if (this._camObj && this._camObj.quaternion) {
-        throat.quaternion.copy(this._camObj.quaternion);
-      } else {
-        throat.rotation.set(0, 0, 0);
+    const throat = this._throat;
+    const throatCount = throatLive && list ? Math.min(nSock, THROAT_COUNT) : 0;
+    const tPose = this._throatPose;
+    if (throatCount > 0) {
+      // The draw sits at the first bell so the transparent sort sees the lamp where it is; each
+      // instance is its bell relative to that.
+      const s0 = list[0];
+      const ox = s0.x || 0, oy = s0.y || 0, oz = s0.z || 0;
+      throat.position.set(ox, oy, oz);
+      if (this._camObj && this._camObj.quaternion) tPose.quaternion.copy(this._camObj.quaternion);
+      else tPose.quaternion.identity();
+      tPose.scale.setScalar(throatRadius);
+      for (let ti = 0; ti < throatCount; ti++) {
+        const sock = list[ti];
+        tPose.position.set((sock.x || 0) - ox, (sock.y || 0) - oy, (sock.z || 0) - oz);
+        tPose.updateMatrix();
+        throat.setMatrixAt(ti, tPose.matrix);
       }
+      throat.instanceMatrix.needsUpdate = true;
+    }
+    throat.count = throatCount;
+    throat.visible = throatCount > 0;
+    if (throatCount > 0) {
       const tu = throat.material.uniforms;
       tu.uTime.value = this._time;
       tu.uDrive.value = this._throatGlow;

@@ -20,7 +20,7 @@ function fixture() {
   return { owner, scene, player, warm: () => owner.warmupOpeningEffectSubsetForLoading({ playerPlasmaOnly: true }) };
 }
 
-test('finite player warm owns only the production plasma and keeps both forge face passes', () => {
+test('finite player warm owns only the production plasma and shades both forge faces in one submission', () => {
   const f = fixture(), warm = f.warm(), stream = f.owner._openingPlayerPlasma;
   try {
     assert.equal(warm.plasmaRoot, stream.group);
@@ -29,9 +29,12 @@ test('finite player warm owns only the production plasma and keeps both forge fa
     assert.equal(f.owner._openingRibbonExemplar, undefined);
     assert.equal(warm.isActive(), true);
     assert.equal(stream._ribbons.material.forceSinglePass, true);
-    assert.equal(stream._forges[0].material.side, THREE.DoubleSide);
-    assert.equal(stream._forges[0].material.forceSinglePass, false);
-    assert.equal(stream._throats[0].material.side, THREE.DoubleSide);
+    // Both collar faces stay shaded (DoubleSide); additive light with no depth write is order-free,
+    // so the forge goes out as one submission instead of the two-pass transparent split.
+    assert.equal(stream._forge.material.side, THREE.DoubleSide);
+    assert.equal(stream._forge.material.forceSinglePass, true);
+    assert.equal(stream._throat.material.side, THREE.DoubleSide);
+    assert.equal(stream._throat.material.forceSinglePass, true);
     assert.ok(f.owner._vfxContextLossResources().includes(stream._centerTex));
     assert.equal(warm.releaseWarmSamples(), true);
     assert.equal(stream.group.visible, false);
@@ -42,8 +45,8 @@ test('finite player warm owns only the production plasma and keeps both forge fa
 
 test('normal energy creation adopts the prepared plasma identities for the first real drive', () => {
   const f = fixture(), warm = f.warm(), stream = f.owner._openingPlayerPlasma;
-  const materials = [stream._ribbons.material, stream._forges[0].material, stream._throats[0].material];
-  const geometries = [stream._ribbons.geometry, stream._forges[0].geometry, stream._throats[0].geometry];
+  const materials = [stream._ribbons.material, stream._forge.material, stream._throat.material];
+  const geometries = [stream._ribbons.geometry, stream._forge.geometry, stream._throat.geometry];
   try {
     warm.releaseWarmSamples();
     delete f.owner._initEnergy;
@@ -54,8 +57,8 @@ test('normal energy creation adopts the prepared plasma identities for the first
     f.owner.state.mode = 'flight';
     stream.update(1 / 60, f.owner._productionPlumeSocketView,
       { drive: 1, throttle: 1, boost: 0, speed: 0 }, { lowQuality: true, qualityTier: 'low' }, f.player);
-    assert.deepEqual([stream._ribbons.material, stream._forges[0].material, stream._throats[0].material], materials);
-    assert.deepEqual([stream._ribbons.geometry, stream._forges[0].geometry, stream._throats[0].geometry], geometries);
+    assert.deepEqual([stream._ribbons.material, stream._forge.material, stream._throat.material], materials);
+    assert.deepEqual([stream._ribbons.geometry, stream._forge.geometry, stream._throat.geometry], geometries);
   } finally { f.owner._disposeEnergy(); }
 });
 

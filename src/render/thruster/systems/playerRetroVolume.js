@@ -266,7 +266,8 @@ export class PlayerRetroJets {
     this.maxNozzles = 2;
     this.group = null;
     this._plumes = [];
-    this._forges = [];
+    // One forge draw for every bow nozzle: the collars share the drive shape and colours.
+    this._forge = null;
     this._nozzles = [
       { x: 0, y: 0, z: 0, aftX: 1, aftY: 0, aftZ: 0 },
       { x: 0, y: 0, z: 0, aftX: 1, aftY: 0, aftZ: 0 },
@@ -325,15 +326,13 @@ export class PlayerRetroJets {
       plume.material.uniforms.uWidthFar.value = far;
       plume.attach(this.group);
       this._plumes.push(plume);
-
-      const forge = new DriveForge(T, {
-        lengthWU: 1.35, mouthScale: 0.82, aftScale: 1.06,
-        opacity: 0.24, radiance: 1.55, forceSinglePass: true,
-      });
-      forge.mesh.name = `${this.name}-forge-${i}`;
-      forge.attach(this.group);
-      this._forges.push(forge);
     }
+    this._forge = new DriveForge(T, {
+      count: this.maxNozzles, lengthWU: 1.35, mouthScale: 0.82, aftScale: 1.06,
+      opacity: 0.24, radiance: 1.55,
+    });
+    this._forge.mesh.name = `${this.name}-forge`;
+    this._forge.attach(this.group);
 
     scene.add(this.group);
     return this.group;
@@ -343,8 +342,8 @@ export class PlayerRetroJets {
     this._camObj = camera || null;
     for (let i = 0; i < this._plumes.length; i++) {
       this._plumes[i].setCamera(camera);
-      this._forges[i].setCamera(camera);
     }
+    if (this._forge) this._forge.setCamera(camera);
   }
 
   configure(engineProfileId, hullRadius) {
@@ -370,7 +369,9 @@ export class PlayerRetroJets {
       u.uCurve.value = 0.9;
       u.uFlowRate.value = this.variant.flow;
       u.uAxialFreq.value = 3.5;
-      const forge = this._forges[i].material.uniforms;
+    }
+    if (this._forge) {
+      const forge = this._forge.material.uniforms;
       forge.uCoreColor.value.set(engine.coreColor || '#ffffff');
       forge.uEdgeColor.value.set(engine.plumeCore || '#36c8ff');
     }
@@ -382,7 +383,7 @@ export class PlayerRetroJets {
     this.bite = 0;
     for (let i = 0; i < this._plumes.length; i++) {
       this._plumes[i].reset();
-      this._forges[i].update(null, null, this._shape);
+      if (this._forge) this._forge.update(null, null, this._shape, i);
     }
     for (const hw of this._litHardware) {
       hw.material.emissiveIntensity = hw.idle;
@@ -456,10 +457,10 @@ export class PlayerRetroJets {
 
     for (let i = 0; i < this.maxNozzles; i++) {
       const plume = this._plumes[i];
-      const forge = this._forges[i];
+      const forge = this._forge;
       if (i >= count) {
         plume.reset();
-        forge.update(null, null, shape);
+        forge.update(null, null, shape, i);
         continue;
       }
       const sock = sockets[i];
@@ -494,7 +495,7 @@ export class PlayerRetroJets {
       nz.aftY = -ay;
       nz.aftZ = -az;
       plume.update(frameDt * anim, nz, shape);
-      forge.update(nz, null, shape);
+      forge.update(nz, null, shape, i);
     }
 
     return {
@@ -534,10 +535,9 @@ export class PlayerRetroJets {
     this.reset();
     for (let i = 0; i < this._plumes.length; i++) {
       this._plumes[i].dispose();
-      this._forges[i].dispose();
     }
     this._plumes.length = 0;
-    this._forges.length = 0;
+    if (this._forge) { this._forge.dispose(); this._forge = null; }
     if (this.group && this.group.parent) this.group.parent.remove(this.group);
     this.group = null;
   }
