@@ -554,6 +554,9 @@ export function resolveActionLabel(state, action, { sep = '/', arrows = 'glyph',
   const codes = binding(state, action);
   if (!codes.length) {
     if (action === 'fire') return MOUSE_ACTION_LABELS.fire;
+    // R17: right mouse is the Line's fixed seat, so an unbound keyboard seat still has a key —
+    // never a blank or "unbound".
+    if (action === 'tether') return 'RMB';
     return empty;
   }
   if (codes.length === 2 && codes.includes('ShiftLeft') && codes.includes('ShiftRight')) return 'Shift';

@@ -185,7 +185,8 @@ test('the mounted Cluster follows live rebinds, prompt key ownership, and an int
     state.settings.controls.bindings.tether = [];
     mounted.update(state, player, true);
     assert.equal(key(), 'RMB', 'R17: clearing the keyboard binding still leaves the fixed right-mouse Line seat');
-    assert.doesNotMatch(socket().getAttribute('data-why') || '', /to reel in/);
+    assert.match(socket().getAttribute('data-why') || '', /Hold RMB to reel in/,
+      'R17: holding right mouse reels, so the hint still names it with the keyboard seat cleared');
     state.settings.controls.bindings.tether = ['KeyU'];
     state.player.tether.active = false;
     mounted.update(state, player, true);

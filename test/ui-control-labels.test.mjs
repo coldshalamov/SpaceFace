@@ -124,6 +124,13 @@ test('active ORRERY line controls name RMB with the live keyboard seat and omit 
   assert.equal(remapped.key, 'RMB / G', 'R17: RMB stays fixed while the keyboard seat remains remappable');
   assert.match(remapped.tip, /Hold RMB \/ G to reel in/);
 
+  // R17: "No prompt prints a blank or the word unbound" — the Line keeps right mouse when its
+  // keyboard seat is cleared.
+  state.settings.controls.bindings.tether = [];
+  assert.equal(resolveActionLabel(state, 'tether', { empty: 'unbound' }), 'RMB',
+    'R17: an unbound keyboard seat still names the fixed right-mouse Line');
+  state.settings.controls.bindings.tether = ['KeyG'];
+
   const host = Object.create(input);
   host._keys = { KeyI: true };
   assert.equal(host._held(state, 'forward'), true);

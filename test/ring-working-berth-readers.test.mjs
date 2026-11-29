@@ -111,11 +111,14 @@ test('default worker original working load reaches the real chart, target, Line 
     assert.match(inspect(state, contact), /Aim at the tub.*to latch.*gently to tow.*again to cut/);
     assert.doesNotMatch(objectInfoLine(load, state), /Salvageable/);
     state.settings.controls.bindings = { ...state.settings.controls.bindings, tether: ['KeyJ'] };
-    assert.match(inspect(state, contact), /tap J to latch.*tap J again to cut/,
+    // R17: the Line is right mouse plus its remappable key, so the copy names both seats.
+    assert.match(inspect(state, contact), /tap RMB \/ J to latch.*tap RMB \/ J again to cut/,
       'selected inspector resolves current binding rather than caching model copy');
-    assert.match(objectInfoLine(load, state), /tap J to latch.*tap J again to cut/);
+    assert.match(objectInfoLine(load, state), /tap RMB \/ J to latch.*tap RMB \/ J again to cut/);
     state.settings.controls.bindings.tether = [];
-    assert.match(inspect(state, contact), /Bind the Line control in Settings/);
+    // R17: right mouse is the Line's fixed seat, so clearing the key still leaves a real press.
+    assert.match(inspect(state, contact), /tap RMB to latch.*tap RMB again to cut/);
+    assert.doesNotMatch(inspect(state, contact), /Bind the Line control in Settings/);
     state.settings.controls.bindings.tether = ['KeyJ'];
     assert.match(acquisitionCaption(state, load), /^LOOSE ORE TUB · MASS 24 · /);
     const savedMass = load.mass, savedBody = load.physicsBody;
