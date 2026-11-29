@@ -1568,52 +1568,52 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.hornet-production-v1",
-    "expectedContentHash": "2ed09f27cd680aa978b181a037c1cc48b5e883d454cc65884d5fc02a5379cf3d",
+    "expectedContentHash": "36dba9616e21dbc5b5650c92e2e15e188d669215747b80f774775a116f0161f3",
     "key": "hornet-production-v1",
     "metadataUrl": "assets/ships/release/render-packages/hornet-production-v1/render-package.json",
     "runtimeAssetId": "SF_HORNET_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "701ca39cb8abeacc723296e0d90e45d4ba157acf448bb946ea4ad01849d1c684",
+    "sourceSha256": "f88d3a20b828425c8587ee74fe1a39afa1b888f97913b58fd470e3b29cf90c6e",
     "sourceUrl": "assets/ships/release/parts/wholeships/hornet_production_v1.glb"
   },
   {
     "assetId": "sf.render.hornet-production-v1-lod1",
-    "expectedContentHash": "20c3c16eb9d23241ea418550f283219af25eeb9b42272f56b946c1351f9dfaf9",
+    "expectedContentHash": "22b7741fe5a260edf0767d35acf0480c403e8360cf30da30c11d6c6ae01e423a",
     "key": "hornet-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/hornet-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_HORNET_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "215b08b83cb9495a994035f9f6e7b7461a91d338536347bc8c9b959a0002fde5",
+    "sourceSha256": "2a97edba572970f444bca49069290d43f441d0cd21541d34a92e9e3800ca5e1a",
     "sourceUrl": "assets/ships/release/parts/wholeships/hornet_production_v1_lod1.glb"
   },
   {
     "assetId": "sf.render.hornet-production-v1-lod2",
-    "expectedContentHash": "99bc58fbac73ca673f443d88f073a8d2e9c813d59f14c9c0451c299a1c4e5a66",
+    "expectedContentHash": "962d0d7ef324fdc5705e41cda86ae572ab453cbe9aa2f2f905c0697d67e76b5f",
     "key": "hornet-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/hornet-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_HORNET_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "86a5744056fb0debfecba7451ce79ffdce5a8701d7acb1793917c34610118aa9",
+    "sourceSha256": "b2f211931657e73b388d05a197bb0748e83f148b0d7100450403961233fd89c6",
     "sourceUrl": "assets/ships/release/parts/wholeships/hornet_production_v1_lod2.glb"
   },
   {
     "assetId": "sf.render.hornet-scn-interdictor",
-    "expectedContentHash": "6df35bb29a02a3df575851dfc2ad62d67dd17b8c00c7b0be44f0a06bbe39282c",
+    "expectedContentHash": "9a435c66a457f8fc50a70f8a413542eac75b9ebcc05c03b017056708bb64f9da",
     "key": "hornet-scn-interdictor",
     "metadataUrl": "assets/ships/release/render-packages/hornet-scn-interdictor/render-package.json",
     "runtimeAssetId": "SF_HORNET_SCN_INTERDICTOR",
     "slot": "hull",
-    "sourceSha256": "9da74aba5f9d92f7c4f66dcc7cab536cdb95e62dc7d845e4b1a5465cb4613b9f",
+    "sourceSha256": "78cb0551527ec7ee8e105092f24dd34e6b42d1f30b668864df729bc48cc06053",
     "sourceUrl": "assets/ships/release/parts/wholeships/hornet_scn_interdictor.glb"
   },
   {
     "assetId": "sf.render.hornet-scn-customs-cutter",
-    "expectedContentHash": "b585b4f054898b85eec5a7413508887473b180dfc08dd50994162203c37ad048",
+    "expectedContentHash": "60e03dd6da8e8dff105a9a8f977ef07f8a5b77da669813fbbc64ca69df4bb44e",
     "key": "hornet-scn-customs-cutter",
     "metadataUrl": "assets/ships/release/render-packages/hornet-scn-customs-cutter/render-package.json",
     "runtimeAssetId": "SF_HORNET_SCN_CUSTOMS_CUTTER",
     "slot": "hull",
-    "sourceSha256": "d35dd4f58e9bd528a736bd758a20bc2b53e686a7001e0d3eef739173ce8a5d56",
+    "sourceSha256": "ba34635dfacae16edaa9eb121fa5c67e6cccb5ffd6c9ded50ad9cc16de00046d",
     "sourceUrl": "assets/ships/release/parts/wholeships/hornet_scn_customs_cutter.glb"
   },
   {
