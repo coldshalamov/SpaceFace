@@ -175,6 +175,17 @@ test('every await in finalizeLoadedGame is a bounded wait', () => {
     'waitForInitialAuthoredVisualsWithRetry',
     'waitForRequiredOpeningPicture',
     'Promise',
+    // Bounded by its own internal race: waitForPhysics() gives the physics authority the shared
+    // openingGateBudgetMs() deadline and throws a typed GameStartReadinessError on expiry, so a
+    // never-settling backend cannot hold mode:'loading' open (D35).
+    'waitForPhysics',
+    // Bounded by its own 5000 ms deadline (`nowMs() < until`) around the nextFrame() loop, so a
+    // lane that never adopts the requested mode cannot hold mode:'loading' open either.
+    'requestOpeningAuthorityMode',
+    // Injected by the caller; every production path resolves to ordinaryFlightPicture's
+    // prepareOpening(), which retires its job at `expires = now() + stagingBudgetMs` and returns
+    // false on timeout instead of hanging the finalizer.
+    'prepareWorkerOpening',
   ]);
   for (const callee of awaited) {
     assert(allowed.has(callee),
@@ -223,8 +234,10 @@ test('a failed restore retains one visible failure panel with Retry and Back to 
   const start = main.indexOf('function failGameStart');
   const end = main.indexOf('async function waitForAuthoredPartLibrary', start);
   assert(start > 0 && end > start, 'the failure owner exists');
-  const fail = new Function('createTimeEffects', 'laneSetMode',
-    `${main.slice(start, end)}; return failGameStart;`)(createTimeEffects, laneSetMode);
+  // failGameStart clears the worker-opening veil through presentation helpers that main.js
+  // declares ABOVE it. Inject them as ports so the slice does not reference bindings it cannot see.
+  const fail = new Function('createTimeEffects', 'laneSetMode', 'clearWorkerOpening',
+    `${main.slice(start, end)}; return failGameStart;`)(createTimeEffects, laneSetMode, () => {});
   const state = { mode: 'loading', timeScale: 0, render: {}, ui: { screenStack: [] } };
   const bus = createBus();
   const { overlay } = mountStartupFailurePresenter(t, bus, state);
@@ -279,8 +292,8 @@ test('failed startup preserves a mounted retry screen and its error listener', (
   const main = readFileSync(MAIN_PATH, 'utf8');
   const start = main.indexOf('function failGameStart');
   const end = main.indexOf('async function waitForAuthoredPartLibrary', start);
-  const fail = new Function('createTimeEffects', 'laneSetMode',
-    `${main.slice(start, end)}; return failGameStart;`)(createTimeEffects, laneSetMode);
+  const fail = new Function('createTimeEffects', 'laneSetMode', 'clearWorkerOpening',
+    `${main.slice(start, end)}; return failGameStart;`)(createTimeEffects, laneSetMode, () => {});
   for (const screen of ['newGame', 'saveLoad']) {
     const state = { mode: 'loading', timeScale: 0, render: {}, ui: { screenStack: ['mainMenu', screen] } };
     const bus = createBus();
@@ -299,8 +312,8 @@ test('a failure listener starting a replacement route prevents stale recovery na
   const main = readFileSync(MAIN_PATH, 'utf8');
   const start = main.indexOf('function failGameStart');
   const end = main.indexOf('async function waitForAuthoredPartLibrary', start);
-  const fail = new Function('createTimeEffects', 'laneSetMode',
-    `${main.slice(start, end)}; return failGameStart;`)(createTimeEffects, laneSetMode);
+  const fail = new Function('createTimeEffects', 'laneSetMode', 'clearWorkerOpening',
+    `${main.slice(start, end)}; return failGameStart;`)(createTimeEffects, laneSetMode, () => {});
   const state = { mode: 'loading', timeScale: 0, render: {}, ui: { screenStack: [] } };
   const bus = createBus();
   const token = {};

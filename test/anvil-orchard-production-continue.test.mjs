@@ -116,11 +116,14 @@ test('production-composed Continue preserves an actual graphics rejection and ne
   } finally { gate.resolve(true); h.close(); }
 });
 
-test('a focused-export Chronicler placeholder refuses before production finalization', { timeout: 15000 }, async () => {
+test('a malformed Chronicler snapshot refuses before production finalization', { timeout: 15000 }, async () => {
   const setup = await productionContinueFixture();
   const broken = structuredClone(setup.envelope);
   setup.close();
-  broken.data.chronicler = {}; // the omitted-owner export, not production-generated memory
+  // A snapshot that claims memory but carries no valid schema version is corruption, not the
+  // legacy omitted-owner export (whose empty object is accepted as fresh memory — real shipped
+  // saves from v15-v18 carry `"chronicler": {}` verbatim, so an empty placeholder must load).
+  broken.data.chronicler = { schemaVersion: 9999, stories: [] };
   const h = await productionContinueFixture({ inputEnvelope: broken });
   try {
     assert.equal(await h.load(broken), false);
@@ -131,5 +134,21 @@ test('a focused-export Chronicler placeholder refuses before production finaliza
     assert.equal(failure.payload.region, 'chronicler');
     assert.match(failure.payload.error, /Invalid Chronicler snapshot: unsupported schemaVersion/);
     assert.equal(h.saves._restoring, false);
+  } finally { h.close(); }
+});
+
+test('the legacy empty Chronicler placeholder still loads as fresh memory', { timeout: 15000 }, async () => {
+  const setup = await productionContinueFixture();
+  const legacy = structuredClone(setup.envelope);
+  setup.close();
+  // v15-v18 saves were shipped with `chronicler: {}`. Refusing them would strand real players.
+  legacy.data.chronicler = {};
+  const h = await productionContinueFixture({ inputEnvelope: legacy });
+  try {
+    assert.equal(await h.load(legacy), true, 'an empty Chronicler placeholder is not corruption');
+    assert.ok(h.finalizerCalls() > 0, 'the production finalizer ran');
+    assert.equal(h.events.some(e => e.name === 'save:error'
+      && e.payload?.region === 'chronicler'), false,
+    'the empty placeholder did not fail chronicler validation');
   } finally { h.close(); }
 });

@@ -23,7 +23,16 @@ function section(first, next) {
   assert.ok(a >= 0 && b > a, `current main owner contains ${first}`);
   return main.slice(a, b);
 }
-const finalizerSource = section('async function finalizeLoadedGame(', '\n\nconst _loadingClearColor');
+// The finalizer calls presentation helpers (`clearWorkerOpening`, `setWorkerOpeningVeil`) that live
+// immediately after it in main.js. The slice must run from the finalizer through those helpers or
+// the evaluated source references bindings that do not exist, and every Continue test "crashes"
+// on a ReferenceError instead of testing anything.
+const finalizerSource = section('async function finalizeLoadedGame(', '\nasync function requestOpeningAuthorityMode(');
+
+// The widened slice now also contains main's presentation helpers and their own `const
+// _loadingClearColor`, which the fixture injects as a port. Drop that one declaration so the
+// injected binding is the single owner inside the evaluated body.
+const finalizerBody = finalizerSource.replace(/^const _loadingClearColor = new THREE\.Color\(\);$/m, '');
 const modeSource = section('function enterLoadingMode(', '\nasync function waitForAuthoredPartLibrary');
 const flightMarkSource = section('let flightFrameMarkPending = false;', '\nfunction noteFlightFrameMarks(');
 const routingSource = section('    helpers.deferLoadedGameRestore =', '    helpers.finalizeLoadedGame =');
@@ -74,7 +83,7 @@ export async function productionContinueFixture({
     setTimeout: (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref?.(); return timer; },
   };
   const finalize = new Function(...Object.keys(deps),
-    `${flightMarkSource}\n${modeSource}\n${finalizerSource}\nreturn finalizeLoadedGame;`)(...Object.values(deps));
+    `${flightMarkSource}\n${modeSource}\n${finalizerBody}\nreturn finalizeLoadedGame;`)(...Object.values(deps));
   const close = () => {
     guard.begin('headless-fixture-close');
     runtime?.state.render?.cancelOpeningPresentationHold?.();

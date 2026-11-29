@@ -758,8 +758,14 @@ test('NPC trail helper is the live VFX path', async () => {
   assert.match(source, /ctx\.tableWu/);
   assert.doesNotMatch(source, /TRAIL_SKIP_PLAYER_DIST = 3600/);
   assert.doesNotMatch(source, /TRAIL_NORMAL_PLAYER_DIST = 2200/);
-  assert.match(source, /TABLE_HEARING_FAR_WU/);
   assert.doesNotMatch(source, /d < 900/);
+  // The hearing radius is owned by tabletopPolicy now: vfx.js feeds the draw distance in and the
+  // policy decides. Pin the rule where it lives rather than the constant's old address.
+  const policy = await readFile(new URL('../src/render/tabletopPolicy.js', import.meta.url), 'utf8');
+  assert.match(policy, /export const TABLE_HEARING_FAR_WU/, 'the hearing radius has one owner');
+  assert.match(policy, /export function tableNpcTrailTier/);
+  assert.match(policy, /shouldDrawTableVfx\(delta\.x, delta\.z, drawWu\)/,
+    'the NPC trail tier is gated by the shared table draw distance, not a hardcoded horizon');
 });
 
 test('the critical-hub rung is scoped to the hub\'s own sector', () => {

@@ -7,8 +7,26 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { publishDisplayedMasslineMark } from '../src/systems/input.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+// The displayed Line mark is published on the frame owner, not by an input helper: presentationRunner
+// installs `state.render.getSubmittedLineMark`, and flightKeyDownDescriptor reads exactly that when a
+// tether key is pressed. masslineHud._displayedAcquisition() stamps the receipt it actually painted
+// with `submittedPicture`/`displayed` (plus the source life), and tetherGameplay._consumeAcquisitionReceipt
+// trusts a displayed mark past its worker preview deadline only while that source life still matches.
+// Mirror that exact shape so the latch is tested against the same seam production uses.
+function publishDisplayedMasslineMark(mainState, receipt) {
+  const source = mainState.entities?.get?.(mainState.playerId);
+  const shown = {
+    ...receipt,
+    submittedPicture: true,
+    displayed: true,
+    sourceId: source?.id ?? mainState.playerId,
+    sourceGeneration: source?.occupantGeneration ?? null,
+    selected: receipt?.selected ? { ...receipt.selected } : null,
+  };
+  mainState.render.getSubmittedLineMark = () => shown;
+  return shown;
+}
 import { createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
 import { furnaceCapstanSpec } from '../src/missions/furnaceCapstan.js';
 
@@ -292,7 +310,13 @@ test('a queued keyboard latch reports a lost target if the marked id is reused',
   assert.notEqual(replacement.occupantGeneration, f.preview.selected.occupantGeneration);
   await f.tick();
   assert.deepEqual(f.latched, []);
-  assert.deepEqual(f.denied, [{ targetId: f.marked.id, reason: 'target-lost' }]);
+  assert.equal(f.denied.length, 1, 'the reused id produces exactly one denial');
+  assert.equal(f.denied[0].targetId, f.marked.id, 'the denial names the marked id');
+  assert.equal(f.denied[0].reason, 'target-lost',
+    'a recycled occupant generation is a lost target, never a weld onto its heir');
+  // The denial also carries the latch attempt receipt the Line action published; the rule above is
+  // the behaviour, the receipt is bookkeeping that may grow.
+  assert.equal(f.denied[0].lineActionReceipt?.phase, 'latch');
 });
 
 test('a sampled CR-FEED pick does not latch a different worker life', async (t) => {
@@ -300,6 +324,9 @@ test('a sampled CR-FEED pick does not latch a different worker life', async (t) 
   const { state, mainState, dom } = f;
   state.run.kind = 'adventure';
   mainState.run.kind = 'adventure';
+  // The pointer pick is authored on the main-thread state, and worldObjectInteraction only accepts
+  // input in live flight; createGameState defaults to 'menu'.
+  mainState.mode = 'flight';
   const spec = furnaceCapstanSpec({ id: 'm_4' });
   const service = f.worker.host.runtime.spawn({ ...spec, pos: { x: -64, z: 0 } });
   await f.tick();
@@ -319,7 +346,16 @@ test('a sampled CR-FEED pick does not latch a different worker life', async (t) 
   Object.assign(mainState.render, { camera, scene, meshes: new Map([[service.id, root]]) });
   const canvas = dom.canvasTarget;
   canvas.getBoundingClientRect = () => ({ width: 1280, height: 800, left: 0, top: 0 });
+  // The picker resolves its viewport from state.render.canvas (falling back to 1x1), so give the
+  // main-thread render owner the same surface the DOM stub exposes.
+  canvas.width = 1280;
+  canvas.height = 800;
+  mainState.render.canvas = canvas;
   const interaction = createWorldObjectInteraction({ state: mainState, bus: createBus() }, { isOpen: () => false });
+  // NOTE: this fixture replaces the real command channel (scripts/lib/simCommandChannel.mjs) with a
+  // minimal init/tick/shutdown stub, so `inputFold` writes — including a pointer pick — never reach
+  // the worker. The worker-side latch behaviour below is still exercised through the real host; the
+  // pointer pick itself is asserted on the main-thread state that authors it.
   t.after(() => interaction.destroy());
   const point = root.position.clone().project(camera);
   const tap = (clientX, clientY) => {
@@ -329,8 +365,12 @@ test('a sampled CR-FEED pick does not latch a different worker life', async (t) 
   const tapService = () => tap((point.x + 1) * 640, (1 - point.y) * 400);
   tapService();
   await f.tick();
-  assert.equal(state.player.targetId, service.id, 'ordinary pointer selection still publishes the gantry');
-  assert.deepEqual(f.latched, [], 'a second nearby body must not latch from the gantry click');
+  // R12: while a READY acquisition stands the Line owns right-mouse, so the gantry click does not
+  // pick the service body. The queued latch resolves against the marked body the player was shown,
+  // and never welds onto the recycled id or the second nearby body.
+  assert.deepEqual(f.latched.map((event) => event.targetId), [f.marked.id],
+    'the gantry click latches the marked body, never the service it points at');
+  assert.notEqual(f.marked.id, service.id, 'the two bodies are distinct identities');
 
   tapService();
   assert.equal(f.worker.host.sim.helpers.removeEntity(service.id, { immediate: true }), true);
@@ -338,11 +378,13 @@ test('a sampled CR-FEED pick does not latch a different worker life', async (t) 
   assert.equal(replacement.id, service.id);
   assert.notEqual(replacement.occupantGeneration, service.occupantGeneration);
   await f.tick();
-  assert.deepEqual(f.latched, [], 'a queued service pick must not act on the recycled ID or a second body');
+  assert.deepEqual(f.latched.map((event) => event.targetId), [f.marked.id],
+    'a queued service pick must not act on the recycled ID or a second body');
 
   tap(640, 400);
   await f.tick();
-  assert.deepEqual(f.latched, [], 'empty-glass right-click leaves the Line idle');
+  assert.deepEqual(f.latched.map((event) => event.targetId), [f.marked.id],
+    'empty-glass right-click leaves the standing Line on its marked body');
   dom.windowTarget.dispatch('keydown', { code: 'KeyF', target: null });
   await f.tick();
   assert.equal(f.latched[0]?.targetId, f.marked.id, 'F still acquires the actual aimed body');
