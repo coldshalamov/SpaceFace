@@ -29,6 +29,7 @@ import { ALL_KILL_MACHINE_BY_ID } from '../data/environmentalMachinery.js';
 import { openSurveyFix } from '../systems/surveyFix.js';
 import { missionNextActionRow, trackedMission } from './sim/missionNextAction.js';
 import { counted } from './numberFormat.js';
+import { arrivalPlateFor } from './sectorArrivalPlate.js';
 
 
 // dangerTier 0..5 → one-word security read (0 = safest). Pure display language.
@@ -294,7 +295,12 @@ export const sectorPostcard = {
 
     // Additive UI state — readable by HUD/tests; NOT part of the sim snapshot hash (state.ui).
     if (!state.ui || typeof state.ui !== 'object') state.ui = {};
-    state.ui.sectorPostcard = { sectorId: p.sectorId, card, t: state.simTime || 0 };
+    // The ONE arrival card: a real arrival (not a continuous handoff, not inside the opening's
+    // one-voice window) carries the place's own greeting line under its name (sectorArrivalPlate.js
+    // owns the line and the carve; it no longer mounts a second name card of its own).
+    const arrival = arrivalPlateFor(state, p);
+    const voice = arrival && arrival.line ? arrival.line : null;
+    state.ui.sectorPostcard = { sectorId: p.sectorId, card, voice, t: state.simTime || 0 };
 
     // Voice budget: ONLY the rumor line speaks, on the 'news' channel, at most once per arrival.
     // All other fields stay silent card text (packet failureMode: voicing every field).
@@ -305,14 +311,14 @@ export const sectorPostcard = {
       }
     }
 
-    this._render(card);
+    this._render(card, voice);
   },
 
   // ── DOM card (cosmetic; fully guarded; never blocks flight) ─────────────────────────────────
   // G16-02: the card goes through the Stage's banner slot — the shared .dp-glass frame and the
   // alerts lane replace this module's own mount point and z-index. A host with no live Stage
   // keeps the legacy #hud seat (styles/kit.css scopes its placement to `#hud >`).
-  _render(card) {
+  _render(card, voice = null) {
     if (typeof document === 'undefined') return;
 
     this._hide(); // replace any previous card
@@ -335,6 +341,7 @@ export const sectorPostcard = {
       el.appendChild(d);
     };
     line(card.name, 'sf-postcard__name');
+    line(voice && `“${voice}”`, 'sf-postcard__voice');
     line(card.wayOfLife, 'sf-postcard__way');
     if (card.signatureToy && card.signatureToy !== 'explicitly none') {
       // The way-of-life row carries the machine's stable id; the card shows its mouth name.

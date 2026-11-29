@@ -112,9 +112,11 @@ body.sf-flight-cursor, body.sf-flight-cursor * { cursor: none !important; }
 #hud.sf-hud--blowout {
   animation: sf-shield-blowout-glitch 400ms steps(2, start) forwards;
 }
+/* The glitch is colour and offset only: a drop-shadow on the whole HUD layer re-blurred every HUD
+   pixel each frame of the burst, in the middle of a fight (flight floor: no blur over flight). */
 @keyframes sf-shield-blowout-glitch {
-  0% { transform: translate(0, 0); filter: brightness(1.6) drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 80%, transparent)); opacity: 1; }
-  20% { transform: translate(-4px, 2px); filter: invert(0.3) brightness(2.0) drop-shadow(0 0 16px color-mix(in srgb, var(--sf-foe) 90%, transparent)); opacity: 0.4; }
+  0% { transform: translate(0, 0); filter: brightness(1.6); opacity: 1; }
+  20% { transform: translate(-4px, 2px); filter: invert(0.3) brightness(2.0); opacity: 0.4; }
   40% { transform: translate(3px, -2px); filter: brightness(1.2); opacity: 0.85; }
   60% { transform: translate(-2px, -1px); filter: invert(0.5) brightness(1.8); opacity: 0.3; }
   80% { transform: translate(2px, 1px); filter: brightness(1.3); opacity: 0.9; }
@@ -218,6 +220,10 @@ html.sf-reduce-motion #modal-backdrop { transition: none; }
 /* banner and feed items join their host's own lane (#alerts, #toasts — see stage.js `lane`), so the
    flow is an ordinary column child there; only the dialog and prompt slots place their own flow. */
 #sf-stage-banner .sf-stage__flow, #sf-stage-feed .sf-stage__flow { position: static; align-items: center; }
+/* A host page without the authored #alerts lane (the Stage builds the slot on demand) seats the
+   banner flow where #alerts sits, top-centre, instead of in the slot's top-left corner over the
+   objective card. */
+#sf-stage-banner > .sf-stage__flow { position: absolute; left: var(--sf-safe-inset-x, 0px); right: var(--sf-safe-inset-x, 0px); top: 13%; }
 /* The prompt flow seats items in the decision lane: above the HUD, under the screens — the same
    z 20 the prompt deck holds (src/ui/AGENTS.md DOM layering). */
 /* G16-03: the prompt slot seats where the deck actually sits — upper-right of the HUD on

@@ -1,20 +1,17 @@
 // PLACES-1 — item 7 of INV-25 §4: arrival names the place, in the place's own voice.
-// sectorArrivalPlate.js: one-shot sector:enter DOM layer showing the sector name plus the
-// sector's FIRST greeting bark (the shipped SECTOR_GREETING_BARKS table, picked through the
-// same deterministic export the ambient hail reads). This file pins the contract:
+// sectorArrivalPlate.js owns the sector's FIRST greeting bark (the shipped SECTOR_GREETING_BARKS
+// table, picked through the same deterministic export the ambient hail reads) and its carve; the
+// sector postcard is the ONE arrival card and prints that line under the name. This file pins:
 //   • pure build — name + first bark for every authored sector, bare name for unknown ids;
-//   • the carve — a real arrival shows, a continuous handoff and the opening lessons do not;
-//   • the layer — mounts under #ui-root, one plate at a time, dismisses on any input and on
-//     its own timer, and never blocks flight input (the dismissal handler only removes the
-//     plate; nothing is prevented, focused or captured);
-//   • the motion seam — reduced motion mounts the plate without transition frames.
+//   • the carve — a real arrival speaks, a continuous handoff and the opening lessons do not;
+//   • one card — the plate mounts nothing; the postcard prints the name once and the line once.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { SECTOR_GREETING_BARKS } from '../src/data/barks.js';
 import { SECTORS } from '../src/data/sectors.js';
 import {
-  SECTOR_ARRIVAL_PLATE_TTL_MS,
+  arrivalPlateFor,
   buildArrivalPlate,
   sectorArrivalPlate,
 } from '../src/ui/sectorArrivalPlate.js';
@@ -53,98 +50,11 @@ test('PLACES-1.7: an unknown sector degrades to a bare name card, never throws',
   assert.deepEqual(buildArrivalPlate(''), { sectorId: '', name: 'unknown sector', line: null });
 });
 
-// ── System behaviour (fake bus + state + DOM) ────────────────────────────────────────────────
-
-class FakeEl {
-  constructor(tag) {
-    this.tagName = String(tag).toUpperCase();
-    this.children = [];
-    this.parentNode = null;
-    this.id = '';
-    this.className = '';
-    this.textContent = '';
-    this.hidden = false;
-    this.attrs = {};
-    this.listeners = [];
-    this.classList = {
-      add: () => {}, remove: () => {}, contains: () => false,
-    };
-    this.style = { setProperty: () => {}, removeProperty: () => {} };
-    this.dataset = {};
-  }
-  setAttribute(key, value) { this.attrs[key] = String(value); }
-  getAttribute(key) { return this.attrs[key]; }
-  appendChild(child) { child.parentNode = this; this.children.push(child); return child; }
-  removeChild(child) {
-    const at = this.children.indexOf(child);
-    if (at >= 0) this.children.splice(at, 1);
-    child.parentNode = null;
-    return child;
-  }
-  addEventListener(type, fn) { this.listeners.push({ type, fn }); }
-  removeEventListener(type, fn) {
-    this.listeners = this.listeners.filter((l) => !(l.type === type && l.fn === fn));
-  }
-  get firstChild() { return this.children[0] || null; }
-  get isConnected() { return !!this.parentNode; }
-}
-
-function installDom({ reduceMotionClass = false } = {}) {
-  const prev = {
-    document: globalThis.document,
-    window: globalThis.window,
-    raf: globalThis.requestAnimationFrame,
-    caf: globalThis.cancelAnimationFrame,
-  };
-  const host = new FakeEl('div');
-  host.id = 'ui-root';
-  let now = 0;
-  let serial = 0;
-  const jobs = new Map();
-  const doc = {
-    createElement: (tag) => new FakeEl(tag),
-    getElementById: (id) => (id === 'ui-root' ? host : null),
-    body: new FakeEl('body'),
-    documentElement: new FakeEl('html'),
-    addEventListener(type, fn, opts) { doc.listeners.push({ type, fn, opts }); },
-    removeEventListener(type, fn) {
-      doc.listeners = doc.listeners.filter((l) => !(l.type === type && l.fn === fn));
-    },
-    listeners: [],
-  };
-  doc.documentElement.classList.contains = () => reduceMotionClass;
-  globalThis.document = doc;
-  globalThis.window = {
-    setTimeout(fn, delay = 0) { const id = ++serial; jobs.set(id, { fn, at: now + delay }); return id; },
-    clearTimeout(id) { jobs.delete(id); },
-    addEventListener() {}, removeEventListener() {},
-  };
-  // Kit motion drives transitions through the bare global rAF/timer pair, so the fakes must
-  // exist; the transition callbacks are deliberately NOT executed synchronously — running them
-  // would schedule settle()'s trailing bare-global timer past the test's lifetime.
-  const rafQueue = [];
-  globalThis.requestAnimationFrame = (fn) => { rafQueue.push(fn); return rafQueue.length; };
-  globalThis.cancelAnimationFrame = () => {};
-  const clock = {
-    step(ms) {
-      const end = now + ms;
-      for (let guard = 0; guard < 1000; guard++) {
-        const next = [...jobs].filter(([, job]) => job.at <= end)
-          .sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
-        if (!next) { now = end; return; }
-        jobs.delete(next[0]); now = next[1].at; next[1].fn();
-      }
-      throw new Error('timer loop did not settle');
-    },
-  };
-  const restore = () => {
-    if (prev.document === undefined) delete globalThis.document; else globalThis.document = prev.document;
-    if (prev.window === undefined) delete globalThis.window; else globalThis.window = prev.window;
-    if (prev.raf === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = prev.raf;
-    if (prev.caf === undefined) delete globalThis.cancelAnimationFrame; else globalThis.cancelAnimationFrame = prev.caf;
-  };
-  return { host, doc, clock, restore };
-}
+// ── System behaviour: ONE arrival card ───────────────────────────────────────────────────────
+// The plate used to mount its own name card while the sector postcard mounted another, so the
+// sector's name printed twice, one card over the other (UI bench, flight-postcard). The postcard is
+// now the one arrival surface: it prints the plate's greeting line under the sector name. The plate
+// owns the line and its carve and records the arrival; it mounts nothing.
 
 function makeHarness({ onboarding = null } = {}) {
   const listeners = new Map();
@@ -163,120 +73,79 @@ function makeHarness({ onboarding = null } = {}) {
 const flownPilot = { active: true, finished: false, beatDoneAt: { dock: 1, raid: 2 } };
 const learningPilot = { active: true, finished: false, beatDoneAt: {} };
 
-test('PLACES-1.7: a real arrival mounts one plate naming the place in its own voice', () => {
-  const dom = installDom();
-  try {
-    const { state, emit } = makeHarness({ onboarding: flownPilot });
-    emit({ sectorId: 'sector_pallas_drift', sector: { id: 'sector_pallas_drift', name: 'Pallas Drift' } });
-
-    const plate = state.ui.sectorArrival;
-    assert.ok(plate, 'the plate lands on additive UI state');
-    assert.equal(plate.sectorId, 'sector_pallas_drift');
-    assert.equal(plate.name, 'Pallas Drift');
-    assert.equal(plate.line, SECTOR_GREETING_BARKS.sector_pallas_drift[0]);
-    assert.equal(plate.t, 42, 'stamped with the enter\'s sim time');
-
-    const [el] = dom.host.children;
-    assert.ok(el, 'the plate mounts under #ui-root, its own layer');
-    assert.equal(el.id, 'sf-sector-arrival');
-    assert.equal(el.getAttribute('role'), 'status');
-    assert.equal(el.getAttribute('aria-live'), 'polite');
-    assert.equal(el.children[0].className, 'sf-arrival__name');
-    assert.equal(el.children[0].textContent, 'Pallas Drift');
-    assert.equal(el.children[1].className, 'sf-arrival__voice');
-    assert.equal(el.children[1].textContent, `\u201C${SECTOR_GREETING_BARKS.sector_pallas_drift[0]}\u201D`);
-    assert.equal(dom.host.children.length, 1, 'one plate at a time');
-  } finally {
-    dom.restore();
-  }
-});
-
-test('PLACES-1.7: a continuous handoff is cruise, not arrival — no plate', () => {
-  const dom = installDom();
-  try {
-    const { state, emit } = makeHarness({ onboarding: flownPilot });
-    emit({ sectorId: 'sector_pallas_drift', continuous: true });
-    assert.equal(state.ui.sectorArrival, undefined, 'continuous enters never write the plate state');
-    assert.equal(dom.host.children.length, 0);
-  } finally {
-    dom.restore();
-  }
-});
-
-test('PLACES-1.7: one voice during lessons — the opening rail suppresses the plate', () => {
-  const dom = installDom();
-  try {
-    const { state, emit } = makeHarness({ onboarding: learningPilot });
-    emit({ sectorId: 'sector_pallas_drift' });
-    assert.equal(state.ui.sectorArrival, undefined, 'the lessons keep the glass to one voice');
-    assert.equal(dom.host.children.length, 0);
-  } finally {
-    dom.restore();
-  }
-});
-
-test('PLACES-1.7: the plate is one-shot — a new arrival replaces it, input and time dismiss it', () => {
-  const dom = installDom();
-  try {
-    const { state, emit, system } = makeHarness({ onboarding: flownPilot });
-    emit({ sectorId: 'sector_ceres_belt' });
-    emit({ sectorId: 'sector_pallas_drift' });
-    assert.equal(dom.host.children.length, 1, 'the second arrival replaces the first plate');
-    assert.equal(state.ui.sectorArrival.sectorId, 'sector_pallas_drift');
-    assert.equal(dom.host.children[0].children[0].textContent, 'Pallas Drift');
-
-    // Dismissal on ANY input removes the plate and never blocks it: the handler takes no
-    // event, prevents nothing, focuses nothing — it only takes the card down.
-    const keydown = dom.doc.listeners.find((l) => l.type === 'keydown');
-    assert.ok(keydown, 'the plate listens for a dismissal key');
-    let prevented = 0;
-    keydown.fn({ preventDefault: () => { prevented += 1; } });
-    assert.equal(prevented, 0, 'the dismissal never blocks the input it answers');
-    assert.equal(dom.host.children.length, 0);
-
-    // Auto-fade: the cosmetic timer clears the plate on its own.
-    emit({ sectorId: 'sector_sker_haven' });
-    assert.equal(dom.host.children.length, 1);
-    dom.clock.step(SECTOR_ARRIVAL_PLATE_TTL_MS + 1);
-    assert.equal(dom.host.children.length, 0, 'the plate fades on its own timer');
-
-    // destroy() unpairs the bus and clears whatever is left.
-    emit({ sectorId: 'sector_veil_nebula' });
-    system.destroy();
-    assert.equal(dom.host.children.length, 0, 'destroy clears a live plate');
-    emit({ sectorId: 'sector_sker_haven' });
-    assert.equal(dom.host.children.length, 0, 'destroy unpairs the sector:enter subscription');
-  } finally {
-    dom.restore();
-  }
-});
-
-test('PLACES-1.7: reduced motion mounts the plate without transition frames', () => {
-  const dom = installDom({ reduceMotionClass: true });
-  try {
-    const rafCalls = [];
-    const prevRaf = globalThis.requestAnimationFrame;
-    globalThis.requestAnimationFrame = (fn) => { rafCalls.push(fn); return 0; };
-    try {
-      const { state, emit } = makeHarness({ onboarding: flownPilot });
-      emit({ sectorId: 'sector_haumea_rift' });
-      assert.equal(dom.host.children.length, 1, 'the plate still shows under reduced motion');
-      assert.equal(rafCalls.length, 0, 'no transition frames are scheduled — cut, not settle');
-      assert.equal(state.ui.sectorArrival.name, 'Haumea Rift');
-    } finally {
-      globalThis.requestAnimationFrame = prevRaf;
-    }
-  } finally {
-    dom.restore();
-  }
-});
-test('PLACES-1.7: the module is DOM-guarded — a host with no document still records the arrival', () => {
-  // Node has no document global in this file's default state; the restore() from prior tests
-  // guarantees it is absent here.
+test('PLACES-1.7: a real arrival records the place and its own voice, and mounts no card of its own', () => {
   assert.equal(typeof globalThis.document, 'undefined');
   const { state, emit } = makeHarness({ onboarding: flownPilot });
+  emit({ sectorId: 'sector_pallas_drift', sector: { id: 'sector_pallas_drift', name: 'Pallas Drift' } });
+  const plate = state.ui.sectorArrival;
+  assert.ok(plate, 'the arrival lands on additive UI state');
+  assert.equal(plate.sectorId, 'sector_pallas_drift');
+  assert.equal(plate.name, 'Pallas Drift');
+  assert.equal(plate.line, SECTOR_GREETING_BARKS.sector_pallas_drift[0]);
+  assert.equal(plate.t, 42, 'stamped with the enter sim time');
+  assert.equal(typeof sectorArrivalPlate._render, 'undefined', 'the plate has no DOM card: the postcard is the one arrival card');
+});
+
+test('PLACES-1.7: a continuous handoff is cruise, not arrival; the opening lessons keep one voice', () => {
+  const cruise = makeHarness({ onboarding: flownPilot });
+  cruise.emit({ sectorId: 'sector_pallas_drift', continuous: true });
+  assert.equal(cruise.state.ui.sectorArrival, undefined, 'continuous enters never write the arrival');
+  assert.equal(arrivalPlateFor(cruise.state, { sectorId: 'sector_pallas_drift', continuous: true }), null);
+
+  const lesson = makeHarness({ onboarding: learningPilot });
+  lesson.emit({ sectorId: 'sector_pallas_drift' });
+  assert.equal(lesson.state.ui.sectorArrival, undefined, 'the lessons keep the glass to one voice');
+  assert.equal(arrivalPlateFor(lesson.state, { sectorId: 'sector_pallas_drift' }), null);
+});
+
+test('PLACES-1.7: destroy unpairs the sector:enter subscription', () => {
+  const { state, emit, system } = makeHarness({ onboarding: flownPilot });
+  system.destroy();
   emit({ sectorId: 'sector_pallas_drift' });
-  assert.equal(state.ui.sectorArrival.name, 'Pallas Drift', 'no DOM, no throw — state still written');
+  assert.equal(state.ui.sectorArrival, undefined);
+});
+
+test('PLACES-1.7: the postcard is the one arrival card and prints the greeting line once, under the name', async () => {
+  const { sectorPostcard } = await import('../src/ui/sectorPostcard.js');
+  const made = [];
+  const el = (tag) => {
+    const node = { tagName: tag, children: [], className: '', textContent: '', attrs: {}, parentNode: null,
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
+      removeChild(child) { this.children.splice(this.children.indexOf(child), 1); child.parentNode = null; } };
+    made.push(node);
+    return node;
+  };
+  const hud = el('div');
+  const prev = { document: globalThis.document, window: globalThis.window };
+  globalThis.document = { createElement: el, getElementById: (id) => (id === 'hud' ? hud : null), body: hud,
+    addEventListener() {}, removeEventListener() {} };
+  globalThis.window = { setTimeout: () => 1, clearTimeout() {} };
+  try {
+    const listeners = new Map();
+    const bus = { on: (n, fn) => { if (!listeners.has(n)) listeners.set(n, []); listeners.get(n).push(fn); },
+      off() {}, emit: (n, p) => { for (const fn of listeners.get(n) || []) fn(p); } };
+    const state = { simTime: 5, ui: {}, onboarding: flownPilot, world: {} };
+    const postcard = { ...sectorPostcard };
+    postcard.init({ bus, state });
+    bus.emit('sector:enter', { sectorId: 'sector_pallas_drift' });
+    const [card] = hud.children;
+    assert.ok(card, 'the postcard mounts');
+    assert.equal(hud.children.length, 1, 'one arrival card');
+    const names = card.children.filter((c) => c.className === 'sf-postcard__name');
+    assert.equal(names.length, 1, 'the sector name prints once');
+    assert.equal(card.children[1].className, 'sf-postcard__voice', 'the greeting line sits under the name');
+    assert.equal(card.children[1].textContent, `“${SECTOR_GREETING_BARKS.sector_pallas_drift[0]}”`);
+    assert.equal(state.ui.sectorPostcard.voice, SECTOR_GREETING_BARKS.sector_pallas_drift[0]);
+
+    bus.emit('sector:enter', { sectorId: 'sector_pallas_drift', continuous: true });
+    assert.equal(hud.children[0].children.some((c) => c.className === 'sf-postcard__voice'), false,
+      'a continuous handoff carries no greeting line');
+    postcard.destroy();
+  } finally {
+    if (prev.document === undefined) delete globalThis.document; else globalThis.document = prev.document;
+    if (prev.window === undefined) delete globalThis.window; else globalThis.window = prev.window;
+  }
 });
 
 test('PLACES-1.7: the plate boots on the MAIN lane — a DOM card must never live in the worker lane', () => {

@@ -547,7 +547,7 @@ function ensureStyles(doc) {
       border: 1px solid rgba(255, 76, 88, 0.45);
       background: rgba(11, 18, 32, 0.78);
       color: #d3e6ff;
-      font: 600 11px/1 'Instrument Sans', system-ui, sans-serif;
+      font: 600 12px/1 'Instrument Sans', system-ui, sans-serif;
       letter-spacing: 0.03em;
       cursor: pointer;
       opacity: 0.42;
@@ -573,7 +573,7 @@ function ensureStyles(doc) {
       border-radius: 4px;
       background: rgba(255, 255, 255, 0.09);
       color: #84a0c8;
-      font: 600 10px/1.2 'Spline Sans Mono', monospace;
+      font: 600 12px/1.2 'Spline Sans Mono', monospace;
     }
     .sf-af-overlay {
       position: fixed;
@@ -633,7 +633,7 @@ function ensureStyles(doc) {
       border-radius: 999px;
       background: rgba(255, 46, 59, 0.16);
       color: #ff8c94;
-      font: 700 10px/1.2 'Spline Sans Mono', monospace;
+      font: 700 12px/1.2 'Spline Sans Mono', monospace;
       letter-spacing: 0.06em;
       text-transform: uppercase;
     }
@@ -648,7 +648,7 @@ function ensureStyles(doc) {
       background: transparent;
       color: #84a0c8;
       padding: 4px 8px;
-      font: 600 11px/1 'Instrument Sans', system-ui, sans-serif;
+      font: 600 12px/1 'Instrument Sans', system-ui, sans-serif;
       cursor: pointer;
     }
     .sf-af-kind-btn.is-active {
@@ -687,7 +687,7 @@ function ensureStyles(doc) {
       backdrop-filter: blur(10px);
     }
     .sf-af-rail-title {
-      font: 700 9px/1.2 'Spline Sans Mono', monospace;
+      font: 700 12px/1.2 'Spline Sans Mono', monospace;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: #84a0c8;
@@ -753,7 +753,7 @@ function ensureStyles(doc) {
       color: #84a0c8;
     }
     .sf-af-hint {
-      font: 500 10px/1.3 'Spline Sans Mono', monospace;
+      font: 500 12px/1.3 'Spline Sans Mono', monospace;
       color: #5a7aa0;
       text-align: center;
       margin-top: 2px;
@@ -791,7 +791,7 @@ function ensureStyles(doc) {
       background: rgba(255, 46, 59, 0.16);
       border-bottom: 1px solid rgba(255, 46, 59, 0.32);
       cursor: move;
-      font: 700 11px/1 'Spline Sans Mono', monospace;
+      font: 700 12px/1 'Spline Sans Mono', monospace;
       color: #ff8c94;
     }
     .sf-af-note-del {
@@ -839,7 +839,7 @@ function ensureStyles(doc) {
       display: block;
       margin-top: 2px;
       color: #7af7d0;
-      font: 500 11px/1.3 'Spline Sans Mono', monospace;
+      font: 500 12px/1.3 'Spline Sans Mono', monospace;
       word-break: break-all;
     }
     .sf-af-toast-btn {
@@ -849,7 +849,7 @@ function ensureStyles(doc) {
       border: 1px solid rgba(57, 208, 255, 0.5);
       background: rgba(57, 208, 255, 0.14);
       color: #d3e6ff;
-      font: 600 11px/1 'Instrument Sans', system-ui, sans-serif;
+      font: 600 12px/1 'Instrument Sans', system-ui, sans-serif;
       cursor: pointer;
     }
     .sf-af-toast-btn:hover {

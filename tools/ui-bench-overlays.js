@@ -180,11 +180,12 @@ KINDS.set('postcard', async (B) => {
   sectorArrivalPlate.init({ state: B.state, bus: B.bus });
   B.bus.emit('sector:enter', { sectorId: 'sector_helios_prime' });
   await raf();
-  B.release(() => { sectorPostcard._hide?.(); sectorArrivalPlate._hide?.(); });
+  B.release(() => { sectorPostcard._hide?.(); sectorArrivalPlate.destroy?.(); });
+  // One arrival card: the postcard carries the place's greeting line (sectorArrivalPlate owns it).
   const card = document.getElementById('sf-sector-postcard');
-  const plate = document.getElementById('sf-sector-arrival');
-  if (card) B.el(card.closest('.sf-stage__item') || card); else if (plate) B.el(plate);
-  return `${card ? 'postcard up' : 'postcard did not open'} · ${plate ? 'arrival plate up' : 'no arrival plate'}`;
+  const voice = card && card.querySelector('.sf-postcard__voice');
+  if (card) B.el(card.closest('.sf-stage__item') || card);
+  return `${card ? 'postcard up' : 'postcard did not open'} · ${voice ? 'with the greeting line' : 'no greeting line'}`;
 });
 
 KINDS.set('tutorial-card', async (B) => {

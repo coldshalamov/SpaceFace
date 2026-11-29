@@ -102,7 +102,6 @@
   border-radius: 8px;
   border: 1px solid rgba(90, 200, 250, 0.35);
   background: rgba(14, 18, 21, 0.9);
-  backdrop-filter: blur(8px);
   pointer-events: auto;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
 }
@@ -155,7 +154,6 @@
   border-radius: 10px;
   border: 1px solid rgba(212, 166, 86, 0.4);
   background: rgba(14, 18, 21, 0.92);
-  backdrop-filter: blur(8px);
   pointer-events: auto;
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.6);
 }
@@ -240,7 +238,6 @@ body.sf-field-build #alerts { opacity: 0 !important; pointer-events: none !impor
   border-radius: 10px;
   border: 1px solid rgba(212, 166, 86, 0.36);
   background: rgba(14, 18, 21, 0.94);
-  backdrop-filter: blur(8px);
   pointer-events: auto;
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.62);
 }

@@ -643,7 +643,7 @@ ${F} :is(.gm-hint-btn, .gm-close, .gm-places-btn):not(:disabled):is(:hover, :foc
 ${F} .gm-hint-btn::after, ${F} .gm-hint-btn::before { content:none !important; display:none !important; }
 ${F} .gm-close.k-word::after { content:"Esc" !important; display:inline-flex !important; align-items:center !important; margin-left:10px !important; padding:0 6px !important;
   border:1px solid ${LINE} !important; border-radius:5px !important; background:#0c0c0d !important; color:${MUTE} !important;
-  font:600 11px "Instrument Sans", system-ui, sans-serif !important; letter-spacing:0 !important; line-height:18px !important; }
+  font:600 12px "Instrument Sans", system-ui, sans-serif !important; letter-spacing:0 !important; line-height:18px !important; }
 ${F} .gm-search-input.k-input { background:#0c0c0d !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:8px !important; }
 ${F} .gm-search-input.k-input:focus { background-image:none !important; border-color:${LINE} !important; }
 /* the scale words are a key strip: the current one by its gold edge */
@@ -748,7 +748,7 @@ ${F} .gm-ov-mission-pill.is-active:is(:hover, :focus-visible) { background:${GOL
 ${F} .gm-ov-marker-row { border-bottom:1px solid ${LINE_SOFT} !important; color:${INK} !important; border-radius:6px !important; }
 ${F} .gm-ov-marker-row[data-marker-tone="goal"] { background:${GOLD_TINT} !important; }
 ${F} .gm-ov-marker-row:not([data-marker-tone="goal"]):is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; }
-${F} .gm-ov-marker-k { color:${MUTE} !important; font-size:11px !important; }
+${F} .gm-ov-marker-k { color:${MUTE} !important; font-size:12px !important; }
 ${F} .gm-ov-marker-d { color:${MUTE} !important; font-family:"Instrument Sans", system-ui, sans-serif !important; font-size:12px !important; }
 ${F} .gm-ins-plate__art { background:#0c0c0d !important; box-shadow:none !important; border:1px solid ${LINE} !important; }
 
