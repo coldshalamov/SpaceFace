@@ -25455,6 +25455,19 @@ export const render = {
     } catch (error) {
       stormWarn('crucible-warm-site-fixture-build-failed', '[render] crucible warm site fixture build failed', error);
     }
+    // Swarm circuit holds materialize a procedural beacon ring only when the event starts.
+    // One radius-independent exemplar links its illustrated emissive band behind the veil.
+    try {
+      const circuit = this.vf && typeof this.vf.build === 'function' ? this.vf.build({
+        id: `${specPrefix}circuit-zone`, type: 'beacon', team: 0, radius: 8,
+        pos: { x: 0, y: 0, z: 0 }, prevPos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
+        rot: 0, flags: {},
+        data: { circuitMark: true, ringRadius: 120 },
+      }) : null;
+      if (circuit) { circuit.visible = false; root.add(circuit); }
+    } catch (error) {
+      stormWarn('crucible-warm-circuit-zone-build-failed', '[render] crucible warm circuit zone build failed', error);
+    }
     // Explicit decodes: the bodies that materialize mid-round without an entity plan entry.
     // Slot choice matters — the authored cache keys on url::slot and a mismatched slot decodes
     // a second blueprint whose materials the production attach never reuses. These resolve
