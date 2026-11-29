@@ -1,0 +1,277 @@
+// Unit contracts for ForceSheetField & PowerVisuals (POWERS-LOOK-1): pooled non-ring 3D force
+// sheets, sustained zero-lag slice + transient ring buffer in one draw call, premultiplied
+// HDR+absorption blending, origin reprojection, budget capping, three-beat choreography for all
+// five powers, and zero NaN attribute writes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {
+  ForceSheetField,
+  SHEET_BUDGET_CAPACITY,
+  SHEET_CAPACITY,
+  SHEET_KIND,
+  SHEET_SUSTAINED_BUDGET,
+  sheetSpec,
+} from '../src/render/vfx/kit/forceSheets.js';
+import { SparkField, sparkSpec } from '../src/render/vfx/kit/sparkField.js';
+import {
+  emitBombPower,
+  emitPinAnchorFired,
+  emitPinAnchorLanding,
+  emitPinStakeCast,
+  emitPinStaked,
+  emitPinStakeReleased,
+  emitPlowLaunchedPower,
+  emitPullPower,
+  emitPullReleaseAfterglow,
+  emitShovePower,
+  sustainEnergisedTrails,
+  sustainLiveCharges,
+  sustainPinAnchor,
+  sustainPinStakes,
+  sustainPlowPower,
+} from '../src/render/vfx/kit/powerVisuals.js';
+
+function makeMockFx(scene) {
+  const lights = [];
+  const distortions = [];
+  const fx = {
+    sparks: new SparkField(scene),
+    sheets: new ForceSheetField(scene),
+    p: sparkSpec(),
+    sheet: sheetSpec(),
+    local: { x: 0, z: 0 },
+    time: 1.0,
+    reduced: { motion: false, flash: false },
+    budgetActive: false,
+    echoes: new Map(),
+    wells: new Map(),
+    trails: new Map(),
+    sched: [],
+    pendingHits: [],
+    pin: null,
+    plow: null,
+    stats: { casts: 0, particles: 0, shells: 0, sheets: 0, lights: 0, boundaries: 0 },
+    host: {
+      toLocal: (x, z, out) => { out.x = x; out.z = z; return out; },
+      flashLight: (pos, color, peak, decay, dist) => { lights.push({ pos, color, peak, decay, dist }); return true; },
+      distortion: (spec) => { distortions.push(spec); },
+    },
+    _toLocal(x, z) { this.local.x = x; this.local.z = z; return this.local; },
+    _spark(x, y, z, vx, vy, vz, birth, life, size0, size1, drag, stretch, r0, g0, b0, r1, g1, b1, shape, blend) {
+      const p = this.p;
+      p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.birth = birth; p.life = life;
+      p.size0 = size0; p.size1 = size1; p.drag = drag; p.stretch = stretch;
+      p.r0 = r0; p.g0 = g0; p.b0 = b0; p.r1 = r1; p.g1 = g1; p.b1 = b1; p.shape = shape; p.blend = blend;
+      p.cx = 0; p.cz = 0; p.accel = 0; p.swirl = 0;
+      this.sparks.emit(p);
+      this.stats.particles++;
+    },
+    _pullMotes(x, z, R, seed, base, n, t0) {
+      for (let i = 0; i < n; i++) {
+        this._spark(x + R, 1.3, z, 0, 0, 0, t0, 0.8, 2, 1, 0, 0.08, 1, 1, 2, 4, 4, 7, 0, 0);
+      }
+    },
+    lights,
+    distortions,
+  };
+  return fx;
+}
+
+function assertFiniteBuffers(sheets) {
+  for (let a = 0; a < sheets.arrays.length; a++) {
+    const arr = sheets.arrays[a];
+    for (let i = 0; i < arr.length; i++) {
+      assert.ok(Number.isFinite(arr[i]), `sheet buffer ${a}[${i}] must be finite (got ${arr[i]})`);
+    }
+  }
+  // Every emitted BOW_WALL instance must keep halfSpan <= 1.25 (strictly open, never a closed ring).
+  const [, B, C, D] = sheets.arrays;
+  for (let slot = 0; slot < sheets.capacity; slot++) {
+    const o = slot * 4;
+    if (B[o + 3] === 0) continue;
+    if (D[o + 3] === SHEET_KIND.BOW_WALL) {
+      assert.ok(Math.abs(C[o + 3]) <= 1.25 + 1e-6, `BOW_WALL slot ${slot} halfSpan ${C[o + 3]} must stay < 1.25 rad`);
+    }
+  }
+}
+
+test('ForceSheetField uses premultiplied HDR+matter blending and clamps BOW_WALL below a closed ring', () => {
+  const scene = new THREE.Scene();
+  const sheets = new ForceSheetField(scene);
+  assert.equal(sheets.capacity, SHEET_CAPACITY);
+  assert.equal(sheets.material.blending, THREE.CustomBlending);
+  assert.equal(sheets.material.blendSrc, THREE.OneFactor);
+  assert.equal(sheets.material.blendDst, THREE.OneMinusSrcAlphaFactor);
+  assert.equal(sheets.material.depthWrite, false);
+  assert.equal(sheets.material.toneMapped, false);
+  assert.match(sheets.material.vertexShader, /clamp\(abs\(fC\.w\), 0\.08, 1\.25\)/,
+    'BOW_WALL angular half-span is hard-clamped well below PI so it can never draw a closed ring');
+  sheets.dispose();
+  assert.equal(scene.children.length, 0);
+});
+
+test('ForceSheetField reprojects both sustained and transient anchors accurately', () => {
+  const sheets = new ForceSheetField(new THREE.Scene(), { capacity: 16, sustainedCapacity: 8 });
+  const s = sheetSpec();
+  sheets.beginSustained();
+  s.x0 = 10; s.y0 = 1; s.z0 = 20; s.p1 = 110; s.p2 = 1; s.p3 = 80;
+  s.kind = SHEET_KIND.TENSION_CABLE;
+  const sustIdx = sheets.emitSustained(s);
+  assert.equal(sustIdx, 0);
+
+  s.x0 = 10; s.y0 = 1; s.z0 = 20; s.birth = 0; s.life = 1;
+  s.p1 = 0.5; s.p2 = 20; s.p3 = 120; s.kind = SHEET_KIND.BOW_WALL;
+  const bowIdx = sheets.emit(s);
+
+  s.x0 = 10; s.y0 = 1; s.z0 = 20; s.p1 = 110; s.p2 = 1; s.p3 = 80;
+  s.kind = SHEET_KIND.TENSION_CABLE;
+  const cabIdx = sheets.emit(s);
+
+  sheets.reproject(-50, 30);
+  const [A, B] = sheets.arrays;
+  assert.equal(A[sustIdx * 4], -40); assert.equal(A[sustIdx * 4 + 2], 50);
+  assert.equal(B[sustIdx * 4], 60); assert.equal(B[sustIdx * 4 + 2], 110);
+  assert.equal(A[bowIdx * 4], -40); assert.equal(A[bowIdx * 4 + 2], 50);
+  assert.equal(B[bowIdx * 4], 0.5, 'BOW_WALL heading is not shifted on reproject');
+  assert.equal(A[cabIdx * 4], -40); assert.equal(A[cabIdx * 4 + 2], 50);
+  assert.equal(B[cabIdx * 4], 60); assert.equal(B[cabIdx * 4 + 2], 110);
+  sheets.dispose();
+});
+
+test('ForceSheetField sustained slice resets cleanly with zero ghosting and respects low-budget cap', () => {
+  const sheets = new ForceSheetField(new THREE.Scene());
+  sheets.setBudgetActive(true);
+  const s = sheetSpec();
+
+  sheets.beginSustained();
+  for (let i = 0; i < 40; i++) sheets.emitSustained(s);
+  sheets.update(0.1, { budgetActive: true });
+  assert.equal(sheets.sustainedCursor, SHEET_SUSTAINED_BUDGET);
+  assert.equal(sheets.geometry.instanceCount, SHEET_SUSTAINED_BUDGET);
+  assert.equal(sheets.mesh.visible, true);
+
+  sheets.beginSustained();
+  for (let i = 0; i < 3; i++) sheets.emitSustained(s);
+  sheets.update(0.12, { budgetActive: true });
+  assert.equal(sheets.geometry.instanceCount, 3);
+  const B = sheets.arrays[1];
+  assert.equal(B[2 * 4 + 3], -1.0, 'active sustained slot carries sustained sentinel');
+  assert.equal(B[3 * 4 + 3], 0.0, 'retired sustained slot is zeroed immediately');
+
+  sheets.beginSustained();
+  s.birth = 0.12; s.life = 0.25;
+  for (let i = 0; i < 150; i++) sheets.emit(s);
+  sheets.update(0.20, { budgetActive: true });
+  assert.ok(sheets.geometry.instanceCount <= SHEET_BUDGET_CAPACITY,
+    `submitted instances (${sheets.geometry.instanceCount}) bounded to ${SHEET_BUDGET_CAPACITY}`);
+  assert.equal(sheets.mesh.visible, true);
+
+  sheets.beginSustained();
+  sheets.update(0.60, { budgetActive: true });
+  assert.equal(sheets.geometry.instanceCount, 0);
+  assert.equal(sheets.mesh.visible, false);
+
+  sheets.clear();
+  assert.equal(sheets.highWater, 0);
+  sheets.dispose();
+});
+
+test('PowerVisuals emits finite, ring-free three-beat force sheets for all five powers', () => {
+  const scene = new THREE.Scene();
+  const fx = makeMockFx(scene);
+  const me = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, rot: 0, radius: 10 };
+  const rock = { id: 5, type: 'asteroid', alive: true, pos: { x: 80, z: 12 }, vel: { x: 180, z: 15 }, radius: 14, data: { energisedUntil: 4 } };
+  const charge = { id: 9, type: 'charge', alive: true, pos: { x: 75, z: 8 }, rot: 0.4, data: { armed: true } };
+  const state = {
+    simTime: 1.0,
+    playerId: 1,
+    entities: new Map([[1, me], [5, rock], [9, charge]]),
+    entityList: [me, rock, charge],
+    fields: {
+      active: [{ id: 'c1', kind: 'cone', center: { x: 0, z: 0 }, dir: { x: 1, z: 0 }, radius: 260, halfAngleRad: 0.56 }],
+      plow: { held: [{ id: 5, f: 80, l: 12 }] },
+    },
+    massSeedStakes: { list: [{ targetId: 5, pos: { x: 120, z: 45 }, started: true }] },
+  };
+  const shoveFrontDelay = (d, R) => 0.34 * (1 - Math.pow(1 - Math.max(0, Math.min(1, d / R)), 1 / 2.6));
+
+  // 1. Shove
+  emitShovePower(fx, 0, 0, 170, 's1', state, { shoveFrontDelay, SHOVE_FRONT_S: 0.34, SHOVE_EASE: 2.6, seed: 101 });
+  assert.ok(fx.stats.sheets >= 15, 'Shove emits ignition, vanes, staggered open crests, contact splashes, and shimmer');
+  // 2. Pull + release afterglow
+  emitPullPower(fx, 90, 20, 190, 'w1', state, { seed: 202 });
+  emitPullReleaseAfterglow(fx, { x: 90, z: 20, R: 190, seed: 202 }, fx.time + 1.0);
+  // 3. Pin (stake + anchor)
+  fx.sheets.beginSustained();
+  emitPinStakeCast(fx, { from: { x: 0, z: 0 }, to: { x: 80, z: 12 }, startAt: 1, endAt: 1.15 }, state);
+  emitPinStaked(fx, { targetId: 5, pos: { x: 120, z: 45 } }, state, 303);
+  sustainPinStakes(fx, state);
+  emitPinStakeReleased(fx, { targetId: 5, pos: { x: 120, z: 45 } }, state, 304);
+  emitPinAnchorFired(fx, { seedId: 12, spawnPos: { x: 0, z: 0 }, lockPos: { x: 90, z: 0 } }, 305);
+  emitPinAnchorLanding(fx, { seedId: 12, pos: { x: 90, z: 0 } }, false, 306);
+  emitPinAnchorLanding(fx, { seedId: 12, pos: { x: 90, z: 0 } }, true, 307);
+  sustainPinAnchor(fx, fx.pin);
+  // 4. Bomb (armed anticipation + blast)
+  sustainLiveCharges(fx, state);
+  emitBombPower(fx, 75, 8, 48, 'b1', { shoves: [{ dx: 1, dz: 0 }] }, 404);
+  // 5. Plow (bulldoze + launch + energised wake)
+  sustainPlowPower(fx, state, () => 505);
+  sustainEnergisedTrails(fx, state);
+  emitPlowLaunchedPower(fx, { dir: { x: 1, z: 0 } }, state, 506);
+
+  fx.sheets.update(fx.time);
+  assert.ok(fx.sheets.sustainedCursor > 0, 'sustained powers write into frame-immediate slice');
+  assert.ok(fx.sheets.highWater > 0, 'transient beats write into GPU-timed ring buffer');
+  assertFiniteBuffers(fx.sheets);
+
+  fx.sparks.dispose();
+  fx.sheets.dispose();
+});
+
+test('PowerVisuals worker-safe fallbacks render Pin cable, Bomb armed lamp, and Plow rocks without mirrored sub-trees', () => {
+  const scene = new THREE.Scene();
+  const fx = makeMockFx(scene);
+  fx._seen = new Set();
+  fx.activeStakes = new Map();
+  fx._chargeSeenAt = new Map();
+  fx._chargeBlinkNext = new Map();
+  fx._plowPocket = [];
+
+  const me = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, rot: 0, radius: 10 };
+  const rock = { id: 5, type: 'asteroid', alive: true, pos: { x: 75, z: 10 }, vel: { x: 0, z: 0 }, radius: 12 };
+  const charge = { id: 9, type: 'charge', alive: true, pos: { x: 70, z: 8 }, vel: { x: 0, z: 0 }, rot: 0.2, data: {} };
+  const workerState = {
+    simTime: 2.0,
+    playerId: 1,
+    entities: new Map([[1, me], [5, rock], [9, charge]]),
+    entityList: [me, rock, charge],
+    fields: {
+      active: [{ id: 'cone', kind: 'cone', center: { x: 0, z: 0 }, dir: { x: 1, z: 0 }, radius: 260, halfAngleRad: 0.56 }],
+      plow: { held: [] }, // empty on main thread in worker mode
+    },
+    massSeedStakes: { list: [] }, // empty on main thread in worker mode
+  };
+
+  // Pin staked via bus receipt -> activeStakes draws taut cable even with empty massSeedStakes.list
+  emitPinStaked(fx, { targetId: 5, pos: { x: 115, z: 40 } }, workerState, 901);
+  fx.sheets.beginSustained();
+  sustainPinStakes(fx, workerState);
+  const afterPinSust = fx.sheets.sustainedCursor;
+  assert.ok(afterPinSust >= 4, `worker-safe Pin draws 3 anchor vanes + taut cable (${afterPinSust})`);
+
+  // Armed charge via slow/stuck velocity -> blinking warning lamp draws without mirrored data.armed
+  sustainLiveCharges(fx, workerState);
+  const afterChargeSust = fx.sheets.sustainedCursor;
+  assert.ok(afterChargeSust >= afterPinSust + 2, 'worker-safe Bomb draws armed lamp cross-glint');
+
+  // Plow pocket scanner finds loose rock in wedge without mirrored plow.held
+  sustainPlowPower(fx, workerState, () => 902);
+  const afterPlowSust = fx.sheets.sustainedCursor;
+  assert.ok(afterPlowSust >= afterChargeSust + 6, 'worker-safe Plow draws pressure wall + emitter horns + rock cushion & arc');
+
+  fx.sheets.update(fx.time);
+  assertFiniteBuffers(fx.sheets);
+  fx.sparks.dispose();
+  fx.sheets.dispose();
+});

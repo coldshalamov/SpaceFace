@@ -11,6 +11,26 @@
 import * as THREE from 'three';
 import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { ShockShell, shellSpec, SHELL_MODE } from './shockShell.js';
+import { ForceSheetField, sheetSpec, SHEET_KIND } from './forceSheets.js';
+import {
+  emitBombPower,
+  emitPinAnchorFired,
+  emitPinAnchorLanding,
+  emitPinStakeCast,
+  emitPinStaked,
+  emitPinStakeReleased,
+  emitPlowLaunchedPower,
+  emitPullPower,
+  emitPullReleaseAfterglow,
+  emitPullStreams,
+  emitShoveEcho,
+  emitShovePower,
+  sustainEnergisedTrails,
+  sustainLiveCharges,
+  sustainPinAnchor,
+  sustainPinStakes,
+  sustainPlowPower,
+} from './powerVisuals.js';
 import { isVfxBudgetActive } from '../vfxBudget.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../../../runtime/requiredCombatOutcomes.js';
 import { representativeActorForId } from '../../representativeCombatActors.js';
@@ -75,8 +95,10 @@ export class PowerFx {
     this.host = host;
     this.sparks = new SparkField(scene);
     this.shells = new ShockShell(scene);
+    this.sheets = new ForceSheetField(scene);
     this.p = sparkSpec();
     this.s = shellSpec();
+    this.sheet = sheetSpec();
     this.local = { x: 0, z: 0 };
     this.time = 0;
     this.lastSim = null;
@@ -88,9 +110,14 @@ export class PowerFx {
     this.sched = [];        // future distortion lenses (a ripple riding a front)
     this.trails = new Map(); // entity id -> { from, until, r, g, b } launched-body trails
     this.pendingHits = [];
-    this.stats = { casts: 0, particles: 0, shells: 0, lights: 0, boundaries: 0 };
+    this.stats = { casts: 0, particles: 0, shells: 0, sheets: 0, lights: 0, boundaries: 0 };
     this.reduced = { motion: false, flash: false };
+    this.budgetActive = false;
     this._seen = new Set();
+    this._chargeBlinkNext = new Map();
+    this._chargeSeenAt = new Map();
+    this.activeStakes = new Map();
+    this._plowPocket = [];
   }
 
   _toLocal(x, z) {
@@ -99,8 +126,8 @@ export class PowerFx {
   }
 
   /**
-   * Draw both kit programs once, invisibly, as soon as the fight starts, so the first power cast
-   * does not compile two shaders mid-fight (measured: a ~1 s stall on the owner's GPU).
+   * Draw all kit programs once, invisibly, as soon as the fight starts, so the first power cast
+   * does not compile shaders mid-fight (measured: a ~1 s stall on the owner's GPU).
    */
   warm() {
     const t = this.time;
@@ -108,6 +135,13 @@ export class PowerFx {
     this.stats.particles--;
     Object.assign(this.s, { x: 0, y: -5000, z: 0, birth: t, from: 1, to: 1, life: 0.3, halfWidth: 0.01, r: 0, g: 0, b: 0, alpha: 0.0001, mode: SHELL_MODE.EXPAND, arcStart: 0, arcSpan: 0, seed: 0 });
     this.shells.emit(this.s);
+    Object.assign(this.sheet, {
+      x0: 0, y0: -5000, z0: 0, birth: t, p1: 0, p2: 1, p3: 2, life: 0.3,
+      w0: 0.1, w1: 0.1, height: 0.01, bow: 0.2,
+      r0: 0, g0: 0, b0: 0, kind: SHEET_KIND.BOW_WALL, r1: 0, g1: 0, b1: 0, matter: 0,
+      alpha: 0.0001, seed: 0, speed: 1, ease: 2,
+    });
+    this.sheets.emit(this.sheet);
   }
 
   /** Bus receipt: a field was deployed. */
@@ -137,101 +171,13 @@ export class PowerFx {
    *          sim's repulsor field persists; its true edge stays drawn as a hairline.
    */
   shove(gx, gz, R, fieldId, state) {
-    const { x, z } = this._toLocal(gx, gz);
-    const cx = x;
-    const cz = z;
-    const t0 = this.time;
-    const seed = hashString(`${fieldId}:${Math.round(t0 * 1000)}`);
-    const scale = this.reduced.motion ? 0.5 : 1;
-    const p = this.p;
-    const s = this.s;
-    this.stats.casts++;
-
-    // Core flash: tight and hot, gone in a beat without whiting out the ship.
-    this._spark(cx, -0.4, cz, 0, 0, 0, t0, 0.11, 16, 28, 0, 0, 6.0, 4.8, 3.0, 1.6, 0.7, 0.2, SPARK_SHAPE.GLOW, SPARK_ADD);
-
-    // No ring around the cast (owner 2026-11-23): the pressure front reads through refraction
-    // lenses, braking radial streaks, kicked deck dust, and timed contact bursts on every body.
-    if (!this.reduced.motion) {
-      for (const frac of [0.25, 0.5, 0.78]) {
-        const at = t0 + shoveFrontDelay(R * frac, R);
-        for (let k = 0; k < 10; k++) {
-          const a = (k / 10) * TAU + unit(seed, 700 + k) * 0.3;
-          this.sched.push({ at, x: cx + Math.cos(a) * R * frac, y: 1, z: cz + Math.sin(a) * R * frac, radius: R * 0.14, strength: 0.9 * (1.1 - frac), life: 0.09 });
-        }
-      }
-    }
-
-    // Sparks that outrun the front and brake to its edge (terminal distance v/k).
-    const nSparks = Math.round(56 * scale);
-    for (let i = 0; i < nSparks; i++) {
-      const a = (i / nSparks) * TAU + (unit(seed, 10 + i) - 0.5) * 0.25;
-      const k = 3.4;
-      const reach = R * (0.72 + 0.34 * unit(seed, 200 + i));
-      const v = k * reach;
-      const ca = Math.cos(a);
-      const sa = Math.sin(a);
-      const life = 0.42 + 0.3 * unit(seed, 400 + i);
-      this._spark(cx + ca * 7, 1.6, cz + sa * 7, ca * v, 0, sa * v, t0, life, 2.4, 0.8, k, 0.05,
-        6.5, 5.2, 3.6, 2.4, 0.75, 0.16, SPARK_SHAPE.STREAK, SPARK_ADD);
-    }
-
-    // Deck dust kicked outward the instant the front passes it (born in the future).
-    const nDust = Math.round(96 * scale);
-    for (let i = 0; i < nDust; i++) {
-      const a = unit(seed, 600 + i) * TAU;
-      const rho = 12 + (R * 0.95 - 12) * Math.sqrt(unit(seed, 800 + i));
-      const ca = Math.cos(a);
-      const sa = Math.sin(a);
-      // Dragged along the floor at close to the front's own speed there, then braking.
-      const v = 120 + 260 * unit(seed, 1000 + i) * (1 - rho / R * 0.6);
-      const birth = t0 + shoveFrontDelay(rho, R);
-      const ember = i % 4 === 0;
-      if (ember) {
-        this._spark(cx + ca * rho, 1.0, cz + sa * rho, ca * v, 0, sa * v, birth, 0.55 + 0.4 * unit(seed, 1200 + i),
-          1.6, 0.6, 2.6, 0.03, 3.4, 2.1, 0.9, 0.9, 0.3, 0.08, SPARK_SHAPE.STREAK, SPARK_ADD);
-      } else {
-        const g = 0.42 + 0.18 * unit(seed, 1400 + i);
-        this._spark(cx + ca * rho, -0.9, cz + sa * rho, ca * v * 0.8, 0, sa * v * 0.8, birth, 0.65 + 0.4 * unit(seed, 1600 + i),
-          1.8 + 1.2 * unit(seed, 1800 + i), 2.8, 2.4, 0.012, g * 1.1, g, g * 0.9, g * 0.75, g * 0.7, g * 0.65, SPARK_SHAPE.GRAIN, SPARK_MATTER * 0.7);
-      }
-    }
-
-    // Bodies the front meets: a contact burst on the side facing the ship, timed to the front.
-    this._bodyHits(state, gx, gz, cx, cz, R, t0, seed, scale);
-
-    // Light that lands on the hull, deck and nearby rocks; one spike, fast decay.
-    if (this.host.flashLight && this.host.flashLight({ x: gx, z: gz }, '#ffd2a0', 11, 6.0, R * 1.35, 0.93)) this.stats.lights++;
-    // Refraction punch at the hull.
-    if (this.host.distortion && !this.reduced.motion) this.host.distortion({ x: cx, y: 1, z: cz, radius: R * 0.42, strength: 0.9, life: 0.2 });
-
-    if (fieldId != null) this.echoes.set(String(fieldId), { x: cx, z: cz, R, next: t0 + 0.75, seed, n: 0, born: t0, alive: false });
+    const seed = hashString(`${fieldId}:${Math.round(this.time * 1000)}`);
+    emitShovePower(this, gx, gz, R, fieldId, state, { shoveFrontDelay, SHOVE_FRONT_S, SHOVE_EASE, seed });
   }
 
-  /**
-   * PULL — space drains toward a point; everything near it falls in along visible lines.
-   *   0 ms   a violet-white pinpoint core pops at the aim point; a violet HeroLight lands on the
-   *          deck and nearby hulls; a bright ring snaps in at the TRUE reach and starts to fall
-   *          inward; a refraction pinch at the core.
-   *   80 ms  the first ring is falling (ease-in: it accelerates like something dropped); motes
-   *          spawned on the rim spiral inward as stretched streaks, faster as they get closer.
-   *   250 ms continuous inflow; every body inside streams short streaks toward the core.
-   *   1 s    a new ring falls every 0.33 s; the core flickers hot; the edge stays a hairline.
-   *   end    an implosion flash at the core and a small outward kick as the space lets go.
-   */
   pull(gx, gz, R, fieldId, state) {
-    const { x, z } = this._toLocal(gx, gz);
-    const t0 = this.time;
-    const seed = hashString(String(fieldId) + ':' + Math.round(t0 * 1000));
-    this.stats.casts++;
-    this._spark(x, 2.2, z, 0, 0, 0, t0, 0.2, 26, 10, 0, 0, 6.5, 5.5, 9.5, 2.5, 1.6, 5.0, SPARK_SHAPE.GLOW, SPARK_ADD);
-    this._spark(x, 2.4, z, 0, 0, 0, t0, 0.32, 9, 6, 0, 0, 9, 9, 11, 4, 3.5, 7, SPARK_SHAPE.GLOW, SPARK_ADD);
-    // No contracting rings (owner 2026-11-23): rim motes falling inward along spiral streamlines
-    // show the true reach R and inward drain without circling the well.
-    this._pullMotes(x, z, R, seed, 0, this.reduced.motion ? 48 : 130, t0);
-    if (this.host.flashLight && this.host.flashLight({ x: gx, z: gz }, '#b9a2ff', 9, 4.5, R * 1.2, 0.9)) this.stats.lights++;
-    if (this.host.distortion && !this.reduced.motion) this.host.distortion({ x, y: 1, z, radius: R * 0.3, strength: 1.0, life: 0.3 });
-    if (fieldId != null) this.wells.set(String(fieldId), { x, z, R, seed, n: 0, nextRing: t0 + 0.33, nextCore: t0 + 0.12, nextBody: t0 + 0.15, born: t0, alive: false });
+    const seed = hashString(String(fieldId) + ':' + Math.round(this.time * 1000));
+    emitPullPower(this, gx, gz, R, fieldId, state, { seed });
   }
 
   _pullMotes(x, z, R, seed, base, n, t0) {
@@ -268,26 +214,21 @@ export class PowerFx {
     for (const [id, w] of this.wells) {
       if (!w.alive) {
         if (t - w.born < 0.5) continue;
-        // Release: the space lets go with an implosion flash and radial streaks (no ring).
-        this._spark(w.x, 2.4, w.z, 0, 0, 0, t, 0.14, 34, 10, 0, 0, 8, 7, 11, 3, 2, 5, SPARK_SHAPE.GLOW, SPARK_ADD);
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * TAU + unit(w.seed, 70 + i) * 0.35;
-          const v = 90 + 130 * unit(w.seed, 90 + i);
-          this._spark(w.x, 1.8, w.z, Math.cos(a) * v, 0, Math.sin(a) * v, t, 0.24, 1.6, 0.4, 4.2, 0.04,
-            3.2, 2.8, 6.0, 0.8, 0.7, 2.0, SPARK_SHAPE.STREAK, SPARK_ADD);
-        }
+        emitPullReleaseAfterglow(this, w, t);
         this.wells.delete(id);
         continue;
       }
       if (this.reduced.motion) continue;
       if (t >= w.nextRing) {
-        w.nextRing = t + 0.33; w.n++;
-        this._pullMotes(w.x, w.z, w.R, w.seed, 20000 + w.n * 64, 40, t);
+        w.nextRing = t + 0.34; w.n++;
+        this._pullMotes(w.x, w.z, w.R, w.seed, 20000 + w.n * 64, this.budgetActive ? 24 : 42, t);
+      }
+      if (t >= (w.nextStream || 0)) {
+        w.nextStream = t + (this.budgetActive ? 0.56 : 0.44);
+        emitPullStreams(this, w.x, w.z, w.R, w.seed, w.n + 1, t, 0.72, this.budgetActive, this.reduced.motion);
       }
       if (t >= w.nextCore) {
-        w.nextCore = t + 0.1;
-        // A dark core: the throat swallows light around the hot pinpoint, so it reads as a hole.
-        this._spark(w.x, 1.9, w.z, 0, 0, 0, t, 0.22, w.R * 0.32, w.R * 0.26, 0, 0, 0, 0, 0, 0, 0, 0, SPARK_SHAPE.GLOW, 0.9);
+        w.nextCore = t + 0.14;
         this._spark(w.x, 2.2, w.z, 0, 0, 0, t, 0.2, 10 + 4 * unit(w.seed, 300 + w.n), 6, 0, 0, 5, 4.5, 8.5, 2.5, 2, 5, SPARK_SHAPE.GLOW, SPARK_ADD);
       }
       if (t >= w.nextBody) {
@@ -334,137 +275,18 @@ export class PowerFx {
    *   1 s    the soot thins and drifts on the momentum it was given; last embers wink out.
    */
   bomb(gx, gz, radius, id, opts = null) {
-    const { x, z } = this._toLocal(gx, gz);
-    const t0 = this.time;
-    const seed = hashString('bomb:' + String(id) + ':' + Math.round(t0 * 1000));
-    // Kills reuse this grammar at a lighter cost (many die at once in a Swarm wave): half the
-    // matter and a smaller fire, so a wipe never spends the fill-rate budget of eight Bombs.
-    const kill = !!(opts && opts.cast === false);
-    const R = kill
-      ? Math.max(22, Math.min(64, (Number(radius) || 12) * 1.45))
-      : Math.max(44, Math.min(115, (Number(radius) || 30) * 1.75));
-    const scale = (this.reduced.motion ? 0.5 : 1) * (kill ? 0.45 : 1);
-    if (!opts || opts.cast !== false) this.stats.casts++;
-    // Scorch and soot emit FIRST and below ship height so smoke never paints a dark grey disc
-    // on top of the fire core or hides the player ship.
-    if (!opts || opts.cast !== false) this._spark(x, -1.8, z, 0, 0, 0, t0 + 0.05, 3.2, R * 0.36, R * 0.44, 0, 0, 0.02, 0.015, 0.012, 0.0, 0.0, 0.0, SPARK_SHAPE.PUFF, 1.0);
-    const nSmoke = Math.round(8 * scale);
-    for (let i = 0; i < nSmoke; i++) {
-      const a = unit(seed, 200 + i) * TAU;
-      const v = R * (0.28 + 0.48 * unit(seed, 230 + i));
-      const size = R * (0.14 + 0.08 * unit(seed, 260 + i));
-      this._spark(x, -1.2, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0 + 0.08, 0.72 + 0.38 * unit(seed, 290 + i), size, size * 1.50, 1.8, 0,
-        0.15, 0.12, 0.10, 0.08, 0.075, 0.07, SPARK_SHAPE.PUFF, 0.82);
-    }
-    // 0-75 ms: one crisp hot flash core sized to the blast (no stacked bloom blowout).
-    this._spark(x, -0.3, z, 0, 0, 0, t0, 0.075, R * 0.24, R * 0.32, 0, 0, 13, 9.5, 5.5, 3.5, 1.4, 0.35, SPARK_SHAPE.GLOW, SPARK_ADD);
-    // Fireball: compact hot lobes rolling outward, cooling quickly without golden bloom white-out.
-    const nFire = Math.round(9 * scale);
-    for (let i = 0; i < nFire; i++) {
-      const a = unit(seed, 10 + i) * TAU;
-      const v = R * (0.45 + 0.85 * unit(seed, 40 + i));
-      const size = R * (0.14 + 0.08 * unit(seed, 70 + i));
-      this._spark(x, -0.5, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.24 + 0.16 * unit(seed, 100 + i), size, size * 1.50, 3.8, 0,
-        4.2, 2.5, 0.85, 0.7, 0.18, 0.04, SPARK_SHAPE.PUFF, 0.18);
-    }
-    // Sparks and hot chips flung radially.
-    const nSparks = Math.round(48 * scale);
-    for (let i = 0; i < nSparks; i++) {
-      const a = unit(seed, 400 + i) * TAU;
-      const v = R * (3.0 + 4.0 * unit(seed, 500 + i));
-      this._spark(x, 1.4, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.30 + 0.38 * unit(seed, 600 + i), 2.0, 0.6, 3.0, 0.04,
-        6.5, 4.8, 2.6, 2.0, 0.55, 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
-    }
-    // Hard chunks thrown PAST the shock front (terminal distance v/k > R).
-    const nChips = Math.round(14 * scale);
-    for (let i = 0; i < nChips; i++) {
-      const a = unit(seed, 700 + i) * TAU;
-      const v = R * (2.4 + 2.4 * unit(seed, 720 + i));
-      this._spark(x, 1.4, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.85 + 0.55 * unit(seed, 740 + i), 3.2, 2.4, 1.2, 0.006,
-        4.5, 2.4, 0.8, 0.4, 0.34, 0.3, SPARK_SHAPE.CHIP, 0.55);
-    }
-    const nEmbers = Math.round(20 * scale);
-    for (let i = 0; i < nEmbers; i++) {
-      const a = unit(seed, 800 + i) * TAU;
-      const v = R * (0.4 + 0.8 * unit(seed, 830 + i));
-      this._spark(x, 1.5, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0 + 0.08, 0.75 + 0.65 * unit(seed, 860 + i), 0.9, 0.45, 1.2, 0.01,
-        3.2, 1.5, 0.45, 1.0, 0.25, 0.05, SPARK_SHAPE.GRAIN, SPARK_ADD);
-    }
-    // Causal axes: every body the blast shoved gets a jet of sparks and chips along its own push.
-    const shoves = opts && Array.isArray(opts.shoves) ? opts.shoves : null;
-    if (shoves) {
-      for (let k = 0; k < Math.min(8, shoves.length); k++) {
-        const sh = shoves[k];
-        const len = Math.hypot(sh && sh.dx, sh && sh.dz);
-        if (!(len > 1e-6)) continue;
-        const base = Math.atan2(sh.dz / len, sh.dx / len);
-        for (let i = 0; i < 8; i++) {
-          const a = base + (unit(seed, 900 + k * 16 + i) - 0.5) * 0.4;
-          const v = R * (4 + 3 * unit(seed, 1000 + k * 16 + i));
-          this._spark(x, 1.4, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.28 + 0.22 * unit(seed, 1100 + k * 16 + i), 1.8, 0.5, 3.2, 0.035,
-            7, 5.2, 3.0, 2.2, 0.65, 0.12, SPARK_SHAPE.STREAK, SPARK_ADD);
-        }
-      }
-    }
-    if ((!opts || opts.light !== false) && this.host.flashLight && this.host.flashLight({ x: gx, z: gz }, '#ffc890', 18, 5.2, Math.max(110, R * 2.6), 0.97)) this.stats.lights++;
-    if (this.host.distortion && !this.reduced.motion) this.host.distortion({ x, y: 1, z, radius: R * 0.75, strength: 1.0, life: 0.22 });
+    const seed = hashString('bomb:' + String(id) + ':' + Math.round(this.time * 1000));
+    emitBombPower(this, gx, gz, radius, id, opts, seed);
   }
 
-  /**
-   * PIN — a nail driven into the world.
-   *   fire   a cyan muzzle flash and light at the ship; sparks kick toward the target; the seed
-   *          leaves a bright trail as it flies.
-   *   land   a landing flash and light, sparks spraying off the spot, a stamp ring, three claws
-   *          snapping shut on the anchor.
-   *   held   a small anchor beacon pulses once a second; the post is unmistakable on the floor.
-   *   end    the anchor lets go with a cold puff.
-   */
   pinFired(p) {
-    if (!p || !p.spawnPos) return;
-    const { x, z } = this._toLocal(p.spawnPos.x, p.spawnPos.z);
-    const t0 = this.time;
-    const seed = hashString('pin:' + String(p.seedId) + ':' + Math.round(t0 * 1000));
-    let dx = 1; let dz = 0;
-    if (p.lockPos) { const l = this._toLocal(p.lockPos.x, p.lockPos.z); dx = l.x - x; dz = l.z - z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d; }
-    this._spark(x, 2.2, z, 0, 0, 0, t0, 0.1, 14, 22, 0, 0, 4, 8, 10, 1.5, 3, 4, SPARK_SHAPE.GLOW, SPARK_ADD);
-    for (let i = 0; i < 12; i++) {
-      const a = Math.atan2(dz, dx) + (unit(seed, i) - 0.5) * 0.7;
-      const v = 160 + 260 * unit(seed, 20 + i);
-      this._spark(x, 2, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.2 + 0.15 * unit(seed, 40 + i), 1.2, 0.4, 5, 0.03, 3, 7, 9, 0.8, 2, 3, SPARK_SHAPE.STREAK, SPARK_ADD);
-    }
-    if (this.host.flashLight && this.host.flashLight(p.spawnPos, '#7fe8ff', 5, 9, 120, 0.7)) this.stats.lights++;
-    this.pin = { seedId: p.seedId, phase: 'travel', x, z, seed, n: 0, next: t0 + 1, born: t0 };
-    this.stats.casts++;
+    const seed = hashString('pin:' + String(p && p.seedId) + ':' + Math.round(this.time * 1000));
+    emitPinAnchorFired(this, p, seed);
   }
 
   pinLanding(p, locked) {
-    if (!p || !p.pos) return;
-    const { x, z } = this._toLocal(p.pos.x, p.pos.z);
-    const t0 = this.time;
-    const seed = hashString('pinland:' + String(p.seedId) + ':' + Math.round(t0 * 1000));
-    if (!locked) {
-      // The clank: a hard white flash, then claws biting in (below, on lock).
-      this._spark(x, 2.6, z, 0, 0, 0, t0, 0.1, 30, 20, 0, 0, 14, 15, 16, 4, 7, 9, SPARK_SHAPE.GLOW, SPARK_ADD);
-      this._spark(x, 2.4, z, 0, 0, 0, t0, 0.14, 16, 26, 0, 0, 7, 10, 12, 2, 4, 6, SPARK_SHAPE.GLOW, SPARK_ADD);
-      for (let i = 0; i < 26; i++) {
-        const a = unit(seed, i) * TAU;
-        const v = 120 + 300 * unit(seed, 30 + i);
-        this._spark(x, 2, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.25 + 0.3 * unit(seed, 60 + i), 1.3, 0.4, 4.5, 0.03, 6, 9, 10, 1, 2.5, 3.5, SPARK_SHAPE.STREAK, SPARK_ADD);
-      }
-      if (this.host.flashLight && this.host.flashLight(p.pos, '#7fe8ff', 8, 6, 150, 0.85)) this.stats.lights++;
-    } else {
-      // The claws snap shut: three bright strokes fall onto the anchor (no ring).
-      for (let i = 0; i < 3; i++) {
-        const a = i * TAU / 3 + unit(seed, 100) * TAU;
-        const r0 = 18;
-        const q = this.p;
-        Object.assign(q, { x: x + Math.cos(a) * r0, y: 2, z: z + Math.sin(a) * r0, vx: 0, vy: 0, vz: 0, birth: t0, life: 0.16, size0: 2.2, size1: 1.6, drag: 0, stretch: 0.06,
-          r0: 6, g0: 9, b0: 10, r1: 2, g1: 4, b1: 5, shape: SPARK_SHAPE.STREAK, blend: SPARK_ADD, cx: x, cz: z, accel: (2 * (r0 - 3)) / (0.16 * 0.16), swirl: 0 });
-        this.sparks.emit(q);
-        this.stats.particles++;
-      }
-    }
-    if (this.pin) { this.pin.phase = locked ? 'held' : 'locking'; this.pin.x = x; this.pin.z = z; }
+    const seed = hashString('pinland:' + String(p && p.seedId) + ':' + Math.round(this.time * 1000));
+    emitPinAnchorLanding(this, p, locked, seed);
   }
 
   pinEnded() {
@@ -491,7 +313,10 @@ export class PowerFx {
     }
     // A standing post: a steady marker light every frame and short inward claw ticks each second
     // (no rings around the anchor — owner 2026-11-23).
-    if (pin.phase === 'held') this._spark(pin.x, 2.2, pin.z, 0, 0, 0, t, 0.05, 6, 6, 0, 0, 3, 7, 8, 3, 7, 8, SPARK_SHAPE.GLOW, SPARK_ADD);
+    if (pin.phase === 'held') {
+      sustainPinAnchor(this, pin);
+      this._spark(pin.x, 2.2, pin.z, 0, 0, 0, t, 0.05, 6, 6, 0, 0, 3, 7, 8, 3, 7, 8, SPARK_SHAPE.GLOW, SPARK_ADD);
+    }
     if (pin.phase === 'held' && t >= pin.next) {
       pin.next = t + 1;
       pin.n++;
@@ -516,140 +341,18 @@ export class PowerFx {
    * (no concentric arcs or per-rock rings — owner 2026-11-23).
    */
   _sustainPlow(state) {
-    const list = state && state.fields && state.fields.active;
-    const t = this.time;
-    let cone = null;
-    if (Array.isArray(list)) for (let i = 0; i < list.length; i++) { const f = list[i]; if (f && f.kind === 'cone' && f.center && f.radius > 0) { cone = f; break; } }
-    if (!cone) {
-      if (this.plow) { this.plow = null; }
-      return;
-    }
-    const { x, z } = this._toLocal(cone.center.x, cone.center.z);
-    const dx = Number.isFinite(cone.dir && cone.dir.x) ? cone.dir.x : 1;
-    const dz = Number.isFinite(cone.dir && cone.dir.z) ? cone.dir.z : 0;
-    const heading = Math.atan2(dz, dx);
-    const half = Math.max(0.05, Math.min(1.5, Number.isFinite(cone.halfAngleRad) ? cone.halfAngleRad : 0.56));
-    const R = cone.radius;
-    if (!this.plow) {
-      const seed = hashString('plow:' + String(cone.id) + ':' + Math.round(t * 1000));
-      this.plow = { seed, n: 0, nextFront: t, nextGrind: t };
-      this.stats.casts++;
-      for (let s = -1; s <= 1; s += 2) {
-        const a = heading + s * half * 0.7;
-        const bx = x + Math.cos(heading) * 10 + Math.cos(heading + s * 1.57) * 5;
-        const bz = z + Math.sin(heading) * 10 + Math.sin(heading + s * 1.57) * 5;
-        this._spark(bx, 2, bz, 0, 0, 0, t, 0.12, 9, 14, 0, 0, 3, 7, 8, 1, 2, 2.5, SPARK_SHAPE.GLOW, SPARK_ADD);
-        for (let i = 0; i < 8; i++) {
-          const aa = a + (unit(seed, i + (s + 1) * 10) - 0.5) * 0.6;
-          const v = 180 + 200 * unit(seed, 40 + i + (s + 1) * 10);
-          this._spark(bx, 2, bz, Math.cos(aa) * v, 0, Math.sin(aa) * v, t, 0.25, 1.2, 0.4, 4, 0.03, 3, 7, 9, 0.8, 2, 3, SPARK_SHAPE.STREAK, SPARK_ADD);
-        }
-      }
-    }
-    const plow = this.plow;
-    // Two crisp straight wedge flank rails show the exact sweep cone without concentric arcs.
-    const railColor = [1.3, 2.8, 3.3];
-    for (let side = -1; side <= 1; side += 2) {
-      const a = heading + side * half;
-      this._lane(x + Math.cos(a) * 12, z + Math.sin(a) * 12, x + Math.cos(a) * R, z + Math.sin(a) * R, railColor, 0.65, !this.reduced.motion, t, 1.0);
-    }
-    if (this.reduced.motion) return;
-    if (t >= plow.nextFront) {
-      plow.nextFront = t + 0.25;
-      plow.n++;
-      // Forward surge streaks sweeping straight down the wedge instead of curved arcs.
-      for (let k = -2; k <= 2; k++) {
-        const a = heading + (k / 2.5) * half * 0.85;
-        const v = R * 2.2;
-        this._spark(x + Math.cos(a) * 14, 1.5, z + Math.sin(a) * 14, Math.cos(a) * v, 0, Math.sin(a) * v,
-          t, 0.36, 1.6, 0.5, 2.2, 0.05, 1.8, 3.8, 4.4, 0.5, 1.4, 1.8, SPARK_SHAPE.STREAK, SPARK_ADD);
-      }
-    }
-    // Captured rocks (state.fields.plow.held): crackling bow-to-rock arcs + glint (no per-rock ring).
-    this._plowHeld(state, x, z, heading, t);
-    if (t >= plow.nextGrind) {
-      plow.nextGrind = t + 0.08;
-      // Grit streaming forward through the wedge.
-      for (let k = 0; k < 4; k++) {
-        const a = heading + (unit(plow.seed, 5000 + plow.n * 13 + k) - 0.5) * half * 1.8;
-        const r0 = R * 0.15 + R * 0.6 * unit(plow.seed, 6000 + plow.n * 13 + k);
-        this._spark(x + Math.cos(a) * r0, 1.2, z + Math.sin(a) * r0, Math.cos(a) * 140, 0, Math.sin(a) * 140, t, 0.5, 1.0, 0.6, 1.2, 0.02, 0.9, 1.6, 1.8, 0.3, 0.5, 0.6, SPARK_SHAPE.STREAK, SPARK_ADD);
-      }
-    }
+    sustainPlowPower(this, state, hashString);
   }
 
-  _plowHeld(state, x, z, heading, t) {
-    const held = state && state.fields && state.fields.plow && state.fields.plow.held;
-    if (Array.isArray(held) && state.entities && state.entities.get) {
-      const bx = x + Math.cos(heading) * 12;
-      const bz = z + Math.sin(heading) * 12;
-      this._frame = (this._frame || 0) + 1;
-      for (let i = 0; i < held.length && i < 25; i++) {
-        const h = held[i];
-        const e = h && state.entities.get(h.id);
-        if (!e || !e.pos || e.alive === false) continue;
-        const l = this._toLocal(e.pos.x, e.pos.z);
-        const ex = l.x; const ez = l.z;
-        const rad = Number.isFinite(e.radius) ? e.radius : 6;
-        if (this.reduced.motion && (this._frame & 3)) continue;
-        // A crackling arc: a jagged chain of short hot streaks from bow to rock, plus a bite glint.
-        const dx = ex - bx; const dz = ez - bz;
-        const len = Math.hypot(dx, dz);
-        if (!(len > 2)) continue;
-        const ux = dx / len; const uz = dz / len;
-        // Hot contact glint on the bow-facing edge of the captured rock (replaces the ring).
-        this._spark(ex - ux * rad * 0.85, 2.0, ez - uz * rad * 0.85, 0, 0, 0, t, 0.06, Math.max(3, rad * 0.55), Math.max(2, rad * 0.35), 0, 0,
-          3.2, 5.2, 6.8, 1.6, 3.0, 4.2, SPARK_SHAPE.GLOW, SPARK_ADD);
-        const n = Math.max(4, Math.min(12, Math.round(len / 10)));
-        let px = bx; let pz = bz;
-        for (let k = 1; k <= n; k++) {
-          const f = k / n;
-          const jag = k === n ? 0 : (unit(this._frame * 131 + h.id, k) - 0.5) * Math.min(14, len * 0.18);
-          const qx = bx + dx * f - uz * jag;
-          const qz = bz + dz * f + ux * jag;
-          const sx = qx - px; const sz = qz - pz; const sl = Math.hypot(sx, sz) || 1;
-          this._spark((px + qx) / 2, 2.2, (pz + qz) / 2, sx / sl * 4, 0, sz / sl * 4, t, 0.05, 1.1, 1.1, 0, sl / 4,
-            3, 5, 7, 3, 5, 7, SPARK_SHAPE.STREAK, SPARK_ADD);
-          px = qx; pz = qz;
-        }
-      }
-    }
-  }
-
-  /** Plow launch: the captured load leaves with a bang and burning trails (no arc ring). */
+  /** Plow launch: twin massive forward curved shock walls and burning wakes (no arc ring). */
   plowLaunched(p, state) {
-    const me = state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
-    if (!me || !me.pos) return;
-    const { x, z } = this._toLocal(me.pos.x, me.pos.z);
-    const dir = p && p.dir ? Math.atan2(p.dir.z, p.dir.x) : (Number.isFinite(me.rot) ? me.rot : 0);
-    const t = this.time;
-    const seed = hashString('plowlaunch:' + Math.round(t * 1000));
-    const bx = x + Math.cos(dir) * 14; const bz = z + Math.sin(dir) * 14;
-    this._spark(bx, 2.6, bz, 0, 0, 0, t, 0.1, 18, 30, 0, 0, 7, 9, 10, 2, 3, 4, SPARK_SHAPE.GLOW, SPARK_ADD);
-    for (let i = 0; i < 34; i++) {
-      const a = dir + (unit(seed, 10 + i) - 0.5) * 1.1;
-      const v = 260 + 360 * unit(seed, 50 + i);
-      this._spark(bx, 2.2, bz, Math.cos(a) * v, 0, Math.sin(a) * v, t, 0.3, 2, 0.6, 3.5, 0.04, 6, 8, 10, 1, 2.4, 3.4, SPARK_SHAPE.STREAK, SPARK_ADD);
-    }
-    if (this.host.flashLight && this.host.flashLight(me.pos, '#9fe8ff', 8, 7, 160, 0.85)) this.stats.lights++;
+    const seed = hashString('plowlaunch:' + Math.round(this.time * 1000));
+    emitPlowLaunchedPower(this, p, state, seed);
   }
 
-  /** Energised (launched) bodies burn a trail for as long as the sim says they are live. */
+  /** Energised (launched) bodies burn a sculpted directional wake for as long as the sim says they are live. */
   _energisedTrails(state) {
-    const list = state && state.entityList;
-    if (!Array.isArray(list) || this.reduced.motion) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    let n = 0;
-    for (let i = 0; i < list.length && n < 30; i++) {
-      const e = list[i];
-      const until = e && e.data && e.data.energisedUntil;
-      if (!(until > now) || !e.pos || e.alive === false) continue;
-      n++;
-      const l = this._toLocal(e.pos.x, e.pos.z);
-      const rad = Number.isFinite(e.radius) ? e.radius : 6;
-      const k = Math.min(1, (until - now) / 3);
-      this._spark(l.x, 1.8, l.z, 0, 0, 0, this.time, 0.3, rad * 0.9, rad * 0.3, 0, 0, 2 + 4 * k, 3 + 3 * k, 4, 0.6, 0.8, 1.2, SPARK_SHAPE.GLOW, SPARK_ADD);
-    }
+    sustainEnergisedTrails(this, state);
   }
 
   /**
@@ -780,103 +483,21 @@ export class PowerFx {
    *   free   the cable snaps with a spray of sparks at both ends.
    */
   stakeCast(p, state) {
-    if (!p || !p.from || !p.to) return;
-    const a = this._toLocal(p.from.x, p.from.z); const ax = a.x; const az = a.z;
-    const b = this._toLocal(p.to.x, p.to.z); const bx = b.x; const bz = b.z;
-    const t0 = this.time;
-    const now = state && Number.isFinite(state.simTime) ? state.simTime : 0;
-    const dur = Math.max(0.05, Math.min(0.6, (Number(p.endAt) || now + 0.3) - (Number(p.startAt) || now)));
-    this._spark(ax, 2.2, az, 0, 0, 0, t0, 0.1, 14, 22, 0, 0, 4, 8, 10, 1.5, 3, 4, SPARK_SHAPE.GLOW, SPARK_ADD);
-    const steps = 14;
-    const dx = (bx - ax) / steps; const dz = (bz - az) / steps;
-    const vx = (bx - ax) / dur; const vz = (bz - az) / dur;
-    for (let i = 0; i <= steps; i++) {
-      // The bolt: a hot head born at each point of the path at the moment the bolt passes it.
-      this._spark(ax + dx * i, 2, az + dz * i, vx * 0.02, 0, vz * 0.02, t0 + dur * i / steps, 0.16, 3.2, 1.0, 0, 0.6,
-        6, 10, 12, 1, 2.5, 3.2, SPARK_SHAPE.STREAK, SPARK_ADD);
-    }
-    this.stats.casts++;
+    emitPinStakeCast(this, p, state);
   }
 
   staked(p, state) {
-    if (!p || !p.pos) return;
-    const s = this._toLocal(p.pos.x, p.pos.z); const sx = s.x; const sz = s.z;
-    const t0 = this.time;
-    const seed = hashString('stake:' + String(p.targetId) + ':' + Math.round(t0 * 1000));
-    this._spark(sx, 2.4, sz, 0, 0, 0, t0, 0.12, 20, 30, 0, 0, 7, 10, 12, 2, 4, 6, SPARK_SHAPE.GLOW, SPARK_ADD);
-    for (let i = 0; i < 10; i++) {
-      const a = unit(seed, i) * TAU;
-      const v = 90 + 170 * unit(seed, 20 + i);
-      this._spark(sx, 2, sz, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.22, 1.5, 0.4, 4.5, 0.04, 5, 9, 10, 1, 2.5, 3.5, SPARK_SHAPE.STREAK, SPARK_ADD);
-    }
-    const ent = state && state.entities && state.entities.get ? state.entities.get(p.targetId) : null;
-    if (ent && ent.pos) {
-      const e = this._toLocal(ent.pos.x, ent.pos.z);
-      for (let i = 0; i < 16; i++) {
-        const a = unit(seed, 10 + i) * TAU;
-        const v = 120 + 220 * unit(seed, 40 + i);
-        this._spark(e.x, 2, e.z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.25, 1.8, 0.5, 4.5, 0.04, 6, 9, 10, 1, 2.5, 3.5, SPARK_SHAPE.STREAK, SPARK_ADD);
-      }
-    }
-    if (this.host.flashLight && this.host.flashLight(p.pos, '#7fe8ff', 7, 7, 140, 0.8)) this.stats.lights++;
+    const seed = hashString('stake:' + String(p && p.targetId) + ':' + Math.round(this.time * 1000));
+    emitPinStaked(this, p, state, seed);
   }
 
   stakeReleased(p, state) {
-    if (!p) return;
-    const t0 = this.time;
-    const seed = hashString('unstake:' + String(p.targetId) + ':' + Math.round(t0 * 1000));
-    const ends = [];
-    if (p.pos) ends.push(this._toLocal(p.pos.x, p.pos.z));
-    const ent = state && state.entities && state.entities.get ? state.entities.get(p.targetId) : null;
-    if (ent && ent.pos) { const e = this._toLocal(ent.pos.x, ent.pos.z); ends.push({ x: e.x, z: e.z }); }
-    if (ends.length === 2) {
-      const a = ends[0]; const b = ends[1];
-      const ax = a.x; const az = a.z; const bx = b.x; const bz = b.z;
-      const len = Math.hypot(bx - ax, bz - az) || 1;
-      const ux = (bx - ax) / len; const uz = (bz - az) / len;
-      for (let i = 0; i < 12; i++) {
-        const f = i / 12;
-        this._spark(ax + (bx - ax) * f, 2, az + (bz - az) * f, ux * 220, 0, uz * 220, t0 + f * 0.05, 0.14, 1.6, 0.4, 6, 0.06, 9, 10, 11, 2, 3, 4, SPARK_SHAPE.STREAK, SPARK_ADD);
-      }
-    }
-    for (let k = 0; k < ends.length; k++) {
-      const { x, z } = ends[k];
-      for (let i = 0; i < 12; i++) {
-        const a = unit(seed, k * 50 + i) * TAU;
-        const v = 100 + 200 * unit(seed, k * 50 + 20 + i);
-        this._spark(x, 2, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.22, 1.6, 0.4, 4, 0.04, 4, 8, 10, 0.8, 2, 3, SPARK_SHAPE.STREAK, SPARK_ADD);
-      }
-    }
+    const seed = hashString('unstake:' + String(p && p.targetId) + ':' + Math.round(this.time * 1000));
+    emitPinStakeReleased(this, p, state, seed);
   }
 
   _sustainStakes(state) {
-    const list = state && state.massSeedStakes && state.massSeedStakes.list;
-    if (!Array.isArray(list) || !list.length) return;
-    const t = this.time;
-    for (let i = 0; i < list.length && i < 6; i++) {
-      const st = list[i];
-      if (!st || !st.pos || st.started === false) continue;
-      const ent = state.entities && state.entities.get ? state.entities.get(st.targetId) : null;
-      if (!ent || !ent.pos || ent.alive === false) continue;
-      const a = this._toLocal(ent.pos.x, ent.pos.z); const ax = a.x; const az = a.z;
-      const b = this._toLocal(st.pos.x, st.pos.z); const bx = b.x; const bz = b.z;
-      const len = Math.hypot(bx - ax, bz - az);
-      if (!(len > 1)) continue;
-      // Strain: the further the body has been dragged from its stake, the hotter and shakier the line.
-      const strain = Math.min(1, len / 60);
-      const ux = (bx - ax) / len; const uz = (bz - az) / len;
-      const n = Math.max(6, Math.min(24, Math.round(len / 6)));
-      const shiver = this.reduced.motion ? 0 : strain * 1.2;
-      for (let k = 0; k <= n; k++) {
-        const f = k / n;
-        const off = shiver * Math.sin(f * Math.PI) * Math.sin(t * 60 + k * 1.7);
-        const px = ax + (bx - ax) * f - uz * off;
-        const pz = az + (bz - az) * f + ux * off;
-        this._spark(px, 2, pz, ux * 4, 0, uz * 4, t, 0.05, 1.3 + strain * 0.8, 1.3 + strain * 0.8, 0, len / n / 4,
-          1.2 + 8 * strain * strain, 3.2 + 6 * strain * strain, 4 + 5 * strain * strain, 1.2 + 8 * strain * strain, 3.2 + 6 * strain * strain, 4 + 5 * strain * strain, SPARK_SHAPE.STREAK, SPARK_ADD);
-      }
-      this._spark(bx, 2.2, bz, 0, 0, 0, t, 0.05, 5, 5, 0, 0, 3, 7, 8, 3, 7, 8, SPARK_SHAPE.GLOW, SPARK_ADD);
-    }
+    sustainPinStakes(this, state);
   }
 
   /**
@@ -1284,19 +905,13 @@ export class PowerFx {
       if (this.reduced.motion || this.time < echo.next) continue;
       echo.next = this.time + 0.7;
       echo.n++;
-      for (let i = 0; i < 20; i++) {
-        const a = unit(echo.seed, 3200 + echo.n * 31 + i) * TAU;
-        const rho = 10 + echo.R * 0.8 * unit(echo.seed, 3300 + echo.n * 31 + i);
-        const v = 60 + 70 * unit(echo.seed, 3400 + echo.n * 31 + i);
-        this._spark(echo.x + Math.cos(a) * rho, 1, echo.z + Math.sin(a) * rho, Math.cos(a) * v, 0, Math.sin(a) * v,
-          this.time + 0.55 * (1 - Math.pow(1 - rho / echo.R, 1 / SHOVE_EASE)), 0.6, 1.3, 0.5, 2, 0.025,
-          2.1, 1.4, 0.7, 0.5, 0.25, 0.08, SPARK_SHAPE.STREAK, SPARK_ADD);
-      }
+      emitShoveEcho(this, echo, this.time, SHOVE_EASE);
     }
   }
 
   clear() {
     this.sparks.clear();
+    if (this.sheets) this.sheets.clear();
     if (this.shells) {
       if (typeof this.shells.clear === 'function') this.shells.clear();
       else {
@@ -1314,6 +929,9 @@ export class PowerFx {
     this.trails.clear();
     this.castFields.clear();
     this._arenaFlow?.clear();
+    this._chargeBlinkNext?.clear();
+    this._chargeSeenAt?.clear();
+    this.activeStakes?.clear();
     this.sched.length = 0;
     if (this._mortarPops) this._mortarPops.length = 0;
     this.pin = null;
@@ -1341,17 +959,25 @@ export class PowerFx {
       : null;
     if (player && player.alive !== false && player.pos && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z)) {
       const pl = this._toLocal(player.pos.x, player.pos.z);
-      this.sparks.setPlayer(pl.x, pl.z, Math.max(8, Number(player.radius) || 10));
+      const pRad = Math.max(8, Number(player.radius) || 10);
+      this.sparks.setPlayer(pl.x, pl.z, pRad);
+      this.sheets.setPlayer(pl.x, pl.z, pRad);
     } else {
       this.sparks.setPlayer(0, 0, 0);
+      this.sheets.setPlayer(0, 0, 0);
     }
     const budgetActive = isVfxBudgetActive(state);
+    this.budgetActive = budgetActive;
     this.sparks.setBudgetActive(budgetActive);
+    this.sheets.setBudgetActive(budgetActive);
     this.sparks.time = this.time;
     this.shells.time = this.time;
+    this.sheets.time = this.time;
+    this.sheets.beginSustained();
     this._sustain(state);
     this._sustainWells(state);
     this._sustainPin(state);
+    sustainLiveCharges(this, state);
     this._runSchedule();
     if (this._mortarPops && this._mortarPops.length) {
       let w = 0;
@@ -1365,30 +991,44 @@ export class PowerFx {
     this._energisedTrails(state);
     const a = this.sparks.update(this.time, { reducedFlash: this.reduced.flash, budgetActive });
     const b = this.shells.update(this.time, { reducedFlash: this.reduced.flash });
-    return a || b;
+    const c = this.sheets.update(this.time, { reducedMotion: this.reduced.motion, reducedFlash: this.reduced.flash, budgetActive });
+    return a || b || c;
   }
 
   reproject(dx, dz) {
     this.sparks.reproject(dx, dz);
     this.shells.reproject(dx, dz);
+    this.sheets.reproject(dx, dz);
     for (const echo of this.echoes.values()) { echo.x += dx; echo.z += dz; }
     for (const w of this.wells.values()) { w.x += dx; w.z += dz; }
     if (this.pin) { this.pin.x += dx; this.pin.z += dz; }
+    if (this.plow) { this.plow.x += dx; this.plow.z += dz; }
   }
 
   inspect() {
-    return { time: this.time, ...this.stats, sparkSlots: this.sparks.highWater, shellSlots: this.shells.highWater, echoes: this.echoes.size };
+    return {
+      time: this.time, ...this.stats,
+      sparkSlots: this.sparks.highWater,
+      shellSlots: this.shells.highWater,
+      sheetSlots: this.sheets.highWater,
+      sustainedSheets: this.sheets.sustainedCursor,
+      echoes: this.echoes.size,
+    };
   }
 
   dispose() {
     this.sparks.dispose();
     this.shells.dispose();
+    this.sheets.dispose();
     this.echoes.clear();
     this.wells.clear();
+    this._chargeBlinkNext?.clear();
+    this._chargeSeenAt?.clear();
+    this.activeStakes?.clear();
   }
 }
 
-/** Precompile specimen: the kit's two programs, so the first Shove does not compile mid-fight. */
+/** Precompile specimen: all kit programs (sparks, shells, force sheets) compile behind the loading veil. */
 export function createPowerFxPrecompileGroup() {
   const group = new THREE.Group();
   group.name = 'SF_Precompile_VfxKit';
@@ -1397,7 +1037,9 @@ export function createPowerFxPrecompileGroup() {
   fx.shove(0, 0, 60, 'precompile', null);
   fx.sparks.update(0.05);
   fx.shells.update(0.05);
+  fx.sheets.update(0.05);
   fx.sparks.mesh.visible = true;
   fx.shells.mesh.visible = true;
+  fx.sheets.mesh.visible = true;
   return group;
 }

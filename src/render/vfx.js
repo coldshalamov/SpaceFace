@@ -2361,6 +2361,7 @@ export const vfx = {
     add(this._shardMesh);
     add(this._powerFx && this._powerFx.sparks.mesh);
     add(this._powerFx && this._powerFx.shells.mesh);
+    add(this._powerFx && this._powerFx.sheets && this._powerFx.sheets.mesh);
     add(this._shipMarkers && this._shipMarkers.mesh);
     add(this._trailStreakPool && this._trailStreakPool.mesh);
     add(this._spriteBatches && this._spriteBatches.glow.mesh);
