@@ -661,6 +661,9 @@ try {
   const t1 = Date.now(); const pageNow = await page.evaluate(() => performance.now()); const t2 = Date.now();
   pageClockOffset = pageNow - (t1 + t2) / 2;
   await page.evaluate(installRecorder, report.invulnerable);
+  // --page-hook=<file>: an extra measurement script evaluated in the page right after the recorder
+  // (it may wrap window.__bl.drain to ride raw.ndjson). Measurement only; the default capture is unchanged.
+  if (argv['page-hook']) { report.pageHook = { file: String(argv['page-hook']), result: await page.evaluate(readFileSync(path.resolve(ROOT, String(argv['page-hook'])), 'utf8')).catch((err) => `failed: ${err && err.message}`) }; log(`page hook ${JSON.stringify(report.pageHook)}`); }
   await page.evaluate(() => { try { window.__SF_POSE_AGE__ && window.__SF_POSE_AGE__.reset(); } catch (_) { /* optional */ } });
   report.bootTimeline = await page.evaluate(() => { try { return window.__SF_BOOT_TIMELINE__ && window.__SF_BOOT_TIMELINE__.table ? window.__SF_BOOT_TIMELINE__.table() : null; } catch (_) { return null; } }).catch(() => null);
   await schedule('title');
