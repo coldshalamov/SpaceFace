@@ -99,6 +99,7 @@ export function mineCorridorLayout(fromPos, toPos, count = MINE_CORRIDOR_COUNT) 
 }
 
 const TRIGGER_TYPES = new Set(['ship', 'drone']);
+const OBSERVE_ONLY = Object.freeze({ observeOnly: true });
 
 export const mines = {
   name: 'mines',
@@ -412,12 +413,6 @@ export const mines = {
         if (grace && e.id === playerId) continue;
       } else {
         if (e.id === ownerId) continue;
-        // SWARM-TRUTH-1: Swarm arena mines (ownerId 'survival-arena') are lethal to enemy ships
-        // ONLY when the player put the body there (thrown, rammed, roped, fielded, shot within
-        // the assist-chain window), or threw/pushed/struck the mine itself.
-        if (swarmArenaMine && e.id !== playerId && !readPlayerAssistChain(e, state, { observeOnly: true })) {
-          continue;
-        }
         // Pirate ordnance has IFF only as honest as its owner: a reckless owner's mine trips on a
         // same-team hull (the crossfire admission owns the lawful/civilian/player exclusions); a
         // disciplined owner's mine still ignores teammates.
@@ -433,6 +428,11 @@ export const mines = {
       // an ordered at/beyond comparison instead of collapsing both sides to Infinity.
       const distance = Math.hypot(dx, dz);
       if (distance > r) continue;
+      // SWARM-TRUTH-1: Swarm arena mines (ownerId 'survival-arena') are lethal to enemy ships
+      // ONLY when the player put the body there (thrown, rammed, roped, fielded, shot within
+      // the assist-chain window), or threw/pushed/struck the mine itself. Read after the range
+      // test so the mine loop pays the lookup only for bodies inside the trigger radius.
+      if (swarmArenaMine && e.id !== playerId && !readPlayerAssistChain(e, state, OBSERVE_ONLY)) continue;
       if (distance < bestDistance) {
         bestDistance = distance;
         best = e;

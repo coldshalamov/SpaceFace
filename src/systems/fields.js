@@ -55,7 +55,7 @@ import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { ensureCombatant } from '../combat/runtime.js';
-import { publishHitstunImpulse, readRecentImpulseProvenance, recordImpulseProvenance, signedHitSide, stampAssistChain } from '../combat/impulseKernel.js';
+import { publishHitstunImpulse, readRecentImpulseProvenance, recordImpulseProvenance, refreshAssistChainRoot, signedHitSide } from '../combat/impulseKernel.js';
 import { GRAVITY_MARK_STATUS_ID, PINNED_STATUS_ID, STATUS_DEFS, UNMOORED_STATUS_ID } from '../data/combatDefs.js';
 import { bombDef, resolvedBombDef } from '../data/bombs.js';
 import { bombFieldEnvelope, bombSurfaceFalloff, fillBombViscosityImpulse } from '../combat/bombDynamics.js';
@@ -2629,13 +2629,8 @@ export const fields = {
             e.data.energisedHop = 0;
             e.data.energisedBy = mf[fi].ownerId != null ? mf[fi].ownerId : null;
             if (playerId != null && mf[fi].ownerId === playerId) {
-              stampAssistChain(e, {
-                rootActorId: playerId,
-                rootVerb: 'power_field',
-                startedAt: nowOf(state),
-                startedTick: state.tick | 0,
-                hops: 0,
-              });
+              // Per body per tick: refresh the hop-0 root without minting a record every tick.
+              refreshAssistChainRoot(e, playerId, 'power_field', nowOf(state), state.tick | 0);
             }
             break;
           }

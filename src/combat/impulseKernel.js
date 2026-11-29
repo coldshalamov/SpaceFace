@@ -140,17 +140,53 @@ export function readPlayerAssistChain(entity, state, opts = {}) {
   const impacts = state.player && state.player.masslineImpacts;
   if ((tether && tether.active && tether.targetId === entity.id)
     || (impacts && impacts.tracking && impacts.massId === entity.id)) {
-    const now = Number.isFinite(state.simTime) ? state.simTime : ((state.tick | 0) / 60);
-    return Object.freeze({
-      rootActorId: playerId,
-      rootVerb: 'tether_throw',
-      startedAt: now,
-      startedTick: state.tick | 0,
-      hasSimTime: Number.isFinite(state.simTime),
-      hops: 0,
-    });
+    return tetherAssistChainFor(state, playerId);
   }
   return null;
+}
+
+// The roped / slung body's hop-0 record is the same value for every reader in a tick, and the
+// contact, mine and blast loops ask for it many times a tick: build it once per state per tick.
+const TETHER_CHAIN_BY_STATE = new WeakMap();
+function tetherAssistChainFor(state, playerId) {
+  const tick = state.tick | 0;
+  const hasSimTime = Number.isFinite(state.simTime);
+  const now = hasSimTime ? state.simTime : (tick / 60);
+  let slot = TETHER_CHAIN_BY_STATE.get(state);
+  if (slot && slot.tick === tick && slot.now === now && slot.playerId === playerId) return slot.record;
+  const record = Object.freeze({
+    rootActorId: playerId,
+    rootVerb: 'tether_throw',
+    startedAt: now,
+    startedTick: tick,
+    hasSimTime,
+    hops: 0,
+  });
+  if (!slot) {
+    slot = { tick, now, playerId, record };
+    TETHER_CHAIN_BY_STATE.set(state, slot);
+  } else {
+    slot.tick = tick; slot.now = now; slot.playerId = playerId; slot.record = record;
+  }
+  return record;
+}
+
+/**
+ * Keep a body's hop-0 root fresh while a continuous player verb (a field) holds it, without
+ * minting a new record every tick: an existing same-root, same-verb hop-0 stamp younger than
+ * ASSIST_CHAIN_REFRESH_TICKS is kept. The window still runs from the last refresh, so a body
+ * leaving the field carries its chain at most a quarter second less than a per-tick stamp.
+ */
+const ASSIST_CHAIN_REFRESH_TICKS = 15;
+export function refreshAssistChainRoot(entity, rootActorId, rootVerb, startedAt, startedTick) {
+  if (!entity || typeof entity !== 'object') return null;
+  const existing = ASSIST_CHAINS.get(entity);
+  if (existing && existing.hops === 0 && existing.rootActorId === rootActorId
+      && existing.rootVerb === rootVerb && Number.isFinite(startedTick)) {
+    const age = startedTick - existing.startedTick;
+    if (age >= 0 && age < ASSIST_CHAIN_REFRESH_TICKS) return existing;
+  }
+  return stampAssistChain(entity, { rootActorId, rootVerb, startedAt, startedTick, hops: 0 });
 }
 
 export function clearAssistChain(entity) {
