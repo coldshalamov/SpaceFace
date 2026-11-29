@@ -17,14 +17,15 @@ function feed(controller, frameDt, frames, sample = {}) {
   for (let i = 0; i < frames; i++) controller.update(frameDt, sample);
 }
 
-test('Auto uses render resolution only; named quality presets become explicit Manual overrides', () => {
+test('Auto never changes render resolution; named quality presets become explicit Manual overrides', () => {
   const state = createGameState(41);
   const video = state.settings.video;
   const before = { bloom: video.bloom, trails: video.engineTrails };
 
   assert.equal(video.qualityMode, 'auto');
   assert.equal(qualityModeForVideo(video), 'auto');
-  assert.equal(adaptiveResolutionEnabledForSettings({ tier: 'discrete' }, video), true);
+  assert.equal(adaptiveResolutionEnabledForSettings({ tier: 'discrete' }, video), false,
+    'owner rule 2026-11-29: Auto no longer implies dynamic resolution — nothing rescales the picture to machine load');
   assert.equal(adaptiveResolutionEnabledForSettings({ tier: 'integrated' }, { ...video, qualityMode: 'manual' }), false);
   assert.equal(adaptiveResolutionEnabledForSettings({ tier: 'integrated' }, {
     ...video, qualityMode: 'manual', dynamicResolution: true,
@@ -205,9 +206,11 @@ test('Manual adaptive resolution keeps its tier floor without changing the saved
   assert.ok(controller.getScale() >= floor, 'Auto never presents below its combined floor');
 });
 
-test('sustained Auto relief applies the same post style as the player switch', () => {
+// Owner rule 2026-11-29: Auto never sheds quality during play. The relief ladder below now runs only for a
+// player who explicitly opts into dynamic resolution; NO-WHIPSAW-1 removes it entirely.
+test('opted-in hitch relief applies the same post style as the player switch', () => {
   const state = createGameState(44);
-  Object.assign(state.settings.video, { bloomLevels: 2, postFx: true });
+  Object.assign(state.settings.video, { bloomLevels: 2, postFx: true, dynamicResolution: true });
   state.render.gpu = { tier: 'integrated' };
   const renderer = Object.assign(Object.create(render), {
     state,
@@ -238,15 +241,34 @@ test('sustained Auto relief applies the same post style as the player switch', (
   assert.equal(state.settings.video.postFx, true);
   assert.equal(state.render.hitchReliefScale, 1);
   state.settings.video.qualityMode = 'manual';
+  state.settings.video.dynamicResolution = false;
   renderer._syncPostOptions();
-  assert.deepEqual(bloom, base, 'switching to Manual restores the authored controls immediately');
+  assert.deepEqual(bloom, base, 'turning the opt-in off restores the authored controls immediately');
   state.settings.video.qualityMode = 'auto';
+  state.settings.video.dynamicResolution = true;
   renderer._setHitchReliefLevel(state.render, 0, null);
   assert.deepEqual(bloom, base);
 });
 
-test('hitch relief only counts intervals between eligible presentations on the same surface', () => {
+test('Auto never downshifts post or resolution however slow the presents are', () => {
+  const state = createGameState(46);
+  state.render.gpu = { tier: 'integrated' };
+  state.render.frameCap = 30;
+  state.render.lastPresentDtMs = 100;
+  const renderer = Object.assign(Object.create(render), { state });
+  const frame = { sequence: 0, lifecycleGeneration: 1 };
+  state.mode = 'flight';
+  state.render.openingFirstPictureReady = true;
+  state.render.firstPlayableFrameAt = 1;
+  state.timeScale = 1;
+  for (let i = 0; i < 40; i++) { frame.sequence++; renderer._notePicturePresent(frame); }
+  assert.equal(renderer._hitchRelief?.level ?? 0, 0,
+    'owner rule: nothing sheds quality to machine load during play unless the player opts in');
+});
+
+test('opted-in hitch relief only counts intervals between eligible presentations on the same surface', () => {
   const state = createGameState(45);
+  state.settings.video.dynamicResolution = true;
   state.render.gpu = { tier: 'integrated' };
   state.render.frameCap = 30;
   state.render.lastPresentDtMs = 100;

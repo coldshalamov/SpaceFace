@@ -37,8 +37,8 @@ test('default picture stays Medium — integrated is opt-in only', () => {
   assert.equal(state.settings.video.frameCap, 0);
   assert.equal(state.settings.video.dynamicResolution, false);
   assert.equal(state.settings.video.qualityMode, 'auto');
-  assert.equal(adaptiveResolutionEnabledForSettings({ tier: 'integrated' }, state.settings.video), true,
-    'automatic policy may adapt render resolution without changing saved effects or preset values');
+  assert.equal(adaptiveResolutionEnabledForSettings({ tier: 'integrated' }, state.settings.video), false,
+    'owner rule 2026-11-29: Auto never rescales the picture to machine load (measured: 0.6 bought nothing at the 30 cap)');
   assert.equal(state.settings.video.particleQuality, 'medium');
   assert.ok(QUALITY_PRESETS.some((p) => p.id === 'integrated'), 'Integrated GPU preset is listed');
   assert.notEqual(DEFAULT_QUALITY_PRESET, 'integrated');
@@ -169,8 +169,8 @@ test('the automatic demo posture keeps Auto so the adaptive controller stays liv
   assert.equal(video.particleQuality, 'medium', 'the authored sky/particle tier is restored');
   assert.equal(video.sharpen, false, 'no legacy unsharp on a native frame');
   assert.equal(video.nocturne, true, 'authored Nocturne stays on');
-  assert.equal(adaptiveResolutionEnabledForSettings({ tier: 'integrated' }, video), true,
-    'Auto keeps dynamic resolution available on the integrated profile');
+  assert.equal(adaptiveResolutionEnabledForSettings({ tier: 'integrated' }, video), false,
+    'owner rule 2026-11-29: the integrated profile draws at native resolution; only an explicit opt-in rescales');
   assert.equal(autoPresentationCapFor({ tier: 'integrated' }, video), 30,
     'the Auto policy owns the 30 Hz cap');
 });

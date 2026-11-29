@@ -387,10 +387,13 @@ export function qualityModeForVideo(video) {
     : 'manual';
 }
 
-/** Auto adapts render resolution only; Manual honors the explicit dynamicResolution setting. */
+/** Render resolution changes only when the player explicitly turns dynamic resolution on.
+ *  Owner rule 2026-11-29: nothing adjusts resolution or quality to machine load during play. Auto used
+ *  to imply it; measured on the owner's integrated-GPU laptop at the 30 fps cap, 0.6 scale bought nothing
+ *  (callback p50 26.3 ms vs 24.5 at 1.0, CPU-bound) and only blurred fights. */
 export function adaptiveResolutionEnabledForSettings(gpu, video) {
   if (!gpu || !dynamicResolutionAllowedForTier(gpu.tier)) return false;
-  return qualityModeForVideo(video) === 'auto' || video?.dynamicResolution === true;
+  return video?.dynamicResolution === true;
 }
 
 /** Frame budget follows the live cap, then display refresh; uncapped mode uses the 60 fps target. */
