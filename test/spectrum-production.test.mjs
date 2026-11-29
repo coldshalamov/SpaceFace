@@ -11,6 +11,9 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
+import {
+  ADVENTURE_SPECTRUM_RESERVE_LIMIT, adventureSpectrumRecipe, adventureSpectrumRecipeForEntity,
+} from '../src/runtime/adventureSpectrumRecipes.js';
 
 function fixture() {
   const sim = createSimulation({ seed: 21, systems: [scanner, spectrum] });
@@ -24,6 +27,42 @@ function fixture() {
   sim.state.playerId = player.id;
   return { sim, state: sim.state, player, system: sim.registry.get('spectrum') };
 }
+
+test('held Adventure reservation predicts the exact new Spectrum lives in first-opening order', () => {
+  const f = fixture();
+  try {
+    assert.equal(ADVENTURE_SPECTRUM_RESERVE_LIMIT, 5);
+    f.state.timeScale = 0;
+    const openingKeys = f.system.readPendingPictureRecipeKeys(f.state);
+    assert.deepEqual(openingKeys.map(key => adventureSpectrumRecipe(key).data.spectrumCaseId), ['spectrum_cold_parallax']);
+    assert.equal(f.state.spectrum, undefined);
+
+    const restored = createSpectrumModel('spectrum_drift_chord', 0);
+    const sectorId = f.state.world.currentSectorId;
+    bindSpectrumWorld(restored);
+    f.system.deserialize({ ...serializeSpectrum(restored), sectorId, liveBodies: [{ key: 'emitter:east', missing: true }] });
+    const model = f.state.spectrum;
+    const allKeys = f.system.readPendingPictureRecipeKeys(f.state);
+    assert.deepEqual(allKeys.map(key => adventureSpectrumRecipe(key).data.spectrumKey), ['emitter:west', 'emitter:apex']);
+    const alreadyLive = adventureSpectrumRecipe(allKeys[0]);
+    f.sim.spawn({ type: alreadyLive.type, radius: alreadyLive.radius, data: { ...alreadyLive.data } });
+    f.state.mode = 'loading';
+    assert.deepEqual(f.system.readPendingPictureRecipeKeys(f.state), []);
+    const keys = f.system.readPendingPictureRecipeKeys(f.state, { restored: true });
+    assert.deepEqual(keys, allKeys.slice(1));
+    assert.equal(f.state.spectrum, model);
+    assert.equal(f.system._activeSector, null);
+    assert.equal(f.state.entityList.filter(e => e.data?.persistenceOwner === 'spectrum').length, 1);
+
+    f.state.mode = 'flight'; f.state.timeScale = 1;
+    f.system._ensureLive();
+    const born = f.state.entityList.filter(e => e.data?.persistenceOwner === 'spectrum').slice(1);
+    assert.deepEqual(born.map(e => adventureSpectrumRecipeForEntity(e)?.key), keys);
+    assert.deepEqual(f.system.readPendingPictureRecipeKeys(f.state), []);
+  } finally {
+    f.sim.dispose();
+  }
+});
 
 test('the first real scanner pulse offers an Adventure bearing after the scanner batch, without hidden position or payout', () => {
   const f = fixture(), results = [], rewards = [], courses = [];

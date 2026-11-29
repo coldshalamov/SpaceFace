@@ -30,7 +30,7 @@ test('five crucible retries release the doctrine-tell loop back to its pre-run c
     for (let i = 0; i < 5; i++) {
       bus.emit('ai:telegraph', {
         entityId: 100 + i,
-        kind: 'detonator_fuse',
+        kind: 'detonator_fuse', sourceX: 12, sourceZ: 5,
         durationTicks: 90,
         tick: state.tick,
       });
@@ -41,7 +41,7 @@ test('five crucible retries release the doctrine-tell loop back to its pre-run c
     }
     bus.emit('ai:telegraph', {
       entityId: 900,
-      kind: 'detonator_fuse',
+      kind: 'detonator_fuse', sourceX: 12, sourceZ: 5,
       durationTicks: 90,
       tick: state.tick,
     });

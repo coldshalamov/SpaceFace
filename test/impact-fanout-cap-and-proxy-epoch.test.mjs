@@ -6,7 +6,7 @@
 //    a body/data/type/revision swap is still seen at once, an in-place data edit from the next step.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { physics, SG02_IMPACT_FANOUT_CAP } from '../src/core/physics.js';
+import { physics, SG02_IMPACT_FANOUT_CAP, snapshotNativePhysicsImpact } from '../src/core/physics.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
@@ -33,6 +33,22 @@ function harness() {
 }
 
 const receipt = (aId, bId, extra = {}) => ({ aId, bId, aGeneration: 1, bGeneration: 1, impulse: 5, normal: { x: 1, z: 0 }, pos: { x: 0, z: 0 }, ...extra });
+
+test('a dense resting-contact burst scans expired pair records once per tick', () => {
+  const { sys } = harness();
+  const records = sys._sg02PairLastEmit;
+  let scans = 0;
+  records[Symbol.iterator] = function () { scans++; return Map.prototype.entries.call(this); };
+  for (let i = 0; i < 2050; i++) records.set(`existing-${i}`, 1);
+  const contact = receipt('rock', 'wall', { preSolveClosingSpeed: 1 });
+  assert.equal(sys._restingPairRepeat(contact, 1), false);
+  assert.equal(sys._restingPairRepeat(contact, 1), true);
+  assert.equal(sys._restingPairRepeat(receipt('freight', 'wall'), 1), false);
+  assert.equal(scans, 1);
+  assert.equal(sys._restingPairRepeat(contact, 13), false);
+  assert.equal(scans, 2);
+  assert.equal(records.size, 1);
+});
 
 test('impact fan-out: capped per tick, carried in order with its own tick, player hits never wait', () => {
   const h = harness();
@@ -63,14 +79,24 @@ test('impact fan-out delivers a player-caused wreck hit on the contact tick afte
   const victim = h.ent('victim', { type: 'ship' });
   const ambient = h.ent('ambient', { type: 'wreck' });
   const other = h.ent('other', { type: 'ship' });
+  const underCap = h.ent('under-cap', { type: 'wreck' });
   recordImpulseProvenance(wreck, { actorId: 'P', tag: 'massline_throw', appliedTick: 199, magnitude: 900 });
   // The canonical selector keeps the stronger same-tick cause even when the latest stamp is weaker.
   recordImpulseProvenance(wreck, { actorId: 'npc', tag: 'weapon_hit', appliedTick: 199, magnitude: 30 });
   recordImpulseProvenance(ambient, { actorId: 'P', tag: 'massline_throw', appliedTick: 198, magnitude: 900 });
   recordImpulseProvenance(other, { actorId: 'npc', tag: 'weapon_hit', appliedTick: 199, magnitude: 30 });
+  recordImpulseProvenance(underCap, { actorId: 'P', tag: 'massline_throw', appliedTick: 199, magnitude: 900 });
+
+  const snapshots = [];
+  const emit = h.sys.bus.emit;
+  h.sys.bus.emit = (event, payload) => {
+    emit(event, payload);
+    if (event === 'physics:impact') snapshots.push(snapshotNativePhysicsImpact(payload));
+  };
 
   const burst = [];
-  for (let i = 0; i < SG02_IMPACT_FANOUT_CAP; i++) {
+  burst.push(receipt(underCap.id, victim.id));
+  for (let i = 1; i < SG02_IMPACT_FANOUT_CAP; i++) {
     burst.push(receipt(h.ent('a' + i).id, h.ent('b' + i).id));
   }
   burst.push(receipt(ambient.id, other.id), receipt(wreck.id, victim.id, { causalActorId: wreck.id }));
@@ -85,6 +111,13 @@ test('impact fan-out delivers a player-caused wreck hit on the contact tick afte
   assert.deepEqual(h.emits.slice(SG02_IMPACT_FANOUT_CAP), [
     { a: wreck.id, b: victim.id, tick: 200 },
     { a: ambient.id, b: other.id, tick: 200 },
+  ]);
+  const flags = snapshots.filter(p => [underCap.id, wreck.id, ambient.id].includes(p.aId))
+    .map(p => ({ body: p.aId, involved: p.playerInvolved, caused: p.playerCaused, deltaV: p.playerDeltaV }));
+  assert.deepEqual(flags, [
+    { body: underCap.id, involved: false, caused: true, deltaV: 0 },
+    { body: wreck.id, involved: false, caused: true, deltaV: 0 },
+    { body: ambient.id, involved: false, caused: false, deltaV: 0 },
   ]);
 });
 

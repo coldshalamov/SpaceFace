@@ -14,6 +14,7 @@ import {
   setRockTriplanarEnabled,
 } from '../src/render/rockTriplanar.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../src/render/illustratedSurface.js';
+import { applyAuthoredMaterialProfile } from '../src/render/authoredMaterialProfiles.js';
 import * as rockSubstances from '../src/data/rockSubstances.js';
 
 test('every authored rock asset resolves to a triplanar family, non-rocks to null', () => {
@@ -25,8 +26,39 @@ test('every authored rock asset resolves to a triplanar family, non-rocks to nul
     ['place_asteroid_rock_a', 'silicate'], ['place_asteroid_seamed', 'silicate'],
   ]) assert.equal(rockTriplanarFamilyForAsset(id), family, id);
   assert.equal(rockTriplanarFamilyForAsset('SF_PLACE_ROCK_SILICATE_BOULDER'), 'silicate', 'the id the package metadata carries');
+  for (const id of ['SF_PLACE_HELIOS_ROCK_A', 'SF_PLACE_HELIOS_ROCK_B', 'SF_PLACE_HELIOS_ROCK_C']) {
+    assert.equal(rockTriplanarFamilyForAsset(id), 'silicate', `released package identity ${id}`);
+  }
+  for (const id of ['SF_PLACE_ASTEROID_GRAFFITI_GEOLOGY_V3', 'SF_PLACE_ASTEROID_SEAMED_GEOLOGY_V3']) {
+    assert.equal(rockTriplanarFamilyForAsset(id), 'silicate', `released package identity ${id}`);
+  }
   assert.equal(rockTriplanarFamilyForAsset('place_station_hub'), null);
   assert.equal(rockTriplanarFamilyForAsset('place_rock_unknown_boulder'), null);
+});
+
+test('released asteroid rocks receive the stone surface through their Forge profile', () => {
+  for (const id of ['SF_PLACE_HELIOS_ROCK_A', 'SF_PLACE_HELIOS_ROCK_B', 'SF_PLACE_HELIOS_ROCK_C',
+    'SF_PLACE_ASTEROID_GRAFFITI_GEOLOGY_V3', 'SF_PLACE_ASTEROID_SEAMED_GEOLOGY_V3']) {
+    const material = new THREE.MeshStandardMaterial({ color: 0x524a40 });
+    material.name = 'Material_Stone';
+    material.userData = { spacefaceFinish: 'forge-v1', spacefaceMaterialRole: 'geology' };
+    assert.equal(applyAuthoredMaterialProfile(material, 'geology', { assetId: id }), true);
+    assert.equal(material.userData.spacefaceTriplanarRock, 'silicate');
+    assert.ok(material.customProgramCacheKey().includes(ROCK_TRIPLANAR_TOKEN));
+  }
+  for (const [name, role, id] of [
+    ['Material_Ceramic_ice', 'ceramic', 'SF_PLACE_HELIOS_ROCK_B'],
+    ['Material_Ceramic_xtal', 'ceramic', 'SF_PLACE_HELIOS_ROCK_C'],
+    ['Material_Emissive_Cyan', 'signal', 'SF_PLACE_HELIOS_ROCK_C'],
+    ['Material_Stone_vein', 'geology', 'SF_PLACE_ASTEROID_SEAMED_GEOLOGY_V3'],
+    ['Material_Hull_tag1', 'hull', 'SF_PLACE_ASTEROID_GRAFFITI_GEOLOGY_V3'],
+  ]) {
+    const material = new THREE.MeshStandardMaterial({ color: 0x66747c });
+    material.name = name;
+    material.userData = { spacefaceFinish: 'forge-v1', spacefaceMaterialRole: role };
+    assert.equal(applyAuthoredMaterialProfile(material, role, { assetId: id }), true);
+    assert.equal(material.userData.spacefaceTriplanarRock, undefined, `${name} keeps its own finish`);
+  }
 });
 
 test('every family-built rock substance on screen wears a family that separates it from space', () => {

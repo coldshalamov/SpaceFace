@@ -330,7 +330,7 @@ test('the board says it: the palette carries the key, and the card names what a 
 
 test('the worker boundary carries it: the command is allowed and the placed mark reaches the screen', async () => {
   const { readFileSync } = await import('node:fs');
-  const host = readFileSync(new URL('../scripts/lib/simWorkerHost.mjs', import.meta.url), 'utf8');
+  const host = readFileSync(new URL('../src/runtime/laneSimulationService.js', import.meta.url), 'utf8');
   assert.match(host, /packFill: 1/, 'the site command list allows packFill with one argument');
   const read = readFileSync(new URL('../scripts/lib/simReadModel.mjs', import.meta.url), 'utf8');
   assert.match(read, /'rubble','fill'/, 'the tile fields sent to the screen include the placed mark');

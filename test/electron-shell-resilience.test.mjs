@@ -4,7 +4,7 @@
 //   1. startup failure (taken port, failed page load, any createWindow throw) shows an error box
 //      that names the crash report BEFORE the process exits; the uncaught-exception path shows one.
 //   2. a dead renderer reloads once (bounded), then asks Reload / Quit; a hung one asks Wait / Reload.
-//   3. a fresh renderer/GPU crash report (or --safe-graphics) drops the three forced GPU switches.
+//   3. a fresh renderer/GPU crash report (or --safe-graphics) leaves extra GPU hints off.
 import assert from 'node:assert/strict';
 import {
   existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync,
@@ -22,7 +22,7 @@ const realRequire = createRequire(MAIN_PATH);
 
 const EPOCH = Date.parse('2026-10-22T12:00:00.000Z');
 const MIN = 60 * 1000;
-const FORCED_GPU_SWITCHES = ['ignore-gpu-blocklist', 'enable-zero-copy', 'force_high_performance_gpu'];
+const OPTIONAL_GPU_HINTS = ['enable-zero-copy', 'force_high_performance_gpu'];
 
 function emitter(base = {}) {
   const listeners = new Map();
@@ -858,11 +858,11 @@ const freshRenderer = ({ reportsDir, clock }) => seedReport(reportsDir, 'latest.
   event: reportEvent('renderer'), writtenAt: clock.now - 2 * MIN,
 });
 
-test('a fresh renderer crash report skips exactly the three forced GPU switches and logs one line', async () => {
+test('a fresh renderer crash report leaves extra GPU hints off and logs one line', async () => {
   const h = await loadShell({ seed: freshRenderer });
   try {
-    for (const name of FORCED_GPU_SWITCHES) assert.ok(!h.switches.includes(name), `${name} skipped`);
-    assert.ok(h.switches.includes('enable-gpu-rasterization'), 'rasterization is not one of the three');
+    for (const name of OPTIONAL_GPU_HINTS) assert.ok(!h.switches.includes(name), `${name} left off`);
+    assert.ok(h.switches.includes('enable-gpu-rasterization'));
     assert.ok(h.switches.includes('disable-background-networking'), 'unrelated shell switches stay');
     const lines = h.logs.filter((line) => /safe graphics launch/.test(line));
     assert.equal(lines.length, 1);
@@ -874,7 +874,7 @@ test('a fresh renderer crash report skips exactly the three forced GPU switches 
   }
 });
 
-test('a stale or non-GPU crash report leaves every GPU switch on', async () => {
+test('an ordinary or stale-crash launch honors the blocklist and keeps its GPU hints', async () => {
   const cases = {
     'stale renderer report (30 min)': ({ reportsDir, clock }) => seedReport(reportsDir, 'latest.json', {
       event: reportEvent('renderer'), writtenAt: clock.now - 30 * MIN,
@@ -893,7 +893,8 @@ test('a stale or non-GPU crash report leaves every GPU switch on', async () => {
   for (const [label, seed] of Object.entries(cases)) {
     const h = await loadShell({ seed });
     try {
-      for (const name of FORCED_GPU_SWITCHES) assert.ok(h.switches.includes(name), `${label}: ${name} stays on`);
+      for (const name of OPTIONAL_GPU_HINTS) assert.ok(h.switches.includes(name), `${label}: ${name} stays on`);
+      assert.ok(!h.switches.includes('ignore-gpu-blocklist'), label);
       assert.equal(h.logs.filter((line) => /safe graphics launch/.test(line)).length, 0, label);
       assert.equal(h.receipts.some((entry) => entry.status === 'safe-graphics'), false, label);
     } finally {
@@ -902,10 +903,11 @@ test('a stale or non-GPU crash report leaves every GPU switch on', async () => {
   }
 });
 
-test('--safe-graphics always skips the three switches, with or without a crash report', async () => {
+test('--safe-graphics always leaves extra GPU hints off', async () => {
   const h = await loadShell({ argv: ['SpaceFace.exe', '--safe-graphics'] });
   try {
-    for (const name of FORCED_GPU_SWITCHES) assert.ok(!h.switches.includes(name), `${name} skipped`);
+    for (const name of OPTIONAL_GPU_HINTS) assert.ok(!h.switches.includes(name), `${name} left off`);
+    assert.ok(!h.switches.includes('ignore-gpu-blocklist'));
     assert.ok(h.switches.includes('enable-gpu-rasterization'));
     assert.match(h.logs.find((line) => /safe graphics launch/.test(line)), /--safe-graphics/);
   } finally {
@@ -925,7 +927,8 @@ test('a startup-failure report written after a GPU crash does not hide the GPU f
     },
   });
   try {
-    for (const name of FORCED_GPU_SWITCHES) assert.ok(!h.switches.includes(name), `${name} skipped`);
+    for (const name of OPTIONAL_GPU_HINTS) assert.ok(!h.switches.includes(name), `${name} left off`);
+    assert.ok(!h.switches.includes('ignore-gpu-blocklist'));
     assert.match(h.logs.find((line) => /safe graphics launch/.test(line)), /child:GPU fault/);
   } finally {
     h.cleanup();
@@ -1008,10 +1011,10 @@ test('applyGpuHintSwitches: safe launch keeps rasterization and nothing else for
       return names;
     };
     assert.deepEqual(run({ safe: false }),
-      ['ignore-gpu-blocklist', 'enable-gpu-rasterization', 'enable-zero-copy', 'force_high_performance_gpu']);
+      ['enable-gpu-rasterization', 'enable-zero-copy', 'force_high_performance_gpu']);
     assert.deepEqual(run({ safe: true }), ['enable-gpu-rasterization']);
     assert.deepEqual(run(undefined),
-      ['ignore-gpu-blocklist', 'enable-gpu-rasterization', 'enable-zero-copy', 'force_high_performance_gpu']);
+      ['enable-gpu-rasterization', 'enable-zero-copy', 'force_high_performance_gpu']);
   } finally {
     h.cleanup();
   }

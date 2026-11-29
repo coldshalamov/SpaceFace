@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 
 import {
+  captureContextRecoverySubmission,
   captureWebGlDisposeListenerDelta,
+  commitContextRecoverySubmission,
   collectContextLossRoots,
   CONTEXT_LOSS_TIME_EFFECT_SOURCE,
   createWebGlDisposeListenerProvenance,
@@ -14,12 +16,22 @@ import {
   detachStashedStaleWebGlDisposeListeners,
   isWebGlContextUnavailable,
   pauseSimForContextLoss,
+  replaceLostWebGlCanvas,
   resumeSimAfterContextRestore,
+  scheduleLostWebGlCanvasReplacement,
   snapshotWebGlDisposeListeners,
   stashStaleWebGlDisposeProvenance,
+  WEBGL_REPLACEMENT_GRACE_MS,
 } from '../src/render/contextResourceLifecycle.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import {
+  clonePictureCanvas,
+  releaseParkedCanvasBacking,
+  restoreParkedCanvasVisibility,
+} from '../src/render/windowCanvasParking.js';
+import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/simulationRunner.js';
+import {
+  createRendererLifecycleBindings,
   receiptReportsContextLost,
   queueContextRecoveryExactTargetTouch,
   runWebGlContextRestoreRebuild,
@@ -29,6 +41,152 @@ import { ContinuousPlumeSystem } from '../src/render/thruster/systems/continuous
 import { RcsImpulseSystem } from '../src/render/thruster/systems/rcsImpulse.js';
 import { PlasmaStreamSystem } from '../src/render/thruster/systems/plasmaStream.js';
 import { createGasSystem } from '../src/render/combat/gas/gasVolumeField.js';
+
+test('deliberate park relinquishes only the old backing and original visibility survives cloning and recovery', () => {
+  function makeCanvas(properties, width, height) {
+    const style = {
+      getPropertyValue: key => properties.get(key)?.value || '',
+      getPropertyPriority: key => properties.get(key)?.priority || '',
+      setProperty: (key, value, priority) => properties.set(key, { value, priority }),
+      removeProperty: key => properties.delete(key),
+    };
+    return {
+      style, width, height,
+      cloneNode() { return makeCanvas(new Map(properties), this.width, this.height); },
+    };
+  }
+  const canvas = makeCanvas(new Map(), 2048, 1280);
+  canvas.style.setProperty('width', '1024px', '');
+  canvas.style.setProperty('visibility', 'visible', 'important');
+  releaseParkedCanvasBacking(canvas);
+  releaseParkedCanvasBacking(canvas);
+  assert.deepEqual([canvas.width, canvas.height], [1, 1]);
+  assert.equal(canvas.style.getPropertyValue('width'), '1024px');
+  assert.equal(canvas.style.getPropertyValue('visibility'), 'hidden');
+  const replacement = clonePictureCanvas(canvas);
+  assert.equal(replacement.style.getPropertyValue('visibility'), 'visible');
+  assert.equal(replacement.style.getPropertyPriority('visibility'), 'important');
+  assert.equal(canvas.style.getPropertyValue('visibility'), 'hidden');
+  restoreParkedCanvasVisibility(canvas);
+  assert.equal(canvas.style.getPropertyValue('visibility'), 'visible');
+  assert.equal(canvas.style.getPropertyPriority('visibility'), 'important');
+
+  const defaultCanvas = makeCanvas(new Map(), 1024, 640);
+  releaseParkedCanvasBacking(defaultCanvas);
+  assert.equal(clonePictureCanvas(defaultCanvas).style.getPropertyValue('visibility'), '');
+  restoreParkedCanvasVisibility(defaultCanvas);
+  assert.equal(defaultCanvas.style.getPropertyValue('visibility'), '');
+});
+
+test('fresh-canvas fallback replaces only a confirmed lost surface after renderer adoption', () => {
+  let lost = false;
+  let accept = false;
+  let throwDuringAdoption = false;
+  const calls = [];
+  const context = {
+    getExtension(name) {
+      assert.equal(name, 'WEBGL_lose_context');
+      return { loseContext: () => calls.push('release') };
+    },
+  };
+  const attributes = { alpha: false, powerPreference: 'high-performance' };
+  const next = {
+    getContext(kind, options) {
+      assert.equal(kind, 'webgl2');
+      assert.equal(options, attributes);
+      calls.push('allocate');
+      return context;
+    },
+  };
+  const previous = {
+    cloneNode(deep) { assert.equal(deep, false); return next; },
+    parentNode: {
+      replaceChild(newChild, oldChild) {
+        assert.equal(newChild, next);
+        assert.equal(oldChild, previous);
+        assert.equal(renderer.domElement, next);
+        calls.push('attach');
+      },
+    },
+  };
+  const renderer = {
+    domElement: previous,
+    getContext: () => ({ isContextLost: () => lost }),
+    replaceLostCanvas(surface, candidate) {
+      assert.equal(surface, next);
+      assert.equal(candidate, context);
+      calls.push('adopt');
+      if (accept) renderer.domElement = surface;
+      if (throwDuringAdoption) throw new Error('adoption failed');
+      return accept;
+    },
+  };
+  assert.equal(replaceLostWebGlCanvas(renderer, attributes), null);
+  assert.deepEqual(calls, []);
+  lost = true;
+  assert.equal(replaceLostWebGlCanvas(renderer, attributes), null);
+  assert.deepEqual(calls.splice(0), ['allocate', 'adopt', 'release']);
+  assert.equal(renderer.domElement, previous);
+  throwDuringAdoption = true;
+  assert.throws(() => replaceLostWebGlCanvas(renderer, attributes), /adoption failed/);
+  assert.deepEqual(calls.splice(0), ['allocate', 'adopt', 'release']);
+  throwDuringAdoption = false;
+  accept = true;
+  assert.deepEqual(replaceLostWebGlCanvas(renderer, attributes), { previousCanvas: previous, canvas: next });
+  assert.deepEqual(calls, ['allocate', 'adopt', 'attach']);
+});
+
+test('a lost renderer makes at most two spaced allocations and cancels on restore or close', () => {
+  for (const outcome of ['adopt', 'exhausted', 'restored', 'closed', 'superseded', 'already adopted']) {
+    const pending = new Set();
+    const lifecycle = createRendererLifecycleBindings({
+      setTimeout(callback, delay) {
+        assert.equal(delay, WEBGL_REPLACEMENT_GRACE_MS);
+        assert.equal(pending.size, 0, 'allocations never overlap');
+        pending.add(callback);
+        return callback;
+      },
+      clearTimeout: (callback) => pending.delete(callback),
+    });
+    const fireNext = () => {
+      assert.equal(pending.size, 1);
+      const [callback] = pending;
+      pending.delete(callback);
+      callback();
+    };
+    let current = true;
+    const attempts = [];
+    const errors = [];
+    const adopted = [];
+    const replacement = { canvas: {} };
+    const cancel = scheduleLostWebGlCanvasReplacement(lifecycle, {
+      isCurrent: () => current,
+      allocate(attempt) {
+        attempts.push(attempt);
+        if (attempt === 1) {
+          if (outcome === 'already adopted') current = false;
+          if (outcome === 'exhausted' || outcome === 'already adopted') throw new Error('first failure');
+          return null;
+        }
+        return outcome === 'adopt' ? replacement : null;
+      },
+      onFailure: (error) => errors.push(error?.message),
+      onAdopt: (result) => adopted.push(result),
+    });
+    fireNext();
+    if (outcome === 'restored') cancel();
+    else if (outcome === 'closed') lifecycle.destroy();
+    else if (outcome !== 'already adopted') {
+      if (outcome === 'superseded') current = false;
+      fireNext();
+    }
+    assert.deepEqual(attempts, ['adopt', 'exhausted'].includes(outcome) ? [1, 2] : [1], outcome);
+    assert.deepEqual(adopted, outcome === 'adopt' ? [replacement] : [], outcome);
+    assert.deepEqual(errors, outcome === 'exhausted' ? ['first failure', undefined]
+      : outcome === 'already adopted' ? ['first failure'] : [undefined], outcome);
+    assert.equal(pending.size, 0);
+  }
+});
 
 test('context loss detaches only exact opaque renderer-generation callbacks by resource kind', () => {
   const provenance = createWebGlDisposeListenerProvenance();
@@ -284,6 +442,25 @@ test('VFX providers publish off-graph tier and raw texture resources', () => {
   assert.ok(gasResources.some((resource) => resource?.isTexture && resource.name === 'SF_GasMotionField_RGBA8'),
     'shared gas motion film must be published as a raw resource');
   gas.dispose();
+});
+
+test('context loss retires the baked opening ribbon even after it was parked off-scene', () => {
+  const geometry = new THREE.BufferGeometry();
+  const ribbon = new THREE.Mesh(geometry);
+  const system = Object.assign(Object.create(vfx), { _openingRibbonExemplar: { getMesh: () => ribbon } });
+  let staleDeletes = 0;
+  let foreignDisposals = 0;
+  const stale = () => { staleDeletes++; };
+  geometry.addEventListener('dispose', stale);
+  geometry.addEventListener('dispose', () => { foreignDisposals++; });
+  const provenance = createWebGlDisposeListenerProvenance();
+  provenance.geometries.add(stale);
+
+  assert.equal(ribbon.parent, null);
+  detachStaleWebGlDisposeListeners(system._vfxContextLossResources(), provenance);
+  geometry.dispose();
+  assert.equal(staleDeletes, 0);
+  assert.equal(foreignDisposals, 1);
 });
 
 test('context restore rebuild stays paused until every listener in the restore event has returned', () => {
@@ -581,6 +758,87 @@ test('draw boundary observes a lost GL context before its asynchronous event arr
   }), true);
 });
 
+function flightRecoveryOwner(mode = 'flight') {
+  const recovery = { generation: 2, losses: 1 };
+  const state = {
+    mode, timeScale: 1, world: { enterSerial: 1 },
+    render: { contextRecovery: recovery, admissionRunGeneration: 1, presentedContextGeneration: 2 },
+  };
+  const owner = { state, _contextRecovery: recovery, renderer: {} };
+  return { state, owner, recovery };
+}
+
+test('an active flight takes no steps through loss or rebuild until its own first successful submit', async () => {
+  const { state, owner, recovery } = flightRecoveryOwner();
+  let steps = 0;
+  const advance = () => advanceFixedTimestep(0, LOOP_FIXED_DT, state.timeScale, () => steps++);
+  pauseSimForContextLoss(state);
+  advance();
+  assert.equal(steps, 0);
+  assert.equal((await runWebGlContextRestoreRebuild(owner, recovery, async () => {})).ok, true);
+  assert.equal(recovery.pending, false, 'the rebuilt world may be drawn at zero simulation scale');
+  assert.equal(recovery.awaitingWorldSubmit, 3);
+  assert.equal(state.render.presentedContextGeneration, 2);
+  advance();
+  assert.equal(steps, 0, 'successful prewarm is insufficient');
+  const staleWorld = captureContextRecoverySubmission(owner);
+  state.world.enterSerial++;
+  assert.equal(commitContextRecoverySubmission(owner, staleWorld), false);
+  assert.equal(state.timeScale, 0);
+  const fresh = captureContextRecoverySubmission(owner);
+  owner.renderer.getContext = () => ({ isContextLost: () => true });
+  assert.equal(commitContextRecoverySubmission(owner, fresh), false, 'the GL driver may report a new loss first');
+  delete owner.renderer.getContext;
+  assert.equal(commitContextRecoverySubmission(owner, fresh), true);
+  assert.equal(commitContextRecoverySubmission(owner, fresh), false, 'submit receipts are single-use');
+  assert.equal(state.render.presentedContextGeneration, 3);
+  advance();
+  assert.equal(steps, 1);
+});
+
+test('a newer loss rejects both an old rebuild and an old draw, while retry respects a user pause', async () => {
+  const { state, owner, recovery } = flightRecoveryOwner('paused');
+  const timeEffects = createTimeEffects(state);
+  timeEffects.set('user-pause', { scale: 0 });
+  pauseSimForContextLoss(state);
+  assert.equal((await runWebGlContextRestoreRebuild(owner, recovery, async () => {})).ok, true);
+  const oldDraw = captureContextRecoverySubmission(owner);
+  recovery.losses++;
+  pauseSimForContextLoss(state);
+  let resolve;
+  const oldRebuild = runWebGlContextRestoreRebuild(owner, recovery, () => new Promise(done => { resolve = done; }));
+  recovery.losses++;
+  pauseSimForContextLoss(state);
+  assert.equal((await runWebGlContextRestoreRebuild(owner, recovery, async () => {
+    throw new Error('retry');
+  })).ok, false);
+  resolve({});
+  assert.deepEqual(await oldRebuild, { ok: false, superseded: true });
+  assert.equal(commitContextRecoverySubmission(owner, oldDraw), false);
+  assert.equal(recovery.generation, 3);
+  assert.equal(recovery.pending, true);
+  assert.equal((await runWebGlContextRestoreRebuild(owner, recovery, async () => {})).ok, true);
+  assert.equal(commitContextRecoverySubmission(owner, captureContextRecoverySubmission(owner)), true);
+  assert.equal(state.timeScale, 0, 'first draw clears the context hold only');
+  timeEffects.clear('user-pause');
+  assert.equal(state.timeScale, 1);
+});
+
+test('title and loading recovery hand time back to the route without claiming a submitted world', async () => {
+  for (const mode of ['menu', 'loading']) {
+    const { state, owner, recovery } = flightRecoveryOwner(mode);
+    const timeEffects = createTimeEffects(state);
+    timeEffects.set('route-hold', { scale: 0 });
+    pauseSimForContextLoss(state);
+    assert.equal((await runWebGlContextRestoreRebuild(owner, recovery, async () => {})).ok, true);
+    assert.equal(state.timeScale, 0);
+    assert.equal(recovery.awaitingWorldSubmit, null);
+    assert.equal(state.render.presentedContextGeneration, 2);
+    timeEffects.clear('route-hold');
+    assert.equal(state.timeScale, 1, 'the route can continue without waiting on a draw it intentionally skips');
+  }
+});
+
 test('context loss halts the sim through the time-effects ledger, never a direct write', () => {
   const state = { timeScale: 1, render: { contextRecovery: {} } };
   const prior = pauseSimForContextLoss(state);
@@ -591,6 +849,17 @@ test('context loss halts the sim through the time-effects ledger, never a direct
   pauseSimForContextLoss(state);
   assert.equal(state.timeScale, 0);
   assert.equal(CONTEXT_LOSS_TIME_EFFECT_SOURCE, 'webgl-context-loss');
+});
+
+test('graphics flight hook observes the ledger transition once, including explicit teardown release', () => {
+  const { state } = flightRecoveryOwner();
+  const seen = [];
+  state.render.onGraphicsFlightHoldChanged = held => seen.push([held, state.timeScale]);
+  pauseSimForContextLoss(state);
+  pauseSimForContextLoss(state);
+  resumeSimAfterContextRestore(state);
+  resumeSimAfterContextRestore(state);
+  assert.deepEqual(seen, [[true, 0], [false, 1]]);
 });
 
 test('context loss never erases a surviving menu pause, and recovery never clears it', () => {
@@ -674,10 +943,11 @@ test('repeated losses merge provenance into one stash; empty stashes are rejecte
 
 test('renderer wiring: the loss handler stashes the consumed provenance and teardown strips before any dispose fires', () => {
   const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const lostAt = source.indexOf("lifecycle.listen(canvas, 'webglcontextlost'");
-  const lostEnd = source.indexOf("lifecycle.listen(canvas, 'webglcontextrestored'", lostAt);
+  const lostAt = source.indexOf('const onContextLost = (ev) =>');
+  const lostEnd = source.indexOf('const onContextRestored = (source) =>', lostAt);
   const lostHandler = source.slice(lostAt, lostEnd);
   assert.ok(lostAt >= 0 && lostEnd > lostAt, 'the webglcontextlost listener must be inspectable');
+  assert.match(source, /lifecycle\.listen\(surface, 'webglcontextlost', onContextLost, false\)/);
   assert.match(
     lostHandler,
     /stashStaleWebGlDisposeProvenance\(contextDisposeProvenance\);/,

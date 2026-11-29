@@ -1,5 +1,5 @@
 // DEMO-HUD-3 — flight HUD words a stranger was misreading.
-// Kind arrows name the hull (Tendril, not The). The tracker key matches Help's F / RMB.
+// Kind arrows name the hull (Tendril, not The). The tracker key matches Help's F.
 // The contact list stays off while the opening rail is the only voice.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -89,22 +89,20 @@ test('the edge arrow prints the kind; the radar keeps an authored name that fits
   );
 });
 
-test('the tracker latch key is the taught F / RMB form, not a HUD rewrite to RMB', (t) => {
+test('the tracker and aim chip name the live Line key', (t) => {
   t.after(() => setPromptDevice('kbm'));
   const state = { settings: { controls: { bindings: { tether: ['KeyF'] } } } };
   setPromptDevice('kbm');
   const chip = verbChip(state, 'tether', 'LATCH');
   const taught = taughtLatchKey(state);
   const keyed = resolveTrackerActionKey(state, 'Latch the loose rock. (F / RMB)');
-  assert.equal(chip, 'RMB · LATCH', 'the aim chip still names the mouse on the rock');
-  assert.equal(taught, 'F / RMB');
+  assert.equal(chip, 'F · LATCH');
+  assert.equal(taught, 'F');
   assert.equal(keyed.key, taught);
-  assert.equal(keyed.key, 'F / RMB');
   assert.equal(keyed.text, 'Latch the loose rock');
   assert.equal(
     resolveTrackerActionKey(state, 'Latch the loose rock. (F)').key,
-    'F / RMB',
-    'a leftover keyboard-only suffix expands to the taught form',
+    'F',
   );
   assert.equal(resolveTrackerActionKey(state, 'Dock (E)').key, 'E',
     'a line that is not the latch keeps its own key');
@@ -113,7 +111,7 @@ test('the tracker latch key is the taught F / RMB form, not a HUD rewrite to RMB
     null,
     'a raid line that names both choices is not rewritten into a trailing key cap',
   );
-  assert.equal(verbChipKey(state, 'tether'), 'RMB');
+  assert.equal(verbChipKey(state, 'tether'), 'F');
 });
 
 test('a GUNS tag whose hull centre sits on an instrument drops its words', () => {

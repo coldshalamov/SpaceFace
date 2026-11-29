@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeCellBlockGeos } from '../src/render/asteroidInteriorPreview.js';
 import {
-  WORKS_CELL_GEOMETRY_OPTIONS, armWorksPulse, advanceWorksPulse, patchRockUvWindow, worksBoreStage,
+  WORKS_CELL_GEOMETRY_OPTIONS, armWorksPulse, advanceWorksPulse, patchRockUvWindow, worksBoreStage, worksCellPadLocalTop,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
 
-test('Works joint treatment keeps the shared default, footprint, cap and facet contract', () => {
+test('Works uses shallower joints while preserving the shared footprint and facet contract', () => {
   const defaults = makeCellBlockGeos();
   const explicitDefaults = makeCellBlockGeos({ jointOcclusion: 0.14, wallTopOcclusion: 0.17, grooveDepthScale: 1 });
   const works = makeCellBlockGeos(WORKS_CELL_GEOMETRY_OPTIONS);
@@ -19,11 +19,18 @@ test('Works joint treatment keeps the shared default, footprint, cap and facet c
         assert.equal(base.attributes[name].count, alternate.attributes[name].count);
       }
       assert.deepEqual(base.attributes.sfFacet.array, alternate.attributes.sfFacet.array);
-      assert.deepEqual(base.attributes.uv.array, alternate.attributes.uv.array);
-      // The first four triangles are the face: preserve its location for inclusions and contact.
-      assert.deepEqual(base.attributes.position.array.slice(0, 36), alternate.attributes.position.array.slice(0, 36));
+      // The face grows toward the same full cell footprint and its relief stays shallower.
+      assert.ok(Math.abs(alternate.attributes.position.array[0]) > Math.abs(base.attributes.position.array[0]));
+      assert.ok(alternate.attributes.position.array[2] < base.attributes.position.array[2]);
+      // Face and bevel UVs continue to project from their actual local XY positions.
+      for (let vertex = 0; vertex < 36; vertex++) {
+        assert.ok(Math.abs(alternate.attributes.uv.getX(vertex) - (alternate.attributes.position.getX(vertex) + 0.5)) < 1e-6);
+        assert.ok(Math.abs(alternate.attributes.uv.getY(vertex) - (alternate.attributes.position.getY(vertex) + 0.5)) < 1e-6);
+      }
       base.computeBoundingBox();
       alternate.computeBoundingBox();
+      assert.ok(Math.abs(alternate.boundingBox.max.z - worksCellPadLocalTop(i)) < 1e-6,
+        'ore and other seated details must follow the visible face height');
       assert.equal(base.boundingBox.min.x, alternate.boundingBox.min.x);
       assert.equal(base.boundingBox.max.x, alternate.boundingBox.max.x);
       assert.equal(base.boundingBox.min.y, alternate.boundingBox.min.y);

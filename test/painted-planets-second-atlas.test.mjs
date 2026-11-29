@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import * as THREE from 'three';
+import { resolveBackgroundComposition, resolveSectorVisualProfile } from '../src/data/sectorVisualProfiles.js';
+import { buildSignatureHeroAnchor, SpaceBackground } from '../src/render/spaceBackground.js';
 
 import {
   PAINTED_PLANET_URL,
@@ -12,16 +14,16 @@ import {
   PaintedPlanets,
 } from '../src/render/paintedPlanets.js';
 
-function makeLibrary() {
+function makeLibrary(options) {
   const loads = [];
-  const library = new PaintedPlanets({
+  const loader = {
     load(url, onLoad, _progress, onError) {
       const texture = new THREE.Texture();
       loads.push({ url, onLoad, onError, texture });
       return texture;
     },
-  });
-  return { library, loads };
+  };
+  return { library: new PaintedPlanets(loader, options), loads, loader };
 }
 
 test('the second atlas and ring ship beside the first', () => {
@@ -33,6 +35,72 @@ test('the second atlas and ring ship beside the first', () => {
 test('the first pair still loads first, so the original sky never waits on the second atlas', () => {
   const { loads } = makeLibrary();
   assert.deepEqual(loads.map((load) => load.url), [PAINTED_PLANET_URL, PAINTED_RING_URL, PAINTED_PLANET_URL_2, PAINTED_RING_URL_2]);
+});
+
+test('fixed v17 Helios packet sky only admits its original ring atlas through camera changes', (t) => {
+  class HeldSky extends SpaceBackground {
+    _measureGeometry() { this.heroDist = 400; this.heroSizeK = 4; this.quadSize = 800; }
+    _bakeFlareAtlas() { return null; }
+    bakeAll() {}
+    _createStars() {}
+    _createFlares() {}
+    _createComet() {}
+    _spawnStructureCard() {}
+    _requestSkyPlate() {}
+    _publishOpeningSubmissionPackage() {}
+  }
+  const { library, loads, loader } = makeLibrary({ fixedRingedPlanet: true });
+  const sector = { id: 'sector_helios_prime' };
+  const profile = resolveSectorVisualProfile(sector);
+  const composition = resolveBackgroundComposition(profile);
+  const seed = 4242;
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 5000);
+  camera.position.set(0, 120, 90);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+  const sky = new HeldSky(new THREE.Scene(), { meta: { seed }, mode: 'loading', render: {} },
+    { camera, textureLoader: loader, fixedRingedPlanet: true });
+  try {
+    assert.equal(loads.length, 0, 'provisional heroes must not acquire an atlas');
+    const spec = buildSignatureHeroAnchor(composition, null, null, seed, sector.id);
+    const admitted = sky.paintedPlanets.get(spec);
+    assert.equal(sky.paintedPlanets.ready, false);
+    assert.equal(composition.planetChance, 0);
+    assert.deepEqual(loads.map(({ url }) => url), [PAINTED_RING_URL]);
+    const eager = makeLibrary();
+    assert.deepEqual(admitted.userData, eager.library.get(spec).userData);
+    assert.equal(admitted.colorSpace, eager.library.get(spec).colorSpace);
+    eager.library.dispose();
+    loads[0].onLoad();
+    assert.equal(sky.paintedPlanets.ready, true);
+    sky.onSectorEnter(sector, profile);
+    for (const [zoom, pan] of [[0.65, 30000], [2.1, -30000], [1, 0]]) {
+      camera.zoom = zoom;
+      camera.updateProjectionMatrix();
+      sky.camX = pan;
+      sky.camZ = pan;
+      sky._refreshHeroes(true);
+      assert.equal(sky.paintedPlanets.get(sky._signatureHeroAnchor), admitted);
+    }
+    assert.deepEqual(sky.paintedPlanets.contextLossResources(), [admitted]);
+    assert.equal(loads.length, 1);
+    let retired = 0;
+    admitted.addEventListener('dispose', () => retired++);
+    sky.paintedPlanets.dispose();
+    assert.equal(retired, 1);
+
+    const unused = makeLibrary({ fixedRingedPlanet: true });
+    unused.library.get(spec);
+    t.mock.method(console, 'error', () => {});
+    unused.loads[0].onError(new Error('fixture decode failure'));
+    assert.equal(unused.library.failed, true);
+    assert.equal(unused.library.ready, false);
+    assert.equal(unused.library.get(spec), null);
+    assert.equal(unused.loads.length, 1);
+    unused.library.dispose();
+  } finally {
+    library.dispose();
+  }
 });
 
 test('context-loss provider publishes both atlas textures and every UV view wrapper', () => {

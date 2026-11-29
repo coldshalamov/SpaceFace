@@ -7,15 +7,20 @@ test('Spector totals include batched API invocations and their logical subdraws'
   const program = { __SPECTOR_Object_TAG: { displayText: 'WebGLProgram - ID: 7' } };
   const result = analyzeSpectorCapture({ commands: [
     { name: 'useProgram', commandArguments: [program] },
+    { name: 'drawBuffers', commandArguments: [[36064]] },
+    { name: 'drawBuffersWEBGL', commandArguments: [[36064]] },
     { name: 'drawElements', commandArguments: [4, 180, 5123, 0] },
     { name: 'multiDrawElementsWEBGL', commandArguments: [4, { 0: 180, 1: 180 }, 0, 5123, { 0: 0, 1: 360 }, 0, 2] },
     { name: 'drawElementsInstanced', commandArguments: [4, 36, 5123, 0, 10] },
+    { name: 'drawArraysInstancedANGLE', commandArguments: [4, 0, 36, 10] },
+    { name: 'multiDrawArraysInstancedBaseInstanceWEBGL', commandArguments: [4, [0, 36], 0, [36, 36], 0, [10, 10], 0, [0, 10], 0, 2] },
   ] });
-  assert.equal(result.drawCalls, 3, 'one API invocation per ordinary or multi-draw command');
-  assert.equal(result.multiDrawCalls, 1);
-  assert.equal(result.logicalDrawCalls, 4, 'two batched subdraws plus two ordinary draws');
-  assert.equal(result.instancedDrawCalls, 1);
-  assert.equal(result.callsByProgram['WebGLProgram - ID: 7'], 3);
+  assert.equal(result.drawCalls, 5, 'one API invocation per ordinary or multi-draw command');
+  assert.equal(result.multiDrawCalls, 2);
+  assert.equal(result.logicalDrawCalls, 7, 'four batched subdraws plus three ordinary draws');
+  assert.equal(result.instancedDrawCalls, 3);
+  assert.equal(result.stateChanges, 2, 'draw buffer selection changes state');
+  assert.equal(result.callsByProgram['WebGLProgram - ID: 7'], 5);
 });
 
 class EventChannel {

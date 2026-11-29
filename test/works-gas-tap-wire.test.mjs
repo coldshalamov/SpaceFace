@@ -50,8 +50,8 @@ function makeGasTapBlueprint() {
   const geometry = new THREE.BoxGeometry(0.08, 0.08, 0.08);
   const atlas = new THREE.DataTexture(new Uint8Array([64, 72, 76, 255]), 1, 1);
   atlas.needsUpdate = true;
-  const staticMaterial = new THREE.MeshStandardMaterial({ color: 0x4b4540, map: atlas });
-  const lensMaterial = new THREE.MeshStandardMaterial({ color: 0x33210b, emissive: 0x110804 });
+  const staticMaterial = new THREE.MeshStandardMaterial({ color: 0x4b4540, map: atlas, emissive: 0xffffff, emissiveMap: atlas });
+  const lensMaterial = staticMaterial; // The released atlas is shared by lamp and metalwork.
   const positions = {
     valve_wheel: [0.52, 0.8, 0.08],
     gauge_needle: [0.56, 0.761, -0.54],
@@ -132,7 +132,9 @@ test('Gas tap release, manifest, package, and pilot bind to the selected runtime
 });
 
 test('Gas tap hierarchy preserves pose and isolates only the lamp lens materials', async () => {
-  const loader = loaderFor(makeGasTapBlueprint());
+  const blueprint = makeGasTapBlueprint();
+  const originalAtlasMaterial = blueprint.primitives[0].material;
+  const loader = loaderFor(blueprint);
   const group = await loader.loadWorksPart('place_works_gas_tap');
   assert.ok(group, 'loader returned no group');
   const bound = loader.bindGasTapForTest?.() || null;
@@ -151,20 +153,27 @@ test('Gas tap hierarchy preserves pose and isolates only the lamp lens materials
   const needle = group.getObjectByName('gauge_needle');
   authored.dyn.setNeedleAngle(-1.2);
   assert.ok(Math.abs(needle.rotation.y + 1.2) < 1e-6);
-  // Only the two lamp shells are instance-owned; the atlas shell stays shared.
+  // The metalwork shares a corrected shell, while the two lamps stay independently driven.
   const lampShells = [];
-  const sharedShells = [];
+  const structure = [];
   group.traverse((node) => {
     if (!node.isMesh) return;
     const rows = Array.isArray(node.material) ? node.material : [node.material];
     for (const material of rows) {
-      if (material.userData?.worksInstanceOwned === true) lampShells.push(node.name);
-      else sharedShells.push(node.name);
+      if (/^LOD[01]_lamp$/u.test(node.name)) lampShells.push(material);
+      else structure.push(material);
     }
   });
-  assert.deepEqual(lampShells.sort(), ['LOD0_lamp', 'LOD1_lamp']);
-  assert.ok(sharedShells.includes('LOD0_gas_tap') && sharedShells.includes('LOD1_gas_tap'));
+  assert.equal(lampShells.length, 2);
+  assert.ok(lampShells.every((m) => m.userData?.worksInstanceOwned === true));
+  assert.ok(structure.length > 2 && structure.every((m) => m === structure[0]));
+  assert.equal(structure[0].emissiveMap, null);
+  assert.equal(structure[0].emissive.getHex(), 0);
+  assert.ok(structure[0].map);
+  assert.equal(originalAtlasMaterial.emissiveMap, originalAtlasMaterial.map, 'cached blueprint remains untouched');
   authored.dyn.setLamp(0x7cd9a2, 0.9);
+  assert.ok(lampShells.every((m) => m.emissiveIntensity === 0.9 && m.emissive.getHex() === 0x7cd9a2));
+  assert.equal(structure[0].emissiveIntensity, 0);
   loader.releaseWorksPart(group);
 });
 

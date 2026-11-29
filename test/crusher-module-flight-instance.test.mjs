@@ -51,7 +51,7 @@ test('crusher flight instance retains the authored socket anchors and static pri
       assert.deepEqual(metadata.dynamicGroups, []);
       assert.equal(flight.dynamicGroups.size, 0);
       const parts = metadata.nodes.filter((node) => !['crusher_module', 'COLLISION_HULL', 'SOCKET_Feed', 'SOCKET_Discharge'].includes(node.nodeName));
-      assert.equal(parts.length, 19);
+      assert.equal(parts.length, 20);
       for (const part of parts) {
         assert.equal(part.role, 'immutable');
         assert.ok(generic.nodes.get(part.id), `${part.nodeName} remains a resolvable semantic record`);

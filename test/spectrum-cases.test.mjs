@@ -334,9 +334,8 @@ test('jam inside the curtain is information and does not invent a fix', () => {
   assert.ok(view.jamWu > 100, view.jamWu);
   const row = run.events.results.at(-1).primary;
   assert.equal(row.distance, view.jamWu);
-  const text = signalMetaText(row);
-  assert.match(text, new RegExp(`${view.jamWu.toLocaleString('en-US')} u`));
-  assert.equal(text.includes('0 u'), false);
+  const [, range] = signalMetaText(row).split(' · ');
+  assert.equal(range, `${view.jamWu.toLocaleString('en-US')} m`);
 });
 
 test('braking on the wrong drift buoy does not complete the chord', () => {

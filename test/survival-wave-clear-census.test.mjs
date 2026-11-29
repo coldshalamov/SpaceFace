@@ -5,7 +5,29 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
+import { resetSwarmPressureState, swarmReinforceCount } from '../src/data/swarmMode.js';
 import { threatPopulationLabel } from '../src/ui/survivalHud.js';
+
+test('the fourth Round 32 stock forecast names the actual seeded pick and holds its pressure budget', t => {
+  resetSwarmPressureState();
+  t.after(() => resetSwarmPressureState());
+  const run = { wave: 32, seed: 73311 };
+  const plan = planWave({ ...run, arenaId: 'helios_core', ruleset: 'swarm', mutators: [], swarmStake: 'contender' });
+  const owner = Object.assign({}, survivalWave, {
+    _plan: plan, _swarm: plan.swarm, _pending: [], _wave: run.wave, _reinforceIndex: 3,
+    _plannedBodies: plan.swarm.killTarget, _admittedTotal: 22, _concurrent: plan.swarm.concurrent,
+  });
+  const ordinary = owner.readNextSwarmReinforcementStock(run);
+  assert.deepEqual(ordinary, { nextStreamIndex: 3, enemyId: 'quiet_ghost', batchLimit: 3 });
+  assert.equal(owner._swarmReinforcementPick(run, 3).archetype.enemyId, ordinary.enemyId);
+  assert.equal(swarmReinforceCount(4), 0, 'enter an authored pressure breath');
+  const duringBreath = owner.readNextSwarmReinforcementStock(run);
+  assert.deepEqual(duringBreath, { ...ordinary, batchLimit: 7 });
+  assert.equal(owner.readNextSwarmReinforcementStock(run), duringBreath);
+  assert.equal(owner._reinforceIndex, 3);
+  owner._admittedTotal = owner._plannedBodies;
+  assert.equal(owner.readNextSwarmReinforcementStock(run), null);
+});
 
 test('Gauntlet clear publishes the final dead cohort member before a delayed lifecycle receipt', () => {
   const state = createGameState(4242);

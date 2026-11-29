@@ -10,7 +10,7 @@ import {ceresWorkfleetWorldPose,reconcileCeresWorkfleetPresentation} from '../sr
 import {applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps} from '../src/data/featureFlags.js';
 const clone=v=>JSON.parse(JSON.stringify(v));
 // The original plate and Class IV are staged prerequisites, not an earned-route claim.
-// After fixture initialization the pilot uses raw RMB/W/A/D and offered winch actions;
+// After fixture initialization the pilot uses raw F/W/A/D and offered winch actions;
 // no body pose, velocity, mass, or class is overwritten to produce the swing.
 test('staged Class IV native swing transfers and survives full Continue with both lines', async t => {
   const features = snapshotFeatureMaps();
@@ -39,9 +39,9 @@ test('staged Class IV native swing transfers and survives full Continue with bot
     input.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0});
     input.ingestLaneDomEvent({type:'cursorProjection',x:plate().pos.x,z:plate().pos.z});step(2);
     
-    // The Line rides RMB in every door; a tap is the ordinary press the grammar reads.
-    input.ingestLaneDomEvent({type:'mousedown',button:2,clientX:320,clientY:240});step(1);
-    input.ingestLaneDomEvent({type:'mouseup',button:2,clientX:320,clientY:240});step(12);
+    // Use the live keyboard Line through the shared input reducer.
+    key('KeyF',true);step(1);
+    key('KeyF',false);step(12);
     assert.equal(s.player.tether.active,true);assert.equal(s.player.tether.targetId,plate().id);
     const action=name=>{const offer=s.ceresWinchingOffer;assert.ok(offer?.choices.some(c=>c.id===name&&!c.disabled),JSON.stringify({name,offer}));rt.bus.emit('ceresWinching:action',{action:name,offerId:offer.id,playerLife:offer.playerLife});};
     action('anchor:0');assert.equal(s.npcJobs.ceresAnchorSwing.anchorIndex,0);

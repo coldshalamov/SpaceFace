@@ -4,15 +4,77 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { runFleetLookPreview } from '../scripts/fleet-look.mjs';
 import { captureReadyFleetLookFrame, inspectFleetLookAuthored } from '../src/render/fleetLook.js';
 import { RESIDENCY_HELD } from '../src/render/residencyManager.js';
+
+test('preview keeps Chromium policy and cleans up each owned resource on failure', async () => {
+  for (const phase of ['launch', 'connect', 'page', 'capture', 'close', 'success']) {
+    const events = [];
+    const failure = new Error(`${phase} failed`);
+    const launchArgs = [];
+    const browserServer = {
+      wsEndpoint: () => 'ws://127.0.0.1:12345',
+      close: async () => {
+        events.push('close browser');
+        if (phase === 'close') await new Promise(() => {});
+      },
+      kill: async () => { events.push('kill browser'); },
+    };
+    const chromium = {
+      async launchServer(options) {
+        events.push('launch browser');
+        assert.equal(options.headless, true);
+        assert.equal(options.host, '127.0.0.1');
+        launchArgs.push(...options.args);
+        if (phase === 'launch') throw failure;
+        return browserServer;
+      },
+      async connect() {
+        if (phase === 'connect') throw failure;
+        return {
+          async newPage() {
+            if (phase === 'page') await new Promise(() => {});
+            return {};
+          },
+        };
+      },
+    };
+    const env = phase === 'success' ? { SF_GL: 'd3d11' } : {};
+    const preview = runFleetLookPreview({
+      chromium, env, lifecycleMs: 15, closeMs: 15,
+      async start() {
+        events.push('start server');
+        return { close: async () => { events.push('close server'); } };
+      },
+    }, async () => {
+      events.push('capture');
+      if (phase === 'capture') throw failure;
+      return 'captured';
+    });
+    if (phase === 'success' || phase === 'close') assert.equal(await preview, 'captured');
+    else if (phase === 'page') await assert.rejects(preview, /page creation timed out/);
+    else await assert.rejects(preview, (error) => error === failure);
+
+    assert.ok(launchArgs.includes('--mute-audio'));
+    assert.equal(launchArgs.includes('--ignore-gpu-blocklist'), false);
+    assert.ok(launchArgs.includes(phase === 'success' ? '--use-angle=d3d11' : '--use-angle=swiftshader'));
+    assert.deepEqual(events, [
+      'start server', 'launch browser',
+      ...(['capture', 'close', 'success'].includes(phase) ? ['capture'] : []),
+      ...(phase === 'launch' ? [] : ['close browser']),
+      ...(phase === 'close' ? ['kill browser'] : []),
+      'close server',
+    ]);
+  }
+});
 
 test('preview only settles published authored or explicit readable fallback boundaries', () => {
   const mesh = { isMesh: true, geometry: {}, material: {} };
   const boundary = { userData: { authoredAssetState: 'authored-prepared' },
     traverse(callback) { callback(this); callback(mesh); } };
   assert.deepEqual(inspectFleetLookAuthored(boundary),
-    { ready: false, pending: ['authored-prepared'], failed: [], targetMeshes: 1 });
+    { ready: false, pending: ['authored-prepared:object'], failed: [], targetMeshes: 1 });
   boundary.userData.authoredAssetState = 'unavailable';
   assert.deepEqual(inspectFleetLookAuthored(boundary),
     { ready: false, pending: [], failed: ['unavailable'], targetMeshes: 1 });

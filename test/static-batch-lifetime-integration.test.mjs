@@ -13,6 +13,50 @@ import { loadStaticBatchOwners } from './helpers/load-static-batch-owner.mjs';
 
 const owners = await loadStaticBatchOwners();
 
+test('a cached static group binds each ordered draw range to its authored material', (t) => {
+  clearStaticBatchGeometryCacheForTests();
+  const roots = [];
+  const source = new THREE.BoxGeometry();
+  const left = new THREE.MeshStandardMaterial({ color: 0xff0000 });
+  const right = new THREE.MeshStandardMaterial({ color: 0x0000ff });
+  t.after(() => {
+    for (const root of roots) owners.disposeDetachedObject(root);
+    clearStaticBatchGeometryCacheForTests();
+    source.dispose();
+    left.dispose();
+    right.dispose();
+  });
+  function bucket(name, x, material) {
+    const record = { url: 'ordered-batch-fixture.glb' };
+    return { material, tags: { lod: 'lod0' }, urls: new Set([record.url]), entries: [{
+      record, primitive: { geometry: source, name, matrix: new THREE.Matrix4() },
+      partMatrix: new THREE.Matrix4().makeTranslation(x, 0, 0),
+    }] };
+  }
+  function compose(buckets) {
+    const root = new THREE.Group();
+    roots.push(root);
+    owners.flushStaticBatchGroup(root, owners.createBindings(), buckets);
+    assert.equal(root.children.length, 1);
+    return root.children[0];
+  }
+  const a = bucket('left', -10, left);
+  const b = bucket('right', 10, right);
+  const original = compose([a, b]);
+  const reversed = compose([b, a]);
+  const warmReversed = compose([b, a]);
+  assert.equal(warmReversed.geometry, reversed.geometry, 'a matching draw order reuses the cached geometry');
+  for (const mesh of [original, reversed, warmReversed]) {
+    const { geometry } = mesh;
+    assert.equal(geometry.groups.length, 2);
+    for (const group of geometry.groups) {
+      const first = geometry.index.getX(group.start);
+      const x = geometry.getAttribute('position').getX(first);
+      assert.equal(mesh.material[group.materialIndex], x < 0 ? left : right);
+    }
+  }
+});
+
 test('real composed source, template and cloned instances survive cache eviction until last teardown', () => {
   clearStaticBatchGeometryCacheForTests();
   const geometry = new THREE.BoxGeometry(1, 1, 1);

@@ -229,7 +229,7 @@ test('an on-glass hold jumps ahead of a bind-time hold in the drain queue', () =
   manager.holdRoot(bindRoot, 'bind');
   const glassRoot = drawable();
   manager.holdRoot(glassRoot, 'over-budget');
-  assert.equal(manager.nextDrainDelayMs(), 200, 'the ordinary queue keeps its safety-net cadence');
+  assert.equal(manager.nextDrainDelayMs(), 32, 'the ordinary queue drains at fast 32 ms cadence');
   assert.equal(manager.drainUploads(1), 1);
   assert.equal(batches.length, 1);
   assert.equal(batches[0][0], glassRoot, 'the drawable the camera is trying to draw goes first');
@@ -260,7 +260,7 @@ test('a failed upload retries with backoff, then fails open instead of hiding fo
   assert.equal(manager.admitGeometry(mesh, geometry), false);
   assert.equal(mesh.visible, false, 'held fail-closed');
 
-  now = 300;
+  now = 50;
   assert.equal(manager.drainUploads(), 1, 'first attempt');
   assert.equal(attempts, 1);
   assert.equal(mesh.visible, false, 'a failed upload never appears unready');
@@ -269,14 +269,14 @@ test('a failed upload retries with backoff, then fails open instead of hiding fo
   assert.equal(snap.uploadFailures, 1);
   assert.equal(snap.uploadRetries, 1);
 
-  now = 400;
-  assert.equal(manager.drainUploads(), 0, 'the 4 Hz ceiling still bounds the scheduler');
-  now = 560;
+  now = 100;
+  assert.equal(manager.drainUploads(), 0, 'retry backoff bounds the retry window');
+  now = 180;
   assert.equal(manager.drainUploads(), 1, 'second attempt after the backoff');
   assert.equal(attempts, 2);
   assert.equal(mesh.visible, false);
 
-  now = 1065;
+  now = 450;
   assert.equal(manager.drainUploads(), 1, 'third attempt');
   assert.equal(attempts, 3);
   snap = manager.snapshot();
@@ -353,14 +353,14 @@ test('a TTL expiry retries an attached request and releases a detached one', () 
   });
   const root = drawable({ parent: {} });
   attached.holdRoot(root, 'geometry', geometryWith(RESIDENCY_INLINE_UPLOAD_BYTES * 8));
-  now = 1300;
+  now = 520;
   assert.equal(attached.drainUploads(), 1, 'the first expiry retries instead of hiding forever');
   assert.equal(attempts, 1);
   assert.equal(attached.snapshot().expiredRetries, 1);
   assert.equal(root.visible, false, 'the retry keeps the fail-closed hold');
   assert.equal(attached.pendingCount(), 1, 'the request is re-queued');
 
-  now = 2600;
+  now = 700;
   assert.equal(attached.drainUploads(), 0, 'the bounded hold deadline releases rather than stranding');
   const snap = attached.snapshot();
   assert.equal(snap.failOpenReleases, 1);
@@ -695,14 +695,14 @@ test('a redrawn-while-held root cannot renew its hold deadline', () => {
   manager.beginFrame(0);
   assert.equal(manager.admitGeometry(mesh, geometry), false);
   const firstDeadline = mesh.userData.sfResidencyHoldDeadline;
-  assert.equal(firstDeadline, 2000);
-  now = 1500;
-  manager.beginFrame(1500);
+  assert.equal(firstDeadline, 600);
+  now = 400;
+  manager.beginFrame(400);
   assert.equal(manager.admitGeometry(mesh, geometry), false, 'still held while the driver runs');
   assert.equal(mesh.userData.sfResidencyHoldDeadline, firstDeadline,
     'a refused redraw must not push the deadline out');
-  now = 2100;
-  manager.beginFrame(2100);
+  now = 650;
+  manager.beginFrame(650);
   assert.equal(mesh.visible, true, 'the fixed deadline releases the body on schedule');
   assert.equal(manager.snapshot().failOpenReleases, 1);
   assert.equal(manager.snapshot().admittedFailOpen, 0, 'the release itself is not a draw');
@@ -869,16 +869,16 @@ test('a 150-root burst drains inside the hold deadline with no fail-open', () =>
   let snap = manager.snapshot();
   assert.equal(snap.pending, 150, 'the whole burst is held and queued');
   assert.ok(snap.queued <= 64, 'the capped queue spills the rest to heldUnqueued');
-  assert.equal(manager.nextDrainDelayMs(), 100, 'the renderer timer also runs at the burst cadence');
+  assert.equal(manager.nextDrainDelayMs(), 16, 'the renderer timer also runs at the fast 16 ms burst cadence');
   let drains = 0;
   let maxPending = snap.pending;
   while (manager.pendingCount() > 0 && drains < 40) {
-    now += 100;
+    now += 16;
     if (manager.drainUploads() > 0) drains += 1;
     maxPending = Math.max(maxPending, manager.pendingCount());
   }
   snap = manager.snapshot();
-  assert.ok(drains <= 20, `the burst fits the 2 s deadline (${drains} drains)`);
+  assert.ok(drains <= 20, `the burst fits the 600 ms hold deadline (${drains} drains)`);
   assert.equal(snap.pending, 0, 'every body is released by its deadline');
   assert.equal(maxPending, 150, 'pending never grows past the burst it was given');
   assert.equal(snap.admittedFailOpen, 0, 'normal driver resolution needs no bypass');

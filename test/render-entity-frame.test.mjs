@@ -166,6 +166,78 @@ test('authored instance pools consume bounded frame records, clean omissions, an
   assert.equal(result.afterRelease.submittedInstanceSlots, 1, 'removed owner leaves no ghost instance');
 });
 
+test('the ordered authored pool policy counts exact submitted instances in one stable resident sweep', () => {
+  const result = partsLibrary.runAuthoredInstancePoolCensusProbe();
+  const census = ({ stats }) => [
+    stats.pools, stats.chunks, stats.pooledInstanceSlots, stats.activeInstanceSlots, stats.tinyPools,
+    stats.submittedInstanceSlots, stats.visibleInstancePools, stats.offscreenInstancePools,
+    stats.shadowCastingInstanceChunks,
+  ];
+  const at = (x) => new THREE.Matrix4().makeTranslation(x, 0, 0).toArray();
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0).toArray();
+  assert.deepEqual(census(result.first), [2, 2, 3, 3, 2, 3, 2, 0, 1]);
+  assert.deepEqual(census(result.parked), [2, 2, 3, 3, 2, 2, 1, 1, 1]);
+  assert.deepEqual(census(result.stable), census({ stats: result.reference }));
+  assert.equal(result.stable.stats.avgPoolOccupancy, 1.5);
+  assert.equal(result.stable.poolSweeps, 1, 'the ordered policy is the only stable resident pass');
+  assert.equal(result.standaloneCensusSweeps, 2, 'separate topology and final census each traverse the pools');
+  assert.equal(result.stable.emptyMaterialReads, 0, 'the settled empty chunk needs no retained policy call');
+  assert.equal(result.unretained.emptyMaterialReads, 1, 'the unretained path still applies policy to it');
+  assert.deepEqual(result.stable.bypass, {
+    submitted: [], matrices: zero, count: 0, visible: false,
+    castShadow: false, receiveShadow: true, frustumCulled: false,
+  });
+
+  assert.deepEqual(result.moved.primary.matrices, [...at(30), ...at(40)]);
+  assert.equal(result.moved.primary.castShadow, false);
+  assert.deepEqual(census(result.released), [2, 2, 2, 2, 2, 1, 1, 1, 0]);
+  assert.deepEqual(result.released.primary.submitted, [1]);
+  assert.deepEqual(result.released.primary.matrices, [...zero, ...at(40)]);
+  assert.equal(result.released.primary.count, 2, 'the submitted tail still includes a hole');
+  assert.deepEqual(census(result.reused), [2, 2, 3, 3, 2, 2, 1, 1, 1]);
+  assert.deepEqual(result.reused.primary.submitted, [1, 0]);
+  assert.deepEqual(result.reused.primary.matrices, [...at(3), ...at(40)]);
+
+  assert.deepEqual(census(result.bypassed), [2, 2, 3, 3, 2, 3, 2, 0, 1]);
+  assert.equal(result.bypassed.bypass.visible, false);
+  assert.equal(result.bypassed.bypass.castShadow, true);
+  assert.deepEqual(result.bypassed.bypass.matrices, at(8));
+  assert.deepEqual(census(result.consolidated), [2, 2, 3, 3, 2, 3, 2, 0, 0]);
+  assert.equal(result.consolidated.stats.opaqueBatchHiddenChunks, 2);
+  assert.equal(result.consolidated.stats.opaqueBatchInstances, 3);
+  assert.equal(result.consolidated.primary.visible, false);
+  assert.equal(result.consolidated.bypass.castShadow, false);
+  assert.deepEqual(census(result.restored), [2, 2, 3, 3, 2, 3, 2, 0, 2]);
+  assert.equal(result.restored.primary.visible, true);
+  assert.equal(result.restored.bypass.visible, true);
+  assert.deepEqual(result.restored.primary.matrices, result.reused.primary.matrices);
+  assert.deepEqual(census(result.retiredDuringSync), [2, 2, 3, 3, 2, 2, 1, 0, 1]);
+  assert.deepEqual(census(result.fallback), [1, 1, 2, 2, 1, 2, 1, 0, 1]);
+  assert.equal(result.fallback.stats.frameBounded, false);
+});
+
+test('retained authored proxy paths preserve exact instances and refresh shared native ancestors once', () => {
+  const baseline = partsLibrary.runAuthoredInstanceProxyPathContractProbe(false);
+  const candidate = partsLibrary.runAuthoredInstanceProxyPathContractProbe(true);
+  for (const step of Object.keys(baseline)) {
+    const { branchUpdates: baselineUpdates, ...baselinePicture } = baseline[step];
+    const { branchUpdates: candidateUpdates, ...candidatePicture } = candidate[step];
+    assert.deepEqual(candidatePicture, baselinePicture, step);
+    if (step === 'moved' || step === 'shown') {
+      assert.equal(baselineUpdates, 3, `${step} updates the shared ancestor once per proxy in the baseline`);
+      assert.equal(candidateUpdates, 1, `${step} refreshes the shared ancestor only once`);
+    }
+  }
+  assert.equal(candidate.moved.castShadow, true);
+  assert.equal(candidate.hidden.visible, false);
+  assert.equal(candidate.shown.count, 3);
+  assert.equal(candidate.reparented.castShadow, false);
+  assert.deepEqual(candidate.detached.visibleIndices, [0, 2]);
+  assert.equal(candidate.custom.matrices[32 + 13], Math.fround(4 + Math.cos(0.4) * 3 + Math.sin(0.4)),
+    'a custom update invalidates the shared ancestor before the next proxy');
+  assert.deepEqual(candidate.replaced.visibleIndices, [3]);
+});
+
 test('asteroid pool reuses a static matrix and uploads real instance data after transform and rebase', () => {
   const harness = createAsteroidHarness([{ id: 7 }]);
   const [{ entity, root }] = harness.asteroids;

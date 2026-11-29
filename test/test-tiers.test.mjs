@@ -1,11 +1,14 @@
 // The tier runner is part of the contract now: a moved test file or a renamed npm script must
 // fail loudly instead of silently shrinking the fast/route/reference set.
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import childProcess from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { promisify } from 'node:util';
 
 import {
   TIER_NAMES, classifyEntry, packageScripts, parseTierText, readTierFile,
@@ -13,6 +16,9 @@ import {
 } from '../scripts/lib/testTier.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const windows = process.platform === 'win32';
+const entry = (command) => ({ command, kind: 'node', line: command });
+const TASKKILL = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
 
 test('tier text ignores comments and blank lines and keeps command quoting', () => {
   const entries = parseTierText(`
@@ -67,7 +73,6 @@ test('a failing entry makes the summary red and a passing entry does not', async
   const root = mkdtempSync(join(tmpdir(), 'sf-tier-'));
   try {
     writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: {} }));
-    const entry = (command) => ({ command, kind: 'node', line: command });
     const pass = await runEntries([entry('node -e "process.exit(0)"')], { root, json: true, timeoutMs: 10_000 });
     assert.equal(summarize(pass).ok, true);
     assert.equal(summarize(pass).passed, 1);
@@ -80,6 +85,126 @@ test('a failing entry makes the summary red and a passing entry does not', async
     assert.equal(summary.failures[0].command, 'node -e "process.exit(3)"');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('a noisy failed entry retains bounded tails from both pipes and prints both endings', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'sf-tier-output-'));
+  try {
+    writeFileSync(join(root, 'noisy.cjs'), `
+      for (const [stream, name] of [[process.stdout, 'stdout'], [process.stderr, 'stderr']]) {
+        stream.write(name + ' beginning\\n' + ('early ' + 'x'.repeat(256) + '\\n').repeat(128));
+        stream.write(('late ' + '.'.repeat(16) + '\\n').repeat(50));
+        stream.write(name + ' ending ✓\\n');
+      }
+      process.exitCode = 9;
+    `);
+    const logs = [];
+    const [result] = await runEntries([entry('node noisy.cjs')], {
+      root, timeoutMs: 10_000, log: (line) => logs.push(line),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 9);
+    assert.equal(result.timedOut, false);
+    for (const pipe of ['stdout', 'stderr']) {
+      assert.ok(Buffer.byteLength(result[pipe]) <= 16 * 1024);
+      assert.doesNotMatch(result[pipe], /beginning/);
+      assert.ok(result[pipe].endsWith(`${pipe} ending ✓\n`), JSON.stringify(result[pipe].slice(-96)));
+    }
+    const start = logs.indexOf('  --- failure tail ---');
+    const end = logs.indexOf('  --- end failure tail ---');
+    const tail = logs.slice(start + 1, end);
+    assert.equal(tail.length, 40);
+    assert.ok(tail.includes('  stdout ending ✓'));
+    assert.ok(tail.includes('  stderr ending ✓'));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('Windows tier waits for descendant cleanup before running the next entry', { skip: !windows }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'sf-tier-tree-'));
+  const execFile = childProcess.execFile;
+  let cleanupFinished = false;
+  let cleanupFinishedAtNextEntry;
+  t.mock.method(childProcess, 'execFile', (file, args, options, callback) => {
+    assert.equal(file, TASKKILL);
+    return execFile(file, args, options, (error, stdout, stderr) => {
+      setTimeout(() => {
+        cleanupFinished = !error;
+        callback(error, stdout, stderr);
+      }, 250);
+    });
+  });
+  syncBuiltinESMExports();
+  try {
+    writeFileSync(join(root, 'linger.cjs'), `
+      const { spawn } = require('node:child_process');
+      const { writeFileSync } = require('node:fs');
+      const grandchild = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 7000)'], {
+        stdio: 'ignore', windowsHide: true,
+      });
+      writeFileSync('pids.json', JSON.stringify([process.pid, grandchild.pid]));
+      setTimeout(() => {}, 7000);
+    `);
+    const results = await runEntries([entry('node linger.cjs'), entry('exit /b 0')], {
+      root, json: true, timeoutMs: 3_000,
+      log: (line) => {
+        if (line === 'run exit /b 0') cleanupFinishedAtNextEntry = cleanupFinished;
+      },
+    });
+    assert.equal(results[0].timedOut, true);
+    assert.equal(results[0].cleanupError, undefined, results[0].cleanupError);
+    assert.equal(cleanupFinishedAtNextEntry, true);
+    assert.equal(results[1].ok, true, results[1].stderr);
+    for (const pid of JSON.parse(readFileSync(join(root, 'pids.json'), 'utf8'))) {
+      assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    }
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+for (const interrupted of [false, true]) {
+  test(`Windows ${interrupted ? 'interruption' : 'timeout'} stops the tier when tree cleanup fails`, {
+    skip: !windows,
+  }, async (t) => {
+    const spawn = childProcess.spawn;
+    const execFile = childProcess.execFile;
+    let pid;
+    t.mock.method(childProcess, 'spawn', (...args) => {
+      const child = spawn(...args);
+      child.once('spawn', () => {
+        pid = child.pid;
+        if (interrupted) process.emit('SIGINT', 'SIGINT');
+      });
+      return child;
+    });
+    t.mock.method(childProcess, 'execFile', (file, args, options, callback) => {
+      assert.equal(file, TASKKILL);
+      assert.deepEqual(args, ['/PID', String(pid), '/T', '/F']);
+      queueMicrotask(() => callback(new Error('simulated taskkill failure')));
+    });
+    syncBuiltinESMExports();
+    try {
+      const logs = [];
+      const results = await runEntries([
+        entry('node -e "setTimeout(() => {}, 7000)"'), entry('exit /b 0'),
+      ], { json: true, timeoutMs: interrupted ? 10_000 : 400, log: (line) => logs.push(line) });
+      assert.equal(logs.length, 1);
+      assert.equal(results.length, 1);
+      const summary = summarize(results);
+      assert.equal(summary.ok, false);
+      assert.equal(summary.failures[0].timedOut, !interrupted);
+      assert.equal(summary.failures[0].interruptedBy, interrupted ? 'SIGINT' : undefined);
+      assert.match(summary.failures[0].cleanupError, /simulated taskkill failure/);
+    } finally {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+      if (pid) await promisify(execFile)(TASKKILL, ['/PID', String(pid), '/T', '/F'], {
+        windowsHide: true, timeout: 10_000,
+      });
+    }
+  });
+}
 
 test('the reference tier names the append-only tool, not a hand edit', () => {
   const reference = readTierFile(ROOT, 'reference').entries.join('\n');

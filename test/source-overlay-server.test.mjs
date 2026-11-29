@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 const {
   createGameServer,
   loadSourceOverlayManifest,
+  SOURCE_OVERLAY_MAX_JSON_BYTES,
   sourceOverlayDigest,
 } = require('../scripts/lib/gameServer.cjs');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,6 +44,60 @@ async function listen(t, root, sourceOverlay) {
   t.after(() => new Promise((resolve) => server.close(resolve)));
   return `http://127.0.0.1:${server.address().port}`;
 }
+
+test('picture source modules rewrite literal dependencies and preserve browser-resolved expressions', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'spaceface-picture-source-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, 'src'));
+  const importMap = target => `<script type="importmap">${JSON.stringify({ imports: { three: target } })}</script>`;
+  await writeFile(path.join(root, 'index.html'), importMap('/vendor/live.js'));
+  const source = String.raw`import three from 'three';
+export { value } from './export.js';
+export * from './all.js';
+import(/* before */ './d\u0065p.js' /* after */, options);
+import(('./wrapped.js'));
+import('./' + name);
+function* dynamic() { import((yield name)); }
+import.meta.url;
+` + "import(`./${name}.js`);\nimport(`./constant.js`);\n";
+  await writeFile(path.join(root, 'src', 'worker.js'), source);
+  await writeFile(path.join(root, 'src', 'remote.js'), "import('https://example.com/remote.js');");
+  const expected = source
+    .replace("'three'", '"/vendor/live.js?__sf_picture=1"')
+    .replace("'./export.js'", '"/src/export.js?__sf_picture=1"')
+    .replace("'./all.js'", '"/src/all.js?__sf_picture=1"')
+    .replace(String.raw`'./d\u0065p.js'`, '"/src/dep.js?__sf_picture=1"')
+    .replace("'./wrapped.js'", '"/src/wrapped.js?__sf_picture=1"');
+
+  const base = await listen(t, root);
+  const url = `${base}/src/worker.js?__sf_picture=1`;
+  const response = await fetch(url);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), expected);
+  assert.equal(response.headers.get('cache-control'), 'no-cache');
+  assert.ok(response.headers.get('etag'));
+  assert.equal((await fetch(url, {
+    headers: { 'If-None-Match': response.headers.get('etag') },
+  })).status, 304);
+  const remote = await fetch(`${base}/src/remote.js?__sf_picture=1`);
+  assert.equal(remote.status, 500);
+  assert.equal(remote.headers.get('cache-control'), 'no-store');
+
+  const pinned = manifest([
+    ['index.html', importMap('/vendor/frozen.js')],
+    ['src/worker.js', source.replace('./all.js', './frozen-all.js')],
+  ]);
+  const overlay = await listen(t, root, pinned);
+  const frozen = await fetch(`${overlay}/src/worker.js?__sf_picture=1`, {
+    headers: { 'If-None-Match': '*' },
+  });
+  assert.equal(frozen.status, 200);
+  assert.equal(frozen.headers.get('cache-control'), 'no-store');
+  assert.equal(frozen.headers.get('x-spaceface-source-overlay-digest'), pinned.sourceOverlayDigest);
+  assert.equal(await frozen.text(), expected
+    .replace('/vendor/live.js', '/vendor/frozen.js')
+    .replace('/src/all.js', '/src/frozen-all.js'));
+});
 
 test('source overlay replaces only explicitly pinned runtime files and publishes identity', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'spaceface-source-overlay-'));
@@ -186,14 +241,15 @@ test('explicit asset overlays serve frozen bytes and reject traversal into allow
   }
 });
 
-test('only the exact Three vendor module can be pinned and served with verified frozen bytes', async (t) => {
+test('only the exact Three vendor pair can be pinned and served with verified frozen bytes', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'spaceface-three-overlay-'));
   await mkdir(path.join(root, 'vendor'), { recursive: true });
   await writeFile(path.join(root, 'vendor', 'three.module.js'), 'export const version = "current";\n');
   await writeFile(path.join(root, 'vendor', 'three.core.js'), 'canonical-core');
   t.after(() => rm(root, { recursive: true, force: true }));
   const frozen = Buffer.from('export const version = "frozen";\n');
-  const pinned = manifest([['vendor/three.module.js', frozen]]);
+  const frozenCore = Buffer.from('export const version = "frozen-core";\n');
+  const pinned = manifest([['vendor/three.module.js', frozen], ['vendor/three.core.js', frozenCore]]);
   const baseUrl = await listen(t, root, pinned);
   const response = await fetch(`${baseUrl}/vendor/three.module.js?version=old`);
   assert.equal(response.status, 200);
@@ -201,10 +257,12 @@ test('only the exact Three vendor module can be pinned and served with verified 
   assert.match(response.headers.get('content-type'), /javascript/);
   assert.equal(response.headers.get('x-spaceface-source-file-sha256'), pinned.files[0].sha256);
   assert.equal(response.headers.get('x-spaceface-source-overlay-digest'), pinned.sourceOverlayDigest);
-  assert.equal(await (await fetch(`${baseUrl}/vendor/three.core.js`)).text(), 'canonical-core');
+  const coreResponse = await fetch(`${baseUrl}/vendor/three.core.js`);
+  assert.deepEqual(Buffer.from(await coreResponse.arrayBuffer()), frozenCore);
+  assert.equal(coreResponse.headers.get('x-spaceface-source-file-sha256'), pinned.files[1].sha256);
 
   for (const filePath of [
-    'vendor/three.core.js', 'vendor/three.module.js.map', 'vendor/addons/Other.js',
+    'vendor/three.core.js.map', 'vendor/three.module.js.map', 'vendor/addons/Other.js',
     '.env', 'vendor/.env', 'vendor/../secrets.json', '../vendor/three.module.js',
     'vendor/three.module.js/../../outside.js',
   ]) {
@@ -286,7 +344,7 @@ test('creator captures exact frozen git bytes into an ignored manifest', async (
   t.after(() => rm(output, { force: true }));
   execFileSync(process.execPath, [
     'scripts/create-source-baseline.mjs',
-    '--name=' + name,
+    `--out=${output}`,
     '--path=index.html',
     '--path=src/main.js',
     '--path=vendor/three.module.js',
@@ -304,12 +362,14 @@ test('creator captures exact frozen git bytes into an ignored manifest', async (
   assert.doesNotThrow(() => loadSourceOverlayManifest(created));
 });
 
-test('a compressed source baseline serves the recorded bytes and identity', async (t) => {
-  const output = path.join(ROOT, '.devshots', 'source-baselines', `source-overlay-${process.pid}-${Date.now()}.json.gz`);
+test('the default compressed source baseline serves the recorded bytes and identity', async (t) => {
+  const name = `source-overlay-${process.pid}-${Date.now()}`;
+  const output = path.join(ROOT, '.devshots', 'source-baselines', `${name}.json.gz`);
   t.after(() => rm(output, { force: true }));
   const receipt = JSON.parse(execFileSync(process.execPath, [
-    'scripts/create-source-baseline.mjs', '--path=index.html', `--out=${output}`,
+    'scripts/create-source-baseline.mjs', '--path=index.html', `--name=${name}`,
   ], { cwd: ROOT, encoding: 'utf8', windowsHide: true }));
+  assert.equal(receipt.manifest, output);
   const expected = execFileSync('git', ['show', `${receipt.sourceCommit}:index.html`], {
     cwd: ROOT, encoding: 'buffer', windowsHide: true,
   });
@@ -318,4 +378,19 @@ test('a compressed source baseline serves the recorded bytes and identity', asyn
   assert.equal(response.status, 200);
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), expected);
   assert.equal(response.headers.get('x-spaceface-source-overlay-digest'), receipt.sourceOverlayDigest);
+});
+
+test('oversized source manifests are refused before the file is read', (t) => {
+  const fs = require('node:fs');
+  const file = path.join(ROOT, '.devshots', 'oversized-source-manifest.json');
+  const stat = fs.statSync;
+  const read = fs.readFileSync;
+  t.mock.method(fs, 'statSync', (target, ...args) => target === file
+    ? { size: SOURCE_OVERLAY_MAX_JSON_BYTES + 1 }
+    : stat(target, ...args));
+  t.mock.method(fs, 'readFileSync', (target, ...args) => {
+    assert.notEqual(target, file, 'input size must be checked before buffering the overlay');
+    return read(target, ...args);
+  });
+  assert.throws(() => loadSourceOverlayManifest(file), /exceeds the JSON byte limit/);
 });

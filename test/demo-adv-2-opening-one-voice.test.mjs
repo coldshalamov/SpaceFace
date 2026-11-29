@@ -179,7 +179,7 @@ test('DEMO-ADV-2: the rope is the tracked instruction on the frame the opening b
   assert.ok(wp, 'the opening owns the objective slot before the first tick');
   assert.equal(wp.onboarding, true, 'the objective is the rail\'s, not the contract\'s');
   assert.equal(wp.markerId, 'onboarding:tether', 'the first instruction is the rope lesson');
-  assert.equal(wp.reason, 'Latch the loose rock. (F / RMB)', 'the line names the verb the player is asked for');
+  assert.equal(wp.reason, 'Latch the loose rock. (F)', 'the line names the verb the player is asked for');
   assert.equal(wp.label, 'Loose rock');
   assert.equal(h.state.onboarding.currentBeat, -1, 'seating the objective does not advance the rail');
   // The first tick writes the same objective, so nothing flickers or restarts.
@@ -206,7 +206,7 @@ test('DEMO-ADV-2: the seat survives the splash-gated ticks that have no beat to 
     const wp = h.state.nav.waypoint;
     assert.ok(wp, 'the rope keeps the objective slot while the splash holds B0 back');
     assert.equal(wp.markerId, 'onboarding:tether');
-    assert.equal(wp.reason, 'Latch the loose rock. (F / RMB)');
+    assert.equal(wp.reason, 'Latch the loose rock. (F)');
     assert.equal(h.state.onboarding.currentBeat, -1, 'and the rail still has not started');
   } finally {
     dom.restore();
@@ -255,7 +255,7 @@ test('DEMO-ADV-2: the 47-A contract document being loaded is not a scenario-slic
   const wp = h.state.nav.waypoint;
   assert.ok(wp, 'the ordinary route seats the rope even with the contract document loaded');
   assert.equal(wp.markerId, 'onboarding:tether');
-  assert.equal(wp.reason, 'Latch the loose rock. (F / RMB)');
+  assert.equal(wp.reason, 'Latch the loose rock. (F)');
   assert.equal(h.state.onboarding.currentBeat, -1, 'and no beat has started yet');
 });
 

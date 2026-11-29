@@ -281,7 +281,7 @@ test('the live-camera frustum counts a centre-off-screen body whose limb still s
 test('opening GPU admission waits for the rock maps, and rocks that went out bare are re-skinned when they land', () => {
   const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   assert.match(source, /import \{ preloadRockSurfaceLibrary \} from '\.\/rockSurfaceLibrary\.js'/);
-  assert.match(source, /this\.rockSurfaceLibraryReady = preloadRockSurfaceLibrary\(renderer\)/);
+  assert.match(source, /this\.rockSurfaceLibraryReady = loadWindowLibrary\(\(\) => preloadRockSurfaceLibrary\(renderer\)\)/);
   assert.match(source, /state\.render\.rockSurfaceLibraryReady = this\.rockSurfaceLibraryReady/);
   assert.match(source, /prepareOpeningGpuResources = async \(options = \{\}\) => \{[\s\S]{0,1200}?await Promise\.race\(\[\s*this\.rockSurfaceLibraryReady/,
     'the loading presenter waits for common-rock maps up to its opening budget before first publication');

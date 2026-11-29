@@ -5,6 +5,7 @@ import test from 'node:test';
 import { createKtx2TranscoderWorkerSource } from '../scripts/build-ktx2-transcoder-worker.mjs';
 import { RGBAFormat, UnsignedByteType } from 'three';
 import { createDefaultContainer, write } from '../vendor/addons/libs/ktx-parse.module.js';
+import { WorkerPool } from '../vendor/addons/utils/WorkerPool.js';
 import {
   ASSET_RUNTIME_DECODER_CONTRACT,
   configureCspSafeKtx2Loader,
@@ -12,6 +13,40 @@ import {
 } from '../src/render/assetLoader.js';
 
 const WORKER_FILE = new URL('../vendor/addons/libs/basis/basis_transcoder.worker.js', import.meta.url);
+
+test('park trimming retires only idle Basis workers and recreates their slots on demand', async () => {
+  const pool = new WorkerPool(2);
+  pool.setWorkerLimit(2);
+  const created = [];
+  pool.setWorkerCreator(() => {
+    const worker = new EventTarget();
+    worker.jobs = [];
+    worker.postMessage = job => worker.jobs.push(job);
+    worker.terminate = () => { worker.retired = true; };
+    created.push(worker);
+    return worker;
+  });
+  const reply = (worker, data) => worker.dispatchEvent(new MessageEvent('message', { data }));
+  const first = pool.postMessage(1);
+  const second = pool.postMessage(2);
+  const third = pool.postMessage(3);
+  assert.deepEqual(pool.trimIdleWorkers(), { instantiated: 2, retired: 0 });
+  reply(created[0], 'first pixels');
+  assert.equal((await first).data, 'first pixels');
+  assert.deepEqual(created[0].jobs, [1, 3]);
+  reply(created[1], 'second pixels');
+  assert.equal((await second).data, 'second pixels');
+  assert.deepEqual(pool.trimIdleWorkers(), { instantiated: 2, retired: 1 });
+  assert.equal(created[1].retired, true);
+  assert.equal(created[0].retired, undefined);
+  assert.equal(pool.workersResolve[1], undefined);
+  const fourth = pool.postMessage(4);
+  assert.deepEqual(created[2].jobs, [4]);
+  reply(created[0], 'third pixels');
+  reply(created[2], 'fourth pixels');
+  assert.deepEqual([(await third).data, (await fourth).data], ['third pixels', 'fourth pixels']);
+  pool.dispose();
+});
 
 test('committed Basis worker is the deterministic Three.js worker body', async () => {
   const [actual, expected] = await Promise.all([

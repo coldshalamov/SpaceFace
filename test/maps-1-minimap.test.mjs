@@ -24,7 +24,7 @@ import {
   solveMinimapLabelPlacement,
 } from '../src/ui/map/tacticalMapGrammar.js';
 import { ENEMY_JOBS } from '../src/data/enemyJobs.js';
-import { contactDisplayName, createFlightMinimap, intersectChamferRim, isRockRecord } from '../src/ui/map/flightMinimap.js';
+import { contactDisplayName, createFlightMinimap, intersectChamferRim, isRockRecord, resolveContactCaption } from '../src/ui/map/flightMinimap.js';
 import {
   gunRangeForEntity,
   lineReachForEntity,
@@ -83,6 +83,41 @@ test('labels fit whole or become a plain role word; nothing is clipped or ends i
   assert.equal(sanitizeMapLabel('Helios Trade Hub', 22), 'HELIOS TRADE HUB');
   assert.equal(sanitizeMapLabel('Recover the mass sample from the marked rock', 22), 'OBJECTIVE');
   assert.equal(sanitizeMapLabel('Tala Rook · Receiving cargo at the dock', 22), 'TALA ROOK');
+});
+
+test('the one contact caption names the nearest hostile in a fight, and still says Traffic in calm flight', async () => {
+  const { formatDistance } = await import('../src/ui/units.js');
+  const row = (id, words, distWorld, hostile = false) => ({ id, words, distWorld, hostile });
+  const traffic = row(7, 'Traffic', 152);
+  const hauler = row(8, 'Freighter', 640);
+  const wasp = row(9, 'Wasp', 410, true);
+  const sniper = row(10, 'Sniper', 980, true);
+
+  // A fight: traffic is nearest, but the caption leads with the enemy's name and range in metres.
+  const fight = resolveContactCaption([traffic, hauler, wasp, sniper]);
+  assert.equal(fight.id, wasp.id, 'the nearest hostile takes the caption over closer traffic');
+  assert.equal(formatDistance(fight.distWorld), '410 m', 'the caption prints the shared m/km distance');
+
+  // Calm flight with no hostile on the scope: traffic still reads Traffic.
+  assert.equal(resolveContactCaption([traffic, hauler]).id, traffic.id);
+
+  // A named traffic contact does not outrank an enemy either: with nothing hovered or selected the
+  // nearest hostile owns the caption. Only an explicit pick (cursor or lock) can take it back.
+  assert.equal(resolveContactCaption([hauler, sniper]).id, sniper.id, 'the nearest hostile leads');
+
+  // Cursor and selection lead when they name something other than bare traffic.
+  assert.equal(resolveContactCaption([hauler, sniper], { hoverRow: hauler }).id, hauler.id);
+  assert.equal(resolveContactCaption([traffic, sniper], { hoverRow: traffic }).id, sniper.id,
+    'hovering bare traffic while an enemy is drawn still names the enemy');
+  assert.equal(resolveContactCaption([traffic, sniper], { targetId: sniper.id }).id, sniper.id);
+
+  // A Swarm traffic contact has no caption words at all, so it never becomes a row in the first place:
+  // the minimap's own words for one are empty and the resolver ignores an empty row.
+  assert.equal(contactDisplayName({ data: { trafficRole: 'hauler' } }, 'civilian', { isSwarm: true }), '');
+  assert.equal(resolveContactCaption([row(11, '', 90), sniper]).id, sniper.id);
+
+  // No contacts at all: no caption, never a placeholder word.
+  assert.equal(resolveContactCaption([]), null);
 });
 
 test('the room only draws rocks: ships returned by a spatial query never become rock marks', () => {

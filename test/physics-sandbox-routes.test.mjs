@@ -11,6 +11,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { resetSimCoreFlags, setSimCoreFlags } from '../src/core/simCoreFlags.js';
+import { markFieldRockAtRest } from '../src/systems/spawnClearance.js';
+import { SIM_TIER } from '../src/world/activityClassification.js';
 import { createBus } from '../src/core/eventBus.js';
 import { physics } from '../src/core/physics.js';
 import { world } from '../src/systems/world.js';
@@ -52,6 +56,31 @@ import {
 } from '../src/data/collisionProxyManifests.js';
 
 const DT = SIM_DT;
+
+test('exact field promotion keeps the native yaw rate used by fracture', async () => {
+  const previous = globalThis.__SF_SIM_CORE_FLAGS__;
+  setSimCoreFlags({ ...previous, s0BodySleep: true });
+  let owner;
+  try {
+    owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+    const rock = markFieldRockAtRest({
+      id: 1, occupantGeneration: 1, type: 'asteroid', alive: true, radius: 8, mass: 400,
+      pos: { x: 20, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0.375, flags: {}, data: {},
+    });
+    rock.activity.simTier = SIM_TIER.S0_EXACT;
+    owner.syncFromEntities([rock]);
+    const body = owner.records.get(rock.id).body;
+    assert.equal(-body.angvel().y, rock.angVel, 'native mint retains the authored spin');
+    assert.equal(body.isSleeping(), false, 'a spinning body starts awake');
+    owner.step(DT, 1);
+    assert.ok(-body.angvel().y > 0, 'the first solve retains spin for fracture');
+  } finally {
+    owner?.dispose();
+    if (previous === undefined) delete globalThis.__SF_SIM_CORE_FLAGS__;
+    else globalThis.__SF_SIM_CORE_FLAGS__ = previous;
+    resetSimCoreFlags();
+  }
+});
 const ARENA = 'helios_core';
 const SECTOR = 'sector_helios_prime';
 
@@ -233,6 +262,44 @@ test('crucible route: the generated arena debris field covers every family the a
       assert.ok(mats.has(family), `every material family occurs among generated arena scenery (missing ${family})`);
     }
   } finally { t.sim.dispose(); }
+});
+
+test('committed work pose accepts a native sleeper and refuses stale or mismatched bodies', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  try {
+    const rock = markFieldRockAtRest({
+      id: 1, occupantGeneration: 1, type: 'asteroid', alive: true, radius: 8, mass: 400,
+      pos: { x: 20, z: 10 }, vel: { x: 0, z: 0 }, rot: 0, flags: {}, data: {},
+    });
+    const state = { tick: 1, world: {}, entities: new Map([[rock.id, rock]]) };
+    owner.syncFromEntities([rock]);
+    const rec = owner.records.get(rock.id);
+    assert.equal(owner.committedBodyPose(rock, state), null, 'no pose before a solve');
+    owner.step(DT, state.tick);
+    assert.equal(rec.body.isSleeping(), true);
+    assert.notEqual(rec._postStepReadTick, owner.tick);
+    const pose = owner.committedBodyPose(rock, state);
+    assert.deepEqual(pose?.pos, rock.pos);
+    assert.deepEqual(pose?.vel, rock.vel);
+    assert.equal(rec.body.isSleeping(), true, 'observation leaves the body asleep');
+
+    assert.equal(owner.committedBodyPose(rock, { ...state, tick: 4 }), null);
+    assert.equal(owner.committedBodyPose(rock, { ...state, world: { frameOriginSeq: 1 } }), null);
+    rock.occupantGeneration++;
+    assert.equal(owner.committedBodyPose(rock, state), null);
+    rock.occupantGeneration--;
+    rec.body.wakeUp();
+    assert.equal(owner.committedBodyPose(rock, state), null, 'stale sleep skip cannot certify an awake body');
+
+    owner.step(DT, ++state.tick);
+    assert.ok(owner.committedBodyPose(rock, state), 'the next awake solve commits the current pose');
+    rec.body.setEnabled(false);
+    assert.equal(owner.committedBodyPose(rock, state), null);
+    owner.syncFromEntities([]);
+    assert.equal(owner.committedBodyPose(rock, state), null);
+  } finally {
+    owner.dispose();
+  }
 });
 
 test('crucible route: cone, repulsor, and well move generated debris the authored way', async () => {

@@ -210,6 +210,19 @@ if (workerData?.d204StepDiagnostics === true) {
 }
 
 parentPort.on('message', (data) => {
+  // Node's DOM MessageEvent.data accessor can fail in this simulation realm.
+  // Deliver the same event shape from the native Node port for source credits.
+  if (data.kind === 'attachCombatPicture' && data.port) {
+    const port = data.port;
+    let listener;
+    Object.defineProperty(port, 'onmessage', {
+      set(handler) {
+        if (listener) port.off('message', listener);
+        listener = handler ? message => handler({ data: message }) : null;
+        if (listener) port.on('message', listener);
+      },
+    });
+  }
   if (typeof workerSelf.onmessage === 'function') workerSelf.onmessage({ data });
   else pending.push(data);
 });

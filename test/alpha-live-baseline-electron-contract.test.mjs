@@ -1182,6 +1182,19 @@ async function testOwnedElectronCleanup() {
   assert.deepEqual(report.processMonitor.pendingLineFragments, [],
     'owned close publishes no unflushed process fragments');
 
+  const missingObserver = cleanupFixture({ observerHang: true });
+  const observerTimeout = await closeOwnedElectronRuntime(missingObserver.resources, {
+    fetchImpl: async () => { throw new Error('connection refused'); },
+    timeoutSignalFactory: () => undefined,
+    appCloseTimeoutMs: 25,
+  });
+  assert.equal(observerTimeout.quitPreparedObserver.installed, false);
+  assert.equal(observerTimeout.quitPreparedObserver.timedOut, true);
+  assert.match(observerTimeout.quitPreparedObserver.reason, /quit observer installation timed out/);
+  assert.equal(observerTimeout.appCloseCompleted, true, 'the observer cannot block requesting close');
+  assert.equal(observerTimeout.gracefulProcessCloseConfirmed, true);
+  assert.equal(observerTimeout.pass, true, 'missing optional telemetry cannot weaken or fail cleanup');
+
   // 2026-09-25 acceptance: electronApp.close() raced the process exit — the owned app
   // quit code 0 while Playwright's close promise never settled, and the run failed
   // 'Electron application close timed out' on a genuinely clean teardown. The ChildProcess
@@ -1623,6 +1636,7 @@ function cleanupFixture({
   emitClose = true,
   afterExit = null,
   closeHang = false,
+  observerHang = false,
 } = {}) {
   const page = new FakePage(CANONICAL);
   const childProcess = fakeChildProcess();
@@ -1632,6 +1646,7 @@ function cleanupFixture({
   const ipcMain = new EventEmitter();
   const ownedContents = {};
   electronApp.evaluate = async (callback, installerSource) => {
+    if (observerHang) return new Promise(() => {});
     const result = vm.runInNewContext(`(${callback.toString()})(electron, installerSource)`, {
       electron: { ipcMain, BrowserWindow: { getAllWindows: () => [{ webContents: ownedContents }] } },
       installerSource,
@@ -1646,7 +1661,7 @@ function cleanupFixture({
     return result;
   };
   electronApp.close = async () => {
-    assert.equal(observerInstalled, true, 'quit reply observer installs before app.close starts');
+    assert.equal(observerInstalled, !observerHang, 'a responsive quit observer installs before app.close starts');
     ipcMain.emit('spaceface:quit-prepared', { sender: ownedContents }, 9, { ok: false, reason: 'exit-save-failed' });
     page.closed = true;
     electronApp.emit('close');

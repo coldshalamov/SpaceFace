@@ -314,6 +314,7 @@ test('Adventure flight: the release verdict is one plain word, not a telemetry s
   try {
     hud.init({ state, bus, helpers: { worldToScreen: (p) => ({ x: p.x + 300, y: p.z + 200, onScreen: true }) } });
     hud.update(1 / 60, state);
+    hud.paintSubmittedLineMark(state);
     const preview = findAll(t.doc.getElementById('sf-ml2'), (n) => n.classList && n.classList.contains('ml2-preview'))[0];
     assert.ok(preview);
     assert.equal(preview.textContent, 'CLEAN', 'the grade is the whole Adventure read');
@@ -350,6 +351,7 @@ test('Adventure flight: the acquisition bracket says a plain verdict, not mass t
   try {
     hud.init({ state, bus, helpers: { worldToScreen: (p) => ({ x: p.x + 300, y: p.z + 200, onScreen: true }) } });
     hud.update(1 / 60, state);
+    hud.paintSubmittedLineMark(state);
     const bracket = findAll(t.doc.getElementById('sf-ml2'), (n) => n.classList && n.classList.contains('ml2-preview'))[0];
     assert.ok(bracket);
     assert.match(bracket.textContent, /^\S+ · ANCHOR$/, 'R12: the bracket says who moves, with the live key, never TOO HEAVY');

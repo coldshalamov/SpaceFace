@@ -155,3 +155,53 @@ test('a refused world draw still consumes the journal without reporting a submit
   assert.equal(runRenderUpdatePhase({ ...ctx, presentationFrame: frame }), true);
   assert.equal(frame.worldSubmitted, true);
 });
+
+test('window GPU handback keeps overlay clocks running until the restored resources can draw', () => {
+  const ctx = phase();
+  ctx.state.mode = 'flight';
+  ctx.state.render = { windowGpuParked: true, workerPictureRecovering: true, contextLost: false };
+  ctx.render._contextLost = true;
+  ctx.render.drawPreparedFrame = () => { ctx.calls.push('draw'); return true; };
+  const frame = {
+    presentElapsedS: 0.03,
+    recordWindowPicture() { ctx.calls.push('handback'); },
+  };
+  ctx.feel.frame = (dt) => { assert.equal(dt, frame.presentElapsedS); ctx.calls.push('feel'); };
+  ctx.ui.frame = (dt) => { assert.equal(dt, frame.presentElapsedS); ctx.calls.push('ui'); };
+  const paint = () => runRenderUpdatePhase({ ...ctx, presentationFrame: frame, frameDt: 1 / 60 });
+
+  assert.equal(paint(), false);
+  assert.equal(frame.worldSubmitted, false);
+  assert.deepEqual(ctx.calls.splice(0), ['feel', 'ui']);
+
+  // The browser restore event has fired, but the deferred rebuild has yet to publish contextLost.
+  ctx.state.render.windowGpuParked = false;
+  assert.equal(paint(), false);
+  assert.equal(frame.worldSubmitted, false);
+  assert.deepEqual(ctx.calls.splice(0), ['feel', 'ui']);
+
+  ctx.state.render.contextLost = true;
+  assert.equal(paint(), false);
+  assert.equal(frame.worldSubmitted, false);
+  assert.deepEqual(ctx.calls.splice(0), ['feel', 'ui']);
+
+  // The handback overlay still awaits the first submitted frame after the rebuild succeeds.
+  ctx.state.render.contextLost = false;
+  ctx.render._contextLost = false;
+  assert.equal(paint(), true);
+  assert.equal(frame.worldSubmitted, true);
+  assert.deepEqual(ctx.calls, ['prepare', 'vfx', 'draw', 'handback', 'feel', 'ui']);
+});
+
+test('context loss during prepare skips subsequent GPU-facing updates', () => {
+  const ctx = phase();
+  ctx.render.prepareFrame = () => {
+    ctx.calls.push('prepare');
+    ctx.render._contextLost = true;
+    return true;
+  };
+  const frame = {};
+  assert.equal(runRenderUpdatePhase({ ...ctx, frameDt: 1 / 60, presentationFrame: frame }), true);
+  assert.equal(frame.worldSubmitted, false);
+  assert.deepEqual(ctx.calls, ['prepare', 'feel', 'ui']);
+});

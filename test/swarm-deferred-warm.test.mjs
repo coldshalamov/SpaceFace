@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
+import { SWARM_FEEL_PROFILE } from '../src/data/swarmFeelProfile.js';
 
 // Swarm launch-time slice: the bounded roster warm pays wave 1's eligibility only, and
 // each wave's newcomers warm behind the between-round armory instead. These tests pin the
@@ -10,6 +13,7 @@ import { readFileSync } from 'node:fs';
 const { swarmEligibleEnemyIds, SWARM_ROSTER, SWARM_BOSS_ROTATION, bossPackagesFor } = await import('../src/data/swarmMode.js');
 const {
   swarmRosterShipExemplarSpecs,
+  resolveComposedShipRecipe,
   rosterPoolWitnessFilePalettes,
   wholeShipVisualForEntity,
   spawnableShipArchetypePrewarmUrls,
@@ -59,6 +63,33 @@ test('the launch spec scope is wave 1 only; the full roster stays one flag away'
   assert.deepEqual([...fresh], ['choir_zealot']);
   const deferred = swarmRosterShipExemplarSpecs('test:ship:', { enemyIds: fresh });
   assert.deepEqual(deferred.map((spec) => spec.data.lootTableId), ['choir_zealot']);
+});
+
+test('a live Wasp resolves the same authored records and template key after firing', () => {
+  const enemyId = 'wasp_swarmer';
+  const [prepared] = swarmRosterShipExemplarSpecs('test:ship:', { enemyIds: new Set([enemyId]) });
+  const live = applySwarmFeelSpec(makeEnemySpawnSpec(enemyId, 1, { x: 400, z: -180 }), enemyId, SWARM_FEEL_PROFILE);
+  live.id = 123;
+  assert.equal(prepared.radius, live.radius);
+  assert.deepEqual(prepared.data.fittings, live.data.fittings);
+  assert.ok(prepared.data.weapons.length);
+  const options = { releaseMode: true, requiredWholeShip: true };
+  const visual = wholeShipVisualForEntity(prepared, options);
+  const hull = { url: `assets/ships/release/parts/${visual.file}`, assetId: visual.assetId };
+  const library = new Map([['hull', [hull]]]);
+  const resolve = (entity) => resolveComposedShipRecipe(entity, library, options);
+  const warm = resolve(prepared);
+  assert.equal(warm.selected.get('hull'), hull);
+  const weapon = live.data.weapons[0];
+  weapon.cooldown = 0.2;
+  weapon.dmg = 8;
+  weapon.rof = 3.6;
+  assert.equal(resolve(live).templateKey, warm.templateKey);
+  live.data.swarmCharacter.scale *= 1.2;
+  assert.notEqual(resolve(live).templateKey, warm.templateKey);
+  live.data.swarmCharacter.scale = prepared.data.swarmCharacter.scale;
+  weapon.facing = 'turret';
+  assert.notEqual(resolve(live).templateKey, warm.templateKey);
 });
 
 test('palette witness pairs scope to the same wave set', () => {

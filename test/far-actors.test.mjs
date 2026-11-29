@@ -280,7 +280,7 @@ test('a booked far salvage target promotes by stable identity through the world 
     'job:wr_scavenger': {
       entityId: worker.id, worldRecordId: 'wr_scavenger', sectorId: 'sector_ceres_belt',
       job: { id: 'job:wr_scavenger', kind: 'salvor', phase: 'transit',
-        route: [{ id: 'cut:hold' }, { id: `hulk:${targetId}`, pos: { x: 12000, z: 0 } }],
+        route: [{ id: 'cut:hold', pos: { x: 11500, z: 0 } }, { id: `hulk:${targetId}`, pos: { x: 12000, z: 0 } }],
         payload: { role: 'scavenger', targetId, targetType: 'wreck',
           targetIdentity: { kind: 'worldRecord', worldRecordId: 'wr_booked_salvage' } } },
     },

@@ -393,47 +393,27 @@ test('physics adapter forwards appliedPlayerDeltaV without aliasing raw playerDe
     id: 2, type: 'asteroid', alive: true, mass: 1_000_000,
     vel: { x: 0, z: 0 }, pos: { x: 8, z: 0 },
   };
-  const prevSg02 = physics._sg02;
-  const prevBus = physics.bus;
-  const prevScratch = physics._pairMaterialScratch;
-  const prevSg02Scratch = physics._sg02ImpactOptionsScratch;
-  physics.bus = bus;
-  physics._pairMaterialScratch = {
-    push: 1, restitution: 0.18, tangentDamping: 0.04, impactScale: 1,
-  };
-  physics._sg02ImpactOptionsScratch = { normal: { x: 0, z: 0 } };
-  physics._sg02 = {
-    drainContactImpacts() {
-      return [{
-        aId: 1,
-        bId: 2,
-        impulse: 40,
-        pos: { x: 3, z: 1 },
-        normal: { x: 1, z: 0 },
-        causalActorId: 2,
-        preSolveClosingSpeed: 17.5,
-        appliedPlayerDeltaV: 1.25,
-        solverPlayerHeadingRad: 0.42,
-        solverPlayerYawRateKick: 25.2,
-        solverPlayerCourseRad: -0.11,
-        appliedPlayerHeadingRad: 0,
-        appliedPlayerCourseRad: 0,
-      }];
-    },
-  };
-  try {
-    const emitted = physics._emitSg02ContactImpacts({
-      entities: new Map([[1, player], [2, rock]]),
-      tick: 9,
-      playerId: 1,
-    });
-    assert.equal(emitted, 1);
-  } finally {
-    physics._sg02 = prevSg02;
-    physics.bus = prevBus;
-    physics._pairMaterialScratch = prevScratch;
-    physics._sg02ImpactOptionsScratch = prevSg02Scratch;
-  }
+  const adapter = makeImpactAdapterFixture(bus, [{
+    aId: 1,
+    bId: 2,
+    impulse: 40,
+    pos: { x: 3, z: 1 },
+    normal: { x: 1, z: 0 },
+    causalActorId: 2,
+    preSolveClosingSpeed: 17.5,
+    appliedPlayerDeltaV: 1.25,
+    solverPlayerHeadingRad: 0.42,
+    solverPlayerYawRateKick: 25.2,
+    solverPlayerCourseRad: -0.11,
+    appliedPlayerHeadingRad: 0,
+    appliedPlayerCourseRad: 0,
+  }]);
+  const emitted = adapter._emitSg02ContactImpacts({
+    entities: new Map([[1, player], [2, rock]]),
+    tick: 9,
+    playerId: 1,
+  });
+  assert.equal(emitted, 1);
 
   assert.equal(payloads.length, 1);
   const p = payloads[0];
@@ -461,26 +441,10 @@ test('a receipt with no measured owner angles carries no invented zero', () => {
   bus.on('physics:impact', (payload) => payloads.push(payload));
   const a = { id: 7, type: 'ship', alive: true, mass: 20, vel: { x: 5, z: 0 }, pos: { x: 0, z: 0 } };
   const b = { id: 8, type: 'ship', alive: true, mass: 20, vel: { x: 0, z: 0 }, pos: { x: 6, z: 0 } };
-  const prevSg02 = physics._sg02;
-  const prevBus = physics.bus;
-  const prevScratch = physics._pairMaterialScratch;
-  const prevSg02Scratch = physics._sg02ImpactOptionsScratch;
-  physics.bus = bus;
-  physics._pairMaterialScratch = { push: 1, restitution: 0.18, tangentDamping: 0.04, impactScale: 1 };
-  physics._sg02ImpactOptionsScratch = { normal: { x: 0, z: 0 } };
-  physics._sg02 = {
-    drainContactImpacts() {
-      return [{ aId: 7, bId: 8, impulse: 12, pos: { x: 3, z: 0 }, normal: { x: 1, z: 0 } }];
-    },
-  };
-  try {
-    physics._emitSg02ContactImpacts({ entities: new Map([[7, a], [8, b]]), tick: 3, playerId: 99 });
-  } finally {
-    physics._sg02 = prevSg02;
-    physics.bus = prevBus;
-    physics._pairMaterialScratch = prevScratch;
-    physics._sg02ImpactOptionsScratch = prevSg02Scratch;
-  }
+  const adapter = makeImpactAdapterFixture(bus, [
+    { aId: 7, bId: 8, impulse: 12, pos: { x: 3, z: 0 }, normal: { x: 1, z: 0 } },
+  ]);
+  adapter._emitSg02ContactImpacts({ entities: new Map([[7, a], [8, b]]), tick: 3, playerId: 99 });
   assert.equal(payloads.length, 1);
   // A hole must stay a hole: an unmeasured angle that arrived as 0 would read as "the solver asked
   // for nothing", which is the exact failure this whole unit exists to stop.
@@ -512,6 +476,19 @@ test('proportional receipts sum exactly to the applied delta-V, last takes the r
     owner.dispose();
   }
 });
+
+function makeImpactAdapterFixture(bus, receipts) {
+  return {
+    ...physics,
+    bus,
+    _pairMaterialScratch: { push: 1, restitution: 0.18, tangentDamping: 0.04, impactScale: 1 },
+    _sg02ImpactOptionsScratch: { normal: { x: 0, z: 0 } },
+    _sg02ImpactCarry: [],
+    _sg02ImpactCarryNext: [],
+    _sg02PairLastEmit: new Map(),
+    _sg02: { drainContactImpacts: () => receipts },
+  };
+}
 
 function involves(receipt, id) {
   return receipt.aId === id || receipt.bId === id;

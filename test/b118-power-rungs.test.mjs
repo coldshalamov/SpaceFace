@@ -174,6 +174,8 @@ test('cone_plows_lane clears with the wedge open and clips with it closed', () =
     assert.ok(result.verdict, 'the closed-wedge run must resolve');
     assert.equal(result.verdict.kind, 'fail');
     assert.equal(result.verdict.text, 'YOU CLIPPED THE CLUTTER');
+    assert.match(result.verdict.because, /Open the plow/, 'the refusal names the power the player presses');
+    assert.doesNotMatch(result.verdict.because, /\bCone\b/i, 'the old geometry word never reaches the glass');
     assert.equal(sim.cone.on, false);
   }
 

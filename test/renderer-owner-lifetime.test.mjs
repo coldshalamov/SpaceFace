@@ -4,6 +4,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { AUTHORED_ASYNC_DEADLINE_MS, createAsyncAdmission } from '../src/render/asyncAdmission.js';
+import { AUTHORED_UPGRADE_STEADY_LIMIT } from '../src/render/authoredUpgradePolicy.js';
 import {
   cancelAuthoredUpgradeQueue,
   describeAuthoredUpgradeQueue,
@@ -89,7 +90,7 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-test('a wedged station admission releases the serial lane at the stall bound', async () => {
+test('a wedged station admission releases its occupied slot at the stall bound', { timeout: 10_000 }, async () => {
   const pump = fakeDisplayPump();
   try {
     const scene = new THREE.Group();
@@ -105,12 +106,22 @@ test('a wedged station admission releases the serial lane at the stall bound', a
       return new Promise((resolve) => { resolveSecond = resolve; });
     });
     const firstCompletion = enqueueBoundaryUpgrade(scene, first);
-    const secondCompletion = enqueueBoundaryUpgrade(scene, second);
+    // Let the wedged station age longer than the healthy jobs occupying the
+    // other slots, so a single stall expiry is enough to admit the queued job.
     pump.flushFrame();
+    await flushMicrotasks();
+    pump.clock.now += 10_000;
+    const fillers = Array.from({ length: AUTHORED_UPGRADE_STEADY_LIMIT - 1 }, (_, i) => {
+      const work = deferred();
+      const job = stationJob(scene, `station_filler_${i}`, () => work.promise);
+      return { work, completion: enqueueBoundaryUpgrade(scene, job) };
+    });
+    const secondCompletion = enqueueBoundaryUpgrade(scene, second);
+    for (const filler of fillers) pump.flushFrame();
     await flushMicrotasks();
     assert.deepEqual(starts, [1]);
     let describe = describeAuthoredUpgradeQueue(scene);
-    assert.equal(describe.inFlight, 1);
+    assert.equal(describe.inFlight, AUTHORED_UPGRADE_STEADY_LIMIT);
     assert.equal(describe.pending, 1);
 
     pump.clock.now += 5000;
@@ -122,7 +133,7 @@ test('a wedged station admission releases the serial lane at the stall bound', a
     );
     assert.deepEqual(starts, [1], 'a job inside its stall bound keeps its slot');
 
-    pump.clock.now += AUTHORED_ASYNC_DEADLINE_MS;
+    pump.clock.now = AUTHORED_ASYNC_DEADLINE_MS;
     pump.fireTimer(5000);
     const firstResult = await firstCompletion;
     assert.equal(firstResult.status, 'aborted-stalled');
@@ -140,11 +151,13 @@ test('a wedged station admission releases the serial lane at the stall bound', a
     resolveHang({ stale: true });
     await flushMicrotasks();
     describe = describeAuthoredUpgradeQueue(scene);
-    assert.equal(describe.inFlight, 1,
+    assert.equal(describe.inFlight, AUTHORED_UPGRADE_STEADY_LIMIT,
       'a late resolve of the expired job cannot decrement the newer slot');
     assert.equal(second.boundary.userData.authoredAssetState, undefined);
     resolveSecond('b-done');
     assert.deepEqual(await secondCompletion.then((r) => r.status), 'completed');
+    for (const { work } of fillers) work.resolve('filler-done');
+    for (const { completion } of fillers) assert.equal((await completion).status, 'completed');
     describe = describeAuthoredUpgradeQueue(scene);
     assert.equal(describe.inFlight, 0);
     assert.equal(describe.pending, 0);
@@ -282,6 +295,166 @@ function liveRenderFixture() {
     },
   };
 }
+
+test('required loading reuses complete residency only for the same root and current owner', async () => {
+  const fixture = liveRenderFixture();
+  const boundary = new THREE.Group();
+  const entity = { id: 'opening-ship', alive: true };
+  const root = new THREE.Group();
+  const resident = { skipped: false, geometryResidency: { skipped: false } };
+  const uploaded = { skipped: false, fallback: true };
+  fixture.liveState.mode = 'loading';
+  fixture.render.isRequiredOpeningEntity = (candidate) =>
+    fixture.liveState.mode === 'loading' && candidate === entity;
+  try {
+    for (const [kind, gpuResidency, expected] of [
+      ['complete', resident, resident],
+      ['missing', undefined, uploaded],
+      ['failed', { ...resident, geometryResidency: { skipped: true, reason: 'context-lost' } }, uploaded],
+      ['stale epoch', resident, uploaded],
+      ['foreign root', resident, uploaded],
+      ['flight', resident, uploaded],
+    ]) {
+      const uploads = [];
+      fixture.liveState.mode = kind === 'flight' ? 'flight' : 'loading';
+      const compiled = { pipelines: { skipped: false }, gpuResidency };
+      fixture.render.compileObjectPipelines = async (subject, compileOptions) => {
+        assert.equal(subject, root);
+        assert.equal(compileOptions.openingRequired, kind !== 'flight');
+        if (kind === 'stale epoch') boundary.userData.admissionEpoch++;
+        return compiled;
+      };
+      fixture.render.prepareAuthoredGpuResidency = async (subject) => {
+        uploads.push(subject);
+        return uploaded;
+      };
+      const options = residencyOptionsForBoundary(entity, boundary, fixture.render.renderer);
+      let subject = root;
+      if (kind === 'foreign root') {
+        subject = new THREE.Group();
+        const prepare = options.prepareAuthoredPipelines;
+        options.prepareAuthoredPipelines = () => prepare(root);
+      }
+      const result = await prepareAuthoredVisualPipelines(subject, options);
+      assert.equal(result.gpuResidency, expected, kind);
+      assert.deepEqual(uploads, expected === resident ? [] : [subject], kind);
+    }
+  } finally {
+    fixture.restore();
+  }
+});
+
+test('covered window recovery consumes only complete current same-life compile residency', async () => {
+  const fixture = liveRenderFixture();
+  const entity = { id: 1, occupantGeneration: 7 };
+  const scene = new THREE.Group();
+  const boundary = new THREE.Group();
+  const root = new THREE.Group();
+  const resident = { skipped: false, geometryResidency: { skipped: false } };
+  const fallback = {};
+  scene.add(boundary);
+  boundary.userData.presentationOccupantGeneration = 7;
+  const { liveState, render } = fixture;
+  liveState.mode = 'flight';
+  liveState.world.currentSectorId = 'helios';
+  liveState.entities.set(1, entity);
+  try {
+    for (const kind of ['complete', 'incomplete', 'stale life', 'stale cover', 'uncovered']) {
+      liveState.entities.set(1, entity);
+      render.workerPictureRecovering = kind !== 'uncovered';
+      render.workerPictureStatus = { status: 'recovering' };
+      let uploads = 0;
+      render.compileObjectPipelines = async (_subject, options) => {
+        assert.equal(options.includeResidencyReceipt, kind === 'uncovered' ? undefined : true);
+        options.onPreparationLeg?.('exact-target');
+        if (kind !== 'uncovered') assert.equal(boundary.userData.authoredRecoveryGpuLeg, 'exact-target');
+        if (kind === 'stale life') liveState.entities.set(1, { ...entity, occupantGeneration: 8 });
+        if (kind === 'stale cover') render.workerPictureStatus = { status: 'recovering' };
+        return { pipelines: {}, gpuResidency: kind === 'incomplete' ? { ...resident, partial: true } : resident };
+      };
+      render.prepareAuthoredGpuResidency = async () => { uploads++; return fallback; };
+      const options = residencyOptionsForBoundary(entity, boundary, render.renderer, scene);
+      const result = await prepareAuthoredVisualPipelines(root, options);
+      assert.equal(result.gpuResidency, kind === 'complete' ? resident : fallback, kind);
+      assert.equal(uploads, kind === 'complete' ? 0 : 1, kind);
+      assert.equal(boundary.userData.authoredRecoveryGpuLeg, undefined);
+    }
+  } finally {
+    fixture.restore();
+  }
+});
+
+test('required generationless dressing reuses an exact compile receipt only for the bound place', async () => {
+  const fixture = liveRenderFixture();
+  const { liveState, render } = fixture;
+  const entity = { id: 128, type: 'fx', dressingResident: true };
+  const scene = new THREE.Group();
+  const boundary = new THREE.Group();
+  const root = new THREE.Group();
+  const receipt = { skipped: false, geometryResidency: { skipped: false } };
+  scene.add(boundary);
+  entity.mesh = boundary;
+  liveState.mode = 'flight';
+  liveState.world.currentSectorId = 'helios';
+  render.workerPictureRecovering = true;
+  render.workerPictureStatus = { status: 'recovering' };
+  render.isWindowRecoveryAuthoredBlocker = (facade, mesh) => facade === entity && mesh === boundary;
+  try {
+    for (const kind of ['exact', 'recycled', 'non-place']) {
+      liveState.entities.set(entity.id, entity);
+      boundary.userData.kind = kind === 'non-place' ? 'fx' : 'place';
+      let uploads = 0;
+      render.compileObjectPipelines = async (_subject, options) => {
+        assert.equal(options.includeResidencyReceipt, kind === 'non-place' ? undefined : true);
+        if (kind === 'recycled') liveState.entities.set(entity.id, { ...entity });
+        return { pipelines: {}, gpuResidency: receipt };
+      };
+      render.prepareAuthoredGpuResidency = async () => { uploads++; return {}; };
+      const options = residencyOptionsForBoundary(entity, boundary, render.renderer, scene);
+      await prepareAuthoredVisualPipelines(root, options);
+      assert.equal(uploads, kind === 'exact' ? 0 : 1, kind);
+    }
+  } finally {
+    fixture.restore();
+  }
+});
+
+test('only an exact current covered recovery blocker gains urgent compile outside the glass', async () => {
+  const fixture = liveRenderFixture();
+  const { liveState, render } = fixture;
+  const scene = new THREE.Group();
+  const boundary = new THREE.Group();
+  const root = new THREE.Group();
+  const entity = { id: 1, occupantGeneration: 7 };
+  scene.add(boundary);
+  boundary.userData.presentationOccupantGeneration = 7;
+  liveState.mode = 'flight';
+  liveState.world.currentSectorId = 'helios';
+  liveState.entities.set(entity.id, entity);
+  try {
+    for (const kind of ['required', 'incidental', 'sibling', 'uncovered', 'stale life']) {
+      let hookCalls = 0;
+      render.workerPictureRecovering = kind !== 'uncovered';
+      render.workerPictureStatus = { status: 'recovering' };
+      liveState.entities.set(entity.id, kind === 'stale life' ? { ...entity, occupantGeneration: 8 } : entity);
+      render.isWindowRecoveryAuthoredBlocker = (liveEntity, owner) => {
+        hookCalls++;
+        assert.equal(liveEntity, entity);
+        assert.equal(owner, boundary);
+        return kind !== 'incidental';
+      };
+      render.compileObjectPipelines = async (_root, options) => {
+        assert.equal(options.urgent, kind === 'required', kind);
+        return { pipelines: {} };
+      };
+      const options = residencyOptionsForBoundary(entity, boundary, render.renderer, scene);
+      await options.prepareAuthoredPipelines(root, { reportRecoveryLeg: kind !== 'sibling' });
+      assert.equal(hookCalls, ['required', 'incidental'].includes(kind) ? 1 : 0, kind);
+    }
+  } finally {
+    fixture.restore();
+  }
+});
 
 test('a queued loading admission adopts flight pacing while retaining its GPU owner', async () => {
   const pump = fakeDisplayPump();

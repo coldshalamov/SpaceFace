@@ -7,6 +7,7 @@ import { applyLaneMode } from '../src/core/simLaneCommands.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { focusLossPauseBlocked } from '../src/core/focusLossHold.js';
 import { fnv1a } from '../src/save/checksum.js';
+import { expandNativeAttestationTables } from '../src/save/nativeAttestationTables.js';
 import { installSalvageTenderSaveAdapter } from '../src/features/salvageTender/saveAdapter.js';
 import { addCargo } from '../src/systems/cargo.js';
 
@@ -67,7 +68,10 @@ test('live Quick Save detaches the current flight before paced encoding and keep
     // Older World News rows are accepted as a JSON array and the serializer slices the outer array.
     const previousDockLine = { text: 'Original bulletin', detail: { severity: 1 } };
     state.worldNews = { dockLines: [previousDockLine] };
+    const physics = run.runtime.getSystem('physics');
+    const liveWorld = physics._sg02.world;
     const quick = holdQuick('Flying at capture');
+    assert.equal(physics._sg02.world, liveWorld, 'F5 captures without replacing the active solver');
     assert.equal(focusLossPauseBlocked(state), false, 'a detached save can no longer block background pause');
     assert.equal(store.rows.has('sf.save.quick'), false);
     assert.equal(completed.length, 0);
@@ -84,7 +88,7 @@ test('live Quick Save detaches the current flight before paced encoding and keep
     assert.equal(completed.length, 1);
     const { blockingSamples, serializerTimings } = completed[0];
     assert.deepEqual(serializerTimings.map(({ key }) => key), [
-      'physics.exportAndCanonicalize', 'physics.compactAttestations', 'otherSaveReaders', 'detach.structuredClone',
+      'physics.export', 'physics.compactAttestations', 'otherSaveReaders', 'detach.structuredClone',
     ]);
     assert.ok(serializerTimings.every(({ ms }) => Number.isFinite(ms) && ms >= 0));
     const capture = blockingSamples.find(({ phase }) => phase === 'serialize');
@@ -96,6 +100,10 @@ test('live Quick Save detaches the current flight before paced encoding and keep
     assert.equal(selected.data.entities.tick, bound.tick);
     assert.deepEqual(selected.data.entities.player.pos, bound.pos);
     assert.deepEqual(selected.data.entities.player.vel, bound.vel);
+    const native = expandNativeAttestationTables(selected.data.physics);
+    const playerBody = Object.values(native.bodies).find(body => body.identity.isPlayer);
+    assert.deepEqual({ x: playerBody.state.x, z: playerBody.state.z }, bound.pos);
+    assert.deepEqual({ x: playerBody.state.vx, z: playerBody.state.vz }, bound.vel);
     assert.equal(selected.data.player.credits, 2302);
     assert.equal(selected.data.cargo.items.cmdty_ore_iron, 7);
     assert.equal(selected.data.worldNews.dockLines[0].detail.severity, 1);
@@ -128,6 +136,66 @@ test('live Quick Save detaches the current flight before paced encoding and keep
     assert.equal(state.save.pendingWrite, null, 'the retired Quick clears only its own pending marker');
   } finally {
     releaseAdapter?.();
+    run?.dispose();
+    store.restore();
+  }
+});
+
+test('a paused save retakes the complete snapshot if flight advances and pauses again during capture', async () => {
+  const store = storage();
+  let run;
+  try {
+    run = await bootRealPath({ seed: 4242,
+      systems: [Object.create(save), 'flightV3', 'actions', 'physics'],
+      hulls: [{ hullId: 'ship_kestrel', pos: { x: 0, z: 0 }, isPlayer: true }] });
+    const { state } = run;
+    const owner = run.runtime.getSystem('save');
+    state.world.currentSectorId = 'sector_helios_prime';
+    state.player.credits = 2302;
+    state.mode = 'paused';
+    const originalSteps = owner._serializeDataSteps;
+    owner._serializeDataSteps = function* () {
+      const iterator = originalSteps.call(this);
+      // Let the player prefix serialize before the first frame hop.
+      let result = iterator.next();
+      while (!result.done && result.value !== 'serialize:player') result = iterator.next();
+      if (result.done) return result.value;
+      yield result.value;
+      return yield* iterator;
+    };
+    let resume;
+    const originalYield = owner._restoreFrameYield;
+    owner._restoreFrameYield = () => {
+      owner._restoreFrameYield = originalYield;
+      return new Promise(resolve => { resume = resolve; });
+    };
+    const clock = globalThis.performance;
+    let time = 0;
+    let pending;
+    try {
+      globalThis.performance = { now: () => (time += 20) };
+      pending = owner.saveAsync('quick');
+    } finally {
+      globalThis.performance = clock;
+    }
+    assert.equal(typeof resume, 'function');
+    state.mode = 'flight';
+    state.player.credits = 4302;
+    writeRealPathInput(state, { moveX: 1 });
+    run.step(30);
+    state.mode = 'paused';
+    const { tick, simTime } = state;
+    resume();
+    assert.equal(await pending, true);
+
+    const { data } = JSON.parse(store.rows.get('sf.save.quick'));
+    assert.equal(data.player.credits, 4302);
+    assert.equal(data.entities.tick, tick);
+    assert.equal(data.entities.simTime, simTime);
+    const native = expandNativeAttestationTables(data.physics);
+    const body = Object.values(native.bodies).find(row => row.identity.isPlayer);
+    assert.deepEqual({ x: body.state.x, z: body.state.z }, data.entities.player.pos);
+  } finally {
     run?.dispose();
     store.restore();
   }

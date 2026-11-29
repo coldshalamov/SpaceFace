@@ -150,20 +150,23 @@ function withWorldObjectHarness(fn, opts = {}) {
   let roCallback = null;
   let roDisconnects = 0;
   let roInstalled = false;
+  let observedCanvas = null;
   if (roMode === 'off') {
     delete globalThis.ResizeObserver;
   } else {
     globalThis.ResizeObserver = class FakeResizeObserver {
       constructor(cb) { roCallback = cb; }
-      observe() {
+      observe(target) {
         if (roMode === 'throwing') throw new Error('ResizeObserver.observe failed');
         roInstalled = true;
+        observedCanvas = target;
       }
       disconnect() { roDisconnects += 1; }
     };
   }
   const ro = {
     get installed() { return roInstalled; },
+    get observedCanvas() { return observedCanvas; },
     get disconnects() { return roDisconnects; },
     fire() { if (roCallback) roCallback([]); },
   };
@@ -259,10 +262,12 @@ function withWorldObjectHarness(fn, opts = {}) {
   };
   const clickDownAt = (x, y) => canvas.dispatch('mousedown', { button: 2, target: canvas, clientX: x, clientY: y });
   const clickUp = () => win.dispatch('mouseup', { button: 2 });
+  const lineDown = () => win.dispatch('keydown', { code: 'KeyF' });
+  const lineUp = () => win.dispatch('keyup', { code: 'KeyF' });
   const pointOn = (entity) => screenPosFor(entity.pos.x, entity.pos.z, camera);
 
   try {
-    return fn({ state, win, doc, canvas, bus, emitted, tick, clickDownAt, clickUp, pointOn, woi, miner, thrower, player, rock, hostile, station, hudEl, host, ctx, advanceUiClock, ro, setModal: (v) => {
+    return fn({ state, win, doc, canvas, bus, emitted, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, woi, miner, thrower, player, rock, hostile, station, hudEl, host, ctx, advanceUiClock, ro, setModal: (v) => {
       modalOpen = v;
       state.ui.screenStack = v ? ['modal'] : [];
     } });
@@ -292,7 +297,52 @@ test('right-button down selects immediately — before any sim tick runs', () =>
   });
 });
 
-test('an idle RMB selects the presented CR-FEED service without starting the Line', () => {
+test('canvas replacement cancels the old gesture and rebinds world picking', () => {
+  withWorldObjectHarness(({ state, canvas, bus, clickDownAt, pointOn, rock, station, woi, ro }) => {
+    const rockPoint = pointOn(rock);
+    clickDownAt(rockPoint.x, rockPoint.y);
+    assert.equal(woi.diagnostics().hoverId, rock.id);
+    assert.equal(woi.diagnostics().gestureActive, true);
+    assert.equal(ro.observedCanvas, canvas);
+
+    const replacement = new FakeEventTarget();
+    replacement.getBoundingClientRect = () => ({ left: 500, top: 200, ...VP });
+    bus.emit('render:canvas-replaced', { previousCanvas: canvas, canvas: replacement });
+
+    assert.equal(state.player.targetId, rock.id);
+    assert.equal(state.ui.objectSelection.targetId, rock.id);
+    assert.equal(Object.hasOwn(state.input, 'worldObjectTargetId'), false);
+    assert.equal(woi.diagnostics().gestureActive, false);
+    assert.equal(woi.diagnostics().hoverId, null);
+    assert.equal(ro.disconnects, 1);
+    assert.equal(ro.observedCanvas, replacement);
+
+    const stationPoint = pointOn(station);
+    canvas.dispatch('mousemove', { clientX: stationPoint.x, clientY: stationPoint.y });
+    assert.equal(woi.diagnostics().insideCanvas, false);
+    clickDownAt(stationPoint.x, stationPoint.y);
+    assert.equal(woi.diagnostics().gestureActive, false);
+    assert.equal(state.player.targetId, rock.id);
+
+    replacement.dispatch('mousedown', {
+      button: 2,
+      target: replacement,
+      clientX: stationPoint.x + 500,
+      clientY: stationPoint.y + 200,
+    });
+    assert.equal(state.player.targetId, station.id);
+    assert.equal(woi.diagnostics().gestureActive, true);
+
+    const downListeners = replacement.listenerCount('mousedown');
+    const moveListeners = replacement.listenerCount('mousemove');
+    woi.destroy();
+    assert.equal(replacement.listenerCount('mousedown'), downListeners - 1);
+    assert.equal(replacement.listenerCount('mousemove'), moveListeners - 1);
+    assert.equal(ro.disconnects, 2);
+  });
+});
+
+test('right-click selects a service or body without operating the Line', () => {
   withWorldObjectHarness(({ state, clickDownAt, clickUp, pointOn, station, rock, hostile, tick }) => {
     state.run.kind = 'adventure';
     station.type = 'fx';
@@ -309,14 +359,14 @@ test('an idle RMB selects the presented CR-FEED service without starting the Lin
     clickDownAt(rockPoint.x, rockPoint.y);
     tick();
     assert.equal(state.player.targetId, rock.id);
-    assert.equal(state.input.actions.tetherFire, true, 'the next physical press on a body still latches');
+    assert.equal(state.input.actions.tetherFire, false, 'selecting the rock also leaves the Line idle');
     clickUp();
     tick();
 
     state.player.tether = { active: true, targetId: hostile.id, attachmentId: 'held-line' };
     clickDownAt(servicePoint.x, servicePoint.y);
     tick();
-    assert.equal(state.input.actions.throwArm, true, 'the already-active throw still owns RMB over the service');
+    assert.equal(state.input.actions.throwArm, false, 'selecting a service cannot release an existing Line');
     clickUp();
   });
 });
@@ -324,7 +374,6 @@ test('an idle RMB selects the presented CR-FEED service without starting the Lin
 test('an RMB hold never mines — the captured subject is beamed by the aimed-mine wheel latch', () => {
   withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, pointOn, rock, miner, player, host }) => {
     const pt = pointOn(rock);
-    // G18-02: RMB is the Line in every context. No hold length turns it into a beam.
     clickDownAt(pt.x, pt.y);
     tick(19);
     assert.notEqual(state.input.fireGroup, 2, 'RMB never produces the beam');
@@ -391,37 +440,40 @@ test('empty-space right-click frees aim without touching the tether', () => {
   });
 });
 
-test('a latched hostile arms the sling on RMB — the wheel beam stays on the clicked rock', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, pointOn, miner, player, rock, hostile, host }) => {
+test('F arms the sling in Arm mode while right-click still selects the beam subject', () => {
+  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, miner, player, rock, hostile, host }) => {
+    state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.player.tether = { active: true, targetId: hostile.id };
     const pt = pointOn(rock);
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(3);
-    // G18-02: while the rope carries a throwable payload RMB is the sling arm — the click
-    // captures the beam subject, it does not decide what RMB does.
-    assert.equal(state.input.actions.throwArm, true, 'the rope owns RMB while it is throwable');
-    assert.notEqual(state.input.fireGroup, 2, 'the beam is not RMB\'s job anymore');
+    assert.equal(state.input.actions.throwArm, true, 'F arms the throw on the existing rope');
+    assert.notEqual(state.input.fireGroup, 2, 'right-click did not fire the beam');
     assert.equal(state.input.worldObjectTargetId, rock.id);
     host.applyWheelVerb({ action: 'aimedMine', phase: 'toggle' });
     tick(1);
     assert.notEqual(state.input.fireGroup, 2, 'the armed sling pre-empts the wheel beam while held');
     assert.equal(miner._acquireTarget(player, 200, state).id, rock.id,
       'the captured rock is still what the beam resolves');
+    lineUp();
     clickUp();
     tick(1);
     assert.equal(state.input.actions.throwArm, false, 'the arm spent itself on release');
-    assert.equal(state.input.fireGroup, 2, 'with RMB up the wheel beam runs');
+    assert.equal(state.input.fireGroup, 2, 'the wheel beam runs after releasing F');
   });
 });
 
-test('an RMB press while roped to a throwable is the sling arm — release is the throw', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, pointOn, hostile }) => {
+test('Arm mode aims a throw while F is physically held', () => {
+  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, hostile }) => {
+    state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     const pt = pointOn(hostile);
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(2);
-    // G18-02: the Line IS the sling — holding RMB aims, releasing throws. There is no gate.
-    assert.equal(state.input.actions.throwArm, true, 'holding RMB on the rope arms the throw');
+    assert.equal(state.input.actions.throwArm, true, 'holding F in Arm mode arms the throw');
+    lineUp();
     clickUp();
     tick(2);
     assert.equal(state.input.actions.throwArm, false, 'release disarms the arm');
@@ -429,12 +481,15 @@ test('an RMB press while roped to a throwable is the sling arm — release is th
 });
 
 test('a deliberate hold on a non-beam subject still arms the latched sling', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, pointOn, station, hostile }) => {
+  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, station, hostile }) => {
+    state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     const pt = pointOn(station);
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(19);
     assert.equal(state.input.actions.throwArm, true, 'held non-beam destination aims the sling');
+    lineUp();
     clickUp();
     tick(1);
     assert.equal(state.input.actions.throwArm, false);
@@ -442,10 +497,12 @@ test('a deliberate hold on a non-beam subject still arms the latched sling', () 
 });
 
 test('blur cancels a captured gesture and resets a held sling arm without throwing', () => {
-  withWorldObjectHarness(({ state, win, tick, clickDownAt, pointOn, station, hostile, emitted, thrower }) => {
+  withWorldObjectHarness(({ state, win, tick, clickDownAt, lineDown, pointOn, station, hostile, emitted, thrower }) => {
+    state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     const pt = pointOn(station);
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(19);
     assert.equal(state.input.actions.throwArm, true, 'precondition: sling arm was held');
     win.dispatch('blur');
@@ -460,10 +517,12 @@ test('blur cancels a captured gesture and resets a held sling arm without throwi
 });
 
 test('save/load lifecycle clears the gesture without a sling release', () => {
-  withWorldObjectHarness(({ state, bus, tick, clickDownAt, pointOn, station, hostile, thrower, woi }) => {
+  withWorldObjectHarness(({ state, bus, tick, clickDownAt, lineDown, pointOn, station, hostile, thrower, woi }) => {
+    state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     const pt = pointOn(station);
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(19);
     assert.equal(state.input.actions.throwArm, true, 'precondition: sling arm was held');
     bus.emit('save:loaded', {});
@@ -487,18 +546,21 @@ test('a modal or open screen never selects or fires behind the UI', () => {
   });
 });
 
-test('a depleted rock under the click cannot disarm the rope — RMB follows the Line', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, pointOn, miner, player, rock, hostile, thrower, host }) => {
+test('a depleted rock selected by right-click cannot disarm an F throw', () => {
+  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, miner, player, rock, hostile, thrower, host }) => {
+    state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     const pt = pointOn(rock);
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(3);
-    assert.equal(state.input.actions.throwArm, true, 'the rope owns RMB — the click cannot disarm it');
+    assert.equal(state.input.actions.throwArm, true, 'F arms the existing rope separately from selection');
     rock.data.respawnAt = state.simTime + 999;
     tick(3);
     assert.equal(state.input.actions.throwArm, true, 'still the sling — nothing drifts');
     assert.equal(miner._acquireTarget(player, 200, state), null,
       'a depleted rock offers the captured beam nothing');
+    lineUp();
     clickUp();
     host.applyWheelVerb({ action: 'aimedMine', phase: 'toggle' });
     tick(2);
@@ -508,7 +570,8 @@ test('a depleted rock under the click cannot disarm the rope — RMB follows the
 });
 
 test('a damaged friendly welds under the wheel beam — never under the rope\'s sling', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, pointOn, hostile, thrower, host }) => {
+  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, hostile, thrower, host }) => {
+    state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     const friend = {
       id: 80, type: 'ship', alive: true, team: 1,
@@ -524,9 +587,10 @@ test('a damaged friendly welds under the wheel beam — never under the rope\'s 
     state.render.meshes.set(friend.id, friendRoot);
     const pt = pointOn(friend);
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(2);
-    // G18-02: the rope owns RMB — clicking a friend is a select, not a shield for the hostile.
-    assert.equal(state.input.actions.throwArm, true, 'the rope arms on RMB, not the click subject');
+    assert.equal(state.input.actions.throwArm, true, 'F arms the existing rope while selecting the friend');
+    lineUp();
     clickUp();
     host.applyWheelVerb({ action: 'aimedMine', phase: 'toggle' });
     tick(2);
@@ -583,7 +647,7 @@ test('a visible pending NPC hull hovers and selects; its capability hint stays h
 });
 
 test('the sling arm dies with its rope and a replacement requires a new press', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, pointOn, station, hostile, thrower }) => {
+  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, station, hostile, thrower }) => {
     const pod = {
       id: 90, type: 'payload', alive: true,
       pos: { x: 30, z: 30 }, vel: { x: 0, z: 0 }, radius: 5, mass: 40,
@@ -591,9 +655,11 @@ test('the sling arm dies with its rope and a replacement requires a new press', 
     };
     state.entities.set(pod.id, pod);
     state.entityList.push(pod);
+    state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     const pt = pointOn(station);
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(3);
     assert.equal(state.input.actions.throwArm, true, 'precondition: the rope arms the held Line');
 
@@ -604,22 +670,27 @@ test('the sling arm dies with its rope and a replacement requires a new press', 
     state.player.tether = { active: true, targetId: pod.id, phase: 'taut' };
     tick(5);
     assert.equal(state.input.actions.throwArm, false, 'a replacement rope cannot inherit the press');
+    lineUp();
     clickUp();
     tick(1);
     assert.equal(state.input.actions.throwArm, false, 'release disarms');
 
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(3);
     assert.equal(state.input.actions.throwArm, true, 'a fresh press arms the same way');
+    lineUp();
     clickUp();
   });
 });
 
 test('document hidden without window blur still cancels a held sling', () => {
-  withWorldObjectHarness(({ state, doc, tick, clickDownAt, pointOn, station, hostile, emitted, thrower }) => {
+  withWorldObjectHarness(({ state, doc, tick, clickDownAt, lineDown, pointOn, station, hostile, emitted, thrower }) => {
+    state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     const pt = pointOn(station);
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(19);
     assert.equal(state.input.actions.throwArm, true, 'precondition: sling arm was held');
     doc.visibilityState = 'hidden';
@@ -672,22 +743,22 @@ test('a visible held throw cue takes priority over the same rock hover verb', ()
     const tag = hudEl.children[0];
     const hint = tag.children.find((c) => c.className === 'sf-woi__hint');
     assert.equal(hint.textContent, '');
-    // One voice on the body (08 §4): while the held body's RMB · THROW tag is painted, the hover
+    // One voice on the body (08 §4): while the held body's F · THROW tag is painted, the hover
     // card steps aside instead of printing a second card over the same spot.
     assert.equal(tag.hidden, true, 'the card steps aside for the held body aim tag');
     cue.style.display = 'none';
     tick(1);
     assert.equal(tag.hidden, false, 'the card returns when the held cue is hidden');
     assert.ok(tag.children[0].textContent, 'the object name is back');
-    assert.match(hint.textContent, /RMB.*throw/i, 'the hover hint fills in when the held cue is hidden');
+    assert.match(hint.textContent, /F · THROW/i, 'the hover hint fills in when the held cue is hidden');
     cue.style.display = 'block';
     state.player.tether.targetId = hostile.id;
     tick(1);
-    assert.match(hint.textContent, /RMB.*throw/i, 'aiming at the rock keeps the real throw action visible');
+    assert.match(hint.textContent, /F · THROW/i, 'aiming at the rock keeps the real throw action visible');
   });
 });
 
-test('a depleted rock shows mining status until the line takes over RMB for an aimed throw', () => {
+test('a depleted rock shows mining status until the active Line offers an aimed throw', () => {
   withWorldObjectHarness(({ state, win, canvas, tick, pointOn, rock, hostile, hudEl }) => {
     rock.data.respawnAt = state.simTime + 999;
     const pt = pointOn(rock);
@@ -701,7 +772,7 @@ test('a depleted rock shows mining status until the line takes over RMB for an a
     assert.match(hintEl.textContent, /depleted/i);
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     tick(1);
-    assert.match(hintEl.textContent, /RMB.*throw/i);
+    assert.match(hintEl.textContent, /F · THROW/i);
   });
 });
 
@@ -752,27 +823,69 @@ test('a Swarm rock advertises its Line relation while the Mine Beam is unavailab
     tick();
     const tag = hudEl.children[0];
     const hint = tag.children.find((child) => child.className === 'sf-woi__hint');
-    assert.equal(hint.textContent, 'RMB · ANCHOR');
+    // The world tag names the press; the acquisition bracket carries who moves.
+    assert.equal(hint.textContent, 'F · Latch');
+    assert.doesNotMatch(hint.textContent, /ANCHOR|TOW|TUG|Massline|tether|Optional/i);
     assert.equal(tag.dataset.beam, '0');
+
+    // A rebind re-labels the same chip — the key is live, never a hardcoded F.
+    state.settings.controls.bindings = { tether: ['KeyZ'] };
+    tick();
+    assert.equal(hint.textContent, 'Z · Latch');
+  });
+});
+
+test('a bracket that already names the Line press keeps the tag to the work tool alone', () => {
+  withWorldObjectHarness(({ state, win, doc, canvas, tick, pointOn, rock, hudEl }) => {
+    state.run.kind = 'adventure';
+    rock.occupantGeneration = 41;
+    state.masslineAcquisition = {
+      selected: { status: 'ready', targetId: rock.id, occupantGeneration: rock.occupantGeneration },
+      validUntil: state.simTime + 1,
+    };
+    document.body.dataset = {};
+    document.documentElement = { dataset: {} };
+    document.body.dataset.hudSkin = 'orrery';
+    document.documentElement.dataset.sfMobileFlight = '0';
+    // The acquisition bracket is on the body, naming the same press in who-moves words.
+    const bracket = {
+      style: { display: 'block' }, textContent: 'F · ANCHOR', dataset: { targetId: String(rock.id) },
+      classList: { contains: () => false }, hasAttribute: () => true, isConnected: true, getAttribute: () => null,
+    };
+    doc.querySelector = () => bracket;
+    const pt = pointOn(rock);
+    win.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
+    canvas.dispatch('mousemove', { target: canvas, clientX: pt.x, clientY: pt.y });
+    tick();
+    const tag = hudEl.children[0];
+    const hint = tag.children.find((child) => child.className === 'sf-woi__hint');
+    assert.equal(hint.textContent, 'G · Mine Beam',
+      'one voice on the body: the bracket names the press, the tag keeps only the work tool');
+    assert.doesNotMatch(hint.textContent, /Latch|ANCHOR/i, 'the tag does not repeat the Line press');
   });
 });
 
 test('a rope acquired mid-hold only arms on the next press', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, pointOn, station, hostile, thrower }) => {
+  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, station, hostile, thrower }) => {
+    state.settings.gameplay.masslineReleaseAssist = 'arm';
     const pt = pointOn(station);
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(3);
     assert.equal(state.input.actions.throwArm, false, 'precondition: select only, no rope');
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     tick(5);
     assert.equal(state.input.actions.throwArm, false, 'the latch press cannot also arm the throw');
+    lineUp();
     clickUp();
     tick(1);
     assert.equal(state.input.actions.throwArm, false, 'releasing the latch press leaves the throw disarmed');
 
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(3);
     assert.equal(state.input.actions.throwArm, true, 'a fresh press arms against the current rope');
+    lineUp();
     clickUp();
     tick(1);
     assert.equal(state.input.actions.throwArm, false, 'release disarms the arm');
@@ -799,35 +912,38 @@ test('a dead captured subject cancels through input before the field is removed'
   });
 });
 
-test('RMB is the Line from the first tick — there is no hold gate to wait out', () => {
-  withWorldObjectHarness(({ state, win, tick, clickDownAt, clickUp, pointOn, rock, host }) => {
+test('right-click never issues a Line command while F latches on the first tick', () => {
+  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, rock }) => {
     const pt = pointOn(rock);
-    // G18-02: the m2 tool lane and its 280ms gate are gone. The press feeds the Line's
-    // grammar immediately; no physical or sim clock ever turns RMB into a beam.
     clickDownAt(pt.x, pt.y);
+    tick(19);
+    assert.equal(state.input.actions.tetherFire, false);
+    assert.notEqual(state.input.fireGroup, 2);
+    clickUp();
+    lineDown();
     tick(1);
     assert.equal(state.input.actions.tetherFire, true, 'the Line fires on the first tick');
-    assert.notEqual(state.input.fireGroup, 2, 'and it is never the beam');
-    assert.ok(!win.__timers || win.__timers.every((t) => t.ms !== 280),
-      'no tool-hold timer exists for the retired lane');
-    tick(19);
-    assert.notEqual(state.input.fireGroup, 2, 'no hold length turns RMB into the beam');
-    clickUp();
-  }, { uiClock: true });
+    assert.notEqual(state.input.fireGroup, 2);
+    lineUp();
+  });
 });
 
 test('release, blur, and destroy leave no sling arm behind', () => {
-  withWorldObjectHarness(({ state, win, tick, clickDownAt, clickUp, pointOn, hostile, ctx, host, emitted }) => {
+  withWorldObjectHarness(({ state, win, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, hostile, ctx, host, emitted }) => {
+    state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     const pt = pointOn(hostile);
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(2);
     assert.equal(state.input.actions.throwArm, true, 'precondition: the held Line arms');
+    lineUp();
     clickUp();
     tick(1);
     assert.equal(state.input.actions.throwArm, false, 'release disarms');
 
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(2);
     assert.equal(state.input.actions.throwArm, true);
     win.dispatch('blur');
@@ -836,9 +952,10 @@ test('release, blur, and destroy leave no sling arm behind', () => {
     assert.ok(emitted.some((e) => e.name === 'input:worldGestureCancelled'));
 
     clickDownAt(pt.x, pt.y);
+    lineDown();
     tick(1);
     host.destroy();
-    assert.equal(host._m2, false, 'teardown releases the button');
+    assert.equal(host._keys.KeyF, false, 'teardown releases the Line key');
     host.init(ctx);
     tick(2);
     assert.equal(state.input.actions.throwArm, false, 'a dead owner cannot arm the next one');

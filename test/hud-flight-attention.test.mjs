@@ -978,6 +978,9 @@ test('first-use is teach-once and object-attached', () => {
   assert.equal(firstUseAttachKind('masslineThrow'), 'latch');
   assert.equal(firstUseLine('firstCombat'), 'Return fire.');
   assert.doesNotMatch(firstUseLine('firstCombat'), /LMB|Space\/F|auto-target/i);
+  // The fifth power is Plow everywhere a player reads it; the old geometry word never reaches the glass.
+  assert.equal(firstUseLine('firstConeOn'), 'Plow on. The lane ahead is yours.');
+  assert.doesNotMatch(firstUseLine('firstConeOn'), /\bCone\b/);
   assert.equal(resolveFirstUseEntityId({ playerId: 1 }, {
     targetId: 1,
     attackerId: 42,

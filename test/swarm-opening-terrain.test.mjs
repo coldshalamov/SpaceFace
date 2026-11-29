@@ -4,10 +4,29 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { swarmArenaTierForRun, swarmArenaDebrisLayout } from '../src/data/swarmArenaLadder.js';
 import { swarmOpeningTerrainStage as stageFor, planSwarmOpeningTerrain as plan } from '../src/data/swarmOpeningTerrain.js';
+import { planSwarmTerrainStock } from '../src/systems/swarmArena.js';
 
 const layout = swarmArenaDebrisLayout(swarmArenaTierForRun({ wave: 1, ratingT: 0 }));
 const stage = wave => stageFor({ arenaId: 'helios_core', wave, lineTier: 0 });
 const options = wave => ({ stage: stage(wave), anchor: { x: 0, z: 0 }, layout, want: 14 });
+
+test('ordinary Foundry refill stock covers the ladder tiers a wave can enter', () => {
+  const stock = (wave) => new Map(
+    planSwarmTerrainStock({ arenaId: 'helios_core', wave })
+      .map(({ placeId, refillLimit }) => [placeId, refillLimit]),
+  );
+  const late = stock(12);
+  assert.equal(late.size, 18);
+  assert.equal(Array.from(late.values()).reduce((sum, limit) => sum + limit, 0), 90);
+  for (const recipe of ['ice_monolith', 'reef_metal_monolith', 'slag_boulder']) {
+    assert.equal(late.get(`place_rock_${recipe}`), 5);
+  }
+  for (const wave of [1, 2, 3]) {
+    assert.ok(stage(wave), 'the wave starts in an authored court');
+    assert.deepEqual(stock(wave), late, 'a line upgrade can switch to ordinary refills mid-wave');
+  }
+  assert.deepEqual(stock(4), late, 'ordinary tiers share stock at the highest applicable allowance');
+});
 
 test('first three courts add distinct banks inside the tier and leave the bank-only escape strip', () => {
   for (const [wave, count] of [[1, 8], [2, 11], [3, 14]]) {
@@ -87,7 +106,8 @@ function arenaHarness({ source, clearance = true, pocket = false } = {}) {
   Object.assign(bindings, {
     swarmOpeningTerrainStage: stageFor, planSwarmOpeningTerrain: plan,
     swarmArenaTierForRun, swarmArenaDebrisLayout: () => layout,
-    mulberry32: () => () => 0.5, validateRunState: () => ({ ok: true }), isSwarmRuleset: x => x === 'swarm',
+    mulberry32: () => () => 0.5, validateRunState: () => ({ ok: true }),
+    validateRunStateForTick: () => ({ ok: true }), isSwarmRuleset: x => x === 'swarm',
     indexedShipLikeScan: () => [], indexedTypeScan: () => [],
     ENVIRONMENT_FAMILIES: ['rock', 'metal', 'crystal', 'volatile', 'debris', 'cryo', 'calcite'],
     environmentMaterialOf: e => e.data?.material,

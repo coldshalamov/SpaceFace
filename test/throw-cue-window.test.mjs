@@ -6,13 +6,12 @@ import { releaseWindowOpen, throwActionCue } from '../src/ui/throwCue.js';
 
 const withSolution = (sol) => ({ massline2: { throw: { solution: sol } } });
 
-test('the throw action names its gesture, independent of the keyboard tether binding', (t) => {
+test('the throw action names the current Line binding or the touch gesture', (t) => {
   t.after(() => setPromptDevice('kbm'));
   const state = { settings: { controls: { bindings: { tether: ['KeyQ'] } } } };
   setPromptDevice('kbm');
-  // 08 §4: the aim tag names the mouse button on the target (the Line is always RMB), not the keyboard copy.
-  assert.equal(verbChip(state, 'tether', 'LATCH'), 'RMB · LATCH');
-  assert.equal(throwActionCue(state), 'RMB · THROW');
+  assert.equal(verbChip(state, 'tether', 'LATCH'), 'Q · LATCH');
+  assert.equal(throwActionCue(state), 'Q · THROW');
 
   setPromptDevice('touch');
   assert.equal(throwActionCue(state), 'FLICK · THROW');

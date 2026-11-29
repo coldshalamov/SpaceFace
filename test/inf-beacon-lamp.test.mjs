@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import * as THREE from 'three';
 
 import {
   BEACON_LAMP_CAP,
@@ -16,6 +17,8 @@ import {
   BEACON_RUNNING_FLOOR,
   BEACON_WORKING_FLOOR,
   BeaconLampLayer,
+  beaconLampHeight,
+  beaconLampSize,
   beaconLampPhase,
   isLampBeacon,
   resolveBeaconLampPlan,
@@ -173,6 +176,22 @@ test('a re-grafted view root keeps the bead on the live root', () => {
   assert.equal(newRoot.children.length, 1, 'the bead follows the live root');
   assert.equal(oldRoot.children.length, 0, 'the stale root lets go');
   layer.dispose();
+});
+
+test('lamp size and height remain in world units on a scaled procedural buoy', () => {
+  const layer = new BeaconLampLayer();
+  const root = new THREE.Group();
+  root.scale.setScalar(14);
+  const entity = buoy({ radius: 14, view: { root } });
+  try {
+    layer.update([entity], NOW, false);
+    const bead = layer.slots.get(entity.id).bead;
+    const position = bead.getWorldPosition(new THREE.Vector3());
+    const size = new THREE.Box3().setFromObject(bead).getSize(new THREE.Vector3());
+    assert.ok(Math.abs(position.y - beaconLampHeight(entity)) < 1e-6);
+    assert.ok(size.x <= 2 * beaconLampSize(entity) + 1e-6);
+    assert.ok(size.x > beaconLampSize(entity), 'the light stays visible');
+  } finally { layer.dispose(); }
 });
 
 test('despawned beacon lamp materials recycle instead of disposing and evicting the shader program', () => {

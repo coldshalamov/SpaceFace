@@ -231,6 +231,9 @@ test('a second banked pick shows the fresh hand in place and restarts the breath
   const { view, clock, closes } = mountView(state);
   view.key(key('1'));
   state.run.pilot.banked = 1;
+  state.run.pilot.offer = null;
+  view.tick(clock.t + 100);
+  assert.equal(view.closed, false, 'an in-flight worker hand keeps the existing screen open');
   state.run.pilot.offer = { cards: ['gunner_drum', 'ghost_cloak'], rerolls: 0 };
   clock.t += 5000;
   view.tick(clock.t);
@@ -356,6 +359,7 @@ test('the round-end breath is pushed over the draft once, never while a hand is 
   const ctl = createPilotBreathController({ state, bus, doc });
   ctl.tick(state);
   assert.equal(bus.of('ui:pushScreen').length, 0, 'mid-fight: nothing pushed');
+  state.run.phase = 'draft';
   state.ui.screenStack = ['crucibleDraft'];
   ctl.tick(state);
   assert.deepEqual(bus.of('ui:pushScreen'), [{ id: PILOT_CARDS_SCREEN_ID }]);
@@ -367,6 +371,11 @@ test('the round-end breath is pushed over the draft once, never while a hand is 
   state.ui.screenStack = ['crucibleDraft'];
   ctl.tick(state);
   assert.equal(bus.of('ui:pushScreen').length, 1);
+  state.ui.screenStack = ['pause'];
+  ctl.tick(state);
+  state.ui.screenStack = ['crucibleDraft'];
+  ctl.tick(state);
+  assert.equal(bus.of('ui:pushScreen').length, 1, 'returning to the same draft cannot reopen a dismissed hand');
   // A new round's draft gets its own breath.
   state.ui.screenStack = [];
   ctl.tick(state);
@@ -377,6 +386,7 @@ test('the round-end breath is pushed over the draft once, never while a hand is 
   ctl.destroy();
 
   const empty = runState({ cards: null });
+  empty.run.phase = 'draft';
   empty.ui.screenStack = ['crucibleDraft'];
   const bus2 = fakeBus();
   createPilotBreathController({ state: empty, bus: bus2, doc }).tick(empty);
@@ -391,6 +401,7 @@ test('the breath rises over a PAUSED draft: no HUD tick needed, once per draft',
   const ctl = createPilotBreathController({ state, bus, doc: fakeDoc() });
   ctl.tick(state); // the fight's last tick, before the pause
   bus.emit('run:draftOffered', { wave: state.run.wave });
+  state.run.phase = 'draft';
   state.ui.screenStack = ['crucibleDraft']; // the screen manager lands the draft a moment later
   bus.emit('ui:pushScreen', { id: 'crucibleDraft' });
   await new Promise((r) => setTimeout(r, 200)); // no ticks: the game is paused

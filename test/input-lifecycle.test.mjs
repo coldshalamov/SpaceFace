@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { input, shouldNeutralizeFlightInput } from '../src/systems/input.js';
+import { createBus } from '../src/core/eventBus.js';
+import { applyFlightKeyEvent, input, shouldNeutralizeFlightInput } from '../src/systems/input.js';
 import { createMasslineInputGrammar } from '../src/systems/masslineInputGrammar.js';
 
 class FakeEventTarget {
@@ -86,6 +87,81 @@ function makeDomInputState() {
     },
   };
 }
+
+test('flight pointer listeners move to the replacement canvas and dispose with the input owner', () => {
+  const dom = installFakeInputDom();
+  const host = Object.create(input);
+  const bus = createBus();
+  const replacement = new FakeEventTarget();
+  const replaced = { previousCanvas: dom.canvasTarget, canvas: replacement };
+  const press = (canvas, target = canvas) => {
+    canvas.dispatch('mousedown', { button: 0, target, clientX: 640, clientY: 400 });
+  };
+  try {
+    host.init({ state: makeDomInputState(), bus, helpers: {} });
+    bus.emit('render:canvas-replaced', replaced);
+    bus.emit('render:canvas-replaced', replaced);
+    for (const type of ['mousedown', 'contextmenu']) {
+      assert.equal(dom.canvasTarget.listenerCount(type), 0);
+      assert.equal(replacement.listenerCount(type), 1);
+    }
+    press(dom.canvasTarget);
+    press(replacement, { closest: () => ({}) });
+    assert.equal(host._m0, false);
+    assert.equal(host._keyEdgeQueue?.length ?? 0, 0);
+    press(replacement);
+    press(replacement);
+    assert.equal(host._m0, true);
+    assert.deepEqual(host._keyEdgeQueue.map(({ action }) => action), ['fire']);
+    dom.windowTarget.dispatch('mouseup', { button: 0 });
+    assert.equal(host._m0, false);
+
+    host.destroy();
+    bus.emit('render:canvas-replaced', { previousCanvas: replacement, canvas: dom.canvasTarget });
+    for (const type of ['mousedown', 'contextmenu']) {
+      assert.equal(dom.canvasTarget.listenerCount(type), 0);
+      assert.equal(replacement.listenerCount(type), 0);
+    }
+  } finally {
+    if (host._initialized) host.destroy();
+    dom.restore();
+  }
+});
+
+test('a restored graphics context re-arms movement repeats and requires a fresh Line press', () => {
+  const host = Object.create(input);
+  const state = makeDomInputState();
+  host.init({ state, bus: { emit() {} }, helpers: {} });
+  try {
+    assert.equal(applyFlightKeyEvent(host, { code: 'KeyF', pressed: true }), true);
+    host.releaseHeldControls('graphics-context-lost');
+    assert.equal(applyFlightKeyEvent(host, { code: 'KeyF', pressed: true, repeat: true }), false);
+    assert.equal(host._keys.KeyF, false);
+    assert.equal(host._keyEdgeQueue.length, 0);
+    assert.equal(applyFlightKeyEvent(host, { code: 'KeyW', pressed: true, repeat: true }), true);
+    applyFlightKeyEvent(host, { code: 'KeyF', pressed: false });
+    const press = { code: 'KeyF', pressed: true, tetherAttachment: null, tetherPreview: { displayed: true } };
+    assert.equal(applyFlightKeyEvent(host, press), true);
+    assert.equal(host._keyEdgeQueue[0].tetherPreview, press.tetherPreview);
+  } finally { host.destroy(); }
+});
+
+test('a full discrete flight queue faults and releases every held control', () => {
+  const host = Object.create(input);
+  const state = makeDomInputState();
+  host.init({ state, bus: { emit() {} }, helpers: {} });
+  try {
+    applyFlightKeyEvent(host, { code: 'KeyW', pressed: true });
+    for (let i = 0; i < 64; i++) {
+      assert.equal(applyFlightKeyEvent(host, { code: 'KeyF', pressed: i % 2 === 0 }), true);
+    }
+    assert.equal(applyFlightKeyEvent(host, { code: 'KeyF', pressed: true }), false);
+    assert.equal(host._keys.KeyF, false);
+    assert.equal(host._keys.KeyW, false);
+    assert.equal(host._keyEdgeQueue.length, 0);
+    assert.throws(() => host.update(1 / 60, state), /Flight action capacity exceeded at tether/);
+  } finally { host.destroy(); }
+});
 
 test('DOM input init is idempotent and destroy removes only owned listeners', () => {
   const dom = installFakeInputDom();

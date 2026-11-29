@@ -190,3 +190,26 @@ test('INF-044: whip damage lands on the contact with the incoming axis attached'
   assert.deepEqual(routed[0].packet.hit.approach, rec.approach, 'the incoming axis rides the packet');
   assert.deepEqual(routed[0].packet.hit.normal, rec.normal, 'the outward side rides the packet');
 });
+
+test('a released sling expires when its mass ID is reused by another life', () => {
+  const oldMass = { ...makeMass(90, 0, -90, 0), occupantGeneration: 5 };
+  const victim = { ...makeVictim(), occupantGeneration: 3 };
+  const state = { mode: 'flight', tick: 100, simTime: 100 / 60, playerId: 1,
+    player: { tether: { active: true, targetId: oldMass.id } },
+    entities: new Map([[oldMass.id, oldMass], [victim.id, victim]]), entityList: [oldMass, victim] };
+  const observer = Object.create(masslineImpacts);
+  const seen = [];
+  observer.init({ state, bus: { emit: (event) => seen.push(event) } });
+  observer.update(1 / 60, state);
+  state.player.tether.active = false;
+  state.simTime = ++state.tick / 60;
+  observer.update(1 / 60, state);
+  assert.equal(state.player.masslineImpacts.slung, true);
+  const replacement = { ...makeMass(10, 0, -90, 0), occupantGeneration: 6 };
+  state.entities.set(oldMass.id, replacement);
+  state.entityList[0] = replacement;
+  state.simTime = ++state.tick / 60;
+  observer.update(1 / 60, state);
+  assert.equal(state.player.masslineImpacts.tracking, false);
+  assert.equal(seen.includes('tether:whipImpact'), false);
+});

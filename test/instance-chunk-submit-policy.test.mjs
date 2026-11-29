@@ -98,7 +98,7 @@ test('live instance finalize refreshes bounds when the camera/origin moved', asy
   assert.match(source, /refreshBounds:\s*dirty\s*\|\|\s*!!\(context\s*&&\s*context\.cameraDirty\)/);
 });
 
-test('chunk recomputation reuses internal storage without changing shadow or budget behavior', () => {
+test('retained bounds resolve a camera jump exactly after the old scan budget is exhausted', () => {
   const chunk = chunkAt(50, 0);
   const options = { count: 1, playerX: 0, playerZ: 0, castRadius: 100 };
   applyInstanceChunkSubmitPolicy(chunk, options);
@@ -117,11 +117,56 @@ test('chunk recomputation reuses internal storage without changing shadow or bud
 
   const moved = { ...options, playerX: 150 };
   applyInstanceChunkSubmitPolicy(chunk, { ...moved, recomputeBudget: { remaining: 0 } });
-  assert.equal(chunk.mesh.castShadow, false, 'exhausted displacement budget defers recomputation');
+  assert.equal(chunk.mesh.castShadow, true, 'the contained bound settles the cast without a scan');
   applyInstanceChunkSubmitPolicy(chunk, { ...moved, recomputeBudget: { remaining: 1 } });
   assert.strictEqual(chunk.submitPolicyMemo, memo);
   assert.strictEqual(chunk.submitPolicyMemo.nearest, metrics);
-  assert.equal(metrics.nearestAxis, 50);
+  assert.equal(metrics.nearestAxis, 200, 'the near decision did not need to rescan');
   assert.equal(chunk.mesh.castShadow, true);
   chunk.mesh.geometry.dispose(); chunk.mesh.material.dispose();
+});
+
+test('retained chunk casts match exact submitted centers through jumps, threshold crossings and rebase', () => {
+  const chunk = chunkAt(0, 0);
+  const visible = chunk.visibleIndices;
+  const write = (index, x, z) => {
+    chunk.mesh.setMatrixAt(index, new THREE.Matrix4().setPosition(x, 0, z));
+  };
+  let scans = 0;
+  visible[Symbol.iterator] = function* () {
+    scans++;
+    yield* Set.prototype.values.call(this);
+  };
+  visible.add(1);
+  write(0, -40, 20);
+  write(1, 40, -20);
+  chunk.matrixSerial = 1;
+  const apply = (playerX, playerZ, radius) => {
+    const options = {
+      count: 2, playerX, playerZ, ...radius, recomputeBudget: { remaining: 0 },
+    };
+    applyInstanceChunkSubmitPolicy(chunk, options);
+    return chunk.mesh.castShadow;
+  };
+  const square = { castRadius: 30 };
+  assert.equal(apply(0, 0, square), false, 'overlapping bounds alone cannot prove a cast');
+  assert.equal(scans, 1);
+  assert.equal(apply(250, 180, square), false, 'disjoint bound');
+  assert.equal(scans, 1);
+  assert.equal(apply(20, -20, square), true, 'intersecting bound falls through even at zero budget');
+  assert.equal(scans, 2);
+  assert.equal(apply(0, 0, { castRadiusSq: 2_100 }), true, 'both corners fit in the Euclidean cast radius');
+  assert.equal(scans, 2);
+
+  // Rebase invalidates the bound even though the submitted set and draw count are stable.
+  write(0, 960, 20);
+  write(1, 1_040, -20);
+  chunk.matrixSerial += 1;
+  assert.equal(apply(0, 0, { castRadiusSq: 2_100 }), false);
+  assert.equal(scans, 3);
+  assert.equal(apply(1_000, 0, { castRadiusSq: 2_100 }), true);
+  assert.equal(scans, 3);
+  assert.equal(nearestSubmittedInstanceDistanceSq(chunk, 1_000, 0), 2_000);
+  chunk.mesh.geometry.dispose();
+  chunk.mesh.material.dispose();
 });

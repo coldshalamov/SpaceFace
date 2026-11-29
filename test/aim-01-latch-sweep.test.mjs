@@ -239,3 +239,13 @@ test('with no hostile in the cone the nearest valid body still wins as before', 
   assert.notEqual(winner.type, 'ship', 'no ship is in the cone — a room body wins');
   assert.equal(r.tag, r.latch, 'the aim tag names the same winner');
 });
+
+test('an in-range hostile elsewhere cannot steal a deliberate pickup or anchor paint in Swarm', () => {
+  for (const id of [10, 20]) {
+    const h = makeHarness();
+    const painted = h.state.entities.get(id);
+    const result = winners(h, painted.pos);
+    assert.equal(result.tag, id);
+    assert.equal(result.latch, id);
+  }
+});

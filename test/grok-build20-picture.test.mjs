@@ -170,7 +170,7 @@ test('row 39/141 — belt-tail starts match the decode budget and never exceed i
   }
   assert.equal(beltTailDecodeConcurrency(16, 3), 3);
   assert.equal(ambientAdmissionShouldYield({ elapsedMs: 0, itemsDone: 0 }), false);
-  assert.equal(ambientAdmissionShouldYield({ elapsedMs: 4, itemsDone: 1 }), true);
+  assert.equal(ambientAdmissionShouldYield({ elapsedMs: 7, itemsDone: 1 }), true);
   assert.equal(ambientAdmissionShouldYield({ elapsedMs: 1, itemsDone: 1 }), false);
   assert.equal(ambientAdmissionShouldYield({ elapsedMs: 9, itemsDone: 1 }), true);
 });
@@ -181,7 +181,7 @@ test('row 39 — ambient yield spends the slice, then waits for the next present
   const yieldToNext = createAmbientAdmissionYield(() => { presents += 1; }, () => now);
   await yieldToNext();
   assert.equal(presents, 0);
-  now = 4;
+  now = 7;
   await yieldToNext();
   assert.equal(presents, 1);
   await yieldToNext();
@@ -216,11 +216,11 @@ test('row 45 — living-machine score keeps the player and glass ships awake, se
   assert.equal(state.simTime, 12);
 });
 
-test('row 139/MACH-08 — null residency cap is the governor ceiling and pinned roles stay', () => {
+test('row 139/MACH-08 — default soft cap holds full sectors (256 MiB); null cap is governor ceiling and pinned roles stay', () => {
   const omitted = createAssetResidencyRegistry();
   const omittedDiag = omitted.diagnostics();
-  assert.equal(omittedDiag.packageCacheOnlyMaxBytes, 64 * 1024 * 1024);
-  assert.equal(omittedDiag.softResidentMaxBytes, 64 * 1024 * 1024);
+  assert.equal(omittedDiag.packageCacheOnlyMaxBytes, 256 * 1024 * 1024);
+  assert.equal(omittedDiag.softResidentMaxBytes, 256 * 1024 * 1024);
   const governor = createResourceGovernor();
   assert.equal(governor.maxGpuBytes, GOVERNOR_RESIDENCY_BYTE_CEILING);
   assert.equal(governor.maxCpuBytes, GOVERNOR_CPU_RESIDENCY_BYTE_CEILING);

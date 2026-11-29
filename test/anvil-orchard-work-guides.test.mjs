@@ -8,6 +8,8 @@ import { createOrchardVisualDriver } from '../src/render/anvilOrchardVisuals.js'
 import { ORCHARD_FRAME_FILE } from '../src/data/anvilOrchardIdentity.js';
 import { registerOrchardPoseReader } from '../src/core/orchardPoseReader.js';
 import { stableEntityKey } from '../src/data/interactionDescriptorCatalog.js';
+import { WORLD_SITE_MANIFESTS } from '../src/data/worldSiteManifests.js';
+import { listSelectableComponents } from '../src/systems/interactionDescriptors.js';
 
 function fixture() {
   const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
@@ -70,6 +72,34 @@ test('selected real component highlights its actual authored socket and opening 
   f.state.ui.componentSelection = { targetId: f.frame.id, stableKey: 'wr:other', componentId: 'orchard_socket_0' };
   f.guides.update(f.frame, f.state, f.pose);
   assert.equal(socket.userData.guideSelected, false, 'stale identity cannot select a new occupant');
+  f.guides.dispose();
+});
+
+test('a live authored site binding supersedes Orchard guides for both selected lives', () => {
+  const f = fixture();
+  const manifest = WORLD_SITE_MANIFESTS.find(row => row.components.length);
+  const component = manifest.components[0];
+  Object.assign(f.frame.data, { worldSiteId: manifest.id, worldSiteComponentId: component.id });
+  const record = { manifestId: manifest.id, components: {} };
+  f.state.sites.worldById = { [manifest.id]: record };
+  f.guides.update(f.frame, f.state, f.pose);
+  assert.equal(f.group.visible, true, 'a missing live component does not supersede Orchard');
+  assert.equal(listSelectableComponents(f.state, f.frame).length, 3);
+
+  record.components[component.id] = { status: 'inactive', progress: {} };
+  f.state.tick += 6;
+  f.guides.update(f.frame, f.state, f.pose);
+  assert.equal(f.group.visible, false);
+  assert.deepEqual(listSelectableComponents(f.state, f.frame).map(row => row.componentId), [component.id]);
+
+  const pod = release(f);
+  f.state.player.targetId = pod.id;
+  f.guides.update(f.frame, f.state, f.pose);
+  assert.equal(f.group.visible, false, 'the valid binding also suppresses the selected pod exit cue');
+  delete record.components[component.id];
+  f.state.tick += 6;
+  f.guides.update(f.frame, f.state, f.pose);
+  assert.equal(f.group.getObjectByName('OrchardPodOutwardGuide').visible, true);
   f.guides.dispose();
 });
 

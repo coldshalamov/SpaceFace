@@ -196,6 +196,64 @@ test('the Swarm warm run excludes campaign places, mints the rock cohort, and se
   assert.ok(requests.includes('menu-scene:post'), 'shared post resources remain staged');
 });
 
+test('launch stops a yielded menu post allocation and drains the warm receipt', async () => {
+  let gpuAllocations = 0;
+  let cancellationName = null;
+  const owner = menuOwner({
+    state: { mode: 'menu', render: {} },
+    bloom: {
+      async prepareResources(yieldToMain) {
+        await yieldToMain();
+        gpuAllocations++;
+        const nextAllocation = yieldToMain();
+        owner.state.mode = 'loading';
+        try { await nextAllocation; }
+        catch (error) { cancellationName = error.name; return; }
+        gpuAllocations++;
+      },
+    },
+  });
+  const warm = { root: new THREE.Group(), sectorId: 'sector_helios_prime', arenaOnly: true, building: true };
+  owner._menuSwarmSceneWarm = warm;
+  owner.scene.add(warm.root);
+  await owner._runMenuSwarmSceneWarm(warm, { sectorId: warm.sectorId, seed: 42 });
+  assert.equal(gpuAllocations, 1, 'the allocation after Play is reserved for the live cook');
+  assert.equal(cancellationName, 'AbortError');
+  assert.equal(owner._rosterPrewarmPending.size, 0);
+  assert.equal(warm.root.parent, null);
+});
+
+test('the Swarm loading census owns mounted pickups while the roster and required lanes still admit', async () => {
+  const start = RENDERER_SOURCE.indexOf('const preReleaseLaneOptions =');
+  const end = RENDERER_SOURCE.indexOf('state.render.touchSubjectExactTarget =', start);
+  assert.ok(start >= 0 && end > start);
+  const state = { mode: 'loading', render: {} };
+  const owner = { _postOpeningPipelineAdmissionReleased: false };
+  const calls = [];
+  const admit = (subject, options) => {
+    calls.push({ subject, options });
+    return Promise.resolve({ compiled: true });
+  };
+  new Function('state', 'admitSubjectPipelines', 'survivalRunHoldsArena', 'openingCohort',
+    RENDERER_SOURCE.slice(start, end)).call(owner, state, admit, () => true, { frozen: true });
+
+  const mountedPickup = { userData: { kind: 'pickup', pickupVisual: 'credit_chip' } };
+  const rosterPickup = { userData: { kind: 'pickup', rosterPrewarm: 'custody-pod' } };
+  const mount = { debugBy: 'entity-mesh-mount' };
+  const compile = state.render.compileObjectPipelines;
+  assert.equal((await compile(mountedPickup, mount)).reason, 'opening-scene-census-owns-mounted-root');
+  assert.deepEqual(calls, []);
+  await compile(rosterPickup, { explicit: true });
+  assert.equal(calls.at(-1).subject, rosterPickup);
+  await compile(mountedPickup, { ...mount, openingRequired: true });
+  assert.equal(calls.at(-1).options.strict, true);
+  state.render.liveSectorGpuAdmission = true;
+  assert.deepEqual(await compile(mountedPickup, mount), { compiled: true });
+  state.render.liveSectorGpuAdmission = false;
+  owner._postOpeningPipelineAdmissionReleased = true;
+  assert.deepEqual(await compile(mountedPickup, mount), { compiled: true });
+});
+
 test('the Swarm embark marker warms the picked hull without borrowing the Adventure opening cast', () => {
   const requests = [];
   const owner = menuOwner({
@@ -260,7 +318,6 @@ test('the scene cohort warms the same rows the first cook pays', () => {
   // sector recipe cannot name.
   assert.match(runBlock, /ROCK_BODIES/);
   // Post resources: the cook's opening.postResources row.
-  assert.match(runBlock, /this\.bloom\.prepareResources\(yieldToBrowser\)/);
   // PLAY joins the same in-flight work: pending promises register in _rosterPrewarmPending,
   // which the cook's settle hold covers — no duplicate compiles.
   assert.match(runBlock, /this\._rosterPrewarmPending\.add\(settled\)/);

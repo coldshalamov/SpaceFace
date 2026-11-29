@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 
-import { WORKS_PARTS } from '../src/ui/asteroid/worksPartLoader.js';
+import * as THREE from 'three';
+import { WORKS_PARTS, createWorksPartLoader } from '../src/ui/asteroid/worksPartLoader.js';
 import { sceneFromGlbJson } from '../scripts/lib/renderPackageRuntimeTable.mjs';
 
 const ROOT = new URL('../', import.meta.url);
@@ -25,6 +26,36 @@ const REQUIRED_HOOKS = [
   'hopper_fill_0', 'hopper_fill_1', 'hopper_fill_2', 'hopper_fill_3', 'hopper_fill_4',
   'hopper_lid', 'lamp_socket', 'vent_stack', 'track_L', 'track_R', 'scar_plate',
 ];
+
+test('rover structure does not emit its entire atlas while animated materials and tracks stay independent', async () => {
+  const atlas = new THREE.DataTexture(new Uint8Array([100, 100, 100, 255]), 1, 1);
+  const material = new THREE.MeshStandardMaterial({ map: atlas, emissive: 0xffffff, emissiveMap: atlas });
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const names = ['LOD0_Merged_Material_Livery', 'track_L', 'LOD0_Merged_Material_Lamp',
+    'LOD0_Merged_Material_Glass', 'LOD0_Merged_Material_Bit_Boom'];
+  const blueprint = { assetId: 'place_works_rover', markers: [], primitives: names.map((name) => ({
+    name, geometry, material, matrix: new THREE.Matrix4(), tags: { lod: 'lod0' },
+  })) };
+  const loader = createWorksPartLoader({ renderer: {}, lease: {
+    isActive: () => true, load: async () => blueprint, release: () => 0,
+  } });
+  const group = await loader.loadWorksPart('place_works_rover');
+  assert.ok(group);
+  for (const name of names.slice(0, 2)) {
+    const m = group.getObjectByName(name).material;
+    assert.equal(m.emissiveMap, null, name);
+    assert.equal(m.emissive.getHex(), 0, name);
+    assert.equal(m.emissiveIntensity, 0, name);
+  }
+  for (const name of names.slice(2)) {
+    const m = group.getObjectByName(name).material;
+    assert.equal(m.emissiveMap, atlas, name);
+    assert.notEqual(m, material, `${name} must remain instance-owned`);
+  }
+  assert.notEqual(group.getObjectByName('track_L').material.map, atlas, 'track retains its private scrolling sampler');
+  assert.equal(material.emissiveMap, atlas, 'the cached atlas material remains untouched');
+  loader.releaseWorksPart(group);
+});
 
 function pathUrl(path) {
   return new URL(path, ROOT);
@@ -49,6 +80,7 @@ function productionFunctionSource(name) {
 
 const LOAD_AUTHORED_ROVER = productionFunctionSource('loadAuthoredRover');
 const ADMIT_TERRAIN = productionFunctionSource('admitTerrain');
+const QUEUE_WORKS_PIPELINES = productionFunctionSource('queueWorksPipelines');
 
 function deferred() {
   let resolve;
@@ -56,6 +88,34 @@ function deferred() {
   const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
   return { promise, resolve, reject };
 }
+
+test('rover admission waits for the exact presented draw and rejects incomplete shader links', async () => {
+  const exact = deferred();
+  const subject = { name: 'worksRover', traverse(visit) { visit({ isMesh: true, material: {} }); } };
+  const context = {
+    pipelineAdmissions: new WeakMap(), pipelineTail: Promise.resolve(), disposed: false,
+    worksTearingDown: false, glTeardownDone: false, renderer: { properties: {} }, camera: {}, scene: {},
+    collectStartupTextures: () => [], collectStartupGeometries: () => [],
+    collectStartupGeometryDrawables: () => [], armGeometryGpuResidentLedger() {},
+    detachedTextureUploadPending: () => false, detachedGeometryUploadPending: () => false,
+    rehydrateDetachedGeometries: async () => {}, rehydrateDetachedTextures: async () => {},
+    beginScenePipelineReadinessBatch: () => ({ drain: async () => {}, paceQueue: async () => {}, close() {} }),
+    bloom: { compileScenePipelines: async () => ({ skipped: false }), touchScenePipelines: () => exact.promise },
+    retryPendingExactTouch: async (touch) => touch(),
+  };
+  const queue = runInNewContext(`(${QUEUE_WORKS_PIPELINES})`, context);
+  let settled = false;
+  const pending = queue(subject).then((value) => { settled = true; return value; });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(settled, false, 'opening must wait for the actual rover draw');
+  exact.resolve({ skipped: false });
+  assert.equal(await pending, true);
+
+  context.bloom.touchScenePipelines = async () => ({ skipped: true, incomplete: true, reason: 'pending-exact-program' });
+  await assert.rejects(queue({ ...subject }), /pending-exact-program/);
+  context.bloom.compileScenePipelines = async () => ({ skipped: false, incomplete: true });
+  await assert.rejects(queue({ ...subject }), /Mining pipeline unavailable/);
+});
 
 function roverLoadFixture({ assetPromise, pipelinePromise = Promise.resolve(true) }) {
   const events = [];

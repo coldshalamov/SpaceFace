@@ -643,6 +643,15 @@ test('a boot failure copies its named code and advice even before the game state
   presenter.destroy();
 });
 
+test('a stalled model census gives the boot Retry pane its own diagnosis', () => {
+  const message = 'Model truth census download timed out after 15000 ms';
+  const spec = describeBootFailure(new Error(message));
+  assert.equal(spec.code, 'BOOT_MODEL_DATA_UNAVAILABLE');
+  assert.equal(spec.headline, 'Model data could not load');
+  assert.equal(spec.verbLabel, 'Retry');
+  assert.equal(spec.message, message);
+});
+
 test('when the clipboard refuses, the report appears in a read-only box and takes focus', async () => {
   for (const copyResult of [false, 'throw', () => Promise.reject(new Error('NotAllowedError'))]) {
     const { fixture, presenter, copied } = mountWithCopy({ copyResult });

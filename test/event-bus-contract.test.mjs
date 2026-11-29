@@ -8,6 +8,43 @@ import assert from 'node:assert/strict';
 
 import { createBus, busFaultSummary, SECTOR_ENTER_LISTENER_BUDGET, SECTOR_ENTER_DRAIN_BUDGET } from '../src/core/eventBus.js';
 
+test('profiled impact reports nested listener self time and restores ordinary dispatch after a fault', () => {
+  const bus = createBus();
+  let t = 0, reads = 0;
+  const now = () => { reads++; return t; };
+  const profile = { now, rows: new Map(), current: null, omittedCalls: 0 };
+  const seen = [];
+  bus.on('physics:impact', function cause(payload) {
+    seen.push('impact');
+    t += 2;
+    bus.emit('combat:damage', payload);
+    t += 3;
+  });
+  bus.on('combat:damage', () => {
+    seen.push('damage');
+    t += 4;
+    bus.emit('entity:killed', {});
+    t += 1;
+    throw new Error('profiled listener fault');
+  });
+  bus.on('entity:killed', function award() { seen.push('kill'); t += 7; });
+  bus.on('combat:damage', function afterFault() { seen.push('after'); t += 6; });
+  bus.emitProfiledImpact({}, profile);
+  assert.deepEqual(seen, ['impact', 'damage', 'kill', 'after']);
+  assert.deepEqual([...profile.rows.values()], [
+    { event: 'physics:impact', channel: 'listener', ordinal: 0, name: 'cause', calls: 1, inclusiveNs: 23, selfNs: 5 },
+    { event: 'combat:damage', channel: 'listener', ordinal: 0, name: null, calls: 1, inclusiveNs: 12, selfNs: 5 },
+    { event: 'entity:killed', channel: 'listener', ordinal: 0, name: 'award', calls: 1, inclusiveNs: 7, selfNs: 7 },
+    { event: 'combat:damage', channel: 'listener', ordinal: 1, name: 'afterFault', calls: 1, inclusiveNs: 6, selfNs: 6 },
+  ]);
+  assert.equal(profile.current, null);
+  assert.equal(profile.omittedCalls, 0);
+  assert.equal(reads, 8);
+  bus.emit('physics:impact', {});
+  assert.equal(reads, 8, 'ordinary emit reads no profiling clocks');
+  assert.deepEqual(seen, ['impact', 'damage', 'kill', 'after', 'impact', 'damage', 'kill', 'after']);
+});
+
 test('duplicate on() of the same listener delivers once and a single off() removes it', () => {
   const bus = createBus();
   const seen = [];

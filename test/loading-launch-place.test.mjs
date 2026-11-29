@@ -26,17 +26,16 @@ test('the controls card is one short card in plain words', () => {
   for (const line of Object.values(LOADING_SCENE_LINE)) assert.doesNotMatch(line, /Crucible|AFTERMATH/i);
 });
 
-test('the controls card ships the taught set: the Line row carries its key beside the RMB seat', () => {
-  // The opening and Help teach the Line as F (FLIGHT_CORE_KEYS); the loading card must never
-  // regress to teaching the rope as RMB-only.
+test('the controls card teaches F for the Line', () => {
   const line = LOADING_CONTROLS.find(([, verb]) => /^Line/.test(verb));
   assert.ok(line, 'the card still has its Line row');
-  assert.match(line[0], /^F \/ RMB$/, 'the shipped Line row prints the taught key and the mouse seat');
+  assert.equal(line[0], 'F');
   assert.equal(line[1], 'Line: hook, swing, throw', 'the Line speaks one grammar, director 2026-11-23');
-  assert.deepEqual(loadingKeyCapTokens(line[0]), [
+  assert.deepEqual(loadingKeyCapTokens(line[0]), [{ kind: 'kbd', text: 'F' }]);
+  assert.deepEqual(loadingKeyCapTokens('F / T'), [
     { kind: 'kbd', text: 'F' },
     { kind: 'sep', text: '/' },
-    { kind: 'kbd', text: 'RMB' },
+    { kind: 'kbd', text: 'T' },
   ], 'the slash is plain text between two chips, not a third key');
   assert.deepEqual(loadingKeyCapTokens('W A S D').map((t) => t.text), ['W', 'A', 'S', 'D']);
   // The live Fly row joins each direction's two keys with an unspaced slash; each pair is one chip,

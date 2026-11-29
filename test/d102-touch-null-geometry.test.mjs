@@ -43,7 +43,7 @@ function makeRendererStub({ calls, drawn }) {
   };
 }
 
-test('D102 seed 4242: touch skips a null-geometry subject instead of reaching the native geometry read', async () => {
+test('D102 seed 4242: touch reports missing geometry while drawing the valid peer safely', async () => {
   const seed = 4242;
   assert.equal(seed, 4242);
   const scene = new THREE.Scene();
@@ -66,7 +66,9 @@ test('D102 seed 4242: touch skips a null-geometry subject instead of reaching th
   const result = touchSubjectOnExactTarget(renderer, null, [live, dead], camera, scene);
 
   assert.equal(calls.length, 1, 'exactly one native draw issues (no retry into the crash)');
-  assert.equal(result.skipped, false);
+  assert.equal(result.incomplete, true);
+  assert.equal(result.reason, 'null-geometry');
+  assert.equal(result.excluded, false);
   assert.equal(result.drawn, 1, 'the live subject still draws');
   assert.equal(result.skippedSubjects, 1, 'the null-geometry subject is skipped, not drawn');
   assert.ok(Array.isArray(result.skippedNullGeometry) && result.skippedNullGeometry.length === 1);
@@ -103,6 +105,7 @@ test('D102: a subject under a null-geometry ancestor still draws — the node hi
 
   assert.equal(calls.length, 1);
   assert.equal(result.skipped, false, 'a drawable subject is not reported as skipped');
+  assert.equal(result.incomplete, false, 'a valid selected child fulfills the touch');
   assert.ok(drawn.includes('live-under-holder'),
     'the subject still draws after being re-seated out from under the hidden ancestor');
   assert.equal(result.skippedSubjects, 1);
@@ -174,6 +177,8 @@ test('D102: a fully geometryless subject skips the native draw instead of throwi
 
   assert.equal(calls.length, 0, 'no native draw is issued when nothing can draw');
   assert.equal(result.skipped, true);
+  assert.equal(result.incomplete, true);
+  assert.equal(result.excluded, false);
   assert.equal(result.reason, 'null-geometry');
   assert.equal(result.skippedSubjects, 1);
   assert.equal(dead.visible, true, 'hidden subject visibility restored');

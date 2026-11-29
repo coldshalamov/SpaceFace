@@ -131,3 +131,64 @@ test('D191: clean accumulators no longer pay two WASM resets per eligible record
     assert.equal(resets, 2, 'a dirtied accumulator is cleared exactly once');
   } finally { owner.dispose(); }
 });
+
+test('final island state reflects contact wakes and corrective writes before saving', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  const restored = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  try {
+    const dormant = dormantRock(1, 400);
+    const striker = dormantRock(2, -15);
+    const struck = dormantRock(3, 0);
+    const corrected = dormantRock(4, 600);
+    striker.vel.x = 80;
+    const entities = [dormant, striker, struck, corrected];
+    owner.syncFromEntities(entities);
+    const sleeping = owner.records.get(dormant.id);
+    const contactWake = owner.records.get(struck.id);
+    const correctionWake = owner.records.get(corrected.id);
+    sleeping.body.sleep();
+    const lastPose = owner.quantizedSnapshot().find(row => row.id === dormant.id);
+
+    const capture = owner._captureContactImpacts;
+    owner._captureContactImpacts = function () {
+      const impacts = capture.call(this);
+      assert.ok(impacts.some(p => p.aId === striker.id && p.bId === struck.id));
+      // Exercise an actual receipt whose endpoint has reached sleep at the first read.
+      contactWake.body.sleep();
+      return impacts;
+    };
+    const give = owner._applyStructuralGive;
+    owner._applyStructuralGive = function (rec) {
+      give.call(this, rec);
+      if (rec !== correctionWake) return;
+      // Stage a native pose that will require the ordinary plane correction and wake.
+      rec.body.sleep();
+      rec.body.setTranslation({ x: corrected.pos.x, y: 2, z: corrected.pos.z }, false);
+      assert.equal(rec.body.isSleeping(), true);
+      rec.postStep.pDirty = true;
+    };
+
+    owner.step(DT, 1);
+    const tail = owner.completedOrchardTail();
+    const impacts = owner.publishCompletedOrchardContacts(tail, () => owner.drainContactImpacts());
+    assert.ok(impacts.length > 0);
+    assert.equal(dormant.physicsSleeping, true);
+    assert.deepEqual(owner.quantizedSnapshot().find(row => row.id === dormant.id), lastPose);
+    assert.equal(struck.physicsSleeping, false);
+    assert.equal(contactWake._postStepReadTick, owner.tick, 'the late wake gets fresh native readback');
+    assert.equal(corrected.physicsSleeping, false);
+    assert.equal(correctionWake.body.translation().y, 0);
+    assert.equal(correctionWake.body.isSleeping(), false);
+    const snapshot = owner.exportWorldSnapshot();
+    assert.ok(snapshot);
+    const cloned = structuredClone(entities);
+    assert.equal(restored.adoptWorldSnapshot(snapshot, cloned), true);
+    for (const entity of cloned) {
+      assert.equal(restored.records.get(entity.id).body.isSleeping(), entity.id === dormant.id);
+    }
+    assert.equal(restored.exportWorldSnapshot().snapshot, snapshot.snapshot);
+  } finally {
+    owner.dispose();
+    restored.dispose();
+  }
+});

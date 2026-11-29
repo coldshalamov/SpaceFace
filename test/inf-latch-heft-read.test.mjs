@@ -140,6 +140,20 @@ function anchorDisc(particles, target) {
   return particles.filter((q) => q.x === target.pos.x && q.z === target.pos.z);
 }
 
+test('a delayed latch flashes only its captured point after the target ID is recycled', () => {
+  const replacement = rock('anchor', 100, {}, { occupantGeneration: 4, shield: 100 });
+  const entities = world(replacement);
+  entities.get('p').occupantGeneration = 1;
+  const { host, particles, sprites } = latchHost(entities);
+  host._onTetherLatch({
+    actorId: 'p', ownerGeneration: 1, targetId: 'anchor', targetGeneration: 3,
+    sourceX: 8, sourceZ: 2, targetX: 42, targetZ: 9,
+  });
+  assert.deepEqual(sprites.map(({ kind, x, z }) => [kind, x, z]), [['flash', 42, 9]]);
+  assert.equal(particles.length, 0);
+  assert.equal(host._lineShieldBiteAt, undefined);
+});
+
 test('live latch: an ice sliver glitters loose, a heavy ice slab throws slow chunks and seats with one bite, never a ring (no rings around things, owner 2026-11-23)', () => {
   const sliver = rock('ice-s', 20, { substance: 'ice' });
   const s = latchHost(world(sliver));

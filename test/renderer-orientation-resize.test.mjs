@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { render, runWebGlContextRestoreRebuild, disposeObjectNode, disposeRendererOwnedResources } from '../src/render/renderer.js';
 import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
+import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible } from '../src/render/focusPausePlate.js';
 import {
   createPackageDetachManifest,
   detachPackageGeometry,
@@ -46,6 +47,46 @@ function harness() {
   });
   return { owner, renderer, canvas, sizes, postSizes };
 }
+
+test('a skipped or lost world draw gives no fresh submission credit', () => {
+  const { owner, renderer } = harness();
+  owner.scene = new THREE.Scene();
+  owner.cam.obj = new THREE.PerspectiveCamera();
+  owner._dynamicBuffers = { arm: () => null };
+  owner.state.render.worldSubmittedFrames = 4;
+  let contextLost = false;
+  renderer.getContext = () => ({ isContextLost: () => contextLost });
+
+  const previousDocument = globalThis.document;
+  const previousRaf = globalThis.requestAnimationFrame;
+  const overlay = { style: {}, remove() {} };
+  globalThis.document = { createElement: () => overlay, body: { appendChild() {} } };
+  globalThis.requestAnimationFrame = () => 0;
+  try {
+    prepareWorldHoldPicture(true);
+    prepareWorldHoldPicture(false);
+    owner._renderPostRoute = () => false;
+    assert.equal(owner.drawPreparedFrame(), false);
+    assert.equal(owner.state.render.worldSubmittedFrames, 4);
+    assert.equal(worldHoldPlateVisible(), true);
+
+    owner._renderPostRoute = () => { contextLost = true; };
+    assert.equal(owner.drawPreparedFrame(), false);
+    assert.equal(owner.state.render.worldSubmittedFrames, 4);
+    assert.equal(worldHoldPlateVisible(), true);
+
+    contextLost = false;
+    owner._renderPostRoute = () => {};
+    prepareWorldHoldPicture(false);
+    assert.equal(owner.drawPreparedFrame(), true);
+    assert.equal(owner.state.render.worldSubmittedFrames, 5);
+    assert.equal(worldHoldPlateVisible(), false);
+  } finally {
+    clearWorldHoldPlate();
+    globalThis.document = previousDocument;
+    globalThis.requestAnimationFrame = previousRaf;
+  }
+});
 
 test('live shared payloads resize immediately without decoding the scene or a cached package', async () => {
   resetPackageDetachManifestsForTests();

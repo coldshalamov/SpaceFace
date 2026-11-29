@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import * as scoring from '../src/combat/masslineTargetScoring.js';
+const { rankMasslineIntent } = scoring;
 import { isAttachable, tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { createBus } from '../src/core/eventBus.js';
+import { flightKeyDownDescriptor } from '../src/systems/input.js';
 import { masslineHud, resolveMasslineBracketRead } from '../src/ui/masslineHud.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
+import { publishMassSeedLatchPreview } from '../src/systems/massSeed.js';
 import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
 
 const player = () => ({
@@ -33,10 +36,7 @@ const target = (id, type, x, z, options = {}) => ({
   data: options.data || {},
 });
 
-test('PQ-004 contextual scorer makes closeness, turn direction, and cursor precision the leading explainable signals', () => {
-  assert.equal(typeof scoring.classifyMasslineIntent, 'function',
-    'PQ-004 must add its contextual classifier to the existing T03 scorer owner');
-
+test('latch ranking: forward+right steering picks the heavy anchor over an off-intent hostile, and says why', () => {
   const p = player();
   const anchor = target('anchor-right', 'asteroid', 150, 145, { mass: 5200, radius: 34 });
   const decoy = target('decoy-left', 'ship', 105, -40, {
@@ -44,59 +44,39 @@ test('PQ-004 contextual scorer makes closeness, turn direction, and cursor preci
     team: 1,
     data: { ai: { huntPlayer: true } },
   });
-  const candidates = [anchor, decoy];
-  const context = scoring.classifyMasslineIntent(p, candidates, {
+  const ranked = rankMasslineIntent(p, [anchor, decoy], {
+    maxRange: 390,
+    aim: { active: false, heading: { x: 0.72, z: 0.69 } },
     turnIntent: 1,
-    moveZ: 1,
-    intentDir: { x: 0.72, z: 0.69 },
-    cursorPrecisionOf: () => 0,
-    isHostile: (candidate) => candidate.id === decoy.id,
-  });
-  assert.equal(context.id, 'massive-anchor-sling');
-
-  const ranked = scoring.rankMasslineTargets(p, candidates, {
-    context,
-    intentDir: { x: 0.72, z: 0.69 },
-    cursorPrecisionOf: () => 0,
     isHostile: (candidate) => candidate.id === decoy.id,
   });
   assert.equal(ranked[0].id, anchor.id,
     'forward+right steering must beat an off-intent hostile selected by the weapon layer');
-  assert.deepEqual(ranked[0].reasons.context.leadingSignals,
-    ['turn', 'proximity', 'cursor'], 'the three player-authored signals stay the highest weights');
-  assert.ok(ranked[0].reasons.context.axes.turn > ranked[1].reasons.context.axes.turn);
+  assert.equal(ranked[0].reasons.context.source, 'turn-side-anchor');
+  assert.equal(ranked[0].reasons.context.id, 'massive-anchor-sling');
+  assert.ok(ranked[0].reasons.context.axes.aim > ranked[1].reasons.context.axes.aim,
+    'with no cursor the heading stands in on the aim axis');
 });
 
-test('PQ-004 genuinely precise cursor paint overrides the broad anchor preference', () => {
-  assert.equal(typeof scoring.classifyMasslineIntent, 'function');
+test('latch ranking: a clear cursor paint beats the broad anchor preference immediately', () => {
   const p = player();
   const anchor = target('anchor-right', 'asteroid', 150, 145, { mass: 5200, radius: 34 });
   const decoy = target('towable-decoy', 'wreck', 105, -40, { mass: 80 });
-  const candidates = [anchor, decoy];
-  const cursorPrecisionOf = (candidate) => candidate.id === decoy.id ? 1 : 0;
-  const context = scoring.classifyMasslineIntent(p, candidates, {
+  const ranked = rankMasslineIntent(p, [anchor, decoy], {
+    maxRange: 390,
+    aim: { active: true, point: { x: decoy.pos.x, z: decoy.pos.z }, heading: { x: 0.72, z: 0.69 } },
     turnIntent: 1,
-    moveZ: 1,
-    intentDir: { x: 0.72, z: 0.69 },
-    cursorPrecisionOf,
   });
-  assert.equal(context.id, 'tow/salvage');
-  assert.equal(context.explicitId, decoy.id);
-
-  const ranked = scoring.rankMasslineTargets(p, candidates, {
-    context,
-    intentDir: { x: 0.72, z: 0.69 },
-    cursorPrecisionOf,
-  });
-  assert.equal(ranked[0].id, decoy.id, 'precise paint must win immediately');
-  assert.equal(ranked[0].reasons.context.explicit, true);
+  assert.equal(ranked[0].id, decoy.id, 'a cursor on the wreck must win');
+  assert.equal(ranked[0].reasons.context.source, 'cursor-paint');
+  assert.equal(ranked[0].reasons.context.id, 'tow/salvage');
 });
 
-test('PQ-004 scripted clutter matrix selects the turn-side heavy anchor in at least 19/20 transformed and permuted scenes', () => {
+test('latch ranking: steering toward the turn-side heavy anchor wins at least 19/20 transformed and permuted scenes', () => {
   const deviceInputs = [
-    { device: 'keyboard/mouse', turnIntent: 1, moveX: 0, moveZ: 1 },
-    { device: 'trackpad', turnIntent: 1, moveX: 0, moveZ: 1 },
-    { device: 'gamepad', turnIntent: 1, moveX: 0, moveZ: 1 },
+    { device: 'keyboard/mouse', turnIntent: 1 },
+    { device: 'trackpad', turnIntent: 1 },
+    { device: 'gamepad', turnIntent: 1 },
   ];
   let correct = 0;
   const receipts = [];
@@ -118,52 +98,50 @@ test('PQ-004 scripted clutter matrix selects the turn-side heavy anchor in at le
       { mass: 320, radius: 10, data: { towable: true } });
     const candidates = index % 2 ? [decoy, tow, anchor] : [anchor, decoy, tow];
     const input = deviceInputs[index % deviceInputs.length];
-    const cursorPrecisionOf = (candidate) => candidate.id === decoy.id ? 0.68 : 0.12;
-    const context = scoring.classifyMasslineIntent(p, candidates, {
-      turnIntent: input.turnIntent,
-      moveZ: input.moveZ,
-      intentDir,
-      cursorPrecisionOf,
-      isHostile: (candidate) => candidate.id === decoy.id,
-    });
-    const ranked = scoring.rankMasslineTargets(p, candidates, {
+    const ranked = rankMasslineIntent(p, candidates, {
       maxRange: 390,
-      context,
-      intentDir,
-      cursorPrecisionOf,
+      aim: { active: false, heading: intentDir },
+      turnIntent: input.turnIntent,
       isHostile: (candidate) => candidate.id === decoy.id,
       ownershipOf: (candidate) => candidate.id === decoy.id ? 'hostile' : 'neutral',
       reachAllowanceOf: (candidate) => candidate.radius || 0,
     });
     const selected = scoring.stabilizeMasslineSelection(ranked, null, index / 10).selected;
     if (selected?.id === anchor.id) correct += 1;
-    receipts.push({ device: input.device, context: context.id, selectedId: selected?.id, expectedId: anchor.id });
+    receipts.push({ device: input.device, selectedId: selected?.id, expectedId: anchor.id });
   }
   assert.ok(correct >= 19, `turn-side anchor accuracy ${correct}/20: ${JSON.stringify(receipts)}`);
-  assert.deepEqual(new Set(receipts.map((receipt) => receipt.device)),
-    new Set(['keyboard/mouse', 'trackpad', 'gamepad']),
-    'all normalized input surfaces must share the same semantic scorer');
 });
 
-test('PQ-004 classifier names exact Focus, route-anchor, and tow/salvage contexts without weapon-lock input', () => {
-  assert.equal(typeof scoring.classifyMasslineIntent, 'function');
+test('latch ranking: Focus and route name their contexts, and a clear cursor outranks the transient Focus bias', () => {
   const p = player();
   const hostile = target('hostile', 'ship', 160, 40, { team: 1, vx: -90 });
   const route = target('route-rock', 'asteroid', 210, 0, { mass: 2400 });
   const wreck = target('wreck', 'wreck', 130, -20, { mass: 180 });
   const candidates = [hostile, route, wreck];
-
-  assert.equal(scoring.classifyMasslineIntent(p, candidates, { focusId: hostile.id }).id, 'hostile-flyby');
-  assert.equal(scoring.classifyMasslineIntent(p, candidates, { routeId: route.id }).id, 'route-anchor');
-  assert.equal(scoring.classifyMasslineIntent(p, candidates, {
-    cursorPrecisionOf: (candidate) => candidate.id === wreck.id ? 1 : 0,
-  }).id, 'tow/salvage');
-  const pointerOverFocus = scoring.classifyMasslineIntent(p, candidates, {
-    focusId: hostile.id,
-    cursorPrecisionOf: (candidate) => candidate.id === wreck.id ? 1 : 0,
+  const rank = (extra) => rankMasslineIntent(p, candidates, {
+    maxRange: 390,
+    aim: { active: false, heading: { x: 1, z: 0 } },
+    isHostile: (candidate) => candidate.id === hostile.id,
+    ...extra,
   });
-  assert.equal(pointerOverFocus.forceId, wreck.id,
-    'genuinely precise pointer intent outranks the transient Focus bias');
+
+  const focused = rank({ focusId: hostile.id });
+  assert.equal(focused[0].id, hostile.id);
+  assert.equal(focused[0].reasons.context.id, 'hostile-flyby');
+  assert.equal(focused[0].reasons.context.source, 'flyby-focus');
+  const routed = rank({ routeId: route.id });
+  assert.equal(routed[0].id, route.id);
+  assert.equal(routed[0].reasons.context.id, 'route-anchor');
+  const pointerOverFocus = rankMasslineIntent(p, candidates, {
+    maxRange: 390,
+    aim: { active: true, point: { x: wreck.pos.x, z: wreck.pos.z } },
+    isHostile: (candidate) => candidate.id === hostile.id,
+    focusId: hostile.id,
+  });
+  assert.equal(pointerOverFocus[0].id, wreck.id,
+    'a cursor on the wreck outranks the transient Focus bias');
+  assert.equal(pointerOverFocus[0].reasons.context.id, 'tow/salvage');
 });
 
 test('PQ-004 hysteresis holds a marginal challenger for 200 ms but obeys precise paint and deliberate reversal immediately', () => {
@@ -311,7 +289,8 @@ test('no Massline acquisition receipt survives a save-load or new-game boundary'
 // therefore (grammar rule 2) a state that does not exist. Showing a world-anchored MARK on the
 // candidate plus a caption beside it is the intended change; it needs no connector precisely
 // because the mark sits on the target.
-test('worker acquisition reaches the main HUD and clears when its owner resets', () => {
+test('worker acquisition reaches the main HUD and clears when its owner resets', t => {
+  allowConsecutiveSubmittedHudDraws(t);
   const h = createRuntimeHarness();
   h.system.update(1 / 60, h.state);
   assert.equal(h.state.masslineAcquisition.selected.targetId, h.anchor.id);
@@ -343,6 +322,7 @@ test('worker acquisition reaches the main HUD and clears when its owner resets',
     hud = Object.assign({}, masslineHud);
     hud.init({ state: main, helpers: { worldToScreen: ({ x, z }) => ({ x: x + 300, y: z + 200, onScreen: true }) } });
     hud.update(1 / 60, main);
+    const submitted = hud.paintSubmittedLineMark(main);
     const mark = findByClass(document.getElementById('sf-ml2'), 'ml2-preview-mark');
     assert.equal(mark.style.display, 'block', 'the projected owner receipt drives the actual HUD mark');
     h.anchor.alive = false;
@@ -357,6 +337,7 @@ test('worker acquisition reaches the main HUD and clears when its owner resets',
     main.masslineAcquisition = domains.get('masslineAcquisition');
     assert.equal(main.masslineAcquisition, null, 'owner reset clears the mirrored receipt');
     hud.update(1 / 60, main);
+    hud.paintSubmittedLineMark(main, submitted);
     assert.equal(mark.style.display, 'none', 'reset removes the stale mark');
     h.anchor.alive = true;
     h.system.update(1 / 60, h.state);
@@ -378,7 +359,21 @@ test('worker acquisition reaches the main HUD and clears when its owner resets',
   }
 });
 
-test('the acquisition preview marks the candidate itself and never draws a cable-like line', () => {
+function allowConsecutiveSubmittedHudDraws(t) {
+  let now = 0;
+  t.mock.method(performance, 'now', () => { now += 100; return now; });
+}
+
+function submittedHudDraws(hud, state) {
+  let mark = null;
+  return () => {
+    hud.update(1 / 60, state);
+    mark = hud.paintSubmittedLineMark(state, mark);
+  };
+}
+
+test('the acquisition preview marks the candidate itself and never draws a cable-like line', t => {
+  allowConsecutiveSubmittedHudDraws(t);
   const previousEnabled = MASSLINE2_FLAGS.enabled;
   const previousThrow = MASSLINE2_FLAGS.throw;
   const previousDocument = globalThis.document;
@@ -428,9 +423,20 @@ test('the acquisition preview marks the candidate itself and never draws a cable
     const line = findByClass(root, 'ml2-preview-line');
     assert.ok(preview, 'Massline HUD must mount its pre-latch caption');
     assert.ok(mark, 'Massline HUD must mount its world-anchored acquisition mark');
-
+    assert.equal(mark.style.display, 'none', 'a HUD update alone cannot publish a target');
+    const drawn = state.masslineAcquisition;
+    let submittedMark = null;
+    state.render = { ...state.render, getSubmittedLineMark: () => submittedMark };
+    state.masslineAcquisition = { ...drawn, selected: { ...drawn.selected, targetId: 'new-mirror-target' } };
+    submittedMark = hud.paintSubmittedLineMark(state, null, drawn);
     assert.equal(mark.style.display, 'block',
-      'the mark must be drawn ON the candidate the Massline will grab');
+      'the submitted mark must be drawn ON the candidate the Massline will grab');
+    assert.equal(submittedMark?.selected.targetId, anchor.id);
+    assert.ok(Object.isFrozen(submittedMark.selected));
+    hud.update(1 / 60, state);
+    assert.equal(flightKeyDownDescriptor(state, { code: 'KeyF' }, null).tetherPreview.selected.targetId,
+      anchor.id, 'the input edge samples the last painted mark even if the worker mirror advanced');
+    state.masslineAcquisition = drawn;
     // PQ: the latch state moved ONTO the mark (3a97031a8 "Show the Massline latch as a shape on
     // the target"): a valid target says CAN as the open-diamond shape, and F4 gave the mark's
     // accessible label the mass verdict — assistive tech hears what the swing will feel like,
@@ -453,19 +459,41 @@ test('the acquisition preview marks the candidate itself and never draws a cable
 
     const writes = trackDomWriteCalls([preview, mark, line.parentNode]);
     hud.update(1 / 60, state);
+    submittedMark = hud.paintSubmittedLineMark(state, submittedMark);
     assert.equal(writes.count(), 0,
       'an unchanged acquisition receipt must not rewrite stable HUD styles, classes, or attributes');
+
+    anchor.occupantGeneration = 41;
+    drawn.selected.occupantGeneration = 41;
+    const represented = { ...anchor, pos: { x: 60, z: 70 } };
+    const actors = new Map([[anchor.id, represented]]);
+    state.render.combatActors = { active: true, entities: actors,
+      owns: (id, generation) => actors.get(id)?.occupantGeneration === generation };
+    submittedMark = hud.paintSubmittedLineMark(state);
+    assert.equal(submittedMark?.selected.occupantGeneration, 41);
+    assert.equal(mark.style.transform, 'translate3d(360px, 270px, 0)', 'the mark follows the represented pose');
+    actors.set(anchor.id, { ...represented, occupantGeneration: 42 });
+    submittedMark = hud.paintSubmittedLineMark(state, submittedMark);
+    assert.equal(mark.style.display, 'none');
+    assert.equal(flightKeyDownDescriptor(state, { code: 'KeyF' }, null).tetherPreview.selected, null);
+    delete state.render.combatActors;
+    anchor.occupantGeneration = 43;
+    hud.update(1 / 60, state);
+    submittedMark = hud.paintSubmittedLineMark(state, submittedMark);
+    assert.equal(mark.style.display, 'none', 'the facade fallback must also match the exact occupant');
 
     assert.equal(root.classList.contains('ml2-reduced-motion'), true);
 
     state.player.tether = { active: true, targetId: anchor.id, restLength: 180 };
     hud.update(1 / 60, state);
+    submittedMark = hud.paintSubmittedLineMark(state, submittedMark);
     assert.equal(preview.attributes['data-throw-cue'], '0', 'a held solid asteroid cannot be thrown');
 
     const payload = target(21, 'payload', 200, 155, { mass: 20, radius: 7 });
     state.entities.set(payload.id, payload);
     state.player.tether.targetId = payload.id;
     hud.update(1 / 60, state);
+    hud.paintSubmittedLineMark(state, submittedMark);
     assert.equal(preview.attributes['data-throw-cue'], '1', 'a held cargo payload still shows its throw control');
     hud.destroy();
   } finally {
@@ -492,44 +520,23 @@ test('flying at a heavy hull past a pebble grabs the hull, not the pebble', () =
     id: 'player', type: 'ship', alive: true, team: 0,
     pos: { x: 0, z: 0 }, vel: { x: 110, z: 0 }, rot: 0, radius: 8, mass: 220,
   };
-  const intentDir = { x: 1, z: 0 };                 // nose-forward, no turn, no strafe
   const hull = target('freighter', 'ship', 300, 0, { mass: 4200, radius: 32, vx: 12 });
   const pebble = target('pebble', 'asteroid', 70, 18, { mass: 12, radius: 3 });
-  const candidates = [hull, pebble];
   const opts = {
-    turnIntent: 0, moveZ: 1, intentDir,
-    cursorPrecisionOf: () => 0,
-    isHostile: () => false,
-  };
-  const context = scoring.classifyMasslineIntent(p, candidates, opts);
-  assert.equal(context.id, 'precision-pick',
-    'ordinary straight-line flight with nothing painted is the fallback profile');
-
-  const ranked = scoring.rankMasslineTargets(p, candidates, {
-    maxRange: 390, context, intentDir,
-    cursorPrecisionOf: () => 0,
+    maxRange: 390,
+    aim: { active: false, heading: { x: 1, z: 0 } },   // nose-forward, no turn, no strafe
     isHostile: () => false,
     ownershipOf: () => 'neutral',
     reachAllowanceOf: (candidate) => candidate.radius || 0,
-  });
+  };
+  const ranked = rankMasslineIntent(p, [hull, pebble], opts);
   assert.equal(ranked[0].id, hull.id,
     'the 4200-mass hull you are flying at must outrank a 12-mass pebble four times closer');
-  const contributions = ranked[0].reasons.context.contributions;
-  assert.ok(contributions.mass > 0,
-    'the fallback profile must actually spend weight on mass — a zero-weighted axis is dead code');
 
-  // Proximity is still the stronger authored signal; mass breaks the tie it could not break before.
-  // A near body that is a genuinely useful anchor (>= the MASS_IDEAL_LO comfort floor) still wins.
+  // Closeness is still a strong signal; mass only breaks the tie it could not break before. A near
+  // body that is a genuinely useful anchor still wins over a distant hull.
   const realAnchor = target('near-anchor', 'asteroid', 70, 18, { mass: 400, radius: 9 });
-  const nearWins = scoring.rankMasslineTargets(p, [hull, realAnchor], {
-    maxRange: 390,
-    context: scoring.classifyMasslineIntent(p, [hull, realAnchor], opts),
-    intentDir,
-    cursorPrecisionOf: () => 0,
-    isHostile: () => false,
-    ownershipOf: () => 'neutral',
-    reachAllowanceOf: (candidate) => candidate.radius || 0,
-  });
+  const nearWins = rankMasslineIntent(p, [hull, realAnchor], opts);
   assert.equal(nearWins[0].id, realAnchor.id,
     'mass must break the pebble tie without making every close, useful anchor lose to distant bulk');
 });
@@ -554,6 +561,184 @@ test('a press latches the candidate the previous frame published, even when the 
   assert.equal(h.created[0].targetId, rendered,
     'the latch must consume the candidate the HUD rendered, not one rebuilt on the press tick');
   assert.equal(h.latched[0]?.previewMatched, true);
+});
+
+test('F latches the marked life when another body crosses onto the captured pointer', t => {
+  const previousEnabled = MASSLINE2_FLAGS.enabled;
+  MASSLINE2_FLAGS.enabled = true;
+  t.after(() => { MASSLINE2_FLAGS.enabled = previousEnabled; });
+  const h = createSteppedHarness();
+  h.left.type = h.right.type = 'ship';
+  h.left.occupantGeneration = 12;
+  h.right.occupantGeneration = 13;
+  stepRuntime(h, (state) => {
+    state.input.aimIntentActive = true;
+    state.input.aimWorld = { ...h.right.pos };
+  });
+  const receipt = h.state.masslineAcquisition;
+  const mark = Object.freeze({ ...receipt, displayed: true, submittedPicture: true,
+    sourceId: h.state.playerId, sourceGeneration: h.state.entities.get(h.state.playerId).occupantGeneration ?? null,
+    selected: Object.freeze({ ...receipt.selected }),
+  });
+  h.state.render = { ...h.state.render, getSubmittedLineMark: () => mark };
+
+  const aim = { ...h.right.pos, active: true };
+  const { tetherPreview } = flightKeyDownDescriptor(h.state, { code: 'KeyF' }, aim);
+  assert.equal(tetherPreview?.selected.targetId, h.right.id);
+  [h.right.pos, h.left.pos] = [h.left.pos, h.right.pos];
+  stepRuntime(h, (state) => {
+    state.input.aimWorld = aim;
+    state.input.actions.tetherFire = true;
+    state.input.actions.tetherPreview = tetherPreview;
+  });
+
+  assert.equal(h.created[0]?.targetId, h.right.id);
+  assert.equal(h.latched[0]?.previewMatched, true);
+});
+
+test('a marked F edge explicitly refuses an expired, recycled, out-of-range or obstructed life', () => {
+  for (const reason of ['preview-stale', 'target-lost', 'out-of-range', 'blocked']) {
+    const h = createSteppedHarness();
+    h.right.occupantGeneration = 13;
+    stepRuntime(h, (state) => {
+      state.input.aimIntentActive = true;
+      state.input.aimWorld = h.right.pos;
+    });
+
+    const { tetherPreview } = flightKeyDownDescriptor(h.state, { code: 'KeyF' });
+    assert.equal(tetherPreview?.selected.occupantGeneration, 13);
+    if (reason === 'target-lost') h.right.occupantGeneration = 27;
+    else if (reason === 'preview-stale') h.state.simTime = tetherPreview.validUntil + 0.1;
+    else if (reason === 'out-of-range') h.right.pos = { x: 600, z: 0 };
+    else {
+      const obstacle = target(4, 'asteroid', 60, 75, { radius: 25 });
+      h.state.entities.set(obstacle.id, obstacle);
+      h.state.entityList.push(obstacle);
+    }
+    stepRuntime(h, (state) => {
+      state.input.actions.tetherFire = true;
+      state.input.actions.tetherPreview = tetherPreview;
+    });
+
+    assert.equal(h.created.length, 0);
+    assert.deepEqual(h.denied[0], { reason, targetId: h.right.id });
+  }
+});
+
+test('a runtime with the Line HUD disabled ranks with the captured ray', t => {
+  const previousEnabled = MASSLINE2_FLAGS.enabled;
+  MASSLINE2_FLAGS.enabled = false;
+  t.after(() => { MASSLINE2_FLAGS.enabled = previousEnabled; });
+  const h = createSteppedHarness();
+  h.state.render = { ...h.state.render, getSubmittedLineMark: () => {
+    assert.fail('the disabled HUD must not own keyboard acquisition');
+  } };
+  const { tetherPreview } = flightKeyDownDescriptor(h.state, { code: 'KeyF' },
+    { ...h.right.pos, active: true });
+  assert.equal(tetherPreview.selected, null);
+  stepRuntime(h, (state) => {
+    state.input.aimIntentActive = true;
+    state.input.aimWorld = h.left.pos;
+    state.input.actions.tetherFire = true;
+    state.input.actions.tetherPreview = tetherPreview;
+  });
+  assert.equal(h.created[0]?.targetId, h.right.id);
+});
+
+test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed life', async t => {
+  const previousEnabled = MASSLINE2_FLAGS.enabled;
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  globalThis.document = fakeDocument();
+  globalThis.window = { innerWidth: 1440, innerHeight: 900 };
+  MASSLINE2_FLAGS.enabled = true;
+  t.after(() => {
+    MASSLINE2_FLAGS.enabled = previousEnabled;
+    if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  });
+
+  for (const outcome of ['attached', 'no packet', 'locking', 'reused before paint', 'reused after press',
+    'relocked after press', 'out-of-range', 'blocked']) {
+    await t.test(outcome, () => {
+      const h = createSteppedHarness();
+      const { state } = h;
+      stepRuntime(h, () => {});
+      assert.ok(state.masslineAcquisition?.selected);
+      const packet = outcome === 'no packet' ? null : state.masslineAcquisition;
+      const seed = target(17, 'massSeed', 120, 0, { mass: 100, radius: 12 });
+      seed.occupantGeneration = 73;
+      seed.data = { massSeedState: { phase: outcome === 'locking' ? 'locking' : 'active',
+        tetherEligible: outcome !== 'locking' } };
+      state.entities.set(seed.id, seed);
+      state.entityList.push(seed);
+      publishMassSeedLatchPreview(state, seed, true);
+      if (outcome === 'reused before paint') seed.occupantGeneration++;
+      let currentMark = null;
+      state.render = { ...state.render, getSubmittedLineMark: () => currentMark };
+      const hud = Object.assign({}, masslineHud);
+      hud.init({ state, helpers: { worldToScreen: ({ x, z }) => ({ x: x + 300, y: z + 200, onScreen: true }) } });
+      try {
+        hud.update(1 / 60, state);
+        currentMark = hud.paintSubmittedLineMark(state, null, packet);
+        const mark = findByClass(document.getElementById('sf-ml2'), 'ml2-preview-mark');
+        const hidden = outcome === 'reused before paint';
+        assert.equal(mark.style.display, hidden ? 'none' : 'block');
+        if (!hidden) assert.match(mark.attributes['aria-label'], outcome === 'locking' ? /LOCKING/ : /HOLDS/);
+        const { tetherPreview } = flightKeyDownDescriptor(state, { code: 'KeyF' });
+        if (hidden || outcome === 'locking') assert.equal(tetherPreview.selected, null);
+        else {
+          assert.equal(tetherPreview.selected?.targetId, seed.id);
+          assert.equal(tetherPreview.selected.occupantGeneration, 73);
+        }
+        if (outcome === 'reused after press') seed.occupantGeneration++;
+        if (outcome === 'relocked after press') seed.data.massSeedState = { phase: 'locking', tetherEligible: false };
+        if (outcome === 'out-of-range') seed.pos = { x: 600, z: 0 };
+        if (outcome === 'blocked') {
+          const obstacle = target(18, 'asteroid', 60, 0, { radius: 25 });
+          state.entities.set(obstacle.id, obstacle);
+          state.entityList.push(obstacle);
+        }
+        stepRuntime(h, () => {
+          state.input.actions.tetherFire = true;
+          state.input.actions.tetherPreview = tetherPreview;
+        });
+        if (outcome === 'attached' || outcome === 'no packet') assert.equal(h.created[0]?.targetId, seed.id);
+        else {
+          assert.equal(h.created.length, 0);
+          const reason = { locking: 'no-target', 'reused before paint': 'no-target',
+            'reused after press': 'target-lost', 'relocked after press': 'target-lost' }[outcome] ?? outcome;
+          assert.equal(h.denied[0]?.reason, reason);
+        }
+      } finally {
+        hud.destroy();
+      }
+    });
+  }
+});
+
+test('an uncovered submission is required before F can consume a picture-owned target', t => {
+  const previousEnabled = MASSLINE2_FLAGS.enabled;
+  MASSLINE2_FLAGS.enabled = true;
+  t.after(() => { MASSLINE2_FLAGS.enabled = previousEnabled; });
+  const h = createSteppedHarness();
+  stepRuntime(h, state => {
+    state.input.aimIntentActive = true;
+    state.input.aimWorld = h.right.pos;
+  });
+  assert.equal(h.state.masslineAcquisition?.selected?.targetId, h.right.id);
+  h.state.render = { ...h.state.render, getSubmittedLineMark: () => null };
+  const { tetherPreview } = flightKeyDownDescriptor(h.state, { code: 'KeyF' }, () => {
+    assert.fail('picture-owned input must not sample a newer aim ray');
+  });
+  assert.equal(tetherPreview.submittedPicture, true);
+  assert.equal(tetherPreview.selected, null);
+  stepRuntime(h, state => {
+    state.input.actions.tetherFire = true;
+    state.input.actions.tetherPreview = tetherPreview;
+  });
+  assert.equal(h.created.length, 0);
+  assert.equal(h.denied[0]?.reason, 'no-target');
 });
 
 // …and previewMatched must be a real signal, not a tautology. When the published receipt cannot be
@@ -600,8 +785,8 @@ test('only genuine input-owned aim intent can steer Massline acquisition', () =>
   const gunnedSelection = gunned.state.masslineAcquisition?.selected;
   assert.equal(gunnedSelection?.targetId, steering.right.id,
     'a weapon lead point must not move the Massline candidate onto the gun target');
-  assert.equal(gunnedSelection?.reasons?.context?.axes?.cursor, 0,
-    'a synthesised gun solution must contribute nothing to the cursor axis');
+  assert.equal(gunnedSelection?.reasons?.context?.axes?.aim, baseline?.reasons?.context?.axes?.aim,
+    'a synthesised gun solution must contribute nothing to the aim axis (it stays the heading read)');
   assert.equal(gunnedSelection?.context, baseline?.context,
     'and it must not even change which contextual profile is selected');
 
@@ -917,7 +1102,8 @@ function findByClass(root, className) {
   return null;
 }
 
-test('a Ready Detonator names the live key and stays on its body beside a separate floor till', () => {
+test('a Ready Detonator names the live key and stays on its body beside a separate floor till', t => {
+  allowConsecutiveSubmittedHudDraws(t);
   const previousEnabled = MASSLINE2_FLAGS.enabled, previousDocument = globalThis.document,
     previousWindow = globalThis.window;
   const document = fakeDocument();
@@ -937,43 +1123,43 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
       selected: { targetId: dart.id, occupantGeneration: dart.occupantGeneration, status: 'ready' } } };
   const floorRects = [];
   const hud = Object.assign({}, masslineHud);
+  const submit = submittedHudDraws(hud, state);
   try {
     hud.init({ state, registry: { get: () => ({ hud: { getFloorPadLabelRects: () => floorRects } }) },
       helpers: { worldToScreen: ({ x, z }) => ({ x: x + 150, y: z + 200, onScreen: true }) } });
-    hud.update(1 / 60, state);
+    submit();
     const root = document.getElementById('sf-ml2');
     const mark = findByClass(root, 'ml2-preview-mark');
     const words = findByClass(root, 'ml2-preview');
-    // 08 §4: with keyboard and mouse the aim tag names the hand on the target — the Line is RMB.
-    assert.equal(words.textContent, 'RMB · Latch Detonator');
-    assert.equal(mark.attributes['aria-label'], 'RMB · Latch Detonator');
+    // The aim tag names the active keyboard binding for the Line.
+    assert.equal(words.textContent, 'F · Latch Detonator');
+    assert.equal(mark.attributes['aria-label'], 'F · Latch Detonator');
     assert.equal(words.attributes['data-target-id'], '20');
     const onBody = mark.style.transform;
     assert.match(onBody, /310px,\s*280px/);
     const above = words.style.transform;
     const [x, y] = [...above.matchAll(/(-?\d+)px/g)].map(match => Number(match[1]));
     floorRects.push({ x: x + 20, y, w: 160, h: 24 });
-    hud.update(1 / 60, state);
+    submit();
     assert.equal(mark.style.transform, onBody);
     assert.equal(words.style.display, 'block');
     assert.notEqual(words.style.transform, above, 'the words yield to the cached price label');
     assert.match(words.style.transform, /,\s*296px,/);
 
-    // A keyboard rebind of the Line does not move the mouse button the tag names.
     state.settings.controls.bindings.tether = ['KeyY'];
-    hud.update(1 / 60, state);
-    assert.equal(words.textContent, 'RMB · Latch Detonator');
+    submit();
+    assert.equal(words.textContent, 'Y · Latch Detonator');
     dart.occupantGeneration++;
-    hud.update(1 / 60, state);
+    submit();
     assert.doesNotMatch(words.textContent, /Detonator/);
 
     state.masslineAcquisition.selected = { targetId: crate.id, occupantGeneration: crate.occupantGeneration, status: 'ready' };
-    hud.update(1 / 60, state);
-    assert.equal(words.textContent, 'RMB · TUG');
+    submit();
+    assert.equal(words.textContent, 'Y · TUG');
     assert.equal(words.attributes['data-target-id'], '21');
     state.masslineAcquisition.selected = { targetId: dart.id, occupantGeneration: dart.occupantGeneration,
       status: 'blocked', reason: 'blocked' };
-    hud.update(1 / 60, state);
+    submit();
     assert.doesNotMatch(words.textContent, /Detonator/);
   } finally {
     hud.destroy(); MASSLINE2_FLAGS.enabled = previousEnabled;
@@ -982,7 +1168,8 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
   }
 });
 
-test('cached HUD geometry moves the mass words without moving the world mark or sampling DOM each frame', () => {
+test('cached HUD geometry moves the mass words without moving the world mark or sampling DOM each frame', t => {
+  allowConsecutiveSubmittedHudDraws(t);
   const previousEnabled = MASSLINE2_FLAGS.enabled, previousDocument = globalThis.document,
     previousWindow = globalThis.window;
   const document = fakeDocument();
@@ -997,10 +1184,11 @@ test('cached HUD geometry moves the mass words without moving the world mark or 
     masslineAcquisition: { id: 'layout', selected: { targetId: body.id, status: 'ready' } } };
   let obstacles = Object.freeze([]), measurements = 0;
   const hud = Object.assign({}, masslineHud);
+  const submit = submittedHudDraws(hud, state);
   try {
     hud.init({ state, registry: { get: () => ({ hud: { getFlightTextObstacles: () => obstacles } }) },
       helpers: { worldToScreen: ({ x, z }) => ({ x: x + 150, y: z + 200, onScreen: true }) } });
-    hud.update(1 / 60, state);
+    submit();
     const root = document.getElementById('sf-ml2'), mark = findByClass(root, 'ml2-preview-mark'),
       words = findByClass(root, 'ml2-preview');
     const anchored = mark.style.transform, oldPosition = words.style.transform;
@@ -1010,7 +1198,7 @@ test('cached HUD geometry moves the mass words without moving the world mark or 
     // (dbe362bec1 / 9aff7cb828: a rect over the cue itself hides the whole preview — mark included —
     // so the fixture must not lay its obstacle across the body's cue point.)
     obstacles = Object.freeze([{ owner: 'radar', left: x - 4, top: y - 4, width: 140, height: 20 }]);
-    hud.update(1 / 60, state);
+    submit();
     assert.notEqual(words.style.transform, oldPosition, 'a changed HUD snapshot repaints even in a stationary world');
     assert.equal(mark.style.transform, anchored);
     assert.equal(words.style.display, 'block');
@@ -1018,12 +1206,12 @@ test('cached HUD geometry moves the mass words without moving the world mark or 
     // rock is lighter than the hull, so it TOWs) instead of the mass register, which stays on the dossier.
     assert.match(words.textContent, /TOW/);
     const measured = measurements;
-    hud.update(1 / 60, state);
+    submit();
     assert.equal(measurements, measured, 'an unchanged frame does not measure the label again');
     // A screen-covering rect swallows the latch point itself: the whole preview stands down —
     // the world mark too (576c1b986b: world marks hide under HUD rects) — not just the words.
     obstacles = Object.freeze([{ owner: 'panel', left: 0, top: 0, width: 390, height: 664 }]);
-    hud.update(1 / 60, state);
+    submit();
     assert.equal(words.style.display, 'none');
     assert.equal(mark.style.display, 'none');
     assert.equal(mark.style.transform, anchored, 'the mark keeps its last world-anchored position while hidden');
@@ -1060,6 +1248,7 @@ test('R12: the bracket reads the player body mass the hover tag reads (mirrored 
     hud = Object.assign({}, masslineHud);
     hud.init({ state, helpers: { worldToScreen: ({ x, z }) => ({ x: x + 300, y: z + 200, onScreen: true }) } });
     hud.update(1 / 60, state);
+    hud.paintSubmittedLineMark(state);
     const mark = findByClass(document.getElementById('sf-ml2'), 'ml2-preview-mark');
     assert.match(mark.attributes['aria-label'], /TUG/, 'bracket word follows lineBodyMassT(player), as the hover tag does');
     assert.doesNotMatch(mark.attributes['aria-label'], /ANCHOR/);

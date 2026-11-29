@@ -5,10 +5,13 @@
 // Run: node --test test/chronicler-news-headline-save.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 
 import { createSimulation } from '../src/core/sim.js';
 import { chronicler } from '../src/systems/chronicler.js';
-import { FACT_EVENTS } from '../src/chronicler/schema.js';
+import { CHRONICLER_VERSION, FACT_EVENTS } from '../src/chronicler/schema.js';
+import { restorePrepareSaveJsonAsync } from '../src/save/saveWorker.js';
+import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 
 function boot() {
   const sim = createSimulation({ seed: 4242, systems: [chronicler] });
@@ -29,6 +32,46 @@ test('a recorded news headline survives serialize/deserialize', () => {
   const after = facts(t.state).filter((f) => f.event === 'news:headline');
   assert.equal(after.length, 1);
   assert.equal(after[0].details.note, before[0].details.note);
+});
+
+test('the exact v17 fixture restores an empty archive through the incremental Chronicler owner', async () => {
+  const raw = await readFile(new URL('./fixtures/saves/continue-v17-tether.json', import.meta.url), 'utf8');
+  const prepared = await restorePrepareSaveJsonAsync(raw, CURRENT_VERSION);
+  assert.equal(prepared.ok, true);
+  assert.equal(prepared.version, 17);
+  assert.deepEqual(prepared.env.data.chronicler, {});
+  const t = boot();
+  try {
+    t.bus.emit('news:headline', { headline: 'KEEP OUTGOING CAMPAIGN SEPARATE', kind: 'aftermath' });
+    t.sim.step();
+    assert.equal(facts(t.state).length, 1);
+    t.state.simTime = prepared.env.data.entities.simTime;
+    const restore = t.chron.deserializeChunked(prepared.env.data.chronicler);
+    assert.equal(restore.next().done, false);
+    assert.equal(facts(t.state).length, 1, 'candidate validation leaves live history alone');
+    assert.equal(restore.next().done, true);
+    assert.equal(facts(t.state).length, 0);
+    assert.equal(t.state.chronicler.clock, 2);
+  } finally {
+    t.sim.dispose();
+  }
+});
+
+test('partial or versioned malformed archives fail without clearing live memory', () => {
+  const t = boot();
+  try {
+    t.bus.emit('news:headline', { headline: 'THE ARCHIVE REMEMBERS', kind: 'aftermath' });
+    t.sim.step();
+    const before = t.chron.serialize();
+    for (const input of [{ schemaVersion: CHRONICLER_VERSION + 1 }, { stories: [] }, []]) {
+      assert.throws(() => t.chron.deserialize(input), /unsupported schemaVersion/);
+      assert.deepEqual(t.chron.serialize(), before);
+    }
+    assert.throws(() => t.chron.deserialize({ schemaVersion: CHRONICLER_VERSION }), /config must be an object/);
+    assert.deepEqual(t.chron.serialize(), before);
+  } finally {
+    t.sim.dispose();
+  }
 });
 
 test('every event the chronicler can record has a stage table entry, so no saved fact can throw on load', async () => {

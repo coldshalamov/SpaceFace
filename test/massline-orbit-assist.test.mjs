@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import * as flightV3Module from '../src/systems/flightV3.js';
+import { input as flightInput } from '../src/systems/input.js';
 import {
   ORBIT_ASSIST_ENGAGE_V1,
   ORBIT_ASSIST_TUNING_V1,
@@ -432,6 +433,88 @@ test('Flight V3 wires the yaw-only helper without adding a tether impulse', () =
   assert.equal(command.impulses.length, 0);
   assert.equal(harness.player._flightFrame.orbitAssist.active, true);
   assert.equal(harness.player._flightFrame.orbitAssist.intentSource, 'flight');
+});
+
+test('Standard keyboard packets fly the attached orbit and restore strafe off the Line', () => {
+  for (const [run, forward, turn, direction] of [
+    [{ kind: 'survival', phase: 'active', ruleset: 'swarm', wave: 3 }, 'KeyW', 'KeyD', 1],
+    [{ kind: 'adventure', phase: 'active' }, 'ArrowUp', 'ArrowLeft', -1],
+  ]) {
+    const { state, bus, player, anchor } = makeFlightHarness();
+    state.run = run;
+    state.settings = createGameState(47).settings;
+    state.input.mouseNdc = { x: 0, y: 0 };
+    player._orbitAssistEngage = null;
+    player.rot *= direction;
+    player.vel.z = 30 * direction;
+    anchor.vel.z = 6 * direction;
+    const host = Object.create(flightInput);
+    host.init({ state, bus });
+    const flight = Object.create(flightV3Module.flightV3);
+    flight.init({ state, bus });
+    const send = (code, pressed = true) => host.ingestLaneDomEvent({
+      type: pressed ? 'keydown' : 'keyup', code, pressed,
+    });
+    const steer = () => {
+      state.simTime += DT;
+      state.tick += 1;
+      host.update(DT, state);
+      flight.update(DT, state);
+      return consumePhysicsCommand(player);
+    };
+    host.ingestLaneDomEvent({ type: 'viewport', width: 640, height: 480 });
+    host.ingestLaneDomEvent({ type: 'mousemove', clientX: 320, clientY: 240, movementX: 1 });
+    host.ingestLaneDomEvent({ type: 'cursorProjection', x: 200, z: 0 });
+    send(forward);
+    send(turn);
+    steer();
+    assert.equal(state.input.turnIntent, direction, `${forward}+${turn} reaches the flight owner as yaw`);
+    assert.equal(state.input.turnIntentFromAim, false);
+    assert.equal(state.input.moveX, 0, 'the chord does not also push sideways');
+    assert.equal(state.input.aimAngle, 0, 'the mouse remains available to aim weapons');
+    let command;
+    for (let i = 0; i < Math.ceil(ORBIT_ASSIST_ENGAGE_V1.chordDwellS / DT); i++) {
+      command = steer();
+    }
+    const frame = player._flightFrame;
+    assert.equal(frame.orbitAssist.active, true);
+    assert.equal(frame.orbitAssist.reason, 'engaged');
+    const expectedRate = (player.vel.z - anchor.vel.z) / 120;
+    assert.ok(Math.abs(frame.targetYawRate - expectedRate) < 1e-9, 'the kernel commands the live relative angular rate');
+    assert.equal(Math.sign(command.control.torque.y), direction);
+    assert.equal(command.impulses.length, 0);
+
+    send(turn, false);
+    steer();
+    assert.equal(state.input.turnIntentFromAim, true, 'release gives the mouse its helm back');
+    state.player.tether.active = false;
+    send(turn);
+    steer();
+    assert.equal(state.input.turnIntentFromAim, true);
+    assert.equal(state.input.moveX, direction, 'the same key strafes under thrust off the Line');
+    if (turn === 'ArrowLeft') {
+      send(forward, false);
+      steer();
+      assert.equal(state.input.turnIntent, direction, 'an arrow without thrust still turns off the Line');
+      assert.equal(state.input.moveX, 0);
+    }
+  }
+});
+
+test('Flight V3 carries an orbit yaw rate through aim steering and coast authority', () => {
+  for (const carry of [false, true]) {
+    const { state, player, bus } = makeFlightHarness();
+    state.input.turnIntentFromAim = !carry;
+    if (carry) state.input.moveZ = state.input.turnIntent = 0;
+    const flight = Object.create(flightV3Module.flightV3);
+    flight.init({ state, bus });
+    flight.update(DT, state);
+    const frame = player._flightFrame;
+    assert.equal(frame.orbitAssist.active, true);
+    assert.equal(frame.orbitAssist.carry === true, carry);
+    assert.ok(Math.abs(frame.targetYawRate - frame.orbitAssist.desiredYawRate) < 1e-9,
+      `physical yaw request ${frame.targetYawRate} differs from the orbit controller's ${frame.orbitAssist.desiredYawRate}`);
+  }
 });
 
 test('Flight V3 preserves manual yaw when turning without forward thrust on a loaded line', () => {

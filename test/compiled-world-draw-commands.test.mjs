@@ -1,0 +1,301 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from '../vendor/three.module.js';
+import {
+  admitCompiledProjectionGroup, admitCompiledRigidLayout, createCompiledWorldDrawCommands,
+  invalidateCompiledProjectionGroup, invalidateCompiledRigidLayout,
+} from '../src/render/compiledWorldDrawCommands.js';
+
+test('compiled object/group rows are reused across passes and intersect the live indexed range', () => {
+  const table = createCompiledWorldDrawCommands();
+  const object = {};
+  const sourceMaterial = {};
+  const geometry = { index: { count: 30 }, drawRange: { start: 2, count: 24 } };
+  const group = { start: 6, count: 24, materialIndex: 0 };
+  const row = table.resolve(object, geometry, sourceMaterial, group);
+
+  assert.deepEqual([row.start, row.count], [6, 20]);
+  assert.strictEqual(table.resolve(object, geometry, sourceMaterial, group), row);
+  assert.notStrictEqual(table.resolve({}, geometry, sourceMaterial, group), row);
+  assert.notStrictEqual(table.resolve(object, geometry, sourceMaterial, { ...group }), row);
+
+  geometry.index = { count: 15 };
+  assert.strictEqual(table.resolve(object, geometry, sourceMaterial, group), row);
+  assert.strictEqual(row.index, geometry.index);
+  assert.deepEqual([row.start, row.count], [6, 9]);
+
+  group.start = -3;
+  group.count = 6;
+  assert.deepEqual([table.resolve(object, geometry, sourceMaterial, group).start, row.count], [2, 1]);
+  const whole = table.resolve(object, geometry, sourceMaterial, null);
+  assert.deepEqual([whole.start, whole.count], [2, 13]);
+});
+
+test('row reflects a material or geometry replacement and declines unsupported dispatch', () => {
+  const table = createCompiledWorldDrawCommands();
+  const object = {};
+  const geometry = { index: { count: 9 }, drawRange: { start: 0, count: Infinity } };
+  const first = {};
+  const next = {};
+  const row = table.resolve(object, geometry, first, null);
+
+  assert.strictEqual(table.resolve(object, geometry, next, null), row);
+  assert.strictEqual(row.sourceMaterial, next);
+  assert.equal(table.resolve(object, geometry, { wireframe: true }, null), null);
+  assert.equal(table.resolve(object, { ...geometry, index: null }, next, null), null);
+  assert.notStrictEqual(table.resolve(object, { ...geometry }, next, null), row);
+});
+
+function createContext() {
+  const listeners = new Map();
+  const canvas = {
+    width: 8, height: 8, style: {},
+    addEventListener(type, callback) { listeners.set(type, callback); },
+    removeEventListener(type) { listeners.delete(type); },
+    emit(type, event) { listeners.get(type)?.(event); },
+    setAttribute() {},
+  };
+  const constants = new Map();
+  const names = new Map();
+  const constant = (name) => {
+    if (!constants.has(name)) {
+      const value = 0x1000 + constants.size;
+      constants.set(name, value);
+      names.set(value, name);
+    }
+    return constants.get(name);
+  };
+  const uniforms = [{ name: 'map', type: 0x8b5e, size: 1 }];
+  const draws = [];
+  const context = new Proxy({
+    canvas,
+    drawingBufferWidth: 8,
+    drawingBufferHeight: 8,
+    getContextAttributes: () => ({ alpha: true, depth: true }),
+    getExtension: () => null,
+    getParameter(value) {
+      switch (names.get(value)) {
+        case 'VERSION': return 'WebGL 2.0 stub';
+        case 'ALIASED_LINE_WIDTH_RANGE': return [1, 1];
+        default: return 16;
+      }
+    },
+    getShaderPrecisionFormat: () => ({ precision: 23, rangeMin: 127, rangeMax: 127 }),
+    getProgramParameter(_program, value) {
+      if (value === constant('ACTIVE_UNIFORMS')) return uniforms.length;
+      if (value === constant('ACTIVE_ATTRIBUTES')) return 1;
+      return true;
+    },
+    getActiveUniform: (_program, index) => uniforms[index],
+    getActiveAttrib: () => ({ name: 'position', type: 0x8b51, size: 1 }),
+    getAttribLocation: () => 0,
+    getUniformLocation: (_program, name) => name,
+    getProgramInfoLog: () => '',
+    getShaderInfoLog: () => '',
+    getShaderParameter: () => true,
+    isContextLost: () => false,
+    drawElements(...args) { draws.push(args); },
+  }, {
+    get(target, key) {
+      if (key in target) return target[key];
+      if (/^[A-Z0-9_]+$/.test(key)) return constant(key);
+      if (key.startsWith('create')) return () => ({});
+      return () => {};
+    },
+  });
+  return { canvas, context, draws };
+}
+
+test('retained group projection preserves draw sequence with live visibility, layers and stale rows', async () => {
+  const { canvas, context } = createContext();
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 30);
+  const container = new THREE.Group();
+  scene.add(container);
+  container.layers.set(2);
+  const geometry = new THREE.PlaneGeometry();
+  const material = new THREE.MeshBasicMaterial({ transparent: true });
+  const observed = [];
+  const add = (name, x, parent = container) => {
+    const object = new THREE.Mesh(geometry, material);
+    object.position.set(x, 0, -5);
+    object.updateMatrix();
+    object.matrixAutoUpdate = false;
+    object.onBeforeRender = () => observed.push(name);
+    parent.add(object);
+    return object;
+  };
+  const hull = add('hull', 0);
+  const prop = add('prop', 0);
+  add('outside camera', 80);
+  const hidden = add('hidden', 0);
+  hidden.visible = false;
+  const layer = add('other layer', 0);
+  layer.layers.set(1);
+  admitCompiledProjectionGroup(container);
+  const commands = createCompiledWorldDrawCommands();
+  const draw = (retained = false) => {
+    observed.length = 0;
+    if (retained) renderer.renderCompiledWorld(scene, camera, commands);
+    else renderer.render(scene, camera);
+    return observed.slice();
+  };
+  assert.deepEqual(draw(), ['hull', 'prop']);
+  assert.deepEqual(draw(true), ['hull', 'prop']);
+  assert.equal(commands.metrics.projectionGroups, 1);
+  assert.equal(commands.metrics.projectionMeshes, 5);
+
+  prop.material = material.clone();
+  add('nested', 0, hull);
+  const swapped = container.children[0];
+  container.children[0] = container.children[1];
+  container.children[1] = swapped;
+  renderer.sortObjects = false;
+  layer.layers.enable(0);
+  assert.deepEqual(draw(), ['prop', 'hull', 'nested', 'other layer']);
+  assert.deepEqual(draw(true), ['prop', 'hull', 'nested', 'other layer']);
+  assert.equal(commands.metrics.projectionMeshes, 8);
+  container.visible = false;
+  assert.deepEqual(draw(true), []);
+  container.remove(hidden);
+  container.visible = true;
+  assert.deepEqual(draw(true), draw());
+  assert.equal(commands.metrics.projectionGroups, 2);
+  const staging = new THREE.Group();
+  staging.add(prop);
+  container.add(prop);
+  await Promise.resolve();
+  assert.deepEqual(draw(true), draw());
+  assert.equal(commands.metrics.projectionGroups, 3, 'admission staging can detach and restore a live child');
+  invalidateCompiledProjectionGroup(container);
+  assert.deepEqual(draw(true), draw());
+  assert.equal(commands.metrics.projectionGroups, 3);
+  renderer.dispose();
+});
+
+test('compiled indexed draws observe upload callbacks and reuse the current rigid binding lookup', () => {
+  function run(compiled) {
+    const { canvas, context, draws } = createContext();
+    const renderer = new THREE.WebGLRenderer({ canvas, context });
+    const target = new THREE.WebGLRenderTarget(8, 8);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const geometry = new THREE.PlaneGeometry();
+    geometry.setDrawRange(0, 6);
+    const texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    let uploadCalls = 0;
+    texture.onUpdate = () => {
+      uploadCalls++;
+      geometry.setDrawRange(3, 3);
+    };
+    texture.needsUpdate = true;
+    const material = new THREE.MeshBasicMaterial({ map: texture });
+    for (let i = 0; i < 2; i++) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.renderOrder = i;
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+    }
+    renderer.setRenderTarget(target);
+    const commands = createCompiledWorldDrawCommands();
+    if (compiled) renderer.renderCompiledWorld(scene, camera, commands);
+    else renderer.render(scene, camera);
+    return { draws, uploadCalls, metrics: commands.metrics };
+  }
+
+  const ordinary = run(false);
+  const compiled = run(true);
+  assert.equal(ordinary.uploadCalls, 1);
+  assert.equal(compiled.uploadCalls, 1);
+  assert.deepEqual(ordinary.draws.map(([, count, , offset]) => [count, offset]), [[3, 6], [3, 6]]);
+  assert.deepEqual(compiled.draws, ordinary.draws);
+  assert.equal(compiled.metrics.color, 2);
+  assert.equal(compiled.metrics.binding, 1);
+});
+
+test('environment-mapped draws keep native program selection while reusing compiled geometry', () => {
+  const { canvas, context, draws } = createContext();
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const target = new THREE.WebGLRenderTarget(8, 8);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const geometry = new THREE.PlaneGeometry();
+  const material = new THREE.MeshStandardMaterial();
+  for (let index = 0; index < 2; index++) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+  }
+  renderer.setRenderTarget(target);
+  const commands = createCompiledWorldDrawCommands();
+  renderer.renderCompiledWorld(scene, camera, commands);
+  assert.equal(commands.metrics.program, 1);
+
+  const environment = new THREE.Texture();
+  scene.environment = environment;
+  renderer.render(scene, camera);
+  const nativeArgs = draws.splice(0).slice(-2);
+  renderer.renderCompiledWorld(scene, camera, commands);
+  assert.equal(commands.metrics.program, 1);
+  assert.equal(commands.metrics.color, 4);
+  assert.deepEqual(draws, nativeArgs);
+  environment.dispose();
+  target.dispose();
+  renderer.dispose();
+});
+
+test('an admitted rigid layout skips schema preparation for ordered groups and falls back when replaced', () => {
+  const { canvas, context, draws } = createContext();
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const geometry = new THREE.PlaneGeometry();
+  geometry.clearGroups();
+  geometry.addGroup(0, 3, 0);
+  geometry.addGroup(3, 3, 0);
+  const material = new THREE.MeshBasicMaterial();
+  for (let i = 0; i < 2; i++) {
+    const mesh = new THREE.Mesh(geometry, [material]);
+    mesh.renderOrder = i;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+  }
+  const commands = createCompiledWorldDrawCommands();
+  renderer.setRenderTarget(new THREE.WebGLRenderTarget(8, 8));
+  renderer.render(scene, camera);
+  const reference = draws.splice(0);
+
+  assert.equal(admitCompiledRigidLayout(geometry), false);
+  Object.freeze(geometry.attributes);
+  assert.equal(admitCompiledRigidLayout(geometry), true);
+  renderer.renderCompiledWorld(scene, camera, commands);
+  assert.deepEqual(draws.splice(0), reference);
+  assert.equal(commands.metrics.layout, 3);
+
+  scene.children[1].position.x = 1;
+  renderer.renderCompiledWorld(scene, camera, commands);
+  assert.deepEqual(draws.splice(0), reference);
+  assert.equal(commands.metrics.layout, 7);
+
+  canvas.emit('webglcontextlost', { preventDefault() {} });
+  canvas.emit('webglcontextrestored');
+  renderer.setRenderTarget(new THREE.WebGLRenderTarget(8, 8));
+  renderer.renderCompiledWorld(scene, camera, commands);
+  assert.deepEqual(draws.splice(0), reference);
+  assert.equal(commands.metrics.layout, 10);
+
+  geometry.attributes = { ...geometry.attributes, position: geometry.attributes.position.clone() };
+  renderer.renderCompiledWorld(scene, camera, commands);
+  assert.deepEqual(draws.splice(0), reference);
+  assert.equal(commands.metrics.layout, 10);
+
+  Object.freeze(geometry.attributes);
+  assert.equal(admitCompiledRigidLayout(geometry), true);
+  assert.ok(commands.layoutFor(geometry, geometry.index));
+  invalidateCompiledRigidLayout(geometry);
+  assert.equal(commands.layoutFor(geometry, geometry.index), null);
+  assert.equal(admitCompiledRigidLayout(geometry), true);
+  geometry.dispose();
+  assert.equal(commands.layoutFor(geometry, geometry.index), null);
+});

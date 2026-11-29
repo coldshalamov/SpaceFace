@@ -2,13 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
+import { createPresentationRunner } from '../src/core/presentationRunner.js';
+import { sampleLaneCameraFrame } from '../src/core/simLaneMain.js';
+import { applyLaneCameraFrame } from '../src/core/simLaneCommands.js';
+import { advanceFixedTimestep } from '../src/core/simulationRunner.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import {
   PROFILE_SETTINGS_KEY,
   bootstrapProfileSettingsBeforeRegistry,
 } from '../src/core/graphicsProfileBootstrap.js';
 import { save } from '../src/save/saveSystem.js';
-import { input, DEFAULTS, applyFlightKeyEvent, domMouseDownEvent, domMouseUpEvent } from '../src/systems/input.js';
+import {
+  input, DEFAULTS, applyFlightKeyEvent, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightMouseDownDescriptor,
+  shouldNeutralizeFlightInput,
+} from '../src/systems/input.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
 
@@ -74,6 +81,12 @@ function step(host, state, ticks = 1) {
     state.simTime += DT;
     host.update(DT, state);
   }
+}
+
+function lineKey(host, pressed, timeStamp) {
+  const event = { code: 'KeyF', timeStamp };
+  host.ingestLaneDomEvent(pressed ? flightKeyDownDescriptor(host.state, event)
+    : { ...event, type: 'keyup', pressed: false });
 }
 
 test('new profiles: F operates the Line, Shift boosts, and these defaults stay collision-free', () => {
@@ -177,10 +190,15 @@ test('saved custom keyboard actions and explicit unbinds survive both restore pa
   }
 });
 
-test('G18-02 RMB press publishes an immediate normalized latch packet', () => {
+test('the worker receives an immediate F latch and no Line command from right-click', () => {
   const host = makeInput();
   const state = makeState();
-  host._m2 = true;
+  host.state = state;
+  host.ingestLaneDomEvent(flightMouseDownDescriptor({ button: 2 }, null, { clientX: 40, clientY: 40 }));
+  step(host, state);
+  assert.equal(state.input.actions.tetherFire, false);
+  host.ingestLaneDomEvent({ type: 'mouseup', button: 2 });
+  lineKey(host, true, 1000);
   step(host, state);
 
   assert.ok(state.input.actions.massline, 'input must publish the normalized Massline packet');
@@ -276,28 +294,42 @@ test('worker touch tap survives when press and neutral arrive before the same si
   assert.equal(state.input.actions.tetherCut, false, 'a cancelled contact cannot cut the Line');
 });
 
-test('R17: F and the right mouse button are the same button — a tap of F on a held body throws it, never just drops it', (t) => {
+test('an F tap on a throwable releases it; a held F reels and right-click does neither', (t) => {
   const saved = { ...MASSLINE2_FLAGS };
   t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
   Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
-  for (const device of ['F', 'RMB']) {
-    const host = makeInput();
-    const state = makeState();
-    host.state = state;
-    state.entities.get('rock').data = { isChunk: true };
-    Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8 });
-    const down = () => (device === 'F' ? applyFlightKeyEvent(host, { code: 'KeyF', pressed: true })
-      : domMouseDownEvent(host, { button: 2, clientX: 40, clientY: 40 }));
-    const up = () => (device === 'F' ? applyFlightKeyEvent(host, { code: 'KeyF', pressed: false })
-      : domMouseUpEvent(host, { button: 2, clientX: 40, clientY: 40 }));
-    down(); step(host, state);
-    assert.equal(state.input.actions.throwArm, true, `${device}: the press on a held body arms the throw`);
-    up(); step(host, state);
-    let cut = state.input.actions.tetherCut === true;
-    step(host, state);
-    cut = cut || state.input.actions.tetherCut === true;
-    assert.equal(cut, false, `${device}: the tap throws through the throw owner; it never drops the body in place`);
-  }
+  const host = makeInput();
+  const state = makeState();
+  host.state = state;
+  state.entities.get('rock').data = { isChunk: true };
+  Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8 });
+
+  host.ingestLaneDomEvent({ type: 'mousedown', button: 2 });
+  step(host, state, 20);
+  host.ingestLaneDomEvent({ type: 'mouseup', button: 2 });
+  step(host, state);
+  assert.equal(state.input.actions.throwArm, false);
+  assert.equal(state.input.actions.tetherCut, false);
+  assert.equal(state.input.actions.massline.lineControl, false);
+  assert.equal(state.input.actions.throwTap, undefined);
+
+  lineKey(host, true, 1000);
+  step(host, state);
+  assert.equal(state.input.actions.throwArm, false, 'a press alone cannot release the throwable');
+  assert.equal(state.input.actions.throwTap, undefined);
+  step(host, state, 19);
+  assert.equal(state.input.actions.massline.reelIn, 1, 'a held key reels in while the throwable stays attached');
+  lineKey(host, false, 1350);
+  step(host, state);
+  assert.equal(state.input.actions.throwTap, undefined);
+  assert.equal(state.input.actions.tetherCut, false);
+
+  lineKey(host, true, 1500);
+  step(host, state);
+  lineKey(host, false, 1580);
+  step(host, state);
+  assert.equal(state.input.actions.throwTap, true, 'a completed tap releases through the throw owner');
+  assert.equal(state.input.actions.tetherCut, false, 'the throw is not a player cut');
 });
 
 test('R17: holding the Line reels in, and holding it with S pays out instead of reversing', () => {
@@ -305,7 +337,7 @@ test('R17: holding the Line reels in, and holding it with S pays out instead of 
   const state = makeState();
   host.state = state;
   Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8 });
-  host._m2 = true;
+  lineKey(host, true);
   step(host, state, 20);
   assert.ok(state.input.actions.reelDelta < 0, 'hold = reel in');
   host._keys.KeyS = true;
@@ -318,7 +350,337 @@ test('R17: holding the Line reels in, and holding it with S pays out instead of 
   assert.ok(state.input.moveZ > 0.9, 'W stays full thrust while you hold the Line (no 25 % hijack)');
 });
 
-test('one RMB press can grab a throwable body without immediately throwing it', (t) => {
+test('a keyboard tap between physics ticks cuts the original attachment', () => {
+  const host = makeInput();
+  const state = makeState();
+  host.state = state;
+  Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8 });
+  lineKey(host, true, 1000);
+  lineKey(host, false, 1008);
+  step(host, state);
+  assert.equal(state.input.actions.massline.lineControl, false);
+  step(host, state);
+  assert.equal(state.input.actions.tetherCut, true);
+  step(host, state);
+  assert.equal(state.input.actions.tetherCut, false);
+});
+
+test('a complete mouse click between ticks fires once with releases canceled on blur', () => {
+  const host = makeInput();
+  const state = makeState();
+  host.state = state;
+  const press = () => input.ingestLaneDomEvent.call(host, { type: 'mousedown', button: 0 });
+  const release = () => input.ingestLaneDomEvent.call(host, { type: 'mouseup', button: 0 });
+  press();
+  release();
+  step(host, state);
+  assert.equal(state.input.fire, true);
+  step(host, state);
+  assert.equal(state.input.fire, false);
+  press();
+  input.releaseHeldControls.call(host, 'window-blur');
+  step(host, state);
+  assert.equal(state.input.fire, false);
+});
+
+test('keyboard, pad and touch taps bind the displayed Line and reject a recycled life', () => {
+  for (const device of ['keyboard', 'pad', 'touch']) {
+    for (const displayedLife of [4, 9, null]) {
+      const pad = device === 'pad' ? makeAnalogDevice() : null;
+      if (pad) pad.applyLaneFrame = (frame) => { pad.actions.massline.held = frame.held; };
+      const host = makeInput(pad);
+      const state = makeState();
+      host.state = state;
+      if (device === 'touch') host.touch = createLaneTouchReducer();
+      state.entities.get('p').occupantGeneration = 3;
+      state.entities.get('rock').occupantGeneration = 9;
+      Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 'att_000008' });
+      state.render = { combatLine: { managed: true, tether: displayedLife == null ? null : {
+        attachmentId: 'att_000008', sourceId: 'p', sourceGeneration: 3,
+        targetId: 'rock', targetGeneration: displayedLife, worldEpoch: 2,
+      } } };
+      const sample = (held) => {
+        if (device === 'keyboard') return lineKey(host, held, held ? 1000 : 1008);
+        const tetherAttachment = captureDisplayedLineIdentity(state);
+        return host.ingestLaneDomEvent(device === 'pad'
+          ? { type: 'gamepadFrame', tetherAttachment, frame: { held } }
+          : { type: 'touchFrame', tetherAttachment, frame: { active: true, actions: { tether: held } } });
+      };
+      assert.equal(captureDisplayedLineIdentity(state)?.targetGeneration ?? null, displayedLife);
+      sample(true);
+      step(host, state);
+      sample(false);
+      step(host, state);
+      assert.equal(state.input.actions.tetherCut, displayedLife === 9, `${device} displayed life ${displayedLife}`);
+    }
+  }
+});
+
+test('the visible worker picture owns Line identity and displayed camera sampling', t => {
+  const saved = { ...MASSLINE2_FLAGS };
+  t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
+  MASSLINE2_FLAGS.enabled = true;
+  const state = makeState();
+  const windowLine = {
+    attachmentId: 'att_000001', sourceId: 'p', sourceGeneration: 1, targetId: 'rock', targetGeneration: 2,
+    worldEpoch: 3, remote: false,
+  };
+  const receiptLine = { ...windowLine, attachmentId: 'att_000002', targetGeneration: 4 };
+  const cameraFrame = { eyeX: 20, aspect: 2 };
+  const painted = { submittedPicture: true, displayed: true, selected: { targetId: 'rock', occupantGeneration: 4 } };
+  let receipt = { lineFrame: { attachment: receiptLine }, cameraFrame };
+  state.camera = { eyeX: 10 };
+  state.render = {
+    combatLine: { managed: true, tether: windowLine },
+    workerPicture: { get receipt() { return receipt; } },
+    getSubmittedLineMark: () => painted,
+  };
+  const press = () => flightKeyDownDescriptor(state, { code: 'KeyF' });
+  assert.deepEqual(press().tetherAttachment, receiptLine);
+  assert.equal(sampleLaneCameraFrame(state, 3), cameraFrame);
+  receipt = { ...receipt, lineFrame: { attachment: null } };
+  assert.equal(press().tetherAttachment, null);
+  assert.equal(press().tetherPreview, painted);
+  receipt = null;
+  assert.equal(captureDisplayedLineIdentity(state), null);
+  assert.equal(sampleLaneCameraFrame(state, 3), null);
+  delete state.render.workerPicture;
+  assert.deepEqual(captureDisplayedLineIdentity(state), windowLine);
+  assert.equal(sampleLaneCameraFrame(state, 3).eyeX, 10);
+  assert.equal(sampleLaneCameraFrame(state, 3).aspect, 3);
+});
+
+test('Adventure camera residency receives one origin-scoped frame for the same player and sector entry', () => {
+  const state = createGameState(8008);
+  state.run = { kind: 'adventure' };
+  state.playerId = 9;
+  state.entities.set(9, { occupantGeneration: 2 });
+  state.world.currentSectorId = 'sector_helios_prime';
+  state.world.enterSerial = 3;
+  state.camera = {
+    focus: { x: 19, z: -7 }, frameOriginX: 1000, frameOriginZ: 2000,
+    zoom: 144, liveZoom: 165, composedZoom: 172, tilt: 60, fov: 50,
+    fieldRunwayPlayerId: 9, fieldRunwayPlayerGeneration: 2,
+    fieldRunwaySectorId: 'sector_helios_prime', fieldRunwayEnterSerial: 3,
+  };
+  const stamp = sampleLaneCameraFrame(state, 1.5);
+  const authority = { ...state, camera: {}, world: { ...state.world, frameOrigin: { x: 4000, z: 5000 } } };
+  assert.equal(applyLaneCameraFrame(authority, stamp), true);
+  const accepted = authority.camera.fieldRunwayFrame;
+  assert.deepEqual(accepted, {
+    focusX: 19, focusZ: -7, frameOriginX: 1000, frameOriginZ: 2000, zoom: 144, liveZoom: 165,
+    composedZoom: 172, tilt: 60, aspect: 1.5, fov: 50, playerId: 9, playerGeneration: 2,
+    sectorId: 'sector_helios_prime', enterSerial: 3,
+  });
+  for (const changes of [{ focusX: 0, frameOriginX: null }, { focusX: 5, playerGeneration: 1 },
+    { focusX: 6, enterSerial: 2 }, { focusX: 7, sectorId: 'sector_ashline' }]) {
+    applyLaneCameraFrame(authority, { ...stamp, ...changes });
+    assert.equal(authority.camera.fieldRunwayFrame, accepted);
+  }
+});
+
+test('a blank worker picture recovery does not arm a held key or mouse press', () => {
+  const host = makeInput();
+  const state = makeState();
+  host.state = state;
+  state.render = { workerPictureRecovering: true };
+  assert.equal(shouldNeutralizeFlightInput(state), true);
+  const down = flightKeyDownDescriptor(state, { code: 'KeyW' });
+  assert.equal(down.blocked, true);
+  host.ingestLaneDomEvent(down);
+  host.ingestLaneDomEvent({ type: 'mousedown', button: 0, clientX: 10, clientY: 20, neutralize: true });
+  assert.equal(host._m0, false);
+  assert.equal(host._screen.active, false);
+  step(host, state);
+  state.render.workerPictureRecovering = false;
+  host.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'KeyW', repeat: true }));
+  step(host, state);
+  assert.equal(state.input.moveZ, 0);
+  assert.equal(state.input.fire, false);
+  host.ingestLaneDomEvent({ type: 'keyup', code: 'KeyW', pressed: false });
+  host.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'KeyW' }));
+  step(host, state);
+  assert.notEqual(state.input.moveZ, 0);
+});
+
+test('a keyboard hold reaches the wall threshold and cannot reel a replacement Line', () => {
+  const host = makeInput();
+  const state = makeState();
+  host.state = state;
+  Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8 });
+  const timeStamp = performance.now() - 200;
+  const press = flightKeyDownDescriptor(state, { code: 'KeyF', timeStamp, isTrusted: true });
+  host.ingestLaneDomEvent(press);
+  step(host, state);
+  assert.equal(state.input.actions.massline.reelIn, 1, 'one delayed tick is enough after the wall threshold');
+  state.player.tether.attachmentId = 9;
+  step(host, state);
+  assert.equal(state.input.actions.massline.reelIn, 0);
+  lineKey(host, false, timeStamp + 200);
+  step(host, state);
+  assert.equal(state.input.actions.tetherCut, false);
+});
+
+for (const route of ['worker', 'native main', 'untimed replay']) {
+  test(`the ${route} Line uses the right hold clock at 0.70x pacing`, (t) => {
+    const state = makeState();
+    const gamepad = createGamepad({ state, simLane: route === 'native main' ? 'main' : undefined });
+    const host = makeInput(gamepad);
+    host.state = state;
+    Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8 });
+    const attachment = captureDisplayedLineIdentity(state);
+    const pad = { id: 'line-clock', index: 0, mapping: 'standard', connected: true, axes: [0, 0, 0, 0] };
+    let now = 1000;
+    t.mock.method(performance, 'now', () => now);
+    if (route === 'native main') {
+      const original = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+      t.after(() => {
+        if (original) Object.defineProperty(navigator, 'getGamepads', original);
+        else delete navigator.getGamepads;
+      });
+    }
+    const sample = (held, time = now) => {
+      pad.buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: held && i === 6, value: held && i === 6 ? 1 : 0 }));
+      if (route === 'native main') return;
+      const sampledAtMs = route === 'worker' ? performance.timeOrigin + time : null;
+      host.ingestLaneDomEvent({ type: 'gamepadFrame', tetherAttachment: attachment,
+        frame: { pads: [{ ...pad }], sampledAtMs } });
+    };
+    const dt = DT * 0.70;
+    const tick = () => {
+      state.tick++;
+      state.simTime += dt;
+      host.update(dt, state);
+    };
+    sample(false); tick();
+    sample(true); tick();
+    for (let i = 1; i <= 11; i++) {
+      now = 1000 + i * 180 / 11;
+      tick();
+    }
+    assert.equal(state.input.actions.massline.reelIn, route === 'untimed replay' ? 0 : 1);
+    sample(false); tick();
+    assert.equal(state.input.actions.tetherCut, route === 'untimed replay');
+
+    now += 100;
+    sample(true); tick();
+    now += 90;
+    tick();
+    assert.equal(state.input.actions.massline.reelIn, 0);
+    sample(false); tick();
+    assert.equal(state.input.actions.tetherCut, true);
+
+    if (route === 'worker') {
+      now += 100;
+      sample(true);
+      sample(false, now + 90);
+      now += 240;
+      sample(true);
+      tick();
+      assert.equal(state.input.actions.massline.reelIn, 0, 'a later held sample cannot age the queued tap');
+      tick();
+      assert.equal(state.input.actions.tetherCut, true, 'the delayed tap uses its original release time');
+      tick();
+      assert.equal(state.input.actions.massline.reelIn, 0, 'the second press starts its own hold');
+
+      now += 150;
+      host.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'KeyF', timeStamp: now, isTrusted: true }));
+      tick();
+      assert.equal(state.input.actions.massline.reelIn, 0);
+      now += 30;
+      tick();
+      assert.equal(state.input.actions.massline.reelIn, 1, 'a later keyboard press cannot replace the pad clock');
+    }
+  });
+}
+
+test('in-process frame-cap skips still sample a Line tap entirely between slowed steps', (t) => {
+  const state = makeState();
+  Object.assign(state, { timeScale: 0.70, accumulator: 0, render: { displayHz: 60 } });
+  state.settings.video = { frameCap: 30 };
+  Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8, load: 1 });
+  const ctx = { state, simLane: 'main' };
+  const host = makeInput(createGamepad(ctx));
+  host.state = state;
+
+  let now = 1000;
+  let held = false;
+  let rumble = 0;
+  t.mock.method(performance, 'now', () => now);
+  const original = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [{
+    id: 'local-line', index: 0, mapping: 'standard', connected: true, axes: [0, 0, 0, 0],
+    vibrationActuator: { playEffect() { rumble++; } },
+    buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: held && i === 6, value: held && i === 6 ? 1 : 0 })),
+  }] });
+  t.after(() => {
+    if (original) Object.defineProperty(navigator, 'getGamepads', original);
+    else delete navigator.getGamepads;
+  });
+
+  const commands = [];
+  const runTick = (dt) => {
+    state.tick++;
+    state.simTime += dt;
+    host.update(dt, state);
+    commands.push({ ...state.input.actions.massline });
+  };
+  const simulation = {
+    advance(frameDt, scale, cap) {
+      const result = advanceFixedTimestep(state.accumulator, frameDt, scale, runTick, {}, DT, cap);
+      state.accumulator = result.accumulator;
+      return result;
+    },
+    consumeLatestCompletedTick() { return 0; },
+    interpolationAlpha() { return 0; },
+    close() { return true; },
+    getDiagnostics() { return {}; },
+    fixedDt: DT,
+    maxSteps: 5,
+  };
+  let frame;
+  const runner = createPresentationRunner(state, {
+    ctx, get(name) { return name === 'input' ? host : null; }, renderUpdate() {},
+  }, simulation, {
+    requestFrame(callback) { frame = callback; return 1; }, cancelFrame() { frame = null; }, nowMs: () => now,
+    visibilityTarget: null, focusTarget: null, lifecyclePort: null, inputResumeTarget: null,
+  });
+  t.after(() => runner.close());
+  const pump = (ms) => { now += ms; frame(now); };
+
+  pump(24);
+  assert.equal(state.tick, 1);
+  held = true; pump(5);
+  held = false; pump(5);
+  assert.equal(state.tick, 1, 'both physical edges are between due simulation steps');
+  assert.equal(runner.getDiagnostics().frameCapSkips, 2, 'both sampling callbacks skipped drawing');
+  pump(15);
+  assert.equal(commands[1].source, 'gamepad');
+  assert.equal(commands[1].cut, false);
+  pump(24);
+  assert.equal(commands[2].cut, true, 'the tap releases on the following ordered step');
+  assert.equal(rumble, 3, 'the sampled local pad still receives native haptics once per fixed step');
+
+  held = true; pump(3);
+  held = false; pump(3);
+  state.ui.screenStack.push('pause');
+  pump(24);
+  state.ui.screenStack.pop();
+  pump(24);
+  assert.ok(commands.slice(3).every(command => !command.cut && command.source === null),
+    'a tap queued before a modal does not leak through on resume');
+
+  const beforeBlur = commands.length;
+  held = true; pump(3);
+  held = false; pump(3);
+  host.releaseHeldControls('window-blur');
+  pump(24);
+  assert.ok(commands.slice(beforeBlur).every(command => !command.cut && command.source === null),
+    'window blur still cancels a queued local tap');
+});
+
+test('one F press can grab a throwable body without immediately throwing it or a replacement', (t) => {
   const saved = { ...MASSLINE2_FLAGS };
   t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
   Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
@@ -326,25 +688,37 @@ test('one RMB press can grab a throwable body without immediately throwing it', 
   const state = makeState();
   host.state = state;
   state.entities.get('rock').data = { isChunk: true };
-  const pointer = { button: 2, clientX: 40, clientY: 40 };
-
-  domMouseDownEvent(host, pointer);
+  lineKey(host, true, 1000);
   step(host, state);
   assert.equal(state.input.actions.tetherFire, true);
   Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8 });
   step(host, state, 12);
   assert.equal(state.input.actions.throwArm, false, 'the same press only holds and reels');
   assert.equal(state.input.actions.massline.lineControl, true);
-  domMouseUpEvent(host, pointer);
+  lineKey(host, false, 1050);
   step(host, state);
   assert.equal(state.input.actions.tetherCut, false, 'letting go of the latch press keeps the Line');
 
-  domMouseDownEvent(host, pointer);
+  lineKey(host, true, 1200);
   step(host, state);
-  assert.equal(state.input.actions.throwArm, true, 'a new press on the held body is deliberate');
   state.player.tether.attachmentId = 9;
+  lineKey(host, false, 1250);
   step(host, state);
-  assert.equal(state.input.actions.throwArm, false, 'a replacement attachment cannot inherit the press');
+  assert.equal(state.input.actions.throwTap, undefined, 'a replacement attachment cannot inherit the press');
+  assert.equal(state.input.actions.tetherCut, false);
+});
+
+test('an F tap still cuts a live remote Line', () => {
+  const host = makeInput();
+  const state = makeState();
+  host.state = state;
+  state.player.remoteMassline = { active: true, targetId: 'rock', attachmentId: 8 };
+  lineKey(host, true, 1000);
+  step(host, state);
+  lineKey(host, false, 1080);
+  step(host, state);
+  assert.equal(state.input.actions.tetherCut, true);
+  assert.equal(state.input.actions.throwTap, undefined);
 });
 
 test('a touch throw reaches the fixed step once and cannot target a replacement attachment', (t) => {

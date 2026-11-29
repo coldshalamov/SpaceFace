@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handlineSenseLine } from '../src/ui/stuntCallout.js';
 
-test('the first latch has a centre word; the throw keeps its own', () => {
+test('each first beat is one word, and the throw carries no speed beside it', () => {
   assert.equal(handlineSenseLine('tether:latched', { sourceId: 1, targetId: 2 }).name, 'LATCHED');
-  assert.equal(handlineSenseLine('massline:throw', { payloadSpeed: 80, releaseId: 3 }).name, 'THROWN');
+  const thrown = handlineSenseLine('massline:throw', { payloadSpeed: 80, releaseId: 3 });
+  assert.equal(thrown.name, 'THROWN');
+  assert.equal(thrown.detail, '', 'the word stands alone; the speed belongs to the detail surfaces');
+  assert.equal(handlineSenseLine('tether:latched', { sourceId: 1, targetId: 2 }).detail, '');
 });
 
 import { createStuntCallout, calloutTextFor } from '../src/ui/stuntCallout.js';

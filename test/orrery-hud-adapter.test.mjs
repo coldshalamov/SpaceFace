@@ -114,8 +114,8 @@ test('every ordnance key explains itself: one plain name, one-line caption, live
   assert.equal(ord['4'].count, 2);
   assert.equal(ord['4'].tip, 'Bomb — Sticks a charge. Press again to detonate (4 · Y)');
   assert.equal(ord['4'].briefTip, 'Bomb · 4\nSticks a charge. Press again to detonate');
-  assert.equal(ord['6'].key, 'RMB / Space');
-  assert.equal(ord['6'].tip, 'Line — Hook anything: swing on heavy things, throw light ones (RMB / Space)');
+  assert.equal(ord['6'].key, 'Space');
+  assert.equal(ord['6'].tip, 'Line — Hook anything: swing on heavy things, throw light ones (Space)');
   assert.equal(ord['2'].tip, 'Shove — Blasts everything ahead of you away (2 · R)');
   const groups = buildOrdnanceGroups(bindings);
   const shove = groups.find((g) => g.name === 'Shove');
@@ -156,15 +156,15 @@ test('the mounted Cluster follows live rebinds, prompt key ownership, and an int
     // hud.js still passes the legacy default table; the live state is authoritative.
     mounted = mountOrreryCluster(root, state, { bindings: DEFAULTS.BINDINGS });
     mounted.update(state, player, true);
-    assert.equal(key(), 'RMB / P');
-    assert.match(socket().getAttribute('data-why'), /I REEL.*K PAY OUT.*J\/L ORBIT.*B PUMP/);
-    assert.match(socket().getAttribute('aria-label'), /I REEL/);
+    assert.equal(key(), 'P');
+    assert.match(socket().getAttribute('data-why'), /Hold P to reel in.*K PAY OUT.*J\/L ORBIT.*B PUMP/);
+    assert.match(socket().getAttribute('aria-label'), /Hold P to reel in/);
     assert.equal(socket().getAttribute('tabindex'), '0', 'the contextual controls remain focusable');
     state.settings.controls.bindings.tether = ['KeyU'];
     state.settings.controls.bindings.forward = ['KeyO'];
     mounted.update(state, player, true);
-    assert.equal(key(), 'RMB / U', 'a rebind after mount updates the visible key as well as its tip');
-    assert.match(socket().getAttribute('data-why'), /O REEL/);
+    assert.equal(key(), 'U', 'a rebind after mount updates the visible key as well as its tip');
+    assert.match(socket().getAttribute('data-why'), /Hold U to reel in/);
     assert.doesNotMatch(socket().getAttribute('data-why'), /I REEL|\(Space · F\)/);
     const settled = socket();
     mounted.update(state, player, false);
@@ -177,16 +177,15 @@ test('the mounted Cluster follows live rebinds, prompt key ownership, and an int
     // live decision never takes a power's key away from its socket.
     assert.equal(key('1'), '3', 'R17: a decision never borrows a power key');
     assert.equal(key('2'), '2', 'R17: a decision never borrows a power key');
-    assert.equal(key(), 'RMB / U', 'Line does not change while a decision is up');
+    assert.equal(key(), 'U', 'Line does not change while a decision is up');
     setPromptDeck(null);
     mounted.update(state, player, false);
     assert.equal(key('1'), '3');
     assert.equal(key('2'), '2');
     state.settings.controls.bindings.tether = [];
     mounted.update(state, player, true);
-    assert.equal(key(), 'RMB', 'clearing the keyboard binding leaves the mouse binding');
-    assert.match(socket().getAttribute('data-why'), /Hold RMB for line control: .*REEL/,
-      'the mouse Line still names the axes it really has');
+    assert.equal(key(), '', 'clearing the binding leaves the Line unbound');
+    assert.doesNotMatch(socket().getAttribute('data-why') || '', /to reel in/);
     state.settings.controls.bindings.tether = ['KeyU'];
     state.player.tether.active = false;
     mounted.update(state, player, true);

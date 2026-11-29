@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import {
+  bindAuthoredPartsRuntime,
   buildAuthoredStationArchetype,
   cancelAuthoredUpgradeQueue,
   describeAuthoredUpgradeQueue,
   enqueueBoundaryUpgrade,
   inspectAuthoredBoundaryRegistrations,
 } from '../src/render/partsLibrary.js';
-import { AUTHORED_UPGRADE_OPENING_LIMIT } from '../src/render/authoredUpgradePolicy.js';
 
 function deferred() {
   let resolve;
@@ -135,12 +135,13 @@ test('a station parked at opening publication cancels and releases its detached 
 });
 
 for (const cancel of [false, true]) {
-  test(`overlapping GPU tails keep phase-correct slot counts through ${cancel ? 'cancellation' : 'completion'}`, async () => {
+  test(`the loading queue bounds overlapping GPU tails through ${cancel ? 'cancellation' : 'completion'}`, async () => {
     const pump = framePump();
-    const previousWindow = globalThis.window;
     const scene = new THREE.Scene();
-    const state = { mode: 'loading', render: { scene }, entities: new Map(), world: {}, camera: {} };
-    globalThis.window = { SF: { state } };
+    const renderer = {};
+    const state = { mode: 'loading', render: { scene, renderer }, entities: new Map(), world: {}, camera: {} };
+    const unbind = bindAuthoredPartsRuntime(renderer, scene, () => state);
+    const pipelineLimit = 4;
     const stages = [], gates = [], completions = [];
     try {
       for (let index = 0; index < 8; index++) {
@@ -151,7 +152,7 @@ for (const cancel of [false, true]) {
         const gate = deferred();
         gates.push(gate);
         completions.push(enqueueBoundaryUpgrade(scene, {
-          key: `phase-slot:${index}`, boundary, entity, renderer: {},
+          key: `phase-slot:${index}`, boundary, entity, renderer,
           options: { overlapAuthoredPipelineCompile: true },
           run({ options }) {
             stages.push(options.onAuthoredPipelineStaged);
@@ -159,38 +160,44 @@ for (const cancel of [false, true]) {
           },
         }));
       }
-      for (let index = 0; index < AUTHORED_UPGRADE_OPENING_LIMIT; index++) {
+      for (let index = 0; index < pipelineLimit; index++) {
         pump.frame();
         await flush();
       }
       const diagnostics = scene.userData.authoredUpgradeDiagnostics;
-      assert.equal(stages.length, AUTHORED_UPGRADE_OPENING_LIMIT);
-      assert.equal(diagnostics.activeAdmissionSlots, AUTHORED_UPGRADE_OPENING_LIMIT);
+      assert.equal(stages.length, pipelineLimit);
+      assert.equal(diagnostics.activeAdmissionSlots, pipelineLimit);
+      assert.equal(stages[0](), true);
+      assert.equal(stages[0](), false, 'staging releases its semaphore slot only once');
       pump.frame();
       await flush();
-      assert.equal(stages.length, AUTHORED_UPGRADE_OPENING_LIMIT, 'the next job waits for a real slot release');
-      for (let index = 0; stages.length < gates.length; index++) {
-        assert.equal(stages[index](), true);
-        assert.equal(stages[index](), false, 'staging releases its semaphore slot only once');
+      assert.equal(diagnostics.activeAdmissionSlots, pipelineLimit - 1);
+      assert.equal(diagnostics.activeAdmissionSlots, describeAuthoredUpgradeQueue(scene).inFlight);
+      assert.equal(stages.length, pipelineLimit, 'a staged GPU tail still owns its lifetime slot');
+      gates[0].resolve();
+      await completions[0];
+      for (let index = 0; index < pipelineLimit; index++) {
         pump.frame();
         await flush();
-        assert.equal(diagnostics.activeAdmissionSlots, describeAuthoredUpgradeQueue(scene).inFlight);
-        assert.ok(diagnostics.activeAdmissionSlots <= AUTHORED_UPGRADE_OPENING_LIMIT);
       }
-      assert.equal(diagnostics.activeJobs, 8, 'all eight whole lifetimes still await their GPU tail');
-      assert.equal(diagnostics.maxConcurrentJobs, 8, 'raw lifecycle concurrency remains truthful');
-      assert.equal(diagnostics.maxConcurrentAdmissionSlots, AUTHORED_UPGRADE_OPENING_LIMIT);
+      assert.equal(stages.length, pipelineLimit + 1, 'a finished GPU tail lets the next job start');
+      assert.equal(diagnostics.activeJobs, pipelineLimit);
+      assert.equal(diagnostics.maxConcurrentJobs, pipelineLimit);
       if (cancel) {
         assert.equal(cancelAuthoredUpgradeQueue(scene), true);
         assert.equal(cancelAuthoredUpgradeQueue(scene), false);
       } else {
         for (const gate of gates) gate.resolve();
+        for (let index = 0; index < gates.length; index++) {
+          pump.frame();
+          await flush();
+        }
       }
       await Promise.all(completions);
       await flush();
       assert.equal(diagnostics.activeJobs, 0);
       assert.equal(diagnostics.activeAdmissionSlots, 0);
-      assert.equal(diagnostics.maxConcurrentAdmissionSlots, AUTHORED_UPGRADE_OPENING_LIMIT);
+      assert.equal(diagnostics.maxConcurrentAdmissionSlots, pipelineLimit);
       for (const release of stages) assert.equal(release(), false, 'late callbacks cannot decrement settled slots');
       for (const gate of gates) gate.resolve();
       await flush();
@@ -201,8 +208,7 @@ for (const cancel of [false, true]) {
       cancelAuthoredUpgradeQueue(scene);
       await flush();
       pump.restore();
-      if (previousWindow === undefined) delete globalThis.window;
-      else globalThis.window = previousWindow;
+      unbind();
     }
   });
 }

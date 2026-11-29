@@ -55,7 +55,7 @@ test('a retired debris body is disabled, pooled, and reused by a same-contract m
     owner.syncFromEntities([b, c]);
     assert.equal(owner.records.get(3).body, bodyA, 'a same-contract mint reused the retired body');
     assert.equal(bodyA.isEnabled(), true, 'the reused body is enabled again');
-    assert.equal(pooledCount(owner), 0, 'the pool bucket drained');
+    assert.equal(owner._retiredBodyPool.size, 0, 'the drained bucket was removed');
     owner.step(DT);
     assert.equal(owner.records.get(3).body.isValid(), true, 'the reused body steps normally');
   } finally { owner.dispose(); }
@@ -75,6 +75,72 @@ test('a different collider contract never reuses a pooled body', async () => {
     owner.syncFromEntities([c]);
     assert.notEqual(owner.records.get(3).body, bodyA, 'rock must not reuse the debris body');
     assert.equal(pooledCount(owner), 1, 'the debris body stays pooled');
+  } finally { owner.dispose(); }
+});
+
+test('distinct retired contracts share a capacity and overflow uses budgeted disposal', async () => {
+  const owner = await createSg02DynamicBodyOwner({ fixedDt: DT });
+  try {
+    const capacity = 256;
+    const entities = Array.from({ length: capacity + 10 }, (_, i) => debris(i + 1, {
+      radius: 5 + i, x: i * 600,
+    }));
+    owner.syncFromEntities(entities);
+    const firstBody = owner.records.get(entities[0].id).body;
+    const overflow = entities.slice(capacity).map(entity => owner.records.get(entity.id).body);
+    for (const entity of entities) entity.alive = false;
+    owner.syncFromEntityLayers([], [], 1);
+
+    assert.equal(pooledCount(owner), capacity);
+    assert.equal(owner._retiredBodyPool.size, capacity, 'each retained body has a distinct contract');
+    assert.equal(owner._retiredBodyPoolSize, capacity);
+    assert.equal(owner.records.size, 0);
+    assert.equal(owner.dynamicRecords.size, 0);
+    assert.equal(owner._colliderOwners.size, 0);
+    assert.equal(owner._retiredBodiesPendingDisposal.size, 2, 'only eight overflow bodies were freed this pass');
+    for (const body of overflow.slice(0, 8)) assert.ok(owner.world.getRigidBody(body.handle) !== body);
+    for (const body of overflow.slice(8)) assert.equal(body.isEnabled(), false);
+
+    const reused = debris(1001, { radius: entities[0].radius });
+    const replacement = debris(1002, { radius: 300, x: 700 });
+    owner.syncFromEntityLayers([], [reused, replacement], 1);
+    assert.ok(owner.records.get(reused.id).body === firstBody);
+    assert.equal(owner._retiredBodiesPendingDisposal.size, 0);
+    for (const body of overflow.slice(8)) assert.ok(owner.world.getRigidBody(body.handle) !== body);
+    assert.equal(owner._retiredBodyPool.size, capacity - 1);
+    assert.equal(owner._retiredBodyPoolSize, capacity - 1);
+    replacement.alive = false;
+    assert.equal(owner.retireEntity(replacement), true);
+    assert.equal(owner._retiredBodyPoolSize, capacity, 'reuse leaves room for a different contract');
+
+    const required = Array.from({ length: 13 }, (_, i) => debris(2000 + i, { x: 200000 + i * 1000, radius: 400 + i }));
+    owner.syncFromEntityLayers([], [reused, ...required], 1, null, { requireDynamicMints: true });
+    for (const entity of required) assert.ok(owner.records.has(entity.id), 'required live bodies mint in the same step');
+
+    reused.alive = false;
+    assert.equal(owner.retireEntity(reused), true);
+    assert.equal(owner._retiredBodiesPendingDisposal.size, 1);
+    owner.rebuildWorldFromEntities([]);
+    assert.equal(owner._retiredBodyPool.size, 0);
+    assert.equal(owner._retiredBodyPoolSize, 0);
+    assert.equal(owner._retiredBodiesPendingDisposal.size, 0);
+  } finally { owner.dispose(); }
+});
+
+test('failed reuse frees the disabled pool slot and removes the native body', async () => {
+  const owner = await createSg02DynamicBodyOwner({ fixedDt: DT });
+  try {
+    const original = debris(1);
+    owner.syncFromEntities([original]);
+    const body = owner.records.get(original.id).body;
+    original.alive = false;
+    owner.syncFromEntities([]);
+    owner._conformPooledBody = () => { throw new Error('injected pooled body conformance failure'); };
+    owner.syncFromEntities([debris(2)]);
+    assert.equal(owner._pendingNativeRebuilds.has(2), true);
+    assert.equal(owner._retiredBodyPool.size, 0);
+    assert.equal(owner._retiredBodyPoolSize, 0);
+    assert.ok(owner.world.getRigidBody(body.handle) !== body);
   } finally { owner.dispose(); }
 });
 

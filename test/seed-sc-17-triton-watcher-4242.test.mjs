@@ -5,6 +5,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
+import { Matrix4, Vector3 } from 'three';
 
 import {
   EVERYDAY_SPACE_KIT_LEGAL_IDS,
@@ -52,29 +56,33 @@ function materialize(sector) {
   return spawned;
 }
 
-function readGlb(releaseUrl) {
+async function readGlb(releaseUrl) {
   const buf = readFileSync(resolve(ROOT, releaseUrl));
   assert.equal(buf.readUInt32LE(0), 0x46546c67, `${releaseUrl} is a glTF binary`);
   const jsonLength = buf.readUInt32LE(12);
   const json = JSON.parse(buf.subarray(20, 20 + jsonLength).toString('utf8'));
-  const binStart = 20 + jsonLength + 8;
   const byMaterial = new Map();
-  for (const mesh of json.meshes) {
-    const materialName = json.materials[mesh.primitives[0].material].name;
-    const accessor = json.accessors[mesh.primitives[0].attributes.POSITION];
-    const view = json.bufferViews[accessor.bufferView];
-    const start = binStart + (view.byteOffset || 0);
-    const positions = byMaterial.get(materialName) || [];
-    for (let i = 0; i < accessor.count; i += 1) {
-      const offset = start + i * 12;
-      positions.push([buf.readFloatLE(offset), buf.readFloatLE(offset + 4), buf.readFloatLE(offset + 8)]);
+  await MeshoptDecoder.ready;
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  const document = await io.readBinary(new Uint8Array(buf));
+  for (const node of document.getRoot().listNodes()) {
+    const matrix = new Matrix4().fromArray(node.getWorldMatrix());
+    for (const primitive of node.getMesh()?.listPrimitives() || []) {
+      const materialName = primitive.getMaterial()?.getName();
+      const accessor = primitive.getAttribute('POSITION');
+      const positions = byMaterial.get(materialName) || [];
+      for (let i = 0; i < accessor.getCount(); i += 1) {
+        const point = new Vector3().fromArray(accessor.getElement(i, [])).applyMatrix4(matrix);
+        positions.push(point.toArray());
+      }
+      byMaterial.set(materialName, positions);
     }
-    byMaterial.set(materialName, positions);
   }
   return { json, byMaterial, sha: createHash('sha256').update(buf).digest('hex') };
 }
 
-test('Triton watcher is an aperture monolith facing the wake, seed 4242', () => {
+test('Triton watcher is an aperture monolith facing the wake, seed 4242', async () => {
   const card = EAST_SECTORS.find((row) => row.id === 'sector_triton_wake');
   const sector = applySectorAnchors(card);
   const poi = sector.pois.find((row) => row.id === 'poi_triton_watcher');
@@ -113,7 +121,7 @@ test('Triton watcher is an aperture monolith facing the wake, seed 4242', () => 
   assert.ok(pilot, 'the monolith has a render-package pilot');
   assert.equal(pilot.sourceUrl, releaseUrl);
 
-  const { json, byMaterial, sha } = readGlb(releaseUrl);
+  const { json, byMaterial, sha } = await readGlb(releaseUrl);
   const sharedSha = createHash('sha256').update(readFileSync(resolve(ROOT, `assets/ships/release/parts/places/${SHARED}.glb`))).digest('hex');
   assert.notEqual(sha, sharedSha, 'the monolith is not the shared observation blister');
   assert.deepEqual(json.materials.map((material) => material.name).sort(), ['ApertureLamp', 'MonolithStone']);

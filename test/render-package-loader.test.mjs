@@ -1454,7 +1454,7 @@ async function settledPilotHandoffFixture() {
   residency.releaseOwner(initial, 'initial-boundary-departed');
   clock = 20;
   residency.registerAsset('served-soft-pressure', [{ userData: {},
-    byteSize: 64 * 1024 * 1024 - Math.floor(bytes / 2), dispose() {} }]);
+    byteSize: 256 * 1024 * 1024 - Math.floor(bytes / 2), dispose() {} }]);
   const pressure = () => residency.retain('served-soft-pressure', {}, {
     role: 'runtime-cache', decodeServed: true, sectorId: 'sector_ceres_belt',
   });

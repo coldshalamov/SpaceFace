@@ -280,6 +280,110 @@ test('ordinary dirty spans survive skipped draws and publish once on eligibility
   assert.equal(fixture.coordinator.getDiagnostics().updateRangeRecordReuses, 1);
 });
 
+test('normal replay reuses a dormant color receipt and publishes an owner that becomes drawable', () => {
+  const { scene, coordinator, mesh, attribute, camera, owner } = makeOwnerFixture();
+  const renderer = {};
+  const initial = coordinator.arm();
+  scene.onBeforeRender(renderer, scene, camera, null);
+  // A zero-count mesh leaves the initial upload unacknowledged.
+  coordinator.disarm(initial);
+  const beforeVersion = attribute.version;
+  const beforeSkips = owner.diagnostics.drawEligibilitySkips;
+
+  const replay = (betweenPasses) => {
+    const epoch = coordinator.arm();
+    const receipt = { complete: false };
+    scene.onBeforeRender(renderer, scene, camera, null, receipt);
+    betweenPasses?.();
+    receipt.complete = true;
+    scene.onBeforeRender(renderer, scene, camera, null, receipt);
+    return epoch;
+  };
+
+  let epoch = replay();
+  assert.equal(owner.diagnostics.drawEligibilitySkips, beforeSkips + 1);
+  assert.equal(coordinator.getDiagnostics().reusedPublicationPasses, 1);
+  assert.equal(attribute.version, beforeVersion);
+  coordinator.disarm(epoch);
+
+  epoch = replay(() => { mesh.count = 1; });
+  assert.equal(coordinator.getDiagnostics().reusedPublicationPasses, 1);
+  assert.equal(attribute.version, beforeVersion + 1);
+  assert.deepEqual(attribute.updateRanges, [{ start: 0, count: attribute.array.length }]);
+  acknowledgeUpdate(attribute);
+  coordinator.disarm(epoch);
+});
+
+test('sparse writes visit only dirty bindings and keep owner order across masked passes', () => {
+  const scene = new THREE.Scene();
+  const coordinator = createDynamicBufferCoordinator(scene);
+  const normal = new THREE.PerspectiveCamera();
+  const masked = new THREE.PerspectiveCamera();
+  masked.layers.set(4);
+  let cleanBindingVisits = 0;
+  const published = [];
+  let measure = false;
+
+  const owners = Array.from({ length: 48 }, (_, index) => {
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial(), 4);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    const attributes = Array.from({ length: 3 }, (_, slot) => {
+      const attribute = new THREE.InstancedBufferAttribute(new Float32Array(12), 3);
+      mesh.geometry.setAttribute(`fixture${slot}`, attribute);
+      return { attribute };
+    });
+    const owner = registerDynamicBufferOwner(scene, { id: `fixture${index}`, mesh, attributes });
+    for (const [slot, binding] of owner.bindings.entries()) {
+      if (slot === 1 && (index === 12 || index === 37)) {
+        const ranges = binding.attribute.updateRanges;
+        ranges.push = function (range) {
+          if (measure) published.push({ index, start: range.start, count: range.count });
+          return Array.prototype.push.call(this, range);
+        };
+      } else {
+        let forceFull = binding.forceFull;
+        Object.defineProperty(binding, 'forceFull', {
+          get() {
+            if (measure) cleanBindingVisits++;
+            return forceFull;
+          },
+          set(value) { forceFull = value; },
+        });
+      }
+    }
+    return owner;
+  });
+
+  const initial = coordinator.arm();
+  scene.onBeforeRender({}, scene, normal, null);
+  for (const owner of owners) {
+    for (const binding of owner.bindings) acknowledgeInitial(binding.attribute);
+  }
+  coordinator.disarm(initial);
+
+  for (const index of [37, 12]) {
+    markDynamicBufferItems(owners[index], 1, 2);
+    commitDynamicBufferOwner(owners[index], 4);
+  }
+  markDynamicBufferItems(owners[20], 0, 3);
+  commitDynamicBufferOwner(owners[20], 2); // Trim the only pending write out of the live tail.
+  const epoch = coordinator.arm();
+  measure = true;
+  scene.onBeforeRender({}, scene, masked, null);
+  assert.deepEqual(published, []);
+  scene.onBeforeRender({}, scene, normal, null);
+  scene.onBeforeRender({}, scene, normal, null);
+  assert.deepEqual(published, [
+    { index: 12, start: 6, count: 3 },
+    { index: 37, start: 6, count: 3 },
+  ]);
+  assert.equal(cleanBindingVisits, 0);
+  for (const index of [12, 37]) acknowledgeUpdate(owners[index].bindings[1].attribute);
+  coordinator.disarm(epoch);
+  coordinator.dispose();
+});
+
 test('one interleaved backing owns ranged publication, replacement, and context recovery', () => {
   const fixture = makeInterleavedOwnerFixture();
   assert.equal(fixture.owner.bindings.length, 1);

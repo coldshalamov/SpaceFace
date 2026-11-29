@@ -221,3 +221,58 @@ test('the same live first-pull body can be worked after crossing a corridor boun
   state.entities.set(body.id, { ...body, pos: { ...body.pos } });
   assert.equal(owner._liveTrainingDerelict(), null, 'a recycled life does not inherit the lesson');
 });
+
+// The first flight objective is the verb, not a label: no "Optional:" in front of the line a
+// stranger reads, and the beat still recognizes the tracker line as its own (2026-11-28).
+test('the first flight objective reads as the verb, never "Optional:", and owns its own line', () => {
+  const panelTitle = () => {
+    const { state, owner } = harness('tether');
+    const attributes = new Map();
+    owner.bus = { emit() {} };
+    owner._panel = {};
+    owner._storyMode = false;
+    owner._tetherCueContext = 'tracked';
+    owner._titleEl = {
+      textContent: '', style: {},
+      setAttribute: (key, value) => attributes.set(key, value),
+      getAttribute: (key) => attributes.get(key) ?? null,
+      hasAttribute: (key) => attributes.has(key),
+      removeAttribute: (key) => attributes.delete(key),
+    };
+    owner._refreshBeatPanel();
+    return { state, owner, text: owner._titleEl.textContent };
+  };
+
+  // The panel title the tether lesson writes while the tracked objective owns the line.
+  const panel = panelTitle();
+  assert.equal(panel.text, 'Practice Massline on the derelict.');
+  assert.doesNotMatch(panel.text, /Optional/i, 'the optional label is gone from the lesson line');
+
+  // Entering the tether beat speaks the plain verb and yields its duplicate visual when the
+  // tracker already paints the authored line (the seat's first-frame waypoint carries beat.line,
+  // while the spoken beat line also names the taught key).
+  const enterWith = (reason) => {
+    const { state, owner } = harness('tether');
+    state.onboarding.currentBeat = -1;
+    state.world.currentSectorId = 'sector_helios_prime';
+    state.nav.waypoint = { onboarding: true, reason, pos: { x: 1, z: 1 } };
+    owner.bus = { emit() {} };
+    owner._refreshBeatPanel = () => {};
+    const said = [];
+    owner._sayTutorial = (text, opts) => said.push({ text, opts });
+    owner._tryAdvanceBeat({});
+    return { said: said.at(-1), waypoint: state.nav.waypoint };
+  };
+
+  const own = enterWith('Latch the loose rock.');
+  assert.equal(own.said.text, 'Latch the loose rock. (F)');
+  assert.deepEqual(own.said.opts, { visual: false },
+    'the beat recognizes its own tracker line without an "Optional: " prefix');
+
+  const other = enterWith('Dock at Helios Station.');
+  assert.equal(other.said.opts.visual, true,
+    'a waypoint that is not this lesson keeps the transient line');
+
+  assert.doesNotMatch(panel.owner._titleEl.textContent, /Optional/i,
+    'no player-facing onboarding string carries the optional label');
+});

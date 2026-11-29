@@ -200,6 +200,27 @@ test('impulse provenance history stays bounded and clearable while the compatibi
   assert.deepEqual(readRecentImpulseProvenanceHistory(entity, 731), [], 'explicit clear removes history too');
 });
 
+test('impulse history preserves insertion order and the cutoff for earlier contact ticks', () => {
+  const entity = { id: 92 };
+  const records = [90, 89, 100, 101, 97].map((appliedTick) =>
+    recordImpulseProvenance(entity, { tag: CONCUSSION.impulseProvenance, appliedTick }));
+  const original = readRecentImpulseProvenanceHistory(entity, 101, 12);
+  const observed = readRecentImpulseProvenanceHistory(entity, 100, 10, true);
+
+  assert.equal(observed.length, 3);
+  assert.strictEqual(observed[0], records[0], 'the exact maximum age is eligible');
+  assert.strictEqual(observed[1], records[2], 'the exact contact tick is eligible');
+  assert.strictEqual(observed[2], records[4], 'insertion order survives an out-of-order write');
+  assert.ok(Object.isFrozen(observed));
+  assert.strictEqual(readRecentImpulseProvenanceHistory(entity, 101, 12), original);
+
+  const pruned = readRecentImpulseProvenanceHistory(entity, 100, 10);
+  assert.deepEqual(pruned, observed);
+  assert.ok(Object.isFrozen(pruned));
+  assert.strictEqual(readRecentImpulseProvenanceHistory(entity, 101, 12), pruned);
+  assert.strictEqual(readRecentImpulseProvenance(entity, 101), records[4]);
+});
+
 test('concussion cannon: weapons no longer writes a post-hit helm override', () => {
   const prev = COMBAT_FLAGS.weaponImpulseConsequences;
   COMBAT_FLAGS.weaponImpulseConsequences = true;

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 
 const require = createRequire(import.meta.url);
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
+const { resolveWebRoot } = require('../scripts/lib/electronLaunchProtocol.cjs');
 const { createGameServer } = require('../scripts/lib/gameServer.cjs');
 
 const OLD_BOOT = "export function boot() { return 'old'; }";
@@ -33,13 +34,18 @@ const OLD_JSON_BIG = JSON.stringify({
 });
 const NEW_JSON_SMALL = '{"version":2,"ready":true}';
 
-async function serveFixture(t, files, { async = true } = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'spaceface-mutable-text-'));
+async function serveFixture(t, files, { async = true, packaged = false, mountUserContent = false } = {}) {
+  const projectRoot = await mkdtemp(join(tmpdir(), 'spaceface-mutable-text-'));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  const fixtureRoot = packaged ? join(projectRoot, 'build', 'web') : projectRoot;
   for (const [name, content] of Object.entries(files)) {
-    await writeFile(join(root, name), content);
+    const file = join(fixtureRoot, name);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, content);
   }
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const server = createGameServer({ root, async, devDiagnostics: false });
+  const root = resolveWebRoot({ packaged, projectRoot });
+  const userContentDir = mountUserContent ? join(projectRoot, 'mods') : null;
+  const server = createGameServer({ root, async, devDiagnostics: false, appSourceImmutable: packaged, userContentDir });
   await new Promise((res, rej) => {
     server.once('error', rej);
     server.listen(0, '127.0.0.1', res);
@@ -195,4 +201,93 @@ test('non-text assets keep a declared Content-Length for the stream', async (t) 
   assert.equal(response.headers.get('content-length'), String(payload.length),
     'binary/unknown types keep the stat-declared length');
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), payload);
+});
+
+test('packaged census uses the served build receipt and index advances the cache only for a prior build', async (t) => {
+  const index = '<!doctype html><title>Packaged game</title>';
+  const census = Buffer.from('{"rows":[{"id":"fixture-model"}]}\n');
+  const digest = 'a'.repeat(64);
+  const receipt = JSON.stringify({ output: { digest } });
+  const currentBuild = digest.slice(0, 24);
+  const priorBuild = 'b'.repeat(24);
+  const files = {
+    'index.html': index,
+    'spaceface-release-build.json': receipt,
+    'src/data/modelTruthCensus.json': census,
+  };
+  const { baseUrl } = await serveFixture(t, files, { packaged: true });
+
+  const release = await fetch(`${baseUrl}/spaceface-release-build.json`);
+  assert.equal(release.status, 200);
+  assert.equal(await release.text(), receipt);
+
+  const first = await fetch(`${baseUrl}/`);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('cache-control'), 'no-cache');
+  assert.equal(first.headers.get('clear-site-data'), null);
+  const etag = first.headers.get('etag');
+  assert.equal(etag, `"sfb-${currentBuild}"`);
+  const cookie = `sf-build=${currentBuild}`;
+  assert.match(first.headers.get('set-cookie'), new RegExp(`^${cookie};`));
+  assert.equal(await first.text(), index);
+
+  const modelTruth = await fetch(`${baseUrl}/src/data/modelTruthCensus.json`);
+  assert.equal(modelTruth.status, 200);
+  assert.equal(modelTruth.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.deepEqual(Buffer.from(await modelTruth.arrayBuffer()), census);
+
+  const same = await fetch(`${baseUrl}/`, { headers: { Cookie: cookie, 'If-None-Match': etag } });
+  assert.equal(same.status, 304);
+  assert.equal(same.headers.get('clear-site-data'), null);
+
+  const updated = await fetch(`${baseUrl}/`, {
+    headers: { Cookie: `sf-build=${priorBuild}`, 'If-None-Match': `"sfb-${priorBuild}"` },
+  });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.headers.get('clear-site-data'), '"cache"');
+  assert.equal(updated.headers.get('etag'), etag);
+  assert.match(updated.headers.get('set-cookie'), new RegExp(`^${cookie};`));
+  assert.equal(await updated.text(), index);
+
+  // The ordinary Electron profile mounts user content and bypasses the index ETag path.
+  const mounted = await serveFixture(t, files, { packaged: true, mountUserContent: true });
+  const mountedUpdate = await fetch(`${mounted.baseUrl}/`, { headers: { Cookie: `sf-build=${priorBuild}` } });
+  assert.equal(mountedUpdate.status, 200);
+  assert.equal(mountedUpdate.headers.get('cache-control'), 'no-store');
+  assert.equal(mountedUpdate.headers.get('clear-site-data'), '"cache"');
+  assert.match(mountedUpdate.headers.get('set-cookie'), new RegExp(`^${cookie};`));
+  await mountedUpdate.text();
+
+  const mountedSame = await fetch(`${mounted.baseUrl}/`, { headers: { Cookie: cookie } });
+  assert.equal(mountedSame.status, 200);
+  assert.equal(mountedSame.headers.get('clear-site-data'), null);
+  await mountedSame.text();
+});
+
+test('packaged source stays revalidating when its served root has no build receipt', async (t) => {
+  const { baseUrl } = await serveFixture(t, {
+    'index.html': '<!doctype html><title>Missing receipt</title>',
+    'src/data/modelTruthCensus.json': '{"rows":[]}',
+  }, { packaged: true });
+
+  const content = await fetch(`${baseUrl}/src/data/modelTruthCensus.json`);
+  assert.equal(content.status, 200);
+  assert.equal(content.headers.get('cache-control'), 'no-cache');
+  assert.equal(await content.text(), '{"rows":[]}');
+
+  const index = await fetch(`${baseUrl}/`, { headers: { Cookie: `sf-build=${'b'.repeat(24)}` } });
+  assert.equal(index.status, 200);
+  assert.equal(index.headers.get('set-cookie'), null);
+  assert.equal(index.headers.get('clear-site-data'), null);
+  await index.text();
+});
+
+test('development keeps serving the generated build receipt through its root alias', async (t) => {
+  const receipt = JSON.stringify({ output: { digest: 'a'.repeat(64) } });
+  const { baseUrl } = await serveFixture(t, { 'build/web/spaceface-release-build.json': receipt });
+
+  const response = await fetch(`${baseUrl}/spaceface-release-build.json`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-cache');
+  assert.equal(await response.text(), receipt);
 });

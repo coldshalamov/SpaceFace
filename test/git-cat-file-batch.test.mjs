@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,9 +61,17 @@ test('batch parser rejects truncated frames, bad separators, and oversized blobs
 });
 
 test('one batch read returns a historical blob and preserves missing results', async () => {
-  const [body, missing] = await readGitCatFileBatch('HEAD', ['index.html', 'src/__missing_for_batch_test__.js'], {
+  const expected = execFileSync('git', ['cat-file', 'blob', 'HEAD:.gitignore'], { cwd: ROOT, windowsHide: true });
+  const [body, missing] = await readGitCatFileBatch('HEAD', ['.gitignore', 'src/__missing_for_batch_test__.js'], {
     cwd: ROOT,
   });
-  assert.deepEqual(body, readFileSync(path.join(ROOT, 'index.html')));
+  assert.deepEqual(body, expected);
   assert.equal(missing, null);
+});
+
+test('batch read rejects when Git stdout exceeds the configured limit', async () => {
+  await assert.rejects(
+    readGitCatFileBatch('HEAD', ['.gitignore'], { cwd: ROOT, maxOutputBytes: 32 }),
+    /git cat-file --batch output exceeds the 32-byte limit/,
+  );
 });

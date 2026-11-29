@@ -3,12 +3,16 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { admitAuthoredAssetTask } from '../src/render/assetLoader.js';
+import { adventureGateRecipe } from '../src/runtime/adventureGateRecipes.js';
 import {
   admissionOwnerInactive,
+  authoredUpgradePriority,
   boundaryLiveEntity,
   AUTHORED_ADMISSION_RETRY_BASE_DELAY_MS,
   AUTHORED_ADMISSION_RETRY_MAX,
+  isAdventureEntryGate,
   markAuthoredBoundaryForReadmission,
+  promoteReadableAdmission,
   retryFailedAuthoredAdmission,
   residencyOptionsForBoundary,
 } from '../src/render/partsLibrary.js';
@@ -100,6 +104,58 @@ test('a loading timeout does not retry a replaced owner or an unrelated failure'
     const capped = residencyOptionsForBoundary(entity, boundary, state.render.renderer);
     await assert.rejects(capped.prepareAuthoredPipelines(new THREE.Group()), { code: 'SF_PIPELINE_READINESS_TIMEOUT' });
     assert.equal(calls, AUTHORED_ADMISSION_RETRY_MAX);
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
+
+test('Adventure entry stages only the current sector’s canonical standard gate lives', () => {
+  const recipe = adventureGateRecipe(1_130_000_001);
+  const gate = { id: 123, type: recipe.type, radius: recipe.radius, factionId: recipe.factionId,
+    occupantGeneration: 8, alive: true, data: { ...recipe.data } };
+  const state = { world: { currentSectorId: recipe.data.homeSectorId } };
+  assert.equal(isAdventureEntryGate(gate, state), true);
+  assert.equal(isAdventureEntryGate({ ...gate, occupantGeneration: 0 }, state), false);
+  assert.equal(isAdventureEntryGate({ ...gate, data: { ...gate.data, isWormhole: true } }, state), false);
+  assert.equal(isAdventureEntryGate({ ...gate, data: { ...gate.data, placeScale: 1 } }, state), false);
+  state.world.currentSectorId = gate.data.gateTo;
+  assert.equal(isAdventureEntryGate(gate, state), false);
+});
+
+test('a loading gate admission takes readable priority from the packet that owns its exact boundary', () => {
+  const previousWindow = globalThis.window;
+  const boundary = new THREE.Group();
+  const gate = { id: 123, type: 'station', occupantGeneration: 8, pos: { x: 2388, z: 1592 },
+    data: { isGate: true, sectorId: 'helios' } };
+  const actor = { ...gate, mesh: boundary, activity: { presentationTier: 'R0_GLASS' } };
+  const view = { active: true, epoch: 1, entities: new Map([[gate.id, actor]]), owns: () => true };
+  const state = { mode: 'flight', world: { currentSectorId: 'helios' },
+    entities: new Map([[gate.id, gate]]), render: { combatActors: view } };
+  Object.assign(boundary.userData, { presentationEntityId: gate.id,
+    presentationOccupantGeneration: gate.occupantGeneration, combatActorEpoch: view.epoch,
+    admissionEpoch: 3 });
+  const job = { boundary, entity: actor, options: { admissionEpoch: 3 }, isAdmissionOwnerActive: () => true };
+  globalThis.window = { SF: { state } };
+  try {
+    assert.equal(promoteReadableAdmission(job), true, 'packet-owned gates do not need structural object identity');
+    job.entity = gate;
+    job.options.admissionVisible = false;
+    assert.equal(promoteReadableAdmission(job), true, 'the same in-flight job may predate packet binding');
+    assert.equal(authoredUpgradePriority(job), 1.25, 'the queued gate grades before ordinary visible dressing');
+    actor.activity = null;
+    state.nav = { autopilot: { active: true, target: { ...gate.pos } } };
+    assert.equal(authoredUpgradePriority(job), 1.25, 'an exact route target earns the arrival rank before first glass');
+    state.nav.autopilot.target.x++;
+    assert.notEqual(authoredUpgradePriority(job), 1.25, 'a nearby point does not claim this gate');
+    state.nav.autopilot.target.x--;
+    job.options.admissionVisible = false;
+    view.epoch++;
+    assert.equal(promoteReadableAdmission(job), false, 'an old boundary cannot borrow a new packet epoch');
+    assert.notEqual(authoredUpgradePriority(job), 1.25);
+    boundary.userData.combatActorEpoch = view.epoch;
+    actor.occupantGeneration++;
+    assert.equal(promoteReadableAdmission(job), false, 'a recycled id cannot borrow the new life');
   } finally {
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;

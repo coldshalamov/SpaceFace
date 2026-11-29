@@ -4,6 +4,9 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { beginBootWork, reportBootWork } from '../src/core/bootWork.js';
+import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
+import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
+import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
 import { save } from '../src/save/saveSystem.js';
 import { createLoadingPresenter } from '../src/ui/loadingPresenter.js';
 
@@ -342,6 +345,156 @@ test('a mounted opening Swarm armory releases the veil without a world submissio
   }
 });
 
+test('the first mounted worker paint reveals the veil and the next releases the simulation', () => {
+  const bus = createBus();
+  const overlay = fakeElement();
+  const frames = new Map();
+  let frameId = 0;
+  const document = {
+    defaultView: {
+      requestAnimationFrame(callback) { frames.set(++frameId, callback); return frameId; },
+      cancelAnimationFrame(id) { frames.delete(id); },
+    },
+    getElementById(id) { return id === 'boot-overlay' ? overlay : null; },
+    querySelector: () => null,
+  };
+  const pump = () => {
+    const callbacks = [...frames.values()];
+    frames.clear();
+    for (const callback of callbacks) callback(16.7);
+  };
+  const render = { renderer: { info: { render: { frame: 10 } } }, worldSubmittedFrames: 1,
+    firstPlayableFrameAt: null, workerOpeningPaints: 0 };
+  const state = { mode: 'loading', render };
+  const presenter = createLoadingPresenter({ document, bus, state });
+  try {
+    bus.emit('game:loadingProgress', { id: 'entering-flight', progress: .96 });
+    pump();
+    assert.equal(overlay.classList.contains('hidden'), false);
+
+    render.workerPicture = {};
+    render.workerOpeningPaints = 1;
+    render.firstPlayableFrameAt = 1234;
+    state.mode = 'flight';
+    bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+    pump();
+    assert.equal(overlay.classList.contains('hidden'), true);
+    assert.equal(render.veilLiftReason, 'first-draw');
+    assert.equal(render.flightVeilHoldsSim, true);
+
+    render.renderer.info.render.frame++;
+    render.worldSubmittedFrames++;
+    pump();
+    assert.equal(render.flightVeilHoldsSim, true);
+    render.workerOpeningPaints++;
+    pump();
+    assert.equal(render.flightVeilHoldsSim, false);
+  } finally {
+    presenter.destroy();
+  }
+});
+
+test('Continue reveals an exact mounted worker picture and holds for a fresh submit from the active owner', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const handback of ['none', 'restored', 'uncovered-timeout', 'covered-timeout']) {
+    const retireWorker = handback !== 'none';
+    const bus = createBus();
+    const overlay = fakeElement();
+    const frames = new Map();
+    let frameId = 0;
+    const document = {
+      defaultView: {
+        requestAnimationFrame(callback) { frames.set(++frameId, callback); return frameId; },
+        cancelAnimationFrame(id) { frames.delete(id); },
+      },
+      getElementById(id) { return id === 'boot-overlay' ? overlay : null; },
+      querySelector: () => null,
+    };
+    const pump = () => {
+      const callbacks = [...frames.values()];
+      frames.clear();
+      for (const callback of callbacks) callback(16.7);
+    };
+    const windowBaseline = retireWorker ? 4 : 0;
+    let failures = 0;
+    const admission = { admission: 5, submittedFrame: 0, uncoveredFrame: 0, fail: () => failures++ };
+    const render = { renderer: { info: { render: { frame: 10 } } }, worldSubmittedFrames: windowBaseline,
+      firstPlayableFrameAt: null, admissionRunGeneration: 5, continueAdmission: admission };
+    const state = { mode: 'loading', render };
+    const presenter = createLoadingPresenter({ document, bus, state });
+    try {
+      bus.emit('game:loadingProgress', { id: 'entering-flight', progress: 0.96, transition: 'continue' });
+      pump();
+      assert.equal(overlay.classList.contains('hidden'), false);
+
+      if (handback === 'covered-timeout') {
+        render.workerPictureRecovering = true;
+        state.mode = 'flight';
+        bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+        pump();
+        t.mock.timers.tick(21000);
+        pump();
+        assert.equal(failures, 0, 'the covered deadline waits for owned recovery');
+        assert.equal(overlay.classList.contains('hidden'), false);
+        render.workerPictureRecovering = false;
+        pump();
+        t.mock.timers.tick(20000);
+        assert.equal(failures, 1, 'the resumed covered deadline still rejects a missing picture');
+        continue;
+      }
+
+      render.workerPicture = {};
+      render.firstPlayableFrameAt = 1234;
+      admission.workerSubmission = { picture: { coverageTick: 120, presentationSequence: 1 }, sequence: 1 };
+      admission.workerSubmittedFrame = 1;
+      state.mode = 'flight';
+      bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+      pump();
+      assert.equal(overlay.classList.contains('hidden'), true);
+      assert.equal(admission.submittedFrame, 0);
+      assert.equal(render.veilLiftReason, 'first-draw');
+      assert.equal(render.flightVeilHoldsSim, true);
+      pump();
+      assert.equal(admission.uncoveredFrame, 0, 'the mounted frame is the reveal baseline');
+      assert.equal(render.flightVeilHoldsSim, true);
+
+      if (retireWorker) {
+        delete render.workerPicture;
+        render.workerPictureRecovering = true;
+        pump();
+        t.mock.timers.tick(5000);
+        pump();
+        assert.equal(failures, 0, 'the uncovered deadline waits for owned recovery');
+        assert.equal(render.flightVeilHoldsSim, true);
+        admission.workerSubmittedFrame = 2;
+        admission.submittedFrame = windowBaseline;
+        render.worldSubmittedFrames++;
+        render.workerPictureRecovering = false;
+        pump();
+        assert.equal(admission.uncoveredFrame, 0, 'the retired worker and a generic window draw cannot release');
+        assert.equal(render.flightVeilHoldsSim, true);
+        if (handback === 'uncovered-timeout') {
+          t.mock.timers.tick(1599);
+          assert.equal(failures, 0, 'recovery gets a new full uncovered-frame deadline');
+          t.mock.timers.tick(1);
+          assert.equal(failures, 1, 'missing an exact uncovered frame after recovery still fails');
+          assert.equal(admission.uncoveredFrame, 0);
+          continue;
+        }
+        admission.submittedFrame = render.worldSubmittedFrames;
+      } else {
+        admission.workerSubmittedFrame = 2;
+      }
+      pump();
+      assert.equal(admission.uncoveredFrame, retireWorker ? windowBaseline + 1 : 2);
+      assert.equal(render.flightVeilHoldsSim, false);
+      assert.equal(failures, 0);
+    } finally {
+      presenter.destroy();
+    }
+  }
+});
+
 test('Swarm reviews Equipment under the loading clock and re-covers on accepted Launch', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const bus = createBus();
@@ -498,6 +651,24 @@ test('flight reveal also waits for the opening first draw, bounded by a cap', (t
     t.mock.timers.tick(600);
     assert.deepEqual(c.hiddenReceipts, [{ mode: 'flight' }], 'only the replacement shell reports cleanup');
     c.presenter.destroy();
+
+    // A renderer submit and the presenter rAF that consumes it are separate callbacks.
+    // A timer can reach the presenter first during a stall, after the exact frame was drawn.
+    const d = run();
+    let failures = 0;
+    d.state.render.admissionRunGeneration = 5;
+    d.state.render.continueAdmission = { admission: 5, submittedFrame: 0, fail: () => { failures++; } };
+    d.state.render.firstPlayableFrameAt = 1;
+    pump(2);
+    assert.equal(d.overlay.classList.contains('hidden'), true);
+    assert.equal(d.state.render.flightVeilHoldsSim, true);
+    d.state.render.worldSubmittedFrames = 1;
+    d.state.render.continueAdmission.submittedFrame = 1;
+    t.mock.timers.tick(600 + 1000);
+    assert.equal(failures, 0, 'the timeout consumes the exact submitted Continue frame');
+    assert.equal(d.state.render.continueAdmission.uncoveredFrame, 1);
+    assert.equal(d.state.render.flightVeilHoldsSim, false);
+    d.presenter.destroy();
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
     globalThis.cancelAnimationFrame = prevCancel;
@@ -512,7 +683,7 @@ test('the flight veil holds the sim: presentationRunner advances nothing while f
   // Held frames prepare without advancing, except the veil warm steps (one fixed step per
   // presented frame, cap 1, at most VEIL_WARM_MAX_STEPS per hold) that move the cold first step
   // and first interval ticks behind the veil.
-  assert.match(src, /const stepResult = warmStep\s*\? simulationRunner\.advance\(warmDt, 1, 1\)\s*: restoring \|\| workerPumpOwnsClock \|\| veilHeld\s*\? simulationRunner\.prepareWithoutAdvance\(\)/);
+  assert.match(src, /const stepResult = warmStep\s*\? simulationRunner\.advance\(warmDt, 1, 1\)\s*: restoring \|\| workerPumpOwnsClock \|\| veilHeld\s*\? \(!restoring && !veilHeld[^\n]*\n(?:[^\n]*\n){2}\s*: simulationRunner\.prepareWithoutAdvance\(\)\)/);
   assert.match(src, /if \(veilWarm\.count >= VEIL_WARM_MAX_STEPS\) return false;/);
   assert.match(src, /const VEIL_WARM_MAX_STEPS = 8;/);
   // Worker lane: the veil pauses the worker clock, so the bounded warm is queued as explicit
@@ -797,6 +968,49 @@ test('load_failed during the active loading shell becomes a startup failure; ord
     assert.equal(ordinary.overlay.classList.contains('hidden'), true);
   } finally {
     ordinaryPresenter.destroy(); globalThis.document = ordinary.priorDocument;
+  }
+});
+
+test('a current worker Continue failure offers Retry and Back before the loading shell is shown', async () => {
+  const f = fixture('menu');
+  f.overlay.classList.add('hidden');
+  f.overlay.style.display = 'none';
+  installGameStartRecovery(f.bus);
+  const guard = createRunTransitionGuard();
+  const loads = [];
+  const track = installWorkerContinueTransition(f.bus, {
+    workerActive: () => true,
+    isCurrent: guard.isCurrent,
+    finalize: () => assert.fail('failed native restore cannot finalize'),
+    fail: (payload) => f.bus.emit('game:startFailed', payload),
+  });
+  f.bus.on('game:load', (payload) => {
+    loads.push(payload);
+    const token = guard.begin('load');
+    f.state.render.admissionRunGeneration = token.generation;
+    track(token);
+  });
+  const presenter = await makePresenter(f);
+  try {
+    const quick = { slot: 'quick' };
+    f.bus.emit('game:load', quick);
+    const fault = { ...quick, reason: 'load_failed', code: 'SAVE_LOAD_FAILED', stage: 'save-restore', error: 'native owner superseded' };
+    f.bus.emit('save:error', { ...fault, continueAdmission: f.state.render.admissionRunGeneration });
+    let pane = f.overlay.querySelector('[data-startup-failure]');
+    assert.ok(pane);
+    assert.equal(pane.getAttribute('data-startup-diagnostic'), fault.error);
+    pane.querySelectorAll('button')[0].dispatch('click');
+    assert.deepEqual(loads, [quick, quick]);
+    assert.equal(f.overlay.querySelector('[data-startup-failure]'), null);
+
+    f.bus.emit('save:error', { ...fault, continueAdmission: f.state.render.admissionRunGeneration });
+    pane = f.overlay.querySelector('[data-startup-failure]');
+    pane.querySelectorAll('button')[1].dispatch('click');
+    assert.equal(f.overlay.querySelector('[data-startup-failure]'), null);
+    assert.equal(f.bus.events.at(-1).payload.id, 'mainMenu');
+    assert.equal(f.bus.events.some(({ name }) => name === 'game:save'), false);
+  } finally {
+    presenter.destroy(); globalThis.document = f.priorDocument;
   }
 });
 

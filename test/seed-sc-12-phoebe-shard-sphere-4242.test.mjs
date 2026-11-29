@@ -67,7 +67,7 @@ function readGlb(releaseUrl) {
     const start = binStart + (view.byteOffset || 0) + (accessor.byteOffset || 0);
     const positions = [];
     for (let i = 0; i < accessor.count; i += 1) {
-      const offset = start + i * 12;
+      const offset = start + i * (view.byteStride || 12);
       positions.push([buf.readFloatLE(offset), buf.readFloatLE(offset + 4), buf.readFloatLE(offset + 8)]);
     }
     return { name: mesh.name, positions };

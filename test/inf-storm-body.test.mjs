@@ -17,6 +17,8 @@ import test from 'node:test';
 import {
   STORM_REDUCED_CHURN_MUL,
   STORM_RING1_RATE,
+  STORM_RING_MAX_HALF_WIDTH_WU,
+  STORM_MOTE_MAX_HALF_LENGTH_WU,
   STORM_ZONE_CAP,
   STORM_ZONE_FLOOR,
   STORM_ZONE_MOTES,
@@ -114,4 +116,20 @@ test('the quad pool holds the worst case: four fully dense zones never clip', ()
   const quads = geo.indexCount / 6;
   assert.ok(quads <= geo.quadCapacity, `the writer respects the pool (${quads} of ${geo.quadCapacity})`);
   assert.ok(geo.quadCapacity >= STORM_ZONE_QUADS, 'the default pool matches the declared budget');
+});
+
+test('large zones keep their warning shapes without growing into solid slabs', () => {
+  const plans = resolveStormZonePlans([makeZone('debris', 0, 0, 0.8, 2000)], FOCUS, 0);
+  const geo = writeStormZoneGeometry(createStormZoneGeometry(), plans, 0, false);
+  const quadCount = geo.indexCount / 6;
+  assert.equal(quadCount, plans[0].ring1Arcs + plans[0].ring2Arcs + STORM_ZONE_MOTES);
+  for (let i = 0; i < quadCount; i++) {
+    const o = i * 12, p = geo.positions;
+    const width = Math.hypot(p[o + 3] - p[o], p[o + 5] - p[o + 2]);
+    assert.ok(width <= 2 * STORM_RING_MAX_HALF_WIDTH_WU + 0.001);
+    if (i >= plans[0].ring1Arcs + plans[0].ring2Arcs) {
+      const length = Math.hypot(p[o + 6] - p[o], p[o + 8] - p[o + 2]);
+      assert.ok(length <= 2 * STORM_MOTE_MAX_HALF_LENGTH_WU + 0.001);
+    }
+  }
 });

@@ -13,7 +13,9 @@ import {
   hasUnresidentGeometry,
   prepareStartupGeometryResidency,
   prepareStartupGpuResidency,
+  textureGpuResident,
 } from '../src/render/startupGpuResidency.js';
+import { stampInstanceResidency } from '../src/render/residencyManager.js';
 
 const RENDERER_SOURCE = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 
@@ -409,6 +411,96 @@ test('every residency admission lane admits dormant instanced pools', () => {
     'context restore must re-upload dormant pool buffers, not only stamped drawables');
 });
 
+test('restore adopts exact live texture uploads and re-admits stale and missing copies', async () => {
+  const { renderer } = createRendererHarness();
+  let lost = false;
+  const gl = { isContextLost: () => lost };
+  renderer.getContext = () => gl;
+  const [warm, stale, missing] = Array.from({ length: 3 }, () => {
+    const texture = new THREE.Texture();
+    texture.needsUpdate = true;
+    return texture;
+  });
+  const textures = [warm, stale, missing];
+  const options = { includeGeometry: false, yieldToMain: async () => {} };
+  await prepareStartupGpuResidency(renderer, textures, options);
+  const records = new WeakMap([
+    [warm, { __webglTexture: {}, __version: warm.version }],
+    [stale, { __webglTexture: {}, __version: stale.version - 1 }],
+    [missing, { __version: missing.version }],
+  ]);
+  renderer.properties = records;
+  const uploads = [];
+  renderer.initTexture = (texture) => {
+    uploads.push(texture);
+    records.set(texture, { __webglTexture: {}, __version: texture.version });
+  };
+  const restoreOptions = { ...options, ignoreResidentStamps: true, adoptCurrentTextureUploads: true };
+  const receipt = await prepareStartupGpuResidency(renderer, textures, restoreOptions);
+  assert.equal(receipt.residentTextures, 1);
+  assert.deepEqual(uploads, [stale, missing]);
+  assert.ok(textures.every(texture => textureGpuResident(texture, renderer)));
+
+  lost = true;
+  await assert.rejects(prepareStartupGpuResidency(renderer, textures, restoreOptions), /restore was superseded/);
+  lost = false;
+  const cold = new THREE.Texture();
+  await assert.rejects(prepareStartupGpuResidency(renderer, [warm, cold], {
+    ...restoreOptions,
+    yieldToMain: async () => { renderer.properties = new WeakMap(); },
+  }), /restore was superseded/);
+  assert.deepEqual(uploads, [stale, missing]);
+  assert.equal(textureGpuResident(warm, renderer), false);
+  assert.equal(textureGpuResident(cold, renderer), false);
+});
+
+test('opening adopts exact texture uploads and preserves same-context stamps after owner cancellation', async () => {
+  const { renderer } = createRendererHarness();
+  let gl = { isContextLost: () => false };
+  renderer.getContext = () => gl;
+  const [warm, stale, missing, unrelated, cold] = Array.from({ length: 5 }, () => {
+    const texture = new THREE.Texture();
+    texture.needsUpdate = true;
+    return texture;
+  });
+  const records = new WeakMap();
+  renderer.properties = records;
+  const uploads = [];
+  renderer.initTexture = (texture) => {
+    uploads.push(texture);
+    records.set(texture, { __webglTexture: {}, __version: texture.version });
+  };
+  const options = { includeGeometry: false, yieldToMain: async () => {} };
+  await prepareStartupGpuResidency(renderer, [stale, unrelated], options);
+  records.set(warm, { __webglTexture: {}, __version: warm.version });
+  records.get(stale).__version -= 1;
+  uploads.length = 0;
+
+  const openingOptions = { ...options, adoptCurrentTextureUploads: true };
+  const receipt = await prepareStartupGpuResidency(renderer, [warm, stale, missing], openingOptions);
+  assert.equal(receipt.residentTextures, 1);
+  assert.deepEqual(uploads, [stale, missing]);
+  assert.equal(textureGpuResident(unrelated, renderer), true);
+
+  let ownerActive = true;
+  await assert.rejects(prepareStartupGpuResidency(renderer, [warm, cold], {
+    ...openingOptions,
+    isActive: () => ownerActive,
+    yieldToMain: async () => { ownerActive = false; },
+  }), /residency .*superseded/);
+  assert.deepEqual(uploads, [stale, missing]);
+  assert.equal(textureGpuResident(warm, renderer), true);
+  assert.equal(textureGpuResident(unrelated, renderer), true);
+
+  await assert.rejects(prepareStartupGpuResidency(renderer, [warm, cold], {
+    ...openingOptions,
+    yieldToMain: async () => { gl = { isContextLost: () => false }; },
+  }), /residency .*superseded/);
+  assert.deepEqual(uploads, [stale, missing]);
+  assert.equal(textureGpuResident(warm, renderer), false);
+  assert.equal(textureGpuResident(unrelated, renderer), false);
+});
+
 test('already-resident ordinary geometry is not 1x1 uploaded again', async () => {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
   mesh.geometry.userData.spacefaceGpuResident = true;
@@ -597,6 +689,21 @@ test('hasUnresidentGeometry reports only meshes that would upload inside a prese
     'a geometry-less group has nothing to upload');
 });
 
+test('detached package pools can prepare capacity before their first live matrix version', () => {
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 3);
+  mesh.geometry.userData.spacefaceGpuResident = true;
+  mesh.userData.spacefacePackageAdmissionPending = true;
+  mesh.count = 0;
+  const opts = { allowPendingInstanceUpdates: true };
+  assert.equal(hasUnresidentGeometry(mesh, opts), true, 'an unproved buffer capacity still needs upload');
+  stampInstanceResidency(mesh);
+  mesh.instanceMatrix.needsUpdate = true;
+  assert.equal(hasUnresidentGeometry(mesh), true);
+  assert.equal(hasUnresidentGeometry(mesh, opts), false);
+  new THREE.Scene().add(mesh);
+  assert.equal(hasUnresidentGeometry(mesh, opts), true, 'a published pool owns its active version');
+});
+
 // The build queue used to flag geometryPending only for first-flight asteroids and payloads —
 // every other live build attached drawable-immediately, and a multi-primitive structure's ~24
 // unstamped leaves paid 129 ms inside one bloomScene. Any live build with unuploaded geometry
@@ -681,7 +788,9 @@ test('latched geometry roots preserve urgent versus ambient compile lanes', () =
     'ambient roots must retain the explicit sliced admission lane');
   const admitStart = RENDERER_SOURCE.indexOf('const admitSubjectPipelines = (subject');
   assert.ok(admitStart >= 0, 'the subject admission must exist');
-  const admitBlock = RENDERER_SOURCE.slice(admitStart, admitStart + 3600);
+  const admitEnd = RENDERER_SOURCE.indexOf('state.render.compileObjectPipelines =', admitStart);
+  assert.ok(admitEnd > admitStart, 'the compile port follows the subject admission');
+  const admitBlock = RENDERER_SOURCE.slice(admitStart, admitEnd);
   assert.match(admitBlock, /compilePipelineSubject\(\s*pipelineAdmissions,\s*subject,\s*admissionOptions,\s*urgent,?\s*\)/,
     'the admission must route compiles through the explicit/urgent helper');
   const routeStart = RENDERER_SOURCE.indexOf('export function compilePipelineSubject(tracker, subject');

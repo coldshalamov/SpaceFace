@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { installShaderLinkReporter } from '../src/render/shaderLinkReporter.js';
+import { installShaderLinkReporter, prepareExactShaderProgram, rebindShaderLinkReporter } from '../src/render/shaderLinkReporter.js';
 import { createVeilSettle } from '../src/render/veilSettle.js';
 
 const LINK_STATUS = 0x8b82;
@@ -32,6 +32,9 @@ function fakeCanvas() {
   const listeners = new Map();
   return {
     addEventListener(type, listener) { listeners.set(type, listener); },
+    removeEventListener(type, listener) {
+      if (listeners.get(type) === listener) listeners.delete(type);
+    },
     dispatch(type) {
       const listener = listeners.get(type);
       if (listener) listener({ type });
@@ -125,6 +128,26 @@ test('the rebuilt program list is guarded after a context restore', () => {
   renderer.info.programs.push(program);
   program.getUniforms();
   assert.deepEqual(gl.calls, [['getProgramParameter', LINK_STATUS]]);
+});
+
+test('replacement canvas guards new program handles and ignores the retired surface', () => {
+  const previousGl = fakeGl();
+  const renderer = fakeRenderer(previousGl);
+  const previousCanvas = renderer.domElement;
+  installShaderLinkReporter(renderer);
+  previousCanvas.dispatch('webglcontextlost');
+  const newGl = fakeGl();
+  renderer.getContext = () => newGl;
+  renderer.domElement = fakeCanvas();
+  renderer.info.programs = [];
+  assert.equal(rebindShaderLinkReporter(renderer), true);
+  const newProgram = fakeProgram();
+  renderer.info.programs.push(newProgram);
+  previousCanvas.dispatch('webglcontextlost');
+  assert.equal(renderer.userData.spacefaceUnusedPrograms.size, 1);
+  newProgram.getUniforms();
+  assert.deepEqual(previousGl.calls, []);
+  assert.deepEqual(newGl.calls, [['getProgramParameter', LINK_STATUS]]);
 });
 
 test('a lost context or a released program is never queried', () => {
@@ -316,4 +339,60 @@ test('unused programs are tracked and drained one at a time; released and used o
   assert.equal(a.firstUses, 1, 'drain ran the first use');
   assert.equal(pool.drain(1), 0);
   assert.equal(a.firstUses, 1);
+});
+
+test('exact target preparation waits for readiness and retires old context programs', async () => {
+  const completion = 0x91b1;
+  let complete = false;
+  const gl = fakeGl();
+  gl.getExtension = () => ({ COMPLETION_STATUS_KHR: completion });
+  gl.getProgramParameter = (_program, parameter) => parameter === completion ? complete : true;
+  const renderer = fakeRenderer(gl);
+  installShaderLinkReporter(renderer);
+  const screenProgram = fakeProgram();
+  const offscreenSibling = fakeProgram();
+  renderer.info.programs.push(offscreenSibling, screenProgram);
+  const preparing = prepareExactShaderProgram(renderer, screenProgram);
+  complete = true;
+  await Promise.resolve();
+  assert.equal(screenProgram.firstUses, 0, 'a ready link waits for a task before checking again');
+  await preparing;
+  await prepareExactShaderProgram(renderer, screenProgram);
+  assert.equal(screenProgram.firstUses, 1);
+  assert.equal(offscreenSibling.firstUses, 0);
+
+  complete = false;
+  const retired = fakeProgram();
+  renderer.info.programs.push(retired);
+  const rejected = assert.rejects(prepareExactShaderProgram(renderer, retired), /exact shader program is unavailable/);
+  renderer.domElement.dispatch('webglcontextlost');
+  renderer.info.programs = [];
+  renderer.domElement.dispatch('webglcontextrestored');
+  await rejected;
+  assert.equal(retired.firstUses, 0);
+  complete = true;
+  const recoveredProgram = fakeProgram();
+  renderer.info.programs.push(recoveredProgram);
+  await prepareExactShaderProgram(renderer, recoveredProgram);
+  assert.equal(recoveredProgram.firstUses, 1);
+});
+
+test('exact admission checks link status after an unchecked draw-path first use', async () => {
+  const completion = 0x91b1;
+  let complete = false;
+  const gl = fakeGl();
+  gl.getExtension = () => ({ COMPLETION_STATUS_KHR: completion });
+  gl.getProgramParameter = (_program, parameter) => parameter === completion ? complete : false;
+  const renderer = fakeRenderer(gl);
+  const failures = [];
+  installShaderLinkReporter(renderer, { report: program => failures.push(program) });
+  const program = fakeProgram();
+  renderer.info.programs.push(program);
+  program.getUniforms();
+  assert.equal(renderer.userData.spacefaceUnusedPrograms.size, 0);
+  assert.equal(failures.length, 0);
+
+  complete = true;
+  await assert.rejects(prepareExactShaderProgram(renderer, program), /exact shader program is unavailable/);
+  assert.deepEqual(failures, [program]);
 });

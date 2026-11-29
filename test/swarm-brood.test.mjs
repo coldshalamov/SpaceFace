@@ -399,7 +399,7 @@ test('the juice layer celebrates brood wipes: one popup per receipt, SWARM WIPE,
   const clear = h.emitted.find((e) => e.event === 'swarm:roundClear');
   assert.ok(clear, 'the clear tally published');
   const killsRow = clear.payload.tally.find((r) => r.id === 'kills');
-  assert.ok(killsRow && killsRow.value === '×7', `room kills counted brood (${JSON.stringify(killsRow)})`);
+  assert.ok(killsRow && killsRow.value === '7', `room kills counted brood (${JSON.stringify(killsRow)})`);
 });
 
 test('the swarmArena host plans, spawns, steps and clears the tier', () => {

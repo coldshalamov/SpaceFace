@@ -99,7 +99,9 @@ test('CV-THROW-1 only deliberate release ratings write a verdict, anchored at th
     'a subsequent latch clears the verdict immediately — the tether mirror is the truth');
 });
 
-test('CV-THROW-1 the verdict pill renders the grade, anchors on the body, and expires', () => {
+test('CV-THROW-1 the verdict pill renders the grade, anchors on the body, and expires', t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => { now += 100; return now; });
   const previousEnabled = MASSLINE2_FLAGS.enabled;
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
@@ -121,11 +123,15 @@ test('CV-THROW-1 the verdict pill renders the grade, anchors on the body, and ex
       masslineReleaseVerdict: null,
     };
     const { bus, hud } = initHud(state);
+    const submit = () => {
+      hud.update(1 / 60, state);
+      hud.paintSubmittedLineMark(state);
+    };
     bus.emit('tether:releaseRated', {
       targetId: rock.id, classification: 'razor', technique: 'swing',
       deliberate: true, releasedAtApex: true, ...receiptFacts(rock),
     });
-    hud.update(1 / 60, state);
+    submit();
 
     const root = document.getElementById('sf-ml2');
     const preview = findByClass(root, 'ml2-preview');
@@ -147,7 +153,7 @@ test('CV-THROW-1 the verdict pill renders the grade, anchors on the body, and ex
     bus.emit('tether:releaseRated', {
       targetId: rock.id, classification: 'messy', technique: 'tow', deliberate: true, ...receiptFacts(rock),
     });
-    hud.update(1 / 60, state);
+    submit();
     assert.equal(preview.textContent, 'MESSY',
       'Adventure keeps the grade word; the measured cause is details copy');
     assert.equal(preview.classList.contains('ml2-verdict-messy'), true);
@@ -162,7 +168,7 @@ test('CV-THROW-1 the verdict pill renders the grade, anchors on the body, and ex
       targetId: rock.id, classification: 'messy', technique: 'tow', deliberate: true,
       observedTick: 601, ...receiptFacts(rock),
     });
-    hud.update(1 / 60, state);
+    submit();
     assert.equal(preview.textContent, 'QUICK');
     assert.equal(preview.classList.contains('ml2-verdict-good'), true);
     assert.equal(mark.classList.contains('ml2-verdict-good'), true);
@@ -172,14 +178,14 @@ test('CV-THROW-1 the verdict pill renders the grade, anchors on the body, and ex
       targetId: rock.id, classification: 'messy', technique: 'tow', deliberate: true,
       observedTick: 617, ...receiptFacts(rock),
     });
-    hud.update(1 / 60, state);
+    submit();
     assert.equal(preview.textContent, 'MESSY', 'a later ordinary cut does not inherit the old throw');
     assert.equal(preview.classList.contains('ml2-verdict-good'), false);
     assert.equal(mark.classList.contains('ml2-verdict-good'), false);
 
     // Expiry: past untilSimTime the slot returns to ordinary acquisition state.
     state.simTime = 12.5;
-    hud.update(1 / 60, state);
+    submit();
     assert.equal(preview.style.display, 'none', 'an expired verdict stops drawing');
 
     hud.destroy();

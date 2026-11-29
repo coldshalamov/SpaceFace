@@ -14,7 +14,7 @@ import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 // per-hull refresh slots are deterministic, that every hull still refreshes once per window, and
 // that the flag-off arm reproduces the legacy all-on-one-tick schedule exactly.
 
-function run({ flags, doctrine = true, ticks = 30 } = {}) {
+function run({ flags, doctrine = true, ticks = 30, batch = false } = {}) {
   setSimCoreFlags(flags);
   try {
     const player = ship(100, 0, 0);
@@ -25,6 +25,10 @@ function run({ flags, doctrine = true, ticks = 30 } = {}) {
     const actors = new Map([player, ...hulls].map((entity) => [entity.id, entity]));
     const refreshTicks = new Map(hulls.map((entity) => [entity.id, []]));
     const requestTicks = [];
+    const frameFor = (entityId, tick) => {
+      refreshTicks.get(entityId).push(tick);
+      return frame(actors.get(entityId), player, tick, doctrine);
+    };
     const tactical = createTacticalAISystem({
       seed: 47,
       config: {
@@ -32,10 +36,13 @@ function run({ flags, doctrine = true, ticks = 30 } = {}) {
         trace: { enabled: false },
       },
       sensors: {
-        frameFor(entityId, tick) {
-          refreshTicks.get(entityId).push(tick);
-          return frame(actors.get(entityId), player, tick, doctrine);
-        },
+        frameFor,
+        ...(batch ? {
+          liveFramesFor(ids, tick) {
+            // A missing batch result must still refresh through the single-frame port.
+            return new Map(ids.slice(1).map(id => [id, frameFor(id, tick)]));
+          },
+        } : {}),
       },
       roster: {
         listSquads(tick) {
@@ -219,6 +226,11 @@ function combatAI() {
     roe: RulesOfEngagement.WEAPONS_FREE,
   };
 }
+
+test('batched perception refresh retains the same schedule and fallback observations', () => {
+  const options = { flags: { aiPhasedThink: true, aiRefreshCadence: true } };
+  assert.deepEqual(run({ ...options, batch: true }), run(options));
+});
 
 test('phased think gates commander.update to thinkPeriodTicks while off-slot authored steering keeps re-planning', () => {
   setSimCoreFlags({ aiPhasedThink: true, aiRefreshCadence: true });

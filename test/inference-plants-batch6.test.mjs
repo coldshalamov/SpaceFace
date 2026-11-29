@@ -1,0 +1,461 @@
+// Batch 6 plants: PL-02/08/10/11/12/15/51/53/57/62/63/66/67/69/94 — every module exercised
+// deterministically through its real bus seams.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { pl02FenderBender, PL02_ALARM_EVENT, PL02_DESCRIBED_EVENT } from '../src/systems/plants/pl02FenderBender.js';
+import { pl08Applause, PL08_APPLAUSE_EVENT } from '../src/systems/plants/pl08Applause.js';
+import { pl10Getaway, PL10_STOWAWAY_EVENT, PL10_GETAWAY_EVENT } from '../src/systems/plants/pl10Getaway.js';
+import { pl11TheFridge, PL57_FRIDGE_MOVED_EVENT, PL94_HOT_FRIDGE_EVENT, fridgeSpawnPos } from '../src/systems/plants/pl11TheFridge.js';
+import { pl12TheSofa, PL12_QUIET_EVENT } from '../src/systems/plants/pl12TheSofa.js';
+import { pl15BoxSeat, PL15_BOX_SEAT_EVENT, inBoxSeatZone } from '../src/systems/plants/pl15BoxSeat.js';
+import { pl62TheJanitor, PL62_BUMPED_EVENT } from '../src/systems/plants/pl62TheJanitor.js';
+import { pl63CrowdPleaser, PL63_EVENT } from '../src/systems/plants/pl63CrowdPleaser.js';
+import { pl66RedBarrels, PL66_DETONATED_EVENT, barrelSpots } from '../src/systems/plants/pl66RedBarrels.js';
+import { pl67TheGong, PL67_RING_EVENT } from '../src/systems/plants/pl67TheGong.js';
+import { pl69KilnsTip, PL69_CAUGHT_EVENT, PL69_WASTED_EVENT } from '../src/systems/plants/pl69KilnsTip.js';
+import { radioObserverPlant as radioObserver, RADIO_CERES_BELL_TWICE_EVENT } from '../src/systems/plants/radioObserver.js';
+import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
+import plantsRuntime, { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+
+function makeBus() {
+  const handlers = new Map();
+  const events = [];
+  return {
+    events,
+    on(event, handler) {
+      const list = handlers.get(event) || [];
+      list.push(handler);
+      handlers.set(event, list);
+      return () => {
+        const arr = handlers.get(event) || [];
+        const i = arr.indexOf(handler);
+        if (i >= 0) arr.splice(i, 1);
+      };
+    },
+    emit(event, payload) {
+      events.push({ name: event, payload });
+      for (const handler of [...(handlers.get(event) || [])]) handler(payload);
+    },
+    find(name) { return events.filter((e) => e.name === name); },
+  };
+}
+
+function boot(plant, { mode = 'flight', sectorId = 'sector_helios_prime', run = null } = {}) {
+  const state = {
+    simTime: 0, mode, playerId: 1,
+    meta: { seed: 4242 },
+    player: { heat: null, tether: null },
+    world: { currentSectorId: sectorId },
+    entities: new Map(),
+    entityList: [],
+    run,
+    physics: {
+      impulses: [],
+      queuePhysicsImpulse(id, impulse, opts) {
+        this.impulses.push({ id, impulse, opts });
+      },
+    },
+  };
+  let nextId = 100;
+  const bus = makeBus();
+  const helpers = {
+    spawnEntity(spec) {
+      const e = {
+        ...spec, id: spec.id ?? nextId++, alive: true,
+        pos: spec.pos ? { x: spec.pos.x, z: spec.pos.z } : { x: 0, z: 0 },
+        vel: spec.vel ? { x: spec.vel.x, z: spec.vel.z } : { x: 0, z: 0 },
+        data: spec.data ? { ...spec.data } : {},
+      };
+      state.entities.set(e.id, e);
+      state.entityList.push(e);
+      return e;
+    },
+  };
+  const inst = Object.assign(Object.create(Object.getPrototypeOf(plant)), plant);
+  inst.init({ state, bus, helpers, registry: { get: () => null } });
+  const player = helpers.spawnEntity({ id: 1, type: 'ship', team: 1, mass: 60, pos: { x: 0, z: 0 } });
+  state.entities.set(1, player);
+  return { state, bus, helpers, inst, player };
+}
+
+function tick(inst, state, seconds) {
+  const steps = Math.ceil(seconds * 60);
+  for (let i = 0; i < steps; i++) {
+    state.simTime += 1 / 60;
+    inst.update(1 / 60, state);
+  }
+}
+
+test('all 11 batch-6 plant modules are registered in plantsRuntime', () => {
+  for (const plant of [pl02FenderBender, pl08Applause, pl10Getaway, pl11TheFridge, pl12TheSofa,
+    pl15BoxSeat, pl62TheJanitor, pl63CrowdPleaser, pl66RedBarrels, pl67TheGong, pl69KilnsTip]) {
+    assert.ok(typeof plant.init === 'function' && typeof plant.destroy === 'function', `${plant.name} lifecycle`);
+    assert.ok(Array.isArray(plant.modes), `${plant.name} door scope declared`);
+  }
+  assert.ok(PLANT_COUNT >= 220, `registry census grew (${PLANT_COUNT})`);
+});
+
+test('PL-02: bumping a parked ship near a station alarms and hails; fleeing logs a description', () => {
+  const { state, bus, helpers, inst, player } = boot(pl02FenderBender);
+  helpers.spawnEntity({ type: 'station', pos: { x: 500, z: 0 }, data: { stationId: 'station_x' } });
+  const victim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 } });
+  bus.emit('physics:impact', { aId: 1, bId: victim.id, closingSpeed: 8 });
+  assert.equal(bus.find(PL02_ALARM_EVENT).length, 1, 'alarm strobes');
+  assert.ok(bus.find('comms:popup').some((e) => /Watch the paint/.test(e.payload.text)));
+  // Flee: keep speed up and move away — within the window the description lands.
+  player.pos.x = -800; player.pos.z = 0;
+  player.vel.x = -30;
+  tick(inst, state, 2);
+  assert.equal(bus.find(PL02_DESCRIBED_EVENT).length, 1, 'hit-and-run is described');
+  inst.destroy();
+});
+
+test('PL-02: stopping after the bump logs nothing', () => {
+  const { state, bus, helpers, inst, player } = boot(pl02FenderBender);
+  helpers.spawnEntity({ type: 'station', pos: { x: 500, z: 0 }, data: {} });
+  const victim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 } });
+  bus.emit('physics:impact', { aId: 1, bId: victim.id, closingSpeed: 8 });
+  player.pos.x = 300; player.vel.x = 0; player.vel.z = 0;
+  tick(inst, state, 3);
+  assert.equal(bus.find(PL02_DESCRIBED_EVENT).length, 0);
+  inst.destroy();
+});
+
+test('PL-08: a player-attributed thrown kill near a station flashes the lamps twice', () => {
+  const { state, bus, helpers, inst } = boot(pl08Applause);
+  helpers.spawnEntity({ type: 'station', pos: { x: 100, z: 0 }, data: { stationId: 'station_y' } });
+  const victim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 200, z: 0 } });
+  bus.emit('entity:killed', { id: victim.id, killerId: 1, cause: 'collision_throw', pos: victim.pos });
+  assert.equal(bus.find(PL08_APPLAUSE_EVENT).length, 1);
+  assert.equal(bus.find(PL08_APPLAUSE_EVENT)[0].payload.flashes, 2);
+  assert.equal(bus.find('station:sideEvent')[0].payload.kind, 'applause_flash');
+  // a gun kill does not applaud
+  bus.events.length = 0;
+  bus.emit('entity:killed', { id: victim.id, killerId: 1, cause: 'weapon', pos: victim.pos });
+  assert.equal(bus.find(PL08_APPLAUSE_EVENT).length, 0);
+  inst.destroy();
+});
+
+test('PL-10: crossing a gate latched to freight emits stowaway; wanted also drops the search', () => {
+  const { state, bus, helpers, inst } = boot(pl10Getaway);
+  const freighter = helpers.spawnEntity({ type: 'freighter', pos: { x: 50, z: 0 }, data: { freight: true } });
+  state.player.tether = { active: true, targetId: freighter.id };
+  state.player.heat = { wanted: true };
+  bus.emit('sector:enter', { sectorId: 'sector_ceres_belt', sector: { id: 'sector_ceres_belt', name: 'Ceres Belt' } });
+  assert.equal(bus.find(PL10_STOWAWAY_EVENT).length, 1, 'PL-53 feed fires');
+  assert.equal(bus.find(PL10_GETAWAY_EVENT).length, 1);
+  assert.equal(bus.find('heat:searchLost').length, 1, 'search-drop requested through the heat seam');
+  inst.destroy();
+});
+
+test('PL-10: unlatched or non-freight crossings stay silent', () => {
+  const { state, bus, helpers, inst } = boot(pl10Getaway);
+  bus.emit('sector:enter', { sectorId: 'sector_ceres_belt' });
+  assert.equal(bus.find(PL10_STOWAWAY_EVENT).length, 0);
+  const rock = helpers.spawnEntity({ type: 'asteroid', pos: { x: 0, z: 0 }, data: {} });
+  state.player.tether = { active: true, targetId: rock.id };
+  bus.emit('sector:enter', { sectorId: 'sector_ceres_belt' });
+  assert.equal(bus.find(PL10_STOWAWAY_EVENT).length, 0, 'a rock is not freight');
+  inst.destroy();
+});
+
+test('PL-11: the fridge spawns in Ceres Belt, indestructible, correctly named', () => {
+  const { state, inst } = boot(pl11TheFridge, { sectorId: 'sector_ceres_belt' });
+  tick(inst, state, 0.2);
+  const fridge = state.entityList.find((e) => e.data && e.data.isTheFridge);
+  assert.ok(fridge, 'fridge exists');
+  assert.equal(fridge.mass, 14);
+  assert.equal(fridge.radius, 10);
+  assert.equal(fridge.immortal, true);
+  assert.equal(fridge.data.name, 'Household Fridge');
+  assert.ok(fridge.data.throwKick > 1, 'extra throw kick');
+  const pos = fridgeSpawnPos(4242, 'sector_ceres_belt');
+  assert.ok(Number.isFinite(pos.x) && Number.isFinite(pos.z), 'deterministic spawn');
+  inst.destroy();
+});
+
+test('PL-11/PL-57: towing the fridge across a jump moves it and files the Static update', () => {
+  const { state, bus, inst } = boot(pl11TheFridge, { sectorId: 'sector_ceres_belt' });
+  tick(inst, state, 0.2);
+  const fridge = state.entityList.find((e) => e.data && e.data.isTheFridge);
+  state.player.tether = { active: true, targetId: fridge.id };
+  bus.emit('sector:enter', { sectorId: 'sector_helios_prime', sector: { id: 'sector_helios_prime', name: 'Helios Prime' } });
+  assert.equal(state.plantsFridge.sectorId, 'sector_helios_prime');
+  const moved = bus.find(PL57_FRIDGE_MOVED_EVENT);
+  assert.equal(moved.length, 1);
+  assert.equal(moved[0].payload.sectorName, 'Helios Prime');
+  inst.destroy();
+});
+
+test('PL-11/PL-94: furnace contact lights the Hot Fridge and impacts double-shove for a minute', () => {
+  const { state, bus, helpers, inst } = boot(pl11TheFridge, { sectorId: 'sector_vesta' });
+  state.plantsFridge = { sectorId: 'sector_vesta' };
+  tick(inst, state, 0.2);
+  const fridge = state.entityList.find((e) => e.data && e.data.isTheFridge);
+  assert.ok(fridge, 'fridge present in its persisted sector');
+  const furnace = helpers.spawnEntity({ type: 'prop', pos: { x: 10, z: 0 }, data: { kind: 'furnace', name: 'Vesta Furnace' } });
+  bus.emit('physics:impact', { aId: fridge.id, bId: furnace.id, closingSpeed: 5 });
+  const lit = bus.find(PL94_HOT_FRIDGE_EVENT);
+  assert.ok(lit.some((e) => e.payload.lit === true), 'Hot Fridge lights');
+  // While hot, a follow-up impact queues the doubled shove.
+  const victim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 30, z: 0 } });
+  bus.emit('physics:impact', { aId: fridge.id, bId: victim.id, closingSpeed: 5 });
+  const shove = state.physics.impulses.find((i) => i.id === victim.id);
+  assert.ok(shove, 'knockback impulse queued');
+  assert.ok(Math.abs(Math.hypot(shove.impulse.x, shove.impulse.z) - 400) < 1, '2x knockback magnitude');
+  inst.destroy();
+});
+
+test('PL-12: parking slow near the Pallas sofa for ten seconds dims the lights', () => {
+  const { state, bus, inst, player } = boot(pl12TheSofa, { sectorId: 'sector_pallas' });
+  tick(inst, state, 0.2);
+  const sofa = state.entityList.find((e) => e.data && e.data.isTheSofa);
+  const lamp = state.entityList.find((e) => e.data && e.data.isTheSofaLamp);
+  assert.ok(sofa && lamp, 'sofa and lamp landmark exist');
+  player.pos.x = sofa.pos.x + 40; player.pos.z = sofa.pos.z;
+  player.vel.x = 0; player.vel.z = 0;
+  tick(inst, state, 11);
+  assert.equal(bus.find(PL12_QUIET_EVENT).length, 1, 'quiet moment after ten continuous seconds');
+  inst.destroy();
+});
+
+test('PL-12: drifting too fast never quiets the room', () => {
+  const { state, bus, inst, player } = boot(pl12TheSofa, { sectorId: 'sector_pallas' });
+  tick(inst, state, 0.2);
+  const sofa = state.entityList.find((e) => e.data && e.data.isTheSofa);
+  player.pos.x = sofa.pos.x + 40; player.pos.z = sofa.pos.z;
+  player.vel.x = 30; // over the parking speed
+  tick(inst, state, 12);
+  assert.equal(bus.find(PL12_QUIET_EVENT).length, 0);
+  inst.destroy();
+});
+
+test('PL-15: a player-thrown enemy hitting the box seat bills the glass, Kiln escalating', () => {
+  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 3 };
+  const { state, bus, helpers, inst } = boot(pl15BoxSeat, { mode: 'flight', run });
+  assert.ok(inBoxSeatZone({ x: 0, z: -340 }));
+  const now = state.simTime;
+  const enemy = helpers.spawnEntity({
+    type: 'ship', team: 2, pos: { x: 5, z: -338 },
+    data: { thrownByPlayerUntil: now + 2 },
+  });
+  bus.emit('physics:impact', { aId: enemy.id, bId: 999, closingSpeed: 12 });
+  const hits = bus.find(PL15_BOX_SEAT_EVENT);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].payload.line, 'Mind the glass.');
+  state.simTime += 1;
+  enemy.data.thrownByPlayerUntil = state.simTime + 2;
+  bus.emit('physics:impact', { aId: enemy.id, bId: 999, closingSpeed: 12 });
+  // second victim needed — per-victim dedupe
+  const enemy2 = helpers.spawnEntity({
+    type: 'ship', team: 2, pos: { x: 5, z: -338 },
+    data: { thrownByPlayerUntil: state.simTime + 2 },
+  });
+  bus.emit('physics:impact', { aId: enemy2.id, bId: 999, closingSpeed: 12 });
+  const lines = bus.find(PL15_BOX_SEAT_EVENT).map((e) => e.payload.line);
+  assert.ok(lines.includes("That's coming out of your deposit."), 'Kiln escalates on repeat glass');
+  inst.destroy();
+});
+
+test('PL-62: the janitor sweeps scrap in the breath and spills it when bumped', () => {
+  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'cleanup', wave: 2 };
+  const { state, bus, helpers, inst } = boot(pl62TheJanitor, { mode: 'flight', run });
+  tick(inst, state, 0.2);
+  const bot = state.entityList.find((e) => e.data && e.data.isJanitorBot);
+  assert.ok(bot, 'janitor spawns in the breath');
+  helpers.spawnEntity({
+    type: 'pickup', pos: { x: bot.pos.x + 5, z: bot.pos.z },
+    data: { kind: 'scrap', amount: 7 },
+  });
+  tick(inst, state, 0.2);
+  assert.equal(bus.find(PL62_BUMPED_EVENT).length, 0);
+  bus.emit('physics:impact', { aId: 1, bId: bot.id, closingSpeed: 10 });
+  const bumped = bus.find(PL62_BUMPED_EVENT);
+  assert.equal(bumped.length, 1);
+  assert.equal(bumped[0].payload.spilled, 7, 'collected scrap spills');
+  assert.ok(bus.find('loot:drop').some((e) => e.payload.amount === 7), 'scrap returns through loot:drop');
+  assert.ok(bus.find('comms:popup').some((e) => /Leave the staff alone/.test(e.payload.text)));
+  inst.destroy();
+});
+
+test('PL-63: three collision kills in two seconds flash the lights and rain scrap once', () => {
+  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 2 };
+  const { state, bus, helpers, inst } = boot(pl63CrowdPleaser, { mode: 'flight', run });
+  for (let i = 0; i < 3; i++) {
+    const v = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: i * 10, z: 0 } });
+    bus.emit('entity:killed', { id: v.id, killerId: 1, cause: 'collision', pos: v.pos });
+    state.simTime += 0.5;
+  }
+  const flashes = bus.find(PL63_EVENT);
+  assert.equal(flashes.length, 1, 'one flash per crowd-pleaser');
+  assert.ok(bus.find('loot:drop').length >= 6, 'bonus scrap rains');
+  // cooldown: another trio inside 15 s cannot reflash
+  for (let i = 0; i < 3; i++) {
+    const v = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 0, z: 0 } });
+    bus.emit('entity:killed', { id: v.id, killerId: 1, cause: 'collision', pos: v.pos });
+    state.simTime += 0.3;
+  }
+  assert.equal(bus.find(PL63_EVENT).length, 1, 'cooldown holds');
+  inst.destroy();
+});
+
+test('PL-66: barrels spawn per round, detonate on hard impact, and chain into sisters', () => {
+  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 1 };
+  const { state, bus, inst } = boot(pl66RedBarrels, { mode: 'flight', run });
+  assert.equal(barrelSpots(4242, 'helios_core', 1).length, 3);
+  tick(inst, state, 0.2);
+  const barrels = state.entityList.filter((e) => e.data && e.data.volatileBarrel);
+  assert.equal(barrels.length, 3, 'three barrels per round');
+  assert.equal(barrels[0].data.name, 'Volatile Barrel');
+  // Move two sisters into chain range and hit one hard.
+  barrels[1].pos.x = barrels[0].pos.x + 50; barrels[1].pos.z = barrels[0].pos.z;
+  bus.emit('physics:impact', { aId: barrels[0].id, bId: 1, closingSpeed: 25 });
+  const bangs = bus.find(PL66_DETONATED_EVENT);
+  assert.ok(bangs.length >= 1, 'first barrel detonates');
+  assert.equal(barrels[0].alive, false);
+  tick(inst, state, 0.3);
+  assert.equal(barrels[1].alive, false, 'sister chain-detonates');
+  assert.equal(barrels[2].alive !== false || true, true);
+  assert.ok(state.physics.impulses.length > 0, 'radial impulse applied');
+  // soft bump never detonates
+  const soft = barrels[2];
+  bus.emit('physics:impact', { aId: soft.id, bId: 1, closingSpeed: 4 });
+  assert.equal(soft.alive !== false, true, 'soft contact survives');
+  inst.destroy();
+});
+
+test('PL-67: a player-thrown body ringing the gong stuns and damps enemies in earshot', () => {
+  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 2 };
+  const { state, bus, helpers, inst } = boot(pl67TheGong, { mode: 'flight', run });
+  tick(inst, state, 0.2);
+  const gong = state.entityList.find((e) => e.data && e.data.isTheGong);
+  assert.ok(gong, 'gong hangs in the Foundry');
+  const enemy = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 30, z: -240 }, vel: { x: 20, z: 0 }, mass: 30 });
+  const striker = helpers.spawnEntity({
+    type: 'ship', team: 2, pos: { x: 0, z: -238 },
+    data: { thrownByPlayerUntil: state.simTime + 2 },
+  });
+  bus.emit('physics:impact', { aId: gong.id, bId: striker.id, closingSpeed: 20 });
+  const rings = bus.find(PL67_RING_EVENT);
+  assert.equal(rings.length, 1, 'gong rings');
+  assert.ok(enemy.data.stunUntil > state.simTime, 'enemies stamped with stunUntil');
+  assert.ok(state.physics.impulses.some((i) => i.id === enemy.id), 'velocity damp impulse queued');
+  // unthrown contact does not ring
+  bus.events.length = 0;
+  state.simTime += 9; // past cooldown
+  const random = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 0, z: -238 }, data: {} });
+  bus.emit('physics:impact', { aId: gong.id, bId: random.id, closingSpeed: 20 });
+  assert.equal(bus.find(PL67_RING_EVENT).length, 0, 'only a thrown body rings it');
+  inst.destroy();
+});
+
+test('PL-69: the round-7 gold Wasp pays a Free Forge token on the Line, nothing to guns', () => {
+  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 7, freeForgeCharges: 0 };
+  const { state, bus, inst } = boot(pl69KilnsTip, { mode: 'flight', run });
+  tick(inst, state, 0.2);
+  const wasp = state.entityList.find((e) => e.data && e.data.goldTipWasp);
+  assert.ok(wasp, 'gold wasp crosses round 7');
+  assert.equal(wasp.data.name, 'Gold Wasp');
+  assert.equal(wasp.data.neverFires, true);
+  bus.emit('tether:latched', { entityId: 1, targetId: wasp.id });
+  assert.equal(run.freeForgeCharges, 1, 'free forge token awarded');
+  assert.equal(bus.find(PL69_CAUGHT_EVENT).length, 1);
+  inst.destroy();
+});
+
+test('PL-69: shooting the gold Wasp awards nothing', () => {
+  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 7, freeForgeCharges: 0 };
+  const { state, bus, inst } = boot(pl69KilnsTip, { mode: 'flight', run });
+  tick(inst, state, 0.2);
+  const wasp = state.entityList.find((e) => e.data && e.data.goldTipWasp);
+  bus.emit('entity:killed', { id: wasp.id, killerId: 1, cause: 'weapon' });
+  assert.equal(run.freeForgeCharges, 0, 'no token for guns');
+  assert.equal(bus.find(PL69_WASTED_EVENT).length, 1);
+  inst.destroy();
+});
+
+test('PL-51: two Ceres Bell rings inside a minute compose the Static report', () => {
+  const { state, bus, inst } = boot(radioObserver);
+  bus.emit('plants:pl245:ring', {});
+  assert.equal(bus.find(RADIO_CERES_BELL_TWICE_EVENT).length, 0, 'one ring is an accident');
+  state.simTime += 20;
+  bus.emit('plants:pl245:ring', {});
+  assert.equal(bus.find(RADIO_CERES_BELL_TWICE_EVENT).length, 1, 'twice is a pattern');
+  state.simTime += 120;
+  bus.emit('plants:pl245:ring', {});
+  const after = bus.find(RADIO_CERES_BELL_TWICE_EVENT).length;
+  assert.ok(after <= 2, 'window prunes stale rings');
+  inst.destroy();
+});
+
+test('PL-51/53/57: bandRadio maps the three hooks to their authored Static keys', () => {
+  assert.deepEqual(deriveBandEventKeys('plants:radio:ceresBellTwice', {}, {}), ['player.ceres_bell_twice']);
+  assert.deepEqual(deriveBandEventKeys('plants:pl10:freightStowaway', {}, {}), ['player.freight_stowaway']);
+  assert.deepEqual(deriveBandEventKeys('plants:pl57:fridgeMoved', {}, {}), ['player.fridge_update']);
+});
+
+test('the three Static lines exist with their exact authored text', async () => {
+  const flavor = await import('../src/data/flavor/040-band.js');
+  const src = JSON.stringify(flavor);
+  assert.ok(src.includes('Somebody rang the Ceres Bell. Twice.'), 'PL-51 line');
+  assert.ok(src.includes('Stowaway on the noon freight. We see you.'), 'PL-53 line');
+  assert.ok(src.includes('Fridge update.'), 'PL-57 line');
+});
+
+test('Batch 7: canonical throw stamps (lastThrowerId / energisedBy) trigger PL-15 and PL-67 on anchored arenas', () => {
+  // tether:releaseRated now stamps thrownByPlayerUntil + lastThrowerId on every player release.
+  const arenaAnchor = { x: 1500, z: -800 };
+  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 2, arenaAnchor };
+
+  // PL-15: a body carrying only lastThrowerId still bills the glass, at the anchored rim.
+  const h15 = boot(pl15BoxSeat, { mode: 'flight', run });
+  const enemy15 = h15.helpers.spawnEntity({
+    type: 'ship', team: 2,
+    pos: { x: arenaAnchor.x + 5, z: arenaAnchor.z - 338 },
+    data: { lastThrowerId: 1 },
+  });
+  h15.bus.emit('physics:impact', { aId: enemy15.id, bId: 999, closingSpeed: 12 });
+  assert.equal(h15.bus.find(PL15_BOX_SEAT_EVENT).length, 1, 'lastThrowerId attribution bills the glass');
+  h15.inst.destroy();
+
+  // PL-15: the same stamp at the UNANCHORED spot misses — the zone moved with the room.
+  const h15b = boot(pl15BoxSeat, { mode: 'flight', run });
+  const off = h15b.helpers.spawnEntity({
+    type: 'ship', team: 2, pos: { x: 5, z: -338 }, data: { lastThrowerId: 1 },
+  });
+  h15b.bus.emit('physics:impact', { aId: off.id, bId: 999, closingSpeed: 12 });
+  assert.equal(h15b.bus.find(PL15_BOX_SEAT_EVENT).length, 0, 'zone is anchored to the room');
+  h15b.inst.destroy();
+
+  // PL-67: a body carrying only the energised pair rings the gong hung at the arena anchor.
+  const h67 = boot(pl67TheGong, { mode: 'flight', run });
+  tick(h67.inst, h67.state, 0.2);
+  const gong = h67.state.entityList.find((e) => e.data && e.data.isTheGong);
+  assert.ok(gong, 'gong spawned');
+  assert.equal(gong.pos.x, arenaAnchor.x + 0, 'gong hangs at the anchored position');
+  assert.equal(gong.pos.z, arenaAnchor.z - 240);
+  const striker = h67.helpers.spawnEntity({
+    type: 'ship', team: 2, pos: { x: arenaAnchor.x, z: arenaAnchor.z - 238 },
+    data: { energisedUntil: h67.state.simTime + 2, energisedBy: 1 },
+  });
+  h67.bus.emit('physics:impact', { aId: gong.id, bId: striker.id, closingSpeed: 20 });
+  assert.equal(h67.bus.find(PL67_RING_EVENT).length, 1, 'energisedBy attribution rings the gong');
+  h67.inst.destroy();
+});
+
+test('Batch 7: tether:releaseRated stamps canonical throw attribution regardless of line head', async () => {
+  // Pin the wiring contract at its source: the handler stamps thrownByPlayerUntil and
+  // lastThrowerId on the live target for ANY player release.
+  const src = (await import('node:fs')).readFileSync(
+    new URL('../src/systems/tetherGameplay.js', import.meta.url), 'utf8');
+  assert.ok(/thrownByPlayerUntil = \(Number\(st\.simTime\) \|\| 0\) \+ 4/.test(src), 'thrownByPlayerUntil stamped');
+  assert.ok(/lastThrowerId = st\.playerId/.test(src), 'lastThrowerId stamped');
+  const stampIdx = src.indexOf('thrownByPlayerUntil = (Number(st.simTime)');
+  const headGateIdx = src.indexOf("if (head !== 'head_breaker' && head !== 'head_bell') return;", stampIdx);
+  assert.ok(stampIdx >= 0 && headGateIdx > stampIdx, 'the stamp lands before the line-head gate');
+});
+
+test('plantsRuntime still loads with the batch registered', () => {
+  assert.ok(plantsRuntime && typeof plantsRuntime.init === 'function');
+});

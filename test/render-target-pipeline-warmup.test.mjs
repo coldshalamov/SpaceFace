@@ -186,6 +186,69 @@ test('loading warm-up renders the authored batch against the exact target and re
   leaf.material.dispose();
 });
 
+test('covered graph warm-up keeps native visibility and off-camera casters on the exact target', async () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshBasicMaterial();
+  const visible = new THREE.Mesh(geometry, material);
+  const offCamera = new THREE.Mesh(geometry, material);
+  const hiddenParent = new THREE.Group();
+  const hiddenChild = new THREE.Mesh(geometry, material);
+  const masked = new THREE.Mesh(geometry, material);
+  visible.position.z = offCamera.position.z = hiddenChild.position.z = masked.position.z = -5;
+  offCamera.position.x = 20;
+  offCamera.castShadow = true;
+  masked.layers.set(1);
+  hiddenParent.visible = false;
+  hiddenParent.add(hiddenChild);
+  scene.add(visible, offCamera, hiddenParent, masked);
+  camera.updateMatrixWorld(true);
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const exactTarget = {};
+  const previousTarget = {};
+  let activeTarget = previousTarget;
+  let throwDuringDraw = false;
+  const renderer = {
+    getRenderTarget: () => activeTarget,
+    setRenderTarget: target => { activeTarget = target; },
+    render(world, view) {
+      assert.equal(world, scene);
+      assert.equal(view, camera);
+      assert.equal(activeTarget, exactTarget);
+      assert.equal(hiddenParent.visible, false);
+      assert.equal(offCamera.frustumCulled, true);
+      assert.equal(masked.layers.mask, 2);
+      const color = [];
+      const casters = [];
+      world.traverseVisible(object => {
+        if (!object.isMesh || !view.layers.test(object.layers)) return;
+        if (!object.frustumCulled || frustum.intersectsObject(object)) color.push(object);
+        if (object.castShadow) casters.push(object);
+      });
+      assert.deepEqual(color, [visible]);
+      assert.deepEqual(casters, [offCamera]);
+      if (throwDuringDraw) throw new Error('covered warm draw failed');
+    },
+  };
+  const warm = () => warmScenePipelinesForRenderTarget(renderer, exactTarget, scene, camera, scene,
+    { preserveDrawableEligibility: true });
+  try {
+    assert.equal((await warm()).mode, 'native-render');
+    assert.equal(activeTarget, previousTarget);
+    throwDuringDraw = true;
+    await assert.rejects(warm(), /covered warm draw failed/);
+    assert.equal(activeTarget, previousTarget);
+    assert.equal(hiddenParent.visible, false);
+    assert.equal(offCamera.frustumCulled, true);
+    assert.equal(masked.layers.mask, 2);
+  } finally {
+    geometry.dispose();
+    material.dispose();
+  }
+});
+
 test('bloom instance exposes the loading warm-up contract used by renderer admission', async () => {
   const targets = [];
   const compileTargets = [];
@@ -444,6 +507,10 @@ test('render graph prepares only active private passes and delegates its normal 
   const initializedTargets = [];
   const renders = [];
   const priorTarget = { name: 'prior target' };
+  const gl = {};
+  let screenFirstUses = 0;
+  const screen = { program: {}, isReady: () => true, getUniforms() { screenFirstUses++; } };
+  const record = { currentProgram: null };
   let activeTarget = priorTarget;
   const renderer = {
     isWebGLRenderer: true,
@@ -453,7 +520,13 @@ test('render graph prepares only active private passes and delegates its normal 
     initRenderTarget: (target) => { initializedTargets.push(target); },
     clear() {},
     render(scene, camera) { renders.push({ scene, camera, target: activeTarget }); },
-    compile() {},
+    getContext: () => gl,
+    info: { programs: [screen] },
+    properties: { get: () => record },
+    compile() {
+      assert.equal(activeTarget, null);
+      record.currentProgram = screen;
+    },
   };
   const graph = new SpaceRenderGraph(renderer, { ao: true, bloom: true, bloomStrength: 0.5 });
   graph.setSize(64, 64);
@@ -471,6 +544,7 @@ test('render graph prepares only active private passes and delegates its normal 
   assert.ok(renders.some((entry) => entry.target === graph.bloomTargets[0]));
   assert.deepEqual(result, { skipped: false, targets: initializedTargets.length });
   assert.strictEqual(activeTarget, priorTarget);
+  assert.equal(screenFirstUses, 1);
   graph.dispose();
 });
 
@@ -486,7 +560,6 @@ test('render graph admits its composite resources with no AO or bloom pass and r
     initRenderTarget() {},
     clear() {},
     render() { renderedTargets.push(activeTarget); },
-    compile() {},
   };
   const graph = new SpaceRenderGraph(renderer, { ao: false, bloom: false });
   graph._distortionLive = true;
@@ -596,6 +669,39 @@ test('one post-route dispatcher keeps warm-up and opening frames on canonical pr
   assert.equal(lostContext.owner._selectPostRoute(), POST_PROCESS_ROUTE.NATIVE);
   assert.equal(lostContext.owner._warmPostProcess(lostContext.scene, lostContext.camera), false);
   assert.deepEqual(lostContext.renderCalls, [], 'context loss selects the fallback but submits no unsafe draw');
+});
+
+test('post-route color touches use the selected graph, bloom, or screen target', () => {
+  for (const [options, expectedRoute] of [
+    [{ renderGraph: true }, POST_PROCESS_ROUTE.GRAPH],
+    [{ renderGraph: true, graphAvailable: false }, POST_PROCESS_ROUTE.BLOOM],
+    [{ bloomAvailable: false }, POST_PROCESS_ROUTE.NATIVE],
+  ]) {
+    const fixture = createPostRouteHarness(options);
+    const { owner } = fixture;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const subject = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    scene.add(subject);
+    const touches = [];
+    owner.renderer.render = () => { touches.push(fixture.activeTarget()); };
+    if (owner.bloom) owner.bloom.touchScenePipelines = (...args) => touches.push(args);
+    const route = owner._selectPostRoute();
+    assert.equal(route, expectedRoute);
+    const touchOptions = {};
+    try {
+      owner._touchPostRoute(route, subject, camera, scene, touchOptions);
+      if (route === POST_PROCESS_ROUTE.BLOOM) {
+        assert.deepEqual(touches, [[subject, camera, scene, touchOptions]]);
+      } else {
+        assert.deepEqual(touches, [route === POST_PROCESS_ROUTE.GRAPH ? fixture.graphTarget : null]);
+      }
+      assert.equal(fixture.activeTarget(), fixture.previousTarget);
+    } finally {
+      subject.geometry.dispose();
+      subject.material.dispose();
+    }
+  }
 });
 
 test('dynamic-resolution tiers stay on the bloom path even when the render graph is requested', () => {

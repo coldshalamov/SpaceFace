@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { createGpuTimers } from '../src/render/gpuTimers.js';
+import { POST_PROCESS_ROUTE, selectGpuDrawTimingPolicy } from '../src/render/renderer.js';
 
 function createFakeTimerGl() {
   let nextDriverId = 1;
@@ -242,8 +243,33 @@ test('renderer and bloom end only the query instance whose begin succeeded', asy
     readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/render/bloom.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(renderer, /const gpuQueryBegan = postRoute !== POST_PROCESS_ROUTE\.BLOOM\s*&& !!\(useGpu && gpu\.begin\('drawPreparedFrame', gpuOrigin\)\)/);
+  assert.match(renderer, /const gpuQueryBegan = gpuTimingPolicy === 'frame-total' && gpu\.begin\('drawPreparedFrame', gpuOrigin\)/);
   assert.match(renderer, /if \(gpuQueryBegan\) gpu\.end\(\)/);
   assert.match(bloom, /const gpuQueryBegan = !!\(useGpu && gpu\.begin\(label, gpuOrigin\)\)/);
   assert.match(bloom, /if \(gpuQueryBegan\) gpu\.end\(\)/);
+});
+
+test('fixed High graph gets pass timers even after an adaptive profile armed the governor', (t) => {
+  const saved = globalThis.__sfRfx;
+  globalThis.__sfRfx = { ...saved, gpuDrs: true };
+  t.after(() => {
+    if (saved === undefined) delete globalThis.__sfRfx;
+    else globalThis.__sfRfx = saved;
+  });
+  const owner = {
+    _renderGraph: {},
+    _gpuDrsArmed: true,
+    _adaptive: { isEnabled: () => true },
+    state: {
+      render: { gpu: { tier: 'integrated' }, dynResEligible: true },
+      settings: { video: { qualityMode: 'manual', dynamicResolution: false } },
+    },
+  };
+  assert.equal(selectGpuDrawTimingPolicy(owner, POST_PROCESS_ROUTE.GRAPH), 'graph-passes');
+  owner.state.settings.video.dynamicResolution = true;
+  assert.equal(selectGpuDrawTimingPolicy(owner, POST_PROCESS_ROUTE.GRAPH), 'frame-total');
+  owner.state.render.dynResEligible = false;
+  assert.equal(selectGpuDrawTimingPolicy(owner, POST_PROCESS_ROUTE.GRAPH), 'graph-passes');
+  assert.equal(selectGpuDrawTimingPolicy(owner, POST_PROCESS_ROUTE.BLOOM), 'bloom-passes');
+  assert.equal(selectGpuDrawTimingPolicy(owner, POST_PROCESS_ROUTE.NATIVE), 'frame-total');
 });

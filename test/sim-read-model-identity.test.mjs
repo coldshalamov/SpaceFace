@@ -143,6 +143,42 @@ test('a recycled numeric id starts a fresh facade and retires its captured old o
   assert.equal(next.alive, false); assert.equal(model.entities.has(42), false);
 });
 
+test('dressing resends keep the facade, but exact source and native life replacements retire it', () => {
+  const model = createReadModel();
+  const dressing = (dressingSourceIdentity, over = {}) => spawn({ type: 'fx', occupantGeneration: null,
+    dressingResident: true, dressingSourceIdentity, data: { poiId: 'poi_helios_lane_pin' }, ...over });
+  applySpawnInfos(model, [dressing(1)]);
+  const a = model.entities.get(42);
+  const originalMesh = a.mesh = {};
+  applySpawnInfos(model, [dressing(1, { x: 20 })]);
+  assert.equal(model.entities.get(42), a);
+  assert.equal(a.mesh, originalMesh);
+  assert.equal(a.pos.x, 20);
+  applySpawnInfos(model, [dressing(2)]);
+  const b = model.entities.get(42);
+  assert.notEqual(b, a);
+  assert.equal(a.alive, false);
+  assert.equal(b.mesh, undefined);
+  assert.equal(Object.hasOwn(b, 'occupantGeneration'), false);
+
+  applySpawnInfos(model, [dressing(2, { sectorId: 'sector_other' })]);
+  const otherSector = model.entities.get(42);
+  assert.notEqual(otherSector, b);
+  assert.equal(b.alive, false);
+  applySpawnInfos(model, [spawn({ occupantGeneration: 10 })]);
+  const numbered = model.entities.get(42);
+  assert.equal(otherSector.alive, false);
+  assert.equal(numbered.occupantGeneration, 10);
+  assert.equal(Object.hasOwn(numbered, 'dressingResident'), false);
+  numbered.mesh = {};
+  applySpawnInfos(model, [dressing(3)]);
+  const c = model.entities.get(42);
+  assert.equal(numbered.alive, false);
+  assert.notEqual(c, numbered);
+  assert.equal(c.mesh, undefined);
+  assert.equal(Object.hasOwn(c, 'occupantGeneration'), false);
+});
+
 test('the production worker transports the real non-enumerable native life token', async () => {
   const lane = createSimHost();
   try {

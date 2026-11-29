@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { makeGpuQueueSubmitter } from '../src/render/gpuQueuePace.js';
+import { retryPendingExactTouch } from '../src/render/openingGpuAdmission.js';
+import { isRetiredRigidOpaqueBatch } from '../src/render/rigidOpaqueBatch.js';
 
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 function owner({ parallel = false } = {}) {
@@ -96,17 +98,18 @@ async function exactTouchFixture({parallel=false,touch=()=>{}}={}) {
   assert.ok(begin>=0&&end>begin);
   // Exactly one callsite carries the pre-existing admitted-chain urgency; the
   // independent publish-touch callsites retain their original ordinary lane.
-  assert.equal((source.match(/submitExactSubjectTouch\(subject, admissionOptions.isActive, urgent\)/g)||[]).length,1);
+  assert.equal((source.match(/submitExactSubjectTouch\(subject, admissionOptions.isActive, deadlineLane\)/g)||[]).length,1);
   assert.equal((source.match(/submitExactSubjectTouch\(subject, admissionOptions.isActive\)/g)||[]).length,2);
   const h=owner({parallel});let active=0,maxActive=0,restores=0;
   const submit=makeGpuQueueSubmitter(h.renderer,{paceQueue:async()=>{}});
   const instantiate=new Function('renderer','makeGpuQueuePacer','postTaskAtBackgroundPriorityBounded',
     'ownerInactiveTouchError','revealSubjectWithAncestors','touchExactTargetSubject',
+    'isRetiredRigidOpaqueBatch','retryPendingExactTouch',
     source.slice(begin,end)+'\nreturn submitExactSubjectTouch;');
   const invoke=instantiate(h.renderer,()=>submit?{submit}:null,()=>{},
     ()=>Object.assign(new Error('inactive'),{name:'AbortError'}),
     subject=>{assert.equal(subject.visible,false);subject.visible=true;active++;maxActive=Math.max(active,maxActive);
-      return()=>{subject.visible=false;active--;restores++;};},touch);
+      return()=>{subject.visible=false;active--;restores++;};},touch,isRetiredRigidOpaqueBatch,retryPendingExactTouch);
   return {invoke,submit,counts:()=>({active,maxActive,restores})};
 }
 

@@ -159,6 +159,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { CURSOR_LATCH_GRACE, tetherGameplay, isAttachable } from '../src/systems/tetherGameplay.js';
+import { aimAffinity, createAimField } from '../src/combat/masslineTargetScoring.js';
 import { isMasslineObstructed } from '../src/world/asteroidField.js';
 
 const DT = 1 / 60;
@@ -529,7 +530,7 @@ test('flyby focus on the center hostile selects it over neutral asteroids', () =
 // is compareId — String() comparison. This is the defect: the tie-break is lexicographic, not
 // numeric, and not semantic.
 
-test('H1: identical-score candidates resolve by string-id, not numeric id or proximity', () => {
+test('H1: identical-score candidates resolve by numeric id', () => {
   const p = player({ vel: { x: 0, z: 0 } });
   // Two identical asteroids at the same position, same mass, same radius.
   // Only their ids differ: id 2 and id 10. String "10" < "2" lexicographically.
@@ -542,16 +543,12 @@ test('H1: identical-score candidates resolve by string-id, not numeric id or pro
   });
   const selected = settleReceipt(h);
 
-  // WRONG: The geometrically correct expectation is ambiguous (they are identical), but the
-  // tie-break should be numeric (id 2 < id 10). The ACTUAL behavior is string comparison:
-  // "10" < "2", so id 10 wins. This is deterministic but surprising — id 10 beating id 2
-  // is not what a developer reading "sort by id" would expect.
-  assert.equal(selected, 10,
-    'WRONG: identical-score tie-break is lexicographic string comparison (String(10) < String(2)); '
-    + 'correct expectation: numeric comparison (id 2 should win over id 10)');
+  // Identical bodies tie exactly; the tie-break is numeric (id 2 before id 10), not lexicographic.
+  assert.equal(selected, 2,
+    'identical-score tie-break is numeric: id 2 wins over id 10');
 });
 
-test('H1: string-id tie-break is consistent across permutation (deterministic but surprising)', () => {
+test('H1: numeric-id tie-break is consistent across permutation', () => {
   const runOnce = (order) => {
     const p = player({ vel: { x: 0, z: 0 } });
     const rockA = asteroid(2, 150, 0, { mass: 640, radius: 14 });
@@ -567,9 +564,7 @@ test('H1: string-id tie-break is consistent across permutation (deterministic bu
   const ab = runOnce('ab');
   const ba = runOnce('ba');
   assert.equal(ab, ba, 'tie-break must be deterministic across insertion order');
-  assert.equal(ab, 10,
-    'WRONG: id 10 beats id 2 due to String("10") < String("2"); '
-    + 'correct: numeric id 2 < id 10');
+  assert.equal(ab, 2, 'numeric id 2 < id 10, in either insertion order');
 });
 
 // ── H2: cursor-owned hostile overlay ──────────────────────────────────────────────────────────
@@ -646,41 +641,42 @@ test('H3: press during hysteresis hold latches the current aim, not the standing
 // CURSOR_LATCH_GRACE is exported and documented. The live precise cursor axis must use that
 // constant as its single source of truth.
 
-test('H4: preciseCursorScore honors the documented CURSOR_LATCH_GRACE constant', () => {
+test('H4: the cursor reads as aim well past the old 36 wu grace, fading smoothly instead of cutting off', () => {
   const p = player();
   const rock = asteroid(40, 150, 0, { radius: 14 });
-  const miss = 29;
-  const h = buildClutterHarness([rock], {
-    player: p,
-    aimWorld: { x: 150 + rock.radius + miss, z: 0 },
-    aimIntentActive: true,
-    pointerActive: true,
-  });
-  settleReceipt(h);
-  const receipt = h.state.masslineAcquisition;
-  assert.ok(receipt, 'receipt must exist');
-
-  const cursorAxis = receipt.selected?.reasons?.context?.axes?.cursor;
-  assert.ok(cursorAxis > 0,
-    '29wu outside the surface must still produce cursor precision under CURSOR_LATCH_GRACE');
-  assert.equal(cursorAxis, preciseCursorScoreFor(rock, h.state.input.aimWorld),
-    'cursor precision must use surface grace and center proximity');
-  // The cursor axis contribution in the precision-pick profile is 0.34 * cursorPrecision.
-  const cursorContribution = receipt.selected?.reasons?.context?.contributions?.cursor;
-  assert.ok(cursorContribution !== undefined, 'cursor contribution must be recorded');
-  assert.ok(cursorContribution <= 0.34, 'cursor contribution is capped at weight 0.34');
+  const aimAxisAt = (miss) => {
+    const h = buildClutterHarness([rock], {
+      player: p,
+      aimWorld: { x: 150 + rock.radius + miss, z: 0 },
+      aimIntentActive: true,
+      pointerActive: true,
+    });
+    settleReceipt(h);
+    const selected = h.state.masslineAcquisition?.selected;
+    assert.ok(selected, 'receipt must exist');
+    return selected.reasons.context.axes.aim;
+  };
+  const near = aimAxisAt(0);
+  const grace = aimAxisAt(CURSOR_LATCH_GRACE - 7);   // 29 wu outside the surface
+  const wide = aimAxisAt(80);
+  const far = aimAxisAt(240);
+  assert.ok(near > 0.9, `a cursor on the rock reads as a clear aim (${near})`);
+  assert.ok(grace >= 0.5, `29 wu outside the surface is still a confident aim (${grace})`);
+  assert.ok(wide > 0.2, `80 wu wide is past the old cutoff and must still count for something (${wide})`);
+  assert.ok(near > grace && grace > wide && wide > far, 'aim fades monotonically with the miss distance');
 });
 
 // ── H5: Denied-candidate ranking pool is id-sorted ───────────────────────────────────────────
 
-test('H5: when all candidates are blocked, the receipt shows the lowest-id blocked candidate', () => {
+test('H5: when all candidates are blocked, the receipt names the blocked candidate the aim points at', () => {
   const p = player();
   const rockA = asteroid(50, 100, 0, { mass: 640, radius: 14 });
   const rockB = asteroid(51, 200, 0, { mass: 640, radius: 14 });
   const h = buildClutterHarness([rockA, rockB], {
     player: p,
     aimWorld: { x: 200, z: 0 },
-    aimIntentActive: false,
+    aimIntentActive: true,
+    pointerActive: true,
     helpers: { isMasslineObstructed: () => true },
   });
   // Override helpers after init
@@ -688,15 +684,12 @@ test('H5: when all candidates are blocked, the receipt shows the lowest-id block
   settleReceipt(h);
   const receipt = h.state.masslineAcquisition;
   assert.ok(receipt, 'receipt must exist');
-  // Both candidates are blocked. The ranking pool is deniedCandidates, sorted by numeric id.
-  // The "selected" should be the lowest-id blocked candidate.
-  assert.equal(receipt.selected?.targetId, 50,
-    'the lowest-id blocked candidate is shown as selected');
+  // Both candidates are blocked. The refusal names the body the pilot most likely meant: the one
+  // under the cursor, not the one with the smallest id.
+  assert.equal(receipt.selected?.targetId, 51,
+    'the blocked candidate under the cursor is shown as selected');
   assert.equal(receipt.selected?.status, 'blocked',
     'the selected candidate must be blocked');
-  // WRONG: the correct expectation is that the denied candidate closest to the player's aim or
-  // proximity should be shown, not the one with the smallest id. The player aimed at (200,0)
-  // which is rockB (id 51), but the receipt shows rockA (id 50) because it has a smaller id.
 });
 
 // ── Clutter matrix: 8 candidates, scripted aim, intent-truth assertions ──────────────────────
@@ -708,8 +701,9 @@ test('clutter matrix: each scripted aim case latches the geometrically correct t
     { name: 'cursor on wreck 11', aim: { x: 65, z: 20 }, expected: 11, cursor: true },
     { name: 'cursor on enemy 12', aim: { x: 120, z: 5 }, expected: 12, cursor: true },
     // b37fea99d8: wreck 11 sits inside its radius-8 disc ~1.6wu off the player->14 chord,
-    // so 14 denies 'blocked' and the paint falls through to the next ranked clear target.
-    { name: 'cursor on asteroid 14 (hull-blocked by wreck 11)', aim: { x: 180, z: 60 }, expected: 12, cursor: true },
+    // so 14 denies 'blocked' and the paint falls through to the nearest clear body beside the
+    // cursor: asteroid 18 (200,0 r35), whose surface lies only 28 wu from (180,60).
+    { name: 'cursor on asteroid 14 (hull-blocked by wreck 11)', aim: { x: 180, z: 60 }, expected: 18, cursor: true },
     { name: 'cursor on asteroid 18', aim: { x: 200, z: 0 }, expected: 18, cursor: true },
     { name: 'cursor on cargo pod 17', aim: { x: 160, z: 0 }, expected: 17, cursor: true },
     { name: 'cursor on enemy 16', aim: { x: 175, z: -55 }, expected: 16, cursor: true },
@@ -818,7 +812,7 @@ test('determinism: two identical clutter runs produce byte-equal latch events', 
 // Large bodies retain a wider surface grace, but center distance distinguishes overlapping
 // targets. A cursor directly on the smaller body's center must choose it.
 
-test('large-radius entities retain surface grace without perfect scores across their body', () => {
+test('large-radius entities keep a soft aim without perfect scores across their body', () => {
   const p = player({ vel: { x: 0, z: 0 } });
   // Large asteroid at (150, 0) radius 30.
   const big = asteroid(60, 150, 0, { mass: 5200, radius: 30 });
@@ -836,26 +830,16 @@ test('large-radius entities retain surface grace without perfect scores across t
   assert.equal(receipt?.selected?.targetId, pod.id,
     'a direct aim on the small pod must select it despite the large neighbor');
 
-  // Between the bodies, the rock still has surface coverage; neither earns a perfect cursor score.
-  const bigScore = preciseCursorScoreFor(big, { x: 150, z: 20 });
-  const podScore = preciseCursorScoreFor(pod, { x: 150, z: 20 });
-  assert.ok(bigScore >= podScore,
-    'the large asteroid has a higher or equal cursor score at (150,20) despite being farther from center');
+  // Between the bodies the cursor reads as aim for both, but never as a perfect one for the big rock.
+  const field = createAimField(p, { active: true, point: { x: 150, z: 20 } });
+  const bigScore = aimAffinity(field, p, big).point;
+  const podScore = aimAffinity(field, p, pod).point;
   assert.ok(bigScore < 1.0,
     'being inside a large asteroid must not give it perfect precision away from center');
   assert.ok(podScore < 1.0,
     'the aim at (150,20) is outside the pod (radius 6), so its cursor miss is > 0');
+  assert.ok(bigScore > 0.3 && podScore > 0.3, 'both still read as plausible aim at 15 wu from the pod');
 });
-
-function preciseCursorScoreFor(entity, aim) {
-  const center = Math.hypot(aim.x - entity.pos.x, aim.z - entity.pos.z);
-  const radius = Math.max(0, entity.radius || 0);
-  const miss = Math.max(0, center - radius);
-  const surface = Math.max(0, Math.min(1, 1 - miss / CURSOR_LATCH_GRACE));
-  const centerPenalty = 0.35 * Math.max(0, Math.min(1, center / (radius + CURSOR_LATCH_GRACE)));
-  const sizeFactor = 1 - 0.25 * Math.max(0, Math.min(1, radius / 150));   // THROW-01: mirrors the owner
-  return Math.max(0, Math.min(1, surface * (1 - centerPenalty) * sizeFactor));
-}
 
 test('a ship directly under the Massline cursor wins over an overlapping large asteroid', () => {
   const enemy = smallEnemy(81, 150, 0, { radius: 10 });

@@ -186,6 +186,23 @@ test('repeat sector entry and duplicate kill delivery retain the same live wreck
   aftermathWrecks.destroy();
 });
 
+test('ordinary kill records its wreck without reading unrelated sector markers for Cinder', () => {
+  const h = integratedHarness();
+  let unrelatedReads = 0;
+  Object.defineProperty(h.state.aftermathWrecks.bySector, 'unrelated', {
+    enumerable: true,
+    get() { unrelatedReads++; return []; },
+  });
+  try {
+    h.bus.emit('entity:killed', killPayload(addVictim(h.state)));
+    assert.equal(unrelatedReads, 0);
+    assert.equal(entries(h.bus, 'aftermathWreck:recorded').length, 1);
+    assert.equal(entries(h.bus, 'aftermathWreck:spawned').length, 1);
+  } finally {
+    aftermathWrecks.destroy();
+  }
+});
+
 test('travel clears only the live binding and rematerializes the same marker and remaining pool once', () => {
   const h = integratedHarness();
   const victim = addVictim(h.state);

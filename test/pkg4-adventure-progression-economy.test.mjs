@@ -31,7 +31,7 @@ const NEW_NODES = {
 test('all nine new work nodes exist in the tree, live, with fantasy text', () => {
   for (const [branch, ids] of Object.entries(NEW_NODES)) {
     const branchNodes = PILOT_NODES.filter((n) => n.branch === branch);
-    assert.equal(branchNodes.length, 6, `${branch} branch now holds 6 nodes`);
+    assert.equal(branchNodes.length, 8, `${branch} branch now holds 8 nodes`);
     for (const id of ids) {
       const node = PILOT_NODES.find((n) => n.id === id);
       assert.ok(node, `${id} exists`);

@@ -162,7 +162,14 @@ test('synthetic shader precompile creates zero authored asset residency demand',
   assert.deepEqual(lateWorldOwners.sort(), ['SF_Precompile_L5b_Wormhole', 'Spindle_Locked_Core_Glow']);
   assert.deepEqual(retainedPipelineOwners.sort(), [
     'action-primitives', 'authored-opaque-clearcoat', 'authored-opaque-clearcoat-transmission',
-    'authored-opaque-standard', 'bomb-accretion', 'bomb-telegraph', 'common-rock-instanced-pbr', 'hitch-main-plume',
+    'authored-opaque-standard', 'bomb-accretion', 'bomb-telegraph',
+    'canonical-alphamask-std-double', 'canonical-alphamask-std-instanced',
+    'canonical-opaque-phys-batched', 'canonical-opaque-phys-clearcoat', 'canonical-opaque-phys-front',
+    'canonical-opaque-std-batched', 'canonical-opaque-std-batched-color', 'canonical-opaque-std-batched-notangent',
+    'canonical-opaque-std-double', 'canonical-opaque-std-front', 'canonical-opaque-std-front-notangent',
+    'canonical-opaque-std-instanced', 'canonical-opaque-std-instanced-color', 'canonical-opaque-std-instanced-notangent',
+    'canonical-opaque-std-vc', 'canonical-unlit-basic-additive', 'canonical-unlit-basic-instanced',
+    'canonical-unlit-basic-opaque', 'common-rock-instanced-pbr', 'hitch-main-plume',
     'ship-shield-bubble', 'vfx-salvo',
   ]);
   assert.deepEqual(retainedAuthoredOpaquePipelines.sort((a, b) => a.id.localeCompare(b.id)), [
@@ -194,7 +201,14 @@ test('synthetic shader precompile creates zero authored asset residency demand',
     getPrecompileKeepAliveDiagnostics(renderer).retainedPipelines.sort(),
     [
       'action-primitives', 'authored-opaque-clearcoat', 'authored-opaque-clearcoat-transmission',
-      'authored-opaque-standard', 'bomb-accretion', 'bomb-telegraph', 'common-rock-instanced-pbr', 'hitch-main-plume',
+      'authored-opaque-standard', 'bomb-accretion', 'bomb-telegraph',
+      'canonical-alphamask-std-double', 'canonical-alphamask-std-instanced',
+      'canonical-opaque-phys-batched', 'canonical-opaque-phys-clearcoat', 'canonical-opaque-phys-front',
+      'canonical-opaque-std-batched', 'canonical-opaque-std-batched-color', 'canonical-opaque-std-batched-notangent',
+      'canonical-opaque-std-double', 'canonical-opaque-std-front', 'canonical-opaque-std-front-notangent',
+      'canonical-opaque-std-instanced', 'canonical-opaque-std-instanced-color', 'canonical-opaque-std-instanced-notangent',
+      'canonical-opaque-std-vc', 'canonical-unlit-basic-additive', 'canonical-unlit-basic-instanced',
+      'canonical-unlit-basic-opaque', 'common-rock-instanced-pbr', 'hitch-main-plume',
       'ship-shield-bubble', 'vfx-salvo',
     ],
   );

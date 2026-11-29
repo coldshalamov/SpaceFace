@@ -15,12 +15,24 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createPoseTableWriter } from '../src/core/simPoseTable.js';
+import {
+  COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketWriter, createSharedCombatDrawPacket,
+} from '../src/runtime/combatDrawPacket.js';
+import {
+  REPRESENTATIVE_COMBAT_SCOPE, createRepresentativeCombatActorWriter,
+} from '../src/runtime/representativeCombatActors.js';
+import { defaultShipAppearance } from '../src/core/shipAppearance.js';
+import { NEW_GAME } from '../src/data/newGameDefaults.js';
+import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
+import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
+import { bindSabEnvelopeChannel, SAB_ENV_KIND, SAB_ENV_STATUS, sabEnvelopePostReply } from '../scripts/lib/simSabEnvelope.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A proxy on state.entityList counts every `length` write: a refill always writes
 // length (the `length = 0` clear plus each push), a skipped reconcile writes nothing.
-function makeLane(t, { entityListSpy = false } = {}) {
+function makeLane(t, { entityListSpy = false, sabEnvelope = false, combatDraw = false, transport = {} } = {}) {
   const posts = [];
   let receive = null;
   const lengthWrites = [];
@@ -33,18 +45,20 @@ function makeLane(t, { entityListSpy = false } = {}) {
       },
     }) : [],
     settings: { controls: { mouse: {} } }, mode: 'flight',
+    render: {},
     meta: { seed: 1 }, input: {}, ui: { screenStack: [] },
     tick: 0, simTime: 0, accumulator: 0, timeScale: 1, world: {},
   };
   const bus = createBus();
   const lane = createSimLaneRuntime({
     state, registry: {}, bus,
-    flags: { lane: 'worker', warnings: [], sab: false, sabEnvelope: false },
+    flags: { lane: 'worker', warnings: [], sab: sabEnvelope, sabEnvelope },
     clockMode: 'worker-local',
     channelFactory: () => ({
-      post(msg) { posts.push(msg); },
-      onMessage(h) { receive = h; },
       terminate() {},
+      ...transport,
+      post(msg) { posts.push(msg); transport.post?.(msg); },
+      onMessage(h) { receive = h; },
     }),
   });
   assert.ok(lane, 'worker lane runtime installed');
@@ -52,7 +66,7 @@ function makeLane(t, { entityListSpy = false } = {}) {
     try { lane.close(); } catch (_) { /* teardown is best-effort */ }
     delete globalThis.__sfRfx;
   });
-  receive({ kind: 'ready', seq: posts[0].seq });
+  receive({ kind: 'ready', seq: posts[0].seq, combatDrawPackets: combatDraw ? COMBAT_DRAW_PACKET_SCHEMA : undefined });
   const diag = () => lane.getDiagnostics();
   const pump = () => lane.runner.prepareWithoutAdvance();
   // Any reply may park mid-mirror when the host is contended (node --test runs
@@ -73,6 +87,139 @@ const clockReply = (seq, extra = {}) => ({
   stateTick: seq, simTime: seq / 60, journalStart: 0, journalEnd: 0,
   pack: { count: 0, start: 0, end: 0 },
   ...extra,
+});
+
+test('held transfer completion stamps the applied window journal generation and exact range', (t) => {
+  const h = makeLane(t);
+  h.state.timeScale = 0;
+  const { journal, runner } = h.lane;
+  const completion = {};
+  const deliverRebuild = (seq, start, rangeEnd = start + 1) => {
+    journal.requestRebuild();
+    h.receive(clockReply(seq, {
+      stateTick: 117, simTime: 117 / 60,
+      journalFullRebuild: true, journalRebuildGeneration: 1,
+      journalStart: start, journalEnd: rangeEnd,
+      pack: pack(start, [{ kind: 1, entityId: 5, generation: 1 }]),
+    }));
+    h.finish();
+    assert.ok(runner.consumeLatestCompletedTick(completion) > 0);
+  };
+  h.pump();
+  deliverRebuild(1, 10);
+  const handbackGeneration = journal.getRebuildGeneration() + 1;
+  deliverRebuild(2, 11);
+  assert.equal(completion.tick, 117);
+  assert.equal(completion.fullRebuild, true);
+  assert.equal(completion.rebuildGeneration, handbackGeneration);
+  assert.equal(completion.rebuildGeneration, journal.getRebuildGeneration());
+  assert.deepEqual([completion.journalStart, completion.journalEnd], [11, 12]);
+
+  deliverRebuild(3, 12, 14);
+  assert.equal(completion.fullRebuild, false);
+  assert.equal(completion.rebuildGeneration, 0);
+  assert.equal(journal.getRebuildGeneration(), handbackGeneration);
+  assert.equal(journal.needsRebuild(), true);
+});
+
+test('a flight picture source closes on lifecycle or admission change', (t) => {
+  const h = makeLane(t, { combatDraw: true });
+  const sourceMessages = () => h.posts.filter(message => /^(attach|detach)CombatPicture$/.test(message.kind));
+  t.after(() => {
+    for (const message of h.posts) if (message.kind === 'attachCombatPicture') message.port.close();
+  });
+  const runner = h.lane.runner;
+  assert.equal(runner.openCombatPictureSource(), null, 'boot has no admitted scene');
+  h.state.render.admissionRunGeneration = 7;
+  h.pump();
+  const first = runner.openCombatPictureSource();
+  assert.equal(first.detached, false);
+  assert.deepEqual(sourceMessages().at(-1), {
+    kind: 'attachCombatPicture', port: sourceMessages().at(-1).port, token: first.token,
+    admissionGeneration: 7, lifecycleGeneration: 0,
+  });
+  runner.setLifecycleGeneration(1);
+  assert.equal(first.detached, true);
+  assert.deepEqual(sourceMessages().at(-1), { kind: 'detachCombatPicture', token: first.token });
+  const next = runner.openCombatPictureSource();
+  assert.equal(next.lifecycleGeneration, 1);
+  assert.equal(next.detached, false);
+  first.close();
+  assert.equal(sourceMessages().at(-1).token, next.token, 'a stale lease cannot detach its replacement');
+  const replacement = runner.openCombatPictureSource();
+  assert.equal(next.detached, true);
+  assert.equal(replacement.detached, false);
+  const replacementMessages = sourceMessages().length;
+  next.close();
+  next.close();
+  assert.equal(sourceMessages().length, replacementMessages);
+  assert.equal(replacement.detached, false);
+  h.state.render.admissionRunGeneration = 8;
+  h.pump();
+  assert.equal(replacement.detached, true);
+  assert.deepEqual(sourceMessages().at(-1), { kind: 'detachCombatPicture', token: replacement.token });
+});
+
+test('a parked window releases player outcomes only through the mounted worker picture', (t) => {
+  const h = makeLane(t, { combatDraw: true });
+  const { render } = h.state;
+  render.admissionRunGeneration = 7;
+  render.renderer = { getContext: () => ({ isContextLost: () => true }) };
+  render.windowGpuParked = true;
+  h.pump();
+  const received = [];
+  h.bus.on('tether:broken', event => received.push(event));
+  const payload = { actorId: 1, targetId: 45, targetGeneration: 2, attachmentId: 'att_1', reason: 'tether_cut' };
+  h.receive({
+    kind: 'requiredCombatOutcomes', epoch: 1, admissionGeneration: 7, records: [{
+      kind: 'tether:broken', tick: 6, gameplayCommit: 8, sequence: 1, admissionGeneration: 7, payload,
+    }],
+  });
+  const runner = h.lane.runner;
+  const before = { epoch: 1, admissionGeneration: 7, lifecycleGeneration: 0, coverageTick: 5,
+    gameplayCommit: 7, outcomeSequence: 0 };
+  const matched = { ...before, coverageTick: 6, gameplayCommit: 8, outcomeSequence: 1 };
+  render.workerPicture = { receipt: before };
+  runner.onPictureSubmitted(matched);
+  runner.onPictureSubmitted(before);
+  assert.deepEqual(received, []);
+  render.workerPicture.receipt = matched;
+  render.workerPictureRecovering = true;
+  runner.onPictureSubmitted(matched);
+  assert.deepEqual(received, []);
+  render.workerPictureRecovering = false;
+  runner.onPictureSubmitted(matched);
+  runner.onPictureSubmitted(matched);
+  assert.deepEqual(received, [payload]);
+});
+
+test('releasing several held clock replies drains the original FIFO once', async (t) => {
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {} });
+  t.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  });
+  const h = makeLane(t);
+  const force = globalThis.window.__SF_LANE_FORCE__;
+  const observed = new Set();
+  force({ holdRepliesMs: 10_000 });
+  for (const sequence of [1, 2, 3]) {
+    const reply = clockReply(sequence);
+    Object.defineProperty(reply, 'clockSequence', {
+      enumerable: true,
+      get() { observed.add(sequence); return sequence; },
+    });
+    h.receive(reply);
+  }
+  assert.equal(h.diag().heldReplies, 3);
+  assert.equal(h.diag().workerClockLastReceivedSequence, 0);
+  force({ holdRepliesMs: 0 });
+  const deadline = Date.now() + 500;
+  while (h.diag().heldReplies && Date.now() < deadline) await sleep(5);
+  assert.equal(h.diag().heldReplies, 0);
+  assert.equal(h.diag().workerClockLastReceivedSequence, 3);
+  assert.deepEqual([...observed], [1, 2, 3]);
 });
 
 // The nested `data` payload gives canonicalClone real work so a few thousand
@@ -110,6 +257,248 @@ const pack = (start, records) => {
   });
   return { count: records.length, start, end: start + records.length, scalars, kinds, typeIndex, typeTable: [] };
 };
+
+function acceptedActorFixture(t, shared) {
+  globalThis.__sfRfx = { mirrorStep: shared, replyOnFrame: shared };
+  const isolation = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
+  Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: shared });
+  let harness;
+  try {
+    harness = makeLane(t, { combatDraw: true, sabEnvelope: shared });
+  } finally {
+    if (isolation) Object.defineProperty(globalThis, 'crossOriginIsolated', isolation);
+    else delete globalThis.crossOriginIsolated;
+  }
+  const { posts, receive, lane, pump, finish } = harness;
+  const actor = {
+    ...makeShipEntitySpec('ship_kestrel', {
+      isPlayer: true, factionId: 'faction_free', appearance: defaultShipAppearance('ship_kestrel'),
+      fittings: fittingsFromDefaultModules('ship_kestrel', NEW_GAME.fittedModules),
+    }),
+    id: 1, occupantGeneration: 41, alive: true,
+    flags: { boosting: true }, pitch: 0, bank: 0, vel: { x: 3, y: 0, z: 0 },
+  };
+  const source = { playerId: 1, entityList: [actor], entities: new Map([[1, actor]]) };
+  const poseDescriptor = posts[0].poseTable;
+  assert.equal(Boolean(poseDescriptor), shared);
+  const pose = createPoseTableWriter(poseDescriptor, { capacity: 2 });
+  function publishLegacy(tick, x, { omit = false, lifecycleGeneration = 0, pitch = 0 } = {}) {
+    source.tick = tick;
+    source.simTime = tick / 60;
+    actor.pos.x = x;
+    actor.vel.x = 0;
+    const committedPitch = actor.pitch;
+    actor.pitch = pitch;
+    pose.write(source, { getActiveGeneration: () => 1 }, { lifecycleGeneration, omitPose: () => omit });
+    actor.pitch = committedPitch;
+    if (!shared) receive({ kind: 'poseTable', buffer: pose.takeTransfer() });
+  }
+
+  function combatPublisher(epoch, admissionGeneration) {
+    const draw = shared ? createSharedCombatDrawPacket(2, { attachmentCapacity: 0, cueCapacity: 0 }) : null;
+    const writer = createCombatDrawPacketWriter(draw, { capacity: 2, attachmentCapacity: 0, cueCapacity: 0 });
+    const append = createRepresentativeCombatActorWriter();
+    if (shared) receive({ kind: 'combatDrawShared', epoch, admissionGeneration, descriptor: draw });
+    function deliver(admission = admissionGeneration) {
+      const message = writer.takeTransfer();
+      assert.ok(message);
+      receive({ kind: 'combatDrawPacket', ...message, admissionGeneration: admission });
+      assert.equal(writer.returnCredit(posts.at(-1)), true);
+    }
+    function publish(tick, x, { delivery = true, admission = admissionGeneration } = {}) {
+      source.tick = tick;
+      source.simTime = tick / 60;
+      actor.pos.x = x;
+      actor.vel.x = 3;
+      const sequence = writer.write({
+        epoch, schema: COMBAT_DRAW_PACKET_SCHEMA, scope: REPRESENTATIVE_COMBAT_SCOPE,
+        contentVersion: 1, admissionGeneration: admission, coverageTick: tick,
+        gameplayCommit: tick, physicsCommit: tick, simTime: source.simTime,
+        timeOrigin: performance.timeOrigin, monotonicMs: performance.now(),
+        resolvedInputSequence: 0, outcomeSequence: 0, playerId: 1,
+      }, columns => ({ rowCount: append(source, columns) }));
+      assert.ok(sequence);
+      append.confirmPublication();
+      if (!shared && delivery) deliver(admission);
+    }
+    publish.deliver = deliver;
+    return publish;
+  }
+
+  function reply(seq, data) {
+    if (shared) lane.runner.noteAnimationFrame();
+    receive(clockReply(seq, data));
+    if (shared || harness.diag().replyQueue.pending > 0 || harness.diag().replySlices.open) {
+      pump();
+      finish();
+    }
+    pump();
+  }
+  return { ...harness, actor, combatPublisher, publishLegacy, reply };
+}
+
+test('covered compatibility playback waits for the task and never takes a later birth', (t) => {
+  const h = acceptedActorFixture(t, false);
+  h.reply(1, { spawnInfos: [spawn(1, { occupantGeneration: h.actor.occupantGeneration, isPlayer: true })] });
+  h.lane.runner.setClockActive(true);
+  // Settle the initial UI fold before checking the ordinary flight path.
+  h.reply(2, { commandSequence: h.posts.findLast(post => post.kind === 'clockCommand').commandSequence });
+  globalThis.__sfRfx = { mirrorStep: false, replyOnFrame: true };
+  const seen = [];
+  h.bus.on('audio:cue', ({ id }) => seen.push(id));
+  h.combatPublisher(1, 0)(10, 100);
+  h.lane.runner.noteAnimationFrame();
+  h.receive(clockReply(3, { events: [{ t: 'audio:cue', m: 'flight', p: { id: 3 } }] }));
+
+  const options = { deferCoveredReplyPlayback: true, deferPoseProjection: true };
+  assert.equal(h.lane.runner.prepareWithoutAdvance(options).compatibilityReplyDeferred, true);
+  assert.equal(h.lane.runner.readPictureForPresentation()?.coverageTick, 10);
+  assert.deepEqual(seen, []);
+  h.receive(clockReply(4, { spawnInfos: [spawn(2)] }));
+  h.lane.runner.finishDeferredCompatibilityFrame();
+  assert.deepEqual(seen, [3]);
+  assert.equal(h.state.entities.has(2), false, 'a reply arriving after preparation stays with the next boundary');
+
+  assert.equal(h.lane.runner.prepareWithoutAdvance(options).compatibilityReplyDeferred, false);
+  assert.equal(h.state.entities.has(2), true);
+  assert.equal(h.diag().replyOnFrame.deferredForPicture, 1);
+});
+
+for (const shared of [true, false]) {
+  test(`actor façade refreshes only changed coverage or writers (${shared ? 'shared and stepped' : 'transfer and atomic'})`, (t) => {
+    const h = acceptedActorFixture(t, shared);
+    const spawnActor = (generation = h.actor.occupantGeneration) => spawn(1, {
+      occupantGeneration: generation, isPlayer: true, flags: h.actor.flags,
+    });
+    h.reply(1, { spawnInfos: [spawnActor()] });
+    const row = h.state.entities.get(1);
+    const publish = h.combatPublisher(1, 0);
+    if (!shared) publish(7, 70, { delivery: false });
+    h.publishLegacy(8, 80, { pitch: 0.1 });
+    h.pump();
+    assert.equal(row.pos.x, 80, 'legacy pose applied before first combat ownership');
+    assert.equal(h.state.render.combatActors.active, false);
+    updateShipPitchPresentation(h.state, 1 / 60);
+    assert.notEqual(row.pitch, 0.1);
+    h.publishLegacy(9, 90, { omit: true });
+    if (shared) publish(7, 70);
+    else publish.deliver();
+    h.pump();
+    assert.equal(h.state.render.combatActors.owns(1, 41), true);
+    assert.equal(row.pos.x, 80, 'first coverage cannot rewind a newer legacy pose during omission');
+    assert.equal(row.pitch, 0.1, 'first coverage restores the held legacy angles');
+    publish(10, 100);
+    h.pump();
+    assert.equal(row.pos.x, 100);
+    assert.equal(h.diag().poseTable.facadeRows, 1);
+    h.pump();
+    assert.equal(h.diag().poseTable.facadeRows, 0, 'unchanged accepted samples do not visit the façade');
+
+    let velocityWrites = 0;
+    row.vel = new Proxy(row.vel, {
+      set(target, key, value) { velocityWrites++; return Reflect.set(target, key, value); },
+    });
+    updateShipPitchPresentation(h.state, 1 / 60);
+    const flightPitch = row.pitch;
+    assert.ok(flightPitch < 0);
+    h.pump();
+    assert.equal(row.pitch, 0);
+    assert.equal(velocityWrites, 0, 'cosmetic angle changes do not scatter the other pose fields');
+    updateShipPitchPresentation(h.state, 1 / 60);
+    assert.equal(row.pitch, flightPitch, 'cosmetic math still starts from the committed angle each callback');
+    h.pump();
+
+    h.publishLegacy(11, 110, { pitch: 0.2 });
+    h.pump();
+    assert.equal(row.pos.x, 110, 'newer compatibility coverage wins');
+    h.publishLegacy(12, 120, { omit: true });
+    h.pump();
+    assert.equal(row.pos.x, 110, 'an omission cannot rewind past the usable compatibility sample');
+    assert.equal(h.diag().poseTable.facadeRows, 0, 'the omitted sample stays in place without another scatter');
+    updateShipPitchPresentation(h.state, 1 / 60);
+    assert.notEqual(row.pitch, 0.2);
+    h.pump();
+    assert.equal(row.pitch, 0.2, 'an angle writer restores the held compatibility angle during omission');
+    publish(10, 105);
+    h.pump();
+    assert.equal(row.pos.x, 110, 'an accepted picture that still falls behind cannot rewind the pose');
+
+    h.reply(2, { entityVitals: [[1, { rot: 2, pitch: 2, vx: 90 }]] });
+    assert.equal(row.rot, h.actor.rot);
+    assert.equal(row.pitch, 0.2);
+    assert.equal(row.vel.x, 0, 'reply vitals cannot displace the held compatibility pose');
+    if (shared) {
+      const previousSwitches = globalThis.__sfRfx;
+      globalThis.__sfRfx = { mirrorStep: false, replyOnFrame: false };
+      try {
+        const envelope = bindSabEnvelopeChannel(h.posts[0].sabArena);
+        assert.ok(envelope);
+        h.pump();
+        const late = clockReply(3, { spawnInfos: [spawnActor()], entityVitals: [[1, { hull: 77, pitch: 2, vx: 99 }]] });
+        assert.ok(sabEnvelopePostReply(envelope, late, SAB_ENV_KIND.TICK_DONE));
+        h.lane.runner.consumeLatestCompletedTick({});
+        assert.equal(row.hull, 77, 'the late SAB reply was actually applied');
+        assert.equal(row.pos.x, 110, 'the late SAB reply was repaired before the same frame drew');
+        assert.equal(row.pitch, 0.2);
+        assert.equal(row.vel.x, 0);
+      } finally {
+        globalThis.__sfRfx = previousSwitches;
+      }
+    } else {
+      h.reply(3, {});
+    }
+    const rebuild = pack(10, [{ kind: 1, entityId: 1, x: 1 }]);
+    h.reply(4, { journalFullRebuild: true, journalStart: 10, journalEnd: 11, pack: rebuild, spawnInfos: [spawnActor()] });
+    assert.equal(h.state.entities.get(1), row);
+    assert.equal(row.pos.x, 110, 'a same-life full rebuild restores the held compatibility pose');
+    const transform = pack(11, [{ kind: 3, entityId: 1, x: 2 }]);
+    h.reply(5, { journalStart: 11, journalEnd: 12, pack: transform });
+    assert.equal(row.pos.x, 110, 'a journal transform cannot displace the held compatibility pose');
+
+    publish(11, 111, { delivery: false });
+    publish(12, 130);
+    h.pump();
+    assert.equal(row.pos.x, 130, 'the newest accepted picture skips the superseded one');
+    assert.equal(row.pitch, 0, 'coverage retires the held compatibility pose');
+    publish(13, 133, { admission: 1 });
+    h.pump();
+    assert.equal(row.pos.x, 130, 'a rejected picture cannot change the committed pose');
+
+    h.actor.data.appearance = { ...h.actor.data.appearance, hullColor: '#aa1177' };
+    h.publishLegacy(14, 140);
+    publish(14, 141);
+    h.pump();
+    assert.equal(h.state.render.combatActors.handedBack(1, 41), true);
+    assert.equal(row.pos.x, 141, 'same-tick handback publishes its committed pose');
+    h.publishLegacy(15, 150);
+    h.pump();
+    assert.equal(row.pos.x, 150, 'newer compatibility poses take over a handed-back life');
+    h.publishLegacy(16, 160, { omit: true });
+    h.pump();
+    assert.equal(row.pos.x, 150);
+    h.lane.runner.setLifecycleGeneration(1);
+    h.reply(6, { lifecycleGeneration: 1, spawnInfos: [spawnActor()] });
+    assert.notEqual(row.pos.x, 150, 'a lifecycle change retires the retained compatibility pose');
+
+    h.reply(7, { lifecycleGeneration: 1, spawnInfos: [spawnActor(42)] });
+    const replacement = h.state.entities.get(1);
+    assert.notEqual(replacement, row);
+    assert.equal(replacement.pos.x, 1, 'neither retained source can move the next life of an ID');
+
+    h.state.render.admissionRunGeneration = 1;
+    h.actor.occupantGeneration = 42;
+    h.actor.data.appearance = defaultShipAppearance('ship_kestrel');
+    h.publishLegacy(1, 151, { lifecycleGeneration: 1 });
+    h.pump();
+    assert.equal(h.state.render.combatActors.active, false);
+    assert.equal(replacement.pos.x, 151);
+    const nextEpoch = h.combatPublisher(2, 1);
+    nextEpoch(1, 160);
+    h.pump();
+    assert.equal(h.state.render.combatActors.epoch, 2);
+    assert.equal(replacement.pos.x, 160);
+  });
+}
 
 test('rosterSplit: combat replies keep entityList stable while the VFX list moves', (t) => {
   const { state, pump, receive, finish, lengthWrites } = makeLane(t, { entityListSpy: true });
@@ -380,10 +769,13 @@ test('replyOnFrame: with animation frames arriving a reply waits for the frame b
   assert.equal(h.diag().replyQueue.pending, 2);
   assert.equal(h.diag().replyOnFrame.deferredToFrame, 2);
 
-  h.lane.runner.noteAnimationFrame();
-  h.pump();
-  h.finish();
-  assert.deepEqual(seen, [1, 2, 3], 'the frame boundary applies them, in order');
+  // A preempted frame can exhaust the real wall-clock drain budget between replies.
+  for (let frame = 0; frame < 8 && seen.length < 3; frame++) {
+    h.lane.runner.noteAnimationFrame();
+    h.pump();
+    h.finish();
+  }
+  assert.deepEqual(seen, [1, 2, 3], 'frame boundaries apply them in order');
   assert.equal(h.diag().replyQueue.pending, 0);
 });
 
@@ -396,4 +788,120 @@ test('replyOnFrame off: a reply applies on arrival even with frames arriving', (
   h.pump();
   h.receive(clockReply(1, { events: [{ t: 'probe:event', p: { n: 1 }, m: 'flight' }] }));
   assert.deepEqual(seen, [1]);
+});
+
+const shutdownStorageKey = 'sf.save.shutdown-probe';
+const shutdownWrite = (value) => [{ op: 'set', key: shutdownStorageKey, value }];
+
+function spyOnShutdownStorage(t) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const writes = [];
+  const values = new Map();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      get length() { return values.size; },
+      key(index) { return [...values.keys()][index] ?? null; },
+      getItem(key) { return values.get(key) ?? null; },
+      setItem(key, value) {
+        values.set(key, value);
+        if (key === shutdownStorageKey) writes.push(value);
+      },
+    },
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  });
+  return { writes, values };
+}
+
+test('shutdown applies parked, queued and unread SAB storage once, before the later bye', (t) => {
+  globalThis.__sfRfx = { mirrorStep: false, replySlice: true, replyOnFrame: true };
+  const { writes, values } = spyOnShutdownStorage(t);
+  const h = makeLane(t, { sabEnvelope: true });
+  const envelope = bindSabEnvelopeChannel(h.posts[0].sabArena);
+  assert.ok(envelope);
+  const publish = (msg, tail) => sabEnvelopePostReply(envelope, msg, SAB_ENV_KIND.TICK_DONE, tail);
+  const events = [];
+  h.bus.on('probe:open', () => {
+    events.push('open');
+    const start = performance.now();
+    while (performance.now() - start < 12) { /* reach the event slice budget */ }
+  });
+  h.bus.on('probe:closed', () => events.push('closed'));
+  const closedEvent = { t: 'probe:closed', p: {}, m: 'flight' };
+
+  h.pump();
+  publish(clockReply(1, {
+    storageOps: shutdownWrite('parked'),
+    events: [{ t: 'probe:open', p: {}, m: 'flight' }, closedEvent],
+  }));
+  h.lane.runner.consumeLatestCompletedTick({});
+  assert.equal(h.diag().replySlices.open, true);
+  assert.deepEqual(writes, ['parked']);
+
+  h.lane.runner.noteAnimationFrame();
+  publish(clockReply(2, { storageOps: shutdownWrite('queued'), events: [closedEvent], spawnInfos: [spawn(82)] }));
+  h.lane.runner.consumeLatestCompletedTick({});
+  assert.equal(h.diag().replyQueue.pending, 1);
+  h.lane.close();
+  assert.deepEqual(writes, ['parked', 'queued']);
+
+  publish(clockReply(3, { storageOps: shutdownWrite('shared'), events: [closedEvent], spawnInfos: [spawn(83)] }),
+    new Uint8Array(envelope.layout.replyPayloadBytes));
+  assert.equal(envelope.reply.cells.filter((cell) => Atomics.load(cell.head, SAB_ENV_STATUS) !== 0).length, 2,
+    'the unread reply spans two cells');
+  const bye = { kind: 'bye', seq: h.posts.at(-1).seq, storageOps: shutdownWrite('bye') };
+  h.receive(bye);
+  h.receive(bye);
+
+  assert.deepEqual(writes, ['parked', 'queued', 'shared', 'bye']);
+  assert.equal(values.get(shutdownStorageKey), 'bye');
+  assert.equal(h.diag().closeComplete, true);
+  assert.deepEqual(events, ['open']);
+  assert.deepEqual([...h.state.entities], []);
+  assert.equal(h.state.tick, 0);
+});
+
+test('shutdown preserves deferred and late transfer storage without reopening the world', (t) => {
+  const { writes } = spyOnShutdownStorage(t);
+  const deferred = [];
+  const h = makeLane(t, { transport: {
+    setDeferral() {},
+    deferredStats: () => ({ held: deferred.length, total: deferred.length }),
+    drainDeferred() { for (const msg of deferred.splice(0)) h.receive(msg); },
+  } });
+  const events = [];
+  h.bus.on('probe:closed', () => events.push('closed'));
+  const reply = (seq, value) => clockReply(seq, {
+    storageOps: shutdownWrite(value), events: [{ t: 'probe:closed', p: {} }], spawnInfos: [spawn(seq)],
+  });
+  h.lane.runner.noteAnimationFrame();
+  h.receive(reply(1, 'queued'));
+  deferred.push(reply(2, 'deferred'));
+  h.lane.close();
+  h.receive(reply(3, 'late'));
+  h.receive({ kind: 'tickDone', seq: 999, storageOps: shutdownWrite('in-flight') });
+  h.receive({ kind: 'bye', seq: h.posts.at(-1).seq, storageOps: shutdownWrite('bye') });
+
+  assert.deepEqual(writes, ['queued', 'deferred', 'late', 'in-flight', 'bye']);
+  assert.equal(h.diag().closeComplete, true);
+  assert.deepEqual(events, []);
+  assert.equal(h.state.entities.size, 0);
+});
+
+test('shutdown post failure still drains published SAB storage', (t) => {
+  const { writes } = spyOnShutdownStorage(t);
+  const h = makeLane(t, { sabEnvelope: true, transport: {
+    post(msg) { if (msg.kind === 'shutdown') throw new Error('channel stopped'); },
+  } });
+  const envelope = bindSabEnvelopeChannel(h.posts[0].sabArena);
+  sabEnvelopePostReply(envelope, clockReply(1, { storageOps: shutdownWrite('shared'), spawnInfos: [spawn(1)] }),
+    SAB_ENV_KIND.TICK_DONE);
+  h.lane.close();
+
+  assert.deepEqual(writes, ['shared']);
+  assert.equal(h.diag().closeComplete, true);
+  assert.equal(h.state.entities.size, 0);
 });

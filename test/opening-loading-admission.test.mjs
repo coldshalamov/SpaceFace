@@ -14,7 +14,8 @@ import { createGasSystem } from '../src/render/combat/gas/gasVolumeField.js';
 import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import { SelectionSigil } from '../src/render/selectionSigil.js';
 import {
-  createOpeningLoadingAdmission, waitForOpeningFirstPicture, waitForOpeningFirstPictureWithSingleOwnerRetry,
+  createOpeningLoadingAdmission, prepareMobileOpeningFirstPicture, waitForOpeningFirstPicture,
+  waitForOpeningFirstPictureWithSingleOwnerRetry,
   holdOpeningPresentationUntilPaint, openingLoadingModeResetAction,
   openingFirstPictureIsReady,
 } from '../src/render/pipelineReadiness.js';
@@ -195,9 +196,10 @@ test('strict extra-pool admission excludes hidden fallbacks and retired warms wh
   const detached = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
   const extras = collectFirstFlightLayerDrawables([pool, warmRoot]).concat(retired, detached);
   assert.ok(extras.includes(fallback), 'the broad layer census includes the never-drawn fallback');
-  assert.ok(fallback.geometry, 'the overloaded error can report null-geometry with a real geometry');
-  await assert.rejects(strictTouchFixture(scene, [], revealSubjectForCompile)([fallback]), /null-geometry/,
-    'this reproduces the native strict admission failure with the production reveal and touch helpers');
+  const fallbackDraws = [];
+  const fallbackTouch = await strictTouchFixture(scene, fallbackDraws, revealSubjectForCompile)([fallback]);
+  assert.equal(fallbackTouch.results[0].touched.excluded, true, 'the hidden fallback owes no color submission');
+  assert.deepEqual(fallbackDraws, []);
   const admitted = openingAdmissionSubjects([], extras, scene);
   assert.deepEqual(admitted, [dormant]);
   const drawn = [];
@@ -385,6 +387,54 @@ function fixture(overrides = {}) {
     } };
   return { state, calls };
 }
+
+test('a strict sector receipt admits the current picture once and still drains the pending warm work', async () => {
+  const { state, calls } = fixture();
+  const render = state.render;
+  const capture = render.captureOpeningSubmissionPlan;
+  render.captureOpeningSubmissionPlan = () => (render.openingSubmissionPlan = capture());
+  render.prepareLiveSectorBeforeFlight = async ({ isActive }) => ({
+    exactFirstPicture: true,
+    ...await prepareMobileOpeningFirstPicture(render, { state, strict: true, isActive }),
+  });
+  render.drainPendingPipelineAdmissions = async () => {
+    assert.equal(render.openingFirstPictureReady, undefined);
+    calls.push('warm');
+    return { remainingCount: 0 };
+  };
+
+  assert.equal(await waitForOpeningFirstPicture(state, 1000), true);
+  assert.deepEqual(calls, ['begin', 'seal', 'capture', 'submission', 'resources', 'warm']);
+  assert.equal(render.requiredPackageAdmission.ready, true);
+  assert.equal(render.openingFirstPictureReady, true);
+});
+
+test('the outer gate runs its strict path for lenient, unrecognized or stale sector receipts', async () => {
+  for (const reason of ['lenient', 'unrecognized', 'plan', 'context']) {
+    const { state, calls } = fixture();
+    const render = state.render;
+    const capture = render.captureOpeningSubmissionPlan;
+    const drain = render.drainOpeningSubmissionPlan;
+    render.captureOpeningSubmissionPlan = () => (render.openingSubmissionPlan = capture());
+    render.drainOpeningSubmissionPlan = (plan, options) => {
+      if (options) return drain(plan, options);
+      calls.push('lenient');
+      return { ok: true };
+    };
+    const strict = reason !== 'lenient';
+    const cooked = await prepareMobileOpeningFirstPicture(render, { state, strict });
+    if (reason === 'unrecognized') cooked.exactOpeningReceipt = { ...cooked.exactOpeningReceipt };
+    if (reason === 'plan') render.openingSubmissionPlan = { ...render.openingSubmissionPlan };
+    if (reason === 'context') state.contextRestoreSeq = 1;
+    render.openingLiveSectorReady = Promise.resolve({ exactFirstPicture: true, ...cooked });
+
+    assert.equal(await waitForOpeningFirstPicture(state, 1000), true, reason);
+    assert.deepEqual(calls, [
+      'seal', 'capture', strict ? 'submission' : 'lenient', 'resources',
+      'begin', 'seal', 'capture', 'submission', 'resources',
+    ], reason);
+  }
+});
 
 test('loading snapshots references and admits an authored subject while another is still preparing', async () => {
   const a = { id: 1 }, b = { id: 2 };
@@ -575,6 +625,81 @@ test('only a current loading transition retries a typed owner-inactive first-pic
       assert.equal(calls.filter((call) => call === 'begin').length, 2,
         'only the opening admission gate reruns; run preparation is outside this helper');
     }
+  }
+});
+
+for (const kind of ['legacy', 'structured', 'superseded']) {
+  test(`a ${kind} live-sector context loss retries only after rebuilding the same loading world`, async () => {
+    const contextRecovery = { losses: 0, generation: 0, pending: false };
+    const contextLoss = kind === 'legacy' ? new Error('webgl-context-lost-during-live-sector-cook')
+      : Object.assign(new Error('The WebGL graphics context was lost'), { code: 'GPU_CONTEXT_LOST' });
+    let sectorAttempts = 0;
+    const { state, calls } = fixture({
+      contextRecovery, contextLost: false,
+      async prepareLiveSectorBeforeFlight() {
+        sectorAttempts += 1;
+        if (sectorAttempts === 1) {
+          contextRecovery.losses += 1;
+          contextRecovery.pending = true;
+          state.render.contextLost = true;
+          if (kind === 'superseded') return { skipped: true, reason: 'sector-superseded' };
+          throw contextLoss;
+        }
+        assert.equal(state.contextRestoreSeq, 1);
+        assert.equal(contextRecovery.generation, 1);
+        return { opening: { settled: true } };
+      },
+    });
+    const opening = waitForOpeningFirstPictureWithSingleOwnerRetry(state, 1000, { isTransitionCurrent: () => true });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(state.render.openingLiveSectorReady, null, 'settled failed cook is released');
+    state.contextRestoreSeq = 1;
+    assert.equal(sectorAttempts, 1, 'native context restore alone cannot retry the cook');
+    contextRecovery.generation += 1;
+    contextRecovery.pending = false;
+    state.render.contextLost = false;
+    assert.equal(await opening, true);
+    assert.equal(sectorAttempts, 2);
+    assert.equal(calls.filter(call => call === 'begin').length, 2);
+    assert.equal(state.render.openingFirstPictureReady, true);
+  });
+}
+
+test('a lost opening cook stays failed if loading is canceled, the context stays lost, or it is lost again', async () => {
+  for (const scenario of ['canceled', 'deadline', 'new-loss', 'retry-loss']) {
+    const contextRecovery = { losses: 0, generation: 0, pending: false };
+    const contextLoss = new Error('webgl-context-lost-during-live-sector-cook');
+    let sectorAttempts = 0;
+    let current = true;
+    let now = 0;
+    const { state } = fixture({
+      contextRecovery, contextLost: false,
+      async prepareLiveSectorBeforeFlight() {
+        sectorAttempts += 1;
+        contextRecovery.losses += 1;
+        contextRecovery.pending = true;
+        state.render.contextLost = true;
+        throw contextLoss;
+      },
+    });
+    const rejection = assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(state, 1000, {
+      ...(scenario === 'deadline' ? { now: () => now } : {}),
+      presentBudgetMs: 1000, isTransitionCurrent: () => current,
+    }), error => error === contextLoss);
+    await new Promise(resolve => setImmediate(resolve));
+
+    if (scenario === 'canceled') current = false;
+    if (scenario === 'deadline') now = 2000;
+    if (scenario === 'new-loss') contextRecovery.losses += 1;
+    if (scenario === 'retry-loss') {
+      contextRecovery.generation = 1;
+      contextRecovery.pending = false;
+      state.render.contextLost = false;
+      state.contextRestoreSeq = 1;
+    }
+    await rejection;
+    assert.equal(sectorAttempts, scenario === 'retry-loss' ? 2 : 1, scenario);
+    assert.notEqual(state.render.openingFirstPictureReady, true, scenario);
   }
 });
 

@@ -11,7 +11,7 @@ export async function loadStaticBatchOwners() {
       if (url !== target.href) return result;
       return {
         ...result,
-        source: `${result.source}\nexport { addStaticBatchMesh, createBindings, createFlightRootTemplateEntry, instantiateFlightRootTemplate, storeFlightRootTemplate, removeFlightRootTemplate };\n`,
+        source: `${result.source}\nexport { addStaticBatchMesh, createBindings, createFlightRootTemplateEntry, instantiateFlightRootTemplate, storeFlightRootTemplate, removeFlightRootTemplate, flushStaticBatchGroup };\n`,
       };
     },
   });

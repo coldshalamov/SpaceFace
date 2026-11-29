@@ -23,7 +23,7 @@ test('model truth census loading is memoized and keeps the synchronous getter ob
   assert.equal(loaded, modelTruthCensus());
 });
 
-test('browser census loading times out stalled headers and body, then retries', async (t) => {
+test('browser census loading retries a stalled download once and allows a later explicit Retry', async (t) => {
   const nodeProcess = globalThis.process;
   let browserCensus;
   try {
@@ -42,19 +42,19 @@ test('browser census loading times out stalled headers and body, then retries', 
   });
   const assetUrl = 'https://game.example/modelTruthCensus.json';
   let requests = 0;
-  let readingBody = false;
+  const bodyStarted = [null, null, Promise.withResolvers(), Promise.withResolvers()];
   t.mock.method(globalThis, 'fetch', (url, { signal } = {}) => {
     assert.equal(url, assetUrl);
     assert.equal(signal, deadlines.at(-1)?.signal);
-    requests += 1;
+    const request = ++requests;
     const stall = () => new Promise((_, reject) => {
       signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
     });
-    if (requests === 1) return stall();
-    if (requests === 2) return Promise.resolve({
+    if (request === 1) return stall();
+    if (bodyStarted[request]) return Promise.resolve({
       ok: true,
       text() {
-        readingBody = true;
+        bodyStarted[request].resolve();
         return stall();
       },
     });
@@ -62,24 +62,24 @@ test('browser census loading times out stalled headers and body, then retries', 
   });
   const expire = (controller) => controller.abort(new DOMException('Deadline elapsed', 'TimeoutError'));
 
-  const headers = browserCensus.loadModelTruthCensus(assetUrl);
-  assert.equal(browserCensus.loadModelTruthCensus(assetUrl), headers);
+  const first = browserCensus.loadModelTruthCensus(assetUrl);
+  const timedOut = assert.rejects(first, /Model truth census download timed out .* on both attempts/);
+  assert.equal(browserCensus.loadModelTruthCensus(assetUrl), first);
   assert.equal(requests, 1);
   assert.equal(deadlines.length, 1);
   expire(deadlines[0]);
-  await assert.rejects(headers, /Model truth census download timed out/);
-  assert.equal(browserCensus.isModelTruthCensusLoaded(), false);
-
-  const body = browserCensus.loadModelTruthCensus(assetUrl);
-  await Promise.resolve();
-  assert.equal(readingBody, true);
+  await bodyStarted[2].promise;
+  assert.equal(browserCensus.loadModelTruthCensus(assetUrl), first, 'both attempts share one in-flight load');
   expire(deadlines[1]);
-  await assert.rejects(body, /Model truth census download timed out/);
+  await timedOut;
+  assert.equal(requests, 2, 'two timeouts leave the Retry path available');
   assert.equal(browserCensus.isModelTruthCensusLoaded(), false);
 
   const retry = browserCensus.loadModelTruthCensus(assetUrl);
+  await bodyStarted[3].promise;
+  expire(deadlines[2]);
   assert.equal(await retry, browserCensus.modelTruthCensus());
   assert.equal(browserCensus.modelTruthRow('test_body')?.id, 'test_body');
   assert.equal(browserCensus.loadModelTruthCensus(assetUrl), retry);
-  assert.equal(requests, 3);
+  assert.equal(requests, 4);
 });

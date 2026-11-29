@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import {
   authoredBootstrapPreloadPlan,
@@ -11,17 +14,32 @@ import {
   asteroidFirstFlightCookKey,
   collectFirstFlightCookEntities,
   collectFirstFlightCookEntitiesSteps,
+  collectFlightRootTemplateContextLossRoots,
+  clearFoundryFlightBoundaries,
+  createFoundryFlightPreparationEntity,
+  disposeRejectedFoundryFlightBoundary,
   FIRST_FLIGHT_ROCK_COOK_CAP,
   isFirstFlightCookEntity,
   isInitialAuthoredCompositionEntity,
   isOpeningFlightGateEntity,
+  parkFoundryFlightBoundary,
   resolvePlaceFileForEntity,
+  stageFoundryFlightBoundary,
+  takeFoundryFlightBoundary,
   upgradeAuthoredPlaceBoundaryForProbe,
   wrapShipWithAuthoredParts,
 } from '../src/render/partsLibrary.js';
 import { getAssetResidency } from '../src/render/assetResidency.js';
+import { releaseStaticBatchGeometryTree } from '../src/render/staticBatchGeometryCache.js';
+import { assembleRenderPackageRecord, prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import { ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
+import { disposeObjectNode, render } from '../src/render/renderer.js';
+import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
+import { renderPackagePilotForAssetId } from '../src/render/renderPackageManifest.js';
 import { modelTruthRow } from '../src/data/modelTruth.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/survivalArenas.js';
+import { planFoundryGeologyReserve } from '../src/runtime/foundryVisualReservePlan.js';
+import { representativeCombatActorRecipe } from '../src/runtime/representativeCombatActors.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
 import {
   asteroidInstanceMembership,
@@ -365,6 +383,315 @@ test('authored geology keeps the measured census scale of its adopted collision 
     assert.ok(Math.abs(actual - expectedSize[i]) <= 1e-4,
       `visualBounds.size[${i}] ${actual} ≈ bounds×scale ${expectedSize[i]} within float32 measure`);
   });
+});
+
+async function loadFoundryGeologyPackage(name, renderer) {
+  const directory = new URL(`../assets/ships/release/render-packages/${name}/`, import.meta.url);
+  const [text, bytes] = await Promise.all([
+    readFile(new URL('render-package.json', directory), 'utf8'),
+    readFile(new URL('render.glb', directory)),
+  ]);
+  const metadata = JSON.parse(text);
+  const pilot = renderPackagePilotForAssetId(metadata.assetId);
+  const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const packageLoader = createRenderPackageLoader({
+    renderer,
+    loadGlb: () => gltf.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), ''),
+    prepareDecoded: (decoded, pkg, _url, plan) => prepareRenderPackageBlueprint(pilot, decoded, pkg, { plan }),
+  });
+  const pkg = await packageLoader.load(metadata, { baseUrl: directory.href });
+  const record = assembleRenderPackageRecord(pkg, pilot.sourceUrl, pilot.assetId, { flightStaticV3: pilot.flightStaticV3 });
+  return { packageLoader, record };
+}
+
+test('Foundry stock draws simultaneous authored field lives after earlier arena claims', async () => {
+  const scene = new THREE.Scene();
+  let lost = false;
+  const gl = { isContextLost: () => lost };
+  const renderer = { getContext: () => gl };
+  const { packageLoader, record } = await loadFoundryGeologyPackage('rock-silicate-monolith', renderer);
+  let touches = 0;
+  const state = {
+    mode: 'loading', entities: new Map(), world: {}, run: { kind: 'survival', arenaId: FOUNDRY_ARENA_ID },
+    render: { renderer, scene, worldSubmittedFrames: 0,
+      compileObjectPipelines: async root => { root.userData.sfAdmittedOnce = true; return { skipped: false }; },
+      prepareAuthoredGpuResidency: async () => ({ skipped: false }),
+      touchSubjectExactTarget: async () => { touches++; return { skipped: false }; },
+    },
+  };
+  const previousWindow = globalThis.window;
+  globalThis.window = { ...(previousWindow || {}), SF: { state } };
+  const boundaries = [];
+  try {
+    const stockRecipe = representativeCombatActorRecipe(1000000008);
+    const fieldRecipe = representativeCombatActorRecipe(1120000031);
+    const rock = (recipe, id, life, radius) => ({
+      id, occupantGeneration: life, type: recipe.type, alive: true, team: 0, radius,
+      data: { ...recipe.data, size: radius, placeTargetRadius: radius },
+    });
+    const born = [70, 85, 86, 87].map((id, index) => ({ ...rock(fieldRecipe, id, 103 + index, 28.9 + index),
+      visualRecipe: fieldRecipe }));
+    const fieldCandidates = born.map(({ id, radius, data }) => ({ id, type: 'asteroid', fieldResident: true, radius,
+      data: { placeId: data.placeId, typeId: data.typeId, tint: data.tint, placeTargetRadius: radius } }));
+    const earlierResident = rock(stockRecipe, 54, 54, 24.598176972940564);
+    const rows = planFoundryGeologyReserve(new Map(), {
+      residentCandidates: [earlierResident], fieldCandidates, fieldBudget: born.length,
+    });
+    const stock = rows.find(({ key }) => key === stockRecipe.key);
+    const { capacity, warmCount, fieldCount, residentCount } = stock;
+    assert.equal(residentCount, 1);
+    const earlierCount = warmCount - fieldCount;
+    for (let slot = 0; slot < warmCount - 1; slot++) {
+      const spec = createFoundryFlightPreparationEntity(rock(stockRecipe, `foundry-stock:${slot}`, null, 30));
+      const boundary = buildAuthoredPlaceProp(spec, { releaseMode: true, loadAuthoredPart: async () => record });
+      boundaries.push(boundary);
+      boundary.visible = false;
+      scene.add(boundary);
+      await boundary.userData.requestAuthoredUpgrade(renderer, scene, { deferBoundaryPublication: true });
+      assert.equal(boundary.userData.authoredAssetState, 'authored-prepared');
+      assert.equal(touches, slot);
+      assert.equal(await stageFoundryFlightBoundary(spec, boundary, renderer, scene, { state, capacity }), true);
+      assert.equal(touches, slot + 1);
+      assert.equal(boundary.parent, null);
+    }
+    const cold = rows.find(({ key }) => key !== stockRecipe.key);
+    const attempts = [];
+    let phase = 'wave_intro';
+    const owner = {
+      state, renderer, scene,
+      vf: { build(spec) {
+        attempts.push(spec.data.placeId);
+        if (spec.data.placeId !== stockRecipe.data.placeId) return null;
+        const boundary = buildAuthoredPlaceProp(spec, { releaseMode: true, loadAuthoredPart: async () => {
+          phase = 'active';
+          return record;
+        } });
+        boundaries.push(boundary);
+        return boundary;
+      } },
+    };
+    const replenished = await render._prepareFlightStockReserve.call(owner, [cold, stock], () => phase === 'wave_intro',
+      12, () => phase === 'active');
+    assert.deepEqual(attempts, [stockRecipe.data.placeId], 'only the retained family starts before activation');
+    assert.equal(phase, 'active');
+    assert.equal(replenished.rows.find(row => row.key === stock.key).staged, warmCount);
+    assert.equal(touches, warmCount);
+    const boundary = boundaries[earlierCount];
+    const authored = boundary.userData.hull;
+    const originalBounds = new THREE.Box3().setFromObject(authored).getSize(new THREE.Vector3());
+    assert.ok(originalBounds.x > 0 && authored.userData.renderContract.authoredParts.includes(record.url));
+    const leaves = (root) => {
+      const result = [];
+      root.traverse(node => { if (node.isMesh && node.geometry) result.push(node); });
+      return result;
+    };
+    const firstLeaves = leaves(authored);
+    for (const sibling of boundaries) {
+      if (sibling === boundary) continue;
+      const siblingLeaves = leaves(sibling.userData.hull);
+      assert.equal(siblingLeaves.length, firstLeaves.length);
+      for (const [index, mesh] of siblingLeaves.entries()) {
+        const prepared = firstLeaves[index];
+        assert.ok(mesh !== prepared, `${mesh.name} owns a distinct stock transform`);
+        assert.ok(mesh.geometry === prepared.geometry, `${mesh.name} shares the stock geometry`);
+        assert.ok(mesh.material === prepared.material, `${mesh.name} shares the stock material`);
+      }
+    }
+
+    state.mode = 'flight';
+    for (let index = 0; index < earlierCount; index++) {
+      const earlier = index === 0 ? earlierResident : rock(stockRecipe, 45 + index, 80 + index, 30);
+      const root = takeFoundryFlightBoundary(earlier, renderer, scene, state);
+      assert.ok(root === boundaries[index], 'the earlier claim uses the matching prepared boundary');
+      scene.add(root);
+      root.userData.presentationOccupantGeneration = earlier.occupantGeneration;
+    }
+    const live = born[0];
+    const next = { ...rock(fieldRecipe, live.id, 107, 32), visualRecipe: fieldRecipe };
+    const entities = new Map(born.map(actor => [actor.id, actor]));
+    state.render.combatActors = { active: true, entities, owns: (id, life) => entities.get(id)?.occupantGeneration === life };
+    assert.ok(takeFoundryFlightBoundary({ ...live, data: { ...live.data, fieldId: 'field-fixture' }, occupantGeneration: 0 },
+      renderer, scene, state) === null, 'a dormant actor has no live slot');
+    live.data.tint = 0xabcdef;
+    assert.ok(takeFoundryFlightBoundary(live, renderer, scene, state) === null, 'a different tint cannot claim prepared geometry');
+    delete live.data.tint;
+    for (const [index, actor] of born.entries()) {
+      const root = takeFoundryFlightBoundary(actor, renderer, scene, state);
+      assert.ok(root === boundaries[earlierCount + index], 'the fracture claim uses the matching prepared boundary');
+      scene.add(root);
+      root.userData.presentationOccupantGeneration = actor.occupantGeneration;
+    }
+    const overflow = takeFoundryFlightBoundary(rock(stockRecipe, 120, 120, 32), renderer, scene, state);
+    assert.ok(overflow?.userData.flightStockTemplateCopy, 'a new life gets the admitted silhouette after stock is exhausted');
+    assert.equal(overflow.userData.foundryPreparedRecipeKey, stockRecipe.key);
+    assert.equal(overflow.userData.sfAdmittedOnce, true);
+    assert.equal(overflow.userData.hull.userData.placeTargetRadius, 32);
+    assert.equal(overflow.userData.requestAuthoredUpgrade, undefined);
+    const sourceLeaves = firstLeaves.filter(mesh => mesh.name !== 'COLLISION_HULL');
+    const copyLeaves = leaves(overflow.userData.hull);
+    assert.deepEqual(copyLeaves.map(mesh => mesh.name), sourceLeaves.map(mesh => mesh.name));
+    for (const [index, mesh] of copyLeaves.entries()) {
+      const source = sourceLeaves[index];
+      assert.ok(mesh !== source, `${mesh.name} owns a distinct live transform`);
+      assert.ok(mesh.geometry === source.geometry, `${mesh.name} shares the prepared geometry`);
+      assert.ok(mesh.material === source.material, `${mesh.name} shares the prepared material`);
+    }
+    scene.add(overflow);
+    assert.equal(parkFoundryFlightBoundary(overflow, renderer, scene, state, 1), false);
+    assert.equal(getAssetResidency(renderer).isOwnerReleased(overflow), false);
+    overflow.removeFromParent();
+    assert.equal(getAssetResidency(renderer).isOwnerReleased(overflow), true);
+    releaseStaticBatchGeometryTree(overflow);
+    assert.ok(boundary.userData.hull === authored, 'the stock boundary retains its authored root');
+    assert.equal(boundary.userData.authoredAssetState, 'authored');
+    assert.equal(boundary.userData.sfAdmittedOnce, true);
+    assert.equal(boundary.userData.authoredCompositionId, 'GLTFKIT_place_rock_silicate_monolith');
+    assert.equal(boundary.userData.foundryPreparedRecipeKey, stockRecipe.key);
+    assert.equal(live.presentationAdmission, 'ready');
+    assert.equal(authored.userData.placeTargetRadius, live.radius);
+    const census = modelTruthRow(stockRecipe.data.placeId);
+    const expectedScale = census.drawScale * (live.radius / census.gameplay.entityRadius);
+    assert.equal(authored.userData.authoredWorldScale, expectedScale);
+    authored.updateMatrixWorld(true);
+    const firstBounds = new THREE.Box3().setFromObject(authored).getSize(new THREE.Vector3());
+    assert.ok(firstBounds.distanceTo(originalBounds.clone().multiplyScalar(live.radius / 30)) < 1e-4,
+      `${firstBounds.toArray()} should scale from ${originalBounds.toArray()}`);
+
+    assert.equal(parkFoundryFlightBoundary(boundary, renderer, scene, state, 1), true);
+    entities.set(next.id, next);
+    const waiting = takeFoundryFlightBoundary(next, renderer, scene, state);
+    assert.ok(waiting?.userData.flightStockTemplateCopy, 'a newly acquired body does not bypass the parked root fence');
+    waiting.userData.releaseAuthoredAssetResidency('test-retire');
+    releaseStaticBatchGeometryTree(waiting);
+    state.render.worldSubmittedFrames = 2;
+    assert.ok(takeFoundryFlightBoundary(next, renderer, scene, state) === boundary, 'the parked root is reusable after submission');
+    assert.equal(authored.userData.placeTargetRadius, next.radius);
+    authored.updateMatrixWorld(true);
+    assert.ok(new THREE.Box3().setFromObject(authored).getSize(new THREE.Vector3())
+      .distanceTo(originalBounds.clone().multiplyScalar(next.radius / 30)) < 1e-4);
+    assert.equal(touches, warmCount, 'claim and reuse require no new GPU preparation');
+
+    scene.add(boundary);
+    boundary.userData.presentationOccupantGeneration = next.occupantGeneration;
+    assert.equal(parkFoundryFlightBoundary(boundary, renderer, scene, state, 2), true);
+    lost = true;
+    state.render.worldSubmittedFrames = 3;
+    assert.ok(takeFoundryFlightBoundary(rock(stockRecipe, 145, 145, 32), renderer, scene, state) === null,
+      'the lost context invalidates stock and templates');
+    assert.equal(await disposeRejectedFoundryFlightBoundary(boundary, state), true);
+  } finally {
+    for (const boundary of boundaries) boundary.removeFromParent();
+    packageLoader.dispose();
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
+
+test('an extra Foundry slag monolith borrows its package-owned navigation lights at every detail level', async (t) => {
+  const { Object3D: VendoredObject3D, spacefaceShadowCastersIn } = await import('../vendor/three.module.js');
+  const scene = new THREE.Scene();
+  const gl = { isContextLost: () => false };
+  const renderer = { getContext: () => gl };
+  const { packageLoader, record } = await loadFoundryGeologyPackage('rock-slag-monolith', renderer);
+  let touches = 0;
+  const state = {
+    mode: 'loading', entities: new Map(), world: {}, run: { kind: 'survival', arenaId: FOUNDRY_ARENA_ID },
+    render: { renderer, scene, worldSubmittedFrames: 0,
+      compileObjectPipelines: async root => { root.userData.sfAdmittedOnce = true; return { skipped: false }; },
+      prepareAuthoredGpuResidency: async () => ({ skipped: false }),
+      touchSubjectExactTarget: async () => { touches++; return { skipped: false }; },
+    },
+  };
+  const previousWindow = globalThis.window;
+  globalThis.window = { ...(previousWindow || {}), SF: { state } };
+  const roots = [];
+  const shadowDescriptor = Object.getOwnPropertyDescriptor(THREE.Object3D.prototype, 'castShadow');
+  // The fixture imports npm Three. Exercise the browser's actual registry on the trees it builds.
+  Object.defineProperty(THREE.Object3D.prototype, 'castShadow',
+    Object.getOwnPropertyDescriptor(VendoredObject3D.prototype, 'castShadow'));
+  try {
+    const { exemplar, capacity } = planFoundryGeologyReserve().find(row => row.exemplar.data.placeId === 'place_rock_slag_monolith');
+    const spec = createFoundryFlightPreparationEntity({ ...exemplar, id: 'slag-warmup' });
+    const prepared = buildAuthoredPlaceProp(spec, { releaseMode: true, loadAuthoredPart: async () => record });
+    prepared.visible = false;
+    roots.push(prepared);
+    scene.add(prepared);
+    await prepared.userData.requestAuthoredUpgrade(renderer, scene, { deferBoundaryPublication: true });
+    const priorDetachedRoots = new Set(collectFlightRootTemplateContextLossRoots());
+    assert.equal(await stageFoundryFlightBoundary(spec, prepared, renderer, scene, { state, capacity }), true);
+    const blueprint = collectFlightRootTemplateContextLossRoots().find(root => root !== prepared && !priorDetachedRoots.has(root));
+    assert.ok(blueprint, 'the staged specimen retains a detached geology blueprint');
+    blueprint.traverse(object => assert.equal(object.castShadow, false));
+    assert.deepEqual(spacefaceShadowCastersIn(blueprint), []);
+    state.mode = 'flight';
+    const live = (id, radius) => ({ ...exemplar, id, occupantGeneration: id, radius,
+      data: { ...exemplar.data, size: radius, placeTargetRadius: radius } });
+    const first = takeFoundryFlightBoundary(live(59, 32.39), renderer, scene, state);
+    assert.ok(first === prepared, 'the first life consumes the only staged root');
+    scene.add(first);
+
+    let rejectedRoot;
+    const cloneBlueprint = blueprint.clone;
+    const rejectedClone = t.mock.method(blueprint, 'clone', (recursive) => {
+      rejectedRoot = cloneBlueprint.call(blueprint, recursive);
+      rejectedRoot.updateMatrix = () => { throw new Error('synthetic geology fit failure'); };
+      return rejectedRoot;
+    });
+    try {
+      assert.equal(takeFoundryFlightBoundary(live(104, 38.78), renderer, scene, state), null);
+      assert.ok(rejectedRoot, 'the failed acquisition had already cloned the blueprint');
+      rejectedRoot.traverse(object => assert.equal(object.castShadow, false));
+      assert.deepEqual(spacefaceShadowCastersIn(rejectedRoot), []);
+    } finally {
+      rejectedClone.mock.restore();
+    }
+
+    const second = takeFoundryFlightBoundary(live(105, 38.78), renderer, scene, state);
+    assert.ok(second?.userData.flightStockTemplateCopy, 'the next life gets the ready authored package');
+    roots.push(second);
+    scene.add(second);
+    const sourceShadowFlags = [];
+    first.userData.hull.traverse(object => sourceShadowFlags.push(object.castShadow));
+    const liveShadowFlags = [];
+    second.userData.hull.traverse(object => liveShadowFlags.push(object.castShadow));
+    assert.deepEqual(liveShadowFlags, sourceShadowFlags);
+    const liveCasters = spacefaceShadowCastersIn(second).filter(object => object.isMesh);
+    assert.ok(liveCasters.length > 0, 'the live clone retains visible shadow-casting meshes');
+    const sceneCasters = spacefaceShadowCastersIn(scene);
+    assert.ok(liveCasters.every(object => sceneCasters.includes(object)));
+    for (let level = 0; level <= 2; level++) {
+      const name = `LOD${level}_HOOK_NAV_PORT_1`;
+      const source = first.getObjectByName(name);
+      const light = second.getObjectByName(name);
+      assert.ok(source?.isMesh && light?.isMesh);
+      assert.ok(light.geometry === source.geometry && light.material === source.material, name);
+      second.userData.updateLod(`lod${level}`);
+      assert.equal(light.visible, true);
+      assert.equal(source.visible, level === 0);
+    }
+    assert.equal(touches, 1);
+    assert.equal(clearFoundryFlightBoundaries(renderer, state), true);
+    assert.ok(!collectFlightRootTemplateContextLossRoots().includes(blueprint));
+    assert.ok(liveCasters.every(object => object.castShadow), 'reserve retirement leaves acquired live casters with their owner');
+    second.removeFromParent();
+    second.traverse(object => disposeObjectNode(object, state));
+    roots.pop();
+    assert.deepEqual(spacefaceShadowCastersIn(second), [], 'ordinary rendering teardown retires acquired live casters');
+  } finally {
+    try {
+      for (const root of roots) {
+        root.removeFromParent();
+        root.traverse(object => disposeObjectNode(object, state));
+      }
+      clearFoundryFlightBoundaries(renderer, state);
+      packageLoader.dispose();
+    } finally {
+      if (shadowDescriptor) Object.defineProperty(THREE.Object3D.prototype, 'castShadow', shadowDescriptor);
+      else delete THREE.Object3D.prototype.castShadow;
+      if (previousWindow === undefined) delete globalThis.window;
+      else globalThis.window = previousWindow;
+    }
+  }
 });
 
 test('visual overrides route only explicit geology asteroids through the authored place builder', () => {
@@ -1449,4 +1776,11 @@ test('a live wreck or drone on the opening table holds loading readiness until a
   readiness = authoredCriticalVisualReadiness(flight);
   assert.equal(readiness.ready, true,
     'the loading-only glass role releases once flight begins');
+  const inboundShip = { ...wreck, id: 35, type: 'ship' };
+  flight.entities = new Map([...state.entities, [inboundShip.id, inboundShip]]);
+  flight.entityList = [...state.entityList, inboundShip];
+  flight.render = { firstPlayableFrameAt: 1, activityFrame: { renderGlassIds: new Set([inboundShip.id]) } };
+  assert.equal(authoredCriticalVisualReadiness(flight).ready, true, 'normal flight never re-arms its reveal gate');
+  const recovery = authoredCriticalVisualReadiness(flight, { windowRecovery: true });
+  assert.deepEqual(recovery.flightReadyBlockers.map(entry => entry.metadata?.id), [inboundShip.id]);
 });

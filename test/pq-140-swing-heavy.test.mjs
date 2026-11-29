@@ -12,7 +12,7 @@ import { createAttachmentService } from '../src/combat/attachments.js';
 import { HEAVY_AS_TERRAIN_MASS } from '../src/combat/impulseKernel.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import {
-  classifyMasslineIntent,
+  rankMasslineIntent,
   MASSIVE_ANCHOR_MIN_MASS,
 } from '../src/combat/masslineTargetScoring.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -209,8 +209,8 @@ test('asteroids and stations still need the 1800 massive-anchor floor', () => {
     pos: { x: 0, z: 0 },
     vel: { x: 0, z: 0 },
   };
-  const opts = { turnIntent: 1, intentDir: { x: 1, z: 0 } };
-  const intent = (body) => classifyMasslineIntent(player, [body], opts).id;
+  const opts = { turnIntent: 1, aim: { active: false, heading: { x: 1, z: 0 } } };
+  const intent = (body) => rankMasslineIntent(player, [body], opts)[0]?.reasons?.context?.id;
   const body = (id, type, mass) => ({
     id,
     type,

@@ -60,6 +60,20 @@ const BANK = {
   events: { 'scan:pulse': 'sweep' },
 };
 
+test('a detached stock motion driver registers only to its eventual live body', () => {
+  const root = new THREE.Group();
+  const controller = { update() {}, dispose() {} };
+  attachAuthoredMotionDriver(root, {
+    id: 'foundry-witness', deferAuthoredMotionRegistration: true, data: {},
+  }, [controller]);
+  assert.equal(authoredMotionControllersFor('foundry-witness').length, 0);
+  assert.equal(root.userData.activateAuthoredMotionRegistration({ id: 'foundry-life', data: {} }), true);
+  assert.deepEqual(authoredMotionControllersFor('foundry-life'), [controller]);
+  assert.equal(authoredMotionControllersFor('foundry-witness').length, 0);
+  root.userData.detachAuthoredMotion();
+  assert.equal(authoredMotionControllersFor('foundry-life').length, 0);
+});
+
 function cloneBank() {
   return JSON.parse(JSON.stringify(BANK));
 }
@@ -348,6 +362,74 @@ function makeServiceBus() {
   };
   return { emit, bus };
 }
+
+test('a committed fuse waits for its exact mounted motion bank and retains its original clock', () => {
+  const { bus, emit } = makeServiceBus();
+  const oldLife = { id: 77, occupantGeneration: 5, data: {} };
+  const incoming = { id: 77, occupantGeneration: 6, data: {} };
+  const actors = { active: true, epoch: 4, coverageTick: 100, entities: new Map([[77, incoming]]) };
+  const state = { render: { combatActors: actors }, entities: new Map([[77, oldLife]]) };
+  let mountedLife = oldLife.occupantGeneration;
+  let now = 24;
+  const calls = [];
+  const makeRig = (entity) => {
+    const root = new THREE.Group();
+    attachAuthoredMotionDriver(root, entity, [{
+      handleEvent(kind, payload, anchor) {
+        if (kind === 'ai:telegraph') calls.push([entity.occupantGeneration, payload.kind, anchor]);
+      },
+      update() {}, dispose() {},
+    }]);
+    return root;
+  };
+  const dispose = installAuthoredMotionBus(bus, {
+    state, playerEntityId: () => 1, meshLifeForId: () => mountedLife, clock: () => now,
+  });
+  const previous = makeRig(oldLife);
+  const cue = {
+    entityId: 77, sourceGeneration: 6, targetId: 1, targetGeneration: 2,
+    sourceX: 100, sourceZ: 4, targetX: 0, targetZ: 0, presentationEpoch: 4,
+    doctrineId: 'detonator_run', kind: 'detonator_fuse', phase: 'fuse_cue', durationTicks: 30,
+    tick: 100, presentationCoverageTick: 100,
+  };
+  const roots = [previous];
+  try {
+    emit('ai:telegraph', cue);
+    previous.userData.updateAuthoredMotion(oldLife, now, null, state);
+    assert.deepEqual(calls, []);
+
+    const mounted = makeRig(incoming);
+    roots.push(mounted);
+    mountedLife = incoming.occupantGeneration;
+    now += 0.1;
+    actors.coverageTick = 106;
+    emit('ai:telegraph', { entityId: 77, sourceGeneration: 5, kind: 'engine_flare' });
+    emit('ai:telegraph', { ...cue, presentationEpoch: 3 });
+    mounted.userData.updateAuthoredMotion(incoming, now, null, state);
+    mounted.userData.updateAuthoredMotion(incoming, now, null, state);
+    assert.deepEqual(calls, [[6, 'detonator_fuse', 24]]);
+
+    for (const cancel of ['phase', 'death', 'expiry', 'epoch']) {
+      const next = { ...incoming, occupantGeneration: mountedLife + 1 };
+      const nextCue = { ...cue, sourceGeneration: next.occupantGeneration,
+        tick: actors.coverageTick, presentationEpoch: actors.epoch, presentationCoverageTick: actors.coverageTick };
+      actors.entities.set(77, next);
+      emit('ai:telegraph', nextCue);
+      if (cancel === 'phase') emit('ai:doctrinePhase', { ...nextCue, phase: 'breakaway', tick: nextCue.tick + 1 });
+      if (cancel === 'death') emit('entity:killed', { id: 77, occupantGeneration: next.occupantGeneration });
+      if (cancel === 'expiry') actors.coverageTick += 31;
+      if (cancel === 'epoch') actors.epoch++;
+      const rig = makeRig(next);
+      roots.push(rig);
+      mountedLife = next.occupantGeneration;
+      rig.userData.updateAuthoredMotion(next, now, null, state);
+      assert.deepEqual(calls, [[6, 'detonator_fuse', 24]], cancel);
+    }
+  } finally {
+    dispose();
+    for (const root of roots) root.userData.detachAuthoredMotion();
+  }
+});
 
 const anySettleActive = (controller) => (controller.activeClipNames?.() || [])
   .some((name) => name.startsWith('__settle__'));

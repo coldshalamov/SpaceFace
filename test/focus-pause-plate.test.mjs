@@ -6,8 +6,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { setFocusPausePlate, focusPausePlateVisible } from '../src/render/focusPausePlate.js';
+import {
+  clearWorldHoldPlate, focusPausePlateVisible, prepareWorldHoldPicture, setFocusPausePlate,
+  submitWorldHoldPicture, worldHoldPlateVisible, worldHoldPlateWillClearOnSubmit,
+} from '../src/render/focusPausePlate.js';
 import { syncFocusLossHold, readFocusLossPrefs } from '../src/core/focusLossHold.js';
+import { createFlightPictureWatchdog, currentWindowFlightPicture } from '../src/core/simLaneMain.js';
 
 function stubElement(tag) {
   const el = {
@@ -86,4 +90,65 @@ test('pauseOnFocusLoss=false keeps the world running, so no plate is warranted',
   const state = { render: {}, settings: { gameplay: { pauseOnFocusLoss: false } }, input: {}, timeEffects: {} };
   assert.equal(syncFocusLossHold(state, true).paused, false,
     'the opt-out never pauses — a plate here would lie about a running world');
+});
+
+test('flight picture watchdog follows the accepted player packet through graphics recovery', () => {
+  const held = createFlightPictureWatchdog();
+  assert.equal(held(100, true, 100, 100), false);
+  assert.equal(held(400, true, 392, 100), false, 'a fresh committed picture clears despite an old legacy pose');
+  assert.equal(held(600, true, 392, 600), true, 'a fresh legacy pose cannot conceal a stale committed picture');
+  assert.equal(held(700, false), false, 'intentional graphics suspension disarms the active deadline');
+  assert.equal(held(5000, true, 392, 5000), false, 'the retained pre-loss packet ages from active demand');
+  assert.equal(held(5200, true, 392, 5200), false);
+  assert.equal(held(5201, true, 392, 5201), true, 'a genuine delivery stall still trips the same deadline');
+  assert.equal(held(5202, true, 5201, null), false, 'a valid packet clears the hold during legacy mismatch');
+  assert.equal(held(5500, true, null, 5499), false, 'handback may use a fresh compatibility pose');
+  assert.equal(held(5700, true, null, 5499), true);
+});
+
+test('only the eligible window picture can supersede the fresh compatibility source', () => {
+  const stale = { admissionGeneration: 4, lifecycleGeneration: 3, epoch: 8, gameplayCommit: 1, at: 100 };
+  const held = createFlightPictureWatchdog();
+  assert.equal(held(100, true, stale.at, 100), false);
+  const current = (packet) => currentWindowFlightPicture(packet, 4, 3, 7);
+  assert.equal(held(400, true, current(stale)?.at, 399), true, 'a stale current packet owns the cover');
+  for (const ineligible of [
+    { lifecycleGeneration: 2 }, { admissionGeneration: 3 }, { epoch: 7 }, { gameplayCommit: 0 },
+  ]) {
+    const rejected = current({ ...stale, ...ineligible });
+    assert.equal(rejected, null);
+    assert.equal(held(400, true, rejected?.at, 399), false);
+  }
+});
+
+test('a hold plate lifts on a fresh world submit and resets before a new flight', () => {
+  const { created } = installDocumentStub();
+  try {
+    prepareWorldHoldPicture(true);
+    const first = created.at(-1);
+    assert.equal(worldHoldPlateWillClearOnSubmit(), false);
+    prepareWorldHoldPicture(false);
+    assert.equal(worldHoldPlateWillClearOnSubmit(), true);
+    assert.equal(worldHoldPlateVisible(), true, 'a fresh sample with no successful draw keeps the plate');
+    prepareWorldHoldPicture(true);
+    submitWorldHoldPicture();
+    assert.equal(worldHoldPlateVisible(), true, 'a stale draw cannot release the previous ready picture');
+    prepareWorldHoldPicture(false);
+    submitWorldHoldPicture();
+    assert.equal(worldHoldPlateVisible(), false);
+    assert.equal(worldHoldPlateWillClearOnSubmit(), false);
+    assert.equal(first.removed, true);
+    prepareWorldHoldPicture(true);
+    const second = created.at(-1);
+    assert.notEqual(second, first, 'the next live stall opens its own plate');
+    prepareWorldHoldPicture(false);
+    clearWorldHoldPlate();
+    assert.equal(second.removed, true, 'an intentional stop clears the plate immediately');
+    prepareWorldHoldPicture(true);
+    submitWorldHoldPicture();
+    assert.equal(worldHoldPlateVisible(), true, 'the previous flight cannot release the current plate');
+  } finally {
+    clearWorldHoldPlate();
+    delete globalThis.document;
+  }
 });

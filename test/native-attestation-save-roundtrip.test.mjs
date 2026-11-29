@@ -6,6 +6,7 @@ import { save, preflightSaveImport } from '../src/save/saveSystem.js';
 import { encodeSavePayloadFinal, restorePrepareSaveJsonAsync } from '../src/save/saveWorker.js';
 import { expandNativeAttestationTables } from '../src/save/nativeAttestationTables.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
+import { addCargo } from '../src/systems/cargo.js';
 
 // Focused production implementations; no replacement serializers, restore stubs or private fixtures.
 const body = (x, player = false) => ({ type: 'ship', alive: true, isPlayer: player,
@@ -30,7 +31,7 @@ test('real SaveSystem compact capture encode and normal load restore the native 
   sim.state.mode = 'flight';
   const player = sim.spawn(body(0, true)); sim.state.playerId = player.id;
   sim.spawn(body(50));
-  sim.state.player.cargo.items = { cmdty_scrap_metal: 3 };
+  assert.equal(addCargo(sim.state, 'cmdty_scrap_metal', 3), 3);
   const system = sim.registry.get('physics'), saver = sim.registry.get('save');
   let completionCalls = 0;
   const complete = system.completeRestoreSteps;
@@ -50,7 +51,7 @@ test('real SaveSystem compact capture encode and normal load restore the native 
     const prepared = await encodeAndPrepare(captured);
     assert.deepEqual(prepared.data.physics, captured.data.physics, 'worker wire roundtrip loses no native observation');
     assert.deepEqual(prepared.data.cargo, cargo);
-    sim.state.player.cargo.items = { cmdty_scrap_metal: 99 };
+    assert.equal(addCargo(sim.state, 'cmdty_scrap_metal', 2), 2);
     assert.equal(saver.loadEnvelope(prepared, 'compact-roundtrip'), true);
     assert.equal(completionCalls, 1, 'normal SaveSystem epilogue called real physics completeRestoreSteps');
     assert.deepEqual(sim.state.physicsRuntime.nativeRestore, { mode: 'native', exact: true, reason: null });
@@ -72,6 +73,8 @@ test('real SaveSystem compact capture encode and normal load restore the native 
 
     // Scalar compatibility is deliberate: only this explicit missing-snapshot branch may reconstruct.
     const scalar = structuredClone(recaptured); scalar.data.physics = null;
+    delete scalar.data.cargo.slots; // Legacy item-map-only hold.
+    assert.equal(addCargo(sim.state, 'cmdty_scrap_metal', 2), 2);
     const preparedScalar = await encodeAndPrepare(scalar);
     assert.equal(saver.loadEnvelope(preparedScalar, 'compact-roundtrip-scalar'), true);
     assert.equal(completionCalls, 2);
@@ -79,5 +82,50 @@ test('real SaveSystem compact capture encode and normal load restore the native 
     assert.equal(system._sg02.records.size, 2);
     assert.deepEqual(sim.state.player.cargo.items, cargo.items);
     console.log(JSON.stringify({ compactSchema: 4, bodies: 2, nativeExact: true, scalarReason: 'legacy_missing', completionCalls, cargoItems: cargo.items, solverTicks: 0 }));
+  } finally { system._sg02?.dispose(); sim.dispose(); }
+});
+
+test('superseding a staged scalar rebuild suppresses the old save commit and finalizer', async () => {
+  const sim = createSimulation({ seed: 47, systems: [physics, save] });
+  sim.state.mode = 'flight';
+  sim.state.playerId = sim.spawn(body(0, true)).id;
+  const system = sim.registry.get('physics'), saver = sim.registry.get('save');
+  const complete = system.completeRestoreSteps;
+  let reachedStagedRebuild = false;
+  let committed = 0;
+  let finalized = 0;
+  let primed = 0;
+  let reportedError = 0;
+  system.completeRestoreSteps = function* (options) {
+    const steps = complete.call(this, options);
+    try {
+      for (;;) {
+        const step = steps.next();
+        if (step.done) return step.value;
+        if (step.value === 'native-rebuild-staged') {
+          reachedStagedRebuild = true;
+          system.cancelRestore();
+          sim.state.player.credits = 5678;
+        }
+        yield step.value;
+      }
+    } finally {
+      steps.return();
+    }
+  };
+  try {
+    assert.equal(await system.prepareBackend(sim.state), true);
+    const captured = saver.serialize('interrupted');
+    captured.data.physics = null;
+    const restored = await encodeAndPrepare(captured);
+    sim.bus.on('save:restoreCommitted', () => { committed++; });
+    sim.bus.on('save:error', () => { reportedError++; });
+    saver.helpers.finalizeLoadedGame = () => { finalized++; };
+    saver.primeAutosaveCapture = () => { primed++; };
+    const result = await saver._restoreAsync(restored.data, 'interrupted');
+    assert.equal(reachedStagedRebuild, true);
+    assert.deepEqual(result, { restored: false, stale: true, superseded: true, slot: 'interrupted', drained: null });
+    assert.deepEqual({ committed, finalized, primed, reportedError }, { committed: 0, finalized: 0, primed: 0, reportedError: 0 });
+    assert.equal(sim.state.player.credits, 5678);
   } finally { system._sg02?.dispose(); sim.dispose(); }
 });

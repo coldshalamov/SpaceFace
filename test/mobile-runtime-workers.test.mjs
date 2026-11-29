@@ -40,7 +40,8 @@ function pool(options = {}) {
 test('workers resolve correctly in raw, split retail, path-prefix and Electron routes', () => {
   for (const spec of RUNTIME_WORKERS) {
     const raw = runtimeWorkerUrl(spec.id, 'https://game.test/src/render/host.js', { production: false });
-    assert.equal(raw, `https://game.test/${spec.source}`);
+    const sourceQuery = spec.id === 'flightPicture' ? '?__sf_picture=1' : '';
+    assert.equal(raw, `https://game.test/${spec.source}${sourceQuery}`);
     assert.equal(runtimeWorkerUrl(spec.id, 'https://game.test/chunks/a.js', {
       production: true, documentBase: 'https://game.test/demo/index.html',
     }), `https://game.test/demo/${spec.output}`);

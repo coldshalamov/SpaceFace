@@ -230,7 +230,20 @@ test('mineral, collision and hull fragments remain opaque lit matter through the
       }
     }
   }
-  assert.equal(quarks.miningEjecta.particleNum + quarks.collisionSpall.particleNum + quarks.shrapnel.particleNum, 0);
+  // The shattered-rock aftermath is the point now: collision spall blocks deliberately tumble
+  // past the flash (1.1-2.3 s) so the broken body reads as matter that went somewhere. Opaque
+  // lit matter still holds for every one of those frames, and everything retires by 2.5 s.
+  for (let frame = 24; frame < 50; frame++) {
+    quarks.update(0.05);
+    for (const sys of [quarks.miningEjecta, quarks.collisionSpall, quarks.shrapnel]) {
+      for (let i = 0; i < sys.particleNum; i++) {
+        assert.equal(sys.particles[i].color.w, 1, 'solid retirement must not expose see-through fragments');
+        assert.ok(Number.isFinite(sys.particles[i].size.x));
+      }
+    }
+  }
+  assert.equal(quarks.miningEjecta.particleNum + quarks.collisionSpall.particleNum + quarks.shrapnel.particleNum, 0,
+    'every solid fragment retires by 2.5 s — matter lingers as aftermath, never as litter');
   quarks.dispose();
 });
 

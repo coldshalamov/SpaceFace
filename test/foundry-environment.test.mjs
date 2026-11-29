@@ -26,6 +26,7 @@ import {
 import {
   SPACE_REFLECTION_PMREM_CUBE_SIZE,
 } from '../src/render/spaceReflectionEnvironment.js';
+import { loadPictureFoundryIbl } from '../src/render/worker/pictureFoundryEnvironment.js';
 
 // AQ-LIGHT — the authored deep-space env (scripts/generate-space-ibl.mjs) is the default
 // image-based light for authored PBR surfaces: dark sky, warm sun lobe, cool planet bounce and
@@ -269,6 +270,51 @@ test('loadFoundryIblTexture prefers the verified bake and still lands identical 
   const textureBytes = Buffer.from(texture.image.data.buffer, texture.image.data.byteOffset, texture.image.data.byteLength);
   const runtimeBytes = Buffer.from(runtime.data.buffer, runtime.data.byteOffset, runtime.data.byteLength);
   assert.ok(textureBytes.equals(runtimeBytes));
+});
+
+test('canonical packet IBL borrows verified CPU pixels through an independently disposable source', async t => {
+  const signal = new AbortController().signal;
+  const fixture = value => {
+    const data = new Float32Array([value, 2, 3, 1]);
+    const manifest = { schema: FOUNDRY_IBL_BAKED_SCHEMA, width: 1, height: 1, channels: 4,
+      pixelFormat: 'float32-rgba', sha256: sha256Hex(Buffer.from(data.buffer)) };
+    return async url => ({ ok: true, json: async () => manifest, arrayBuffer: async () => data.buffer.slice(0) });
+  };
+  const canonical = fixture(1);
+  const custom = fixture(9);
+  const globalFetch = t.mock.method(globalThis, 'fetch', canonical);
+
+  const explicitOrdinary = await loadFoundryIblTexture(THREE, { fetchImpl: custom });
+  const fresh = await loadPictureFoundryIbl(signal);
+  assert.equal(globalFetch.mock.callCount(), 2, 'custom ordinary fetch cannot seed the canonical borrower');
+  assert.equal(fresh.image.data[0], 1);
+  fresh.dispose();
+  explicitOrdinary.dispose();
+
+  const ordinary = await loadFoundryIblTexture(THREE);
+  const packet = await loadPictureFoundryIbl(signal);
+  assert.equal(globalFetch.mock.callCount(), 4, 'the locally retained verified source avoids a second fetch');
+  assert.notEqual(packet, ordinary);
+  assert.notEqual(packet.source, ordinary.source);
+  assert.notEqual(packet.image, ordinary.image);
+  assert.equal(packet.image.data, ordinary.image.data);
+  assert.deepEqual(packet.userData.foundryIblBaked, ordinary.userData.foundryIblBaked);
+  assert.equal(packet.mapping, ordinary.mapping);
+  assert.equal(packet.minFilter, ordinary.minFilter);
+  const ordinaryVersion = ordinary.source.version;
+  packet.needsUpdate = true;
+  assert.equal(ordinary.source.version, ordinaryVersion);
+  let ordinaryDisposals = 0;
+  ordinary.addEventListener('dispose', () => ordinaryDisposals++);
+  packet.dispose();
+  assert.equal(ordinaryDisposals, 0);
+  assert.equal(ordinary.image.data[0], 1);
+
+  const customPacket = await loadPictureFoundryIbl(signal, custom);
+  assert.equal(customPacket.image.data[0], 9, 'custom packet fetch cannot borrow canonical pixels');
+  await assert.rejects(loadPictureFoundryIbl(signal, async () => ({ ok: false, status: 404 })), /404/);
+  customPacket.dispose();
+  ordinary.dispose();
 });
 
 test('baked path rejects a tampered manifest instead of trusting unverified pixels', async () => {

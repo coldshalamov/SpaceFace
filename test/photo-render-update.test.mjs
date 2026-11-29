@@ -115,18 +115,30 @@ test('Photo exposure reaches the final post owners after held Nocturne exposure'
   const writes = [];
   const scene = { updateMatrixWorld() {} };
   const photoMode = { active: true, exposure: 1.85 };
+  const worldGuard = {
+    hide() { assert.fail('the graph owns the world guard scope'); },
+    restore() { assert.fail('the graph owns the world guard scope'); },
+  };
   const owner = {
     scene, state: { render: { photoMode } }, renderer: { toneMappingExposure: 0.93 },
     _postFrameOptions: { time: 0 },
     _nocturne: { exposure: 0.93, flush() { writes.push(['nocturne']); } },
     bloom: { setOptions(options) { writes.push(['bloom', options.exposure]); }, render() { return true; } },
-    _renderGraph: { setOptions(options) { writes.push(['graph', options.exposure]); }, render() { return true; } },
-    _unreadyDrawableGuard: { hide() { writes.push(['guard']); }, restore() { writes.push(['restore']); } },
+    _renderGraph: {
+      setOptions(options) { writes.push(['graph', options.exposure]); },
+      render(graphScene, camera, frame, timers, origin, guard) {
+        assert.equal(graphScene, scene);
+        assert.equal(guard, worldGuard);
+        writes.push(['graph draw']);
+        return true;
+      },
+    },
+    _unreadyDrawableGuard: worldGuard,
   };
   const bag = owner._postFrameOptions;
   renderer._renderPostRoute.call(owner, POST_PROCESS_ROUTE.GRAPH, scene, {});
   assert.equal(owner.renderer.toneMappingExposure, 1.85);
-  assert.deepEqual(writes, [['nocturne'], ['bloom', 1.85], ['graph', 1.85], ['guard'], ['restore']]);
+  assert.deepEqual(writes, [['nocturne'], ['bloom', 1.85], ['graph', 1.85], ['graph draw']]);
   assert.equal(owner._nocturne.exposure, 0.93, 'Photo leaves held adaptation untouched');
   assert.equal(owner._postFrameOptions, bag, 'the existing frame options bag is reused');
 
@@ -143,6 +155,6 @@ test('Photo exposure reaches the final post owners after held Nocturne exposure'
     writes.length = 0;
     renderer._renderPostRoute.call(owner, POST_PROCESS_ROUTE.GRAPH, scene, {});
     assert.equal(owner.renderer.toneMappingExposure, 0.93);
-    assert.deepEqual(writes, [['nocturne'], ['guard'], ['restore']]);
+    assert.deepEqual(writes, [['nocturne'], ['graph draw']]);
   }
 });

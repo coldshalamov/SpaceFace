@@ -40,6 +40,28 @@ function boundaryOwner(name) {
   };
 }
 
+test('parked cache trim releases ordinary cache roles and protects live, pinned, and pending assets', () => {
+  const registry = createAssetResidencyRegistry();
+  const cache = {};
+  const expected = ['cache', 'live', 'pinned', 'pending', 'non-cache-soft'];
+  for (const key of expected) {
+    registry.registerAsset(key, [gpuResource(key).resource], { cpuPackageBytes: 10 });
+    registry.retain(key, cache, { role: 'render-package-cache', ...(key === 'pinned' ? { sectorId: 'helios' } : {}) });
+  }
+  registry.retain('cache', {}, { role: 'decode-cache', decodeServed: true });
+  registry.retain('live', {}, { role: 'live-boundary' });
+  registry.retain('non-cache-soft', {}, { role: 'sector-prewarm', softLease: true });
+  registry.pinSectorResidency('helios');
+  const request = registry.beginRequest('pending', cache, { role: 'render-package-cache' });
+  const before = registry.cacheOwnershipTotals();
+  registry.handleContextLost();
+  const result = registry.releaseUnreferencedCacheOwners('window-gpu-park', { maxCacheOnlyBytes: 0, cacheRolesOnly: true });
+  assert.deepEqual(result.evicted, ['cache']);
+  for (const key of expected.slice(1)) assert.equal(registry.has(key), true);
+  assert.equal(before.declaredPackageBytes - registry.cacheOwnershipTotals().declaredPackageBytes, 10);
+  request.cancel('test-complete');
+});
+
 test('detached unclaimed boundary owners release; claimed and attached owners survive', () => {
   const registry = createAssetResidencyRegistry();
   const geometry = gpuResource('geometry', 12);

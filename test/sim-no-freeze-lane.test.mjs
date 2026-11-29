@@ -324,9 +324,10 @@ test('a drawn row whose life the simulation no longer has is hidden at once; a r
   const world = createPresentationWorld();
   world.allocateRecord({ entityId: 5, generation: 1, x: 0, z: 0 }, { id: 5, occupantGeneration: 50 });
   world.allocateRecord({ entityId: 6, generation: 1, x: 0, z: 0 }, { id: 6, occupantGeneration: 60 });
-  world.allocateRecord({ entityId: 7, generation: 1, x: 0, z: 0 }, { id: 7, occupantGeneration: 70 });
-  // id 5 recycled into a new occupant; id 6 re-minted by a transport rebuild (same occupant); id 7 retired.
-  const snapshot = { count: 2, rows: new Float64Array([
+  world.allocateRecord({ entityId: 7, generation: 1, sequence: 9, x: 0, z: 0 }, { id: 7, occupantGeneration: 70 });
+  world.allocateRecord({ entityId: 8, generation: 1, sequence: 12, x: 0, z: 0 }, { id: 8, occupantGeneration: 80 });
+  // The structural reader already has spawn 12 while the pose roster covers only through 11.
+  const snapshot = { count: 2, journalEnd: 11, rows: new Float64Array([
     5, 2, 51, 40, 0, 0, 0, 0, 0, 0, 0, 0,
     6, 2, 60, 50, 0, 0, 0, 0, 0, 0, 0, 0,
   ]) };
@@ -336,5 +337,6 @@ test('a drawn row whose life the simulation no longer has is hidden at once; a r
   assert.equal(world.doomed[world.getSlotForEntityId(5)], 1, 'recycled id: the old life is hidden');
   assert.equal(world.doomed[world.getSlotForEntityId(6)], 0, 'rebuilt same body stays drawn');
   assert.equal(world.doomed[world.getSlotForEntityId(7)], 1, 'retired body is hidden');
+  assert.equal(world.doomed[world.getSlotForEntityId(8)], 0, 'a fresh spawn stays visible across a lagging pose table');
   assert.equal(world.getDiagnostics().tableRetiredHidden, 2);
 });

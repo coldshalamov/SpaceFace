@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as tally from '../src/data/tallyThree.js';
 import {createBus} from '../src/core/eventBus.js';
 import {createGameState} from '../src/core/gameState.js';
@@ -45,9 +46,10 @@ test('actual hail presenter shows one bounded wrapped Tally advice row and aria 
   assert.deepEqual(rows.slice(0,2).map(e=>e.textContent),lines);
   assert.equal(rows[2].textContent,offer.towAdvice);
   assert.match(rows[2].className,/tow-advice/);
-  const css=document.head.children.map(e=>e.textContent||'').join('\n');
-  assert.match(css,/sf-contact-hail__tow-advice[^}]*white-space:normal/);
-  assert.match(css,/sf-contact-hail__tow-advice[^}]*overflow-wrap:anywhere/);
+  // The panel's sheet retired to styles/ui.css (G16-02): nothing injects the advice row's wrap rule.
+  const css=readFileSync(new URL('../styles/ui.css',import.meta.url),'utf8');
+  assert.match(css,/sf-contact-hail__tow-advice[^}]*white-space:\s*normal/);
+  assert.match(css,/sf-contact-hail__tow-advice[^}]*overflow-wrap:\s*anywhere/);
   assert.equal(prompt.el.querySelector('[data-k="panel"]').attributes['aria-label'],[...lines,offer.towAdvice].join(' '));
   assert.equal(prompt.el.querySelector('[data-k="actions"]').children.length,3);
   let chosen;bus.on('contactHail:choice',p=>chosen=p);assert.equal(prompt.choose('tally_receiver'),true);assert.equal(chosen.requestId,'real-offer');

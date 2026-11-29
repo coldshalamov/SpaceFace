@@ -23,6 +23,7 @@ import {
   compilePipelineSubject,
   counterweightGeometryDeadline,
   hoistDeadlineGlassMeshBuilds,
+  hoistDeadlineGlassMeshBuildsSteps,
   preparePipelineSubjectResidency,
   promoteOnGlassPipelineLatch,
   render,
@@ -255,6 +256,7 @@ test('pipeline admission: urgent compiles join an in-flight or already-urgent ad
 
   const joined = tracker.compile(subject, { urgent: true });
   assert.strictEqual(joined, ambient, 'a flushed in-flight admission is joined, not recompiled');
+  assert.equal(tracker.isDedicatedUrgentRun(subject, joined), false);
   assert.equal(gates.length, 1, 'no duplicate compileBatch invocation');
   gates[0].resolve({ joined: true });
   await ambient;
@@ -263,11 +265,14 @@ test('pipeline admission: urgent compiles join an in-flight or already-urgent ad
   const u1 = tracker.compile(again, { urgent: true });
   const u2 = tracker.compile(again, { urgent: true });
   assert.strictEqual(u1, u2, 'a second urgent request joins the outstanding urgent link');
+  assert.equal(tracker.isDedicatedUrgentRun(again, u1), true);
+  assert.equal(tracker.isDedicatedUrgentRun(again, ambient), false);
   await Promise.resolve();
   assert.equal(gates.length, 2);
   assert.deepEqual(order[1].subjects, [again]);
   gates[1].resolve({});
   await u1;
+  assert.equal(tracker.isDedicatedUrgentRun(again, u1), false);
 });
 
 test('mesh-build drain hoists a body that reached the glass behind FIFO backlog', () => {
@@ -315,6 +320,18 @@ test('mesh-build drain hoists a body that reached the glass behind FIFO backlog'
   assert.equal(hoistDeadlineGlassMeshBuilds(owner2), 1);
   assert.deepEqual(owner2._meshBuildQueue, [done, g3, 'a4'],
     'consumed history stays ahead of the drain head');
+});
+
+test('a yielded mesh hoist keeps verdicts with their IDs through a queue reorder', () => {
+  const rows = [['ambient-a', R1], ['glass-a', R0], ['ambient-b', R1], ['glass-b', R0]];
+  const ids = rows.map(([id]) => id);
+  const state = { entities: new Map(rows.map(([id, tier]) => [id, { id, alive: true, activity: { presentationTier: tier } }])) };
+  const owner = { state, _meshBuildQueue: ids.slice(), _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set(ids) };
+  const hoist = hoistDeadlineGlassMeshBuildsSteps(owner, new Map(), 3, true);
+  assert.equal(hoist.next().done, false);
+  owner._meshBuildQueue.splice(0, 2, 'glass-a', 'ambient-a');
+  assert.deepEqual(hoist.next(), { value: 2, done: true });
+  assert.deepEqual(owner._meshBuildQueue, ['glass-a', 'glass-b', 'ambient-a', 'ambient-b']);
 });
 
 test('mesh-build drain admits a hoisted on-glass body inside a refused late-present start', () => {
@@ -369,18 +386,47 @@ test('mesh-build drain admits a hoisted on-glass body inside a refused late-pres
     'a refused late-present start parks ambient work untouched');
   assert.deepEqual(built, []);
 
-  // An on-glass body buried behind the same backlog is hoisted and built
-  // inside this drain; the ambient tail keeps waiting for a healthier frame.
+  // An approaching body has a predicted deadline but cannot build in this late
+  // frame. It must not block the already visible body behind it.
+  mk('approaching', R1);
+  Object.assign(state.entities.get('approaching'), { pos: { x: 5000, z: 0 }, vel: { x: -4000, z: 0 } });
   mk('glass-arrival', R0);
-  const withGlass = makeOwner(['ambient-1', 'ambient-2', 'glass-arrival']);
+  const withGlass = makeOwner(['ambient-1', 'approaching', 'ambient-2', 'glass-arrival']);
+  assert.equal(hoistDeadlineGlassMeshBuilds(withGlass), 2, 'ordinary priority includes both deadline candidates');
+  assert.equal(withGlass._meshBuildQueue[0], 'approaching');
   assert.equal(render._drainMeshBuildQueue.call(withGlass, 4), 1,
     'the refused start still admits the on-glass hole');
   assert.deepEqual(built, ['glass-arrival']);
   assert.deepEqual(
     withGlass._meshBuildQueue.slice(withGlass._meshBuildQueueHead),
-    ['ambient-1', 'ambient-2'],
-    'ambient backlog stays queued behind the hoisted glass build',
+    ['approaching', 'ambient-1', 'ambient-2'],
+    'predicted and ambient backlog stay queued behind the hoisted glass build',
   );
+
+  built.length = 0;
+  state.render.lastPresentDtMs = 16;
+  const resumed = makeOwner(['approaching', 'glass-arrival', 'ambient-1']);
+  const drain = render._drainMeshBuildQueueSteps.call(resumed, 4);
+  assert.equal(drain.next().done, false);
+  state.render.lastPresentDtMs = 300;
+  resumed._residencySweepBeatStamp = 1;
+  let step = drain.next();
+  while (!step.done) step = drain.next();
+  assert.equal(step.value, 1, 'a drain resumed under the late gate also reprioritizes visible work');
+  assert.deepEqual(built, ['glass-arrival']);
+
+  built.length = 0;
+  const offGlassTail = Array.from({ length: 256 }, (_, index) => mk(`long-tail-${index}`, R1));
+  const changedWhileScanning = makeOwner(offGlassTail);
+  const longDrain = render._drainMeshBuildQueueSteps.call(changedWhileScanning, 4);
+  for (let i = 0; i < 3; i++) assert.equal(longDrain.next().done, false);
+  assert.equal(changedWhileScanning._meshBuildQueueHead, 0);
+  state.entities.get(offGlassTail[0]).activity.presentationTier = R0;
+  changedWhileScanning._residencySweepBeatStamp = 1;
+  step = longDrain.next();
+  while (!step.done) step = longDrain.next();
+  assert.equal(step.value, 1, 'a scan started on the previous beat cannot miss a newly visible row');
+  assert.deepEqual(built, [offGlassTail[0]]);
 });
 
 test('live mesh builds send on-glass pipelines to the urgent lane and discard stale render callbacks', async () => {

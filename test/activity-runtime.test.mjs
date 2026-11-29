@@ -360,6 +360,36 @@ test('same-tick projectile spawns append without reclassifying the world', () =>
   assert.equal(admitSameTickProjectiles(state, first, 5), false, 'already admitted this membership');
 });
 
+test('same-tick retirement and recycling cannot masquerade as a projectile append', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const shot = (id, occupantGeneration) => ({
+    id, occupantGeneration, type: 'projectile', alive: true, collides: true, radius: 1,
+    pos: { x: 2, z: 0 }, vel: { x: 40, z: 0 }, data: {}, flags: {},
+  });
+  const original = shot(7, 1);
+  const state = makeState([player, original], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 4, ready: true,
+      shipLike: [player], asteroids: [], projectiles: [original] },
+  });
+  const first = ensureActivityClassified(state);
+  assert.ok(first.physicsDynamics.includes(original));
+
+  const recycled = shot(original.id, 2);
+  const fresh = shot(8, 1);
+  original.alive = false;
+  state.entityList.splice(1, 1, recycled, fresh);
+  state.entities.set(recycled.id, recycled);
+  state.entities.set(fresh.id, fresh);
+  state.entityIndex.projectiles.splice(0, 1, recycled, fresh);
+  state.entityIndex.version += 3;
+
+  assert.equal(admitSameTickProjectiles(state, first, state.entityIndex.version), false);
+  const current = ensureActivityClassified(state);
+  assert.ok(current.physicsDynamics.includes(recycled), 'the replacement life enters physics this tick');
+  assert.ok(current.physicsDynamics.includes(fresh), 'the fresh projectile enters physics this tick');
+  assert.ok(!current.physicsDynamics.includes(original), 'the old life leaves physics this tick');
+});
 
 test('off-glass pursuer stays exact and in physics', () => {
   const player = ship(1, 0, { isPlayer: true, team: 0 });

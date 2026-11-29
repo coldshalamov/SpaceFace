@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { WebGLPrograms } from 'three/src/renderers/webgl/WebGLPrograms.js';
 import { spacefaceSelectedProgramDeferred } from '../vendor/three.module.js';
 
-import { createUnreadyDrawableGuard, programWrapperDead } from '../src/render/bloom.js';
+import { createUnreadyDrawableGuard, programWrapperDead, rebindUnreadyDrawableGuardContext } from '../src/render/bloom.js';
 import { createResidencyManager, RESIDENCY_INLINE_UPLOAD_BYTES, stampGeometryGpuResident, stampInstanceResidency } from '../src/render/residencyManager.js';
 import { bumpPackageDetachSerial, packageDetachSerialNow } from '../src/render/imageSourceDedupe.js';
 import {
@@ -115,6 +115,33 @@ function rendererHarness() {
 function canonStampedMaterial() {
   return { userData: { spacefaceProgramCanon: 1 } };
 }
+
+test('a recovered context accepts its linked color draw and refuses old handles', () => {
+  const { renderer, compile, draws } = rendererHarness();
+  let lost = false;
+  const oldContext = { canvas: new EventTarget(), isContextLost: () => lost };
+  let context = oldContext;
+  renderer.getContext = () => context;
+  const oldProgram = { program: {} };
+  createUnreadyDrawableGuard(renderer);
+  assert.equal(renderer.__sfExactProgramInvalid(oldProgram), false);
+  lost = true;
+  oldContext.canvas.dispatchEvent(new Event('webglcontextlost'));
+  context = { canvas: new EventTarget(), isContextLost: () => false };
+  rebindUnreadyDrawableGuardContext(renderer);
+
+  const scene = new THREE.Scene();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  const newProgram = { program: {}, isReady: () => true };
+  scene.add(mesh);
+  compile(mesh.material, newProgram);
+  assert.equal(renderer.__sfExactProgramInvalid(oldProgram), true);
+  assert.equal(renderer.__sfExactProgramInvalid(newProgram), false);
+  renderer.__sfPresentedPass = true;
+  assert.equal(renderer.renderBufferDirect(null, scene, mesh.geometry, mesh.material, mesh, null), 'drawn');
+  assert.deepEqual(draws, [mesh]);
+  mesh.geometry.dispose(); mesh.material.dispose();
+});
 
 test('pending drawable roots gate nested draws without changing the visible light census', () => {
   const { renderer, compile } = rendererHarness();
@@ -392,6 +419,110 @@ test('ready current wrappers keep warm draws free of native readiness and livene
   } finally { guard.restore(); }
 });
 
+test('a deferred native draw does not prove geometry residency, including material fallback', () => {
+  const { renderer, compile } = rendererHarness();
+  const material = canonStampedMaterial();
+  const nextMaterial = canonStampedMaterial();
+  compile(material, { program: {}, isReady: () => true });
+  const mesh = { isMesh: true, material };
+  const scene = { traverse() {} };
+  const geometry = {};
+  const attested = [];
+  let drawSubmitted = false;
+  renderer.renderBufferDirect = () => drawSubmitted ? 'drawn' : false;
+  renderer.__sfResidencyManager = {
+    admitGeometry: () => true,
+    noteDrawn: (_mesh, _geometry, usedMaterial) => attested.push(usedMaterial),
+  };
+  const guard = createUnreadyDrawableGuard(renderer);
+  guard.hide(scene);
+  try {
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), false);
+    assert.equal(attested.length, 0);
+    drawSubmitted = true;
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), 'drawn');
+    assert.equal(attested.length, 1);
+    assert.strictEqual(attested[0], material);
+
+    mesh.material = nextMaterial;
+    drawSubmitted = false;
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, nextMaterial, mesh, null), false);
+    assert.equal(attested.length, 1);
+  } finally { guard.restore(); }
+});
+
+test('color handback retains the correct geometry group and never feeds shadow or normal passes', () => {
+  const { renderer, compile } = rendererHarness();
+  const first = canonStampedMaterial();
+  const second = canonStampedMaterial();
+  const cold = canonStampedMaterial();
+  for (const material of [first, second]) compile(material, { program: {}, isReady: () => true });
+  const mesh = { isMesh: true };
+  const scene = { traverse() {} };
+  const geometry = {};
+  const left = { materialIndex: 0 };
+  const right = { materialIndex: 1 };
+  const submitted = [];
+  renderer.renderBufferDirect = (_camera, _scene, _geometry, material) => {
+    submitted.push(material);
+    return 'drawn';
+  };
+  const guard = createUnreadyDrawableGuard(renderer);
+  guard.hide(scene);
+  try {
+    renderer.renderBufferDirect(null, scene, geometry, first, mesh, left);
+    renderer.renderBufferDirect(null, scene, geometry, second, mesh, right);
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, cold, mesh, left), 'drawn');
+    assert.deepEqual(submitted, [first, second, first]);
+
+    assert.equal(renderer.renderBufferDirect(null, scene, {}, cold, mesh, left), undefined);
+    assert.equal(renderer.renderBufferDirect(null, null, geometry, cold, mesh, left), undefined);
+    renderer.__sfGraphNormalPass = true;
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, cold, mesh, left), undefined);
+    renderer.__sfGraphNormalPass = false;
+    scene.overrideMaterial = cold;
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, cold, mesh, left), undefined);
+    assert.equal(submitted.length, 3);
+  } finally { guard.restore(); }
+});
+
+test('color handback keeps a safe material visible during a cold texture refill', () => {
+  const { renderer, compile } = rendererHarness();
+  const previous = canonStampedMaterial();
+  const replacement = canonStampedMaterial();
+  const coldMap = new THREE.CompressedTexture([], 4, 4);
+  const coldPreviousMap = new THREE.CompressedTexture([], 4, 4);
+  coldMap.needsUpdate = true;
+  coldPreviousMap.needsUpdate = true;
+  replacement.map = coldMap;
+  for (const material of [previous, replacement]) compile(material, { program: {}, isReady: () => true });
+  const mesh = { isMesh: true };
+  const scene = { traverse() {} };
+  const geometry = {};
+  const submitted = [];
+  renderer.renderBufferDirect = (_camera, _scene, _geometry, material) => {
+    submitted.push(material);
+    return 'drawn';
+  };
+  const guard = createUnreadyDrawableGuard(renderer);
+  guard.hide(scene);
+  try {
+    renderer.renderBufferDirect(null, scene, geometry, previous, mesh, null);
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, replacement, mesh, null), 'drawn');
+    assert.deepEqual(submitted, [previous, previous]);
+    previous.map = coldPreviousMap;
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, replacement, mesh, null), undefined);
+    assert.equal(submitted.length, 2);
+    coldMap.mipmaps = [{ width: 4, height: 4, data: new Uint8Array(16) }];
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, replacement, mesh, null), 'drawn');
+    assert.deepEqual(submitted, [previous, previous, replacement]);
+  } finally {
+    guard.restore();
+    coldMap.dispose();
+    coldPreviousMap.dispose();
+  }
+});
+
 test('a skinned draw checks its own pending Three program rather than a ready mesh sibling', () => {
   const { renderer, draws, admissions } = rendererHarness();
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -438,6 +569,37 @@ test('a skinned draw checks its own pending Three program rather than a ready me
     assert.equal(renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null), 'drawn');
     assert.deepEqual(draws, [mesh]);
   } finally { guard.restore(); mesh.geometry.dispose(); material.dispose(); }
+});
+
+test('graph readiness uses its scene color target before the graph binds it', () => {
+  const { renderer, admissions } = rendererHarness();
+  renderer.getRenderTarget = () => null;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const material = new THREE.MeshStandardMaterial();
+  const geometry = new THREE.BoxGeometry();
+  const mesh = new THREE.InstancedMesh(geometry, material, 2);
+  const scene = new THREE.Scene();
+  scene.add(mesh);
+  const program = { program: {}, isReady: () => true };
+  const record = { currentProgram: program, programs: new Map(), instancing: true,
+    toneMapping: THREE.NoToneMapping, outputColorSpace: THREE.ColorManagement.workingColorSpace };
+  renderer.properties.get = () => record;
+  renderer.info.programs.push(program);
+  const guard = createUnreadyDrawableGuard(renderer, { disarmOnSettle: true });
+  const colorTarget = { isXRRenderTarget: false };
+
+  guard.hide(scene, colorTarget);
+  try {
+    assert.equal(mesh.layers.mask, 1, 'the linked HDR deck remains in the graph scene pass');
+    assert.equal(admissions.length, 0, 'the graph does not request an unused screen program');
+  } finally { guard.restore(); }
+
+  guard.hide(scene, null);
+  try {
+    assert.equal(mesh.layers.mask, 0, 'a native screen draw still requires its own variant');
+    assert.equal(admissions.length, 1);
+  } finally { guard.restore(); mesh.dispose(); geometry.dispose(); material.dispose(); }
 });
 
 test('transmission draw checks its pass-specific sibling without waiting unrelated variants', () => {
@@ -843,26 +1005,73 @@ test('a later material swap starts a fresh compile-refusal episode instead of fa
   }
 });
 
-test('an already-drawn object keeps its proven material while a new one links', () => {
-  const { renderer, draws, compile } = rendererHarness();
-  const scene = { traverse() {} };
-  const oldMaterial = canonStampedMaterial();
-  const newMaterial = { userData: {} };
+test('the scene scan and pending admission keep an already-drawn mesh on its proven material', () => {
+  const { renderer, admissions, compile } = rendererHarness();
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const geometry = new THREE.BoxGeometry();
+  const oldMaterial = new THREE.MeshBasicMaterial();
+  const newMaterial = new THREE.MeshBasicMaterial();
+  const mesh = new THREE.Mesh(geometry, oldMaterial);
+  const child = new THREE.Mesh(geometry, oldMaterial);
+  mesh.add(child);
+  mesh.hasLightsOrLod = () => false;
+  scene.add(mesh);
   compile(oldMaterial, { program: {}, isReady: () => true });
-  const mesh = { isMesh: true, material: oldMaterial };
-  const geometry = {};
+  const pending = new Set();
+  renderer.userData.spacefacePendingPipelineSubjects = pending;
+  renderer.userData.spacefaceQueuePipelineAdmission = (subject) => {
+    admissions.push(subject);
+    pending.add(subject);
+    return Promise.resolve();
+  };
+  const submitted = new Map();
+  renderer.renderBufferDirect = (_camera, _scene, _geometry, material, object) => {
+    submitted.set(object, material);
+    return 'drawn';
+  };
   const guard = createUnreadyDrawableGuard(renderer);
-  guard.hide(scene);
+  function drawPass(target) {
+    submitted.clear();
+    guard.hide(scene, target);
+    try {
+      scene.traverseVisible((object) => {
+        if (object.isMesh && object.layers.test(camera.layers)) {
+          renderer.renderBufferDirect(camera, scene, object.geometry, object.material, object, null);
+        }
+      });
+    } finally { guard.restore(); }
+  }
+
   try {
-    assert.equal(renderer.renderBufferDirect(null, scene, geometry, oldMaterial, mesh, null), 'drawn');
+    drawPass(null);
+    assert.equal(submitted.get(mesh), oldMaterial);
     mesh.material = newMaterial;
-    assert.equal(renderer.renderBufferDirect(null, scene, geometry, newMaterial, mesh, null), 'drawn',
-      'the already-drawn body keeps the old material instead of blanking');
-    assert.equal(renderer.__sfCompileFallbacks, 1);
-    assert.equal(renderer.__sfCompileRefusalCount | 0, 0, 'a fallback draw is not a refusal');
-    assert.deepEqual(draws, [mesh, mesh]);
+    const colorTarget = new THREE.WebGLRenderTarget(1, 1);
+    try {
+      // A target change forces the scene scan to see the cold live material swap.
+      drawPass(colorTarget);
+      assert.equal(submitted.get(mesh), oldMaterial, 'the scene scan leaves the color handback reachable');
+      assert.equal(submitted.get(child), oldMaterial);
+      assert.deepEqual(admissions, [mesh]);
+
+      drawPass(colorTarget);
+      assert.equal(submitted.get(mesh), oldMaterial, 'the pending subject keeps drawing its proven material');
+      assert.equal(submitted.get(child), oldMaterial, 'pending admission keeps the already-drawn child visible');
+      assert.deepEqual(admissions, [mesh], 'only one admission is in flight for the swap');
+      assert.equal(renderer.__sfCompileFallbacks, 2);
+      assert.equal(renderer.__sfCompileRefusalCount | 0, 0);
+
+      compile(newMaterial, { program: {}, isReady: () => true });
+      pending.clear();
+      drawPass(colorTarget);
+      assert.equal(submitted.get(mesh), newMaterial, 'the replacement takes over when linked');
+      assert.equal(submitted.get(child), oldMaterial);
+    } finally { colorTarget.dispose(); }
   } finally {
-    guard.restore();
+    geometry.dispose();
+    oldMaterial.dispose();
+    newMaterial.dispose();
   }
 });
 

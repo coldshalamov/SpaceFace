@@ -63,9 +63,9 @@ function readGlb(releaseUrl) {
   for (const mesh of json.meshes) {
     const accessor = json.accessors[mesh.primitives[0].attributes.POSITION];
     const view = json.bufferViews[accessor.bufferView];
-    const start = binStart + (view.byteOffset || 0);
+    const start = binStart + (view.byteOffset || 0) + (accessor.byteOffset || 0);
     for (let i = 0; i < accessor.count; i += 1) {
-      const offset = start + i * 12;
+      const offset = start + i * (view.byteStride || 12);
       positions.push([buf.readFloatLE(offset), buf.readFloatLE(offset + 4), buf.readFloatLE(offset + 8)]);
     }
   }

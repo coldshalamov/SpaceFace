@@ -96,15 +96,28 @@ test('exhausted graphics recovery stops safely and offers recovery exactly once'
 
 test('a graphics context that never restores has a bounded recovery window', () => {
   const failures = [];
-  const h = harness({ onPresentationFailure: failure => failures.push(failure) });
+  const h = harness({ onPresentationFailure(failure) {
+    failures.push(failure);
+    h.state.render.contextRecovery = null;
+  } });
   try {
-    h.state.render = { contextLost: true, contextRecovery: { pending: true } };
+    h.state.render = { contextLost: true, contextRecovery: {
+      pending: true, contextEventLost: true, losses: 1,
+      openingAtLoss: { stage: 'residency', outcome: 'resolved', ready: true },
+    } };
     createTimeEffects(h.state).set('webgl-context-loss', { scale: 0 });
     h.frame(1017);
     assert.equal(failures.length, 0, 'ordinary automatic recovery gets time to complete');
     h.frame(62017);
     assert.equal(failures.length, 1, 'a permanently dead context cannot strand the player');
     assert.equal(failures[0].code, 'GRAPHICS_RECOVERY_TIMED_OUT');
+    assert.deepEqual(h.loop.getDiagnostics().presentationFailure.graphics, {
+      contextLost: true, awaitingRestoreEvent: true, rebuilding: false, pending: true,
+      awaitingWorldSubmit: null, losses: 1, restoreEvents: 0, restoreSource: null,
+      canvasReplacements: 0, canvasAllocationAttempts: 0, canvasAllocationError: null,
+      generation: 0, retries: 0,
+      openingAtLoss: { stage: 'residency', outcome: 'resolved', ready: true },
+    });
     assert.equal(h.pending.size, 0);
   } finally { h.loop.close(); }
 });
@@ -124,6 +137,59 @@ test('successful context recovery cancels the outage deadline', () => {
     assert.equal(failures.length, 0);
     assert.equal(h.pending.size, 1);
     assert.ok(h.state.tick > 0);
+  } finally { h.loop.close(); }
+});
+
+test('a rebuilt context that never presents the world still reaches graphics recovery', () => {
+  const failures = [];
+  const h = harness({ onPresentationFailure: failure => failures.push(failure) });
+  try {
+    const recovery = { pending: true, simPaused: true };
+    h.state.render = { contextLost: true, contextRecovery: recovery };
+    createTimeEffects(h.state).set('webgl-context-loss', { scale: 0 });
+    h.frame(1017);
+    h.state.render.contextLost = false;
+    Object.assign(recovery, { pending: false, awaitingWorldSubmit: 1, canvasReplacements: 1,
+      restoreSource: 'replacement-canvas' });
+    h.frame(62017);
+    assert.equal(failures[0]?.code, 'GRAPHICS_RECOVERY_TIMED_OUT');
+    assert.match(failures[0].message, /never displayed a flight frame/);
+    assert.equal(failures[0].graphics.awaitingWorldSubmit, 1);
+    assert.equal(failures[0].graphics.canvasReplacements, 1);
+    assert.equal(h.state.tick, 0);
+  } finally { h.loop.close(); }
+});
+
+test('the graphics deadline covers a worker handback after GPU rebuild', () => {
+  const failures = [];
+  const h = harness({ onPresentationFailure: failure => failures.push(failure) });
+  try {
+    h.state.render = { workerPictureRecovering: true, workerPictureStatus: { status: 'recovering' },
+      contextRecovery: { pending: true } };
+    createTimeEffects(h.state).set('worker-picture-recovery', { scale: 0 });
+    h.frame(1017);
+    h.state.render.contextRecovery.pending = false;
+    h.frame(62017);
+    assert.equal(failures[0]?.code, 'GRAPHICS_RECOVERY_TIMED_OUT');
+    assert.match(failures[0].message, /window renderer never displayed a recovered flight frame/);
+    assert.equal(h.state.tick, 0);
+  } finally { h.loop.close(); }
+});
+
+test('an intentional pause does not spend the worker handback graphics deadline', () => {
+  const failures = [];
+  const h = harness({ onPresentationFailure: failure => failures.push(failure) });
+  try {
+    h.state.render = { workerPictureRecovering: true, workerPictureStatus: { status: 'recovering' } };
+    h.frame(1017);
+    h.state.ui = { screenStack: ['pause'] };
+    h.frame(62017);
+    assert.equal(failures.length, 0);
+    h.state.ui.screenStack = [];
+    h.frame(62034);
+    assert.equal(failures.length, 0);
+    h.frame(122035);
+    assert.equal(failures[0]?.code, 'GRAPHICS_RECOVERY_TIMED_OUT');
   } finally { h.loop.close(); }
 });
 

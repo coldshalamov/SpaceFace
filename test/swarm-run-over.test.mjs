@@ -67,7 +67,10 @@ test('figures and build read as a player says them', () => {
     'Hornet + Autocannon S — Line 9 · Guns 4');
   assert.equal(runOverBuildLine({ points: { rigger: 5, gunner: 5 }, nodes: ['evolution_orbital_saw'] }, 'Wasp'),
     'Orbital Saw · Wasp — Guns 5 · Line 5');
-  assert.equal(runOverBuildLine(null, 'Hornet'), 'Hornet — no cards taken');
+  // A pilot who took no branches reads the hull (and gun) alone: no "no cards taken" clause.
+  assert.equal(runOverBuildLine(null, 'Hornet'), 'Hornet');
+  assert.equal(runOverBuildLine(null, 'Hornet', 'Autocannon S'), 'Hornet + Autocannon S');
+  assert.equal(runOverBuildLine({ points: {}, nodes: [] }, 'Hornet'), 'Hornet');
 });
 
 test('an ended run, a cash-out and the round-30 win read on the same plate, with their own titles and Kiln lines', async () => {

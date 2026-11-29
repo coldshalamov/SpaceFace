@@ -100,9 +100,9 @@ test('ordinary world consumer passes the live POI and keeps its existing placeme
 // flight, materials, lighting or a full renderer/save acceptance witness.
 const geometry=[
   ['place_freight_platform','8857b8adfa02ffd43b8d0b0bff4b8945b60cf8a53e11fec84658cab585c3e3ab',[-12,12,-6.175757,6.175694]],
-  ['place_utility_module','4fb29967042d11a4ccbdbc6b2576b7439073cd5035add181c3bbb700e71234b0',[-3.059993,3.059994,-2.159962,2.159963]],
-  ['place_habitat_pod','31e453c8f953ffd39b53ebaaace94c05fa54891c8f6409ed3df445e0f226706d',[-5.888689,5.888689,-3.8,3.8]],
-  ['place_observation_blister','e9515d6c765a85a56f4b03ae469586473da6802c63201586fd19486285ebb244',[-3.143463,3.143463,-3.15,3.15]],
+  ['place_utility_module','ee6144968f40fbbe27ad6ad438be351aa8d55d1a4dee35f315cab4c18144cc14',[-3.059993,3.059994,-2.159962,2.159963]],
+  ['place_habitat_pod','1e6a0e6232917578af9db42ee082a9aeaa81da5f4986dd5b8586c970f4c7b8b0',[-5.888689,5.888689,-3.8,3.8]],
+  ['place_observation_blister','f8e32a4faffabc1a6d5088dda376b17d2bf077da6fc2b8909ef525d52935a297',[-3.143463,3.143463,-3.15,3.15]],
 ];
 test('actual released envelopes fit conservative radii and leave the west approach and watch stop open', () => {
   geometry.forEach(([id,digest,bounds],i)=>{

@@ -44,7 +44,29 @@ test('chosen long route remains full DOM text with focused scroll region and con
   assert.equal(panel.hidden,false);assert.ok(panel.classList.contains('sf-contact-hail__panel--detail'));
   assert.equal(panel.attrs.tabindex,'0');assert.equal(panel.attrs['aria-label'],text);
   assert.equal(f.prompt.el.nodes.lines.children[0].textContent,text);
-  assert.equal(f.prompt.el.nodes.classword.textContent,'ROUTE DETAILS · SNAPSHOT');
+  assert.equal(f.prompt.el.nodes.classword.textContent,'Route details · snapshot');
+ }finally{f.restore();}
+});
+test('the panel shows the simulation\'s shouty receipt words in sentence case and leaves the receipt alone',()=>{
+ const f=fixture();try{
+  const reply={requestId:'r1',targetId:113,kind:'trader',choice:'status',
+   lines:['STORMSHIFT COLLECTOR · YARD REGISTRY','HAIL ACCEPTED · REGISTRY READ ONLY.'],
+   actions:[{id:'tow',label:'HIRE TOW · 120CR'},{id:'status',label:'STATUS'},{id:'find',label:'Locate Nessa’s launch'}],expiresAt:31};
+  f.bus.emit('contactHail:offer',reply);
+  const nodes=f.prompt.el.nodes;
+  assert.equal(nodes.lines.children[0].textContent,'STORMSHIFT COLLECTOR · Yard registry');
+  assert.equal(nodes.lines.children[1].textContent,'HAIL ACCEPTED · Registry read only.');
+  const buttons=nodes.actions.children;
+  assert.deepEqual(buttons.map(b=>b.textContent),['6 · Hire tow · 120CR','7 · Status','8 · Locate Nessa’s launch']);
+  assert.equal(buttons[0].attrs['aria-label'],'Hire tow · 120CR. Key 6.');
+  assert.deepEqual(reply.lines,['STORMSHIFT COLLECTOR · YARD REGISTRY','HAIL ACCEPTED · REGISTRY READ ONLY.']);
+  assert.deepEqual(reply.actions.map(a=>a.label),['HIRE TOW · 120CR','STATUS','Locate Nessa’s launch']);
+  assert.equal(nodes.close.textContent,'Close details');
+  f.bus.emit('contactHail:offer',{...reply,residentChannel:true,residentName:'Mira',residentRole:'Freight Seal Clerk',choice:undefined,
+   lines:['Mira · Freight Seal Clerk'],actions:[{id:'resident_work',label:'◇ WORK IN PROGRESS'}]});
+  assert.equal(nodes.close.textContent,'Close channel');
+  assert.equal(nodes.pilot.textContent,'Mira');assert.equal(nodes.classword.textContent,'Freight Seal Clerk');
+  assert.equal(nodes.actions.children[0].textContent,'6 · ◇ Work in progress');
  }finally{f.restore();}
 });
 test('offer, status and clear reset route-only expansion and keep compact behavior',()=>{

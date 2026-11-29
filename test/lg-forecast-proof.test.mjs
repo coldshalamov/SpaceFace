@@ -90,10 +90,10 @@ test('the market screen prints one line tracing the last move to its cause (' + 
     const entry = state.economy.markets[sid][cid];
     const def = CMDTY_BY_ID.get(cid);
 
-    // No news and no trader_market_sense perk: the exchange shows a cause only when there is
-    // one to name. lastMoveCause returns { text: '' } for that quiet listing.
+    // W4-3 / R20: with no news the mover is the formula regime itself, and every pilot reads
+    // that much — the perk now only appends how long the regime has been running.
     const regimeCause = lastMoveCause({ state, stationId: sid, commodity: def, entry });
-    assert.equal(regimeCause.text, '', 'no news and no perk: the cause line stays empty');
+    assert.match(regimeCause.text, /^Last move: /, 'no news: the regime itself is the named mover');
     assert.equal(regimeCause.eventId, null);
 
     const ev = econ.injectEvent({ type: 'shortage', stationId: sid, commodityId: cid, duration: 900 });

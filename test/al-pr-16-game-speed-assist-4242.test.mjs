@@ -119,6 +119,7 @@ test('normalizeGameSpeed admits only the four shipped steps', () => {
 test('the profile round trip keeps 0.7 and a legacy profile restores 1', () => {
   const state = createGameState(4242);
   state.settings.gameplay.gameSpeed = 0.7;
+  state.settings.gameplay.adaptiveCombatPace = true;
   const storage = local();
   globalThis.localStorage = storage;
   const bus = createBus();
@@ -129,11 +130,14 @@ test('the profile round trip keeps 0.7 and a legacy profile restores 1', () => {
   assert.equal(stored.gameplay.gameSpeed, 0.7, 'profile snapshot carries the numeric speed');
   const merged = mergeProfileSettings(createGameState(4243).settings, stored);
   assert.equal(merged.gameplay.gameSpeed, 0.7);
+  assert.equal(merged.gameplay.adaptiveCombatPace, true);
 
   const legacyProfile = readProfileSettings(storage);
   delete legacyProfile.gameplay.gameSpeed;
+  delete legacyProfile.gameplay.adaptiveCombatPace;
   const mergedLegacy = mergeProfileSettings(createGameState(4243).settings, legacyProfile);
   assert.equal(mergedLegacy.gameplay.gameSpeed, 1, 'a profile without the key restores 100%');
+  assert.equal(mergedLegacy.gameplay.adaptiveCombatPace, false);
   assert.equal(normalizeGameSpeed(legacyProfile.gameplay.gameSpeed), 1);
 });
 
@@ -144,8 +148,34 @@ test('Gameplay page reset restores 100%', () => {
   bus.on('settings:changed', (p) => events.push(p));
   const ctx = { state, bus };
   state.settings.gameplay.gameSpeed = 0.7;
+  state.settings.gameplay.adaptiveCombatPace = true;
   settingsScreen._resetPage(ctx, 'Gameplay');
   assert.equal(state.settings.gameplay.gameSpeed, 1);
+  assert.equal(state.settings.gameplay.adaptiveCombatPace, false);
+});
+
+test('Swarm records distinguish adaptive pace and latch a change during the round', () => {
+  const state = liveSurvivalState(1);
+  state.run.ruleset = 'swarm';
+  const steady = currentStuntRunRules(state, 'swarm');
+  state.settings.gameplay.adaptiveCombatPace = true;
+  const adaptive = currentStuntRunRules(state, 'swarm');
+  assert.equal(steady.simulationAssistProfile, 'cinematic');
+  assert.equal(adaptive.simulationAssistProfile, 'cinematic + adaptive pace');
+
+  const bus = createBus();
+  const results = Object.create(survivalResults);
+  results.init({ state, bus, helpers: {}, registry: null });
+  try {
+    results._onWaveStarted({ wave: 1 });
+    assert.equal(results._stuntRules.simulationAssistProfile, adaptive.simulationAssistProfile);
+    settingsScreen._set({ state, bus }, 'gameplay', 'adaptiveCombatPace', false);
+    assert.equal(results._stuntRules.simulationAssistProfile, 'mixed');
+    settingsScreen._set({ state, bus }, 'gameplay', 'adaptiveCombatPace', true);
+    assert.equal(results._stuntRules.simulationAssistProfile, 'mixed');
+  } finally {
+    results.destroy();
+  }
 });
 
 test('the settings row writes a numeric speed and emits settings:changed', () => {

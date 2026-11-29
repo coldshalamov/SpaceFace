@@ -126,15 +126,79 @@ test('ordinary radius cache distinguishes signed, distant, and nonfinite cell re
   const negative = body(1, -2048 * 64 + 20, 20);
   const positive = body(2, 2048 * 64 + 20, 20);
   const distant = body(3, 6144 * 64 + 20, 20);
-  hash.rebuildLayers([], [negative, positive, distant], 1);
+  const oldRock = body(4, positive.pos.x, 20);
+  const distantRock = body(5, distant.pos.x, 20);
+  hash.rebuildLayers([oldRock, distantRock], [negative, positive, distant], 1);
 
   for (let i = 0; i < 2; i++) {
-    for (const entity of [negative, positive, distant]) {
-      assert.deepEqual(hash.queryRadius(entity.pos.x, 20, 10), [entity]);
-    }
+    assert.deepEqual(hash.queryRadius(negative.pos.x, 20, 10), [negative]);
+    assert.deepEqual(hash.queryRadius(positive.pos.x, 20, 10), [positive, oldRock]);
+    assert.deepEqual(hash.queryRadius(distant.pos.x, 20, 10), [distant, distantRock]);
     assert.deepEqual(hash.queryRadius(0, 0, NaN), []);
-    assert.deepEqual(hash.queryRadius(0, 0, Infinity), [negative, positive, distant]);
+    assert.deepEqual(hash.queryRadius(0, 0, Infinity), [negative, positive, distant, oldRock, distantRock]);
   }
   assert.equal(hash.diagnostics.dynamicQueryCacheHits, 5);
   assert.equal(hash.diagnostics.dynamicQueryCacheMisses, 5);
+
+  const newRock = body(4, positive.pos.x, 20);
+  hash.rebuildLayers([newRock, distantRock], [negative, positive, distant], 2);
+  assert.equal(hash.diagnostics.staticQueryCacheEntries, 3);
+  assert.deepEqual(hash.queryRadius(distant.pos.x, 20, 10), [distant, distantRock]);
+  const refreshed = hash.queryRadius(positive.pos.x, 20, 10);
+  assert.equal(refreshed[1], newRock);
+  assert.equal(hash.diagnostics.staticQueryCacheHits, 6);
+});
+
+test('static query cache keeps active-bucket and cell enumeration order distinct', () => {
+  const hash = new SpatialHash(64);
+  const east = body(1, 288, 32);
+  const west = body(2, 96, 32);
+  const farBodies = Array.from({ length: 32 }, (_, i) => body(i + 3, 2000 + i * 64, 32));
+  hash.rebuildLayers([east, west], [], 1);
+  assert.deepEqual(hash.queryRadius(192, 32, 160), [east, west]);
+
+  hash.rebuildLayers([east, west], farBodies, 1);
+  assert.deepEqual(hash.queryRadius(192, 32, 160), [west, east]);
+
+  hash.rebuildLayers([east, west], [], 1);
+  assert.deepEqual(hash.queryRadius(192, 32, 160), [east, west]);
+  assert.equal(hash.diagnostics.staticQueryCacheHits, 1);
+  assert.equal(hash.diagnostics.staticQueryCacheEntries, 2);
+});
+
+test('overlapping batch queries prefer the live dynamic object for every footprint', () => {
+  const hash = new SpatialHash(64);
+  const moving = body(1, 24, 20);
+  const cargo = body('cargo', 23, 20);
+  const staticDuplicate = body(1, 28, 20);
+  const staticCargo = body('cargo', 25, 20);
+  const rock = body(2, 30, 20);
+  hash.rebuildLayers([staticDuplicate, staticCargo, rock], [moving, cargo], 1);
+  const requests = [
+    { x: 20, z: 20, r: 10, out: [] },
+    { x: 20, z: 20, r: 200, out: [] },
+    { x: 54, z: 20, r: 10, out: [] },
+  ];
+
+  hash.queryRadiusBatch(requests, { shareResults: true });
+  for (const request of requests) {
+    assert.deepEqual(request.out, [moving, cargo, rock]);
+  }
+});
+
+test('public dynamic insert and full resets refresh ordinary and coherent query pages', () => {
+  const hash = new SpatialHash(64);
+  const ship = body(1, 20, 20);
+  const cargo = body(2, 24, 20);
+  hash.rebuild([ship]);
+  assert.deepEqual(hash.queryRadiusCoherent('ship', 20, 20, 8), [ship]);
+
+  hash.insert(cargo);
+  assert.deepEqual(hash.queryRadius(20, 20, 8), [ship, cargo]);
+  assert.deepEqual(hash.queryRadiusCoherent('ship', 20, 20, 8), [ship, cargo]);
+
+  hash.clear();
+  assert.deepEqual(hash.queryRadiusCoherent('ship', 20, 20, 8), []);
+  hash.rebuild([cargo, ship]);
+  assert.deepEqual(hash.queryRadiusCoherent('ship', 20, 20, 8), [cargo, ship]);
 });

@@ -51,6 +51,7 @@ import {
   isFrameCurrent,
   labelCandidates,
   normalizeFrameFilter,
+  openBoot,
   openMapAlias,
   parseArgs,
   startFreshServer,
@@ -151,6 +152,36 @@ test('UI capture baseline-source parsing is opt-in and served identity mismatche
     assert.throws(() => assertCaptureSourceOverlayIdentity(expected, { ...expected, [field]: 'changed' }), /differs/);
   }
   assert.throws(() => assertCaptureSourceOverlayIdentity(expected, null), /differs/);
+});
+
+test('a menu-only boot stops after the requested public stage without launching flight', async () => {
+  for (const stopAtMenu of ['title', 'new-game']) {
+    const stages = [];
+    let menuActions = 0;
+    let closed = false;
+    const page = {
+      addInitScript: async () => {},
+      addStyleTag: async () => {},
+      goto: async () => {},
+      waitForFunction: async () => {},
+      evaluate: async (action) => {
+        assert.match(action.toString(), /data-action="newGame"|sf-ng-seed/);
+        ++menuActions;
+        return true;
+      },
+    };
+    const browser = { newContext: async () => ({
+      newPage: async () => page,
+      close: async () => { closed = true; },
+    }) };
+    const boot = await openBoot({ browser, baseUrl: 'http://127.0.0.1:1', viewport: { width: 320, height: 240 },
+      stopAtMenu, menuPhase: (_page, stage) => stages.push(stage) });
+    assert.equal(boot.page, page);
+    assert.deepEqual(stages, stopAtMenu === 'title' ? ['title'] : ['title', 'new-game']);
+    assert.equal(menuActions, stopAtMenu === 'title' ? 0 : 2);
+    await boot.close();
+    assert.equal(closed, true);
+  }
 });
 
 test('UI capture server serves selected immutable bytes with the asserted overlay identity', async (t) => {

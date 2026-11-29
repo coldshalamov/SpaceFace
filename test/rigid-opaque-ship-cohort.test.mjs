@@ -470,23 +470,26 @@ test('per-admission batch twins ride the admission root then detach and dispose'
   }
 });
 
-test('the specimen mint carries the batch clone and color texture a live batch would', () => {
+test('the specimen mint matches the live batch color texture axis', () => {
   const record = makeRoot(102);
-  const plan = planRigidOpaqueBatchSpecimenGroups([record.root], {
-    isTransformOnlySource: () => true,
-  });
   try {
-    assert.equal(plan.groups.length, 1);
-    const specimen = mintRigidOpaqueBatchSpecimen(plan.groups[0]);
-    assert.ok(specimen && specimen.isBatchedMesh === true);
-    assert.ok(specimen._colorsTexture != null);
-    assert.equal(specimen.visible, false);
-    assert.equal(specimen.frustumCulled, false);
-    assert.notEqual(specimen.material, record.batched[0].material);
+    for (const vertexColors of [false, true]) {
+      record.root.traverse(object => {
+        if (object.isMesh) object.material.vertexColors = vertexColors;
+      });
+      const plan = planRigidOpaqueBatchSpecimenGroups([record.root], { isTransformOnlySource: () => true });
+      assert.equal(plan.groups.length, 1);
+      const specimen = mintRigidOpaqueBatchSpecimen(plan.groups[0]);
+      assert.ok(specimen && specimen.isBatchedMesh === true);
+      assert.equal(specimen._colorsTexture != null, vertexColors);
+      assert.equal(specimen.visible, false);
+      assert.equal(specimen.frustumCulled, false);
+      assert.notEqual(specimen.material, record.batched[0].material);
+      specimen.dispose();
+      specimen.material.dispose();
+    }
     assert.equal(mintRigidOpaqueBatchSpecimen(null), null);
     assert.equal(mintRigidOpaqueBatchSpecimen({ surfaces: [] }), null);
-    specimen.dispose?.();
-    specimen.material?.dispose?.();
   } finally {
     record.root.traverse((object) => {
       object.geometry?.dispose?.();

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 
 import { SHARED_MATERIAL_ROLE } from '../src/render/sharedMaterialRoles.js';
-import { createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
+import { createVisualFactory, invalidateVisualFactoryCaches, setEnvMapForShips } from '../src/render/visualFactory.js';
 
 const SHARED_ROLES = new Set(Object.values(SHARED_MATERIAL_ROLE));
 
@@ -58,6 +59,49 @@ function collectLitMaterials(root) {
   });
   return materials;
 }
+
+test('same-realm factory chrome keeps independent scene maps, shader hooks and retirement', () => {
+  const nativeMap = new THREE.Texture();
+  const firstMap = new THREE.Texture();
+  const secondMap = new THREE.Texture();
+  const replacement = new THREE.Texture();
+  const first = createVisualFactory({ ownChromeMaterials: true });
+  const second = createVisualFactory({ ownChromeMaterials: true });
+  const player = { id: 15, type: 'ship', factionId: 'faction_scn', radius: 12,
+    data: { defId: 'ship_kestrel' } };
+  const chrome = (factory, entity = player, intensity = 0.85) => collectLitMaterials(factory.build(entity))
+    .map(({ material }) => material).find(material => material.transparent && material.envMapIntensity === intensity);
+  try {
+    setEnvMapForShips(nativeMap);
+    const native = chrome(createVisualFactory());
+    const early = chrome(first);
+    assert.equal(early.envMap, null);
+    first.setChromeEnvironment(firstMap);
+    second.setChromeEnvironment(secondMap);
+    const later = chrome(second);
+    const corporate = chrome(first, { ...player, factionId: 'faction_mts' }, 0.70);
+    assert.equal(early.envMap, firstMap);
+    assert.equal(later.envMap, secondMap);
+    assert.equal(native.envMap, nativeMap);
+    assert.equal(corporate.envMap, firstMap);
+    assert.equal(chrome(first), early);
+    assert.equal(early.customProgramCacheKey(), native.customProgramCacheKey());
+    first.setChromeEnvironment(replacement);
+    assert.equal(early.envMap, replacement);
+    assert.equal(corporate.envMap, replacement);
+    let retired = 0;
+    early.addEventListener('dispose', () => retired++);
+    first.disposeOwnedChromeMaterials();
+    assert.equal(retired, 1);
+    assert.equal(later.envMap, secondMap);
+    assert.equal(native.envMap, nativeMap);
+  } finally {
+    first.disposeOwnedChromeMaterials();
+    second.disposeOwnedChromeMaterials();
+    setEnvMapForShips(null);
+    for (const texture of [nativeMap, firstMap, secondMap, replacement]) texture.dispose();
+  }
+});
 
 function assertFactoryRoles(root, label) {
   const lit = collectLitMaterials(root);

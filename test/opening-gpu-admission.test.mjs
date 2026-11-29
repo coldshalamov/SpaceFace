@@ -14,7 +14,10 @@ import {
 } from '../src/render/openingGpuAdmission.js';
 import {
   createPackageDetachManifest,
+  detachPackageGeometry,
   detachPackageTexture,
+  detachedGeometryUploadPending,
+  dropPackageDetachManifest,
   isPackageTextureDetached,
   resetPackageDetachManifestsForTests,
 } from '../src/render/packageCpuDetach.js';
@@ -653,6 +656,235 @@ test('a grouped exact-target touch draws every member in one render and hides on
   assert.deepEqual(seen, [{ a: true, b: true, other: false }], 'one render, both members drawn, the rest hidden');
   assert.equal(other.visible, true, 'hidden drawables are restored');
   assert.equal(touchSubjectOnExactTarget(renderer, null, [], {}, scene).skipped, true);
+});
+
+function makeExactTargetRenderer(render, submit = () => true) {
+  const originalTarget = { name: 'original' };
+  let target = originalTarget;
+  const renderer = {
+    isWebGLRenderer: true,
+    autoClear: true,
+    info: { render: { calls: 0 } },
+    getRenderTarget: () => target,
+    setRenderTarget(value) { target = value; },
+    render(drawScene, camera) { render(this, drawScene, camera); },
+    renderBufferDirect(camera, drawScene, geometry, material, object, group) {
+      if (submit(object, group)) this.info.render.calls++;
+    },
+  };
+  return { renderer, originalTarget };
+}
+
+test('exact-target touch warms an off-frustum batch and its next live draw reculls', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshBasicMaterial();
+  const batch = new THREE.BatchedMesh(2, 24, 36, material);
+  const geometryId = batch.addGeometry(geometry);
+  const distant = batch.addInstance(geometryId);
+  batch.setMatrixAt(distant, new THREE.Matrix4().makeTranslation(100, 0, -5));
+  const hidden = batch.addInstance(geometryId);
+  batch.setMatrixAt(hidden, new THREE.Matrix4().makeTranslation(0, 0, -5));
+  batch.setVisibleAt(hidden, false);
+  batch.sortObjects = false;
+  scene.add(batch);
+
+  let failDraw = false;
+  const { renderer } = makeExactTargetRenderer((active, drawScene, drawCamera) => {
+    if (!batch.visible || batch.geometry == null || !material.visible) return;
+    batch.onBeforeRender(active, drawScene, drawCamera, batch.geometry, material);
+    if (batch._multiDrawCount > 0) {
+      active.renderBufferDirect(drawCamera, drawScene, batch.geometry, material, batch, null);
+    }
+  }, () => {
+    assert.equal(batch._multiDrawCount, 1, 'only the visible instance reaches the draw');
+    if (failDraw) throw new Error('batch draw failed');
+    return true;
+  });
+
+  renderer.render(scene, camera);
+  assert.equal(batch._multiDrawCount, 0);
+  assert.equal(batch._visibilityChanged, false, 'live culling cached an empty list');
+  const receipt = touchSubjectOnExactTarget(renderer, null, batch, camera, scene);
+  assert.deepEqual(receipt.drawnLeafIds, [batch.uuid]);
+  assert.equal(receipt.skipped, false);
+  assert.equal(batch.perObjectFrustumCulled, true);
+  assert.equal(batch._visibilityChanged, true);
+  renderer.render(scene, camera);
+  assert.equal(batch._multiDrawCount, 0);
+  assert.equal(renderer.info.render.calls, 1);
+
+  failDraw = true;
+  assert.throws(() => touchSubjectOnExactTarget(renderer, null, batch, camera, scene), /batch draw failed/);
+  assert.equal(batch.perObjectFrustumCulled, true);
+  assert.equal(batch._visibilityChanged, true);
+  renderer.render(scene, camera);
+  assert.equal(batch._multiDrawCount, 0);
+
+  batch.setVisibleAt(distant, false);
+  assert.equal(touchSubjectOnExactTarget(renderer, null, batch, camera, scene).excluded, true);
+  batch.visible = false;
+  assert.equal(touchSubjectOnExactTarget(renderer, null, batch, camera, scene).excluded, true);
+  assert.equal(batch.visible, false);
+  batch.visible = true;
+  batch.setVisibleAt(distant, true);
+  material.visible = false;
+  assert.equal(touchSubjectOnExactTarget(renderer, null, batch, camera, scene).excluded, true);
+  assert.equal(material.visible, false);
+
+  batch.geometry = null;
+  const missing = touchSubjectOnExactTarget(renderer, null, batch, camera, scene);
+  assert.equal(missing.reason, 'null-geometry');
+  assert.equal(batch.geometry, null);
+  assert.equal(batch.visible, true);
+  assert.equal(renderer.info.render.calls, 1);
+});
+
+test('exact-target touch draws a CPU-detached package mesh only on its live GPU copy', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const geometry = new THREE.BoxGeometry();
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+  scene.add(mesh);
+  const contentHash = 'd'.repeat(64);
+  const manifest = createPackageDetachManifest({
+    assetId: 'fixture.exact-touch-detach', contentHash, resources: [geometry],
+  }, {
+    redecode: async () => { throw new Error('a live GPU copy needs no decode'); },
+    collectResources: () => [geometry],
+  });
+  const render = (renderer, drawScene, drawCamera) => {
+    if (mesh.visible) renderer.renderBufferDirect(drawCamera, drawScene, geometry, mesh.material, mesh, null);
+  };
+  const { renderer } = makeExactTargetRenderer(render);
+  const { renderer: foreign } = makeExactTargetRenderer(render);
+  try {
+    assert.equal(detachPackageGeometry(geometry, renderer), true);
+    assert.equal(geometry.attributes.normal.array.byteLength, 0);
+    assert.equal(detachedGeometryUploadPending(geometry, renderer), false);
+    const resident = touchSubjectOnExactTarget(renderer, null, mesh, camera, scene);
+    assert.deepEqual(resident.drawnLeafIds, [mesh.uuid]);
+    assert.equal(resident.skipped, false);
+    assert.equal(renderer.info.render.calls, 1);
+
+    assert.equal(detachedGeometryUploadPending(geometry, foreign), true);
+    const missing = touchSubjectOnExactTarget(foreign, null, mesh, camera, scene);
+    assert.equal(missing.reason, 'exact-color-draw-missing');
+    assert.equal(foreign.info.render.calls, 0, 'an unproven context cannot upload empty buffers');
+    geometry.dispose();
+    const retired = touchSubjectOnExactTarget(renderer, null, mesh, camera, scene);
+    assert.equal(retired.reason, 'exact-color-draw-missing');
+    assert.equal(renderer.info.render.calls, 1, 'disposed GPU records cannot be reused');
+    assert.equal(mesh.visible, true);
+  } finally {
+    dropPackageDetachManifest(contentHash, manifest);
+  }
+});
+
+test('exact-target receipt requires a native color draw for each selected drawable', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const target = { name: 'hdr' };
+  const root = new THREE.Group();
+  root.name = 'selected-root';
+  const live = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  live.name = 'live';
+  const refused = live.clone();
+  refused.name = 'refused';
+  root.add(live, refused);
+  scene.add(root);
+  let refractionOrShadow = false;
+  const { renderer, originalTarget } = makeExactTargetRenderer((active, drawScene, drawCamera) => {
+    // A genuine draw for the refused child on an intermediate target, and another in
+    // a depth/shadow pass, must not stand in for the color draw its guard refuses.
+    refractionOrShadow = true;
+    active.setRenderTarget({ name: 'transmission' });
+    active.renderBufferDirect(drawCamera, drawScene, refused.geometry, refused.material, refused, null);
+    active.setRenderTarget(target);
+    active.renderBufferDirect(drawCamera, null, refused.geometry, refused.material, refused, null);
+    refractionOrShadow = false;
+    active.renderBufferDirect(drawCamera, drawScene, live.geometry, live.material, live, null);
+    active.renderBufferDirect(drawCamera, drawScene, refused.geometry, refused.material, refused, null);
+  }, object => object === live || refractionOrShadow);
+  const direct = renderer.renderBufferDirect;
+  const receipt = touchSubjectOnExactTarget(renderer, target, root, camera, scene);
+  assert.equal(renderer.info.render.calls, 3);
+  assert.equal(receipt.skipped, true);
+  assert.equal(receipt.incomplete, true);
+  assert.equal(receipt.reason, 'exact-color-draw-missing');
+  assert.equal(receipt.drawn, 0, 'a sibling on target cannot certify the whole root');
+  assert.deepEqual(receipt.drawnLeafIds, [live.uuid]);
+  assert.deepEqual(receipt.undrawnSubjects, ['selected-root']);
+  assert.equal(renderer.getRenderTarget(), originalTarget);
+  assert.equal(renderer.renderBufferDirect, direct);
+  assert.equal(renderer.autoClear, true);
+});
+
+test('eligible color groups can settle alongside empty and unselected drawables', async () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const root = new THREE.Group();
+  const shape = new THREE.BoxGeometry();
+  shape.clearGroups();
+  shape.addGroup(0, 6, 0);
+  shape.addGroup(6, 6, 1);
+  shape.setDrawRange(0, 6);
+  const live = new THREE.Mesh(shape, [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial()]);
+  const offLayer = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  offLayer.layers.set(2);
+  const empty = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+  root.add(live, offLayer, empty);
+  scene.add(root);
+  const pending = { program: {}, isReady: () => false };
+  const { renderer } = makeExactTargetRenderer((active, drawScene, drawCamera) => {
+    if (!live.visible) return;
+    for (const group of shape.groups) {
+      active.renderBufferDirect(drawCamera, drawScene, shape, live.material[group.materialIndex], live, group);
+    }
+  }, (object, group) => group.count > 0 && (group.start === 0 || !renderer.__sfDeferSelectedProgram(pending, object)));
+  const receipt = touchSubjectOnExactTarget(renderer, null, root, camera, scene);
+  assert.equal(receipt.skipped, false);
+  assert.deepEqual(receipt.drawnLeafIds, [live.uuid]);
+  assert.deepEqual(receipt.pendingPrograms, [], 'the empty group cannot require a program retry');
+  const omitted = touchSubjectOnExactTarget(renderer, null, [offLayer, empty], camera, scene);
+  assert.equal(omitted.skipped, true);
+  assert.equal(omitted.excluded, true);
+  assert.equal(omitted.drawn, 0);
+  assert.equal(omitted.incomplete, false);
+  const admitted = await admitOpeningUnitsAcrossSlices({
+    renderer,
+    units: { programSubjects: [empty] },
+    strict: true,
+    beginReadinessBatch: () => ({ async drain() { return { contextLost: false }; }, close() {} }),
+    touchOne: (subject) => touchSubjectOnExactTarget(renderer, null, subject, camera, scene),
+  });
+  assert.equal(admitted.incomplete, false, 'a strict cohort can finish when a warm-up leaf has no selected draw');
+  assert.equal(admitted.results[0].touched.excluded, true);
+});
+
+test('an exact-target draw failure restores the wrapper, target, masks and parked subject', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const staging = new THREE.Group();
+  const subject = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const sibling = subject.clone();
+  staging.add(subject);
+  scene.add(sibling);
+  const { renderer, originalTarget } = makeExactTargetRenderer((active, drawScene, drawCamera) => {
+    assert.equal(subject.parent, scene);
+    assert.equal(sibling.visible, false);
+    active.renderBufferDirect(drawCamera, drawScene, subject.geometry, subject.material, subject, null);
+  }, () => { throw new Error('native draw failed'); });
+  const direct = renderer.renderBufferDirect;
+  assert.throws(() => touchSubjectOnExactTarget(renderer, null, subject, camera, scene), /native draw failed/);
+  assert.equal(renderer.renderBufferDirect, direct);
+  assert.equal(renderer.getRenderTarget(), originalTarget);
+  assert.equal(renderer.autoClear, true);
+  assert.equal(Object.hasOwn(renderer, '__sfExactTargetTouch'), false);
+  assert.equal(subject.parent, staging);
+  assert.equal(subject.frustumCulled, true);
+  assert.equal(sibling.visible, true);
 });
 
 test('a batched admission can touch in groups: same order, one yield per group', async () => {

@@ -171,6 +171,22 @@ test('snapshot revision invalidates a retained index after same-array replacemen
     'same-array mutation causes one explicit revision rebuild, not per-lane rescans');
 });
 
+test('retargeting a retained contact index still picks the first matching contact', () => {
+  const perception = makePerception();
+  perception.contacts.push({ ...perception.contacts[1], kind: ContactKind.WAYPOINT, pos: { x: -170, z: 50 } });
+  const directive = makeDirective();
+  const config = { freezeResults: false, includeTrajectory: false, workCounters: true };
+  const indexed = new ManeuverPlanner({ seed: 47, config });
+  const legacy = new ManeuverPlanner({ seed: 47, config: { ...config, contactIndex: false } });
+
+  for (const [tick, targetId] of [2, 3, 3, null, 999, 2].entries()) {
+    const behavior = { maneuver: { kind: ManeuverKind.INTERCEPT, targetId } };
+    const input = { tick, entityId: 'retarget-pilot', perception, behavior, directive };
+    assert.deepEqual(indexed.plan(input), legacy.plan(input), `same-snapshot retarget at tick ${tick}`);
+  }
+  assert.equal(indexed.getWorkCounters().contactIndexBuilds, 1);
+});
+
 test('live perception snapshots advance their revision for every accepted sensor batch', () => {
   const memory = new PerceptionMemory({ freezeResults: false });
   const frame = {

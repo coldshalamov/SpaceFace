@@ -201,6 +201,7 @@ function buildHarness(contacts, options = {}) {
     latched: [],
     denied: [],
     cut: [],
+    cutDenied: [],
     released: [],
     broke: [],
     reel: [],
@@ -210,6 +211,7 @@ function buildHarness(contacts, options = {}) {
   bus.on('tether:latched', (payload) => events.latched.push(clone(payload)));
   bus.on('tether:latchDenied', (payload) => events.denied.push(clone(payload)));
   bus.on('tether:cut', (payload) => events.cut.push(clone(payload)));
+  bus.on('tether:cutDenied', (payload) => events.cutDenied.push(clone(payload)));
   bus.on('tether:released', (payload) => events.released.push(clone(payload)));
   bus.on('tether:broke', (payload) => events.broke.push(clone(payload)));
   bus.on('tether:reel', (payload) => events.reel.push(clone(payload)));
@@ -223,6 +225,7 @@ function buildHarness(contacts, options = {}) {
   const registry = {
     get(name) {
       if (name === 'actions') return { kernel };
+      if (name === 'input') return options.inputSystem;
       if (name === 'combat') return { kernel };
       return null;
     },
@@ -909,6 +912,23 @@ test('T04 §5: two identical runs produce byte-equal observed event streams', ()
 });
 
 // Sanity: TETHER_DEF still matches catalog maxLength used by harness kernel.
+test('a press made without a submitted mark cannot latch an unshown authority preview', () => {
+  const rock = asteroid(15, { pos: { x: 100, z: 0 } });
+  const h = buildHarness([rock], { aimWorld: { x: 100, z: 0 } });
+  h.system.update(DT, h.state);
+  assert.equal(h.state.masslineAcquisition.selected?.targetId, rock.id);
+  h.state.tick++;
+  const noShownMark = { submittedPicture: true, selected: null, aim: { active: false } };
+  fireLatch(h, { tetherPreview: noShownMark });
+  assert.equal(h.events.latched.length, 0);
+  assert.equal(h.events.denied.at(-1)?.reason, 'no-target');
+
+  h.state.tick++;
+  h.state.input.tetherMode = 'nearest';
+  fireLatch(h, { tetherPreview: noShownMark });
+  assert.equal(h.events.latched.at(-1)?.targetId, rock.id);
+});
+
 test('T04 fixture: tether_standard maxLength matches TETHER_DEF', () => {
   const catalog = createCombatCatalog();
   assert.equal(catalog.attachments.get('tether_standard').maxLength, TETHER_DEF.maxLength);
@@ -1196,7 +1216,7 @@ test('PQ-003 explicit extreme-load endpoint denies dangerous reel-in while pay-o
   h.system.update(DT, h.state);
   assert.equal(attachment.restLength, before);
   assert.equal(h.events.lineControlDenied.at(-1)?.reason, 'load_limit');
-  assert.equal(h.events.toasts.at(-1)?.text, 'Massline reel-in blocked: line load too high');
+  assert.equal(h.events.toasts.at(-1)?.text, 'Line reel-in blocked: line load too high');
   h.system.update(DT, h.state);
   assert.equal(h.events.toasts.length, 1, 'a held blocked command produces one feedback pulse');
 
@@ -1256,4 +1276,32 @@ test('a Swarm round boundary cuts a line carried over from the last round; wave 
   assert.equal(swarm2.events.released.length, 1, 'released through the ordinary cut');
   assert.ok(latched({ kind: 'survival', ruleset: 'swarm', wave: 1 }, 1).system._active, 'wave 1 keeps it');
   assert.ok(latched({ kind: 'survival', ruleset: 'classic', wave: 2 }, 2).system._active, 'non-Swarm keeps it');
+});
+
+test('direct line outcomes retain only the matching current input receipt', () => {
+  let receipt = { sequence: 51, tick: 60, phase: 'latch' };
+  const inputSystem = { currentLineActionReceipt: () => receipt };
+  const empty = buildHarness([], { inputSystem });
+  fireLatch(empty);
+  assert.deepEqual(empty.events.denied.at(-1).lineActionReceipt, receipt);
+  receipt = { ...receipt, tick: 59 };
+  fireLatch(empty);
+  assert.equal(empty.events.denied.at(-1).lineActionReceipt, undefined);
+
+  const rock = asteroid(20, { pos: { x: 120, z: 0 } });
+  const h = buildHarness([rock], { aimWorld: rock.pos, inputSystem });
+  receipt = { sequence: 52, tick: 60, phase: 'latch' };
+  fireLatch(h);
+  assert.deepEqual(h.events.latched.at(-1).lineActionReceipt, receipt);
+
+  h.state.input.actions.massline = { cut: true };
+  receipt = { sequence: 53, tick: 60, phase: 'cut' };
+  h.kernel.attachments = { ...h.attachments, cut: () => ({ ok: false, reason: 'cut_rejected' }) };
+  h.system.update(DT, h.state);
+  assert.deepEqual(h.events.cutDenied.at(-1).lineActionReceipt, receipt);
+
+  h.kernel.attachments = h.attachments;
+  receipt = { sequence: 54, tick: 60, phase: 'cut' };
+  h.system.update(DT, h.state);
+  assert.deepEqual(h.events.cut.at(-1).lineActionReceipt, receipt);
 });

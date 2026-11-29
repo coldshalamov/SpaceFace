@@ -29,13 +29,18 @@ function constValue(name) {
 }
 
 test('integrated graphics render native up to 1.5x in every quality mode (no Auto-only 1x ceiling)', () => {
-  const body = functionBody('applyRendererSize');
+  const body = functionBody('rendererPixelRatio');
   const capLine = body.split(/\r?\n/).find((line) => /const tierCap\s*=/.test(line));
-  assert.ok(capLine, 'applyRendererSize computes a per-tier pixel-ratio cap');
+  assert.ok(capLine, 'the renderer computes a per-tier pixel-ratio cap');
   assert.match(capLine, /tier === 'integrated' \? 1\.5/, 'the integrated tier caps the pixel ratio at 1.5');
   assert.doesNotMatch(capLine, /auto/i,
     'the cap must not depend on the Auto quality mode: an Auto-only 1x ceiling is what made the owner\'s picture blurry');
   assert.doesNotMatch(body, /autoIntegrated/, 'no Auto-only integrated pixel-ratio ceiling');
+});
+
+test('the parked viewport and live backing use the same pixel-ratio policy', () => {
+  assert.match(functionBody('applyRendererSize'), /renderer\.setPixelRatio\(rendererPixelRatio\(state\)\)/);
+  assert.match(src, /const pixelRatio = rendererPixelRatio\(this\.state\);\s*this\.state\.render\.windowGpuParkedViewport = \{/);
 });
 
 test('automatic relief never softens the raster below the drawing buffer', () => {

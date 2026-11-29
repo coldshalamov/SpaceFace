@@ -271,8 +271,9 @@ test('an exact-target refill keeps this renderer\'s current live GPU copy withou
   const subject = loaded.createInstance().root;
   live.compressed.needsUpdate = true;
   const records = new Map();
+  const gl = { isContextLost: () => false };
   const renderer = { properties: { get: texture => records.get(texture) },
-    getContext: () => ({ isContextLost: () => false }),
+    getContext: () => gl,
     initTexture(texture) { records.set(texture, { __version: texture.version, __webglTexture: {} }); } };
   try {
     await prepareStartupGpuResidency(renderer, subject, { includeGeometry: false, yieldToMain: async () => {} });
@@ -291,8 +292,9 @@ test('cold, restored, changed-version, missing-handle and lost-context refills k
     const subject = loaded.createInstance().root;
     live.compressed.needsUpdate = true;
     let records = new Map(), lost = false;
+    const gl = { isContextLost: () => lost };
     const renderer = { properties: { get: texture => records.get(texture) },
-      getContext: () => ({ isContextLost: () => lost }),
+      getContext: () => gl,
       initTexture(texture) { records.set(texture, { __version: texture.version, __webglTexture: {} }); } };
     try {
       await prepareStartupGpuResidency(renderer, subject, { includeGeometry: false, yieldToMain: async () => {} });

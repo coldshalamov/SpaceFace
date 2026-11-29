@@ -226,9 +226,8 @@ test('moving prograde projection retains exact per-HUD records at high refresh',
       else assert.deepEqual(presentation, expectedPresentation,
         `${fps} FPS preserves the same final prograde placement and visibility`);
       assert.equal(prograde.style.opacity, '0.900', `${fps} FPS leaves the moving prograde cue visible`);
-      const heatReadout = fixture.document.querySelectorAll('.orr-cluster__read')
-        .find((row) => row.querySelector('.orr-label')?.textContent === 'Heat');
-      const heatValue = heatReadout?.querySelector('.orr-value');
+      const heatValue = fixture.document.querySelector('[data-meter="heat"]')?.querySelector('.orr-value');
+      assert.ok(heatValue, 'the active visor mounts its weapon-heat reading');
       fixture.player.data.weapons.push({ _heat: 87, heatMax: 100 });
       for (let i = 0; i < Math.ceil(fps * 0.5); i += 1) fixture.hud.frame(1 / fps);
       assert.equal(heatValue?.textContent, '87%',

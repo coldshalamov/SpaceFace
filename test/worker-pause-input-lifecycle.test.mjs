@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 
-test('a worker pause between fixed ticks discards old clicks and samples fresh input on resume', async () => {
+test('a worker pause between fixed ticks discards old taps and samples fresh input on resume', async () => {
   const sim = createSimHost();
   try {
     const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url)));
@@ -18,12 +18,11 @@ test('a worker pause between fixed ticks discards old clicks and samples fresh i
     const ring = createSimCommandRing();
     let tick = 0;
     const drain = steps => sim.tick({ tick: ++tick, steps, ackEnd: init.initRebuild?.end ?? 0, commands: ring.drain() });
-    const mouse = type => pushLaneCommand(ring, { kind: 'domEvent', d: { type, button: 2, clientX: 40, clientY: 40 } });
     const tap = () => {
-      mouse('mousedown');
-      mouse('mouseup');
-      for (const pressed of [true, false]) {
-        pushLaneCommand(ring, { kind: 'domEvent', d: { type: pressed ? 'keydown' : 'keyup', code: 'KeyU', pressed } });
+      for (const code of ['KeyF', 'KeyU']) {
+        for (const pressed of [true, false]) {
+          pushLaneCommand(ring, { kind: 'domEvent', d: { type: pressed ? 'keydown' : 'keyup', code, pressed } });
+        }
       }
     };
 

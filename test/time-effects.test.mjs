@@ -1072,7 +1072,9 @@ function testWriterAndRuntimeContracts(auditWriters, formatFindings) {
     const code = body
       .replace(/\/\*[\s\S]*?\*\//g, ' ')
       .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
-    const reserve = code.indexOf("runTransitionGuard.begin('load')");
+    assert.match(main, /const reserveLoadedGameTransition = \(\) => \{[\s\S]*?runTransitionGuard\.begin\('load'\)/,
+      'the shared load reservation takes the guard token');
+    const reserve = code.indexOf('reserveLoadedGameTransition()');
     assert.ok(reserve !== -1, 'save restore must reserve a load token');
     const emit = code.indexOf('bus.emit');
     assert.ok(emit === -1 || reserve < emit,

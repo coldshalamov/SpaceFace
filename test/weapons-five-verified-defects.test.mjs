@@ -7,6 +7,7 @@ import { handlePayloadSectorTransition, spawnPayloadEntity } from '../src/combat
 import { createSurfaceContactReceipt } from '../src/core/surfaceContact.js';
 import { stampOccupantGeneration } from '../src/core/entity.js';
 import { createBus } from '../src/core/eventBus.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import { weapons } from '../src/systems/weapons.js';
 
@@ -80,6 +81,42 @@ function makeHarness(overrides = {}) {
   });
   return { bus, state, helpers, system, spawned, hops, paidHits };
 }
+
+test('a seeded New Game repeats the first shot and recoil across app boot seeds', () => {
+  function firstShot(bootSeed) {
+    const { bus, state, helpers, system, spawned } = makeHarness({
+      state: { meta: { seed: bootSeed }, input: { fire: true, aimAngle: -1.66 } },
+    });
+    const bootEntropySeed = state.weaponsEntropy.seed0;
+    const runSeed = 73311;
+    state.meta = { seed: runSeed };
+    bus.emit('game:newGame', { seed: runSeed });
+    const player = helpers.spawnEntity({
+      id: state.playerId,
+      type: 'ship',
+      isPlayer: true,
+      cap: 100,
+      rot: 0,
+      flags: {},
+      data: { weapons: [{ defId: 'wpn_concussion_cannon_m' }] },
+    });
+
+    system.update(1 / 60, state);
+
+    const projectile = spawned.find((entity) => entity.type === 'projectile');
+    assert.ok(projectile);
+    const recoil = consumePhysicsCommand(player).impulses[0];
+    assert.ok(Math.hypot(recoil.x, recoil.z) > 0);
+    return { bootEntropySeed, direction: projectile.rot, recoil: [recoil.x, recoil.z],
+      entropy: state.weaponsEntropy };
+  }
+
+  const { bootEntropySeed: bootA, ...shotA } = firstShot(123);
+  const { bootEntropySeed: bootB, ...shotB } = firstShot(987);
+  assert.notEqual(bootA, bootB);
+  assert.deepEqual(shotA, shotB);
+  assert.deepEqual(shotA.entropy, { seed0: hash32(73311, 'weapons'), draws: 2, stream: 'weapons' });
+});
 
 function registerBolt(harness, spec, runtime, extras = {}) {
   const damage = extras.damage == null ? 8 : extras.damage;

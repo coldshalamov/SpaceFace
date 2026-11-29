@@ -44,8 +44,9 @@ function makePortBlueprint() {
   const geometry = new THREE.BoxGeometry(0.08, 0.08, 0.08);
   const atlas = new THREE.DataTexture(new Uint8Array([64, 72, 76, 255]), 1, 1);
   atlas.needsUpdate = true;
-  const staticMaterial = new THREE.MeshStandardMaterial({ color: 0x4b4540, map: atlas });
-  const thrustMaterial = new THREE.MeshStandardMaterial({ color: 0x33210b, emissive: 0x110804 });
+  // The release atlas is also wired as a whole-surface emissive map by the glTF export.
+  const staticMaterial = new THREE.MeshStandardMaterial({ color: 0x4b4540, map: atlas, emissive: 0xffffff, emissiveMap: atlas });
+  const thrustMaterial = staticMaterial; // The release uses the same atlas on the thruster.
   const primitives = [
     { name: 'LOD0_cargo_port', geometry, material: staticMaterial, matrix: translate(0, 0, 0), tags: { lod: 'lod0' } },
     { name: 'LOD1_cargo_port', geometry, material: staticMaterial, matrix: translate(0, 0, 0), tags: { lod: 'lod1' } },
@@ -119,7 +120,9 @@ test('Cargo port release, manifest, package, and pilot bind to the selected runt
 });
 
 test('Cargo port hierarchy binds, stages five crates, and isolates only the thruster materials', async () => {
-  const loader = loaderFor(makePortBlueprint());
+  const blueprint = makePortBlueprint();
+  const originalAtlasMaterial = blueprint.primitives[0].material;
+  const loader = loaderFor(blueprint);
   const group = await loader.loadWorksPart('place_works_cargo_port');
   assert.ok(group, 'loader returned no group');
   const authored = bindAuthoredCargoPort(group);
@@ -133,22 +136,29 @@ test('Cargo port hierarchy binds, stages five crates, and isolates only the thru
   assert.deepEqual(authored.dyn.crates.map((c) => c.visible), [true, true, true, true, true]);
   authored.dyn.setCrateStage(0);
   assert.deepEqual(authored.dyn.crates.map((c) => c.visible), [false, false, false, false, false]);
-  // Only the two thruster shells are instance-owned; everything else stays shared.
+  // The structure shares one corrected shell, while the thruster remains independently driven.
+  const structure = [];
   const thrusterShells = [];
-  const sharedShells = [];
   group.traverse((node) => {
     if (!node.isMesh) return;
     const rows = Array.isArray(node.material) ? node.material : [node.material];
     for (const material of rows) {
-      if (material.userData?.worksInstanceOwned === true) thrusterShells.push(node.name);
-      else sharedShells.push(node.name);
+      if (/^LOD[01]_pod_thruster$/u.test(node.name)) thrusterShells.push(material);
+      else structure.push(material);
     }
   });
-  assert.deepEqual(thrusterShells.sort(), ['LOD0_pod_thruster', 'LOD1_pod_thruster']);
-  assert.ok(sharedShells.includes('LOD0_cargo_port') && sharedShells.includes('LOD1_crate_4'));
+  assert.equal(thrusterShells.length, 2);
+  assert.ok(thrusterShells.every((m) => m.userData?.worksInstanceOwned === true));
+  assert.ok(structure.length > 2 && structure.every((m) => m === structure[0]));
+  assert.equal(structure[0].emissiveMap, null);
+  assert.equal(structure[0].emissive.getHex(), 0);
+  assert.ok(structure[0].map, 'the color atlas remains in use');
+  assert.equal(originalAtlasMaterial.emissiveMap, originalAtlasMaterial.map, 'cached blueprint remains untouched');
   // The thruster is the only mutable surface; the port has no lamp (documented no-op).
   authored.dyn.setThruster(2.4);
   authored.dyn.setLamp(0x7cd9a2, 1);
+  assert.ok(thrusterShells.every((m) => m.emissiveIntensity === 2.4));
+  assert.equal(structure[0].emissiveIntensity, 0);
   assert.ok(authored.dyn.pod, 'berthed courier pod_root must be exposed');
   loader.releaseWorksPart(group);
 });

@@ -6,12 +6,37 @@ import { render } from '../src/render/renderer.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { planFoundryRim } from '../src/systems/survivalArena.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
+import { createCompiledWorldDrawCommands } from '../src/render/compiledWorldDrawCommands.js';
+
+test('the Foundry intro uses its remaining preparation slot for the first scheduled ship', async () => {
+  const attempted = [];
+  const state = { mode: 'flight', run: { phase: 'wave_intro' }, render: {} };
+  const owner = {
+    state,
+    renderer: {},
+    scene: new THREE.Scene(),
+    vf: { build(entity) {
+      attempted.push(entity.type);
+      state.run.phase = 'active';
+      return null;
+    } },
+  };
+  const rows = [
+    { key: 1, capacity: 1, warmCount: 1, exemplar: { type: 'asteroid', data: {} } },
+    { key: 2, capacity: 1, warmCount: 1, enemyId: 'wasp_swarmer', opensWave: true, scheduled: 1,
+      exemplar: { type: 'ship', data: {} } },
+  ];
+  const result = await render._prepareFlightStockReserve.call(owner, rows, () => state.run.phase === 'wave_intro', 2);
+  assert.deepEqual(attempted, ['ship']);
+  assert.equal(result.finishedPhase, 'active');
+  assert.equal(owner.scene.children.length, 0);
+});
 
 test('Foundry scenery mounts exclusively on Swarm Foundry entry and retires with the renderer', () => {
-  const run = Object.freeze({ arenaId: FOUNDRY_ARENA_ID });
+  const run = Object.freeze({ kind: 'survival', arenaId: FOUNDRY_ARENA_ID });
   const player = Object.freeze({ pos: Object.freeze({ x: 600, z: 400 }) });
   const entities = new Map([[1, player]]);
-  const state = Object.freeze({ run, entities, playerId: 1,
+  const state = Object.freeze({ mode: 'flight', run, entities, playerId: 1,
     settings: Object.freeze({ video: Object.freeze({ shadows: false }) }) });
   const owner = {
     state,
@@ -21,6 +46,7 @@ test('Foundry scenery mounts exclusively on Swarm Foundry entry and retires with
     _syncShadowMapEnabled() {},
     _updateShadowFollow() {},
     _syncFoundrySet: render._syncFoundrySet,
+    _reconcileFoundrySetWithRun: render._reconcileFoundrySetWithRun,
   };
   for (const [event, arena] of [['sector:enter', run.arenaId], ['swarm:arenaEntered', 'lagrange_crucible']]) {
     assert.equal(isFoundrySetEntry(event, arena), false);
@@ -30,11 +56,17 @@ test('Foundry scenery mounts exclusively on Swarm Foundry entry and retires with
   assert.equal(owner._syncFoundrySet('swarm:arenaEntered', run), true);
   assert.equal(owner._syncFoundrySet('swarm:arenaEntered', run), false);
   assert.equal(owner.scene.children.length, 1);
+  const deck = owner._foundrySet.root;
+  assert.equal(owner._syncFoundrySet('sector:enter', run), false, 'an ordinary sector update preserves the active Foundry');
+  assert(owner._foundrySet.root === deck, 'the same scene root stays attached');
+  deck.removeFromParent();
+  assert.equal(owner._reconcileFoundrySetWithRun(), true, 'the live run restores an unexpectedly detached deck');
+  assert.equal(owner.scene.children.length, 1);
   // Owner release checklist 2026-11-20: Shadows Off must mean off in the Foundry too. The set
   // used to force the sun shadow map on over the player's setting.
   assert.equal(owner._shadowSettingOn, false, 'the Foundry honours Shadows Off');
   assert.deepEqual([...entities], [[1, player]]);
-  assert.equal(owner._syncFoundrySet('sector:enter', run), true);
+  assert.equal(owner._syncFoundrySet('sector:enter', { kind: 'adventure' }), true);
   assert.equal(owner.scene.children.length, 0);
   assert.equal(owner._shadowSettingOn, false);
 });
@@ -54,7 +86,10 @@ test('the Foundry keeps shadows when the player turns them on', () => {
   };
   assert.equal(owner._syncFoundrySet('swarm:arenaEntered', run), true);
   assert.equal(owner._shadowSettingOn, true);
+  const casters = owner._foundrySet.root.children.filter(object => object.castShadow);
+  assert.ok(casters.length > 0);
   owner._syncFoundrySet('sector:enter', run);
+  assert.ok(casters.every(object => object.castShadow === false));
 });
 
 test('bank foundations use the existing contact footprint and follow the render origin', () => {
@@ -85,6 +120,25 @@ test('bank foundations use the existing contact footprint and follow the render 
   assert.equal(bankLenses.instanceColor, null, 'bank marker lenses omit unused instanceColor to share program');
   set.dispose();
   assert.equal(scene.children.length, 0);
+});
+
+test('the compiled Foundry trial admits the owned deck layout and revokes it on retirement', () => {
+  const previous = globalThis.__sfRfx;
+  globalThis.__sfRfx = { ...previous, compiledWorldDrawCommands: true };
+  const scene = new THREE.Scene();
+  const set = createFoundrySet(scene);
+  try {
+    const commands = createCompiledWorldDrawCommands();
+    const deck = set.root.getObjectByName('Foundry deck foundation').geometry;
+    assert.ok(commands.layoutFor(deck, deck.index));
+    const moving = set.root.getObjectByName('Foundry bank foundations').geometry;
+    assert.equal(commands.layoutFor(moving, moving.index), null);
+    set.dispose();
+    assert.equal(commands.layoutFor(deck, deck.index), null);
+  } finally {
+    set.dispose();
+    globalThis.__sfRfx = previous;
+  }
 });
 
 test('Foundry set pieces mount their authored LOD1 body, once per source record', async () => {

@@ -5,7 +5,7 @@ import { HullScorchPool } from '../src/render/weapons/contactMarks.js';
 import { DistortionField } from '../src/render/weapons/distortionField.js';
 import { WeaponRibbonPool } from '../src/render/weapons/ribbonPool.js';
 
-function spawn(pool, entityId) {
+function spawn(pool, entityId, lifetime = {}) {
   return pool.spawn({
     entityId,
     x: entityId,
@@ -15,8 +15,39 @@ function spawn(pool, entityId) {
     colorHead: '#ffffff',
     colorTail: '#ffffff',
     linger: 1,
+    ...lifetime,
   });
 }
+
+test('reused projectile IDs start a fresh ribbon across births and world epochs', () => {
+  const pool = new WeaponRibbonPool(null, { capacity: 3, segments: 4 });
+  const entityId = 41;
+  try {
+    const original = spawn(pool, entityId, { occupantGeneration: 1, worldEpoch: 1, x: 10 });
+    pool.pushHead(entityId, 12, 0, 0);
+    pool.detachReleased(entityId, 1, 1);
+    assert.equal(pool.byEntity.get(entityId), original);
+    assert.equal(pool.histLen[original], 2);
+
+    pool.detachReleased(entityId, 2, 1);
+    assert.equal(pool.byEntity.has(entityId), false);
+    const nextBirth = spawn(pool, entityId, { occupantGeneration: 2, worldEpoch: 1, x: 60 });
+    const nextWorld = spawn(pool, entityId, { occupantGeneration: 2, worldEpoch: 2, x: 90 });
+    assert.equal(new Set([original, nextBirth, nextWorld]).size, 3);
+    assert.equal(pool.histLen[nextWorld], 1);
+    assert.equal(pool.hist[nextWorld * pool.segments * 3], 90);
+    assert.equal(pool.hist[original * pool.segments * 3], 12);
+
+    pool.update(1);
+    assert.equal(pool.live, 1);
+    assert.equal(pool.byEntity.get(entityId), nextWorld);
+    pool.release(entityId);
+    pool.update(1);
+    assert.equal(pool.byEntity.has(entityId), false);
+  } finally {
+    pool.dispose();
+  }
+});
 
 test('saturated weapon ribbons rotate eviction across pool slots', () => {
   const pool = new WeaponRibbonPool(null, { capacity: 2, segments: 4 });

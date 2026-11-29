@@ -32,6 +32,41 @@ test('CSP-safe polling fails closed on invalid inputs', async () => {
   assert.throws(() => installCspSafePlaywrightPolling({}, {}), /requires a live Page/);
 });
 
+test('paging conditions time out when Chromium never answers an evaluation', async () => {
+  let calls = 0;
+  let waits = 0;
+  const pending = Promise.withResolvers();
+  const page = {
+    evaluate() { calls++; return pending.promise; },
+    async waitForTimeout() { waits++; },
+  };
+  installCspSafePlaywrightPolling(page);
+  await assert.rejects(page.waitForFunction(() => false, null, { timeout: 20 }), {
+    name: 'TimeoutError', message: /timed out after 20ms/,
+  });
+  pending.resolve(false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 1);
+  assert.equal(waits, 0, 'a late protocol reply cannot restart the expired polling loop');
+});
+
+test('CSP-safe selector polling times out on an unanswered element handle', async () => {
+  const pending = Promise.withResolvers();
+  let disposed = false;
+  const page = {
+    evaluate: async () => true,
+    evaluateHandle: () => pending.promise,
+    async waitForTimeout() {},
+  };
+  installCspSafePlaywrightPolling(page);
+  await assert.rejects(page.waitForSelector('#test', { timeout: 20 }), {
+    name: 'TimeoutError', message: /Timeout 20ms exceeded/,
+  });
+  pending.resolve({ async dispose() { disposed = true; } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(disposed, true);
+});
+
 test('page-condition consumers accept direct CSP values and native-style handles', async () => {
   const direct = { ready: true, source: 'csp-polling' };
   assert.equal(await consumePageConditionValue(direct), direct);

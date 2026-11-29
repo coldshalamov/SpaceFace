@@ -25,8 +25,10 @@ import {
 import {
   DEEP_SKY_PLATES, DEEP_SKY_MAX_RESIDENT, DeepSkyPlateResidency, deepSkyPeakResidentBytes,
 } from '../src/render/deepSkyPlates.js';
+import { HEAVY_ADMISSION_EVENTUAL_SKIP } from '../src/render/admissionSliceBudget.js';
+import { SpaceBackground } from '../src/render/spaceBackground.js';
 import {
-  SECTOR_VISUAL_PROFILES, resolveBackgroundPaintedSky,
+  SECTOR_VISUAL_PROFILES, resolveBackgroundPaintedSky, resolveBackgroundSky,
 } from '../src/data/sectorVisualProfiles.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -150,9 +152,9 @@ function fakeResidency({ lastPresentDtMs = 10, mode = undefined } = {}) {
   const uploaded = [];
   const state = { ...(mode ? { mode } : {}), render: { lastPresentDtMs } };
   const loader = {
-    load(url, onLoad) {
+    load(url, onLoad, _onProgress, onError) {
       const texture = { url, disposed: false, dispose() { this.disposed = true; disposed.push(url); } };
-      loads.push({ url, onLoad, texture });
+      loads.push({ url, onLoad, onError, texture });
       return texture;
     },
   };
@@ -160,6 +162,41 @@ function fakeResidency({ lastPresentDtMs = 10, mode = undefined } = {}) {
   const residency = new DeepSkyPlateResidency({ loader, renderer, state });
   return { residency, loads, disposed, uploaded, state };
 }
+
+test('opening sky requires both authored uploads and binds their strengths before flight advances', (t) => {
+  const plate = fakeResidency({ mode: 'loading' });
+  const base = fakeResidency({ mode: 'loading' });
+  const uniforms = { uPaintedSky: {}, uSkyBase: {}, uPaintedSkyStrength: { value: 0 }, uSkyBaseStrength: { value: 0 } };
+  const bg = Object.assign(Object.create(SpaceBackground.prototype), {
+    deepSkyPlates: plate.residency, deepSkyBases: base.residency, layerMaterial: { uniforms }, layers: [],
+  });
+  const helios = SECTOR_VISUAL_PROFILES.helios_core;
+  bg._requestSkyPlate(helios);
+  assert.equal(bg.completeOpeningSky(), 'pending');
+  plate.loads[0].onLoad();
+  assert.equal(plate.residency.pump({ beforeFlight: true }), true);
+  assert.equal(bg.completeOpeningSky(), 'pending');
+  assert.equal(uniforms.uPaintedSkyStrength.value, 0);
+  base.loads[0].onLoad();
+  assert.equal(base.residency.pump({ beforeFlight: true }), true);
+  assert.equal(bg.completeOpeningSky(), 'ready');
+  assert.equal(uniforms.uPaintedSky.value, plate.loads[0].texture);
+  assert.equal(uniforms.uSkyBase.value, base.loads[0].texture);
+  assert.equal(uniforms.uPaintedSkyStrength.value, resolveBackgroundPaintedSky(helios).strength);
+  assert.equal(uniforms.uSkyBaseStrength.value, resolveBackgroundSky(helios).strength);
+
+  bg._requestSkyPlate(SECTOR_VISUAL_PROFILES.fringe);
+  t.mock.method(console, 'error', () => {});
+  base.loads[1].onError(new Error('fixture decode failure'));
+  assert.equal(base.residency.transitioning, false);
+  assert.equal(base.residency.readyId, 'sky-helios-orbital-void');
+  assert.equal(bg.completeOpeningSky(), 'failed');
+
+  bg._requestSkyPlate(null);
+  assert.equal(bg.completeOpeningSky(), 'ready');
+  assert.equal(uniforms.uPaintedSkyStrength.value, 0);
+  assert.equal(uniforms.uSkyBaseStrength.value, 0);
+});
 
 test('residency never holds more than one active plate plus one incoming', () => {
   const { residency, loads } = fakeResidency();
@@ -203,9 +240,7 @@ test('the plate upload waits for a frame with room, and is never skipped forever
 
   // A 48 ms present is a frame in trouble. Uploading 10.7 MB into it is the exact hitch this gate
   // exists to prevent, and until the upload happens the plate must not be reported as live.
-  // c828480b65d1 cut HEAVY_ADMISSION_EVENTUAL_SKIP to 3, so only two late frames skip before the
-  // bound force-admits; the starvation guarantee itself is proven by the next test but one.
-  for (let frame = 0; frame < 2; frame++) {
+  for (let frame = 0; frame < HEAVY_ADMISSION_EVENTUAL_SKIP - 1; frame++) {
     assert.equal(residency.pump(), false, `uploaded during a late frame (${frame})`);
     assert.equal(uploaded.length, 0);
     assert.equal(residency.readyId, null, 'a plate must not go live before its upload');
@@ -218,6 +253,25 @@ test('the plate upload waits for a frame with room, and is never skipped forever
   assert.equal(residency.readyId, 'core-lantern-shelf',
     'only after initTexture may the sky start blending the plate in');
   assert.equal(residency.stats().uploads, 1);
+});
+
+test('an unsuccessful GPU upload leaves the incoming sky pending', () => {
+  const { residency, loads } = fakeResidency();
+  residency.request('helios-amber-estuary');
+  loads[0].onLoad();
+  assert.equal(residency.pump(), true);
+  const previous = residency.activeTexture;
+  const upload = residency.renderer.initTexture;
+  residency.request('core-lantern-shelf');
+  loads[1].onLoad();
+  residency.renderer.initTexture = () => { throw new Error('GPU upload refused'); };
+  assert.equal(residency.pump(), false);
+  assert.equal(residency.activeTexture, previous);
+  assert.equal(residency.readyId, 'helios-amber-estuary');
+  assert.equal(residency.pendingId, 'core-lantern-shelf');
+  residency.renderer.initTexture = upload;
+  assert.equal(residency.pump(), true);
+  assert.equal(residency.readyId, 'core-lantern-shelf');
 });
 
 test('the opening cook may upload the sky behind the loading shell; flight never skips the frame-room gate', () => {

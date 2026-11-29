@@ -6,6 +6,7 @@ import { build, transform } from 'esbuild';
 
 import * as THREE from 'three';
 import * as RetailTHREE from '../vendor/three.module.js';
+import { createUnreadyDrawableGuard, retireScenePipelineReadinessPrograms } from '../src/render/bloom.js';
 
 import {
   derivePilotSemanticManifest,
@@ -20,19 +21,30 @@ import {
 import {
   beginAuthoredInstanceMeshDisposeRegistrationProbe,
   buildAuthoredPlaceProp,
+  createFoundryFlightPreparationEntity,
   disposePreparedAuthoredBoundary,
+  disposeRejectedFoundryFlightBoundary,
   dumpAuthoredInstancePoolState,
   endAuthoredInstanceMeshDisposeRegistrationProbe,
   inspectAuthoredBoundaryRegistrations,
+  getFlightRootTemplateCacheDiagnostics,
   invalidatePartsLibraryCaches,
+  parkFoundryFlightBoundary,
+  reconcileFoundryFlightBoundaries,
   preloadAuthoredPartLibrary,
   prepareAuthoredInstancePoolsForContextLoss,
   prepareAuthoredVisualPipelines,
   publishPreparedAuthoredBoundary,
   syncAuthoredInstancePools,
+  stageFoundryFlightBoundary,
+  takeFoundryFlightBoundary,
   upgradeAuthoredPlaceBoundaryForProbe,
+  visitAuthoredInstancePoolOwnerSlots,
   wrapShipWithAuthoredParts,
 } from '../src/render/partsLibrary.js';
+import { makeSwarmStockVisualSpec, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
+import { bindAuthoredMotion, validateMotionBank } from '../src/contracts/motionBank.js';
+import { attachAuthoredMotionDriver, authoredMotionControllersFor } from '../src/render/authoredMotion.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 import { detachStaleWebGlDisposeListeners } from '../src/render/contextResourceLifecycle.js';
 import { drawableHideSession, touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
@@ -370,6 +382,152 @@ test('retail Three keeps clip-depth ordering for meshes, instance bounds and spr
   material.dispose();
   spriteMaterial.dispose();
   renderer.dispose();
+});
+
+test('retail exact presented program selection preserves ordered passes, handback and context recovery', () => {
+  function run(exact) {
+    const prior = globalThis.__sfRfx;
+    globalThis.__sfRfx = { ...prior, exactPresentedProgramSelection: exact };
+    const canvas = createEventCanvas();
+    const context = createDeterministicWebGl2Context(canvas);
+    let links = 0;
+    let programOrdinal = 0;
+    let activeProgram;
+    let activeDraw;
+    let drawLog = [];
+    context.linkProgram = () => { links++; };
+    context.createProgram = () => ({ ordinal: ++programOrdinal });
+    context.useProgram = (program) => { activeProgram = program; };
+    context.drawElements = () => { drawLog.push([...activeDraw, activeProgram.ordinal]); };
+    const renderer = new RetailTHREE.WebGLRenderer({ canvas, context });
+    const scene = new RetailTHREE.Scene();
+    const camera = new RetailTHREE.PerspectiveCamera(50, 1, 0.1, 100);
+    camera.position.z = 5;
+    const light = new RetailTHREE.DirectionalLight();
+    light.position.z = 4;
+    light.castShadow = true;
+    light.shadow.mapSize.set(4, 4);
+    renderer.shadowMap.enabled = true;
+    scene.add(light, light.target);
+    const geometry = new RetailTHREE.BoxGeometry();
+    const oldMaterial = new RetailTHREE.MeshStandardMaterial();
+    const nextMaterial = new RetailTHREE.MeshLambertMaterial();
+    const newActorMaterial = new RetailTHREE.MeshBasicMaterial();
+    const normalMaterial = new RetailTHREE.MeshNormalMaterial();
+    const colorTarget = new RetailTHREE.WebGLRenderTarget(8, 8);
+    const normalTarget = new RetailTHREE.WebGLRenderTarget(8, 8);
+    const mesh = (name, material, x) => {
+      const object = new RetailTHREE.Mesh(geometry, material);
+      object.position.x = x;
+      object.onBeforeRender = () => { activeDraw = [renderer.__sfGraphNormalPass ? 'normal' : 'color', name]; };
+      object.onBeforeShadow = () => { activeDraw = ['shadow', name]; };
+      return object;
+    };
+    const pilot = mesh('pilot', oldMaterial, -1);
+    const escort = mesh('escort', oldMaterial, 1);
+    const arrival = mesh('arrival', newActorMaterial, 0);
+    pilot.renderOrder = 1;
+    escort.renderOrder = 2;
+    arrival.renderOrder = 3;
+    pilot.castShadow = true;
+    scene.add(pilot, escort);
+    let now = 0;
+    const queued = [];
+    renderer.__sfDrawGuardNow = () => now;
+    renderer.userData = { spacefaceQueuePipelineAdmission: object => { queued.push(object); } };
+    const guard = createUnreadyDrawableGuard(renderer);
+    let propertyReads = 0;
+    const readProperties = renderer.properties.get;
+    renderer.properties.get = (key) => {
+      if (key?.isMaterial) propertyReads++;
+      return readProperties(key);
+    };
+    function frame({ presented = true, mutate, normals = true } = {}) {
+      drawLog = [];
+      renderer.setRenderTarget(colorTarget);
+      if (presented) guard.hide(scene, colorTarget);
+      try {
+        mutate?.();
+        const captured = renderer.renderAndCaptureList(scene, camera);
+        if (normals && captured) {
+          scene.overrideMaterial = normalMaterial;
+          renderer.__sfGraphNormalPass = true;
+          renderer.setRenderTarget(normalTarget);
+          renderer.renderCapturedList(scene, camera, captured);
+        }
+        return drawLog;
+      } finally {
+        scene.overrideMaterial = null;
+        renderer.__sfGraphNormalPass = false;
+        if (presented) guard.restore();
+      }
+    }
+
+    try {
+      frame({ presented: false });
+      frame();
+      const beforeWarm = propertyReads;
+      const steady = frame();
+      const warmReads = propertyReads - beforeWarm;
+      assert.deepEqual(steady.map(([pass, name]) => [pass, name]), [
+        ['shadow', 'pilot'], ['color', 'pilot'], ['color', 'escort'], ['normal', 'pilot'], ['normal', 'escort'],
+      ]);
+
+      const beforeSwap = links;
+      const handback = frame({ mutate: () => { pilot.material = nextMaterial; }, normals: false });
+      assert.deepEqual(handback, steady.slice(0, 3), 'pending fit retains its earlier GPU program');
+      assert.equal(links, beforeSwap, 'late fit never links in the presented frame');
+      assert.deepEqual(queued, [pilot]);
+      frame({ presented: false });
+      const fitted = frame();
+      assert.notEqual(fitted.find(([pass, name]) => pass === 'color' && name === 'pilot')[2], handback[1][2]);
+
+      const beforeArrival = links;
+      // Add after the scene readiness scan to exercise the real late-draw gate.
+      let refused, released;
+      renderer.setRenderTarget(colorTarget);
+      guard.hide(scene, colorTarget);
+      try {
+        scene.add(arrival);
+        refused = frame({ presented: false, normals: false });
+        assert.equal(refused.some(([, name]) => name === 'arrival'), false);
+        assert.equal(links, beforeArrival);
+        now = 1600;
+        released = frame({ presented: false, normals: false });
+      } finally {
+        scene.remove(arrival);
+        guard.restore();
+      }
+      assert.equal(released.some(([pass, name]) => pass === 'color' && name === 'arrival'), true);
+      assert.equal(renderer.__sfCompileFailOpen, 1);
+      assert.equal(links, beforeArrival + 1);
+
+      retireScenePipelineReadinessPrograms(renderer);
+      canvas.emit('webglcontextlost', { preventDefault() {} });
+      assert.deepEqual(frame(), []);
+      canvas.emit('webglcontextrestored');
+      const beforeRecovery = links;
+      assert.deepEqual(frame(), []);
+      assert.equal(links, beforeRecovery, 'recovery invalidates the earlier warm proof');
+      frame({ presented: false });
+      const recovered = frame();
+      assert.deepEqual(recovered.map(([pass, name]) => [pass, name]), steady.map(([pass, name]) => [pass, name]));
+      assert.ok(recovered.every(([, , program]) => program > fitted.at(-1)[2]));
+      return { steady, handback, fitted, refused, released, recovered, warmReads };
+    } finally {
+      for (const resource of [geometry, oldMaterial, nextMaterial, newActorMaterial, normalMaterial, colorTarget, normalTarget]) {
+        resource.dispose();
+      }
+      renderer.dispose();
+      if (prior === undefined) delete globalThis.__sfRfx;
+      else globalThis.__sfRfx = prior;
+    }
+  }
+
+  const { warmReads: baselineReads, ...baseline } = run(false);
+  const { warmReads: candidateReads, ...candidate } = run(true);
+  assert.deepEqual(candidate, baseline);
+  assert.equal(baselineReads - candidateReads, baseline.steady.length, 'each stable draw skips one redundant material-property read');
 });
 
 test('retail Three reuses reflected programs across material disposal with bounded retention', () => {
@@ -1155,6 +1313,38 @@ test('repeated package-backed ship roots promote only eligible rigid surfaces in
       assert.notEqual(submittedMatrix.determinant(), 0,
         `production pool sync submits repeated authored root slot ${index}`);
     }
+    const ownerSlots = (owner) => {
+      const results = [];
+      const count = visitAuthoredInstancePoolOwnerSlots(scene, owner, (...slot) => results.push(slot));
+      assert.equal(count, results.length);
+      return results;
+    };
+    const [[firstMesh, firstProxy, firstIndex, firstSubmitted, firstEligibleForDraw]] = ownerSlots(first);
+    assert.deepEqual([firstMesh, firstProxy, firstSubmitted, firstEligibleForDraw], [pools[0], firstEligible, true, true]);
+    assert.deepEqual(ownerSlots(second), [[pools[0], secondEligible, 1 - firstIndex, true, true]]);
+    const matrix = new THREE.Matrix4();
+    firstMesh.getMatrixAt(firstIndex, matrix);
+    assert.deepEqual(matrix.elements, firstProxy.matrixWorld.elements.map(Math.fround));
+    const worldX = firstProxy.matrixWorld.elements[12];
+    firstProxy.matrixWorld.elements[12] += 0.000005;
+    assert.notDeepEqual(matrix.elements, firstProxy.matrixWorld.elements.map(Math.fround),
+      'the authored pose moved within the pool matrix reuse tolerance');
+    assert.deepEqual(ownerSlots(first), [[pools[0], firstEligible, firstIndex, true, true]]);
+    firstProxy.matrixWorld.elements[12] = 512.00002;
+    firstProxy.updateWorldMatrix = () => {};
+    syncAuthoredInstancePools(scene);
+    firstMesh.getMatrixAt(firstIndex, matrix);
+    assert.equal(firstProxy.matrixWorld.elements[12], 512.00002);
+    assert.equal(matrix.elements[12], Math.fround(firstProxy.matrixWorld.elements[12]));
+    assert.deepEqual(ownerSlots(first), [[pools[0], firstEligible, firstIndex, true, true]]);
+    delete firstProxy.updateWorldMatrix;
+    firstProxy.matrixWorld.elements[12] = worldX;
+    second.visible = false;
+    syncAuthoredInstancePools(scene);
+    assert.deepEqual(ownerSlots(second), [[pools[0], secondEligible, 1 - firstIndex, false, false]]);
+    assert.deepEqual(ownerSlots(first), [[pools[0], firstEligible, firstIndex, true, true]]);
+    second.visible = true;
+    syncAuthoredInstancePools(scene);
     assert.equal(firstInstance.nodes.get('eligible'), firstEligible,
       'promotion preserves the first package semantic-map object identity');
     assert.equal(firstInstance.planNodes.includes(firstEligible), true,
@@ -1185,6 +1375,8 @@ test('repeated package-backed ship roots promote only eligible rigid surfaces in
     let retiredPoolDisposals = 0;
     pools[0].addEventListener('dispose', () => { retiredPoolDisposals++; });
     scene.remove(second);
+    assert.deepEqual(ownerSlots(second), []);
+    assert.deepEqual(ownerSlots(first), [], 'promotion collapse retires the survivor slot too');
     assert.equal(scene.children.some((object) => object.userData?.spacefaceInstancePool), false,
       'dropping below two package owners demotes the survivor and retires its pool');
     assert.equal(firstEligible.isMesh, true);
@@ -2658,6 +2850,135 @@ async function packageShipFixture({ includeAuthoredNavLights = true } = {}) {
     },
   };
 }
+
+test('Foundry reserve transfers promoted slots and rejected roots release held template references', async () => {
+  const scene = new THREE.Scene(), renderer = {}, fixture = await packageShipFixture();
+  let touches = 0;
+  const state = { mode: 'flight', entities: new Map(), world: { currentSectorId: 'sector_helios_prime' },
+    run: { kind: 'survival', arenaId: 'helios_core' }, render: {
+      renderer, scene, firstPlayableFrameAt: 1,
+      compileObjectPipelines: async root => { root.userData.sfAdmittedOnce = true; return { skipped: false }; },
+      prepareAuthoredGpuResidency: async () => ({ skipped: false }),
+      touchSubjectExactTarget: async () => { touches++; return { skipped: false }; },
+    } };
+  const previousWindow = globalThis.window;
+  globalThis.window = { ...(previousWindow || {}), SF: { state } };
+  const options = { releaseMode: true, libraryScope: 'foundry-reserve-pool-lifetime', bootstrapPlan: {},
+    loadAuthoredPart: async url => ({ ...fixture.record, url, assetId: 'SF_WHOLESHIP_ASHLINE_DART' }) };
+  const build = async id => {
+    const spec = createFoundryFlightPreparationEntity({ ...makeSwarmStockVisualSpec('wasp_swarmer'), id });
+    const root = wrapShipWithAuthoredParts(spec, directAdmissionSubstrateFor(spec), options);
+    root.visible = false;
+    scene.add(root);
+    await root.userData.requestAuthoredUpgrade(renderer, scene, {
+      ...options, deferBoundaryPublication: true, deferPackagePoolActivation: true,
+    });
+    return { spec, root };
+  };
+  const roots = [];
+  try {
+    await preloadAuthoredPartLibrary(renderer, options);
+    const templateRefs = () => getFlightRootTemplateCacheDiagnostics().liveInstanceRefs;
+    const seed = await build(1000); roots.push(seed.root);
+    await disposeRejectedFoundryFlightBoundary(seed.root, state);
+    const first = await build(1001); roots.push(first.root);
+    const second = await build(1002); roots.push(second.root);
+    const pivot = authoredPackageInstance(first.root).nodes.get('nav');
+    let motionRoot = pivot;
+    while (motionRoot.parent !== first.root) motionRoot = motionRoot.parent;
+    pivot.visible = true;
+    const restPosition = pivot.position.toArray();
+    const restQuaternion = pivot.quaternion.toArray();
+    pivot.name = 'MOTION_REUSE_RETRO';
+    const motionBank = validateMotionBank({
+      schema: 'spaceface.rigidMotionBank.v1', rigId: 'reuse_retro', sourceAssetId: 'SF_REUSE_RETRO',
+      sourceGlbSha256: '0'.repeat(64), fps: 60,
+      bindings: [{ id: 'reuse_retro', node: pivot.name, parent: null,
+        restPose: { translation: restPosition, rotation: restQuaternion, scale: pivot.scale.toArray() }, requiredAtLod: [0] }],
+      clips: [{ name: 'sweep', durationS: 1, loop: false, endMode: 'rest',
+        channels: [{ group: 'reuse_retro', path: 'translation', times: [0, 0.5, 1], values: [0, 0, 0, 0, 1, 0, 0, 0, 0] }] }],
+    });
+    const controller = bindAuthoredMotion(motionRoot, motionBank);
+    attachAuthoredMotionDriver(motionRoot, first.spec, [controller]);
+    assert.equal(first.root.userData.authoredAssetState, 'authored-prepared');
+    assert.equal(second.root.userData.authoredAssetState, 'authored-prepared');
+    const slots = () => (dumpAuthoredInstancePoolState(scene)?.pools || []).flatMap(pool => pool.chunks)
+      .reduce((total, chunk) => total + chunk.slots, 0);
+    assert(slots() >= 2, 'the two same-family package candidates reserve active pool slots');
+    const key = representativeCombatRecipeForEntity(first.spec).key;
+    assert.equal(await stageFoundryFlightBoundary(first.spec, first.root, renderer, scene, { state, capacity: 1 }), true);
+    reconcileFoundryFlightBoundaries(renderer, scene, state, [{ key, capacity: 2, warmCount: 2 }]);
+    assert.equal(await stageFoundryFlightBoundary(second.spec, second.root, renderer, scene, { state, capacity: 2 }), true);
+    assert.equal(touches, 2, 'each final attached root was verified');
+    for (const { root } of [first, second]) {
+      const retro = root.getObjectByName('Retro_Bow_Assembly');
+      let promoted = 0;
+      retro?.traverse(node => { if (node.userData.spacefaceInstanceProxy === true) promoted++; });
+      assert(promoted > 0, 'stock retro hardware is among the transferred slots');
+    }
+    assert.equal(authoredPackageInstance(first.root).nodes.get('eligible').isMesh, false);
+    assert.equal(authoredPackageInstance(second.root).nodes.get('eligible').isMesh, false);
+    assert(slots() >= 2, 'moving the prepared owners off-scene preserves both promoted slots');
+    const beforeRejected = templateRefs();
+    const rejected = await build(1003); roots.push(rejected.root);
+    assert.equal(templateRefs(), beforeRejected + 1);
+    assert.equal(await stageFoundryFlightBoundary(rejected.spec, rejected.root, renderer, scene, { state, capacity: 2 }), false);
+    await disposeRejectedFoundryFlightBoundary(rejected.root, state);
+    assert.equal(templateRefs(), beforeRejected, 'rejected clone releases its template pin');
+    assert(slots() >= 2, 'rejection preserves both staged siblings');
+    const live = { ...makeSwarmStockVisualSpec('wasp_swarmer'), id: 2001, occupantGeneration: 8 };
+    const claimed = takeFoundryFlightBoundary(live, renderer, scene, state);
+    assert(claimed === first.root, 'the first live ship claims its prepared root');
+    assert(Number.isSafeInteger(claimed.userData.foundryPreparedRecipeKey));
+    assert.equal(touches, 2, 'claim makes no graphics calls');
+    scene.add(claimed);
+    syncAuthoredInstancePools(scene);
+    claimed.userData.presentationOccupantGeneration = live.occupantGeneration;
+    const firstControllers = authoredMotionControllersFor(live.id);
+    assert(firstControllers.length === 1 && firstControllers[0] === controller, 'the first life owns the prepared motion');
+    assert(controller.setState({ state: 'sweep', startTimeS: 0, generation: 9, noBridge: true }));
+    controller.update(0.5);
+    assert.notDeepEqual(pivot.position.toArray(), restPosition);
+    const siblingLife = { ...live, id: 2002, occupantGeneration: 9 };
+    assert(takeFoundryFlightBoundary(siblingLife, renderer, scene, state) === second.root, 'a concurrent life owns a different root');
+    scene.add(second.root);
+    second.root.userData.presentationOccupantGeneration = siblingLife.occupantGeneration;
+    reconcileFoundryFlightBoundaries(renderer, scene, state, [{ key, capacity: 2, warmCount: 0 }]);
+    assert.equal(parkFoundryFlightBoundary(second.root, renderer, scene, state, 5), true);
+    assert.equal(parkFoundryFlightBoundary(claimed, renderer, scene, state, 5), true);
+    assert.equal(authoredMotionControllersFor(live.id).length, 0);
+    assert.deepEqual(pivot.position.toArray(), restPosition);
+    assert.equal(controller.generation, -1);
+    const next = { ...live, id: 2003, occupantGeneration: 10 };
+    state.render.worldSubmittedFrames = 5;
+    assert(takeFoundryFlightBoundary(next, renderer, scene, state) === null, 'a returned root waits for the next submission');
+    state.render.worldSubmittedFrames = 6;
+    const siblingNext = { ...live, id: 2004, occupantGeneration: 11 };
+    assert(takeFoundryFlightBoundary(siblingNext, renderer, scene, state) === second.root,
+      'the second response reuses the stock added at the larger capacity');
+    scene.add(second.root);
+    assert(takeFoundryFlightBoundary(next, renderer, scene, state) === claimed, 'the next life claims the retained root');
+    const nextControllers = authoredMotionControllersFor(next.id);
+    assert(nextControllers.length === 1 && nextControllers[0] === controller, 'the next life owns the reset motion');
+    assert(controller.setState({ state: 'sweep', startTimeS: 20, generation: 1 }));
+    assert.equal(touches, 2, 'return and second claim never trigger another link or upload');
+    scene.add(claimed);
+    scene.remove(claimed);
+    const idleMesh = authoredPackageInstance(second.root).nodes.get('eligible');
+    assert(idleMesh.isMesh || slots() >= 1, 'ordinary retirement preserves the other hull as a direct draw or pool slot');
+    const beforeIdle = templateRefs();
+    scene.remove(second.root);
+    await disposePreparedAuthoredBoundary(second.root);
+    assert.equal(templateRefs(), beforeIdle - 1, 'idle cleanup releases its template pin');
+    assert.equal(slots(), 0);
+    await disposePreparedAuthoredBoundary(claimed);
+    assert.equal(authoredMotionControllersFor(next.id).length, 0);
+  } finally {
+    for (const root of roots) await disposeRejectedFoundryFlightBoundary(root, state);
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
 
 // The sibling is composed through the ordinary package createNode/pool route. Its releases
 // must not drain other levels or another boundary when an async demotion is refused.

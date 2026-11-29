@@ -238,10 +238,10 @@ test('raw Line handover through the full production factory survives its real Sa
     const input = rt.getSystem('input');
     const step = n => { for (let i = 0; i < n; i++) rt.step(DT); };
     const plate = () => s.entityList.find(e => e.alive && e.data?.worldRecordId === C.identities.payload);
-    // The Line rides RMB in every door; a tap is the ordinary press the grammar reads.
+    // The live keyboard Line works for the winch controls too.
     const lineTap = () => {
-      input.ingestLaneDomEvent({ type: 'mousedown', button: 2, clientX: 320, clientY: 240 }); step(1);
-      input.ingestLaneDomEvent({ type: 'mouseup', button: 2, clientX: 320, clientY: 240 });
+      input.ingestLaneDomEvent({ type: 'keydown', code: 'KeyF', pressed: true }); step(1);
+      input.ingestLaneDomEvent({ type: 'keyup', code: 'KeyF', pressed: false });
     };
     input.ingestLaneDomEvent({ type: 'viewport', width: 640, height: 480 }); step(3);
     input.ingestLaneDomEvent({ type: 'mousemove', clientX: 320, clientY: 240, movementX: 1, movementY: 0 });

@@ -6,10 +6,13 @@ import { Object3D as VendoredObject3D, spacefaceShadowCastersIn } from '../vendo
 
 import {
   createRetainedRigidOpaqueBatchController,
+  mintRigidOpaqueBatchSpecimen,
+  planRigidOpaqueBatchSpecimenGroups,
   RETAINED_BATCH_MEMBERSHIP_QUIET_FRAMES,
   retireDisposedRigidOpaqueBatchBeforeSceneDraw,
 } from '../src/render/rigidOpaqueBatch.js';
 import { touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
+import { syncFoundryRigidBatchPose } from '../src/render/worker/pictureAuthoredActors.js';
 import { warmScenePipelinesForRenderTarget } from '../src/render/bloom.js';
 import { createShadowDepthStagingSession } from '../src/render/shadowDepthAdmission.js';
 import { createPackageDetachManifest, detachPackageGeometry, rehydrateDetachedGeometries,
@@ -50,6 +53,318 @@ function makeRoot() {
   root.updateMatrixWorld(true);
   return { root, a, b };
 }
+
+test('prepare visits exact candidate slots before publication and retires its visitor afterward', async () => {
+  const scene = new THREE.Scene();
+  const { root, a, b } = makeRoot();
+  scene.add(root);
+  scene.updateMatrixWorld(true);
+  const candidate = [];
+  let visitRetired;
+  const controller = createRetainedRigidOpaqueBatchController({
+    scene,
+    prepare(meshes, { isActive, visitCandidateSources }) {
+      assert.equal(isActive(), true);
+      assert.equal(controller.hasActiveSources(), false);
+      assert.deepEqual([a.layers.mask, b.layers.mask], [1, 1]);
+      visitCandidateSources((...args) => candidate.push(args));
+      assert.deepEqual(candidate.map(([source, mesh, slot, visible]) => [source, mesh === meshes[0], slot, visible]),
+        [[a, true, 0, true], [b, true, 1, true]]);
+      visitRetired = visitCandidateSources;
+      return true;
+    },
+  });
+  try {
+    await controller.sync(root);
+    const active = [];
+    controller.visitActiveSources((...args) => active.push(args));
+    assert.deepEqual(active, candidate);
+    visitRetired(() => assert.fail('retired preparation exposed a slot'));
+  } finally {
+    controller.dispose();
+  }
+});
+
+test('oversized rigid groups stay entirely direct before candidate construction', async () => {
+  const scene = new THREE.Scene();
+  const { root, a, b } = makeRoot();
+  const c = new THREE.Mesh(a.geometry, a.material);
+  root.add(c);
+  scene.add(root);
+  scene.updateMatrixWorld(true);
+  const controller = createRetainedRigidOpaqueBatchController({
+    scene, maxGroupSources: 2,
+    prepare() { assert.fail('oversized group reached preparation'); },
+  });
+  try {
+    const result = await controller.sync(root);
+    assert.equal(result.groups, 0);
+    assert.equal(result.directFallbackMeshes, 3);
+    assert.equal(result.potentialDrawReduction, 0);
+    assert.deepEqual([a.layers.mask, b.layers.mask, c.layers.mask], [1, 1, 1]);
+    assert.deepEqual(scene.children, [root]);
+  } finally {
+    controller.dispose();
+  }
+});
+
+test('Foundry pending groups retain exact slots when an unrelated root departs during final link', async () => {
+  for (const invalidate of ['none', 'target', 'topology']) {
+    const scene = new THREE.Scene();
+    const kept = makeRoot();
+    const gone = makeRoot();
+    const replacement = makeRoot();
+    gone.a.material.roughness = gone.b.material.roughness = 0.93;
+    gone.root.userData.entityId = replacement.root.userData.entityId = 42;
+    scene.add(kept.root, gone.root);
+    scene.updateMatrixWorld(true);
+    let atLink, finishLink;
+    const linked = new Promise(resolve => { atLink = resolve; });
+    const gate = new Promise(resolve => { finishLink = resolve; });
+    let targetCurrent = true;
+    const original = [];
+    const controller = createRetainedRigidOpaqueBatchController({
+      scene, retirePendingGroups: true, capturePreparationGuard: () => () => targetCurrent,
+      async prepare(meshes, { isGroupActive, visitCandidateSources }) {
+        assert.equal(meshes.length, 2);
+        visitCandidateSources((...row) => original.push(row));
+        const retiring = original.find(([source]) => source === gone.a)[1];
+        const keptMesh = original.find(([source]) => source === kept.a)[1];
+        assert.equal(isGroupActive(retiring), true);
+        atLink();
+        await gate;
+        assert.equal(isGroupActive(retiring), false);
+        assert.equal(isGroupActive(keptMesh), targetCurrent);
+        return true;
+      },
+    });
+    try {
+      const request = controller.request([kept.root, gone.root]);
+      await Promise.race([linked, request.then(result => assert.fail(result.lastError || result.lastReason))]);
+      scene.remove(gone.root);
+      scene.add(replacement.root);
+      controller.sync([kept.root, replacement.root], { maintainOnly: true });
+      assert.deepEqual([kept.a.layers.mask, kept.b.layers.mask], [1, 1]);
+      if (invalidate === 'target') targetCurrent = false;
+      if (invalidate === 'topology') kept.root.add(new THREE.Group());
+      finishLink();
+      const result = await request;
+      const active = [];
+      controller.visitActiveSources((...row) => active.push(row));
+      assert.equal(result.status, { none: 'active', target: 'cancelled', topology: 'idle' }[invalidate]);
+      assert.deepEqual(active, invalidate === 'none'
+        ? original.filter(([source]) => source === kept.a || source === kept.b) : []);
+      assert.deepEqual([gone.a.layers.mask, gone.b.layers.mask, replacement.a.layers.mask, replacement.b.layers.mask],
+        [1, 1, 1, 1]);
+    } finally {
+      controller.dispose();
+    }
+  }
+});
+
+test('maintenance cancellation settles the original preparation with its own immutable terminal', async () => {
+  const scene = new THREE.Scene();
+  const { root } = makeRoot();
+  const next = makeRoot().root;
+  scene.add(root, next);
+  scene.updateMatrixWorld(true);
+  let release;
+  let cancelled;
+  const controller = createRetainedRigidOpaqueBatchController({
+    scene, prepare: () => new Promise(resolve => { release = resolve; }),
+  });
+  try {
+    const request = controller.request([root], { onPreparationCancelled: result => { cancelled = result; } });
+    await Promise.resolve();
+    const maintenance = controller.sync([], { maintainOnly: true });
+    assert.equal(maintenance.status, 'idle');
+    assert.equal(cancelled?.status, 'cancelled');
+    assert.equal(cancelled?.lastReason, 'preparation-membership-changed');
+    const finishOld = release;
+    const successor = controller.request([next]);
+    await Promise.resolve();
+    assert.equal(controller.getDiagnostics().status, 'preparing');
+    finishOld(true);
+    assert.equal(await request, cancelled);
+    assert.equal(Object.isFrozen(cancelled), true);
+    assert.equal(controller.getDiagnostics().status, 'preparing');
+    release(true);
+    const active = await successor;
+    assert.equal(active.status, 'active');
+    assert.equal(Object.isFrozen(active), true);
+    controller.rollback();
+    assert.equal(active.status, 'active');
+    assert.equal(cancelled.status, 'cancelled');
+  } finally {
+    controller.dispose();
+  }
+});
+
+test('uniform albedo is applied once in both retained batches and their warm specimens', async () => {
+  const scene = new THREE.Scene();
+  const { root, a } = makeRoot();
+  scene.add(root);
+  scene.updateMatrixWorld(true);
+  const controller = createRetainedRigidOpaqueBatchController({ scene, prepare: async () => true });
+  const { groups } = planRigidOpaqueBatchSpecimenGroups([root]);
+  const specimen = mintRigidOpaqueBatchSpecimen(groups[0]);
+  try {
+    assert.equal((await controller.request([root])).status, 'active');
+    controller.visitActiveSources((source, batch) => {
+      assert.equal(batch._colorsTexture, null);
+      assert.ok(batch.material.color.equals(source.material.color));
+    });
+    assert.equal(specimen._colorsTexture, null);
+    assert.ok(specimen.material.color.equals(a.material.color));
+  } finally {
+    controller.dispose();
+    specimen.dispose();
+    specimen.material.dispose();
+  }
+});
+
+test('only active suppressed sources expose their own slots, and maintenance never restages a failed batch', async () => {
+  const scene = new THREE.Scene();
+  const { root, a, b } = makeRoot();
+  scene.add(root);
+  scene.updateMatrixWorld(true);
+  let finishPreparation;
+  let preparations = 0;
+  const controller = createRetainedRigidOpaqueBatchController({
+    scene,
+    prepare() {
+      preparations++;
+      return new Promise(resolve => { finishPreparation = resolve; });
+    },
+  });
+  const readSlots = () => {
+    const slots = [];
+    controller.visitActiveSources((source, mesh, slot, visible) => slots.push({ source, mesh, slot, visible }));
+    return slots;
+  };
+  try {
+    const pending = controller.request([root]);
+    await Promise.resolve();
+    assert.equal(controller.hasActiveSources(), false);
+    assert.deepEqual(readSlots(), []);
+    assert.equal(a.layers.mask, 1);
+    assert.equal(b.layers.mask, 1);
+    finishPreparation(true);
+    assert.equal((await pending).status, 'active');
+    const slots = readSlots();
+    assert.equal(slots.length, 2);
+    assert.deepEqual(slots.map(entry => entry.source), [a, b]);
+    assert.equal(slots[0].mesh, slots[1].mesh);
+    assert.notEqual(slots[0].slot, slots[1].slot);
+    assert.ok(slots.every(entry => entry.visible && entry.source.layers.mask === 0));
+    root.remove(a);
+    controller.sync([root], { maintainOnly: true });
+    assert.equal(controller.hasActiveSources(), false);
+    assert.deepEqual(readSlots(), []);
+    assert.equal(a.layers.mask, 1);
+    assert.equal(b.layers.mask, 1);
+    assert.equal(preparations, 1);
+  } finally {
+    controller.dispose();
+  }
+});
+
+test('Foundry batch sync consumes the accepted root pose and a nested leaf pose before the world draw', async () => {
+  const scene = new THREE.Scene();
+  const { root, a } = makeRoot();
+  const mount = new THREE.Group();
+  root.add(mount);
+  mount.add(a);
+  scene.add(root);
+  scene.updateMatrixWorld(true);
+  const controller = createRetainedRigidOpaqueBatchController({ scene, prepare: () => true });
+  try {
+    assert.equal((await controller.request([root])).status, 'active');
+    const before = new THREE.Matrix4();
+    let batch;
+    let slot;
+    controller.visitActiveSources((source, mesh, instanceId) => {
+      if (source !== a) return;
+      batch = mesh;
+      slot = instanceId;
+    });
+    batch.getMatrixAt(slot, before);
+    root.position.x += 7;
+    mount.position.z += 3;
+    assert.equal(a.matrixWorld.elements[12], before.elements[12]);
+    assert.equal(a.matrixWorld.elements[14], before.elements[14]);
+    assert.equal(syncFoundryRigidBatchPose(controller, [root]).status, 'active');
+    const after = new THREE.Matrix4();
+    batch.getMatrixAt(slot, after);
+    assert.equal(after.elements[12] - before.elements[12], 7);
+    assert.equal(after.elements[14] - before.elements[14], 3);
+    assert.equal(a.layers.mask, 0);
+  } finally {
+    controller.dispose();
+  }
+});
+
+test('retained casters use current original poses and masks only inside the native shadow callback', async () => {
+  const scene = new THREE.Scene();
+  const { root, a, b } = makeRoot();
+  const mount = new THREE.Group();
+  root.add(mount);
+  mount.add(a);
+  scene.add(root);
+  for (const mesh of [a, b]) {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+  }
+  scene.updateMatrixWorld(true);
+  const controller = createRetainedRigidOpaqueBatchController({
+    scene,
+    prepare: meshes => {
+      for (const mesh of meshes) mesh.castShadow = false;
+      return true;
+    },
+  });
+  try {
+    assert.equal((await controller.request([root])).status, 'active');
+    root.position.x += 7;
+    mount.position.z += 3;
+    syncFoundryRigidBatchPose(controller, [root]);
+    const nativeDraw = () => {
+      assert.equal(a.layers.mask, 1);
+      assert.equal(b.layers.mask, 1);
+      assert.equal(a.matrixWorld.elements[12], 5);
+      assert.equal(a.matrixWorld.elements[14], 3);
+      controller.visitActiveSources((source, batch) => {
+        assert.equal(source.castShadow, true);
+        assert.equal(batch.castShadow, false);
+        assert.equal(batch.receiveShadow, true);
+      });
+    };
+    assert.equal(a.layers.mask, 0);
+    assert.equal(controller.withOriginalCasterLayers(() => { nativeDraw(); return 'native-result'; }), 'native-result');
+    assert.equal(a.layers.mask, 0);
+    assert.throws(() => controller.withOriginalCasterLayers(() => {
+      nativeDraw();
+      throw new Error('native shadow failed');
+    }), /native shadow failed/);
+    assert.equal(a.layers.mask, 0);
+    assert.equal(b.layers.mask, 0);
+    let activeBatch;
+    controller.visitActiveSources((_source, batch) => { activeBatch = batch; });
+    assert.throws(() => controller.withOriginalNormalSources(() => {
+      nativeDraw();
+      assert.equal(activeBatch.visible, false);
+      throw new Error('native normal failed');
+    }), /native normal failed/);
+    assert.equal(a.layers.mask, 0);
+    assert.equal(b.layers.mask, 0);
+    assert.equal(activeBatch.visible, true);
+    controller.withOriginalCasterLayers(() => controller.rollback());
+    assert.equal(a.layers.mask, 1, 'retirement inside the callback returns the original owner');
+    assert.equal(b.layers.mask, 1);
+  } finally {
+    controller.dispose();
+  }
+});
 
 for (const retirement of ['dispose', 'construction-failure', 'precommit-rollback']) {
   test(`retired cast-lane batches leave the real shadow registry after ${retirement}`, async () => {

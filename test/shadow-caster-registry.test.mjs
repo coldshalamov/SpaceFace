@@ -1,37 +1,17 @@
-// Pole E — maintained shadow-caster registry contract.
-// The vendored WebGLShadowMap used to re-walk the whole scene graph per refresh via
-// renderObject. The patch installs an Object3D.prototype.castShadow accessor whose setter
-// keeps a module-level registry current, then renders the registry flat — each entry
-// re-proves ancestor visibility + scene membership by walking its parent chain, then runs
-// the unchanged per-object draw gates (layers, isMesh/isLine/isPoints, castShadow, frustum,
-// material.visible, getDepthMaterial). These tests pin the vendored contract and verify the
-// flat path's candidate set equals a from-scratch DFS of the pre-patch semantics.
+// The normal shadow pass visits reachable shadow casters in flag insertion order.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
 
 const VENDOR_URL = new URL('../vendor/three.module.js', import.meta.url);
 const SRC = readFileSync(fileURLToPath(VENDOR_URL), 'utf8');
 const THREE = await import(VENDOR_URL.href);
 
-test('vendored three installs a castShadow accessor feeding a module registry', () => {
-  assert.match(SRC, /const _shadowCasterRegistry = new Set\(\)/);
-  assert.match(SRC, /const _castShadowValues = new WeakMap\(\)/);
-  assert.match(SRC, /Object\.defineProperty\( Object3D\.prototype, 'castShadow', \{/);
-  assert.match(SRC, /_shadowCasterRegistry\.add\( this \)/);
-  assert.match(SRC, /_shadowCasterRegistry\.delete\( this \)/);
-});
-
-test('shadow render() uses the flat registry path except for VSM', () => {
-  assert.match(SRC, /function renderShadowCasters\( scene, camera, shadowCamera, light, type \)/);
-  assert.match(SRC, /function renderShadowCaster\( object, camera, shadowCamera, light, type \)/);
+test('shadow render() uses the flat candidate path except for VSM', () => {
   // The original recursive path is kept for VSM (receiveShadow-only drawables).
-  assert.match(SRC, /this\.type !== VSMShadowMap \)[\s\S]*renderShadowCasters\( scene, camera, shadow\.camera, light, this\.type \)[\s\S]*renderObject\( scene, camera, shadow\.camera, light, this\.type \)/);
-  // Ancestor visibility + scene membership are re-proven by a parent-chain walk.
-  assert.match(SRC, /while \( node !== scene && node !== null && node\.visible !== false \) node = node\.parent/);
-  // The flat path still honors an invisible scene root like renderObject did.
-  assert.match(SRC, /renderShadowCasters[\s\S]{0,400}scene\.visible === false \) return/);
+  assert.match(SRC, /this\.type !== VSMShadowMap \)[\s\S]*renderShadowCasters\( scene, camera, shadow\.camera, light, this\.type, exactTargetDrawables \)[\s\S]*renderObject\( scene, camera, shadow\.camera, light, this\.type \)/);
 });
 
 // Reference: what the pre-patch renderObject recursion considered "reachable flagged nodes"
@@ -109,4 +89,94 @@ test('invisible scene root yields no candidates (renderObject parity)', () => {
   m.castShadow = true; scene.add(m);
   scene.visible = false;
   assert.equal(THREE.spacefaceShadowCastersIn(scene).length, 0);
+});
+
+test('nested scenes and groups keep their casters and their flag order on remove and attach', () => {
+  const scene = new THREE.Scene();
+  const other = new THREE.Scene();
+  const nested = new THREE.Scene();
+  const group = new THREE.Group();
+  const first = new THREE.Mesh();
+  const second = new THREE.Mesh();
+  const third = new THREE.Mesh();
+  first.castShadow = true;
+  second.castShadow = true;
+  third.castShadow = true;
+  group.add(third, first);
+  nested.add(group);
+  scene.add(second, nested);
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(scene), [first, second, third]);
+
+  nested.removeFromParent();
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(scene), [second]);
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(nested), [first, third]);
+  other.attach(nested);
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(other), [first, third]);
+  first.castShadow = 'enabled';
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(group), [first, third]);
+  first.castShadow = 0;
+  first.castShadow = true;
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(other), [third, first]);
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(nested), [third, first]);
+  nested.visible = false;
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(other), []);
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(group), [third, first]);
+});
+
+test('opening geometryless splice puts the caster in the draw scene and restores its parent', () => {
+  const scene = new THREE.Scene();
+  const wrapper = new THREE.Mesh();
+  wrapper.geometry = null;
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  leaf.castShadow = true;
+  wrapper.add(leaf);
+  const observed = [];
+  const renderer = {
+    autoClear: true,
+    getRenderTarget() { return null; },
+    setRenderTarget() {},
+    render() {
+      observed.push(leaf.parent === scene);
+      assert.deepEqual(THREE.spacefaceShadowCastersIn(scene), [leaf]);
+    },
+  };
+
+  touchSubjectOnExactTarget(renderer, null, leaf, {}, scene);
+  assert.deepEqual(observed, [true]);
+  assert.equal(leaf.parent, wrapper);
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(wrapper), [leaf]);
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(scene), []);
+});
+
+test('explicit staging subset keeps its own order and visibility gates', () => {
+  const scene = new THREE.Scene();
+  const first = new THREE.Mesh();
+  const second = new THREE.Mesh();
+  const detached = new THREE.Mesh();
+  first.castShadow = true;
+  second.castShadow = true;
+  scene.add(first, second);
+  scene.userData.sfShadowCastSubset = new Set([second, detached, first]);
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(scene), [second, first]);
+  first.visible = false;
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(scene), [second]);
+});
+
+test('an exact shadow touch only checks ancestry for selected casters', () => {
+  const scene = new THREE.Scene();
+  const first = new THREE.Mesh();
+  const second = new THREE.Mesh();
+  const unrelated = new THREE.Mesh();
+  first.castShadow = true;
+  unrelated.castShadow = true;
+  second.castShadow = true;
+  scene.add(first, unrelated, second);
+  let unrelatedChecks = 0;
+  Object.defineProperty(unrelated, 'visible', { get() { unrelatedChecks++; return true; } });
+  const selected = new Set([second, first]);
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(scene, selected).map(mesh => mesh.id), [first.id, second.id]);
+  scene.userData.sfShadowCastSubset = new Set([unrelated, second, first]);
+  assert.deepEqual(THREE.spacefaceShadowCastersIn(scene, selected).map(mesh => mesh.id), [second.id, first.id]);
+  assert.equal(unrelatedChecks, 0);
+  unrelated.castShadow = false;
 });

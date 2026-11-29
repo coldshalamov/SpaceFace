@@ -21,9 +21,9 @@ test('opening flight prompts name the current default bindings', () => {
   const st = stateWithBindings({});
   assert.equal(taughtVerbLine(st, 'thrust', 'Thrust until speed passes forty.'),
     'Thrust until speed passes forty. (W/↑)');
-  assert.equal(taughtVerbLine(st, 'tether', 'Latch the loose rock.'), 'Latch the loose rock. (F / RMB)');
+  assert.equal(taughtVerbLine(st, 'tether', 'Latch the loose rock.'), 'Latch the loose rock. (F)');
   assert.equal(taughtVerbLine(st, 'tether:target:acquired', 'Latch it. Massline.'),
-    'Latch it. Massline. (F / RMB)');
+    'Latch it. Massline. (F)');
   assert.equal(taughtVerbLine(st, 'burst', 'Fire a short burst into the raider.'),
     'Fire a short burst into the raider. (LMB)');
 });
@@ -46,7 +46,7 @@ test('scanner and mining prompts name the available tool and follow a remap', ()
 test('the label is live: a rebound tether key is the one that prints', () => {
   const st = stateWithBindings({ tether: ['KeyQ'] });
   assert.equal(taughtVerbLine(st, 'tether:target:acquired', 'Latch it. Massline.'),
-    'Latch it. Massline. (Q / RMB)');
+    'Latch it. Massline. (Q)');
 });
 
 test('no label resolves to no suffix — the authored line stands', () => {
@@ -61,10 +61,10 @@ test('no label resolves to no suffix — the authored line stands', () => {
 test('SEED-ST-05: the winch line names the whole reel chord with live labels', () => {
   const st = stateWithBindings({});
   assert.equal(taughtVerbLine(st, 'tether:tether:latched', 'Winch in. Hold tether to reel.'),
-    'Winch in. Hold F — W/↑ reels in.');
-  const rebound = stateWithBindings({ tether: ['KeyQ'], forward: ['KeyT'], brake: ['KeyZ'] });
+    'Winch in. Hold F to reel in or hold S/↓ with it to pay out.');
+  const rebound = stateWithBindings({ tether: ['KeyQ'], forward: ['KeyT'], reverse: ['KeyZ'] });
   assert.equal(taughtVerbLine(rebound, 'tether:tether:latched', 'Winch in. Hold tether to reel.'),
-    'Winch in. Hold Q — T reels in, Z pays out.');
+    'Winch in. Hold Q to reel in or hold Z with it to pay out.');
   assert.equal(taughtVerbLine(stateWithBindings({}, 'touch'), 'tether:tether:latched', 'Winch in. Hold tether to reel.'),
     'Winch in. Hold tether to reel.', 'touch resolves no labels — the authored line stands');
 });

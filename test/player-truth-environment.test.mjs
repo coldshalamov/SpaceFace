@@ -1,23 +1,306 @@
 // Harness self-check and the loadout census. No browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import {
   assessTree, parseLsTree, quoteLoadError, needsHash, gitBlobOid, renderEnvironmentAbort, STALE_BANNER, verifyHarnessEnvironment, isHarnessOutput, isRouteServed,
 } from '../scripts/player-truth/environment.mjs';
 import { classifyOfferRead, fittedClaimFromText, explanationThePlayerSees, fittedSentenceThePlayerSees } from '../scripts/player-truth/routes.mjs';
 import { parseArgs } from '../scripts/player-truth/run.mjs';
+import { quietLaunchOptions } from '../scripts/lib/quietLaunch.mjs';
 
 const { sourceOverlayDigest } = createRequire(import.meta.url)('../scripts/lib/gameServer.cjs');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// The fault fixtures replace the launchers and never boot a real browser or server.
+const fixtureOwnership = {
+  [new URL('../scripts/lib/gameLockOwnership.mjs', import.meta.url).href]: 'export function requireGameLock() {}',
+};
+
+function runUnownedProbe(script, args) {
+  return spawnSync(process.execPath, [path.join(ROOT, 'scripts', script), ...args], {
+    encoding: 'utf8', windowsHide: true, timeout: 8000,
+    env: { ...process.env, SPACEFACE_GAME_LOCK_OWNER: 'true' },
+  });
+}
+
+test('browser and Electron probes reject a boolean lock marker before writing output', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'sf-unowned-probe-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'must-not-exist');
+  const capture = runUnownedProbe('capture-opening.mjs', [`--out=${output}`]);
+  assert.equal(capture.status, 2, capture.error?.message ?? capture.stderr);
+  assert.match(capture.stderr, /npm run capture:opening/);
+  const fight = runUnownedProbe('probe-adaptive-combat-pace.mjs', [
+    `--tape=${path.join(dir, 'must-not-be-read.json')}`, `--out=${output}`,
+  ]);
+  assert.equal(fight.status, 2, fight.error?.message ?? fight.stderr);
+  assert.match(fight.stderr, /game-lock\.mjs run -- node scripts\/probe-adaptive-combat-pace\.mjs/);
+  const recovery = runUnownedProbe('probe-context-recovery-electron.mjs', ['--out', output]);
+  assert.equal(recovery.status, 2, recovery.error?.message ?? recovery.stderr);
+  assert.match(recovery.stderr, /game-lock\.mjs run -- node scripts\/probe-context-recovery-electron\.mjs/);
+  assert.equal(existsSync(output), false);
+});
+
+test('opening capture rejects invalid and out-of-range durations before writing output', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'sf-opening-duration-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'must-not-exist');
+  for (const flag of ['--minutes=NaN', '--minutes=Infinity', '--minutes=0', '--minutes=-1', '--minutes=31', '--minutes']) {
+    const result = runUnownedProbe('capture-opening.mjs', [flag, `--out=${output}`]);
+    assert.equal(result.status, 2, result.error?.message ?? result.stderr);
+    assert.match(result.stderr, /--minutes requires a finite number/);
+  }
+  assert.equal(existsSync(output), false);
+});
+
+test('the shared Chromium launcher honors the GPU blocklist for headless and visible requests', () => {
+  const args = ['--ignore-gpu-blocklist', '--use-angle=swiftshader', '--mute-audio'];
+  const alreadyHeadless = quietLaunchOptions({ headless: true, args }, { env: {} });
+  const quiet = quietLaunchOptions({ headless: false, args }, { env: {} });
+  const visible = quietLaunchOptions({ headless: false, args }, { env: { SPACEFACE_TEST_VISIBLE: '1' } });
+  const defaults = quietLaunchOptions({ headless: false }, { env: {} });
+  for (const launch of [alreadyHeadless, quiet, visible, defaults]) {
+    assert.ok(!launch.args.includes('--ignore-gpu-blocklist'));
+  }
+  for (const launch of [alreadyHeadless, quiet, visible]) {
+    assert.ok(launch.args.includes('--use-angle=swiftshader'));
+  }
+  assert.equal(quiet.headless, true);
+  assert.equal(visible.headless, false);
+  assert.deepEqual(args, ['--ignore-gpu-blocklist', '--use-angle=swiftshader', '--mute-audio']);
+});
+
+function runPairedStartupFault(t, fault = 'cleanup') {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pt-paired-cleanup-'));
+  const resolved = path.resolve(dir);
+  assert.equal(path.dirname(resolved), path.resolve(tmpdir()));
+  t.after(() => rmSync(resolved, { recursive: true, force: true }));
+  const tape = path.join(dir, 'tape.json');
+  writeFileSync(tape, JSON.stringify({ schema: 'spaceface.reference-input-tape.v1', commands: [{}] }));
+  const hook = path.join(dir, 'fault.mjs');
+  const events = path.join(dir, 'events.txt');
+  const modules = {
+    ...fixtureOwnership,
+    [new URL('../scripts/lib/load-playwright.mjs', import.meta.url).href]: `
+      const fault = ${JSON.stringify(fault)};
+      const graphics = fault === 'graphics';
+      const fightProtocol = fault === 'fight-protocol';
+      const protocol = fault === 'protocol' || fightProtocol;
+      const failure = 'GRAPHICS_RECOVERY_TIMED_OUT Graphics recovery timed out';
+      export async function loadPlaywright() {
+        return { chromium: {
+          async launchServer(options) {
+            if (options.args.includes('--ignore-gpu-blocklist')) throw new Error('hardware blocklist bypassed');
+            if (!options.headless || options.host !== '127.0.0.1') throw new Error('browser ownership escaped loopback');
+            globalThis.recordCleanup('browser launch');
+            return {
+              wsEndpoint() { return 'ws://127.0.0.1/test'; },
+              async close() {
+                globalThis.recordCleanup('browser close');
+                if (fault === 'cleanup') throw new Error('fixture browser fault');
+                if (protocol) return new Promise(() => {});
+              },
+              async kill() {
+                globalThis.recordCleanup('browser kill');
+                if (fault === 'cleanup') throw new Error('fixture kill fault');
+              },
+            };
+          },
+          async connect(endpoint) {
+            if (endpoint !== 'ws://127.0.0.1/test') throw new Error('wrong browser owner');
+            return {
+            async newPage() {
+              if (fault === 'cleanup') throw new Error('fixture boot failure');
+              const launch = { tapeSent: true, lane: 'worker', isolated: true, settings: false };
+              const loading = { mode: 'loading', tick: 0, phase: 'intro', wave: 12,
+                loadingStage: 'render-pipelines', failure: null };
+              const flight = { mode: 'flight', tick: 92, phase: 'active', wave: 12, loadingStage: 'entering-flight' };
+              const reads = graphics ? [
+                launch, { active: true, ...flight, failure: null }, 'runtime-pane',
+                { ...flight, failure, graphics: { awaitingRestoreEvent: true, rebuilding: false } },
+              ] : fightProtocol ? [
+                launch, { active: true, ...flight, failure: null }, 'unanswered', 'unanswered',
+              ] : [
+                launch, { active: false, ...loading },
+                ...(protocol ? ['unanswered', 'unanswered'] : [{ ...loading, graphics: null }]),
+              ];
+              return {
+                on() {}, async addInitScript() {},
+                context() { return { on() {} }; },
+                async evaluate(predicate, arg) {
+                  if (!reads.length) throw new Error('fight sampled after launch deadline');
+                  const value = reads.shift();
+                  if (value === 'unanswered') return new Promise(() => {});
+                  if (value !== 'runtime-pane') return value;
+                  globalThis.window = { __readReferenceFightFailure: () => failure };
+                  try { return predicate(arg); }
+                  finally { delete globalThis.window; }
+                },
+                async waitForTimeout() {
+                  if (graphics) throw new Error('graphics failure incorrectly waited for combat');
+                  Date.now = () => 151000;
+                },
+                async screenshot() { globalThis.recordCleanup('startup picture'); },
+              };
+            },
+            };
+          },
+        } };
+      }
+    `,
+    [new URL('../scripts/lib/benchServer.mjs', import.meta.url).href]: `
+      export async function startBenchServer() {
+        globalThis.recordCleanup('server start');
+        return { async close() { globalThis.recordCleanup('server close'); } };
+      }
+    `,
+    [new URL('../scripts/player-truth/routes.mjs', import.meta.url).href]: `export async function bootToMenu() {}`,
+  };
+  writeFileSync(hook, `
+    import { appendFileSync } from 'node:fs';
+    import { registerHooks } from 'node:module';
+    const realSetTimeout = globalThis.setTimeout;
+    if (${fault === 'startup'}) Date.now = () => 0;
+    if (${fault === 'startup' || fault.endsWith('protocol')}) globalThis.setTimeout = (callback, delay, ...args) => {
+      if (${fault === 'startup'} && delay === 500) {
+        return realSetTimeout(() => { Date.now = () => 151000; callback(...args); }, 0);
+      }
+      return realSetTimeout(callback, ${fault.endsWith('protocol')} ? 0 : delay, ...args);
+    };
+    globalThis.recordCleanup = event => appendFileSync(${JSON.stringify(events)}, event + '\\n');
+    const modules = ${JSON.stringify(modules)};
+    registerHooks({ load(url, context, next) {
+      return Object.hasOwn(modules, url) ? { format: 'module', source: modules[url], shortCircuit: true }
+        : next(url, context);
+    } });
+  `);
+  const entry = path.join(ROOT, 'scripts', 'probe-adaptive-combat-pace.mjs');
+  const result = spawnSync(process.execPath, ['--import', pathToFileURL(hook).href, entry, `--tape=${tape}`, `--out=${dir}`,
+    '--exact-program-comparison', '--hardware'], { encoding: 'utf8', windowsHide: true, timeout: 8000 });
+  assert.equal(result.status, 1, result.error?.message ?? result.stderr);
+  const report = JSON.parse(readFileSync(path.join(dir, 'report.json'), 'utf8'));
+  assert.equal(report.status, 'aborted');
+  assert.deepEqual(report.arms.map(arm => arm.label), ['baseline']);
+  return { report, stderr: result.stderr, events: readFileSync(events, 'utf8') };
+}
+
+test('the paired fight exits after a browser cleanup fault', (t) => {
+  const { report, stderr, events } = runPairedStartupFault(t);
+  assert.match(stderr, /baseline fixture boot failure/);
+  assert.deepEqual(report.arms[0].errors, ['fixture boot failure', 'browser cleanup: fixture browser fault; fixture kill fault']);
+  assert.equal(events, 'server start\nbrowser launch\nbrowser close\nbrowser kill\nserver close\n');
+});
+
+test('the paired fight saves a launch deadline without waiting for combat or booting the second arm', (t) => {
+  const { report, stderr, events } = runPairedStartupFault(t, 'startup');
+  assert.match(stderr, /baseline Reference round did not reach active flight/);
+  assert.deepEqual(report.arms[0].transition,
+    { mode: 'loading', tick: 0, phase: 'intro', wave: 12, loadingStage: 'render-pipelines', failure: null, graphics: null });
+  assert.equal(report.arms[0].stage, 'entering-round');
+  assert.equal(events, 'server start\nbrowser launch\nstartup picture\nbrowser close\nserver close\n');
+});
+
+test('the paired fight preserves a terminal graphics failure during active flight', (t) => {
+  const { report, stderr, events } = runPairedStartupFault(t, 'graphics');
+  assert.match(stderr, /baseline GRAPHICS_RECOVERY_TIMED_OUT Graphics recovery timed out/);
+  assert.equal(report.arms[0].stage, 'reference-fight');
+  assert.equal(report.arms[0].transition.tick, 92);
+  assert.deepEqual(report.arms[0].transition.graphics, { awaitingRestoreEvent: true, rebuilding: false });
+  assert.equal(events, 'server start\nbrowser launch\nstartup picture\nbrowser close\nserver close\n');
+});
+
+test('the paired fight leaves a responsive stage and exits if page and browser stop answering', (t) => {
+  const { report, stderr, events } = runPairedStartupFault(t, 'protocol');
+  assert.match(stderr, /baseline Round entry page query timed out/);
+  assert.equal(report.arms[0].transition.loadingStage, 'render-pipelines');
+  assert.deepEqual(report.arms[0].errors, ['Round entry page query timed out after 15000 ms']);
+  assert.deepEqual(report.arms[0].browserCleanup, { terminated: true, reason: 'Browser close timed out after 5000 ms' });
+  assert.equal(events, 'server start\nbrowser launch\nstartup picture\nbrowser close\nbrowser kill\nserver close\n');
+});
+
+test('the paired fight bounds page polling after active flight enters', (t) => {
+  const { report, stderr, events } = runPairedStartupFault(t, 'fight-protocol');
+  assert.match(stderr, /baseline Reference fight wait timed out/);
+  assert.equal(report.arms[0].stage, 'reference-fight');
+  assert.equal(report.arms[0].transition.tick, 92);
+  assert.equal(events, 'server start\nbrowser launch\nstartup picture\nbrowser close\nbrowser kill\nserver close\n');
+});
+
+function runOpeningFault(t, { startupTimeout = false } = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'sf-opening-close-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const events = path.join(dir, 'events.txt');
+  const hook = path.join(dir, 'fault.mjs');
+  const modules = {
+    ...fixtureOwnership,
+    [new URL('../scripts/lib/load-playwright.mjs', import.meta.url).href]: `
+      export async function loadPlaywright() {
+        return { chromium: { async launch() {
+          setInterval(() => {}, 1000);
+          return {
+            async newContext() {
+              if (${startupTimeout}) return new Promise(() => {});
+              throw new Error('fixture startup disconnect');
+            },
+            close() {
+              globalThis.recordCleanup('browser close');
+              if (!${startupTimeout}) return new Promise(() => {});
+            },
+          };
+        } } };
+      }
+    `,
+    [new URL('../scripts/lib/benchServer.mjs', import.meta.url).href]: `
+      export async function startBenchServer() {
+        return { async close() { globalThis.recordCleanup('server close'); } };
+      }
+    `,
+  };
+  writeFileSync(hook, `
+    import { appendFileSync } from 'node:fs';
+    import { registerHooks } from 'node:module';
+    if (${startupTimeout}) {
+      const realSetTimeout = globalThis.setTimeout;
+      globalThis.setTimeout = (callback, delay, ...args) =>
+        realSetTimeout(callback, delay === 27 * 60_000 ? 20 : delay, ...args);
+    }
+    globalThis.recordCleanup = event => appendFileSync(${JSON.stringify(events)}, event + '\\n');
+    const modules = ${JSON.stringify(modules)};
+    registerHooks({ load(url, context, next) {
+      return Object.hasOwn(modules, url) ? { format: 'module', source: modules[url], shortCircuit: true }
+        : next(url, context);
+    } });
+  `);
+  const entry = path.join(ROOT, 'scripts', 'capture-opening.mjs');
+  const result = spawnSync(process.execPath, ['--import', pathToFileURL(hook).href, entry, `--out=${dir}`],
+    { encoding: 'utf8', windowsHide: true, timeout: 9000 });
+  assert.equal(result.status, 1, result.error?.message ?? result.stderr);
+  const findings = JSON.parse(readFileSync(path.join(dir, 'findings.json'), 'utf8'));
+  return { stderr: result.stderr, events: readFileSync(events, 'utf8'), findings };
+}
+
+test('opening capture records a wedged browser close and releases its bench server', (t) => {
+  const { stderr, events, findings } = runOpeningFault(t);
+  assert.match(stderr, /fixture startup disconnect/);
+  assert.equal(events, 'browser close\nserver close\n');
+  assert.ok(findings.some(finding => finding.kind === 'harness-teardown' && finding.key === 'browser'
+    && /timed out/.test(finding.text)));
+});
+
+test('opening capture enforces its wall-clock deadline when a page startup stops answering', (t) => {
+  const { stderr, events, findings } = runOpeningFault(t, { startupTimeout: true });
+  assert.match(stderr, /Capture exceeded its 27 minute wall-clock limit/);
+  assert.equal(events, 'browser close\nserver close\n');
+  assert.ok(findings.some(finding => finding.kind === 'harness' && /wall-clock limit/.test(finding.text)));
+});
 
 test('candidate assets are explicit, HTTP-verified and leave committed baseline checks strict', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'pt-candidate-'));

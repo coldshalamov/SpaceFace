@@ -6,20 +6,22 @@ import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { GameStartReadinessError, describeGameStartFailure } from '../src/core/newGameStartTransition.js';
 import { holdOpeningPresentationUntilPaint } from '../src/render/pipelineReadiness.js';
+import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
 import { handleTitleContinueLoadFailure } from '../src/ui/screens/mainMenu.js';
 import { shouldToastSaveError } from '../src/ui/saveFeedback.js';
 import { mountStartupFailurePresenter } from './helpers/startup-failure-presenter.mjs';
 
 // Run the boot owner's real callback and finalizer without booting the registry or GPU.
 const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-const listenerBody = source.match(/bus\.on\('save:loaded', \(payload\) => \{([\s\S]*?)\n    \}\);/)?.[1];
+const bootWiring = source.match(/const trackWorkerContinue = installWorkerContinueTransition\(bus, \{[\s\S]*?\n    \}\);/)?.[0];
 const finalizerAt = source.indexOf('async function finalizeLoadedGame(');
 const finalizer = source.slice(finalizerAt, source.indexOf('\n\nconst _loadingClearColor', finalizerAt));
 const failureAt = source.indexOf('function failGameStart(');
 const failure = source.slice(failureAt, source.indexOf('\nasync function waitForAuthoredPartLibrary', failureAt));
 const enterFlightAt = source.indexOf('function enterFlightMode(');
 const enterFlightSource = source.slice(enterFlightAt, failureAt);
-assert.ok(listenerBody && finalizerAt >= 0 && failureAt >= 0 && enterFlightAt >= 0);
+const workerOpeningSource = source.slice(source.indexOf('function setWorkerOpeningVeil('), source.indexOf('function enterLoadingMode('));
+assert.ok(bootWiring && finalizerAt >= 0 && failureAt >= 0 && enterFlightAt >= 0);
 
 function deferred() {
   let resolve, reject;
@@ -31,12 +33,13 @@ function createEnterFlightMode(hold = holdOpeningPresentationUntilPaint,
   setMode = (state, _bus, mode) => { state.mode = mode; }) {
   return new Function(
     'createTimeEffects', 'holdOpeningPresentationUntilPaint', 'laneSetMode', 'describeGameStartFailure',
-    `${failure}\n${enterFlightSource}\nreturn enterFlightMode;`,
-  )(createTimeEffects, hold, setMode, describeGameStartFailure);
+    'bootMark', 'armFlightFrameMarks',
+    `${failure}\n${enterFlightSource}\n${workerOpeningSource}\nreturn enterFlightMode;`,
+  )(createTimeEffects, hold, setMode, describeGameStartFailure, () => {}, () => {});
 }
 
 function fixture(t, { worker = true, library = true, visuals = true, picture = async () => true,
-  realFlight = false, holdOptions = {} } = {}) {
+  realFlight = false, holdOptions = {}, prepareWorkerOpening = null } = {}) {
   const state = {
     mode: 'menu', timeScale: 0,
     render: realFlight ? { admissionRunGeneration: 1, worldSubmittedFrames: 0 } : {},
@@ -47,7 +50,6 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
     state.ui.screenStack = [];
     state.ui.docked = false;
   });
-  const failureUi = mountStartupFailurePresenter(t, bus, state);
   const guard = createRunTransitionGuard();
   const errors = [];
   const startsFailed = [];
@@ -65,6 +67,8 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
       : state => { state.mode = 'flight'; },
     startLoadingGatePulse: () => () => {},
     nextPaintSliced: async () => {}, nextFrame: async () => {}, nowMs: () => 0,
+    ensureLocaleReady: async () => true, startupLocale: 'en', applyAccessibility() {},
+    openingGateBudgetMs: () => 20000,
     waitForAuthoredPartLibrary: async () => library,
     waitForInitialAuthoredVisualsWithRetry: async () => visuals,
     waitForRequiredOpeningPicture: picture,
@@ -74,17 +78,20 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
     laneCommandSink: () => worker ? () => {} : null,
     SF_DEBUG: false, console: { error: (...args) => logs.push(args) },
   };
-  const finalize = new Function(...Object.keys(deps), `${failure}\n${finalizer}\nreturn finalizeLoadedGame;`)(...Object.values(deps));
+  const finalize = new Function(...Object.keys(deps), `${failure}\n${finalizer}\n${workerOpeningSource}\nreturn finalizeLoadedGame;`)(...Object.values(deps));
   let pending = null;
   let finalizerCalls = 0;
   const helpers = { finalizeLoadedGame(payload) {
     finalizerCalls++;
-    return pending = finalize(state, bus, { get: () => null }, guard, payload);
+    return pending = finalize(state, bus, { get: () => null }, guard, payload, prepareWorkerOpening);
   } };
-  const listener = new Function('helpers', 'laneCommandSink', 'console', `return (payload) => {${listenerBody}\n};`)(
-    helpers, deps.laneCommandSink, deps.console,
+  const track = new Function(
+    'installWorkerContinueTransition', 'state', 'bus', 'runTransitionGuard', 'helpers',
+    ...Object.keys(deps), `${failure}\n${workerOpeningSource}\n${bootWiring}\nreturn trackWorkerContinue;`,
+  )(
+    installWorkerContinueTransition, state, bus, guard, helpers, ...Object.values(deps),
   );
-  bus.on('save:loaded', listener);
+  const failureUi = mountStartupFailurePresenter(t, bus, state);
   bus.on('save:error', payload => {
     errors.push(payload);
     handleTitleContinueLoadFailure({ screenManager: { top: () => 'mainMenu' } }, { saveSummary: summary }, payload);
@@ -92,17 +99,70 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
   });
   bus.on('game:startFailed', payload => startsFailed.push(payload));
   bus.on('toast', payload => toasts.push(payload));
+  const commitWorkerRestore = () => {
+    const token = guard.begin('load');
+    state.render.admissionRunGeneration = token.generation;
+    if (prepareWorkerOpening) {
+      state.render.workerOpening = token.generation;
+      state.render.continueAdmission = { admission: token.generation, picture: { tick: 120 } };
+      state.run = { kind: 'adventure' };
+      state.settings = { video: { renderGraph: true } };
+    }
+    track(token);
+    const receipt = { slot: 'quick', continueAdmission: token.generation };
+    bus.emit('save:loaded', receipt);
+    assert.equal(finalizerCalls, 0, 'early save load leaves the native restore pending');
+    bus.emit('save:restoreCommitted', receipt);
+  };
   return { state, bus, guard, errors, startsFailed, logs, summary, attributes, toasts, ...failureUi,
     finalize: payload => finalize(state, bus, { get: () => null }, guard, payload),
-    pending: () => pending, finalizerCalls: () => finalizerCalls };
+    pending: () => pending, finalizerCalls: () => finalizerCalls, commitWorkerRestore };
 }
+
+test('Continue selects the held worker before allocating the window libraries', async (t) => {
+  const f = fixture(t, {
+    prepareWorkerOpening(isCurrent, restore) {
+      assert.ok(isCurrent());
+      assert.equal(restore, f.state.render.continueAdmission);
+      assert.equal(f.state.mode, 'flight');
+      assert.equal(f.state.render.flightVeilHoldsSim, true);
+      f.state.render.workerPicture = {};
+      return true;
+    },
+    picture: async () => assert.fail('The alternate presenter already covered the saved frame'),
+  });
+  f.state.render.startWindowAssetLibraries = () => assert.fail('The window libraries would duplicate the worker residency');
+  f.commitWorkerRestore();
+  assert.deepEqual(await f.pending(), { stale: false });
+  assert.equal(f.state.render.workerOpening, undefined);
+  assert.equal(f.state.render.flightVeilHoldsSim, true);
+});
+
+test('a declined Continue worker lets the window cover the same saved frame', async (t) => {
+  let resumed;
+  const f = fixture(t, {
+    prepareWorkerOpening: async () => false,
+    picture: async () => {
+      assert.equal(f.state.mode, 'loading');
+      assert.equal(f.state.render.continueAdmission, resumed);
+    },
+  });
+  f.state.render.resumeWindowOpening = () => {
+    assert.equal(f.state.render.workerOpening, undefined);
+    resumed = f.state.render.continueAdmission;
+  };
+  f.commitWorkerRestore();
+  assert.deepEqual(await f.pending(), { stale: false });
+  assert.equal(f.state.mode, 'flight');
+  assert.equal(resumed.picture.tick, 120);
+});
 
 test('worker Continue observes an async graphics rejection and retains its classified title failure', async (t) => {
   const gate = deferred();
   const h = fixture(t, { picture: () => gate.promise });
   const rejected = new GameStartReadinessError('GPU_RESIDENCY_UNAVAILABLE', 'gpu-resources',
     'WebGL context was lost while preparing the first picture');
-  h.bus.emit('save:loaded', { slot: 'quick' });
+  h.commitWorkerRestore();
   await new Promise(resolve => setImmediate(resolve));
   gate.reject(rejected);
   // Leave the original Promise to its actual fire-and-forget owner. node:test also
@@ -120,7 +180,7 @@ test('worker Continue observes an async graphics rejection and retains its class
   assert.match(h.summary.textContent, /WebGL context was lost/);
   assert.equal(h.overlay.querySelectorAll('[data-startup-failure]').length, 1, 'the failure has one persistent panel');
   assert.equal(h.overlay.classList.contains('hidden'), false);
-  assert.equal(h.overlay.querySelector('.sf-state__detail').textContent, rejected.message);
+  assert.equal(h.overlay.querySelector('[data-startup-failure]').getAttribute('data-startup-diagnostic'), rejected.message);
   assert.equal(h.toasts.length, 0, 'the persistent panel and title receipt add no duplicate toast');
   assert.ok(h.logs.some(row => row[0] === '[SpaceFace] lane finalizeLoadedGame failed' && row[1] === rejected));
   await assert.rejects(h.pending(), error => error === rejected,
@@ -131,7 +191,7 @@ test('successful worker Continue keeps its normal flight handoff without failure
   const h = fixture(t);
   const closed = [];
   h.bus.on('ui:closeAll', payload => closed.push(payload));
-  h.bus.emit('save:loaded', { slot: 'quick' });
+  h.commitWorkerRestore();
   assert.deepEqual(await h.pending(), { stale: false });
   assert.equal(h.state.mode, 'flight');
   assert.equal(closed.length, 1);
@@ -156,7 +216,7 @@ test('a late Continue first-picture failure recovers after finalizer success and
     h.bus.on('game:startFailed', () => order.push('startFailed'));
     h.bus.on('save:error', () => order.push('save:error'));
     if (worker) {
-      h.bus.emit('save:loaded', { slot: 'quick' });
+      h.commitWorkerRestore();
       assert.deepEqual(await h.pending(), { stale: false });
     } else {
       assert.deepEqual(await h.finalize({ slot: 'quick' }), { stale: false });
@@ -179,7 +239,7 @@ test('a late Continue first-picture failure recovers after finalizer success and
     assert.match(h.errors[0].error, /first world picture/);
     assert.equal(h.overlay.querySelectorAll('[data-startup-failure]').length, 1, 'the classified start failure supplies one visible panel');
     assert.equal(h.overlay.classList.contains('hidden'), false);
-    assert.equal(h.overlay.querySelector('.sf-state__detail').textContent, h.errors[0].error);
+    assert.equal(h.overlay.querySelector('[data-startup-failure]').getAttribute('data-startup-diagnostic'), h.errors[0].error);
     assert.equal(h.toasts.length, 0, 'the persistent panel replaces the expiring toast');
 
     deadline();
@@ -201,7 +261,7 @@ test('a late Continue callback is rejected after a newer transition owns the gua
       cancel() {},
     },
   });
-  h.bus.emit('save:loaded', { slot: 'quick' });
+  h.commitWorkerRestore();
   assert.deepEqual(await h.pending(), { stale: false });
   h.guard.begin('new-game');
   h.state.mode = 'flight';
@@ -289,14 +349,14 @@ test('a late New Game callback remains classified but never fabricates a save re
   assert.deepEqual(errors, []);
   assert.equal(overlay.querySelectorAll('[data-startup-failure]').length, 1);
   assert.equal(overlay.classList.contains('hidden'), false);
-  assert.match(overlay.querySelector('.sf-state__detail').textContent, /first world picture/);
+  assert.match(overlay.querySelector('[data-startup-failure]').getAttribute('data-startup-diagnostic'), /first world picture/);
   assert.equal(toasts.length, 0, 'New Game retains its failure without adding an expiring toast');
 });
 
 test('a superseded worker Continue cannot publish late failure or erase the newer route', async (t) => {
   const gate = deferred();
   const h = fixture(t, { picture: () => gate.promise });
-  h.bus.emit('save:loaded', { slot: 'quick' });
+  h.commitWorkerRestore();
   await new Promise(resolve => setImmediate(resolve));
   h.guard.begin('new-game');
   h.state.mode = 'flight';
@@ -311,6 +371,7 @@ test('a superseded worker Continue cannot publish late failure or erase the newe
 test('main-lane save:loaded does not run or observe its save-owner finalizer twice', async (t) => {
   const h = fixture(t, { worker: false, picture: async () => { throw new Error('awaited failure'); } });
   h.bus.emit('save:loaded', { slot: 'quick' });
+  h.bus.emit('save:restoreCommitted', { slot: 'quick' });
   assert.equal(h.finalizerCalls(), 0);
   await assert.rejects(h.finalize({ slot: 'quick' }), /awaited failure/);
   assert.equal(h.startsFailed.length, 1);
@@ -323,7 +384,7 @@ for (const [kind, options, code, stage] of [
 ]) {
   test(`worker Continue classifies a rejected ${kind} gate before returning to the title`, async (t) => {
     const h = fixture(t, options);
-    h.bus.emit('save:loaded', { slot: 'quick' });
+    h.commitWorkerRestore();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(h.errors.length, 1);
     assert.equal(h.errors[0].code, code);

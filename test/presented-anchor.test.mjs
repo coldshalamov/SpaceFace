@@ -79,6 +79,37 @@ test('tether endpoints present at the drawn hulls’ moment with the render alph
   assert.ok(out.chord > 0);
 });
 
+test('a Line follows the represented source life and the legacy counterpart', () => {
+  const player = { ...movingEntity({ x0: 0, x1: 4, radius: 6 }), id: 1, occupantGeneration: 3 };
+  const rock = { ...movingEntity({ x0: 180, x1: 200, radius: 20 }), id: 2, occupantGeneration: 1 };
+  const actor = { id: 1, occupantGeneration: 3, worldEpoch: 4, pos: { x: 10, z: 12 }, rot: Math.PI / 2 };
+  const view = {
+    active: true,
+    entities: new Map([[actor.id, actor]]),
+    owns: (id, generation) => id === actor.id && generation === actor.occupantGeneration,
+  };
+  const state = { render: { combatActors: view } };
+  const out = {};
+  assert.equal(writeTetherVisualEndpoints(player, rock, false, out, 0.5, state), true);
+  assert.equal(out.ax, 10);
+  assert.equal(out.az, 18);
+  assert.equal(out.dirX, 180 / Math.hypot(180, 18));
+
+  player.occupantGeneration++;
+  presentedAnchorXZ(player, 0.5, out, -1, state);
+  assert.equal(out.x, 2);
+  assert.equal(out.z, 0);
+  assert.equal(presentedAnchorRot(player, 0.5, -1, state), 0);
+
+  player.occupantGeneration = 3;
+  player.worldEpoch = 5;
+  presentedAnchorXZ(player, 0.5, out, -1, state);
+  assert.equal(out.x, 2);
+  player.worldEpoch = 4;
+  view.owns = () => false;
+  assert.equal(presentedAnchorRot(player, 0.5, -1, state), 0);
+});
+
 test('a moving remote-tether source and target both blend; degenerates fail closed', () => {
   const tug = movingEntity({ x0: 0, z0: 0, x1: 2, z1: 0, radius: 10 });
   const drone = movingEntity({ x0: 100, z0: 0, x1: 98, z1: 0, radius: 10 });

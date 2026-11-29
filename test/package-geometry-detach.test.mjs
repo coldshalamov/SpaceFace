@@ -351,6 +351,73 @@ test('rehydrate refills released arrays from an ordinal-paired donor and bumps v
   loader.dispose();
 });
 
+test('context restore retains an earlier authored package across the next package yield', async () => {
+  const visible = decodedFixture();
+  const dormant = decodedFixture();
+  dormant.scene.visible = false;
+  const cached = decodedFixture();
+  const packages = new Map([
+    ['fixture.restore-visible', visible],
+    ['fixture.restore-dormant', dormant],
+    ['fixture.restore-cached', cached],
+  ]);
+  const decoded = new Set();
+  const loader = freshLoader(async (_url, metadata) => {
+    if (decoded.has(metadata.assetId)) return decodedFixture();
+    decoded.add(metadata.assetId);
+    return packages.get(metadata.assetId);
+  });
+  const renderer = stubRenderer();
+  const competingRenderer = stubRenderer();
+  const scene = new THREE.Scene();
+  scene.add(visible.scene, dormant.scene);
+  const restoreGeometries = new Set();
+  scene.traverse((object) => {
+    if (object.geometry) restoreGeometries.add(object.geometry);
+  });
+  for (const [assetId, { geometry }] of packages) {
+    await loader.load(packageMetadata(assetId), { baseUrl: 'https://fixtures.test/' });
+    assert.equal(detachPackageGeometry(geometry, renderer), true);
+  }
+
+  try {
+    let yields = 0;
+    const unleased = await rehydrateDetachedGeometries(restoreGeometries, {
+      yieldToMain: async () => {
+        if (++yields !== 1) return;
+        assert.equal(isPackageGeometryDetached(dormant.geometry), true);
+        assert.equal(detachPackageGeometry(visible.geometry, competingRenderer), true);
+      },
+    });
+    assert.equal(unleased.packages, 2);
+    assert.throws(() => assertPackageGeometryRefillReady([...restoreGeometries], unleased),
+      { code: 'SF_PACKAGE_GEOMETRY_REFILL_INCOMPLETE' });
+    assert.equal(detachPackageGeometry(dormant.geometry, renderer), true);
+
+    const release = retainPackageGeometryCpu(restoreGeometries);
+    try {
+      yields = 0;
+      const receipt = await rehydrateDetachedGeometries(restoreGeometries, {
+        yieldToMain: async () => {
+          if (++yields !== 1) return;
+          assert.equal(isPackageGeometryDetached(dormant.geometry), true);
+          assert.equal(detachPackageGeometry(visible.geometry, competingRenderer), false);
+        },
+      });
+      assert.equal(receipt.packages, 2);
+      assert.equal(assertPackageGeometryRefillReady([...restoreGeometries], receipt).ready, true);
+      assert.equal(detachPackageGeometry(dormant.geometry, competingRenderer), false);
+      assert.equal(isPackageGeometryDetached(cached.geometry), true);
+    } finally {
+      release();
+    }
+    assert.equal(detachPackageGeometry(visible.geometry, competingRenderer), true);
+    assert.equal(detachPackageGeometry(dormant.geometry, competingRenderer), true);
+  } finally {
+    loader.dispose();
+  }
+});
+
 test('preview geometry remains available while a later texture refill waits', async () => {
   const decoded = decodedFixture();
   let decodes = 0;
@@ -470,6 +537,52 @@ test('startup residency refills a detached package before another renderer uploa
   assert.ok(draws > 0);
   assert.equal(result.skipped, false);
   loader.dispose();
+});
+
+test('residency uploads refilled bytes when a shadow pass already visited the same geometry', async () => {
+  const decoded = decodedFixture();
+  let decodes = 0;
+  const loader = freshLoader(async () => (++decodes === 1 ? decoded : decodedFixture()));
+  await loader.load(packageMetadata('fixture.shadow-refill'), { baseUrl: 'https://fixtures.test/' });
+  try {
+    const vendor = readFileSync(new URL('../vendor/three.module.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+    const functionSource = name => {
+      const start = vendor.indexOf(`function ${name}(`);
+      return vendor.slice(start, vendor.indexOf('\n}\n', start) + 2);
+    };
+    const { WebGLAttributes, WebGLObjects } = new Function(
+      `${functionSource('WebGLAttributes')}\n${functionSource('WebGLObjects')}\nreturn { WebGLAttributes, WebGLObjects };`,
+    )();
+    const gl = { ARRAY_BUFFER: 0x8892, FLOAT: 0x1406, createBuffer: () => ({}), bindBuffer() {},
+      bufferData() {}, bufferSubData(_target, _offset, source) { assert.ok(source.byteLength > 0); } };
+    const attributes = WebGLAttributes(gl);
+    const info = { render: { frame: 0 } };
+    const objects = WebGLObjects(gl, { get: (_object, geometry) => geometry,
+      update(geometry) { for (const attr of Object.values(geometry.attributes)) attributes.update(attr, gl.ARRAY_BUFFER); },
+    }, attributes, {}, info);
+    const mesh = decoded.scene.children[0];
+    objects.update(mesh);
+    info.render.frame++;
+    objects.update(mesh); // The shadow pass owns the frame id that residency will see next.
+    let target = null;
+    const renderer = { getRenderTarget: () => target, setRenderTarget: value => { target = value; },
+      invalidateGeometryUpload: geometry => objects.invalidateGeometry(geometry),
+      render(scene) {
+        scene.traverse(object => { if (object.geometry) objects.update(object); });
+        info.render.frame++;
+      } };
+    assert.equal(detachPackageGeometry(decoded.geometry, renderer), true);
+    await rehydrateDetachedGeometries([decoded.geometry], { yieldToMain: async () => {} });
+    const normal = decoded.geometry.getAttribute('normal');
+    assert.equal(attributes.get(normal).version, normal.data.version - 1);
+    const result = await prepareStartupGeometryResidency(renderer, mesh, { yieldToMain: async () => {}, paceQueue: async () => {} });
+    assert.equal(result.skipped, false);
+    assert.equal(normal.data.array.byteLength, 0, 'the CPU mirror is retired again');
+    assert.equal(attributes.get(normal).version, normal.data.version, 'the proxy uploaded the refilled version');
+    assert.doesNotThrow(() => objects.update(mesh));
+  } finally {
+    loader.dispose();
+  }
 });
 
 test('startup residency proxy uses the geometry captured before a live LOD swap', async () => {
@@ -740,6 +853,8 @@ test('source pins: every F2 gate/detach/ledger call site exists verbatim', () =>
   assert.match(rendererSrc, /await reattachDetachedSubjectGeometries\(units\.programSubjects\);/);
   assert.match(rendererSrc, /await rehydrateDetachedGeometries\(detachedPendingGeometry, { yieldToMain: admissionPaceYield }\);/,
     'exact-target seam rehydrates pending geometry before the touch');
+  assert.match(rendererSrc, /const releaseRestoreGeometryLeases = retainPackageGeometryCpu\(restoreGeometries\);[\s\S]*?await rehydrateDetachedGeometries\(restoreGeometries, { yieldToMain: yieldRestore }\);[\s\S]*?await prepareStartupGpuResidency\(renderer, scene, {[\s\S]*?finally {\s*releaseRestoreTextureLeases\(\);\s*releaseRestoreGeometryLeases\(\);/,
+    'context restore holds the geometry lease from serial refill through restored GPU residency');
   const preview = read('src/ui/shipPreviewMount.js');
   assert.match(preview, /detachedGeometryUploadPending\(geometry, renderer\)/);
   assert.match(preview, /armGeometryGpuResidentLedger\(drawable\);/,

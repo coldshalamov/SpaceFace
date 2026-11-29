@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { Worker } from 'node:worker_threads';
 
@@ -7,6 +8,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createTimeEffects, readLocalTimeEffectsSnapshot } from '../src/core/timeEffects.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createSnapshotFence, packPresentationWorldToFence, snapshotIndexOf } from '../src/render/snapshotFence.js';
@@ -18,8 +20,11 @@ import {
 } from '../src/core/simLaneCommands.js';
 import { crucibleSetupFor } from '../src/ui/crucibleLaunch.js';
 import { createSabJournalArena, SAB_JOURNAL_MAGIC } from '../scripts/lib/simWorkerHost.mjs';
-import { bindSabEnvelopeChannel, sabEnvelopeDrain, sabEnvelopePost,
-  SAB_ENV_KIND, SAB_REPLY_SEQ_INDEX, SAB_REPLY_FREE_INDEX } from '../scripts/lib/simSabEnvelope.mjs';
+import { createDomainDiffer } from '../scripts/lib/simReadModel.mjs';
+import { bindSabEnvelopeChannel, decodeReplyFromSab, encodeReplyForSab, sabEnvelopeDrain, sabEnvelopePost,
+  sabEnvelopePostReply, SAB_ENV_KIND, SAB_ENV_SEQ, SAB_ENV_STATUS, SAB_REPLY_SEQ_INDEX,
+  SAB_REPLY_FREE_INDEX } from '../scripts/lib/simSabEnvelope.mjs';
+import { SAB_V8_CODEC } from '../scripts/lib/simSabV8Codec.mjs';
 import { getPromptDevice, setPromptDevice, getGamepadCaptureHandler, setGamepadCaptureHandler } from '../src/ui/bindings.js';
 import { queryAsteroidField } from '../src/world/asteroidField.js';
 import { resolveWorldPresentationEntity } from '../src/world/presentationSources.js';
@@ -181,6 +186,34 @@ test('the worker facade requests full input rows only for an observer', t => {
     inputPublishes: [{ actualTick: 1, input: {} }] });
   assert.equal(traced.lane.getDiagnostics().boundaryCaptureCount, 1);
   assert.equal(observed, 1);
+});
+
+test('released flight input stays neutral when a retained reply carries older input', t => {
+  const { lane, state, receive } = makeFixture(t);
+  const differ = createDomainDiffer();
+  const authority = { input: { fire: true, moveZ: 0 } };
+  differ.diff(authority, 0);
+  state.input.fire = true;
+  lane.runner.setLifecycleGeneration(2, { discardFlightInput: true });
+  assert.equal(state.input.fire, false);
+
+  receive({ kind: 'clockTick', clockSequence: 1, lifecycleGeneration: 1, domainUpdates: [
+    { segs: ['input', 'fire'], v: true, inputGeneration: 1 },
+    { segs: ['input.moveZ'], v: 1, inputGeneration: 2 },
+    { segs: ['ui.docked'], v: true },
+  ] });
+  assert.equal(state.input.fire, false, 'the retired fire cannot overwrite the release');
+  assert.equal(state.input.moveZ, 1, 'a current row survives an older retained reply header');
+  assert.equal(state.ui.docked, true, 'other domain updates retain their routing');
+
+  authority.input.fire = false;
+  differ.invalidateSubtree('input', { republish: true });
+  // A new press arrives before the worker next projects detail. Fire equals
+  // its old published value, but it belongs to the new input context.
+  authority.input.fire = true;
+  const { updates } = differ.diff(authority, 1);
+  receive({ kind: 'clockTick', clockSequence: 2, lifecycleGeneration: 2, domainUpdates: updates });
+  assert.equal(state.input.fire, true, 'the new context republishes an equal-valued press');
 });
 
 test('the main lane frees SAB reply cells before sending one cumulative ACK', t => {
@@ -376,9 +409,21 @@ test('worker full rebuild retires facade rows omitted by the replacement SPAWN p
 test('worker-local coalesced replies retain contiguous journal records and ACK range', async () => {
   const hadSelf = Object.prototype.hasOwnProperty.call(globalThis, 'self');
   const previousSelf = globalThis.self;
-  globalThis.self = { postMessage() {} };
+  let sent;
+  globalThis.self = { postMessage(reply, transfers) {
+    sent = { reply, transfers };
+  } };
   try {
     const worker = await import(`../src/core/wholeSimBrowserWorker.js?merge-pack-${Date.now()}`);
+    const oldVitals = [1, { hull: 10 }];
+    const earlierVitals = [3, { hull: 10, mawPresentationRadius: null, ceresWorkfleetPublic: null }];
+    const latestVitals = [3, { hull: 20, ceresWorkfleetPublic: undefined }];
+    const latestFullVitals = [4, { hull: 30 }];
+    const oldInput = { segs: ['input', 'fire'], v: false, inputGeneration: 2 };
+    const siblingInput = { segs: ['input', 'interact'], v: true, inputGeneration: 2 };
+    const resetInput = { segs: ['input'], v: null, inputGeneration: 2 };
+    const newInput = { segs: ['input', 'fire'], v: true, inputGeneration: 3 };
+    const newOccupant = { entityId: 1, type: 'ship', occupantGeneration: 10, vitals: { hull: 100 } };
     const first = {
       kind: 'clockTick',
       clockSequence: 1,
@@ -390,8 +435,9 @@ test('worker-local coalesced replies retain contiguous journal records and ACK r
       ]),
       completedTick: { sequence: 1, tick: 1, journalStart: 10, journalEnd: 12 },
       events: [{ id: 'first' }],
-      entityVitals: [{ id: 1, hull: 10 }],
-      spawnInfos: [{ id: 1, type: 'ship' }],
+      entityVitals: [oldVitals, earlierVitals, [4, { hull: 10 }]],
+      domainUpdates: [oldInput, siblingInput],
+      spawnInfos: [{ entityId: 1, type: 'ship' }],
       auxUpserts: [{ id: 31, kind: 'rock', x: 10 }, { id: 33, kind: 'rock' }],
       auxRemovals: [32],
     };
@@ -407,13 +453,19 @@ test('worker-local coalesced replies retain contiguous journal records and ACK r
       ]),
       completedTick: { sequence: 2, tick: 2, journalStart: 12, journalEnd: 15 },
       events: [{ id: 'second' }],
-      entityVitals: [{ id: 2, hull: 20 }],
-      spawnInfos: [{ id: 2, type: 'asteroid' }],
+      entityVitals: [latestVitals, latestFullVitals],
+      domainUpdates: [resetInput],
+      spawnInfos: [{ entityId: 2, type: 'asteroid' }],
       auxUpserts: [{ id: 31, kind: 'rock', x: 20 }, { id: 32, kind: 'rock' }],
       auxRemovals: [33],
     };
 
     const merged = worker.localMergeReply(first, second);
+    assert.equal(worker.localDurableCount(merged), 13);
+    worker.localMergeReply(merged, { spawnInfos: [newOccupant], domainUpdates: [newInput] });
+    assert.equal(worker.localDurableCount(merged), 13, 'new birth replaces an old vital while retaining its own spawn');
+    assert.equal(merged.entityVitals, undefined, 'retained vitals are not flattened on merge');
+    assert.equal(merged.domainUpdates, undefined, 'retained domain rows are not flattened on merge');
     assert.equal(merged.journalFullRebuild, false);
     assert.equal(merged.journalStart, 10);
     assert.equal(merged.journalEnd, 15);
@@ -421,9 +473,8 @@ test('worker-local coalesced replies retain contiguous journal records and ACK r
       sequence: 2, tick: 2, journalStart: 10, journalEnd: 15,
     });
     assert.deepEqual(merged.events, [{ id: 'first' }, { id: 'second' }]);
-    assert.deepEqual(merged.entityVitals, [{ id: 1, hull: 10 }, { id: 2, hull: 20 }]);
     assert.deepEqual(merged.spawnInfos, [
-      { id: 1, type: 'ship' }, { id: 2, type: 'asteroid' },
+      { entityId: 1, type: 'ship' }, { entityId: 2, type: 'asteroid' }, newOccupant,
     ]);
     assert.deepEqual(merged.auxUpserts, second.auxUpserts);
     assert.deepEqual(merged.auxRemovals, [33]);
@@ -441,10 +492,261 @@ test('worker-local coalesced replies retain contiguous journal records and ACK r
       Array.from(pack.typeIndex).map((index) => pack.typeTable[index]),
       ['ship', 'ship', 'ship', 'asteroid', 'asteroid'],
     );
+
+    worker.postTickLikeReply(merged);
+    assert.deepEqual(sent.transfers, [pack.scalars.buffer, pack.kinds.buffer, pack.typeIndex.buffer]);
+    assert.deepEqual(sent.reply.entityVitals, [
+      [3, { hull: 20, mawPresentationRadius: null, ceresWorkfleetPublic: null }], latestFullVitals,
+    ]);
+    assert.strictEqual(sent.reply.entityVitals[1], latestFullVitals);
+    assert.deepEqual(sent.reply.domainUpdates, [siblingInput, resetInput, newInput]);
+    assert.strictEqual(sent.reply.domainUpdates[2], newInput);
+
+    const envelope = bindSabEnvelopeChannel(createSabJournalArena({ slotCount: 1, recordCap: 1 }));
+    const sabMerged = worker.localMergeReply({ kind: 'clockTick', entityVitals: [oldVitals] }, {
+      spawnInfos: [newOccupant],
+    });
+    assert.equal(worker.localDurableCount(sabMerged), 1, 'an empty retained map contributes zero rows');
+    worker.postTickLikeReply(sabMerged, envelope);
+    let sabReply;
+    sabEnvelopeDrain(envelope, 'reply', (reply) => { sabReply = reply; });
+    assert.deepEqual(sabReply.entityVitals, [], 'shared send keeps an explicitly emptied vital field');
+    assert.equal(Object.hasOwn(sabReply, 'domainUpdates'), false, 'shared send leaves an untouched absent field absent');
   } finally {
     if (hadSelf) globalThis.self = previousSelf;
     else delete globalThis.self;
   }
+});
+
+test('SAB bounds JSON preparation and refuses a tail that cannot fit before serializing', () => {
+  const envelope = bindSabEnvelopeChannel(createSabJournalArena({ slotCount: 1, recordCap: 1 }));
+  envelope.layout.replyPayloadBytes = 16;
+  let serialized = false;
+  const oversized = { toJSON() { serialized = true; return {}; } };
+  assert.throws(() => sabEnvelopePost(envelope, 'reply', oversized, SAB_ENV_KIND.TICK_DONE, new Uint8Array(17)),
+    /binary tail 17 exceeds 16-byte cell/);
+  assert.equal(serialized, false);
+  const pack = { scalars: new Float64Array(2), kinds: new Uint8Array(1), typeIndex: new Uint16Array(1) };
+  assert.throws(() => encodeReplyForSab({ pack }, 16), /binary tail 19 exceeds 16-byte cell/);
+  const oversizedPack = { ...pack, scalars: {
+    byteLength: 16 * 1024 * 1024 + 1,
+    get buffer() { assert.fail('impossible tail must be rejected before reading its columns'); },
+  } };
+  assert.throws(() => encodeReplyForSab({ pack: oversizedPack }), /exceeds 16777216-byte reply ring/);
+
+  const row = { x: '☀☀' };
+  assert.throws(() => sabEnvelopePost(envelope, 'reply', row, SAB_ENV_KIND.TICK_DONE, new Uint8Array(3)),
+    /exceeds 13-byte cell/);
+  assert.equal(sabEnvelopeDrain(envelope, 'reply', () => assert.fail('overflow marked a cell ready')), 0);
+  assert.equal(sabEnvelopePost(envelope, 'reply', row, SAB_ENV_KIND.TICK_DONE, new Uint8Array([3, 4])), 1);
+  assert.equal(sabEnvelopeDrain(envelope, 'reply', (value, _cell, tail) => {
+    assert.deepEqual(value, row);
+    assert.deepEqual(Array.from(tail), [3, 4]);
+  }), 1);
+});
+
+test('retained reply publication only spends credit after a successful send', async () => {
+  const hadSelf = Object.prototype.hasOwnProperty.call(globalThis, 'self');
+  const previousSelf = globalThis.self;
+  try {
+    for (const shared of [true, false]) {
+      const posted = [];
+      let refusePost = false;
+      globalThis.self = { postMessage(reply) {
+        if (refusePost && reply.kind === 'clockTick') throw new Error('transfer refused');
+        posted.push(reply);
+      } };
+      const worker = await import(`../src/core/wholeSimBrowserWorker.js?publish-credit-${shared}-${Date.now()}`);
+      const envelope = shared ? bindSabEnvelopeChannel(createSabJournalArena({ slotCount: 1, recordCap: 1 })) : null;
+      const send = (data) => globalThis.self.onmessage({ data });
+      const credits = () => {
+        send({ kind: 'laneHeartbeat', motionSampleId: 1 });
+        const { replySequence, unacked, retainedRows } = posted.at(-1);
+        return [replySequence, unacked, retainedRows];
+      };
+      const first = worker.localMergeReply({ entityVitals: [[1, { hull: 8 }]] }, {
+        entityVitals: [[1, { hull: 7 }]],
+      });
+      if (envelope) {
+        for (const _ of envelope.reply.cells) sabEnvelopePost(envelope, 'reply', { fixture: true }, SAB_ENV_KIND.TICK_DONE);
+        assert.equal(await worker.publishLocalReply(first, envelope), false, 'a full ring parks the reply');
+        assert.deepEqual(credits().slice(0, 2), [0, 0], 'parking spends no reply credit');
+        assert.equal(first.entityVitals, undefined, 'parking does not materialize the retained rows');
+        assert.equal(sabEnvelopeDrain(envelope, 'reply', () => {}), envelope.reply.cells.length);
+
+        envelope.layout.replyPayloadBytes = 512;
+        for (let i = 1; i < envelope.reply.cells.length; i++) {
+          sabEnvelopePost(envelope, 'reply', { fixture: true }, SAB_ENV_KIND.TICK_DONE);
+        }
+        first.domainUpdates = [{ segs: ['wide'], v: 'x'.repeat(580) }];
+        assert.equal(await worker.publishLocalReply(first, envelope), false, 'wide reply requires the occupied continuation');
+        worker.localMergeReply(first, { domainUpdates: [{ segs: ['wide'], v: '' }] });
+        assert.equal(envelope.reply.cells[0].head[SAB_ENV_STATUS], 1);
+      }
+      assert.equal(await worker.publishLocalReply(first, envelope), true);
+      let delivered;
+      if (envelope) sabEnvelopeDrain(envelope, 'reply', (reply) => { delivered = reply; });
+      else delivered = posted.at(-1);
+      assert.equal(delivered.clockSequence, 1);
+      assert.deepEqual(delivered.entityVitals, [[1, { hull: 7 }]]);
+      if (envelope) assert.deepEqual(delivered.domainUpdates, [{ segs: ['wide'], v: '' }]);
+      assert.deepEqual(credits(), [1, 1, 0]);
+
+      const storageOp = { op: 'set', key: 'fixture', value: 'keep' };
+      const failed = worker.localMergeReply({ storageOps: [storageOp], entityVitals: [[2, { hull: 6 }]] }, {
+        entityVitals: [[3, { hull: 5 }]], clockDiagnostics: {},
+      });
+      // Narrow the fixture cell budget so the real writer hits overflow without allocating megabytes.
+      if (envelope) envelope.layout.replyPayloadBytes = 16;
+      refusePost = true;
+      await assert.rejects(worker.publishLocalReply(failed, envelope), shared ? /exceeds 64-byte reply ring/ : /transfer refused/);
+      assert.deepEqual(credits(), [1, 1, 3], 'a refused reply retains its rows without claiming sequence 2');
+      assert.equal(failed.entityVitals, undefined);
+      assert.equal(failed.clockDiagnostics.retainedVitals, 2);
+      refusePost = false;
+      assert.equal(await worker.publishLocalReply(failed, envelope), false, 'a transport fault stops further publication');
+      assert.deepEqual(credits(), [1, 1, 3]);
+      if (envelope) assert.equal(sabEnvelopeDrain(envelope, 'reply', () => {}), 0, 'overflow never marked a cell ready');
+      else assert.equal(posted.filter(reply => reply.kind === 'clockTick').length, 1);
+
+      send({ kind: 'shutdown', seq: 'publish-credit-shutdown' });
+      await waitFor(() => posted.some(reply => reply.kind === 'bye'));
+      assert.deepEqual(posted.find(reply => reply.kind === 'bye').storageOps, [storageOp]);
+    }
+  } finally {
+    if (hadSelf) globalThis.self = previousSelf;
+    else delete globalThis.self;
+  }
+});
+
+test('SAB retained reply publishes the legal 32768-record burst as one wrapped envelope', async () => {
+  const hadSelf = Object.prototype.hasOwnProperty.call(globalThis, 'self');
+  const previousSelf = globalThis.self;
+  const messages = [];
+  globalThis.self = { postMessage: reply => messages.push(reply) };
+  try {
+    const worker = await import(`../src/core/wholeSimBrowserWorker.js?sab-burst-${Date.now()}`);
+    const arena = createSabJournalArena({ slotCount: 1, recordCap: 1 });
+    const envelope = bindSabEnvelopeChannel(arena);
+    const receiver = bindSabEnvelopeChannel(arena);
+    const storageOps = [{ op: 'set', key: 'save-fixture', value: '雪' }, { op: 'remove', key: 'stale-save' }];
+    const events = [{ t: 'saved', p: { life: 2 } }, { t: 'restored', p: { life: 3 } }, { t: 'third' }];
+    const left = journalPack(10, Array.from({ length: 16384 }, (_, i) =>
+      ({ kind: 3, entityId: i + 1, type: i % 2 ? 'ship' : 'rock', tick: 2, x: i + 0.25 })));
+    const right = journalPack(left.end, Array.from({ length: 16384 }, (_, i) =>
+      ({ kind: 4, entityId: i + 1, type: i % 2 ? 'ship' : 'rock', tick: 3, z: -i - 0.25 })));
+    const reply = worker.localMergeReply({
+      pack: left, journalStart: left.start, journalEnd: left.end, journalValid: true,
+      events: [events[0]], storageOps: [storageOps[0]], entityVitals: [[1, { hull: 10 }]],
+    }, {
+      pack: right, journalStart: right.start, journalEnd: right.end, journalValid: true,
+      events: [events[1]], storageOps: [storageOps[1]], entityVitals: [[1, { hull: 9 }]],
+    });
+    let serializations = 0;
+    reply.clockDiagnostics = { toJSON() { serializations++; return {}; } };
+
+    // Three preceding single cells leave the primary free at index 3 and the
+    // next cell occupied at index 0. A two-cell publish cannot start yet.
+    for (let i = 0; i < 3; i++) {
+      sabEnvelopePost(envelope, 'reply', { earlier: i }, SAB_ENV_KIND.TICK_DONE);
+    }
+    const primary = envelope.reply.cells[3];
+    primary.payload.fill(0xa7, 0, 64);
+    const heads = envelope.reply.cells.map(cell => Array.from(cell.head));
+    assert.equal(await worker.publishLocalReply(reply, envelope), false);
+    assert.equal(envelope.reply.nextWrite, 3);
+    assert.equal(Atomics.load(arena.header, SAB_REPLY_SEQ_INDEX), 3);
+    assert.deepEqual(envelope.reply.cells.map(cell => Array.from(cell.head)), heads);
+    assert.equal(primary.payload.subarray(0, 64).every(value => value === 0xa7), true);
+    assert.equal(reply.entityVitals, undefined);
+    assert.equal(serializations, 1);
+    assert.equal(await worker.publishLocalReply(reply, envelope), false);
+    worker.localMergeReply(reply, { journalValid: true, events: [events[2]] });
+    assert.equal(await worker.publishLocalReply(reply, envelope), false);
+    assert.equal(serializations, 1, 'an occupied continuation avoids re-encoding even after an append');
+    globalThis.self.onmessage({ data: { kind: 'laneHeartbeat', motionSampleId: 1 } });
+    assert.equal(messages.at(-1).replySequence, 0);
+    assert.equal(messages.at(-1).unacked, 0);
+    assert.equal(messages.at(-1).retainedRows, 6, 'new retained events contribute to durable pressure');
+
+    const earlier = [];
+    assert.equal(sabEnvelopeDrain(receiver, 'reply', (msg) => earlier.push(msg.earlier)), 3);
+    assert.deepEqual(earlier, [0, 1, 2]);
+    assert.equal(await worker.publishLocalReply(reply, envelope), true);
+    assert.equal(serializations, 2, 'the reply is encoded again after its cells free');
+    assert.equal(envelope.reply.nextWrite, 1);
+    const laterReply = { journalStart: right.end, journalEnd: right.end, events: [{ t: 'later' }] };
+    assert.equal(await worker.publishLocalReply(laterReply, envelope), true);
+    const sequences = [];
+    assert.equal(sabEnvelopeDrain(receiver, 'reply', (msg, cell, bin, sequence) => {
+      sequences.push([sequence, msg.clockSequence]);
+      if (sequence === 5) {
+        assert.deepEqual(msg.events, laterReply.events);
+        return;
+      }
+      assert.equal(cell.head[SAB_ENV_STATUS], 1);
+      assert.equal(envelope.reply.cells[0].head[SAB_ENV_STATUS], 2, 'continuation is held through the callback');
+      assert.equal(bin.byteLength, 4816896);
+      const decoded = decodeReplyFromSab(msg, bin);
+      assert.deepEqual(decoded.events, events);
+      assert.deepEqual(decoded.storageOps, storageOps);
+      assert.deepEqual(decoded.entityVitals, [[1, { hull: 9 }]]);
+      assert.equal(decoded.pack.count, 32768);
+      assert.equal(decoded.journalStart, left.start);
+      assert.equal(decoded.journalEnd, right.end);
+      const byteView = column => Buffer.from(column.buffer, column.byteOffset, column.byteLength);
+      for (const key of ['scalars', 'kinds', 'typeIndex']) {
+        const bytes = byteView(decoded.pack[key]);
+        const split = left[key].byteLength;
+        assert.equal(bytes.subarray(0, split).equals(byteView(left[key])), true, `${key} first segment`);
+        assert.equal(bytes.subarray(split).equals(byteView(right[key])), true, `${key} second segment`);
+      }
+    }), 2);
+    assert.deepEqual(sequences, [[4, 1], [5, 2]]);
+    assert.equal(Atomics.load(arena.header, SAB_REPLY_FREE_INDEX), 5, 'one release/ACK count per envelope');
+    assert.equal(envelope.reply.cells.every(cell => cell.head[SAB_ENV_STATUS] === 0), true);
+    const shutdown = { kind: 'shutdown', seq: 'sab-burst-shutdown' };
+    globalThis.self.onmessage({ data: shutdown });
+    await waitFor(() => messages.some(msg => msg.kind === 'bye' && msg.seq === shutdown.seq));
+  } finally {
+    if (hadSelf) globalThis.self = previousSelf;
+    else delete globalThis.self;
+  }
+});
+
+test('SAB V8 blocking replies hide incomplete spans and reject invalid continuations', () => {
+  const arena = createSabJournalArena({ slotCount: 1, recordCap: 1 });
+  const envelope = bindSabEnvelopeChannel(arena, SAB_V8_CODEC);
+  envelope.layout.replyPayloadBytes = 64;
+  const msg = { payload: 'x'.repeat(70), marker: 20n };
+  const bin = new Uint8Array([5, 15]);
+  assert.equal(sabEnvelopePostReply(envelope, msg, SAB_ENV_KIND.TICK_DONE, bin), 1);
+  const [primary, continuation] = envelope.reply.cells;
+  Atomics.store(primary.head, SAB_ENV_STATUS, 0);
+  assert.equal(sabEnvelopeDrain(envelope, 'reply', () => assert.fail('a continuation is not a reply')), 0);
+  Atomics.store(primary.head, SAB_ENV_STATUS, 1);
+  continuation.head[SAB_ENV_SEQ] = 9;
+  assert.throws(() => sabEnvelopeDrain(envelope, 'reply', () => assert.fail('a malformed span was delivered')),
+    /invalid reply continuation/);
+  assert.equal(Atomics.load(arena.header, SAB_REPLY_FREE_INDEX), 0);
+  assert.equal(primary.head[SAB_ENV_STATUS], 1);
+  assert.equal(continuation.head[SAB_ENV_STATUS], 2);
+  continuation.head[SAB_ENV_SEQ] = 1;
+  assert.equal(sabEnvelopeDrain(envelope, 'reply', (value, _cell, tail) => {
+    assert.deepEqual(value, msg);
+    assert.deepEqual(tail, bin);
+  }), 1);
+  assert.equal(Atomics.load(arena.header, SAB_REPLY_FREE_INDEX), 1);
+
+  const original = new Uint8Array([7, 11, 19]);
+  let retained;
+  sabEnvelopePostReply(envelope, original, SAB_ENV_KIND.TICK_DONE);
+  assert.equal(sabEnvelopeDrain(envelope, 'reply', (value) => { retained = value; }), 1);
+  for (const _ of envelope.reply.cells) {
+    sabEnvelopePostReply(envelope, new Uint8Array([2, 3, 5]), SAB_ENV_KIND.TICK_DONE);
+    assert.equal(sabEnvelopeDrain(envelope, 'reply', () => {}), 1);
+  }
+  assert.deepEqual(retained, original, 'reusing a single cell cannot alter retained V8 typed arrays');
 });
 
 test('retained replies shed stale presentation events instead of marching to the durable limit', async () => {
@@ -699,6 +1001,32 @@ test('active ACK publishes only a contiguous retained reply and fails closed on 
   }
 });
 
+test('a production transferable worker acknowledges its combat packet schema at boot', async () => {
+  const previousSelf = globalThis.self;
+  const replies = [];
+  globalThis.self = { postMessage: reply => replies.push(reply) };
+  const send = data => globalThis.self.onmessage({ data });
+  try {
+    await import(`../src/core/wholeSimBrowserWorker.js?combat-ready-${Date.now()}`);
+    send({
+      kind: 'init', seq: 'combat-ready', profile: 'production', clockMode: 'worker-local',
+      combatDrawTransport: 'transfer', timeScale: 0, seed: 4242, settings: {},
+      scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8')),
+    });
+    await waitFor(() => replies.some(reply => reply.seq === 'combat-ready'));
+    const ready = replies.find(reply => reply.seq === 'combat-ready');
+    assert.equal(ready.kind, 'ready', ready.message);
+    assert.equal(ready.combatDrawPackets, COMBAT_DRAW_PACKET_SCHEMA);
+  } finally {
+    if (globalThis.self?.onmessage) {
+      send({ kind: 'shutdown', seq: 'combat-ready-shutdown' });
+      await waitFor(() => replies.some(reply => reply.seq === 'combat-ready-shutdown'));
+    }
+    if (previousSelf === undefined) delete globalThis.self;
+    else globalThis.self = previousSelf;
+  }
+});
+
 test('the first freed reply credit sends the contiguous retained tail before the next physics wake', async () => {
   const previousSelf = globalThis.self;
   const replies = [];
@@ -781,6 +1109,115 @@ test('paused reply credits at the same journal end cannot keep ACK maintenance a
   } finally {
     send({ kind: 'shutdown', seq: 'paused-ack-shutdown' });
     await waitFor(() => replies.some(reply => reply.seq === 'paused-ack-shutdown'));
+    if (previousSelf === undefined) delete globalThis.self;
+    else globalThis.self = previousSelf;
+  }
+});
+
+test('a same-lifecycle pause flushes a command deferred to the active wake at zero steps', async () => {
+  const previousSelf = globalThis.self;
+  const replies = [];
+  globalThis.self = { postMessage: reply => replies.push(reply) };
+  const send = data => globalThis.self.onmessage({ data });
+  try {
+    await import('../src/core/wholeSimBrowserWorker.js?same-lifecycle-pause-command');
+    send({ kind: 'init', seq: 'pause-command-init', profile: 'production', clockMode: 'worker-local',
+      timeScale: 0, seed: 4242, settings: {},
+      scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8')) });
+    await waitFor(() => replies.some(reply => reply.kind === 'ready'), 3000);
+    send({ kind: 'clockControl', active: true, generation: 1, lifecycleGeneration: 0, timeScale: 1 });
+    send({ kind: 'clockCommand', commandSequence: 1, lifecycleGeneration: 0, timeScale: 1,
+      commands: [{ t: 'spawn', seq: 1, p: { token: 'before-pause-rock', spec: {
+        type: 'asteroid', pos: { x: 200, z: 1000 }, vel: { x: 0, z: 0 }, radius: 12,
+        collides: false, data: { typeId: 'ast_common_rock' },
+      } } }] });
+    send({ kind: 'clockControl', active: false, generation: 2, lifecycleGeneration: 0, timeScale: 1 });
+    send({ kind: 'finalize', seq: 'pause-command-barrier' });
+    await waitFor(() => replies.some(reply => reply.seq === 'pause-command-barrier'), 3000);
+    const ticks = replies.filter(reply => reply.kind === 'clockTick');
+    assert.equal(ticks.length, 1, 'pause must flush exactly one zero-step reply for the deferred command');
+    const [applied] = ticks;
+    assert.equal(applied.stepsExecuted, 0);
+    assert.equal(applied.stateTick, 0, 'the freshly booted world did not advance');
+    assert.equal(applied.lifecycleGeneration, 0);
+    assert.equal(applied.clockDiagnostics.active, false);
+    assert.equal(applied.clockDiagnostics.appliedCommandSequence, 1);
+    assert.equal(applied.spawnAcks.filter(ack => ack.token === 'before-pause-rock').length, 1);
+  } finally {
+    send({ kind: 'shutdown', seq: 'pause-command-shutdown' });
+    await waitFor(() => replies.some(reply => reply.seq === 'pause-command-shutdown'), 3000);
+    if (previousSelf === undefined) delete globalThis.self;
+    else globalThis.self = previousSelf;
+  }
+});
+
+test('the final paused reply credit publishes an exact rebuild and retained command watermark', async () => {
+  const previousSelf = globalThis.self;
+  const replies = [];
+  globalThis.self = { postMessage: reply => replies.push(reply) };
+  const send = data => globalThis.self.onmessage({ data });
+  const ticks = () => replies.filter(reply => reply.kind === 'clockTick');
+  const barrier = async seq => {
+    send({ kind: 'finalize', seq });
+    await waitFor(() => replies.some(reply => reply.seq === seq), 3000);
+  };
+  const url = new URL('../src/core/wholeSimBrowserWorker.js?paused-retained-gap', import.meta.url);
+  const hook = registerHooks({
+    load(moduleUrl, context, next) {
+      const loaded = next(moduleUrl, context);
+      if (moduleUrl !== url.href) return loaded;
+      return { ...loaded, source: Buffer.from(loaded.source).toString() + `
+        export function injectRetainedGap(pack) {
+          if (!localClock.latestReply) throw new Error('Expected a retained reply');
+          localClock.latestReply = localMergeReply(localClock.latestReply, {
+            pack, journalStart: pack.start, journalEnd: pack.end, journalValid: true,
+            lifecycleGeneration: localClock.lifecycleGeneration,
+            events: [{ t: 'save:completed', p: { slot: 'retained-witness' } }],
+          });
+          if (!localReplyNeedsRebuild.has(localClock.latestReply)) throw new Error('Expected a retained journal gap');
+        }
+      ` };
+    },
+  });
+  try {
+    const worker = await import(url.href);
+    hook.deregister();
+    send({ kind: 'init', seq: 'gap-init', profile: 'production', clockMode: 'worker-local',
+      timeScale: 0, seed: 4242, settings: {},
+      scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8')) });
+    await waitFor(() => replies.some(reply => reply.kind === 'ready'), 3000);
+    for (let sequence = 1; sequence <= 3; sequence++) {
+      send({ kind: 'clockCommand', commandSequence: sequence, lifecycleGeneration: 0, timeScale: 0,
+        commands: [{ t: 'spawn', seq: sequence, p: { token: `gap-rock-${sequence}`, spec: {
+          type: 'asteroid', pos: { x: sequence * 200, z: 1000 }, vel: { x: 0, z: 0 }, radius: 12,
+          collides: false, data: { typeId: 'ast_common_rock' },
+        } } }] });
+    }
+    await barrier('gap-fifo-full');
+    assert.equal(ticks().length, 2, 'the third command is retained');
+    const last = ticks().at(-1);
+    worker.injectRetainedGap(journalPack(last.journalEnd + 100, [
+      { kind: 1, entityId: 9999, generation: 1, type: 'asteroid', tick: 0 },
+    ]));
+    send({ kind: 'clockAck', lifecycleGeneration: 0, clockSequence: last.clockSequence, ackJournalEnd: last.journalEnd });
+    await barrier('gap-final-credit');
+    assert.equal(ticks().length, 3, 'final credit must publish without restarting the clock');
+    const recovered = ticks().at(-1);
+    assert.equal(recovered.clockSequence, last.clockSequence + 1);
+    assert.equal(recovered.lifecycleGeneration, 0);
+    assert.equal(recovered.stepsExecuted, 0);
+    assert.equal(recovered.stateTick, last.stateTick);
+    assert.equal(recovered.journalFullRebuild, true);
+    assert.equal(recovered.clockDiagnostics.appliedCommandSequence, 3);
+    assert.ok(recovered.spawnAcks.some(ack => ack.token === 'gap-rock-3'));
+    assert.ok(recovered.pack.count > 0);
+    assert.ok(!recovered.pack.spawnEntityIds.includes(9999), 'rebuild replaces the invalid retained range');
+    assert.deepEqual(recovered.events.filter(event => event.p?.slot === 'retained-witness'),
+      [{ t: 'save:completed', p: { slot: 'retained-witness' } }]);
+  } finally {
+    hook.deregister();
+    send({ kind: 'shutdown', seq: 'gap-shutdown' });
+    await waitFor(() => replies.some(reply => reply.seq === 'gap-shutdown'), 3000);
     if (previousSelf === undefined) delete globalThis.self;
     else globalThis.self = previousSelf;
   }
@@ -1178,6 +1615,86 @@ test('overdue worker wakes yield a timer and discard obsolete posted tasks', asy
   }
 });
 
+test('positive clock ramps keep owed steps and pause excludes elapsed wall time', async (t) => {
+  const previousSelf = globalThis.self;
+  const replies = [];
+  const send = (data) => globalThis.self.onmessage({ data });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const lastTick = () => replies.findLast((reply) => reply.kind === 'clockTick');
+  let revision = 0;
+  const rate = (scale) => ({
+    generation: 0, revision: revision++, requests: { 'test:rate': { scale } },
+  });
+  globalThis.self = { postMessage(reply) {
+    replies.push(reply);
+    if (reply.kind === 'clockTick') send({ kind: 'clockAck', clockSequence: reply.clockSequence });
+  } };
+
+  try {
+    await import(`../src/core/wholeSimBrowserWorker.js?positive-rate-${Date.now()}`);
+    send({
+      kind: 'init', seq: 'positive-rate', profile: 'production', clockMode: 'worker-local',
+      timeScale: 1, timeEffectsSnapshot: rate(1), seed: 4242, settings: {},
+      scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8')),
+      scenarioContractPath: 'src/data/scenarios/47a.scenario.json', scenarioContractHash: 'positive-rate',
+    });
+    await waitFor(() => replies.some((reply) => reply.kind === 'ready'));
+    let now = 100;
+    let serial = 0;
+    const timers = new Map();
+    t.mock.method(performance, 'now', () => now);
+    t.mock.method(globalThis, 'setTimeout', (fire, delay) => {
+      timers.set(++serial, { fire, delay });
+      return serial;
+    });
+    t.mock.method(globalThis, 'clearTimeout', (id) => timers.delete(id));
+    const nextTimer = () => Array.from(timers.entries()).find(([, timer]) => timer.delay < 30);
+    const fireAt = async (time) => {
+      const pending = nextTimer();
+      assert.ok(pending, 'active clock has a timer');
+      const [id, { fire }] = pending;
+      timers.delete(id);
+      now = time;
+      fire();
+      await settle();
+    };
+    const commandAt = async (time, scale) => {
+      now = time;
+      send({ kind: 'clockCommand', lifecycleGeneration: 0, timeEffectsSnapshot: rate(scale) });
+      await settle();
+    };
+    const expectClock = (scale, steps, owedTicks, phase) => {
+      const tick = lastTick();
+      assert.equal(tick.clockDiagnostics.scale, scale);
+      assert.equal(tick.clockDiagnostics.steps, steps);
+      assert.equal(tick.clockDiagnostics.owedTicks, owedTicks);
+      assert.ok(Math.abs(tick.clockAccumulator * 60 - phase) < 1e-9);
+    };
+
+    send({ kind: 'clockControl', active: true, generation: 1, lifecycleGeneration: 0 });
+    await settle();
+    await commandAt(140, 0.8);
+    await fireAt(150);
+    expectClock(0.8, 2, 2.88, 0.88);
+    assert.equal(nextTimer()[1].delay, 3, 'the worker wakes when the next step is owed at 0.8x');
+    await commandAt(155, 0.7);
+    await fireAt(165);
+    expectClock(0.7, 3, 3.54, 0.54);
+    assert.equal(nextTimer()[1].delay, 11, 'the 0.7x wake uses the remaining sim debt');
+    await commandAt(165, 0);
+    assert.equal(nextTimer(), undefined);
+    await commandAt(365, 1);
+    await fireAt(385);
+    expectClock(1, 4, 4.74, 0.74);
+  } finally {
+    send({ kind: 'shutdown', seq: 'positive-rate-shutdown' });
+    await settle();
+    t.mock.restoreAll();
+    if (previousSelf === undefined) delete globalThis.self;
+    else globalThis.self = previousSelf;
+  }
+});
+
 test('a budget-limited batch retains unexecuted ticks for later clock turns', { timeout: 60000 }, async () => {
   let receive;
   let limited;
@@ -1327,6 +1844,100 @@ test('unchanged paused presentation samples settle while real physical/camera/li
     journalStart: 0, journalEnd: 0, pack: emptyPack(), rpcAcks: [{ id: request.p.id, ok: true, result: {} }] });
   await rpc;
   assert.equal(f.lane.getDiagnostics().error, null);
+});
+
+test('picture recovery suppresses synthetic aim until the current window picture can rearm it', async (t) => {
+  let x = 42;
+  let casts = 0;
+  let pads = [];
+  const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => pads } });
+  t.after(() => {
+    if (previousNavigator) Object.defineProperty(globalThis, 'navigator', previousNavigator);
+    else delete globalThis.navigator;
+  });
+  const f = makeFixture(t, { helpers: { raycastToPlane(ndc, hit) { casts++; hit.x = x + ndc.x; hit.z = -7; return hit; } } });
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { innerWidth: 800, innerHeight: 600 } });
+  t.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  });
+  Object.assign(f.state, { mode: 'flight', camera: { zoom: 1, displayedZoom: 1, displayFov: 50 },
+    render: { admissionRunGeneration: 0 } });
+  f.lane.runner.setClockActive(false);
+  const commands = () => f.posts.filter(message => message.kind === 'clockCommand');
+  let clockSequence = 0;
+  const settle = () => {
+    for (let attempt = 0; f.lane.getDiagnostics().workerClockCommandInFlight && attempt < 4; attempt++) {
+      sendClockTick(f, ++clockSequence, commands().at(-1).commandSequence, 0);
+    }
+  };
+  const frame = () => { f.lane.runner.prepareWithoutAdvance(); settle(); };
+  const aim = message => message.commands.filter(command =>
+    command.t === 'camera' || command.p?.d?.type === 'cursorProjection');
+  settle();
+  frame();
+  assert.equal(commands().flatMap(aim).filter(row => row.t === 'camera').length, 1);
+  assert.ok(commands().flatMap(aim).some(row => row.p?.d?.type === 'cursorProjection'));
+  const before = commands().length;
+  const beforeCasts = casts;
+  f.state.render.workerPictureRecovering = true;
+  for (let i = 0; i < 10; i++) {
+    x++;
+    f.state.camera.displayFov += 1;
+    frame();
+  }
+  assert.deepEqual(commands().slice(before).flatMap(aim), [],
+    'covered projection cannot manufacture a zero-step camera or cursor command');
+  assert.equal(casts, beforeCasts, 'the invalid window raycast is skipped');
+  pads = [{ id: 'physical-pad', connected: true, index: 0, mapping: 'standard',
+    axes: [0.5, 0, 0, 0], buttons: [] }];
+  frame();
+  const sample = commands().at(-1).commands.find(row => row.p?.d?.type === 'gamepadFrame');
+  assert.equal(sample.p.d.frame.pads[0].axes[0], 0.5);
+  assert.deepEqual(aim(commands().at(-1)), []);
+  laneDomEvent({ type: 'keyup', code: 'KeyW' });
+  assert.ok(commands().at(-1).commands.some(row => row.p?.d?.type === 'keyup'));
+  assert.deepEqual(aim(commands().at(-1)), []);
+  settle();
+  const rpc = laneRpc('journalRebuild');
+  const rebuild = commands().at(-1);
+  const request = rebuild.commands.find(row => row.t === 'rpc');
+  assert.equal(request.p.op, 'journalRebuild');
+  assert.equal(rebuild.steps, 0);
+  assert.deepEqual(aim(rebuild), []);
+  f.receive({ kind: 'clockTick', seq: 'recovery-journal', clockSequence: ++clockSequence,
+    commandSequence: rebuild.commandSequence, stateTick: 0, simTime: 0,
+    journalStart: 0, journalEnd: 0, pack: emptyPack(), rpcAcks: [{ id: request.p.id, ok: true, result: {} }] });
+  await rpc;
+
+  // Even an identical projection must be rearmed after the accepted window draw.
+  x = 42;
+  f.state.camera.displayFov = 50;
+  delete f.state.render.workerPictureRecovering;
+  frame();
+  assert.equal(aim(commands().at(-1)).length, 2);
+  const resumed = commands().length;
+  frame();
+  assert.equal(commands().length, resumed);
+
+  const pendingCursorX = () => aim(commands().at(-1)).find(row => row.p?.d?.type === 'cursorProjection')?.p.d.x;
+  laneDomEvent({ type: 'mousemove', clientX: 200, clientY: 300 });
+  frame();
+  const left = pendingCursorX();
+  assert.ok(left < 42);
+  const beforeMove = commands().length;
+  f.state.render.workerPictureRecovering = true;
+  laneDomEvent({ type: 'pointermove', clientX: 600, clientY: 300 });
+  assert.equal(commands().length, beforeMove, 'covered pointer movement stays local');
+  frame();
+  const covered = commands().slice(beforeMove);
+  assert.deepEqual(covered.flatMap(aim), []);
+  assert.ok(!covered.some(message => message.commands.some(row => row.p?.d?.type === 'pointermove')));
+  delete f.state.render.workerPictureRecovering;
+  frame();
+  assert.ok(pendingCursorX() > 42, 'the first uncovered aim must use the latest right-side pointer');
 });
 
 test('a silent worker-local command closes after five seconds of responsive dispatch', async (t) => {

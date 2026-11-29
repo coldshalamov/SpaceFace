@@ -1,5 +1,5 @@
-// THROW-01 — the click throws. A first-time player latches an enemy with RMB, swings, and clicks
-// RMB again to throw it. That click must throw the ENEMY every time; it must never read as a
+// THROW-01 — a player latches an enemy with F, swings, and taps F to throw it.
+// The tap must throw the enemy every time; it must never read as a
 // tap-to-cut that flings the player. Real input system + real masslineThrow; the tether service is
 // a minimal stand-in that does what tetherGameplay does with `tetherCut` (cut + emit tether:cut).
 import test from 'node:test';
@@ -8,13 +8,15 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
-import { input, domMouseDownEvent, domMouseUpEvent } from '../src/systems/input.js';
+import { input, domPointerMoveEvent, flightKeyDownDescriptor } from '../src/systems/input.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 
 const DT = 1 / 60;
-const POINTER = { button: 2, clientX: 40, clientY: 40 };
+const POINTER = { clientX: 40, clientY: 40 };
+const lineDown = (host, timeStamp) => host.ingestLaneDomEvent(flightKeyDownDescriptor(host.state, { code: 'KeyF', timeStamp }));
+const lineUp = (host, timeStamp) => host.ingestLaneDomEvent({ type: 'keyup', code: 'KeyF', pressed: false, timeStamp });
 
-function world({ payloadType = 'hostile', bindF = false } = {}) {
+function world({ payloadType = 'hostile' } = {}) {
   const state = createGameState(47);
   state.mode = 'flight';
   state.tick = 100; state.simTime = state.tick * DT;
@@ -34,7 +36,6 @@ function world({ payloadType = 'hostile', bindF = false } = {}) {
   state.player.tether = { active: false, targetId: null, attachmentId: null, strain: 0, load: 0, restLength: 0, phase: 'slack' };
   state.input = { actions: {}, aimWorld: { x: -500, z: 400 }, aimIntentActive: false,
     mouseNdc: { x: 0, y: 0 }, pointerScreen: { x: 0, y: 0, active: false }, autoFire: false };
-  if (bindF) state.settings.controls.bindings = { tether: ['KeyF'] };
 
   const bus = createBus();
   const events = { throw: [], selfSling: [], cut: [] };
@@ -49,6 +50,7 @@ function world({ payloadType = 'hostile', bindF = false } = {}) {
   host._m0 = host._m1 = host._m2 = false; host._lastKbmMs = 0;
   host.helpers = { raycastToPlane: () => ({ x: -500, z: 400 }) };
   host.bus = { emit() {} }; host.gamepad = null; host.touch = null; host.state = state;
+  domPointerMoveEvent(host, POINTER);
   const system = Object.create(masslineThrow);
   system.init({ state, bus, helpers: {}, registry: { get: (k) => (k === 'actions' ? { kernel: { attachments } } : null) } });
 
@@ -71,10 +73,10 @@ function world({ payloadType = 'hostile', bindF = false } = {}) {
     }
   };
   w.latch = () => {
-    domMouseDownEvent(host, POINTER); w.tick(1);
+    lineDown(host); w.tick(1);
     Object.assign(state.player.tether, { active: true, targetId: payload.id, attachmentId: 8, phase: 'loaded', load: 0.5, strain: 0.4, restLength: 120 });
     w.tick(1);
-    domMouseUpEvent(host, POINTER); w.tick(1);
+    lineUp(host); w.tick(1);
   };
   return w;
 }
@@ -87,8 +89,8 @@ function withFlags(fn) {
 
 function clickAfter(w, swingTicks, heldTicks = 5) {
   w.tick(swingTicks);
-  domMouseDownEvent(w.host, POINTER); w.tick(heldTicks); // a normal click: well under the 0.16 s hold
-  domMouseUpEvent(w.host, POINTER); w.tick(30);
+  lineDown(w.host); w.tick(heldTicks); // a normal click: well under the 0.16 s hold
+  lineUp(w.host); w.tick(30);
 }
 
 test('(a) a click at any phase of the swing throws the enemy: one throw, no self-sling, no cut', () => withFlags(() => {
@@ -126,11 +128,11 @@ test('(b) a click inside the release window still throws at the window (the assi
 }));
 
 function clickBetweenWorkerSteps(w) {
-  w.host.ingestLaneDomEvent({ ...POINTER, type: 'mousedown' });
-  w.host.ingestLaneDomEvent({ ...POINTER, type: 'mouseup' });
+  lineDown(w.host, 1000);
+  lineUp(w.host, 1050);
 }
 
-test('a complete right-click delivered before the next worker step throws once', () => withFlags(() => {
+test('a complete F tap delivered before the next worker step throws once', () => withFlags(() => {
   const w = world();
   w.latch();
   w.tick(20);
@@ -142,7 +144,7 @@ test('a complete right-click delivered before the next worker step throws once',
   assert.equal(w.events.selfSling.length, 0);
 }));
 
-test('a sampled click does not follow a replacement attachment or count as hold-to-arm', () => withFlags(() => {
+test('a sampled F tap does not follow a replacement attachment or count as hold-to-arm', () => withFlags(() => {
   const replacement = world();
   replacement.latch();
   clickBetweenWorkerSteps(replacement);
@@ -160,7 +162,7 @@ test('a sampled click does not follow a replacement attachment or count as hold-
   assert.equal(armed.events.cut.length, 0);
 }));
 
-test('a complete right-click can latch when both edges reach the same worker step', () => withFlags(() => {
+test('a complete F tap can latch when both edges reach the same worker step', () => withFlags(() => {
   const w = world();
   clickBetweenWorkerSteps(w);
   w.tick();
@@ -172,7 +174,7 @@ test('a complete right-click can latch when both edges reach the same worker ste
   assert.equal(w.events.throw.length, 0);
 }));
 
-test('a complete right-click on a held rock still cuts exactly once', () => withFlags(() => {
+test('a complete F tap on a held rock still cuts exactly once', () => withFlags(() => {
   const w = world({ payloadType: 'asteroid' });
   w.latch();
   clickBetweenWorkerSteps(w);
@@ -198,15 +200,17 @@ test('(c) a tap on an asteroid still cuts the line (non-throwable payloads are u
   assert.equal(w.state.player.tether.active, false);
 }));
 
-test('(d) the free-yourself key on a held hostile still cuts (and slings the player)', () => withFlags(() => {
-  const w = world({ bindF: true });
+test('(d) holding F on a hostile reels in and leaves it attached on release', () => withFlags(() => {
+  const w = world();
   w.latch();
   w.tick(20);
-  w.host._keys.KeyF = true; w.tick(3);
-  w.host._keys.KeyF = false; w.tick(3);
-  assert.equal(w.events.throw.length, 0, 'F never throws');
-  assert.equal(w.events.cut.length, 1, 'F cuts the line');
-  assert.equal(w.events.selfSling.length, 1, 'F frees YOU: the taut cut is the self-sling');
+  lineDown(w.host, 1000); w.tick(20);
+  assert.equal(w.state.input.actions.massline.reelIn, 1);
+  assert.equal(w.state.player.tether.active, true);
+  lineUp(w.host, 1400); w.tick(3);
+  assert.equal(w.events.throw.length, 0);
+  assert.equal(w.events.cut.length, 0);
+  assert.equal(w.events.selfSling.length, 0);
 }));
 
 // Pilots hold W while swinging. A held reel must never turn a release click into nothing.
@@ -217,8 +221,8 @@ test('(e) W held: a click on a held ship throws; a click on an anchor cuts', () 
       w.latch();
       w.host._keys.KeyW = true;
       w.tick(40);                                  // swinging under thrust
-      domMouseDownEvent(w.host, POINTER); w.tick(held);
-      domMouseUpEvent(w.host, POINTER); w.tick(30);
+      lineDown(w.host); w.tick(held);
+      lineUp(w.host); w.tick(30);
       const tag = `${kind} held ${held}`;
       if (kind === 'hostile') {
         assert.equal(w.events.throw.length, 1, `${tag}: throws`);
@@ -231,16 +235,15 @@ test('(e) W held: a click on a held ship throws; a click on an anchor cuts', () 
   }
 }));
 
-// A hitch must never turn a quick click into a hold: the press is measured from the mousedown and
-// mouseup timestamps, not from how long the sim took to notice.
+// A hitch must never turn a quick tap into a hold: the press comes from the key event timestamps.
 test('(f) a 120 ms press delivered across a 200 ms frame hitch still throws (ship) or cuts (anchor)', () => withFlags(() => {
   for (const kind of ['hostile', 'asteroid']) {
     const w = world({ payloadType: kind });
     w.latch();
     w.tick(20);
-    domMouseDownEvent(w.host, { ...POINTER, timeStamp: 5000 }); w.tick(1);
+    lineDown(w.host, 5000); w.tick(1);
     w.tick(1, 0.2);                                   // the hitch: one 200 ms frame while the button is down
-    domMouseUpEvent(w.host, { ...POINTER, timeStamp: 5120 }); w.tick(30);
+    lineUp(w.host, 5120); w.tick(30);
     if (kind === 'hostile') {
       assert.equal(w.events.throw.length, 1, 'the click threw');
       assert.equal(w.events.selfSling.length, 0);

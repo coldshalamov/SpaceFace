@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import { applyFirstPlayablePaintRelease, render } from '../src/render/renderer.js';
+import { applyFirstPlayablePaintRelease, render, retireEnvironmentVariantAdmission } from '../src/render/renderer.js';
 import {
   presentUiStage, releaseUiStage, resumeUiStageAfterContextRestore, retireUiStageForContextLoss,
   setUiStagePartLoaderForTest,
@@ -29,10 +29,11 @@ function makeOpeningLightOwner(t) {
   t.mock.method(globalThis, 'setInterval', () => 1);
 
   let contextLost = false;
+  const context = { isContextLost: () => contextLost };
   const texture = new THREE.Texture();
   const bake = t.mock.fn(() => ({ texture }));
   const owner = {
-    renderer: { getContext: () => ({ isContextLost: () => contextLost }) },
+    renderer: { getContext: () => context },
     scene: new THREE.Scene(),
     state: { mode: 'loading', render: {} },
     _foundryEnvTexture: new THREE.Texture(),
@@ -74,6 +75,52 @@ test('the real world environment commits under the Continue veil before first pi
   assert.equal(bake.mock.callCount(), 1);
 });
 
+test('a deliberate recovery bake releases only live scratch after publishing the CubeUV map', (t) => {
+  const { owner, overlay, texture, finishCinematic } = makeOpeningLightOwner(t);
+  finishCinematic();
+  overlay.dataset.loadingStage = 'gpu-resources';
+  const source = owner._foundryEnvTexture;
+  const scratch = owner._pmremGenerator;
+  const cpuPixels = source.image = { data: new Float32Array([1, 0.5, 0.25, 1]) };
+  let releases = 0;
+  source.addEventListener('dispose', () => {
+    assert.equal(owner.scene.environment, texture);
+    releases++;
+  });
+  scratch.dispose = () => { releases++; };
+  assert.equal(owner._bakeEnv({ force: true, releaseRecoveryIblScratch: () => false }), true);
+  assert.equal(releases, 0, 'a stale restore cannot dispose through a replacement context');
+  owner.scene.background = source;
+  assert.equal(owner._bakeEnv({ force: true, releaseRecoveryIblScratch: () => true }), true);
+  assert.equal(releases, 1, 'a visible background source is not retired');
+  owner._pmremGenerator = scratch;
+  owner._pmremContextSeq = 0;
+  owner.scene.background = new THREE.Color();
+  assert.equal(owner._bakeEnv({ force: true, releaseRecoveryIblScratch: () => true }), true);
+  assert.equal(releases, 3);
+  assert.equal(owner._pmremGenerator, null);
+  assert.equal(owner._foundryEnvTexture, source);
+  assert.equal(source.image, cpuPixels);
+  assert.equal(owner.scene.environment, texture);
+});
+
+test('ordinary reflection bakes release the dedicated source and retain the same-source scratch', (t) => {
+  const { owner, overlay, texture, bake, finishCinematic } = makeOpeningLightOwner(t);
+  finishCinematic();
+  overlay.dataset.loadingStage = 'gpu-resources';
+  const source = owner._foundryEnvTexture;
+  const scratch = owner._pmremGenerator;
+  const onSourceDispose = t.mock.fn();
+  source.addEventListener('dispose', onSourceDispose);
+  assert.equal(owner._bakeEnv({ force: true }), true);
+  assert.equal(onSourceDispose.mock.callCount(), 1);
+  assert.equal(owner._pmremGenerator, scratch);
+  assert.equal(owner.scene.environment, texture);
+  assert.equal(owner._bakeEnv(), true);
+  assert.equal(bake.mock.callCount(), 1, 'retained same-source picture does not rebake');
+  assert.equal(onSourceDispose.mock.callCount(), 1);
+});
+
 test('an armed environment drain survives a real startup deferral and context loss', (t) => {
   const { owner, overlay, texture, bake, finishCinematic, setContextLost } = makeOpeningLightOwner(t);
   owner._drainFoundryEnvPending();
@@ -94,7 +141,7 @@ test('an armed environment drain survives a real startup deferral and context lo
   assert.equal(bake.mock.callCount(), 1);
 });
 
-test('title field keeps its own rig and replay stages demand world lighting before their first draw', async (t) => {
+test('title field keeps its own rig and replay stages demand world lighting before their first draw', { timeout: 5000 }, async (t) => {
   const tape = JSON.parse(readFileSync(new URL('../src/sim/titleAttractTapeData.json', import.meta.url), 'utf8'));
   t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => tape }));
   setUiStagePartLoaderForTest(async () => null);
@@ -104,9 +151,10 @@ test('title field keeps its own rig and replay stages demand world lighting befo
   });
   let target = null;
   const clear = new THREE.Color();
+  const firstDraw = deferred();
   const renderer = {
     domElement: { isConnected: false }, autoClear: true, shadowMap: { enabled: false },
-    render(scene) { this.lastScene = scene; },
+    render(scene) { this.lastScene = scene; firstDraw.resolve(scene); },
     compile() {},
     getSize(out) { return out.set(1280, 720); },
     getRenderTarget() { return target; }, setRenderTarget(value) { target = value; },
@@ -119,8 +167,9 @@ test('title field keeps its own rig and replay stages demand world lighting befo
 
   assert.equal(present(), true);
   assert.equal(_bakeEnv.mock.callCount(), 0);
-  assert.equal(renderer.lastScene.environment, null);
-  const light = renderer.lastScene.children.find((node) => node.isDirectionalLight && node.castShadow);
+  const titleScene = await firstDraw.promise;
+  assert.equal(titleScene.environment, null);
+  const light = titleScene.children.find((node) => node.isDirectionalLight && node.castShadow);
   assert.equal(light.color.getHex(), 0xffb473);
   assert.equal(light.intensity, 3.2);
 
@@ -191,6 +240,7 @@ function makeOwner({ firstPresent, compile, touch }) {
     _firstPresentGpuAdmission: firstPresent,
     _environmentAdmissionKey: render._environmentAdmissionKey,
     _queueEnvironmentVariantAdmission: render._queueEnvironmentVariantAdmission,
+    _touchPostRoute: render._touchPostRoute,
     _selectPostRoute() { return 'bloom'; },
     _compilePostRoute(route, subject, camera, targetScene) {
       return compile({ route, subject, camera, targetScene });
@@ -287,6 +337,55 @@ test('superseded or disposed environment admission cannot publish readiness', as
   assert.notEqual(disposed.owner._environmentVariantAdmissionPending, true);
 });
 
+test('a pending environment admission releases its draw gate if the map disappears', async () => {
+  const firstPresent = deferred();
+  const { owner, env, scene } = makeOwner({
+    firstPresent: firstPresent.promise,
+    compile: () => assert.fail('an abandoned environment must not compile'),
+    touch: () => assert.fail('an abandoned environment must not touch'),
+  });
+  const admission = render._queueEnvironmentVariantAdmission.call(owner, env);
+  owner._envMap = null;
+  scene.environment = null;
+
+  firstPresent.resolve();
+  assert.equal(await admission, false);
+  assert.equal(owner._environmentVariantAdmissionPending, false, 'the absent map cannot own a draw gate');
+  assert.throws(() => render.drawPreparedFrame.call(owner), /arm/);
+});
+
+test('context-loss retirement releases the old admission before a replacement bake', async () => {
+  const firstPresent = deferred();
+  const restoredTouch = deferred();
+  const { owner, env, scene } = makeOwner({
+    firstPresent: firstPresent.promise,
+    compile: () => Promise.resolve(),
+    touch: (_subject, _camera, targetScene) => targetScene.environment === restoredEnv
+      ? restoredTouch.promise
+      : assert.fail('the lost environment must not touch'),
+  });
+  const oldAdmission = render._queueEnvironmentVariantAdmission.call(owner, env);
+  owner._envMap = null;
+  scene.environment = null;
+  retireEnvironmentVariantAdmission(owner);
+  assert.equal(owner._environmentVariantAdmissionPending, false);
+  assert.equal(owner._environmentVariantAdmission, null);
+
+  const restoredEnv = { ...env, uuid: 'pmrem-restored' };
+  owner.state.contextRestoreSeq = 1;
+  owner._envMap = restoredEnv;
+  scene.environment = restoredEnv;
+  const restoredAdmission = render._queueEnvironmentVariantAdmission.call(owner, restoredEnv);
+  firstPresent.resolve();
+  assert.equal(await oldAdmission, false);
+  assert.equal(owner._environmentVariantAdmission, restoredAdmission);
+  assert.equal(render.drawPreparedFrame.call(owner), false);
+  restoredTouch.resolve();
+  assert.equal(await restoredAdmission, true);
+  assert.equal(owner._environmentVariantAdmissionEnv, restoredEnv);
+  assert.throws(() => render.drawPreparedFrame.call(owner), /arm/);
+});
+
 test('failed admission releases its gate without publishing readiness; a new context key can retry', async () => {
   const env = { uuid: 'env-a', mapping: 306, image: { height: 2048 } };
   let compileCalls = 0;
@@ -312,7 +411,7 @@ test('failed admission releases its gate without publishing readiness; a new con
 
   ownerBits.owner.state.contextRestoreSeq = 1;
   const restored = render._queueEnvironmentVariantAdmission.call(ownerBits.owner, env);
-  await restored;
+  assert.equal(await restored, true);
   assert.equal(compileCalls, 2);
   assert.equal(touches, 1);
   assert.match(ownerBits.owner._environmentVariantAdmissionEnvKey, /^1:/);

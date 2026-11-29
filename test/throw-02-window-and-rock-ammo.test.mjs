@@ -1,6 +1,6 @@
 // THROW-02 — two proofs on the real masslineThrow + real input:
 // 1. A fast swing that crosses the release band inside one tick still reports a release window of
-//    at least 0.20 s of sim time — the lit RMB · THROW cue must be seeable (BOT-01: every
+//    at least 0.20 s of sim time — the lit F · THROW cue must be seeable (BOT-01: every
 //    open:true died the same tick in Swarm). A tap inside the held tail earns the window's 'snap'
 //    grade; a tap outside still throws as snap-manual (buffering unchanged).
 // 2. Every loose free-floating rock the Swarm arena spawns (swarmArenaDebris asteroids and the
@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
-import { input, domMouseDownEvent, domMouseUpEvent, isThrowArmPayload } from '../src/systems/input.js';
+import { input, domPointerMoveEvent, flightKeyDownDescriptor, isThrowArmPayload } from '../src/systems/input.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { releaseWindowOpen } from '../src/ui/throwCue.js';
 import { entityOverLineClass } from '../src/data/lineProgression.js';
@@ -23,7 +23,9 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 
 const DT = 1 / 60;
-const POINTER = { button: 2, clientX: 40, clientY: 40 };
+const POINTER = { clientX: 40, clientY: 40 };
+const lineDown = (host) => host.ingestLaneDomEvent(flightKeyDownDescriptor(host.state, { code: 'KeyF' }));
+const lineUp = (host) => host.ingestLaneDomEvent({ type: 'keyup', code: 'KeyF', pressed: false });
 const WINDOW_MIN_S = 0.20;
 
 function world({ payloadType = 'hostile', payloadData = null, swingOmega = 3.0 } = {}) {
@@ -84,10 +86,11 @@ function world({ payloadType = 'hostile', payloadData = null, swingOmega = 3.0 }
     }
   };
   w.latch = () => {
-    domMouseDownEvent(host, POINTER); w.tick(1);
+    domPointerMoveEvent(host, POINTER);
+    lineDown(host); w.tick(1);
     Object.assign(state.player.tether, { active: true, targetId: payload.id, attachmentId: 8, phase: 'loaded', load: 0.5, strain: 0.4, restLength: 120 });
     w.tick(1);
-    domMouseUpEvent(host, POINTER); w.tick(1);
+    lineUp(host); w.tick(1);
   };
   return w;
 }
@@ -171,7 +174,7 @@ test('a tap inside the held window tail earns snap; a tap outside still throws s
     w.tick(1);
     const sol = w.state.massline2?.throw?.solution;
     if (sol && sol.windowOpen === true && sol.onSolution === false) {
-      domMouseDownEvent(w.host, POINTER); w.tick(1); domMouseUpEvent(w.host, POINTER);
+      lineDown(w.host); w.tick(1); lineUp(w.host);
       tappedInTail = true;
     }
   }
@@ -192,7 +195,7 @@ test('a tap inside the held window tail earns snap; a tap outside still throws s
     const sol = off.state.massline2?.throw?.solution;
     const enterS = sol && sol.window && sol.window.enterS;
     if (sol && sol.windowOpen !== true && (enterS == null || enterS > 0.35)) {
-      domMouseDownEvent(off.host, POINTER); off.tick(1); domMouseUpEvent(off.host, POINTER);
+      lineDown(off.host); off.tick(1); lineUp(off.host);
       tappedOutside = true;
     }
   }
@@ -211,7 +214,7 @@ test('a Swarm arena debris rock arms the throw; a wreck-material one too; an Adv
     w.latch();
     assert.equal(isThrowArmPayload(w.state), true, `${label}: the flag arms the throw`);
     w.tick(20);
-    domMouseDownEvent(w.host, POINTER); w.tick(5); domMouseUpEvent(w.host, POINTER); w.tick(30);
+    lineDown(w.host); w.tick(5); lineUp(w.host); w.tick(30);
     assert.equal(w.events.throw.length, 1, `${label}: the tap threw it`);
     assert.equal(w.events.cut.length, 0, `${label}: no plain tether_cut`);
   }
@@ -220,7 +223,7 @@ test('a Swarm arena debris rock arms the throw; a wreck-material one too; an Adv
   adv.latch();
   assert.equal(isThrowArmPayload(adv.state), false, 'an Adventure field asteroid is not throw-arm');
   adv.tick(20);
-  domMouseDownEvent(adv.host, POINTER); adv.tick(5); domMouseUpEvent(adv.host, POINTER); adv.tick(5);
+  lineDown(adv.host); adv.tick(5); lineUp(adv.host); adv.tick(5);
   assert.equal(adv.events.throw.length, 0);
   assert.equal(adv.events.cut.length, 1, 'an Adventure field asteroid still cuts');
 }));

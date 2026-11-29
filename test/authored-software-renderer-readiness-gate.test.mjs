@@ -22,11 +22,11 @@ function makeEntity({ id, type = 'ship', status = 'missing', isPlayer = false, p
   };
 }
 
-function buildState({ tier, playerStatus = 'authored', hubStatus = 'authored', npcStatuses = ['loading', 'loading'] }) {
+function buildState({ tier, playerStatus = 'authored', hubStatus = 'authored', hubId = 'station_helios', npcStatuses = ['loading', 'loading'] }) {
   const player = makeEntity({ id: 'player', type: 'ship', status: playerStatus, isPlayer: true, pos: { x: 0, z: 0 } });
   // Critical starting hub: no pos so isInitialAuthoredCompositionEntity resolves via the criticalHub
   // path, matching how the live Helios hub enters the opening composition.
-  const hub = makeEntity({ id: 'station_helios', type: 'station', status: hubStatus });
+  const hub = makeEntity({ id: hubId, type: 'station', status: hubStatus, data: { stationId: 'station_helios' } });
   const npcs = npcStatuses.map((status, index) => makeEntity({
     id: `npc-${index}`,
     type: 'ship',
@@ -73,6 +73,15 @@ test('software renderer: the critical starting hub is still required', () => {
   assert.equal(readiness.startingHubRequired, true);
   assert.equal(readiness.pipelineReady, false, 'the critical hub must still stage before flight');
   assert.equal(readiness.ready, false, 'the critical hub must still be authored before flight');
+});
+
+test('recovery keeps the gameplay shell blocker keyed to the live numeric entity', () => {
+  const state = buildState({ tier: 'discrete', hubStatus: 'loading', hubId: 2 });
+  state.mode = 'flight';
+  const readiness = partsLibrary.authoredCriticalVisualReadiness(state, { windowRecovery: true });
+  const shell = readiness.flightReadyBlockers.find(item => item.kind === 'place');
+  assert.equal(shell.id, '2');
+  assert.equal(state.entities.get(shell.metadata.id), state.entities.get(2));
 });
 
 test('the current R0 glass actor is an explicit startup blocker', () => {

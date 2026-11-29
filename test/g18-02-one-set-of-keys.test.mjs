@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // G18-02 "one set of keys" — WASD + mouse in both doors, Shift boost, 1–5 powers,
-// F or RMB for the Line, Q the one context wheel (hold-Y on a pad), overflow verbs unbound but
+// F for the Line, Q the one context wheel (hold-Y on a pad), overflow verbs unbound but
 // rebindable, untouched profiles migrated once, custom maps preserved.
 
 import { createSimulation } from '../src/core/sim.js';
@@ -157,7 +157,7 @@ test('G18-02: the Swarm card matches the unified table', () => {
   assert.equal(verbs['Move'], 'W A S D');
   assert.equal(verbs['Aim'], 'Mouse');
   assert.equal(verbs['Fire'], 'LMB');
-  assert.equal(verbs['Line: hook, swing, throw'], 'F / RMB', 'the Line speaks one grammar, director 2026-11-23');
+  assert.equal(verbs['Line: hook, swing, throw'], 'F', 'the default Line binding is F');
   assert.equal(verbs['Boost / dash'], 'Shift');
   assert.equal(verbs['Interact'], 'E');
   // G18-02b: Q is the wheel in the Swarm door too; the Call-in slice lives inside it.

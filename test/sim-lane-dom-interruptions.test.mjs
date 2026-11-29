@@ -7,6 +7,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { publishDisplayedMasslineMark } from '../src/systems/input.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
 import { furnaceCapstanSpec } from '../src/missions/furnaceCapstan.js';
@@ -249,6 +250,7 @@ async function makeLatchFixture(t) {
   const preview = f.mainState.masslineAcquisition;
   assert.equal(preview?.selected?.targetId, marked.id);
   assert.equal(preview?.selected?.status, 'ready');
+  publishDisplayedMasslineMark(f.mainState, preview);
   const latched = [];
   f.worker.host.bus.on('tether:latched', event => latched.push(event));
   const denied = [];
@@ -270,6 +272,15 @@ test('a keyboard latch keeps the shown target when the worker reprojects the sta
   assert.equal(latched[0].previewMatched, true);
   const attachment = Object.values(f.state.combat.attachments.byId).find(line => line.targetId === marked.id);
   assert.equal(attachment?.targetGeneration, preview.selected.occupantGeneration);
+});
+
+test('an aimed body still shown on the HUD survives the worker preview deadline', async (t) => {
+  const f = await makeLatchFixture(t);
+  publishDisplayedMasslineMark(f.mainState, { ...f.preview, validUntil: f.state.simTime - 1 });
+  f.dom.windowTarget.dispatch('keydown', { code: 'KeyF', target: null });
+  await f.tick();
+  assert.equal(f.latched[0]?.targetId, f.marked.id);
+  assert.deepEqual(f.denied, []);
 });
 
 test('a queued keyboard latch reports a lost target if the marked id is reused', async (t) => {
@@ -331,5 +342,8 @@ test('a sampled CR-FEED pick does not latch a different worker life', async (t) 
 
   tap(640, 400);
   await f.tick();
-  assert.equal(f.latched[0]?.targetId, f.marked.id, 'empty-glass RMB still acquires the actual aimed body');
+  assert.deepEqual(f.latched, [], 'empty-glass right-click leaves the Line idle');
+  dom.windowTarget.dispatch('keydown', { code: 'KeyF', target: null });
+  await f.tick();
+  assert.equal(f.latched[0]?.targetId, f.marked.id, 'F still acquires the actual aimed body');
 });

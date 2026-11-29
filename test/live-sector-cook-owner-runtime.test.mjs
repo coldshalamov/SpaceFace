@@ -11,7 +11,10 @@ import { createPhaseBlinkPresentation } from '../src/render/phaseBlinkPresentati
 import { PersistentCombatBeamPool } from '../src/render/combat/persistentBeams.js';
 import { ArcadeStructuralFx } from '../src/render/combat/arcadeStructuralFx.js';
 import { collectFirstFlightEffectRoots } from '../src/render/latePipelineAdmission.js';
-import { isFirstFlightCookEntity, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls } from '../src/render/partsLibrary.js';
+import { clearStaleFlightStockReserve, isAdventureEntryGate, isFirstFlightCookEntity, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls } from '../src/render/partsLibrary.js';
+import { createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
+import { adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY } from '../src/runtime/adventureTrafficRecipes.js';
+import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
 import { collectStartupGeometries } from '../src/render/startupGpuResidency.js';
@@ -21,6 +24,8 @@ import { createCatalogStationRestore } from '../src/save/catalogStationRestore.j
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createDomainDiffer } from '../scripts/lib/simReadModel.mjs';
+import { beginBootWork } from '../src/core/bootWork.js';
+import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import {
   combineOpeningProducerCensuses,
   createOpeningProducerCensus,
@@ -36,6 +41,7 @@ const rendererMethodNodes = new Map();
 const cookStretchNodes = new Map();
 const ownerActiveAdmissionMatches = [];
 let geometryLeaseNode;
+let adventureEntryTrafficNode;
 function containsOwnedExactTouch(node) {
   if (!node || typeof node !== 'object') return false;
   if (node.type === 'CallExpression' && node.callee?.name === 'submitExactSubjectTouch'
@@ -52,9 +58,11 @@ function walk(node) {
     cookStretchNodes.set(node.id.name, node.init);
   }
   if (node.type === 'FunctionDeclaration' && node.id?.name === 'appearanceAdmissionHasUnreadyPipeline') unreadyPipelineNode = node;
+  if (node.type === 'FunctionDeclaration' && node.id?.name === 'isAdventureEntryTraffic') adventureEntryTrafficNode = node;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'admitSubjectPipelines') admitSubjectNode = node.init;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'withSubjectGeometryCpuLease') geometryLeaseNode = node.init;
-  if (node.type === 'ObjectMethod' && ['_shadowDepthLight', '_shadowDepthEnabled', 'prepareOpeningFirstPicture'].includes(node.key?.name)) {
+  if (node.type === 'ObjectMethod' && ['_shadowDepthLight', '_shadowDepthEnabled', 'prepareOpeningFirstPicture',
+    '_admitAdventureFlightStock', '_syncFoundrySet', '_touchPostRoute'].includes(node.key?.name)) {
     rendererMethodNodes.set(node.key.name, node);
   }
   if (node.type === 'ArrowFunctionExpression' && node.async
@@ -136,6 +144,11 @@ function evaluate(code, owner, values) {
   });
   return new Function('env', 'with (env) { return (' + code + '); }').call(owner, env);
 }
+function evaluateRendererMethod(name, owner, values) {
+  const node = rendererMethodNodes.get(name);
+  assert.ok(node, `expected the actual renderer ${name} owner method`);
+  return evaluate(`({${source.slice(node.start, node.end)}}).${name}`, owner, values);
+}
 function deferred() {
   let resolve;
   const promise = new Promise(r => { resolve = r; });
@@ -180,7 +193,7 @@ test('actual best-effort admission neither touches nor stamps a timed-out compil
   let ready = false;
   const owner = { scene: {} };
   const values = {
-    state: { mode: 'flight', render: {} }, cam: { obj: {} }, renderer: {},
+    state: { mode: 'loading', render: {} }, cam: { obj: {} }, renderer: {},
     isRetiredRigidOpaqueBatch: () => false,
     laneWarn: (...args) => { throw args[3] || new Error('unexpected admission warning'); },
     inFlightSubjectAdmissions: new Map(), pipelineAdmissions: {}, gpuResidencyAdmissions: {},
@@ -189,20 +202,25 @@ test('actual best-effort admission neither touches nor stamps a timed-out compil
     markSubjectPipelinesPending: (_subject, pending) => { subject.userData.pipelinesPending = pending; },
     reattachDetachedSubjectTextures: async () => {}, reattachDetachedSubjectGeometries: async () => {},
     refillPresentedCompressedUploads: async () => {}, collectStartupTextures: () => [],
-    submitExactSubjectTouch: async () => { calls.push('touch'); },
+    submitExactSubjectTouch: async () => { calls.push('touch'); return { drawnLeafIds: ['leaf'] }; },
     markAuthoredGeologyFallbackAdmitted: () => {},
-    rememberOpeningPreparedLeaves: () => { calls.push('stamp'); },
+    rememberOpeningPreparedLeaves: (root, drawnIds) => {
+      assert.equal(root, subject);
+      assert.deepEqual([...drawnIds], ['leaf']);
+      calls.push('stamp');
+    },
     observePipelineAdmission: (promise) => promise,
   };
   values.appearanceAdmissionHasUnreadyPipeline = evaluate(source.slice(unreadyPipelineNode.start, unreadyPipelineNode.end), owner, values);
   const admit = evaluate(source.slice(admitSubjectNode.start, admitSubjectNode.end), owner, values);
-  const pending = await admit(subject);
+  const options = { openingRequired: true };
+  const pending = await admit(subject, options);
   assert.equal(pending.incomplete, true);
   assert.equal(subject.userData.sfAdmittedOnce, undefined);
   assert.equal(subject.userData.pipelinesPending, false);
   assert.deepEqual(calls, []);
   ready = true;
-  await admit(subject);
+  await admit(subject, options);
   assert.equal(subject.userData.sfAdmittedOnce, true);
   assert.deepEqual(calls, ['residency', 'touch', 'stamp']);
 });
@@ -213,7 +231,7 @@ function queuedTouchFixture({ detached = false, failTouch = false, serialPacer =
   leaf.visible = false; leaf.count = 0; leaf.geometry.setDrawRange(0, 0); root.add(leaf);
   const jobs = [], draws = [], warnings = [];
   const owner = { scene };
-  const values = { renderer: {}, revealSubjectWithAncestors, cam: { obj: {} },
+  const values = { renderer: {}, revealSubjectWithAncestors, cam: { obj: {} }, state: { mode: 'flight' },
     makeGpuQueuePacer: () => serialPacer ? ({ submit: (work, admission = {}) => new Promise((resolve, reject) => {
       jobs.push({
         work: () => typeof admission.isActive === 'function' && admission.isActive() !== true
@@ -374,10 +392,12 @@ for (const failDraw of [false, true]) {
     const stamp = deferred(), draws = [];
     const renderer = { autoClear: true, getRenderTarget: () => null, setRenderTarget() {},
       render() { draws.push(roots.filter(root => root.visible)); if (failDraw) throw new Error('injected grouped draw failure'); } };
-    const owner = {};
+    const owner = { renderer, _selectPostRoute: () => 'straight' };
     const values = { renderer, scene, cam: { obj: new THREE.PerspectiveCamera() }, revealSubjectWithAncestors,
       stampSubjectEnvAsync: async () => stamp.promise, touchSubjectOnExactTarget, settleDrawableSession: null,
-      state: { render: {} }, retireDisposedRigidOpaqueBatchBeforeSceneDraw };
+      state: { render: {} }, retireDisposedRigidOpaqueBatchBeforeSceneDraw,
+      POST_PROCESS_ROUTE: { BLOOM: 'bloom', GRAPH: 'renderGraph' } };
+    owner._touchPostRoute = evaluateRendererMethod('_touchPostRoute', owner, values);
     values.touchExactTargetSubjects = evaluate(groupTouchCode, owner, values);
     const touchMany = evaluate(settleTouchManyCode, owner, values);
     try {
@@ -813,7 +833,9 @@ function fixture(providers = []) {
   const owner = { state, _rendererGeneration: 2, _liveSectorCookGeneration: 0, _simHelpers: { sectorCookProviders: providers },
     _meshes: new Map(), _meshBuildQueue: [], _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set() };
   const noop = () => {};
-  const values = { ...lifecycleHelpers, openingLoadPolicy, state,
+  const values = { ...lifecycleHelpers, openingLoadPolicy, state, clearStaleFlightStockReserve, isAdventureEntryGate,
+    adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY, representativeCombatActorRecipe,
+    representativeCombatRecipeForEntity, observePipelineAdmission, createFoundrySet, isFoundrySetEntry,
     isMobileRenderContext: () => false,
     rendererGenerationIsActive: () => owner._rendererGeneration === 2 && !owner._rendererResourcesDisposed, scene: { environment: {} },
     renderer: { getContext: () => ({ flush: noop, isContextLost: () => false }) },
@@ -848,6 +870,9 @@ function fixture(providers = []) {
     // the fixture on the private-clock path it asserts (ordering, cancellation).
     notePacedFrameSpend: noop, pacedFrameSpend: () => 0, PACED_FRAME_BUDGET_MS: 8,
   };
+  values.isAdventureEntryTraffic = evaluate(source.slice(adventureEntryTrafficNode.start, adventureEntryTrafficNode.end), owner, values);
+  owner._syncFoundrySet = evaluateRendererMethod('_syncFoundrySet', owner, values);
+  owner._admitAdventureFlightStock = evaluateRendererMethod('_admitAdventureFlightStock', owner, values);
   if (guardCode) values.captureLiveSectorCookStale = evaluate(guardCode, owner, values);
   const cook = evaluate(cookCode, owner, values);
   state.render.prepareLiveSectorAfterJump = cook;
@@ -1101,7 +1126,8 @@ const saveAst = parse(saveSource, { sourceType: 'module' });
 const saveMethods = {};
 function findSaveMethods(node) {
   if (!node || typeof node !== 'object') return;
-  if (node.type === 'ObjectMethod' && ['_openRestoreSession', '_restoreAsync', '_beginRestoreSequence',
+  if (node.type === 'ObjectMethod' && ['_openRestoreSession', '_restoreAsync', '_beginRestoreSequence', '_restoreRequestStale',
+    '_takePendingRunTransition', '_emitRestoreStarted',
     '_retainTemporaryCampaignState',
     '_cancelCeresEntityReferenceRestore', '_cancelCeresAttachmentRestore'].includes(node.key?.name)) {
     saveMethods[node.key.name] = (node.async ? 'async function ' : 'function ') + saveSource.slice(node.start, node.end).replace(/^async /, '');
@@ -1199,6 +1225,9 @@ function preflightFixture() {
     pipelineAdmissions: { resumeAutoFlush() {}, pendingCount: 0 },
     indexedShipLikeScan: () => [], indexedTypeScan: () => [],
     createSlicedYield: () => async () => {},
+    frameCostFixPending: () => false,
+    beginBootWork,
+    FOUNDRY_ARENA_ID,
     waitForOpeningCompositionSettled: () => opening.promise,
     waitForAuthoredUpgradeQueueIdle: async () => ({ idle: true }),
     observePipelineAdmission,
@@ -1208,6 +1237,48 @@ function preflightFixture() {
   });
   return { ...f, opening, preflight: evaluate(preflightCode, f.owner, f.values) };
 }
+
+test('rock-pool yield keeps the GL flush and queue service after one loading present', async () => {
+  const declaration = preflightNode.body.body.find((node) => node.type === 'TryStatement')?.block.body
+    .find((node) => node.declarations?.some(({ id }) => id.name === 'yieldLiveSectorGpuSlice'));
+  const { start, end } = declaration.declarations[0].init;
+  const code = source.slice(start, end);
+  for (const [reuse, mode, losesContext, usesTimeout, expected] of [
+    [false, 'loading', false, false, ['flush', 'background', 'browser-yield', 'freeze', 'unfreeze', 'foundry-env']],
+    [true, 'loading', false, false, ['flush', 'background', 'freeze', 'unfreeze', 'foundry-env']],
+    [true, 'flight', false, false, ['flush', 'background', 'browser-yield', 'freeze', 'unfreeze', 'foundry-env']],
+    [true, 'loading', false, true, ['flush', 'background', 'browser-yield', 'freeze', 'unfreeze', 'foundry-env']],
+    [true, 'loading', true, false, ['flush', 'background']],
+  ]) {
+    const calls = [];
+    const state = { mode: 'loading' };
+    let present;
+    let resume;
+    let timeout;
+    const yieldLive = evaluate(code, {
+      _drainHiddenFreezeQueue: () => calls.push('freeze'),
+      _drainHiddenUnfreezeQueue: () => calls.push('unfreeze'),
+      _drainFoundryEnvPending: () => calls.push('foundry-env'),
+    }, {
+      state,
+      renderer: { getContext: () => ({ flush: () => calls.push('flush'), isContextLost: () => losesContext }) },
+      globalThis: { requestAnimationFrame: (callback) => { present = callback; } },
+      setTimeout: (callback) => { timeout = callback; },
+      postTaskAtBackgroundPriorityBounded: (callback) => { calls.push('background'); resume = callback; },
+      yieldToBrowser: async () => { calls.push('browser-yield'); },
+    });
+    const pending = yieldLive(reuse);
+    assert.deepEqual(calls, []);
+    if (usesTimeout) timeout();
+    present();
+    assert.deepEqual(calls, ['flush', 'background']);
+    state.mode = mode;
+    resume();
+    if (losesContext) await assert.rejects(pending, /webgl-context-lost-during-live-sector-cook/);
+    else await pending;
+    assert.deepEqual(calls, expected);
+  }
+});
 
 test('the actual preflight owner stops at its next await after loading admission is cancelled', async () => {
   const f = preflightFixture();
@@ -2010,7 +2081,7 @@ test('LOAD-02 flag-off: survival preflight runs the unchanged broad cook', async
   assert.equal(f.state.render.sessionLiveSectorCookedId, 'ceres');
 });
 
-test('LOAD-02 deferred leg waits for the picture commit, then runs the full cook', async () => {
+test('LOAD-02 deferred leg waits for the first flight paint, then runs the full cook', async () => {
   const f = swarmFixture(true);
   f.state.render.openingFirstPictureReady = false;
   f.opening.resolve({ settled: true });
@@ -2019,15 +2090,36 @@ test('LOAD-02 deferred leg waits for the picture commit, then runs the full cook
   await nextTurn();
   assert.equal(done, false, 'the tail leg must hold until the outer gate commits the picture');
   f.state.render.openingFirstPictureReady = true;
+  f.state.mode = 'flight';
+  await nextTurn();
+  assert.equal(done, false, 'admission and flight mode alone do not release the broad cook');
+  f.state.mode = 'paused';
+  await nextTurn();
+  assert.equal(done, false, 'pause parks the tail for the same flight');
+  f.state.render.firstPlayableFrameAt = 10;
+  f.state.mode = 'flight';
   const result = await flush(run, f.frames);
   assert.equal(result.skipped, false);
   assert.equal(f.marks.includes('gpu-cook'), true, 'the released tail leg runs the ordinary full cook');
   assert.equal(f.tailCalls.length, 0, 'the tail leg must not re-arm the barrier (no self-recursion)');
 });
 
-test('LOAD-02 deferred leg in flight mode proceeds without waiting', async () => {
+test('LOAD-02 deferred leg retires when its admission is replaced', async () => {
+  const f = swarmFixture(true);
+  f.state.render.admissionRunGeneration = 2;
+  const run = f.preflight({ deferredAfterFirstPicture: true, admissionGeneration: 2 });
+  await nextTurn();
+  f.state.render.admissionRunGeneration = 3;
+  const result = await flush(run, f.frames);
+  assert.deepEqual(result, { skipped: true, reason: 'sector-superseded' });
+  assert.equal(f.marks.includes('gpu-cook'), false);
+});
+
+test('LOAD-02 deferred leg after an admitted flight paint proceeds without waiting', async () => {
   const f = swarmFixture(true);
   f.state.mode = 'flight';
+  f.state.render.openingFirstPictureReady = true;
+  f.state.render.firstPlayableFrameAt = 10;
   f.opening.resolve({ settled: true });
   const result = await flush(f.preflight({ deferredAfterFirstPicture: true }), f.frames);
   assert.equal(result.skipped, false);

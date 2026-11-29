@@ -176,7 +176,7 @@ test('New Game: starter role labels match Shipyard shipRoleLattice, Drill Amp ca
   });
 });
 
-test('Help: live mining (G), scan (C), and Line (RMB / F) match current defaults and follow rebinds', () => {
+test('Help: live mining (G), scan (C), and Line (F) match current defaults and follow rebinds', () => {
   const helmState = createGameState(42);
   helmState.mode = 'flight';
   helmState.settings.gameplay.controlScheme = 'helm-assist';
@@ -189,7 +189,7 @@ test('Help: live mining (G), scan (C), and Line (RMB / F) match current defaults
 
   assert.equal(flightNow.get('Mine beam'), 'G', 'Flight now teaches live Mine key G');
   assert.equal(flightNow.get('Scan'), 'C', 'Flight now teaches live Scan key C');
-  assert.equal(flightNow.get('Line: hook, swing, throw'), 'RMB / F', 'Flight now teaches RMB / F Line');
+  assert.equal(flightNow.get('Line: hook, swing, throw'), 'F', 'Flight now teaches F for the Line');
   assert.equal(flightNow.get('Steer & aim'), 'Mouse', 'Helm Assist Flight now names Mouse steer & aim');
 
   assert.ok(flight.has('mine'), 'Flight list includes rebindable mine row');
@@ -205,12 +205,12 @@ test('Help: live mining (G), scan (C), and Line (RMB / F) match current defaults
   const reboundNow = new Map((controlSections(rebound)[0][1] || []).map((r) => [r[0], r[2]]));
   assert.equal(reboundNow.get('Mine beam'), 'Y', 'rebound mine key updates Flight now');
   assert.equal(reboundNow.get('Scan'), 'U', 'rebound scan key updates Flight now');
-  assert.equal(reboundNow.get('Line: hook, swing, throw'), 'RMB / R', 'rebound Line key updates Flight now');
+  assert.equal(reboundNow.get('Line: hook, swing, throw'), 'R', 'rebound Line key updates Flight now');
 
   const reboundStations = new Map(rigStations(rebound).map((s) => [s.id, s]));
   assert.equal(reboundStations.get('mine').kb.main, 'Y');
   assert.equal(reboundStations.get('scanPulse').kb.main, 'U');
-  assert.deepEqual(reboundStations.get('tether').kb, { main: 'RMB', alt: 'R' });
+  assert.deepEqual(reboundStations.get('tether').kb, { main: 'R', alt: '' });
 });
 
 test('Help: merges duplicate Mouse steer stations in Helm Assist and keeps Steer left/right in Pilot', () => {
@@ -222,7 +222,7 @@ test('Help: merges duplicate Mouse steer stations in Helm Assist and keeps Steer
   assert.equal(helmMouseStations[0].verb, 'Steer & aim');
   assert.equal(helmStations.find((s) => s.id === 'mine')?.kb.main, 'G', 'Mine beam diagram station reads G');
   assert.equal(helmStations.find((s) => s.id === 'scanPulse')?.kb.main, 'C', 'Scan diagram station reads C');
-  assert.deepEqual(helmStations.find((s) => s.id === 'tether')?.kb, { main: 'RMB', alt: 'F' });
+  assert.deepEqual(helmStations.find((s) => s.id === 'tether')?.kb, { main: 'F', alt: '' });
 
   const pilot = createGameState(42);
   pilot.settings.gameplay.controlScheme = 'pilot';

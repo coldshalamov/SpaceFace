@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   buildContextRecoveryReceipt,
   createOneShotAsync,
+  publicSaveActionTerminalInPage,
   releasedPlayableFlightInPage,
 } from '../scripts/probe-context-recovery-electron.mjs';
 
@@ -91,6 +92,26 @@ test('optional public F5/F9 context trigger is reported as diagnostic-only', () 
   assert.equal(receipt.diagnosticMode.bufferResizeDiagnosticEnabled, true);
   assert.equal(receipt.diagnosticMode.performanceClaimsEligible, false);
   assert.equal(receipt.pass, true, 'the trigger is reported but does not become an extra acceptance predicate');
+});
+
+test('F9 waits through the early load signal and prefers the actual restore failure', () => {
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const events = { loads: 1, commits: 0, errorRevision: 0 };
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true, value: { __SF_CONTEXT_SAVE_LOAD_TRIGGER__: events },
+  });
+  const baseline = { counter: 'commits', previous: 0, errors: 0 };
+  try {
+    assert.equal(publicSaveActionTerminalInPage(baseline), false);
+    events.commits = 1;
+    assert.deepEqual(publicSaveActionTerminalInPage(baseline), { ok: true });
+    events.errorRevision = 1;
+    events.lastError = 'native_owner_superseded';
+    assert.deepEqual(publicSaveActionTerminalInPage(baseline), { error: 'native_owner_superseded' });
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  }
 });
 
 test('released-flight predicate requires visible unpaused authored flight, not the exact opening cohort flag', () => {

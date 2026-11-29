@@ -17,21 +17,20 @@ import { createBus } from '../src/core/eventBus.js';
 import { combat as combatProto, makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { ROCK_SIZE_CLASSES } from '../src/data/rockSubstances.js';
-import { modelTruthRopeEnd } from '../src/data/modelTruth.js';
-import { isDynamicPhysicsBodyEntity } from '../src/core/physicsAuthority.js';
+import { contextualAttachmentWorlds } from '../src/systems/attachmentWorlds.js';
 import { initCampaignSidecar } from '../src/story/campaign47a/campaignTransitions.js';
 const tether=fs.readFileSync(process.env.NEST_TETHER_SOURCE || new URL('../src/systems/tetherGameplay.js',import.meta.url),'utf8');
 const rating=fs.readFileSync(process.env.NEST_LINE_RATING_SOURCE || new URL('../src/data/lineRating.js',import.meta.url),'utf8');
 function fn(s,n){const a=s.search(new RegExp('(?:export )?function '+n+'\\(')),b=s.indexOf('\n}',a);assert(a>=0&&b>a,n);return s.slice(a,b+2).replace(/^export /,'');}
 function method(s,n){const a=s.indexOf('\n  '+n+'('),b=s.indexOf('\n  },',a);assert(a>=0&&b>a,n);return s.slice(a+3,b+4);}
 const no=n=>()=>{throw Error('Unexercised port '+n)};
-const ctx=vm.createContext({console,ROCK_SIZE_CLASSES,modelTruthRopeEnd,isDynamicPhysicsBodyEntity,tetherReachScale,
+const ctx=vm.createContext({console,ROCK_SIZE_CLASSES,contextualAttachmentWorlds,tetherReachScale,
  isBlackFlagAdventure:()=>true,openingBeforeClaim:()=>false,vesselForEntity:no('drive-disabled vessel'),peekShipjack:no('drive-disabled parley'),hasRecoveryTowConsent:no('drive-disabled consent'),isSurrenderedContact:no('surrender'),
  occupantGenerationOf:e=>e?.occupantGeneration,survivalRoundWreckLatchLegal:()=>false,isMassSeedTetherEligible:no('MassSeed'),
  commandAcquireCandidates:(state,player,max,scratch)=>[...state.entities.values()].filter(e=>e.id!==player.id&&e.data?.candidate===true),
  collectAcquisitionObstacles:()=>[],masslineObstructed:()=>false,compareEntityIds:(a,b)=>String(a.id).localeCompare(String(b?.id)),acquisitionCursorActive:()=>false,
- promoteAsteroidFieldRock:no('field-rock'),TETHER_DEF_ID:'tether_standard',TRANSIENT_NON_TETHERABLE_TYPES:new Set(['projectile','fx']),TOW_TARGET_COM_TYPES:new Set(['wreck','ship','drone','payload','pickup'])});
-vm.runInContext(rating.replace(/^import[^;]+;/m,'').replace(/^export /gm,'')+'\n'+['acquisitionDenialReason','positive','finite','surfacePointToward','isAttachable','acquisitionOutOfRange','validateAcquisitionTarget','acquisitionAttachmentEndpoints','contextualAttachmentWorlds','towAnchorAtCenterOfMass','invalidateAcquisitionReceipt','statusForReason','bodyMassOf','attachmentDef'].map(n=>fn(tether,n)).join('\n'),ctx);
+ promoteAsteroidFieldRock:no('field-rock'),TETHER_DEF_ID:'tether_standard',TRANSIENT_NON_TETHERABLE_TYPES:new Set(['projectile','fx'])});
+vm.runInContext(rating.replace(/^import[^;]+;/m,'').replace(/^export /gm,'')+'\n'+['acquisitionDenialReason','positive','finite','surfacePointToward','isAttachable','acquisitionOutOfRange','validateAcquisitionTarget','acquisitionAttachmentEndpoints','invalidateAcquisitionReceipt','statusForReason','bodyMassOf','attachmentDef'].map(n=>fn(tether,n)).join('\n'),ctx);
 const tailStart=tether.indexOf('    const def = attachmentDef(kernel, TETHER_DEF_ID);',tether.indexOf('  _updateTetherGameplay('));
 const tailEnd=tether.indexOf('\n  },',tailStart);
 vm.runInContext('this.hostMethods={'+['_consumeAcquisitionReceipt','_acquireCommandTarget','_clearAcquisitionPreview'].map(n=>method(tether,n)).join(',')+'};\nthis.press=function(kernel,state,player,now){const attachments=kernel.attachments,wantsLatch=true;'+tether.slice(tailStart,tailEnd)+'\n};',ctx);

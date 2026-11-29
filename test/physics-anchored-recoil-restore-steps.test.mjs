@@ -38,6 +38,73 @@ async function payloadFor(source, entity) {
   return payload;
 }
 
+function stageScalarRestore(system) {
+  system.deserialize(null, { deferNative: true });
+  const restore = system.completeRestoreSteps();
+  let step;
+  do {
+    step = restore.next();
+    assert.equal(step.done, false, 'reach the real staged Rapier rebuild');
+  } while (step.value !== 'native-rebuild-staged');
+  return restore;
+}
+
+test('backend preparation and live updates leave the staged scalar restore in charge', async () => {
+  const { state, system, owner } = await rig(station(9));
+  const restore = stageScalarRestore(system);
+  try {
+    const world = owner.world;
+    const ready = await system.prepareBackend(state);
+    system.update(DT, state);
+    const worldWhileStaged = owner.world;
+    for (const step of restore) assert.ok(step.startsWith('native-'));
+    assert.equal(ready, false);
+    assert.equal(worldWhileStaged, world);
+    assert.notEqual(owner.world, world);
+    assert.deepEqual(state.physicsRuntime.nativeRestore, { mode: 'scalar', exact: false, reason: 'legacy_missing' });
+    assert.equal(await system.prepareBackend(state), true);
+  } finally { restore.return(); owner.dispose(); }
+});
+
+test('a superseded staged restore closes without releasing a newer restore', async () => {
+  const { system, owner } = await rig(station(9));
+  const stale = stageScalarRestore(system);
+  const current = stageScalarRestore(system);
+  try {
+    const world = owner.world;
+    assert.deepEqual(stale.next(), { value: 'superseded', done: true });
+    system.completeRestore();
+    assert.equal(owner.world, world);
+    for (const step of current) assert.ok(step.startsWith('native-'));
+    assert.notEqual(owner.world, world);
+  } finally { stale.return(); current.return(); owner.dispose(); }
+});
+
+test('reset preparation replaces a staged restore and leaves the replacement ready', async () => {
+  const { state, system, owner } = await rig(station(9));
+  const restore = stageScalarRestore(system);
+  try {
+    assert.equal(await system.prepareBackend(state, { reset: true }), true);
+    const replacement = system._sg02;
+    assert.notEqual(replacement, owner);
+    const world = replacement.world;
+    assert.deepEqual(restore.next(), { value: 'superseded', done: true });
+    assert.equal(replacement.world, world);
+    assert.equal(system.canStepAuthoritativeWorld(state), true);
+  } finally { restore.return(); system._sg02?.dispose(); }
+});
+
+test('a new game cancels an interrupted restore before scene preparation', async () => {
+  const { system, owner } = await rig(station(9));
+  const restore = stageScalarRestore(system);
+  try {
+    const world = owner.world;
+    system.bus.emit('game:newGame');
+    assert.deepEqual(restore.next(), { value: 'superseded', done: true });
+    assert.equal(owner.world, world);
+  } finally { restore.return(); owner.dispose(); }
+});
+
 for (const mode of ['sync', 'stepped']) {
   for (const native of [true, false]) {
     test(`${mode} restore consumes recoil before ${native ? 'native adoption' : 'scalar fallback'} and can repeat`, async () => {
