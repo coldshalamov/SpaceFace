@@ -64,7 +64,6 @@ function makeLane(t, { entityListSpy = false, sabEnvelope = false, combatDraw = 
   assert.ok(lane, 'worker lane runtime installed');
   t.after(() => {
     try { lane.close(); } catch (_) { /* teardown is best-effort */ }
-    delete globalThis.__sfRfx;
   });
   receive({ kind: 'ready', seq: posts[0].seq, combatDrawPackets: combatDraw ? COMBAT_DRAW_PACKET_SCHEMA : undefined });
   const diag = () => lane.getDiagnostics();
@@ -259,7 +258,6 @@ const pack = (start, records) => {
 };
 
 function acceptedActorFixture(t, shared) {
-  globalThis.__sfRfx = { mirrorStep: shared, replyOnFrame: shared };
   const isolation = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
   Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: shared });
   let harness;
@@ -343,7 +341,6 @@ test('covered compatibility playback waits for the task and never takes a later 
   h.lane.runner.setClockActive(true);
   // Settle the initial UI fold before checking the ordinary flight path.
   h.reply(2, { commandSequence: h.posts.findLast(post => post.kind === 'clockCommand').commandSequence });
-  globalThis.__sfRfx = { mirrorStep: false, replyOnFrame: true };
   const seen = [];
   h.bus.on('audio:cue', ({ id }) => seen.push(id));
   h.combatPublisher(1, 0)(10, 100);
@@ -365,7 +362,7 @@ test('covered compatibility playback waits for the task and never takes a later 
 });
 
 for (const shared of [true, false]) {
-  test(`actor façade refreshes only changed coverage or writers (${shared ? 'shared and stepped' : 'transfer and atomic'})`, (t) => {
+  test(`actor façade refreshes only changed coverage or writers (${shared ? 'shared' : 'transfer'})`, async (t) => {
     const h = acceptedActorFixture(t, shared);
     const spawnActor = (generation = h.actor.occupantGeneration) => spawn(1, {
       occupantGeneration: generation, isPlayer: true, flags: h.actor.flags,
@@ -428,22 +425,19 @@ for (const shared of [true, false]) {
     assert.equal(row.pitch, 0.2);
     assert.equal(row.vel.x, 0, 'reply vitals cannot displace the held compatibility pose');
     if (shared) {
-      const previousSwitches = globalThis.__sfRfx;
-      globalThis.__sfRfx = { mirrorStep: false, replyOnFrame: false };
-      try {
-        const envelope = bindSabEnvelopeChannel(h.posts[0].sabArena);
-        assert.ok(envelope);
-        h.pump();
-        const late = clockReply(3, { spawnInfos: [spawnActor()], entityVitals: [[1, { hull: 77, pitch: 2, vx: 99 }]] });
-        assert.ok(sabEnvelopePostReply(envelope, late, SAB_ENV_KIND.TICK_DONE));
-        h.lane.runner.consumeLatestCompletedTick({});
-        assert.equal(row.hull, 77, 'the late SAB reply was actually applied');
-        assert.equal(row.pos.x, 110, 'the late SAB reply was repaired before the same frame drew');
-        assert.equal(row.pitch, 0.2);
-        assert.equal(row.vel.x, 0);
-      } finally {
-        globalThis.__sfRfx = previousSwitches;
-      }
+      const envelope = bindSabEnvelopeChannel(h.posts[0].sabArena);
+      assert.ok(envelope);
+      h.pump();
+      // Frames have stalled: past the frame-ownership window a late SAB reply applies as it
+      // arrives (the shipped fallback), and the consume call must repair the rows it touched.
+      await sleep(600);
+      const late = clockReply(3, { spawnInfos: [spawnActor()], entityVitals: [[1, { hull: 77, pitch: 2, vx: 99 }]] });
+      assert.ok(sabEnvelopePostReply(envelope, late, SAB_ENV_KIND.TICK_DONE));
+      h.lane.runner.consumeLatestCompletedTick({});
+      assert.equal(row.hull, 77, 'the late SAB reply was actually applied');
+      assert.equal(row.pos.x, 110, 'the late SAB reply was repaired before the same frame drew');
+      assert.equal(row.pitch, 0.2);
+      assert.equal(row.vel.x, 0);
     } else {
       h.reply(3, {});
     }
@@ -536,18 +530,6 @@ test('rosterSplit: combat replies keep entityList stable while the VFX list move
   assert.equal(state.weaponVfxProjectiles.length, 0);
 });
 
-test('rosterSplit off: the combined reconcile refills both lists on VFX changes', (t) => {
-  globalThis.__sfRfx = { rosterSplit: false };
-  const { state, pump, receive, finish, lengthWrites } = makeLane(t, { entityListSpy: true });
-  pump();
-  receive(clockReply(1, { spawnInfos: [spawn(1)], weaponVfxProjectiles: [vfx(101)] }));
-  finish();
-  lengthWrites.length = 0;
-  receive(clockReply(2, { weaponVfxProjectiles: [vfx(101), vfx(102)] }));
-  finish();
-  assert.ok(lengthWrites.length > 0, 'the flag did not restore the combined reconcile');
-});
-
 test('mirrorStep: a mass-spawn reply suspends mid-mirror and events still see applied state', (t) => {
   const { state, bus, pump, receive, diag } = makeLane(t);
   const seen = [];
@@ -637,25 +619,21 @@ test('drainCap: a deep backlog drains at the wall-clock cap, in order', (t) => {
   // replies — that is the design — but every event must still be in reply order.
   assert.deepEqual(emitted, Array.from({ length: emitted.length }, (_, k) => k + 2),
     'a queued reply jumped the parked one or drain order changed');
-  // Hard cap on: a single drain task cannot land the whole remaining backlog —
-  // every queued reply carries real mirror work, so the ~6 ms cap binds.
-  globalThis.__sfRfx = { drainCap: true };
+  // The cap is hard (the only path): a single drain task cannot land the whole remaining
+  // backlog — every queued reply carries real mirror work, so the ~6 ms cap binds.
   pump();
   assert.ok(emitted.length < 20, `hard cap drained all ${emitted.length}/20 in one task`);
   assert.deepEqual(emitted, Array.from({ length: emitted.length }, (_, k) => k + 2),
     'drain order changed under the cap');
-  // Cap off: the queue->8 tail releases the per-task budget, so several more
-  // frames converge on an empty queue — the pre-fix shape.
-  globalThis.__sfRfx = { drainCap: false };
+  // Under the cap the backlog still converges on an empty queue over further frames.
   guard = 0;
-  while (emitted.length < 20 && guard++ < 500) pump();
-  assert.equal(emitted.length, 20, 'without the cap the backlog did not converge');
+  while (emitted.length < 20 && guard++ < 2000) pump();
+  assert.equal(emitted.length, 20, 'the capped drain did not converge on an empty queue');
   assert.deepEqual(emitted, Array.from({ length: 20 }, (_, k) => k + 2));
 });
 
 test('shedCosmetics: a stale reply drops fire-and-forget cues, keeps state events', async (t) => {
-  const run = async (shedOn) => {
-    globalThis.__sfRfx = { shedCosmetics: shedOn };
+  const run = async () => {
     const { bus, pump, receive, diag } = makeLane(t);
     const seen = [];
     for (const type of ['audio:cue', 'presentation:vfxCue', 'camera:shake',
@@ -690,21 +668,15 @@ test('shedCosmetics: a stale reply drops fire-and-forget cues, keeps state event
     return { types, shed: diag().replyQueue.cosmeticShed, kept: seen };
   };
 
-  const on = await run(true);
+  const on = await run();
   assert.deepEqual(on.types, ['probe:keep', 'entity:killed', 'physics:impact'],
     'a stale reply kept cosmetic cues it should have shed');
   assert.deepEqual(on.kept.filter(([t]) => t === 'physics:impact').map(([, k]) => k), ['player'],
     'the non-player impact should shed, the player impact must not');
   assert.ok(on.shed >= 4, `expected >=4 shed events, got ${on.shed}`);
-
-  const off = await run(false);
-  assert.deepEqual(off.types, ['audio:cue', 'presentation:vfxCue', 'camera:shake',
-    'probe:keep', 'entity:killed', 'physics:impact'],
-    'the flag-off path must keep cosmetic cues (only stale impacts shed)');
 });
 
 test('shedCosmetics: coalesced events age by authoritative emit time, not reply arrival', (t) => {
-  globalThis.__sfRfx = { shedCosmetics: true };
   const { bus, pump, receive } = makeLane(t);
   const seen = [];
   for (const type of ['audio:cue', 'physics:impact', 'probe:keep', 'entity:killed']) {
@@ -729,7 +701,6 @@ test('shedCosmetics: coalesced events age by authoritative emit time, not reply 
 });
 
 test('shedCosmetics: a stale reply drops superseded same-entity events, keeps newest', async (t) => {
-  globalThis.__sfRfx = { shedCosmetics: true };
   const { bus, state, pump, receive, diag } = makeLane(t);
   state.playerId = 7; // the player's own ship is never deduped
   const seen = [];
@@ -804,17 +775,6 @@ test('replyOnFrame: with animation frames arriving a reply waits for the frame b
   assert.equal(h.diag().replyQueue.pending, 0);
 });
 
-test('replyOnFrame off: a reply applies on arrival even with frames arriving', (t) => {
-  globalThis.__sfRfx = { replyOnFrame: false };
-  const h = makeLane(t);
-  const seen = [];
-  h.bus.on('probe:event', (p) => seen.push(p.n));
-  h.lane.runner.noteAnimationFrame();
-  h.pump();
-  h.receive(clockReply(1, { events: [{ t: 'probe:event', p: { n: 1 }, m: 'flight' }] }));
-  assert.deepEqual(seen, [1]);
-});
-
 const shutdownStorageKey = 'sf.save.shutdown-probe';
 const shutdownWrite = (value) => [{ op: 'set', key: shutdownStorageKey, value }];
 
@@ -842,7 +802,6 @@ function spyOnShutdownStorage(t) {
 }
 
 test('shutdown applies parked, queued and unread SAB storage once, before the later bye', (t) => {
-  globalThis.__sfRfx = { mirrorStep: false, replySlice: true, replyOnFrame: true };
   const { writes, values } = spyOnShutdownStorage(t);
   const h = makeLane(t, { sabEnvelope: true });
   const envelope = bindSabEnvelopeChannel(h.posts[0].sabArena);

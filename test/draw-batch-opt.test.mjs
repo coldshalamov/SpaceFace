@@ -18,17 +18,6 @@ import {
 } from '../src/render/partsLibrary.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 
-function withRfx(overrides, fn) {
-  const prev = globalThis.__sfRfx;
-  globalThis.__sfRfx = { ...(prev || {}), ...overrides };
-  try {
-    return fn();
-  } finally {
-    if (prev === undefined) delete globalThis.__sfRfx;
-    else globalThis.__sfRfx = prev;
-  }
-}
-
 function rendererWith(programs) {
   return { properties: { get: (m) => (programs.has(m) ? { currentProgram: { id: programs.get(m) } } : undefined) } };
 }
@@ -232,7 +221,7 @@ test('poolStandInLeaves and poolStaticPropLeaves instance repeated owners and un
   assert.equal(h1.throat.isMesh, true);
 });
 
-test('syncAuthoredInstancePools bypasses drawBatchOpt chunks cleanly without retiring them', () => {
+test('syncAuthoredInstancePools keeps a pooled prop chunk resident and drawn across syncs (pooling is the only path)', () => {
   const prevWin = globalThis.window;
   globalThis.window = { SF: { state: { render: { liveSectorGpuAdmission: true } } } };
   try {
@@ -250,30 +239,19 @@ test('syncAuthoredInstancePools bypasses drawBatchOpt chunks cleanly without ret
     };
     const a = makeDebris(0);
     const b = makeDebris(15);
-    withRfx({ drawBatchOpt: true }, () => {
-      poolStaticPropLeaves(scene, a.g);
-      poolStaticPropLeaves(scene, b.g);
-      syncAuthoredInstancePools(scene, {});
-    });
+    poolStaticPropLeaves(scene, a.g);
+    poolStaticPropLeaves(scene, b.g);
+    syncAuthoredInstancePools(scene, {});
     const chunkMesh = scene.children.find((c) => c.isInstancedMesh && c.name.includes('PlaceProp_BroodRemain_husk_shards'));
     assert.ok(chunkMesh, 'instanced chunk created for repeated debris');
     assert.equal(chunkMesh.visible, true);
-    assert.equal(a.m.isMesh, false, 'pooled proxy suppressed while drawBatchOpt is ON');
+    assert.equal(a.m.isMesh, false, 'pooled proxy has no direct draw');
 
-    withRfx({ drawBatchOpt: false }, () => {
-      syncAuthoredInstancePools(scene, {});
-      assert.equal(chunkMesh.visible, false, 'chunk hidden without retiring while drawBatchOpt is OFF');
-      assert.equal(a.m.isMesh, true, 'direct mesh restored while drawBatchOpt is OFF');
-      assert.equal(b.m.isMesh, true);
-    });
-
-    withRfx({ drawBatchOpt: true }, () => {
-      syncAuthoredInstancePools(scene, {});
-      assert.equal(chunkMesh.parent, scene, 'same chunk stayed resident with zero re-admission');
-      assert.equal(chunkMesh.visible, true, 'chunk immediately visible again on ON toggle');
-      assert.equal(a.m.isMesh, false);
-      assert.equal(b.m.isMesh, false);
-    });
+    syncAuthoredInstancePools(scene, {});
+    assert.equal(chunkMesh.parent, scene, 'same chunk stayed resident with zero re-admission');
+    assert.equal(chunkMesh.visible, true, 'the pooled chunk keeps drawing on the next sync');
+    assert.equal(a.m.isMesh, false);
+    assert.equal(b.m.isMesh, false);
   } finally {
     if (prevWin === undefined) delete globalThis.window;
     else globalThis.window = prevWin;

@@ -198,10 +198,12 @@ test('the ordered authored pool policy counts exact submitted instances in one s
   assert.deepEqual(result.reused.primary.submitted, [1, 0]);
   assert.deepEqual(result.reused.primary.matrices, [...at(3), ...at(40)]);
 
-  assert.deepEqual(census(result.bypassed), [2, 2, 3, 3, 2, 3, 2, 0, 1]);
-  assert.equal(result.bypassed.bypass.visible, false);
-  assert.equal(result.bypassed.bypass.castShadow, true);
-  assert.deepEqual(result.bypassed.bypass.matrices, at(8));
+  // The stand-in pool has no direct-draw alternate: an owner that returns to the frame draws
+  // from its instanced chunk again on that sync.
+  assert.deepEqual(census(result.returned), [2, 2, 3, 3, 2, 3, 2, 0, 2]);
+  assert.equal(result.returned.bypass.visible, true, 'a returning stand-in owner shows its pooled chunk');
+  assert.equal(result.returned.bypass.castShadow, true);
+  assert.deepEqual(result.returned.bypass.matrices, at(8));
   assert.deepEqual(census(result.consolidated), [2, 2, 3, 3, 2, 3, 2, 0, 0]);
   assert.equal(result.consolidated.stats.opaqueBatchHiddenChunks, 2);
   assert.equal(result.consolidated.stats.opaqueBatchInstances, 3);

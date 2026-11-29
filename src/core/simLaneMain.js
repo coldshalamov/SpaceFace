@@ -19,7 +19,6 @@
 // closed" exactly like a step throw does, so presentationRunner's existing
 // failure surface is the whole error path.
 
-import { frameCostFixOn } from '../render/frameCostSwitches.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
 import {
@@ -624,21 +623,12 @@ export function createSimLaneRuntime({
   state.weaponVfxProjectiles = laneWeaponVfxProjectiles;
   state.entities = readModel.entities;
   registerActivityPresentationMirror(state.entities);
-  // The list only changes shape when the facade roster mutated (spawn/despawn bump
-  // rosterVersion) or weapon-VFX rows exist (their alive flags flip per reply).
-  // Otherwise the O(entities) refill is skipped; length/size checks guard against
-  // an outside writer touching the shared array or map.
-  let reconciledRoster = -1;
-  let reconciledEntityCount = -1;
-  let reconciledListLength = -1;
-  let reconciledVfxSize = -1;
-  // Split reconcile (frame engineer, 2026-11-28): any live weapon-VFX projectile —
-  // i.e. all combat — used to defeat the single guard and refill BOTH lists
-  // O(entities) every reply. state.entityList now refills strictly on roster
-  // change and stays a stable array between roster edits; the VFX list rebuilds
-  // off readModel.weaponVfxVersion (membership + alive flips) and the roster
-  // version its projectile-typed rows ride on. ?rfx=-rosterSplit restores the
-  // combined reconcile.
+  // Split reconcile (frame engineer, 2026-11-28): state.entityList refills strictly
+  // on roster change (spawn/despawn bump rosterVersion) and stays a stable array
+  // between roster edits; the VFX list rebuilds off readModel.weaponVfxVersion
+  // (membership + alive flips) and the roster version its projectile-typed rows
+  // ride on. The length checks guard against an outside writer touching the
+  // shared array or map.
   let splitRoster = -1;
   let splitEntityCount = -1;
   let splitListLength = -1;
@@ -646,50 +636,30 @@ export function createSimLaneRuntime({
   let splitVfxRoster = -1;
   let splitVfxLength = -1;
   function reconcileEntities() {
-    if (combatDrawEnabled || frameCostFixOn('rosterSplit')) {
-      if (readModel.rosterVersion !== splitRoster
-        || readModel.entities.size !== splitEntityCount
-        || laneEntityList.length !== splitListLength) {
-        laneEntityList.length = 0;
-        for (const row of readModel.entities.values()) laneEntityList.push(row);
-        splitRoster = readModel.rosterVersion;
-        splitEntityCount = readModel.entities.size;
-        splitListLength = laneEntityList.length;
+    if (readModel.rosterVersion !== splitRoster
+      || readModel.entities.size !== splitEntityCount
+      || laneEntityList.length !== splitListLength) {
+      laneEntityList.length = 0;
+      for (const row of readModel.entities.values()) laneEntityList.push(row);
+      splitRoster = readModel.rosterVersion;
+      splitEntityCount = readModel.entities.size;
+      splitListLength = laneEntityList.length;
+    }
+    if (combatDrawEnabled) return;
+    if (readModel.weaponVfxVersion !== splitVfxVersion
+      || readModel.rosterVersion !== splitVfxRoster
+      || laneWeaponVfxProjectiles.length !== splitVfxLength) {
+      laneWeaponVfxProjectiles.length = 0;
+      for (const row of readModel.entities.values()) {
+        if (row && row.type === 'projectile') laneWeaponVfxProjectiles.push(row);
       }
-      if (combatDrawEnabled) return;
-      if (readModel.weaponVfxVersion !== splitVfxVersion
-        || readModel.rosterVersion !== splitVfxRoster
-        || laneWeaponVfxProjectiles.length !== splitVfxLength) {
-        laneWeaponVfxProjectiles.length = 0;
-        for (const row of readModel.entities.values()) {
-          if (row && row.type === 'projectile') laneWeaponVfxProjectiles.push(row);
-        }
-        for (const row of readModel.weaponVfxProjectiles.values()) {
-          if (row && row.alive !== false) laneWeaponVfxProjectiles.push(row);
-        }
-        splitVfxVersion = readModel.weaponVfxVersion;
-        splitVfxRoster = readModel.rosterVersion;
-        splitVfxLength = laneWeaponVfxProjectiles.length;
+      for (const row of readModel.weaponVfxProjectiles.values()) {
+        if (row && row.alive !== false) laneWeaponVfxProjectiles.push(row);
       }
-      return;
+      splitVfxVersion = readModel.weaponVfxVersion;
+      splitVfxRoster = readModel.rosterVersion;
+      splitVfxLength = laneWeaponVfxProjectiles.length;
     }
-    if (readModel.weaponVfxProjectiles.size === 0 && reconciledVfxSize === 0
-      && readModel.rosterVersion === reconciledRoster
-      && readModel.entities.size === reconciledEntityCount
-      && laneEntityList.length === reconciledListLength) return;
-    laneEntityList.length = 0;
-    laneWeaponVfxProjectiles.length = 0;
-    for (const row of readModel.entities.values()) {
-      laneEntityList.push(row);
-      if (row && row.type === 'projectile') laneWeaponVfxProjectiles.push(row);
-    }
-    for (const row of readModel.weaponVfxProjectiles.values()) {
-      if (row && row.alive !== false) laneWeaponVfxProjectiles.push(row);
-    }
-    reconciledRoster = readModel.rosterVersion;
-    reconciledEntityCount = readModel.entities.size;
-    reconciledListLength = laneEntityList.length;
-    reconciledVfxSize = readModel.weaponVfxProjectiles.size;
   }
 
   // Event payloads cross the wire deep-flattened — live entities collapse to
@@ -889,8 +859,7 @@ export function createSimLaneRuntime({
   // suspend/resume plumbing the event slice uses now covers the mirror: every stage
   // below mutates complete rows only (a mid-phase park can never show a half-written
   // row), the phase still finishes before this reply's first event replays, and no
-  // later reply can apply while this one is parked. ?rfx=-mirrorStep restores the
-  // atomic apply.
+  // later reply can apply while this one is parked.
   const MIRROR_STEP_BUDGET_MS = 4;
   const MIRROR_SPAWN_QUANTUM = 24;    // spawnInfos per slice (canonicalClone-heavy)
   const MIRROR_RECORD_WINDOW = 768;   // journal records per fold/retire slice
@@ -2417,8 +2386,7 @@ export function createSimLaneRuntime({
   // Event-granular budget (frame engineer, 2026-11-22). One reply's events used to replay as one
   // block however long its listeners took (100-228 ms seen at run start). In live flight the
   // replay now stops once REPLY_APPLY_BUDGET_MS is spent and the rest of that reply's events run
-  // on the following frames, in order, before any later reply is applied. ?rfx=-replySlice
-  // restores whole-reply application.
+  // on the following frames, in order, before any later reply is applied.
   // A parked reply can hold a spawn or despawn off the mirror; with replies now pulled by the frame
   // this is the remaining delay before a body appears or leaves, so it finishes whole sooner.
   const REPLY_PARKED_MAX_MS = 200;
@@ -2428,15 +2396,13 @@ export function createSimLaneRuntime({
   let replySliceMaxParkedMs = 0;
   let replyFramePumpAtMs = -Infinity;
   function replySliceBudgetMs(parked) {
-    if (!frameCostFixOn('replySlice')) return 0;
     if (!state || state.mode !== 'flight' || laneClosed) return 0;
     // Only while presented frames are really arriving: a headless run, a hidden tab or a test
     // that delivers a reply by hand has no next frame to finish it on, so it applies whole.
     if (nowMs() - replyFramePumpAtMs > 500) return 0;
-    // Far behind (a long backlog, or this reply has been open too long): finish whole and catch up.
-    // With the hard drain cap on, a backlog drains at the same per-task wall ceiling instead of
-    // disabling slicing — exactly the load the slices exist for.
-    if (replyQueue.length > REPLY_QUEUE_BOUND && !frameCostFixOn('drainCap')) return 0;
+    // This reply has been open too long: finish whole and catch up. A long backlog does not
+    // disable slicing — it drains at the same per-task wall ceiling, exactly the load the
+    // slices exist for.
     if (parked && nowMs() - parked.parkedAtMs > REPLY_PARKED_MAX_MS) return 0;
     return REPLY_APPLY_BUDGET_MS;
   }
@@ -2444,12 +2410,8 @@ export function createSimLaneRuntime({
   // replies whose event list must replay atomically — lifecycle events keep their ordering
   // contract because the mirror still completes before the first event replays.
   function replyMirrorBudgetMs(parked) {
-    if (!frameCostFixOn('mirrorStep')) return 0;
     if (!state || state.mode !== 'flight' || laneClosed) return 0;
     if (nowMs() - replyFramePumpAtMs > 500) return 0;
-    // Same backlog rule as the event slice: without the drain cap, deep queues catch up
-    // faster with whole replies; with it the drain is already wall-clock bounded.
-    if (replyQueue.length > REPLY_QUEUE_BOUND && !frameCostFixOn('drainCap')) return 0;
     if (parked && nowMs() - parked.parkedAtMs > REPLY_PARKED_MAX_MS) return 0;
     return MIRROR_STEP_BUDGET_MS;
   }
@@ -2466,8 +2428,7 @@ export function createSimLaneRuntime({
   // Purely cosmetic fire-and-forget cues — VFX sparks, one-shot sounds and screen
   // shakes with no sim-visible state and no lifecycle meaning. Once a reply is stale
   // these are worse replayed late than dropped; presentation:caption stays kept —
-  // it carries story/faction text the player reads, not a flash. ?rfx=-shedCosmetics
-  // keeps them all (the physics:impact shed predates flags).
+  // it carries story/faction text the player reads, not a flash.
   const REPLY_STALE_COSMETIC_EVENTS = new Set([
     'audio:cue',
     'presentation:vfxCue',
@@ -2510,33 +2471,30 @@ export function createSimLaneRuntime({
       if (staleEvent(ev)) { anyStale = true; break; }
     }
     if (!anyStale) return;
-    const widen = frameCostFixOn('shedCosmetics');
     // Backward scan: the LAST copy of each (type, entity) key is the freshest;
     // every earlier copy is superseded and never needs dispatch. Keys resolve the
     // entity from shipId/id/entityId; a payload that names the player or carries
     // player-directed fields stays out of the key set entirely.
     let superseded = null;
-    if (widen) {
-      const playerId = state && state.playerId;
-      const seen = new Set();
-      for (let i = msg.events.length - 1; i >= 0; i--) {
-        const ev = msg.events[i];
-        if (!ev || !REPLY_SUPERSEDED_COSMETIC_EVENTS.has(ev.t) || !staleEvent(ev)) continue;
-        const p = ev.p;
-        if (p && (p.playerInvolved === true || p.playerId != null)) continue;
-        const id = p && (p.shipId ?? p.id ?? p.entityId);
-        if (id == null || (playerId != null && id === playerId)) continue;
-        const key = ev.t + '|' + id;
-        if (seen.has(key)) (superseded || (superseded = new Set())).add(i);
-        else seen.add(key);
-      }
+    const playerId = state && state.playerId;
+    const seen = new Set();
+    for (let i = msg.events.length - 1; i >= 0; i--) {
+      const ev = msg.events[i];
+      if (!ev || !REPLY_SUPERSEDED_COSMETIC_EVENTS.has(ev.t) || !staleEvent(ev)) continue;
+      const p = ev.p;
+      if (p && (p.playerInvolved === true || p.playerId != null)) continue;
+      const id = p && (p.shipId ?? p.id ?? p.entityId);
+      if (id == null || (playerId != null && id === playerId)) continue;
+      const key = ev.t + '|' + id;
+      if (seen.has(key)) (superseded || (superseded = new Set())).add(i);
+      else seen.add(key);
     }
     const kept = msg.events.filter((ev, i) => {
       if (!ev) return true;
       if (!staleEvent(ev)) return true;
       if (superseded && superseded.has(i)) return false;
       if (ev.t === 'physics:impact') return ev.p?.playerInvolved === true;
-      return !(widen && REPLY_STALE_COSMETIC_EVENTS.has(ev.t));
+      return !REPLY_STALE_COSMETIC_EVENTS.has(ev.t);
     });
     replyCosmeticShed += msg.events.length - kept.length;
     msg.events = kept;
@@ -2549,17 +2507,14 @@ export function createSimLaneRuntime({
     const windowNow = nowMs();
     if (windowNow - replyBudgetWindowAtMs >= 16) { replyBudgetWindowAtMs = windowNow; replyBudgetSpentMs = 0; }
     let appliedThisCall = 0;
-    // drainCap (frame engineer, 2026-11-28): the queue-depth escape used to drop the
-    // wall-clock budget entirely once the backlog passed REPLY_QUEUE_BOUND, draining
-    // everything in one long task — the 40 ms frames this machinery exists to prevent.
-    // With the cap the budget is hard: a deep backlog drains at ~REPLY_APPLY_BUDGET_MS
-    // per task and converges over a few frames. ?rfx=-drainCap restores the old escape.
-    const drainCapOn = frameCostFixOn('drainCap');
+    // Drain cap (frame engineer, 2026-11-28): the wall-clock budget is hard at any queue
+    // depth. A deep backlog drains at ~REPLY_APPLY_BUDGET_MS per task and converges over a
+    // few frames instead of draining in one long task — the 40 ms frames this machinery
+    // exists to prevent.
     if (parkedReply && !laneClosed) {
       // The open reply's remaining events come first; nothing later applies until it is done.
       // One slice per frame boundary (or per fresh budget window between frames).
-      if (!frameBoundary && replyBudgetSpentMs >= REPLY_APPLY_BUDGET_MS
-          && (drainCapOn || replyQueue.length <= REPLY_QUEUE_BOUND)) {
+      if (!frameBoundary && replyBudgetSpentMs >= REPLY_APPLY_BUDGET_MS) {
         armReplyDrainTimer();
         return;
       }
@@ -2570,12 +2525,8 @@ export function createSimLaneRuntime({
       // With no backlog the arriving reply applies now (one reply per message task, as before);
       // a backlog drains only inside the budget, at least one reply per frame.
       const noBacklog = replyQueue.length === 1 && appliedThisCall === 0;
-      // Bounded (audit B2): past REPLY_QUEUE_BOUND waiting replies the budget yields to catching
-      // up — a long backlog is what leaves destroyed bodies drawn and new ones late. The
-      // drainCap replaces that escape: the same budget, held as a hard wall-clock cap.
       if (replyBudgetSpentMs >= REPLY_APPLY_BUDGET_MS && !noBacklog
-        && !(frameBoundary && appliedThisCall === 0)
-        && (drainCapOn || replyQueue.length <= REPLY_QUEUE_BOUND)) break;
+        && !(frameBoundary && appliedThisCall === 0)) break;
       appliedThisCall++;
       const msg = replyQueue.shift();
       const started = nowMs();
@@ -2591,8 +2542,7 @@ export function createSimLaneRuntime({
   // reply; and under load timers go unserved for seconds while frames and messages take every
   // turn. So in live flight, while frame boundaries keep arriving, the frame boundary is the only
   // place a reply is applied (one budget, at least one reply a frame); the message task enqueues
-  // and the timer is only the fallback for when frames stop. ?rfx=-replyOnFrame restores
-  // apply-on-arrival.
+  // and the timer is only the fallback for when frames stop.
   const REPLY_FRAME_OWNS_WITHIN_MS = 350;
   const REPLY_FRAME_FALLBACK_MS = 120;
   const REPLY_FRAME_QUEUE_ESCAPE = 24;
@@ -2606,7 +2556,7 @@ export function createSimLaneRuntime({
     if (nowMs() - animationFrameAtMs > REPLY_FRAME_OWNS_WITHIN_MS) return false;
     // A queue this deep means the frames are not keeping up at all: let any task help.
     if (replyQueue.length > REPLY_FRAME_QUEUE_ESCAPE) return false;
-    return frameCostFixOn('replyOnFrame');
+    return true;
   }
   function armReplyDrainTimer(delayMs = 16) {
     if (replyDrainTimer !== null || laneClosed) return;
@@ -3232,13 +3182,12 @@ export function createSimLaneRuntime({
       // One reply can carry the same "changed" notification for one ship dozens of times (run
       // start: 80 x ship:statsChanged / cargoCapChanged / slotsChanged). Each carries the full
       // newest value, so only the LAST one per (type, ship) is replayed; nothing else is dropped
-      // or reordered. ?rfx=-replyCoalesce replays every copy.
+      // or reordered.
       // A mirror-parked resume has no skip set yet — this entry computes it exactly as a fresh
       // reply would; a parked event resume reuses the private copy it was parked with.
       let ownSkip = null;
       const skip = resume && resume.skip !== undefined ? resume.skip
-        : (ownSkip = msg.events.length > 8 && frameCostFixOn('replyCoalesce')
-          ? coalescedEventSkips(msg.events) : null);
+        : (ownSkip = msg.events.length > 8 ? coalescedEventSkips(msg.events) : null);
       const sliceStartedAtMs = sliceBudgetMs > 0 ? nowMs() : 0;
       const sliceFirstIndex = resume ? resume.index : 0;
       // Spawn-batch window for this replay pass: the worker's entity:spawned

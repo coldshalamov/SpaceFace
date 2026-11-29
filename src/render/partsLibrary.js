@@ -133,7 +133,6 @@ import { attachPlaceHlod, attachStationHlod } from './hlod.js';
 import { freezeStaticChildMatrices, freezeStaticChildMatricesSteps, freezeStaticTransformRootMarked, installStaticLodLeafMatrixUpdate } from './staticChildMatrices.js';
 import { optimizeStaticBatchesForRoot } from './visualFactory.js';
 import { attachLodState } from './lod.js';
-import { frameCostFixOn, frameCostFixPending } from './frameCostSwitches.js';
 import {
   canInstallWholeShipLodFamily,
   isOrdinaryLodShip,
@@ -2618,9 +2617,8 @@ function initialShipProjectionCurrent(sample, state) {
   // itself in live play (measured in the Foundry: six wasps 50 px long on screen, each on its
   // 24-draw, 24,900-triangle body). The projection must still be the same lens; where the camera
   // stands may have moved by one frame, and the publish-time recheck reads the newest sample.
-  const strict = !frameCostFixOn('shipTier'); // ?rfx=-shipTier: the old bit-equal camera rule
   for (let i = 0; i < 16; i++) {
-    if (projection[i] !== sample.projection[i] || (strict && view[i] !== sample.view[i])) return false;
+    if (projection[i] !== sample.projection[i]) return false;
   }
   return true;
 }
@@ -2634,13 +2632,11 @@ function initialShipProjectionCurrent(sample, state) {
 // the same frame. In a Swarm run an ordinary hostile whose active body carries its own lower
 // levels therefore keeps that one body for life and the family controller is not installed.
 // Files learnt to carry in-file levels are remembered so a later spawn of the same hull is
-// admitted on the full file instead of on a single-level sibling. ?rfx=-inFileTiers restores the
-// separate-file family.
+// admitted on the full file instead of on a single-level sibling.
 const IN_FILE_SHIP_TIER_FILES = new Set();
 
 function inFileShipTiersAllowed(boundary) {
-  return frameCostFixOn('inFileTiers') && frameCostFixOn('motionPool')
-    && authoredRuntimeState(boundary)?.run?.kind === 'survival';
+  return authoredRuntimeState(boundary)?.run?.kind === 'survival';
 }
 
 function activeRootCarriesInFileTiers(boundary) {
@@ -13391,7 +13387,6 @@ function poolSwarmRetroHardware(ship, entity, scene, owner) {
   // proxy stays under its gimbal. The independently heated throat and iris stay direct.
   const admissions = new Set(ship.packagePoolAdmissions);
   const localMaterials = new Set(ship.ownerLocalMaterials);
-  const idleHot = frameCostFixPending('retroIdleHot') || frameCostFixOn('drawBatchOpt');
   const idleHotItems = [];
   const idleHotReleases = owner.userData.retroIdleHotPoolReleases || (owner.userData.retroIdleHotPoolReleases = new Set());
   retros.traverse((object) => {
@@ -13417,19 +13412,17 @@ function poolSwarmRetroHardware(ship, entity, scene, owner) {
       sfIdleHotRetroMat: idleMat,
     };
     idleHotItems.push({ object, idleMat, privateMat });
-    if (idleHot) {
-      object.material = idleMat;
-      try {
-        admitRenderPackageShipPoolCandidate(scene, owner, object, object.geometry, idleMat,
-          object.name, admissions, idleHotReleases);
-      } catch (error) {
-        dedupWarn('partsLibrary:retro-pool', '[partsLibrary] retro idle hot mesh remains on its direct draw', error);
-      }
+    object.material = idleMat;
+    try {
+      admitRenderPackageShipPoolCandidate(scene, owner, object, object.geometry, idleMat,
+        object.name, admissions, idleHotReleases);
+    } catch (error) {
+      dedupWarn('partsLibrary:retro-pool', '[partsLibrary] retro idle hot mesh remains on its direct draw', error);
     }
   });
   if (idleHotItems.length > 0) {
     owner.userData.retroIdleHotItems = idleHotItems;
-    owner.userData.retroIdleHotPooled = idleHot;
+    owner.userData.retroIdleHotPooled = true;
   }
   ship.packagePoolAdmissions = [...admissions];
   ship.ownerLocalMaterials = [...localMaterials];
@@ -13530,8 +13523,8 @@ export function unpoolColdHulkLeaves(scene, root) {
 }
 
 /**
- * Pool merged ship stand-in meshes across all pending ships of the same hull record
- * (?rfx=-drawBatchOpt restores direct draws). Uses marker-scoped releases so unpooling or
+ * Pool merged ship stand-in meshes across all pending ships of the same hull record.
+ * Uses marker-scoped releases so unpooling or
  * authored commit releases only the stand-in slots without touching authored ship slots on owner.
  */
 export function poolStandInLeaves(scene, owner, marker) {
@@ -13609,7 +13602,7 @@ export function unpoolStandInLeaves(scene, owner, marker) {
 
 /**
  * Pool repeated static PlaceProp meshes (rocks, monoliths, arena furniture) and BroodRemain debris
- * meshes across identical owners in the scene (?rfx=-drawBatchOpt restores direct draws).
+ * meshes across identical owners in the scene.
  */
 export function poolStaticPropLeaves(scene, boundary) {
   if (!scene?.isScene || !boundary || boundary.userData?.staticPropPooled === true) return 0;
@@ -16855,7 +16848,6 @@ function createRenderPackageShipNodeFactory({
 // one draw per ship. Whole-hull motion groups (the Ashline Dart and Lode keep every hull leaf under
 // MOTION_HULL_CORE) used to put ten direct draws on each wasp and thirteen on each bastion.
 // Fans, turrets, drive cores, canopies, lamps and damage surfaces still refuse inside the predicate.
-// ?rfx=-motionPool restores the direct draws.
 const PER_SHIP_POOL_OPTIONS = Object.freeze({ requiresPerShipMesh });
 const RIGID_MOTION_POOL_OPTIONS = Object.freeze({
   requiresPerShipMesh,
@@ -16864,8 +16856,7 @@ const RIGID_MOTION_POOL_OPTIONS = Object.freeze({
 });
 
 function canPoolRenderPackageShipMesh(source, tags = {}) {
-  const options = tags.motionGroup && frameCostFixOn('motionPool')
-    ? RIGID_MOTION_POOL_OPTIONS : PER_SHIP_POOL_OPTIONS;
+  const options = tags.motionGroup ? RIGID_MOTION_POOL_OPTIONS : PER_SHIP_POOL_OPTIONS;
   if (!isRigidOpaqueBatchableSurface(source, tags, options)) return false;
   // R8 pin (W142): an armed source (armGeometryGpuResidentLedger set a custom onAfterRender)
   // is rejected here â€” correct: instanced pools never fire per-object hooks, so an armed
@@ -17204,7 +17195,7 @@ function admitRenderPackageShipPoolCandidate(
           deferNewChunkPublication,
           initializeVisibleMatrix: true,
           deferProxyActivation: deferNewChunkPublication,
-          activateProxy: () => promoteRenderPackageMeshToPoolProxy(first.object, key, first.label),
+          activateProxy: () => promoteRenderPackageMeshToPoolProxy(first.object, key),
           packageCandidate: first,
           releaseScope: first.releaseScope,
         },
@@ -17213,7 +17204,7 @@ function admitRenderPackageShipPoolCandidate(
     allocations.push(allocateInstance(scene, owner, object, geometry, material, label, {
       deferNewChunkPublication,
       deferProxyActivation: deferNewChunkPublication,
-      activateProxy: () => promoteRenderPackageMeshToPoolProxy(object, key, label),
+      activateProxy: () => promoteRenderPackageMeshToPoolProxy(object, key),
       packageCandidate: nextCandidate,
       releaseScope: poolReleases,
     }));
@@ -17371,16 +17362,12 @@ function installPackagePoolCandidate(state, candidate) {
   return true;
 }
 
-function promoteRenderPackageMeshToPoolProxy(object, key, poolLabel = '') {
+function promoteRenderPackageMeshToPoolProxy(object, key) {
   // Keep visibility true: pool visibility follows this exact object's ancestor/LOD chain. Suppress
   // only direct Mesh submission so the same object can remain in planNodes/nodes/anchors maps while
   // the scene-level InstancedMesh owns the draw. Geometry/material stay attached for bounds,
   // texture-residency collection, diagnostics, and semantic inspection.
-  const bypassOff = isDrawBatchOptPoolLabel(poolLabel) && !frameCostFixOn('drawBatchOpt');
-  object.isMesh = bypassOff;
-  if (bypassOff && object.userData && object.userData.sfPrivateRetroMat) {
-    object.material = object.userData.sfPrivateRetroMat;
-  }
+  object.isMesh = false;
   object.userData = {
     ...(object.userData || {}),
     spacefaceInstanceProxy: true,
@@ -17572,7 +17559,6 @@ function activatePackageSlotsTransaction(chunk, slots, options = {}) {
       published = true;
     }
     for (const slot of liveSlots) slot.activateProxy = null;
-    trackInstanceChunkSubmission(sceneStates.get(chunk.scene), chunk);
     return true;
   } catch (error) {
     if (published || chunk.mesh.parent === chunk.scene) {
@@ -17811,7 +17797,6 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
       throw error;
     }
     pool.chunks.push(chunk);
-    state.pendingSubmitChunks.add(chunk);
     state.poolTopologyDirty = true;
   }
   if (poolIsNew) state.pools.set(key, pool);
@@ -17871,7 +17856,6 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
       }
     }
     commitInstanceChunkMatrix(chunk);
-    trackInstanceChunkSubmission(state, chunk);
   } catch (error) {
     releaseInstanceSlot(state, pool, slot);
     throw error;
@@ -17930,7 +17914,6 @@ function releaseInstanceSlot(state, pool, slot, options = {}) {
     chunk.mesh.count = highestSubmittedIndex(chunk) + 1;
     chunk.mesh.visible = chunk.mesh.count > 0;
     commitInstanceChunkMatrix(chunk);
-    trackInstanceChunkSubmission(state, chunk);
   } finally {
     const collapsed = options.skipPackageCollapse !== true && collapsePackagePoolIfUnique(state, pool, options);
     if (!collapsed) retireInstancePoolIfEmpty(state, pool, options);
@@ -18067,8 +18050,6 @@ function retireInstancePoolIfEmpty(state, pool, options = {}) {
   state.poolTopologyDirty = true;
   const immediateErrors = [];
   for (const chunk of [...pool.chunks]) {
-    state.activeSubmitChunks.delete(chunk);
-    state.pendingSubmitChunks.delete(chunk);
     state.retiringChunks.add(chunk);
     const admission = chunk.packageAdmission || null;
     if (admission) {
@@ -18152,8 +18133,6 @@ function finalizeRetiredInstanceChunk(state, pool, chunk, admission) {
   chunk.retired = true;
   if (chunk.packageAdmission === admission) chunk.packageAdmission = null;
   state.affectedChunks.delete(chunk);
-  state.activeSubmitChunks.delete(chunk);
-  state.pendingSubmitChunks.delete(chunk);
   state.retiringChunks.delete(chunk);
   chunk.slots.clear();
   chunk.visibleIndices.clear();
@@ -18184,49 +18163,10 @@ function commitInstanceChunkMatrix(chunk) {
   }
 }
 
-function isDrawBatchOptPoolLabel(label) {
-  const s = String(label || '');
-  return s.startsWith('StandIn_')
-    || s.startsWith('PlaceProp_')
-    || s.startsWith('Retro_Throat')
-    || s.startsWith('Retro_Iris');
-}
-
-function syncDrawBatchOptPoolBypass(state) {
-  const on = frameCostFixOn('drawBatchOpt');
-  if (state.lastDrawBatchOpt === on) return;
-  state.lastDrawBatchOpt = on;
-  for (const pool of state.pools.values()) {
-    if (!isDrawBatchOptPoolLabel(pool.label)) continue;
-    for (const chunk of pool.chunks) {
-      if (!chunk || chunk.retired) continue;
-      for (const slot of chunk.slots.values()) {
-        if (!slot || slot.released || !slot.proxy) continue;
-        const proxy = slot.proxy;
-        if (proxy.userData?.spacefaceInstanceProxy !== true) continue;
-        if (!on) {
-          proxy.isMesh = true;
-          if (proxy.userData.sfPrivateRetroMat) proxy.material = proxy.userData.sfPrivateRetroMat;
-        } else {
-          proxy.isMesh = false;
-          if (proxy.userData.sfIdleHotRetroMat) proxy.material = proxy.userData.sfIdleHotRetroMat;
-          if (slot.ownerState) slot.ownerState.dirty = true;
-        }
-      }
-      if (chunk.mesh) {
-        chunk.mesh.visible = on && chunk.mesh.count > 0 && (!chunk.packageAdmission || chunk.packageAdmission.activated);
-      }
-    }
-  }
-}
-
 function syncSceneState(state, opts = {}) {
   const stats = resetPoolStats(state);
   if (!state.pools.size) return stats;
-  syncDrawBatchOptPoolBypass(state);
   const context = buildInstanceCullContext(state, opts);
-  context.activeSubmitWorkset = context.frameBounded && frameCostFixPending('activeAuthoredChunks')
-    && globalThis.__sfRfx?.retainedChunkShadow !== false;
   readCachedPoolTopology(state, stats);
   if (context.frameBounded) {
     syncSceneStateFromFrame(state, context, stats);
@@ -18285,12 +18225,11 @@ function syncSceneStateFromFrame(state, context, stats) {
   state.nextFrameOwners.clear();
   // The topology counters describe the start of sync. Consolidation can change the
   // final mesh flags, and an owner update can change the registered topology.
-  const countWithPolicy = !context.activeSubmitWorkset && !state.poolTopologyDirty
+  const countWithPolicy = !state.poolTopologyDirty
     && !context.consolidateOpaqueBatches && state.opaqueBatch.consolidatedChunks.size === 0;
   applyInstanceChunkPolicies(state, context, countWithPolicy ? stats : null);
   consolidateOpaqueInstanceChunks(state, context);
-  if (context.activeSubmitWorkset) finalizeActivePoolStats(state, stats);
-  else if (!countWithPolicy || state.poolTopologyDirty) finalizePoolStats(state, stats);
+  if (!countWithPolicy || state.poolTopologyDirty) finalizePoolStats(state, stats);
 }
 
 function syncSceneStateFallback(state, context, stats) {
@@ -18357,39 +18296,22 @@ function finalizeInstanceChunk(chunk, dirty, stats, context = null) {
     chunk.mesh.count = nextCount;
     dirty = true;
   }
-  const bypassOff = isDrawBatchOptPoolLabel(chunk.pool && chunk.pool.label) && !frameCostFixOn('drawBatchOpt');
-  chunk.mesh.visible = nextCount > 0 && !bypassOff;
+  chunk.mesh.visible = nextCount > 0;
   if (dirty) {
     stats.dirtyChunks++;
     commitInstanceChunkMatrix(chunk);
   }
   applyInstanceChunkSubmitPolicy(chunk, {
-    count: bypassOff ? 0 : nextCount,
+    count: nextCount,
     playerX: context && context.playerX,
     playerZ: context && context.playerZ,
     castRadiusSq: context && context.castRadiusSq,
     castRadius: context && context.castRadius,
     refreshBounds: dirty || !!(context && context.cameraDirty),
   });
-  if (context) {
-    trackInstanceChunkSubmission(context.state, chunk);
-    context.state.pendingSubmitChunks.delete(chunk);
-  }
-}
-
-function trackInstanceChunkSubmission(state, chunk) {
-  if (!state) return;
-  // Allocation can grow count before the first real matrix. A consolidated source
-  // can be invisible while still supplying instances. Keep both in the workset.
-  if (chunk.mesh.count > 0 || chunk.visibleIndices.size > 0) {
-    state.activeSubmitChunks.add(chunk);
-  } else if (state.activeSubmitChunks.delete(chunk)) {
-    state.pendingSubmitChunks.add(chunk);
-  }
 }
 
 function applyInstanceChunkPolicies(state, context, stats) {
-  const drawBatchOn = frameCostFixOn('drawBatchOpt');
   const options = {
     count: 0,
     playerX: context.playerX,
@@ -18398,20 +18320,6 @@ function applyInstanceChunkPolicies(state, context, stats) {
     castRadius: context.castRadius,
     refreshBounds: false,
   };
-  if (context.activeSubmitWorkset) {
-    for (const chunk of state.activeSubmitChunks) {
-      if (state.affectedChunks.has(chunk)) continue;
-      options.count = !drawBatchOn && isDrawBatchOptPoolLabel(chunk.pool.label) ? 0 : chunk.mesh.count;
-      applyInstanceChunkSubmitPolicy(chunk, options);
-    }
-    options.count = 0;
-    for (const chunk of state.pendingSubmitChunks) {
-      if (!state.activeSubmitChunks.has(chunk)) applyInstanceChunkSubmitPolicy(chunk, options);
-    }
-    state.pendingSubmitChunks.clear();
-    return;
-  }
-
   // Preserve the ordered budget for the unretained policy. A large displacement
   // can exhaust every chunk's slack at once; deferred chunks re-evaluate next frame.
   options.recomputeBudget = { remaining: 32 };
@@ -18420,14 +18328,13 @@ function applyInstanceChunkPolicies(state, context, stats) {
   let visiblePools = 0;
   let shadowChunks = 0;
   for (const pool of state.pools.values()) {
-    const poolBypassOff = !drawBatchOn && isDrawBatchOptPoolLabel(pool.label);
     let poolSubmitted = 0;
     for (const chunk of pool.chunks) {
       const submitted = chunk.visibleIndices.size;
       if (stats) poolSubmitted += submitted;
       const mesh = chunk.mesh;
       if (!mesh) continue;
-      options.count = poolBypassOff ? 0 : mesh.count;
+      options.count = mesh.count;
       // In this exact state the retained policy's three flag writes are already
       // satisfied, and it leaves the memo and bounds alone.
       if (!(retainedShadow && submitted === 0 && options.count === 0
@@ -18445,7 +18352,6 @@ function applyInstanceChunkPolicies(state, context, stats) {
     stats.offscreenInstancePools = state.poolTopology.occupiedPools - visiblePools;
     stats.shadowCastingInstanceChunks = shadowChunks;
   }
-  state.pendingSubmitChunks.clear();
 }
 
 function consolidateOpaqueInstanceChunks(state, context) {
@@ -18648,9 +18554,6 @@ function sceneState(scene) {
       activeFrameOwners: new Set(),
       nextFrameOwners: new Set(),
       affectedChunks: new Set(),
-      activeSubmitChunks: new Set(),
-      pendingSubmitChunks: new Set(),
-      submittedPools: new Set(),
       poolTopologyDirty: true,
       poolTopology: {},
       retiringChunks: new Set(),
@@ -18802,19 +18705,6 @@ function readCachedPoolTopology(state, stats) {
   stats.pooledInstanceSlots = topology.pooledInstanceSlots;
   stats.activeInstanceSlots = topology.activeInstanceSlots;
   stats.tinyPools = topology.tinyPools;
-}
-
-function finalizeActivePoolStats(state, stats) {
-  const submittedPools = state.submittedPools;
-  submittedPools.clear();
-  for (const chunk of state.activeSubmitChunks) {
-    const submitted = chunk.visibleIndices.size;
-    if (submitted > 0) submittedPools.add(chunk.pool);
-    stats.submittedInstanceSlots += submitted;
-    if (chunk.mesh.visible && chunk.mesh.castShadow) stats.shadowCastingInstanceChunks++;
-  }
-  stats.visibleInstancePools = submittedPools.size;
-  stats.offscreenInstancePools = state.poolTopology.occupiedPools - stats.visibleInstancePools;
 }
 
 function finalizePoolStats(state, stats) {
@@ -19283,7 +19173,7 @@ export function runAuthoredInstancePoolCensusProbe() {
   const bypassMaterial = material.clone();
   const owners = [];
   const previous = globalThis.__sfRfx;
-  const switches = { ...previous, activeAuthoredChunks: false, retainedChunkShadow: true, drawBatchOpt: true };
+  const switches = { ...previous, retainedChunkShadow: true };
   globalThis.__sfRfx = switches;
   const state = sceneState(scene);
   let poolSweeps = 0;
@@ -19358,10 +19248,8 @@ export function runAuthoredInstancePoolCensusProbe() {
     const d = allocate(3);
     const reused = sync([b, d]);
 
-    switches.drawBatchOpt = false;
     c.owner.position.x = 8;
-    const bypassed = sync([b, d, c]);
-    switches.drawBatchOpt = true;
+    const returned = sync([b, d, c]);
     const consolidated = sync([b, d, c], { batches: true });
     const restored = sync([b, d, c]);
 
@@ -19374,7 +19262,7 @@ export function runAuthoredInstancePoolCensusProbe() {
     const fallback = sync([], { fallback: true });
     return {
       first, parked, stable, reference, standaloneCensusSweeps, unretained, moved, released, reused,
-      bypassed, consolidated, restored, retiredDuringSync, fallback,
+      returned, consolidated, restored, retiredDuringSync, fallback,
     };
   } finally {
     if (previous === undefined) delete globalThis.__sfRfx;

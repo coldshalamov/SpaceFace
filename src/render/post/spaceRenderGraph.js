@@ -20,7 +20,6 @@ import {
 import { recordPostRenderTargetAllocation } from '../postTelemetry.js';
 import { prepareExactShaderProgram } from '../shaderLinkReporter.js';
 import { createCompiledWorldDrawCommands } from '../compiledWorldDrawCommands.js';
-import { frameCostFixPending } from '../frameCostSwitches.js';
 import { LOOK_POST_UNIFORMS } from '../look.js';
 import {
   createAtmosphereCompositeUniforms,
@@ -506,7 +505,7 @@ export class SpaceRenderGraph {
 
   _renderWorld(scene, camera, previousOverride, gpu, gpuOrigin, normalScope) {
     const renderer = this.renderer;
-    const compiled = this.options.compiledWorldDrawCommands ?? frameCostFixPending('compiledWorldDrawCommands');
+    const compiled = this.options.compiledWorldDrawCommands === true;
     const commands = compiled && typeof renderer.renderCompiledWorld === 'function'
       ? (this._worldDrawCommands ??= createCompiledWorldDrawCommands()) : undefined;
     renderer.setRenderTarget(this.sceneTarget);
