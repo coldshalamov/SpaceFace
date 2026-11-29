@@ -13877,7 +13877,9 @@ export const vfx = {
       if (!npcPropulsionVisible(this.state, e, this._scene)) continue;
       const tier = this._resolveTrailTier(e, ctx, screenChecks);
       if (tier === TRAIL_TIER.SKIP) continue;
-      if (tier === TRAIL_TIER.REDUCED && !this._trailCadenceAllows(e, tier)) continue;
+      // Every on-glass plume is written every frame, reduced tier included. The fleet pool is
+      // rebuilt per frame, so a hull skipped here is not drawn at all: the old one-in-three
+      // cadence strobed far exhausts at a third of the frame rate and left them a hull behind.
       const profileId = this._engineProfileIdFor(e);
       const ship = fleet.retainShip(e.id, profileId, false);
       if (!ship) continue;
@@ -13932,7 +13934,6 @@ export const vfx = {
       if (!npcPropulsionVisible(this.state, e, this._scene)) continue;
       const tier = this._resolveTrailTier(e, ctx, screenChecks);
       if (tier === TRAIL_TIER.SKIP) continue;
-      if (tier === TRAIL_TIER.REDUCED && !this._trailCadenceAllows(e, tier)) continue;
       const profileId = this._engineProfileIdFor(e);
       // Always attempt admit when tier-eligible. At cap, admitShip returns null and
       // increments saturated. Overflow thrust is a short swept ribbon, or nothing.
