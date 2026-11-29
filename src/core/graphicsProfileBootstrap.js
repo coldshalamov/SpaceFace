@@ -8,7 +8,7 @@ import { isMobileRenderContext } from '../render/renderCapabilityProfile.js';
 export const PROFILE_SETTINGS_KEY = 'sf.settings.profile.v1';
 export const MASSLINE_BINDING_PROFILE_SPACE = 'space-v1';
 export const MASSLINE_BINDING_PROFILE_LEGACY = 'legacy-f-v1';
-export const ONE_SET_OF_KEYS_VERSION = 2;
+export const ONE_SET_OF_KEYS_VERSION = 1;
 export const AUDIO_DEFAULT_MUTE_VERSION = 2;
 export const GAME_MOTION_DEFAULT_VERSION = 1;
 export const SHADOWS_DEFAULT_VERSION = 1;
@@ -52,14 +52,9 @@ export function migrateOneSetOfKeysProfile(settings) {
   if (isPlainObject(bindings)) {
     const keys = Object.keys(bindings);
     const tether = bindings.tether;
-    const oldStockTether = Array.isArray(tether) && (
-      (tether.length === 2 && tether[0] === 'Space' && tether[1] === 'KeyF')
-      || (tether.length === 1 && tether[0] === 'KeyP'));
-    if (!keys.length || (keys.length === 1 && oldStockTether)) {
+    if (!keys.length || (keys.length === 1 && Array.isArray(tether)
+      && tether.length === 2 && tether[0] === 'Space' && tether[1] === 'KeyF')) {
       controls.bindings = null;
-    } else if (Array.isArray(tether) && tether.length === 1 && tether[0] === 'KeyP') {
-      delete bindings.tether;
-      if (!Object.keys(bindings).length) controls.bindings = null;
     }
   }
   controls.oneSetOfKeysVersion = ONE_SET_OF_KEYS_VERSION;

@@ -127,7 +127,7 @@ test('existing profiles without overrides adopt the unified table', () => {
   assert.equal(bootstrapProfileSettingsBeforeRegistry(state, storage), true);
   assert.equal(state.settings.controls.masslineBindingProfile, 'space-v1');
   assert.equal(state.settings.controls.bindings, null);
-  assert.equal(state.settings.controls.oneSetOfKeysVersion, 2);
+  assert.equal(state.settings.controls.oneSetOfKeysVersion, 1);
 });
 
 function restoredInput(controls, route, ruleset) {
@@ -176,17 +176,11 @@ test('old untouched keyboard profiles deliver Shift and F after boot or Continue
   }
 });
 
-test('R17: a saved old-default P tether seat migrates to F, while a real remap survives', () => {
+test('R17: a saved P tether seat is a player remap and survives migration', () => {
   for (const route of ['boot', 'slot', 'profile']) {
-    const migrated = restoredInput({ bindings: { tether: ['KeyP'] } }, route);
-    assert.deepEqual(migrated('KeyF'), { boost: false, latch: true }, `${route}: old default P becomes F`);
-    assert.deepEqual(migrated('KeyP'), { boost: false, latch: false }, `${route}: old default P does not linger`);
-
-    const custom = restoredInput({ bindings: { forward: ['KeyY'], tether: ['KeyP'] } }, route);
-    assert.deepEqual(custom('KeyF'), { boost: false, latch: true }, `${route}: the migration removes only the old default seat`);
-    assert.deepEqual(custom('KeyP'), { boost: false, latch: false }, `${route}: the migrated map keeps no P tether`);
-    const hostState = custom;
-    void hostState;
+    const custom = restoredInput({ bindings: { tether: ['KeyP'] } }, route);
+    assert.deepEqual(custom('KeyP'), { boost: false, latch: true }, `${route}: P is a real remap, not a stock seat to erase`);
+    assert.deepEqual(custom('KeyF'), { boost: false, latch: false }, `${route}: a P remap moves the keyboard seat off F`);
   }
 });
 
