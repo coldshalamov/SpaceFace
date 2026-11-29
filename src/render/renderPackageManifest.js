@@ -494,72 +494,72 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.ashline-dart",
-    "expectedContentHash": "ab5edd7700884f6c2781f81141a7b4f6767126bcad97608b093ff9d9c31ab907",
+    "expectedContentHash": "aad69d012a972c6699df91f06e26adc61020da3f1a1a2bad99b3a429245ff4a7",
     "key": "ashline-dart",
     "metadataUrl": "assets/ships/release/render-packages/ashline-dart/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_DART",
     "slot": "hull",
-    "sourceSha256": "7cd7680caac82056c10644e433e40057e5f94ff2b2ac9290c7c6f03805a557c8",
+    "sourceSha256": "8f88b346a2788c44da65c502f255d3519b8fc0648323580c85b015e462ad5977",
     "sourceUrl": "assets/ships/release/parts/wholeships/ashline_dart.glb"
   },
   {
     "assetId": "sf.render.ashline-dart-choir",
-    "expectedContentHash": "a6756355cfc64b1a4b66dfd6f03020d7fe72e028112b79c0692c2877d63c8059",
+    "expectedContentHash": "746eaa39fd2fa5d962bfaabcad4a6654b3c83536431043c669b332f84e2dfb7c",
     "key": "ashline-dart-choir",
     "metadataUrl": "assets/ships/release/render-packages/ashline-dart-choir/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_DART_CHOIR",
     "slot": "hull",
-    "sourceSha256": "80aa18760537dbe41deb460882047b11f3d2d4ddd6a9eecbc4259f1acff500cf",
+    "sourceSha256": "c0b92774bbfdfcd2ff28b35fbea71f4b942cffd603ffe884ea58aba9414d88fc",
     "sourceUrl": "assets/ships/release/parts/wholeships/ashline_dart_choir.glb"
   },
   {
     "assetId": "sf.render.ashline-lode",
-    "expectedContentHash": "5e3cf0982f7e6912159cedad03a1760edb7a27f3ea1d5c86438bf9f37dc3e9b1",
+    "expectedContentHash": "5064bd3a7884b1a4847a8bf2aa8c5c4f0ea308681812cfc4a6d5a569e23aff84",
     "key": "ashline-lode",
     "metadataUrl": "assets/ships/release/render-packages/ashline-lode/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_LODE",
     "slot": "hull",
-    "sourceSha256": "e8f76ac2346a803235abfc66874cfbbe91228dbdfe2a82ae1b45ebb576706161",
+    "sourceSha256": "14b32f6fa9498c1902e0a635d4f4fb1f6b254085ecfbacb25c93192a967bf962",
     "sourceUrl": "assets/ships/release/parts/wholeships/ashline_lode.glb"
   },
   {
     "assetId": "sf.render.ashline-lode-vael",
-    "expectedContentHash": "956fda6e3b6b437e1b9be5ff1ff69b1daa87af65cc0db106fb44dd0819f37798",
+    "expectedContentHash": "99288739574fc9c12023e39fded78f07d056f70e2611f5b6f8641ddafedaf0fe",
     "key": "ashline-lode-vael",
     "metadataUrl": "assets/ships/release/render-packages/ashline-lode-vael/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_LODE_VAEL",
     "slot": "hull",
-    "sourceSha256": "39ab446dbc18aaabfb3af07073e477975a705aa265561fd35cefc808721a7f44",
+    "sourceSha256": "858d3267158daab01c20185c0de0f692b3743ae5b5e19e9c9fdbf7d9fd687670",
     "sourceUrl": "assets/ships/release/parts/wholeships/ashline_lode_vael.glb"
   },
   {
     "assetId": "sf.render.ashline-rig",
-    "expectedContentHash": "bf027ec3d2ced31922fcba2a158620fa684785e5c5c67e66e47a58296f281b2e",
+    "expectedContentHash": "916272a448d7eda9c844a68323e4260442e776ee21c6f5c46f491f573cf440a8",
     "key": "ashline-rig",
     "metadataUrl": "assets/ships/release/render-packages/ashline-rig/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_RIG",
     "slot": "hull",
-    "sourceSha256": "5b701ee4bc90bf81af8246c4c10ef2f51b3b97415e07bee3c90a382f7f4ebe00",
+    "sourceSha256": "c206180fd3cdf8597a8a2455a191cd73cc345cca9b3b05295287598257bfd4c6",
     "sourceUrl": "assets/ships/release/parts/wholeships/ashline_rig.glb"
   },
   {
     "assetId": "sf.render.ashline-rig-corsair-blade",
-    "expectedContentHash": "fb5f527f2401a9f27d0cee22ce0b429ed2eb3b065ed0009ab71a943563f7fdbb",
+    "expectedContentHash": "1e1b46523e706a6679bd855f0b43efa7340b3984d79e2db8a31655778013727a",
     "key": "ashline-rig-corsair-blade",
     "metadataUrl": "assets/ships/release/render-packages/ashline-rig-corsair-blade/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_RIG_CORSAIR_BLADE",
     "slot": "hull",
-    "sourceSha256": "abfc0010067b94ad901029d9b0173f0acb9f397a831ecf1bb3e58d942a44d10f",
+    "sourceSha256": "cce686349ba8480851d832195b143441c29540fd9293a577a5b170817bd32c87",
     "sourceUrl": "assets/ships/release/parts/wholeships/ashline_rig_corsair_blade.glb"
   },
   {
     "assetId": "sf.render.ashline-rig-quiet",
-    "expectedContentHash": "dbed5e91c8f32985f5f87700cec6f34544c80fc108e778eabdb78a674cffbc54",
+    "expectedContentHash": "dbddf002e8e986f8de34f793dfae4120b21248bd5b9341a095a317d8978a93b6",
     "key": "ashline-rig-quiet",
     "metadataUrl": "assets/ships/release/render-packages/ashline-rig-quiet/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_RIG_QUIET",
     "slot": "hull",
-    "sourceSha256": "efd7836b81d1cffd2e73e188d356ddda3de9e48d0b823d2f5f4e4d22e7d8755d",
+    "sourceSha256": "799218717b47b4e6daccafd492e89e99e864ac0e771cdf22b2927c5d031c15c1",
     "sourceUrl": "assets/ships/release/parts/wholeships/ashline_rig_quiet.glb"
   },
   {
@@ -4200,42 +4200,42 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.ashline-dart-lod1",
-    "expectedContentHash": "b6f44431c2cb4ca2fc4b44b04b590e858bbdfa3ac36cbc1b5eefe8e2a6fa94db",
+    "expectedContentHash": "0770ae9b16de6ee4c927ff999580e95ab40c33e9b557ab2e5fbf455e5f643720",
     "key": "ashline-dart-lod1",
     "metadataUrl": "assets/ships/release/render-packages/ashline-dart-lod1/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_DART",
     "slot": "hull",
-    "sourceSha256": "fe54fccab7275578b1ddd318c29535cd91e8eefd0ac64e178f00064887ab88d9",
+    "sourceSha256": "64a3334385178873f24b7417c5f47dc94d954af1042f62765489535947c831db",
     "sourceUrl": "assets/ships/release/parts/wholeships/ashline_dart_lod1.glb"
   },
   {
     "assetId": "sf.render.ashline-dart-lod2",
-    "expectedContentHash": "3de6c0fd3040fc466117f06d8ce4c100d2b9cbd2193e2dd21916879cce5767d3",
+    "expectedContentHash": "d46a004f93f6ce19ca61069f99e21ccabaf11720daf164b236c8f563a6fb589b",
     "key": "ashline-dart-lod2",
     "metadataUrl": "assets/ships/release/render-packages/ashline-dart-lod2/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_DART",
     "slot": "hull",
-    "sourceSha256": "9b938687bedd39b54f2330b89a80cbde90fc15cdd43fa34d5f1787cc00eb07be",
+    "sourceSha256": "27c89566bd8adfc7aceb6daa852a2c240ca9e3568c2410e09909d685b9c0ef30",
     "sourceUrl": "assets/ships/release/parts/wholeships/ashline_dart_lod2.glb"
   },
   {
     "assetId": "sf.render.ashline-rig-lod1",
-    "expectedContentHash": "eea7aaaeb361c4be84b1cd992589d18f9a8c0d22f6609bcb0e1e09db3ba2afef",
+    "expectedContentHash": "3ad09985bbf75f0700501a97e82f2657b00fb54d73322ff22d69936eea14ba80",
     "key": "ashline-rig-lod1",
     "metadataUrl": "assets/ships/release/render-packages/ashline-rig-lod1/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_RIG",
     "slot": "hull",
-    "sourceSha256": "81e8797e89795e7fe0adf43ab637d359edce4fdd1d56f9ac31b3074b68631fc2",
+    "sourceSha256": "dafc2053c113a13277d73302264d5e6a09af6f6d5da08a32600e38845666e13b",
     "sourceUrl": "assets/ships/release/parts/wholeships/ashline_rig_lod1.glb"
   },
   {
     "assetId": "sf.render.ashline-rig-lod2",
-    "expectedContentHash": "1aba19b9f1a4de87b78106f41bc8a811e098e3c4c1ca07b7efaf2c006d03ca7a",
+    "expectedContentHash": "e449ce8d1a3ddbf6d2a7dde5a148f43791f0fd2c186b0d33df702580fddb7f29",
     "key": "ashline-rig-lod2",
     "metadataUrl": "assets/ships/release/render-packages/ashline-rig-lod2/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_RIG",
     "slot": "hull",
-    "sourceSha256": "fb6ce1a8a34099edd5033dff0f12761de15d348261d46b68e43a1a781a5526e9",
+    "sourceSha256": "894b41c17ef3ba2a50a06ebc4ff53dd92d47a4a9ec0030637d71776a1cb5b49c",
     "sourceUrl": "assets/ships/release/parts/wholeships/ashline_rig_lod2.glb"
   }
 ];

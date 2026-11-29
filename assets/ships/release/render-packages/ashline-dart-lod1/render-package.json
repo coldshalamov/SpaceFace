@@ -277,6 +277,98 @@
       ]
     },
     {
+      "id": "sf.render.ashline-dart-lod1.anchor.socket-retro-port",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.3298903432196125,
+        -0.047437034374059606,
+        -0.7215764196204332,
+        1
+      ],
+      "nodeName": "SOCKET_Retro_Port",
+      "nodePath": [
+        0,
+        14
+      ],
+      "parentNodeId": "sf.render.ashline-dart-lod1.node.sf-m4-ashline-dart-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.3298903432196125,
+        -0.047437034374059606,
+        -0.7215764196204332,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-dart-lod1.anchor.socket-retro-starboard",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.3298903432196125,
+        -0.047437034374059606,
+        0.7215037207205744,
+        1
+      ],
+      "nodeName": "SOCKET_Retro_Starboard",
+      "nodePath": [
+        0,
+        15
+      ],
+      "parentNodeId": "sf.render.ashline-dart-lod1.node.sf-m4-ashline-dart-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.3298903432196125,
+        -0.047437034374059606,
+        0.7215037207205744,
+        1
+      ]
+    },
+    {
       "id": "sf.render.ashline-dart-lod1.anchor.socket-tether-massline",
       "kind": "socket",
       "localTransform": [
@@ -565,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b6f44431c2cb4ca2fc4b44b04b590e858bbdfa3ac36cbc1b5eefe8e2a6fa94db",
+  "contentHash": "0770ae9b16de6ee4c927ff999580e95ab40c33e9b557ab2e5fbf455e5f643720",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-hook-drive-core.dynamic",
@@ -608,81 +700,6 @@
       "nodeId": "sf.render.ashline-dart-lod1.node.collision-hull",
       "primitiveIndex": 0,
       "vertexCount": 712
-    },
-    {
-      "bounds": {
-        "max": [
-          8.199884414672852,
-          0.910269843457685,
-          1.7488479955856258
-        ],
-        "min": [
-          -6.292534351348877,
-          -0.7102697957739692,
-          -1.7487577541534358
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "4e56a51e60c7cd2ae611b2a126bf34c62e16c12f6857f70e60b2fc9810eee6d3",
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-armor.primitive.0",
-      "indexCount": 4905,
-      "indexed": true,
-      "materialHash": "8d4dd9f85e120f7b933880a49573fd10a730e176c84930835a0cc0ee284bda22",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_HULL_CORE_Armor",
-      "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-armor",
-      "primitiveIndex": 0,
-      "vertexCount": 1343
-    },
-    {
-      "bounds": {
-        "max": [
-          -1.9199999570846558,
-          1.3245861474930523,
-          1.3601100289065267
-        ],
-        "min": [
-          -5.269999980926514,
-          -0.0360861849545715,
-          -1.3601100289065267
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "67d40a253d11162e384de5c1f9fbb4040319f3f4fad874cca277979c47ca1ba3",
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-beacon-amber.primitive.0",
-      "indexCount": 216,
-      "indexed": true,
-      "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_HULL_CORE_Beacon_Amber",
-      "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-beacon-amber",
-      "primitiveIndex": 0,
-      "vertexCount": 144
-    },
-    {
-      "bounds": {
-        "max": [
-          8.548325538635254,
-          0.06006812384239478,
-          1.3996865773370524
-        ],
-        "min": [
-          -5.901360511779785,
-          -0.17453476866594597,
-          -1.3996727490594645
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "43e69ccee5485f91abf4c22d330de0df5a4d91a131bcd33826c74a69fe363c2c",
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-brushedmetal.primitive.0",
-      "indexCount": 846,
-      "indexed": true,
-      "materialHash": "60f26c857f395e7babbd1cc44652e8cd6a6e73f5f654cd002523ce393204c350",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_HULL_CORE_BrushedMetal",
-      "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-brushedmetal",
-      "primitiveIndex": 0,
-      "vertexCount": 257
     },
     {
       "bounds": {
@@ -788,176 +805,76 @@
       "bounds": {
         "max": [
           8.199884414672852,
-          1.2447366703621252,
-          3.4454119544581205
+          1.2501080160076672,
+          3.445639766768409
         ],
         "min": [
-          -6.086192607879639,
-          -0.09985580186761456,
-          -3.445406470830801
+          -6.292534351348877,
+          -0.7101080541546397,
+          -3.4456342831410898
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bd018afc3d15dc8dec6e0be15965d1e6d0c76719f8646914cb2e168fdcea83a0",
+      "geometryHash": "f296a4f923c0dcdef437bbb640f8b89bf24125f4e001f6307beac84e5fb39424",
       "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-hull.primitive.0",
-      "indexCount": 1743,
+      "indexCount": 7086,
       "indexed": true,
-      "materialHash": "c10d873b9d8db09bde0ac765d24876c9a3c78d136df9040569964b27a03b3dc1",
+      "materialHash": "3aaa7aeb7520fc0e91373cdb41061fb0d5d796e9542706062813ce54d3622cbf",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-hull",
-      "primitiveIndex": 0,
-      "vertexCount": 571
-    },
-    {
-      "bounds": {
-        "max": [
-          4.600310325622559,
-          0.3342390644592889,
-          1.099353445228573
-        ],
-        "min": [
-          -0.800107479095459,
-          0.13646382212213198,
-          -1.0994128114547692
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "d549e3cc255811ae31d7cbc4b7469c8dc284276c427cc317bd7a39a2d3931674",
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-lights-cyan-sodium.primitive.0",
-      "indexCount": 210,
-      "indexed": true,
-      "materialHash": "accc96276be1d8579e44cc57ad81cf26f424c442f1928d6272b458105e0b8e61",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_HULL_CORE_Lights_Cyan_sodium",
-      "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-lights-cyan-sodium",
-      "primitiveIndex": 0,
-      "vertexCount": 79
-    },
-    {
-      "bounds": {
-        "max": [
-          1.5100000463426113,
-          0.562001994209321,
-          0.05999999865889549
-        ],
-        "min": [
-          1.3900000490248203,
-          0.47799796764370645,
-          -0.05999999865889549
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "778e04d9bb0e83f0191b7a2c2488c7f51bbc4c0b18e2c9bf154fe239c6df36f4",
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-lights-warm.primitive.0",
-      "indexCount": 36,
-      "indexed": true,
-      "materialHash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_HULL_CORE_Lights_Warm",
-      "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-lights-warm",
-      "primitiveIndex": 0,
-      "vertexCount": 24
-    },
-    {
-      "bounds": {
-        "max": [
-          8.19986343383789,
-          1.2497094529135904,
-          0.09936298261124499
-        ],
-        "min": [
-          -5.985607624053955,
-          -0.01961032435435872,
-          -0.7993777600928009
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "7e21352fd71e9905f81f7468da4ec810365a0288b61f245cce092bad551319a6",
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-livery.primitive.0",
-      "indexCount": 186,
-      "indexed": true,
-      "materialHash": "6964fe8e4109c4f9f01c8072647a7b5f8954520df93426e56d22a82dbf1ece4a",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_HULL_CORE_Livery",
-      "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-livery",
-      "primitiveIndex": 0,
-      "vertexCount": 72
-    },
-    {
-      "bounds": {
-        "max": [
-          1.695347785949707,
-          1.3001033395076762,
-          3.447065489734609
-        ],
-        "min": [
-          -7.769999980926514,
-          -1.10010341103325,
-          -3.447065489734609
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "bc5f1712ee803f469bbbf27b057ecebec9b174495b0f0c099109c22e8f96f935",
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 11463,
-      "indexed": true,
-      "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_HULL_CORE_Mechanical",
-      "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-mechanical",
-      "primitiveIndex": 0,
-      "vertexCount": 3748
-    },
-    {
-      "bounds": {
-        "max": [
-          1.8000259399414062,
-          1.1306328409016504,
-          2.4726332283967376
-        ],
-        "min": [
-          -7.769999980926514,
-          -1.0306328170597925,
-          -2.470823869799936
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "3900f4632918e32ca803e2931ef1f98fa759ac6fa354d65cbccb56fb8e20bdf7",
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 7098,
-      "indexed": true,
-      "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_HULL_CORE_MechanicalDark",
-      "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
       "vertexCount": 2130
     },
     {
       "bounds": {
         "max": [
-          1.3535955065886527,
-          0.0998539769170409,
-          3.2456624507904053
+          4.600310325622559,
+          1.3244209259255726,
+          1.3598900075965388
         ],
         "min": [
-          -0.05295392144723232,
-          -0.014254821751785829,
-          -3.245662212371826
+          -5.269999980926514,
+          -0.03592092240889844,
+          -1.3598900075965388
         ]
       },
       "drawMode": 4,
-      "geometryHash": "47d00c33cb7c3b38f3133a7e1b28fc3c671052b566c96851cdac8395aaf31a73",
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-warning.primitive.0",
-      "indexCount": 252,
+      "geometryHash": "e012623953a0a0cee8efbf22e475ba3f30a2bb8bd8a6b2a909ba38474ea64238",
+      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-lights-cyan.primitive.0",
+      "indexCount": 462,
       "indexed": true,
-      "materialHash": "f7ab29a8754d4f9ff7bb1479203da31d15cb1b7711620aecc9f8d2e885a5abba",
+      "materialHash": "804acd4d10610fe7512eaa9af7367dace36af44755fdced84b13dc26ff6ffeaa",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_HULL_CORE_Warning",
-      "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-warning",
+      "meshName": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
+      "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 144
+      "vertexCount": 246
+    },
+    {
+      "bounds": {
+        "max": [
+          8.548325538635254,
+          1.300206406759991,
+          3.4464849317339765
+        ],
+        "min": [
+          -7.769999980926514,
+          -1.1002064782855647,
+          -3.4464849317339765
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "3bde5c38b7f6c608dcc36411582674e5dc805b5960fd6d56fe67aa481db823a6",
+      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-mechanical.primitive.0",
+      "indexCount": 19695,
+      "indexed": true,
+      "materialHash": "4d96611e2bf00b1ff9ff50639a6f90cf9b7c755a701114090380da789ffb0eca",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_MOTION_HULL_CORE_Mechanical",
+      "nodeId": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-mechanical",
+      "primitiveIndex": 0,
+      "vertexCount": 6243
     }
   ],
   "hlods": [],
@@ -972,203 +889,8 @@
       "textures": []
     },
     {
-      "hash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
-      "id": "material:35c00bfb4e1adf84176a4a79",
-      "name": "Material_Emissive_Amber",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "60f26c857f395e7babbd1cc44652e8cd6a6e73f5f654cd002523ce393204c350",
-      "id": "material:60f26c857f395e7babbd1cc4",
-      "name": "Material_BrushedMetal",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "6964fe8e4109c4f9f01c8072647a7b5f8954520df93426e56d22a82dbf1ece4a",
-      "id": "material:6964fe8e4109c4f9f01c8072",
-      "name": "Material_Accent",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
-      "id": "material:6a5417b004bdbc8e05e1f1ee",
-      "name": "Material_Emissive_NavRed",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-      "id": "material:7dbce0f058ce69aeee64664b",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "8d4dd9f85e120f7b933880a49573fd10a730e176c84930835a0cc0ee284bda22",
-      "id": "material:8d4dd9f85e120f7b933880a4",
-      "name": "Material_Armor",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
-      "id": "material:935effa788e2e47cba8a2bfc",
-      "name": "Material_Emissive_Warm",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "accc96276be1d8579e44cc57ad81cf26f424c442f1928d6272b458105e0b8e61",
-      "id": "material:accc96276be1d8579e44cc57",
-      "name": "Material_Emissive_Cyan_sodium",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "af386acd88d6551a3dfc52af02b10b39086bbe0b8f7e5ccefe4f4016763f59b0",
-      "id": "material:af386acd88d6551a3dfc52af",
-      "name": "Material_Thruster",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
-      "id": "material:be05a75f6364bf5672ea6503",
-      "name": "Material_MechanicalDark",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "c10d873b9d8db09bde0ac765d24876c9a3c78d136df9040569964b27a03b3dc1",
-      "id": "material:c10d873b9d8db09bde0ac765",
+      "hash": "3aaa7aeb7520fc0e91373cdb41061fb0d5d796e9542706062813ce54d3622cbf",
+      "id": "material:3aaa7aeb7520fc0e91373cdb",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -1199,43 +921,71 @@
       ]
     },
     {
-      "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
-      "id": "material:cec17a80b2afb25553594f50",
-      "name": "Material_Emissive_NavGreen",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "f7ab29a8754d4f9ff7bb1479203da31d15cb1b7711620aecc9f8d2e885a5abba",
-      "id": "material:f7ab29a8754d4f9ff7bb1479",
-      "name": "Material_Warning",
+      "hash": "4d96611e2bf00b1ff9ff50639a6f90cf9b7c755a701114090380da789ffb0eca",
+      "id": "material:4d96611e2bf00b1ff9ff5063",
+      "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
+          "name": "forge_machinery_albedo",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_orm",
+          "name": "forge_machinery_orm",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_normal",
+          "name": "forge_machinery_normal",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_orm",
+          "name": "forge_machinery_orm",
           "slot": "occlusion",
           "uri": null
         }
       ]
+    },
+    {
+      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "id": "material:6a5417b004bdbc8e05e1f1ee",
+      "name": "Material_Emissive_NavRed",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "804acd4d10610fe7512eaa9af7367dace36af44755fdced84b13dc26ff6ffeaa",
+      "id": "material:804acd4d10610fe7512eaa9a",
+      "name": "Material_Emissive_Cyan",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_signal_palette_emissive",
+          "slot": "emissive",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "af386acd88d6551a3dfc52af02b10b39086bbe0b8f7e5ccefe4f4016763f59b0",
+      "id": "material:af386acd88d6551a3dfc52af",
+      "name": "Material_Thruster",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+      "id": "material:cec17a80b2afb25553594f50",
+      "name": "Material_Emissive_NavGreen",
+      "pipelineKey": "opaque:front",
+      "textures": []
     }
   ],
   "nodes": [
@@ -1289,156 +1039,6 @@
       ]
     },
     {
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-armor",
-      "localTransform": [
-        7.246209383010864,
-        0,
-        0,
-        0,
-        0,
-        7.246209383010864,
-        0,
-        0,
-        0,
-        0,
-        7.246209383010864,
-        0,
-        0.9536750316619873,
-        0.10000002384185791,
-        0.0000451207160949707,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_HULL_CORE_Armor",
-      "nodeName": "LOD1_MOTION_HULL_CORE_Armor",
-      "nodePath": [
-        0,
-        1,
-        1
-      ],
-      "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ashline-dart-lod1.body",
-      "worldTransform": [
-        7.246209383010864,
-        0,
-        0,
-        0,
-        0,
-        7.246209383010864,
-        0,
-        0,
-        0,
-        0,
-        7.246209383010864,
-        0,
-        0.9536750316619873,
-        0.10000002384185791,
-        0.0000451207160949707,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-beacon-amber",
-      "localTransform": [
-        1.675000011920929,
-        0,
-        0,
-        0,
-        0,
-        1.675000011920929,
-        0,
-        0,
-        0,
-        0,
-        1.675000011920929,
-        0,
-        -3.5949999690055847,
-        0.6442499812692404,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_HULL_CORE_Beacon_Amber",
-      "nodeName": "LOD1_MOTION_HULL_CORE_Beacon_Amber",
-      "nodePath": [
-        0,
-        1,
-        2
-      ],
-      "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ashline-dart-lod1.body",
-      "worldTransform": [
-        1.675000011920929,
-        0,
-        0,
-        0,
-        0,
-        1.675000011920929,
-        0,
-        0,
-        0,
-        0,
-        1.675000011920929,
-        0,
-        -3.5949999690055847,
-        0.6442499812692404,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-brushedmetal",
-      "localTransform": [
-        7.2248430252075195,
-        0,
-        0,
-        0,
-        0,
-        7.2248430252075195,
-        0,
-        0,
-        0,
-        0,
-        7.2248430252075195,
-        0,
-        1.3234825134277344,
-        -0.05723332241177559,
-        0.0000069141387939453125,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_HULL_CORE_BrushedMetal",
-      "nodeName": "LOD1_MOTION_HULL_CORE_BrushedMetal",
-      "nodePath": [
-        0,
-        1,
-        3
-      ],
-      "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ashline-dart-lod1.body",
-      "worldTransform": [
-        7.2248430252075195,
-        0,
-        0,
-        0,
-        0,
-        7.2248430252075195,
-        0,
-        0,
-        0,
-        0,
-        7.2248430252075195,
-        0,
-        1.3234825134277344,
-        -0.05723332241177559,
-        0.0000069141387939453125,
-        1
-      ]
-    },
-    {
       "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-canopy",
       "localTransform": [
         1.3000547289848328,
@@ -1464,7 +1064,7 @@
       "nodePath": [
         0,
         1,
-        4
+        3
       ],
       "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
       "role": "immutable",
@@ -1514,7 +1114,7 @@
       "nodePath": [
         0,
         1,
-        5
+        4
       ],
       "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
       "role": "dynamic",
@@ -1564,7 +1164,7 @@
       "nodePath": [
         0,
         1,
-        6
+        5
       ],
       "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
       "role": "dynamic",
@@ -1614,7 +1214,7 @@
       "nodePath": [
         0,
         1,
-        7
+        6
       ],
       "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
       "role": "dynamic",
@@ -1641,20 +1241,20 @@
     {
       "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-hull",
       "localTransform": [
-        7.143038511276245,
+        7.246209383010864,
         0,
         0,
         0,
         0,
-        7.143038511276245,
+        7.246209383010864,
         0,
         0,
         0,
         0,
-        7.143038511276245,
+        7.246209383010864,
         0,
-        1.0568459033966064,
-        0.5724404342472553,
+        0.9536750316619873,
+        0.26999998092651367,
         0.0000027418136596679688,
         1
       ],
@@ -1664,196 +1264,96 @@
       "nodePath": [
         0,
         1,
-        8
+        0
       ],
       "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
       "role": "immutable",
       "spatialClusterId": "sf.render.ashline-dart-lod1.body",
       "worldTransform": [
-        7.143038511276245,
+        7.246209383010864,
         0,
         0,
         0,
         0,
-        7.143038511276245,
+        7.246209383010864,
         0,
         0,
         0,
         0,
-        7.143038511276245,
+        7.246209383010864,
         0,
-        1.0568459033966064,
-        0.5724404342472553,
+        0.9536750316619873,
+        0.26999998092651367,
         0.0000027418136596679688,
         1
       ]
     },
     {
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-lights-cyan-sodium",
+      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-lights-cyan",
       "localTransform": [
-        2.700208902359009,
+        4.935155153274536,
         0,
         0,
         0,
         0,
-        2.700208902359009,
+        4.935155153274536,
         0,
         0,
         0,
         0,
-        2.700208902359009,
+        4.935155153274536,
         0,
-        1.9001014232635498,
-        0.23535144329071045,
-        -0.00002968311309814453,
+        -0.33484482765197754,
+        0.644250001758337,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_HULL_CORE_Lights_Cyan_sodium",
-      "nodeName": "LOD1_MOTION_HULL_CORE_Lights_Cyan_sodium",
+      "mergeBoundary": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
+      "nodeName": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
       "nodePath": [
         0,
         1,
-        9
+        1
       ],
       "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
       "role": "immutable",
       "spatialClusterId": "sf.render.ashline-dart-lod1.body",
       "worldTransform": [
-        2.700208902359009,
+        4.935155153274536,
         0,
         0,
         0,
         0,
-        2.700208902359009,
+        4.935155153274536,
         0,
         0,
         0,
         0,
-        2.700208902359009,
+        4.935155153274536,
         0,
-        1.9001014232635498,
-        0.23535144329071045,
-        -0.00002968311309814453,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-lights-warm",
-      "localTransform": [
-        0.05999999865889549,
+        -0.33484482765197754,
+        0.644250001758337,
         0,
-        0,
-        0,
-        0,
-        0.05999999865889549,
-        0,
-        0,
-        0,
-        0,
-        0.05999999865889549,
-        0,
-        1.4500000476837158,
-        0.5199999809265137,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_HULL_CORE_Lights_Warm",
-      "nodeName": "LOD1_MOTION_HULL_CORE_Lights_Warm",
-      "nodePath": [
-        0,
-        1,
-        10
-      ],
-      "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ashline-dart-lod1.body",
-      "worldTransform": [
-        0.05999999865889549,
-        0,
-        0,
-        0,
-        0,
-        0.05999999865889549,
-        0,
-        0,
-        0,
-        0,
-        0.05999999865889549,
-        0,
-        1.4500000476837158,
-        0.5199999809265137,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-livery",
-      "localTransform": [
-        7.092735528945923,
-        0,
-        0,
-        0,
-        0,
-        7.092735528945923,
-        0,
-        0,
-        0,
-        0,
-        7.092735528945923,
-        0,
-        1.1071279048919678,
-        0.6150495642796159,
-        -0.35000738874077797,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_HULL_CORE_Livery",
-      "nodeName": "LOD1_MOTION_HULL_CORE_Livery",
-      "nodePath": [
-        0,
-        1,
-        11
-      ],
-      "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ashline-dart-lod1.body",
-      "worldTransform": [
-        7.092735528945923,
-        0,
-        0,
-        0,
-        0,
-        7.092735528945923,
-        0,
-        0,
-        0,
-        0,
-        7.092735528945923,
-        0,
-        1.1071279048919678,
-        0.6150495642796159,
-        -0.35000738874077797,
         1
       ]
     },
     {
       "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-mechanical",
       "localTransform": [
-        4.73267388343811,
+        8.159162759780884,
         0,
         0,
         0,
         0,
-        4.73267388343811,
+        8.159162759780884,
         0,
         0,
         0,
         0,
-        4.73267388343811,
+        8.159162759780884,
         0,
-        -3.0373260974884033,
+        0.3891627788543701,
         0.09999996423721313,
         0,
         1
@@ -1864,127 +1364,27 @@
       "nodePath": [
         0,
         1,
-        12
+        2
       ],
       "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
       "role": "immutable",
       "spatialClusterId": "sf.render.ashline-dart-lod1.body",
       "worldTransform": [
-        4.73267388343811,
+        8.159162759780884,
         0,
         0,
         0,
         0,
-        4.73267388343811,
+        8.159162759780884,
         0,
         0,
         0,
         0,
-        4.73267388343811,
+        8.159162759780884,
         0,
-        -3.0373260974884033,
+        0.3891627788543701,
         0.09999996423721313,
         0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-mechanicaldark",
-      "localTransform": [
-        4.78501296043396,
-        0,
-        0,
-        0,
-        0,
-        4.78501296043396,
-        0,
-        0,
-        0,
-        0,
-        4.78501296043396,
-        0,
-        -2.9849870204925537,
-        0.050000011920928955,
-        0.0009046792984008789,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_HULL_CORE_MechanicalDark",
-      "nodeName": "LOD1_MOTION_HULL_CORE_MechanicalDark",
-      "nodePath": [
-        0,
-        1,
-        13
-      ],
-      "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ashline-dart-lod1.body",
-      "worldTransform": [
-        4.78501296043396,
-        0,
-        0,
-        0,
-        0,
-        4.78501296043396,
-        0,
-        0,
-        0,
-        0,
-        4.78501296043396,
-        0,
-        -2.9849870204925537,
-        0.050000011920928955,
-        0.0009046792984008789,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-warning",
-      "localTransform": [
-        3.2456623315811157,
-        0,
-        0,
-        0,
-        0,
-        3.2456623315811157,
-        0,
-        0,
-        0,
-        0,
-        3.2456623315811157,
-        0,
-        0.6503207925707102,
-        0.042799577582627535,
-        1.1920928955078125e-7,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_HULL_CORE_Warning",
-      "nodeName": "LOD1_MOTION_HULL_CORE_Warning",
-      "nodePath": [
-        0,
-        1,
-        0
-      ],
-      "parentId": "sf.render.ashline-dart-lod1.node.motion-hull-core",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ashline-dart-lod1.body",
-      "worldTransform": [
-        3.2456623315811157,
-        0,
-        0,
-        0,
-        0,
-        3.2456623315811157,
-        0,
-        0,
-        0,
-        0,
-        3.2456623315811157,
-        0,
-        0.6503207925707102,
-        0.042799577582627535,
-        1.1920928955078125e-7,
         1
       ]
     },
@@ -2380,6 +1780,104 @@
       ]
     },
     {
+      "id": "sf.render.ashline-dart-lod1.node.socket-retro-port",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.3298903432196125,
+        -0.047437034374059606,
+        -0.7215764196204332,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Retro_Port",
+      "nodeName": "SOCKET_Retro_Port",
+      "nodePath": [
+        0,
+        14
+      ],
+      "parentId": "sf.render.ashline-dart-lod1.node.sf-m4-ashline-dart-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-dart-lod1.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.3298903432196125,
+        -0.047437034374059606,
+        -0.7215764196204332,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-dart-lod1.node.socket-retro-starboard",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.3298903432196125,
+        -0.047437034374059606,
+        0.7215037207205744,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Retro_Starboard",
+      "nodeName": "SOCKET_Retro_Starboard",
+      "nodePath": [
+        0,
+        15
+      ],
+      "parentId": "sf.render.ashline-dart-lod1.node.sf-m4-ashline-dart-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-dart-lod1.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.3298903432196125,
+        -0.047437034374059606,
+        0.7215037207205744,
+        1
+      ]
+    },
+    {
       "id": "sf.render.ashline-dart-lod1.node.socket-tether-massline",
       "localTransform": [
         1,
@@ -2676,45 +2174,45 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "aa2c0422fc70230b871798a53bc7005d7bc6e099eeb6a690eec199c00ad35c03"
+      "sha256": "8960285be67d38178b76c01456fd4971e49048e23f231a7bb2b4df852c0d1a18"
     },
     "sourceGlb": {
-      "bytes": 475072,
-      "sha256": "fe54fccab7275578b1ddd318c29535cd91e8eefd0ac64e178f00064887ab88d9",
+      "bytes": 460548,
+      "sha256": "64a3334385178873f24b7417c5f47dc94d954af1042f62765489535947c831db",
       "uri": "ashline_dart_lod1.glb"
     },
     "sourceManifest": {
       "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
+      "sha256": "2d77362bb1d90afe3bb6fbd675b1c7213480c8c6ff78ff7891ae14002cce204b",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 481896,
-    "sha256": "66db7fe8d577c11faf8fc55d2dc0500bf3fed562d37bbca7f2d6bd200f58673f",
+    "bytes": 465560,
+    "sha256": "4a5eb99ba8e05d7ea573f96ee738f188409b2349f4649463e072a0b7591da9be",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0.38916993141174316,
-        0.11224136822990116,
+        0.11210722382000393,
         0
       ],
       "max": [
         8.54833984375,
-        1.3245861474930523,
-        3.447065489734609
+        1.3244209259255726,
+        3.446487953022059
       ],
       "min": [
         -7.769999980926514,
-        -1.10010341103325,
-        -3.447065489734609
+        -1.1002064782855647,
+        -3.446487953022059
       ],
       "size": [
         16.318339824676514,
-        2.4246895585263024,
-        6.894130979469218
+        2.4246274042111375,
+        6.892975906044118
       ]
     },
     "hidden": [
@@ -2807,7 +2305,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
-        "planIndex": 9,
+        "planIndex": 8,
         "tags": {
           "drive": "core",
           "lod": "lod1",
@@ -2815,9 +2313,6 @@
         },
         "userData": {
           "name": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
-          "spaceface": {
-            "drive": "core"
-          },
           "spacefaceRenderPackageSemantic": {
             "rawNodeName": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
             "recordIds": [
@@ -2847,7 +2342,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
-        "planIndex": 11,
+        "planIndex": 10,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod1",
@@ -2884,7 +2379,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
-        "planIndex": 13,
+        "planIndex": 12,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod1",
@@ -2921,7 +2416,7 @@
           1
         ],
         "name": "SOCKET_Camera_Focus",
-        "planIndex": 21,
+        "planIndex": 14,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2973,7 +2468,7 @@
           1
         ],
         "name": "SOCKET_Cargo_Ventral",
-        "planIndex": 22,
+        "planIndex": 15,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3025,7 +2520,7 @@
           1
         ],
         "name": "SOCKET_Engine_Main",
-        "planIndex": 23,
+        "planIndex": 16,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3077,7 +2572,7 @@
           1
         ],
         "name": "SOCKET_Mining_Front",
-        "planIndex": 24,
+        "planIndex": 17,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3129,7 +2624,7 @@
           1
         ],
         "name": "SOCKET_RCS_Port",
-        "planIndex": 25,
+        "planIndex": 18,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3181,7 +2676,7 @@
           1
         ],
         "name": "SOCKET_RCS_Starboard",
-        "planIndex": 26,
+        "planIndex": 19,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3233,7 +2728,7 @@
           1
         ],
         "name": "SOCKET_Tether_Massline",
-        "planIndex": 27,
+        "planIndex": 20,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3285,7 +2780,7 @@
           1
         ],
         "name": "SOCKET_Trail_Main",
-        "planIndex": 28,
+        "planIndex": 21,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3337,7 +2832,7 @@
           1
         ],
         "name": "SOCKET_Trail_Port",
-        "planIndex": 29,
+        "planIndex": 22,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3389,7 +2884,7 @@
           1
         ],
         "name": "SOCKET_Trail_Starboard",
-        "planIndex": 30,
+        "planIndex": 23,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3441,7 +2936,7 @@
           1
         ],
         "name": "SOCKET_Utility_Dorsal",
-        "planIndex": 31,
+        "planIndex": 24,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3493,7 +2988,7 @@
           1
         ],
         "name": "SOCKET_Weapon_Front",
-        "planIndex": 32,
+        "planIndex": 25,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3524,16 +3019,130 @@
             "schema": "spaceface.renderPackageSemantic.v1"
           }
         }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          4.3298903432196125,
+          -0.047437034374059606,
+          -0.7215764196204332,
+          1
+        ],
+        "name": "SOCKET_Retro_Port",
+        "planIndex": 26,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0.9397151409113674,
+            0,
+            -0.34195826345027663
+          ],
+          "socketRole": "retro"
+        },
+        "userData": {
+          "forward": [
+            0.9397151409113674,
+            0,
+            -0.34195826345027663
+          ],
+          "name": "SOCKET_Retro_Port",
+          "role": "retro",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0.9397151409113674,
+              0,
+              -0.34195826345027663
+            ],
+            "role": "retro",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Retro_Port",
+            "recordIds": [
+              "sf.render.ashline-dart-lod1.anchor.socket-retro-port",
+              "sf.render.ashline-dart-lod1.node.socket-retro-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          4.3298903432196125,
+          -0.047437034374059606,
+          0.7215037207205744,
+          1
+        ],
+        "name": "SOCKET_Retro_Starboard",
+        "planIndex": 27,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0.9397151409113674,
+            0,
+            0.34195826345027663
+          ],
+          "socketRole": "retro"
+        },
+        "userData": {
+          "forward": [
+            0.9397151409113674,
+            0,
+            0.34195826345027663
+          ],
+          "name": "SOCKET_Retro_Starboard",
+          "role": "retro",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0.9397151409113674,
+              0,
+              0.34195826345027663
+            ],
+            "role": "retro",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Retro_Starboard",
+            "recordIds": [
+              "sf.render.ashline-dart-lod1.anchor.socket-retro-starboard",
+              "sf.render.ashline-dart-lod1.node.socket-retro-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
       }
     ],
     "materialProfileRoles": {
-      "accent": 1,
       "drive": 1,
       "glass": 1,
-      "hull": 3,
-      "mechanical": 3,
-      "signal": 5,
-      "warning": 1
+      "hull": 2,
+      "mechanical": 1,
+      "signal": 3
     },
     "materialProfiles": [
       {
@@ -3544,72 +3153,37 @@
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "warning"
+        "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 5,
-        "role": "hull"
+        "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 6,
-        "role": "signal"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 7,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 8,
         "role": "glass"
       },
       {
         "allowTextures": true,
-        "planIndex": 10,
+        "planIndex": 9,
         "role": "drive"
       },
       {
         "allowTextures": true,
-        "planIndex": 12,
+        "planIndex": 11,
         "role": "signal"
       },
       {
         "allowTextures": true,
-        "planIndex": 14,
+        "planIndex": 13,
         "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 15,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 16,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 17,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 18,
-        "role": "accent"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 19,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 20,
-        "role": "mechanical"
       }
     ],
     "motionBank": {
@@ -3618,36 +3192,8 @@
       "sha256": "89c9edb48125d150ed95b74e024a24c93b5155a3a521e62a5856d5487314ee9e",
       "uri": "assets/ships/motions/ashline-dart.motion.json"
     },
-    "nodeCount": 33,
+    "nodeCount": 28,
     "primitives": [
-      {
-        "canopy": false,
-        "matrix": [
-          3.2456623315811157,
-          0,
-          0,
-          0,
-          0,
-          3.2456623315811157,
-          0,
-          0,
-          0,
-          0,
-          3.2456623315811157,
-          0,
-          0.6503207925707102,
-          0.042799577582627535,
-          1.1920928955078125e-7,
-          1
-        ],
-        "name": "LOD1_MOTION_HULL_CORE_Warning",
-        "planIndex": 4,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
       {
         "canopy": false,
         "matrix": [
@@ -3664,11 +3210,39 @@
           7.246209383010864,
           0,
           0.9536750316619873,
-          0.10000002384185791,
-          0.0000451207160949707,
+          0.26999998092651367,
+          0.0000027418136596679688,
           1
         ],
-        "name": "LOD1_MOTION_HULL_CORE_Armor",
+        "name": "LOD1_MOTION_HULL_CORE_Hull",
+        "planIndex": 4,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.935155153274536,
+          0,
+          0,
+          0,
+          0,
+          4.935155153274536,
+          0,
+          0,
+          0,
+          0,
+          4.935155153274536,
+          0,
+          -0.33484482765197754,
+          0.644250001758337,
+          0,
+          1
+        ],
+        "name": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
         "planIndex": 5,
         "tags": {
           "canopy": false,
@@ -3679,53 +3253,25 @@
       {
         "canopy": false,
         "matrix": [
-          1.675000011920929,
+          8.159162759780884,
           0,
           0,
           0,
           0,
-          1.675000011920929,
+          8.159162759780884,
           0,
           0,
           0,
           0,
-          1.675000011920929,
+          8.159162759780884,
           0,
-          -3.5949999690055847,
-          0.6442499812692404,
+          0.3891627788543701,
+          0.09999996423721313,
           0,
           1
         ],
-        "name": "LOD1_MOTION_HULL_CORE_Beacon_Amber",
+        "name": "LOD1_MOTION_HULL_CORE_Mechanical",
         "planIndex": 6,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          7.2248430252075195,
-          0,
-          0,
-          0,
-          0,
-          7.2248430252075195,
-          0,
-          0,
-          0,
-          0,
-          7.2248430252075195,
-          0,
-          1.3234825134277344,
-          -0.05723332241177559,
-          0.0000069141387939453125,
-          1
-        ],
-        "name": "LOD1_MOTION_HULL_CORE_BrushedMetal",
-        "planIndex": 7,
         "tags": {
           "canopy": false,
           "lod": "lod1",
@@ -3753,7 +3299,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_CANOPY",
-        "planIndex": 8,
+        "planIndex": 7,
         "tags": {
           "canopy": true,
           "lod": "lod1",
@@ -3781,7 +3327,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE_1",
-        "planIndex": 10,
+        "planIndex": 9,
         "tags": {
           "canopy": false,
           "drive": "core",
@@ -3828,7 +3374,7 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT_1",
-        "planIndex": 12,
+        "planIndex": 11,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
@@ -3857,178 +3403,10 @@
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD_1",
-        "planIndex": 14,
+        "planIndex": 13,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          7.143038511276245,
-          0,
-          0,
-          0,
-          0,
-          7.143038511276245,
-          0,
-          0,
-          0,
-          0,
-          7.143038511276245,
-          0,
-          1.0568459033966064,
-          0.5724404342472553,
-          0.0000027418136596679688,
-          1
-        ],
-        "name": "LOD1_MOTION_HULL_CORE_Hull",
-        "planIndex": 15,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          2.700208902359009,
-          0,
-          0,
-          0,
-          0,
-          2.700208902359009,
-          0,
-          0,
-          0,
-          0,
-          2.700208902359009,
-          0,
-          1.9001014232635498,
-          0.23535144329071045,
-          -0.00002968311309814453,
-          1
-        ],
-        "name": "LOD1_MOTION_HULL_CORE_Lights_Cyan_sodium",
-        "planIndex": 16,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.05999999865889549,
-          0,
-          0,
-          0,
-          0,
-          0.05999999865889549,
-          0,
-          0,
-          0,
-          0,
-          0.05999999865889549,
-          0,
-          1.4500000476837158,
-          0.5199999809265137,
-          0,
-          1
-        ],
-        "name": "LOD1_MOTION_HULL_CORE_Lights_Warm",
-        "planIndex": 17,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          7.092735528945923,
-          0,
-          0,
-          0,
-          0,
-          7.092735528945923,
-          0,
-          0,
-          0,
-          0,
-          7.092735528945923,
-          0,
-          1.1071279048919678,
-          0.6150495642796159,
-          -0.35000738874077797,
-          1
-        ],
-        "name": "LOD1_MOTION_HULL_CORE_Livery",
-        "planIndex": 18,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.73267388343811,
-          0,
-          0,
-          0,
-          0,
-          4.73267388343811,
-          0,
-          0,
-          0,
-          0,
-          4.73267388343811,
-          0,
-          -3.0373260974884033,
-          0.09999996423721313,
-          0,
-          1
-        ],
-        "name": "LOD1_MOTION_HULL_CORE_Mechanical",
-        "planIndex": 19,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.78501296043396,
-          0,
-          0,
-          0,
-          0,
-          4.78501296043396,
-          0,
-          0,
-          0,
-          0,
-          4.78501296043396,
-          0,
-          -2.9849870204925537,
-          0.050000011920928955,
-          0.0009046792984008789,
-          1
-        ],
-        "name": "LOD1_MOTION_HULL_CORE_MechanicalDark",
-        "planIndex": 20,
-        "tags": {
-          "canopy": false,
           "lod": "lod1",
           "motionGroup": true
         }
@@ -4038,39 +3416,32 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_dart_lod1.glb"
   },
-  "runtimeHash": "71e8975cf9b2d6a4624238f60373ed7ba8dccf6f5a2e06266d260f2a1c22c4bd",
+  "runtimeHash": "b8f3cc56d7e7db17e6e8cf923eee364d78cdee6f63303e9e6c763de319cd1357",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           8.54833984375,
-          1.3245861474930523,
-          3.447065489734609
+          1.3244209259255726,
+          3.446487953022059
         ],
         "min": [
           -7.769999980926514,
-          -1.10010341103325,
-          -3.447065489734609
+          -1.1002064782855647,
+          -3.446487953022059
         ]
       },
       "id": "sf.render.ashline-dart-lod1.body",
       "nodeIds": [
         "sf.render.ashline-dart-lod1.node.collision-hull",
-        "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-armor",
-        "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-beacon-amber",
-        "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-brushedmetal",
         "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-canopy",
         "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-hook-drive-core",
         "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-hook-nav-port",
         "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-hook-nav-starboard",
         "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-hull",
-        "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-lights-cyan-sodium",
-        "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-lights-warm",
-        "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-livery",
+        "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-lights-cyan",
         "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-mechanical",
-        "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-mechanicaldark",
-        "sf.render.ashline-dart-lod1.node.lod1-motion-hull-core-warning",
         "sf.render.ashline-dart-lod1.node.motion-hull-core",
         "sf.render.ashline-dart-lod1.node.sf-m4-ashline-dart-root",
         "sf.render.ashline-dart-lod1.node.socket-camera-focus",
@@ -4079,6 +3450,8 @@
         "sf.render.ashline-dart-lod1.node.socket-mining-front",
         "sf.render.ashline-dart-lod1.node.socket-rcs-port",
         "sf.render.ashline-dart-lod1.node.socket-rcs-starboard",
+        "sf.render.ashline-dart-lod1.node.socket-retro-port",
+        "sf.render.ashline-dart-lod1.node.socket-retro-starboard",
         "sf.render.ashline-dart-lod1.node.socket-tether-massline",
         "sf.render.ashline-dart-lod1.node.socket-trail-main",
         "sf.render.ashline-dart-lod1.node.socket-trail-port",

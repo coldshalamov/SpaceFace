@@ -7,13 +7,15 @@ import { render as renderSystem } from '../src/render/renderer.js';
 import { createWorldObjectPicker } from '../src/render/worldObjectPicking.js';
 import { readGlbJson, sceneFromGlbJson } from '../scripts/lib/renderPackageRuntimeTable.mjs';
 
-const ROLES = ['Armor', 'BrushedMetal', 'Hull', 'Livery', 'Mechanical', 'MechanicalDark', 'Warning'];
+const ROLES = ['Hull', 'Mechanical'];
+const FACTOR_PAIR_ROLES = ['Armor', 'Hull', 'Mechanical', 'MechanicalDark'];
 
 // Shipped hierarchies, semantic tags, identities and verified motion banks; small Three geometry
 // and materials stand in for compressed GPU payloads. This checks submission ownership, not look
 // or native GPU performance. No browser, WebGL context, or real GPU is created.
-async function fixture({ compile = () => ({ pipelines: {}, gpuResidency: {} }), families = ['ashline-rig', 'ashline-dart'] } = {}) {
+async function fixture({ compile = () => ({ pipelines: {}, gpuResidency: {} }), families = ['ashline-rig', 'ashline-dart'], syntheticFactorPairs = false } = {}) {
   const scene = new THREE.Scene(), entities = new Map(), meshes = new Map(), records = [];
+  const activeRoles = syntheticFactorPairs ? FACTOR_PAIR_ROLES : ROLES;
   for (const family of families) {
     const manifest = JSON.parse(readFileSync(`assets/ships/release/render-packages/${family}/render-package.json`));
     const ref = manifest.runtime.motionBank;
@@ -26,6 +28,16 @@ async function fixture({ compile = () => ({ pipelines: {}, gpuResidency: {} }), 
     const tags = new Map(manifest.runtime.primitives.map(primitive => [primitive.name, primitive.tags]));
     for (let copy = 0; copy < 2; copy++) {
       const id = records.length + 1, root = new THREE.Group(), packageRoot = sceneFromGlbJson(json);
+      if (syntheticFactorPairs) {
+        const core = packageRoot.getObjectByName('MOTION_HULL_CORE');
+        for (const [extraRole, peerRole] of [['Armor', 'Hull'], ['MechanicalDark', 'Mechanical']]) {
+          const peer = packageRoot.getObjectByName(`LOD${lod}_MOTION_HULL_CORE_${peerRole}`);
+          const synth = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), peer.material.clone());
+          synth.name = `LOD${lod}_MOTION_HULL_CORE_${extraRole}`;
+          core.add(synth);
+          tags.set(synth.name, { ...(tags.get(peer.name) || {}), lod: `lod${lod}` });
+        }
+      }
       const dart = family.startsWith('ashline-dart'), defId = dart ? 'ship_wasp' : 'ship_lancet';
       root.userData = {
         presentationEntityId: id, presentationEntityType: 'ship', presentationOccupantGeneration: 4,
@@ -44,9 +56,10 @@ async function fixture({ compile = () => ({ pipelines: {}, gpuResidency: {} }), 
         node.userData.spacefaceTags = { ...tags.get(node.name) };
         node.visible = !node.userData.spacefaceTags.lod || node.userData.spacefaceTags.lod === `lod${lod}`;
         if (node.userData.nonRender || node.userData.collision) node.visible = false;
-        const roleIndex = ROLES.findIndex(role => node.name === `LOD${lod}_MOTION_HULL_CORE_${role}`);
+        const roleIndex = activeRoles.findIndex(role => node.name === `LOD${lod}_MOTION_HULL_CORE_${role}`);
         // Distinct cold roles retain distinct uniforms; identical roles across ships may batch.
         if (roleIndex >= 0) {
+          if (syntheticFactorPairs) node.material.vertexColors = false;
           node.material.color.setRGB((roleIndex + 1) / 8, 0.3, 0.4);
           node.castShadow = true; node.receiveShadow = true;
           cold.push(node);
@@ -61,7 +74,7 @@ async function fixture({ compile = () => ({ pipelines: {}, gpuResidency: {} }), 
       });
       assert.ok(motion);
       root.userData.authoredMotionControllers = [motion];
-      assert.equal(cold.length, 7);
+      assert.equal(cold.length, activeRoles.length);
       records.push({ id, root, packageRoot, identity, loaded, sourceId, motion, cold, protectedLeaves, byName });
     }
   }
@@ -81,15 +94,15 @@ async function fixture({ compile = () => ({ pipelines: {}, gpuResidency: {} }), 
 function batches(scene) { return scene.children.filter(node => node.userData?.spacefaceRigidOpaqueBatch); }
 
 test('optional factor palette merges only the two cold pairs and rolls back on a source mutation', async () => {
-  const f = await fixture();
+  const f = await fixture({ syntheticFactorPairs: true });
   try {
     f.owner._enableRigidOpaqueBatch(true);
     await f.owner._syncRigidOpaqueBatchProbe();
     const before = f.owner.getRigidOpaqueBatchDiagnosticsForBench();
-    assert.equal(before.batches, 7);
+    assert.equal(before.batches, 4);
     await f.owner.setAshlineFactorPaletteForBench(true);
     const after = f.owner.getRigidOpaqueBatchDiagnosticsForBench();
-    assert.equal(after.batches, 5, JSON.stringify(after));
+    assert.equal(after.batches, 2, JSON.stringify(after));
     assert.equal(after.instances, before.instances);
     const factorBatches = batches(f.scene).filter(x => x.material.customProgramCacheKey().includes('ashline-factor-v1'));
     assert.equal(factorBatches.length, 2);
@@ -121,7 +134,7 @@ test('optional factor palette merges only the two cold pairs and rolls back on a
 test('factor candidate cannot publish a material changed during asynchronous preparation', async () => {
   let release;
   const gate = new Promise(resolve => { release = resolve; });
-  const f = await fixture({ compile: async () => { await gate; return { pipelines: {}, gpuResidency: {} }; } });
+  const f = await fixture({ syntheticFactorPairs: true, compile: async () => { await gate; return { pipelines: {}, gpuResidency: {} }; } });
   try {
     f.owner._ashlineFactorPaletteEnabled = true;
     f.owner._enableRigidOpaqueBatch(true);
@@ -153,8 +166,8 @@ test('current Rig/Dart cold hull submissions enter existing batches and preserve
     await f.owner._syncRigidOpaqueBatchProbe();
     const diag = f.owner.getRigidOpaqueBatchDiagnosticsForBench();
     assert.equal(diag.status, 'active', JSON.stringify(diag));
-    assert.equal(diag.instances, 28);
-    assert.equal(diag.batches, 7, '28 representative cold submissions become seven material/shadow batches');
+    assert.equal(diag.instances, 8);
+    assert.equal(diag.batches, 2, '8 collapsed cold submissions become two material/shadow batches');
     for (const record of f.records) {
       assert.ok(record.cold.every(leaf => leaf.visible && leaf.layers.mask === 0));
       assert.ok(record.protectedLeaves.every(leaf => leaf.layers.mask === 1), 'all protected roles stay direct');
@@ -202,15 +215,15 @@ test('comparison restores legacy submission then readmits the same current hulls
   try {
     f.owner._enableRigidOpaqueBatch(true); await f.owner._syncRigidOpaqueBatchProbe();
     const on = f.owner.getAshlineHullBatchDiagnosticsForBench();
-    assert.equal(on.rigidOpaqueBatch.instances, 28);
+    assert.equal(on.rigidOpaqueBatch.instances, 8);
     const off = await f.owner.setAshlineHullBatchForBench(false);
     assert.equal(off.previousEnabled, true); assert.equal(off.enabled, false);
     assert.ok(f.records.every(record => record.cold.every(leaf => leaf.layers.mask === 1)));
     assert.equal(off.rigidOpaqueBatch.instances, 0);
     const restored = await f.owner.setAshlineHullBatchForBench(true);
     assert.equal(restored.previousEnabled, false); assert.equal(restored.enabled, true);
-    assert.equal(restored.rigidOpaqueBatch.instances, 28);
-    assert.equal(on.rigidOpaqueBatch.instances, 28, 'retained diagnostic snapshots do not drift');
+    assert.equal(restored.rigidOpaqueBatch.instances, 8);
+    assert.equal(on.rigidOpaqueBatch.instances, 8, 'retained diagnostic snapshots do not drift');
     await assert.rejects(f.owner.setAshlineHullBatchForBench('false'), /boolean/);
   } finally { f.dispose(); }
 });
@@ -236,7 +249,7 @@ test('new worker-presented hulls stay direct while an unchanged resident cohort 
     assert.equal(compileCalls, 1, 'arrival does not start a duplicate compile plan');
     release(); await pending; await withArrivals;
     assert.equal(f.owner.getRigidOpaqueBatchDiagnosticsForBench().status, 'active');
-    assert.equal(f.owner.getRigidOpaqueBatchDiagnosticsForBench().instances, 14);
+    assert.equal(f.owner.getRigidOpaqueBatchDiagnosticsForBench().instances, 4);
     assert.ok(f.records.slice(0, 2).every(record => record.cold.every(leaf => leaf.layers.mask === 0)));
     assert.ok(f.records.slice(2).every(record => record.cold.every(leaf => leaf.layers.mask === 1)),
       'newcomers retain their actual direct appearance until a normal subsequent replan');
@@ -277,7 +290,7 @@ test('an already-started finite hull plan survives genuine Pause without startin
     assert.equal(compiles, 1);
     release(); await pending;
     assert.equal(f.owner.getRigidOpaqueBatchDiagnosticsForBench().status, 'active');
-    assert.equal(f.owner.getRigidOpaqueBatchDiagnosticsForBench().instances, 28);
+    assert.equal(f.owner.getRigidOpaqueBatchDiagnosticsForBench().instances, 8);
     const resident = batches(f.scene), readyCompiles = compiles;
     f.state.mode = 'flight'; f.state.ui.screenStack = [];
     await f.owner._syncRigidOpaqueBatchProbe();
@@ -346,8 +359,8 @@ for (const family of ['ashline-dart-lod1', 'ashline-dart-lod2', 'ashline-rig-lod
     try {
       f.owner._enableRigidOpaqueBatch(true); await f.owner._syncRigidOpaqueBatchProbe();
       const diag = f.owner.getRigidOpaqueBatchDiagnosticsForBench();
-      assert.equal(diag.instances, 14, JSON.stringify(diag));
-      assert.equal(diag.batches, 7);
+      assert.equal(diag.instances, 4, JSON.stringify(diag));
+      assert.equal(diag.batches, 2);
       assert.ok(f.records.every(record => record.cold.every(leaf => leaf.layers.mask === 0)));
       const record = f.records[0], leaf = record.cold[0], before = leaf.matrixWorld.clone();
       record.motion.handleEvent('ship:boostStart', {}, 0); record.motion.update(0.31);

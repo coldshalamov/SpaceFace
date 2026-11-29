@@ -58,14 +58,13 @@ test('actual Corsair GLTFLoader assigns one texture object to the packed ORM slo
     const m = object.material;
     if (m?.aoMap && m.aoMap === m.roughnessMap && m.aoMap === m.metalnessMap) eligible.add(m.name);
   });
-  assert.deepEqual([...eligible].sort(), ['Material_Accent', 'Material_Armor', 'Material_BrushedMetal',
-    'Material_Hull', 'Material_Mechanical', 'Material_MechanicalDark', 'Material_Warning']);
+  assert.deepEqual([...eligible].sort(), ['Material_Hull', 'Material_Mechanical']);
   const table = deriveAuthoredRuntimeTable(decoded.scene, { url: sourceUrl, slot: 'hull', assetId: pilot.runtimeAssetId });
   const prepared = prepareRenderPackageBlueprint(pilot, decoded, { runtime: table }, { plan: planFor(decoded.scene) });
   const installed = new Set(prepared.primitives.filter((p) => p.material.userData.spacefacePackedOrmSingleSample).map((p) => p.material.userData.spacefaceAuthoredMaterialName || p.material.name));
   assert.ok(installed.has('Material_Hull'));
-  assert.ok(installed.has('Material_Armor'));
-  assert.ok(installed.size >= 7, `post-profile eligible names: ${[...installed]}`);
+  assert.ok(installed.has('Material_Mechanical'));
+  assert.equal(installed.size, 2, `post-profile collapsed ORM materials: ${[...installed]}`);
 });
 
 function fixture() {
