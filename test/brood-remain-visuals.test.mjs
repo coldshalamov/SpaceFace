@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
+import { combatSpawnableExemplarSpecs, createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
 import { packagedPropSpec } from '../src/render/visualOverrides.js';
 import { resolveOrdnanceKindConfig } from '../src/render/ordnanceMotionPresentation.js';
 import { SWARM_BROOD_FAMILIES } from '../src/data/swarmBrood.js';
@@ -60,6 +60,25 @@ function silhouetteSignature(root) {
 function hexOf(color) { return color && color.isColor ? color.getHex() : null; }
 
 test.afterEach(() => invalidateVisualFactoryCaches());
+
+test('the opening spawnable warm carries the real remains recipes', () => {
+  const specs = combatSpawnableExemplarSpecs('test-remain-warm:');
+  const factory = createVisualFactory();
+  const warmedKinds = new Set();
+  for (const spec of specs) {
+    if (!spec || spec.type !== 'payload' || spec.data?.payloadType !== 'brood_remains') continue;
+    const kind = spec.data.broodRemain && spec.data.broodRemain.kind;
+    const family = FAMILY_BY_KIND.get(kind);
+    assert.ok(family, `warm spec ${kind} resolves an authored remain family`);
+    assert.equal(spec.data.broodRemain.familyId, family.id);
+    const root = factory.build(spec);
+    assert.ok(root, `warm spec builds ${kind}`);
+    assert.equal(root.userData.visualLanguage, `brood-remain-${kind}`);
+    warmedKinds.add(kind);
+  }
+  assert.deepEqual([...warmedKinds].sort(), [...REMAIN_KINDS].sort(),
+    'every authored remain kind is compiled by the opening warm, not minted lazily');
+});
 
 test('every authored remain kind resolves its own distinct silhouette recipe', () => {
   const factory = createVisualFactory();

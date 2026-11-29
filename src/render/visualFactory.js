@@ -4843,6 +4843,19 @@ export function combatSpawnableExemplarSpecs(idPrefix = 'survival-roster-prewarm
       ...base(), id: `${prefix}freighter:${variant}`, type: 'freighter', radius: 12,
       data: { laneVariant: variant },
     })),
+    // Brood kills mint physical ammunition after the wave is already moving. Warm the real
+    // authored remain recipe (not a lookalike material) so its shell/glow/glass programs are
+    // already linked when the first corpse becomes a throwable body.
+    ...SWARM_BROOD_FAMILIES.concat(SWARM_BROOD_LATE_FAMILIES)
+      .filter((family) => family && family.remains && typeof family.remains.kind === 'string')
+      .map((family) => ({
+        ...base(), id: `${prefix}brood-remain:${family.id}`, type: 'payload',
+        radius: Math.max(1, Number(family.remains.radius) || family.radius || 3),
+        data: {
+          payloadType: 'brood_remains',
+          broodRemain: { kind: family.remains.kind, familyId: family.id },
+        },
+      })),
   ];
 }
 

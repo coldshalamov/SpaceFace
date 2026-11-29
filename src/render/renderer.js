@@ -27005,6 +27005,16 @@ export const render = {
           await yieldToBrowser();
         }
       }
+      if (foundry && this._asteroidInstancePool
+          && typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
+        const keyedLeafPairs = collectAsteroidInstancePoolLeafResources(group);
+        if (keyedLeafPairs.length > 0) {
+          await this._runKeyedAsteroidSpecimenWarm(keyedLeafPairs, {
+            isActive,
+            compileActive: () => isActive() || canFinishRetained?.() === true,
+          });
+        }
+      }
       return report;
     } finally {
       report.finishedPhase = state.run?.phase ?? null;
