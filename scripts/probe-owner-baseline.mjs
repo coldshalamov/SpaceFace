@@ -377,6 +377,11 @@ function installRecorder(invulnOn) {
           const key = `${s.id}:${s.spawnS}`;
           const rec = B.ships[key] || (B.ships[key] = { id: s.id, def: s.def, spawnS: s.spawnS, wave: wave(), firstT: row.t, spawnToRealS: null, lastAgeS: 0, minD: null });
           rec.spawnToRealS = s.spawnToRealS; rec.lastAgeS = s.ageS; if (s.d != null && (rec.minD == null || s.d < rec.minD)) rec.minD = s.d;
+          // who a late ship is: identity at first sight, and the pool/queue state the first time it is seen late
+          if (!rec.who) { try { rec.who = B.shipWho(s.id); } catch (_) { rec.who = { err: 1 }; } }
+          // the census tracks by id alone: a new life in a recycled id inherits the old record
+          else if (!rec.reusedId && rec.who.gen != null) { try { const now = S.entities.get(s.id); if (now && now.occupantGeneration != null && now.occupantGeneration !== rec.who.gen) rec.reusedId = true; } catch (_) { /* read model busy */ } }
+          if (!rec.lateAt && s.spawnToRealS == null && s.ageS > 0.5 && !s.gone) { try { rec.lateAt = B.shipLate(s.id, census); } catch (_) { rec.lateAt = { err: 1 }; } }
         }
         for (const s of census.standIns || []) {
           const key = `${s.id}:${s.occupantGeneration ?? 0}`;
@@ -389,6 +394,29 @@ function installRecorder(invulnOn) {
     k++;
     B.samples.push(row);
   }, 50);
+  // bodies: identity of a census ship (which spawner made it, which picture it wears)
+  const meshOf = (id) => { try { const m = S.render && S.render.meshes; return m && m.get ? m.get(id) : null; } catch (_) { return null; } };
+  const meshWho = (mesh) => mesh ? { name: String(mesh.name || '').slice(0, 40), visible: mesh.visible !== false, kids: mesh.children ? mesh.children.length : 0,
+    asset: mesh.userData && mesh.userData.authoredAssetState || null, root: mesh.userData && mesh.userData.authoredVisualRoot || null,
+    stockKey: mesh.userData && mesh.userData.foundryPreparedRecipeKey != null ? mesh.userData.foundryPreparedRecipeKey : null,
+    reused: !!(mesh.userData && mesh.userData.flightStockReused), admitted: !!(mesh.userData && mesh.userData.sfAdmittedOnce), held: !!(mesh.userData && mesh.userData.sfResidencyHeld) } : null;
+  B.shipWho = (id) => {
+    const e = S.entities && S.entities.get ? S.entities.get(id) : null;
+    if (!e) return { missing: true };
+    const d = e.data || {};
+    return { type: e.type, team: e.team ?? null, faction: e.factionId ?? null, radius: e.radius ?? null, gen: e.occupantGeneration ?? null,
+      keys: Object.keys(e).slice(0, 40), dataKeys: Object.keys(d).slice(0, 40), defId: d.defId ?? null, typeId: d.typeId ?? null, loot: d.lootTableId ?? null,
+      enemyId: d.enemyId ?? null, cohort: d.runCohort ?? null, role: d.runRole ?? null, runWave: d.runWave ?? null, champion: d.champion ?? d.swarmChampion ?? null,
+      elite: d.swarmElite ?? d.eliteId ?? null, callin: d.swarmCallin ?? null, split: d.swarmSplit ?? null, kind: d.kind ?? null,
+      recipe: e.visualRecipe ? e.visualRecipe.key : null, admission: e.presentationAdmission ?? null, mesh: meshWho(meshOf(id)) };
+  };
+  B.shipLate = (id, census) => {
+    const res = S.render && S.render.foundryFlightReserve;
+    return { t: +performance.now().toFixed(0), phase: phase(), mesh: meshWho(meshOf(id)), queue: census && census.queue || null,
+      reserve: res ? { wave: res.wave, target: res.target, staged: res.staged, missing: res.missing, bound: res.bound, parked: res.parked, reused: res.reused,
+        startedPhase: res.startedPhase, finishedPhase: res.finishedPhase ?? null,
+        rows: (res.rows || []).map((r) => ({ key: r.key, enemyId: r.enemyId || r.placeId || null, capacity: r.capacity, target: r.target, staged: r.staged, status: r.lastStatus })) } : null };
+  };
   const visible = (el) => !!(el && el.offsetParent !== null && !el.disabled);
   const project = (pos) => { try { const p = helpers && helpers.worldToScreen ? helpers.worldToScreen({ x: pos.x, y: 0, z: pos.z }) : null; return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null; } catch (_) { return null; } };
   B.status = () => {
@@ -452,6 +480,7 @@ function installRecorder(invulnOn) {
     try { out.poseAge = window.__SF_POSE_AGE__ ? window.__SF_POSE_AGE__.read() : null; } catch (_) { out.poseAge = null; }
     try { out.onGlass = globalThis.__SF_LIVE_PROGRAMS__ ? globalThis.__SF_LIVE_PROGRAMS__() : null; } catch (_) { out.onGlass = null; }
     try { const m = S.render.renderer.__sfResidencyManager || renderOwner?._residencyManager; out.residency = m && m.snapshot ? m.snapshot() : null; } catch (_) { out.residency = null; }
+    try { const d = typeof globalThis.__sfPackageDetachDiagnostics === 'function' ? globalThis.__sfPackageDetachDiagnostics() : null; out.detachBlocks = d ? { total: d.presentedBlocks, byCause: d.presentedBlocksByCause } : null; } catch (_) { out.detachBlocks = null; }
     try { const r = S.render.renderer; out.compile = { refusals: r.__sfCompileRefusalCount | 0, fallbacks: r.__sfCompileFallbacks | 0, failOpen: r.__sfCompileFailOpen | 0, programs: r.info.programs.length, geometries: r.info.memory.geometries, textures: r.info.memory.textures }; } catch (_) { out.compile = null; }
     try { const g = window.SF.simLaneDiag(); out.lane = { profile: g.workerSystemProfile || null, slowApplies: g.workerSlowApplies || null, clock: g.workerClockLastDiagnostics || null, error: g.error || null }; } catch (_) { out.lane = null; }
     try { const ghosts = []; let n = 0; for (const e of S.entities.values()) { if (!e || e.type !== 'ship' || e.id === S.playerId || e.alive === false) continue; if (S.render.meshes.get(e.id)) continue; n++; if (ghosts.length < 8) ghosts.push({ id: e.id, keys: Object.keys(e).slice(0, 30), data: e.data ? Object.keys(e.data).slice(0, 20) : null, defId: e.data ? (e.data.defId || e.data.typeId || null) : null, name: e.name || (e.data && e.data.name) || null, team: e.team ?? null, hull: e.hull ?? null, radius: e.radius ?? null, pos: e.pos ? [Math.round(e.pos.x), Math.round(e.pos.z)] : null }); } out.undrawnShipEntities = { count: n, sample: ghosts }; } catch (_) { out.undrawnShipEntities = null; }
@@ -1019,9 +1048,11 @@ function analyze(rep) {
     for (const s of late) { const key = `${s.def || '?'}|${s.wave ?? 'none'}`; const o = by.get(key) || { def: s.def, wave: s.wave, n: 0, neverReal: 0, worstS: 0 }; o.n++; if (s.spawnToRealS == null) { o.neverReal++; o.worstS = Math.max(o.worstS, s.lastAgeS); } else o.worstS = Math.max(o.worstS, s.spawnToRealS); by.set(key, o); }
     const standBy = new Map();
     for (const s of f.standIns || []) { const key = `${s.type}:${s.def || '?'}|${s.wave ?? 'none'}`; const o = standBy.get(key) || { type: s.type, def: s.def, wave: s.wave, n: 0, worstS: 0 }; o.n++; o.worstS = Math.max(o.worstS, s.maxAgeS); standBy.set(key, o); }
-    A.bodies = { shipsSeen: ships.length, shipsLateReal: late.length, lateByDefAndWave: [...by.values()].sort((a, b) => b.worstS - a.worstS).slice(0, 40),
+    const lateWho = late.slice().sort((x, y) => (y.spawnToRealS ?? y.lastAgeS) - (x.spawnToRealS ?? x.lastAgeS)).slice(0, 40).map((x) => ({ id: x.id, def: x.def, wave: x.wave, spawnS: +(+x.spawnS).toFixed(1), toRealS: x.spawnToRealS, ageS: x.lastAgeS, minD: x.minD, reusedId: !!x.reusedId, who: x.who || null, lateAt: x.lateAt || null }));
+    A.bodies = { lateWho, censusIdsReused: ships.filter((x) => x.reusedId).length, shipsSeen: ships.length, shipsLateReal: late.length, lateByDefAndWave: [...by.values()].sort((a, b) => b.worstS - a.worstS).slice(0, 40),
       standInsOnScreen: (f.standIns || []).length, standInsByDefAndWave: [...standBy.values()].sort((a, b) => b.worstS - a.worstS).slice(0, 40),
-      censusMax: f.censusMax || null, residency: f.residency ? { visibleUnready: f.residency.visibleUnready, visibleUnreadyDraws: f.residency.visibleUnreadyDraws, preAdmittedHolds: f.residency.preAdmittedHolds, heldRoots: f.residency.heldRoots, failOpenReleases: f.residency.failOpenReleases, refusedDraws: f.residency.refusedDraws, refusedByReason: f.residency.refusedByReason, uploadMsMax: f.residency.uploadMsMax } : null }; }
+      censusMax: f.censusMax || null, residency: f.residency ? { visibleUnready: f.residency.visibleUnready, visibleUnreadyDraws: f.residency.visibleUnreadyDraws, preAdmittedHolds: f.residency.preAdmittedHolds, heldRoots: f.residency.heldRoots, failOpenReleases: f.residency.failOpenReleases, refusedDraws: f.residency.refusedDraws, refusedByReason: f.residency.refusedByReason, uploadMsMax: f.residency.uploadMsMax } : null,
+      holdsByHolder: f.residency ? f.residency.holdsByHolder || null : null, detachBlocks: f.detachBlocks || null }; }
   { const f = rep.final || {};
     A.freeze = { logEntries: f.freezeLog ? f.freezeLog.length : null, episodes: (f.freezeLog || []).slice(-12).map((e) => ({ ms: Math.round(e.durationMs || 0), gapAtOpenMs: Math.round(e.gapAtOpenMs || 0) })),
       poseAge: f.poseAge ? { worstPoseAgeMs: f.poseAge.worstPoseAgeMs, worstNetPoseAgeMs: f.poseAge.worstNetPoseAgeMs, worstDataAgeMs: f.poseAge.worstDataAgeMs, worstSilentHoldMs: f.poseAge.worstSilentHoldMs, worstFrameGapMs: f.poseAge.worstFrameGapMs, poseAgeOver100Frames: f.poseAge.poseAgeOver100Frames, frameGapOver100: f.poseAge.frameGapOver100, episodes: (f.poseAge.episodes || []).slice(0, 10) } : null }; }
@@ -1078,6 +1109,9 @@ function summaryText(rep) {
   L.push(`programs: ${JSON.stringify({ created: A.programs.totalCreated, afterVeil: A.programs.afterVeil, afterVeilLive: A.programs.afterVeilWhileLive, onGlass: A.programs.onGlass && A.programs.onGlass.programs })}`);
   for (const w of A.programs.byWave) L.push(`   wave ${w.wave}: ${w.programs} programs in ${w.events} events; ${Object.entries(w.names).map(([k, v]) => `${k} x${v}`).join(', ').slice(0, 300)}`);
   L.push(`bodies: ${JSON.stringify({ shipsSeen: A.bodies.shipsSeen, late: A.bodies.shipsLateReal, standIns: A.bodies.standInsOnScreen, censusMax: A.bodies.censusMax, residency: A.bodies.residency })}`);
+  for (const h of (A.bodies.holdsByHolder || []).slice(0, 8)) L.push(`   held ${h.holder} (${h.reason}${h.instanced ? ', instanced' : ''}): x${h.holds} released ${h.released} fail-open ${h.failOpen} worst ${h.maxMs} ms`);
+  for (const d of ((A.bodies.detachBlocks && A.bodies.detachBlocks.byCause) || []).slice(0, 8)) L.push(`   detach ${d.kind} ${d.cause} ${d.asset}: x${d.draws}`);
+  for (const w of (A.bodies.lateWho || []).slice(0, 8)) L.push(`   late id ${w.id} ${w.def} ${w.toRealS ?? 'never'} s: ${w.who ? `${w.who.type} loot=${w.who.loot} role=${w.who.role} recipe=${w.who.recipe} name=${(w.who.mesh && w.who.mesh.name) || '-'} keys=${(w.who.dataKeys || []).slice(0, 8).join(',')}` : 'unknown'}${w.lateAt && w.lateAt.reserve ? ` reserve ${w.lateAt.reserve.staged}/${w.lateAt.reserve.target} (${w.lateAt.reserve.startedPhase}->${w.lateAt.reserve.finishedPhase})` : ''}`);
   for (const b of A.bodies.lateByDefAndWave.slice(0, 12)) L.push(`   late ${b.def} wave ${b.wave}: x${b.n} worst ${b.worstS} s${b.neverReal ? ` (${b.neverReal} never drew real)` : ''}`);
   L.push(`freeze: ${JSON.stringify(A.freeze)}`);
   L.push(`rounds: ${JSON.stringify({ arenaByWave: A.rounds.arenaByWave, fight: A.rounds.fight })}`);

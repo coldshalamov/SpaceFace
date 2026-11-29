@@ -1414,8 +1414,41 @@ export function presentedCompressedUploadUnsafe(renderer, material) {
  * or rescan every material three times. No material cache: versions, slot
  * replacements, disposed GPU records, and orientation holds can change each draw.
  */
+const PRESENTED_BLOCK_ROWS = 32;
+/** Bounded ledger of why presented draws waited on freed CPU bytes: asset x slot cause. */
+const presentedBlockLedger = new Map();
+let presentedBlockTotal = 0;
+function notePresentedBlock(kind, cause, mark, name) {
+  presentedBlockTotal += 1;
+  const manifest = mark ? manifestForMark(mark) : null;
+  const asset = String((manifest && manifest.assetId) || name || '?').slice(0, 64);
+  const key = `${kind}|${cause}|${asset}`;
+  let row = presentedBlockLedger.get(key);
+  if (!row) {
+    if (presentedBlockLedger.size >= PRESENTED_BLOCK_ROWS) return;
+    row = { kind, cause, asset, draws: 0 };
+    presentedBlockLedger.set(key, row);
+  }
+  row.draws += 1;
+}
+
 function checkPresentedTextureSlot(texture, hold, properties) {
-  if (!texture) return false;
+  const blocked = presentedTextureSlotBlocked(texture, hold, properties);
+  if (blocked) {
+    // Only a refused draw pays for the ledger. 'orientation-hold' is a deliberate wait;
+    // 'no-gpu-record' means the GPU copy was disposed (or this is a fresh texture object)
+    // after the bytes were freed; 'version-ahead' means something re-versioned a texture
+    // whose only copy lives on the GPU.
+    const props = properties && typeof properties.get === 'function' ? properties.get(texture) : null;
+    const cause = blocked === 2 ? 'orientation-hold'
+      : (!props || props.__version === undefined ? 'no-gpu-record' : 'version-ahead');
+    notePresentedBlock('texture', cause, texture.userData && texture.userData.spacefaceCpuDetach, texture.name);
+  }
+  return blocked !== 0;
+}
+
+function presentedTextureSlotBlocked(texture, hold, properties) {
+  if (!texture) return 0;
   let missing = compressedMipsMissing(texture);
   let detached = false;
   if (texture.isTexture === true) {
@@ -1424,14 +1457,14 @@ function checkPresentedTextureSlot(texture, hold, properties) {
     }
     detached = isPackageTextureDetached(texture);
   }
-  if (hold && detached) return true;
+  if (hold && detached) return 2;
   const detachedUpload = detached
     && texture.isRenderTargetTexture !== true && texture.isExternalTexture !== true;
-  if ((!missing && !detachedUpload) || !(texture.version > 0)) return false;
+  if ((!missing && !detachedUpload) || !(texture.version > 0)) return 0;
   const props = properties && typeof properties.get === 'function'
     ? properties.get(texture)
     : null;
-  return !props || props.__version !== texture.version;
+  return !props || props.__version !== texture.version ? 1 : 0;
 }
 
 export function preparePresentedDraw(renderer, geometry, material) {
@@ -1443,6 +1476,7 @@ export function preparePresentedDraw(renderer, geometry, material) {
     const entry = manifest && !manifest.evicted && manifest.geometryEntries[geometryMark.ordinal];
     if (entry && entry.geometry === geometry && entry.detached) {
       blocked = hold || detachedGeometryEntryUploadPending(entry, renderer);
+      if (blocked) notePresentedBlock('geometry', hold ? 'orientation-hold' : 'upload-pending', geometryMark, geometry.name);
     }
   }
   if (!material) return blocked;
@@ -1914,6 +1948,10 @@ export function packageDetachDiagnostics() {
     restoredBytes: 0,
     restoredGeometries: 0,
     mismatches: 0,
+    /** Presented draws refused because the bytes they would upload were freed, worst first. */
+    presentedBlocks: presentedBlockTotal,
+    presentedBlocksByCause: [...presentedBlockLedger.values()].sort((a, b) => b.draws - a.draws).slice(0, 16)
+      .map((row) => ({ ...row })),
   };
   for (const manifest of manifests.values()) {
     totals.detachedTextures += manifest.totals.detachedTextures;
@@ -1929,8 +1967,13 @@ export function packageDetachDiagnostics() {
   return totals;
 }
 
+// Read-only probe seam: the owner-baseline capture names which asset's freed bytes blocked a draw.
+try { globalThis.__sfPackageDetachDiagnostics = packageDetachDiagnostics; } catch (_) { /* frozen global */ }
+
 /** Test/reset seam: drops every manifest (used by node --test isolation). */
 export function resetPackageDetachManifestsForTests() {
+  presentedBlockLedger.clear();
+  presentedBlockTotal = 0;
   manifests.clear();
   manifestsByContentHash.clear();
   manifestSequence = 0;

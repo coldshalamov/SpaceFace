@@ -99,6 +99,11 @@ test('detached texture checks observe version, properties disposal, and slot rep
   assert.equal(preparePresentedDraw(renderer, null, material), false, 'a new intact slot is immediately drawable');
   material.map = texture;
   assert.equal(preparePresentedDraw(renderer, null, material), true, 'replacing a slot does not bypass safety');
+  // Every refused draw is named by cause, so a capture says what re-versioned or disposed the texture.
+  const { presentedBlocks, presentedBlocksByCause } = globalThis.__sfPackageDetachDiagnostics();
+  assert.equal(presentedBlocks, 3);
+  assert.deepEqual(presentedBlocksByCause.map(({ kind, cause, draws }) => [kind, cause, draws]).sort(),
+    [['texture', 'no-gpu-record', 2], ['texture', 'version-ahead', 1]]);
 });
 
 test('a copied manifest mark recovers donor levels before an otherwise unsafe upload', () => {
