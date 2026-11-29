@@ -2719,7 +2719,7 @@ export function createShipMicroMotionTracker() {
     const radius = Number.isFinite(entity.radius) && entity.radius > 0 ? entity.radius : 6;
     const meshVisible = mesh.visible !== false;
     // Runaway attitude thrusters: alternating corner firings walking bow/stern.
-    rec.spiralRcsCd -= dt * decorRatio;
+    rec.spiralRcsCd -= dt;
     if (busRef && rec.spiralRcsCd <= 0 && meshVisible) {
       rec.spiralRcsSide = -rec.spiralRcsSide;
       const side = rec.spiralRcsSide;
