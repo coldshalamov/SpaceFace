@@ -142,7 +142,7 @@ function installRecorder(invulnOn) {
   const S = window.SF.state;
   const renderOwner = window.SF.registry?.get('render');
   const helpers = window.SF.ctx?.helpers;
-  const B = { rows: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], ships: {}, standIns: {}, censusMax: { onScreenStandIns: 0, solidUndrawn600: 0 },
+  const B = { rows: [], mirror: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], ships: {}, standIns: {}, censusMax: { onScreenStandIns: 0, solidUndrawn600: 0 },
     kills: [], zeroHolds: [], zeroOpen: null, keys: Object.create(null),
     on: true, seenPrograms: -1, sample: {}, last: {}, invuln: invulnOn, hullMin: null };
   window.__bl = B;
@@ -279,6 +279,11 @@ function installRecorder(invulnOn) {
     const presented = fence?.packCount > 0 ? fence.presentedTimeS : NaN;
     B.rows.push(+now.toFixed(2), (S.render && S.render.worldSubmittedFrames) | 0, (isLive ? 1 : 0) | (playable() ? 2 : 0),
       +(Number.isFinite(presented) ? presented : (S.simTime || 0)).toFixed(4), +cb.toFixed(2), +rnd.toFixed(2), +ui.toFixed(2));
+    // Mirror age: how far the main-thread state mirror (what reply-paced layers read) trails the
+    // presented clock the ships are drawn at. A layer reading the mirror freezes for this long.
+    if (isLive && Number.isFinite(presented) && Number.isFinite(S.simTime) && B.mirror.length < 400000) {
+      B.mirror.push(+now.toFixed(1), +((presented - S.simTime) * 1000).toFixed(1));
+    }
     const r = S.render && S.render.renderer;
     const n = r && r.info && r.info.programs ? r.info.programs.length : -1;
     if (n >= 0) {
@@ -435,7 +440,7 @@ function installRecorder(invulnOn) {
   };
   let drained = { rows: 0, loaf: 0, tasks: 0, samples: 0, events: 0, programs: 0, obs: 0 };
   B.drain = () => {
-    const out = { rows: B.rows.splice(0), loaf: B.loaf.splice(0), tasks: B.tasks.splice(0), samples: B.samples.splice(0), events: B.events.splice(0),
+    const out = { rows: B.rows.splice(0), mirror: B.mirror.splice(0), loaf: B.loaf.splice(0), tasks: B.tasks.splice(0), samples: B.samples.splice(0), events: B.events.splice(0),
       programs: B.programs.splice(0), obs: B.obs.splice(0), kills: B.kills.splice(0), zeroHolds: B.zeroHolds.splice(0), hullMin: B.hullMin };
     drained = null;
     return out;
@@ -877,7 +882,7 @@ console.log(summaryText(report));
 
 // ------------------------------------------------------------------ analysis (raw.ndjson -> report.analysis)
 function analyze(rep) {
-  const raw = { rows: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], kills: [], zeroHolds: [] };
+  const raw = { rows: [], mirror: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], kills: [], zeroHolds: [] };
   for (const line of readFileSync(RAW, 'utf8').split('\n')) {
     if (!line.trim()) continue;
     const d = JSON.parse(line);
@@ -950,6 +955,22 @@ function analyze(rep) {
       if (!worst || v < worst.pace) worst = { pace: +v.toFixed(3), atS: +(acc[i].t / 1000).toFixed(1), wave: waveAt(acc[i].t) };
     }
     A.world = { pace: w > 0 ? +(sim / w).toFixed(3) : null, liveSeconds: +w.toFixed(1), worst10s: worst, presentedClockHoldsOver250ms: holds.sort((a, b) => b.ms - a.ms).slice(0, 20), holdsCount: holds.length, holdsOver1000ms: holds.filter((h) => h.ms >= 1000).length }; }
+  // mirror age: per live frame, presented clock minus the main mirror's simTime (ms). Episodes are
+  // runs of consecutive frames over 250 ms: a mirror-paced layer is frozen for that long.
+  if (raw.mirror.length) {
+    const ages = []; const episodes = []; let open = null;
+    for (let i = 0; i + 1 < raw.mirror.length; i += 2) {
+      const t = raw.mirror[i]; const age = raw.mirror[i + 1]; ages.push(age);
+      if (age > 250) { if (!open) open = { atS: +(t / 1000).toFixed(1), maxMs: age, frames: 0 }; open.frames++; open.maxMs = Math.max(open.maxMs, age); }
+      else if (open) { episodes.push(open); open = null; }
+    }
+    if (open) episodes.push(open);
+    const sorted = ages.slice().sort((x, y) => x - y);
+    const q = (f) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))] : null;
+    A.mirror = { frames: ages.length, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: sorted.length ? sorted[sorted.length - 1] : null,
+      over100: ages.filter((x) => x > 100).length, over250: ages.filter((x) => x > 250).length,
+      episodes250: episodes.length, worstEpisodes: episodes.sort((x, y) => y.maxMs - x.maxMs).slice(0, 8) };
+  }
   // worker step windows
   { const windows = new Map();
     for (const s of raw.samples) if (s.live && s.pw != null && s.stepP50 != null) windows.set(s.pw, s);
@@ -1047,6 +1068,7 @@ function summaryText(rep) {
   L.push(`frames (live, clean): ${JSON.stringify(A.frames.cleanLive)}`);
   L.push(`frames (live, all):   ${JSON.stringify(A.frames.allLive)}`);
   L.push(`worst 10 s by frame time: ${JSON.stringify(A.frames.worst10s)}`);
+  if (A.mirror) L.push(`mirror age (presented minus main mirror): ${JSON.stringify(A.mirror)}`);
   L.push(`world: ${JSON.stringify({ pace: A.world.pace, liveSeconds: A.world.liveSeconds, worst10s: A.world.worst10s, holds250: A.world.holdsCount, holds1000: A.world.holdsOver1000ms })}`);
   L.push(`worker: ${JSON.stringify({ ...A.worker, byWave: undefined })}`);
   L.push(`kill facts: ${JSON.stringify(A.killFacts ? { ...A.killFacts, worst: undefined, first: undefined } : null)}`);
