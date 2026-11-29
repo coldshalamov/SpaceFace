@@ -52,7 +52,7 @@
  *    WebGLBindingStates.setup(compiledRigid, layout, metrics) VAO-lookup skip,
  *    WebGLState.isCurrentProgram, and the rigidNormal* hook snapshots.
  *    Callers: src/render/compiledWorldDrawCommands.js, src/render/post/spaceRenderGraph.js,
- *    src/render/arenaSets/foundrySet.js, src/render/worker/*.
+ *    src/render/arenaSets/foundrySet.js, scripts/lib/depthNormalReplay.mjs.
  * Buffers and textures
  *  - WebGLAttributes resize failures carry __sfBufferResizeDiagnostic:
  *    src/render/bufferResizeDiagnostic.js. WebGLBindingStates walks the linked attribute order.
