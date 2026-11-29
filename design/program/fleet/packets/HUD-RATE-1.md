@@ -12,6 +12,13 @@ orrery hudAdapter 0.32), plus hudAvoidRects 0.41 ms outside it. Part of the ~7 m
 (style/layout/paint) per frame likely comes from HUD DOM writes and layout reads (a Cursor review counted ~3,400
 layout reads and ~2,000 DOM mutations per window). Budget: HUD ≤ 0.7 ms/frame including its layout.
 
+FRAME-COST final (2026-11-29): hiding all DOM cut browser-native time from ~6.5 to ~2.5 ms/frame, so the HUD
+costs about **3 ms of script + 4 ms of style/paint/layout = ~7 ms per frame** — the single biggest lever in the
+frame. Native split: style 1.5, paint/layers 1.5, layout 0.4. There is a per-frame `querySelectorAll` in
+src/ui/hud.js — remove it (cache node refs). Expected −3 to −4 ms main thread plus most of the native share.
+If per-element rates and no-op writes cannot get there, move the fast-updating readouts (speed gauge, reticle)
+to a canvas layer.
+
 ## Owner's rule
 "I don't think every part of the HUD needs to be redrawn so often — the speed gauge is really the only thing
 you'd even notice if it wasn't updating faster than 5 times a second."
