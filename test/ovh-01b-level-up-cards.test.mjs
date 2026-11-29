@@ -243,6 +243,27 @@ test('a second banked pick shows the fresh hand in place and restarts the breath
   assert.equal(view.elements.status.textContent, '');
 });
 
+test('the second banked hand gives the pad and Enter a focused card again; a focused Re-roll keeps focus', () => {
+  const state = runState({ banked: 2 });
+  const { view, clock, doc } = mountView(state);
+  assert.equal(doc.activeElement, view.cards[0], 'the first hand focuses its first card');
+  view.key(key('1'));
+  state.run.pilot.banked = 1;
+  state.run.pilot.offer = { cards: ['gunner_drum', 'ghost_cloak'], rerolls: 0 };
+  clock.t += 100;
+  view.tick(clock.t);
+  assert.deepEqual(view.cards.map((c) => c.dataset.nodeId), ['gunner_drum', 'ghost_cloak']);
+  assert.equal(doc.activeElement, view.cards[0],
+    'the rebuilt hand re-seats focus on its first card instead of leaving the old, removed card focused');
+
+  // A player who moved focus to Re-roll keeps it there when the re-dealt hand arrives.
+  view.elements.reroll.focus();
+  state.run.pilot.offer = { cards: ['gunner_hollow_point', 'ghost_cloak'], rerolls: 1 };
+  clock.t += 100;
+  view.tick(clock.t);
+  assert.equal(doc.activeElement, view.elements.reroll, 'focus on Re-roll is not pulled into the hand');
+});
+
 test('re-roll shows its Scrap price and is disabled when the purse is short', () => {
   const short = runState({ credits: PILOT_REROLL_SCRAP - 1 });
   const a = mountView(short);

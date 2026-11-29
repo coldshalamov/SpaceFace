@@ -316,6 +316,12 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     }
     const fresh = !current || next.signature !== current.signature;
     if (fresh) {
+      // Rebuilding the hand removes the card that held focus, which drops focus to the page: after
+      // taking the first of two banked picks, the pad's accept and Enter had nothing to press. A
+      // focus that was on a card (or already lost) moves to the new hand's first card; a focus on
+      // Re-roll or Later stays where the player put it.
+      const active = doc && doc.activeElement;
+      const focusInHand = !current || !active || active === doc.body || cards.includes(active);
       generation += 1;
       hand.replaceChildren();
       cardTakes = [];
@@ -326,7 +332,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       pending = null;
       status.textContent = '';
       if (!current || next.banked !== current.banked || next.ids.join() !== current.ids.join()) startBreath(next);
-      if (!current) {
+      if (focusInHand) {
         // The first card takes the keyboard so Enter/Space and the pad's accept have a target.
         const first = cards[0];
         if (first && typeof first.focus === 'function') { try { first.focus({ preventScroll: true }); } catch { /* no focus in this host */ } }
