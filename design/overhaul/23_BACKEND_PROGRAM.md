@@ -102,3 +102,38 @@ them. A packet file exists where named; otherwise the row IS the brief.
   scene measured 29 ms of GPU at full resolution. R2's ladder and a GPU per-pass line settle it.
 - Whether the kill-key change dropped kills: R1's three-way count settles it.
 - The ~7 ms "end state" total: a target until R2's ladder measures each system.
+
+## Lead revision (2026-11-29, second lead) — what changed and why
+
+Three findings re-order the list. Evidence paths are in each line.
+
+1. **Freezes-while-effects-play are task starvation, not the render path.** When a fight frame overruns, Chromium keeps
+   running animation frames but starves ordinary tasks for seconds: worker `message` events and timers arrive 3–15 s late
+   (.devshots/director/polish/mirror-feed-1/mirror-feed.json: 93% of stale rows "posted by the worker, not yet delivered",
+   timers late p50 3.7 s). Poses already travel through shared memory; spawns, deaths and every reliable reply do not.
+   **Fix (T1, in flight):** the worker writes replies into the SharedArrayBuffer ring and the frame drains it (pull model).
+   The ring existed behind `?simEnvelope=1` and was never turned on. Same lesson for every async pipeline: anything the
+   picture depends on must be pulled inside the frame, never wait for a task (asset admissions, compile completions).
+2. **The ~24 ms floor is bookkeeping, and the audit names it.** Waste census (this revision): per-draw readiness guard
+   (~6 ms incl. program switches), whole-scene matrix walk + projection over ~1,159 dormant instance chunks (~2.5 ms),
+   residency sweep + two rebind passes + hit-flash re-traversal every frame (~3 ms), ~20 unconditional prepare steps,
+   field-effect queries per emitter per candidate (~1 ms), HUD layout/paint (~4–7 ms native). Seven mechanisms feed sim
+   positions to render; eight overlap on asset residency; ten react to frame time; ~43 `frameCostFixOn` switches keep
+   dead alternate branches; ~11 clocks tick outside the runner.
+3. **Memory is ~5 GB in a fight** (renderer 3.0 GB private, GPU process 2.2 GB, live sample 2026-11-29; game-lock job peak
+   commit 7.2 of 8 GB). Paging under host pressure is a credible cause of the owner's 1–4 s frames. Budget it.
+
+Revised order (each row still obeys the rules above; renderer.js keeps one writer):
+- T1 pull-model reply transport (simLaneMain/worker) — in flight. Gate: mirror age p95 < 150 ms, unborn/orphan ≈ 0.
+- R11+ POPIN-RENDERER-1 finish (pools pre-sized behind the veil, Again rebuild, refill) — in flight.
+- T2 **No adaptation, no switches:** delete every governor (adaptive/GPU-budget/smooth DRS, auto present governor,
+  hitch gate, frame-time-keyed shadow refresh and vfx caps) and bake + delete every `frameCostFixOn/Pending` switch,
+  keeping the shipped branch. Delete the worker-picture route (R20), `rigidOpaqueBatch*`, `compiledWorldDrawCommands`.
+- T3 **Bind on change (R7 widened):** memoize draw readiness per frame; skip clean static subtrees in the matrix walk;
+  dormant chunks out of the scene graph; residency event-driven; one bind per (entity, life, recipe, appearance);
+  prepare steps early-out on dirty bits; camera clearance on cell change.
+- T4 one frame loop (R8) + HUD remainder (picking on pointer move, threat halo/minimap at their rates).
+- T5 one pose store (survivor: the snapshot fence) and one residency authority, then the run manifest (R14).
+- T6 material collapse (R16) → enemy render world by kind (R17) → effects (R18) → post (R19).
+- T7 memory budget: target < 2 GB total in a round-6 fight; heap snapshot + GPU texture/geometry census; CPU copies freed.
+- R9 sim step continues; R21 `check:backend` ratchets every line above.
