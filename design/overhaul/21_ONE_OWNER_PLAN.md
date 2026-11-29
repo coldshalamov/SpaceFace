@@ -105,7 +105,7 @@ leak inflates long runs).
 | _warmSwarmDeferredRoster, _admitSurvivalRosterPrewarm, src/render/worker/pictureFoundryStock.js vs _prepareFlightStockReserve | the stock reserve (onboarding prewarm may stay for onboarding only) | POPIN-RENDERER-1 | Packet |
 | Static-batch cache (48 entries) rebuilding merged geometry during flight (Cursor: ~144 build+dispose per 30 s in Adventure) | build once per assembly behind the veil, keep for the run | after FRAME-COST confirms hit/miss/evict in Swarm | Unmeasured in Swarm |
 | Sim→picture channels: pose table, combat draw packets, reliable replies + mirror, journal, gameplay fact ring, transfer fallback | one snapshot feed (+ reliable facts) | One-feed packet | Not started |
-| Window renderer vs worker-picture route | window renderer | R20 (route-delete lane, 2026-11-29) | In flight |
+| Window renderer vs worker-picture route | window renderer | R20 | Done (97bb703910, −17,570 lines). Left: readers of flags nothing sets (workerPicture, workerOpening, workerPictureRecovering, windowGpuParked) in renderer/partsLibrary/simLaneMain/input/loadingPresenter; the sim-side openCombatPictureSource; four mixed probes |
 
 ## What every agent does differently from now on
 
