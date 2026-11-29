@@ -1728,8 +1728,9 @@ export const input = {
     this._padLineAtPress = undefined;
     this._padReelLine = undefined;
     this._padLinePressWallMs = null;
+    this._padLinePressSimTime = null;
     this._padLatchIssued = false;
-    this._linePressWallMs = null;
+    this._linePressSimTime = null;
     this._lineKeyDownTimes = null;
     this._throwTapGuard = false;
   },
@@ -2550,7 +2551,7 @@ export const input = {
       this._keyThrowLineAtPress = line;
       this._keyReelLine = line;
       this._linePressSource = localTouchPress ? 'touch' : tetherEdge.source;
-      this._linePressWallMs = tetherEdge?.pressWallMs;
+      this._linePressSimTime = state.simTime || 0;
     }
     if (this._keyLatchIssued) {
       this._keyReelLine = captureLineIdentity(state);
@@ -2563,7 +2564,7 @@ export const input = {
       this._keyThrowLineAtPress = undefined;
       this._keyReelLine = undefined;
       this._linePressSource = null;
-      this._linePressWallMs = null;
+      this._linePressSimTime = null;
     }
     const throwMode = releaseAssistMode(state);
     const throwInput = keyLineHeld && keyPressSource !== 'touch'
@@ -2697,6 +2698,7 @@ export const input = {
       this._padLineAtPress = attachment === undefined ? captureDisplayedLineIdentity(state) : attachment;
       this._padReelLine = this._padLineAtPress;
       this._padLinePressWallMs = sampledPadLine?.sampledAtMs ?? null;
+      this._padLinePressSimTime = state.simTime || 0;
     }
     if (this._padLatchIssued) {
       this._padReelLine = captureLineIdentity(state);
@@ -2713,6 +2715,7 @@ export const input = {
       this._padLineAtPress = undefined;
       this._padReelLine = undefined;
       this._padLinePressWallMs = null;
+      this._padLinePressSimTime = null;
     }
     const padTransitions = gp?.laneActionTransitions?.();
     let padLineSequence = 0;
@@ -2753,15 +2756,15 @@ export const input = {
       : (gpMasslineHeld ? 'gamepad' : (masslineHeld ? 'latch' : null));
     const holdSource = (masslineWasHeld && masslineGrammar.command.source) || masslineSource;
     let holdElapsedS;
-    if (holdSource === 'gamepad' && Number.isFinite(this._padLinePressWallMs)) {
-      // Unchanged pad samples are coalesced. Advance a live press with the local
-      // epoch clock, but never age a tap whose release is already in the queue.
+    if (holdSource === 'gamepad' && Number.isFinite(this._padLinePressSimTime)) {
+      // Unchanged pad samples are coalesced. Age a live press on sim time so a
+      // replay matches; never age a tap whose release is already in the queue.
       const physicallyHeld = gpMassline?.held && !gp.hasPendingLaneMasslineRelease?.();
       holdElapsedS = physicallyHeld
-        ? Math.max(0, performance.timeOrigin + performance.now() - this._padLinePressWallMs) / 1000 : 0;
-    } else if (holdSource === 'keyboard' && Number.isFinite(this._linePressWallMs)) {
+        ? Math.max(0, (state.simTime || 0) - this._padLinePressSimTime) : 0;
+    } else if (holdSource === 'keyboard' && Number.isFinite(this._linePressSimTime)) {
       holdElapsedS = this._held(state, 'tether')
-        ? Math.max(0, performance.timeOrigin + performance.now() - this._linePressWallMs) / 1000 : 0;
+        ? Math.max(0, (state.simTime || 0) - this._linePressSimTime) : 0;
     }
     const masslineCommand = masslineGrammar.step(dt, {
         attached: tetherActive,

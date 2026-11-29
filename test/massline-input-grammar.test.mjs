@@ -503,20 +503,20 @@ test('a blank worker picture recovery does not arm a held key or mouse press', (
   assert.notEqual(state.input.moveZ, 0);
 });
 
-test('a keyboard hold reaches the wall threshold and cannot reel a replacement Line', () => {
+test('a keyboard hold reaches the sim-time threshold and cannot reel a replacement Line', () => {
   const host = makeInput();
   const state = makeState();
   host.state = state;
   Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8 });
-  const timeStamp = performance.now() - 200;
-  const press = flightKeyDownDescriptor(state, { code: 'KeyF', timeStamp, isTrusted: true });
+  const press = flightKeyDownDescriptor(state, { code: 'KeyF', isTrusted: true });
   host.ingestLaneDomEvent(press);
-  step(host, state);
-  assert.equal(state.input.actions.massline.reelIn, 1, 'one delayed tick is enough after the wall threshold');
+  // 12 ticks at 1/60 s is 0.2 s of sim time, past MASSLINE_HOLD_S (0.16).
+  step(host, state, 12);
+  assert.equal(state.input.actions.massline.reelIn, 1, 'holding past MASSLINE_HOLD_S of sim time reels');
   state.player.tether.attachmentId = 9;
   step(host, state);
   assert.equal(state.input.actions.massline.reelIn, 0);
-  lineKey(host, false, timeStamp + 200);
+  lineKey(host, false);
   step(host, state);
   assert.equal(state.input.actions.tetherCut, false);
 });
@@ -559,8 +559,12 @@ for (const route of ['worker', 'native main', 'untimed replay']) {
       now = 1000 + i * 180 / 11;
       tick();
     }
-    assert.equal(state.input.actions.massline.reelIn, route === 'untimed replay' ? 0 : 1);
+    // 11 slowed ticks are ~0.128 s of sim time, still under MASSLINE_HOLD_S. Wall time may
+    // have crossed 0.16 s; the live hold clock is sim time so a replay matches.
+    assert.equal(state.input.actions.massline.reelIn, 0);
     sample(false); tick();
+    // Release still uses the device press stamp when one exists (a hitch must not
+    // turn a tap into a hold). Untimed replay has no stamp and falls back to sim time.
     assert.equal(state.input.actions.tetherCut, route === 'untimed replay');
 
     now += 100;
@@ -584,11 +588,10 @@ for (const route of ['worker', 'native main', 'untimed replay']) {
       tick();
       assert.equal(state.input.actions.massline.reelIn, 0, 'the second press starts its own hold');
 
-      now += 150;
+      sample(true); tick();
+      for (let i = 0; i < 14; i++) tick();
+      assert.equal(state.input.actions.massline.reelIn, 1, 'pad hold past MASSLINE_HOLD_S of sim time reels');
       host.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'KeyF', timeStamp: now, isTrusted: true }));
-      tick();
-      assert.equal(state.input.actions.massline.reelIn, 0);
-      now += 30;
       tick();
       assert.equal(state.input.actions.massline.reelIn, 1, 'a later keyboard press cannot replace the pad clock');
     }
