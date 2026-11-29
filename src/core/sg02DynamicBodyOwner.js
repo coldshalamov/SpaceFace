@@ -291,6 +291,20 @@ const SG02_BODY_POOL_CAPACITY = 256;
 // Sentinel returned by _createRecord when the per-sync mint budget is exhausted and the
 // caller opted into deferral. The entity stays logically alive and retries next sync.
 const BODY_MINT_DEFERRED = Symbol('sg02.bodyMintDeferred');
+// Four immediate attempts bound ordinary debris/ship rebuild churn. The player gets the same
+// first rung, then an exponential deterministic back-off (fixed-step ticks, never wall time)
+// capped at one second before the owner admits the hull is unmintable and physics routes the
+// ordinary ship-lost flow. Eight attempts reach that admission in about two seconds worst-case.
+const NATIVE_BODY_REBUILD_ATTEMPTS = 4;
+const PLAYER_NATIVE_BODY_REBUILD_ATTEMPTS = 8;
+const PLAYER_NATIVE_BODY_REBUILD_BACKOFF_CAP_TICKS = 60;
+function nativeBodyRebuildAttemptLimit(entity) {
+  return entity && entity.isPlayer === true ? PLAYER_NATIVE_BODY_REBUILD_ATTEMPTS : NATIVE_BODY_REBUILD_ATTEMPTS;
+}
+function playerNativeBodyRebuildGapTicks(attempts) {
+  if (attempts <= 1) return 1;
+  return Math.min(PLAYER_NATIVE_BODY_REBUILD_BACKOFF_CAP_TICKS, 2 ** Math.min(6, attempts - 1));
+}
 const ISOLATED_NATIVE_ALLOCATION_FAILURES = new WeakSet();
 function markIsolatedNativeAllocationFailure(error) {
   if ((typeof error === 'object' && error !== null) || typeof error === 'function') {
@@ -306,6 +320,23 @@ function isIsolatedNativeAllocationFailure(error) {
 function isNativeModuleTrap(error) {
   return typeof WebAssembly !== 'undefined' && typeof WebAssembly.RuntimeError === 'function'
     && error instanceof WebAssembly.RuntimeError;
+}
+
+// Failure bookkeeping must survive the same malformed accessor that made construction fail:
+// reading physicsBody or collisionProxyManifest directly here would rethrow before quarantine.
+function nativeBodyFailureContract(entity) {
+  let body = null;
+  try {
+    const authored = entity ? entity.physicsBody : null;
+    body = authored && typeof authored === 'object' ? authored : null;
+  } catch { body = null; }
+  let proxy;
+  try { proxy = body?.collisionProxyManifest; }
+  catch { proxy = undefined; }
+  let revision;
+  try { revision = body?.revision; }
+  catch { revision = undefined; }
+  return { body, proxy, revision };
 }
 
 export const PLAYER_CONTACT_RESPONSE_FRACTION = 0.1;
@@ -584,7 +615,21 @@ export class Sg02DynamicBodyOwner {
     let count = 0;
     for (const entity of entities) {
       if (!entity || entity.alive === false || entity.physicsBody === false) continue;
-      const spec = resolvePhysicsBodySpec(entity);
+      if (this._playerNativeRebuildBackedOff(entity)) {
+        live.add(entity.id);
+        count++;
+        continue;
+      }
+      let spec = null;
+      try {
+        spec = resolvePhysicsBodySpec(entity);
+      } catch (error) {
+        if (isNativeModuleTrap(error)) throw error;
+        live.add(entity.id);
+        count++;
+        this._queuePreEngineSpecFailure(entity, error);
+        continue;
+      }
       if (!spec || !(spec.radius > 0)) continue;
       live.add(entity.id);
       count++;
@@ -1051,7 +1096,21 @@ export class Sg02DynamicBodyOwner {
     let minted = 0;
     for (const entity of entities) {
       if (!entity || entity.alive === false || entity.physicsBody === false) continue;
-      const spec = resolvePhysicsBodySpec(entity);
+      if (this._playerNativeRebuildBackedOff(entity)) {
+        live.add(entity.id);
+        count++;
+        continue;
+      }
+      let spec = null;
+      try {
+        spec = resolvePhysicsBodySpec(entity);
+      } catch (error) {
+        if (isNativeModuleTrap(error)) throw error;
+        live.add(entity.id);
+        count++;
+        this._queuePreEngineSpecFailure(entity, error);
+        continue;
+      }
       if (!spec || !(spec.radius > 0)) continue;
       live.add(entity.id);
       count++;
@@ -1404,7 +1463,19 @@ export class Sg02DynamicBodyOwner {
       const source = orderedEntities || staticEntities;
       for (const entity of source) {
         if (!entity || entity.alive === false || entity.physicsBody === false) continue;
-        const spec = resolvePhysicsBodySpec(entity);
+        if (this._playerNativeRebuildBackedOff(entity)) {
+          staticLive.add(entity.id);
+          continue;
+        }
+        let spec = null;
+        try {
+          spec = resolvePhysicsBodySpec(entity);
+        } catch (error) {
+          if (isNativeModuleTrap(error)) throw error;
+          staticLive.add(entity.id);
+          this._queuePreEngineSpecFailure(entity, error);
+          continue;
+        }
         if (!spec || !(spec.radius > 0)) continue;
         if (spec.dynamic) {
           if (orderedEntities) {
@@ -1443,6 +1514,11 @@ export class Sg02DynamicBodyOwner {
         dynamicCount++;
         continue;
       }
+      if (this._playerNativeRebuildBackedOff(entity)) {
+        dynamicLive.add(id);
+        dynamicCount++;
+        continue;
+      }
       const record = this.records.get(id);
       const type = entity.type;
       if (this._syncBoundDynamicRecord(record, entity, id, body, type)) {
@@ -1450,7 +1526,16 @@ export class Sg02DynamicBodyOwner {
         dynamicCount++;
         continue;
       }
-      const spec = resolvePhysicsBodySpec(entity);
+      let spec = null;
+      try {
+        spec = resolvePhysicsBodySpec(entity);
+      } catch (error) {
+        if (isNativeModuleTrap(error)) throw error;
+        dynamicLive.add(id);
+        dynamicCount++;
+        this._queuePreEngineSpecFailure(entity, error);
+        continue;
+      }
       if (!spec || !(spec.radius > 0) || !spec.dynamic) continue;
       dynamicLive.add(id);
       dynamicCount++;
@@ -3246,26 +3331,51 @@ export class Sg02DynamicBodyOwner {
 
   _createRecord(entity, spec, replacing = null, options = null) {
     const recovery = ORCHARD_RECOVERY_FACTORIES.get(this);
-    const orchardPreparation = prepareOrchardFrameConstruction(entity,this);
+    let orchardPreparation = null;
+    try {
+      orchardPreparation = prepareOrchardFrameConstruction(entity,this);
+    } catch (error) {
+      // Source-shape validation happens before any native insertion and indicts only this
+      // authored Orchard body. Custody/continuity errors remain untagged and fail closed.
+      if (!isNativeModuleTrap(error) && error?.message === 'invalid_orchard_frame_source') {
+        markIsolatedNativeAllocationFailure(error);
+      }
+      throw error;
+    }
     const constructionWorld = this.world, constructionQueue = this._eventQueue;
     const assertConstructionCurrent = () => {
       if(recovery && !recovery.current())throw new Error('orchard_recovery_superseded');
       if (orchardPreparation && (this._eventQueue !== constructionQueue || !orchardConstructionCurrent(this, orchardPreparation, constructionWorld))) throw new Error('orchard_construction_superseded');
     };
     const R = this.RAPIER;
-    const local = globalToFrame(entity.pos, this._frameOrigin, this._frameScratch);
-    let posX = local.x;
-    const posZ = local.z;
-    const vel = vector3(entity.vel);
-    const yawRate = boundedYawRate(entity.angVel);
-    const material = contactMaterialFor(entity, spec);
-    const proxyManifest = proxyManifestForBody(entity, spec);
+    let local;
+    let vel;
+    let yawRate;
+    let material;
+    let proxyManifest;
+    let poolGeo;
+    let poolKey;
+    try {
+      local = globalToFrame(entity.pos, this._frameOrigin, this._frameScratch);
+      vel = vector3(entity.vel);
+      yawRate = boundedYawRate(entity.angVel);
+      material = contactMaterialFor(entity, spec);
+      proxyManifest = proxyManifestForBody(entity, spec);
     // The retired-body pool covers every single-collider dynamic mint, ghost or solid. A
     // pool hit skips the createRigidBody + createCollider WASM burst entirely; a pool miss
     // still mints, but only while the per-sync budget has room. Deferral returns BEFORE any
     // entity.pos writeback — the authored pose is retried with the next sync's nudge pass.
-    const poolGeo = poolGeometryFor(entity, spec, proxyManifest, orchardPreparation);
-    const poolKey = poolGeo ? this._bodyPoolKey(entity, spec, material, poolGeo) : null;
+      poolGeo = poolGeometryFor(entity, spec, proxyManifest, orchardPreparation);
+      poolKey = poolGeo ? this._bodyPoolKey(entity, spec, material, poolGeo) : null;
+    } catch (error) {
+      // Nothing above has entered the native world. Unless the WASM module itself trapped,
+      // this is one malformed body/spec/proxy input: mark it entity-local so the caller's
+      // quarantine ladder retries it instead of treating the shared solver as corrupt.
+      if (!isNativeModuleTrap(error)) markIsolatedNativeAllocationFailure(error);
+      throw error;
+    }
+    let posX = local.x;
+    const posZ = local.z;
     if (poolKey == null || !this._hasPooledBody(poolKey)) {
       if (this._mintBudget != null) {
         if (this._mintBudget <= 0 && options && options.budgeted === true) return BODY_MINT_DEFERRED;
@@ -3294,27 +3404,35 @@ export class Sg02DynamicBodyOwner {
     }
     const globalX = finite(entity.pos && entity.pos.x);
     const globalZ = finite(entity.pos && entity.pos.z);
-    const desc = (spec.dynamic ? R.RigidBodyDesc.dynamic() : entity.physicsBody?.anchorRecoil ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed())
-      .setTranslation(posX, 0, posZ)
-      .setRotation(quatFromYaw(finite(entity.rot)))
-      .setLinvel(vel.x, 0, vel.z)
-      .setAngvel({ x: 0, y: -yawRate, z: 0 })
-      .enabledTranslations(true, false, true)
-      .enabledRotations(false, true, false)
-      .setCcdEnabled(!!spec.ccd);
-    if (spec.dynamic && typeof desc.setCanSleep === 'function') {
-      desc.setCanSleep(mayRapierIslandSleep(entity, spec));
-    }
-    if (spec.dynamic && material.angularDamping > 0 && typeof desc.setAngularDamping === 'function') {
-      desc.setAngularDamping(material.angularDamping);
-    }
-    if (spec.dynamic && typeof desc.setAdditionalMassProperties === 'function') {
-      desc.setAdditionalMassProperties(
-        spec.mass,
-        vector3(spec.centerOfMass),
-        { x: 1, y: spec.inertiaY, z: 1 },
-        { x: 0, y: 0, z: 0, w: 1 },
-      );
+    let desc;
+    try {
+      desc = (spec.dynamic ? R.RigidBodyDesc.dynamic() : entity.physicsBody?.anchorRecoil ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed())
+        .setTranslation(posX, 0, posZ)
+        .setRotation(quatFromYaw(finite(entity.rot)))
+        .setLinvel(vel.x, 0, vel.z)
+        .setAngvel({ x: 0, y: -yawRate, z: 0 })
+        .enabledTranslations(true, false, true)
+        .enabledRotations(false, true, false)
+        .setCcdEnabled(!!spec.ccd);
+      if (spec.dynamic && typeof desc.setCanSleep === 'function') {
+        desc.setCanSleep(mayRapierIslandSleep(entity, spec));
+      }
+      if (spec.dynamic && material.angularDamping > 0 && typeof desc.setAngularDamping === 'function') {
+        desc.setAngularDamping(material.angularDamping);
+      }
+      if (spec.dynamic && typeof desc.setAdditionalMassProperties === 'function') {
+        desc.setAdditionalMassProperties(
+          spec.mass,
+          vector3(spec.centerOfMass),
+          { x: 1, y: spec.inertiaY, z: 1 },
+          { x: 0, y: 0, z: 0, w: 1 },
+        );
+      }
+    } catch (error) {
+      // A desc can allocate binding-side storage, but it is not inserted into the world and
+      // cannot tear solver state. Non-trap failures here are still one bad body description.
+      if (!isNativeModuleTrap(error)) markIsolatedNativeAllocationFailure(error);
+      throw error;
     }
 
     // A retired body is interchangeable with a fresh one at the same collider contract —
@@ -3627,15 +3745,79 @@ export class Sg02DynamicBodyOwner {
     if (this.world.getRigidBody(rec.body.handle) === rec.body) this.world.removeRigidBody(rec.body);
   }
 
-  _queueNativeRebuildFailure(entity, error, spec = null) {
+  _queueNativeRebuildFailure(entity, error, spec = null, options = null) {
     consumePhysicsCommand(entity);
     consumeProjectileContinuation(entity);
-    this._pendingNativeRebuilds.set(entity.id, {
-      entity, life:entity.occupantGeneration, error, dynamic: (spec || resolvePhysicsBodySpec(entity))?.dynamic === true,
-      body:entity.physicsBody, proxy:entity.physicsBody?.collisionProxyManifest, revision:entity.physicsBody?.revision,
+    const prior = this._pendingNativeRebuilds.get(entity.id);
+    if (prior && prior.entity === entity && prior.life === entity.occupantGeneration) {
+      prior.error = error;
+      if (options?.preEngine === true) prior.preEngine = true;
+      return prior;
+    }
+    // A null spec here means spec construction itself just failed. Do not resolve it a second
+    // time inside failure bookkeeping: malformed accessors may be stateful, and the roster pass
+    // already counted that attempt. The authored body contract is enough to classify the lane.
+    const resolvedSpec = spec;
+    const contract = nativeBodyFailureContract(entity);
+    const pending = {
+      entity, life:entity.occupantGeneration, error,
+      dynamic: resolvedSpec ? resolvedSpec.dynamic === true : contract.body?.dynamic === true,
+      body:contract.body, proxy:contract.proxy, revision:contract.revision,
       attempts:1, lastAttemptSerial:this._syncSerial,
+      nextRetrySerial:this._syncSerial + playerNativeBodyRebuildGapTicks(1),
+      preEngine:options?.preEngine === true,
       failureReceipt:markPhysicsBodyNativeFailure(entity,this),
-    });
+    };
+    this._pendingNativeRebuilds.set(entity.id, pending);
+    return pending;
+  }
+
+  _playerNativeRebuildBackedOff(entity) {
+    const pending = this._pendingNativeRebuilds.get(entity.id);
+    return !!(pending && pending.entity === entity && pending.life === entity.occupantGeneration
+      && entity.isPlayer === true && this._syncSerial < (pending.nextRetrySerial ?? 0));
+  }
+
+  _withdrawRecordForNativeFailure(entity) {
+    const rec = this.records.get(entity.id);
+    if (!rec) return true;
+    const priorLife = recordBelongsToPriorLife(rec, entity);
+    if (!priorLife && rec.entity !== entity) return false;
+    if (!priorLife) this._parkRecordAttachments(rec, true);
+    return this._removeRecord(entity.id, rec, { priorLife }) !== false;
+  }
+
+  _queuePreEngineSpecFailure(entity, error) {
+    // A body whose spec can no longer even be read is not safe to keep stepping under the
+    // last good contract. Withdraw it through the same attachment-preserving path a failed
+    // rebuild uses; the retry ladder then decides whether the authored body can return.
+    this._withdrawRecordForNativeFailure(entity);
+    const pending = this._queueNativeRebuildFailure(entity, error, null, { preEngine: true });
+    // The roster pass itself just made this attempt. Count it here so the resume pass does not
+    // immediately resolve the same malformed spec a second time in one sync.
+    if (pending.lastAttemptSerial !== this._syncSerial) {
+      pending.lastAttemptSerial = this._syncSerial;
+      pending.attempts++;
+      this._noteNativeRebuildFailure(entity.id, pending, error, { preEngine: true });
+    }
+    return pending;
+  }
+
+  _noteNativeRebuildFailure(id, pending, error, options = null) {
+    pending.error = error;
+    if (options?.preEngine === true) pending.preEngine = true;
+    const entity = pending.entity;
+    if (entity && entity.isPlayer === true) {
+      pending.nextRetrySerial = this._syncSerial + playerNativeBodyRebuildGapTicks(pending.attempts);
+    }
+    if (pending.dynamic === true && pending.attempts >= nativeBodyRebuildAttemptLimit(entity) && pending.exhausted !== true) {
+      pending.exhausted = true;
+      this._exhaustedNativeBodyRebuilds.push({
+        id, entity, life: pending.life, attempts: pending.attempts,
+        preEngine: pending.preEngine === true,
+        error: String(error && error.message ? error.message : error),
+      });
+    }
   }
 
   takeExhaustedNativeBodyRebuilds() {
@@ -3672,12 +3854,24 @@ export class Sg02DynamicBodyOwner {
         clearPhysicsBodyNativeFailure(entity,this,pending.failureReceipt);
         this._pendingNativeRebuilds.delete(id);continue;
       }
-      const body=entity.physicsBody,proxy=body?.collisionProxyManifest,revision=body?.revision;
+      const contract=nativeBodyFailureContract(entity);
+      const body=contract.body,proxy=contract.proxy,revision=contract.revision;
       if (pending.body!==body || pending.proxy!==proxy || pending.revision!==revision) {
-        Object.assign(pending,{body,proxy,revision,attempts:0,exhausted:false, failureReceipt:markPhysicsBodyNativeFailure(entity,this)});
+        Object.assign(pending,{body,proxy,revision,attempts:0,exhausted:false,nextRetrySerial:this._syncSerial,failureReceipt:markPhysicsBodyNativeFailure(entity,this)});
       }
-      const spec=resolvePhysicsBodySpec(entity);
-      if (!spec || pending.attempts>=4 || pending.lastAttemptSerial===this._syncSerial) continue;
+      const attemptLimit = nativeBodyRebuildAttemptLimit(entity);
+      if (pending.attempts>=attemptLimit || pending.lastAttemptSerial===this._syncSerial) continue;
+      if (entity.isPlayer === true && this._syncSerial < (pending.nextRetrySerial ?? 0)) continue;
+      let spec=null;
+      try {
+        spec=resolvePhysicsBodySpec(entity);
+      } catch (error) {
+        if (isNativeModuleTrap(error)) throw error;
+        pending.lastAttemptSerial=this._syncSerial;pending.attempts++;
+        this._noteNativeRebuildFailure(id,pending,error,{preEngine:true});
+        continue;
+      }
+      if (!spec) continue;
       pending.lastAttemptSerial=this._syncSerial;pending.attempts++;
       try {
         const next=this._createRecord(entity,spec);
@@ -3689,17 +3883,11 @@ export class Sg02DynamicBodyOwner {
         this._pendingNativeRebuilds.delete(id);
       } catch (error) {
         // See _createRecord: only a native allocation failure with complete partial-birth
-        // rollback is entity-local. Everything else stays fail-closed because retrying or
-        // stepping past it can publish torn shared owner/world state.
+        // rollback, or an error before shared native state is touched, is entity-local.
+        // Everything else stays fail-closed because retrying or stepping past it can publish
+        // torn shared owner/world state.
         if (!isIsolatedNativeAllocationFailure(error)) throw error;
-        pending.error=error;
-        if (pending.dynamic === true && pending.attempts >= 4 && pending.exhausted !== true) {
-          pending.exhausted = true;
-          this._exhaustedNativeBodyRebuilds.push({
-            id, entity, life: pending.life, attempts: pending.attempts,
-            error: String(error && error.message ? error.message : error),
-          });
-        }
+        this._noteNativeRebuildFailure(id,pending,error);
       }
     }
     for (const [id, parked] of this._suspendedAttachments) {
@@ -3866,7 +4054,24 @@ export class Sg02DynamicBodyOwner {
       && rec.entity === entity && this._reboundEntityIds.has(id));
     // Compound-proxy membership is part of the collider identity: a station gaining/losing its
     // manifest (or switching manifests) rebuilds the static body, same as any other spec change.
-    const proxyId = proxyIdForEntity(entity, spec);
+    // Proxy resolution itself is pre-native work. A bad accessor or malformed manifest belongs
+    // to this body, not to the shared solver, so it follows the same quarantine/retry lane as a
+    // rolled-back native allocation instead of ending the run.
+    let proxyId = null;
+    try {
+      proxyId = proxyIdForEntity(entity, spec);
+    } catch (error) {
+      if (isNativeModuleTrap(error)) throw error;
+      if (rec) {
+        if (rec.entity === entity) this._parkRecordAttachments(rec, true);
+        if (this._removeRecord(entity.id, rec) === false) {
+          rec.entity = entity;
+          return rec;
+        }
+      }
+      this._queueNativeRebuildFailure(entity, error, spec, { preEngine: true });
+      return null;
+    }
     if (!recordMatchesSpec(rec, spec) || (rec && rec.proxyId !== proxyId)) {
       if (rec && rec.proxyId === proxyId && massPropertiesOnlyChanged(rec, spec) && this._updateMassPropertiesInPlace(rec, spec)) {
         rec.entity = entity;

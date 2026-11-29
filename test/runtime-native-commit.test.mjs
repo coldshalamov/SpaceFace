@@ -5,8 +5,10 @@ import { createGameState } from '../src/core/gameState.js';
 import { physics } from '../src/core/physics.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { combat } from '../src/systems/combat.js';
 import { createSimulation } from '../src/core/sim.js';
-import { physicsBodyNativeReady, queuePhysicsImpulse, writePhysicsControl } from '../src/core/physicsAuthority.js';
+import { physicsBodyNativeReady, queuePhysicsImpulse, resolvePhysicsBodySpec, writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
 
@@ -451,6 +453,221 @@ test('the ordinary solve admits 13 required Wasps while one failed native birth 
       owner.world.createRigidBody = previousBody;
     }
   } finally {
+    sim.dispose();
+    owner.dispose();
+  }
+});
+test('a pre-engine body-spec failure is quarantined and retried before any native mint', async () => {
+  const owner = await nativeOwner();
+  const rock = actor(1, true);
+  const fault = new Error('body spec construction failed before native mint');
+  let specThrows = true;
+  let bodyMints = 0;
+  Object.defineProperty(rock.physicsBody, 'centerOfMass', {
+    configurable: true,
+    get() {
+      if (specThrows) throw fault;
+      return undefined;
+    },
+  });
+  const createRigidBody = owner.world.createRigidBody;
+  owner.world.createRigidBody = function (...args) {
+    bodyMints++;
+    return createRigidBody.apply(this, args);
+  };
+  const sync = () => owner.syncFromEntityLayers([], [rock], 1, null, { requireDynamicMints: true });
+  try {
+    assert.doesNotThrow(sync);
+    assert.equal(bodyMints, 0, 'the first failure happens before native insertion');
+    assert.equal(owner.records.has(rock.id), false);
+    assert.equal(owner._pendingNativeRebuilds.get(rock.id)?.preEngine, true);
+    assert.equal(owner._pendingNativeRebuilds.get(rock.id)?.attempts, 1);
+    assert.equal(physicsBodyNativeReady(rock), false);
+
+    sync();
+    assert.equal(owner._pendingNativeRebuilds.get(rock.id)?.attempts, 2);
+    sync();
+    assert.equal(owner._pendingNativeRebuilds.get(rock.id)?.attempts, 3);
+    assert.equal(bodyMints, 0, 'every failed retry still stops before the engine');
+
+    specThrows = false;
+    sync();
+    assert.equal(owner.records.has(rock.id), true, 'the next healthy read mints through the retry lane');
+    assert.equal(owner._pendingNativeRebuilds.has(rock.id), false);
+    assert.equal(physicsBodyNativeReady(rock), true);
+    assert.equal(bodyMints, 1);
+
+    specThrows = true;
+    rock.physicsBody.revision = 1;
+    Object.defineProperty(rock.physicsBody, 'centerOfMass', {
+      configurable: true,
+      get() {
+        if (specThrows) throw fault;
+        return undefined;
+      },
+    });
+    sync();
+    assert.equal(owner.records.has(rock.id), false,
+      'a live body whose revised spec becomes unreadable is withdrawn instead of stepped stale');
+    assert.equal(owner._pendingNativeRebuilds.get(rock.id)?.preEngine, true);
+    specThrows = false;
+    sync();
+    assert.equal(owner.records.has(rock.id), true, 'the same life returns when the revised spec reads again');
+    assert.equal(owner._pendingNativeRebuilds.has(rock.id), false);
+  } finally {
+    owner.world.createRigidBody = createRigidBody;
+    owner.dispose();
+  }
+});
+
+test('a player pre-engine spec failure observes the same deterministic retry backoff', async () => {
+  const owner = await nativeOwner();
+  const pilotRock = actor(1, true);
+  pilotRock.isPlayer = true;
+  const fault = new Error('player body spec construction failed before native mint');
+  let specThrows = true;
+  Object.defineProperty(pilotRock.physicsBody, 'centerOfMass', {
+    configurable: true,
+    get() {
+      if (specThrows) throw fault;
+      return undefined;
+    },
+  });
+  const sync = () => owner.syncFromEntityLayers([], [pilotRock], 1, null, { requireDynamicMints: true });
+  try {
+    sync();
+    assert.equal(owner._pendingNativeRebuilds.get(pilotRock.id)?.attempts, 1);
+    sync();
+    assert.equal(owner._pendingNativeRebuilds.get(pilotRock.id)?.attempts, 2);
+    sync();
+    assert.equal(owner._pendingNativeRebuilds.get(pilotRock.id)?.attempts, 2,
+      'the next player retry waits for the backoff edge instead of firing every sync');
+    specThrows = false;
+    sync();
+    assert.equal(owner.records.has(pilotRock.id), true);
+    assert.equal(owner._pendingNativeRebuilds.has(pilotRock.id), false);
+  } finally {
+    owner.dispose();
+  }
+});
+
+test('a pre-engine proxy failure is quarantined and retried before any native mint', async () => {
+  const owner = await nativeOwner();
+  const rock = actor(1, true);
+  resolvePhysicsBodySpec(rock);
+  const fault = new Error('collision proxy construction failed before native mint');
+  let proxyThrows = true;
+  let bodyMints = 0;
+  Object.defineProperty(rock.physicsBody, 'collisionProxyManifest', {
+    configurable: true,
+    get() {
+      if (proxyThrows) throw fault;
+      return undefined;
+    },
+  });
+  const createRigidBody = owner.world.createRigidBody;
+  owner.world.createRigidBody = function (...args) {
+    bodyMints++;
+    return createRigidBody.apply(this, args);
+  };
+  const sync = () => owner.syncFromEntityLayers([], [rock], 1, null, { requireDynamicMints: true });
+  try {
+    assert.doesNotThrow(sync);
+    assert.equal(bodyMints, 0, 'proxy resolution never reaches native insertion');
+    assert.equal(owner.records.has(rock.id), false);
+    assert.equal(owner._pendingNativeRebuilds.get(rock.id)?.preEngine, true);
+    assert.equal(owner._pendingNativeRebuilds.get(rock.id)?.attempts, 1);
+
+    sync();
+    assert.equal(bodyMints, 0);
+    assert.equal(owner._pendingNativeRebuilds.get(rock.id)?.attempts, 2);
+    proxyThrows = false;
+    sync();
+    assert.equal(owner.records.has(rock.id), true, 'the first readable proxy pass mints normally');
+    assert.equal(owner._pendingNativeRebuilds.has(rock.id), false);
+    assert.equal(physicsBodyNativeReady(rock), true);
+    assert.equal(bodyMints, 1);
+  } finally {
+    owner.world.createRigidBody = createRigidBody;
+    owner.dispose();
+  }
+});
+
+test('an unmintable player ship backs off, then enters ship-lost recovery instead of despawning', async () => {
+  const sim = createSimulation({ systems: [physics, combat], updateOrder: [physics] });
+  const owner = await nativeOwner();
+  const { state } = sim;
+  const facade = sim.registry.get('physics');
+  const destroyed = [];
+  sim.bus.on('entity:destroyed', (payload) => destroyed.push(payload));
+  facade._sg02 = owner;
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  const pilot = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, pos: { x: 0, z: 0 } }));
+  state.playerId = pilot.id;
+  const fault = new Error('player native birth allocation refused');
+  const createCollider = owner.world.createCollider;
+  const createRigidBody = owner.world.createRigidBody;
+  let bodyAttempts = 0;
+  let colliderCalls = 0;
+  owner.world.createRigidBody = function (...args) {
+    bodyAttempts++;
+    return createRigidBody.apply(this, args);
+  };
+  owner.world.createCollider = function (...args) {
+    colliderCalls++;
+    throw fault;
+  };
+  try {
+    const attemptsByStep = [];
+    const attemptSteps = [];
+    let steps = 0;
+    let lastAttempts = 0;
+    for (let i = 0; i < 8; i++) {
+      sim.step(DT);
+      steps++;
+      attemptsByStep.push(bodyAttempts);
+      if (bodyAttempts > lastAttempts) {
+        attemptSteps.push(steps);
+        lastAttempts = bodyAttempts;
+      }
+    }
+    assert.deepEqual(attemptsByStep, [1, 2, 2, 3, 3, 3, 3, 4],
+      'the player ladder backs off deterministically instead of retrying every tick');
+    assert.equal(pilot.alive, true, 'the ordinary four-attempt NPC despawn point does not remove the player');
+    assert.equal(state.entities.get(pilot.id), pilot);
+
+    while (bodyAttempts < 8 && steps < 180) {
+      sim.step(DT);
+      steps++;
+      if (bodyAttempts > lastAttempts) {
+        attemptSteps.push(steps);
+        lastAttempts = bodyAttempts;
+      }
+    }
+    assert.deepEqual(attemptSteps, [1, 2, 4, 8, 16, 32, 64, 124],
+      'retry gaps double in fixed steps and cap at one second');
+    assert.equal(bodyAttempts, 8, 'the extended player ladder admits defeat only after the capped backoff');
+    assert.equal(colliderCalls, 8);
+    assert.equal(pilot.alive, false);
+    assert.equal(pilot.flags?.defeated, true);
+    assert.equal(state.entities.get(pilot.id), pilot, 'ship-lost flow leaves the wreck for recovery');
+    assert.equal(state.combat.lastPlayerDefeat?.context, 'physics_failure');
+    assert.equal(destroyed.some((payload) => payload?.entity === pilot), false,
+      'no lifetime despawn receipt is published for the player');
+
+    const diagnostic = facade._diag.nativeBodyQuarantines?.at(-1);
+    assert.equal(diagnostic?.id, pilot.id);
+    assert.equal(diagnostic?.player, true);
+    assert.equal(diagnostic?.outcome, 'player-defeat');
+    assert.equal(diagnostic?.attempts, 8);
+    assert.match(String(diagnostic?.error), /player native birth allocation refused/);
+
+    sim.step(DT);
+    assert.equal(state.entities.get(pilot.id), pilot, 'the corpse sweep still cannot silently delete the pilot');
+  } finally {
+    owner.world.createCollider = createCollider;
+    owner.world.createRigidBody = createRigidBody;
     sim.dispose();
     owner.dispose();
   }

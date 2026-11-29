@@ -505,6 +505,7 @@ export const physics = {
       const entity = row?.entity;
       if (!entity || state.entities?.get(row.id) !== entity || entity.alive === false
         || entity.occupantGeneration !== row.life) continue;
+      const isPlayer = state.playerId != null && row.id === state.playerId;
       const diagnostic = {
         kind: 'native-body-quarantined',
         id: row.id,
@@ -512,11 +513,29 @@ export const physics = {
         life: row.life,
         attempts: row.attempts,
         tick: state.tick,
+        player: isPlayer,
+        preEngine: row.preEngine === true,
+        outcome: isPlayer ? 'player-defeat' : 'despawn',
         error: String(row.error || 'unknown native body construction failure').slice(0, 240),
       };
       const log = this._diag.nativeBodyQuarantines;
       log.push(diagnostic);
       if (log.length > 16) log.splice(0, log.length - 16);
+      if (isPlayer) {
+        // The lifetime table must never silently delete the pilot's hull. Combat owns the
+        // ordinary ship-lost transition: leave the wreck in the world, publish the after-action
+        // receipt, and let recovery/permadeath resolve exactly as any other player death does.
+        const combat = this.registry?.get?.('combat');
+        if (combat && typeof combat.kill === 'function') {
+          combat.kill(entity, null, {
+            context: 'physics_failure',
+            tag: 'physics_failure',
+            origin: { kind: 'physics_failure', id: PHYSICS_NATIVE_BODY_FAILED_REASON },
+            dominantLayer: 'hull',
+          });
+        }
+        continue;
+      }
       if (typeof removeEntity === 'function') {
         removeEntity(row.id, { reason: PHYSICS_NATIVE_BODY_FAILED_REASON });
       }

@@ -31,15 +31,23 @@ export function createOrchardCollarState(progress = [0, 0, 0], cycles = [0, 0, 0
     progress: [...progress], cycles: [...cycles] };
 }
 
+// A malformed proxy accessor belongs to the body being built, not to Orchard shared state. The
+// SG-02 pre-native construction lane resolves the same manifest again and quarantines that failure;
+// the identity probe must not rethrow it before that lane can classify it.
+function authoredCollisionProxyId(entity) {
+  try { return entity?.physicsBody?.collisionProxyManifest?.id; }
+  catch { return null; }
+}
+
 export function claimsOrchardFrame(entity) {
   return entity?.data?.orchardCollars !== undefined
     || (entity?.data?.orchardId === 'anvil_storm_orchard' && entity?.data?.orchardKind === 'frame')
-    || entity?.physicsBody?.collisionProxyManifest?.id === ORCHARD_FRAME_BODY_ID;
+    || authoredCollisionProxyId(entity) === ORCHARD_FRAME_BODY_ID;
 }
 
 export function claimsOrchardPod(entity) {
   return (entity?.data?.orchardId === 'anvil_storm_orchard' && entity?.data?.orchardKind === 'pod')
-    || entity?.physicsBody?.collisionProxyManifest?.id === ORCHARD_POD_BODY_ID;
+    || authoredCollisionProxyId(entity) === ORCHARD_POD_BODY_ID;
 }
 
 function inertTree(value, seen = new Set()) {

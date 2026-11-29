@@ -71,8 +71,20 @@ const TELEMETRY = new WeakMap();
 const NATIVE_BODY_FAILURES = new WeakMap();
 export function markPhysicsBodyNativeFailure(entity, owner) {
   if (!entity) return null;
-  const body=entity.physicsBody;
-  const receipt={owner,life:entity.occupantGeneration,body,proxy:body?.collisionProxyManifest,revision:body?.revision};
+  // The failure lane exists precisely because body/proxy authoring may be malformed. Read the
+  // receipt fields defensively: rethrowing the same accessor fault here would escape quarantine.
+  let body = null;
+  try {
+    const authored = entity.physicsBody;
+    body = authored && typeof authored === 'object' ? authored : null;
+  } catch { body = null; }
+  let proxy;
+  try { proxy = body?.collisionProxyManifest; }
+  catch { proxy = undefined; }
+  let revision;
+  try { revision = body?.revision; }
+  catch { revision = undefined; }
+  const receipt={owner,life:entity.occupantGeneration,body,proxy,revision};
   NATIVE_BODY_FAILURES.set(entity,receipt);
   return receipt;
 }
