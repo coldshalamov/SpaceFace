@@ -3,6 +3,74 @@
  * Copyright 2010-2026 Three.js Authors
  * SPDX-License-Identifier: MIT
  */
+
+/*
+ * SPACEFACE PATCH INDEX. This is three.js r184 (REVISION in three.core.js) with local patches.
+ * The list is an index, not the truth: before any upgrade, diff this file against pristine r184
+ * three.module.js and carry every hunk forward (or retire its caller). Hunks are findable by
+ * "SpaceFace", "spaceface", "_sf" and "__sf". addons/utils/WorkerPool.js is patched too (end).
+ *
+ * Scene graph and matrices
+ *  - Object3D.castShadow accessor, _shadowCasterRegistry, eachShadowCaster, exported
+ *    spacefaceShadowCastersIn: shadow maps walk a caster registry, not the scene (Pole E).
+ *    userData.sfShadowCastSubset narrows it: src/render/shadowDepthAdmission.js.
+ *  - updateMatrixWorld frozen-subtree skip and transform-signature memo (PERF-59, PERF-138);
+ *    Object3D._sfPresentedMatrixPass and spacefaceUnfreezeStaticAncestors wrapping add/attach.
+ *    Callers: src/render/staticChildMatrices.js and the userData.sfMatrixFrozen owners.
+ * Program readiness
+ *  - exported spacefaceSelectedProgramDeferred: setProgram defers an unlinked program while
+ *    renderer.__sfUnreadyDrawGuardDepth > 0, through renderer.__sfDeferSelectedProgram.
+ *    Callers: src/render/bloom.js installUnreadyDrawGuard, src/render/openingGpuAdmission.js.
+ *  - renderBufferDirect(..., admitProgram) with getProgram/setProgram admitProgram: a draw proves
+ *    its exact variant before acquireProgram and returns false when refused; the function carries
+ *    spacefaceSelectsPresentedProgram. Used by bloom.js only when
+ *    globalThis.__sfRfx.exactPresentedProgramSelection === true (measurement harness).
+ *  - _sfUnreadyDrawSerial and renderer.__sfMarkCaptureDrawUnready: a refused or first-link draw
+ *    voids any retained capture or program tag below.
+ *  - WebGLPrograms idleProgramLimit renderer parameter (released programs idle-cached):
+ *    src/render/renderer.js. WebGLProgram.isReady after destroy() reports true so pollers release.
+ *    compile(scene, camera, targetScene) collects lights from targetScene (asset precompile).
+ * Exact-target admission
+ *  - canFilterExactTargetDrawables, renderExactTargetDrawables, projectObject
+ *    exactTargetDrawables/pruneBranches, __sfExactTargetTouch: src/render/openingGpuAdmission.js.
+ * Capture, replay and quad pass
+ *  - renderAndCaptureList / renderCapturedList (PERF-138, W138-W142): the AO normal pass replays
+ *    the colour pass's sorted list. Capture and replay are per-call requests
+ *    (_sfCaptureRequest, _sfReplayRequest, _sfCompletedCapture); a scene.onBeforeRender flagged
+ *    spacefaceDynamicBufferHook receives the capture so dynamic buffers publish once.
+ *    Callers: src/render/post/spaceRenderGraph.js (settings.video.renderGraph, the High preset),
+ *    src/render/dynamicBufferRanges.js, src/render/worker/pictureGpuAdmission.js,
+ *    scripts/lib/depthNormalReplay.mjs.
+ *  - __sfRetainRigidNormalSubmission with _sfRigidNormalReplay: setProgram keeps the normal-pass
+ *    program across rigid draws. Only scripts/lib/depthNormalReplay.mjs sets it.
+ *  - renderQuadPass (W140 F-A): fullscreen post quad without the render() prelude.
+ *    Callers: src/render/bloom.js, src/render/post/spaceRenderGraph.js.
+ *  - Render-list sorter flag sortsWholeList: src/render/opaqueStateSort.js.
+ * Compiled world draw commands (off unless globalThis.__sfRfx.compiledWorldDrawCommands === true)
+ *  - renderCompiledWorld, _sfCompiledDrawScope, compiledWorldSource, selectCompiledWorldProgram,
+ *    submitCompiledWorldDraw, projectMesh and projectObject projectionCommands,
+ *    WebGLBindingStates.setup(compiledRigid, layout, metrics) VAO-lookup skip,
+ *    WebGLState.isCurrentProgram, and the rigidNormal* hook snapshots.
+ *    Callers: src/render/compiledWorldDrawCommands.js, src/render/post/spaceRenderGraph.js,
+ *    src/render/arenaSets/foundrySet.js, src/render/worker/*.
+ * Buffers and textures
+ *  - WebGLAttributes resize failures carry __sfBufferResizeDiagnostic:
+ *    src/render/bufferResizeDiagnostic.js. WebGLBindingStates walks the linked attribute order.
+ *  - WebGLObjects.invalidateGeometry and renderer.invalidateGeometryUpload:
+ *    src/render/startupGpuResidency.js.
+ *  - getEmptyShadowTexture: a shadow sampler with no map yet binds a comparison depth texture.
+ *  - PMREMGenerator.fromScene options.depthBuffer (default true): src/render/renderer.js
+ *    environment bake, src/render/worker/pictureFoundryEnvironment.js.
+ * Context loss
+ *  - createGLContextState / initGLContext / restoreGLContext: every context-bound manager and the
+ *    three scratch framebuffers are rebuilt per context (upstream reused the dead framebuffers);
+ *    restore re-applies clear colour, outputColorSpace and the default target. WebXRManager reads
+ *    renderer.getContext() lazily. dispose() deletes the scratch framebuffers.
+ *  - renderer.replaceLostCanvas(canvas, context) adopts a fresh WebGL2 canvas after a loss:
+ *    src/render/contextResourceLifecycle.js replaceLostWebGlCanvas.
+ * addons/utils/WorkerPool.js
+ *  - trimIdleWorkers(): src/render/assetLoader.js trimIdleKtx2Workers (window GPU park).
+ */
 import { Matrix3, Object3D, Vector2, Color, Vector3, mergeUniforms, CubeUVReflectionMapping, Mesh, BoxGeometry, ShaderMaterial, BackSide, cloneUniforms, Matrix4, InstancedMesh, MeshStandardMaterial, MeshPhysicalMaterial, ColorManagement, SRGBTransfer, PlaneGeometry, FrontSide, getUnlitUniformColorSpace, IntType, warn, HalfFloatType, UnsignedByteType, FloatType, RGBAFormat, Plane, CubeReflectionMapping, CubeRefractionMapping, BufferGeometry, OrthographicCamera, PerspectiveCamera, NoToneMapping, MeshBasicMaterial, error, NoBlending, WebGLRenderTarget, BufferAttribute, LinearSRGBColorSpace, LinearFilter, CubeTexture, LinearMipmapLinearFilter, CubeCamera, EquirectangularReflectionMapping, EquirectangularRefractionMapping, warnOnce, Uint32BufferAttribute, Uint16BufferAttribute, DataArrayTexture, Vector4, DepthTexture, Float32BufferAttribute, RawShaderMaterial, CustomToneMapping, NeutralToneMapping, AgXToneMapping, ACESFilmicToneMapping, CineonToneMapping, ReinhardToneMapping, LinearToneMapping, Data3DTexture, GreaterEqualCompare, LessEqualCompare, Texture, GLSL3, VSMShadowMap, PCFShadowMap, AddOperation, MixOperation, MultiplyOperation, LinearTransfer, UniformsUtils, DoubleSide, NormalBlending, TangentSpaceNormalMap, ObjectSpaceNormalMap, Layers, Material, MeshNormalMaterial, RGFormat, RG11_EAC_Format, RED_GREEN_RGTC2_Format, MeshDepthMaterial, MeshDistanceMaterial, PCFSoftShadowMap, DepthFormat, NearestFilter, CubeDepthTexture, UnsignedIntType, Frustum, LessEqualDepth, ReverseSubtractEquation, SubtractEquation, AddEquation, OneMinusConstantAlphaFactor, ConstantAlphaFactor, OneMinusConstantColorFactor, ConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, DstAlphaFactor, DstColorFactor, SrcAlphaSaturateFactor, SrcAlphaFactor, SrcColorFactor, OneFactor, ZeroFactor, NotEqualDepth, GreaterDepth, GreaterEqualDepth, EqualDepth, LessDepth, AlwaysDepth, NeverDepth, CullFaceNone, CullFaceBack, CullFaceFront, CustomBlending, MultiplyBlending, SubtractiveBlending, AdditiveBlending, ReversedDepthFuncs, MinEquation, MaxEquation, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, LinearMipmapNearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, NotEqualCompare, GreaterCompare, EqualCompare, LessCompare, AlwaysCompare, NeverCompare, NoColorSpace, DepthStencilFormat, getByteLength, UnsignedInt248Type, UnsignedShortType, createElementNS, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt5999Type, UnsignedInt101111Type, ByteType, ShortType, AlphaFormat, RGBFormat, RedFormat, RedIntegerFormat, RGIntegerFormat, RGBAIntegerFormat, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, SIGNED_RED_GREEN_RGTC2_Format, ExternalTexture, EventDispatcher, ArrayCamera, WebXRController, RAD2DEG, DataTexture, createCanvasElement, SRGBColorSpace, REVISION, log, WebGLCoordinateSystem, probeAsync } from './three.core.js';
 export { AdditiveAnimationBlendMode, AlwaysStencilFunc, AmbientLight, AnimationAction, AnimationClip, AnimationLoader, AnimationMixer, AnimationObjectGroup, AnimationUtils, ArcCurve, ArrowHelper, AttachedBindMode, Audio, AudioAnalyser, AudioContext, AudioListener, AudioLoader, AxesHelper, BasicDepthPacking, BasicShadowMap, BatchedMesh, BezierInterpolant, Bone, BooleanKeyframeTrack, Box2, Box3, Box3Helper, BoxHelper, BufferGeometryLoader, Cache, Camera, CameraHelper, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Clock, ColorKeyframeTrack, Compatibility, CompressedArrayTexture, CompressedCubeTexture, CompressedTexture, CompressedTextureLoader, ConeGeometry, Controls, CubeTextureLoader, CubicBezierCurve, CubicBezierCurve3, CubicInterpolant, CullFaceFrontBack, Curve, CurvePath, CylinderGeometry, Cylindrical, DataTextureLoader, DataUtils, DecrementStencilOp, DecrementWrapStencilOp, DefaultLoadingManager, DetachedBindMode, DirectionalLight, DirectionalLightHelper, DiscreteInterpolant, DodecahedronGeometry, DynamicCopyUsage, DynamicDrawUsage, DynamicReadUsage, EdgesGeometry, EllipseCurve, EqualStencilFunc, Euler, ExtrudeGeometry, FileLoader, Float16BufferAttribute, Fog, FogExp2, FramebufferTexture, FrustumArray, GLBufferAttribute, GLSL1, GreaterEqualStencilFunc, GreaterStencilFunc, GridHelper, Group, HTMLTexture, HemisphereLight, HemisphereLightHelper, IcosahedronGeometry, ImageBitmapLoader, ImageLoader, ImageUtils, IncrementStencilOp, IncrementWrapStencilOp, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, Int16BufferAttribute, Int32BufferAttribute, Int8BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, Interpolant, InterpolateBezier, InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, InterpolationSamplingMode, InterpolationSamplingType, InvertStencilOp, KeepStencilOp, KeyframeTrack, LOD, LatheGeometry, LessEqualStencilFunc, LessStencilFunc, Light, LightProbe, Line, Line3, LineBasicMaterial, LineCurve, LineCurve3, LineDashedMaterial, LineLoop, LineSegments, LinearInterpolant, LinearMipMapLinearFilter, LinearMipMapNearestFilter, Loader, LoaderUtils, LoadingManager, LoopOnce, LoopPingPong, LoopRepeat, MOUSE, Material, MaterialBlending, MaterialLoader, MathUtils, Matrix2, MeshLambertMaterial, MeshMatcapMaterial, MeshNormalMaterial, MeshPhongMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshToonMaterial, NearestMipMapLinearFilter, NearestMipMapNearestFilter, NeverStencilFunc, NoNormalPacking, NormalAnimationBlendMode, NormalGAPacking, NormalRGPacking, NotEqualStencilFunc, NumberKeyframeTrack, Object3D, ObjectLoader, OctahedronGeometry, Path, PlaneHelper, PointLight, PointLightHelper, Points, PointsMaterial, PolarGridHelper, PolyhedronGeometry, PositionalAudio, PropertyBinding, PropertyMixer, QuadraticBezierCurve, QuadraticBezierCurve3, Quaternion, QuaternionKeyframeTrack, QuaternionLinearInterpolant, RGBADepthPacking, RGBDepthPacking, RGBIntegerFormat, RGDepthPacking, Ray, Raycaster, RectAreaLight, RenderTarget, RenderTarget3D, ReplaceStencilOp, RingGeometry, Scene, ShadowMaterial, Shape, ShapeGeometry, ShapePath, ShapeUtils, Skeleton, SkeletonHelper, SkinnedMesh, Source, Sphere, SphereGeometry, Spherical, SphericalHarmonics3, SplineCurve, SpotLight, SpotLightHelper, Sprite, SpriteMaterial, StaticCopyUsage, StaticDrawUsage, StaticReadUsage, StereoCamera, StreamCopyUsage, StreamDrawUsage, StreamReadUsage, StringKeyframeTrack, TOUCH, TetrahedronGeometry, TextureLoader, TextureUtils, Timer, TimestampQuery, TorusGeometry, TorusKnotGeometry, Triangle, TriangleFanDrawMode, TriangleStripDrawMode, TrianglesDrawMode, TubeGeometry, UVMapping, Uint8BufferAttribute, Uint8ClampedBufferAttribute, Uniform, UniformsGroup, VectorKeyframeTrack, VideoFrameTexture, VideoTexture, WebGL3DRenderTarget, WebGLArrayRenderTarget, WebGPUCoordinateSystem, WireframeGeometry, WrapAroundEnding, ZeroCurvatureEnding, ZeroSlopeEnding, ZeroStencilOp, getConsoleFunction, setConsoleFunction } from './three.core.js';
 

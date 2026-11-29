@@ -151,6 +151,7 @@ export class WorkerPool {
 	}
 
 	/**
+	 * SpaceFace patch (not upstream). Caller: src/render/assetLoader.js trimIdleKtx2Workers.
 	 * Retire idle workers without changing capacity, queued jobs or active jobs.
 	 * A later post creates a fresh worker in the released slot.
 	 */
