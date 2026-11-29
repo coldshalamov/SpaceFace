@@ -84,10 +84,11 @@
     },
     "programsAfterVeil": {
       "direction": "lower",
-      "budget": 4,
+      "budget": 1,
       "tolerancePct": 0,
       "toleranceAbs": 2,
-      "setFrom": ".devshots/perf/r1-lead2-1313"
+      "setFrom": ".devshots/perf/check-backend-20261129-140111",
+      "setCommit": "ec0da7303e"
     },
     "programsOnGlass": {
       "direction": "exact",
@@ -96,10 +97,11 @@
     },
     "bodiesLate": {
       "direction": "lower",
-      "budget": 11,
+      "budget": 3,
       "tolerancePct": 25,
       "toleranceAbs": 3,
-      "setFrom": ".devshots/perf/r1-lead2-1313"
+      "setFrom": ".devshots/perf/check-backend-20261129-140111",
+      "setCommit": "ec0da7303e"
     },
     "standIns": {
       "direction": "lower",
