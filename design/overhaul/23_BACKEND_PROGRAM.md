@@ -42,7 +42,7 @@ them. A packet file exists where named; otherwise the row IS the brief.
 | R13 | **World feed (S2, FEED-1)**: everything drawn reads C1 from the fresh feed; the mirror is for UI, saves and inspect only; the reply/ACK path never lags seconds | Ends "positions freeze while effects play, then blip" (if MIRROR-FEED confirms the mechanism) | 1–2 | medium-high: transport, UI reading the mirror, saves (P≈0.5 × 0.6) | migrate one entity type at a time; NET-5 drawn-vs-pose = 0 per type; save round-trip tests; mirror kept for UI | brief after MIRROR-FEED reports |
 | R14 | **Content library (S4, CONTENT-1)**: the run manifest is loaded, compiled and uploaded before the veil, resident for the run, pools sized to the manifest's worst case | Pop-in and post-veil stalls impossible by construction | 2 | medium: load time and memory grow; a missing manifest entry pops (P≈0.4 × 0.5) | time-to-control and peak-memory budgets in R2; manifest completeness test against the wave plan; markers-on-glass = 0 | brief after R3 + R12 |
 | R15 | **Player ship merged by material (render-world spike)** | ≈ −24 draws, ≈ −1 ms; the cleanest first test of the render world (one entity, no content dependency) | 0.5–1 | medium: per-part hit flash, detach and damage visuals (P≈0.35 × 0.3) | pass bar set before building (draws −20, ms −0.8, NET-3 parity); revert if missed | renderer-writer queue |
-| R16 | **Material consolidation offline (ASSET-COOK-1)**: per-family materials, shared texture sets for siblings, KTX2 everywhere, strip dead emissive bindings, unify colour-in-tint vs colour-in-map | Fewer programs and draws (114 distinct materials today); faster uploads; consistent look | 1–2 | medium: look shifts (P≈0.4 × 0.3) | NET-3 visual baselines per family; program count line | Neon (3D taste) |
+| R16 | **Material consolidation offline (ASSET-COOK-1)** — do before R15/R17 (see scout verdicts): per-family materials, shared texture sets for siblings, KTX2 everywhere, strip dead emissive bindings, unify colour-in-tint vs colour-in-map | Fewer programs and draws (114 distinct materials today); faster uploads; consistent look | 1–2 | medium: look shifts (P≈0.4 × 0.3) | NET-3 visual baselines per family; program count line | Neon (3D taste) |
 | R17 | **Render world (S5, RENDER-WORLD-1)**: C1 → draw lists by material family; static arena merged at load; flat draw list instead of walking ~3,300 objects | ≈ −4 to −6 ms; draws ~157 → ~60 | 2–3 | high: visual parity across ships/props, picking, culling (P≈0.5 × 0.8) | only after R2, R12, R15 pass; category by category with NET-3 per category; delete old path per cutover | brief after R15 + RENDER-CORE-0 + CONVENTIONAL-1 |
 | R18 | **Effects system (S6, EFFECTS-1)**: one batched GPU effect system, effects as data, anchored to C1, driven by C2 | ≈ −2 ms; consistent effect timing and look | 2 | high: the look of every effect (P≈0.5 × 0.6) | NET-3 effect sheets (each effect at fixed ages); owner look check | brief after R17 slot |
 | R19 | **Post stack (S7, POST-1)**: one merged pass at native resolution | ≈ −2 ms GPU; prerequisite for 60 fps | 1 | medium: bloom and grade look (P≈0.35 × 0.3) | NET-3 | after R17 |
@@ -60,6 +60,25 @@ them. A packet file exists where named; otherwise the row IS the brief.
 - **W2 — 60 fps preset**, once main-thread work is ≤ ~8 ms and the GPU fits. It may need a cheaper post or ~0.55
   scale on the integrated GPU. Decide once, by measurement.
 - **W3 — Canvas HUD layer**, only if R5 cannot meet its budget in DOM.
+
+## Scout verdicts folded in (RENDER-CORE-0, receipt .devshots/fleet/runs/RENDER-CORE-0.neon2.2026-11-29T13-19-23/RECEIPT.md)
+- **Why every past batching trial lost:** each one wrapped the live per-entity Object3D + partsLibrary hierarchy
+  instead of replacing it. What won: static up-front merging + authored LOD1 (Foundry deck 3.87 draws; freighter
+  bow 308 → 15 draws). R17 law: an instanced actor has zero Object3Ds, zero proxy slots, zero per-frame bounds,
+  zero hit-flash material clones; every kind's fixed-capacity InstancedMesh and program is built behind the veil.
+- **R16 moves up — it is the prerequisite for R17:** 6,727 material slots across 829 GLBs share only 2,104 texture
+  sets; **4,623 (68.7%) are tint-only duplicates** (hornet ≈ 41 draws; Ashline 20, incl. 10 tiny Retro thruster
+  parts). Offline @gltf-transform: bake tint to vertex colour or per-instance colour, collapse to 1–3 materials per
+  hull, weld micro-parts, emit enemy LOD1. Offline = no runtime risk until cutover; NET-3 guards the look.
+- **Packages:** plain THREE.InstancedMesh (fits our 77 onBeforeCompile hooks); keep @gltf-transform (offline) and
+  three.quarks for 3D bursts; reject @three.ez/instanced-mesh (shader patching collides with our hooks),
+  pmndrs/postprocessing (peer three < 0.186; bloom.js already one merged composite), bitECS/miniplex (a second mirror).
+- **R20 decided: delete the worker-picture route** (~6,771 lines: src/render/worker/*, ordinaryFlightPicture.js,
+  pictureWorkerCandidate.js). It is gated off under the owner's settings, fails to mount when forced
+  (`roster-opening-stock-rejected`), adds +33.6 s to startup and 5.7 GiB commit.
+- **Live programs:** 135 programs compiled live in R6–R7 in the scout's run — R11 and R14 are not optional.
+- **Projected main thread at R6:** ~30 ms JS + ~7 ms browser → ~8 ms JS + ~2.5 ms browser (draw 10.9 → 2.8,
+  prepare 9.3 → 1.4, vfx 3.7 → 1.0, HUD per R5). Projection, not measurement.
 
 ## Failure modes we have already hit, and the guard for each
 | Failure mode | Seen | Guard |
