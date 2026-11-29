@@ -276,6 +276,11 @@ Claude; cheaper seats get exact jobs or they return shoddy work.
 
 ## 11. Closing gate
 
+**Stopped at the owner's request (03:59): the dsx queue was stopped mid SWARM-RAMP-1; that packet and
+DEAD-PATHS-1 are NOT done and their edits sit uncommitted (src/data/swarmBrood*.js, swarmMachine.js,
+src/ui/accessibility.js, src/main.js, src/data/swarmHangar.js, src/ui/screens/motionAsk.js deleted). The
+closing gate below was NOT run. Both are the next session's first jobs.**
+
 Pending at writing: the in-flight packets (neon1 POWERS-LOOK-2, neon2 ARENA-LOOK-1, devin3
 INVEST-REPLY-GAP-1, dsx TUNE-3 → SWARM-RAMP-1 → DEAD-PATHS-1). When all have ended: `npm run
 check:src-syntax`, `npm run check:src-imports`, `npm run test:fast`, `npm run check:sim`,
