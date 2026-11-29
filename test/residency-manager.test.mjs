@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import {
   createResidencyManager,
   geometryGpuResident,
+  instanceDrawHoldReason,
   instanceResidencyReason,
   invalidateResidencyContextGeneration,
   isResidencyProtected,
@@ -524,7 +525,8 @@ test('cancelRoot releases a pooled mesh hold and queue entry before reuse', () =
   assert.equal(manager.isHeld(mesh), false);
   assert.equal(manager.pendingCount(), 0, 'the queue entry is gone with the hold');
   assert.equal(mesh.__sfPresentedOnce, false, 'the next binding is not pre-classified presented');
-  assert.equal(mesh.__sfInstanceResidentCount, 0, 'no stale instance proof crosses a pool reuse');
+  assert.equal(mesh.__sfInstanceResidentCount, 4,
+    'the instance-buffer proof outlives the binding: the GL buffer is still there, so a recycled pool is not hidden again');
   assert.equal(mesh.userData[RESIDENCY_HELD], false);
 });
 
@@ -554,7 +556,7 @@ test('a canceled upload cannot settle or stamp a reused pool in another in-fligh
     uploads[0].resolve();
     await Promise.resolve();
     assert.equal(manager.isHeld(mesh), true, 'the old batch cannot reveal the new binding');
-    assert.equal(mesh.__sfInstanceResidentCapacity, 0, 'the new instance buffer has not been uploaded yet');
+    assert.equal(instanceResidencyReason(mesh), 'instanced-capacity', 'the new instance buffer has not been uploaded yet');
     assert.equal(manager.snapshot().inFlight, 1, 'the new batch keeps its own in-flight membership');
     assert.equal(manager.snapshot().queued, 0, 'the old completion did not enqueue a duplicate upload');
 
@@ -910,4 +912,52 @@ test('context loss invalidates a pooled stamp the restore pass never visits', ()
   assert.equal(pooled.visible, true, 'the driver re-proofs the geometry on the live context');
   assert.equal(geometryGpuResident(geometry), true);
   assert.equal(manager.pendingCount(), 0);
+});
+
+test('a matrix rewrite inside proven capacity never hides an instanced pool, presented or not', () => {
+  const geometry = new THREE.BoxGeometry();
+  stampGeometryGpuResident(geometry);
+  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial(), 8);
+  mesh.count = 2;
+  stampInstanceResidency(mesh);
+  const batches = [];
+  const manager = createResidencyManager({ now: () => 0, requestRoots: (roots) => { batches.push(roots.slice()); } });
+  try {
+    manager.beginFrame(0);
+    // The owner rewrites poses every frame; the pool has not drawn on screen yet.
+    mesh.instanceMatrix.needsUpdate = true;
+    assert.equal(instanceResidencyReason(mesh), 'instanced-version', 'the off-screen census still sees the pending rewrite');
+    assert.equal(instanceDrawHoldReason(mesh), null);
+    assert.equal(manager.admitGeometry(mesh, geometry), true, 'the presented draw is not refused for a version bump');
+    assert.equal(mesh.visible, true);
+    manager.noteDrawn(mesh, geometry);
+    // A recycled pool keeps its buffer proof across cancelRoot.
+    manager.cancelRoot(mesh);
+    mesh.instanceMatrix.needsUpdate = true;
+    assert.equal(manager.admitGeometry(mesh, geometry), true, 'a recycled pool is not hidden for a re-proof');
+    const snap = manager.snapshot();
+    assert.equal(snap.heldRoots, 0);
+    assert.equal(snap.instancedGrowthHolds, 0);
+    assert.equal(batches.length, 0);
+    // Disposing the mesh deletes its GL buffer: the proof goes with it.
+    mesh.dispose();
+    assert.equal(instanceDrawHoldReason(mesh), 'instanced-capacity');
+  } finally {
+    geometry.dispose();
+  }
+});
+
+test('the hold ledger names who waited, why, and how the hold ended', () => {
+  let now = 0;
+  const manager = createResidencyManager({ now: () => now, requestRoots: () => new Promise(() => {}) });
+  const mesh = drawable({ parent: {} });
+  mesh.name = 'SF_Pool_12';
+  manager.holdRoot(mesh, 'bind', geometryWith(RESIDENCY_INLINE_UPLOAD_BYTES * 8));
+  now = 5000;
+  manager.beginFrame(now);
+  const row = manager.snapshot().holdsByHolder[0];
+  assert.deepEqual({ holder: row.holder, reason: row.reason, holds: row.holds, failOpen: row.failOpen, released: row.released },
+    { holder: 'SF_Pool', reason: 'bind', holds: 1, failOpen: 1, released: 0 });
+  manager.noteRefusedDraw(mesh, 'instanced-version');
+  assert.equal(manager.snapshot().refusedByReason.instancedVersion, 1, 'a version refusal is named, never folded into other');
 });

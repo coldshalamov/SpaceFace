@@ -51,6 +51,7 @@ const RESIDENCY_RETRY_MAX_MS = 1000;
 const RESIDENCY_REQUEST_RETRIES = 1;
 /** A held drawable is released this long after its FIRST hold (never renewed). */
 const RESIDENCY_HOLD_DEADLINE_MS = 600;
+const HOLD_LEDGER_ROWS = 48;
 /** One outstanding drain batch, selected for at most this long / this many roots. */
 const RESIDENCY_DRAIN_BUDGET_MS = 10;
 const RESIDENCY_DRAIN_MAX_ROOTS = 16;
@@ -119,7 +120,24 @@ export function stampInstanceResidency(object) {
   object.__sfInstanceResidentCount = capacity;
   object.__sfInstanceResidentCapacity = capacity;
   object.__sfInstanceResidentVersion = version;
+  // The proof is a fact about one GL buffer: the attribute it covers, in this context.
+  object.__sfInstanceResidentAttribute = object.instanceMatrix || null;
+  object.__sfInstanceResidentGeneration = residencyContextGeneration;
+  if (object.__sfInstanceResidentDisposeHook !== true && typeof object.addEventListener === 'function') {
+    object.__sfInstanceResidentDisposeHook = true;
+    // InstancedMesh.dispose() deletes the instance buffer without replacing the attribute.
+    object.addEventListener('dispose', clearInstanceResidency);
+  }
   return true;
+}
+
+function clearInstanceResidency(event) {
+  const object = event && event.target ? event.target : event;
+  if (!object) return;
+  object.__sfInstanceResidentCount = 0;
+  object.__sfInstanceResidentCapacity = 0;
+  object.__sfInstanceResidentVersion = 0;
+  object.__sfInstanceResidentAttribute = null;
 }
 
 /**
@@ -132,8 +150,13 @@ export function instanceResidencyReason(object) {
   if (!object || object.isInstancedMesh !== true || !object.instanceMatrix) return null;
   const capacity = instanceCapacity(object);
   const version = Number(object.instanceMatrix.version) || 0;
-  const provenCapacity = Number(object.__sfInstanceResidentCapacity);
+  let provenCapacity = Number(object.__sfInstanceResidentCapacity);
   const provenVersion = Number(object.__sfInstanceResidentVersion);
+  // A replaced attribute or a restored context has no buffer behind the old proof.
+  const provenAttribute = object.__sfInstanceResidentAttribute;
+  const provenGeneration = object.__sfInstanceResidentGeneration;
+  if ((provenAttribute != null && provenAttribute !== object.instanceMatrix)
+      || (provenGeneration != null && provenGeneration !== residencyContextGeneration)) provenCapacity = 0;
   if (!Number.isFinite(provenCapacity)) return capacity > 0 ? 'instanced-capacity' : null;
   if (capacity > provenCapacity) return 'instanced-capacity';
   if (Number.isFinite(provenVersion) && version > provenVersion
@@ -146,6 +169,18 @@ export function instanceResidencyReason(object) {
  * residency hiding. They admit inline/fail-open instead, because a protected body may never be
  * blanked by a measurement lane. Pooled reuse clears the latch at bind/cancel.
  */
+/**
+ * Why a PRESENTED draw of this instanced drawable must wait, or null. Only a buffer the GPU
+ * does not hold at this capacity waits. A matrix rewrite inside proven capacity is a
+ * bufferSubData of live content: every pool pays it every frame, and holding it hid whole
+ * pools in a hold -> proof -> rewrite -> hold loop until the 600 ms fail-open (42k refusals
+ * in one Swarm round). The off-screen census keeps the stricter `instanceResidencyReason`.
+ */
+export function instanceDrawHoldReason(object) {
+  const reason = instanceResidencyReason(object);
+  return reason === 'instanced-version' ? null : reason;
+}
+
 export function isResidencyProtected(object) {
   for (let node = object; node; node = node.parent) {
     if (node.__sfResidencyProtected === true) return true;
@@ -158,6 +193,7 @@ const REFUSAL_REASON_KEY = {
   'geometry-not-resident': 'geometry',
   'instanced-growth': 'instanced',
   'instanced-capacity': 'instanced',
+  'instanced-version': 'instancedVersion',
   'program-not-linked': 'compile',
   'presented-detach': 'detach',
   'submit-pending': 'submit',
@@ -273,6 +309,7 @@ export function createResidencyManager(options = {}) {
     refusedByReason: {
       geometry: 0,
       instanced: 0,
+      instancedVersion: 0,
       compile: 0,
       detach: 0,
       submit: 0,
@@ -293,6 +330,20 @@ export function createResidencyManager(options = {}) {
     delayP95Ms: 0,
     delayMaxMs: 0,
   };
+  /** Bounded ledger: holder name x reason -> how many holds and how each ended. */
+  const holdLedger = new Map();
+  function ledgerRow(root, reason) {
+    const name = String((root && root.name) || (root && root.parent && root.parent.name) || (root && root.type) || '?')
+      .replace(/_?[0-9]+$/, '').slice(0, 48);
+    const key = `${name}|${reason || '?'}`;
+    let row = holdLedger.get(key);
+    if (!row) {
+      if (holdLedger.size >= HOLD_LEDGER_ROWS) return null;
+      row = { holder: name, reason: reason || '?', instanced: !!(root && root.isInstancedMesh), holds: 0, released: 0, failOpen: 0, maxMs: 0 };
+      holdLedger.set(key, row);
+    }
+    return row;
+  }
   let delayWrite = 0;
   let frameStartedAt = 0;
   let frameUploadBytes = 0;
@@ -363,7 +414,7 @@ export function createResidencyManager(options = {}) {
       // is unready even when the shared vertex geometry is stamped. Protected roots skip the
       // hold: a protected body is never blanked by the measurement lane. Most resident draws
       // have no pending instance upload, so only walk their ancestors when a hold is possible.
-      const instanceReason = instanceResidencyReason(object);
+      const instanceReason = instanceDrawHoldReason(object);
       if (instanceReason && !isResidencyProtected(object)) {
         object.__sfResidencyRefusalReason = instanceReason;
         counters.instancedGrowthHolds += 1;
@@ -586,6 +637,8 @@ export function createResidencyManager(options = {}) {
     }
     root.visible = false;
     counters.heldRoots += 1;
+    const ledger = ledgerRow(root, reason);
+    if (ledger) ledger.holds += 1;
     // On-glass drawables and deadline-urgent binds are urgent; a bind-time hold of a body
     // that has not been shown and is not approaching is not.
     requestUpload(root, reason, urgent || wasPresented || reason === 'over-budget');
@@ -606,6 +659,12 @@ export function createResidencyManager(options = {}) {
     data.sfResidencyHoldDeadline = 0;
     const heldAt = Number(data.sfResidencyHeldAt);
     if (Number.isFinite(heldAt)) recordDelay(clock() - heldAt);
+    const ledger = ledgerRow(root, data.sfResidencyHeldReason);
+    if (ledger) {
+      if (data.sfResidencyFailOpen === true) ledger.failOpen += 1; else ledger.released += 1;
+      const waited = Number.isFinite(heldAt) && heldAt > 0 ? clock() - heldAt : 0;
+      if (waited > ledger.maxMs) ledger.maxMs = Math.round(waited);
+    }
     data.sfResidencyHeldAt = 0;
     data.sfResidencyHeldReason = null;
     root.visible = data.sfResidencyPriorVisible !== false;
@@ -636,12 +695,11 @@ export function createResidencyManager(options = {}) {
       root.userData.sfResidencyUnqueuedAt = 0;
     }
     // Pooled-mesh residue: the next owner must not inherit this binding's presentation
-    // proof, last material, fail-open bypass or instance-count stamp.
+    // proof, last material or fail-open bypass. The instance-buffer proof stays: the GL
+    // buffer outlives the binding (it is dropped on dispose, attribute swap or context
+    // loss), and wiping it hid every recycled pool until a fresh off-screen proof.
     root.__sfPresentedOnce = false;
     root.__sfPresentedMaterial = null;
-    root.__sfInstanceResidentCount = 0;
-    root.__sfInstanceResidentCapacity = 0;
-    root.__sfInstanceResidentVersion = 0;
     root.__sfResidencyFailOpen = false;
     root.__sfResidencyPendingGeometry = null;
     root.__sfResidencyRefusalReason = null;
@@ -749,7 +807,7 @@ export function createResidencyManager(options = {}) {
     if (hasUnresident) {
       try { return hasUnresident(root) === true; } catch (_) { return true; }
     }
-    if (instanceResidencyReason(root)) return true;
+    if (instanceDrawHoldReason(root)) return true;
     const geometry = (root.userData && root.userData.sfResidencyGeometry) || root.geometry;
     if (geometry) return !geometryGpuResident(geometry);
     return isHeld(root);
@@ -1129,6 +1187,8 @@ export function createResidencyManager(options = {}) {
       /** Deduped presentation refusals; explicit name for the unit the gate measures. */
       presentedRefusedEntities: counters.visibleUnreadyDraws,
       refusedByReason: { ...counters.refusedByReason },
+      /** Worst holders first: which drawables waited, why, and whether proof or fail-open ended it. */
+      holdsByHolder: [...holdLedger.values()].sort((a, b) => b.holds - a.holds).slice(0, 16).map((row) => ({ ...row })),
       instancedGrowthHolds: counters.instancedGrowthHolds,
       instanceVersionUploads: counters.instanceVersionUploads,
       urgentUpgrades: counters.urgentUpgrades,
