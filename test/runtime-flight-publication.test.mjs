@@ -173,16 +173,21 @@ test('the transferable draw sample brings a projectile and its authored recipe i
   state.tick++;
   projectile.pos.x = 4;
   displayLatest();
-  assert.equal(display.entities[0].prevPos.x, 2);
+  assert.equal(display.entities[0].pos.x, 4);
+  display.presentAt((state.tick - 0.5) / 60);
+  assert.ok(Math.abs(display.entities[0].pos.x - 3) < 1e-9, 'the same life is drawn between its commits');
   state.tick += 2;
   projectile.occupantGeneration++;
   projectile.pos.x = 40;
   displayLatest();
+  display.presentAt(state.tick / 60);
   assert.equal(display.entities[0].occupantGeneration, 2);
-  assert.equal(display.entities[0].prevPos.x, 40);
+  assert.equal(display.entities[0].pos.x, 40, 'a new life never blends from the old one');
   state.tick++;
   projectile.alive = false;
   displayLatest();
+  assert.equal(display.entities.length, 1, 'a bolt stays drawn until the presented clock reaches its last tick');
+  display.presentAt(state.tick / 60);
   assert.equal(display.entities.length, 0);
 });
 

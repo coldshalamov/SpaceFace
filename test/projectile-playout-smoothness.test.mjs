@@ -48,7 +48,8 @@ for (const hz of [60, 90, 144]) {
     const recipe = resolveWeaponRecipe('wpn_pulse_laser_m');
     const expectedStreak = speed * recipe.flight.dashLength / 320;
     const dt = 1 / hz;
-    let clock = 19 / 60;
+    // The drawing surface's clock trails the newest commit, as the snapshot fence's does.
+    let clock = 17 / 60;
     let nextTick = 21;
     const positions = [];
     const streaks = [];
@@ -59,7 +60,7 @@ for (const hz of [60, 90, 144]) {
         commit(nextTick++);
       }
       clock += dt;
-      view.present(10000 + clock * 1000, 1, true, clock);
+      assert.equal(view.presentOnClock(clock), true);
       presenter.update(dt, { state, camera, interpolationAlpha: (frame % 5) / 4, viewportHeight: 720 });
       positions.push(view.projectiles.entities[0].pos.x);
       streaks.push(Math.hypot(headAttr.getX(0) - tailAttr.getX(0), headAttr.getZ(0) - tailAttr.getZ(0)));

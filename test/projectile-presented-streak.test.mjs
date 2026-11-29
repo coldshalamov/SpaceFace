@@ -111,21 +111,96 @@ test('a coalesced tick 10 to 13 packet plays continuous bounded projectile motio
   publish(10, 0);
   publish(13, 180);
   const entity = view.entities[0];
-  assert.equal(entity.prevPos.x, 0, 'the coalesced packet keeps interpolation alive');
-  assert.equal(entity.latestPos.x, 180);
+  assert.equal(entity.pos.x, 180, 'an unpresented view shows the newest commit');
 
   const positions = [];
-  for (const alpha of [0, 1 / 3, 2 / 3, 1]) {
-    view.presentSample(alpha, 0);
+  for (const tick of [10, 11, 12, 13]) {
+    view.presentAt(tick / 60);
     positions.push(entity.pos.x);
+    assert.equal(entity.prevPos.x, entity.pos.x, 'one presented position, not a sample pair');
+    assert.equal(entity.latestPos.x, entity.pos.x);
   }
-  assert.deepEqual(positions, [0, 60, 120, 180]);
-  for (let i = 1; i < positions.length; i++) {
-    assert.equal(positions[i] - positions[i - 1], 60, 'head advances evenly through the coalesced span');
+  for (const [i, x] of positions.entries()) {
+    assert.ok(Math.abs(x - i * 60) < 1e-9, `head advances evenly through the coalesced span (${positions})`);
   }
 
-  view.presentSample(1, 0.2);
-  assert.equal(entity.pos.x, 181, 'extrapolation uses the last velocity but is bounded to one tick');
+  view.presentAt(13 / 60 + 0.2);
+  assert.ok(Math.abs(entity.pos.x - 181) < 1e-9,
+    'extrapolation uses the last velocity but is bounded to one tick');
+});
+
+test('a bolt is drawn at any presented moment inside its flight record, born and ended on its ticks', () => {
+  const view = createProjectileDrawView();
+  const fill = createProjectileDrawWriter();
+  const columns = { rows: new Float64Array(ROW.STRIDE * 2), capacity: 2 };
+  const shot = {
+    type: 'projectile', alive: true, id: 21, occupantGeneration: 1, team: 0, radius: 0.5, ownerId: 9,
+    pos: { x: 0, y: 0, z: 0 }, vel: { x: 60, y: 0, z: 0 },
+    data: { weaponId: 'wpn_pulse_laser_m', damageType: 'energy' },
+  };
+  const source = { tick: 99, entityList: [] };
+  const publish = (tick) => {
+    source.tick = tick;
+    const counts = fill(source, columns);
+    assert.equal(view.apply({
+      ...columns, ...counts, scope: PROJECTILE_DRAW_SCOPE,
+      epoch: 1, sequence: tick, coverageTick: tick, simTime: tick / 60,
+    }), true);
+  };
+  publish(99);
+  view.presentAt(99 / 60);
+  source.entityList = [shot];
+  for (let tick = 100; tick <= 106; tick++) {
+    shot.pos.x = tick - 100;
+    publish(tick);
+  }
+  assert.equal(view.entities.length, 0, 'a clock that has not reached the birth tick does not draw the bolt yet');
+  view.presentAt(99.9 / 60);
+  assert.equal(view.entities.length, 0);
+  // Six ticks behind the newest commit, the way the snapshot fence plays: no hold, no hop.
+  for (const tick of [100, 100.5, 101.25, 103, 105.75]) {
+    view.presentAt(tick / 60);
+    assert.equal(view.entities.length, 1);
+    assert.ok(Math.abs(view.entities[0].pos.x - (tick - 100)) < 1e-9, `tick ${tick}: ${view.entities[0].pos.x}`);
+    assert.ok(Math.abs(view.entities[0].travelDistance - (tick - 100)) < 1e-9,
+      'travel is measured at the presented head, so a fresh streak cannot reach behind the muzzle');
+  }
+  // The bolt hits on tick 108, but the next packet the view reads is tick 109.
+  source.entityList = [];
+  view.noteImpact(21, 108);
+  publish(109);
+  view.presentAt(107.9 / 60);
+  assert.equal(view.entities.length, 1, 'still flying until the presented clock reaches its last tick');
+  assert.ok(Math.abs(view.entities[0].pos.x - 7.9) < 1e-9);
+  view.presentAt(108 / 60);
+  assert.equal(view.entities.length, 0, 'gone on the tick its hit cue is released');
+});
+
+test("the lead owner's bolts are drawn at the lead moment and everyone else's at the presented moment", () => {
+  const view = createProjectileDrawView();
+  const fill = createProjectileDrawWriter();
+  const columns = { rows: new Float64Array(ROW.STRIDE * 2), capacity: 2 };
+  const make = (id, ownerId) => ({
+    type: 'projectile', alive: true, id, occupantGeneration: 1, team: 0, radius: 0.5, ownerId,
+    pos: { x: 0, y: 0, z: 0 }, vel: { x: 60, y: 0, z: 0 },
+    data: { weaponId: 'wpn_pulse_laser_m', damageType: 'energy' },
+  });
+  const mine = make(31, 1);
+  const theirs = make(32, 2);
+  const source = { tick: 10, entityList: [mine, theirs] };
+  for (let tick = 10; tick <= 20; tick++) {
+    source.tick = tick;
+    mine.pos.x = theirs.pos.x = tick - 10;
+    const counts = fill(source, columns);
+    assert.equal(view.apply({
+      ...columns, ...counts, scope: PROJECTILE_DRAW_SCOPE,
+      epoch: 1, sequence: tick, coverageTick: tick, simTime: tick / 60,
+    }), true);
+  }
+  view.presentAt(15 / 60, 19.5 / 60, 1);
+  const byId = new Map(view.entities.map(entity => [entity.id, entity]));
+  assert.ok(Math.abs(byId.get(31).pos.x - 9.5) < 1e-9);
+  assert.ok(Math.abs(byId.get(32).pos.x - 5) < 1e-9);
 });
 
 function speedLength(recipe, speed) {

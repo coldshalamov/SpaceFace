@@ -1393,6 +1393,15 @@ export function createSnapshotFence(options = {}) {
     get packCount() { return packCount; },
     /** The presented sim time the meshes are drawn at (NaN before the first presented sample). One clock for decor: src/render/presentedClock.js. */
     get presentedTimeS() { return presentedValid ? presentedTime : NaN; },
+    /**
+     * The sim time the lead body (the player's ship) is drawn at: the stream's estimated now.
+     * Falls back to the presented time while no lead body is active, so one read always names the
+     * moment the player's own ship, muzzle and bolts belong to.
+     */
+    get leadTimeS() {
+      if (!presentedValid) return NaN;
+      return leadValid && Number.isFinite(leadTimeS) ? leadTimeS : presentedTime;
+    },
     /** Identity-map rebuilds across every ring buffer (diagnostic; a stale fast pack scans). */
     get indexRebuildCount() {
       let total = 0;

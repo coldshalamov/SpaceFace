@@ -502,6 +502,13 @@ export function createRepresentativeCombatActorWriter() {
   return append;
 }
 
+// Each actor keeps a short pose record so it can be read at the sim moment the picture is on
+// (the snapshot fence's presented time, or the lead time for the player's own ship), not only
+// between its two newest commits.
+const POSE_SAMPLES = 16;
+const POSE = 7; // t, x, y, z, rot, bank, pitch
+const POSE_COAST_MAX_S = 1 / 60;
+
 function createEntity() {
   return {
     alive: true, flags: {}, data: {},
@@ -509,10 +516,69 @@ function createEntity() {
     rot: 0, prevRot: 0, latestRot: 0,
     bank: 0, prevBank: 0, latestBank: 0,
     pitch: 0, prevPitch: 0, latestPitch: 0,
+    poseSamples: new Float64Array(POSE_SAMPLES * POSE), poseStart: 0, poseCount: 0,
   };
 }
 
-function updateGeometry(e, rows, at, interpolate) {
+function recordPose(e, time, interpolate) {
+  if (!Number.isFinite(time)) return;
+  const samples = e.poseSamples;
+  if (!interpolate) e.poseStart = e.poseCount = 0;
+  let slot;
+  if (e.poseCount > 0 && samples[((e.poseStart + e.poseCount - 1) % POSE_SAMPLES) * POSE] >= time) {
+    slot = (e.poseStart + e.poseCount - 1) % POSE_SAMPLES;
+    time = samples[slot * POSE];
+  } else {
+    if (e.poseCount === POSE_SAMPLES) {
+      e.poseStart = (e.poseStart + 1) % POSE_SAMPLES;
+      e.poseCount--;
+    }
+    slot = (e.poseStart + e.poseCount++) % POSE_SAMPLES;
+  }
+  const o = slot * POSE;
+  samples[o] = time;
+  samples[o + 1] = e.latestPos.x;
+  samples[o + 2] = e.latestPos.y;
+  samples[o + 3] = e.latestPos.z;
+  samples[o + 4] = e.latestRot;
+  samples[o + 5] = e.latestBank;
+  samples[o + 6] = e.latestPitch;
+}
+
+function presentPoseAt(e, timeS) {
+  const samples = e.poseSamples;
+  if (e.poseCount === 0) return;
+  const newest = ((e.poseStart + e.poseCount - 1) % POSE_SAMPLES) * POSE;
+  const { pos } = e;
+  if (timeS >= samples[newest]) {
+    const coast = e.poseCount > 1 ? Math.min(POSE_COAST_MAX_S, timeS - samples[newest]) : 0;
+    pos.x = samples[newest + 1] + coast * e.vel.x;
+    pos.y = samples[newest + 2] + coast * e.vel.y;
+    pos.z = samples[newest + 3] + coast * e.vel.z;
+    e.rot = samples[newest + 4] + coast * e.angVel;
+    e.bank = samples[newest + 5];
+    e.pitch = samples[newest + 6];
+    return;
+  }
+  let from = e.poseStart * POSE;
+  let to = from;
+  for (let index = e.poseCount - 2; index >= 0; index--) {
+    const o = ((e.poseStart + index) % POSE_SAMPLES) * POSE;
+    if (timeS < samples[o]) continue;
+    from = o;
+    to = ((e.poseStart + index + 1) % POSE_SAMPLES) * POSE;
+    break;
+  }
+  const k = to === from ? 0 : (timeS - samples[from]) / (samples[to] - samples[from]);
+  pos.x = samples[from + 1] + (samples[to + 1] - samples[from + 1]) * k;
+  pos.y = samples[from + 2] + (samples[to + 2] - samples[from + 2]) * k;
+  pos.z = samples[from + 3] + (samples[to + 3] - samples[from + 3]) * k;
+  e.rot = samples[from + 4] + angleDelta(samples[from + 4], samples[to + 4]) * k;
+  e.bank = samples[from + 5] + (samples[to + 5] - samples[from + 5]) * k;
+  e.pitch = samples[from + 6] + (samples[to + 6] - samples[from + 6]) * k;
+}
+
+function updateGeometry(e, rows, at, interpolate, time = NaN) {
   const x = rows[at + ROW.X];
   const y = rows[at + ROW.Y];
   const z = rows[at + ROW.Z];
@@ -535,6 +601,7 @@ function updateGeometry(e, rows, at, interpolate) {
   e.vel.y = rows[at + ROW.VY];
   e.vel.z = rows[at + ROW.VZ];
   e.angVel = rows[at + ROW.ANGULAR_VELOCITY];
+  recordPose(e, time, interpolate);
 }
 
 function updateAppearance(e, recipe, rows, at) {
@@ -676,7 +743,7 @@ export function createRepresentativeCombatActorView() {
         actor.birthTick = birthTick;
         actor.worldEpoch = frame.epoch;
         actor.canInterpolate = false;
-        updateGeometry(actor, rows, at, false);
+        updateGeometry(actor, rows, at, false, frame.simTime);
         if (dynamic) {
           actor.handbackVisualRevision = rows[at + ROW.OWNER_ID];
           actor.ownerId = null;
@@ -696,7 +763,7 @@ export function createRepresentativeCombatActorView() {
       actor.worldEpoch = frame.epoch;
       actor.appearanceRevision = revision;
       actor.canInterpolate = interpolate;
-      updateGeometry(actor, rows, at, interpolate);
+      updateGeometry(actor, rows, at, interpolate, frame.simTime);
       updateAppearance(actor, recipe, rows, at);
       incoming.set(id, actor);
       poseEntities.push(actor);
@@ -735,8 +802,18 @@ export function createRepresentativeCombatActorView() {
     }
   }
 
+  /**
+   * Read every actor at a presented sim moment. The actor `leadId` (the player's ship) is read
+   * at `leadS`, the moment the fence draws it at; every other actor at `timeS`.
+   */
+  function presentAt(timeS, leadS = timeS, leadId = null) {
+    if (!Number.isFinite(timeS)) return;
+    const lead = Number.isFinite(leadS) ? leadS : timeS;
+    for (const e of entities) presentPoseAt(e, leadId != null && e.id === leadId ? lead : timeS);
+  }
+
   return {
-    entities, poseEntities, byId, validateRows, applyAccepted, presentSample, clear,
+    entities, poseEntities, byId, validateRows, applyAccepted, presentSample, presentAt, clear,
     apply(frame) {
       return validateRows(frame) && applyAccepted(frame);
     },

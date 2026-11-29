@@ -1,5 +1,6 @@
 import { COMBAT_DRAW_ROW as ROW } from './combatDrawPacket.js';
 import { weaponDrawKey, weaponDrawRecipe } from '../render/weapons/recipes.js';
+import { coastAlpha } from '../render/snapshotFence.js';
 
 export const PROJECTILE_DRAW_SCOPE = 1;
 const finite = (value) => Number.isFinite(value) ? value : 0;
@@ -60,24 +61,142 @@ export function createProjectileDrawWriter() {
   };
 }
 
-/** Retain presentation rows across frames, but never interpolate across lives. */
+// Each bolt keeps a short flight record so it can be drawn at whatever sim moment the picture is
+// on. The snapshot fence draws ships 33-100 ms behind the newest commit (and the player's ship at
+// the stream's estimated now), so a view that only knew its two newest samples could not follow
+// either clock: it pinned bolts to a stale sample and hopped them once per packet.
+const TRACK_SAMPLES = 16;
+const SAMPLE = 8; // t, x, y, z, vx, vy, vz, snap
+const CLOCK_SAMPLES = 32;
+const TICK_S = 1 / 60;
+// A live bolt flies straight, so drawing it a little past its newest sample is exact until the
+// next packet says otherwise. On the fence's clocks the coast is bounded like the fence's own
+// extrapolation window and eased the same way, so a silent stream glides bolts to rest beside
+// the ships instead of flinging them across the arena. On the view's own clock it is one step.
+const COAST_MAX_S = 1;
+// A bolt first seen mid-flight (first packet of a run, or a coalesced birth) is drawn back along
+// its path only this far.
+const BACKTRACK_MAX_TICKS = 15;
+
+function createTrack() {
+  return {
+    entity: { type: 'projectile', alive: true, pos: {}, prevPos: {}, latestPos: {}, vel: {} },
+    samples: new Float64Array(TRACK_SAMPLES * SAMPLE),
+    start: 0, count: 0, truncated: false,
+    generation: 0, ownerId: 0, fromTick: 0, lastTick: 0, endTick: -1, impactTick: -1,
+    originX: 0, originY: 0, originZ: 0, seen: 0,
+  };
+}
+
+/**
+ * Retain a short flight record per bolt and draw each one at a presented sim moment.
+ * Never interpolates across lives. A bolt that has left the newest packet is still drawn until
+ * the presented clock reaches the tick it ended on; a bolt the clock has not reached yet waits.
+ */
 export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActorRecipe } = {}) {
   const entities = [];
   const spare = [];
-  let current = new Map();
-  let next = new Map();
+  const tracks = new Map();
+  const clockTicks = new Float64Array(CLOCK_SAMPLES);
+  const clockTimes = new Float64Array(CLOCK_SAMPLES);
+  let clockStart = 0;
+  let clockCount = 0;
   let receivedEpoch = 0;
   let receivedSequence = 0;
   let receivedTick = 0;
+  let applied = 0;
+  let presented = false;
+  let othersTimeS = NaN;
+  let leadTimeS = NaN;
+  let leadOwnerId = null;
+  let easedCoast = false;
 
   function clear() {
-    for (const entity of entities) spare.push(entity);
+    for (const track of tracks.values()) spare.push(track);
+    tracks.clear();
     entities.length = 0;
-    current.clear();
-    next.clear();
+    clockStart = clockCount = 0;
     receivedEpoch = 0;
     receivedSequence = 0;
     receivedTick = 0;
+    presented = false;
+    othersTimeS = leadTimeS = NaN;
+  }
+
+  const clockAt = (index) => (clockStart + index) % CLOCK_SAMPLES;
+
+  function pushClock(tick, time) {
+    if (clockCount > 0 && clockTicks[clockAt(clockCount - 1)] === tick) {
+      clockTimes[clockAt(clockCount - 1)] = time;
+      return;
+    }
+    if (clockCount === CLOCK_SAMPLES) {
+      clockStart = (clockStart + 1) % CLOCK_SAMPLES;
+      clockCount--;
+    }
+    const at = clockAt(clockCount++);
+    clockTicks[at] = tick;
+    clockTimes[at] = time;
+  }
+
+  /** The newest committed tick whose sim moment is at or before `timeS` (packets may skip ticks). */
+  function tickAt(timeS) {
+    if (!clockCount || !Number.isFinite(timeS)) return -1;
+    const newest = clockAt(clockCount - 1);
+    if (timeS >= clockTimes[newest]) {
+      return clockTicks[newest] + Math.floor((timeS - clockTimes[newest]) / TICK_S + 1e-6);
+    }
+    for (let index = clockCount - 2; index >= 0; index--) {
+      const a = clockAt(index);
+      if (timeS < clockTimes[a]) continue;
+      const b = clockAt(index + 1);
+      const span = clockTimes[b] - clockTimes[a];
+      return clockTicks[a] + Math.floor((timeS - clockTimes[a]) / span * (clockTicks[b] - clockTicks[a]) + 1e-6);
+    }
+    const oldest = clockAt(0);
+    return clockTicks[oldest] - Math.ceil((clockTimes[oldest] - timeS) / TICK_S - 1e-6);
+  }
+
+  /** The sim moment a committed tick happened at, read off the same samples. */
+  function timeAtTick(tick) {
+    if (!clockCount) return NaN;
+    const newest = clockAt(clockCount - 1);
+    if (tick >= clockTicks[newest]) return clockTimes[newest] + (tick - clockTicks[newest]) * TICK_S;
+    for (let index = clockCount - 2; index >= 0; index--) {
+      const a = clockAt(index);
+      if (tick < clockTicks[a]) continue;
+      const b = clockAt(index + 1);
+      return clockTimes[a] + (clockTimes[b] - clockTimes[a]) * (tick - clockTicks[a]) / (clockTicks[b] - clockTicks[a]);
+    }
+    const oldest = clockAt(0);
+    return clockTimes[oldest] - (clockTicks[oldest] - tick) * TICK_S;
+  }
+
+  function pushSample(track, time, rows, at, snap) {
+    const { samples } = track;
+    let slot;
+    if (track.count > 0 && samples[((track.start + track.count - 1) % TRACK_SAMPLES) * SAMPLE] >= time) {
+      // Sim time did not advance (a held tick, a repeated commit): the newest sample is replaced.
+      slot = (track.start + track.count - 1) % TRACK_SAMPLES;
+      snap = snap || samples[slot * SAMPLE + 7] === 1;
+      time = samples[slot * SAMPLE];
+    } else {
+      if (track.count === TRACK_SAMPLES) {
+        track.start = (track.start + 1) % TRACK_SAMPLES;
+        track.count--;
+        track.truncated = true;
+      }
+      slot = (track.start + track.count++) % TRACK_SAMPLES;
+    }
+    const o = slot * SAMPLE;
+    samples[o] = time;
+    samples[o + 1] = rows[at + ROW.X];
+    samples[o + 2] = rows[at + ROW.Y];
+    samples[o + 3] = rows[at + ROW.Z];
+    samples[o + 4] = rows[at + ROW.VX];
+    samples[o + 5] = rows[at + ROW.VY];
+    samples[o + 6] = rows[at + ROW.VZ];
+    samples[o + 7] = snap ? 1 : 0;
   }
 
   function apply(frame) {
@@ -90,67 +209,169 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       if (!weaponDrawRecipe(visualKey) && !isActorRecipe?.(visualKey)) return;
     }
     if (receivedEpoch !== frame.epoch) clear();
-    let count = 0;
+    const tick = frame.coverageTick;
+    const time = Number.isFinite(frame.simTime) ? frame.simTime : tick * TICK_S;
+    pushClock(tick, time);
+    applied++;
     for (let index = 0; index < frame.rowCount; index++) {
       const at = index * ROW.STRIDE;
       const recipe = weaponDrawRecipe(rows[at + ROW.VISUAL_KEY]);
       if (!recipe) continue;
       const id = rows[at + ROW.ID];
       const generation = rows[at + ROW.BIRTH_GENERATION];
-      const previous = current.get(id);
-      const sameLife = previous?.occupantGeneration === generation;
-      const entity = sameLife ? previous : spare.pop() ?? {
-        type: 'projectile', alive: true, pos: {}, prevPos: {}, latestPos: {}, vel: {},
-      };
-      const interpolate = sameLife && receivedTick < frame.coverageTick && rows[at + ROW.FLAGS] === 0;
-      const x = rows[at + ROW.X];
-      const y = rows[at + ROW.Y];
-      const z = rows[at + ROW.Z];
-      const priorX = entity.latestPos.x;
-      const priorY = entity.latestPos.y;
-      const priorZ = entity.latestPos.z;
-      entity.prevPos.x = interpolate ? priorX : x;
-      entity.prevPos.y = interpolate ? priorY : y;
-      entity.prevPos.z = interpolate ? priorZ : z;
-      entity.pos.x = entity.latestPos.x = x;
-      entity.pos.y = entity.latestPos.y = y;
-      entity.pos.z = entity.latestPos.z = z;
-      entity.travelDistance = sameLife
-        ? Math.max(0, (entity.travelDistance || 0) + Math.hypot(x - priorX, y - priorY, z - priorZ))
-        : 0;
-      entity.vel.x = rows[at + ROW.VX];
-      entity.vel.y = rows[at + ROW.VY];
-      entity.vel.z = rows[at + ROW.VZ];
+      let track = tracks.get(id);
+      const sameLife = track !== undefined && track.generation === generation && track.endTick < 0;
+      if (!sameLife) {
+        // Re-inserting keeps draw order equal to first-appearance order.
+        if (track) tracks.delete(id);
+        else track = spare.pop() ?? createTrack();
+        tracks.set(id, track);
+        track.start = track.count = 0;
+        track.truncated = false;
+        track.generation = generation;
+        track.endTick = track.impactTick = -1;
+        const birthTick = Math.min(tick, Math.max(rows[at + ROW.BIRTH_TICK], tick - BACKTRACK_MAX_TICKS));
+        const sinceBirth = Math.max(0, time - timeAtTick(birthTick));
+        track.fromTick = birthTick;
+        track.originX = rows[at + ROW.X] - rows[at + ROW.VX] * sinceBirth;
+        track.originY = rows[at + ROW.Y] - rows[at + ROW.VY] * sinceBirth;
+        track.originZ = rows[at + ROW.Z] - rows[at + ROW.VZ] * sinceBirth;
+      }
+      pushSample(track, time, rows, at, sameLife && (rows[at + ROW.FLAGS] !== 0 || receivedTick >= tick));
+      track.lastTick = tick;
+      track.seen = applied;
+      track.ownerId = rows[at + ROW.OWNER_ID];
+      const { entity } = track;
       entity.id = id;
       entity.occupantGeneration = generation;
       entity.worldEpoch = frame.epoch;
       entity.radius = rows[at + ROW.RADIUS];
       entity.team = rows[at + ROW.TEAM];
-      entity.ownerId = rows[at + ROW.OWNER_ID];
+      entity.ownerId = track.ownerId;
       entity.visualRecipe = recipe;
-      entities[count++] = entity;
-      next.set(id, entity);
     }
-    entities.length = count;
-    for (const [id, entity] of current) {
-      if (next.get(id) !== entity) spare.push(entity);
+    for (const track of tracks.values()) {
+      if (track.seen === applied || track.endTick >= 0) continue;
+      // Gone from this commit. A coalesced packet only bounds when; the hit receipt names the tick.
+      track.endTick = track.impactTick > track.lastTick && track.impactTick <= tick ? track.impactTick : tick;
     }
-    [current, next] = [next, current];
-    next.clear();
     receivedEpoch = frame.epoch;
     receivedSequence = frame.sequence;
-    receivedTick = frame.coverageTick;
+    receivedTick = tick;
+    if (!presented) othersTimeS = leadTimeS = time;
+    project();
     return true;
   }
 
-  function presentSample(alpha, coastSeconds) {
-    const coast = Math.max(0, Math.min(1 / 60, Number.isFinite(coastSeconds) ? coastSeconds : 0));
-    for (const { pos, prevPos, latestPos, vel } of entities) {
-      pos.x = prevPos.x + (latestPos.x - prevPos.x) * alpha + coast * vel.x;
-      pos.y = prevPos.y + (latestPos.y - prevPos.y) * alpha + coast * vel.y;
-      pos.z = prevPos.z + (latestPos.z - prevPos.z) * alpha + coast * vel.z;
-    }
+  /** A committed contact names the exact tick its bolt stopped; packets alone may skip that tick. */
+  function noteImpact(id, tick) {
+    const track = tracks.get(id);
+    if (!track || !Number.isSafeInteger(tick)) return;
+    if (track.endTick < 0) track.impactTick = Math.max(track.impactTick, tick);
+    else if (tick > track.lastTick && tick < track.endTick) track.endTick = tick;
   }
 
-  return { entities, apply, presentSample, clear };
+  function place(track, timeS) {
+    const { samples, entity } = track;
+    const newest = ((track.start + track.count - 1) % TRACK_SAMPLES) * SAMPLE;
+    let from = newest;
+    let dt = 0;
+    let to = -1;
+    if (timeS >= samples[newest]) {
+      // An ended bolt flies the real interval up to its last tick. A live bolt past the newest
+      // commit coasts; on the fence's clocks it uses the fence's own easing, so it stays with the
+      // ship coasting beside it.
+      dt = timeS - samples[newest];
+      if (track.endTick >= 0) dt = Math.min(dt, 0.25);
+      else if (easedCoast) dt = coastAlpha(Math.min(dt, COAST_MAX_S), 1) - 1;
+      else dt = Math.min(dt, TICK_S);
+    } else {
+      from = -1;
+      for (let index = track.count - 2; index >= 0; index--) {
+        const o = ((track.start + index) % TRACK_SAMPLES) * SAMPLE;
+        if (timeS < samples[o]) continue;
+        from = o;
+        to = ((track.start + index + 1) % TRACK_SAMPLES) * SAMPLE;
+        break;
+      }
+      if (from < 0) {
+        // Before the oldest sample: fly back along the path to the muzzle, unless older samples
+        // were dropped, in which case the oldest known position is the best picture.
+        from = track.start * SAMPLE;
+        dt = track.truncated ? 0 : Math.max(samples[from] - 0.25, timeS) - samples[from];
+      } else if (samples[to + 7] === 1) {
+        dt = timeS - samples[from];
+        to = -1;
+      }
+    }
+    const { pos, prevPos, latestPos, vel } = entity;
+    if (to >= 0) {
+      const k = (timeS - samples[from]) / (samples[to] - samples[from]);
+      pos.x = samples[from + 1] + (samples[to + 1] - samples[from + 1]) * k;
+      pos.y = samples[from + 2] + (samples[to + 2] - samples[from + 2]) * k;
+      pos.z = samples[from + 3] + (samples[to + 3] - samples[from + 3]) * k;
+    } else {
+      pos.x = samples[from + 1] + samples[from + 4] * dt;
+      pos.y = samples[from + 2] + samples[from + 5] * dt;
+      pos.z = samples[from + 3] + samples[from + 6] * dt;
+    }
+    vel.x = samples[from + 4];
+    vel.y = samples[from + 5];
+    vel.z = samples[from + 6];
+    // One presented position: the head, the streak, its fresh-shot clamp and any reader that
+    // blends prevPos toward pos all land on this point.
+    prevPos.x = latestPos.x = pos.x;
+    prevPos.y = latestPos.y = pos.y;
+    prevPos.z = latestPos.z = pos.z;
+    entity.travelDistance = Math.hypot(pos.x - track.originX, pos.y - track.originY, pos.z - track.originZ);
+  }
+
+  function project() {
+    const othersTick = tickAt(othersTimeS);
+    const leadTick = tickAt(leadTimeS);
+    let count = 0;
+    for (const [id, track] of tracks) {
+      const lead = leadOwnerId != null && track.ownerId === leadOwnerId;
+      const tick = lead ? leadTick : othersTick;
+      if (track.endTick >= 0 && tick >= track.endTick) {
+        tracks.delete(id);
+        spare.push(track);
+        continue;
+      }
+      if (tick < track.fromTick) continue;
+      place(track, lead ? leadTimeS : othersTimeS);
+      entities[count++] = track.entity;
+    }
+    entities.length = count;
+  }
+
+  /**
+   * Draw every bolt at a presented sim moment. Bolts owned by `leadOwner` (the player) use
+   * `leadS`, the moment the player's own ship is drawn at; every other bolt uses `timeS`.
+   * `fenceCoast` is set when those moments are the snapshot fence's.
+   */
+  function presentAt(timeS, leadS = timeS, leadOwner = null, fenceCoast = false) {
+    if (!Number.isFinite(timeS)) return;
+    presented = true;
+    easedCoast = fenceCoast === true;
+    othersTimeS = timeS;
+    leadTimeS = Number.isFinite(leadS) ? leadS : timeS;
+    leadOwnerId = leadOwner;
+    project();
+  }
+
+  /** Two-sample form kept for callers that blend the newest commit pair. */
+  function presentSample(alpha, coastSeconds) {
+    if (!clockCount) return;
+    const newest = clockTimes[clockAt(clockCount - 1)];
+    const previous = clockCount > 1 ? clockTimes[clockAt(clockCount - 2)] : newest;
+    const coast = Math.max(0, Math.min(TICK_S, Number.isFinite(coastSeconds) ? coastSeconds : 0));
+    presentAt(previous + (newest - previous) * alpha + coast);
+  }
+
+  return {
+    entities, apply, presentAt, presentSample, noteImpact, tickAt, clear,
+    get newestTimeS() { return clockCount ? clockTimes[clockAt(clockCount - 1)] : NaN; },
+    get oldestTimeS() { return clockCount ? clockTimes[clockAt(0)] : NaN; },
+  };
 }
