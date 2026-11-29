@@ -4246,9 +4246,10 @@ export function createSimLaneRuntime({
       bus,
       canvas,
       windowTarget: window,
-      onMouseDown: (e, currentCanvas) => laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointerDescriptor(e))),
+      onMouseDown: (e, currentCanvas) => laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointerDescriptor(e), st)),
+      suppressContextMenu: true,
     });
-    listen(window, 'mouseup', (e) => laneDomEvent({ type: 'mouseup', button: e.button }), { capture: true });
+    listen(window, 'mouseup', (e) => laneDomEvent({ type: 'mouseup', button: e.button, timeStamp: e.timeStamp }), { capture: true });
     listen(window, 'pointercancel', () => laneDomEvent({ type: 'blur' }));
     const pointerLockTarget = typeof document !== 'undefined' ? document : null;
     listen(pointerLockTarget, 'pointerlockchange', () => {

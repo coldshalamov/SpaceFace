@@ -68,7 +68,18 @@ function workToolHint(state, label, directAction, touchText) {
 // R12: the rope verb follows the acquisition verdict the latch itself uses (state.masslineAcquisition: a READY
 // receipt for this very body and occupant, still inside its window) - never the mining / inspect branch. A
 // bolted frame, a protected body or anything the latch refuses reads no rope verb at all.
-export function ropeVerdictWord(state, entity, player) {
+export function lineOwnsRightMouse(state) {
+  if (!state || state.mode !== 'flight') return false;
+  const player = state.entities?.get?.(state.playerId) || state.player || null;
+  if (player?.tether?.active === true || player?.remoteMassline?.active === true) return true;
+  const selected = state.masslineAcquisition?.selected;
+  if (!selected || selected.status !== 'ready' || selected.targetId == null) return false;
+  const validUntil = Number(state.masslineAcquisition?.validUntil);
+  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+  return !Number.isFinite(validUntil) || validUntil >= now;
+}
+
+function ropeVerdictWord(state, entity, player) {
   const receipt = state && state.masslineAcquisition;
   const sel = receipt && receipt.selected;
   if (!entity || !sel || sel.status !== 'ready' || sel.targetId !== entity.id) return '';

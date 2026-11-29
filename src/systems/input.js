@@ -558,7 +558,9 @@ export function resolveActionLabel(state, action, { sep = '/', arrows = 'glyph',
   }
   if (codes.length === 2 && codes.includes('ShiftLeft') && codes.includes('ShiftRight')) return 'Shift';
   // Two codes that print the same glyph (Backslash / IntlBackslash) are one label, not "\/\\".
-  return Array.from(new Set(codes.map((c) => formatBindingCode(c, { arrows })).filter(Boolean))).join(sep);
+  const keyboard = Array.from(new Set(codes.map((c) => formatBindingCode(c, { arrows })).filter(Boolean))).join(sep);
+  // R17: right mouse is the fixed Line seat; the keyboard half remains the remappable binding.
+  return action === 'tether' ? (keyboard ? `RMB / ${keyboard}` : 'RMB') : keyboard;
 }
 
 const KEY_CODE_FALLBACKS = {
@@ -1229,14 +1231,35 @@ export function flightKeyUpDescriptor(event) {
     timeStamp: event.timeStamp, capturedAt: eventCaptureWallMs(event) };
 }
 
-export function flightMouseDownDescriptor(event, canvas, pointer) {
-  return {
+export function flightMouseDownDescriptor(event, canvas, pointer, state = null, aimSample) {
+  const d = {
     ...pointer,
     type: 'mousedown',
     offCanvas: !!(canvas && event.target !== canvas),
     button: event.button,
+    timeStamp: event.timeStamp,
     capturedAt: eventCaptureWallMs(event),
   };
+  // R17: right mouse is the fixed mouse seat of the Line. Capture the same press picture as F.
+  if (event.button === 2 && state && !d.offCanvas) {
+    d.tetherAttachment = captureDisplayedLineIdentity(state);
+    if (d.capturedAt !== null) d.pressWallMs = d.capturedAt;
+    if (!d.tetherAttachment) {
+      const preview = aimSample === undefined ? state?.masslineAcquisition : null;
+      const input = state?.input;
+      const aim = (typeof aimSample === 'function' ? aimSample() : aimSample) || (input?.aimWorld && {
+        ...input.aimWorld,
+        active: (input.aimIntentActive ?? input.pointerScreen?.active === true)
+          && !(input.autoFire && input.autoAim?.targetId != null),
+      });
+      d.tetherPreview = {
+        ...preview,
+        selected: preview?.selected ? { ...preview.selected } : null,
+        aim: Number.isFinite(aim?.x) && Number.isFinite(aim?.z) ? { ...aim } : { active: false },
+      };
+    }
+  }
+  return d;
 }
 
 export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDown, onCanvasChanged, suppressContextMenu }) {
@@ -1342,7 +1365,7 @@ export function domMouseDownEvent(host, d = {}) {
   if (!host || host.state?.render?.workerPictureRecovering === true) return;
   domPointerMoveEvent(host, d);
   if (d.offCanvas === true || (!host._canvas && d.uiCommand === true)) {
-    host._m0 = false; host._m1 = false;
+    host._m0 = false; host._m1 = false; host._m2 = false; host._lineMouseDown = null;
     return;
   }
   if (d.button === 0) {
@@ -1352,6 +1375,19 @@ export function domMouseDownEvent(host, d = {}) {
     host._m0 = true;
   }
   if (d.button === 1) host._m1 = true;
+  if (d.button === 2) {
+    if (!host._m2 && d.neutralize !== true && d.uiCommand !== true) {
+      const edge = {
+        code: 'Mouse2', pressed: true, action: 'tether', source: 'mouse',
+        attachment: d.tetherAttachment ?? null,
+        timeStamp: d.timeStamp, capturedAt: d.capturedAt,
+      };
+      if (d.tetherPreview) edge.tetherPreview = d.tetherPreview;
+      if (!appendFlightEdge(host, edge)) return;
+      host._lineMouseDown = { timeStamp: d.timeStamp, attachment: edge.attachment };
+    }
+    host._m2 = true;
+  }
   host._kbmActivityPending = true;
 }
 
@@ -1359,6 +1395,22 @@ export function domMouseUpEvent(host, d = {}) {
   if (!host) return;
   if (d.button === 0) host._m0 = false;
   if (d.button === 1) host._m1 = false;
+  if (d.button === 2) {
+    const down = host._lineMouseDown || null;
+    if (host._m2 === true && down) {
+      let pressS = null;
+      if (Number.isFinite(d.timeStamp) && Number.isFinite(down.timeStamp)) {
+        pressS = Math.max(0, (d.timeStamp - down.timeStamp) / 1000);
+      }
+      appendFlightEdge(host, {
+        code: 'Mouse2', pressed: false, action: 'tether', source: 'mouse',
+        pressS, attachment: down.attachment,
+        timeStamp: d.timeStamp, capturedAt: d.capturedAt,
+      });
+    }
+    host._m2 = false;
+    host._lineMouseDown = null;
+  }
 }
 
 function activePlayerLine(state) {
@@ -1648,11 +1700,11 @@ export const input = {
       bus: this.bus,
       canvas: this._canvas,
       windowTarget,
-      onMouseDown: (e, canvas) => domMouseDownEvent(this, flightMouseDownDescriptor(e, canvas, pointerDescriptor(e))),
+      onMouseDown: (e, canvas) => domMouseDownEvent(this, flightMouseDownDescriptor(e, canvas, pointerDescriptor(e), this.state)),
       onCanvasChanged: (canvas) => { this._canvas = canvas; },
       suppressContextMenu: true,
     });
-    listen(windowTarget, 'mouseup', (e) => domMouseUpEvent(this, { type: 'mouseup', button: e.button }), { capture: true });
+    listen(windowTarget, 'mouseup', (e) => domMouseUpEvent(this, { type: 'mouseup', button: e.button, timeStamp: e.timeStamp, capturedAt: eventCaptureWallMs(e) }), { capture: true });
     listen(windowTarget, 'pointercancel', () => this.releaseHeldControls('pointercancel'));
     const pointerLockTarget = typeof document !== 'undefined' ? document : null;
     listen(pointerLockTarget, 'visibilitychange', () => {
@@ -2543,8 +2595,8 @@ export const input = {
     const keyLineHeld = tetherEdge
       ? (tetherEdge.pressed || (tetherEdge.source === 'touch'
         ? input._held.call(this, state, 'tether')
-        : this._heldExcept(state, 'tether', tetherEdge.code)))
-      : this._held(state, 'tether');
+        : this._heldExcept(state, 'tether', tetherEdge.code) || this._m2 === true))
+      : (this._held(state, 'tether') || this._m2 === true);
     const localTouchPress = !tetherEdge && keyLineHeld && this.touch?.actions?.tether?.held;
     if ((tetherEdge?.pressed || localTouchPress) && this._keyThrowLineAtPress === undefined) {
       const line = localTouchPress ? captureDisplayedLineIdentity(state) : tetherEdge.attachment;
@@ -2752,7 +2804,7 @@ export const input = {
     const rawLineLength = dedicatedLineLength || (inp.moveZ < -0.1 ? 1 : -1);
     // In twin-stick, strafe is the orbit direction analog of the drive scheme's yaw stick.
     const rawOrbitDirection = kbdLineOrbit || gpTurn || gpMoveX || tpTurn;
-    const masslineSource = tetherHeld ? (tetherEdge?.source || 'keyboard')
+    const masslineSource = tetherHeld ? (tetherEdge?.source || (this._m2 === true ? 'mouse' : 'keyboard'))
       : (gpMasslineHeld ? 'gamepad' : (masslineHeld ? 'latch' : null));
     const holdSource = (masslineWasHeld && masslineGrammar.command.source) || masslineSource;
     let holdElapsedS;
@@ -2762,8 +2814,8 @@ export const input = {
       const physicallyHeld = gpMassline?.held && !gp.hasPendingLaneMasslineRelease?.();
       holdElapsedS = physicallyHeld
         ? Math.max(0, (state.simTime || 0) - this._padLinePressSimTime) : 0;
-    } else if (holdSource === 'keyboard' && Number.isFinite(this._linePressSimTime)) {
-      holdElapsedS = this._held(state, 'tether')
+    } else if ((holdSource === 'keyboard' || holdSource === 'mouse') && Number.isFinite(this._linePressSimTime)) {
+      holdElapsedS = (this._held(state, 'tether') || this._m2 === true)
         ? Math.max(0, (state.simTime || 0) - this._linePressSimTime) : 0;
     }
     const masslineCommand = masslineGrammar.step(dt, {

@@ -238,7 +238,8 @@ export function resolveSlotLabels(bindings) {
     const codes = slotCodes(table, slot.action);
     const ownDigit = codes.find((c) => c === `Digit${slot.index}`);
     const usable = codes.find((c) => !LOCK_KEY_CODES.has(c));
-    out[slot.index] = codeToLabel(ownDigit || usable || codes[0]);
+    const keyLabel = codeToLabel(ownDigit || usable || codes[0]);
+    out[slot.index] = slot.action === 'tether' ? (keyLabel ? `RMB / ${keyLabel}` : 'RMB') : keyLabel;
   }
   return out;
 }
@@ -256,7 +257,9 @@ export function resolveSlotKeys(bindings) {
     const rest = slotCodes(table, slot.action)
       .map(codeToLabel)
       .filter((l) => l && l !== labels[slot.index]);
-    out[slot.index] = [labels[slot.index], ...rest].filter(Boolean).join(' · ');
+    out[slot.index] = slot.action === 'tether'
+      ? labels[slot.index]
+      : [labels[slot.index], ...rest].filter(Boolean).join(' · ');
   }
   return out;
 }

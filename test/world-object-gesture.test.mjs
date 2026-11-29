@@ -342,7 +342,7 @@ test('canvas replacement cancels the old gesture and rebinds world picking', () 
   });
 });
 
-test('right-click selects a service or body without operating the Line', () => {
+test('R17: right-click can inspect a non-latchable object while remaining a Line press', () => {
   withWorldObjectHarness(({ state, clickDownAt, clickUp, pointOn, station, rock, hostile, tick }) => {
     state.run.kind = 'adventure';
     station.type = 'fx';
@@ -353,13 +353,13 @@ test('right-click selects a service or body without operating the Line', () => {
     clickUp();
     tick();
     assert.equal(state.player.targetId, station.id);
-    assert.equal(state.input.actions.tetherFire, false, 'a selected non-tetherable service does not send a fallback latch');
+    assert.equal(state.input.actions.tetherFire, true, 'R17: right mouse is always a Line press even when inspection is also useful');
 
     const rockPoint = pointOn(rock);
     clickDownAt(rockPoint.x, rockPoint.y);
-    tick();
+    tick(2);
     assert.equal(state.player.targetId, rock.id);
-    assert.equal(state.input.actions.tetherFire, false, 'selecting the rock also leaves the Line idle');
+    assert.equal(state.input.actions.massline.source, 'mouse', 'R17: selecting a body never steals the Line hold');
     clickUp();
     tick();
 
@@ -824,14 +824,14 @@ test('a Swarm rock advertises its Line relation while the Mine Beam is unavailab
     const tag = hudEl.children[0];
     const hint = tag.children.find((child) => child.className === 'sf-woi__hint');
     // The world tag names the press; the acquisition bracket carries who moves.
-    assert.equal(hint.textContent, 'F · Latch');
+    assert.equal(hint.textContent, 'RMB / F · Latch');
     assert.doesNotMatch(hint.textContent, /ANCHOR|TOW|TUG|Massline|tether|Optional/i);
     assert.equal(tag.dataset.beam, '0');
 
     // A rebind re-labels the same chip — the key is live, never a hardcoded F.
     state.settings.controls.bindings = { tether: ['KeyZ'] };
     tick();
-    assert.equal(hint.textContent, 'Z · Latch');
+    assert.equal(hint.textContent, 'RMB / Z · Latch');
   });
 });
 
@@ -849,7 +849,7 @@ test('a bracket that already names the Line press keeps the tag to the work tool
     document.documentElement.dataset.sfMobileFlight = '0';
     // The acquisition bracket is on the body, naming the same press in who-moves words.
     const bracket = {
-      style: { display: 'block' }, textContent: 'F · ANCHOR', dataset: { targetId: String(rock.id) },
+      style: { display: 'block' }, textContent: 'RMB / F · ANCHOR', dataset: { targetId: String(rock.id) },
       classList: { contains: () => false }, hasAttribute: () => true, isConnected: true, getAttribute: () => null,
     };
     doc.querySelector = () => bracket;
@@ -912,14 +912,16 @@ test('a dead captured subject cancels through input before the field is removed'
   });
 });
 
-test('right-click never issues a Line command while F latches on the first tick', () => {
+test('R17: right-click and F issue the same Line command on the first tick', () => {
   withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, rock }) => {
     const pt = pointOn(rock);
     clickDownAt(pt.x, pt.y);
-    tick(19);
-    assert.equal(state.input.actions.tetherFire, false);
+    tick(1);
+    assert.equal(state.input.actions.tetherFire, true, 'R17: tap RMB to latch');
     assert.notEqual(state.input.fireGroup, 2);
+    tick(18);
     clickUp();
+    tick(1);
     lineDown();
     tick(1);
     assert.equal(state.input.actions.tetherFire, true, 'the Line fires on the first tick');

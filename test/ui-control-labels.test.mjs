@@ -48,6 +48,7 @@ test('every taught PILOT action labels a bound key, and that key produces the ac
     host._keys[codes[0]] = true;
     assert.equal(host._held(state, action), true, `${label} must produce ${action}`);
   }
+  assert.equal(resolveActionLabel(state, 'tether'), 'RMB / F', 'R17: the Line is right mouse and F');
   // The taught table itself: WASD, Shift boost, F tether, the held wheel key, the five powers.
   for (const action of ['forward', 'reverse', 'yawLeft', 'yawRight', 'boost', 'tether', 'contextWheel',
     'pull', 'shove', 'pin', 'bomb', 'rig']) {
@@ -109,17 +110,20 @@ test('interface keys stay on the UI registry and do not drift from README-facing
   assert.equal(BINDINGS.missionLog.label, 'J');
 });
 
-test('active ORRERY line controls name only the actual bound keys and omit unbound axes', () => {
-  const state = pilotState({ tether: ['KeyP'], forward: ['KeyI'], reverse: [],
-    yawLeft: ['KeyJ'], yawRight: [], boost: [] });
+test('active ORRERY line controls name RMB with the live keyboard seat and omit unbound axes', () => {
+  const state = pilotState({ forward: ['KeyI'], reverse: [], yawLeft: ['KeyJ'], yawRight: [], boost: [] });
   state.player = { cargo: { items: {} }, tether: { active: true } };
   state.entities = new Map();
-  // The Line's remappable seat is tether (KeyF in swarmControls / inputContexts; here remapped
-  // to P). RMB is not a binding — `_m2` is a leftover world-gesture flag, not a Line key.
   const line = readOrdnanceModel(state, null)[String(POWER_SLOT.line)];
-  assert.equal(line.key, 'P');
-  assert.match(line.tip, /Hold P to reel in · J ORBIT/);
+  assert.equal(line.key, 'RMB / F', 'R17: the Line is right mouse and F');
+  assert.match(line.tip, /Hold RMB \/ F to reel in · J ORBIT/);
   assert.doesNotMatch(line.tip, /PAY OUT|PUMP|Space|SHIFT|KeyI/);
+
+  state.settings.controls.bindings.tether = ['KeyG'];
+  const remapped = readOrdnanceModel(state, null)[String(POWER_SLOT.line)];
+  assert.equal(remapped.key, 'RMB / G', 'R17: RMB stays fixed while the keyboard seat remains remappable');
+  assert.match(remapped.tip, /Hold RMB \/ G to reel in/);
+
   const host = Object.create(input);
   host._keys = { KeyI: true };
   assert.equal(host._held(state, 'forward'), true);

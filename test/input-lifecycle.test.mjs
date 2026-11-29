@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { applyFlightKeyEvent, input, shouldNeutralizeFlightInput } from '../src/systems/input.js';
+import { applyFlightKeyEvent, flightMouseDownDescriptor, input, shouldNeutralizeFlightInput } from '../src/systems/input.js';
 import { createMasslineInputGrammar } from '../src/systems/masslineInputGrammar.js';
 
 class FakeEventTarget {
@@ -143,6 +143,27 @@ test('a restored graphics context re-arms movement repeats and requires a fresh 
     const press = { code: 'KeyF', pressed: true, tetherAttachment: null, tetherPreview: { displayed: true } };
     assert.equal(applyFlightKeyEvent(host, press), true);
     assert.equal(host._keyEdgeQueue[0].tetherPreview, press.tetherPreview);
+  } finally { host.destroy(); }
+});
+
+test('R17: right mouse press and release enter the Line edge queue as one mouse seat', () => {
+  const host = Object.create(input);
+  const state = makeDomInputState();
+  host.init({ state, bus: { emit() {} }, helpers: {} });
+  try {
+    host.ingestLaneDomEvent(flightMouseDownDescriptor(
+      { button: 2, timeStamp: 1000 }, null, { clientX: 640, clientY: 400 }, state,
+    ));
+    assert.equal(host._keyEdgeQueue.length, 1, 'R17: RMB is a Line press, not a world-only gesture');
+    assert.equal(host._keyEdgeQueue[0].action, 'tether');
+    assert.equal(host._keyEdgeQueue[0].source, 'mouse');
+    assert.equal(host._keyEdgeQueue[0].pressed, true);
+    host.ingestLaneDomEvent({ type: 'mouseup', button: 2, timeStamp: 1080 });
+    assert.equal(host._keyEdgeQueue.length, 2, 'the release is preserved for tap/hold grammar');
+    assert.equal(host._keyEdgeQueue[1].action, 'tether');
+    assert.equal(host._keyEdgeQueue[1].pressed, false);
+    assert.ok(Math.abs(host._keyEdgeQueue[1].pressS - 0.08) < 1e-9,
+      'R17: tap timing comes from the device press, not a frame hitch');
   } finally { host.destroy(); }
 });
 

@@ -89,6 +89,13 @@ function lineKey(host, pressed, timeStamp) {
     : { ...event, type: 'keyup', pressed: false });
 }
 
+function lineMouse(host, pressed, timeStamp) {
+  const event = { button: 2, timeStamp };
+  host.ingestLaneDomEvent(pressed
+    ? flightMouseDownDescriptor(event, null, { clientX: 40, clientY: 40 }, host.state)
+    : { ...event, type: 'mouseup', pressed: false });
+}
+
 test('new profiles: F operates the Line, Shift boosts, and these defaults stay collision-free', () => {
   const fresh = createGameState(47);
   assert.equal(fresh.settings.controls.masslineBindingProfile, 'space-v1');
@@ -120,7 +127,7 @@ test('existing profiles without overrides adopt the unified table', () => {
   assert.equal(bootstrapProfileSettingsBeforeRegistry(state, storage), true);
   assert.equal(state.settings.controls.masslineBindingProfile, 'space-v1');
   assert.equal(state.settings.controls.bindings, null);
-  assert.equal(state.settings.controls.oneSetOfKeysVersion, 1);
+  assert.equal(state.settings.controls.oneSetOfKeysVersion, 2);
 });
 
 function restoredInput(controls, route, ruleset) {
@@ -169,6 +176,20 @@ test('old untouched keyboard profiles deliver Shift and F after boot or Continue
   }
 });
 
+test('R17: a saved old-default P tether seat migrates to F, while a real remap survives', () => {
+  for (const route of ['boot', 'slot', 'profile']) {
+    const migrated = restoredInput({ bindings: { tether: ['KeyP'] } }, route);
+    assert.deepEqual(migrated('KeyF'), { boost: false, latch: true }, `${route}: old default P becomes F`);
+    assert.deepEqual(migrated('KeyP'), { boost: false, latch: false }, `${route}: old default P does not linger`);
+
+    const custom = restoredInput({ bindings: { forward: ['KeyY'], tether: ['KeyP'] } }, route);
+    assert.deepEqual(custom('KeyF'), { boost: false, latch: true }, `${route}: the migration removes only the old default seat`);
+    assert.deepEqual(custom('KeyP'), { boost: false, latch: false }, `${route}: the migrated map keeps no P tether`);
+    const hostState = custom;
+    void hostState;
+  }
+});
+
 test('saved custom keyboard actions and explicit unbinds survive both restore paths and modes', () => {
   for (const ruleset of [null, 'swarm']) for (const route of ['boot', 'slot', 'profile']) {
     const custom = restoredInput({ bindings: { boost: ['Space'], tether: ['KeyG'] } }, route, ruleset);
@@ -190,22 +211,22 @@ test('saved custom keyboard actions and explicit unbinds survive both restore pa
   }
 });
 
-test('the worker receives an immediate F latch and no Line command from right-click', () => {
+test('R17: a right mouse tap latches the Line with the same grammar as F', () => {
   const host = makeInput();
   const state = makeState();
   host.state = state;
-  host.ingestLaneDomEvent(flightMouseDownDescriptor({ button: 2 }, null, { clientX: 40, clientY: 40 }));
-  step(host, state);
-  assert.equal(state.input.actions.tetherFire, false);
-  host.ingestLaneDomEvent({ type: 'mouseup', button: 2 });
-  lineKey(host, true, 1000);
+  lineMouse(host, true, 1000);
   step(host, state);
 
   assert.ok(state.input.actions.massline, 'input must publish the normalized Massline packet');
-  assert.equal(state.input.actions.massline.latch, true);
+  assert.equal(state.input.actions.massline.latch, true, 'R17: tap RMB to latch');
   assert.equal(state.input.actions.massline.phase, 'preview');
+  assert.equal(state.input.actions.massline.source, 'mouse');
   assert.equal(state.input.actions.tetherFire, true, 'legacy latch consumer stays bridged');
   assert.equal(state.input.brake, false, 'the Line does not also brake');
+  lineMouse(host, false, 1080);
+  step(host, state);
+  assert.equal(state.input.actions.tetherCut, false, 'an unattached tap release is not a cut');
 });
 
 test('the stock F press latches while steering in Adventure and Swarm', () => {
@@ -294,42 +315,36 @@ test('worker touch tap survives when press and neutral arrive before the same si
   assert.equal(state.input.actions.tetherCut, false, 'a cancelled contact cannot cut the Line');
 });
 
-test('an F tap on a throwable releases it; a held F reels and right-click does neither', (t) => {
+test('R17: tap throws and hold reels with one grammar on F and right mouse', (t) => {
   const saved = { ...MASSLINE2_FLAGS };
   t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
   Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
-  const host = makeInput();
-  const state = makeState();
-  host.state = state;
-  state.entities.get('rock').data = { isChunk: true };
-  Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8 });
 
-  host.ingestLaneDomEvent({ type: 'mousedown', button: 2 });
-  step(host, state, 20);
-  host.ingestLaneDomEvent({ type: 'mouseup', button: 2 });
-  step(host, state);
-  assert.equal(state.input.actions.throwArm, false);
-  assert.equal(state.input.actions.tetherCut, false);
-  assert.equal(state.input.actions.massline.lineControl, false);
-  assert.equal(state.input.actions.throwTap, undefined);
+  for (const [seat, line] of [['F', lineKey], ['RMB', lineMouse]]) {
+    const host = makeInput();
+    const state = makeState();
+    host.state = state;
+    state.entities.get('rock').data = { isChunk: true };
+    Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8 });
 
-  lineKey(host, true, 1000);
-  step(host, state);
-  assert.equal(state.input.actions.throwArm, false, 'a press alone cannot release the throwable');
-  assert.equal(state.input.actions.throwTap, undefined);
-  step(host, state, 19);
-  assert.equal(state.input.actions.massline.reelIn, 1, 'a held key reels in while the throwable stays attached');
-  lineKey(host, false, 1350);
-  step(host, state);
-  assert.equal(state.input.actions.throwTap, undefined);
-  assert.equal(state.input.actions.tetherCut, false);
+    line(host, true, 1000);
+    step(host, state);
+    assert.equal(state.input.actions.throwArm, false, `${seat}: a press alone cannot release the throwable`);
+    assert.equal(state.input.actions.throwTap, undefined);
+    step(host, state, 19);
+    assert.equal(state.input.actions.massline.reelIn, 1, `R17: hold ${seat} to reel`);
+    line(host, false, 1350);
+    step(host, state);
+    assert.equal(state.input.actions.throwTap, undefined, `${seat}: a reel hold is not a throw`);
+    assert.equal(state.input.actions.tetherCut, false, `${seat}: a reel hold is not a cut`);
 
-  lineKey(host, true, 1500);
-  step(host, state);
-  lineKey(host, false, 1580);
-  step(host, state);
-  assert.equal(state.input.actions.throwTap, true, 'a completed tap releases through the throw owner');
-  assert.equal(state.input.actions.tetherCut, false, 'the throw is not a player cut');
+    line(host, true, 1500);
+    step(host, state);
+    line(host, false, 1580);
+    step(host, state);
+    assert.equal(state.input.actions.throwTap, true, `R17: tap ${seat} to throw while latched`);
+    assert.equal(state.input.actions.tetherCut, false, `${seat}: the throw is not a player cut`);
+  }
 });
 
 test('R17: holding the Line reels in, and holding it with S pays out instead of reversing', () => {
@@ -764,7 +779,7 @@ test('G18-02 quick attached tap cuts on release while a hold enters line control
   host._m2 = false;
   step(host, state);
   assert.equal(state.input.actions.massline.cut, true, 'quick release is the cut edge');
-  assert.equal(state.input.actions.massline.source, 'keyboard', 'release keeps one-tick provenance');
+  assert.equal(state.input.actions.massline.source, 'mouse', 'R17: RMB release keeps one-tick provenance');
   step(host, state);
   assert.equal(state.input.actions.massline.source, null, 'idle packets do not retain stale device provenance');
 
