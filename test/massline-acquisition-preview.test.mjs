@@ -445,13 +445,13 @@ test('the acquisition preview marks the candidate itself and never draws a cable
     // verb name who moves — `F · ANCHOR` here — instead of refusing; the tonnage stays on the dossier.
     assert.equal(mark.classList.contains('ml2-shape-can'), true,
       'a valid target shows the open-diamond CAN shape on the mark');
-    assert.match(mark.attributes['aria-label'], /^\S+ · ANCHOR$/,
-      'the mark must still speak an honest label to assistive tech');
+    assert.match(mark.attributes['aria-label'], /^RMB \/ \S+ · ANCHOR$/,
+      'the mark must still speak an honest label to assistive tech (R17: the Line is RMB and its key)');
     assert.equal(preview.attributes['data-bracket-state'], 'CAN',
       'the bracket state must be machine-readable before the press');
     assert.equal(preview.style.display, 'block',
       'a latchable body with mass prints the swing verdict on the caption line');
-    assert.match(preview.textContent, /^\S+ · ANCHOR$/,
+    assert.match(preview.textContent, /^RMB \/ \S+ · ANCHOR$/,
       'the caption is the same swing verdict the mark speaks');
 
     assert.equal(line.parentNode.style.display, 'none',
@@ -1132,8 +1132,9 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     const mark = findByClass(root, 'ml2-preview-mark');
     const words = findByClass(root, 'ml2-preview');
     // The aim tag names the active keyboard binding for the Line.
-    assert.equal(words.textContent, 'F · Latch Detonator');
-    assert.equal(mark.attributes['aria-label'], 'F · Latch Detonator');
+    // R17: the Line is right mouse and F, so the live key names both seats.
+    assert.equal(words.textContent, 'RMB / F · Latch Detonator');
+    assert.equal(mark.attributes['aria-label'], 'RMB / F · Latch Detonator');
     assert.equal(words.attributes['data-target-id'], '20');
     const onBody = mark.style.transform;
     assert.match(onBody, /310px,\s*280px/);
@@ -1148,14 +1149,14 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
 
     state.settings.controls.bindings.tether = ['KeyY'];
     submit();
-    assert.equal(words.textContent, 'Y · Latch Detonator');
+    assert.equal(words.textContent, 'RMB / Y · Latch Detonator', 'R17: RMB stays, the keyboard seat follows the rebind');
     dart.occupantGeneration++;
     submit();
     assert.doesNotMatch(words.textContent, /Detonator/);
 
     state.masslineAcquisition.selected = { targetId: crate.id, occupantGeneration: crate.occupantGeneration, status: 'ready' };
     submit();
-    assert.equal(words.textContent, 'Y · TUG');
+    assert.equal(words.textContent, 'RMB / Y · TUG');
     assert.equal(words.attributes['data-target-id'], '21');
     state.masslineAcquisition.selected = { targetId: dart.id, occupantGeneration: dart.occupantGeneration,
       status: 'blocked', reason: 'blocked' };

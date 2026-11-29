@@ -96,13 +96,14 @@ test('the tracker and aim chip name the live Line key', (t) => {
   const chip = verbChip(state, 'tether', 'LATCH');
   const taught = taughtLatchKey(state);
   const keyed = resolveTrackerActionKey(state, 'Latch the loose rock. (F / RMB)');
-  assert.equal(chip, 'F · LATCH');
-  assert.equal(taught, 'F');
+  // R17: the Line is right mouse and F; every surface names both seats.
+  assert.equal(chip, 'RMB / F · LATCH');
+  assert.equal(taught, 'RMB / F');
   assert.equal(keyed.key, taught);
   assert.equal(keyed.text, 'Latch the loose rock');
   assert.equal(
     resolveTrackerActionKey(state, 'Latch the loose rock. (F)').key,
-    'F',
+    'RMB / F',
   );
   assert.equal(resolveTrackerActionKey(state, 'Dock (E)').key, 'E',
     'a line that is not the latch keeps its own key');
@@ -111,7 +112,7 @@ test('the tracker and aim chip name the live Line key', (t) => {
     null,
     'a raid line that names both choices is not rewritten into a trailing key cap',
   );
-  assert.equal(verbChipKey(state, 'tether'), 'F');
+  assert.equal(verbChipKey(state, 'tether'), 'RMB / F');
 });
 
 test('a GUNS tag whose hull centre sits on an instrument drops its words', () => {

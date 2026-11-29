@@ -265,7 +265,7 @@ test('the first flight objective reads as the verb, never "Optional:", and owns 
   };
 
   const own = enterWith('Latch the loose rock.');
-  assert.equal(own.said.text, 'Latch the loose rock. (F)');
+  assert.equal(own.said.text, 'Latch the loose rock. (RMB / F)');
   assert.deepEqual(own.said.opts, { visual: false },
     'the beat recognizes its own tracker line without an "Optional: " prefix');
 
