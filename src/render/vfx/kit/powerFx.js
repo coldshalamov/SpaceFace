@@ -1034,6 +1034,7 @@ export function createPowerFxPrecompileGroup() {
   group.name = 'SF_Precompile_VfxKit';
   const fx = new PowerFx(group, {});
   fx.time = 0.05;
+  fx.warm();
   fx.shove(0, 0, 60, 'precompile', null);
   fx.sparks.update(0.05);
   fx.shells.update(0.05);

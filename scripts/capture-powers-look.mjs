@@ -263,6 +263,64 @@ async function tapKey(page, code, holdMs = 45) {
   await page.keyboard.up(code);
 }
 
+async function snapshotProgramIds(page) {
+  return page.evaluate(() => {
+    const r = window.SF?.state?.render?.renderer;
+    const progs = Array.isArray(r?.info?.programs) ? r.info.programs : [];
+    return {
+      count: progs.length,
+      ids: progs.map((p) => p.id),
+      refusals: r?.__sfCompileRefusalCount | 0,
+      fallbacks: r?.__sfCompileFallbacks | 0,
+    };
+  });
+}
+
+async function diffProgramsSince(page, beforeIds) {
+  return page.evaluate((seenList) => {
+    const S = window.SF?.state;
+    const r = S?.render?.renderer;
+    const progs = Array.isArray(r?.info?.programs) ? r.info.programs : [];
+    const seen = new Set(seenList || []);
+    const fresh = progs.filter((p) => !seen.has(p.id));
+    const freshSet = new Set(fresh);
+    const owners = [];
+    if (fresh.length && S?.render?.scene) {
+      const scene = S.render.scene;
+      scene.traverse((o) => {
+        if (owners.length >= 40 || !o.material) return;
+        for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+          let rec = null;
+          try { rec = r.properties.get(m); } catch { continue; }
+          if (!rec) continue;
+          let hit = rec.currentProgram && freshSet.has(rec.currentProgram) ? rec.currentProgram : null;
+          if (!hit && rec.programs && rec.programs.values) {
+            for (const v of rec.programs.values()) if (freshSet.has(v)) { hit = v; break; }
+          }
+          if (!hit) continue;
+          let root = o;
+          while (root.parent && root.parent !== scene) root = root.parent;
+          owners.push({
+            programId: hit.id,
+            object: String(o.name || o.type).slice(0, 48),
+            root: String(root.name || root.type).slice(0, 60),
+            material: String(m.name || m.type).slice(0, 48),
+          });
+          break;
+        }
+      });
+    }
+    return {
+      countAfter: progs.length,
+      newCount: fresh.length,
+      newNames: fresh.map((p) => `${String(p.name || '')}|${String(p.cacheKey || '').slice(0, 60)}`),
+      owners,
+      refusals: r?.__sfCompileRefusalCount | 0,
+      fallbacks: r?.__sfCompileFallbacks | 0,
+    };
+  }, beforeIds);
+}
+
 async function captureFrame(page, report, power, beat, extra = {}) {
   await dismissModals(page);
   await freezeSim(page);
@@ -298,6 +356,7 @@ const report = {
   powers: POWERS, startedAt: new Date().toISOString(),
   arenaId: null, programsBeforeCasts: null, programsAfterCasts: null,
   forceSheetsCompiledBeforeCasts: null,
+  perPowerCompileLinks: {},
   errors: [], frames: [],
 };
 
@@ -406,6 +465,7 @@ try {
   for (const power of POWERS) {
     await dismissModals(page);
     log(`--- capturing ${power.toUpperCase()} ---`);
+    const progsBefore = await snapshotProgramIds(page);
     if (power === 'pull') {
       await approachTarget(page, 'cluster', 2000);
       const snap = await readSceneSnapshot(page);
@@ -463,11 +523,12 @@ try {
       await captureFrame(page, report, 'pin', 'afterglow');
       await waitSimMs(page, 250);
     } else if (power === 'bomb') {
-      await approachTarget(page, 'rock', 2000);
+      await approachTarget(page, 'rock', 2200);
       await dismissModals(page);
       const snap = await readSceneSnapshot(page);
-      const aimObj = snap.rocks.find((r) => r.scr?.onScreen && r.d > 55 && r.d < 210)
-        || snap.hostiles.find((h) => h.scr?.onScreen && h.d > 55 && h.d < 210)
+      const aimObj = snap.rocks.find((r) => r.scr?.onScreen && r.r >= 10 && r.d > 45 && r.d < 185)
+        || snap.rocks.find((r) => r.scr?.onScreen && r.d > 45 && r.d < 200)
+        || snap.hostiles.find((h) => h.scr?.onScreen && h.d > 55 && h.d < 200)
         || snap.rocks[0];
       if (aimObj?.scr) await moveCursor(page, aimObj.scr.x, aimObj.scr.y, 1);
       else await moveCursor(page, WIDTH * 0.62, HEIGHT * 0.48, 1);
@@ -542,6 +603,20 @@ try {
       await waitSimMs(page, launchEv ? 160 : 220);
       await captureFrame(page, report, 'plow', 'afterglow', { event: launchEv?.name || 'plow:close' });
     }
+    const progsDiff = await diffProgramsSince(page, progsBefore.ids);
+    const powerOwnedNew = progsDiff.owners.filter((o) => /SF_Kit_|PowerFx|Action|ForceSheet|SparkField|ShockShell|MassSeed|Charge|FieldEmitter/i.test(`${o.root} ${o.object} ${o.material}`));
+    report.perPowerCompileLinks[power] = {
+      countBefore: progsBefore.count,
+      countAfter: progsDiff.countAfter,
+      newTotal: progsDiff.newCount,
+      powerOwnedNewCount: powerOwnedNew.length,
+      powerOwnedNew,
+      allNewOwners: progsDiff.owners,
+      newNames: progsDiff.newNames,
+      refusalsDelta: progsDiff.refusals - progsBefore.refusals,
+      fallbacksDelta: progsDiff.fallbacks - progsBefore.fallbacks,
+    };
+    log(`compile-check ${power}: progs ${progsBefore.count} -> ${progsDiff.countAfter} (new=${progsDiff.newCount}, powerOwned=${powerOwnedNew.length})`);
   }
 
   const endSnap = await readSceneSnapshot(page);

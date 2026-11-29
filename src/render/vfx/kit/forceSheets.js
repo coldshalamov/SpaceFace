@@ -5,9 +5,10 @@
 //   - BOW_WALL      (0): curved open 3D pressure front / Plow bulldozer wall / directional shock crest
 //   - FLANK_CURTAIN (1): silky tapered 3D intake stream / bow emitter horn / aerodynamic plasma wake
 //   - TENSION_CABLE (2): continuous high-tension Pin stake cable / crackling Plow bow-to-rock arc
-//   - CLAMP_VANE    (3): machined glint blade / Pin lock-claw / Pull lensing shear / flying stake lance
+//   - CLAMP_VANE    (3): machined armored harpoon lance / Pin lock-claw / Pull lensing shear / glint
 //   - HEAT_SHIMMER  (4): dark carbon surface scorch with fine magma veins / subtle rising thermal mist
 //   - LENS_THROAT   (5): deep light-swallowing gravitational cavity throat / fractured ignition spike
+//   - PLUME_SHEET   (6): wind-ripped deck dust/grit/smoke sheets (speed >= 0) or boiling fireball lobes (speed < 0)
 //
 // Architecture:
 //   - Single instanced buffer split cleanly into a frame-immediate SUSTAINED region (0..sustainedCap-1,
@@ -33,6 +34,7 @@ export const SHEET_KIND = Object.freeze({
   CLAMP_VANE: 3,
   HEAT_SHIMMER: 4,
   LENS_THROAT: 5,
+  PLUME_SHEET: 6,
 });
 
 const U_SEGS = 32;
@@ -190,7 +192,7 @@ void main() {
     vec2 xz = fA.xz + fwd * (drift + along) + side * (v * halfW * (0.45 + 0.55 * swell) + sway);
     world = vec3(xz.x, fA.y + fC.w * t * swell, xz.y);
     heightRatio = swell * (1.0 - abs(v));
-  } else {
+  } else if (kind < 5.5) {
     // LENS_THROAT (5): deep dark gravitational cavity or razor fractured ignition spike.
     float heading = fB.x + (isSustained ? clockT : motionT) * fC.y;
     float r = isSustained ? fB.y : mix(fB.y, fB.z, 1.0 - pow(max(1e-4, 1.0 - t), 2.2));
@@ -201,6 +203,28 @@ void main() {
     vec2 xz = fA.xz + vec2(local.x * ch - local.y * sh, local.x * sh + local.y * ch);
     world = vec3(xz.x, fA.y, xz.y);
     heightRatio = 1.0;
+  } else {
+    // PLUME_SHEET (6): wind-ripped deck dust/grit/smoke sheet (fF.z >= 0) or volumetric boiling fireball lobe (fF.z < 0).
+    float heading = fB.x;
+    float e = isSustained ? 0.0 : easeCurve(t, fF.w);
+    float dist = mix(fB.y, fB.z, e);
+    float halfW = mix(fC.x, fC.y, e) * 0.5;
+    float len = mix(fC.z, fC.w, e);
+    vec2 fwd = vec2(cos(heading), sin(heading));
+    vec2 side = vec2(-fwd.y, fwd.x);
+    float along = (u - 0.5) * len;
+    float arch = sin(u * PI);
+    float isFire = fF.z < 0.0 ? 1.0 : 0.0;
+    float spread = mix(
+      0.36 + 0.64 * pow(max(1e-4, u), 0.55) * (1.0 - smoothstep(0.84, 1.0, u) * 0.35),
+      0.52 + 0.48 * pow(max(1e-4, arch), 0.65),
+      isFire
+    );
+    float sway = sin(u * 6.5 - clockT * (3.2 + abs(fF.z)) + seed * 19.0) * halfW * 0.14 * arch * uMotion;
+    vec2 xz = fA.xz + fwd * (dist + along) + side * (v * halfW * spread + sway);
+    float domeY = min(10.0, halfW * mix(0.20, 0.34, isFire)) * arch * (1.0 - v * v * 0.72);
+    world = vec3(xz.x, fA.y + domeY, xz.y);
+    heightRatio = arch * (1.0 - abs(v));
   }
 
   vUv = vec2(u, v);
@@ -269,6 +293,8 @@ void main() {
   float darkBody = 0.0;
   float cool = vColor.a;
   float hdrCap = 3.4;
+  float alphaCap = 0.76;
+  vec3 pigmentCol = vColor.rgb * 0.015;
   bool protectPlayer = false;
 
   if (kind < 0.5) {
@@ -311,26 +337,41 @@ void main() {
     darkBody = veil * (1.0 - filament * 0.5) * ends * matter * 0.52;
     hdrCap = 2.6;
   } else if (kind < 2.5) {
-    // TENSION_CABLE: continuous taut glowing braided cable / crackling bow-to-rock arc.
-    float ends = smoothstep(0.0, 0.03, u) * smoothstep(1.0, 0.97, u);
-    float core = exp(-v * v * 28.0);
-    float sheath = exp(-v * v * 5.2) * (1.0 - smoothstep(0.82, 1.0, abs(v)));
-    float bead = pow(clamp(0.5 + 0.5 * sin(u * 24.0 - clock * max(6.0, speed * 12.0) + seed * 19.0), 1e-4, 1.0), 3.0);
-    float pulse = 0.68 + 0.62 * bead;
-    float flicker = 0.84 + 0.26 * noise2(vec2(u * 14.0 - clock * 14.0, seed * 9.0));
-    hot = (core * (1.35 + strain * 0.78) + sheath * 0.34) * pulse * flicker * ends;
-    darkBody = 0.0;
-    hdrCap = 4.0;
+    // TENSION_CABLE: high-contrast braided armored cable (matter > 0) or crackling tractor arc (matter == 0).
+    alphaCap = 0.88;
+    float ends = smoothstep(0.0, 0.025, u) * smoothstep(1.0, 0.975, u);
+    float av = abs(v);
+    float mAmt = clamp(matter, 0.0, 1.0);
+    float coreExp = mix(22.0, 7.2, mAmt);
+    float core = exp(-v * v * coreExp);
+    float braid = 0.5 + 0.5 * sin(u * 28.0 - clock * max(6.0, speed * 11.0) + seed * 19.0);
+    float braidPulse = mix(
+      0.68 + 0.62 * pow(clamp(braid, 1e-4, 1.0), 3.0),
+      0.78 + 0.45 * pow(clamp(braid, 1e-4, 1.0), 2.0),
+      mAmt
+    );
+    float jacket = (1.0 - smoothstep(0.72, 0.98, av)) * ends;
+    float sheath = exp(-v * v * 4.5) * (1.0 - smoothstep(0.84, 1.0, av));
+    float flicker = 0.86 + 0.22 * noise2(vec2(u * 14.0 - clock * 14.0, seed * 9.0));
+    hot = (core * (1.28 + strain * 0.58) + sheath * 0.24 * (1.0 - mAmt * 0.65)) * braidPulse * flicker * ends;
+    darkBody = jacket * (1.0 - core * 0.35) * mAmt * 0.92;
+    pigmentCol = vec3(0.025, 0.045, 0.075);
+    hdrCap = mix(3.8, 3.0, mAmt);
   } else if (kind < 3.5) {
-    // CLAMP_VANE: crisp machined glint blade / lock-claw / Pull shear / flying stake lance.
+    // CLAMP_VANE: crisp machined armored harpoon lance / lock-claw / Pull shear / glint blade.
+    alphaCap = 0.90;
     float dAlong = abs(u * 2.0 - 1.0);
     float dAcross = abs(v);
-    float diamond = 1.0 - smoothstep(0.70, 1.0, dAlong * 0.64 + dAcross * 0.84);
-    float razorSpine = exp(-v * v * 26.0) * smoothstep(1.0, 0.18, dAlong);
-    float bevel = smoothstep(1.0, 0.22, dAcross) * smoothstep(1.0, 0.14, dAlong);
-    hot = (razorSpine * 1.45 + bevel * 0.34) * diamond;
-    darkBody = bevel * (1.0 - razorSpine) * diamond * matter * 0.45;
-    hdrCap = 3.8;
+    float armor = smoothstep(0.25, 0.85, matter);
+    float diamond = 1.0 - smoothstep(0.76, 1.0, dAlong * 0.56 + dAcross * 0.78);
+    float spineExp = mix(24.0, 8.5, armor);
+    float razorSpine = exp(-v * v * spineExp) * smoothstep(1.0, 0.14, dAlong);
+    float edgeRail = gauss(dAcross - 0.58, 0.12) * smoothstep(0.92, 0.25, dAlong) * smoothstep(0.35, 0.85, matter);
+    float bevel = smoothstep(1.0, 0.16, dAcross) * smoothstep(1.0, 0.12, dAlong);
+    hot = (razorSpine * 1.32 + edgeRail * 0.65 + bevel * 0.24 * (1.0 - armor * 0.6)) * diamond;
+    darkBody = bevel * (1.0 - razorSpine * 0.32) * diamond * matter * 0.96;
+    pigmentCol = vec3(0.025, 0.05, 0.08);
+    hdrCap = mix(3.8, 3.1, armor);
   } else if (kind < 4.5) {
     // HEAT_SHIMMER: dark charred carbon scorch with razor-fine magma cracks (strain < 0.5)
     // OR subtle translucent settling thermal mist (strain >= 0.5).
@@ -349,7 +390,7 @@ void main() {
       float cracks = (pow(clamp(ridgeA, 1e-4, 1.0), 8.0) + pow(clamp(ridgeB, 1e-4, 1.0), 10.0) * 0.7);
       float emberCool = pow(max(1e-4, 1.0 - lifeT * 1.75), 1.8);
       float coreZone = smoothstep(0.68, 0.08, r);
-      darkBody = shape * erode * matter * 0.76;
+      darkBody = shape * erode * matter * 0.84;
       hot = cracks * coreZone * emberCool * speed * 0.95;
       hdrCap = 2.0;
     } else {
@@ -359,7 +400,7 @@ void main() {
       darkBody = wisp * matter * 0.38;
       hdrCap = 1.6;
     }
-  } else {
+  } else if (kind < 5.5) {
     // LENS_THROAT: deep dark gravitational cavity (speed < 0.5) OR razor fractured ignition spike.
     protectPlayer = true;
     vec2 p = vec2(u * 2.0 - 1.0, v);
@@ -388,15 +429,66 @@ void main() {
       darkBody = 0.0;
       hdrCap = 4.2;
     }
+  } else {
+    // PLUME_SHEET (6): wind-ripped deck dust/grit/smoke (speed >= 0) OR volumetric boiling fireball (speed < 0).
+    protectPlayer = true;
+    alphaCap = 0.84;
+    vec2 p = vec2(u * 2.0 - 1.0, v);
+    if (speed < 0.0) {
+      // Volumetric boiling fireball lobe: incandescent white-yellow heart -> orange flame -> dark soot curls.
+      float bSpd = abs(speed);
+      float r = length(vec2(p.x * 0.92, p.y * 1.02));
+      float adv = clock * bSpd * 1.8 * uMotion;
+      float n1 = fbm2(vec2(u * 4.8 - adv + seed * 11.7, v * 3.6 + seed * 7.3));
+      float n2 = fbm2(vec2(u * 9.5 + seed * 5.3, v * 8.2 - adv * 1.4 - seed * 9.1));
+      float n3 = noise2(vec2(u * 18.0 - adv * 2.0 + seed * 3.1, v * 15.0 + seed * 13.7));
+      float turb = n1 * 0.55 + n2 * 0.32 + n3 * 0.13;
+      float warpR = r + (turb - 0.5) * 0.56;
+      float bodyMask = smoothstep(0.98, 0.24, warpR)
+        * smoothstep(lifeT * 0.88 - 0.18, lifeT * 0.88 + 0.34, turb * 0.76 + (1.0 - r) * 0.44);
+      float heatCurve = pow(max(0.0, 1.0 - lifeT * 1.18), 1.45);
+      float coreZone = smoothstep(0.86, 0.06, warpR);
+      float flameCells = pow(clamp(turb * 1.22, 1e-4, 1.0), 1.85);
+      float hotSeams = pow(clamp(1.0 - abs(n2 * 2.0 - 1.0), 1e-4, 1.0), 3.2) * coreZone;
+      hot = (coreZone * flameCells * 1.35 + hotSeams * 0.85) * bodyMask * heatCurve * (0.65 + 0.45 * bSpd);
+      float sootMask = bodyMask * clamp(0.45 + lifeT * 0.65 + (1.0 - coreZone) * 0.45 - hot * 0.28, 0.15, 1.0);
+      darkBody = sootMask * matter * 0.90;
+      pigmentCol = mix(vec3(0.10, 0.06, 0.045), vec3(0.055, 0.05, 0.048), clamp(lifeT * 1.3, 0.0, 1.0));
+      hdrCap = 3.8;
+    } else {
+      // Wind-ripped deck dust / rock grit / billowing detonation smoke sheet.
+      // Domain-warped fluid fbm turbulence + fine grit flecks (NO combed hair stripes, NO solid opaque rugs!).
+      alphaCap = 0.58;
+      float wSpd = max(0.3, speed);
+      float adv = clock * wSpd * 1.35 * uMotion;
+      vec2 baseUv = vec2(u * 2.9 - adv * 0.55 + seed * 13.1, v * 2.4 + seed * 6.7);
+      float w1 = fbm2(baseUv);
+      float w2 = fbm2(baseUv * 1.9 + vec2(w1 * 1.65 - adv * 0.6, w1 * 1.35 + seed * 4.1));
+      float wisps = fbm2(vec2(u * 5.2 - adv * 1.1 + w2 * 1.1, v * 4.4 - w1 * 1.2 + seed * 8.3));
+      float grit = pow(clamp(noise2(vec2(u * 26.0 - adv * 2.6 + seed * 17.0, v * 20.0 + seed * 11.0)), 1e-4, 1.0), 4.5);
+      // Soft ragged cloud envelope: feathered tail, turbulent rolling front, eroded irregular sides.
+      float cloudNoise = w1 * 0.45 + w2 * 0.35 + wisps * 0.20;
+      float alongMask = smoothstep(0.0, 0.34, u + (w1 - 0.5) * 0.36)
+        * (1.0 - smoothstep(0.68, 1.0, u + (w2 - 0.5) * 0.32));
+      float acrossMask = 1.0 - smoothstep(0.24, 0.94, abs(v) + (cloudNoise - 0.5) * 0.58);
+      float dissolve = smoothstep(lifeT * 0.84 - 0.20, lifeT * 0.84 + 0.38, cloudNoise * 0.82 + 0.20);
+      float billow = alongMask * acrossMask * dissolve * smoothstep(0.18, 0.84, cloudNoise);
+      // Warm directional light catch on leading turbulent curls + airborne grit glints.
+      float frontCurl = smoothstep(0.32, 0.78, u) * (1.0 - smoothstep(0.80, 0.98, u));
+      float curlRim = frontCurl * pow(clamp(w2 * 0.65 + wisps * 0.35, 1e-4, 1.0), 1.9) * 0.72;
+      darkBody = billow * matter * 0.78;
+      hot = billow * (curlRim + grit * 0.95) * pow(max(0.0, 1.0 - lifeT * 0.85), 1.2);
+      pigmentCol = vColor.rgb * (0.48 + 0.42 * w2 + 0.22 * wisps);
+      hdrCap = 2.4;
+    }
   }
 
-  float totalAlpha = clamp(darkBody * baseAlpha * cool, 0.0, 0.76);
+  float totalAlpha = clamp(darkBody * baseAlpha * cool, 0.0, alphaCap);
   vec3 hdrLight = vColor.rgb * hot * baseAlpha * cool * uFlash;
   float over = max(0.0, hot - 0.88);
   vec3 whiteLift = vec3(1.0, 0.96, 0.92) * (over * over) * baseAlpha * cool * uFlash * 0.34;
   vec3 col = min(hdrLight + whiteLift, vec3(hdrCap));
-  // Dark scorch/cavity stays genuinely dark (near-black pigment), never glowing charcoal.
-  col += vColor.rgb * 0.015 * totalAlpha;
+  col += pigmentCol * totalAlpha;
 
   if (protectPlayer && uPlayer.w > 0.0) {
     float dPlayer = length(vWorldPos.xz - uPlayer.xz);
