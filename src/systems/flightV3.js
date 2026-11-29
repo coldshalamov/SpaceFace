@@ -421,7 +421,7 @@ export const flightV3 = {
     measureThrusterAuthority(entity);
     const driveAuthority = composePlayerDriveAuthority(
       entity.physicsBody && entity.physicsBody.thrusters,
-      state.combat && state.combat.entities ? state.combat.entities[String(entity.id)] : null,
+      state.combat && state.combat.entities ? state.combat.entities[entity.id] : null,
     );
     // A physically extracted drive is absent, rather than merely combat-damaged. A replacement
     // fitted by ships restores it; this does not erase momentum or collision response.

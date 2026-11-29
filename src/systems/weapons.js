@@ -205,7 +205,7 @@ const WEAPON_RECHARGE_MULT = 1.15;
 function weaponHeatDissipScale(state, entity) {
   const book = state && state.combat && state.combat.entities;
   if (!book || !entity || entity.id == null) return 1;
-  const runtime = book[String(entity.id)];
+  const runtime = book[entity.id];
   const value = runtime && runtime.multipliers && runtime.multipliers.heatDissipation;
   return Number.isFinite(value) ? Math.max(0, value) : 1;
 }
@@ -1097,8 +1097,22 @@ export const weapons = {
   _tickWeapons(dt, state) {
     const ships = (state.entityIndex && (state.entityIndex.weaponShips || state.entityIndex.ships)) || state.entityList;
     const quenchHooks = this._quenchHooks();
-    for (const e of ships) {
-      if (e.type !== 'ship' || !e.alive) continue;
+    // Pre-scan active attachments once per tick instead of Object.values() per ship inside applyCryoQuench.
+    let hasFrameCoupler = false;
+    const attById = state.combat && state.combat.attachments && state.combat.attachments.byId;
+    if (attById) {
+      for (const key in attById) {
+        const a = attById[key];
+        if (a && a.state === 'active' && a.defId === 'tether_standard' && a.tetherPolicy?.headId === 'frame_coupler') {
+          hasFrameCoupler = true;
+          break;
+        }
+      }
+    }
+    const playerId = state.playerId;
+    for (let si = 0; si < ships.length; si++) {
+      const e = ships[si];
+      if (!e || e.type !== 'ship' || !e.alive) continue;
       if (e.physicsSleeping === true && !npcWeaponsNeedTick(e, state)) continue;
       const ws = e.data && e.data.weapons;
       if (ws) {
@@ -1107,21 +1121,26 @@ export const weapons = {
         // Firing ticks step in _serviceProjectileWeapon; stepping here too would double the rate,
         // so this pass only owns the idle traverse (and the return-to-nose of a turret with no aim).
         const firingIntent = !!(intent && intent.fire);
-        const idleTurret = !firingIntent && e.id !== state.playerId;
+        const isPlayer = e.id === playerId;
+        const idleTurret = !firingIntent && !isPlayer;
         const idleAim = intent && Number.isFinite(intent.aimAngle) ? intent.aimAngle : e.rot;
-        for (const w of ws) {
+        const dissipMult = WEAPON_RECHARGE_MULT * weaponHeatDissipScale(state, e);
+        for (let wi = 0; wi < ws.length; wi++) {
+          const w = ws[wi];
           const def = this._byId.get(w.defId) || {};
           if (w._cooldown > 0) w._cooldown = Math.max(0, w._cooldown - dt);
-          const baseDissip = w.heatDissip != null ? w.heatDissip : (def.heatDissip || 0);
-          const dissip = baseDissip * WEAPON_RECHARGE_MULT * weaponHeatDissipScale(state, e);
-          if (w._heat > 0 && dissip > 0) w._heat = Math.max(0, w._heat - dissip * dt);
-          applyPilotHeatDrum(state, e, w, def);   // OVH-01c3 gunner_drum
+          if (w._heat > 0) {
+            const baseDissip = w.heatDissip != null ? w.heatDissip : (def.heatDissip || 0);
+            const dissip = baseDissip * dissipMult;
+            if (dissip > 0) w._heat = Math.max(0, w._heat - dissip * dt);
+          }
+          if (isPlayer) applyPilotHeatDrum(state, e, w, def);   // OVH-01c3 gunner_drum
           if (idleTurret && this._isTurretMount(w, def)
             && (w.tracking || def.tracking) !== 'homing') {
             this._stepTurretBearing(e, w, def, idleAim, dt);
           }
         }
-        applyCryoQuench(state, e, dt, quenchHooks);
+        if (hasFrameCoupler) applyCryoQuench(state, e, dt, quenchHooks);
         // Forced-vent lockout — see WEAPON_VENT_S / PLAYER_GUN_LOCK_S. Runs after the normal
         // cooldown so a freshly-pegged gun trips the vent this tick.
         this._tickVent(e, dt, state);
@@ -2762,7 +2781,8 @@ export const weapons = {
     if (!this._mortarShots) this._mortarShots = new Map();
     const shots = this._mortarShots;
     const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList;
-    for (const p of projectiles) {
+    for (let i = 0; i < projectiles.length; i++) {
+      const p = projectiles[i];
       if (!p || p.type !== 'projectile' || !p.data || !p.data.mortar) continue;
       let rec = shots.get(p.id);
       // A recycled entity id must not inherit a dead shell's record: the live
@@ -2780,6 +2800,7 @@ export const weapons = {
         rec.pos.z = p.pos.z;
       }
     }
+    if (shots.size === 0) return;
     const now = state.simTime || 0;
     for (const [id, rec] of shots) {
       const p = state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
@@ -2894,18 +2915,24 @@ export const weapons = {
   _tickDebrisOrbit(dt, state) {
     if (!this._orbitRings) this._orbitRings = new Map();
     const ships = (state.entityIndex && state.entityIndex.ships) || state.entityList;
-    const attachments = this._attachmentsService();
-    // Held ids: the client's live latch and beam lock ride on state.player where no entity
-    // flag is ever stamped, and every active kernel attachment names a target that is already
-    // spoken for — a second clamp on a towed or held hull is theft, not salvage (the same law
-    // the mop sweep obeys). Claims minted this tick join the set so two ring ships cannot take
-    // the same rock in one pass.
-    const engaged = this._debrisOrbitEngagedIds(state);
-    for (const ship of ships) {
+    let attachments = null;
+    let attachmentsLoaded = false;
+    // Lazily populate engaged ids only when a ship actually fits wpn_debris_orbit_s and needs claims.
+    let engaged = null;
+    for (let si = 0; si < ships.length; si++) {
+      const ship = ships[si];
       if (!ship || ship.type !== 'ship' || ship.alive === false) continue;
       const def = this._fittedDef(ship, 'wpn_debris_orbit_s');
+      if (!def) {
+        if (this._orbitRings.size > 0 && this._orbitRings.has(ship.id)) this._orbitRings.delete(ship.id);
+        continue;
+      }
+      if (!attachmentsLoaded) {
+        attachments = this._attachmentsService();
+        attachmentsLoaded = true;
+      }
       const prev = this._orbitRings.get(ship.id);
-      if (!def || !attachments || typeof attachments.create !== 'function') {
+      if (!attachments || typeof attachments.create !== 'function') {
         if (prev) this._orbitRings.delete(ship.id);
         continue;
       }
@@ -2925,6 +2952,7 @@ export const weapons = {
         if (!rock || rock.alive === false || !live || live.state !== 'active') ring.delete(rockId);
       }
       if (ring.size >= maxRocks) continue;
+      if (!engaged) engaged = this._debrisOrbitEngagedIds(state);
       const speed = Number(cfg.rockSpeed) || 0;
       const list = state.entityList || ships;
       const claims = [];
@@ -3004,12 +3032,21 @@ export const weapons = {
   },
 
   _fittedDef(ship, defId) {
-    const fittings = ship && ship.data
-      ? (Array.isArray(ship.data.fittings) ? ship.data.fittings : null)
-      : null;
-    if (fittings && fittings.includes(defId)) return this._byId.get(defId) || null;
-    const weapons = ship && ship.data && Array.isArray(ship.data.weapons) ? ship.data.weapons : null;
-    if (weapons && weapons.some((w) => w && w.defId === defId)) return this._byId.get(defId) || null;
+    const data = ship && ship.data;
+    if (!data) return null;
+    const fittings = Array.isArray(data.fittings) ? data.fittings : null;
+    if (fittings) {
+      for (let i = 0; i < fittings.length; i++) {
+        if (fittings[i] === defId) return this._byId.get(defId) || null;
+      }
+    }
+    const weapons = Array.isArray(data.weapons) ? data.weapons : null;
+    if (weapons) {
+      for (let i = 0; i < weapons.length; i++) {
+        const w = weapons[i];
+        if (w && w.defId === defId) return this._byId.get(defId) || null;
+      }
+    }
     return null;
   },
 
@@ -3021,7 +3058,8 @@ export const weapons = {
   _tickReturnArc(dt, state) {
     void dt;
     const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList;
-    for (const p of projectiles) {
+    for (let i = 0; i < projectiles.length; i++) {
+      const p = projectiles[i];
       if (!p || p.type !== 'projectile' || !p.data || !p.data.returnArc) continue;
       const arc = p.data.returnArc;
       if (arc.phase === 'done') continue;

@@ -565,7 +565,7 @@ function vitalShadowValue(value) {
 }
 
 function authoredMotionFrameValue(e, key) {
-  if (!e || !Object.prototype.hasOwnProperty.call(e, key)) return VITAL_SHADOW_MISSING;
+  if (!e || !(key in e) || !Object.prototype.hasOwnProperty.call(e, key)) return VITAL_SHADOW_MISSING;
   const value = e[key];
   // These are purpose-built renderer read frames, not general entity data.
   // Keep their wire size bounded even if a producer accidentally expands them.
