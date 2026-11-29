@@ -156,8 +156,15 @@ export function runRenderUpdatePhase({
   t = clock();
   const updateVfx = !photoFrame && render?._contextLost !== true;
   if (updateVfx) {
+    // prepareFrame has just sampled the snapshot fence: ships are posed at its presented time and
+    // the player's ship at its lead time. Bolts, combat actors and impact cues take those same
+    // clocks now, so the weapon presenter below draws them on the frame the ships are on.
+    if (splitRender && renderedPreparedScene) {
+      try { presentationFrame?.presentCombatOnDrawnClock?.(); }
+      catch (err) { vfxError = err; }
+    }
     try { updateBombPresentation(state, alpha); }
-    catch (err) { vfxError = err; }
+    catch (err) { vfxError ||= err; }
     try { presentProExperiencesFrame(state, bus, alpha); }
     catch (err) { vfxError ||= err; }
     // One cosmetic lane failing cannot suppress the existing detonation presenter either.

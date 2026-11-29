@@ -349,6 +349,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     recordPictureSubmitted,
     recordWorkerPictureSubmitted,
     recordWindowPicture,
+    // Called once the renderer has sampled its playout clock for this frame, before VFX reads bolts.
+    presentCombatOnDrawnClock: () => simulationRunner.presentCombatOnDrawnClock?.(),
     alpha: 0,
     lifecycleState,
     lifecycleGeneration,

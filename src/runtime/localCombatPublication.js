@@ -1,8 +1,10 @@
 import { createCombatDrawPacketWriter } from './combatDrawPacket.js';
+import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { createCombatLineAcquisitionWriter } from './combatLineFrames.js';
 import { createProjectileDrawWriter } from './projectileDrawFrames.js';
 import {
   COMMITTED_IMPACT_CUE_EVENTS,
+  combatCueRidesLeadClock,
   createRequiredCombatOutcomeConsumer,
   createRequiredCombatOutcomeProducer,
   isRequiredCombatOutcome,
@@ -18,7 +20,7 @@ import { createRepresentativeCombatActorWriter } from './representativeCombatAct
 const OUTCOME_CAPACITY = 256;
 
 /** In-process adapter for the worker draw and ordered presentation contracts. */
-export function createLocalCombatPublication(state, physics, bus, fixedDt, presentedClock = null) {
+export function createLocalCombatPublication(state, physics, bus, fixedDt) {
   const frameView = createCommittedCombatFrameView();
   const { projectiles: projectileView, actors: actorView, beams: beamView, line: lineView } = frameView;
   const fillAcquisition = createCombatLineAcquisitionWriter();
@@ -63,6 +65,8 @@ export function createLocalCombatPublication(state, physics, bus, fixedDt, prese
   const outcomes = createRequiredCombatOutcomeProducer({ capacity: OUTCOME_CAPACITY });
   const presentation = createRequiredCombatOutcomeConsumer({
     capacity: OUTCOME_CAPACITY,
+    ridesLeadClock: (record) => combatCueRidesLeadClock(record.kind, record.payload, state.playerId),
+    onAccept: (record) => frameView.noteOutcome(record),
     dispatch: ({ kind, payload }, coverage) => {
       const prepared = presentedCombatCuePayload(kind, payload, actorView, coverage.presentedTick);
       if (prepared == null) return true;
@@ -266,17 +270,27 @@ export function createLocalCombatPublication(state, physics, bus, fixedDt, prese
     const phase = continueAdmissionHeld() ? 0 : shown.coverageTick === state.tick
       ? Math.min(fixedDt, Math.max(0, state.accumulator || 0)) : fixedDt;
     const displayTime = shown.timeOrigin + shown.monotonicMs + phase * 1000;
-    frameView.present(displayTime, state.timeScale, true,
-      typeof presentedClock === 'function' ? presentedClock() : NaN);
-    if (Number.isFinite(frameView.presentedTimeS)
-        && presentation.cover({ ...shown, presentedTimeS: frameView.presentedTimeS })) {
+    frameView.present(displayTime, state.timeScale, true);
+    coverPresentedOutcomes(shown);
+  }
+
+  function coverPresentedOutcomes(shown) {
+    if (Number.isFinite(frameView.presentedTimeS) && presentation.cover(frameView.outcomeCoverage(shown))) {
       const credit = presentation.acknowledgement();
       if (credit) outcomes.ack(credit);
     }
   }
 
+  /** Put bolts, actors and cues on the clocks the renderer just drew ships at (see the lane twin). */
+  function presentOnDrawnClock(fence = getLatestSnapshotFence()) {
+    if (closed || !fence) return;
+    const shown = frameView.observation;
+    if (!shown || state.mode !== 'flight') return;
+    if (frameView.presentOnClock(fence.presentedTimeS, fence.leadTimeS)) coverPresentedOutcomes(shown);
+  }
+
   return {
-    publish, refreshBeforeDraw, continueAdmissionHeld,
+    publish, refreshBeforeDraw, presentOnDrawnClock, continueAdmissionHeld,
     beginStep() { capturingStep = true; },
     endStep() {
       capturingStep = false;

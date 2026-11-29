@@ -71,7 +71,8 @@ export function presentedCombatCuePayload(kind, payload, actors, tick = null) {
   const id = cueTargetId(payload);
   if (id == null) return payload;
   const generation = payload.cueTargetGeneration ?? payload.targetGeneration ?? payload.occupantGeneration ?? null;
-  const actor = actors?.byId?.get?.(id) ?? null;
+  // The view names its roster `byId`; the lane's render-facing wrapper names the same map `entities`.
+  const actor = (actors?.byId ?? actors?.entities)?.get?.(id) ?? null;
   if (actor) {
     if (validInteger(generation, 1) && actor.occupantGeneration !== generation) return null;
     if (actor.pos && Number.isFinite(actor.pos.x) && Number.isFinite(actor.pos.z)
@@ -350,7 +351,29 @@ export function createRequiredCombatOutcomeProducer({ capacity = 256 } = {}) {
   };
 }
 
-export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch } = {}) {
+/**
+ * True for a cue that belongs to the player's own ship and shots. Those are drawn on the lead
+ * clock (where the player's ship is), so their cues are released by it: the muzzle flash with the
+ * bolt leaving the gun, the hit flash the frame that bolt arrives. A kill rides it too: the dead
+ * body leaves the scene with the newest commit, not on the delayed pose clock, and the burst
+ * must not trail the body it replaces.
+ */
+export function combatCueRidesLeadClock(kind, payload, playerId) {
+  if (kind === 'entity:killed') return true;
+  if (playerId == null || !payload) return false;
+  if (kind === 'combat:fire' || kind === 'combat:beamStop' || kind === 'projectile:hit') {
+    return payload.ownerId === playerId;
+  }
+  if (kind === 'combat:damage') return payload.attackerId === playerId;
+  return kind.startsWith('tether:') || kind.startsWith('massline:');
+}
+
+/**
+ * `ridesLeadClock(record)` chooses the clock that releases a record: the lead tick (the player's
+ * own ship) or the presented tick (everyone else). `onAccept(record)` sees each record once, when
+ * it arrives and before it is due.
+ */
+export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, ridesLeadClock = null, onAccept = null } = {}) {
   checkedCapacity(capacity);
   if (typeof dispatch !== 'function') throw new TypeError('Required outcome dispatch must be a function');
   let epoch = 0;
@@ -359,6 +382,7 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch }
   let gameplayCommit = 0;
   let coveredSequence = 0;
   let presentedTick = -1;
+  let leadTick = -1;
   let presentedTimeS = NaN;
   let draining = false;
   const waiting = new Map();
@@ -375,6 +399,7 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch }
     gameplayCommit = 0;
     coveredSequence = 0;
     presentedTick = -1;
+    leadTick = -1;
     presentedTimeS = NaN;
     return true;
   }
@@ -384,26 +409,30 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch }
     draining = true;
     try {
       const releaseTick = Math.min(coverageTick, presentedTick);
+      const leadReleaseTick = Math.min(coverageTick, Math.max(presentedTick, leadTick));
+      const due = (record) => record.tick <= (record.lead === true ? leadReleaseTick : releaseTick);
+      const coalesce = (record) => {
+        if (!coalescibleImpact(record)) return;
+        const lookAhead = Math.min(coveredSequence, record.sequence + capacity);
+        for (let nextSequence = record.sequence + 1; nextSequence <= lookAhead; nextSequence++) {
+          const later = waiting.get(nextSequence);
+          if (!later || later.coalescedInto != null || later.played === true || later.lead !== record.lead
+            || !due(later) || later.gameplayCommit > gameplayCommit || !coalescibleImpact(later)
+            || !sameImpactTarget(record, later)) continue;
+          mergeImpactPayload(record, later);
+          later.coalescedInto = record.sequence;
+        }
+      };
       while (true) {
         const record = waiting.get(sequence + 1);
-        if (!record || record.tick > releaseTick || record.gameplayCommit > gameplayCommit
-          || record.sequence > coveredSequence) break;
-        if (record.coalescedInto != null) {
+        if (!record || record.gameplayCommit > gameplayCommit || record.sequence > coveredSequence) break;
+        if (record.coalescedInto != null || record.played === true) {
           sequence = record.sequence;
           waiting.delete(sequence);
           continue;
         }
-        if (coalescibleImpact(record)) {
-          const lookAhead = Math.min(coveredSequence, record.sequence + capacity);
-          for (let nextSequence = record.sequence + 1; nextSequence <= lookAhead; nextSequence++) {
-            const later = waiting.get(nextSequence);
-            if (!later || later.coalescedInto != null || later.tick > releaseTick
-              || later.gameplayCommit > gameplayCommit || !coalescibleImpact(later)
-              || !sameImpactTarget(record, later)) continue;
-            mergeImpactPayload(record, later);
-            later.coalescedInto = record.sequence;
-          }
-        }
+        if (!due(record)) break;
+        coalesce(record);
         const dispatchEpoch = epoch;
         const start = record.kind === 'ai:telegraph' && isRequiredDoctrineDangerTell(record.payload, record.payload.targetId);
         let superseded = start && coverageTick > record.payload.tick + record.payload.durationTicks;
@@ -428,7 +457,7 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch }
         try {
           // A scene can temporarily be unable to show a covered outcome during recovery.
           // Keep the record and the rest of its prefix queued until dispatch completes.
-          if (!superseded && dispatch(record, { epoch, coverageTick, presentedTick, presentedTimeS }) === false) {
+          if (!superseded && dispatch(record, { epoch, coverageTick, presentedTick, leadTick, presentedTimeS }) === false) {
             stats.dispatchDeferrals++;
             break;
           }
@@ -439,6 +468,31 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch }
         if (dispatchEpoch !== epoch) continue;
         sequence = record.sequence;
         waiting.delete(sequence);
+      }
+      // The player's own ship is drawn ahead of everyone else, at the lead clock, and so are the
+      // cues of their own shots. Those play when the lead reaches them even while an earlier
+      // record still waits for the slower presented clock; their order among themselves holds,
+      // and the acknowledged prefix only advances once the earlier records have played too.
+      if (leadReleaseTick > releaseTick) {
+        const last = Math.min(coveredSequence, sequence + capacity);
+        for (let next = sequence + 1; next <= last; next++) {
+          const record = waiting.get(next);
+          if (!record || record.gameplayCommit > gameplayCommit || record.tick > leadReleaseTick) break;
+          if (record.lead !== true || record.played === true || record.coalescedInto != null) continue;
+          coalesce(record);
+          const dispatchEpoch = epoch;
+          try {
+            if (dispatch(record, { epoch, coverageTick, presentedTick, leadTick, presentedTimeS }) === false) {
+              stats.dispatchDeferrals++;
+              break;
+            }
+          } catch {
+            stats.dispatchFailures++;
+            break;
+          }
+          if (dispatchEpoch !== epoch) break;
+          record.played = true;
+        }
       }
     } finally {
       draining = false;
@@ -476,7 +530,11 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch }
     }
     if (newer) reset(batch.epoch);
     for (const record of batch.records) {
-      if (record.sequence > sequence && !waiting.has(record.sequence)) waiting.set(record.sequence, record);
+      if (record.sequence > sequence && !waiting.has(record.sequence)) {
+        record.lead = ridesLeadClock ? ridesLeadClock(record) === true : false;
+        waiting.set(record.sequence, record);
+        onAccept?.(record);
+      }
     }
     drain();
     return true;
@@ -493,6 +551,8 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch }
     gameplayCommit = coverage.gameplayCommit;
     coveredSequence = outcomeSequence;
     presentedTick = Math.min(coverageTick, presentedTickFromCoverage(coverage));
+    leadTick = Number.isFinite(coverage.leadTick)
+      ? Math.max(presentedTick, Math.min(coverageTick, Math.floor(coverage.leadTick + 1e-6))) : presentedTick;
     presentedTimeS = Number.isFinite(coverage.presentedTimeS) ? coverage.presentedTimeS : NaN;
     drain();
     return true;

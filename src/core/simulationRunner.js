@@ -694,6 +694,9 @@ export function createSimulationRunner(state, registry, deps = {}) {
       const alpha = accumulator / fixedDt;
       return alpha < 0 ? 0 : (alpha > 1 ? 1 : alpha);
     },
+    presentCombatOnDrawnClock() {
+      localCombat?.presentOnDrawnClock();
+    },
     consumeLatestCompletedTick(out) {
       assertOpen();
       if (!out || typeof out !== 'object') {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  combatCueRidesLeadClock,
   createRequiredCombatOutcomeConsumer,
   isRequiredCombatOutcome,
   presentedCombatCuePayload,
@@ -71,6 +72,34 @@ test('a deep reliable-queue backlog cannot delay a hit past its presented tick',
   // but the cue still appears exactly when the presented clock crosses tick 10.
   assert.equal(consumer.cover(cover(3, 20, 1, 10)), true);
   assert.equal(dispatched.length, 1);
+});
+
+test("the player's own shot cues ride the lead clock past an earlier cue still waiting on the presented clock", () => {
+  const dispatched = [];
+  const consumer = createRequiredCombatOutcomeConsumer({
+    dispatch: (record) => { dispatched.push(`${record.kind}@${record.tick}`); return true; },
+    ridesLeadClock: (record) => combatCueRidesLeadClock(record.kind, record.payload, 21),
+  });
+  consumer.reset(3);
+  const enemyHit = { kind: 'projectile:hit', tick: 10, payload: { targetId: 21, ownerId: 40, projectileId: 7 } };
+  const fire = { kind: 'combat:fire', tick: 11, payload: { ownerId: 21, weaponId: 'w' } };
+  const ownHit = { kind: 'projectile:hit', tick: 12, payload: { targetId: 40, ownerId: 21, projectileId: 8 } };
+  const kill = { kind: 'entity:killed', tick: 12, payload: { id: 40, killerId: 21 } };
+  consumer.accept(batch(3, [enemyHit, fire, ownHit, kill]));
+
+  // Everyone else is drawn at tick 8; the player's ship is drawn at tick 11.
+  consumer.cover({ epoch: 3, coverageTick: 14, gameplayCommit: 20, outcomeSequence: 4, presentedTick: 8, leadTick: 11 });
+  assert.deepEqual(dispatched, ['combat:fire@11'], 'the muzzle cue fires with the gun that is drawn');
+  assert.equal(consumer.acknowledgement(), null, 'the acknowledged prefix waits for the earlier cue');
+
+  // The hit lands the frame the player's bolt arrives, and the kill burst with it: the dead body
+  // leaves the scene on the newest commit, so its burst cannot wait for the delayed pose clock.
+  consumer.cover({ epoch: 3, coverageTick: 14, gameplayCommit: 20, outcomeSequence: 4, presentedTick: 9, leadTick: 12 });
+  assert.deepEqual(dispatched, ['combat:fire@11', 'projectile:hit@12', 'entity:killed@12']);
+
+  consumer.cover({ epoch: 3, coverageTick: 14, gameplayCommit: 20, outcomeSequence: 4, presentedTick: 10, leadTick: 13 });
+  assert.deepEqual(dispatched, ['combat:fire@11', 'projectile:hit@12', 'entity:killed@12', 'projectile:hit@10']);
+  assert.deepEqual(consumer.acknowledgement(), { epoch: 3, sequence: 4 }, 'played cues are not replayed');
 });
 
 test('same-target damage hits released in one frame coalesce instead of stacking spawn cost', () => {

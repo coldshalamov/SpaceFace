@@ -24,6 +24,7 @@ import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
 import {
   COMMITTED_IMPACT_CUE_EVENTS,
+  combatCueRidesLeadClock,
   createRequiredCombatOutcomeConsumer,
   presentedCombatCuePayload,
 } from '../runtime/requiredCombatOutcomes.js';
@@ -76,6 +77,7 @@ import { runtimeWorkerUrl } from '../render/runtimeWorkers.js';
 import {
   PRESENTATION_EXTRAPOLATION_S,
   EXTRAPOLATION_DECAY_TAU_S,
+  getLatestSnapshotFence,
 } from '../render/snapshotFence.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { normalizePadSensitivity, sampleGamepadFrame } from '../systems/gamepad.js';
@@ -1892,9 +1894,27 @@ export function createSimLaneRuntime({
     }
   }
   function outcomeCoverageWithPresentedClock(coverage) {
-    if (!coverage || Number.isFinite(coverage.presentedTimeS)) return coverage;
-    const presentedTimeS = combatFrameView?.presentedTimeS;
-    return Number.isFinite(presentedTimeS) ? { ...coverage, presentedTimeS } : coverage;
+    if (!coverage || !combatFrameView) return coverage;
+    if (Number.isFinite(coverage.presentedTimeS)) {
+      // A worker-owned picture reports the sim moment it drew. Name it as a committed tick from
+      // this lane's sample history: the tick counter also runs through frozen steps.
+      const presentedTick = combatFrameView.projectiles.tickAt(coverage.presentedTimeS);
+      return presentedTick >= 0 ? { ...coverage, presentedTick } : coverage;
+    }
+    return combatFrameView.outcomeCoverage(coverage);
+  }
+
+  // One presentation clock for the fight. The renderer has just sampled its snapshot fence for
+  // this frame: ships are drawn at the fence's presented time and the player's ship at its lead
+  // time. Bolts, combat actors and impact cues take those same two clocks here, before the VFX
+  // update reads them, so a bolt leaves the gun that is drawn and its flash lands with it.
+  function presentCombatOnDrawnClock(fence = getLatestSnapshotFence()) {
+    if (!combatFrameView || !fence || state.mode !== 'flight' || workerOwnsOutcomePicture(state.render)) return;
+    if (!combatFrameView.presentOnClock(fence.presentedTimeS, fence.leadTimeS)) return;
+    if (combatDrawObservation && requiredOutcomes && state.render?.contextRecovery?.pending !== true
+        && requiredOutcomes.cover(outcomeCoverageWithPresentedClock(combatDrawObservation))) {
+      acknowledgeRequiredOutcomes();
+    }
   }
 
   function projectPoseFeed(now) {
@@ -2210,7 +2230,12 @@ export function createSimLaneRuntime({
             get tick() { return combatBeamView.tick; },
           };
           state.render.combatBeams = combatBeams;
-          requiredOutcomes = createRequiredCombatOutcomeConsumer({ dispatch: dispatchRequiredCombatOutcome });
+          requiredOutcomes = createRequiredCombatOutcomeConsumer({
+            dispatch: dispatchRequiredCombatOutcome,
+            ridesLeadClock: (record) => combatCueRidesLeadClock(record.kind, record.payload,
+              combatDrawObservation?.playerId ?? state.playerId),
+            onAccept: (record) => combatFrameView.noteOutcome(record),
+          });
           combatLine = {
             get managed() { return currentDrawAdmission() && combatLineView.managed; },
             get tether() { return currentDrawAdmission() ? combatLineView.tether : null; },
@@ -4526,6 +4551,10 @@ export function createSimLaneRuntime({
     },
     presentPendingWindowProjectiles() {
       combatFrameView?.presentPendingProjectiles();
+    },
+    presentCombatOnDrawnClock() {
+      if (laneClosed || !ready || laneLegacy || !currentDrawAdmission()) return;
+      presentCombatOnDrawnClock();
     },
     onPictureSubmitted(receipt) {
       if (laneClosed || !ready || laneLegacy || !requiredOutcomes || !currentDrawAdmission()
