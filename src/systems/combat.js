@@ -1705,7 +1705,11 @@ function refillLabPlayer(state, bus) {
 }
 
 function setLabInvulnerable(state, payload) {
-  const player = labPlayerEntity(state);
+  // `probe: true` is the measurement probes' switch (scripts/probe-owner-baseline.mjs): the same
+  // flag outside the Lab, so a scripted pilot survives a whole Swarm run. No screen or key emits it.
+  const player = payload.probe === true
+    ? (state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) || null : null)
+    : labPlayerEntity(state);
   if (!player) return;
   if (typeof payload.on !== 'boolean') return;
   player.flags = player.flags || {};
