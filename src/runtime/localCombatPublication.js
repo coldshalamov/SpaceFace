@@ -15,7 +15,7 @@ import { createRepresentativeCombatActorWriter } from './representativeCombatAct
 const OUTCOME_CAPACITY = 256;
 
 /** In-process adapter for the worker draw and ordered presentation contracts. */
-export function createLocalCombatPublication(state, physics, bus, fixedDt) {
+export function createLocalCombatPublication(state, physics, bus, fixedDt, presentedClock = null) {
   const frameView = createCommittedCombatFrameView();
   const { projectiles: projectileView, actors: actorView, beams: beamView, line: lineView } = frameView;
   const fillAcquisition = createCombatLineAcquisitionWriter();
@@ -260,7 +260,8 @@ export function createLocalCombatPublication(state, physics, bus, fixedDt) {
     const phase = continueAdmissionHeld() ? 0 : shown.coverageTick === state.tick
       ? Math.min(fixedDt, Math.max(0, state.accumulator || 0)) : fixedDt;
     const displayTime = shown.timeOrigin + shown.monotonicMs + phase * 1000;
-    frameView.present(displayTime);
+    frameView.present(displayTime, state.timeScale, true,
+      typeof presentedClock === 'function' ? presentedClock() : NaN);
   }
 
   return {

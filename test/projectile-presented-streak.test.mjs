@@ -3,7 +3,13 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { WeaponVfxPresenter, resolveWeaponRecipe } from '../src/render/weapons/index.js';
-import { COMBAT_DRAW_ROW as ROW } from '../src/runtime/combatDrawPacket.js';
+import {
+  COMBAT_DRAW_ROW as ROW,
+  COMBAT_DRAW_PACKET_SCHEMA,
+  createCombatDrawPacketWriter,
+} from '../src/runtime/combatDrawPacket.js';
+import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
+import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
 import {
   createProjectileDrawView,
   createProjectileDrawWriter,

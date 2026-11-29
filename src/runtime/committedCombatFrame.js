@@ -169,12 +169,13 @@ export function createCommittedCombatFrameView() {
     projectiles, actors, beams, line, createReader, applyAccepted,
     get observation() { return shown ? observation : null; },
     get acquisition() { return shownAcquisition; },
+    get presentedTimeS() { return shown ? presentedSimTime : NaN; },
     presentPendingProjectiles() {
       if (!projectileProjectionPending) return;
       projectileProjectionPending = false;
       projectiles.presentSample(projectileBlend, projectileCoast);
     },
-    present(nowMs, timeScale = 1, projectProjectilePose = true) {
+    present(nowMs, timeScale = 1, projectProjectilePose = true, sharedPresentedTimeS = NaN) {
       if (!shown || !Number.isFinite(nowMs) || !Number.isFinite(timeScale)) return;
       if (timeScale <= 0) {
         suspendedSequence = observation.sequence;
@@ -186,16 +187,20 @@ export function createCommittedCombatFrameView() {
       const delayMs = TICK_MS / timeScale;
       const wallSpanMs = sourceWallMs - previousWallMs;
       const simSpan = sourceSimTime - previousSimTime;
-      // Stay one fixed step behind the source on its wall clock. Only the
-      // coast after the latest commit converts elapsed wall time to sim time.
-      // Play the first step after a pause over one tick, excluding paused time.
-      const phase = resumedSample ? wallAgeMs * timeScale / TICK_MS
-        : previousWallMs > 0 && wallSpanMs > 0 ? 1 + (wallAgeMs - delayMs) / wallSpanMs : 1;
-      const alpha = Math.max(0, Math.min(1, phase));
-      const coast = Math.max(0, Math.min(TICK_SECONDS, wallAgeMs * timeScale / 1000 - TICK_SECONDS));
-      const candidate = sourceSimTime - (1 - alpha) * simSpan + coast;
-      // Packet jitter and a changing time scale can move the computed target
-      // backward. Hold its last displayed sim time until the new target passes it.
+      let candidate;
+      if (Number.isFinite(sharedPresentedTimeS)) {
+        candidate = sharedPresentedTimeS;
+      } else {
+        // Stay one fixed step behind the source on its wall clock. Only the
+        // coast after the latest commit converts elapsed wall time to sim time.
+        // Play the first step after a pause over one tick, excluding paused time.
+        const phase = resumedSample ? wallAgeMs * timeScale / TICK_MS
+          : previousWallMs > 0 && wallSpanMs > 0 ? 1 + (wallAgeMs - delayMs) / wallSpanMs : 1;
+        const alpha = Math.max(0, Math.min(1, phase));
+        const coast = Math.max(0, Math.min(TICK_SECONDS, wallAgeMs * timeScale / 1000 - TICK_SECONDS));
+        candidate = sourceSimTime - (1 - alpha) * simSpan + coast;
+      }
+      // The presentation clock is monotonic; there is no independent combat hold.
       presentedSimTime = Math.max(presentedSimTime, candidate);
       const blend = simSpan > 0 ? Math.max(0, Math.min(1, 1 + (presentedSimTime - sourceSimTime) / simSpan)) : 1;
       const coastSeconds = Math.max(0, Math.min(TICK_SECONDS, presentedSimTime - sourceSimTime));
