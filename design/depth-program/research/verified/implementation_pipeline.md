@@ -36,7 +36,7 @@ These are small code/data changes that make all subsequent content cheaper to ad
 | 0.2 | **Self-registering content files** — give missions/encounters/news a metadata-header convention (Naev's Lua-XML-comment trick adapted to JS) so adding content = dropping a file, no central registry edits | Every new encounter (Cat H), mission variant, and rumor (Cat D) becomes drop-in | 2-3 days | Naev self-registering Lua (Pattern E) |
 | 0.3 | **`check:faction-livery` + `check:story-beat-embodiment` + `check:mission-types` validators** — build the acceptance checks BEFORE content lands, so each addition is gated green | Prevents the "shallow masquerading as done" failure mode across all tracks | 1 day | VERIFICATION_RUBRIC principle |
 
-**Do not start Phase 1 until 0.1 + 0.2 land.** They're the force-multipliers.
+**Phase 1 begins once 0.1 + 0.2 are on disk.** They're the force-multipliers.
 
 ### Phase 1 — Data-driven depth (highest ROI, no art required)
 

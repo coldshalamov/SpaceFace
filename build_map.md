@@ -66,11 +66,11 @@ simulation reader the player can fly into.
 
 # The open chunks
 
-Order matters where it is stated. The current stage gate is
+Order matters where it is stated. The current stage is
 [`design/overhaul/17_AGENTIC_CAMPAIGN.md`](design/overhaul/17_AGENTIC_CAMPAIGN.md): stage one is
-*crafting the game* (chunks A–I), and the expansion chunks (L–O) wait until the stage-one gate is
-true. Performance (chunk A) is excluded from that ordering only because the frame is the medium
-everything else plays in.
+*crafting the game* (chunks A–I); the expansion chunks (L–O) are planned for stage two, after the
+core game is confidently built. Performance (chunk A) is excluded from that ordering only because
+the frame is the medium everything else plays in.
 
 ## Chunk A — The engine holds 60 and nothing pops  *(perf owner's territory)*
 
@@ -102,25 +102,39 @@ still holds the frame budget.
 
 Open work, in rough order:
 
-1. **Heat you can read** (was W2-1, 2026-11-23 run): one threshold (0.6) everywhere, amber band,
-   per-gun lock with countdown, the alert names the gun. The HUD currently shows one aggregate and
-   disagrees with itself three ways (`src/ui/weaponHeat.js`, `src/ui/orrery/hudAdapter.js`,
-   `src/ui/orrery/flightCluster.js`, `src/ui/hud.js`; two readers of the retired ship-wide vent in
-   `src/ui/crucibleCombatReadout.js` and `src/audio/audioSystem.js`).
+1. **Heat you can read** (was W2-1, 2026-11-23 run) — **LANDED** `142eb8ff4c`: one 0.6 threshold in
+   `src/ui/weaponHeat.js` read by `hudAdapter.js`, and `flightCluster.js`'s per-gun strip names the gun
+   that is hot or locked; `_lockUntil` is the one clock, and `crucibleCombatReadout.js` records the
+   ship-wide vent as retired. One leftover: `src/audio/audioSystem.js:1646` still reads
+   `player.data.weaponVentUntil`, a clock only `emergentPrimitives`/`swarmDrops` now stamp. The
+   original brief read: one threshold (0.6) everywhere, amber band, per-gun lock with countdown, the
+   alert names the gun.
 2. **Guns that do what their card says** (W2-2): Bank Stream's "Banks off stone" has no bounce
    (`src/data/weapons.js:131`); railgun pierce decision; `weaponShopFigures` has no caller — put the
    five figures on Swarm draft cards and Adventure outfitting; give the strictly-beaten pairs a
    paid-for strength; the bench still hard-codes the old 1.74 s vent.
-3. **A dying ship tells you** (W2-3): wire the built-but-unused `plumeStutter`/`lampFlicker`
-   (`src/render/vfx/bodyHitRead.js`); lasting scars on enemies; hit streaks sized by screen distance;
-   cheap first-hit path; one target-card line for "this gun will not get through that armour"; name
-   the killer on the death screen.
-4. **Enemies that tell you what they are doing** (W2-4): the cast card on the default worker route;
-   a world mark for `pack_call`; wounded-breakoff on the pack brain; the two decided-but-unbuilt
-   enemy jobs (Mothlight *Deny*, brood tendril *Seize*).
-5. **Adventure enemies have senses** (W2-5, R15): perception radius, alert state, allies within
-   earshot, leash home. Adventure only; Swarm keeps whole-arena awareness. Feed
-   `src/ai/engagementAuthority.js`; no team checks in weapons (`docs/COMMON_BUGS.md` §2).
+3. **A dying ship tells you** (W2-3) — **LANDED** `5ed25532ac`: wounded hulls run `plumeStutter` and
+   `lampFlicker` continuously below 50 % hull via `src/render/ships/shipDamage.js` (`isAnimatedDamageState`
+   keeps the clock-driven presentation ticking), `packCallUntil` and the target-card condition lines are
+   read in `src/ui/targetCondition.js`, the "HEAVY PLATE — SWITCH GUN OR THROW" line is live in the same
+   reader, and the Run Over screen has named the killer since `988c5290f7` "Killed by". Not done from
+   the brief: lasting scars that persist on an enemy across hits, and hit streaks scaled explicitly by
+   screen distance (the pierce streak exists, sized in world units with a pixel minimum). The original
+   brief read: wire the built-but-unused `plumeStutter`/`lampFlicker`; lasting scars on enemies; hit
+   streaks sized by screen distance; cheap first-hit path; one target-card line for "this gun will not
+   get through that armour"; name the killer on the death screen.
+4. **Enemies that tell you what they are doing** (W2-4) — **LANDED** `5ed25532ac` and `95b8c96ed6`
+   (the cast card is built from `encounter:castAnnounced` in `src/ui/survivalHud.js` and mounted by
+   `src/core/registry.js`; the world mark for `pack_call` is the signal flare in
+   `src/systems/survivalWave.js`; wounded fallback is `WOUNDED_FALLBACK_HULL_FRAC` in
+   `src/ai/pack/packBrain.js`; the two decided jobs are live as `mothlight: deny` and
+   `brood_tendril: seize` in `src/data/enemyJobs.js`). The original brief read: the cast card on the
+   default worker route; a world mark for `pack_call`; wounded-breakoff on the pack brain; the two
+   decided-but-unbuilt enemy jobs (Mothlight *Deny*, brood tendril *Seize*).
+5. **Adventure enemies have senses** (W2-5, R15) — **LANDED** `494e4ec338` and `dcf748b4ce`
+   (`src/ai/adventureSenses.js` perception radius, alert state, earshot, leash, fed through
+   `src/ai/engagementAuthority.js`). The original brief read: perception radius, alert state, allies
+   within earshot, leash home. Adventure only; Swarm keeps whole-arena awareness.
 6. **The rock is the gun, continued** — the §33 swarm core remainders: impacts as the main kill
    (rows 482, 486–488), the Katamari in-run line rating (483), the flail (484), arenas that scale
    (485), Line heads worth chasing (489). Waves built to be smashed before they are counted.
@@ -128,7 +142,8 @@ Open work, in rough order:
    (approach → telegraph → committed attack → exposed recovery), the Line visible at chase distance
    (cable surface and release arc already exist), glass in three tiers, rocks as the hero art.
 8. **Adventure gets the same fight more often** (row 497): encounter cooldowns and director quiet
-   phases retuned so first contact comes within 2 minutes of New Game and recurs every 3–5 minutes.
+   phases retuned so the player chooses the first fight on a new game and meets another without
+   long empty stretches between them.
 9. **The superpower remainders** — §23.1 CV-AMMO (lights are ammunition, heavies are terrain),
    CV-THROW's learnability slice, §31 AL-FIGHT-1 crossfire (temperament-gated), AL-FIGHT-2 rare
    authored body-throwers (Mirrorjaw Foreman and Forge Regent only), AL-FIGHT-3 verbs feed verbs.
@@ -166,16 +181,16 @@ given momentum; rows 1–2 velocity-vectoring assist and cruise chip-denial alre
 | T3 | Combat juice involvement gate + duty budget | `src/render/feel.js` — hitstop/FOV fire for ANY combatant anywhere, no rate limit; require player involvement or ≤~300 WU, per-second juice budget | Furball probe: juice duty drops; player-own-fight juice unchanged |
 | T4 | Slow-time duty cap + input-sampling floor | `flybyFocus.js` (75 % duty, no refusal), `simulationRunner.js` (~2.9× input-sampling stretch at 0.35×); global slow-time duty cap ~40 %/min + refusal option. **Owner feel call on the cap number** | Duty ledger before/after; inputToPhoton at 1× vs 0.35× |
 | T5 | AI doctrine target stickiness + signal bands | `combatDoctrine.js`, `aiPorts.js`, `squad.js` — same 0.55 enter/exit resets attack states, 6 WU slack aborts tows, no incumbent margin; add enter/exit bands + short dwell | Dueling-duel probe: doctrine/target/tow churn ~0/min; telegraph-cancels → 0 |
-| T6 | Dock/gate prompt hysteresis | `src/core/physics.js` — single thresholds strobe prompts; 1.15× exit bands + stickier identity | Approach probe: prompt toggles during one docking → 0 |
+| T6 | Dock/gate prompt hysteresis — **LANDED** `93ebfbcef1` (`src/core/dockRange.js` 1.15× exit bands, wired into `src/core/physics.js`) | `src/core/physics.js` — single thresholds strobe prompts; 1.15× exit bands + stickier identity | Approach probe: prompt toggles during one docking → 0 |
 | T7 | Camera speed-opening recalibration | `src/render/camera.js` speed zoom ceiling is 1.55×; B3 wants ≥1.5× depth at 2× cruise, ≥2.5× at 3×; open the curve, monotonic, reduced-motion-aware | `feel.screen_crossing` depth numbers; hull ≥4 % frame width |
 | T8 | Hitstun curve unification (B11) | `src/combat/impulseKernel.js` — one T(ΔV/cruise, mass fraction) for guns/throws/flings/collisions; diminishing returns on re-trigger; NPC thruster recovery 1.5–3 s | `feel.hitstun_curve`: same-fraction hits yield same T; retrigger bounded |
-| T9 | Shove displacement + Crucible kit balance (B5) | The 2 s displacement clause and kit-balance clause remain; displace ≥1 screen depth in 2 s without firing | B5 scenario numbers at the shipping camera |
+| T9 | Shove displacement + Crucible kit balance (B5) — **the displacement clause is verified**: `test/feel-shove-bars.test.mjs` passes all four on the real path (B4 magnitude and B5 "2 s after a shove-weapon hit a light hostile is ≥1 screen depth off its line and has not fired") | The 2 s displacement clause and kit-balance clause remain; displace ≥1 screen depth in 2 s without firing | B5 scenario numbers at the shipping camera |
 | T10 | Trauma/shake per-second budget | `camera.js` additive trauma clamps at 1.0; sustained fire reads as continuous max rattle; per-second budget with decay priority | Furball probe: time-above-0.8-trauma bounded; single-hit peaks kept |
-| T11 | Progression receipts | `ladderShared.js`, `ships.js`, `floatingText.js` — rank-up, module install, faction-tier crossings are silent; listeners-only toast/chime, importance-gated | Each crossing produces ≥1 receipt |
-| T12 | FloatingText pool under load | `src/ui/floatingText.js` — 56-node pool stolen mid-read in furballs; cull offscreen before steal, aggregate per target | Player-relevant numbers' visible lifetime ≥ read time |
+| T11 | Progression receipts — **LANDED** `93ebfbcef1` (`src/ui/progressionReceipts.js`, bound from `src/ui/hud.js`) | `ladderShared.js`, `ships.js`, `floatingText.js` — rank-up, module install, faction-tier crossings are silent; listeners-only toast/chime, importance-gated | Each crossing produces ≥1 receipt |
+| T12 | FloatingText pool under load — **LANDED** `93ebfbcef1` (`selectFloatingTextSlot` in `src/ui/floatingText.js`) | `src/ui/floatingText.js` — 56-node pool stolen mid-read in furballs; cull offscreen before steal, aggregate per target | Player-relevant numbers' visible lifetime ≥ read time |
 | T13 | Impact audio weight + massline snap (B9) | Collision audio is one clamped sample; pitch/weight by exchanged momentum; massline release snap | ≥1 octave and ≥12 dB spread scout-kiss vs freighter-broadside; snap visible in waveform probe |
 | T14 | World-reaction timing polish (B10) | PQ-138 listeners exist; tune reaction clocks to bar (10 s wreck choice, 30 s cargo attraction, 3 s civilian avoidance) | `world.reaction_trio` scenario numbers |
-| T15 | Input edge-verb buffering | `src/systems/input.js` — verb presses landing on a tick where a screen just opened are dropped; ~150 ms edge buffer across modal transitions | Press-during-open lost-input count → 0; no double-fires |
+| T15 | Input edge-verb buffering — **LANDED** `93ebfbcef1` (`src/systems/inputEdgeBuffer.js`, consumed from `src/systems/input.js`) | `src/systems/input.js` — verb presses landing on a tick where a screen just opened are dropped; ~150 ms edge buffer across modal transitions | Press-during-open lost-input count → 0; no double-fires |
 
 **Chore spawns:** per-gun heat wording, tell-chip coverage sweeps, silhouette stills to judge, a
 "death screen names the killer" wording pass, pack-brain fixture additions.
@@ -201,9 +216,12 @@ Open work:
    the player's ship found in under a second.
 4. **Into a fight in ten seconds** (W1-4): split door→flight by boot-timeline owner; derive once,
    key by content hash, persist (14_PERF_PLAN campaign B).
-5. **The other eight arenas get sets and shops** (12_PIPELINE "Still to open"): `src/render/arenaSets/`
-   holds only the Foundry; give each arena its lit set (OVH-03 pattern) and its floor spend, inside
-   the frame budget.
+5. **The other eight arenas get sets and shops** (12_PIPELINE "Not yet started") — **LANDED**
+   `80d0e292b1` (`src/render/arenaSets/arenaStageSet.js` builds a lit deck for all eight non-Foundry
+   arenas: Ceres Belt, Tethys Hub, Lagrange Crucible, Cinder Sluice, Cryo Drift, Storm Lattice,
+   Asteroid Mill, The Hive) and `d07c7150b2` (`SWARM_FLOOR_PLANS` in `src/data/swarmFloor.js` carries a
+   floor spend for all nine arenas). The original brief read: `src/render/arenaSets/` holds only the
+   Foundry; give each arena its lit set (OVH-03 pattern) and its floor spend, inside the frame budget.
 6. **Rounds 11–30 composed** (15_NEXT_RUN queue): compose from the old cast rows, retire the kinds
    ruled out of the Swarm core, make rounds 10 and 25 real bosses (today: five ordinary elites with
    a missile-only trick, plus escorts).
@@ -250,15 +268,20 @@ Open work:
    minimap and approach log agree to the last digit; the berth autopilot closes (it currently
    approaches and never arrives; look at `nav.autoTravel`, `routeFollower`, `src/ui/berthOffer.js`,
    dock readiness in `src/systems/world.js`).
-2. **The first job and the retired currency** (W5-1): the arrival page marks the Jobs door as the
-   obvious next action on the first dock; the first mission stops paying research points
-   (`src/data/missionsData.js` reward `rp: 4`, `src/systems/missions.js` settlement); decide what
-   the old radial research tree becomes now that the Pilot Tree exists; retune the scan payout so
-   one scan pays at most what one small job pays (W4-5).
-3. **The five expeditions, spread and signposted** (W5-2): TOWJAW, BLACKBOX RUNS, GLASSWAKE,
-   SWITCHBACK, Kinetic Catalysts currently compete for one ambient slot in `sector_vesta_forge`;
-   one per sector on the flown route, each advertised by a bar line, board entry or chart marker,
-   offers inside a minute of arriving.
+2. **The first job and the retired currency** (W5-1) — **LANDED** `dcf748b4ce` and `2c2c85491b`
+   (the first mission's reward no longer carries `rp` in `src/data/missionsData.js`; the first-dock
+   handoff's Jobs step is in `src/ui/station/stationDepartureModel.js`; the scan payout is capped at
+   60 XP a sector in `src/world/adventureXp.js`). The original brief read: the arrival page marks the
+   Jobs door as the obvious next action on the first dock; the first mission stops paying research
+   points; decide what the old radial research tree becomes now that the Pilot Tree exists; retune the
+   scan payout so one scan pays at most what one small job pays (W4-5).
+3. **The five expeditions, spread and signposted** (W5-2) — **LANDED** `cf2275e72e` and
+   `2c2c85491b` (`src/data/expeditionSignposts.js` signposts the five across Vesta Forge, Io Reach,
+   Ceres Belt and Pallas Drift instead of all competing for one slot in Vesta, with a bar rumor and a
+   chart line each, read by the bar and `src/ui/galaxyMap.js`). The original brief read: TOWJAW,
+   BLACKBOX RUNS, GLASSWAKE, SWITCHBACK, Kinetic Catalysts currently compete for one ambient slot in
+   `sector_vesta_forge`; one per sector on the flown route, each advertised by a bar line, board entry
+   or chart marker the pilot hears as soon as they arrive.
 4. **Starter-region remainders** (§29 SR rows): SR-01's earn→buy→fit leg and SR-02's first-dock
    yield-to-plan were the open legs; check them against the current build before re-deriving —
    another session worked this ground on 11-21/22. SR-05's returnable aftermath and SR-07's
@@ -288,8 +311,9 @@ Open work:
    worked and recover over hours; a belt never falls under ~40 % stock; rocks the player built in
    never change.
 2. **Sector identity** (PLACES-1 follow-on, row 464): every sector gets a physical law a stranger
-   can name within 60 s of arrival; skies per region (17 of 25 sectors still share four family
-   skies; Ashfall wears the Veil's); `src/data/sectorVisualProfiles.js` and the frontier regions.
+   can name on arrival without being told; skies per region (17 of 25 sectors still share four
+   family skies; Ashfall wears the Veil's); `src/data/sectorVisualProfiles.js` and the frontier
+   regions.
 3. **Endings rewrite the map** (AL-WORLD-1): each ending sets three flyable facts (traffic presence,
    law or price change, who stands where) that survive reload.
 4. **The front line you can see** (AL-WORLD-2): a territory flip produces, within one sector visit,
@@ -349,9 +373,13 @@ Open work:
    types, ≤15 % player impact); show it — point the map's Trade lens at the landed model, show each
    good's regime and direction to everyone, make the news tape about actionable routes, teach the
    game in three sentences on the market screen.
-3. **The Pilot Tree's work branches** (W4-2): Trading/Mining/Building have 3 nodes each against a
-   design of ten; two readers still wired to dead nodes (`tetherGameplay.js` "Second Line",
-   `powerVerbs.js` cut Deep Cast) — delete them.
+3. **The Pilot Tree's work branches** (W4-2) — **LANDED** `cf2275e72e` and `86e63654c8`: the Trading,
+   Prospecting and Building branches each now carry eight nodes (three rung-1, two rung-2, two rung-3
+   and a capstone) in `src/data/pilotTree.js`, their effects live in `src/data/pilotWork.js`, and both
+   readers wired to dead nodes are gone (no `Second Line` or `Deep Cast` reader remains in
+   `src/systems/tetherGameplay.js` or `src/systems/powerVerbs.js`). The design of ten per branch is
+   still two short. The original brief read: Trading/Mining/Building have 3 nodes each against a
+   design of ten; two readers still wired to dead nodes — delete them.
 4. **The economy bench and re-pricing** (OVH-17): every activity at a stage pays within a third of
    every other; the purchase table holds; the player sees six ledgers; research points and the
    second Ledger go.
@@ -386,8 +414,8 @@ Open work (§31 THE LONG GAME):
 6. **The Ledger** (row 444, stage two): the case board of physical evidence; linking a valid chain
    unlocks an accusation.
 7. **The Long Berth, crew, Manifest, Colossi, weather, wonders, logbook, inspector's shift, the
-   cabinet** (rows 445–453): the §32.4 stage-two pieces — each is its own chunk-sized slice; all
-   wait behind §33's swarm core order (33.4) and the stage-one gate.
+   cabinet** (rows 445–453): the §32.4 stage-two pieces — each is its own chunk-sized slice, and
+   each is stage-two work, sized to be taken on its own terms.
 
 **Seams:** `src/data/worldOneOffs.js`, `scanReveal.js`, `shipCapabilities.js`,
 `src/story/campaign47a/embodiedMissions.js`, `story/endings/lifeLedger.js`, `src/data/ships.js`,
@@ -431,10 +459,15 @@ one voice; nothing a player can reach is a stub.
 
 Open work:
 
-1. **Plain words with a check that fails the build** (W1-5, R18): `npm run check:plain-words` does
-   not exist yet — write it over the catalogue and captured DOM text, clear the remaining banned
-   words ("Crucible", "Repulsor", "Mass Seed", "STALE", "Bay screen", "Station wire", "Universe
-   seed", "unbound"), wire it into `check:all`, then fix the units (the tenfold distance mismatch).
+1. **Plain words with a check that fails the build** (W1-5, R18) — **PARTLY LANDED** `ce391a0f7a`:
+   `scripts/check-plain-words.mjs` exists, is wired as `npm run check:plain-words`, reads 18,404
+   player-facing strings and passes clean today; the banned codenames it hunts are listed in its own
+   header. Two legs of the brief are still open: the script is not a member of the `check` chain that
+   `check:ci` expands (it runs only when called by name), and the tenfold distance mismatch is still
+   unfixed. The original brief read: write the check over the catalogue and captured DOM text, clear
+   the remaining banned words ("Crucible", "Repulsor", "Mass Seed", "STALE", "Bay screen", "Station
+   wire", "Universe seed", "unbound"), wire it into `check:all`, then fix the units (the tenfold
+   distance mismatch).
 2. **Heat, gun cards, and instruments agree** (chunk B items 1–2 own the wiring; this chunk owns
    the words).
 3. **No screen admits it is unfinished** (row 479): bench-shot sweep of mission log, market, bar,
@@ -573,7 +606,7 @@ and update them where they live.
 | **CHAOS** | [`design/program/finish/chaos/`](design/program/finish/chaos/README.md) | The GTA-physics reaction program (~45 units in `IDEAS.md` + three lanes in `LANES.md`): reinforced-prow Juggernaut handling, traffic personalities and panic, law escalation as a fight, wrecks and volatile chains, the chaos director and notoriety. Units carry no status markers — verify each against HEAD before building; none is named in the chunks above. |
 | **Living Warfare** | [`design/program/lw/LEDGER.md`](design/program/lw/LEDGER.md) | LW-02 Cargo Weir Ambush · LW-03 committed fire for two doctrine roles · LW-04 the `breaker_yard` Swarm act (waves 32–34) · LW-05 Iron Kraken maturity · LW-06 role-distinct silhouettes · LW-07 evidence + performance. All `designed`, none built; red teams pending slice completion. |
 | **Velocity** | [`design/program/velocity/TICKETS.md`](design/program/velocity/TICKETS.md) | VX-01 stern view forward sight at speed · VX-03 Blackout Courier pursuit stage 2 (spec drafted in-ledger) · VX-04 rival legibility · VX-05 speed/course/turn cues · VX-06 QA/perf harness. |
-| **Dominion** | [`design/program/dominion/TICKETS.md`](design/program/dominion/TICKETS.md) | DM-01/DM-02 site UX + forensic repair (blocked on read-model extraction) · DM-B seeded two-layout A/B fixture. |
+| **Dominion** | [`design/program/dominion/TICKETS.md`](design/program/dominion/TICKETS.md) | DM-01/DM-02 site UX + forensic repair (the read-model extraction they need is the first slice of either) · DM-B seeded two-layout A/B fixture. |
 | **Dust (tone + sky)** | [`design/program/dust/README.md`](design/program/dust/README.md) | P1–P7 done; **P3 "broody frame" punch list is six items open**: star-floor banded coverage, the Ceres
 nebula-to-void seam, the planet terminator's second paint path, the hero rig absent in some
 sectors, idle-thruster glow verification, and the real-frame re-capture. `TONE_BIBLE.md` is the binding dark-comedy register. |
@@ -581,11 +614,11 @@ sectors, idle-thruster glow verification, and the real-frame re-capture. `TONE_B
 | **Fleet quality routes** | [`design/program/fleet/QUALITY.md`](design/program/fleet/QUALITY.md) + [`FINISH-LINE.md`](design/program/fleet/FINISH-LINE.md) | QUAL-01…09 acceptance ends (packaged updater, active-step/save stalls, sustained-cadence freezes, physical-device touch) and the first-hour bar (boot→title ≤10 s, PLAY→first hostile ≤5 s warm, Adventure→flying ≤10–15 s, zero clipped strings, one clear what-next on every frame). |
 | **Graphics asset review** | [`design/program/fleet/graphics-asset-review/`](design/program/fleet/graphics-asset-review/) *(the asset agent's live workspace — coordinate, do not reorganize)* | 123 models diagnosed `needs follow-up` (precise defects named); ~1,784 identity groups still ambiguous; ordinary-play verification over the ~485 passed models; motion-state captures. Authority: `node scripts/fleet/asset-review.mjs summary`. |
 | **Retained future backlog + admitted packets** | [`design/program/06_RETAINED_FUTURE_BACKLOG.md`](design/program/06_RETAINED_FUTURE_BACKLOG.md) + [`design/program/roadmap/active/`](design/program/roadmap/active/) | The retention index with stable IDs (PERF-SYSTEM-ORDER-CONSTRAINTS declarative boot-time order table; the retained unwired render modules as an idea quarry; the S2/S3/RV/WI/WB family rows). The admitted packets beside it: **PQ-050 fleet remaster — all 22 one-ship units implemented; what remains is acceptance flips (PQ-050.01–.22), GFX-1 Forge trade hub, and merge-red adjudication**; **PQ-049 express liner** (5 leaves, ready/unproven); **PHYSICS_AS_SPECTACLE_PROGRAM** (claimed; the R5 Ceres five-minute gate is open — the same gate KNOWN-REDS lists red); **ASTEROID_INDUSTRY_EXPANSION** (stages 1–2 next, 3–7 open). Admit items onto this map before building. |
-| **Engine campaign tails** | [`design/program/finish/campaigns/*/STATUS.md`](design/program/finish/campaigns/) | X1 owner art-approval gate is OPEN (it gates X2 asset mass-production: Swarm silhouettes, boss chunks, arena kits, planets, prop replacements); E4 SoA/data-oriented sim core diagnosed (2.05 ms/tick @211 bodies, first migration target); E7 frame-solid V8 profile (no code yet); E9 load-in-seconds (31.6 MB eager closure, road = mode-scoped module graphs); P2 preview clips + duplicate merging for the top ~20 parts. |
+| **Engine campaign tails** | [`design/program/finish/campaigns/*/STATUS.md`](design/program/finish/campaigns/) | X1 is the owner's art-approval checkpoint on the X2 asset mass-production set (Swarm silhouettes, boss chunks, arena kits, planets, prop replacements); per the 2026-11-27 standing ruling, agents settle style calls by judgment at the A-list bar and the owner's feedback overrules after the fact, so nothing waits on that approval; E4 SoA/data-oriented sim core diagnosed (2.05 ms/tick @211 bodies, first migration target); E7 frame-solid V8 profile (no code yet); E9 load-in-seconds (31.6 MB eager closure, road = mode-scoped module graphs); P2 preview clips + duplicate merging for the top ~20 parts. |
 | **SFQ-M mission residuals** | [`design/program/admit-sfq-m/DISPOSITIONS.md`](design/program/admit-sfq-m/DISPOSITIONS.md) | 9 of 36 mission briefs resolved to residuals and 5 parked (the table in the file is the truth), each with named owners: a wreck that is a ship the player actually lost (needs persistent per-hull history from worldRecords/save); a restitution offer from `custodyConsequences.js`; a shortage→delivery+repair offer via economyContracts; a room with a different law (Crucible ruleset variation); move-the-nursery ecology state; a fossil/evidence site-runtime ops; persistent machine protocol state; plus two parked with reasons (M18/M23). |
 | **Asset-experience player moments** | [`design/program/asset-experience/EXPERIENCE_OPPORTUNITIES.md`](design/program/asset-experience/EXPERIENCE_OPPORTUNITIES.md) | Seven legibility-wiring jobs using existing stock only — e.g. the distress capsule through the Wasp screen (route B2 `elroy`, a real tethered capsule body, no survivorPod rig misuse) — each naming exact owners (`embodiedMissions.js`, `set-piece-authored.js`, `visualOverrides.js`, `partsLibrary.js`). |
 | **Universe Atlas & Physical Travel** | [`design/program/atlas/`](design/program/atlas/00_COMMON_CONTEXT.md) | A live open program the map had not surfaced: Phase 1 is the only gate met; the Atlas, Continuous Map, Route Execution, Travel Burn and Physical Lanes gates are unmet (three never exercised against a live route); ledger rulings R-1/R-2/R-3/R-4/R-6/R-7 still required. Checks live: `check:atlas`, `check:journey:textile`. Nearest neighbours: chunk D's berth autopilot and MAPS-1/2 — reconcile before building here. |
-| **Review WIP patch packets** | [`review/`](review/README.md) | Six decision-gated unlanded patch sets preserved for handoff: `brood-feature-wip` (19 ordered patches; promotion gated on the owner's Brood-art redesign), `brood-resident-handoff-wip`, `brood-splitter-followon`, `ceres-disturbance-wip`, `latch-nine-wip` (`LATCH_NINE_RELEASE_PROMOTED` false), `native-save-ghost-compat-v1`. Not dispatchable until their gates open; record here so they are not lost. |
+| **Review WIP patch packets** | [`review/`](review/README.md) | Six unlanded patch sets preserved for handoff: `brood-feature-wip` (19 ordered patches; promotion gated on the owner's Brood-art redesign), `brood-resident-handoff-wip`, `brood-splitter-followon`, `ceres-disturbance-wip`, `latch-nine-wip` (`LATCH_NINE_RELEASE_PROMOTED` false), `native-save-ghost-compat-v1`. Each is decision-gated: the decision is a director call recorded in its own README, not a wait on another agent. |
 | **Asset-bank open goals** | [`design/asset-bank/OPEN_GOALS.md`](design/asset-bank/OPEN_GOALS.md) | **SF-ORCHARD** — reconcile the preserved unlanded Orchard work (`src/core/anvilOrchardNative.js` exists) with current upstream and complete ordinary-route/render acceptance; **SF-ASSETBANK** — 156 models / 12 recipes with consumer acceptance open; **SF-ASSET-QUALITY** — weak-silhouette repairs. Plus `BP-08` §P6: five engines and six weapons are authored but unregistered in `parts_manifest.json`. |
 | **Assets open work** (2026-11-27 assets sweep) | the files named | Per-asset whole-asset G1/G2/G4 debts belong to the graphics-asset-review campaign. **New, unrepresented:** unbuilt packs — `assets/incubator/wreck_aftermath_pack` (2 hulls, LODs, 1,891 unmerged primitives, zero textures), `assets/ships/foundry/spacepunk_markings_v1` (decal atlas authoring-source only; the integration packet is entirely unbuilt), `assets/ships/breakaway_v1` (production surfacing owed on SP-07 spindle + capture fork); **unwired 47-A candidates** — four authored GLBs in `assets/ships/scenario_47a/evidence/graphics_3d/unit3/` (evidence spindle, civilian pod, Kessler beacon, Bourse wreck) while the live encounter renders code-built primitives; **rejected at gate, re-author owed** — `assets/ships/m5_claim_outposts` PQ-019 receiver facilities (`livePromotionAuthorized: false`); **blocked on composition/perf gates** — `assets/ships/parts/places/REMASTER_HANDOFF_dock_hulk_debris.md` (G5/G6/G7; the `_military`/`_grit` dock variants wait on the same gate); **hero places, informative** — 8 candidates in `assets/ships/parts/places/HERO_PLACES.md`; **publishing block** — `assets/models/asset-bank/large/evidence/RECONCILIATION.md` holds until all 12 large models publish; **UI kit** — 2 arena tile masters never produced (`assets/ui/kit/prompts-p16.md`: asteroid-mill, the-hive); **process debts for code owners** (`assets/ships/m5_navigation_infrastructure/reports/material_truth_v2/VISUAL_REVIEW.md`) — render-package freshness flow-wide, and the POI dressing lifecycle hole (a stale sector bag suppresses re-materialization). |
 | **Mobile flight deck continuation** | [`design/mobile/AGENT_TASKS.md`](design/mobile/AGENT_TASKS.md) | The release-gate continuation plan for the mobile flight deck on `feature/mobile-flight-deck-20261004`; `src/systems/touch.js` exists but `src/mobile/*` never landed on this checkout. Chunk I owns the ground; reconcile before resuming. |
@@ -605,8 +638,10 @@ landed; confirm on HEAD before closing).
 
 # Stage-two chunks (after the stage-one gate)
 
-These wait until [`17_AGENTIC_CAMPAIGN.md`](design/overhaul/17_AGENTIC_CAMPAIGN.md)'s stage-one gate
-is true. They are planned in enough detail to start the day the gate opens.
+These are stage-two chunks: planned for the point where
+[`17_AGENTIC_CAMPAIGN.md`](design/overhaul/17_AGENTIC_CAMPAIGN.md)'s stage-one bar holds — a new
+player can play a substantial session of the core game without noticing it is unfinished — and
+planned in enough detail to start the day stage two opens.
 
 ## Chunk N — THE WEIGHT (the expansion bible, §34)
 

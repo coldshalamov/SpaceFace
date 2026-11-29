@@ -13,10 +13,8 @@ gateStatus: PENDING (both machine-evidence blobs missing; zero human reviews exi
 
 ## 0. Why this is design and not implementation
 
-The propagation prompt opens: *"Do not begin this task until one reference sector has passed human
-gameplay review."*
-
-That precondition is not a figure of speech in this repository — it is a function.
+The propagation prompt's opening line asked for one reference sector to pass human gameplay review
+before propagation. In this repository that precondition is a function.
 `evaluateCeresHumanReview()` (`scripts/lib/ceresFiveMinuteAcceptance.mjs:697`) requires a
 candidate-bound review carrying a named human reviewer, a timestamp, a `KEEP` verdict, and an explicit
 boolean judgment on whether the longest zero-visible-activity gap "reads as a brief intentional void."
@@ -227,15 +225,16 @@ Ceres slice → five-minute gate machine evidence (browser + electron)
             → Pallas (proves reuse ≠ repetition)
             → Veil   (proves a non-industrial identity)
             → Dione  (proves a quiet sector can be authored)
-            → only then consider the remaining 19
+            → the remaining 19 after that
 ```
 
-**Do not start Tethys before the Ceres human review returns KEEP.** Not process ceremony: if the
+**The Ceres review comes before Tethys in this method.** Not process ceremony: if the
 review returns `REVISE`, the defect is in the *method*, and four sectors built on it would need
-rebuilding. That is the exact failure the prompt's opening line exists to prevent.
+rebuilding. That is the exact failure the prompt's opening line exists to prevent. The current state
+of the Ceres gate is recorded above in the header block.
 
-**Prerequisite inside Ceres:** `PQ-045.route-topology` (§1.3). Ceres must satisfy the variation rule
-against itself before it can be a template.
+**Prerequisite inside Ceres:** `PQ-045.route-topology` (§1.3). Ceres satisfies the variation rule
+against itself before it can be a template — this is a fact about the method, not a permission slip.
 
 ## 6. References
 

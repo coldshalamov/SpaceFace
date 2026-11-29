@@ -16,7 +16,7 @@ A player should be able to say:
 3. The first Adventure opening teaches by doing and does not dead-end at berth, mining, station, map, or pause.
 4. Fights read as physical objects in motion, not particles, rings, or UI noise hiding the ships.
 5. Every visible system feels finished: no dead buttons, contradictory words, placeholder explanations, or half-wired progression.
-6. Only after those are true do more rounds, places, jobs, enemies, and economy depth make the game bigger rather than messier.
+6. Only once those are true do more rounds, places, jobs, enemies, and economy depth make the game bigger rather than messier.
 
 ## Stage-one completion gate
 
@@ -42,7 +42,7 @@ Stage one is finished only when all of these are true together:
 5. **Codex is the senior adversarial reviewer.** GPT 6.2 Sol is especially valuable for backend architecture, 3D/asset pipeline, race conditions, and finding the flaw in another agent's claim. Review output is evidence to reproduce, not truth by assertion.
 6. **The controller integrates.** Workers produce candidates and receipts. The controller verifies, repairs, splits, or rejects. A worker saying DONE is never proof.
 7. **Do not make the game smaller to make it faster.** Performance work uses architecture: scheduling, batching, sleeping, streaming, caching, transport repair, and measured budgets. It must not empty the world, blur it, darken it, or dumb down enemies.
-8. **INFERENCE is finishing, not feature spray.** Use it for `finish`, `remove`, `class`, and authored `plant` rows that strengthen existing play. New places/systems/content wait until the stability gates are green.
+8. **INFERENCE is finishing, not feature spray.** Use it for `finish`, `remove`, `class`, and authored `plant` rows that strengthen existing play. New places/systems/content belong to the chunks on `build_map.md`; a chunk whose stability work is done can start there.
 
 ## Lane shape
 
@@ -107,7 +107,7 @@ Exit: the opening captures pass repeatedly, and a stranger can play without a de
 
 ### Phase 3 — professional polish and INFERENCE finishing
 
-Only after Phases 0–2 are measurably better:
+After Phases 0–2 are measurably better (they are the polish's foundation, not a permission slip):
 
 1. Combat feel: hit recognition, attack tells, enemy personality, weapon expectations, controlled effects.
 2. Interface consistency: station screens, map, pause, settings, refit, run-over, controller/touch/keyboard parity.
@@ -119,7 +119,7 @@ Exit: the game feels intentionally authored, not merely functional.
 
 ### Phase 4 — expand
 
-Only after the core is stable:
+The core is stable, so more of it makes the game bigger rather than messier:
 
 1. Swarm rounds 11–30, composed enemy groups, boss variety, rewards and shops.
 2. More places, sector identity, residents, one-offs, and world reactions.

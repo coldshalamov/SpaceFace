@@ -329,4 +329,4 @@ These stay **illegal** as optimizations:
 
 When no owner campaign is named: `PQ-061` → `PQ-062` → `PQ-063` → then the table in §7.
 `PQ-094` may run in parallel as measurement only.
-`PQ-067` and Long platform leaves wait until §7 points at them, unless the owner starts that campaign explicitly.
+`PQ-067` and Long platform leaves come up when §7 points at them, or when the owner starts that campaign explicitly.

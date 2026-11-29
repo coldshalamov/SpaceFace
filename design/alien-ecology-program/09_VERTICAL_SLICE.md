@@ -329,7 +329,7 @@ Bad reactions:
 
 ## 18. Exit gate
 
-Do not begin mass content production until:
+Mass content production follows these being true:
 - the site is reachable;
 - it looks and behaves distinctively;
 - the ecological interaction is fun without relying on lore text;

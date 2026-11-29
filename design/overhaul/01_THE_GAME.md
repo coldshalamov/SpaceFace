@@ -100,8 +100,12 @@ hulls, rock faces, deck plating — where it reveals form. There are surfaces be
 for that light to land on. Space is deep blue-black, never grey; each region has a sky you would
 recognise in a screenshot; the key light is warm and the shadows are deep blue. Haze exists only where
 there is air or dust, and it is cut by the things in front of the light. Effects are force made
-visible — cones, sheets, rings, arcs, trails, debris — and switching them off leaves the bodies moving
-exactly the same way. (`07_LOOK_AND_LIGHT.md`)
+visible — cones, sheets, shockwaves on surfaces, arcs, trails, debris — and switching
+them off leaves the bodies moving exactly the same way. (`07_LOOK_AND_LIGHT.md`)
+
+**Owner ruling (2026-11-28): no rings.** Nothing draws a ring around a ship, a target, a boss or a
+minimap glyph — the owner hates "Sonic rings" and reads one as a sticker over the picture. What a
+force does is shown on the surfaces it touches and in the bodies it moves.
 
 ## 7. What it must never be
 

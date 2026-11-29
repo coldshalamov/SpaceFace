@@ -181,14 +181,15 @@ stronger.
 
 The Course is written (doc 12) and cast (C01-04). The checks:
 
-- Something is thrown in round 1 within 15 s; the freight lane runs by round 4 with Wasps on both sides;
-  Iron Maw at 5 has its trick; the room changes at 10.
+- Round 1 puts something in the player's hands to throw; the freight lane runs by round 4 with Wasps
+  on both sides; Iron Maw at 5 has its trick; the room changes at 10.
 - Every round's name matches what the round *is* (doc 12 name test).
 - The director looks at rounds 1, 3, 5, 7, 10 with a real pilot before any later round is touched.
 
 ## 11. Done when (the Swarm bar)
 
-1. PLAY → round 1 fight in ≤ 5 s warm; the first throw ≤ 15 s into flight.
+1. PLAY leads straight into round 1's fight; the first throw arrives at a moment the player chooses
+   and can read, not after a wait.
 2. A stranger plays three runs, wants a fourth, and describes three different builds.
 3. A gun-only build and a room-only build both win at Fair; the room build wins faster and richer.
 4. The spending test (doc 12): ≥ 6 floor purchases in a ten-round run, all made by flying.

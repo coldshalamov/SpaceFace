@@ -13,10 +13,11 @@ encounter for the same beat, a new faction, or a better idea. If the done check 
 true in the live owner, mark the line SHIPPED with "already true" and take the next line.
 If the line fights the vision, move it to CUT with one causal sentence.
 
-These lines are small. They are not the build map. The plans live on `build_map.md` §1C,
-grouped into seams. If `program-dispatch` prints a drained queue, claim a free seam and do
-its rows. Fold an OPEN line into the seam that owns its files. Do not spend the sitting on
-this catalog unless the owner said INFERENCE.
+These lines are small. They are not the build map. Big chunks live on [`build_map.md`](../../build_map.md),
+grouped by the area they belong to. A `program-dispatch` result that prints an empty catalog means the
+catalog is drained, not that there is no work: the chunks on the build map are then the work. Fold an
+OPEN line into the chunk or seam that owns its files. Do not spend the sitting on this catalog unless
+the owner said INFERENCE.
 
 The professional-experience parent is [`build_map.md` §29](../../build_map.md#29-professional-experience--the-complete-starter-region).
 The strong agent resolves its causal/design decisions first, then adds only actual small residual
@@ -25,11 +26,11 @@ defects, create another starter plan in this file, or hand a smaller model an un
 
 ## How to take a line
 
-1. Take a bounded group of OPEN lines — same cause and owner family, paths disjoint from every
-   other live `NOW.md` row, CLAIMED line, and claimed §1C seam; a single line is fine when that is
-   all that shares a cause. A group shares setup/checks; claim each selected line and exact paths
-   once. (Owner 2026-10-12: the one-line-per-sitting norm is retired — groups are the default.)
-2. Mark it CLAIMED with today's date and your thread, in the same edit as your NOW row.
+1. Take a bounded group of OPEN lines — same cause and owner family, one coherent set of files; a
+   single line is fine when that is all that shares a cause. A group shares setup and checks.
+   (Owner 2026-10-12: the one-line-per-sitting norm is retired — groups are the default.) Check
+   `git status` first and work beside another agent's live lines in the same file.
+2. Mark the line CLAIMED with today's date and your thread as you start it.
 3. Change only the owners the line names. Prove the done sentence on a fixed seed (4242
    unless the line says otherwise) with the live owner or a focused test. Do not add a package
    to finish the line. If a library is the honest fix, write that in one sentence and leave the
@@ -44,10 +45,9 @@ Groups may be worked in parallel when their paths do not overlap. Lines that sha
 `015-opening-hauler-raid.js` are one agent.
 
 The tools are wired in build-map lane A2, in order: `AQ-CAS`, `AQ-LOD`, `AQ-LIGHT`,
-`AQ-SURFACE`, `AQ-VOICE`, `AQ-HIT` (`build_map.md` §23.4). TOOL-01 through TOOL-04 can be
-auditioned any time. TOOL-05 and TOOL-06 wait until `AQ-SURFACE` is committed. TOOL-07 waits
-on `AQ-CAS`. TOOL-08 waits on `AQ-LIGHT`. TOOL-09 waits on `AQ-LOD`. Do not start an AQ task
-from this catalog.
+`AQ-SURFACE`, `AQ-VOICE`, `AQ-HIT`. TOOL-01 through TOOL-04 can be auditioned any time. A tool that
+depends on an AQ pass is exercised when that pass is on disk and is judged against the live frame.
+Do not start an AQ task from this catalog.
 
 ## TOOL — polish with the files on disk
 
@@ -677,8 +677,8 @@ SFQ-I056 landed with SFQ-B135 (calcite crust purge), SFQ-I062 with SFQ-B155 (sit
 ## A-LIST — audited grunt lines (2026-10-19; parent `build_map.md` §31, rows 390–411)
 
 Minted by the 2026-10-19 studio audit. Each line is verified absent in live code: the evidence
-column records the grep or read that proves the gap. Each line already belongs to a §1C row, and
-the agent working that row takes the line inside it. Outside a row, the line is an ordinary
+column records the grep or read that proves the gap. Each line belongs to a row on a `build_map.md`
+chunk; the agent working that chunk takes the line inside it. Outside a chunk, the line is an ordinary
 grunt line under an owner INFERENCE instruction. Seed 4242 for every done check.
 
 | Id | Player-visible change | Paths | Done | Do not | Evidence of absence | Status |

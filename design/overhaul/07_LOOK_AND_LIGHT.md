@@ -64,7 +64,7 @@ Every item reports its frame cost on the owner's laptop at preset low before it 
 |---|---|---|
 | Brown fog cone in front of every ship | `02` B3; `LOOK_HEADLIGHT.beam` (`src/data/lookMoods.js:143`, density 0.0005) | **Beam medium off in clear space.** The headlight spot stays and lands on what it hits; the beam is visible only inside dust or gas, where the shadow map shapes it. |
 | White smear for Pull, orange crescents for Shove | `02` B5, B6 | Force + light + matter (§7, `03` §4) |
-| Red rings as the way to find enemies | `02` B19 | Silhouette and paint (G08); a ring only on the current target and on bosses |
+| Red rings as the way to find enemies | `02` B19 | Silhouette and paint (G08); no ring on a body at all (owner ruling, 2026-11-28; §7) |
 | Flat blue "paper cut-out" ships behind the player | `02` C1 | Real distant hulls at LOD with the sector's light, or nothing |
 | 2D threat plates over 3D enemies (Swarm `syncSwarmThreatPlate`, `src/render/visualFactory.js`) | reported by the previous agent; verify | Hulls that read on their own (§6) |
 | A blown-out white boulder | `02` B20 (LOOK-03, on hold) | Find and fix at its owner when it recurs |
@@ -118,9 +118,17 @@ rocks they pass, gameplay lights brightest. Added:
 
 Every effect has three parts, and switching the effect off leaves the bodies' motion identical:
 
-1. **A shape** that shows the force — cone, sheet, ring, arc, trail, spray (VISION "not glowing spheres").
+1. **A shape** that shows the force — cone, sheet, shockwave on a surface, arc, trail, spray (VISION
+   "not glowing spheres").
 2. **A light** that lands on what the force touches.
 3. **Matter** that moves because of it — debris, sparks, dust shed from surfaces, the bodies themselves.
+
+**Owner ruling (2026-11-28): no rings around anything.** No ring is drawn around a ship, a target, a
+boss or a minimap glyph — the owner hates "Sonic rings" and reads them as a sticker pasted over the
+picture. An effect that announces force is force made visible on surfaces (§4 gives it something to
+land on): a shockwave travels across plating, rock or decking, and the body it hits moves. The one
+remaining ring is geometry the player flies past (Helios' lane segment, §5) — scenery, not a marker
+over a body.
 
 Rebuild list (`03` §4, §6, §7 have the physics):
 
@@ -129,12 +137,12 @@ Rebuild list (`03` §4, §6, §7 have the physics):
 | Pull | refracting lens, hot core light on the pulled hulls, inward streaks |
 | Shove | refracting pressure front, dust shed from surfaces, accelerated bodies with streaks |
 | Pin | landing flash, taut glowing cable to space, the victim's thrusters fighting |
-| Bomb | blinking lamp lighting its hull; a room-lighting flash; ring; debris |
+| Bomb | blinking lamp lighting its hull; a room-lighting flash; a shockwave on the surfaces around it; debris |
 | Rig (plough) | arcs from bow prongs to each captured rock; grinding sparks; refracting leading edge |
 | The Line | the rope as a diagram (doc 18 §2.3): thickness by class, colour by tension, taut or slack, a fray before a catastrophic break |
-| Guns | Hose: instanced gold threads, one muzzle light per stream; Thump: a fat slug with a shock ring; Needle: a white line that lingers; Burn: metal goes orange then white |
+| Guns | Hose: instanced gold threads, one muzzle light per stream; Thump: a fat slug with a shockwave on what it lands on; Needle: a white line that lingers; Burn: metal goes orange then white |
 | Hits | the target-local flash, spark spray and shield ripple of `03` §6.1 |
-| Explosions | a fireball 2–4× the hull (VFX LOOK-05C) that **lights the room for a quarter second**, a ring, debris that keeps momentum, soot capped per VFX-02 |
+| Explosions | a fireball 2–4× the hull (VFX LOOK-05C) that **lights the room for a quarter second**, a shockwave on the surfaces below and around it, debris that keeps momentum, soot capped per VFX-02 |
 | Engines | plumes that light the hull behind them and the surface below |
 | Tumble | the corkscrew trail of `03` §7 |
 

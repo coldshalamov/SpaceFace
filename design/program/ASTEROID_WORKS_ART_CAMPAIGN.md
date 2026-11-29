@@ -19,7 +19,7 @@ acceptance.** This campaign replaces every one of them with an authored asset th
 that produced the flight ships, to the same bar, reviewed the same way.
 
 Admitted as **`PQ-131`**. Operator prompt: [`ASTEROID_WORKS_ART_GOAL.txt`](./ASTEROID_WORKS_ART_GOAL.txt).
-`PQ-130`'s acceptance is **blocked on this campaign** — its leaves `.03`, `.05` and `.10` are
+`PQ-130`'s acceptance depends on this campaign — its leaves `.03`, `.05` and `.10` are
 `implemented` (code landed, stand-in art), not accepted.
 
 ---
@@ -102,14 +102,14 @@ Rover first — it is the character, it is the thing the owner named, and it pro
 6. **Wire** — the renderer swaps the procedural builder for `loadWorksPart(id)`; the named hooks drive
    the runtime state that already exists (hopper stages, bit heat, lamps, progress, flow).
 7. **Proof** — works-camera stills at 120 px and 19 px per cell **beside a flight still**; three
-   independent reviews listing every defect at play size; revise; repeat until the reviews say KEEP.
+   independent reviews listing every defect at play size; revise; repeat to the reviewers' KEEP.
    `npm run check:asteroid-theater` and `npm run check:playable` stay green; no quality cuts.
 
 ## 6. Vanilla collapse (illegal here)
 
 Scaling the procedural mesh; adding bevels to the box stack; another procedural "PBR hardware" pass; a
 billboard sprite; an emissive outline; a studio render as proof; a GLB with no LOD1; skipping the three
-reviews; marking `PQ-130` accepted before units `.00`–`.06` are on master.
+reviews; marking `PQ-130` accepted with units `.00`–`.06` not on master.
 
 ## 7. Done
 

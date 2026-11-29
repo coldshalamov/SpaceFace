@@ -53,7 +53,7 @@ Added 2026-11-20 (later), from the owner's second brief (R19–R24):
 | harmony | Everything that moves the player's ship or the camera, and every trigger (R23) | "My ship would be swinging weird ways and the camera would move weird sometimes" |
 | backlog | The rated plans in `plans/INDEX.md` and the build map, wired first, built second | "There's more plans in the build map I think to do" |
 
-Still to open: the Foundry set's drawing cost, stations, the story's first hour, sound. Instanced
+Not yet started: the Foundry set's drawing cost, stations, the story's first hour, sound. Instanced
 hulls for hundreds of ships is dropped (R19).
 
 ## 4. The measure
@@ -134,26 +134,26 @@ are not comparable to these: the same build measured 22.6 ms a step last night u
 | DRAW-COST-1 | Ships draw at the detail their size on screen needs, without a blink | Devin | Building |
 | BUG-SWEEP-1 | Wrong-behaviour bugs, one commit each | zcode | Two landed (ccf2c47460, 1a3b4cb5d1); the seat times out at 30 minutes a turn, so jobs for it stay small |
 | RULINGS-2 | R19–R24: composed encounters, the economy, the ladder, the cargo bag, one hand on ship and camera, the finish line | Director | **Landed** 295689c58b; design in `03` §9A and `06` §2.1, §5.4, §5.5 (0d4987862c) |
-| CAPTURE | One command plays each mode's opening and records frames, smoothness, words and findings (the R24 measure) | Devin | Queued behind DRAW-COST-1 |
+| CAPTURE | One command plays each mode's opening and records frames, smoothness, words and findings (the R24 measure) | Devin | Not started. Built on top of DRAW-COST-1's draw-feed work (`npm run capture:opening` exists and runs through the game lock) |
 | HARMONY-AUDIT | Every system that moves the player's ship, the camera or the keys, and the ten worst clashes | GLM | Running → `.devshots/director/fable/harmony/AUDIT.md` |
 | ECON-AUDIT | What the economy costs in flight; today's price formula; a sized proposal for R20 | GLM | Running → `.devshots/director/fable/econ/AUDIT.md` |
 | CARGO-AUDIT | How the hold works today, and the slot model that replaces it | zcode | Running → `.devshots/director/fable/cargo/AUDIT.md` |
 | COPY-SWEEP-2 | Tests repaired to the new wording; remaining batches; one unit for distance | GLM | Running |
-| MAPS-1 | The minimap as the hero instrument: sweep, role glyphs, the room drawn, rings, breathing range | Gemini Neon | Running |
-| MAPS-2 | The big chart: a real survey of the sector, decision layers on the galaxy, four tabs not nine | Gemini Neon | Queued behind MAPS-1 |
+| MAPS-1 | The minimap as the hero instrument: sweep, role glyphs, the room drawn, range bands, breathing range | Gemini Neon | Running |
+| MAPS-2 | The big chart: a real survey of the sector, decision layers on the galaxy, four tabs not nine | Gemini Neon | Open; builds on MAPS-1's instrument work |
 | SCREENS-1 | The station: an arrival page with one service button and five doors; market as a trading desk | Gemini Neon (second seat) | Running |
 | SCREENS-AUDIT | Every other screen shot, measured, scored 1–5, grouped into jobs | DeepSeek (vision) | Running → `.devshots/director/fable/screens/AUDIT.md` |
-| ROCK-LOOK-2 | Iron that reads as iron; crisp Foundry debris; the stray white card removed | Gemini Neon | Queued behind MAPS-2 |
-| HUD-2 | Eight leftovers on the flight screen (stray box, mixed units, crawl, chips, ship panel, round card, prompts, shop cards) | Gemini Neon | Queued behind ROCK-LOOK-2 |
-| PERF-AB | Old build against new, flown alternately on the same machine, so the frame-rate change is attributed and fixed | `engine` | First job at the next Claude window (today's re-flight read 23 fps against 36, under 75 % outside load: not comparable) |
-| PROGRESSION | One Pilot Tree for both doors, nine branches, built out and on one screen (`06` §2) | new Opus lead | To open |
-| ECON-BUILD | R20 prices and the trading game, from the audit | Opus lead or Devin | To open when the audit lands |
-| CARGO-BUILD | R22 the bag: simulation side, then the screen | Devin, then Gemini Neon | To open when the audit lands |
-| BACKLOG | A-rated and finished-but-unwired plans from `plans/INDEX.md`, wired before anything new is built | Sonnet | To open at the next Claude window |
+| ROCK-LOOK-2 | Iron that reads as iron; crisp Foundry debris; the stray white card removed | Gemini Neon | Open; ROCK-LOOK's second pass on a landed first pass |
+| HUD-2 | Eight leftovers on the flight screen (stray box, mixed units, crawl, chips, ship panel, round card, prompts, shop cards) | Gemini Neon | Open |
+| PERF-AB | Old build against new, flown alternately on the same machine, so the frame-rate change is attributed and fixed | `engine` | Open (today's re-flight read 23 fps against 36, under 75 % outside load: not comparable) |
+| PROGRESSION | One Pilot Tree for both doors, nine branches, built out and on one screen (`06` §2) | new Opus lead | Open |
+| ECON-BUILD | R20 prices and the trading game, from the audit | Opus lead or Devin | Open; audits landed (`.devshots/director/fable/econ/AUDIT.md`) |
+| CARGO-BUILD | R22 the bag: simulation side, then the screen | Devin, then Gemini Neon | Open; audits landed (`.devshots/director/fable/cargo/AUDIT.md`) |
+| BACKLOG | A-rated and finished-but-unwired plans from `plans/INDEX.md`, wired before anything new is built | Sonnet | Open |
 
-Queued behind these, from the plans index: wire the five finished encounters sitting on
-`codex/pro-five-integration` (TOWJAW, GLASSWAKE, SWITCHBACK, BLACKBOX RUNS, Kinetic Catalysts) once
-the population owner exists; the live bugs left in `.dev/pr-expansion/HANDOFF.md`; the Foundry set's
+Also open, from the plans index: wire the five finished encounters sitting on
+`codex/pro-five-integration` (TOWJAW, GLASSWAKE, SWITCHBACK, BLACKBOX RUNS, Kinetic Catalysts), which
+need a population owner; the live bugs left in `.dev/pr-expansion/HANDOFF.md`; the Foundry set's
 cost, vanishing furnace casing and Shadows Off bypass; instanced enemy hulls; the Katamari line
 (a run rating that grows with impact kills; everything breaks down a tier); boss plates the Line can
 rip off; the enemy "Mind" shown on screen.
@@ -176,7 +176,7 @@ checkpoint). The lit Foundry (OVH-03a) is live with its defects open.
 | LOOK-THREAT | Enemies read as lit hulls; the 2D emblem only on your target and bosses | Sonnet | **Landed** 0e10e3f29d |
 | Front door (B3, B3C, T8C, OVH-04b) | No First-light modal; one-press calm preset; Swarm/Gauntlet and death words; the run's own pause menu | Director, zcode, Sonnet | **Landed** 5a0ca1eb0d |
 | W3 = OVH-04 + OVH-09a | A Swarm run in its own space (load 43.1 → 38.8 s); loose rocks rest; every spawn clear | Codex, Devin, Sonnet porter, deepseek fix, director | **Landed** 638aa087ad (2026-11-20) with W3-fix + two director fix passes (agy2 review + delta re-review: Swarm/Pit plants stay live, impound pad seats against its yard, frozen arrival points, law reserves keep their witness-frame slot). 163 files / 1,610 tests vs master: 0 new failures; check:sim unchanged. |
-| OVH-03a | The Ricochet Foundry as a lit set: factory deck, conveyors, furnace light, one shop-light shadow | Codex | **Parked** on top of W3. Frames: a dramatic step from black space. **Cost: ~17–20 ms of GPU per frame** (6–9 → ~26 ms, measured): holds 30 Hz, no room for 60. Before landing: cut the cost, fix the furnace casing that vanishes in some frames, respect Shadows Off. |
+| OVH-03a | The Ricochet Foundry as a lit set: factory deck, conveyors, furnace light, one shop-light shadow | Codex | **Parked** on top of W3. Frames: a dramatic step from black space. **Cost: ~17–20 ms of GPU per frame** (6–9 → ~26 ms, measured): holds 30 Hz, no room for 60. Its three open defects: the cost, the furnace casing that vanishes in some frames, and Shadows Off not being respected. |
 | OVH-08a | Every gun measured on damage against kick | zcode | Built. Review found three bench errors (cadence rounding, the mortar lifecycle, a 121-tick probe); fixed by OVH-08a-fix below. |
 | OVH-01a | The Pilot Tree engine: 81 nodes (with the Conjurer bends), banked picks, the three-card draw | zcode | **Parked** on `refs/heads/park/pilot-tree` (the harvest dropped another agent's refund ledger). Clean-HEAD: 254 pass, the same 12 pre-existing failures; check:sim unchanged. Its XP-curve retune is live in the working folder. |
 | OVH-01a2 | The route: the sim deals a hand the moment a pick is banked (never the screen); the screen asks by intent and hears refusals in words; only built nodes are dealt (`src/data/pilotLive.js`) | zcode | **Parked** 2a72ed65ff on `park/pilot-tree`. Director: zcode's editor flipped 146 LF lines of the mixed-ending `runSession.js` (restored line by line from the snapshot, `eol-restore.mjs`); the event surface regenerated from exactly the parked tree (`regen-surface.mjs`). |
@@ -188,7 +188,7 @@ checkpoint). The lit Foundry (OVH-03a) is live with its defects open.
 | OVH-06a | The camera answers only you: one cause-tagged gate; hard hull blows kick toward the hit side with a red edge pulse (static tint under reduced motion); hitstop only on hero beats, presentation-only — every Swarm sim slow-mo removed; damage numbers default off | Sonnet (`feel`) | **Parked** a7e5979cbe. Ported onto HEAD by its builder; 12 old-law collision tests moved to R10 (camera assertions only); 5,922 tests, no new failures; check:sim unchanged. Two editor EOL flips caught by `commit-eol.mjs` and fixed before push. Watch: the edge pulse is a full-screen blended layer (perf on integrated GPUs). |
 | OVH-01c4 | The rest of the tree: the bends (with OVH-05), Coupler (OVH-07), cue line, energised stamp, plough, stealth (OVH-15) nodes, capstones | — | Each node turns on for the draw only when its effect is built and tested (`pilotLive.js`). Open: Unstoppable needs a new effect; Free Hand needs a penalty to remove; Deep Cast (above); Shred, Both Hands, Gold Thread, Quick Vent (OVH-08b), Cue Sight, Bowling (energised stamp), Through and Through, Breaker Rounds, Dozer Blade, Hummingbird, Coupler, the capstones of Rigger and Conjurer, the bends (OVH-05), Ghost (stealth, OVH-15), Industry (Adventure). |
 | OVH-08b | Guns tuned to the curve; heat as rhythm (feathering, per-mount lockout) | — | After OVH-08a |
-| OVH-09b | Pilots brake for each other | — | **Hold:** another agent's crossing-brake work is in `src/ai/maneuver.js` |
+| OVH-09b | Pilots brake for each other | — | Open; another agent's crossing-brake work is in `src/ai/maneuver.js` |
 | LOOK-THREAT-b | The gun-ready cue rides the hull (muzzle / running lights) now the emblem is gone | — | Review note (non-blocking) |
 | HUD-TAG-01 | The hover tag never prints over a floor sign ("F · TOW" on THE CRATE card) | — | Seen in Swarm frames |
 | OVH-08a-fix | The bench is honest: every gun measured, cadence, mortar and probe errors fixed | Director | **Parked** f31affc679 on `park/pilot-tree`. MISS list (OVH-08b's order): Flak/PD S, Railgun M, Bank Stream M, Autocannon S, Heavy AC M, Ironsong, Concussion S, Lighthouse, Heavy Beam L, Plasma Cone |

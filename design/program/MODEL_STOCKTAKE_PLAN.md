@@ -41,8 +41,8 @@ Ashline / Helios / work boats (do not remap — that already made traffic invisi
 A gate GLB the census still called “no file.” A mining-drone GLB while the flying
 drone is still a diamond. shipKit “hero” ships that live play never draws.
 
-**Do not start.** A new hull while a shelf body can fill the slot. Corsair / Arclight /
-tanker variety before the opening flyby is true. Hornet garnish, seats, studio
+**The thin versions to refuse.** A new hull while a shelf body can fill the slot. Corsair / Arclight /
+tanker variety instead of fixing the opening flyby. Hornet garnish, seats, studio
 crops. Copying incubator donors. Wiring blocked Pelican/Wasp shells. Swapping an
 unpackaged `*_production_v1` onto live traffic. A glow blob or a second needle
 trail. A cheaper Hitch. Distant LOD selectors, impostors, or a cheaper species of
@@ -53,7 +53,7 @@ Painted-planet bundle hole is real; it is not Wave A.
 and do **`PQ-193.00`**. Put every lockable roster hull and the liner on the
 empty-admission allowlist and *require* those complete bodies. Modular junk never
 substitutes. Then `.01` (opening NPCs, including the recovery tug and smuggler/pirate)
-and `.02` (reverse is a jet) can run; `.02` does not wait on `.00`.
+and `.02` (reverse is a jet) can run; `.02` does not depend on `.00`.
 
 ---
 
@@ -88,7 +88,8 @@ Nothing invisible or falling apart → reverse is a jet → upgrade the object a
 camera → field unused bodies that beat live → one flyable remaster at a time → places
 in the live game → commission last → retire junk so nobody wires it.
 
-Reuse before authoring. Do not start variety until the opening flyby is true.
+Reuse before authoring. Variety follows the opening flyby being true, because the first thing the
+player sees is worth more than a new thing they do not.
 
 ---
 
@@ -110,9 +111,9 @@ Reuse before authoring. Do not start variety until the opening flyby is true.
 | 47-A family + TOW can | Same cans and wreck the mission already uses. Model first if hitch still owns the wiring file. Do not invent a second prop. | `PQ-193.04` |
 | Drone, gate, mine, wreck, mass seed | Gate: upgrade `place_gate_jump_ring.glb`, kill the hoop fallback. Drone entity: use the place drone after it looks like hardware. Mines / mass seed / snare: commission only if the shelf has nothing. Generic wreck: aftermath pieces if they beat the tube. | `PQ-193.05` |
 
-### Wave C — one flyable remaster at a time (already queued)
+### Wave C — one flyable remaster at a time
 
-Do not start while Wave A is a lie. Do not duplicate Hornet or liner G7.
+Wave A's openings are what Wave C's proof is measured against: a remaster is verified on the same opening flyby. Do not duplicate Hornet or liner G7.
 
 | Do this | In owner words | Leaf |
 |---|---|---|

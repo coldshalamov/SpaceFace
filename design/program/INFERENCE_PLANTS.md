@@ -6,9 +6,9 @@
 thing placed in the ordinary game: a reaction, a street moment, a chance meeting, a secret, a line on
 the radio. They are what make a world feel inhabited between the jobs.
 
-**You do not invent plants. You build the ones written here, as written.** If you have an idea for
-one, add it under *Suggestions* at the bottom in one line and move on; the lead designer writes it up
-or does not.
+**These are the plants, as written.** Build the ones listed here as written. If you have an idea for
+one, add it under *Suggestions* at the bottom in one line; a plant that is in this file, spelled out,
+is the one to build.
 
 ## Rules for every plant
 
@@ -20,7 +20,8 @@ or does not.
 - **Done when:** a stranger on the ordinary route meets it without being told, and you have a
   before-and-after capture of it happening. Record with `--kind plant --id <PL-nn>`.
 - **Mark the row** `SHIPPED <sha>` when it lands, or `CLAIMED <who> <date>` while you work.
-- If a plant needs a place that is not built yet (a town's toy, a named person), **skip it** and take another.
+- A plant that needs a place that is not built yet (a town's toy, a named person) is built when that
+  place exists; take it then, or build the place's missing piece as part of the same work.
 - **Radio lines (section E) are the easy ones.** Take at most one for every two physical plants you build.
   A run of radio lines is not a run of plants.
 

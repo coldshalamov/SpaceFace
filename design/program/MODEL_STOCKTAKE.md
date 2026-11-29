@@ -118,7 +118,7 @@ LODs are a later performance unlock, not “looks broken.”
 | **REPURPOSE** | Unused authored body that beats live after package + chase stills | `PQ-193.06`–`.09` or `PQ-136` |
 | **REMAP-AFTER-PROOF** | Factory remaster of an already-live hull. Do not swap until packaged **and** better | `PQ-050` live-body remaster, not a silent selector swap |
 | **RETIRE** | Half-built, superseded, or cannot beat live. Checkpoint so nobody wires it | ledger / triage row; do not delete in the research session |
-| **COMMISSION-LAST** | Default-route slot with no shelf body and no live file | new leaf under `PQ-193` only after Waves A–B |
+| **COMMISSION-LAST** | Default-route slot with no shelf body and no live file | new leaf under `PQ-193`, commissioned after Waves A–B because it is the most expensive per pixel |
 
 A variant (faction kit, enclosed tanker, damage/wreck) counts as fielding. A second
 object that skips the live slot is a fail.
@@ -127,8 +127,8 @@ object that skips the live slot is a fail.
 
 ## 6. Efficiency order (the plan must obey this)
 
-Do not start variety, commissions, or a second buyable remaster until the opening
-flyby is true.
+Variety, commissions and second buyable remasters come after the opening flyby is true. The order
+below runs from the cheapest most-visible fix to the most expensive least-visible one.
 
 1. **Nothing invisible or falling apart** on the default route (`PQ-193.00` / `.01`).
 2. **Reverse is a jet** (`PQ-193.02`).
