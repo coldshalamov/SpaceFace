@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "270dc9f828b96881655c2c6cfec9719b3889b80b910d71f9e39a4f039388aede",
+  "contentHash": "d52fd73b7771641f46371b43554f0ba25b5b4aa084549cd45975ed51d68c7621",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -3352,8 +3352,8 @@
       "uri": "place_aftermath_wreck_liner_bow.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -3992,7 +3992,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_bow.glb"
   },
-  "runtimeHash": "fc88a6c0fe4b2e3333d6cbafcb1bb66259c41b976160923629aa75aa66f6458d",
+  "runtimeHash": "7aea28784972884a7019ff265dbf53c53396096dfa1892a92f68cf011ca3ebd7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

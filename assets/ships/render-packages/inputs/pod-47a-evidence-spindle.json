@@ -1,0 +1,171 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "pod_47a_evidence_spindle",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.pod-47a-evidence-spindle",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "pod-47a-evidence-spindle",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/pod-47a-evidence-spindle/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/pod-47a-evidence-spindle",
+    "releaseAssetId": "pod_47a_evidence_spindle",
+    "releaseBytes": 364856,
+    "releaseSha256": "42fb920c84bc102ae812922b3d6958db9fa01016e1f38637494cec4cbf2dc6a2",
+    "runtimeAssetId": "SF_POD_47A_EVIDENCE_SPINDLE",
+    "sceneRoot": true,
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/pods/pod_47a_evidence_spindle.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 5,
+    "id": "pod_47a_evidence_spindle",
+    "kind": "part:pods",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 24,
+    "release": "assets/ships/release/parts/pods/pod_47a_evidence_spindle.glb",
+    "releaseBytes": 364856,
+    "releaseSha256": "42fb920c84bc102ae812922b3d6958db9fa01016e1f38637494cec4cbf2dc6a2",
+    "source": "assets/ships/parts/pods/pod_47a_evidence_spindle.glb",
+    "sourceBytes": 786280,
+    "sourceSha256": "f657cf97df1b0481d4371a525071fb27fedf50491752f6fec38d9b86a08227a4",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_POD_47A_EVIDENCE_SPINDLE",
+    "motionBank": null,
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/pods/pod_47a_evidence_spindle.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.pod-47a-evidence-spindle",
+    "collisions": [
+      {
+        "id": "sf.render.pod-47a-evidence-spindle.collision",
+        "nodeId": "sf.render.pod-47a-evidence-spindle.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-47a-evidence-spindle.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.pod-47a-evidence-spindle.node.sf-pod-47a-evidence-spindle-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-47a-evidence-spindle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-47a-evidence-spindle.node.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.pod-47a-evidence-spindle.node.sf-pod-47a-evidence-spindle-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-47a-evidence-spindle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-47a-evidence-spindle.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.pod-47a-evidence-spindle.node.sf-pod-47a-evidence-spindle-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-47a-evidence-spindle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-47a-evidence-spindle.node.lod0-livery-seal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Livery_seal",
+        "node": "LOD0_Livery_seal",
+        "parentId": "sf.render.pod-47a-evidence-spindle.node.sf-pod-47a-evidence-spindle-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-47a-evidence-spindle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-47a-evidence-spindle.node.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.pod-47a-evidence-spindle.node.sf-pod-47a-evidence-spindle-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-47a-evidence-spindle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-47a-evidence-spindle.node.lod0-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Warning",
+        "node": "LOD0_Warning",
+        "parentId": "sf.render.pod-47a-evidence-spindle.node.sf-pod-47a-evidence-spindle-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-47a-evidence-spindle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-47a-evidence-spindle.node.sf-pod-47a-evidence-spindle-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_POD_47A_EVIDENCE_SPINDLE_ROOT",
+        "node": "SF_POD_47A_EVIDENCE_SPINDLE_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-47a-evidence-spindle.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 364856,
+    "sha256": "42fb920c84bc102ae812922b3d6958db9fa01016e1f38637494cec4cbf2dc6a2",
+    "uri": "assets/ships/release/parts/pods/pod_47a_evidence_spindle.glb"
+  }
+}

@@ -1,12 +1,24 @@
 {
   "packageKey": "borrowed-voice-a-lod2",
-  "packageSha256": "71ef81a5166af697950c643c75580623faddaa8f11475fa22288078fb5d55020",
+  "packageSha256": "10f54e6820e823d261a456fa0d73810040ddbbb4255c23a30df925cf60f3842f",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Dish, handle and cyan indicator persist; the housing sides remain smooth. Packaged geometry has 1642 vertex references and 1324 indexed triangles; preview observed 8 draws.",
+  "reviewed": "Isolated packaged LOD2 inspect view: Dish, handle and cyan indicator persist; the housing sides remain smooth. Packaged geometry has 1642 vertex references and 1324 indexed triangles; preview observed 8 draws. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 10f54e6820e8.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Armor 0.20/0.22/0.18, Material_BrushedMetal 0.15/0.19/0.19, Material_Hull 0.09/0.12/0.13, Material_MechanicalDark 0.02/0.02/0.03, Material_Stone 0.28/0.33/0.33",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 16 draws at the inspect framing",
+    "R22 9 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
-    ".devshots/lod-material-review-a/borrowed_voice_a_lod2_inspect.png"
+    ".devshots/lod-material-review-a/borrowed_voice_a_lod2_inspect.png",
+    ".devshots/material-pass-capture/frames/borrowed-voice-a-lod2-inspect.png"
   ],
   "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+  "previousVerifiedSha256": "71ef81a5166af697950c643c75580623faddaa8f11475fa22288078fb5d55020",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

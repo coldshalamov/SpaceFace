@@ -1,0 +1,11 @@
+{
+  "path": "assets/ships/release/surfaces/rock-candidates/silicate_basecolor.jpg",
+  "sha256": "9c73c1ce7bd5b8bcdc2eafdfab8f1c40b615b1c2f2c8138f871c075e957b2ac6",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the color image on a labeled contact sheet. No direct runtime reference to this candidate directory was found in the source search; its shipping use is unresolved. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png"
+  ]
+}

@@ -611,7 +611,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "93a01e6687b5d9f1568e7b6e79d7eebfa46f3e4e0caa0645abccddb740fbcfbc",
+  "contentHash": "6df35bb29a02a3df575851dfc2ad62d67dd17b8c00c7b0be44f0a06bbe39282c",
   "dynamicGroups": [
     {
       "id": "sf.render.hornet-scn-interdictor.node.lod0-hook-drive-core.dynamic",
@@ -6610,8 +6610,8 @@
       "uri": "hornet_scn_interdictor.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -10600,7 +10600,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/hornet_scn_interdictor.glb"
   },
-  "runtimeHash": "1cc07eb174832f262ecf968694351e998558288956757aa02e11481bce8f5c20",
+  "runtimeHash": "bd958b4c5d8c8bd2d5ab16c34e9b2cdcedccba1593b5e357d2d84fa0e641784f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

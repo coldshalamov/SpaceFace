@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "00c39342baf8d4373fd196ad3619bfd65cf326b24922a71cba60807a5d47bd7e",
+  "contentHash": "3de6c0fd3040fc466117f06d8ce4c100d2b9cbd2193e2dd21916879cce5767d3",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-dart-lod2.node.lod2-motion-hull-core-hook-drive-core.dynamic",
@@ -2684,8 +2684,8 @@
       "uri": "ashline_dart_lod2.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -4038,7 +4038,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_dart_lod2.glb"
   },
-  "runtimeHash": "ab6c2ffc6607962da96e8342423fc1f4182bd01b540b7b122517617430730814",
+  "runtimeHash": "3881f6a87ab0b253a332c15350d9b57e2ceecc8bfdb8b9bee47fa1a341b3c759",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

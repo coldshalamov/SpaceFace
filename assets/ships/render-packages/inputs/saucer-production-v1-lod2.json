@@ -1,0 +1,575 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_saucer_production_v1_lod2",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.saucer-production-v1-lod2",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "saucer-production-v1-lod2",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/saucer-production-v1-lod2/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/saucer-production-v1-lod2",
+    "releaseAssetId": "wholeship_saucer_production_v1_lod2",
+    "releaseBytes": 529932,
+    "releaseSha256": "96054c9430307d6cd6051c7654c15418d879abad52a4bf967cb5462c61b12b88",
+    "runtimeAssetId": "SF_SAUCER_PRODUCTION_V1",
+    "sceneRoot": true,
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/saucer_production_v1_lod2.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 28,
+    "id": "wholeship_saucer_production_v1_lod2",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 55,
+    "release": "assets/ships/release/parts/wholeships/saucer_production_v1_lod2.glb",
+    "releaseBytes": 529932,
+    "releaseSha256": "96054c9430307d6cd6051c7654c15418d879abad52a4bf967cb5462c61b12b88",
+    "source": "assets/ships/parts/wholeships/saucer_production_v1_lod2.glb",
+    "sourceBytes": 929280,
+    "sourceSha256": "8a278815226b0b3d1dceba8a525c9f6787e59c8f968c1a44d9e6386f3eef83cd",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_SAUCER_PRODUCTION_V1",
+    "motionBank": {
+      "bytes": 6814,
+      "rigId": "hull",
+      "sha256": "89a3afbd8cd828c56f26775eeed24fb7472a278fb0937b39397184d01d10ece4",
+      "uri": "assets/ships/motions/saucer-production-v1.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/saucer_production_v1_lod2.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-weapon-port",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Port",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.anchor.socket-weapon-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Starboard",
+        "parentNodeId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root"
+      }
+    ],
+    "assetId": "sf.render.saucer-production-v1-lod2",
+    "collisions": [
+      {
+        "id": "sf.render.saucer-production-v1-lod2.collision",
+        "nodeId": "sf.render.saucer-production-v1-lod2.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-drive-core-mesh-lights-cyan.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-drive-core-mesh-lights-cyan"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-dome-beacon-amber-beacon.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-dome-beacon-amber-beacon"
+      },
+      {
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-dome-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-dome-mechanical"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor",
+        "node": "LOD0_MOTION_HULL_CORE_Armor",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
+        "node": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "node": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-drive-core-mesh-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE_MESH_Lights_Cyan",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE_MESH_Lights_Cyan",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-dome-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Beacon_Amber_beacon",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Beacon_Amber_beacon",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-dome-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Mechanical",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Hull",
+        "node": "LOD0_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Warm",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Warm",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Livery",
+        "node": "LOD0_MOTION_HULL_CORE_Livery",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.lod0-motion-hull-core-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_MechanicalDark",
+        "node": "LOD0_MOTION_HULL_CORE_MechanicalDark",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.motion-hull-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HULL_CORE",
+        "node": "MOTION_HULL_CORE",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SAUCER_LOD2_ROOT",
+        "node": "SAUCER_LOD2_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-cargo-ventral",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Cargo_Ventral",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-mining-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Mining_Front",
+        "node": "SOCKET_Mining_Front",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-rcs-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Port",
+        "node": "SOCKET_RCS_Port",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-rcs-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Starboard",
+        "node": "SOCKET_RCS_Starboard",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-tether-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Tether_Massline",
+        "node": "SOCKET_Tether_Massline",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-trail-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Port",
+        "node": "SOCKET_Trail_Port",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-trail-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Starboard",
+        "node": "SOCKET_Trail_Starboard",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-utility-dorsal",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Utility_Dorsal",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-weapon-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Front",
+        "node": "SOCKET_Weapon_Front",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-weapon-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Port",
+        "node": "SOCKET_Weapon_Port",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.saucer-production-v1-lod2.node.socket-weapon-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Starboard",
+        "node": "SOCKET_Weapon_Starboard",
+        "parentId": "sf.render.saucer-production-v1-lod2.node.saucer-lod2-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.saucer-production-v1-lod2.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 529932,
+    "sha256": "96054c9430307d6cd6051c7654c15418d879abad52a4bf967cb5462c61b12b88",
+    "uri": "assets/ships/release/parts/wholeships/saucer_production_v1_lod2.glb"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/release/surfaces/planet-detail/ice.jpg",
+  "sha256": "b271b91b7b156c1651932b12bc4ba55d3a2f9ee21b72bd311faafbf01ce2956a",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the grayscale detail map on a labeled contact sheet. The runtime surface library identifies this group in src/render/planetDetailLibrary.js. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png",
+    "src/render/planetDetailLibrary.js"
+  ]
+}

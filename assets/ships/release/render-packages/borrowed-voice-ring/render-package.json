@@ -125,69 +125,8 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1e4762d163631cb468fabcaf1944467a8853fb99a4dbb1643d555e0afa262bab",
-  "dynamicGroups": [
-    {
-      "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-1-stone.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-1-stone"
-    },
-    {
-      "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-2-stone.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-2-stone"
-    },
-    {
-      "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-3-stone.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-3-stone"
-    },
-    {
-      "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-4-stone.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-4-stone"
-    },
-    {
-      "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-5-stone.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-5-stone"
-    },
-    {
-      "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-6-stone.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-6-stone"
-    },
-    {
-      "id": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-1.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-1"
-    },
-    {
-      "id": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-2.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-2"
-    },
-    {
-      "id": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-3.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-3"
-    },
-    {
-      "id": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-4.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-4"
-    },
-    {
-      "id": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-5.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-5"
-    },
-    {
-      "id": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-6.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-6"
-    }
-  ],
+  "contentHash": "13380f549e017c46351e4fa887097f14d1a5dd905424e8ab2935f1f82f6ac03a",
+  "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
@@ -528,7 +467,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c62f8580e5b44980f98f2cb7147d26d2b9ac0fe350d06428c5a4a76db70b238d",
+      "geometryHash": "0cac72244faaca8c90115fb6bf3afcd8ef9c151962e816f5c2004ed606211c88",
       "id": "sf.render.borrowed-voice-ring.node.lod0-mechanicaldark.primitive.0",
       "indexCount": 13590,
       "indexed": true,
@@ -542,22 +481,22 @@
     {
       "bounds": {
         "max": [
-          16.35160465146179,
-          2.989003154737569,
+          16.351604688714694,
+          2.98900316963873,
           11.26643180847168
         ],
         "min": [
-          13.891820717800902,
-          1.6292010812930098,
+          13.891820755053805,
+          1.629201096194171,
           8.005792617797852
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6ea6ad305b4c1361892193069a47df5812d1cb0aa0b38d242297b1d3611bdf3a",
+      "geometryHash": "c408c6701af11fc040699b97f9c4da337e832e1dcb49a4cad840568cb46aa5da",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-1-stone.primitive.0",
       "indexCount": 6894,
       "indexed": true,
-      "materialHash": "9a70f6005f98ebde63c9c948bc3068f8b27cdc0f5544a776817b2b2208233318",
+      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_1_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-1-stone",
@@ -567,22 +506,22 @@
     {
       "bounds": {
         "max": [
-          14.836486068094828,
-          2.9891059148532446,
+          14.836486023391345,
+          2.9891059260291155,
           -5.991691589355469
         ],
         "min": [
-          11.879856857930562,
-          1.629557157732815,
+          11.879856813227079,
+          1.6295571689086858,
           -10.760809898376465
         ]
       },
       "drawMode": 4,
-      "geometryHash": "663b39860a515e52023943a3520ce2add43b64ed225b6ee7e240f3960fac590d",
+      "geometryHash": "d951f33c9545522b08109055bdafb424bef3d39325c5cfd35cf253cab5cbe59b",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-2-stone.primitive.0",
       "indexCount": 6558,
       "indexed": true,
-      "materialHash": "9a70f6005f98ebde63c9c948bc3068f8b27cdc0f5544a776817b2b2208233318",
+      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_2_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-2-stone",
@@ -593,21 +532,21 @@
       "bounds": {
         "max": [
           11.144696235656738,
-          2.917655815511954,
-          -13.735662760527768
+          2.9176558117866636,
+          -13.73566277542893
         ],
         "min": [
           8.539590835571289,
-          1.6340648036897063,
-          -15.764205632416568
+          1.634064799964416,
+          -15.764205647317729
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4cde5098752db4cbbbe28952cb43a6c380094329fc4a702b4574cf3bfa326c28",
+      "geometryHash": "df408973471b9203a7bc194c790bd916a81b5c956b7b5535498b3055be7aacca",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-3-stone.primitive.0",
       "indexCount": 8670,
       "indexed": true,
-      "materialHash": "9a70f6005f98ebde63c9c948bc3068f8b27cdc0f5544a776817b2b2208233318",
+      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_3_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-3-stone",
@@ -618,21 +557,21 @@
       "bounds": {
         "max": [
           5.283997058868408,
-          2.989103033549764,
-          -16.3255682182686
+          2.9891030559015057,
+          -16.325568240620342
         ],
         "min": [
           1.1982847452163696,
-          1.6283627009320476,
-          -18.944304447136673
+          1.6283627232837894,
+          -18.944304469488415
         ]
       },
       "drawMode": 4,
-      "geometryHash": "44e1899b87908efb6629d4b5f50ce7b3ffb1870df90dd5f1f9649dc0ab74db59",
+      "geometryHash": "2ad69b4e51145ca6402e3f31c4b67b2ee5b732d604039aea5a1eb8aedc8f11c8",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-4-stone.primitive.0",
       "indexCount": 6555,
       "indexed": true,
-      "materialHash": "9a70f6005f98ebde63c9c948bc3068f8b27cdc0f5544a776817b2b2208233318",
+      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_4_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-4-stone",
@@ -643,21 +582,21 @@
       "bounds": {
         "max": [
           -5.544425010681152,
-          2.9890894515690385,
-          -12.287955001962958
+          2.9890894664701997,
+          -12.287955039215861
         ],
         "min": [
           -10.105152130126953,
-          1.6310458557429732,
-          -15.153806968557062
+          1.6310458706441344,
+          -15.153807005809965
         ]
       },
       "drawMode": 4,
-      "geometryHash": "42061dcb28bc29b265d0b00542269d83cc3cbaf397c06ef899759157bbc2feb3",
+      "geometryHash": "320b7a7184bcf5403d2d205ef4500708efce9b2d8a5ae0dc5bcd23230e40b7fb",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-5-stone.primitive.0",
       "indexCount": 6552,
       "indexed": true,
-      "materialHash": "9a70f6005f98ebde63c9c948bc3068f8b27cdc0f5544a776817b2b2208233318",
+      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_5_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-5-stone",
@@ -667,22 +606,22 @@
     {
       "bounds": {
         "max": [
-          -14.761040255210439,
-          2.988761288931922,
+          -14.761040285012761,
+          2.9887613075583737,
           -6.498849868774414
         ],
         "min": [
-          -16.965587094643077,
-          1.629586355873986,
+          -16.9655871244454,
+          1.6295863745004375,
           -9.623531341552734
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b4518489538930f9256564966f47057173ebb8fed6a62c95bf3d498c750a58a4",
+      "geometryHash": "ee7e48c8a4ea644e22293ceadc0a431854ca376fd6bcf548ae94de61f501328e",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-6-stone.primitive.0",
       "indexCount": 8202,
       "indexed": true,
-      "materialHash": "9a70f6005f98ebde63c9c948bc3068f8b27cdc0f5544a776817b2b2208233318",
+      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_6_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-6-stone",
@@ -725,13 +664,6 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "9a70f6005f98ebde63c9c948bc3068f8b27cdc0f5544a776817b2b2208233318",
-      "id": "material:9a70f6005f98ebde63c9c948",
-      "name": "Material_Stone",
-      "pipelineKey": "opaque:front",
-      "textures": []
     },
     {
       "hash": "a646327bd55f7d89a3d0b743e9866d23712fd562a28962466fb3a299a27c3a13",
@@ -831,6 +763,38 @@
         {
           "colorSpace": "linear",
           "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
+      "id": "material:f56c3dcc4585f79e06f53e55",
+      "name": "Material_Stone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -1539,8 +1503,8 @@
         0,
         1.630319595336914,
         0,
-        1.0022974014282227,
-        0.5991020798683167,
+        1.0022974386811256,
+        0.5991020947694778,
         0.5321512222290039,
         1
       ],
@@ -1553,7 +1517,7 @@
         0
       ],
       "parentId": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-1",
-      "role": "dynamic",
+      "role": "immutable",
       "spatialClusterId": "sf.render.borrowed-voice-ring.body",
       "worldTransform": [
         1.630319595336914,
@@ -1568,8 +1532,8 @@
         0,
         1.630319595336914,
         0,
-        15.121712684631348,
-        2.3091021180152893,
+        15.12171272188425,
+        2.3091021329164505,
         9.636112213134766,
         1
       ]
@@ -1589,8 +1553,8 @@
         0,
         2.384559154510498,
         0,
-        -1.2817468643188477,
-        0.5993314981460571,
+        -1.2817469090223312,
+        0.599331509321928,
         -0.1353287696838379,
         1
       ],
@@ -1603,7 +1567,7 @@
         0
       ],
       "parentId": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-2",
-      "role": "dynamic",
+      "role": "immutable",
       "spatialClusterId": "sf.render.borrowed-voice-ring.body",
       "worldTransform": [
         2.384559154510498,
@@ -1618,8 +1582,8 @@
         0,
         2.384559154510498,
         0,
-        13.358171463012695,
-        2.30933153629303,
+        13.358171418309212,
+        2.3093315474689007,
         -8.376250743865967,
         1
       ]
@@ -1640,8 +1604,8 @@
         1.3025527000427246,
         0,
         0.45763349533081055,
-        0.5658602714538574,
-        -0.8154096603393555,
+        0.5658602677285671,
+        -0.8154096752405167,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1653,7 +1617,7 @@
         0
       ],
       "parentId": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-3",
-      "role": "dynamic",
+      "role": "immutable",
       "spatialClusterId": "sf.render.borrowed-voice-ring.body",
       "worldTransform": [
         1.3025527000427246,
@@ -1669,8 +1633,8 @@
         1.3025527000427246,
         0,
         9.842143535614014,
-        2.27586030960083,
-        -14.749934196472168,
+        2.27586030587554,
+        -14.74993421137333,
         1
       ]
     },
@@ -1690,8 +1654,8 @@
         2.0428561568260193,
         0,
         0.18884307146072388,
-        0.5987328290939331,
-        -1.1145410537719727,
+        0.5987328514456749,
+        -1.1145410761237144,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1703,7 +1667,7 @@
         0
       ],
       "parentId": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-4",
-      "role": "dynamic",
+      "role": "immutable",
       "spatialClusterId": "sf.render.borrowed-voice-ring.body",
       "worldTransform": [
         2.0428561568260193,
@@ -1719,8 +1683,8 @@
         2.0428561568260193,
         0,
         3.241140902042389,
-        2.3087328672409058,
-        -17.634936332702637,
+        2.3087328895926476,
+        -17.63493635505438,
         1
       ]
     },
@@ -1740,8 +1704,8 @@
         2.2803635597229004,
         0,
         -0.17589902877807617,
-        0.6000676155090332,
-        1.2368760108947754,
+        0.6000676304101944,
+        1.2368759736418724,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1753,7 +1717,7 @@
         0
       ],
       "parentId": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-5",
-      "role": "dynamic",
+      "role": "immutable",
       "spatialClusterId": "sf.render.borrowed-voice-ring.body",
       "worldTransform": [
         2.2803635597229004,
@@ -1769,8 +1733,8 @@
         2.2803635597229004,
         0,
         -7.824788570404053,
-        2.310067653656006,
-        -13.72088098526001,
+        2.310067668557167,
+        -13.720881022512913,
         1
       ]
     },
@@ -1789,8 +1753,8 @@
         0,
         1.5623407363891602,
         0,
-        -0.9055566787719727,
-        0.5991737842559814,
+        -0.905556708574295,
+        0.5991738028824329,
         -0.41230106353759766,
         1
       ],
@@ -1803,7 +1767,7 @@
         0
       ],
       "parentId": "sf.render.borrowed-voice-ring.node.motion-borrowed-voice-fan-6",
-      "role": "dynamic",
+      "role": "immutable",
       "spatialClusterId": "sf.render.borrowed-voice-ring.body",
       "worldTransform": [
         1.5623407363891602,
@@ -1818,8 +1782,8 @@
         0,
         1.5623407363891602,
         0,
-        -15.863313674926758,
-        2.309173822402954,
+        -15.86331370472908,
+        2.3091738410294056,
         -8.061190605163574,
         1
       ]
@@ -1852,7 +1816,7 @@
         14
       ],
       "parentId": "sf.render.borrowed-voice-ring.node.sf-place-borrowed-voice-ring-root",
-      "role": "dynamic",
+      "role": "immutable",
       "spatialClusterId": "sf.render.borrowed-voice-ring.body",
       "worldTransform": [
         1,
@@ -1901,7 +1865,7 @@
         15
       ],
       "parentId": "sf.render.borrowed-voice-ring.node.sf-place-borrowed-voice-ring-root",
-      "role": "dynamic",
+      "role": "immutable",
       "spatialClusterId": "sf.render.borrowed-voice-ring.body",
       "worldTransform": [
         1,
@@ -1950,7 +1914,7 @@
         16
       ],
       "parentId": "sf.render.borrowed-voice-ring.node.sf-place-borrowed-voice-ring-root",
-      "role": "dynamic",
+      "role": "immutable",
       "spatialClusterId": "sf.render.borrowed-voice-ring.body",
       "worldTransform": [
         1,
@@ -1999,7 +1963,7 @@
         17
       ],
       "parentId": "sf.render.borrowed-voice-ring.node.sf-place-borrowed-voice-ring-root",
-      "role": "dynamic",
+      "role": "immutable",
       "spatialClusterId": "sf.render.borrowed-voice-ring.body",
       "worldTransform": [
         1,
@@ -2048,7 +2012,7 @@
         18
       ],
       "parentId": "sf.render.borrowed-voice-ring.node.sf-place-borrowed-voice-ring-root",
-      "role": "dynamic",
+      "role": "immutable",
       "spatialClusterId": "sf.render.borrowed-voice-ring.body",
       "worldTransform": [
         1,
@@ -2097,7 +2061,7 @@
         19
       ],
       "parentId": "sf.render.borrowed-voice-ring.node.sf-place-borrowed-voice-ring-root",
-      "role": "dynamic",
+      "role": "immutable",
       "spatialClusterId": "sf.render.borrowed-voice-ring.body",
       "worldTransform": [
         1,
@@ -2267,45 +2231,45 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "c47503b8c89c4efc456135d6af638fdfe5c6ca43044d88ae7619be7f377ff0c2"
+      "sha256": "6ba2d049c7153a21d0327058889452e04edd225653c6ed81e8ecb4c16b4b3efa"
     },
     "sourceGlb": {
-      "bytes": 676788,
-      "sha256": "5e3f9e0e135d461a5c84588fefb8ba0a8a654450393968a4444b14ef8740aef9",
+      "bytes": 1291604,
+      "sha256": "83fb799cf3d8362a715fef7546dfb4367a34f14b5353fd2d2435ef60e3b96db7",
       "uri": "borrowed_voice_ring.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 683652,
-    "sha256": "bfbcb3fc5f48778b96ecd3ba314e285f5c63fb952bef760dd42f9e105e3d36ec",
+    "bytes": 1298352,
+    "sha256": "fc36a758be100300e6e67762a835c4b5e16c24cc97189a33e40785a9cc8a6ff7",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        0.6446567169275308,
-        -3.2001359579502537
+        0.6446567225154662,
+        -3.2001359691261246
       ],
       "max": [
         17.99634322172995,
-        2.9891059148532446,
+        2.9891059260291155,
         12.544032531236166
       ],
       "min": [
         -17.99634322172995,
         -1.699792480998183,
-        -18.944304447136673
+        -18.944304469488415
       ],
       "size": [
         35.9926864434599,
-        4.688898395851428,
-        31.48833697837284
+        4.688898407027299,
+        31.48833700072458
       ]
     },
     "hidden": [
@@ -2388,43 +2352,6 @@
       },
       {
         "matrix": [
-          1.630319595336914,
-          0,
-          0,
-          0,
-          0,
-          1.630319595336914,
-          0,
-          0,
-          0,
-          0,
-          1.630319595336914,
-          0,
-          15.121712684631348,
-          2.3091021180152893,
-          9.636112213134766,
-          1
-        ],
-        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_1_Stone",
-        "planIndex": 17,
-        "tags": {
-          "instance": false,
-          "lod": "lod0",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD0_MOTION_BORROWED_VOICE_FAN_1_Stone",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_BORROWED_VOICE_FAN_1_Stone",
-            "recordIds": [
-              "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-1-stone"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
           1,
           0,
           0,
@@ -2443,7 +2370,7 @@
           1
         ],
         "name": "MOTION_BORROWED_VOICE_FAN_2",
-        "planIndex": 19,
+        "planIndex": 18,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -2494,43 +2421,6 @@
       },
       {
         "matrix": [
-          2.384559154510498,
-          0,
-          0,
-          0,
-          0,
-          2.384559154510498,
-          0,
-          0,
-          0,
-          0,
-          2.384559154510498,
-          0,
-          13.358171463012695,
-          2.30933153629303,
-          -8.376250743865967,
-          1
-        ],
-        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_2_Stone",
-        "planIndex": 20,
-        "tags": {
-          "instance": false,
-          "lod": "lod0",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD0_MOTION_BORROWED_VOICE_FAN_2_Stone",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_BORROWED_VOICE_FAN_2_Stone",
-            "recordIds": [
-              "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-2-stone"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
           1,
           0,
           0,
@@ -2549,7 +2439,7 @@
           1
         ],
         "name": "MOTION_BORROWED_VOICE_FAN_3",
-        "planIndex": 22,
+        "planIndex": 20,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -2600,43 +2490,6 @@
       },
       {
         "matrix": [
-          1.3025527000427246,
-          0,
-          0,
-          0,
-          0,
-          1.3025527000427246,
-          0,
-          0,
-          0,
-          0,
-          1.3025527000427246,
-          0,
-          9.842143535614014,
-          2.27586030960083,
-          -14.749934196472168,
-          1
-        ],
-        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_3_Stone",
-        "planIndex": 23,
-        "tags": {
-          "instance": false,
-          "lod": "lod0",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD0_MOTION_BORROWED_VOICE_FAN_3_Stone",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_BORROWED_VOICE_FAN_3_Stone",
-            "recordIds": [
-              "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-3-stone"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
           1,
           0,
           0,
@@ -2655,7 +2508,7 @@
           1
         ],
         "name": "MOTION_BORROWED_VOICE_FAN_4",
-        "planIndex": 25,
+        "planIndex": 22,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -2706,43 +2559,6 @@
       },
       {
         "matrix": [
-          2.0428561568260193,
-          0,
-          0,
-          0,
-          0,
-          2.0428561568260193,
-          0,
-          0,
-          0,
-          0,
-          2.0428561568260193,
-          0,
-          3.241140902042389,
-          2.3087328672409058,
-          -17.634936332702637,
-          1
-        ],
-        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_4_Stone",
-        "planIndex": 26,
-        "tags": {
-          "instance": false,
-          "lod": "lod0",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD0_MOTION_BORROWED_VOICE_FAN_4_Stone",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_BORROWED_VOICE_FAN_4_Stone",
-            "recordIds": [
-              "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-4-stone"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
           1,
           0,
           0,
@@ -2761,7 +2577,7 @@
           1
         ],
         "name": "MOTION_BORROWED_VOICE_FAN_5",
-        "planIndex": 28,
+        "planIndex": 24,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -2812,43 +2628,6 @@
       },
       {
         "matrix": [
-          2.2803635597229004,
-          0,
-          0,
-          0,
-          0,
-          2.2803635597229004,
-          0,
-          0,
-          0,
-          0,
-          2.2803635597229004,
-          0,
-          -7.824788570404053,
-          2.310067653656006,
-          -13.72088098526001,
-          1
-        ],
-        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_5_Stone",
-        "planIndex": 29,
-        "tags": {
-          "instance": false,
-          "lod": "lod0",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD0_MOTION_BORROWED_VOICE_FAN_5_Stone",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_BORROWED_VOICE_FAN_5_Stone",
-            "recordIds": [
-              "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-5-stone"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
           1,
           0,
           0,
@@ -2867,7 +2646,7 @@
           1
         ],
         "name": "MOTION_BORROWED_VOICE_FAN_6",
-        "planIndex": 31,
+        "planIndex": 26,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -2918,43 +2697,6 @@
       },
       {
         "matrix": [
-          1.5623407363891602,
-          0,
-          0,
-          0,
-          0,
-          1.5623407363891602,
-          0,
-          0,
-          0,
-          0,
-          1.5623407363891602,
-          0,
-          -15.863313674926758,
-          2.309173822402954,
-          -8.061190605163574,
-          1
-        ],
-        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_6_Stone",
-        "planIndex": 32,
-        "tags": {
-          "instance": false,
-          "lod": "lod0",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD0_MOTION_BORROWED_VOICE_FAN_6_Stone",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_BORROWED_VOICE_FAN_6_Stone",
-            "recordIds": [
-              "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-6-stone"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
           1,
           0,
           0,
@@ -2973,7 +2715,7 @@
           1
         ],
         "name": "SOCKET_Borrowed_Receiver",
-        "planIndex": 34,
+        "planIndex": 28,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3025,7 +2767,7 @@
           1
         ],
         "name": "SOCKET_Camera_Focus",
-        "planIndex": 35,
+        "planIndex": 29,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3137,7 +2879,12 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 18,
+        "planIndex": 17,
+        "role": "geology"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 19,
         "role": "geology"
       },
       {
@@ -3147,32 +2894,27 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 24,
+        "planIndex": 23,
+        "role": "geology"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 25,
         "role": "geology"
       },
       {
         "allowTextures": true,
         "planIndex": 27,
         "role": "geology"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 30,
-        "role": "geology"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 33,
-        "role": "geology"
       }
     ],
     "motionBank": {
       "bytes": 5392,
       "rigId": "borrowed_voice_ring_controls",
-      "sha256": "67f711049273d8bf1816f33bfe0704c251214b7a82a1a6e58f2f06785da81e45",
+      "sha256": "e218cfa8f7b6ebd8447e687207df55bffd4c02e32bb5d283e816fe113a4e349d",
       "uri": "assets/ships/motions/borrowed-voice-ring.motion.json"
     },
-    "nodeCount": 36,
+    "nodeCount": 30,
     "primitives": [
       {
         "canopy": false,
@@ -3432,13 +3174,13 @@
           0,
           1.630319595336914,
           0,
-          15.121712684631348,
-          2.3091021180152893,
+          15.12171272188425,
+          2.3091021329164505,
           9.636112213134766,
           1
         ],
-        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_1_Stone_1",
-        "planIndex": 18,
+        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_1_Stone",
+        "planIndex": 17,
         "tags": {
           "canopy": false,
           "instance": false,
@@ -3461,13 +3203,13 @@
           0,
           2.384559154510498,
           0,
-          13.358171463012695,
-          2.30933153629303,
+          13.358171418309212,
+          2.3093315474689007,
           -8.376250743865967,
           1
         ],
-        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_2_Stone_1",
-        "planIndex": 21,
+        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_2_Stone",
+        "planIndex": 19,
         "tags": {
           "canopy": false,
           "instance": false,
@@ -3491,12 +3233,12 @@
           1.3025527000427246,
           0,
           9.842143535614014,
-          2.27586030960083,
-          -14.749934196472168,
+          2.27586030587554,
+          -14.74993421137333,
           1
         ],
-        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_3_Stone_1",
-        "planIndex": 24,
+        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_3_Stone",
+        "planIndex": 21,
         "tags": {
           "canopy": false,
           "instance": false,
@@ -3520,12 +3262,12 @@
           2.0428561568260193,
           0,
           3.241140902042389,
-          2.3087328672409058,
-          -17.634936332702637,
+          2.3087328895926476,
+          -17.63493635505438,
           1
         ],
-        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_4_Stone_1",
-        "planIndex": 27,
+        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_4_Stone",
+        "planIndex": 23,
         "tags": {
           "canopy": false,
           "instance": false,
@@ -3549,12 +3291,12 @@
           2.2803635597229004,
           0,
           -7.824788570404053,
-          2.310067653656006,
-          -13.72088098526001,
+          2.310067668557167,
+          -13.720881022512913,
           1
         ],
-        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_5_Stone_1",
-        "planIndex": 30,
+        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_5_Stone",
+        "planIndex": 25,
         "tags": {
           "canopy": false,
           "instance": false,
@@ -3577,13 +3319,13 @@
           0,
           1.5623407363891602,
           0,
-          -15.863313674926758,
-          2.309173822402954,
+          -15.86331370472908,
+          2.3091738410294056,
           -8.061190605163574,
           1
         ],
-        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_6_Stone_1",
-        "planIndex": 33,
+        "name": "LOD0_MOTION_BORROWED_VOICE_FAN_6_Stone",
+        "planIndex": 27,
         "tags": {
           "canopy": false,
           "instance": false,
@@ -3596,20 +3338,20 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/borrowed_voice_ring.glb"
   },
-  "runtimeHash": "c8346b7bc1559886ba659db9dd2fe8b46e42cd81a75764c4c4e113180ba3087d",
+  "runtimeHash": "e0575b1b86db225392fe9a715f7dc0c9db94e8cee613e1c64064fd21e4c6d0ef",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           17.99634322172995,
-          2.9891059148532446,
+          2.9891059260291155,
           12.544032531236166
         ],
         "min": [
           -17.99634322172995,
           -1.699792480998183,
-          -18.944304447136673
+          -18.944304469488415
         ]
       },
       "id": "sf.render.borrowed-voice-ring.body",

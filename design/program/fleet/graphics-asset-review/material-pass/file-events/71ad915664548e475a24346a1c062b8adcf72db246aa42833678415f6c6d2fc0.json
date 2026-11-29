@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/renders/hulls/ship_drifter.hud.webp",
+  "sha256": "ed409e59b2562620c125cd0986745a2be884dc2430421068bca66f111b4f7852",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the outlined HUD silhouette on the labeled hull poster contact sheet. The image has a recognizable ship silhouette and surface or line detail appropriate to its variant. The sheet does not establish appearance at its actual UI size or correspondence with the current live ship model.",
+  "changes": "None.",
+  "remaining": "Inspect the relevant in-game UI presentation and compare the poster against the current model; confirm legibility at the actual display size.",
+  "evidence": [
+    ".devshots/hull-poster-review/sheet.png",
+    "src/ui/hullPosters.js",
+    "src/ui/ship/hullPoster.js"
+  ]
+}

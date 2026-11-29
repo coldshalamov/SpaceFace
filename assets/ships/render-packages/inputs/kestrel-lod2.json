@@ -1,0 +1,854 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_kestrel_lod2",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.kestrel-lod2",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "kestrel-lod2",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/kestrel-lod2/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/kestrel-lod2",
+    "releaseAssetId": "wholeship_kestrel_lod2",
+    "releaseBytes": 483080,
+    "releaseSha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
+    "rootNode": "KESTREL_V4_LOD2_ROOT",
+    "runtimeAssetId": "SF_K0_KESTREL_BORROWED_TIME_V4",
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/kestrel_lod2.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 42,
+    "id": "wholeship_kestrel_lod2",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 128,
+    "release": "assets/ships/release/parts/wholeships/kestrel_lod2.glb",
+    "releaseBytes": 483080,
+    "releaseSha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
+    "source": "assets/ships/parts/wholeships/kestrel_lod2.glb",
+    "sourceBytes": 604092,
+    "sourceSha256": "954805a3941cd4d7aadfde76f3d0e52eb2b4a2824f401d3b92d546026f15a893",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_K0_KESTREL_BORROWED_TIME_V4",
+    "motionBank": {
+      "bytes": 42134,
+      "rigId": "kestrel_dish",
+      "sha256": "6172b3e52a0c340e2fbbc6c6ea116eaa55edefc31f0ddbfb41d02667d3c958a7",
+      "uri": "assets/ships/motions/kestrel.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/kestrel_lod2.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.kestrel-lod2.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.kestrel-lod2.root"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.kestrel-lod2.root"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.kestrel-lod2.root"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.kestrel-lod2.root"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.kestrel-lod2.root"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.kestrel-lod2.root"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.kestrel-lod2.root"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.kestrel-lod2.root"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.kestrel-lod2.root"
+      }
+    ],
+    "assetId": "sf.render.kestrel-lod2",
+    "collisions": [
+      {
+        "id": "sf.render.kestrel-lod2.collision",
+        "nodeId": "sf.render.kestrel-lod2.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-hook-drive-core"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-hook-nav-port"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-secondary-pod-hull-green.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-hook-secondary-pod-hull-green"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-secondary-pod-warning.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-hook-secondary-pod-warning"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-sensor-dish-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-hook-sensor-dish-mechanical"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-armor-cap-hook-armor-port-armor.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-armor-cap-hook-armor-port-armor"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-feed-hook-sensor-dish-lights-cyan.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-feed-hook-sensor-dish-lights-cyan"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-hook-sensor-dish-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-hook-sensor-dish-mechanical"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-hook-sensor-dish-mechanicaldark.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-hook-sensor-dish-mechanicaldark"
+      },
+      {
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-hatch-hook-secondary-pod-armor.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-hatch-hook-secondary-pod-armor"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Beacon_Amber_beacon",
+        "node": "LOD2_Beacon_Amber_beacon",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_BrushedMetal",
+        "node": "LOD2_BrushedMetal",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_DRIVE_CORE",
+        "node": "LOD2_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-secondary-pod-hull-green",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SECONDARY_POD_Hull_green",
+        "node": "LOD2_HOOK_SECONDARY_POD_Hull_green",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-secondary-pod-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SECONDARY_POD_Warning",
+        "node": "LOD2_HOOK_SECONDARY_POD_Warning",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-sensor-dish-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SENSOR_DISH_Mechanical",
+        "node": "LOD2_HOOK_SENSOR_DISH_Mechanical",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Cyan",
+        "node": "LOD2_Lights_Cyan",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Livery",
+        "node": "LOD2_Livery",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalDark",
+        "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-armor-cap-hook-armor-port-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_ARMOR_CAP_HOOK_ARMOR_PORT_Armor",
+        "node": "LOD2_MOTION_KESTREL_ARMOR_CAP_HOOK_ARMOR_PORT_Armor",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-canopy-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_CANOPY_CANOPY",
+        "node": "LOD2_MOTION_KESTREL_CANOPY_CANOPY",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-feed-hook-sensor-dish-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_DISH_FEED_HOOK_SENSOR_DISH_Lights_Cyan",
+        "node": "LOD2_MOTION_KESTREL_DISH_FEED_HOOK_SENSOR_DISH_Lights_Cyan",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-hook-sensor-dish-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_DISH_STEM_HOOK_SENSOR_DISH_Mechanical",
+        "node": "LOD2_MOTION_KESTREL_DISH_STEM_HOOK_SENSOR_DISH_Mechanical",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-hook-sensor-dish-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_DISH_STEM_HOOK_SENSOR_DISH_MechanicalDark",
+        "node": "LOD2_MOTION_KESTREL_DISH_STEM_HOOK_SENSOR_DISH_MechanicalDark",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_0_MechanicalDark",
+        "node": "LOD2_MOTION_KESTREL_IRIS_0_MechanicalDark",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-1-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_1_MechanicalDark",
+        "node": "LOD2_MOTION_KESTREL_IRIS_1_MechanicalDark",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_2_MechanicalDark",
+        "node": "LOD2_MOTION_KESTREL_IRIS_2_MechanicalDark",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-3-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_3_MechanicalDark",
+        "node": "LOD2_MOTION_KESTREL_IRIS_3_MechanicalDark",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-4-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_4_MechanicalDark",
+        "node": "LOD2_MOTION_KESTREL_IRIS_4_MechanicalDark",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-5-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_5_MechanicalDark",
+        "node": "LOD2_MOTION_KESTREL_IRIS_5_MechanicalDark",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-mining-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_MINING_Beacon_Amber",
+        "node": "LOD2_MOTION_KESTREL_MINING_Beacon_Amber",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-mining-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_MINING_MechanicalDark",
+        "node": "LOD2_MOTION_KESTREL_MINING_MechanicalDark",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-arm-elbow-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_POD_ARM_ELBOW_Beacon_Amber",
+        "node": "LOD2_MOTION_KESTREL_POD_ARM_ELBOW_Beacon_Amber",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-arm-elbow-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_POD_ARM_ELBOW_Mechanical",
+        "node": "LOD2_MOTION_KESTREL_POD_ARM_ELBOW_Mechanical",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-arm-elbow-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_POD_ARM_ELBOW_MechanicalDark",
+        "node": "LOD2_MOTION_KESTREL_POD_ARM_ELBOW_MechanicalDark",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-arm-shoulder-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_POD_ARM_SHOULDER_Mechanical",
+        "node": "LOD2_MOTION_KESTREL_POD_ARM_SHOULDER_Mechanical",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-hatch-hook-secondary-pod-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_POD_HATCH_HOOK_SECONDARY_POD_Armor",
+        "node": "LOD2_MOTION_KESTREL_POD_HATCH_HOOK_SECONDARY_POD_Armor",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Warning",
+        "node": "LOD2_Warning",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-armor-cap",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_ARMOR_CAP",
+        "node": "MOTION_KESTREL_ARMOR_CAP",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_CANOPY",
+        "node": "MOTION_KESTREL_CANOPY",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-dish",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_DISH",
+        "node": "MOTION_KESTREL_DISH",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-dish-feed",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_DISH_FEED",
+        "node": "MOTION_KESTREL_DISH_FEED",
+        "parentId": "sf.render.kestrel-lod2.mesh.motion-kestrel-dish-stem",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-dish-stem",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_DISH_STEM",
+        "node": "MOTION_KESTREL_DISH_STEM",
+        "parentId": "sf.render.kestrel-lod2.mesh.motion-kestrel-dish",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-iris-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_IRIS_0",
+        "node": "MOTION_KESTREL_IRIS_0",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-iris-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_IRIS_1",
+        "node": "MOTION_KESTREL_IRIS_1",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-iris-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_IRIS_2",
+        "node": "MOTION_KESTREL_IRIS_2",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-iris-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_IRIS_3",
+        "node": "MOTION_KESTREL_IRIS_3",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-iris-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_IRIS_4",
+        "node": "MOTION_KESTREL_IRIS_4",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-iris-5",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_IRIS_5",
+        "node": "MOTION_KESTREL_IRIS_5",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-mining",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_MINING",
+        "node": "MOTION_KESTREL_MINING",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-pod-arm-elbow",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_POD_ARM_ELBOW",
+        "node": "MOTION_KESTREL_POD_ARM_ELBOW",
+        "parentId": "sf.render.kestrel-lod2.mesh.motion-kestrel-pod-arm-shoulder",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-pod-arm-shoulder",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_POD_ARM_SHOULDER",
+        "node": "MOTION_KESTREL_POD_ARM_SHOULDER",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-pod-hatch",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_POD_HATCH",
+        "node": "MOTION_KESTREL_POD_HATCH",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-strut-f",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_STRUT_F",
+        "node": "MOTION_KESTREL_STRUT_F",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-strut-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_STRUT_P",
+        "node": "MOTION_KESTREL_STRUT_P",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.motion-kestrel-strut-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KESTREL_STRUT_S",
+        "node": "MOTION_KESTREL_STRUT_S",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "KESTREL_V4_LOD2_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 483080,
+    "sha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
+    "uri": "assets/ships/release/parts/wholeships/kestrel_lod2.glb"
+  }
+}

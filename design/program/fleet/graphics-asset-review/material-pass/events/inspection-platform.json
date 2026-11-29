@@ -1,9 +1,19 @@
 {
   "packageKey": "inspection-platform",
-  "packageSha256": "ae73f827ed58f22f3ac44e735038b83188b3185fb9c834ab00dccd3c659d2042",
+  "packageSha256": "4ff937fc5cd9a2c93acdc23c2af9190304b838a6b30982e4adf5188062d8d9ae",
   "status": "needs follow-up",
-  "reviewed": "Baseline, staged, and final packed isolated views; current package material structure.",
+  "reviewed": "Baseline, staged, and final packed isolated views; current package material structure. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 4ff937fc5cd9.",
   "changes": "Added shared generated panel detail to navy equipment, retaining its separate grate, lights and glass.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_paint_authority_navy 0.20/0.26/0.44, esk_struct_alloy 0.42/0.43/0.46, esk_armor_plate 0.36/0.38/0.41",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 16 draws at the inspect framing",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/authority-panel-final/place_inspection_platform_inspect.png",
     ".devshots/maintenance-deck-final/place_inspection_platform_inspect.png",
@@ -12,8 +22,10 @@
     "test/maintenance-deck-surface.test.mjs",
     ".devshots/authority-panel-packed-preview/place_inspection_platform_inspect.png",
     ".devshots/authority-panel-grid-preview/place_inspection_platform_inspect.png",
-    "test/authority-panel-surface.test.mjs"
+    "test/authority-panel-surface.test.mjs",
+    ".devshots/material-pass-capture/frames/inspection-platform-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
-  "performance": "8 packed primitives before and after; shared panel image is 52 KB compressed. Actual gameplay frame-time effect remains unmeasured."
+  "previousVerifiedSha256": "329f4c83f6b0b18a298475260142512790d4b4e40467f97af96822d752a73d6a",
+  "performance": "8 packed primitives before and after; shared panel image is 52 KB compressed. Actual gameplay frame-time effect remains unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

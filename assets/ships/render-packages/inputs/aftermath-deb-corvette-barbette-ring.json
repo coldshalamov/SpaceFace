@@ -1,0 +1,215 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_deb_corvette_barbette_ring",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-deb-corvette-barbette-ring",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-deb-corvette-barbette-ring",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-deb-corvette-barbette-ring/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-deb-corvette-barbette-ring",
+    "releaseAssetId": "place_aftermath_deb_corvette_barbette_ring",
+    "releaseBytes": 372856,
+    "releaseSha256": "e66ccc335ca8838352a965fdf0df951f7c741a936be95e72a6f72689a3f45162",
+    "rootNode": "deb_corvette_barbette_ring",
+    "runtimeAssetId": "place_aftermath_deb_corvette_barbette_ring",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_deb_corvette_barbette_ring.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_aftermath_deb_corvette_barbette_ring",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 31,
+    "release": "assets/ships/release/parts/places/place_aftermath_deb_corvette_barbette_ring.glb",
+    "releaseBytes": 372856,
+    "releaseSha256": "e66ccc335ca8838352a965fdf0df951f7c741a936be95e72a6f72689a3f45162",
+    "source": "assets/incubator/wreck_aftermath_pack/source/deb_corvette_barbette_ring.glb",
+    "sourceBytes": 603116,
+    "sourceSha256": "40be312f8c7954224a6b33a55d5f94ebd849132d47cda3505f3282def71df348",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_deb_corvette_barbette_ring",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_deb_corvette_barbette_ring.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.aftermath-deb-corvette-barbette-ring",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-deb-corvette-barbette-ring.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-deb-corvette-barbette-ring.mesh.barbrim-rib0",
+          "sf.render.aftermath-deb-corvette-barbette-ring.mesh.barbrim-rib1",
+          "sf.render.aftermath-deb-corvette-barbette-ring.mesh.barbrim-rib2",
+          "sf.render.aftermath-deb-corvette-barbette-ring.mesh.barbrim-rib3",
+          "sf.render.aftermath-deb-corvette-barbette-ring.mesh.turretbbarbette",
+          "sf.render.aftermath-deb-corvette-barbette-ring.mesh.turretbbarbette-xrib1a",
+          "sf.render.aftermath-deb-corvette-barbette-ring.mesh.turretbbarbette-xrib1b",
+          "sf.render.aftermath-deb-corvette-barbette-ring.mesh.turretbrace",
+          "sf.render.aftermath-deb-corvette-barbette-ring.mesh.turretbring"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-barbette-ring.mesh.barbrim-rib0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "barbRim_rib0",
+        "parentId": "sf.render.aftermath-deb-corvette-barbette-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-barbette-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-barbette-ring.mesh.barbrim-rib1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "barbRim_rib1",
+        "parentId": "sf.render.aftermath-deb-corvette-barbette-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-barbette-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-barbette-ring.mesh.barbrim-rib2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "barbRim_rib2",
+        "parentId": "sf.render.aftermath-deb-corvette-barbette-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-barbette-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-barbette-ring.mesh.barbrim-rib3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "barbRim_rib3",
+        "parentId": "sf.render.aftermath-deb-corvette-barbette-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-barbette-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-barbette-ring.mesh.turretbbarbette",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "TurretBBarbette",
+        "parentId": "sf.render.aftermath-deb-corvette-barbette-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-barbette-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-barbette-ring.mesh.turretbbarbette-xrib1a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "TurretBBarbette_xrib1a",
+        "parentId": "sf.render.aftermath-deb-corvette-barbette-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-barbette-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-barbette-ring.mesh.turretbbarbette-xrib1b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "TurretBBarbette_xrib1b",
+        "parentId": "sf.render.aftermath-deb-corvette-barbette-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-barbette-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-barbette-ring.mesh.turretbrace",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "TurretBRace",
+        "parentId": "sf.render.aftermath-deb-corvette-barbette-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-barbette-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-barbette-ring.mesh.turretbring",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "TurretBRing",
+        "parentId": "sf.render.aftermath-deb-corvette-barbette-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-barbette-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-barbette-ring.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "deb_corvette_barbette_ring",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-barbette-ring.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 372856,
+    "sha256": "e66ccc335ca8838352a965fdf0df951f7c741a936be95e72a6f72689a3f45162",
+    "uri": "assets/ships/release/parts/places/place_aftermath_deb_corvette_barbette_ring.glb"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/arsenal/wpn_pulse_laser_s.svg",
+  "sha256": "668e61f5f89f985572cc4759e9bcd21bed84e14dac7dfaa3f28fabc359258f20",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in the 142-icon arsenal family contact sheets at 48px. The family has consistent line weight and recognisable silhouettes; variants share visual motifs. The sheet is a source-art view, not a runtime interface or legibility check.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/arsenal-inventory/page-3.png",
+    "src/ui/orrery/arsenalGlyphs.js"
+  ],
+  "remaining": "Trace whether this individual SVG is served or is an authoring reference; the UI also contains inline arsenal glyphs. Verify any live use at actual display size.",
+  "performance": "No shipping changes; runtime usage not established."
+}

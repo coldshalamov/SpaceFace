@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4c3f1a49725e16e5a59036640785c7b1953b8a31cbda8a2c09433d1a189dcb1e",
+  "contentHash": "4dbd1aa53a59d4343f9739ed917524d748730431f8b6fd2fc8c2f670a1994d15",
   "dynamicGroups": [
     {
       "id": "sf.render.pelican-production-v1.node.lod0-motion-hull-core-hook-armor-hip-hull.dynamic",
@@ -3171,8 +3171,8 @@
       "uri": "pelican_production_v1.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -4951,7 +4951,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/pelican_production_v1.glb"
   },
-  "runtimeHash": "beaf14c8a77109171e3de19aa85d6097dac8125c473bb91eac93d525242e852b",
+  "runtimeHash": "53f5171ec071e8dc948055bef018002768b6af58b610d1c02e78397688cbb05c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

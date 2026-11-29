@@ -1,0 +1,129 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "12e70c57785770abfd4815b8aeb3eed3581f99b0785a1aab47d588f9487275dd"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_orcus_signal_plinth",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.orcus-signal-plinth",
+    "dynamicNameIncludes": [],
+    "key": "orcus-signal-plinth",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/orcus-signal-plinth/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/orcus-signal-plinth",
+    "releaseAssetId": "place_orcus_signal_plinth",
+    "releaseBytes": 424980,
+    "releaseSha256": "2caff1284565ef9aae97e35adc7faf4fe374d7a5504f42dbcb97fb3e4f60b206",
+    "rootNode": "place_orcus_signal_plinth",
+    "runtimeAssetId": "place_orcus_signal_plinth",
+    "sharedKtx2Hashes": [
+      "12e70c57785770abfd4815b8aeb3eed3581f99b0785a1aab47d588f9487275dd"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_orcus_signal_plinth.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_orcus_signal_plinth",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 5,
+    "release": "assets/ships/release/parts/places/place_orcus_signal_plinth.glb",
+    "releaseBytes": 424980,
+    "releaseSha256": "2caff1284565ef9aae97e35adc7faf4fe374d7a5504f42dbcb97fb3e4f60b206",
+    "source": "assets/ships/parts/places/place_orcus_signal_plinth.glb",
+    "sourceBytes": 4158896,
+    "sourceSha256": "3dbaccf99eedaea7e656d3596c68728671d3a97e8e998489d4e1434987189719",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_orcus_signal_plinth",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_orcus_signal_plinth.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.orcus-signal-plinth",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.orcus-signal-plinth.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.orcus-signal-plinth.mesh.signalfacelamp",
+          "sf.render.orcus-signal-plinth.mesh.signalplinthstone"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.orcus-signal-plinth.mesh.signalfacelamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "SignalFaceLamp",
+        "parentId": "sf.render.orcus-signal-plinth.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.orcus-signal-plinth.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.orcus-signal-plinth.mesh.signalplinthstone",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "SignalPlinthStone",
+        "parentId": "sf.render.orcus-signal-plinth.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.orcus-signal-plinth.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.orcus-signal-plinth.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "place_orcus_signal_plinth",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.orcus-signal-plinth.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 424980,
+    "sha256": "2caff1284565ef9aae97e35adc7faf4fe374d7a5504f42dbcb97fb3e4f60b206",
+    "uri": "assets/ships/release/parts/places/place_orcus_signal_plinth.glb"
+  }
+}

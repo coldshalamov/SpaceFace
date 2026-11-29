@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c3102f5bde7743ae211a7997b17b9d3936c311659d600ee51530b1f32ea18c4b",
+  "contentHash": "f008d3f0410cd5c4ab11ea651aa707d49f8e4e60e73335dcdfe864a42b0d9350",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a8f1744a9522033f342d14b9ee8c230cf9be4c53733fae40d7fa9b9eda39aae7",
+      "geometryHash": "6a8d7b078cda273510e615d47a8b3e5fa8af5ce6d47d5ac44cba2d7523eb83aa",
       "id": "sf.render.skid-trio.mesh.skid-replacement-foot.primitive.0",
       "indexCount": 324,
       "indexed": true,
@@ -48,11 +48,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3ce59dbb964f523b0631c9424917e32b691dd3f3875400bcfae877fa5435c49b",
+      "geometryHash": "d15bcf5444a5f8b7805b598abbbc6c581236030a7bc98e503b22539cb131dfe0",
       "id": "sf.render.skid-trio.mesh.skid-trio-material-hull-merged.primitive.0",
       "indexCount": 3744,
       "indexed": true,
-      "materialHash": "c1ee96606c87c237dac98ac547fa41f8714219a88fd32bf2d882106c5d7eff38",
+      "materialHash": "9287482cbb64f5f09a5de437788ac6c9bd03f1d6b79feb346fdf470f57c8a7ba",
       "materialPipelineKey": "opaque",
       "meshName": "skid_trio_Material_Hull_Merged",
       "nodeId": "sf.render.skid-trio.mesh.skid-trio-material-hull-merged",
@@ -73,29 +73,22 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a00419569e2b2c32d4064c6a92f45241b5fb19f1b0f764c6b9c036bae2d58bf1",
+      "geometryHash": "da39d0498e1c559456f03cb22864f6bf22282c0eb32eae91a5f958db5f0f97ae",
       "id": "sf.render.skid-trio.mesh.skid-trio-material-mechanical-merged.primitive.0",
       "indexCount": 5772,
       "indexed": true,
-      "materialHash": "0d612528a03bab333df5b88aae8ccb024556b565a4c3510d36bb5c7577608cd2",
+      "materialHash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
       "materialPipelineKey": "opaque",
       "meshName": "skid_trio_Material_Mechanical_Merged",
       "nodeId": "sf.render.skid-trio.mesh.skid-trio-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 1420
+      "vertexCount": 1416
     }
   ],
   "hlods": [],
   "kind": "part",
   "lods": [],
   "materials": [
-    {
-      "hash": "0d612528a03bab333df5b88aae8ccb024556b565a4c3510d36bb5c7577608cd2",
-      "id": "material:0d612528a03bab333df5b88a",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
     {
       "hash": "26ac8e79234691141b934c6ced6b37752f56635f18eac9b324d16107985edd6e",
       "id": "material:26ac8e79234691141b934c6c",
@@ -104,8 +97,8 @@
       "textures": []
     },
     {
-      "hash": "c1ee96606c87c237dac98ac547fa41f8714219a88fd32bf2d882106c5d7eff38",
-      "id": "material:c1ee96606c87c237dac98ac5",
+      "hash": "9287482cbb64f5f09a5de437788ac6c9bd03f1d6b79feb346fdf470f57c8a7ba",
+      "id": "material:9287482cbb64f5f09a5de437",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -117,20 +110,46 @@
         },
         {
           "colorSpace": "linear",
-          "name": "orm",
+          "name": "forge_machinery_orm",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "normal",
+          "name": "forge_machinery_normal",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "orm",
+          "name": "forge_machinery_orm",
           "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
+      "id": "material:dfba3bc2bac7c33bf0a6c606",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -338,19 +357,19 @@
       "sha256": "3a4fe4d7dbf00d3c8a7be66d0f614824c2267250ac9ad5228c2d551c083f7369"
     },
     "sourceGlb": {
-      "bytes": 241028,
-      "sha256": "1cdaca72f3e313b0331f6b0c6bced189be9317ac35b1e27643a0ca1c32ad9f2e",
+      "bytes": 308080,
+      "sha256": "2c13d127269701575ec397f12e152c9f2d31f8a5637fc754a4031d2fe37fea9a",
       "uri": "skid_trio.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 235288,
-    "sha256": "a5521390df794d57f796c0023c647e170427d687b1d024b32b2ff45acdf00978",
+    "bytes": 302304,
+    "sha256": "58a544f31f9d79c51145150a0d8aed66916bf4bc1d43d0bcdfb783d536b47f6e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -486,7 +505,7 @@
     "slot": "gear",
     "url": "assets/ships/release/parts/gear/skid_trio.glb"
   },
-  "runtimeHash": "a4c51c8799484f0cacb1b18fe007bed763d21411eb220d24fd0a05c28ff2fa03",
+  "runtimeHash": "c45e7185c16216943aed97b8a36a36da7fdc6fd495a415a67557f65349a7f6ea",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

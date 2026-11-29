@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "84d08e9da0154b15aadc5b3959787a5a894f14cc0aad372c02b196e7633f261c",
+  "contentHash": "79c7121d75b09d7f7ac5c06b4a7262483a4e569ae365b1c52408d3e29e2f6c7a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.aftermath-aft-armor-slab.mesh.belt1.primitive.0",
       "indexCount": 1800,
       "indexed": true,
-      "materialHash": "8959c449bcedc4a05721728f93a1f5cf1417269e0823d6d0e62d76b677fa02cd",
+      "materialHash": "3d1023cd8461bb28bfdf77f86108da452586d9ec92879587a46f45e34450e3bd",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-aft-armor-slab.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-aft-armor-slab.mesh.belt1",
@@ -122,14 +122,14 @@
       ]
     },
     {
-      "hash": "636e704c58087f65b4fa220c29eb106370ef5a8ec0c4b4293ad2a98da3b97be7",
-      "id": "material:636e704c58087f65b4fa220c",
-      "name": "Forge_bastion_stripe__dead",
+      "hash": "3d1023cd8461bb28bfdf77f86108da452586d9ec92879587a46f45e34450e3bd",
+      "id": "material:3d1023cd8461bb28bfdf77f8",
+      "name": "Forge_bastion_paint__dead",
       "pipelineKey": "opaque:double",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
+          "name": "liner_damaged_bulkhead",
           "slot": "baseColor",
           "uri": null
         },
@@ -141,7 +141,7 @@
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_normal",
+          "name": "relief_c52bdfa1c0",
           "slot": "normal",
           "uri": null
         },
@@ -154,9 +154,9 @@
       ]
     },
     {
-      "hash": "8959c449bcedc4a05721728f93a1f5cf1417269e0823d6d0e62d76b677fa02cd",
-      "id": "material:8959c449bcedc4a05721728f",
-      "name": "Forge_bastion_paint__dead",
+      "hash": "636e704c58087f65b4fa220c29eb106370ef5a8ec0c4b4293ad2a98da3b97be7",
+      "id": "material:636e704c58087f65b4fa220c",
+      "name": "Forge_bastion_stripe__dead",
       "pipelineKey": "opaque:double",
       "textures": [
         {
@@ -486,19 +486,19 @@
       "sha256": "62f6f26aed316f1bdc6d18c4b98ece5877ccb2891d0df7ab30e4cd6d7831a394"
     },
     "sourceGlb": {
-      "bytes": 104432,
-      "sha256": "9fb62aa06b645434247671d729299bb22d0b1a0f10caf494ba30291311026e2e",
+      "bytes": 385124,
+      "sha256": "23c4cb04701809fe842b8288dab59769ae7205b54b844e107be5fa858de07955",
       "uri": "place_aftermath_aft_armor_slab.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 6148,
+      "sha256": "453e50384db9fff9965ce6e7cfe3e5aba38b6bfa6faa7f178640905236a768ca",
+      "uri": "assets/ships/render-packages/inputs/aftermath-aft-armor-slab.json"
     }
   },
   "render": {
-    "bytes": 101020,
-    "sha256": "4211d529062f1df0eed6bfc6df8290797e1321d7d0277b54318682c4f82b4b34",
+    "bytes": 381700,
+    "sha256": "6b1ec28be46453d0dbad3ed4a717de8dffa4f3f7280a2775f871030a58e48097",
     "uri": "render.glb"
   },
   "runtime": {
@@ -637,7 +637,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab.glb"
   },
-  "runtimeHash": "c444efb567fb1834713d5633574984678c5f775f9dc661e3d238b0548a6fab86",
+  "runtimeHash": "39fbe4b429ceeb2d1cc4deea39d6899bf357c978285e101da903a9075b8f62be",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

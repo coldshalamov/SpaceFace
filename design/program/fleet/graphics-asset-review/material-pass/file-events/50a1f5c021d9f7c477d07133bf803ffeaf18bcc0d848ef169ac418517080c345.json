@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/renders/hulls/ship_warden.top.webp",
+  "sha256": "b3ebc364c04e9368a6a1f9802af6d87ba3caf56f0271821a4c17e48e7be32418",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the colored top-down render on the labeled hull poster contact sheet. The image has a recognizable ship silhouette and surface or line detail appropriate to its variant. The sheet does not establish appearance at its actual UI size or correspondence with the current live ship model.",
+  "changes": "None.",
+  "remaining": "Inspect the relevant in-game UI presentation and compare the poster against the current model; confirm legibility at the actual display size.",
+  "evidence": [
+    ".devshots/hull-poster-review/sheet.png",
+    "src/ui/hullPosters.js",
+    "src/ui/ship/hullPoster.js"
+  ]
+}

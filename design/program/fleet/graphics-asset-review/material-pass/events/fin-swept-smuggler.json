@@ -1,13 +1,25 @@
 {
   "packageKey": "fin-swept-smuggler",
-  "packageSha256": "c5bf1321a211d84a03a1033ab3bbf4e98009e2d551f4ce7ce408ba292c222668",
+  "packageSha256": "43b32e33986c4bbb55e0dc44e50d8ab316b2c15cc4556b9d6ae7e968c63faea3",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Grid edge and smooth dark inset visible.",
+  "reviewed": "Isolated inspect view. Grid edge and smooth dark inset visible. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 43b32e33986c.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Mechanical 0.06/0.07/0.09",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 3 materials, 6 draws at the inspect framing",
+    "R22 6 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/material-review-ceres-weapons/fin_swept_smuggler_inspect.png",
-    ".devshots/material-review-ceres-weapons/_sheet_inspect.png"
+    ".devshots/material-review-ceres-weapons/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/fin-swept-smuggler-inspect.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "c5bf1321a211d84a03a1033ab3bbf4e98009e2d551f4ce7ce408ba292c222668",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

@@ -24,7 +24,7 @@
       "nodeName": "SOCKET_Hoist_Center",
       "nodePath": [
         0,
-        30
+        6
       ],
       "parentNodeId": "sf.render.ore-bulk-container.root",
       "worldTransform": [
@@ -48,138 +48,169 @@
     }
   ],
   "assetId": "sf.render.ore-bulk-container",
-  "collisions": [],
+  "collisions": [
+    {
+      "id": "sf.render.ore-bulk-container.collision",
+      "nodeId": "sf.render.ore-bulk-container.mesh.collision-hull",
+      "reference": "COLLISION_HULL"
+    }
+  ],
   "compiler": {
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8f25d3bac0360db2854ddca45cd5f1b0deacde8fe066f2bba331ce57e53b016d",
+  "contentHash": "327c6892a4f695e598a64190d510165b84313a18b72fef3533dd229c69971413",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          5.099839687347412,
-          2.200162162410986,
-          2.530231446186922
+          5.099999904632568,
+          3.308562457523293,
+          2.529688358714351
         ],
         "min": [
-          -5.099839687347412,
-          -2.0000811812715176,
-          -2.530231446186922
+          -5.099999904632568,
+          -2.000156581363625,
+          -2.529688358714351
         ]
       },
       "drawMode": 4,
-      "geometryHash": "16a658546113e4eddeb0da7e13b0fefdd4b448ed04fe10f2ec551e5fc55a139a",
-      "id": "sf.render.ore-bulk-container.mesh.floor.primitive.0",
-      "indexCount": 11280,
+      "geometryHash": "7a7fffefd42a3c8a0d16dbb60ac3bafb33f5d5415f3194425a42eeda00a7e0f7",
+      "id": "sf.render.ore-bulk-container.mesh.collision-hull.primitive.0",
+      "indexCount": 900,
       "indexed": true,
-      "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.ore-bulk-container.static-opaque-lane.1",
-      "nodeId": "sf.render.ore-bulk-container.mesh.floor",
+      "materialHash": null,
+      "materialPipelineKey": "non-render",
+      "meshName": "COLLISION_HULL",
+      "nodeId": "sf.render.ore-bulk-container.mesh.collision-hull",
       "primitiveIndex": 0,
-      "vertexCount": 9110
+      "vertexCount": 742
     },
     {
       "bounds": {
         "max": [
-          4.313548903922652,
-          3.3084710833863857,
-          1.9773999214987297
+          5,
+          1.999725333414716,
+          2.50038148136845
         ],
         "min": [
-          -4.1298942870498845,
-          -0.5485871499533634,
-          -2.4163033279234774
+          -5,
+          -1.999725333414716,
+          -2.50038148136845
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9a8fe205839c8803a8daf11dada195bdb9d3717ef95995f4c4d0f2d9882caad7",
-      "id": "sf.render.ore-bulk-container.mesh.floor.primitive.1",
-      "indexCount": 3840,
-      "indexed": true,
-      "materialHash": "2efca7b937bdfa21bda093d84b29cdbf9f536cdfde3a4b9621cb7c412825c9ee",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.ore-bulk-container.static-opaque-lane.1",
-      "nodeId": "sf.render.ore-bulk-container.mesh.floor",
-      "primitiveIndex": 1,
-      "vertexCount": 3796
-    },
-    {
-      "bounds": {
-        "max": [
-          4.641014424177144,
-          2.8090239091959552,
-          2.085725017552497
-        ],
-        "min": [
-          -4.599925594639508,
-          0.27132176672946284,
-          -2.0496166522012413
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "7f0fc22017353ae80e803cecb9341dc9495f7c8ea430ab44608c4cafacaf973e",
-      "id": "sf.render.ore-bulk-container.mesh.floor.primitive.2",
-      "indexCount": 2484,
-      "indexed": true,
-      "materialHash": "1ef25b5db168ab53c92da3fbc29fefff32fa8f7190ca6b574daf2fb39a6ae994",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.ore-bulk-container.static-opaque-lane.1",
-      "nodeId": "sf.render.ore-bulk-container.mesh.floor",
-      "primitiveIndex": 2,
-      "vertexCount": 2327
-    },
-    {
-      "bounds": {
-        "max": [
-          4.949803203732711,
-          -1.5796988760398714,
-          2.510309589441402
-        ],
-        "min": [
-          -4.949803203732711,
-          -1.8200062730327118,
-          -2.510309589441402
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "2c4b62ae395eef0fa954f19756f2ca3480b1b6cd9ae8f2064727d1ff3d3f8ec0",
-      "id": "sf.render.ore-bulk-container.mesh.floor.primitive.3",
-      "indexCount": 1128,
-      "indexed": true,
-      "materialHash": "5ef013365e942f1ac873c307ca54a13fa701007aa7b44366c2578f5021f209c3",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.ore-bulk-container.static-opaque-lane.1",
-      "nodeId": "sf.render.ore-bulk-container.mesh.floor",
-      "primitiveIndex": 3,
-      "vertexCount": 936
-    },
-    {
-      "bounds": {
-        "max": [
-          5.00023040361981,
-          2.000321036932484,
-          2.499726103045344
-        ],
-        "min": [
-          -5.00023040361981,
-          -2.0000811812715176,
-          -2.499726103045344
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "39f1f9fd8a77e41dd8cf6d485e2b3030a6b1a365ee4c157d929993c1d9efbc64",
-      "id": "sf.render.ore-bulk-container.mesh.floor.primitive.4",
+      "geometryHash": "d0d5c88bbbf28f1fe4cf94694b18e958c172774c590019a971493374ead679e0",
+      "id": "sf.render.ore-bulk-container.mesh.lod0-hull.primitive.0",
       "indexCount": 2256,
       "indexed": true,
-      "materialHash": "49724fe5cc81b4c12b1b7e69dc9bd3d3f0a035ae1c3423fc6b8d597b4243f9a7",
+      "materialHash": "5fb2d4e17021001a3af38e0c90f445950fd5f79ff256766b118ac9dee7ac3d91",
       "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.ore-bulk-container.static-opaque-lane.1",
-      "nodeId": "sf.render.ore-bulk-container.mesh.floor",
-      "primitiveIndex": 4,
-      "vertexCount": 1840
+      "meshName": "LOD0_Hull",
+      "nodeId": "sf.render.ore-bulk-container.mesh.lod0-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 736
+    },
+    {
+      "bounds": {
+        "max": [
+          5.099999904632568,
+          2.200109851204975,
+          2.529688358714351
+        ],
+        "min": [
+          -5.099999904632568,
+          -2.000109803521259,
+          -2.529688358714351
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "57e03ce02a187cbcb7e531a9e3ed176ef1a4ffb57ae90ff9d8ae6894eaa9008d",
+      "id": "sf.render.ore-bulk-container.mesh.lod0-mechanical.primitive.0",
+      "indexCount": 11280,
+      "indexed": true,
+      "materialHash": "cc31bc17d941a46f0a8a8bbde8c506960e096a21abb2aa5cadbdab3ed70a9866",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Mechanical",
+      "nodeId": "sf.render.ore-bulk-container.mesh.lod0-mechanical",
+      "primitiveIndex": 0,
+      "vertexCount": 3392
+    },
+    {
+      "bounds": {
+        "max": [
+          4.949999809265137,
+          -1.5797510212798629,
+          2.509820759640217
+        ],
+        "min": [
+          -4.949999809265137,
+          -1.8202490740875688,
+          -2.509820759640217
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "b26ad0c29c58c4545913bb84172b695cfac6ec47ce67ff4d38a3cb89176d33b0",
+      "id": "sf.render.ore-bulk-container.mesh.lod0-mechanicaldark.primitive.0",
+      "indexCount": 1128,
+      "indexed": true,
+      "materialHash": "fc63c058b022b56243f2fefac36d832f07dffa472b9b7dcdf4b19be15bd16e77",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_MechanicalDark",
+      "nodeId": "sf.render.ore-bulk-container.mesh.lod0-mechanicaldark",
+      "primitiveIndex": 0,
+      "vertexCount": 352
+    },
+    {
+      "bounds": {
+        "max": [
+          4.641181468963623,
+          2.8095493310565685,
+          2.085891935667964
+        ],
+        "min": [
+          -4.599999904632568,
+          0.27102357209971184,
+          -2.0500352118825638
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "578e60cc486d36b5c2504653f7ff8276b977498b5389d6d37bf4e760212896ae",
+      "id": "sf.render.ore-bulk-container.mesh.lod0-stone-deep.primitive.0",
+      "indexCount": 2484,
+      "indexed": true,
+      "materialHash": "9520f9f02a72d0c72ede279de1bdd46fa8d2ec7f99d7166c3c88acf14d9091d3",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Stone_deep",
+      "nodeId": "sf.render.ore-bulk-container.mesh.lod0-stone-deep",
+      "primitiveIndex": 0,
+      "vertexCount": 1342
+    },
+    {
+      "bounds": {
+        "max": [
+          4.31366491317749,
+          3.308612609251951,
+          1.9769766396695752
+        ],
+        "min": [
+          -4.129538536071777,
+          -0.5485092643346539,
+          -2.41636479560677
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "ba70e78df4d053fe4e5d36dfb2d332e96dbbaf768c42bb3ed946cea85ff1ec42",
+      "id": "sf.render.ore-bulk-container.mesh.lod0-stone.primitive.0",
+      "indexCount": 3840,
+      "indexed": true,
+      "materialHash": "86d9a0715cbc6b2b46940bfedf5f8f30017cd11949037a106d3de01b8e6e2b19",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Stone",
+      "nodeId": "sf.render.ore-bulk-container.mesh.lod0-stone",
+      "primitiveIndex": 0,
+      "vertexCount": 2320
     }
   ],
   "hlods": [],
@@ -187,42 +218,110 @@
   "lods": [],
   "materials": [
     {
-      "hash": "1ef25b5db168ab53c92da3fbc29fefff32fa8f7190ca6b574daf2fb39a6ae994",
-      "id": "material:1ef25b5db168ab53c92da3fb",
-      "name": "Material_Stone_deep",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "2efca7b937bdfa21bda093d84b29cdbf9f536cdfde3a4b9621cb7c412825c9ee",
-      "id": "material:2efca7b937bdfa21bda093d8",
-      "name": "Material_Stone",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "49724fe5cc81b4c12b1b7e69dc9bd3d3f0a035ae1c3423fc6b8d597b4243f9a7",
-      "id": "material:49724fe5cc81b4c12b1b7e69",
+      "hash": "5fb2d4e17021001a3af38e0c90f445950fd5f79ff256766b118ac9dee7ac3d91",
+      "id": "material:5fb2d4e17021001a3af38e0c",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "ore_container_panels",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
           "uri": null
         }
       ]
     },
     {
-      "hash": "5ef013365e942f1ac873c307ca54a13fa701007aa7b44366c2578f5021f209c3",
-      "id": "material:5ef013365e942f1ac873c307",
-      "name": "Material_MechanicalDark",
+      "hash": "86d9a0715cbc6b2b46940bfedf5f8f30017cd11949037a106d3de01b8e6e2b19",
+      "id": "material:86d9a0715cbc6b2b46940bfe",
+      "name": "Material_Stone",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
+          "name": "esk_kit_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "9520f9f02a72d0c72ede279de1bdd46fa8d2ec7f99d7166c3c88acf14d9091d3",
+      "id": "material:9520f9f02a72d0c72ede279d",
+      "name": "Material_Stone_deep",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "cc31bc17d941a46f0a8a8bbde8c506960e096a21abb2aa5cadbdab3ed70a9866",
+      "id": "material:cc31bc17d941a46f0a8a8bbd",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
           "uri": null
         },
@@ -234,7 +333,7 @@
         },
         {
           "colorSpace": "linear",
-          "name": "forge_machinery_normal",
+          "name": "esk_kit_wear_normal",
           "slot": "normal",
           "uri": null
         },
@@ -247,14 +346,14 @@
       ]
     },
     {
-      "hash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
-      "id": "material:f543c846d70e4889bb87a4e1",
-      "name": "Material_Mechanical",
+      "hash": "fc63c058b022b56243f2fefac36d832f07dffa472b9b7dcdf4b19be15bd16e77",
+      "id": "material:fc63c058b022b56243f2fefa",
+      "name": "Material_MechanicalDark",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
           "uri": null
         },
@@ -266,7 +365,7 @@
         },
         {
           "colorSpace": "linear",
-          "name": "forge_machinery_normal",
+          "name": "esk_kit_wear_normal",
           "slot": "normal",
           "uri": null
         },
@@ -281,28 +380,77 @@
   ],
   "nodes": [
     {
-      "id": "sf.render.ore-bulk-container.mesh.floor",
+      "id": "sf.render.ore-bulk-container.mesh.collision-hull",
       "localTransform": [
-        5.099839687347412,
+        5.099999904632568,
         0,
         0,
         0,
         0,
-        5.099839687347412,
+        5.099999904632568,
         0,
         0,
         0,
         0,
-        5.099839687347412,
+        5.099999904632568,
         0,
         0,
-        0.6541949510574341,
+        0.654202938079834,
+        0,
+        1
+      ],
+      "materialPipelineKey": "non-render",
+      "mergeBoundary": "COLLISION_HULL",
+      "nodeName": "COLLISION_HULL",
+      "nodePath": [
+        0,
+        0
+      ],
+      "parentId": "sf.render.ore-bulk-container.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ore-bulk-container.body",
+      "worldTransform": [
+        5.099999904632568,
+        0,
+        0,
+        0,
+        0,
+        5.099999904632568,
+        0,
+        0,
+        0,
+        0,
+        5.099999904632568,
+        0,
+        0,
+        0.654202938079834,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ore-bulk-container.mesh.lod0-hull",
+      "localTransform": [
+        5,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "Floor",
+      "mergeBoundary": "LOD0_Hull",
+      "nodeName": "LOD0_Hull",
       "nodePath": [
         0,
         1
@@ -311,47 +459,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ore-bulk-container.body",
       "worldTransform": [
-        5.099839687347412,
+        5,
         0,
         0,
         0,
         0,
-        5.099839687347412,
+        5,
         0,
         0,
         0,
         0,
-        5.099839687347412,
+        5,
         0,
         0,
-        0.6541949510574341,
+        0,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.ore-bulk-container.mesh.idplate",
+      "id": "sf.render.ore-bulk-container.mesh.lod0-mechanical",
       "localTransform": [
-        1,
+        5.099999904632568,
         0,
         0,
         0,
         0,
-        1,
+        5.099999904632568,
         0,
         0,
         0,
         0,
-        1,
+        5.099999904632568,
         0,
         0,
-        0,
+        0.10000002384185791,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "IdPlate",
+      "mergeBoundary": "LOD0_Mechanical",
+      "nodeName": "LOD0_Mechanical",
       "nodePath": [
         0,
         2
@@ -360,47 +508,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ore-bulk-container.body",
       "worldTransform": [
-        1,
+        5.099999904632568,
         0,
         0,
         0,
         0,
-        1,
+        5.099999904632568,
         0,
         0,
         0,
         0,
-        1,
+        5.099999904632568,
         0,
         0,
-        0,
+        0.10000002384185791,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.ore-bulk-container.mesh.orea0",
+      "id": "sf.render.ore-bulk-container.mesh.lod0-mechanicaldark",
       "localTransform": [
-        1,
+        4.949999809265137,
         0,
         0,
         0,
         0,
-        1,
+        4.949999809265137,
         0,
         0,
         0,
         0,
-        1,
+        4.949999809265137,
         0,
         0,
-        0,
+        -1.7000000476837158,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "OreA0",
+      "mergeBoundary": "LOD0_MechanicalDark",
+      "nodeName": "LOD0_MechanicalDark",
       "nodePath": [
         0,
         3
@@ -409,47 +557,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ore-bulk-container.body",
       "worldTransform": [
-        1,
+        4.949999809265137,
         0,
         0,
         0,
         0,
-        1,
+        4.949999809265137,
         0,
         0,
         0,
         0,
-        1,
+        4.949999809265137,
         0,
         0,
-        0,
+        -1.7000000476837158,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.ore-bulk-container.mesh.orea1",
+      "id": "sf.render.ore-bulk-container.mesh.lod0-stone",
       "localTransform": [
-        1,
+        4.221601724624634,
         0,
         0,
         0,
         0,
-        1,
+        4.221601724624634,
         0,
         0,
         0,
         0,
-        1,
+        4.221601724624634,
         0,
-        0,
-        0,
-        0,
+        0.09206318855285645,
+        1.3800516724586487,
+        -0.2196940779685974,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "OreA1",
+      "mergeBoundary": "LOD0_Stone",
+      "nodeName": "LOD0_Stone",
       "nodePath": [
         0,
         4
@@ -458,47 +606,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ore-bulk-container.body",
       "worldTransform": [
-        1,
+        4.221601724624634,
         0,
         0,
         0,
         0,
-        1,
+        4.221601724624634,
         0,
         0,
         0,
         0,
-        1,
+        4.221601724624634,
         0,
-        0,
-        0,
-        0,
+        0.09206318855285645,
+        1.3800516724586487,
+        -0.2196940779685974,
         1
       ]
     },
     {
-      "id": "sf.render.ore-bulk-container.mesh.orea2",
+      "id": "sf.render.ore-bulk-container.mesh.lod0-stone-deep",
       "localTransform": [
-        1,
+        4.620590686798096,
         0,
         0,
         0,
         0,
-        1,
+        4.620590686798096,
         0,
         0,
         0,
         0,
-        1,
+        4.620590686798096,
         0,
-        0,
-        0,
-        0,
+        0.020590782165527344,
+        1.5402864515781403,
+        0.017928361892700195,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "OreA2",
+      "mergeBoundary": "LOD0_Stone_deep",
+      "nodeName": "LOD0_Stone_deep",
       "nodePath": [
         0,
         5
@@ -507,1393 +655,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ore-bulk-container.body",
       "worldTransform": [
-        1,
+        4.620590686798096,
         0,
         0,
         0,
         0,
-        1,
+        4.620590686798096,
         0,
         0,
         0,
         0,
-        1,
+        4.620590686798096,
         0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.oreb0",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "OreB0",
-      "nodePath": [
-        0,
-        6
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.oreb1",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "OreB1",
-      "nodePath": [
-        0,
-        7
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.oreb2",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "OreB2",
-      "nodePath": [
-        0,
-        8
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.orefill",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "OreFill",
-      "nodePath": [
-        0,
-        9
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribp0",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibP0",
-      "nodePath": [
-        0,
-        10
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribp1",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibP1",
-      "nodePath": [
-        0,
-        11
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribp2",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibP2",
-      "nodePath": [
-        0,
-        12
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribp3",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibP3",
-      "nodePath": [
-        0,
-        13
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribp4",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibP4",
-      "nodePath": [
-        0,
-        14
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribp5",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibP5",
-      "nodePath": [
-        0,
-        15
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribp6",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibP6",
-      "nodePath": [
-        0,
-        16
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribs0",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibS0",
-      "nodePath": [
-        0,
-        17
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribs1",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibS1",
-      "nodePath": [
-        0,
-        18
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribs2",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibS2",
-      "nodePath": [
-        0,
-        19
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribs3",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibS3",
-      "nodePath": [
-        0,
-        20
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribs4",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibS4",
-      "nodePath": [
-        0,
-        21
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribs5",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibS5",
-      "nodePath": [
-        0,
-        22
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.ribs6",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RibS6",
-      "nodePath": [
-        0,
-        23
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.rimaft",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RimAft",
-      "nodePath": [
-        0,
-        24
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.rimfore",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RimFore",
-      "nodePath": [
-        0,
-        25
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.rimport",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RimPort",
-      "nodePath": [
-        0,
-        26
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.rimstar",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RimStar",
-      "nodePath": [
-        0,
-        27
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.rubport",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RubPort",
-      "nodePath": [
-        0,
-        28
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.rubstar",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "RubStar",
-      "nodePath": [
-        0,
-        29
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.wallaft",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "WallAft",
-      "nodePath": [
-        0,
-        31
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.wallfore",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "WallFore",
-      "nodePath": [
-        0,
-        32
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.wallport",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "WallPort",
-      "nodePath": [
-        0,
-        33
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.ore-bulk-container.mesh.wallstar",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "WallStar",
-      "nodePath": [
-        0,
-        34
-      ],
-      "parentId": "sf.render.ore-bulk-container.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.ore-bulk-container.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
+        0.020590782165527344,
+        1.5402864515781403,
+        0.017928361892700195,
         1
       ]
     },
@@ -1919,7 +695,7 @@
       ],
       "materialPipelineKey": "root",
       "mergeBoundary": "asset-root",
-      "nodeName": "ore_bulk_container",
+      "nodeName": "SF_ORE_BULK_CONTAINER_ROOT",
       "nodePath": [
         0
       ],
@@ -1948,48 +724,50 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "c1fb19afbdd1c574b6a038a68b28485498e2c75dc3818bfd1adb9bb6e9437b42"
+      "sha256": "1dd6867929741c315e5d84c13cc4055f784db6e72c916b17c8ad5e025c28a22c"
     },
     "sourceGlb": {
-      "bytes": 324088,
-      "sha256": "83026cab3120bf5555117ab3561eac6d7524761636b6cf6d2ac1edd9ae9d6100",
+      "bytes": 895708,
+      "sha256": "ca6632a0b96dc37a3e1c94708402c561285cc09744dda67dadb374252b7f7ace",
       "uri": "place_ore_bulk_container.glb"
     },
     "sourceManifest": {
-      "bytes": 19621,
-      "sha256": "64ffffd1c93d92da523a1f1bc4511c54c3105f28d06fa44c4efbcf11ad2706d9",
+      "bytes": 6407,
+      "sha256": "1ef64b62487f5b0c168ac70d1cbf1b8e3622f63d4c8bca557634670de73354a5",
       "uri": "assets/ships/render-packages/inputs/ore-bulk-container.json"
     }
   },
   "render": {
-    "bytes": 248832,
-    "sha256": "0ca1c5cd79ffdd3a207f9e0f39177f992ebb4ba7f8fb391369bb34028837dbdf",
+    "bytes": 763504,
+    "sha256": "a7829ce1cf4f0568b9a24e6a46280b01d745fe5c4b9164b4cfc59a697206f2c7",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        0.6541949510574341,
+        0.6542280139441632,
         0
       ],
       "max": [
-        5.099839687347412,
-        3.3084710833863857,
-        2.530231446186922
+        5.099999904632568,
+        3.308612609251951,
+        2.529688358714351
       ],
       "min": [
-        -5.099839687347412,
-        -2.0000811812715176,
-        -2.530231446186922
+        -5.099999904632568,
+        -2.000156581363625,
+        -2.529688358714351
       ],
       "size": [
-        10.199679374694824,
-        5.308552264657903,
-        5.060462892373844
+        10.199999809265137,
+        5.3087691906155765,
+        5.059376717428702
       ]
     },
-    "hidden": [],
+    "hidden": [
+      2
+    ],
     "legacyPart": true,
     "markers": [
       {
@@ -2012,14 +790,29 @@
           1
         ],
         "name": "SOCKET_Hoist_Center",
-        "planIndex": 37,
+        "planIndex": 8,
         "tags": {
           "lod": "lod0",
           "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
           "socketRole": "attachment"
         },
         "userData": {
           "name": "SOCKET_Hoist_Center",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "attachment",
+            "socket": true
+          },
           "spacefaceRenderPackageSemantic": {
             "rawNodeName": "SOCKET_Hoist_Center",
             "recordIds": [
@@ -2031,60 +824,92 @@
       }
     ],
     "materialProfileRoles": {
-      "geology": 2,
+      "geology": 3,
       "hull": 1,
       "mechanical": 2
     },
     "materialProfiles": [
       {
         "allowTextures": true,
+        "planIndex": 2,
+        "role": "geology"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 3,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
         "planIndex": 4,
         "role": "mechanical"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 5,
-        "role": "geology"
+        "role": "mechanical"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 6,
         "role": "geology"
       },
       {
         "allowTextures": true,
         "planIndex": 7,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 8,
-        "role": "hull"
+        "role": "geology"
       }
     ],
-    "nodeCount": 42,
+    "nodeCount": 9,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          5.099839687347412,
+          5,
           0,
           0,
           0,
           0,
-          5.099839687347412,
+          5,
           0,
           0,
           0,
           0,
-          5.099839687347412,
+          5,
           0,
           0,
-          0.6541949510574341,
+          0,
           0,
           1
         ],
-        "name": "rendersfrenderore-bulk-containerstatic-opaque-lane1",
+        "name": "LOD0_Hull",
+        "planIndex": 3,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          5.099999904632568,
+          0,
+          0,
+          0,
+          0,
+          5.099999904632568,
+          0,
+          0,
+          0,
+          0,
+          5.099999904632568,
+          0,
+          0,
+          0.10000002384185791,
+          0,
+          1
+        ],
+        "name": "LOD0_Mechanical",
         "planIndex": 4,
         "tags": {
           "canopy": false,
@@ -2094,24 +919,24 @@
       {
         "canopy": false,
         "matrix": [
-          5.099839687347412,
+          4.949999809265137,
           0,
           0,
           0,
           0,
-          5.099839687347412,
+          4.949999809265137,
           0,
           0,
           0,
           0,
-          5.099839687347412,
+          4.949999809265137,
           0,
           0,
-          0.6541949510574341,
+          -1.7000000476837158,
           0,
           1
         ],
-        "name": "rendersfrenderore-bulk-containerstatic-opaque-lane1_1",
+        "name": "LOD0_MechanicalDark",
         "planIndex": 5,
         "tags": {
           "canopy": false,
@@ -2121,24 +946,24 @@
       {
         "canopy": false,
         "matrix": [
-          5.099839687347412,
+          4.221601724624634,
           0,
           0,
           0,
           0,
-          5.099839687347412,
+          4.221601724624634,
           0,
           0,
           0,
           0,
-          5.099839687347412,
+          4.221601724624634,
           0,
-          0,
-          0.6541949510574341,
-          0,
+          0.09206318855285645,
+          1.3800516724586487,
+          -0.2196940779685974,
           1
         ],
-        "name": "rendersfrenderore-bulk-containerstatic-opaque-lane1_2",
+        "name": "LOD0_Stone",
         "planIndex": 6,
         "tags": {
           "canopy": false,
@@ -2148,52 +973,25 @@
       {
         "canopy": false,
         "matrix": [
-          5.099839687347412,
+          4.620590686798096,
           0,
           0,
           0,
           0,
-          5.099839687347412,
+          4.620590686798096,
           0,
           0,
           0,
           0,
-          5.099839687347412,
+          4.620590686798096,
           0,
-          0,
-          0.6541949510574341,
-          0,
+          0.020590782165527344,
+          1.5402864515781403,
+          0.017928361892700195,
           1
         ],
-        "name": "rendersfrenderore-bulk-containerstatic-opaque-lane1_3",
+        "name": "LOD0_Stone_deep",
         "planIndex": 7,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          5.099839687347412,
-          0,
-          0,
-          0,
-          0,
-          5.099839687347412,
-          0,
-          0,
-          0,
-          0,
-          5.099839687347412,
-          0,
-          0,
-          0.6541949510574341,
-          0,
-          1
-        ],
-        "name": "rendersfrenderore-bulk-containerstatic-opaque-lane1_4",
-        "planIndex": 8,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -2204,57 +1002,30 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ore_bulk_container.glb"
   },
-  "runtimeHash": "1a4ff3a600244dc0c80764d2573e019d565ed4955d61fdd977d3d75633622280",
+  "runtimeHash": "7e8540bcdb2e0d25242d007ded7c895150c1d4cbd09bc31e034003c5983ea527",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          5.099839687347412,
-          3.3084710833863857,
-          2.530231446186922
+          5.099999904632568,
+          3.308612609251951,
+          2.529688358714351
         ],
         "min": [
-          -5.099839687347412,
-          -2.0000811812715176,
-          -2.530231446186922
+          -5.099999904632568,
+          -2.000156581363625,
+          -2.529688358714351
         ]
       },
       "id": "sf.render.ore-bulk-container.body",
       "nodeIds": [
-        "sf.render.ore-bulk-container.mesh.floor",
-        "sf.render.ore-bulk-container.mesh.idplate",
-        "sf.render.ore-bulk-container.mesh.orea0",
-        "sf.render.ore-bulk-container.mesh.orea1",
-        "sf.render.ore-bulk-container.mesh.orea2",
-        "sf.render.ore-bulk-container.mesh.oreb0",
-        "sf.render.ore-bulk-container.mesh.oreb1",
-        "sf.render.ore-bulk-container.mesh.oreb2",
-        "sf.render.ore-bulk-container.mesh.orefill",
-        "sf.render.ore-bulk-container.mesh.ribp0",
-        "sf.render.ore-bulk-container.mesh.ribp1",
-        "sf.render.ore-bulk-container.mesh.ribp2",
-        "sf.render.ore-bulk-container.mesh.ribp3",
-        "sf.render.ore-bulk-container.mesh.ribp4",
-        "sf.render.ore-bulk-container.mesh.ribp5",
-        "sf.render.ore-bulk-container.mesh.ribp6",
-        "sf.render.ore-bulk-container.mesh.ribs0",
-        "sf.render.ore-bulk-container.mesh.ribs1",
-        "sf.render.ore-bulk-container.mesh.ribs2",
-        "sf.render.ore-bulk-container.mesh.ribs3",
-        "sf.render.ore-bulk-container.mesh.ribs4",
-        "sf.render.ore-bulk-container.mesh.ribs5",
-        "sf.render.ore-bulk-container.mesh.ribs6",
-        "sf.render.ore-bulk-container.mesh.rimaft",
-        "sf.render.ore-bulk-container.mesh.rimfore",
-        "sf.render.ore-bulk-container.mesh.rimport",
-        "sf.render.ore-bulk-container.mesh.rimstar",
-        "sf.render.ore-bulk-container.mesh.rubport",
-        "sf.render.ore-bulk-container.mesh.rubstar",
-        "sf.render.ore-bulk-container.mesh.wallaft",
-        "sf.render.ore-bulk-container.mesh.wallfore",
-        "sf.render.ore-bulk-container.mesh.wallport",
-        "sf.render.ore-bulk-container.mesh.wallstar",
+        "sf.render.ore-bulk-container.mesh.collision-hull",
+        "sf.render.ore-bulk-container.mesh.lod0-hull",
+        "sf.render.ore-bulk-container.mesh.lod0-mechanical",
+        "sf.render.ore-bulk-container.mesh.lod0-mechanicaldark",
+        "sf.render.ore-bulk-container.mesh.lod0-stone",
+        "sf.render.ore-bulk-container.mesh.lod0-stone-deep",
         "sf.render.ore-bulk-container.root"
       ]
     }

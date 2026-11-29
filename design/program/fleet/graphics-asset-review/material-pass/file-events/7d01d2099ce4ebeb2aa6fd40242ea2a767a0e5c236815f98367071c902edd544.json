@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/arsenal/mod_cryo_payload.svg",
+  "sha256": "243643fcd81a15e5e949c0c6d342a695f1909cc03f74187bfa79f437d160d841",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in the 142-icon arsenal family contact sheets at 48px. The family has consistent line weight and recognisable silhouettes; variants share visual motifs. The sheet is a source-art view, not a runtime interface or legibility check.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/arsenal-inventory/page-1.png",
+    "src/ui/orrery/arsenalGlyphs.js"
+  ],
+  "remaining": "Trace whether this individual SVG is served or is an authoring reference; the UI also contains inline arsenal glyphs. Verify any live use at actual display size.",
+  "performance": "No shipping changes; runtime usage not established."
+}

@@ -1,9 +1,19 @@
 {
   "packageKey": "repair-scaffold",
-  "packageSha256": "e5a138352e613518156c959b4a611ea59e6ecd12fea7a88d5dd05560aa1ef39e",
+  "packageSha256": "fb9b247000b60bf5a4294cc3f6cc8879cc0974b0e0435d633e6ea4b711305a29",
   "status": "needs follow-up",
-  "reviewed": "Baseline, staged and final packed isolated views; current package material structure.",
+  "reviewed": "Baseline, staged and final packed isolated views; current package material structure. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 fb9b247000b6.",
   "changes": "Added shared perforated steel deck surface and panel detail to the blue basket and jaws; retained lights and framing.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_paint_service_blue 0.28/0.42/0.60, esk_bare_steel 0.62/0.63/0.65",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 8 draws at the inspect framing",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/scaffold-panel-final/place_repair_scaffold_inspect.png",
     ".devshots/maintenance-deck-final/place_repair_scaffold_inspect.png",
@@ -11,8 +21,10 @@
     ".devshots/maintenance-deck-packed-preview/place_repair_scaffold_inspect.png",
     "test/maintenance-deck-surface.test.mjs",
     ".devshots/scaffold-panel-packed-preview/place_repair_scaffold_inspect.png",
-    "test/authority-panel-surface.test.mjs"
+    "test/authority-panel-surface.test.mjs",
+    ".devshots/material-pass-capture/frames/repair-scaffold-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
-  "performance": "Four packed primitives before and after; reuses the existing grate and panel images. Actual gameplay frame-time effect remains unmeasured."
+  "previousVerifiedSha256": "74f740724bd1f17f78ea4e15591c0325cc6249394b01297aa211047a7dd2eefc",
+  "performance": "Four packed primitives before and after; reuses the existing grate and panel images. Actual gameplay frame-time effect remains unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

@@ -1,13 +1,25 @@
 {
   "packageKey": "helios-rock-b",
-  "packageSha256": "36e93933c5660aee2377151706472836aa40942bf6db105e77d3421c55140c8f",
+  "packageSha256": "3c9af014b12511ebc0f97b5fc6e156b51e5f6359f6db8aa9e9e7bb3d853d6999",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Rock has the same detailed surface; an attached pale structure has much smoother surfaces and merits a closer view.",
+  "reviewed": "Isolated packaged inspect view. Rock has the same detailed surface; an attached pale structure has much smoother surfaces and merits a closer view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (10 draws) through the packaged-file look harness, package sha256 3c9af014b125.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Ceramic_ice 0.13/0.17/0.20, Material_Stone 0.07/0.08/0.06, Material_Stone_deep 0.04/0.05/0.04, Material_Stone_strata 0.04/0.05/0.04",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 5 materials, 10 draws at the inspect framing",
+    "R22 6 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/rock-outpost-material-review/place_asteroid_rock_b_inspect.png",
-    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/helios-rock-b-inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "36e93933c5660aee2377151706472836aa40942bf6db105e77d3421c55140c8f",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

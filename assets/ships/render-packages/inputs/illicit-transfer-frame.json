@@ -1,0 +1,436 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_illicit_transfer_frame",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.illicit-transfer-frame",
+    "dynamicNameIncludes": [],
+    "key": "illicit-transfer-frame",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/illicit-transfer-frame/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/illicit-transfer-frame",
+    "releaseAssetId": "place_illicit_transfer_frame",
+    "releaseBytes": 425564,
+    "releaseSha256": "41193eee27d35b1f3422d13902e70e6dc5353eb6ff34c7fc713c673a68ef2b0b",
+    "rootNode": "illicit_transfer_frame",
+    "runtimeAssetId": "place_illicit_transfer_frame",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 2,
+    "id": "place_illicit_transfer_frame",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 40,
+    "release": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb",
+    "releaseBytes": 425564,
+    "releaseSha256": "41193eee27d35b1f3422d13902e70e6dc5353eb6ff34c7fc713c673a68ef2b0b",
+    "source": "assets/incubator/everyday_space_kit/source/illicit_transfer_frame.glb",
+    "sourceBytes": 1433184,
+    "sourceSha256": "26284c80cf20e91b6d25ff8674316a1fb56bccf9a6cd9dc51b78f135f063624e",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_illicit_transfer_frame",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.illicit-transfer-frame.anchor.socket-berth-a",
+        "kind": "socket",
+        "node": "SOCKET_Berth_A",
+        "parentNodeId": "sf.render.illicit-transfer-frame.root"
+      },
+      {
+        "id": "sf.render.illicit-transfer-frame.anchor.socket-berth-b",
+        "kind": "socket",
+        "node": "SOCKET_Berth_B",
+        "parentNodeId": "sf.render.illicit-transfer-frame.root"
+      }
+    ],
+    "assetId": "sf.render.illicit-transfer-frame",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.illicit-transfer-frame.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.illicit-transfer-frame.mesh.bertha-a",
+          "sf.render.illicit-transfer-frame.mesh.bertha-f",
+          "sf.render.illicit-transfer-frame.mesh.bertha-tie",
+          "sf.render.illicit-transfer-frame.mesh.berthb-tie",
+          "sf.render.illicit-transfer-frame.mesh.berthb0-l",
+          "sf.render.illicit-transfer-frame.mesh.berthb0-r",
+          "sf.render.illicit-transfer-frame.mesh.berthb1-l",
+          "sf.render.illicit-transfer-frame.mesh.berthb1-r",
+          "sf.render.illicit-transfer-frame.mesh.cut-hazard",
+          "sf.render.illicit-transfer-frame.mesh.h0-lens",
+          "sf.render.illicit-transfer-frame.mesh.h0-post",
+          "sf.render.illicit-transfer-frame.mesh.h0-shade",
+          "sf.render.illicit-transfer-frame.mesh.h1-lens",
+          "sf.render.illicit-transfer-frame.mesh.h1-post",
+          "sf.render.illicit-transfer-frame.mesh.h1-shade",
+          "sf.render.illicit-transfer-frame.mesh.held-pod-body",
+          "sf.render.illicit-transfer-frame.mesh.held-pod-casts",
+          "sf.render.illicit-transfer-frame.mesh.held-pod-enda",
+          "sf.render.illicit-transfer-frame.mesh.held-pod-endf",
+          "sf.render.illicit-transfer-frame.mesh.held-pod-plate",
+          "sf.render.illicit-transfer-frame.mesh.held-pod-railp",
+          "sf.render.illicit-transfer-frame.mesh.held-pod-rails",
+          "sf.render.illicit-transfer-frame.mesh.spine",
+          "sf.render.illicit-transfer-frame.mesh.spine-patch-a",
+          "sf.render.illicit-transfer-frame.mesh.spine-patch-b"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.bertha-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "berthA_a",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.bertha-f",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "berthA_f",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.bertha-tie",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "berthA_tie",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.berthb-tie",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "berthB_tie",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.berthb0-l",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "berthB0_l",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.berthb0-r",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "berthB0_r",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.berthb1-l",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "berthB1_l",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.berthb1-r",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "berthB1_r",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.cut-hazard",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cut_hazard",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.h0-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "h0_lens",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.h0-post",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "h0_post",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.h0-shade",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "h0_shade",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.h1-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "h1_lens",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.h1-post",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "h1_post",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.h1-shade",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "h1_shade",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.held-pod-body",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "held_pod_body",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.held-pod-casts",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "held_pod_casts",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.held-pod-enda",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "held_pod_enda",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.held-pod-endf",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "held_pod_endf",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.held-pod-plate",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "held_pod_plate",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.held-pod-railp",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "held_pod_railp",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.held-pod-rails",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "held_pod_rails",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.spine",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "spine",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.spine-patch-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "spine_patch_a",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.mesh.spine-patch-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "spine_patch_b",
+        "parentId": "sf.render.illicit-transfer-frame.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.illicit-transfer-frame.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "illicit_transfer_frame",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.illicit-transfer-frame.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 425564,
+    "sha256": "41193eee27d35b1f3422d13902e70e6dc5353eb6ff34c7fc713c673a68ef2b0b",
+    "uri": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb"
+  }
+}

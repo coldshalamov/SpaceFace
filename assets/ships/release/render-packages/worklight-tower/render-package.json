@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "089dca32a4fb4bc8afeffae6af836d5cb6e6ca44282ea3581ff2cb9ba1fc8f08",
+  "contentHash": "7e2d80870d45e9b07ac480545cf540542b750a5a883a8bb413b425bf99e8c318",
   "dynamicGroups": [
     {
       "id": "sf.render.worklight-tower.mesh.lod0-hook-nav-port.dynamic",
@@ -2419,8 +2419,8 @@
       "uri": "place_worklight_tower.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -3605,7 +3605,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_worklight_tower.glb"
   },
-  "runtimeHash": "0c70d1989e34406bea3531a57077da1823c79315ffe8cde3478baf492611231b",
+  "runtimeHash": "137e9749c37099b86a0f88813ef1c98215a616ab20bc8db3556d8e1082b6d1f9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "29af7b5e0bb2101ec02a60530d242e8d4cabbfc5f54b800e8a60422330774e82",
+  "contentHash": "8189e90e775b620886746169d7064248ae9c23daf153d4cd4f72c5c7006bb787",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -826,8 +826,8 @@
       "uri": "ilex_vault_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -1144,7 +1144,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/ilex_vault_lod1.glb"
   },
-  "runtimeHash": "b8b585e9b85a9aedb7d85fd17d41bfc1689094f671fbc92025311e199491a10a",
+  "runtimeHash": "5333db2cb393760c8e9733cd2840304acdc5f0c95565d3816c4b2f45f63cc4cc",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

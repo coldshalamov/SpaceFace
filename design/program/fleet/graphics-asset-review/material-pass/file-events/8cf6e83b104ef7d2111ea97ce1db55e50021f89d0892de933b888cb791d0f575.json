@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/release/surfaces/rubric/rubric_skin_atlas.png",
+  "sha256": "96eb80e1b04e12ef89f62e5a490b457bc9cf1240dedc2cec4af500ed7ba59d5a",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the color image on a labeled contact sheet. The runtime surface library identifies this group in src/render/rubricSkinLibrary.js. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png",
+    "src/render/rubricSkinLibrary.js"
+  ]
+}

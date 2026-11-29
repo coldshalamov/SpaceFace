@@ -191,7 +191,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "88fa2664875552d8a880df70acf65115ed57c03783b9f5ad485edc2fbd6414c0",
+  "contentHash": "127bda00338846fe96986ae77373a69da1ceffb6b4dc82842bc98a6d3933ea52",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -4144,8 +4144,8 @@
       "uri": "place_aftermath_wreck_corvette_forward__fresh.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -4697,7 +4697,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_forward__fresh.glb"
   },
-  "runtimeHash": "ac3b3743450365f3144d1c726c6fd7c48b8b6bb90379305aef55717a542a9772",
+  "runtimeHash": "184093bdf92d25c2f3c27b95d426da708934f92d5fe6e9dfecdc04a5347d0924",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -5,10 +5,8 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": true,
-    "externalizeKtx2Hashes": [
-      "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6"
-    ],
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_crusher_module",
@@ -28,13 +26,10 @@
     "metadataUrl": "assets/ships/release/render-packages/crusher-module/render-package.json",
     "outputDir": "assets/ships/release/render-packages/crusher-module",
     "releaseAssetId": "place_crusher_module",
-    "releaseBytes": 85100,
-    "releaseSha256": "1b13d5e836cbb7ab02708df2c4876c8a53e51b018ceefcf64c992ac05086c2e1",
+    "releaseBytes": 657696,
+    "releaseSha256": "0e90c72d0eea413f4959875d950c4e5facc6ffac624102af0656bdb92fc501ee",
     "runtimeAssetId": "place_crusher_module",
     "sceneRoot": true,
-    "sharedKtx2Hashes": [
-      "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6"
-    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_crusher_module.glb"
   },
@@ -42,20 +37,20 @@
     "contractNodeCount": 2,
     "id": "place_crusher_module",
     "kind": "part:places",
-    "ktx2Textures": 1,
-    "meshoptBufferViews": 32,
+    "ktx2Textures": 5,
+    "meshoptBufferViews": 48,
     "release": "assets/ships/release/parts/places/place_crusher_module.glb",
-    "releaseBytes": 85100,
-    "releaseSha256": "1b13d5e836cbb7ab02708df2c4876c8a53e51b018ceefcf64c992ac05086c2e1",
+    "releaseBytes": 657696,
+    "releaseSha256": "0e90c72d0eea413f4959875d950c4e5facc6ffac624102af0656bdb92fc501ee",
     "source": "assets/incubator/everyday_space_kit/source/crusher_module.glb",
-    "sourceBytes": 342228,
-    "sourceSha256": "e29ea319ee769087c0623bbd165dc228260a394d74411d89f5ac08cb5ffb6911",
+    "sourceBytes": 1436936,
+    "sourceSha256": "76fb6f1e24d893fde11e1913b6c2e1e810daba3cdf8eee7f1e24c9f56ab09915",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
       "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
     },
-    "textures": 1
+    "textures": 5
   },
   "runtime": {
     "assetId": "place_crusher_module",
@@ -411,8 +406,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 85100,
-    "sha256": "1b13d5e836cbb7ab02708df2c4876c8a53e51b018ceefcf64c992ac05086c2e1",
+    "bytes": 657696,
+    "sha256": "0e90c72d0eea413f4959875d950c4e5facc6ffac624102af0656bdb92fc501ee",
     "uri": "assets/ships/release/parts/places/place_crusher_module.glb"
   }
 }

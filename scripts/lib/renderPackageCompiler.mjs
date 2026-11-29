@@ -265,25 +265,38 @@ export function normalizeFinWedgeRuntimeDefaults(document, assetId) {
   for (const material of marked) {
     const accent = material.getName() === 'Material_Accent';
     const defaults = material.getExtras().spacefaceFinWedgeSourceDefaults;
-    const expected = accent ? ['normal', 'metallicRoughness', 'occlusion'] : ['normal', 'occlusion'];
-    if (defaults.length !== expected.length || expected.some((name) => !defaults.includes(name))
-      || !material.getBaseColorTexture() || !material.getNormalTexture()
+    // `normal` is only a source default while the slot still holds the neutral placeholder. Once the
+    // authored source carries real relief (fin_wedge now binds the shared Forge machinery normal), the
+    // slot is a live map and must be preserved, so it is no longer listed as a default.
+    const expectNormalDefault = defaults.includes('normal');
+    const expected = accent ? ['metallicRoughness', 'occlusion'] : ['occlusion'];
+    const required = expectNormalDefault ? [...expected, 'normal'] : expected;
+    if (required.length !== defaults.length || required.some((name) => !defaults.includes(name))
+      || !material.getBaseColorTexture()
       || !material.getMetallicRoughnessTexture() || !material.getOcclusionTexture()
-      || material.getNormalScale() !== 0 || material.getOcclusionStrength() !== 0
+      || (expectNormalDefault && !material.getNormalTexture())
+      || (expectNormalDefault && material.getNormalScale() !== 0)
+      || material.getOcclusionStrength() !== 0
       || material.getOcclusionTexture() !== material.getMetallicRoughnessTexture()) {
       throw new Error(`fin-wedge: unexpected source defaults on ${material.getName()}`);
     }
   }
+  // The fin's authored maps are its trim sheet and wear mask; for relief it bound a 4x4 neutral
+  // normal at scale 0, which is a constant - it perturbed nothing, yet still occupied a texture unit
+  // and a KTX2 decode. Dropping it alone would leave a large painted surface with albedo and no
+  // relief, which reads as plastic beside detailed hulls. The source now binds the shared Forge
+  // machinery normal every sibling fin uses, so relief is real and the family's surface language
+  // matches; only a slot that is still a scale-0 placeholder is removed here.
   for (const material of marked) {
     material.setOcclusionTexture(null);
-    // The source binds a 4x4 neutral normal at scale 0 on the two non-accent materials. A normal map
-    // multiplied by zero contributes nothing to any pixel, but it still occupies a texture unit, a
-    // KTX2 decode and its mip chain. With scale 0 the slot is a constant, so drop it: the surface is
-    // exactly as lit, and the draw loses one sample it never used.
-    if (material.getNormalScale() === 0) material.setNormalTexture(null);
     if (material.getName() === 'Material_Accent') {
-      material.setNormalTexture(null);
+      // The accent keeps the documented procedural fallback: its neutral maps are source defaults,
+      // not authored relief, so both the placeholder normal and the placeholder ORM are dropped.
+      if (material.getNormalScale() === 0) material.setNormalTexture(null);
       material.setMetallicRoughnessTexture(null);
+    } else if (material.getNormalScale() === 0) {
+      // Any remaining scale-0 normal is a constant in a relief slot rather than relief.
+      material.setNormalTexture(null);
     }
   }
 }

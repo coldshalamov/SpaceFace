@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7c73ce553e8ea0bad8c7fc903c9120eb77e881a8c632d1506d6e98c4efc02f03",
+  "contentHash": "19f93e8742f6c945652ea9350b51ac200c3c0ddcc9c35136640f6fbec976e937",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a0d5d846b14f17117136cb34585adc28898ee9cdd04b79cc3949bd9263ea3488",
+      "geometryHash": "386076498a06fe28731007ef3dacce2b765d874a66647b7628fc493acd6b34d7",
       "id": "sf.render.fin-radiator-grid.mesh.fin-radiator-grid-material-hull-merged.primitive.0",
       "indexCount": 1296,
       "indexed": true,
@@ -48,11 +48,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a532c98d66c90dede77f331e0e0c83f05392eaa9d60163209439d9b803b9962d",
+      "geometryHash": "3feb977c255f67a2caab56206c92bd321dd3fdbb729d47d02419e70b8a277061",
       "id": "sf.render.fin-radiator-grid.mesh.fin-radiator-grid-material-mechanical-merged.primitive.0",
       "indexCount": 516,
       "indexed": true,
-      "materialHash": "4bbfc0af06e03d63cd7b8818a3b8950c470583988b09362a871bf437564d9cbc",
+      "materialHash": "f131981f3160653fabe01a57743fef3f553205b16f00c92042a466e8163ff9e1",
       "materialPipelineKey": "opaque",
       "meshName": "fin_radiator_grid_Material_Mechanical_Merged",
       "nodeId": "sf.render.fin-radiator-grid.mesh.fin-radiator-grid-material-mechanical-merged",
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "01b3f30d8d06c454a4d48df84efdc61a03c19772427f1d3f62930cfdb933d412",
+      "geometryHash": "21efced9d31632780da64c0c4c58ba4762147dc33068f77662bb1acfb51e2406",
       "id": "sf.render.fin-radiator-grid.mesh.radiator-status.primitive.0",
       "indexCount": 144,
       "indexed": true,
@@ -122,18 +122,37 @@
       ]
     },
     {
-      "hash": "4bbfc0af06e03d63cd7b8818a3b8950c470583988b09362a871bf437564d9cbc",
-      "id": "material:4bbfc0af06e03d63cd7b8818",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
       "id": "material:7af6f768ac4f1f4c9ee04b14",
       "name": "Material_Accent",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "f131981f3160653fabe01a57743fef3f553205b16f00c92042a466e8163ff9e1",
+      "id": "material:f131981f3160653fabe01a57",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -339,19 +358,19 @@
       "sha256": "f7fa137cffb0d356b70b410c0d85d428fcfc8f6a3d62a5b00017851e2cd85835"
     },
     "sourceGlb": {
-      "bytes": 378784,
-      "sha256": "3a3e52f3c7891f44cbff5ad192b38906b9bd3b52e57f264f74486a9073ca0045",
+      "bytes": 449892,
+      "sha256": "9fb66cec023b2dd7d5929c3249350432fec81d5b0333b875c72ad3a75af63b5d",
       "uri": "fin_radiator_grid.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 379660,
-    "sha256": "392b47643e51d15edbef99881326302c2ba842329d20791c71f29cd626c88a9b",
+    "bytes": 450672,
+    "sha256": "158b438ae836d273e0f03bdf410812d670386ee1b9e7c81a5cd94ec587bad5f8",
     "uri": "render.glb"
   },
   "runtime": {
@@ -515,7 +534,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_radiator_grid.glb"
   },
-  "runtimeHash": "e19c14b87ea09d85a387648bca89793f07b42ee2d715cf72f1445bbd03ff32bb",
+  "runtimeHash": "61628d2a5b0c129444b7a079a97a29bfe99e9867d562c87147b3595287a41ca8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

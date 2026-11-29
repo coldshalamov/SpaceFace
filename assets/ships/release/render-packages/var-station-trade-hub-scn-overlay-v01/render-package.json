@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "54ed55f51e59ca898834eac35951ac1b202f31c4310c709efb1421e769c31552",
+  "contentHash": "a0639935026a806b457c0d115022b323625aeb42d741867a874b948efdef3b8c",
   "dynamicGroups": [
     {
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hook-nav-port.dynamic",
@@ -2626,8 +2626,8 @@
       "uri": "var_station_trade_hub_scn_overlay_v01.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -3905,7 +3905,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_trade_hub_scn_overlay_v01.glb"
   },
-  "runtimeHash": "008dd07c7f770c15b7803454a1b2b078646285fa5d69f697e77906f9bd1abaaa",
+  "runtimeHash": "0832abf5118e209a112d0a1c6d5a9144164d0f8a4354787206aaeb8ef2a5f36a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

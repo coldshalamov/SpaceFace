@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "600ab5eea0fae611fd46e7426bd7add4c7e630610cbdedf21c43ce80d75e3a58",
+  "contentHash": "2ebd8ebf7ca68c6bacb867eaada127c8806e633a9f9794e27270edc98c5a3f8d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "11dd7276bbc2f7568abce959c2ae1e3d7a22348243322c50b0a3307c5e23e534",
+      "geometryHash": "d525d4cc84d7ad3dd2b796dc15fe314a3106f6cfc4239d21bdd1f2b0766b6649",
       "id": "sf.render.greeble-rcs.mesh.greeble-rcs-material-accent-merged.primitive.0",
       "indexCount": 576,
       "indexed": true,
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7bb0fc910edfc18a471c0733b22cd0fb98121ad7a6c53e80ec9783ac96621c1e",
+      "geometryHash": "ac7c4761e1ea562c00705b9856484db32116fd69a9addc333e0090f06c498535",
       "id": "sf.render.greeble-rcs.mesh.greeble-rcs-material-mechanical-merged.primitive.0",
       "indexCount": 1968,
       "indexed": true,
-      "materialHash": "4bbfc0af06e03d63cd7b8818a3b8950c470583988b09362a871bf437564d9cbc",
+      "materialHash": "f131981f3160653fabe01a57743fef3f553205b16f00c92042a466e8163ff9e1",
       "materialPipelineKey": "opaque",
       "meshName": "greeble_rcs_Material_Mechanical_Merged",
       "nodeId": "sf.render.greeble-rcs.mesh.greeble-rcs-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 256
+      "vertexCount": 456
     },
     {
       "bounds": {
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b4a2a263164753a3e0067f32267aed450c434fd2a0afa247d00f8c52134cb836",
+      "geometryHash": "8aa0e7b5771fcd0cf967f76162f7502e6ea33af29386f4948aab30c90466feeb",
       "id": "sf.render.greeble-rcs.mesh.rcs-base.primitive.0",
       "indexCount": 576,
       "indexed": true,
@@ -89,13 +89,6 @@
   "kind": "part",
   "lods": [],
   "materials": [
-    {
-      "hash": "4bbfc0af06e03d63cd7b8818a3b8950c470583988b09362a871bf437564d9cbc",
-      "id": "material:4bbfc0af06e03d63cd7b8818",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
     {
       "hash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
       "id": "material:7af6f768ac4f1f4c9ee04b14",
@@ -131,6 +124,32 @@
           "colorSpace": "linear",
           "name": "orm",
           "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "f131981f3160653fabe01a57743fef3f553205b16f00c92042a466e8163ff9e1",
+      "id": "material:f131981f3160653fabe01a57",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -338,18 +357,18 @@
       "sha256": "04fc544bcad205c341ef5e9885d655751a825533e0b55ee8f1602e8184e42ae2"
     },
     "sourceGlb": {
-      "bytes": 410220,
-      "sha256": "9608e939191cf457a2ad846dc0ea8dfda4ad0f42f65fb33e6ea3d3c18b898583",
+      "bytes": 494132,
+      "sha256": "97231cd36a1a7b73cc32344678ffbc02a80ce2f1e1160ef62af8d1575f3ff173",
       "uri": "greeble_rcs.glb"
     },
     "sourceManifest": {
       "bytes": 4674,
-      "sha256": "42dca3341a50bb0bcfbd39cddf7d10881ed4e5a9cc5cea60f83e0d9bbcda3270",
+      "sha256": "163b8bcbef0cc7c0074d45b1f9c1d093253685423adb7fe17b4f61969cb04037",
       "uri": "assets/ships/render-packages/inputs/greeble-rcs.json"
     }
   },
   "render": {
-    "bytes": 16520,
+    "bytes": 92448,
     "resources": [
       {
         "bytes": 209600,
@@ -370,7 +389,7 @@
         "uri": "../_shared/images/c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba.ktx2"
       }
     ],
-    "sha256": "e8a5becd0dfa75c11716f76f84773b2f57ccece33e67b8a273fca5e7517bae50",
+    "sha256": "5882c925a79d187557d4d9efe1372fa936eac89aae44643b6efec8a738e19dc2",
     "uri": "render.glb"
   },
   "runtime": {
@@ -534,7 +553,7 @@
     "slot": "greeble",
     "url": "assets/ships/release/parts/greebles/greeble_rcs.glb"
   },
-  "runtimeHash": "497f29aca362bb571c23a586e011ef8d585ba35a8fc9c8b3a54d0a9b2be54c79",
+  "runtimeHash": "e72827345e8a095b8bfb5b4949130d3006814ecb49377cf8dc9eb0c1057e51d1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

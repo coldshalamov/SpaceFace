@@ -12,5 +12,5 @@
     ".devshots/helios-span-cargo-isolated/package-visual/report.json"
   ],
   "remaining": "Identify the visible cargo material and inspect closer or on the player route before another treatment; assess practical cost.",
-  "performance": "No shipping changes. The matched previews used 20 draws. The replacement-map candidate would add a 256px image reference; actual GPU residency and frame time are unmeasured."
+  "performance": "No shipping changes. The matched previews used 20 draws. The replacement-map candidate would add a 256px image reference; actual GPU residency and frame time are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

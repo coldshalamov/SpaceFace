@@ -151,7 +151,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a358992f4de92a1eddde535921a36cbdd0a132caaa569d152822533be01f09d2",
+  "contentHash": "8addc39b03b2720b2f23d1f45210aa563bfc81389ddef93732feea908c5aa340",
   "dynamicGroups": [
     {
       "id": "sf.render.ceres-bait-wreck.mesh.lod0-hook-nav-port.dynamic",
@@ -359,11 +359,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "07da9d01df859769466d3f2c52e31426a6f9e051720b70e6a0a11119e4a51110",
+      "geometryHash": "9266575fd1e0ab4ebe8c06defa1b2eb20f2195fd898680669b8917e7de1a9800",
       "id": "sf.render.ceres-bait-wreck.mesh.lod0-deadmetal.primitive.0",
       "indexCount": 2088,
       "indexed": true,
-      "materialHash": "33027e0a4b34ac33fa64b206672e66e879d23df2dc6db6fa9ea5fcd7dd893cfd",
+      "materialHash": "e316a2e4483a92c9bdf071628db3e952f1f6e6046678d3b9aedebd414228e5ac",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal",
       "nodeId": "sf.render.ceres-bait-wreck.mesh.lod0-deadmetal",
@@ -659,11 +659,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "edaf77fb2b35eeab10535d14154475da444d511695e8dbb08c850ff21741daf8",
+      "geometryHash": "ec219dfbe9f8ddbbc56c82499deb18e00c08941b599593b2f6fbfa0841789cab",
       "id": "sf.render.ceres-bait-wreck.mesh.lod1-deadmetal.primitive.0",
       "indexCount": 384,
       "indexed": true,
-      "materialHash": "33027e0a4b34ac33fa64b206672e66e879d23df2dc6db6fa9ea5fcd7dd893cfd",
+      "materialHash": "e316a2e4483a92c9bdf071628db3e952f1f6e6046678d3b9aedebd414228e5ac",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_deadmetal",
       "nodeId": "sf.render.ceres-bait-wreck.mesh.lod1-deadmetal",
@@ -959,11 +959,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a1d9048f35d8a32cf191ec2b940e275afea46705bc38d307f620fc8a8cb38dac",
+      "geometryHash": "742e6f9b6583fa65a47a22f0125db96384340e8ea3edde9786c618efd96252d4",
       "id": "sf.render.ceres-bait-wreck.mesh.lod2-deadmetal.primitive.0",
       "indexCount": 234,
       "indexed": true,
-      "materialHash": "33027e0a4b34ac33fa64b206672e66e879d23df2dc6db6fa9ea5fcd7dd893cfd",
+      "materialHash": "e316a2e4483a92c9bdf071628db3e952f1f6e6046678d3b9aedebd414228e5ac",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_deadmetal",
       "nodeId": "sf.render.ceres-bait-wreck.mesh.lod2-deadmetal",
@@ -1100,38 +1100,6 @@
   "kind": "place",
   "lods": [],
   "materials": [
-    {
-      "hash": "33027e0a4b34ac33fa64b206672e66e879d23df2dc6db6fa9ea5fcd7dd893cfd",
-      "id": "material:33027e0a4b34ac33fa64b206",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
     {
       "hash": "362c6f18eb83f883d0fcbdd527466711594aa3dd9c777d2d7a0dad6862d539b8",
       "id": "material:362c6f18eb83f883d0fcbdd5",
@@ -1383,6 +1351,38 @@
         {
           "colorSpace": "linear",
           "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "e316a2e4483a92c9bdf071628db3e952f1f6e6046678d3b9aedebd414228e5ac",
+      "id": "material:e316a2e4483a92c9bdf07162",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "liner_damaged_bulkhead",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_c52bdfa1c0",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -3303,19 +3303,19 @@
       "sha256": "15f53ec5adab7985fa345f27edfd76797925a140af2507098c1447fc4b5a1094"
     },
     "sourceGlb": {
-      "bytes": 382316,
-      "sha256": "ddf9b1ccb9373546c2c53702b5d07cdf1ee30162880d0dcb8bec1fb30adc1701",
+      "bytes": 662980,
+      "sha256": "6e7446f69d83361d33e93f1ac6a28c7c17dcc5b304e9f713305bb8f038947f22",
       "uri": "place_ceres_bait_wreck.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 21363,
+      "sha256": "78015341af3dbc1198daade62bae948f499af9e6fd696c8d3abbed6733b802e5",
+      "uri": "assets/ships/render-packages/inputs/ceres-bait-wreck.json"
     }
   },
   "render": {
-    "bytes": 388684,
-    "sha256": "4ed170831736c06ccb3ef01b8c8f9934ab765b45a08302bcbbe10cef8ee05d46",
+    "bytes": 669356,
+    "sha256": "758d785028f892381bca311d2fecd6c2de9cec8e48b6a7d493e25f9fc06b5386",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4739,7 +4739,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ceres_bait_wreck.glb"
   },
-  "runtimeHash": "154f920c028fbb82cb4190805ab7002830ef6027eb44be18b53c04b280adf0e2",
+  "runtimeHash": "c616c750eb71c66e4de815ee1c98854d7a5219abe2f49fa62bbbd21cc063f2d9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

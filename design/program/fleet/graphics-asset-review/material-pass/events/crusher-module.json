@@ -1,16 +1,28 @@
 {
   "packageKey": "crusher-module",
-  "packageSha256": "b6c9e5b29665ff96e5772d4e6ffec94790474a99f71d725073842f74eb47acbf",
+  "packageSha256": "667f7da2cae0918b34796d13716738bbe85476330b8f112f0e1dcdf97a23ac56",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Large ochre housing and hopper are flat colored; broad grey cheek is also plain. Candidate development-source preview inspected; packaged model rebuilt. Final packaged inspect view checked.",
+  "reviewed": "Isolated packaged inspect view. Large ochre housing and hopper are flat colored; broad grey cheek is also plain. Candidate development-source preview inspected; packaged model rebuilt. Final packaged inspect view checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 667f7da2cae0.",
   "changes": "Added mapped panel detail to the painted industrial housing and armor plates using the existing shared panel texture.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_paint_industrial_ochre 0.58/0.42/0.18, esk_armor_plate 0.36/0.38/0.41, esk_scorch 0.10/0.09/0.08, esk_ore_raw 0.42/0.34/0.22, esk_struct_alloy 0.42/0.43/0.46, esk_bare_steel 0.62/0.63/0.65",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 18 draws at the inspect framing",
+    "R22 5 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/industrial-civic-material-review/place_crusher_module_inspect.png",
     ".devshots/industrial-civic-material-review/_sheet_inspect.png",
     ".devshots/civic-candidate-crusher_module/__codex_crusher_module_inspect.png",
     "test/industrial-surfaces.test.mjs",
-    ".devshots/industrial-civic-packaged-final/place_crusher_module_inspect.png"
+    ".devshots/industrial-civic-packaged-final/place_crusher_module_inspect.png",
+    ".devshots/material-pass-capture/frames/crusher-module-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and assess frame-time and GPU-memory impact.",
-  "performance": "Packed primitive count remains 9; the panel image is shared with existing packages. Gameplay performance and GPU residency are unmeasured."
+  "previousVerifiedSha256": "f4a96e11e2edd41e67ab878ba9726661af66944c822b948da4e8d62e1e555680",
+  "performance": "Packed primitive count remains 9; the panel image is shared with existing packages. Gameplay performance and GPU residency are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

@@ -1,0 +1,248 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_welding_drone",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.welding-drone",
+    "dynamicNameIncludes": [],
+    "key": "welding-drone",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/welding-drone/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/welding-drone",
+    "releaseAssetId": "place_welding_drone",
+    "releaseBytes": 411192,
+    "releaseSha256": "c87929c23a07675e83c6fdaed38ae7f8a27e8cebc6fc2361b9944fc042ea23ee",
+    "rootNode": "welding_drone",
+    "runtimeAssetId": "place_welding_drone",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_welding_drone.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 2,
+    "id": "place_welding_drone",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 23,
+    "release": "assets/ships/release/parts/places/place_welding_drone.glb",
+    "releaseBytes": 411192,
+    "releaseSha256": "c87929c23a07675e83c6fdaed38ae7f8a27e8cebc6fc2361b9944fc042ea23ee",
+    "source": "assets/incubator/everyday_space_kit/source/welding_drone.glb",
+    "sourceBytes": 1407400,
+    "sourceSha256": "edf3bc30925899578f7a606c7ae7c6fe50a4bbd7c02d15a9fbec6035598b6b07",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_welding_drone",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_welding_drone.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.welding-drone.anchor.socket-torch",
+        "kind": "socket",
+        "node": "SOCKET_Torch",
+        "parentNodeId": "sf.render.welding-drone.root"
+      }
+    ],
+    "assetId": "sf.render.welding-drone",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.welding-drone.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.welding-drone.mesh.arm0-a",
+          "sf.render.welding-drone.mesh.arm0-b",
+          "sf.render.welding-drone.mesh.arm1-a",
+          "sf.render.welding-drone.mesh.arm1-b",
+          "sf.render.welding-drone.mesh.body",
+          "sf.render.welding-drone.mesh.eye",
+          "sf.render.welding-drone.mesh.gripper",
+          "sf.render.welding-drone.mesh.hook",
+          "sf.render.welding-drone.mesh.tail",
+          "sf.render.welding-drone.mesh.thrusters",
+          "sf.render.welding-drone.mesh.torch"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.mesh.arm0-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "arm0_a",
+        "parentId": "sf.render.welding-drone.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.mesh.arm0-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "arm0_b",
+        "parentId": "sf.render.welding-drone.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.mesh.arm1-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "arm1_a",
+        "parentId": "sf.render.welding-drone.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.mesh.arm1-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "arm1_b",
+        "parentId": "sf.render.welding-drone.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.mesh.body",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "body",
+        "parentId": "sf.render.welding-drone.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.mesh.eye",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "eye",
+        "parentId": "sf.render.welding-drone.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.mesh.gripper",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "gripper",
+        "parentId": "sf.render.welding-drone.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.mesh.hook",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hook",
+        "parentId": "sf.render.welding-drone.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.mesh.tail",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "tail",
+        "parentId": "sf.render.welding-drone.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.mesh.thrusters",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "thrusters",
+        "parentId": "sf.render.welding-drone.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.mesh.torch",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "torch",
+        "parentId": "sf.render.welding-drone.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "welding_drone",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 411192,
+    "sha256": "c87929c23a07675e83c6fdaed38ae7f8a27e8cebc6fc2361b9944fc042ea23ee",
+    "uri": "assets/ships/release/parts/places/place_welding_drone.glb"
+  }
+}

@@ -207,7 +207,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "51edc199ea3ebb0f0a19c96e3966ee9bb1daca993987102776cf4ae2d8f148d6",
+  "contentHash": "a557adf01ea488f96fe6a23beb0d5b451d08f304560f83dc3d55c799644b414f",
   "dynamicGroups": [
     {
       "id": "sf.render.towline-mara-lod1.node.lod1-motion-towline-jaw-port-livery.dynamic",
@@ -1549,8 +1549,8 @@
       "uri": "towline_mara_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -2326,7 +2326,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_mara_lod1.glb"
   },
-  "runtimeHash": "cfa8afdacd3e527bf2e95430b8288ec3a1f9bb4c58aa4aa239d49b6c1c6d6ecc",
+  "runtimeHash": "d26eebb4e997519769ef5f9026f78c43694a42becff69a0bb58aebed5ddc833f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

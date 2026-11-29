@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3c3de6b6282c2acc632b70fa58cc48dc16c68bf5071b5c3e88b2f03357525048",
+  "contentHash": "30b4f2f771c95e39c0f0f039af12cd7c4f20ee79ad9fa45e4f18f6db4e7bf223",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -116,16 +116,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "67d9cb038dd1345865fc46de5104a2b693f2f570ec65e5a39d36f13444cc0693",
+      "geometryHash": "c71c1228ff0efc2f19b689dc8c5fc96b6753ee1cbeef93bcb2202b3289c9c0c3",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-afterburner-soot.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "2ade7e5dd2a15015faf9312243afdf57a4e2d4fbc31c0a25214531ea6a9f3f89",
+      "materialHash": "4812c07bd880b4c53f09071287ef9021fc754f22fed63e14c7419d8ffd77abad",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.004",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-afterburner-soot",
       "primitiveIndex": 0,
-      "vertexCount": 216
+      "vertexCount": 161
     },
     {
       "bounds": {
@@ -141,16 +141,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ebc0feba7f98eace0100c74713d8350f1ff055b33843d9adc69a8daff23209eb",
+      "geometryHash": "d9206ab14dc249ca0d539bb436bda30e1ce1223eb2e1c213b4afcfe086be0918",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-hardpoint-collar.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "270b8bb4fc3f667cc1dc2969a44e49ef781447ab2ba5869e4edd93f69e3df9f2",
+      "materialHash": "07f46214431a40d40b70b3c37bfcb41003e1fe995cc49f034f879183fe012ae3",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.003",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-hardpoint-collar",
       "primitiveIndex": 0,
-      "vertexCount": 216
+      "vertexCount": 156
     },
     {
       "bounds": {
@@ -166,16 +166,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c7ca139a7a0007fead4c8c052c5b94430c700f576ee08f0c4ff24265e00c64fe",
+      "geometryHash": "dd7f37841586e36bd09ab76a472a4551b3dd1424ce52c66553ac6b5f9c783bd8",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-heat-scorch.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "2ade7e5dd2a15015faf9312243afdf57a4e2d4fbc31c0a25214531ea6a9f3f89",
+      "materialHash": "4812c07bd880b4c53f09071287ef9021fc754f22fed63e14c7419d8ffd77abad",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.002",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-heat-scorch",
       "primitiveIndex": 0,
-      "vertexCount": 216
+      "vertexCount": 163
     },
     {
       "bounds": {
@@ -191,16 +191,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e1fb5612e9cfe9d4fa8a4ee77f4eac06dbb05758c329d6d43bf0693bafdd91b3",
+      "geometryHash": "61dba739e5e843d3966637dd0996ffdbd4e052531b3f10c2b22c94c45e32f14e",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-pursuit-weld.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "2ade7e5dd2a15015faf9312243afdf57a4e2d4fbc31c0a25214531ea6a9f3f89",
+      "materialHash": "4812c07bd880b4c53f09071287ef9021fc754f22fed63e14c7419d8ffd77abad",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.005",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-pursuit-weld",
       "primitiveIndex": 0,
-      "vertexCount": 216
+      "vertexCount": 155
     },
     {
       "bounds": {
@@ -216,16 +216,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ac739e30c44f891b37193397f610ad02ee7af74033acfac7323ff5eb7cf02e9c",
+      "geometryHash": "450d431327128bef0065b47d202ad14bcae0fc9c83787b4de327f87b9eaa78fa",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-reactor-vent.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "270b8bb4fc3f667cc1dc2969a44e49ef781447ab2ba5869e4edd93f69e3df9f2",
+      "materialHash": "07f46214431a40d40b70b3c37bfcb41003e1fe995cc49f034f879183fe012ae3",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.007",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-reactor-vent",
       "primitiveIndex": 0,
-      "vertexCount": 216
+      "vertexCount": 153
     },
     {
       "bounds": {
@@ -241,16 +241,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7422ec371d74dda57dfe8c4f5d226975960de324e11414b6f3ba2f378e4212b7",
+      "geometryHash": "59d38583ae26a222037215b4ed17b955401bd6842b0fa40e2c316c31d9963ca3",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-sensor-nose.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "270b8bb4fc3f667cc1dc2969a44e49ef781447ab2ba5869e4edd93f69e3df9f2",
+      "materialHash": "07f46214431a40d40b70b3c37bfcb41003e1fe995cc49f034f879183fe012ae3",
       "materialPipelineKey": "opaque",
       "meshName": "Cube",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-sensor-nose",
       "primitiveIndex": 0,
-      "vertexCount": 216
+      "vertexCount": 153
     },
     {
       "bounds": {
@@ -266,16 +266,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "33c06344b6c1cb0f246086e7c9c2393ce1fb6a1d2fe82763b97fee0c8e9d4dd4",
+      "geometryHash": "73d8e0b490fb8a05b2baec5c3d59fceda8d3be0de6d38d3070a998a2eba6bdaa",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-sodium-stripe.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "94d7824804482c89e2bc6315b6e233302c502d3e0724eff64145548b4fcb6e3a",
+      "materialHash": "87c90915ace6c91db68d80c16c03e41605396e8e621daf1919d758a8a26a3144",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.001",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-sodium-stripe",
       "primitiveIndex": 0,
-      "vertexCount": 216
+      "vertexCount": 174
     },
     {
       "bounds": {
@@ -291,16 +291,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ca884f5dc397abf3e2d8c65e8b6d4c4075404838f01a62cb49b4d0b7b5d1e08a",
+      "geometryHash": "faeb9062f3ce20f09a8686f1468e3c304adec82ce143c0da96e4ea8a0cbf1cd6",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-wing-root-rib.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "270b8bb4fc3f667cc1dc2969a44e49ef781447ab2ba5869e4edd93f69e3df9f2",
+      "materialHash": "07f46214431a40d40b70b3c37bfcb41003e1fe995cc49f034f879183fe012ae3",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.006",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-wing-root-rib",
       "primitiveIndex": 0,
-      "vertexCount": 216
+      "vertexCount": 146
     },
     {
       "bounds": {
@@ -316,16 +316,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "78101a5c498d6a9286f74f76090dc50e90c80ab1c747edd2e6836d0978e57974",
+      "geometryHash": "284aebe290956f2dd5cf9c9a32972daacbe6eb5cc12bdd2cce4427152b911672",
       "id": "sf.render.hull-interceptor.mesh.lod0-hull-interceptor-main.primitive.0",
       "indexCount": 7044,
       "indexed": true,
-      "materialHash": "2ade7e5dd2a15015faf9312243afdf57a4e2d4fbc31c0a25214531ea6a9f3f89",
+      "materialHash": "4812c07bd880b4c53f09071287ef9021fc754f22fed63e14c7419d8ffd77abad",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_INTERCEPTOR",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-hull-interceptor-main",
       "primitiveIndex": 0,
-      "vertexCount": 6036
+      "vertexCount": 6028
     },
     {
       "bounds": {
@@ -341,11 +341,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6f2a68b5f3b3199fe552c12d5020c5b306c722abba633e8c087a9e2a6408f103",
+      "geometryHash": "e7312e8c91ad64377d061c01e809668d62fdee7aa4ff7099b5ba3a3f29c8383c",
       "id": "sf.render.hull-interceptor.mesh.lod1-hull-interceptor-silhouette.primitive.0",
       "indexCount": 3873,
       "indexed": true,
-      "materialHash": "2ade7e5dd2a15015faf9312243afdf57a4e2d4fbc31c0a25214531ea6a9f3f89",
+      "materialHash": "4812c07bd880b4c53f09071287ef9021fc754f22fed63e14c7419d8ffd77abad",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_INTERCEPTOR.001",
       "nodeId": "sf.render.hull-interceptor.mesh.lod1-hull-interceptor-silhouette",
@@ -366,16 +366,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "394d210d0943bcf30961172540935844857e9070eafb495abbc0a0f03d2e9a19",
+      "geometryHash": "e5ee3935a9e9933c8dd6ef83fb733f0fce6fbefb30800af92c1999316aa3413e",
       "id": "sf.render.hull-interceptor.mesh.lod2-hull-interceptor-silhouette.primitive.0",
       "indexCount": 108,
       "indexed": true,
-      "materialHash": "2ade7e5dd2a15015faf9312243afdf57a4e2d4fbc31c0a25214531ea6a9f3f89",
+      "materialHash": "4812c07bd880b4c53f09071287ef9021fc754f22fed63e14c7419d8ffd77abad",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_INTERCEPTOR.002",
       "nodeId": "sf.render.hull-interceptor.mesh.lod2-hull-interceptor-silhouette",
       "primitiveIndex": 0,
-      "vertexCount": 106
+      "vertexCount": 86
     }
   ],
   "hlods": [],
@@ -383,8 +383,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "270b8bb4fc3f667cc1dc2969a44e49ef781447ab2ba5869e4edd93f69e3df9f2",
-      "id": "material:270b8bb4fc3f667cc1dc2969",
+      "hash": "07f46214431a40d40b70b3c37bfcb41003e1fe995cc49f034f879183fe012ae3",
+      "id": "material:07f46214431a40d40b70b3c3",
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -402,7 +402,7 @@
         },
         {
           "colorSpace": "linear",
-          "name": "hull_interceptor_neutral_normal",
+          "name": "forge_panel_normal",
           "slot": "normal",
           "uri": null
         },
@@ -415,8 +415,8 @@
       ]
     },
     {
-      "hash": "2ade7e5dd2a15015faf9312243afdf57a4e2d4fbc31c0a25214531ea6a9f3f89",
-      "id": "material:2ade7e5dd2a15015faf93122",
+      "hash": "4812c07bd880b4c53f09071287ef9021fc754f22fed63e14c7419d8ffd77abad",
+      "id": "material:4812c07bd880b4c53f090712",
       "name": "Material_Hull",
       "pipelineKey": "opaque:double",
       "textures": [
@@ -434,7 +434,7 @@
         },
         {
           "colorSpace": "linear",
-          "name": "hull_interceptor_neutral_normal",
+          "name": "forge_panel_normal",
           "slot": "normal",
           "uri": null
         },
@@ -447,8 +447,8 @@
       ]
     },
     {
-      "hash": "94d7824804482c89e2bc6315b6e233302c502d3e0724eff64145548b4fcb6e3a",
-      "id": "material:94d7824804482c89e2bc6315",
+      "hash": "87c90915ace6c91db68d80c16c03e41605396e8e621daf1919d758a8a26a3144",
+      "id": "material:87c90915ace6c91db68d80c1",
       "name": "Material_Accent",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -466,7 +466,7 @@
         },
         {
           "colorSpace": "linear",
-          "name": "hull_interceptor_neutral_normal",
+          "name": "forge_panel_normal",
           "slot": "normal",
           "uri": null
         },
@@ -1073,19 +1073,19 @@
       "sha256": "389a15958f248d515764fe9be0fee035dcd2ecd74e1824d6a9212de9e1b4ccd9"
     },
     "sourceGlb": {
-      "bytes": 474752,
-      "sha256": "357fc5ce95be2b3df29553249ec6e9151be1d939c5036501b6734e9b1d09cb06",
+      "bytes": 3362648,
+      "sha256": "867643768f9ff2a5d41ef5241f4fb9c9e6c02641200f86d6c732570cb3d7536c",
       "uri": "hull_interceptor.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 471660,
-    "sha256": "e2505436e86ee9d6d02d7e8f688040e6f4a21bb35f77c5f5054290fb0a816ce1",
+    "bytes": 3352556,
+    "sha256": "53f49d02ca93835be98055d1130bccd1f68695fc3565c9814022cc62527908c9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1734,7 +1734,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_interceptor.glb"
   },
-  "runtimeHash": "282acb1eba01994a4cf0b2b77b08c4e663d7f8690a5c8342f73284d5bcfca31b",
+  "runtimeHash": "f5f779bb62c7d176ba253784a85c0e6bfc71cd7eaa0ab6e263f0585d66a4c923",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

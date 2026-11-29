@@ -1,5 +1,5 @@
 {
-  "scope": "screen of compiled render-package image names and base-color bindings; not a visual verdict",
+  "scope": "Screen of compiled render-package image names and base-color bindings; not a visual verdict",
   "screened": 422,
   "matched": 2,
   "errors": [],
@@ -7,7 +7,7 @@
     {
       "key": "engine-plasma-ring",
       "package": "assets/ships/release/render-packages/engine-plasma-ring/render.glb",
-      "sha256": "014d5c7fbfd95cd7aa18511607049ca9b12c50c6bc1a7832cc645f763347db7f",
+      "sha256": "ffe0ee3e086bbf920e3b4cf417651202b76e3c422bd7b3158ed8e8cc41b83c48",
       "materials": [
         {
           "name": "Material_Accent",
@@ -19,22 +19,12 @@
     {
       "key": "engine-resonator",
       "package": "assets/ships/release/render-packages/engine-resonator/render.glb",
-      "sha256": "4184e7baaa7e63a29aa3cecd7a35623690d5942a9c99d819d55ced3139582c10",
+      "sha256": "c7ad3e43fe0baa0e73b33717baaf8e21e1cd0c5bac05ace61e32aea786748134",
       "materials": [
         {
           "name": "Material_Accent",
           "image": "spaceface_neutral_baseColor_4x4",
           "emissive": true
-        },
-        {
-          "name": "Material_Mechanical",
-          "image": "spaceface_neutral_baseColor_4x4",
-          "emissive": false
-        },
-        {
-          "name": "Material_Hull",
-          "image": "spaceface_neutral_baseColor_4x4",
-          "emissive": false
         }
       ]
     }

@@ -2,12 +2,16 @@
   "packageKey": "aftermath-wreck-corvette-turret",
   "packageSha256": "6659d1ff3dda8e7443cb46e4f22f1e929bf2e1aa63ee8dd448c57aae8606ceaa",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Turret housing and paired barrels are visible, with broad dark areas.",
+  "reviewed": "Isolated packaged inspect view. Turret housing and paired barrels are visible, with broad dark areas. A temporary paint-material diagnostic showed that the dark side and panelled top share the upper-paint material, while the lower strip uses a separate paint material. A damage-image trial on the lower strip left the main side unchanged. A second trial using a detailed existing trim sheet on the shared upper paint made the top less legible without resolving the dark side; neither candidate was integrated.",
   "changes": "None.",
   "evidence": [
     ".devshots/aftermath-material-review-c/place_aftermath_wreck_corvette_turret_inspect.png",
-    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png",
+    ".devshots/turret-housing-damage-isolated/package-visual/aftermath-wreck-corvette-turret-candidate-inspect.png",
+    ".devshots/turret-material-diagnostic-isolated/package-visual/aftermath-wreck-corvette-turret-candidate-inspect.png",
+    ".devshots/turret-panel-trim-isolated/package-visual/aftermath-wreck-corvette-turret-current-inspect.png",
+    ".devshots/turret-panel-trim-isolated/package-visual/aftermath-wreck-corvette-turret-candidate-inspect.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "Inspect the turret in ordinary gameplay and investigate a treatment that improves the shared side without erasing top panel detail.",
+  "performance": "No shipping changes. Both staged views used six draws; the added texture candidates were rejected visually. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

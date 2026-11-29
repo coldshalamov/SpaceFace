@@ -1,0 +1,283 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "engine_resonator",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.engine-resonator",
+    "dynamicNameIncludes": [],
+    "key": "engine-resonator",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/engine-resonator/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/engine-resonator",
+    "releaseAssetId": "engine_resonator",
+    "releaseBytes": 2562420,
+    "releaseSha256": "59826e1d4a72fcdb4d63e781e3afc1340888d4b17260dad2a915421c456d2a28",
+    "rootNode": "engine_resonator",
+    "runtimeAssetId": "SF_ENGINE_RESONATOR",
+    "slot": "engine",
+    "sourceUrl": "assets/ships/release/parts/engines/engine_resonator.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 4,
+    "id": "engine_resonator",
+    "kind": "part:engines",
+    "ktx2Textures": 4,
+    "meshoptBufferViews": 52,
+    "release": "assets/ships/release/parts/engines/engine_resonator.glb",
+    "releaseBytes": 2562420,
+    "releaseSha256": "59826e1d4a72fcdb4d63e781e3afc1340888d4b17260dad2a915421c456d2a28",
+    "source": "assets/ships/parts/engines/engine_resonator.glb",
+    "sourceBytes": 3671100,
+    "sourceSha256": "a933899f815a8deabaec937d010b1924f69cff619e526396f3b3d6d6dac9691d",
+    "textures": 4
+  },
+  "runtime": {
+    "assetId": "SF_ENGINE_RESONATOR",
+    "motionBank": null,
+    "slot": "engine",
+    "sourceUrl": "assets/ships/release/parts/engines/engine_resonator.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.engine-resonator",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.engine-resonator.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.engine-resonator.mesh.det-anomaly-facet-plate",
+          "sf.render.engine-resonator.mesh.det-crystal-fracture",
+          "sf.render.engine-resonator.mesh.det-emissive-port",
+          "sf.render.engine-resonator.mesh.det-oxidized-rib",
+          "sf.render.engine-resonator.mesh.det-phase-seam",
+          "sf.render.engine-resonator.mesh.det-resonance-port",
+          "sf.render.engine-resonator.mesh.det-resonance-ring",
+          "sf.render.engine-resonator.mesh.det-veil-stencil",
+          "sf.render.engine-resonator.mesh.det-violet-bleed-vein",
+          "sf.render.engine-resonator.mesh.det-violet-vein"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.det-anomaly-facet-plate",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_anomaly_facet_plate",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.det-crystal-fracture",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_crystal_fracture",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.det-emissive-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_emissive_port",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.det-oxidized-rib",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_oxidized_rib",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.det-phase-seam",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_phase_seam",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.det-resonance-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_resonance_port",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.det-resonance-ring",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_resonance_ring",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.det-veil-stencil",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_veil_stencil",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.det-violet-bleed-vein",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_violet_bleed_vein",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.det-violet-vein",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_violet_vein",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.engine-resonator-material-mechanical-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "engine_resonator_Material_Mechanical_Merged",
+        "node": "engine_resonator_Material_Mechanical_Merged",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_CORE",
+        "node": "HOOK_DRIVE_CORE",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.hook-drive-fan",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_FAN",
+        "node": "HOOK_DRIVE_FAN",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.hook-drive-plume",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_PLUME",
+        "node": "HOOK_DRIVE_PLUME",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.mesh.lod0-engine-resonator-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_ENGINE_RESONATOR_MAIN",
+        "node": "LOD0_ENGINE_RESONATOR_MAIN",
+        "parentId": "sf.render.engine-resonator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-resonator.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "engine_resonator",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-resonator.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 2562420,
+    "sha256": "59826e1d4a72fcdb4d63e781e3afc1340888d4b17260dad2a915421c456d2a28",
+    "uri": "assets/ships/release/parts/engines/engine_resonator.glb"
+  }
+}

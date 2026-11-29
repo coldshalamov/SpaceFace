@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6730aa74dcb2057e9926ece8cc27d20176da4948c4d28b6756eac27b6bd3b93b",
+  "contentHash": "07f610ecc065e17dcb8c0da1bae8909dddde667ee1d569f9a9cc88ed9b056403",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "53aad8ecba52201b55b52e3b2742fe69ea9f3b34dd2dced4e60c268212f34262",
+      "geometryHash": "c8b26a4218db9e5b047fa54e55fd6c9118ac06b817164244eab172d528d8891d",
       "id": "sf.render.greeble-armor-plates.mesh.greeble-armor-plates-material-hull-merged.primitive.0",
       "indexCount": 972,
       "indexed": true,
@@ -48,29 +48,22 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d2216008bb3a00cb8b44e6dd4befdfd607957a08d7b3af55ca92fe3bfede2b96",
+      "geometryHash": "bd53f9ff2b0e0b09f5efc3b9e0988b4e6798e41534682292904e261b44946aa7",
       "id": "sf.render.greeble-armor-plates.mesh.greeble-armor-plates-material-mechanical-merged.primitive.0",
       "indexCount": 9504,
       "indexed": true,
-      "materialHash": "0d612528a03bab333df5b88aae8ccb024556b565a4c3510d36bb5c7577608cd2",
+      "materialHash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
       "materialPipelineKey": "opaque",
       "meshName": "greeble_armor_plates_Material_Mechanical_Merged",
       "nodeId": "sf.render.greeble-armor-plates.mesh.greeble-armor-plates-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 2256
+      "vertexCount": 2166
     }
   ],
   "hlods": [],
   "kind": "part",
   "lods": [],
   "materials": [
-    {
-      "hash": "0d612528a03bab333df5b88aae8ccb024556b565a4c3510d36bb5c7577608cd2",
-      "id": "material:0d612528a03bab333df5b88a",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
     {
       "hash": "a3df7fda7b849ed9fef6894691e5b94d3e81c306ce377c3c2a5c3615a2978e5a",
       "id": "material:a3df7fda7b849ed9fef68946",
@@ -99,6 +92,32 @@
           "colorSpace": "linear",
           "name": "orm",
           "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
+      "id": "material:dfba3bc2bac7c33bf0a6c606",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -257,18 +276,18 @@
       "sha256": "a2aac8bb7dc4999bb4fa2d80a320b4176f01de9a596137f65a033e9e81955330"
     },
     "sourceGlb": {
-      "bytes": 268700,
-      "sha256": "2e60eed1d925e801fe7ba054060f324a96c42eeeb409dbe25fbd002ec60eb3de",
+      "bytes": 338676,
+      "sha256": "089bc190c53af98cad52b8cdc78fd509ee402e097d56a7a20f95bef1b0bb4c91",
       "uri": "greeble_armor_plates.glb"
     },
     "sourceManifest": {
       "bytes": 4389,
-      "sha256": "7d612fd36b62ca6b917ceb85d06c6c8028397be4660e827c7254551013129c31",
+      "sha256": "76dd5c00c61983d997c281c363bdfc87b17f28398da07720e2889e212b13c9ab",
       "uri": "assets/ships/render-packages/inputs/greeble-armor-plates.json"
     }
   },
   "render": {
-    "bytes": 47072,
+    "bytes": 117020,
     "resources": [
       {
         "bytes": 209600,
@@ -283,7 +302,7 @@
         "uri": "../_shared/images/c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba.ktx2"
       }
     ],
-    "sha256": "04a8520e3b8f618f6d31573b446c9945d968a399cf55b5f0afd69f9fa44ab2b5",
+    "sha256": "a4fad4ac2a565fcb6713b779d4ff1abbff0b556605af155f38a95cb9e433c987",
     "uri": "render.glb"
   },
   "runtime": {
@@ -387,7 +406,7 @@
     "slot": "greeble",
     "url": "assets/ships/release/parts/greebles/greeble_armor_plates.glb"
   },
-  "runtimeHash": "5719a264800bd0aba4ecdafb7bde592897b1618dd980f616b0dea843fa99b466",
+  "runtimeHash": "b8f19c2841a148e4739fba6d3a45d841fa53ae2832890648a38c22bd015fbe66",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "72f48a13f9c769de0701ee5109a46ed44f6ae79365769274665394d373479698",
+  "contentHash": "0629164948a550274a4090dfee02aa30ad4afd98a15a4fc0b1990be41c04eb82",
   "dynamicGroups": [
     {
       "id": "sf.render.saucer-production-v1.node.lod0-motion-hull-core-hook-drive-core-mesh-lights-cyan.dynamic",
@@ -2900,8 +2900,8 @@
       "uri": "saucer_production_v1.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -4495,7 +4495,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/saucer_production_v1.glb"
   },
-  "runtimeHash": "022ddc1a63cb5f0efdd85e991658bace0216b9b636f67ca85b9d1462b1d45d8b",
+  "runtimeHash": "a0d30971a2b08a2ed5707da3ada423ae6f731006645b3b128b5e8822af0a5c1f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

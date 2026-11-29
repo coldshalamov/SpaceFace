@@ -335,7 +335,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "41bf08e6901ba9790cbaae175f289738b2a2029c5df3a98af855449aa2d846f6",
+  "contentHash": "979669aa9bd9891dbd9a6d89fae8c7b242a3472d0b0cc17fceda8428908edd8a",
   "dynamicGroups": [
     {
       "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-beacon-amber.dynamic",
@@ -2577,8 +2577,8 @@
       "uri": "scissorwake_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -4241,7 +4241,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/scissorwake_lod1.glb"
   },
-  "runtimeHash": "6bb515506566b46721181b3201c96700388711c0771c882eb5c3f7b49f32e428",
+  "runtimeHash": "65fd87ea5036e1979af1d73ea0b4cc3157fb758cf990301306d284e54f0aa9f8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

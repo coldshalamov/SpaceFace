@@ -1,0 +1,164 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_works_massline_core",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.works-massline-core",
+    "dynamicNameIncludes": [],
+    "key": "works-massline-core",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/works-massline-core/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/works-massline-core",
+    "releaseAssetId": "place_works_massline_core",
+    "releaseBytes": 1274476,
+    "releaseSha256": "d055105798fe3baa7ddc7b197850cea7b1c04a01067747c8d7d9cd4a8873a720",
+    "rootNode": "SF_WORKS_MASSLINE_CORE_V1",
+    "runtimeAssetId": "place_works_massline_core",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/works/place_works_massline_core.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 6,
+    "id": "place_works_massline_core",
+    "kind": "part:places",
+    "ktx2Textures": 8,
+    "meshoptBufferViews": 38,
+    "release": "assets/ships/release/parts/works/place_works_massline_core.glb",
+    "releaseBytes": 1274476,
+    "releaseSha256": "d055105798fe3baa7ddc7b197850cea7b1c04a01067747c8d7d9cd4a8873a720",
+    "source": "assets/ships/parts/works/place_works_massline_core.glb",
+    "sourceBytes": 2956388,
+    "sourceSha256": "1b13bf1df2622168f491eabbaeb707ae9bcf85d9ac908b70104c83abf1dad3dd",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 8
+  },
+  "runtime": {
+    "assetId": "place_works_massline_core",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/works/place_works_massline_core.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.works-massline-core",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-massline-core.mesh.lod0-massline-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_massline_core",
+        "node": "LOD0_massline_core",
+        "parentId": "sf.render.works-massline-core.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-massline-core.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-massline-core.mesh.lod0-massline-core-lamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_massline_core_lamp",
+        "node": "LOD0_massline_core_lamp",
+        "parentId": "sf.render.works-massline-core.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-massline-core.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-massline-core.mesh.lod0-massline-core-spin",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_massline_core_spin",
+        "node": "LOD0_massline_core_spin",
+        "parentId": "sf.render.works-massline-core.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-massline-core.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-massline-core.mesh.lod1-massline-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_massline_core",
+        "node": "LOD1_massline_core",
+        "parentId": "sf.render.works-massline-core.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-massline-core.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-massline-core.mesh.lod1-massline-core-lamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_massline_core_lamp",
+        "node": "LOD1_massline_core_lamp",
+        "parentId": "sf.render.works-massline-core.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-massline-core.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-massline-core.mesh.lod1-massline-core-spin",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_massline_core_spin",
+        "node": "LOD1_massline_core_spin",
+        "parentId": "sf.render.works-massline-core.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-massline-core.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-massline-core.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_WORKS_MASSLINE_CORE_V1",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-massline-core.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 1274476,
+    "sha256": "d055105798fe3baa7ddc7b197850cea7b1c04a01067747c8d7d9cd4a8873a720",
+    "uri": "assets/ships/release/parts/works/place_works_massline_core.glb"
+  }
+}

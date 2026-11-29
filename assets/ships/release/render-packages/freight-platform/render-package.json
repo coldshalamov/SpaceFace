@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "62edbcb9af00be34969d2f7e3a543f98cc42535fdf8a736cf1c851d66ccb42dd",
+  "contentHash": "d5d370304f3c47fe1c5232301c515992b4d7f6a2b0c0ebb1637627cde5d47381",
   "dynamicGroups": [
     {
       "id": "sf.render.freight-platform.mesh.lod0-hook-nav-starboard.dynamic",
@@ -4019,8 +4019,8 @@
       "uri": "place_freight_platform.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -5928,7 +5928,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_freight_platform.glb"
   },
-  "runtimeHash": "86e9df085b4adabf6783dbfdfb18a16e18e7044a0528adac2123d0874d9b966e",
+  "runtimeHash": "a714094e1d22439e4c9ca0eeab963d2890b2c5808b0f770cc7178c66354e43e0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1c5592976cf0c5c3afb3d78278ba78b09303b9e9fbdcf05303ab4a5ce1e74556",
+  "contentHash": "956fda6e3b6b437e1b9be5ff1ff69b1daa87af65cc0db106fb44dd0819f37798",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-lode-vael.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -4582,8 +4582,8 @@
       "uri": "ashline_lode_vael.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -7030,7 +7030,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_lode_vael.glb"
   },
-  "runtimeHash": "e95a7fa734c88b404a07ce6b7f9cfedf879432defb18dd0f761a9a4f7f0e71aa",
+  "runtimeHash": "1cc682603f88c9907af8e3ef733e3f0621c0441187d60dce5e0aae0ddec2bf9d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

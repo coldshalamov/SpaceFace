@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/release/surfaces/planet-detail/lava.jpg",
+  "sha256": "7456434f52aee57bfb0c6afb5f2f58ea71ee530680fd8bff489751a881cf27ae",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the grayscale detail map on a labeled contact sheet. The runtime surface library identifies this group in src/render/planetDetailLibrary.js. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png",
+    "src/render/planetDetailLibrary.js"
+  ]
+}

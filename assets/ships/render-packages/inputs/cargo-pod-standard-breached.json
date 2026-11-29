@@ -1,0 +1,293 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_cargo_pod_standard_breached",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.cargo-pod-standard-breached",
+    "dynamicNameIncludes": [],
+    "key": "cargo-pod-standard-breached",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/cargo-pod-standard-breached/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/cargo-pod-standard-breached",
+    "releaseAssetId": "place_cargo_pod_standard_breached",
+    "releaseBytes": 386476,
+    "releaseSha256": "f47938eb3b55033aa9d90f48e1ef573c198b2a3ae30a9091d29d89ace72da718",
+    "rootNode": "cargo_pod_standard_breached",
+    "runtimeAssetId": "place_cargo_pod_standard_breached",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_cargo_pod_standard_breached",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 36,
+    "release": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb",
+    "releaseBytes": 386476,
+    "releaseSha256": "f47938eb3b55033aa9d90f48e1ef573c198b2a3ae30a9091d29d89ace72da718",
+    "source": "assets/incubator/everyday_space_kit/source/cargo_pod_standard_breached.glb",
+    "sourceBytes": 1278544,
+    "sourceSha256": "df71b608691082ac7ccd99220bc7fae9ea90b5f55c2d1539500a9997fb7d175f",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_cargo_pod_standard_breached",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.cargo-pod-standard-breached",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.cargo-pod-standard-breached.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.cargo-pod-standard-breached.mesh.breach",
+          "sf.render.cargo-pod-standard-breached.mesh.flap-a",
+          "sf.render.cargo-pod-standard-breached.mesh.flap-b",
+          "sf.render.cargo-pod-standard-breached.mesh.pod-body",
+          "sf.render.cargo-pod-standard-breached.mesh.pod-casts",
+          "sf.render.cargo-pod-standard-breached.mesh.pod-enda",
+          "sf.render.cargo-pod-standard-breached.mesh.pod-endf",
+          "sf.render.cargo-pod-standard-breached.mesh.pod-plate",
+          "sf.render.cargo-pod-standard-breached.mesh.pod-railp",
+          "sf.render.cargo-pod-standard-breached.mesh.pod-rails",
+          "sf.render.cargo-pod-standard-breached.mesh.spill0",
+          "sf.render.cargo-pod-standard-breached.mesh.spill1",
+          "sf.render.cargo-pod-standard-breached.mesh.spill2",
+          "sf.render.cargo-pod-standard-breached.mesh.streak-a",
+          "sf.render.cargo-pod-standard-breached.mesh.streak-b"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.breach",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "breach",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.flap-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "flap_a",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.flap-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "flap_b",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.pod-body",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_body",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.pod-casts",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_casts",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.pod-enda",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_enda",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.pod-endf",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_endf",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.pod-plate",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_plate",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.pod-railp",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_railp",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.pod-rails",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_rails",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.spill0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "spill0",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.spill1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "spill1",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.spill2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "spill2",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.streak-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "streak_a",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.streak-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "streak_b",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "cargo_pod_standard_breached",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 386476,
+    "sha256": "f47938eb3b55033aa9d90f48e1ef573c198b2a3ae30a9091d29d89ace72da718",
+    "uri": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb"
+  }
+}

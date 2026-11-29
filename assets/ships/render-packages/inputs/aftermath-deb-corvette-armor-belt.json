@@ -1,0 +1,280 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_deb_corvette_armor_belt",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-deb-corvette-armor-belt",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-deb-corvette-armor-belt",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-deb-corvette-armor-belt/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-deb-corvette-armor-belt",
+    "releaseAssetId": "place_aftermath_deb_corvette_armor_belt",
+    "releaseBytes": 500748,
+    "releaseSha256": "98fbd45fcd1a4a5ae55d154cfa2e39d1b0778168516d5e01041f926d059fc2ce",
+    "rootNode": "deb_corvette_armor_belt",
+    "runtimeAssetId": "place_aftermath_deb_corvette_armor_belt",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_deb_corvette_armor_belt.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_aftermath_deb_corvette_armor_belt",
+    "kind": "part:places",
+    "ktx2Textures": 8,
+    "meshoptBufferViews": 58,
+    "release": "assets/ships/release/parts/places/place_aftermath_deb_corvette_armor_belt.glb",
+    "releaseBytes": 500748,
+    "releaseSha256": "98fbd45fcd1a4a5ae55d154cfa2e39d1b0778168516d5e01041f926d059fc2ce",
+    "source": "assets/incubator/wreck_aftermath_pack/source/deb_corvette_armor_belt.glb",
+    "sourceBytes": 834256,
+    "sourceSha256": "4bf514c2c8197d9eddec08f6b959da0e279304ff8ab00acb56484a5a593ad793",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 8
+  },
+  "runtime": {
+    "assetId": "place_aftermath_deb_corvette_armor_belt",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_deb_corvette_armor_belt.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.aftermath-deb-corvette-armor-belt",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0-m",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt1",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt1-m",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt2",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt2-m",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttear-tear0",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttear-tear1",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttear-tear2",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttear-tear3",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttear-tear4",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttie0",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttie1",
+          "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttie2"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Belt0",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Belt0_M",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Belt1",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt1-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Belt1_M",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Belt2",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt2-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Belt2_M",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttear-tear0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "beltTear_tear0",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttear-tear1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "beltTear_tear1",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttear-tear2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "beltTear_tear2",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttear-tear3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "beltTear_tear3",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttear-tear4",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "beltTear_tear4",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttie0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "BeltTie0",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttie1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "BeltTie1",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belttie2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "BeltTie2",
+        "parentId": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-corvette-armor-belt.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "deb_corvette_armor_belt",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 500748,
+    "sha256": "98fbd45fcd1a4a5ae55d154cfa2e39d1b0778168516d5e01041f926d059fc2ce",
+    "uri": "assets/ships/release/parts/places/place_aftermath_deb_corvette_armor_belt.glb"
+  }
+}

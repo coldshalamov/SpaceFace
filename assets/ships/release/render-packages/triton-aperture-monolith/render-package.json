@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9c37720b51d62f7bd352aeeb949a8517c11f2e5728eec5e2541a3b03f9a844d2",
+  "contentHash": "0078f6f061c840bf5ae1554dea0d01d1d883b584553b5f6e5ecf17871ec85525",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.triton-aperture-monolith.mesh.apertureframe.primitive.0",
       "indexCount": 144,
       "indexed": true,
-      "materialHash": "f94ccbf8568fe6c8bc6517a7112695d5b3e83a2b496bb745ba79ff260aa88a25",
+      "materialHash": "f49eb8c0fd9552930a1f93d0454c6b86aa02646acb75479e3012a3e6f6e7b0a7",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.triton-aperture-monolith.static-opaque-lane.1",
       "nodeId": "sf.render.triton-aperture-monolith.mesh.apertureframe",
@@ -72,8 +72,8 @@
       "textures": []
     },
     {
-      "hash": "f94ccbf8568fe6c8bc6517a7112695d5b3e83a2b496bb745ba79ff260aa88a25",
-      "id": "material:f94ccbf8568fe6c8bc6517a7",
+      "hash": "f49eb8c0fd9552930a1f93d0454c6b86aa02646acb75479e3012a3e6f6e7b0a7",
+      "id": "material:f49eb8c0fd9552930a1f93d0",
       "name": "MonolithStone",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -81,6 +81,18 @@
           "colorSpace": "srgb",
           "name": "monolith_carved_stone",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -239,18 +251,18 @@
       "sha256": "878716dcd3f45745debf526db3cbf5c6c366517821d2758a950030e0fe1d1c77"
     },
     "sourceGlb": {
-      "bytes": 84172,
-      "sha256": "902d09ab2e4746d5ed1e05c0f6d399b6cbb0388d497a579864be92bf998a2594",
+      "bytes": 425612,
+      "sha256": "9fca3490604848109d4437d48554f4eaed77448d85be2b8ffc9e1bb4104c0d9f",
       "uri": "place_triton_aperture_monolith.glb"
     },
     "sourceManifest": {
-      "bytes": 4774,
-      "sha256": "338416a18875c174b4ee51176e82d1e699e5afd1a2a1d4fb711b7f27468ab2ad",
+      "bytes": 4777,
+      "sha256": "c4b81cd81aa5e52c0a76f7567f7322651de364ca812e28cb50a4f4ac9f110f08",
       "uri": "assets/ships/render-packages/inputs/triton-aperture-monolith.json"
     }
   },
   "render": {
-    "bytes": 6980,
+    "bytes": 329936,
     "resources": [
       {
         "bytes": 77598,
@@ -259,7 +271,7 @@
         "uri": "../_shared/images/12e70c57785770abfd4815b8aeb3eed3581f99b0785a1aab47d588f9487275dd.ktx2"
       }
     ],
-    "sha256": "f3c47a1e17be3beae3b0977e03723fff1bb99e91173101fa3679bad2b3e7754a",
+    "sha256": "92aa45c0084f6c667488f1403dde18dd1708fd7e00599ac49ee30b80269ce5ff",
     "uri": "render.glb"
   },
   "runtime": {
@@ -364,7 +376,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_triton_aperture_monolith.glb"
   },
-  "runtimeHash": "5e0dbf579370bc2030c1568ccb6243777f4584ece19d86a185e56455e8714a11",
+  "runtimeHash": "4649b04285eaca0ba7e78988f38c9d24bb75e9d2e1548a1c21cd68267118fd61",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

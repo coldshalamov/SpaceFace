@@ -329,7 +329,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9db95cdc7e864416a027ed8fcae52670bd9726a84811c01a0613e218b0366061",
+  "contentHash": "bfc70605e919e52e0b0b8ba06445dfa1069aa62e94f32d16c2ff785750fae6de",
   "dynamicGroups": [
     {
       "id": "sf.render.red-kite-lod2.node.lod2-motion-red-kite-clamp-port-armor.dynamic",
@@ -2403,8 +2403,8 @@
       "uri": "red_kite_lod2.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -3497,7 +3497,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/red_kite_lod2.glb"
   },
-  "runtimeHash": "0c2daa5912a93c6f9b2d46b414aa3cecb25bcb1f616735c3065bfe5ce3bd7ecd",
+  "runtimeHash": "10b38ef5c83f5a12e0b2dfc24795e49b4e7b23310e9b7f03f9c96e0312e3fd31",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

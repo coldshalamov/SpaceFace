@@ -202,7 +202,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "63a6f85d8a76b83e203d50d387f63d5ce911c22c128c238fd2c8a1644e2a04a9",
+  "contentHash": "2f7b0b7fe989f0f46451868df83eb804b12c70d6a1e7eba91baca3438c2d2a7a",
   "dynamicGroups": [
     {
       "id": "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-armor.dynamic",
@@ -1496,8 +1496,8 @@
       "uri": "towline_kit_lod2.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -2269,7 +2269,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_kit_lod2.glb"
   },
-  "runtimeHash": "761edb7990e8ab30017e0db99bec56206f64932e2b703d7eacf733344dd2da03",
+  "runtimeHash": "f8f64a2af91831bdad007eab61e572c804a463bd632ca0a7d66769a7a2fe4d86",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

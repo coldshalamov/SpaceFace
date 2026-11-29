@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b9e3ba9c2211839ddf0e04a61ef25baf0346b4b138a2af7816f104eb621c5982",
+  "contentHash": "8b3f7245c6d2963e0def164b5f2234b98aa920f8c617cd502c6ec87288db9716",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -102,7 +102,7 @@
       "id": "sf.render.greeble-antennas.mesh.greeble-antennas-material-mechanical-merged.primitive.0",
       "indexCount": 2688,
       "indexed": true,
-      "materialHash": "0d612528a03bab333df5b88aae8ccb024556b565a4c3510d36bb5c7577608cd2",
+      "materialHash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
       "materialPipelineKey": "opaque",
       "meshName": "greeble_antennas_Material_Mechanical_Merged",
       "nodeId": "sf.render.greeble-antennas.mesh.greeble-antennas-material-mechanical-merged",
@@ -114,13 +114,6 @@
   "kind": "part",
   "lods": [],
   "materials": [
-    {
-      "hash": "0d612528a03bab333df5b88aae8ccb024556b565a4c3510d36bb5c7577608cd2",
-      "id": "material:0d612528a03bab333df5b88a",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
     {
       "hash": "26ac8e79234691141b934c6ced6b37752f56635f18eac9b324d16107985edd6e",
       "id": "material:26ac8e79234691141b934c6c",
@@ -156,6 +149,32 @@
           "colorSpace": "linear",
           "name": "orm",
           "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
+      "id": "material:dfba3bc2bac7c33bf0a6c606",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -413,18 +432,18 @@
       "sha256": "c8c7bc682b8eb5da30733da67e809ead7189e66f22f3aa14582ad359f1fc9a4d"
     },
     "sourceGlb": {
-      "bytes": 268092,
-      "sha256": "f2159587e8d17070a6bfaa0f7e3672d63cc447292e041a3d237f0e4a865f0098",
+      "bytes": 339120,
+      "sha256": "0b57465237e083c20a2ee89498b10522a5b40ab43d886b508109413be540b066",
       "uri": "greeble_antennas.glb"
     },
     "sourceManifest": {
       "bytes": 5144,
-      "sha256": "224c7efc35bbacbaee85821c9a6661a36b6e2bf4613431cb332ceec6756d0105",
+      "sha256": "94879dd7c7ab029c2b575bd3222e148157a67536d1b7f3827a36df8ff71bf5be",
       "uri": "assets/ships/render-packages/inputs/greeble-antennas.json"
     }
   },
   "render": {
-    "bytes": 50148,
+    "bytes": 121176,
     "resources": [
       {
         "bytes": 209600,
@@ -439,7 +458,7 @@
         "uri": "../_shared/images/c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba.ktx2"
       }
     ],
-    "sha256": "f978670daf142c7036e0c2bee732a842fe071f570ed7ca9dc6149d0722137fad",
+    "sha256": "a11758485bc55b97751a68e497455f86d38413388e18f88567084a63c6f3a6a7",
     "uri": "render.glb"
   },
   "runtime": {
@@ -634,7 +653,7 @@
     "slot": "greeble",
     "url": "assets/ships/release/parts/greebles/greeble_antennas.glb"
   },
-  "runtimeHash": "d0b3b5f6a29489cbdec7655456b54d12ff10f15314eff8f7b5144c9ada8d7b89",
+  "runtimeHash": "8d7bcf321e9573ae5adaa5a82feb8f95595786dfb7d8480e3f6847ede3c9cff0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

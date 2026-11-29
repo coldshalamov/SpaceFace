@@ -1,14 +1,26 @@
 {
   "packageKey": "ore-sorter",
-  "packageSha256": "34bda39eda9c6288b09b2511f95fbedd25d343ab3d5799864416e54a94f9120b",
+  "packageSha256": "407c8f784c802dceb2c4f306deaaa3f34c6c37c15fee97df281325bdf49b2bcf",
   "status": "needs follow-up",
-  "reviewed": "Final release asset in an isolated inspect view and packed material structure; player-route appearance remains unverified.",
+  "reviewed": "Final release asset in an isolated inspect view and packed material structure; player-route appearance remains unverified. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 407c8f784c80.",
   "changes": "Applied shared generated worn-metal color texture to structural materials, retaining existing colors and scalar PBR; ore and lights stay separate.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_scorch 0.10/0.09/0.08, esk_ore_raw 0.42/0.34/0.22, esk_paint_industrial_ochre 0.58/0.42/0.18, esk_truss_galv 0.55/0.56/0.54, esk_bare_steel 0.62/0.63/0.65",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 12 draws at the inspect framing",
+    "R22 5 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/everyday-wear-final/place_ore_sorter_inspect.png",
     ".devshots/ore-sorter-surface-review-fixed/__codex_ore_sorter_surface_fixed_inspect.png",
-    "test/parts-rack-surface.test.mjs"
+    "test/parts-rack-surface.test.mjs",
+    ".devshots/material-pass-capture/frames/ore-sorter-inspect.png"
   ],
   "remaining": "Inspect final package on the ordinary player route and measure gameplay frame time.",
-  "performance": "Shared 54 KB compressed texture across both assets; unchanged primitive counts. Gameplay impact is unmeasured."
+  "previousVerifiedSha256": "a340fe88ca3ebef4406b0452ce263df46ffdb22f87fc05834966e243636909b0",
+  "performance": "Shared 54 KB compressed texture across both assets; unchanged primitive counts. Gameplay impact is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

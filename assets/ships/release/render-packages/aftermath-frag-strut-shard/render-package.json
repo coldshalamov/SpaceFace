@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "87b98ced150ad9b1d3aa6be9a2562c9119f1a82401e38a9c1076fe313c7a9380",
+  "contentHash": "1981f4b459f7f7dffde27fbc572eddde37d478fb332ee6c07c943fab4af32dd5",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -377,8 +377,8 @@
       "uri": "place_aftermath_frag_strut_shard.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -457,7 +457,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_frag_strut_shard.glb"
   },
-  "runtimeHash": "2c031c45d2f8065e07d649e84bfc2933c91977e17c84e83a824af8bc64859be2",
+  "runtimeHash": "4902a0cdd84815a070457283afef8501605ef2ba367550c4bca5a8c4ba218c5c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

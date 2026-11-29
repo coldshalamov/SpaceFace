@@ -1,16 +1,41 @@
 {
   "packageKey": "aftermath-wreck-liner-boatbay",
-  "packageSha256": "f76d3ac7f0b220803345c0213f6b0fc50e128df935c0315a2819f207f07e7373",
+  "packageSha256": "87422d15ba35bae488f86b583817f79c82d82523ac373bb80d0f08b711354484",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Panelled hull and lit windows contrast with a broad smooth exposed cut face. Temporary brightness comparisons of scorched, dark and torn materials did not resolve the broad smooth-looking face; source geometry has UV-mapped scorch caps.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged inspect view. Panelled hull and lit windows contrast with a broad smooth exposed cut face. Temporary brightness comparisons of scorched, dark and torn materials did not resolve the broad smooth-looking face; source geometry has UV-mapped scorch caps. A temporary emissive diagnostic confirmed the broad face uses the scorch material. Scaling the main Drum scorch UVs to 0.15 and lifting its color gave only faint lines; scaling them further to 0.05 produced wavy, cloth-like bands rather than convincing damaged metal. Both trials were rejected. Reusing the complete existing panel map set also left the face nearly blank. A generated damaged-metal albedo, with the conflicting directional normal map removed, gives the cut face a visibly broken surface in the matched isolated package view while preserving the exterior. | Material-pass re-capture 2026-11-29: inspect (30 draws) through the packaged-file look harness, package sha256 87422d15ba35.",
+  "changes": "Added a 256px compressed generated damage albedo to the scorch material, removed its directional normal map, and scaled the main cut-face UVs. Existing geometry and normals are unchanged. The authoring export reapplies this treatment.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Forge_massline_express_liner_wk_frame 0.05/0.05/0.06, Forge_massline_express_liner_wk_torn 0.27/0.29/0.31, Forge_massline_express_liner_gunmetal 0.07/0.08/0.10, Forge_massline_express_liner_dark 0.01/0.02/0.02, Forge_massline_express_liner_hazard 0.32/0.19/0.03, Forge_massline_express_liner_paint 0.38/0.34/0.25, Forge_massline_express_liner_paint2.frame 0.02/0.02/0.03, Forge_massline_express_liner_paint2 0.00/0.07/0.07",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 12 materials, 30 draws at the inspect framing",
+    "R22 8 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512, 1024x1024, 256x256"
+  ],
   "evidence": [
     ".devshots/aftermath-material-review-c/place_aftermath_wreck_liner_boatbay_inspect.png",
     ".devshots/aftermath-material-review-c/_sheet_inspect.png",
     ".devshots/liner-cut-material-isolation/place_aftermath_wreck_liner_boatbay_scorch.png",
     ".devshots/liner-scorch-map.png",
-    ".devshots/liner-cut-material-isolation-b/place_aftermath_wreck_liner_boatbay_frame.png"
+    ".devshots/liner-cut-material-isolation-b/place_aftermath_wreck_liner_boatbay_frame.png",
+    ".devshots/liner-boatbay-scorch-uv.mjs",
+    ".devshots/liner-boatbay-diagnostic-isolated/package-visual/aftermath-wreck-liner-boatbay-candidate-inspect.png",
+    ".devshots/liner-boatbay-scorch-isolated/package-visual/aftermath-wreck-liner-boatbay-candidate-inspect.png",
+    ".devshots/liner-boatbay-scorch-v2-isolated/package-visual/aftermath-wreck-liner-boatbay-candidate-inspect.png",
+    "assets/incubator/wreck_aftermath_pack/maps/liner_damaged_bulkhead_v1.png",
+    ".devshots/liner-boatbay-panel-isolated/package-visual/aftermath-wreck-liner-boatbay-candidate-inspect.png",
+    ".devshots/liner-boatbay-damage-isolated/package-visual/aftermath-wreck-liner-boatbay-current-inspect.png",
+    ".devshots/liner-boatbay-damage-isolated/package-visual/aftermath-wreck-liner-boatbay-candidate-inspect.png",
+    ".devshots/liner-boatbay-damage-isolated/package-visual/report.json",
+    ".devshots/verify-liner-boatbay-geometry.mjs",
+    "scripts/texture-liner-boatbay-cut.mjs",
+    "tools/blender/build_wreck_aftermath_pack.py",
+    ".devshots/check-liner-boatbay-builder.mjs",
+    "src/data/worldOneOffs.js",
+    ".devshots/material-pass-capture/frames/aftermath-wreck-liner-boatbay-inspect.png"
   ],
-  "remaining": "Identify the rendered cut-face material and make its surface legible while preserving damaged appearance; inspect in the ordinary route.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "Inspect the ordinary Adventure route and compare nearby authored-down variants. The export hook reproduced the current map and UVs on a disposable file, but a full Blender rebuild was not run. Gameplay frame time and GPU residency are unmeasured.",
+  "performance": "Matched isolated views report 15 draws before and after. Adds one 256px KTX2 image (24433 bytes); release GLB grows from 421312 to 459340 bytes and meshopt buffer views increase from 258 to 259. Actual GPU residency and frame-time impact are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

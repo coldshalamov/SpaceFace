@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_throat_normal.png",
+  "sha256": "8c208d6684196dfd757c66c71a93367def25d558ce877e9e22e5f32f8e2fa8c3",
+  "status": "needs follow-up",
+  "reviewed": "Full vips/libpng decode passed (512x512 png c4 srgb). Inspected at contact-sheet thumbnail resolution on the throat family sheet as a tangent-space normal map. Family observation: near-black basecolor; orange grainy ORM (bare-name ORM magenta with grid). Actual runtime binding not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-throat.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Trace the runtime consumer for this file and assess the material on the ordinary player route; contact-sheet review is thumbnail-level only.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

@@ -1,0 +1,17 @@
+{
+  "path": "assets/ships/release/surfaces/creature-skins/nacre_basecolor.jpg",
+  "sha256": "f92877880e83d23b6d2a33e4f752e12fc5ae64c579d75432200d492d3db7a5f4",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the color image on a labeled contact sheet. The runtime surface library identifies this group in src/render/creatureSkinLibrary.js. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model. Compressed siblings were trialed with baked mipmaps; isolated custodian and veil-ray previews retained recognizable surface detail. They were removed after the preload comparison showed a regression, leaving the original raster path.",
+  "changes": "None.",
+  "remaining": "Inspect ordinary gameplay and evaluate improvements without increasing startup or frame cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png",
+    "src/render/creatureSkinLibrary.js",
+    ".devshots/creature-ktx-review/compare.png",
+    ".devshots/creature-tissue-ktx-review/compare.png",
+    ".devshots/creature-ktx-fallback-review/report.json",
+    ".devshots/creature-texture-timed/report.json",
+    ".devshots/creature-etc1s-timed/report.json"
+  ]
+}

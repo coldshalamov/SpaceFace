@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bea5c8495ecbb30d201bb40c30efacb50ac7bf00134895c75371079deda7e24b",
+  "contentHash": "accf1dadbb8410ab499ed1b76cbb173a0ec13001a7888e12808ad0f44f3fb200",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -52,7 +52,7 @@
       "id": "sf.render.pod-repair-patch.mesh.pod-repair-patch-material-mechanical-merged.primitive.0",
       "indexCount": 20304,
       "indexed": true,
-      "materialHash": "0d612528a03bab333df5b88aae8ccb024556b565a4c3510d36bb5c7577608cd2",
+      "materialHash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
       "materialPipelineKey": "opaque",
       "meshName": "pod_repair_patch_Material_Mechanical_Merged",
       "nodeId": "sf.render.pod-repair-patch.mesh.pod-repair-patch-material-mechanical-merged",
@@ -90,13 +90,6 @@
   "lods": [],
   "materials": [
     {
-      "hash": "0d612528a03bab333df5b88aae8ccb024556b565a4c3510d36bb5c7577608cd2",
-      "id": "material:0d612528a03bab333df5b88a",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "26ac8e79234691141b934c6ced6b37752f56635f18eac9b324d16107985edd6e",
       "id": "material:26ac8e79234691141b934c6c",
       "name": "Material_Accent",
@@ -131,6 +124,32 @@
           "colorSpace": "linear",
           "name": "orm",
           "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
+      "id": "material:dfba3bc2bac7c33bf0a6c606",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -338,19 +357,19 @@
       "sha256": "3941087c4bbb9b5d0f3395a7e3d862d8b9045937d22ebe0321c5ce57135dc7dc"
     },
     "sourceGlb": {
-      "bytes": 326780,
-      "sha256": "edf1648576b0461ec2f19e24bdb02bc7a6aec52c7e2a89bc73db39b984b123d0",
+      "bytes": 397804,
+      "sha256": "717c0a07775937f582852e8729eae2c57f2cf1fc5203f3622651a08f9e5af426",
       "uri": "pod_repair_patch.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 295472,
-    "sha256": "c8b11681e77c9adb6d925de74e3bfe584917dca6558e4a48895fe557f8f5b02b",
+    "bytes": 366496,
+    "sha256": "1f02755ea2c879068d85ccb58696ff6cc56c82081727e340b7d6a34b9a5a39bc",
     "uri": "render.glb"
   },
   "runtime": {
@@ -486,7 +505,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/pods/pod_repair_patch.glb"
   },
-  "runtimeHash": "eb413d845a00bbfd1f029f062a97e3770b3865fa6d0c72f9e02592dab6352e49",
+  "runtimeHash": "11ba78e168d8c5f93f49b32d6c113ea1f05a82e97f0c75f0501d5103fbdb9d22",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

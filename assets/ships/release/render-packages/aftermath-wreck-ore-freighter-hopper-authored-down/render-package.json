@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f53b95e5ffa5f9bade4ee849ec759085b9bb2917ae3911d287c0f4388337a0c0",
+  "contentHash": "a9b72ad3b8e0c3c237b79e4e954f2de967afd0b8d83ac6722d04c43faf7b7f55",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -880,8 +880,8 @@
       "uri": "place_aftermath_wreck_ore_freighter_hopper_authored_down.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -1159,7 +1159,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_hopper_authored_down.glb"
   },
-  "runtimeHash": "e2bfa627710fd3e5928c5a3eecc5013eed7fdd64944ee2ff4e44a385e430a46c",
+  "runtimeHash": "6441f2c9ef7f9dde8d4c4efd324fce6f1bd455bd3109da2521f8165652eccef4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

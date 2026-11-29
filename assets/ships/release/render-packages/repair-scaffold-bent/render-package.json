@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4b4eaf3be1fc5d57760cba8f584d2c907d6f8491ebac536bfd37366f83b24ac6",
+  "contentHash": "0ad2baacc4a2f2b6b569d4b6fb3dafd7a9100b5e4d960e2168dce4f465e01cad",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,11 +23,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9328d3bab93aab027af308f52d180bb7ef2b14cb53c4ecce9dad5adca8ff5e3f",
+      "geometryHash": "06249558055fa010cc7ee794aafea809ca6777b22a3261b310d2a292d8e48017",
       "id": "sf.render.repair-scaffold-bent.mesh.clamparm0.primitive.0",
       "indexCount": 780,
       "indexed": true,
-      "materialHash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
+      "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.repair-scaffold-bent.static-opaque-lane.1",
       "nodeId": "sf.render.repair-scaffold-bent.mesh.clamparm0",
@@ -52,7 +52,7 @@
       "id": "sf.render.repair-scaffold-bent.mesh.clamparm0.primitive.1",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "87fc2d7ee4d39859d8997a68d0a48407b5edd69391f59151b21382cd2c0c002d",
+      "materialHash": "0f2a4bccfb7d30f14843399fc6e960347d1986099d1f66c0facb80f4b6d6090a",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.repair-scaffold-bent.static-opaque-lane.1",
       "nodeId": "sf.render.repair-scaffold-bent.mesh.clamparm0",
@@ -98,11 +98,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "023d5204ee14c84b643a82e08865b96867d728c6e328d2822639c21336a8e8db",
+      "geometryHash": "435938b53fd4a99ebb50a418453e0ba7e0078139c91fb428cb021c3a902a2ea2",
       "id": "sf.render.repair-scaffold-bent.mesh.clamparm0.primitive.3",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "01f412e3f0fdec2e47df35033460e28928da5997ea2424b9c0409193507c7d5a",
+      "materialHash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.repair-scaffold-bent.static-opaque-lane.1",
       "nodeId": "sf.render.repair-scaffold-bent.mesh.clamparm0",
@@ -115,29 +115,41 @@
   "lods": [],
   "materials": [
     {
-      "hash": "01f412e3f0fdec2e47df35033460e28928da5997ea2424b9c0409193507c7d5a",
-      "id": "material:01f412e3f0fdec2e47df3503",
-      "name": "esk_scorch",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
-      "id": "material:143624083cd581b0939afdce",
-      "name": "esk_bare_steel",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "87fc2d7ee4d39859d8997a68d0a48407b5edd69391f59151b21382cd2c0c002d",
-      "id": "material:87fc2d7ee4d39859d8997a68",
+      "hash": "0f2a4bccfb7d30f14843399fc6e960347d1986099d1f66c0facb80f4b6d6090a",
+      "id": "material:0f2a4bccfb7d30f14843399f",
       "name": "esk_paint_service_blue",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "authority_panels",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
+      "id": "material:28d344b9c805e6aefe3faf89",
+      "name": "esk_scorch",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -152,6 +164,26 @@
           "colorSpace": "srgb",
           "name": "maintenance_grate",
           "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
+      "id": "material:9af1e470482fe208dbc88f02",
+      "name": "esk_bare_steel",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -800,33 +832,19 @@
       "sha256": "c32939d95bbb47f54479f523a0fb7c876bf1c95b6faf3f4431cb51db866df78a"
     },
     "sourceGlb": {
-      "bytes": 130216,
-      "sha256": "a16f7cc20df1e9d3e0f02de6026bbaea0de365290639872b946e6d3738b104da",
+      "bytes": 468912,
+      "sha256": "53d719b7df849ca47c92ea0a2b4493a5db87ff75eb3e681a6c0eeff119d54552",
       "uri": "place_repair_scaffold_bent.glb"
     },
     "sourceManifest": {
-      "bytes": 9727,
-      "sha256": "318e8f76cdb4b4a47ed8e64c8dc4fb719753ef5f4ab2329185a6046165b1921b",
+      "bytes": 9399,
+      "sha256": "dbf0d2f66f4e0767c5289f62b5b3ed336a5f13229a6e362b14477cd8d49c6b02",
       "uri": "assets/ships/render-packages/inputs/repair-scaffold-bent.json"
     }
   },
   "render": {
-    "bytes": 16860,
-    "resources": [
-      {
-        "bytes": 52019,
-        "mimeType": "image/ktx2",
-        "sha256": "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
-        "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
-      },
-      {
-        "bytes": 57531,
-        "mimeType": "image/ktx2",
-        "sha256": "5bc5cfca278c1504ed2feb6e2833a4fac484a51f39de69bc8b4b03872b34f1e8",
-        "uri": "../_shared/images/5bc5cfca278c1504ed2feb6e2833a4fac484a51f39de69bc8b4b03872b34f1e8.ktx2"
-      }
-    ],
-    "sha256": "e40eb340a751906591702277c4bb7621aab093a2154d198f4024d85ceeddd7f2",
+    "bytes": 294048,
+    "sha256": "4f9654b74f2ba6f6fa254399a17c0f23125de99a09d557e3c528c12d37989630",
     "uri": "render.glb"
   },
   "runtime": {
@@ -862,7 +880,7 @@
     },
     "materialProfiles": [
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 3,
         "role": "hull"
       },
@@ -877,7 +895,7 @@
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 6,
         "role": "rubber"
       }
@@ -997,7 +1015,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_repair_scaffold_bent.glb"
   },
-  "runtimeHash": "b3d7100487e60abb8ddc08c993673d665db0cb4c71394974dbecc942ecc80328",
+  "runtimeHash": "5198a78b2c2ec3c210f1065534a80c0d087a84c6e54ce839ba2900a44dd60f7d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

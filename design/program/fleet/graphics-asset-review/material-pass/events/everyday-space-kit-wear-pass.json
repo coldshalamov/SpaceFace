@@ -1,0 +1,35 @@
+{
+  "packageKey": "everyday-space-kit-wear-pass",
+  "scope": "family",
+  "covers": [
+    "cargo-pod-hazmat", "cargo-pod-standard-breached", "ore-bulk-container", "container-rack-abandoned",
+    "tanker-coupling", "drill-platform-cold", "crusher-module", "ore-sorter", "repair-scaffold",
+    "repair-scaffold-bent", "construction-frame", "welding-drone", "parts-rack", "power-skid",
+    "customs-pylon", "inspection-platform", "traffic-signal", "habitat-pod", "habitat-pod-derelict",
+    "shuttle-dock", "observation-blister", "comms-array", "solar-array", "utility-module",
+    "passenger-platform", "salvage-clamp", "hull-rack", "illicit-transfer-frame", "pirate-sensor-mast",
+    "power-skid-patched"
+  ],
+  "status": "needs follow-up",
+  "reviewed": "2026-11-28 continuation pass. This is the largest texture inconsistency in the game and it is now treated as a family, not asset by asset. The everyday space kit was authored with per-material colour factors and almost no UVs: a typical body had 14 primitives and 1 UV set, so up to 13 surfaces could never carry a texture at all. Twelve baseline frames across six bodies (utility-module, crusher-module, tanker-coupling, shuttle-dock, habitat-pod, power-skid) at place and inspect framings confirmed the visual result: a single textured deck grate beside a dozen flat colour blocks. This is the 'smooth or generic surfaces beside detailed parts of the same object' inconsistency the pass was opened to remove.",
+  "changes": "Added scripts/texture-everyday-kit.mjs, a data-driven pass over the whole kit: every primitive gains a TEXCOORD_0 from a world-locked triplanar box projection (3 m per tile, chosen to sit close to the forge fleet's 4 m panel module), and every structural, painted, metal, armour and tank role receives one shared paint-wear albedo tile. Colour continues to come from the material factor, so hull tints stay as authored. Hazard markings, glass, solar cells, raw ore, radiator-hot surfaces and every emissive light are deliberately excluded so warning stripes and signals keep their meaning; a striped warning band with paint wear on it reads as a bug. Applied to all 46 source bodies (30 of which ship as place packages; the rest are source-only donors). Rebuilt the 30 release GLBs through build-pack-release-assets.mjs (20.99 MiB source -> 4.45 MiB release, ktx2=1/1 per body) and all 422 render packages. Cost is one added 54,142-byte KTX2 albedo per body; texture dimensions, geometry, material count and draw count are unchanged.",
+  "evidence": [
+    ".devshots/zcode-esk/frames/report.json",
+    ".devshots/zcode-esk/frames/utility-module-inspect.png",
+    ".devshots/zcode-esk/frames/utility-module-place.png",
+    ".devshots/zcode-esk/frames/tanker-coupling-place.png",
+    ".devshots/zcode-esk/frames/crusher-module-inspect.png",
+    ".devshots/zcode-esk/frames/shuttle-dock-place.png",
+    ".devshots/zcode-esk/frames/habitat-pod-place.png",
+    ".devshots/zcode-esk/frames/power-skid-place.png",
+    "scripts/texture-everyday-kit.mjs",
+    "scripts/verify-everyday-kit-package.mjs",
+    "scripts/record-everyday-kit-sources.mjs"
+  ],
+  "remaining": "No after-frame has been viewed. Baseline frames were captured, the treatment was integrated, and then the host lost commit headroom on thirteen consecutive capture attempts (Windows commit headroom fell to 0-1,253 MiB against the lock's 4,096 MiB reserve, with concurrent headless-browser sessions as the source); my own job only ever committed about 3.4 GB of the 8 GB it was allowed. Correctness was therefore established structurally rather than visually: verify-everyday-kit-package.mjs decodes the built packages and confirms 100% UV coverage on every primitive, one shared esk_kit_wear KTX2 (54,142 B) per package, and the intended per-role texture assignment; the multiplier math was checked against the real material factors (structural roles land at 0.88x, so worn steel reads as used rather than dirty, while hazard red and nav lights stay exactly as authored). The after-capture must be run when the machine is quiet: node scripts/fleet/game-lock.mjs run -- node .devshots/zcode-esk/capture-baseline.mjs. Also unverified: the wear tile at 3 m per tile on large bodies (does it repeat visibly?), whether any specific role now reads too dark in sector lighting, and ordinary player-route appearance in Swarm and Adventure.",
+  "blockedUnintegrated": {
+    "wreck_aftermath_pack": "Pre-existing and not part of this pass: 8 wreck-pack source GLBs in the shared checkout no longer match assets/incubator/wreck_aftermath_pack/evidence/build-report.json, so a full build-pack-release-assets.mjs run fails before reaching the kit. Byte drift examples: wreck_liner_drum__fresh 645,128 -> 648,684 and wreck_liner_drum__derelict 639,660 -> 643,320. These come from the earlier graphics session and were never rebuilt or recorded. They were left untouched rather than re-recorded blindly, because the wreck pack is another asset family that needs its own reviewed decision. The kit was built with an explicit --only selection instead.",
+    "everyday_space_kit_report": "All 46 kit source records in the kit build report were brought up to date with scripts/record-everyday-kit-sources.mjs. 29 of those sources had already been modified by the earlier graphics session without any record update, which is why the guard rejected the first build attempt."
+  },
+  "performance": "Per body: 1 texture added (54,142 B KTX2, 512px), same texture count class, identical geometry, identical material count and draw count. Release bytes rose with the added map (for example utility-module 132.5 KB -> 185.5 KB). No frame-time or FPS measurement was taken and none is claimed; the census still passes its declared budget (parts/places 605.9 -> 615.9 MB VRAM across 30 bodies)."
+}

@@ -1,0 +1,351 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_comms_array",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.comms-array",
+    "dynamicNameIncludes": [],
+    "key": "comms-array",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/comms-array/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/comms-array",
+    "releaseAssetId": "place_comms_array",
+    "releaseBytes": 403080,
+    "releaseSha256": "b065e80002b209c6a3912573e9266c07f334d4b3166b9dee495086f379336359",
+    "rootNode": "comms_array",
+    "runtimeAssetId": "place_comms_array",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_comms_array.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_comms_array",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 34,
+    "release": "assets/ships/release/parts/places/place_comms_array.glb",
+    "releaseBytes": 403080,
+    "releaseSha256": "b065e80002b209c6a3912573e9266c07f334d4b3166b9dee495086f379336359",
+    "source": "assets/incubator/everyday_space_kit/source/comms_array.glb",
+    "sourceBytes": 1338508,
+    "sourceSha256": "f88440294fbb4426520eeee202174df3284a7328570795e9ace188cd8dfb08e6",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_comms_array",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_comms_array.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.comms-array.anchor.socket-dish-axis",
+        "kind": "socket",
+        "node": "SOCKET_Dish_Axis",
+        "parentNodeId": "sf.render.comms-array.root"
+      }
+    ],
+    "assetId": "sf.render.comms-array",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.comms-array.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.comms-array.mesh.cab-body",
+          "sf.render.comms-array.mesh.cab-glow",
+          "sf.render.comms-array.mesh.feed",
+          "sf.render.comms-array.mesh.main-dish",
+          "sf.render.comms-array.mesh.main-feed",
+          "sf.render.comms-array.mesh.main-lnb",
+          "sf.render.comms-array.mesh.pedestal",
+          "sf.render.comms-array.mesh.rim-a",
+          "sf.render.comms-array.mesh.sub-a-dish",
+          "sf.render.comms-array.mesh.sub-a-feed",
+          "sf.render.comms-array.mesh.sub-a-lnb",
+          "sf.render.comms-array.mesh.sub-a-stub",
+          "sf.render.comms-array.mesh.sub-b-dish",
+          "sf.render.comms-array.mesh.sub-b-feed",
+          "sf.render.comms-array.mesh.sub-b-lnb",
+          "sf.render.comms-array.mesh.sub-b-stub",
+          "sf.render.comms-array.mesh.yoke",
+          "sf.render.comms-array.mesh.yoke-strobe"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.cab-body",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab_body",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.cab-glass",
+        "independentlyCulled": false,
+        "mergeBoundary": "cab_glass",
+        "node": "cab_glass",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.cab-glow",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab_glow",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.feed",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "feed",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.main-dish",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "main_dish",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.main-feed",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "main_feed",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.main-lnb",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "main_lnb",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.pedestal",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pedestal",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.rim-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "rim_a",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.sub-a-dish",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "sub_a_dish",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.sub-a-feed",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "sub_a_feed",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.sub-a-lnb",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "sub_a_lnb",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.sub-a-stub",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "sub_a_stub",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.sub-b-dish",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "sub_b_dish",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.sub-b-feed",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "sub_b_feed",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.sub-b-lnb",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "sub_b_lnb",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.sub-b-stub",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "sub_b_stub",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.yoke",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "yoke",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.mesh.yoke-strobe",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "yoke_strobe",
+        "parentId": "sf.render.comms-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.comms-array.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "comms_array",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.comms-array.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 403080,
+    "sha256": "b065e80002b209c6a3912573e9266c07f334d4b3166b9dee495086f379336359",
+    "uri": "assets/ships/release/parts/places/place_comms_array.glb"
+  }
+}

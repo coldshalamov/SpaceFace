@@ -1,0 +1,11 @@
+{
+  "path": "assets/ships/release/surfaces/rock-candidates/crystal_emissive.jpg",
+  "sha256": "12158c06e4c12c857a4a6ad24b4b3132ac8063a9948bc83becccba233a9d5fc1",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the emissive map on a labeled contact sheet. No direct runtime reference to this candidate directory was found in the source search; its shipping use is unresolved. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png"
+  ]
+}

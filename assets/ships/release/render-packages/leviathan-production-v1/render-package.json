@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3df456fe9c310dcdbd11538107c2247849e1be781fceee74fcb1ac02a7e81f09",
+  "contentHash": "b213b8a0a38eb6726d1aceb34fa36a39601c7d40fc128ba8eb8b367b075df271",
   "dynamicGroups": [
     {
       "id": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-hook-armor-port-hull.dynamic",
@@ -3272,8 +3272,8 @@
       "uri": "leviathan_production_v1.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -5226,7 +5226,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/leviathan_production_v1.glb"
   },
-  "runtimeHash": "93a667bed58d57c8107f4a5a1b1fa799e12ffa347fcbea9a42b5bb4e832212db",
+  "runtimeHash": "1a553099489de4389b7da3d4226d222e72aae649b843c6cd552c853cc1392a98",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

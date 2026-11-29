@@ -9,5 +9,5 @@
     ".devshots/part-material-review-a/_sheet_inspect.png"
   ],
   "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
-  "performance": "No shipping changes in this inspection."
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

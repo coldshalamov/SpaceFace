@@ -63,7 +63,7 @@
       "priority": "P0",
       "file": "cockpits/cockpit_dome.glb",
       "tris": 3214,
-      "bytes": 295520,
+      "bytes": 351140,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -171,7 +171,7 @@
       "priority": "P0",
       "file": "cockpits/cockpit_slab.glb",
       "tris": 2644,
-      "bytes": 623484,
+      "bytes": 984676,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -225,7 +225,7 @@
       "priority": "P0",
       "file": "engines/engine_industrial.glb",
       "tris": 10128,
-      "bytes": 951016,
+      "bytes": 1093208,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -281,7 +281,7 @@
       "priority": "P0",
       "file": "engines/engine_ion_small.glb",
       "tris": 4880,
-      "bytes": 515500,
+      "bytes": 1302564,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -337,7 +337,7 @@
       "priority": "P0",
       "file": "engines/engine_ion_twin.glb",
       "tris": 5664,
-      "bytes": 412680,
+      "bytes": 1168500,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -397,7 +397,7 @@
       "priority": "P1",
       "file": "engines/engine_plasma_ring.glb",
       "tris": 3300,
-      "bytes": 197380,
+      "bytes": 3364088,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -453,7 +453,7 @@
       "priority": "P0",
       "file": "engines/engine_resonator.glb",
       "tris": 3904,
-      "bytes": 291528,
+      "bytes": 3671100,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -509,7 +509,7 @@
       "priority": "P1",
       "file": "engines/engine_vector.glb",
       "tris": 5628,
-      "bytes": 393368,
+      "bytes": 1027736,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -565,7 +565,7 @@
       "priority": "P1",
       "file": "fins/fin_crystalline.glb",
       "tris": 540,
-      "bytes": 194568,
+      "bytes": 194344,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -619,7 +619,7 @@
       "priority": "P1",
       "file": "fins/fin_delta.glb",
       "tris": 584,
-      "bytes": 195408,
+      "bytes": 258268,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -673,7 +673,7 @@
       "priority": "P1",
       "file": "fins/fin_radiator_grid.glb",
       "tris": 652,
-      "bytes": 209476,
+      "bytes": 272360,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -727,7 +727,7 @@
       "priority": "P1",
       "file": "fins/fin_stabilator.glb",
       "tris": 520,
-      "bytes": 197944,
+      "bytes": 260840,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -781,7 +781,7 @@
       "priority": "P1",
       "file": "fins/fin_swept_smuggler.glb",
       "tris": 576,
-      "bytes": 194864,
+      "bytes": 257740,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -889,7 +889,7 @@
       "priority": "P1",
       "file": "greebles/greeble_antennas.glb",
       "tris": 2734,
-      "bytes": 284752,
+      "bytes": 347112,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -943,7 +943,7 @@
       "priority": "P1",
       "file": "greebles/greeble_armor_plates.glb",
       "tris": 3492,
-      "bytes": 337068,
+      "bytes": 399800,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -995,7 +995,7 @@
       "priority": "P1",
       "file": "greebles/greeble_hatches.glb",
       "tris": 1620,
-      "bytes": 257188,
+      "bytes": 320096,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -1047,7 +1047,7 @@
       "priority": "P1",
       "file": "greebles/greeble_nav_lights.glb",
       "tris": 1852,
-      "bytes": 255708,
+      "bytes": 318232,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -1101,7 +1101,7 @@
       "priority": "P1",
       "file": "greebles/greeble_pipes.glb",
       "tris": 1180,
-      "bytes": 240896,
+      "bytes": 303796,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -1153,7 +1153,7 @@
       "priority": "P1",
       "file": "greebles/greeble_rcs.glb",
       "tris": 1040,
-      "bytes": 238516,
+      "bytes": 301436,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -1207,7 +1207,7 @@
       "priority": "P1",
       "file": "greebles/greeble_vents.glb",
       "tris": 968,
-      "bytes": 243904,
+      "bytes": 306828,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -1259,7 +1259,7 @@
       "priority": "P0",
       "file": "hulls/hull_capital.glb",
       "tris": 4882,
-      "bytes": 3019044,
+      "bytes": 3017008,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1319,7 +1319,7 @@
       "priority": "P0",
       "file": "hulls/hull_corvette.glb",
       "tris": 4596,
-      "bytes": 3260756,
+      "bytes": 3258840,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1379,7 +1379,7 @@
       "priority": "P0",
       "file": "hulls/hull_fighter.glb",
       "tris": 4690,
-      "bytes": 2811496,
+      "bytes": 2809780,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1439,7 +1439,7 @@
       "priority": "P0",
       "file": "hulls/hull_freighter.glb",
       "tris": 4621,
-      "bytes": 3213976,
+      "bytes": 3212016,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1499,7 +1499,7 @@
       "priority": "P0",
       "file": "hulls/hull_frigate.glb",
       "tris": 4685,
-      "bytes": 3229000,
+      "bytes": 3227088,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1559,7 +1559,7 @@
       "priority": "P0",
       "file": "hulls/hull_gunship.glb",
       "tris": 4671,
-      "bytes": 3733500,
+      "bytes": 3731436,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1619,7 +1619,7 @@
       "priority": "P0",
       "file": "hulls/hull_interceptor.glb",
       "tris": 4539,
-      "bytes": 3263456,
+      "bytes": 3261580,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1679,7 +1679,7 @@
       "priority": "P0",
       "file": "hulls/hull_miner.glb",
       "tris": 10863,
-      "bytes": 4018732,
+      "bytes": 3945620,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1739,7 +1739,7 @@
       "priority": "P0",
       "file": "hulls/hull_multirole.glb",
       "tris": 3534,
-      "bytes": 3143036,
+      "bytes": 3141116,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1799,7 +1799,7 @@
       "priority": "P0",
       "file": "hulls/hull_starter.glb",
       "tris": 14550,
-      "bytes": 3677036,
+      "bytes": 3675496,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1859,7 +1859,7 @@
       "priority": "P2",
       "file": "places/place_ash_pin.glb",
       "tris": 6604,
-      "bytes": 623800,
+      "bytes": 620320,
       "textureSize": 128,
       "note": "Forge rebuild of the ash pin: a squat memorial cairn â€” ballast base, offering cage, hung tokens, name plate, one warm lamp.",
       "bounds": {
@@ -1894,7 +1894,7 @@
       "priority": "P1",
       "file": "places/place_asteroid_graffiti.glb",
       "tris": 11176,
-      "bytes": 1376148,
+      "bytes": 2056744,
       "textureSize": 1024,
       "note": "Forge rebuild: graffiti rock — quarried face with modelled miners' paint bands, survey stakes, lamp.",
       "hooks": [],
@@ -1929,7 +1929,7 @@
       "priority": "P1",
       "file": "places/place_asteroid_rock_a.glb",
       "tris": 12072,
-      "bytes": 1270640,
+      "bytes": 1954676,
       "textureSize": 1024,
       "note": "Forge rebuild: Helios metallic rock — faceted boulder cluster, quarried face, dark specular veins.",
       "hooks": [],
@@ -1962,7 +1962,7 @@
       "priority": "P1",
       "file": "places/place_asteroid_rock_b.glb",
       "tris": 11608,
-      "bytes": 1235168,
+      "bytes": 1918164,
       "textureSize": 1024,
       "note": "Forge rebuild: Helios icy rock — faceted core with pale frost caps and ice veins.",
       "hooks": [],
@@ -1997,7 +1997,7 @@
       "priority": "P1",
       "file": "places/place_asteroid_rock_c.glb",
       "tris": 8802,
-      "bytes": 947740,
+      "bytes": 1631228,
       "textureSize": 1024,
       "note": "Forge rebuild: Helios crystalline rock — faceted core with a spiked crystal cluster, faint glow.",
       "hooks": [],
@@ -2030,7 +2030,7 @@
       "priority": "P0",
       "file": "places/place_asteroid_seamed.glb",
       "tris": 12138,
-      "bytes": 1249672,
+      "bytes": 1933552,
       "textureSize": 1024,
       "note": "Forge rebuild: seamed asteroid — banded mineral vein cut across the rock, faint warm seam.",
       "hooks": [],
@@ -2063,7 +2063,7 @@
       "priority": "P2",
       "file": "places/place_cargo_pod_standard.glb",
       "tris": 12604,
-      "bytes": 1419640,
+      "bytes": 1410204,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -2102,7 +2102,7 @@
       "priority": "P1",
       "file": "places/place_ceres_bait_wreck.glb",
       "tris": 9355,
-      "bytes": 870052,
+      "bytes": 1254144,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -2160,7 +2160,7 @@
       "priority": "P1",
       "file": "places/place_ceres_grave_shard.glb",
       "tris": 5760,
-      "bytes": 615516,
+      "bytes": 994640,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -2217,7 +2217,7 @@
       "priority": "P2",
       "file": "places/place_claim_mark.glb",
       "tris": 4834,
-      "bytes": 531020,
+      "bytes": 1213364,
       "textureSize": 128,
       "tintable": {
         "hull": "Material_Hull",
@@ -2278,7 +2278,7 @@
       },
       "mount": "origin",
       "tris": 21192,
-      "bytes": 2634400,
+      "bytes": 2628908,
       "hooks": [],
       "sockets": [
         "SOCKET_Dock_Approach",
@@ -2341,7 +2341,7 @@
       },
       "mount": "origin",
       "tris": 28880,
-      "bytes": 3549220,
+      "bytes": 3542604,
       "hooks": [],
       "sockets": [
         "SOCKET_Dock_Approach",
@@ -2386,7 +2386,7 @@
       "factionAccentVariants": {},
       "mount": "origin",
       "tris": 10107,
-      "bytes": 876300,
+      "bytes": 870296,
       "hooks": [],
       "sockets": [],
       "bounds": {
@@ -2478,7 +2478,7 @@
       },
       "mount": "origin",
       "tris": 30476,
-      "bytes": 3396904,
+      "bytes": 3390684,
       "hooks": [],
       "sockets": [
         "SOCKET_Dock_Approach",
@@ -2541,7 +2541,7 @@
       },
       "mount": "origin",
       "tris": 35080,
-      "bytes": 3736864,
+      "bytes": 3731300,
       "hooks": [],
       "sockets": [
         "SOCKET_Dock_Approach",
@@ -2604,7 +2604,7 @@
       },
       "mount": "origin",
       "tris": 31608,
-      "bytes": 3637652,
+      "bytes": 3631528,
       "hooks": [],
       "sockets": [
         "SOCKET_Dock_Approach",
@@ -2667,7 +2667,7 @@
       },
       "mount": "origin",
       "tris": 27276,
-      "bytes": 3189868,
+      "bytes": 3183248,
       "hooks": [],
       "sockets": [
         "SOCKET_Dock_Approach",
@@ -2704,7 +2704,7 @@
       "priority": "P2",
       "file": "places/place_cold_locker.glb",
       "tris": 9268,
-      "bytes": 828412,
+      "bytes": 814688,
       "textureSize": 0,
       "tintable": {
         "hull": "Material_Hull",
@@ -2739,7 +2739,7 @@
       "priority": "P2",
       "file": "places/place_container_rack.glb",
       "tris": 16984,
-      "bytes": 2353408,
+      "bytes": 2347040,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -2778,7 +2778,7 @@
       "priority": "P1",
       "file": "places/place_conveyor_barge.glb",
       "tris": 12232,
-      "bytes": 1015148,
+      "bytes": 1695692,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -2842,7 +2842,7 @@
       "priority": "P2",
       "file": "places/place_conveyor_truss.glb",
       "tris": 5048,
-      "bytes": 760988,
+      "bytes": 758016,
       "textureSize": 512,
       "note": "Forge rebuild: span-gauge bucket conveyor with drive house.",
       "hooks": [],
@@ -2881,7 +2881,7 @@
       "priority": "P0",
       "file": "places/place_dead_hulk.glb",
       "tris": 15476,
-      "bytes": 1305396,
+      "bytes": 1349176,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -2938,7 +2938,7 @@
       "priority": "P1",
       "file": "places/place_rhea_slag_hauler.glb",
       "tris": 15897,
-      "bytes": 1265012,
+      "bytes": 1258736,
       "textureSize": 512,
       "note": "Rhea Cinder postcard (new place): a burned pot-line slag hauler — open keel spine with crucible pots upright, tipped mid-pour, missing and sheared; bent hoist gantry, collapsed cab, slag-fused nozzle, one ember. SEED-SC-08.",
       "tintable": {
@@ -2978,7 +2978,7 @@
       "priority": "P1",
       "file": "places/place_proteus_funnel.glb",
       "tris": 8352,
-      "bytes": 863812,
+      "bytes": 1543444,
       "textureSize": 512,
       "note": "Proteus Well postcard (new place): the Funnel — a civilian freighter cut into a single-file throat, ivory flanks folded outward, violet guide strips running the corridor to the debris floor and the sealed bow pit. SEED-SC-15.",
       "tintable": {
@@ -3017,7 +3017,7 @@
       "priority": "P1",
       "file": "places/place_debris_chunk.glb",
       "tris": 7476,
-      "bytes": 697000,
+      "bytes": 692300,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -3073,7 +3073,7 @@
       "priority": "P0",
       "file": "places/place_dock_interior.glb",
       "tris": 12276,
-      "bytes": 949688,
+      "bytes": 972372,
       "textureSize": 1024,
       "tintable": {
         "dark": "Material_Armor",
@@ -3128,7 +3128,7 @@
       "priority": "P0",
       "file": "places/place_dock_interior_grit.glb",
       "tris": 14956,
-      "bytes": 1099292,
+      "bytes": 1123156,
       "textureSize": 1024,
       "tintable": {
         "dark": "Material_Armor",
@@ -3183,7 +3183,7 @@
       "priority": "P0",
       "file": "places/place_dock_interior_military.glb",
       "tris": 14288,
-      "bytes": 1055484,
+      "bytes": 1077616,
       "textureSize": 1024,
       "tintable": {
         "dark": "Material_Armor",
@@ -3238,7 +3238,7 @@
       "priority": "P2",
       "file": "places/place_drill_platform.glb",
       "tris": 7088,
-      "bytes": 1053960,
+      "bytes": 1047456,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -3277,7 +3277,7 @@
       "priority": "P2",
       "file": "places/place_extraction_mast.glb",
       "tris": 6612,
-      "bytes": 1001376,
+      "bytes": 995780,
       "textureSize": 512,
       "tintable": {
         "dark": "Material_Armor",
@@ -3315,7 +3315,7 @@
       "priority": "P2",
       "file": "places/place_freight_platform.glb",
       "tris": 13212,
-      "bytes": 1442236,
+      "bytes": 1434676,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -3355,7 +3355,7 @@
       "priority": "P0",
       "file": "places/place_gate_jump_ring.glb",
       "tris": 54052,
-      "bytes": 6278108,
+      "bytes": 6259948,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -3417,7 +3417,7 @@
       "priority": "P2",
       "file": "places/place_improvised_dock.glb",
       "tris": 3576,
-      "bytes": 654232,
+      "bytes": 649704,
       "textureSize": 512,
       "tintable": {
         "dark": "Material_Armor",
@@ -3454,7 +3454,7 @@
       "priority": "P2",
       "file": "places/place_interdiction_buoy.glb",
       "tris": 5360,
-      "bytes": 781492,
+      "bytes": 773308,
       "textureSize": 512,
       "note": "Forge rebuild: Concord field buoy â€” octagonal drum, emitter cage, authority lights.",
       "hooks": [],
@@ -3494,7 +3494,7 @@
       "textureSize": 512,
       "mount": "origin",
       "tris": 258746,
-      "bytes": 19620348,
+      "bytes": 19616480,
       "hooks": [],
       "sockets": [
         "SOCKET_Flythrough_Entry",
@@ -3526,7 +3526,7 @@
       "priority": "P1",
       "file": "places/place_lane_beacon.glb",
       "tris": 14908,
-      "bytes": 1864944,
+      "bytes": 1851544,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -3583,7 +3583,7 @@
       "priority": "P2",
       "file": "places/place_lane_pin.glb",
       "tris": 10304,
-      "bytes": 829612,
+      "bytes": 825772,
       "textureSize": 0,
       "tintable": {
         "hull": "Material_Hull",
@@ -3619,7 +3619,7 @@
       "priority": "P2",
       "file": "places/place_maintenance_gantry.glb",
       "tris": 8296,
-      "bytes": 1015888,
+      "bytes": 1012492,
       "textureSize": 512,
       "tintable": {
         "dark": "Material_Armor",
@@ -3657,7 +3657,7 @@
       "priority": "P1",
       "file": "places/place_memorial_array.glb",
       "tris": 16428,
-      "bytes": 1675960,
+      "bytes": 1672472,
       "textureSize": 256,
       "note": "Forge rebuild of the memorial array prop: a low spine carrying a row of vigil lamps and name plates with truss outriggers.",
       "hooks": [],
@@ -3695,7 +3695,7 @@
       "priority": "P1",
       "file": "places/place_landmark_skerris_throne.glb",
       "tris": 70478,
-      "bytes": 7780452,
+      "bytes": 7771784,
       "textureSize": 1024,
       "note": "The Skerris Throne (Sker Haven, Reach): fortress welded from captured hulls, skull prow, throne of freighters. Forge (tools/blender/forge/ships/place_landmark_skerris_throne.py).",
       "hooks": [],
@@ -3736,7 +3736,7 @@
       "priority": "P1",
       "file": "places/place_landmark_resonant_cathedral.glb",
       "tris": 62152,
-      "bytes": 7349484,
+      "bytes": 7342336,
       "textureSize": 1024,
       "note": "The Resonant Cathedral (Vesta Forge, Choir): foundry hall under a singing magenta arch between twin spires. Forge (tools/blender/forge/ships/place_landmark_resonant_cathedral.py).",
       "hooks": [],
@@ -3777,7 +3777,7 @@
       "priority": "P1",
       "file": "places/place_landmark_candle_fleet.glb",
       "tris": 76558,
-      "bytes": 9248808,
+      "bytes": 9241412,
       "textureSize": 1024,
       "note": "The Candle Fleet (Helios Prime memorial): 24 lit candle plinths round a dark 25th holding the recovered convoy bow. Forge (tools/blender/forge/ships/place_landmark_candle_fleet.py).",
       "hooks": [],
@@ -3818,7 +3818,7 @@
       "priority": "P1",
       "file": "places/place_mining_drone.glb",
       "tris": 21910,
-      "bytes": 1508012,
+      "bytes": 1500116,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -3874,7 +3874,7 @@
       "priority": "P1",
       "file": "places/place_nav_buoy.glb",
       "tris": 15396,
-      "bytes": 1639020,
+      "bytes": 1632552,
       "textureSize": 256,
       "note": "PQ-022 navigation-infrastructure material-truth V2 buoy repair — admitted candidate cbaed85c003e, promoted source edcfd2779a42; LOD0/1/2 1876/972/288 render tris across five semantic PBR groups. Billboard and memorial rows are accepted and untouched by this transaction. Browser/Electron route and performance remain separate gates.",
       "hooks": [],
@@ -3914,7 +3914,7 @@
       "priority": "P2",
       "file": "places/place_radiator_bank.glb",
       "tris": 9252,
-      "bytes": 1060044,
+      "bytes": 1057068,
       "textureSize": 512,
       "tintable": {
         "dark": "Material_Armor",
@@ -3951,7 +3951,7 @@
       "priority": "P1",
       "file": "places/place_rock_cooked_rock_boulder.glb",
       "note": "Row 495 rock family (cooked_rock/boulder): black body with green fissures.",
-      "bytes": 796688,
+      "bytes": 1322468,
       "tris": 7864,
       "mount": "origin",
       "bounds": {
@@ -3994,7 +3994,7 @@
       "priority": "P1",
       "file": "places/place_rock_cooked_rock_monolith.glb",
       "note": "Row 495 rock family (cooked_rock/monolith): black body with green fissures.",
-      "bytes": 1068440,
+      "bytes": 1594212,
       "tris": 10504,
       "mount": "origin",
       "bounds": {
@@ -4037,7 +4037,7 @@
       "priority": "P1",
       "file": "places/place_rock_cooked_rock_pebble.glb",
       "note": "Row 495 rock family (cooked_rock/pebble): black body with green fissures.",
-      "bytes": 335600,
+      "bytes": 861808,
       "tris": 3532,
       "mount": "origin",
       "bounds": {
@@ -4080,7 +4080,7 @@
       "priority": "P1",
       "file": "places/place_rock_crystal_boulder.glb",
       "note": "Row 495 rock family (crystal/boulder): violet stone with glass spike cluster.",
-      "bytes": 800708,
+      "bytes": 1326040,
       "tris": 7760,
       "mount": "origin",
       "bounds": {
@@ -4125,7 +4125,7 @@
       "priority": "P1",
       "file": "places/place_rock_crystal_monolith.glb",
       "note": "Row 495 rock family (crystal/monolith): violet stone with glass spike cluster.",
-      "bytes": 1073352,
+      "bytes": 1598672,
       "tris": 10472,
       "mount": "origin",
       "bounds": {
@@ -4170,7 +4170,7 @@
       "priority": "P1",
       "file": "places/place_rock_crystal_pebble.glb",
       "note": "Row 495 rock family (crystal/pebble): violet stone with glass spike cluster.",
-      "bytes": 331144,
+      "bytes": 856948,
       "tris": 3327,
       "mount": "origin",
       "bounds": {
@@ -4215,7 +4215,7 @@
       "priority": "P1",
       "file": "places/place_rock_ice_boulder.glb",
       "note": "Row 495 rock family (ice/boulder): cold grey rock with rime caps and glass ice veins.",
-      "bytes": 981412,
+      "bytes": 1506340,
       "tris": 9310,
       "mount": "origin",
       "bounds": {
@@ -4260,7 +4260,7 @@
       "priority": "P1",
       "file": "places/place_rock_ice_monolith.glb",
       "note": "Row 495 rock family (ice/monolith): cold grey rock with rime caps and glass ice veins.",
-      "bytes": 1237844,
+      "bytes": 1762744,
       "tris": 11928,
       "mount": "origin",
       "bounds": {
@@ -4305,7 +4305,7 @@
       "priority": "P1",
       "file": "places/place_rock_ice_pebble.glb",
       "note": "Row 495 rock family (ice/pebble): cold grey rock with rime caps and glass ice veins.",
-      "bytes": 507948,
+      "bytes": 1033304,
       "tris": 4866,
       "mount": "origin",
       "bounds": {
@@ -4350,7 +4350,7 @@
       "priority": "P1",
       "file": "places/place_rock_junk_boulder.glb",
       "note": "Row 495 rock family (junk/boulder): compacted scrap ball with welded plates and hazard band.",
-      "bytes": 1143388,
+      "bytes": 1667748,
       "tris": 9190,
       "mount": "origin",
       "bounds": {
@@ -4393,7 +4393,7 @@
       "priority": "P1",
       "file": "places/place_rock_junk_monolith.glb",
       "note": "Row 495 rock family (junk/monolith): compacted scrap ball with welded plates and hazard band.",
-      "bytes": 1362296,
+      "bytes": 1886644,
       "tris": 11216,
       "mount": "origin",
       "bounds": {
@@ -4436,7 +4436,7 @@
       "priority": "P1",
       "file": "places/place_rock_junk_pebble.glb",
       "note": "Row 495 rock family (junk/pebble): compacted scrap ball with welded plates and hazard band.",
-      "bytes": 706264,
+      "bytes": 1231028,
       "tris": 5126,
       "mount": "origin",
       "bounds": {
@@ -4479,7 +4479,7 @@
       "priority": "P1",
       "file": "places/place_rock_metallic_ore_boulder.glb",
       "note": "Row 495 rock family (metallic_ore/boulder): dark metal-tinged stone, bare-metal veins, cyan ore glints.",
-      "bytes": 1054668,
+      "bytes": 1579428,
       "tris": 8704,
       "mount": "origin",
       "bounds": {
@@ -4522,7 +4522,7 @@
       "priority": "P1",
       "file": "places/place_rock_metallic_ore_monolith.glb",
       "note": "Row 495 rock family (metallic_ore/monolith): dark metal-tinged stone, bare-metal veins, cyan ore glints.",
-      "bytes": 1311868,
+      "bytes": 1836696,
       "tris": 11344,
       "mount": "origin",
       "bounds": {
@@ -4565,7 +4565,7 @@
       "priority": "P1",
       "file": "places/place_rock_metallic_ore_pebble.glb",
       "note": "Row 495 rock family (metallic_ore/pebble): dark metal-tinged stone, bare-metal veins, cyan ore glints.",
-      "bytes": 590224,
+      "bytes": 1115504,
       "tris": 4346,
       "mount": "origin",
       "bounds": {
@@ -4608,7 +4608,7 @@
       "priority": "P1",
       "file": "places/place_rock_reef_metal_boulder.glb",
       "note": "Row 495 rock family (reef_metal/boulder): rusted ore with teal sheen pockets.",
-      "bytes": 1057512,
+      "bytes": 1582356,
       "tris": 8711,
       "mount": "origin",
       "bounds": {
@@ -4651,7 +4651,7 @@
       "priority": "P1",
       "file": "places/place_rock_reef_metal_monolith.glb",
       "note": "Row 495 rock family (reef_metal/monolith): rusted ore with teal sheen pockets.",
-      "bytes": 1311824,
+      "bytes": 1836644,
       "tris": 11329,
       "mount": "origin",
       "bounds": {
@@ -4694,7 +4694,7 @@
       "priority": "P1",
       "file": "places/place_rock_reef_metal_pebble.glb",
       "note": "Row 495 rock family (reef_metal/pebble): rusted ore with teal sheen pockets.",
-      "bytes": 594860,
+      "bytes": 1120140,
       "tris": 4349,
       "mount": "origin",
       "bounds": {
@@ -4737,7 +4737,7 @@
       "priority": "P1",
       "file": "places/place_rock_silicate_boulder.glb",
       "note": "Row 495 rock family (silicate/boulder): warm grey boulder with strata bands.",
-      "bytes": 798164,
+      "bytes": 1324004,
       "tris": 7482,
       "mount": "origin",
       "bounds": {
@@ -4780,7 +4780,7 @@
       "priority": "P1",
       "file": "places/place_rock_silicate_monolith.glb",
       "note": "Row 495 rock family (silicate/monolith): warm grey boulder with strata bands.",
-      "bytes": 1022608,
+      "bytes": 1548440,
       "tris": 9500,
       "mount": "origin",
       "bounds": {
@@ -4823,7 +4823,7 @@
       "priority": "P1",
       "file": "places/place_rock_silicate_pebble.glb",
       "note": "Row 495 rock family (silicate/pebble): warm grey boulder with strata bands.",
-      "bytes": 362280,
+      "bytes": 888544,
       "tris": 3444,
       "mount": "origin",
       "bounds": {
@@ -4866,7 +4866,7 @@
       "priority": "P1",
       "file": "places/place_rock_slag_boulder.glb",
       "note": "Row 495 rock family (slag/boulder): near-black crust with ember fissures.",
-      "bytes": 863552,
+      "bytes": 1388476,
       "tris": 8434,
       "mount": "origin",
       "bounds": {
@@ -4909,7 +4909,7 @@
       "priority": "P1",
       "file": "places/place_rock_slag_monolith.glb",
       "note": "Row 495 rock family (slag/monolith): near-black crust with ember fissures.",
-      "bytes": 1126520,
+      "bytes": 1651428,
       "tris": 11072,
       "mount": "origin",
       "bounds": {
@@ -4952,7 +4952,7 @@
       "priority": "P1",
       "file": "places/place_rock_slag_pebble.glb",
       "note": "Row 495 rock family (slag/pebble): near-black crust with ember fissures.",
-      "bytes": 403152,
+      "bytes": 928496,
       "tris": 4098,
       "mount": "origin",
       "bounds": {
@@ -4995,7 +4995,7 @@
       "priority": "P2",
       "file": "places/place_scrap_cage.glb",
       "tris": 4976,
-      "bytes": 746932,
+      "bytes": 741864,
       "textureSize": 512,
       "tintable": {
         "dark": "Material_Armor",
@@ -5032,7 +5032,7 @@
       "priority": "P2",
       "file": "places/place_sensor_mast.glb",
       "tris": 14084,
-      "bytes": 1520556,
+      "bytes": 1515336,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -5070,7 +5070,7 @@
       "priority": "P2",
       "file": "places/place_slurry_tank.glb",
       "tris": 10524,
-      "bytes": 1134976,
+      "bytes": 1130432,
       "textureSize": 512,
       "tintable": {
         "dark": "Material_Armor",
@@ -5146,7 +5146,7 @@
       "priority": "P0",
       "file": "places/place_station_blackmarket.glb",
       "tris": 56852,
-      "bytes": 6887196,
+      "bytes": 6874828,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5206,7 +5206,7 @@
       "priority": "P1",
       "file": "places/place_station_fab.glb",
       "tris": 51764,
-      "bytes": 5837088,
+      "bytes": 5825296,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5268,7 +5268,7 @@
       "priority": "P0",
       "file": "places/place_station_military.glb",
       "tris": 81482,
-      "bytes": 5709116,
+      "bytes": 5697692,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5328,7 +5328,7 @@
       "priority": "P1",
       "file": "places/place_station_mining.glb",
       "tris": 43596,
-      "bytes": 4862340,
+      "bytes": 4848968,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5389,7 +5389,7 @@
       "priority": "P0",
       "file": "places/place_station_refinery.glb",
       "tris": 60432,
-      "bytes": 6449960,
+      "bytes": 6438960,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -5450,7 +5450,7 @@
       "priority": "P1",
       "file": "places/place_station_research.glb",
       "tris": 67224,
-      "bytes": 6835944,
+      "bytes": 6822712,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5512,7 +5512,7 @@
       "file": "places/place_station_trade_hub.glb",
       "tris": 133207,
       "budgetClass": "landmark",
-      "bytes": 10637040,
+      "bytes": 10629264,
       "textureSize": 1024,
       "note": "HELIOS-GOLDEN-PRODUCTION-V1 2026-07-19 — engineered STATION-GOLDEN-02 body; functional armor, hull, machinery, service, docking, radiator, window and marking roles; outward-face material lift; supported service-truss bays; 30 KTX2 PBR textures; deterministic Blender production scripts and promotion receipt. Runtime gameplay capture remains the final visual acceptance gate. | PRO Full Finish 2026-07-06 — Meridian gold trade hub foundation. | M4-HELIOS-HUB-ENV promoted 2026-07-11 through 2026-07-12.",
       "factionAccentVariants": {
@@ -5571,7 +5571,7 @@
       "priority": "P1",
       "file": "places/var_station_trade_hub_free_overlay_v01.glb",
       "tris": 20096,
-      "bytes": 1728368,
+      "bytes": 1722724,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5608,7 +5608,7 @@
       "priority": "P1",
       "file": "places/var_station_trade_hub_mts_overlay_v01.glb",
       "tris": 24532,
-      "bytes": 1944220,
+      "bytes": 1940328,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5645,7 +5645,7 @@
       "priority": "P1",
       "file": "places/var_station_trade_hub_scn_overlay_v01.glb",
       "tris": 39345,
-      "bytes": 3083264,
+      "bytes": 3078212,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5681,8 +5681,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_concord_v01.glb",
-      "tris": 54966,
-      "bytes": 4480528,
+      "tris": 47724,
+      "bytes": 3815748,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5710,18 +5710,18 @@
       "bounds": {
         "min": [
           -57.619998931884766,
-          -4.702820777893066,
+          -4.300000190734863,
           -57.619998931884766
         ],
         "max": [
-          61.25416946411133,
+          57.619998931884766,
           50.824501037597656,
-          58.90775680541992
+          57.619998931884766
         ],
         "dimensionsM": [
-          118.8741683959961,
-          55.52732181549072,
-          116.52775573730469
+          115.23999786376953,
+          55.12450122833252,
+          115.23999786376953
         ]
       }
     },
@@ -6133,7 +6133,7 @@
       "priority": "P1",
       "file": "places/var_station_kit_understory_v01.glb",
       "tris": 50001,
-      "bytes": 3493784,
+      "bytes": 4179392,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6232,8 +6232,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_kit_archive_v01.glb",
-      "tris": 79240,
-      "bytes": 6294604,
+      "tris": 63788,
+      "bytes": 5073576,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -6382,7 +6382,7 @@
       "priority": "P2",
       "file": "places/place_tally_post.glb",
       "tris": 5602,
-      "bytes": 628176,
+      "bytes": 622392,
       "textureSize": 128,
       "tintable": {
         "hull": "Material_Hull",
@@ -6418,7 +6418,7 @@
       "priority": "P2",
       "file": "places/place_transfer_arm.glb",
       "tris": 5856,
-      "bytes": 884692,
+      "bytes": 880300,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -6457,7 +6457,7 @@
       "priority": "P2",
       "file": "places/place_transponder_gate.glb",
       "tris": 7572,
-      "bytes": 1147704,
+      "bytes": 1142196,
       "textureSize": 512,
       "tintable": {
         "dark": "Material_Armor",
@@ -6494,7 +6494,7 @@
       "priority": "P2",
       "file": "places/place_whistle.glb",
       "tris": 5329,
-      "bytes": 575640,
+      "bytes": 572216,
       "textureSize": 128,
       "tintable": {
         "hull": "Material_Hull",
@@ -6530,7 +6530,7 @@
       "priority": "P2",
       "file": "places/place_worklight_tower.glb",
       "tris": 16156,
-      "bytes": 1884296,
+      "bytes": 1879744,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -6570,7 +6570,7 @@
       "tris": 13058,
       "triangleMetric": "lod0",
       "budgetClass": "landmark",
-      "bytes": 3831408,
+      "bytes": 3827164,
       "textureSize": 1024,
       "tintable": {},
       "note": "PQ-131.09 authored cargo port. Selected runtime carries LOD0/work and LOD1/site only; LOD2 source-only. Hooks: cradle, crate_0..4 (five-stage stack), pod_root+pod_thruster (berthed courier).",
@@ -6611,7 +6611,7 @@
       "file": "works/place_works_conduit_lane_corner.glb",
       "tris": 912,
       "triangleMetric": "lod0",
-      "bytes": 365420,
+      "bytes": 363500,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -6644,7 +6644,7 @@
       "file": "works/place_works_conduit_lane_cross.glb",
       "tris": 1500,
       "triangleMetric": "lod0",
-      "bytes": 456396,
+      "bytes": 453868,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -6677,7 +6677,7 @@
       "file": "works/place_works_conduit_lane_end.glb",
       "tris": 868,
       "triangleMetric": "lod0",
-      "bytes": 361144,
+      "bytes": 359524,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -6710,7 +6710,7 @@
       "file": "works/place_works_conduit_lane_junction.glb",
       "tris": 1136,
       "triangleMetric": "lod0",
-      "bytes": 445760,
+      "bytes": 442648,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -6743,7 +6743,7 @@
       "file": "works/place_works_conduit_lane_straight.glb",
       "tris": 704,
       "triangleMetric": "lod0",
-      "bytes": 339740,
+      "bytes": 337808,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -6776,7 +6776,7 @@
       "file": "works/place_works_conduit_lane_t.glb",
       "tris": 1198,
       "triangleMetric": "lod0",
-      "bytes": 413424,
+      "bytes": 411168,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -6809,7 +6809,7 @@
       "file": "works/place_works_conduit_power_corner.glb",
       "tris": 912,
       "triangleMetric": "lod0",
-      "bytes": 418180,
+      "bytes": 416352,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -6842,7 +6842,7 @@
       "file": "works/place_works_conduit_power_cross.glb",
       "tris": 1276,
       "triangleMetric": "lod0",
-      "bytes": 479628,
+      "bytes": 477148,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -6875,7 +6875,7 @@
       "file": "works/place_works_conduit_power_end.glb",
       "tris": 952,
       "triangleMetric": "lod0",
-      "bytes": 430652,
+      "bytes": 429132,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -6908,7 +6908,7 @@
       "file": "works/place_works_conduit_power_junction.glb",
       "tris": 1620,
       "triangleMetric": "lod0",
-      "bytes": 534056,
+      "bytes": 531360,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -6941,7 +6941,7 @@
       "file": "works/place_works_conduit_power_straight.glb",
       "tris": 788,
       "triangleMetric": "lod0",
-      "bytes": 400344,
+      "bytes": 398496,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -6974,7 +6974,7 @@
       "file": "works/place_works_conduit_power_t.glb",
       "tris": 872,
       "triangleMetric": "lod0",
-      "bytes": 424868,
+      "bytes": 422704,
       "textureSize": 1024,
       "note": "PQ-131.06 Cycle 04 selected runtime source: LOD0/work + LOD1/site only; immutable full authoring master SHA-256 1CC1A0C72684BB4E660406B3392921473C55D677CF88AAC4CDC00ED050931A53. Runtime/package acceptance remains pending.",
       "hooks": [
@@ -7008,7 +7008,7 @@
       "tris": 7072,
       "triangleMetric": "lod0",
       "budgetClass": "landmark",
-      "bytes": 15663416,
+      "bytes": 13754768,
       "textureSize": 2048,
       "tintable": {},
       "note": "PQ-131.05 authored Derrick. The selected runtime source contains LOD0/work and LOD1/site only; LOD2 remains source/evidence-only. drum_spin, cable_anchor, lamp_L, and lamp_R are runtime-owned hooks. Final work/site route evidence and independent KEEP reviews are bound in assets/works/derrick/evidence/cycle_005_master/EPOCH.json.",
@@ -7046,7 +7046,7 @@
       "tris": 3112,
       "triangleMetric": "lod0",
       "budgetClass": "landmark",
-      "bytes": 4370236,
+      "bytes": 4422200,
       "textureSize": 1024,
       "tintable": {},
       "note": "PQ-131.03 authored Extractor. The selected runtime source contains LOD0/work and LOD1/site only; LOD2 remains source/evidence-only. head_face, belt, and lamp are runtime-owned hooks; independent G1/G2/G4/G7 review remains open.",
@@ -7083,7 +7083,7 @@
       "tris": 8872,
       "triangleMetric": "lod0",
       "budgetClass": "landmark",
-      "bytes": 2091108,
+      "bytes": 2088780,
       "textureSize": 1024,
       "tintable": {},
       "note": "PQ-131.08 authored fabricator. The selected runtime source contains LOD0/work and LOD1/site only; LOD2 remains source/evidence-only. gantry_head and lamp are runtime-owned hooks; head position is build progress. Work/site route evidence and independent KEEP reviews are bound in assets/works/fabricator/evidence/cycle_003/.",
@@ -7119,7 +7119,7 @@
       "tris": 2464,
       "triangleMetric": "lod0",
       "budgetClass": "landmark",
-      "bytes": 2564824,
+      "bytes": 2281176,
       "textureSize": 1024,
       "tintable": {},
       "note": "PQ-131.07 authored gas tap. The selected runtime source contains LOD0/work and LOD1/site only; LOD2 remains source/evidence-only. valve_wheel, gauge_needle, and lamp are runtime-owned hooks. Work/site route evidence and independent KEEP reviews are bound in assets/works/gas_tap/evidence/cycle_003/.",
@@ -7156,7 +7156,7 @@
       "tris": 6724,
       "triangleMetric": "lod0",
       "budgetClass": "landmark",
-      "bytes": 2957964,
+      "bytes": 2956388,
       "textureSize": 1024,
       "tintable": {},
       "note": "PQ-131.02 authored Massline Core. Combined source contains LOD0/work and LOD1/site roots; LOD2 remains authoring/evidence-only. ring_spin and lamp are runtime-owned hooks; independent G1/G2/G4/G7 review remains open.",
@@ -7192,7 +7192,7 @@
       "tris": 7442,
       "triangleMetric": "lod0",
       "budgetClass": "landmark",
-      "bytes": 9160644,
+      "bytes": 7230208,
       "textureSize": 1024,
       "tintable": {},
       "note": "PQ-131.04 authored Refinery. The selected runtime source contains LOD0/work and LOD1/site only; LOD2 remains source/evidence-only. furnace_slit and lamp are runtime-owned status surfaces, while stack_vent is an authored marker; independent G1/G2/G4/G7 review remains open.",
@@ -7230,7 +7230,7 @@
       "triangleMetric": "lod0",
       "boundsMetric": "lod0",
       "budgetClass": "landmark",
-      "bytes": 17216204,
+      "bytes": 17209880,
       "textureSize": 2048,
       "tintable": {},
       "note": "PQ-131.01 authored Asteroid Works rover. Combined source contains LOD0/work and LOD1/site roots; LOD2 remains authoring-only. Named state hooks drive the live mining rig; independent G1/G2/G4/G7 review remains open.",
@@ -7275,7 +7275,7 @@
       "priority": "P2",
       "file": "pods/pod_cargo_container.glb",
       "tris": 8020,
-      "bytes": 645676,
+      "bytes": 644700,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -7328,7 +7328,7 @@
       "priority": "P1",
       "file": "pods/pod_47a_evidence_spindle.glb",
       "tris": 10608,
-      "bytes": 773916,
+      "bytes": 786280,
       "textureSize": 256,
       "tintable": {
         "hull": "Material_Hull",
@@ -7380,7 +7380,7 @@
       "priority": "P1",
       "file": "places/place_47a_rescue_capsule.glb",
       "tris": 8860,
-      "bytes": 727996,
+      "bytes": 723600,
       "textureSize": 256,
       "tintable": {
         "hull": "Material_Hull",
@@ -7436,7 +7436,7 @@
       "priority": "P2",
       "file": "pods/pod_repair_patch.glb",
       "tris": 8776,
-      "bytes": 671116,
+      "bytes": 733624,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -7488,7 +7488,7 @@
       "priority": "P2",
       "file": "pods/pod_utility.glb",
       "tris": 2552,
-      "bytes": 300056,
+      "bytes": 362368,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -7543,7 +7543,7 @@
       "priority": "P2",
       "file": "gear/skid_quad.glb",
       "tris": 3516,
-      "bytes": 338044,
+      "bytes": 364460,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -7595,7 +7595,7 @@
       "priority": "P2",
       "file": "gear/skid_trio.glb",
       "tris": 3280,
-      "bytes": 317524,
+      "bytes": 343944,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -7704,7 +7704,7 @@
       "priority": "P1",
       "file": "weapons/weapon_heavy_cannon.glb",
       "tris": 3056,
-      "bytes": 784104,
+      "bytes": 847220,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -7760,7 +7760,7 @@
       "priority": "P1",
       "file": "weapons/weapon_lance.glb",
       "tris": 1536,
-      "bytes": 694132,
+      "bytes": 757248,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -7816,7 +7816,7 @@
       "priority": "P1",
       "file": "weapons/weapon_pulse_cannon.glb",
       "tris": 2684,
-      "bytes": 768652,
+      "bytes": 831768,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -7872,7 +7872,7 @@
       "priority": "P1",
       "file": "weapons/weapon_railgun.glb",
       "tris": 2412,
-      "bytes": 557588,
+      "bytes": 620704,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull_VitreousCeramic",
@@ -7928,7 +7928,7 @@
       "priority": "P1",
       "file": "weapons/weapon_turret_dual.glb",
       "tris": 2512,
-      "bytes": 756092,
+      "bytes": 819208,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -9044,8 +9044,8 @@
       "category": "wholeships",
       "priority": "P0",
       "file": "wholeships/kestrel_lod1.glb",
-      "tris": 14800,
-      "bytes": 1053952,
+      "tris": 14810,
+      "bytes": 1049400,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Kestrel LOD1 family member. Source bytes/identity refreshed from on-disk GLB; lodFamily (partsLibrary) has no runtime consumer, so LOD0 is canonical live truth.",
@@ -9083,8 +9083,8 @@
       "category": "wholeships",
       "priority": "P0",
       "file": "wholeships/kestrel_lod2.glb",
-      "tris": 5701,
-      "bytes": 607928,
+      "tris": 5716,
+      "bytes": 604092,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Kestrel LOD2 family member. Source bytes/identity refreshed from on-disk GLB; lodFamily (partsLibrary) has no runtime consumer, so LOD0 is canonical live truth.",
@@ -11022,7 +11022,7 @@
       "priority": "P1",
       "file": "wholeships/kestrel_understory_growth.glb",
       "tris": 63604,
-      "bytes": 3794960,
+      "bytes": 4480800,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Understory Overgrowth kit (gardener skiff). Variant of kestrel + skin-seated moss/vines.",
@@ -11127,7 +11127,7 @@
       "triangleMetric": "lod0",
       "boundsMetric": "variant",
       "budgetClass": "landmark",
-      "bytes": 6686356,
+      "bytes": 6668352,
       "textureSize": 2048,
       "tintable": {},
       "note": "PQ-131.10 authored geological/process inclusion kit (18 variants: silver/gold/iron/nickel metals, exotic lattice, ice, gas fissures, vented scar, MK lock plate). Selected runtime carries LOD0/work and LOD1/site registers only; LOD2 source-only. One shared 2048 atlas material; variants are pivot-centered instancing units seated +Y-up in source and baked to the board +Z frame at extraction.",
@@ -11159,7 +11159,7 @@
       "priority": "P1",
       "file": "places/place_quiessence_freighter_a.glb",
       "tris": 65772,
-      "bytes": 3815056,
+      "bytes": 3808048,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -11201,7 +11201,7 @@
       "priority": "P1",
       "file": "places/place_quiessence_freighter_b.glb",
       "tris": 50748,
-      "bytes": 3082404,
+      "bytes": 3073660,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -11243,7 +11243,7 @@
       "priority": "P1",
       "file": "places/place_quiessence_freighter_c.glb",
       "tris": 57444,
-      "bytes": 3638780,
+      "bytes": 3630744,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -11284,7 +11284,7 @@
       "priority": "P2",
       "file": "places/place_wasp_frag_bow.glb",
       "tris": 11008,
-      "bytes": 1191604,
+      "bytes": 1187076,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -11333,7 +11333,7 @@
       "priority": "P2",
       "file": "places/place_wasp_frag_aft.glb",
       "tris": 33600,
-      "bytes": 2954900,
+      "bytes": 2949028,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -11385,7 +11385,7 @@
       "textureSize": 1024,
       "mount": "origin",
       "tris": 138628,
-      "bytes": 8031740,
+      "bytes": 8027504,
       "tintable": {
         "hull": "Material_Hull",
         "dark": "Material_Armor",
@@ -11430,7 +11430,7 @@
       "textureSize": 1024,
       "mount": "origin",
       "tris": 13770,
-      "bytes": 1006192,
+      "bytes": 1003608,
       "tintable": {
         "hull": "Material_Hull",
         "dark": "Material_Armor",
@@ -11472,7 +11472,7 @@
       "textureSize": 1024,
       "mount": "origin",
       "tris": 11692,
-      "bytes": 887356,
+      "bytes": 884780,
       "tintable": {
         "hull": "Material_Hull",
         "dark": "Material_Armor",
@@ -11514,7 +11514,7 @@
       "textureSize": 1024,
       "mount": "origin",
       "tris": 4750,
-      "bytes": 500848,
+      "bytes": 498316,
       "tintable": {
         "hull": "Material_Hull",
         "dark": "Material_Armor",
@@ -11643,7 +11643,7 @@
       "priority": "P0",
       "file": "places/place_ceres_section_cradle.glb",
       "tris": 29456,
-      "bytes": 3127044,
+      "bytes": 3113760,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -11683,7 +11683,7 @@
       "priority": "P0",
       "file": "places/place_ceres_breaker_cutter_head.glb",
       "tris": 7424,
-      "bytes": 979980,
+      "bytes": 973872,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -11748,7 +11748,7 @@
       "priority": "P0",
       "file": "places/place_latch_nine.glb",
       "tris": 24040,
-      "bytes": 2392052,
+      "bytes": 2376756,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -11793,7 +11793,7 @@
       "priority": "P0",
       "file": "places/place_pip_spanner.glb",
       "tris": 16920,
-      "bytes": 1141468,
+      "bytes": 1137172,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -11828,7 +11828,7 @@
       "priority": "P0",
       "file": "places/place_tally_three.glb",
       "tris": 16242,
-      "bytes": 1836148,
+      "bytes": 1830820,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -11869,7 +11869,7 @@
       "priority": "P1",
       "file": "wholeships/last_argument.glb",
       "tris": 27652,
-      "bytes": 2821336,
+      "bytes": 3130584,
       "hooks": [
         "HOOK_DRIVE_CORE"
       ],
@@ -11885,7 +11885,7 @@
       "mount": "origin",
       "bounds": {
         "min": [
-          -169.00000000596046,
+          -169.0000061094761,
           -9.449999809265137,
           -92.5
         ],
@@ -11895,18 +11895,30 @@
           92.5
         ],
         "dimensionsM": [
-          343.0000000059605,
+          343.0000061094761,
           55.94999980926514,
           185
         ]
       },
       "sockets": [
         "SOCKET_Engine_0",
+        "SOCKET_Engine_0.001",
+        "SOCKET_Engine_0.002",
         "SOCKET_Engine_1",
+        "SOCKET_Engine_1.001",
+        "SOCKET_Engine_1.002",
         "SOCKET_Tether_Massline",
+        "SOCKET_Tether_Massline.001",
+        "SOCKET_Tether_Massline.002",
         "SOCKET_Weapon_Port",
+        "SOCKET_Weapon_Port.001",
+        "SOCKET_Weapon_Port.002",
         "SOCKET_Weapon_Spine",
-        "SOCKET_Weapon_Starboard"
+        "SOCKET_Weapon_Spine.001",
+        "SOCKET_Weapon_Spine.002",
+        "SOCKET_Weapon_Starboard",
+        "SOCKET_Weapon_Starboard.001",
+        "SOCKET_Weapon_Starboard.002"
       ]
     },
     {
@@ -11915,7 +11927,7 @@
       "priority": "P0",
       "file": "places/place_anvil_storm_orchard.glb",
       "tris": 24160,
-      "bytes": 2845612,
+      "bytes": 2838304,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -11959,7 +11971,7 @@
       "priority": "P0",
       "file": "places/place_anvil_condensate_pod.glb",
       "tris": 1672,
-      "bytes": 376512,
+      "bytes": 868336,
       "textureSize": 1024,
       "tintable": {
         "dark": "Material_Armor",
@@ -12057,7 +12069,7 @@
       "priority": "P1",
       "file": "places/place_charon_colony_service_barge.glb",
       "tris": 11976,
-      "bytes": 1392088,
+      "bytes": 2071800,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -12123,7 +12135,7 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/thimble_recorder.glb",
-      "bytes": 370008,
+      "bytes": 371104,
       "tris": 2640,
       "triangleMetric": "lod0",
       "sockets": [
@@ -12155,7 +12167,7 @@
       "priority": "P1",
       "file": "places/place_last_shift_fairlead.glb",
       "tris": 9665,
-      "bytes": 800756,
+      "bytes": 796196,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -12191,7 +12203,7 @@
       "priority": "P1",
       "file": "places/place_aftermath_wreck_liner_bow_authored_down.glb",
       "mount": "origin",
-      "bytes": 1447032,
+      "bytes": 1463504,
       "tris": 16878,
       "bounds": {
         "min": [
@@ -12221,7 +12233,7 @@
       "priority": "P1",
       "file": "places/place_comms_array.glb",
       "mount": "origin",
-      "bytes": 28048,
+      "bytes": 28468,
       "tris": 908,
       "bounds": {
         "min": [
@@ -12250,7 +12262,7 @@
       "priority": "P1",
       "file": "places/place_customs_pylon.glb",
       "mount": "origin",
-      "bytes": 15412,
+      "bytes": 15596,
       "tris": 208,
       "bounds": {
         "min": [
@@ -12279,7 +12291,7 @@
       "priority": "P1",
       "file": "places/place_drill_platform_cold.glb",
       "mount": "origin",
-      "bytes": 22572,
+      "bytes": 22820,
       "tris": 1688,
       "bounds": {
         "min": [
@@ -12306,7 +12318,7 @@
       "priority": "P1",
       "file": "places/place_haumea_fracture_mouth.glb",
       "mount": "origin",
-      "bytes": 3912,
+      "bytes": 394772,
       "tris": 36,
       "sockets": [],
       "bounds": {
@@ -12333,7 +12345,7 @@
       "priority": "P1",
       "file": "places/place_hush_gap.glb",
       "mount": "origin",
-      "bytes": 20996,
+      "bytes": 21092,
       "tris": 256,
       "bounds": {
         "min": [
@@ -12360,7 +12372,7 @@
       "priority": "P1",
       "file": "places/place_hyperion_caved_shaft.glb",
       "mount": "origin",
-      "bytes": 20440,
+      "bytes": 1078692,
       "tris": 260,
       "bounds": {
         "min": [
@@ -12387,7 +12399,7 @@
       "priority": "P1",
       "file": "places/place_io_reach_wreck.glb",
       "mount": "origin",
-      "bytes": 301400,
+      "bytes": 517348,
       "tris": 72,
       "bounds": {
         "min": [
@@ -12414,7 +12426,7 @@
       "priority": "P1",
       "file": "places/place_nyx_false_gate.glb",
       "mount": "origin",
-      "bytes": 321528,
+      "bytes": 429500,
       "tris": 292,
       "bounds": {
         "min": [
@@ -12441,7 +12453,7 @@
       "priority": "P1",
       "file": "places/place_orcus_signal_plinth.glb",
       "mount": "origin",
-      "bytes": 3473492,
+      "bytes": 4158896,
       "tris": 36,
       "bounds": {
         "min": [
@@ -12468,8 +12480,8 @@
       "priority": "P1",
       "file": "places/place_phoebe_shard_sphere.glb",
       "mount": "origin",
-      "bytes": 72188,
-      "tris": 720,
+      "bytes": 751032,
+      "tris": 480,
       "sockets": [],
       "bounds": {
         "min": [
@@ -12495,7 +12507,7 @@
       "priority": "P1",
       "file": "places/place_pirate_sensor_mast.glb",
       "mount": "origin",
-      "bytes": 31988,
+      "bytes": 32504,
       "tris": 1120,
       "bounds": {
         "min": [
@@ -12524,7 +12536,7 @@
       "priority": "P1",
       "file": "places/place_sedna_ringworld_arc.glb",
       "mount": "origin",
-      "bytes": 66132,
+      "bytes": 1328608,
       "tris": 824,
       "bounds": {
         "min": [
@@ -12551,7 +12563,7 @@
       "priority": "P1",
       "file": "places/place_triton_aperture_monolith.glb",
       "mount": "origin",
-      "bytes": 3475836,
+      "bytes": 4161240,
       "tris": 60,
       "bounds": {
         "min": [

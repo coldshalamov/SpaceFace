@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/arsenal/mod_repulsion_trap_s.svg",
+  "sha256": "e632f595bbef0913b0e0c2640e0a59093848629db13722000531f4cbd7ee066c",
+  "status": "needs follow-up",
+  "reviewed": "Inspected in the 142-icon arsenal family contact sheets at 48px. The family has consistent line weight and recognisable silhouettes; variants share visual motifs. The sheet is a source-art view, not a runtime interface or legibility check.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/arsenal-inventory/page-2.png",
+    "src/ui/orrery/arsenalGlyphs.js"
+  ],
+  "remaining": "Trace whether this individual SVG is served or is an authoring reference; the UI also contains inline arsenal glyphs. Verify any live use at actual display size.",
+  "performance": "No shipping changes; runtime usage not established."
+}

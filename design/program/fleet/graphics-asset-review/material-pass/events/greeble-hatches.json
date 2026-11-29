@@ -1,13 +1,25 @@
 {
   "packageKey": "greeble-hatches",
-  "packageSha256": "9aa698d3f13dd8ee544b145d31bb023df1a7818aadc33fc85a7464b19fbf85f9",
+  "packageSha256": "41831052e7c52319f7dfcfb9aafef522fec0af8e800aa29aa865e4ea013d60eb",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Hatches have distinct dark or metallic faces and grid-like surrounds.",
+  "reviewed": "Isolated inspect view of modular component. Hatches have distinct dark or metallic faces and grid-like surrounds. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 41831052e7c5.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Mechanical 0.06/0.07/0.09",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 3 materials, 6 draws at the inspect framing",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/part-material-review-b/greeble_hatches_inspect.png",
-    ".devshots/part-material-review-b/_sheet_inspect.png"
+    ".devshots/part-material-review-b/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/greeble-hatches-inspect.png"
   ],
   "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "9aa698d3f13dd8ee544b145d31bb023df1a7818aadc33fc85a7464b19fbf85f9",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

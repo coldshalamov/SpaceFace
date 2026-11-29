@@ -2,8 +2,18 @@
   "packageKey": "kestrel-lod1",
   "packageSha256": "dea17bce7f673a82c71e2ee1a56a3f005d9b590dca82f1fd23b0ad9c55c01ae2",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Prominent cyan hull stripe from full model is absent in this view. A matched packaged candidate restores the full-detail cyan light geometry on this existing material. A 0.04-unit upward offset prevents visible speckling against the simplified hull in the isolated view. Current LOD policy keeps player, named, interactive, mission-critical and non-hostile ships at full detail; separate lower-detail files are eligible for anonymous hostile ships.",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Prominent cyan hull stripe from full model is absent in this view. A matched packaged candidate restores the full-detail cyan light geometry on this existing material. A 0.04-unit upward offset prevents visible speckling against the simplified hull in the isolated view. Current LOD policy keeps player, named, interactive, mission-critical and non-hostile ships at full detail; separate lower-detail files are eligible for anonymous hostile ships. | Material-pass re-capture 2026-11-29: inspect (74 draws) through the packaged-file look harness, package sha256 dea17bce7f67.",
   "changes": "Replaced only the cyan-light mesh with the full-detail light geometry while retaining its existing material and node. Raised its node 0.04 units to clear the lower-detail hull.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Armor 0.02/0.02/0.03, Material_BrushedMetal 0.32/0.36/0.40, Material_Hull_green 0.05/0.10/0.02, Material_Warning 0.66/0.17/0.02, Material_Mechanical 0.07/0.08/0.10, Material_Hull 0.02/0.08/0.10, Material_Accent 0.02/0.35/0.35, Material_MechanicalDark 0.01/0.02/0.02",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 16 materials, 74 draws at the inspect framing",
+    "R22 6 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/ship-material-review-core/kestrel_lod1_inspect.png",
     ".devshots/ship-material-review-core/_sheet_inspect.png",
@@ -14,8 +24,9 @@
     ".devshots/kestrel-cyan-info.mjs",
     ".devshots/make-kestrel-cyan-lift.mjs",
     "src/render/wholeShipLodPolicy.js",
-    "test/inference-pic-01-npc-kestrel-body.test.mjs"
+    "test/inference-pic-01-npc-kestrel-body.test.mjs",
+    ".devshots/material-pass-capture/frames/kestrel-lod1-inspect.png"
   ],
   "remaining": "Inspect actual LOD transitions in ordinary gameplay, including other viewing angles and light separation; measure frame time on representative hardware. Kestrel material-truth V6 tests cannot complete because their expected build report is absent.",
-  "performance": "Matched isolated previews report 38 draws before and after; existing texture and material counts are unchanged. Cyan geometry increases from 8 to 18 triangles. Release GLB grows from 602,284 to 626,468 bytes. Gameplay frame time is unmeasured."
+  "performance": "Matched isolated previews report 38 draws before and after; existing texture and material counts are unchanged. Cyan geometry increases from 8 to 18 triangles. Release GLB grows from 602,284 to 626,468 bytes. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

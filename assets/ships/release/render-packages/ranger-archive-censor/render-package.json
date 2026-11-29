@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c64f37ea996dc4f1ef43631184391fa3ba9cdeb5f229db69987d9ec18888c208",
+  "contentHash": "2bbd86800763e39e2893b226b64d3aef7b6d3e68d57de54bc253f630e05e1dba",
   "dynamicGroups": [
     {
       "id": "sf.render.ranger-archive-censor.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -5060,8 +5060,8 @@
       "uri": "ranger_archive_censor.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -8750,7 +8750,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ranger_archive_censor.glb"
   },
-  "runtimeHash": "871e30861b0910ed3ac5138ffc21bc075e4b0adf64aa1bed54f737dc65328b4f",
+  "runtimeHash": "1244d59008057e35650e1a2c0e89fa9a66fcfd162a6400ac5e2aaada3cc1f407",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

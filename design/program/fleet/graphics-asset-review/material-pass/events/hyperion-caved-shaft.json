@@ -1,9 +1,19 @@
 {
   "packageKey": "hyperion-caved-shaft",
-  "packageSha256": "e1273ceeb0adb714e59cbca83c12e86a5669851b7f6b16a5dd63f8369d6d930f",
+  "packageSha256": "67857f19f35874268c95755892fd306c4faad42749032d75bff044089d35d6b0",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Simple ring and mast appear in this isolated view. Bright shapes may be preview-environment effects; inspect gameplay placement. Adventure sector data references this package as a landmark; its actual in-world composition has not been visually checked. A developer sector-jump fixture reached its recorded POI, but the nearby scene was severely washed out and the rim could not be reliably distinguished in that frame; the fixture is not an ordinary-travel check. Scene traversal identified the shaft as an off-screen authored-loading stand-in in the fixture, so this does not establish its in-world appearance. A separate nearby hull-rack stand-in was responsible for a washed-out shape in one run; hiding that boundary removed the shape. Subsequent runs varied its position, preventing a matched material comparison. A matched isolated preview of the compressed candidate shows the previously flat rim with rock detail, while preserving the hollow center and mast. Both previews reported two draws.",
+  "reviewed": "Isolated packaged inspect view. Simple ring and mast appear in this isolated view. Bright shapes may be preview-environment effects; inspect gameplay placement. Adventure sector data references this package as a landmark; its actual in-world composition has not been visually checked. A developer sector-jump fixture reached its recorded POI, but the nearby scene was severely washed out and the rim could not be reliably distinguished in that frame; the fixture is not an ordinary-travel check. Scene traversal identified the shaft as an off-screen authored-loading stand-in in the fixture, so this does not establish its in-world appearance. A separate nearby hull-rack stand-in was responsible for a washed-out shape in one run; hiding that boundary removed the shape. Subsequent runs varied its position, preventing a matched material comparison. A matched isolated preview of the compressed candidate shows the previously flat rim with rock detail, while preserving the hollow center and mast. Both previews reported two draws. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (4 draws) through the packaged-file look harness, package sha256 67857f19f358.",
   "changes": "Mapped existing silicate rock onto the shaft rim in source and KTX2 release and refreshed its render package; geometry is unchanged.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on FallenMast 0.62/0.58/0.48",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 2 materials, 4 draws at the inspect framing",
+    "R22 5 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/world-material-review-a/place_hyperion_caved_shaft_inspect.png",
     ".devshots/world-material-review-a/_sheet_inspect.png",
@@ -14,8 +24,10 @@
     ".devshots/hyperion-shaft-focus-fixture/without-hull-rack.png",
     ".devshots/hyperion-rim-ktx-isolated/package-visual/hyperion-caved-shaft-current-inspect.png",
     ".devshots/hyperion-rim-ktx-isolated/package-visual/hyperion-caved-shaft-candidate-inspect.png",
-    "test/seed-sc-03-caved-shaft-4242.test.mjs"
+    "test/seed-sc-03-caved-shaft-4242.test.mjs",
+    ".devshots/material-pass-capture/frames/hyperion-caved-shaft-inspect.png"
   ],
   "remaining": "Inspect the loaded shaft on ordinary Adventure travel, review its simple silhouette and plain mast, and measure representative GPU residency and gameplay performance. Investigate the hull-rack stand-in separately.",
-  "performance": "Both isolated previews reported two draws. Release grows from 20,440 to 117,420 bytes with one 512px KTX2 texture; actual GPU residency and gameplay frame time are unmeasured."
+  "previousVerifiedSha256": "e1273ceeb0adb714e59cbca83c12e86a5669851b7f6b16a5dd63f8369d6d930f",
+  "performance": "Both isolated previews reported two draws. Release grows from 20,440 to 117,420 bytes with one 512px KTX2 texture; actual GPU residency and gameplay frame time are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

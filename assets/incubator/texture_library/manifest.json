@@ -1,0 +1,630 @@
+{
+  "about": "Recovered generated texture library. Source images are full resolution; derive sized/compressed release textures from these rather than loading them directly. Every entry records its exact generation prompt so the look can be reproduced or extended.",
+  "recoveredFrom": "Codex thread 01a2160e-0da1-7d72-af92-f8c3fc102241, 2026-11-25/28",
+  "recoveredOn": "2026-11-28",
+  "count": 53,
+  "families": [
+    "armor",
+    "atlas",
+    "container",
+    "deck",
+    "detail",
+    "engine",
+    "hull",
+    "landmark",
+    "metal",
+    "organic",
+    "paint",
+    "rock",
+    "scrap",
+    "tech",
+    "weapon",
+    "wreck"
+  ],
+  "textures": [
+    {
+      "name": "foundry_deck_charcoal_dark",
+      "family": "deck",
+      "file": "assets/incubator/texture_library/source/foundry_deck_charcoal_dark.png",
+      "purpose": "Swarm foundry deck: dark charcoal seamless steel, fine mottling, restrained grime.",
+      "prompt": "Use case: stylized-concept\nAsset type: tileable base-color texture for a top-down 3D space game industrial foundry floor.\nPrimary request: a seamless square tile of dark, neutral charcoal steel, subtly worn by industrial use, with fine mottling, shallow scratches and restrained grime. Realistic material detail, broad low-contrast variation; evenly lit orthographic flat surface, no baked highlights or shadows. It will repeat across large deck plates underneath gameplay.\nConstraints: perfectly seamless across all four edges, no panel seams, no bolts, no text, no logos, no objects, no strong directional marks, no perspective, no border. Keep mid-dark values consistent and avoid bright features.",
+      "bytes": 2208447,
+      "sha256": "7e11e460d7814c2fb0b8f6618e607f5026fe65580a91324ea88f7d2abadda007",
+      "sourceGenerationId": "exec-525f47b0-83c0-4fe0-8c0e-d971963c6bdd",
+      "liveAt": []
+    },
+    {
+      "name": "foundry_deck_light_worn",
+      "family": "deck",
+      "file": "assets/incubator/texture_library/source/foundry_deck_light_worn.png",
+      "purpose": "Foundry deck: light grey worn steel plate, broad industrial abrasion readable at distance.",
+      "prompt": "Use case: stylized-concept\nAsset type: seamless tileable base-color texture for a top-down science-fiction factory floor, seen from far above in a game.\nPrimary request: neutral light gray worn steel plate surface with broad visible industrial abrasion, irregular fine scuffs and rubbed patches; enough contrast to read from a distance, not overly busy. Even diffuse lighting, orthographic flat material scan, no baked shadows or reflections. Tile seamlessly on all four edges.\nConstraints: no seams, rivets, panels, symbols, letters, objects, border or perspective; no strong directional marks, no black or white extremes.",
+      "bytes": 2631720,
+      "sha256": "7d1f4832f9ba044c1a47b15ba6f63c0ecce4804d29a22e1bee8a350eff0b9735",
+      "sourceGenerationId": "exec-62673043-8a41-4a7a-89ac-ef933297a7ff",
+      "liveAt": []
+    },
+    {
+      "name": "painted_ochre_industrial_worn",
+      "family": "paint",
+      "file": "assets/incubator/texture_library/source/painted_ochre_industrial_worn.png",
+      "purpose": "Muted warm ochre painted steel, rubbed paint and dark scuffs (industrial machines).",
+      "prompt": "Use case: stylized-concept\nAsset type: repeatable base-color material for a small industrial mining machine in a 3D space game.\nPrimary request: weathered painted steel in muted warm ochre yellow, with broad irregular rubbed paint, small dark metal scuffs and sparse grime, enough surface character to read from a distance. Flat orthographic material scan, even diffuse light.\nConstraints: seamless tile on all edges; no seams, bolts, labels, numbers, warning stripes, logos, objects, perspective, specular highlights, shadows, or dramatic color variations.",
+      "bytes": 2669794,
+      "sha256": "a1089c0c2846abbad0a4972571767d9c555a1278d1b5544e3884b5b62ae96aeb",
+      "sourceGenerationId": "exec-9a05c2ac-0273-496f-92e3-25da8c981f9c",
+      "liveAt": []
+    },
+    {
+      "name": "painted_navy_alloy_worn",
+      "family": "paint",
+      "file": "assets/incubator/texture_library/source/painted_navy_alloy_worn.png",
+      "purpose": "Dark desaturated navy painted alloy, restrained abrasion (customs pylon).",
+      "prompt": "Use case: stylized-concept\nAsset type: seamless base-color texture for a space game customs scanner pylon, viewed from a distance.\nPrimary request: dark desaturated navy-blue painted industrial alloy, with broad restrained abrasion and fine material grain, sparse light scratches, subtle wear variation. Flat orthographic surface, evenly lit, realistic game material.\nConstraints: tile seamlessly across every edge; no panels, panel seams, rivets, symbols, lettering, light sources, strong shadows, perspective, or objects. Preserve a subdued cool navy value and avoid orange rust or high-contrast noise.",
+      "bytes": 2372392,
+      "sha256": "1c12008c4df462f32844bb42cd215eb1d3de016badc3685f7ff670a5a58279fd",
+      "sourceGenerationId": "exec-d3488dbe-13af-49dc-b02f-132b18bb4105",
+      "liveAt": []
+    },
+    {
+      "name": "hull_sheet_edit_panel_preserved_a",
+      "family": "hull",
+      "file": "assets/incubator/texture_library/source/hull_sheet_edit_panel_preserved_a.png",
+      "purpose": "Edited 256 hull sheet: wear added, panel seams and rivets preserved.",
+      "prompt": "Use case: precise-object-edit\nAsset type: existing 256x256 base-color material sheet for a 3D space warship, multiplied by its existing hull colors.\nInput image: Image 1 is the edit target.\nPrimary request: add subtle realistic industrial wear and fine brushed-metal grain to the existing light gray panel faces, with restrained edge wear and sparse small scuffs. Preserve the precise positions and proportions of all existing panel seams and rivets, and preserve the bright neutral gray overall value so the game's existing color tints remain intact.\nConstraints: front-on flat material scan; no lighting or shadows, no new seams or large shapes, no text or logos, no strong color casts; keep detail subtle and legible when downscaled; preserve exact square framing.",
+      "bytes": 2172236,
+      "sha256": "bde6818a1c3b761f3667b424f029c9d908bcd7d2a44496be7bcf1824963c3fdf",
+      "sourceGenerationId": "exec-d7840cb7-84f2-4040-9d15-90db526db547",
+      "liveAt": []
+    },
+    {
+      "name": "hull_sheet_edit_panel_preserved_b",
+      "family": "hull",
+      "file": "assets/incubator/texture_library/source/hull_sheet_edit_panel_preserved_b.png",
+      "purpose": "Edited hull sheet for dark tints: per-panel value variation, seams preserved.",
+      "prompt": "Use case: precise-object-edit\nAsset type: repeatable base-color sheet for a 3D space warship, multiplied by dark existing hull colors and viewed at game distance.\nImage 1: edit target. Preserve the exact arrangement, sizes, boundaries and fastener locations of every panel; keep the square framing.\nPrimary request: give each panel restrained but plainly visible variation in neutral pale gray value and irregular broad worn patches, with small chips around edges and sparse scuffing; realistic painted metal, professional game material. Larger-scale texture should remain legible after reduction to 256 pixels.\nConstraints: neutral light-gray overall, moderately low contrast, evenly illuminated base color; no new seams, lettering, logos, symbols, orange rust, directional shadows, heavy grime, high-contrast noise, or perspective.",
+      "bytes": 2146486,
+      "sha256": "b7f60bc5f318295a0080cf8d5887407cf6eec2a046b8c3dfb8f935e320285f3b",
+      "sourceGenerationId": "exec-56259644-a1b3-437a-bbf3-511564efc2b4",
+      "liveAt": []
+    },
+    {
+      "name": "hull_sheet_edit_panel_interiors",
+      "family": "hull",
+      "file": "assets/incubator/texture_library/source/hull_sheet_edit_panel_interiors.png",
+      "purpose": "Edited hull sheet: panel interiors aged, all edges/rivets preserved.",
+      "prompt": "Use case: precise-object-edit\nAsset type: game warship base-color texture sheet.\nImage 1 is the edit target. Edit ONLY the interior color of the existing panels. Preserve every original panel edge and every rivet in its exact original position: there are exactly FOUR horizontal rows. Keep the exact 256x256 square composition.\nAdd noticeable but restrained broad irregular wear and tonal variation within each panel, like aged neutral light-gray painted steel, plus a few scratches. Preserve the bright gray mean value and existing dark fine outlines. No new lines, seams, rivets, panels, words, logos, rust, directional lighting, shadows, or perspective. This will be reduced to 256x256 for gameplay.",
+      "bytes": 1940339,
+      "sha256": "ddf0b677e34868a2ac2a24e0bcb91237b3743fc3a64ec4eb88d2c72e2d00b605",
+      "sourceGenerationId": "exec-4d85aedf-a8c4-4a72-98c0-1360f5d0f35b",
+      "liveAt": []
+    },
+    {
+      "name": "paint_multiplier_near_white_chips",
+      "family": "paint",
+      "file": "assets/incubator/texture_library/source/paint_multiplier_near_white_chips.png",
+      "purpose": "Near-white paint multiplier with chipped-metal detail (crusher).",
+      "prompt": "Use case: stylized-concept\nAsset type: tileable color-modulation texture for a small painted metal industrial crusher in a 3D game; the game multiplies this sheet by its existing ochre paint color.\nPrimary request: nearly white neutral-gray painted metal, with subtle medium-scale scuffs, mild irregular paint wear and a few darker exposed-metal chips visible at small scale. Even overall brightness; workmanlike, realistic, restrained.\nConstraints: square seamlessly tileable flat orthographic surface, white-to-light-gray only, no color cast; no panels, seams, fasteners, logos, text, objects, directional shadows, perspective, or border.",
+      "bytes": 2790962,
+      "sha256": "376cdc056fcb3c0ab46deedc6282c76ba7350dec3d365420a71eb0b7a749ac20",
+      "sourceGenerationId": "exec-10481452-2790-432c-8d59-0595982bde6e",
+      "liveAt": []
+    },
+    {
+      "name": "rock_igneous_granular",
+      "family": "rock",
+      "file": "assets/incubator/texture_library/source/rock_igneous_granular.png",
+      "purpose": "Asteroid cross-section: granular igneous rock, mineral grains, subtle fractures.",
+      "prompt": "Create a seamless tileable PBR base-color texture for an asteroid mining game's exposed cross-section: a continuous natural granular igneous rock face with interlocking fine mineral grains and irregular subtle fractures, medium dark neutral warm gray and subdued rusty brown, no single dominant crack, no linear stripes, no large isolated marks, no geometric grid, no directional grain. Orthographic flat front view, even diffuse lighting, low contrast, realistic high-frequency detail, no cast shadows, no highlights, no ambient occlusion baked into crevices. Edge-continuous on all four sides for repeating; image only, no frame, text, objects, or perspective.",
+      "bytes": 3586215,
+      "sha256": "1ee39a520a94e9d80ed67cd0e4bfd8c9b4ea9d9ca398f5f6f116a0f2a7c338c6",
+      "sourceGenerationId": "exec-8bd51255-fd3e-404e-833f-8f5272799140",
+      "liveAt": []
+    },
+    {
+      "name": "rock_silicate_low_contrast",
+      "family": "rock",
+      "file": "assets/incubator/texture_library/source/rock_silicate_low_contrast.png",
+      "purpose": "Silicate asteroid albedo, low contrast, no baked lighting (engine-lit).",
+      "prompt": "Use case: photorealistic-natural. Asset type: tileable PBR base-color texture for a top-down sci-fi mining game. Image 1 is the existing rock surface reference. Create a square, seamless tiling asteroid silicate rock albedo in the same muted warm gray-brown and rusty mineral palette. Preserve restrained geological variation and fine natural granular detail, but use much lower contrast and a relatively even, matte surface. Remove baked directional lighting, bright raised ridges, deep black cracks, cast shadows and specular highlights: the game engine supplies lighting and normal detail. Orthographic flat texture only, edge-to-edge, no objects, no text, no borders.",
+      "bytes": 2891210,
+      "sha256": "17b30ddcffedc672b49a397b8fcf66bc4a1b33d7f47971ce179e10d2982e2a41",
+      "sourceGenerationId": "exec-7d789a8a-e61d-4afb-b4c3-64c57d50c4d0",
+      "liveAt": []
+    },
+    {
+      "name": "foundry_deck_charcoal_oxidised",
+      "family": "deck",
+      "file": "assets/incubator/texture_library/source/foundry_deck_charcoal_oxidised.png",
+      "purpose": "Foundry floor: dark charcoal steel, scuffs, pitting, tiny warm oxidised flecks.",
+      "prompt": "Use case: photorealistic-natural. Asset type: seamless repeating PBR base-color texture for a top-down industrial space foundry floor. Flat overhead square texture, edge to edge, dark neutral charcoal steel, restrained fine scuffs, subtle pitting and uneven metal wear, with a few tiny warm oxidized flecks. Low-contrast details visible at gameplay scale; no large shapes, no panels or seams, no writing, logos or markings. Even diffuse illumination, no cast shadows, highlights, perspective or directional light; the game engine supplies lighting. Tile seamlessly on all four edges.",
+      "bytes": 2717002,
+      "sha256": "390cefe63878538806d6535c9a5e79abc82507abcbca52a9721d29ad5734297c",
+      "sourceGenerationId": "exec-a31ff5bb-8958-43d1-97ac-44e8f9c2e404",
+      "liveAt": []
+    },
+    {
+      "name": "hull_panel_multiplier_neutral",
+      "family": "hull",
+      "file": "assets/incubator/texture_library/source/hull_panel_multiplier_neutral.png",
+      "purpose": "Neutral grey hull-plate multiplier: rubbed paint, scuffs, chips, subtle streaks.",
+      "prompt": "Use case: photorealistic-natural. Asset type: neutral, seamless PBR base-color multiplier for stacked spacecraft hull plates, top-down 3D space game. Square tileable texture, flat orthographic view, light neutral gray painted industrial metal with medium-scale irregular rubbed paint, restrained scuffs, small chips and subtle streaks; natural varied but not noisy. No large panels, no baked seams, no writing, symbols, lighting, gradients, highlights or hard shadows. Edge to edge, low-to-moderate contrast, neutral gray so the game material can tint it.",
+      "bytes": 2171674,
+      "sha256": "a1fc18d6658b1bb7ea2d3fdbdf2fefc321e655439ee2e43a5f53b5ac6bfe769e",
+      "sourceGenerationId": "exec-643c24fb-7fad-4f17-9030-b04431e97148",
+      "liveAt": []
+    },
+    {
+      "name": "hull_multiplier_near_white_235",
+      "family": "hull",
+      "file": "assets/incubator/texture_library/source/hull_multiplier_near_white_235.png",
+      "purpose": "Near-white (RGB 235) worn-metal multiplier, visible under colour tints.",
+      "prompt": "Create a seamless PBR albedo multiplier based on this same worn metal. Make the overall surface near-white (approximately RGB 235,235,235) with subtle mid-gray scratches, chips, and paint scuffs. Keep it neutral, flat and evenly lit, with no shadows, gradients, markings or borders. The texture must retain visible worn-metal character when multiplied by an already colored material; tile edge-to-edge.",
+      "bytes": 2334451,
+      "sha256": "26689a0fb6868fa3569a96464ac6f530f5b2a096ded58bb7ca52b5729178235c",
+      "sourceGenerationId": "exec-629592a1-a45c-4421-87f0-c6764e097850",
+      "liveAt": []
+    },
+    {
+      "name": "solar_cells_fine_grid",
+      "family": "tech",
+      "file": "assets/incubator/texture_library/source/solar_cells_fine_grid.png",
+      "purpose": "Solar panel: navy-black silicon cells, fine grid, silver busbars, space scuffs.",
+      "prompt": "Create a square seamless PBR base-color texture for photovoltaic solar panels on a working spacecraft. Orthographic flat surface only, deep navy blue-black crystalline silicon cells arranged in a precise fine square grid, subtle fine silver busbars and realistic gentle cell-to-cell variation, restrained scuffs from space use. Even neutral lighting, no perspective, no cast shadows, no glow, no frame, no lettering or logos. Tile cleanly edge to edge. Designed to be multiplied over a dark blue solar cell material in a top-down game.",
+      "bytes": 2338842,
+      "sha256": "e48585847f17c98aac1f0d7d999b004357b6fca4a1eed75c5ea55ab18645fcd0",
+      "sourceGenerationId": "exec-8a1b9baf-d7ca-4f6c-8364-1cbc665ef45d",
+      "liveAt": []
+    },
+    {
+      "name": "solar_cells_4x4_cobalt",
+      "family": "tech",
+      "file": "assets/incubator/texture_library/source/solar_cells_4x4_cobalt.png",
+      "purpose": "Solar panel: 4x4 rich cobalt/navy cells, crisp pale conductive lines.",
+      "prompt": "Create a seamless, square spacecraft photovoltaic panel base color texture, directly overhead. Exactly a 4 by 4 grid of large richly saturated cobalt and navy blue silicon cells separated by crisp thin pale blue-silver conductive lines; subtle fine vertical busbars inside each cell. The large grid must be plainly visible when the image is reduced to 64 pixels wide. Even flat diffuse color, no directional highlights, no shadows, no perspective, no frame, no text, no logo, tile cleanly. Texture only.",
+      "bytes": 1167174,
+      "sha256": "321f1302de05571f800617fb90569d57e779882209e186d3a96abf0cf38c6712",
+      "sourceGenerationId": "exec-a27ea913-d6a4-4778-b8bf-984489d2e0dd",
+      "liveAt": []
+    },
+    {
+      "name": "maintenance_walkway_grating",
+      "family": "deck",
+      "file": "assets/incubator/texture_library/source/maintenance_walkway_grating.png",
+      "purpose": "Industrial walkway deck: cool grey plates, regular small dark grate slots.",
+      "prompt": "Square seamless PBR albedo texture for a spacecraft industrial maintenance walkway, flat orthographic top-down material texture. Medium cool gray painted steel deck plates with a clear, regular pattern of closely spaced small dark rectangular anti-slip perforations, subtle worn edges and tiny scratches. Plausible metal grating, readable at small game scale; evenly lit, no perspective, no deep shadows, no lighting gradients, no raised geometry, no borders, no text or logos. Tile cleanly edge to edge.",
+      "bytes": 2257664,
+      "sha256": "cbdd8363b4b0e66b81c280a835be8c3ee7e12bc7c7ec0b540d7b11b5155b8889",
+      "sourceGenerationId": "exec-8ce25be9-f680-4fe2-9864-c269123e85c6",
+      "liveAt": []
+    },
+    {
+      "name": "authority_panels_multiplier",
+      "family": "paint",
+      "file": "assets/incubator/texture_library/source/authority_panels_multiplier.png",
+      "purpose": "Near-white authority-equipment multiplier: broad panel grid seams, fine detail.",
+      "prompt": "A square seamless PBR albedo MULTIPLIER texture for painted metal sci-fi authority equipment in a top-down game. Near-white light gray base, clearly visible medium-gray fine panel seams forming a simple large rectangular panel grid, small flush fasteners, subtle brushed paint wear and chips. Neutral grayscale only so underlying navy paint remains visible when multiplied. Flat orthographic surface, evenly lit, no perspective, no cast shadows, no text, no logos, no borders. Grid must remain legible at 100 pixels wide; clean professional hard-surface design.",
+      "bytes": 2328651,
+      "sha256": "d58b384aed5cdd763d5c111fc28c2e94f5c58fab6c504d800aa2893e8fa1a900",
+      "sourceGenerationId": "exec-593c459f-ed9f-4a7b-ba2c-24fe81b96374",
+      "liveAt": []
+    },
+    {
+      "name": "foundry_deck_scuffed_grey",
+      "family": "deck",
+      "file": "assets/incubator/texture_library/source/foundry_deck_scuffed_grey.png",
+      "purpose": "Heavy foundry floor: light grey, broad scuffs, scrape streaks, soot.",
+      "prompt": "Seamless square PBR albedo multiplier for a heavy industrial spacecraft foundry floor, viewed directly overhead. Light neutral gray painted steel with clearly visible dark gray broad scuffs, irregular scrape streaks, soot marks and scattered small chipped areas distributed unevenly over the entire surface. Restrained realistic used metal, not clean or shiny. Make the large wear marks readable when viewed at 100 pixels wide. Grayscale only, near-white base for multiplying an existing dark floor color, even diffuse lighting, no perspective, no shadows, no panel seams, no bolts, no text, no logos, tile seamlessly on all edges.",
+      "bytes": 3485836,
+      "sha256": "8a3d271d488551fba2281ed5309d1653aca118af26d0c2a2bc067892bafaac64",
+      "sourceGenerationId": "exec-f017a295-e0ae-420b-a9a5-0377d41ec7bb",
+      "liveAt": []
+    },
+    {
+      "name": "cargo_container_corrugated",
+      "family": "container",
+      "file": "assets/incubator/texture_library/source/cargo_container_corrugated.png",
+      "purpose": "Cargo container multiplier: vertical corrugated ribs, near-white paint, scratches.",
+      "prompt": "Seamless PBR base-color MULTIPLIER texture for the outside of a space cargo container, flat straight-on orthographic surface. Near-white neutral gray painted steel with evenly spaced vertical corrugated reinforcement ribs, subtle scratches and shipping wear, a few narrow horizontal structural seams. No lettering, logos, symbols, painted hazard stripes, shadows or perspective. Grayscale so existing teal paint can show through. Realistic industrial material, readable ribbing at game scale, edges tile seamlessly.",
+      "bytes": 1957119,
+      "sha256": "cf41bab8435f35d0492f7979400327ca8056e8ba1bed4938f3444f6c5593b8f2",
+      "sourceGenerationId": "exec-5a70056f-635f-4bfb-bfcd-36360eaf9264",
+      "liveAt": []
+    },
+    {
+      "name": "comms_dish_parabolic",
+      "family": "tech",
+      "file": "assets/incubator/texture_library/source/comms_dish_parabolic.png",
+      "purpose": "Circular parabolic comms dish surface, radial segments, centred for UV mapping.",
+      "prompt": "Create a single game texture, orthographic top-down view of a circular parabolic spacecraft communications dish surface for UV mapping. The circular dish fills nearly the entire square canvas, perfectly centered, with subtle radial segmented off-white ceramic-metal panels, fine concentric joints, tiny fasteners and restrained exposure wear. Neutral diffuse albedo only, evenly lit, no cast shadows, no highlights, no depth perspective, no antenna feed, no labels, no text, no background scene. Outside the circle use the same pale metal color. Realistic space-industrial game asset texture.",
+      "bytes": 2387437,
+      "sha256": "54f94a4c247b30b1b5038c63f655a80ffb1d31671ada54a158a92ee10ca9450a",
+      "sourceGenerationId": "exec-1b549458-8636-4e0c-a292-15e6abddd8b0",
+      "liveAt": []
+    },
+    {
+      "name": "weapon_housing_ceramic_grey",
+      "family": "weapon",
+      "file": "assets/incubator/texture_library/source/weapon_housing_ceramic_grey.png",
+      "purpose": "Weapon housing: warm light grey ceramic metal, machined rectangular detail.",
+      "prompt": "A flat, seamless tileable neutral albedo texture for a small industrial spacecraft weapon housing, top-down orthographic game material. Muted warm light gray painted ceramic metal, restrained fine surface wear, precision-machined rectangular panel seams, small screws and service access plates scaled for a compact sci-fi turret housing. Natural understated contrast, realistic professional game asset, consistent lighting, no shadows, no perspective, no text, no logos, no isolated object, no large central feature. Square image, seamless repeat.",
+      "bytes": 2445741,
+      "sha256": "989e1b99b18328eaf891412e1eb03e2cf9015356bf49cb2d5ba6d8cb56308382",
+      "sourceGenerationId": "exec-a1861966-799a-467b-b738-05ebc00165cd",
+      "liveAt": []
+    },
+    {
+      "name": "salvage_steel_rusted",
+      "family": "metal",
+      "file": "assets/incubator/texture_library/source/salvage_steel_rusted.png",
+      "purpose": "Worn steel plating for salvage machines: grey with restrained rust patches.",
+      "prompt": "Create a single square, seamless tileable game texture: orthographic top-down flat albedo of worn industrial steel plating for a space salvage machine. Neutral medium gray steel with restrained reddish-brown rust patches, small scratches, shallow pitting, and faint irregular seams between steel plates. Realistic photographed metal, low contrast and evenly illuminated, no shadows, no highlights, no perspective, no 3D objects, no text, no logos, no wood, no repeating narrow stripes. The four edges must tile seamlessly. This is a material texture map, not a rendered scene.",
+      "bytes": 3105330,
+      "sha256": "94ab35fbacb2c4d8bd511cb9716d275b248c5af750eff0f60fe0cfa040234ecf",
+      "sourceGenerationId": "exec-236f464e-3b10-4b85-a3e4-f8a5571bcfbf",
+      "liveAt": []
+    },
+    {
+      "name": "monolith_carved_stone",
+      "family": "rock",
+      "file": "assets/incubator/texture_library/source/monolith_carved_stone.png",
+      "purpose": "Ancient carved monolith: cool mid-grey basalt, engraved geometric channels. [LIVE]",
+      "prompt": "A single square tileable PBR base-color texture for ancient carved monolith stone in a realistic space game. Flat orthographic surface only: cool mid-gray weathered basalt, fine subtle granular wear, restrained shallow engraved geometric channels with sparse chips, no symbols or writing. Even neutral albedo illumination, no perspective, shadows, highlights, objects, cracks crossing the entire tile, or colored lights. Seamless edges, readable but not noisy at game scale.",
+      "bytes": 3467226,
+      "sha256": "afaa0ae1567afcf14cd2731e4bbcc3c154a15338a8bfa731245b7be441f9b03a",
+      "sourceGenerationId": "exec-87d3a1a0-e45f-4d1f-835b-49b4b0fd0061",
+      "liveAt": [
+        "assets/ships/parts/textures/monolith_carved_stone.png"
+      ]
+    },
+    {
+      "name": "fungal_membrane_pale",
+      "family": "organic",
+      "file": "assets/incubator/texture_library/source/fungal_membrane_pale.png",
+      "purpose": "Dry pale fungal membrane: fibres and folded lamellae on an alien relay organ.",
+      "prompt": "Create a seamless tileable PBR base-color texture for a dry pale gray-beige fungal membrane on a small alien relay organ in a realistic industrial science-fiction game. Fine organic fibers and subtle folded lamellae, weathered chalky gray with restrained tonal variation, no large shapes, no lighting, no cast shadows, no highlights, no text, no symbols. Orthographic flat material swatch filling the square image. Design to remain readable at small scale.",
+      "bytes": 3806316,
+      "sha256": "3403e152a8ab608288808709a5427ff7f01861112a5fa1d854c3a3e6b20a75b8",
+      "sourceGenerationId": "exec-eeea1c77-bc82-4754-bb87-fea8e09ec4e7",
+      "liveAt": []
+    },
+    {
+      "name": "atlas_edit_bluish_islands",
+      "family": "atlas",
+      "file": "assets/incubator/texture_library/source/atlas_edit_bluish_islands.png",
+      "purpose": "Edited station atlas: detail inside bluish-grey islands, UV layout preserved.",
+      "prompt": "Edit this game texture atlas in place. Preserve the exact positions, silhouettes, sizes and colors of every UV island, ring, dark shape, orange patch and yellow circles, and the same canvas. Within the large bluish-gray rectangular islands only, add subtle physically plausible worn painted industrial steel texture: fine scratches, slight grime and restrained panel-edge wear. Keep the existing dark background and all blank gaps unchanged. No new shapes, text, logos, lighting or perspective. This is a flat UV atlas, not an object render.",
+      "bytes": 1569399,
+      "sha256": "2eac286c8e7cc78265d8ddb053c3f12df543d9e146acc7aeb6351be38321629e",
+      "sourceGenerationId": "exec-690f3f81-4bb2-4b58-80d0-3bd6f5a07fc3",
+      "liveAt": []
+    },
+    {
+      "name": "atlas_edit_station_1024",
+      "family": "atlas",
+      "file": "assets/incubator/texture_library/source/atlas_edit_station_1024.png",
+      "purpose": "Edited 1024 station atlas: islands and black/gold/orange detail preserved.",
+      "prompt": "Edit this exact 1024x1024 UV texture atlas for a heavy industrial space station. Preserve absolutely the layout, boundaries, positions, colors and shapes of all existing UV islands and all black, gold, orange and circular details. Keep a flat orthographic texture atlas, not a scene. Within the existing broad gray-blue rectangular metal regions only, add understated realistic industrial metal panel details: fine shallow seams, subtle scuffs, occasional small rivets, restrained variations in rough painted steel. The panel detailing should remain legible but subtle. Do not change circular ring regions, add text, perspective, shadows, objects, new islands, borders or rearrange any region. Preserve the original overall color and brightness.",
+      "bytes": 1600120,
+      "sha256": "18429ca99cdca70e053c954f3b2dcdae9ae37a669658158db3108cddf7370f65",
+      "sourceGenerationId": "exec-abd097e5-a93a-4e8b-a7f9-ede008d19388",
+      "liveAt": []
+    },
+    {
+      "name": "hull_torn_cross_section",
+      "family": "wreck",
+      "file": "assets/incubator/texture_library/source/hull_torn_cross_section.png",
+      "purpose": "Ship hull cross-section: heat-scorched charcoal, torn layered fibres, soot.",
+      "prompt": "Create a seamless square PBR base-color texture for the broken exposed cross-section of a large science-fiction spaceship hull: dark charcoal gray heat-scorched industrial metal, fine irregular torn layered metal fibers, soot, restrained oxidized edges, occasional small embedded flecks and fine cracks. Surface is richly detailed but subtle enough at game scale. Orthographic flat texture only, even diffuse lighting, no directional light, no cast shadows, no perspective, no objects, no logos, no text, no bright orange glowing lava. Seamless repeating edges.",
+      "bytes": 3338747,
+      "sha256": "a4bbca3833956099081a3ea08d923c132a20c791a2ce69d69b99fed024e6ce75",
+      "sourceGenerationId": "exec-0d93b1f1-7f4b-43b5-85c8-96a69251634a",
+      "liveAt": []
+    },
+    {
+      "name": "ringworld_inhabited_surface",
+      "family": "landmark",
+      "file": "assets/incubator/texture_library/source/ringworld_inhabited_surface.png",
+      "purpose": "Ringworld inhabited surface: miniature industrial city blocks from above.",
+      "prompt": "Create a seamless tileable albedo texture for the inhabited surface of a derelict science-fiction ringworld, viewed perfectly straight from above. Dense but legible miniature industrial city blocks: weathered grey titanium deck plates, narrow service roads, recessed panel seams, subtle small vents and sparse warm markings. Realistic physically plausible material detail, restrained cool grey and warm brown palette, medium contrast, even diffuse lighting. No perspective, no shadows cast by large structures, no text, no logos, no border, no gaps, no emissive glow. The image is a square repeating surface map for a game, with edges designed to tile cleanly.",
+      "bytes": 3564556,
+      "sha256": "dcaf463b0787dbc47234312cb947abe5ff4de5d089b8348df620f2142b723e30",
+      "sourceGenerationId": "exec-af26caa0-e59e-49df-82a7-16519a2e223e",
+      "liveAt": []
+    },
+    {
+      "name": "hangar_floor_plate_grey",
+      "family": "deck",
+      "file": "assets/incubator/texture_library/source/hangar_floor_plate_grey.png",
+      "purpose": "Hangar floor plate: neutral light grey, brushed grain, small scuffs.",
+      "prompt": "Seamless square albedo texture for one worn industrial spacecraft hangar floor plate, seen directly from above. Neutral light grey steel with visible but restrained fine brushed metal grain, small scuffs and patches of wear, a few tiny scratches and pits. No plate boundaries, seams, tiles, bolts, text, graphics, lights, shadows, color casts or perspective. Even illumination and medium-low contrast, with most values light grey so a game engine can tint the surface dark. Designed to repeat at the edges. High-quality realistic game material, not a photograph of an object.",
+      "bytes": 2403166,
+      "sha256": "82705309ed7b2d9e313793585ab5d2466fd31f53d5866419f696dde1947f5895",
+      "sourceGenerationId": "exec-5145490d-c503-4ff2-83d0-8d463347dc5a",
+      "liveAt": []
+    },
+    {
+      "name": "brushed_steel_pale_silver",
+      "family": "metal",
+      "file": "assets/incubator/texture_library/source/brushed_steel_pale_silver.png",
+      "purpose": "Brushed steel edited to pale silver near-white, scratches preserved.",
+      "prompt": "Edit the supplied brushed steel albedo texture for a dark-tinted game surface: make the overall steel very pale silver, close to white, while preserving visible medium-gray scratches and scuffed streaks. Keep perfectly overhead flat diffuse lighting, no seams, no text or symbols, and maintain a seamless square texture. Moderate increase in scratch contrast so wear remains visible after the game darkens it.",
+      "bytes": 2422327,
+      "sha256": "4af62348af869813382219cc9521681411fcc59524bd41ec9c24ca5c869f4971",
+      "sourceGenerationId": "exec-730d566e-b9c0-4e06-a662-b57056146449",
+      "liveAt": []
+    },
+    {
+      "name": "rescue_capsule_hatch",
+      "family": "detail",
+      "file": "assets/incubator/texture_library/source/rescue_capsule_hatch.png",
+      "purpose": "Rescue capsule end hatch: octagonal recessed pressure hatch, graphite metal.",
+      "prompt": "Create a square, straight-on orthographic game texture for the end hatch of a small industrial space rescue capsule. One centered octagonal recessed pressure hatch filling most of the square, graphite gray painted metal, a few mechanical latches and subtle panel seams, lightly worn edges. The hatch should be clearly legible when downsampled to 200 pixels. Flat diffuse albedo texture, evenly lit, no cast shadows, no perspective, no surrounding object, no lettering, no symbols, no glow, neutral grayscale suitable for tinting. Seamless dark neutral border around the hatch.",
+      "bytes": 2137669,
+      "sha256": "ec63b3da3f57f1cf69c523241599bc31ac1e38324f74fcbcef7f1173257f3cd5",
+      "sourceGenerationId": "exec-8251f51a-da71-4bbd-94a2-26f97c72d98d",
+      "liveAt": []
+    },
+    {
+      "name": "engine_trim_cyan_stripes",
+      "family": "engine",
+      "file": "assets/incubator/texture_library/source/engine_trim_cyan_stripes.png",
+      "purpose": "Engine trim sheet: cyan stripes kept, graphite palette, service wear added.",
+      "prompt": "Edit this exact square game-engine trim-sheet texture. Keep the existing layout and all three horizontal cyan stripes in their exact locations and widths; retain the dark graphite color palette. Add restrained realistic spacecraft engine surface detail in the dark regions: fine metal grain, subtle panel seams, tiny fasteners, shallow maintenance plates and light edge wear, clear enough to read when mapped onto engine cylinders. Orthographic flat base-color texture, even lighting, no perspective, no text, no logos, no large objects, no cast shadows. Keep the cyan stripes crisp and uninterrupted. Return the complete square texture.",
+      "bytes": 2189953,
+      "sha256": "fd293154cde332cccf2fc5d91f3ecbef28b6291133f7fd9c9053a2c72e080b0a",
+      "sourceGenerationId": "exec-088fc5da-12d7-4849-8d2e-8446328e138c",
+      "liveAt": []
+    },
+    {
+      "name": "engine_trim_graphite_grid",
+      "family": "engine",
+      "file": "assets/incubator/texture_library/source/engine_trim_graphite_grid.png",
+      "purpose": "Engine trim sheet: graphite panel grid, grain and seam detail added.",
+      "prompt": "Edit this square spacecraft engine trim-sheet image. Keep the dark neutral graphite metal palette, the same simple panel-grid layout and rectangular service plate position. Add realistic visible but restrained metal grain, panel seams, seams around service covers, tiny fasteners, edge wear and fine industrial surface details. These details must remain legible when resized to 256x256 for a game. Flat base-color texture, orthographic and evenly lit, no reflections, perspective, large objects, text, symbols, decals, bright colors, or cast shadows. Keep tile edges unobtrusive.",
+      "bytes": 2391684,
+      "sha256": "9798335c7613d81b27bf5d05c6ef7822ccd7dbb55e83a5b9044ac0806753bd2a",
+      "sourceGenerationId": "exec-9722e6a2-ae12-4c9f-bd26-01106429c302",
+      "liveAt": []
+    },
+    {
+      "name": "foundry_deck_brushed_weld",
+      "family": "deck",
+      "file": "assets/incubator/texture_library/source/foundry_deck_brushed_weld.png",
+      "purpose": "Foundry floor: light grey brushed steel, irregular scuffs, weld and file marks.",
+      "prompt": "Create a seamless, square, top-down albedo texture for a sci-fi industrial foundry floor in a top-down space game. Neutral light gray unpainted brushed steel with clearly readable irregular scuffs, darker shallow abrasion, subtle weld and fine machining marks distributed across the surface. Medium restrained contrast so details remain visible when tinted dark charcoal in-game. Uniform diffuse illumination, no perspective, no directional shadows, no color cast, no text, no bolts, no large panel borders or grid (the game supplies those in geometry). Edges should tile seamlessly. This is a repeatable physically plausible flat color texture, not a render of a room.",
+      "bytes": 3354716,
+      "sha256": "0b4170113b0ef101d2cf70a04a0ee2fb2b15b099ebc135c933a0a031015f4566",
+      "sourceGenerationId": "exec-e3f81fab-e18c-40b0-a21b-fed48de7737f",
+      "liveAt": []
+    },
+    {
+      "name": "foundry_deck_pale_230",
+      "family": "deck",
+      "file": "assets/incubator/texture_library/source/foundry_deck_pale_230.png",
+      "purpose": "Foundry deck at RGB 230 for shader multiplication; pale silver.",
+      "prompt": "Create a square seamless base-color texture map for a sci-fi foundry deck. Pure top-down orthographic texture, not a scene. The surface must be VERY LIGHT off-white / pale silver (overall RGB around 230,230,230), because a game shader will multiply it by a very dark color. Add distributed clearly visible medium-gray scratches, patches of scraped steel and machining wear (roughly RGB 150-200) that read when the map is reduced to 256 pixels. Keep marks organically irregular and small relative to the image. Neutral grayscale, matte diffuse albedo, even illumination. No shadows, no perspective, no text, no large panel seams, no borders, no tiles or objects. Edges tile seamlessly.",
+      "bytes": 3138447,
+      "sha256": "bccadd8677131ba01424a11afbe77702519a90ecc77115cc55a06e716e0c0a36",
+      "sourceGenerationId": "exec-0a697af8-de6b-4156-9d7e-c30a0f2bcd15",
+      "liveAt": []
+    },
+    {
+      "name": "foundry_deck_plate_pale_worn",
+      "family": "deck",
+      "file": "assets/incubator/texture_library/source/foundry_deck_plate_pale_worn.png",
+      "purpose": "Single foundry floor plate: pale near-white, large-scale grey wear.",
+      "prompt": "A seamless square diffuse albedo texture for ONE worn industrial spaceship foundry floor plate, viewed straight down, no perspective. Pale near-white brushed steel overall (around RGB 230), with visible large-scale irregular medium-gray worn patches, clusters of scraped coating and several broad shallow gouges, spaced across the plate; the main marks should each span about 5 to 15 percent of the image so they survive reduction to 256 pixels and remain readable in a dark game. Smaller fine scratches secondary. Neutral grayscale, even flat lighting. The game already draws plate boundaries: no grid, borders, rivets, text, logos, objects, dramatic shadows or vignetting. Avoid a single distinctive repeated symbol. Tileable edges.",
+      "bytes": 3201342,
+      "sha256": "0c530af497b9d8e944b90e6483310c6aabfb01e999a38599aaa9ebfa604c704f",
+      "sourceGenerationId": "exec-167cf6c2-ec7e-4f92-a314-50b7c9d4e7a5",
+      "liveAt": []
+    },
+    {
+      "name": "scrap_metal_multiplier_orange",
+      "family": "scrap",
+      "file": "assets/incubator/texture_library/source/scrap_metal_multiplier_orange.png",
+      "purpose": "Scrap metal sheet as bright multiplier for an orange material (225-245).",
+      "prompt": "Square seamless base-color texture sheet for scrap metal pieces attached to a sci-fi asteroid in a top-down game. Flat orthographic view, very light neutral off-white/silver overall (RGB 225-245), meant to be multiplied by a bright orange material tint. Clearly readable but restrained thin gray panel seams, small rivets, scuffs and irregular worn steel details, with several varied metal plates, at a scale that remains visible at 256 pixels. Industrial, realistic and functional, no large dark blocks or heavy dirt, no shadows, no perspective, no colored regions, no text or logos. Even diffuse illumination; preserve brightness so the orange tint stays vivid. Tileable edges.",
+      "bytes": 2715454,
+      "sha256": "1040f5487fd604e351b19ee2644be780f647a18266f4ebf53cda7adb65327fcb",
+      "sourceGenerationId": "exec-5afc513b-b0f0-4ca9-ab69-21718113ae8e",
+      "liveAt": []
+    },
+    {
+      "name": "painted_charcoal_mining_machine",
+      "family": "paint",
+      "file": "assets/incubator/texture_library/source/painted_charcoal_mining_machine.png",
+      "purpose": "Dark charcoal painted steel for a compact mining machine; subtle scuffs.",
+      "prompt": "Create a square seamless game material texture, a straight-on orthographic close-up of dark charcoal industrial painted steel for a compact space mining machine. Restrained subtle scuffs, tiny irregular scratches and very fine worn flecks in the paint, realistic but low contrast, mostly uniform dark graphite color with neutral slightly warm tint. Even flat illumination, suitable as an albedo map. No big panel lines, no objects, no bolts, no lettering, no logos, no shadows, no vignette. Tileable edges.",
+      "bytes": 2048294,
+      "sha256": "b7b19d04fd83c01faeb1c9015fd49d1163b7c4b5e8f585c99b061426b3fe312a",
+      "sourceGenerationId": "exec-f9348124-69d2-427a-b3c9-b14ede119856",
+      "liveAt": []
+    },
+    {
+      "name": "painted_charcoal_chips_silver",
+      "family": "paint",
+      "file": "assets/incubator/texture_library/source/painted_charcoal_chips_silver.png",
+      "purpose": "Charcoal paint with chips exposing silver metal; hairline scratches. [LIVE]",
+      "prompt": "Square game texture albedo for dark charcoal painted industrial steel. Flat front view, evenly lit. Show clearly visible but realistic medium-scale irregular chips and rubbed scratches exposing muted silver-gray metal, with a few long hairline scrapes in varied directions and subtle mottled worn paint. Surface detail should remain recognizable when reduced to 256 pixels. Overall dark graphite with restrained contrast and no large geometric features. Seamless tile, no panel seams, no bolts, no text, no logo, no cast shadows or vignette.",
+      "bytes": 2347430,
+      "sha256": "47b936abdeee7edfa252c1a620c2e017f68b5b61dcb964f1b151933472e89e5f",
+      "sourceGenerationId": "exec-766e679e-a29a-4d64-88d1-558fc60ac119",
+      "liveAt": [
+        "assets/works/gas_tap/source/textures/gas_tap_paint_worn_v2.png"
+      ]
+    },
+    {
+      "name": "painted_cool_grey_mining_worn",
+      "family": "paint",
+      "file": "assets/incubator/texture_library/source/painted_cool_grey_mining_worn.png",
+      "purpose": "Light cool grey mining-machine paint: rubbed scuffs, thin scratches. [LIVE]",
+      "prompt": "Square seamless physically based game albedo texture, straight-on view of light cool gray industrial painted metal used on a working mining machine. Clearly visible but restrained irregular rubbed scuffs, thin scratches and small worn spots, no large rust or grime, even medium-light neutral gray overall. Fine and medium-scale texture visible after resizing. Flat even lighting, no perspective, no highlights or shadows, no bolts, seams, objects, text or logo.",
+      "bytes": 2869706,
+      "sha256": "b341bd2377dc6ce4a3e248c132f77e2b6defcbf4782bebbc9c7d2e58540a5ea4",
+      "sourceGenerationId": "exec-70c7c7e2-d1af-453a-a429-d5700f93811e",
+      "liveAt": [
+        "assets/works/extractor/source/textures/extractor_paint_worn_v2.png"
+      ]
+    },
+    {
+      "name": "painted_dark_brown_rubbed",
+      "family": "paint",
+      "file": "assets/incubator/texture_library/source/painted_dark_brown_rubbed.png",
+      "purpose": "Dark brown charcoal machinery paint: large rubbed patches, pale chips.",
+      "prompt": "Square seamless game albedo material for dark brown charcoal painted industrial steel machinery. Large and medium irregular patches of rubbed paint and clearly visible pale dull-metal chips mixed with smaller scrapes; broad clustered worn areas that remain clear when reduced to 128 pixels. Realistic restrained industrial wear, mostly dark graphite warm gray overall. Flat evenly lit texture only, no shadows, no perspective, no labels, no seams, no objects, no logos.",
+      "bytes": 2629750,
+      "sha256": "5431b069f90237cd9017f02863f84a0f9fc3f81cc02ba596c159b78e063f3412",
+      "sourceGenerationId": "exec-94866c36-954a-4e40-babd-30fe0ac973c7",
+      "liveAt": []
+    },
+    {
+      "name": "bulkhead_fractured_burnt",
+      "family": "wreck",
+      "file": "assets/incubator/texture_library/source/bulkhead_fractured_burnt.png",
+      "purpose": "Fractured freighter bulkhead: burnt charcoal/brown, torn sheet layers. [LIVE]",
+      "prompt": "Square tileable game albedo texture, orthographic flat view of the fractured interior of a space freighter bulkhead. Dark charcoal and weathered brown burned metal with jagged torn sheet layers, exposed metal ribs, scattered tiny broken conduits and heat discoloration, realistic industrial detail readable at 256 pixels. A continuous surface, not a complete object or a scene. Even neutral lighting, no shadows, no text, no labels, no logos, no bright glow, no dramatic perspective. Seamless edges.",
+      "bytes": 3041608,
+      "sha256": "5d73e5e31a4dc7e089de7392ce819ea460112536f2de4f469edf757f94431208",
+      "sourceGenerationId": "exec-a5beeb20-55f9-40f2-954d-8e13f2316614",
+      "liveAt": [
+        "assets/incubator/wreck_aftermath_pack/maps/liner_damaged_bulkhead_v1.png"
+      ]
+    },
+    {
+      "name": "paint_multiplier_light_grey_subtle",
+      "family": "paint",
+      "file": "assets/incubator/texture_library/source/paint_multiplier_light_grey_subtle.png",
+      "purpose": "Very light grey multiplier: subtle scuffs, chips, mottled paint, brushed grain.",
+      "prompt": "Create a square, seamless tileable PBR base color texture for worn painted industrial spacecraft metal. Neutral very light gray monochrome palette, very subtle fine scuffs, tiny chips, soft mottled paint and brushed metal microstructure, evenly distributed. Orthographic flat diffuse albedo only: no lighting, shadows, perspective, object, lettering, symbols, rivets, seams or panels. Low contrast and high brightness so it can be multiplied over an existing painted panel atlas without obscuring its linework.",
+      "bytes": 1940563,
+      "sha256": "cfc654f778e1c6a88819987a1ef476c71556ff250983b9e66ce94877b187cec6",
+      "sourceGenerationId": "exec-355daf02-6d0f-4ff3-a8fb-a8d06b0f1127",
+      "liveAt": []
+    },
+    {
+      "name": "paint_overlay_patches_chipped",
+      "family": "paint",
+      "file": "assets/incubator/texture_library/source/paint_overlay_patches_chipped.png",
+      "purpose": "Pale grey overlay: larger chipped-paint patches and rubbed abrasion.",
+      "prompt": "Square seamless repeating diffuse texture of painted industrial spacecraft metal, used as a surface detail overlay. Neutral pale grey overall, with clearly visible larger scale patches of chipped paint, dark scuffs and rubbed abrasion distributed irregularly across the entire image. Moderate contrast, convincing physical wear but not rusty, not excessively dirty. Orthographic flat albedo under uniform light, no directional lighting, no shadows, no text, no rivets, no panels, no seams or shapes depicting an object.",
+      "bytes": 3273147,
+      "sha256": "cb762553afc14e29dae1c209a66877170dcdb55d702736015175995cb3507b86",
+      "sourceGenerationId": "exec-db094dd7-e6c9-475e-89d0-560c52b3ed08",
+      "liveAt": []
+    },
+    {
+      "name": "hull_plating_scorched_bronze",
+      "family": "wreck",
+      "file": "assets/incubator/texture_library/source/hull_plating_scorched_bronze.png",
+      "purpose": "Damaged hull plating: deep charcoal brown, scorched paint, soot, small pitting.",
+      "prompt": "Seamless square texture for a damaged spaceship's dark exterior hull plating, flat diffuse albedo viewed straight on. Deep charcoal brown and smoky bronze, with visible scorched paint, scraped metal, fine soot, subtle scratches and small patches of weathered metal. Medium-scale detail, irregular and physically plausible, evenly lit, no highlights or cast shadows, no image of an object. No text, numbers, emblems, panel seams, borders, or rivets. Dark low-key appearance suitable for a derelict wreck.",
+      "bytes": 2257619,
+      "sha256": "d4d092ccfc674f92158a645bbe07587691ac4a785ccf61845fc46cbf9fbfa466",
+      "sourceGenerationId": "exec-1aa461ea-03f9-497e-990b-de5d4c7ffd42",
+      "liveAt": []
+    },
+    {
+      "name": "fungal_mycelium_ivory",
+      "family": "organic",
+      "file": "assets/incubator/texture_library/source/fungal_mycelium_ivory.png",
+      "purpose": "Ivory fungal mycelium and papery gills, branching fibrous ridges. [LIVE]",
+      "prompt": "Create a single seamless tileable 1:1 albedo texture for a sci-fi video game material: dry pale ivory fungal mycelium and papery folded gills, subtle naturally branching fibrous ridges and fine weathered texture, chalky bone-white and warm grey only, delicate variation suitable for small in-game objects, no pink, no red, no wet flesh, no dramatic directional light or shadows, no objects, no symbols, no lettering. Orthographic flat material sample with edges that tile seamlessly.",
+      "bytes": 3752636,
+      "sha256": "1d5d443957c00555eb7512ab89b66345a8da5905f79fdebaf85c72e57ad10092",
+      "sourceGenerationId": "exec-1cd69c1a-7d67-44dd-9a07-785029dc051d",
+      "liveAt": [
+        "assets/incubator/graphics_material_candidates/dry_fungal_fibers_v1.png"
+      ]
+    },
+    {
+      "name": "atlas_edit_orange_stripes",
+      "family": "atlas",
+      "file": "assets/incubator/texture_library/source/atlas_edit_orange_stripes.png",
+      "purpose": "Edited atlas: orange diagonal stripes and grid lines preserved, detail added.",
+      "prompt": "Edit this exact game texture atlas in place. Preserve the positions, orientations, widths and colors of every orange diagonal stripe, dark grid line and rectangular marking exactly, and keep the same dark brown industrial palette and flat orthographic layout. Add restrained realistic fine worn painted-metal surface detail across the large dark areas: very subtle rubbed grain, scratches, tiny scuffs and patina, without changing contrast dramatically. No new seams, logos, text, objects, shadows or lighting. This is a repeating albedo texture, not a scene.",
+      "bytes": 1897178,
+      "sha256": "e39ee999faec6ebf93df5a66fd81950811590434cc12bc3cabc97ad84b77fe95",
+      "sourceGenerationId": "exec-4a825850-df74-4e39-9b43-164e9d9e0f2f",
+      "liveAt": []
+    },
+    {
+      "name": "paint_wear_neutral_pale",
+      "family": "paint",
+      "file": "assets/incubator/texture_library/source/paint_wear_neutral_pale.png",
+      "purpose": "Pale neutral paint wear: small scuffs, hairline scratches, even wear. [LIVE x2]",
+      "prompt": "Seamless square texture sample of lightly worn matte industrial painted metal, off white neutral grey monochrome, subtle small scuffs, fine hairline scratches and uneven paint wear spread evenly, no panels no seams no bolts no geometry no text no objects, flat diffuse albedo, no highlights no shadows, designed to be multiplied over a spaceship panel texture. Soft restrained wear, bright near-white overall.",
+      "bytes": 2290955,
+      "sha256": "28aa762e2bafc5bbacb5ca599b709715d2cd3a4bcc73b6d44324b3c471803cf3",
+      "sourceGenerationId": "exec-8e46a914-d655-4acf-946c-2dbb0ab52fdf",
+      "liveAt": [
+        "assets/incubator/anvil_condensate_pod/wear_scratches_source.png",
+        "assets/incubator/graphics_material_candidates/pale_paint_wear_v1.png"
+      ]
+    },
+    {
+      "name": "hull_panels_cool_blue_grey",
+      "family": "hull",
+      "file": "assets/incubator/texture_library/source/hull_panels_cool_blue_grey.png",
+      "purpose": "Cool blue-grey hull: legible panel seams, access hatches, fasteners, scuffs. [LIVE]",
+      "prompt": "Create a seamless square game texture albedo for a small industrial spacecraft hull: cool desaturated blue-gray painted metal with clearly legible medium-scale panel seams, inset access hatches and restrained tiny fasteners, subtle scuffs and wear, professional hard-surface detail that reads from a top-down camera. Flat orthographic surface only, evenly lit with no directional shadows or highlights, no text, no logos, no objects or perspective. Uniform scale throughout, tileable edges, detailed without excessive noise.",
+      "bytes": 2541350,
+      "sha256": "035c2aa5683cbe750fbe755d4d77a381cacf6a09375c909c0c67b1f6e72f902f",
+      "sourceGenerationId": "exec-b51b2118-0ae2-4065-864c-1d98a1ff4a40",
+      "liveAt": [
+        "assets/incubator/graphics_material_candidates/hull_panels_cool_v1.png"
+      ]
+    },
+    {
+      "name": "rock_fractured_slate",
+      "family": "rock",
+      "file": "assets/incubator/texture_library/source/rock_fractured_slate.png",
+      "purpose": "Freshly fractured asteroid rock: warm slate/brown strata, angular flecks.",
+      "prompt": "Seamless square base-color albedo texture of freshly fractured asteroid rock, muted warm slate gray and brown mineral strata, angular granular mineral flecks and worn fractures at a medium scale that reads from a top-down game camera, physically plausible dry stone, evenly lit flat orthographic sample, no objects, labels, text or dramatic lighting.",
+      "bytes": 3507016,
+      "sha256": "33eb4bde79b39a9e4ef2f2702724e92e249915646b8f5867368794971ddaccaf",
+      "sourceGenerationId": "exec-1b1c13f3-7817-4218-89eb-af3462653f0b",
+      "liveAt": []
+    },
+    {
+      "name": "cargo_container_teal_ribbed",
+      "family": "container",
+      "file": "assets/incubator/texture_library/source/cargo_container_teal_ribbed.png",
+      "purpose": "Teal cargo container: ribbed steel panels, bolted seams, chipped edges.",
+      "prompt": "Seamless square base-color albedo texture for a working sci-fi spacecraft cargo container: desaturated teal painted ribbed steel panels, medium spaced ribs and subtle bolted seams, restrained chipped edges and scratches, readable at top-down game camera scale; orthographic material tile only, evenly lit, no directional shadows, no lettering, logos, labels, objects or perspective.",
+      "bytes": 2401244,
+      "sha256": "72d7aa1a9147a0ada3c3934f9a009366f213ba3577a4d035d6ee739d52eb59ff",
+      "sourceGenerationId": "exec-b85a059b-ee28-4d24-b335-bc3d1c0f98c7",
+      "liveAt": []
+    },
+    {
+      "name": "armor_ceramic_offwhite",
+      "family": "armor",
+      "file": "assets/incubator/texture_library/source/armor_ceramic_offwhite.png",
+      "purpose": "Intact armour: warm off-white ceramic composite panels, recessed seams, fasteners.",
+      "prompt": "Seamless square base-color albedo texture for intact spaceship armor: warm off-white ceramic composite panels with understated recessed seams, small fasteners and subtle handling wear, clean but used, professional sci-fi hard-surface, readable at top-down game camera scale; orthographic material tile, evenly lit, no directional lighting, no text logos or objects.",
+      "bytes": 2635676,
+      "sha256": "d0134e454f61977b905e378499722f25e188e91c4e839e637cc33ecccd58a2f6",
+      "sourceGenerationId": "exec-71dc805c-1c31-45db-b5e0-2c20578410a6",
+      "liveAt": []
+    },
+    {
+      "name": "engine_housing_graphite_soot",
+      "family": "engine",
+      "file": "assets/incubator/texture_library/source/engine_housing_graphite_soot.png",
+      "purpose": "Engine housing: dark graphite gunmetal, brushed grain, heat staining and soot.",
+      "prompt": "Seamless square base-color albedo texture for a mining spaceship engine housing: dark graphite gunmetal with fine brushed grain, small scuffs, moderate heat staining and soot concentrated naturally, industrial and realistic, readable at top-down game camera scale; orthographic material tile, uniform lighting, no shadows, text, logos, objects or perspective.",
+      "bytes": 2703025,
+      "sha256": "f49d66b4436cb0c6b86e6aa7fb3e6eda99dc25c04b1e03868fb2aba3a18596a7",
+      "sourceGenerationId": "exec-d14e1184-0eef-4bde-b755-451c59ffffcf",
+      "liveAt": []
+    }
+  ],
+  "usageSummary": {
+    "total": 53,
+    "referencedSomewhere": 7,
+    "unreferenced": 46,
+    "note": "liveAt lists repository files whose bytes are identical to this texture. An empty list means the texture is recovered but not yet used by any asset; it is available as a source candidate."
+  }
+}

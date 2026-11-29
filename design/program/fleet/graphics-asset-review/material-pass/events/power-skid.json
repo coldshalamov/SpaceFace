@@ -1,16 +1,28 @@
 {
   "packageKey": "power-skid",
-  "packageSha256": "b1d7407b30bf9e5748469bbfe1acef860602b00ccae9315eadf9475741122071",
+  "packageSha256": "0a93fad70b8676b7c911f1ec0143b6de8974bd48fe435b472d334b54a3c91bda",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of the standard skid and material slots. Authored shell and cabinet coexist with plain structural platform and fittings. Matched isolated previews showed the plain structural platform gain visible panel divisions when the skid’s existing panel texture was tiled; the tank, cabinet and lights retained their existing appearance. Both versions used ten draws.",
+  "reviewed": "Isolated inspect view of the standard skid and material slots. Authored shell and cabinet coexist with plain structural platform and fittings. Matched isolated previews showed the plain structural platform gain visible panel divisions when the skid’s existing panel texture was tiled; the tank, cabinet and lights retained their existing appearance. Both versions used ten draws. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (20 draws) through the packaged-file look harness, package sha256 0a93fad70b86.",
   "changes": "Reused the existing embedded panel image on the structural alloy and adjusted its UV scale; no new image was added. Release positions, normals and node transforms match the original.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Forge_skid_cabinet 0.05/0.10/0.16, esk_pipe_steel 0.55/0.56/0.60, Forge_skid_shell 0.23/0.24/0.22, esk_struct_alloy 0.42/0.43/0.46, esk_bare_steel 0.62/0.63/0.65, esk_armor_plate 0.36/0.38/0.41, esk_scorch 0.10/0.09/0.08",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 10 materials, 20 draws at the inspect framing",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512, 256x256"
+  ],
   "evidence": [
     ".devshots/everyday-material-next/place_power_skid_inspect.png",
     ".devshots/everyday-wear-next-stamped/__codex_power_skid_wear_inspect.png",
     ".devshots/standard-skid-structure-tiling-isolated/package-visual/power-skid-current-inspect.png",
     ".devshots/standard-skid-structure-tiling-isolated/package-visual/power-skid-candidate-inspect.png",
-    "test/veil-research-edge.test.mjs"
+    "test/veil-research-edge.test.mjs",
+    ".devshots/material-pass-capture/frames/power-skid-inspect.png"
   ],
   "remaining": "Inspect the fully loaded skid at ordinary player scale and measure representative gameplay and GPU cost.",
-  "performance": "Both isolated previews used ten draws. Reuses the skid’s existing compressed panel image; no new texture payload. The structural material now samples that image, so actual frame-time impact remains unmeasured. Release grew from 63,492 to 66,144 bytes."
+  "previousVerifiedSha256": "bd28e1fc4adab562dec1addf18a38a65065922238bdf67f3523777532b097a81",
+  "performance": "Both isolated previews used ten draws. Reuses the skid’s existing compressed panel image; no new texture payload. The structural material now samples that image, so actual frame-time impact remains unmeasured. Release grew from 63,492 to 66,144 bytes. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

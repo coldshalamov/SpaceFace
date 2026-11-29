@@ -1,17 +1,29 @@
 {
   "packageKey": "salvage-clamp",
-  "packageSha256": "458195bfafd965f7f9fc577a506cd70a35649dc6653b6d41a52d07d9c53f515c",
+  "packageSha256": "3143a4b900cb21ca2d9ceb32d006f832c697c439ac3006e095fba5d1a3d9c463",
   "status": "needs follow-up",
-  "reviewed": "Compared matched packaged renders: formerly flat base and winch now have visible panel seams, with the existing industrial palette and signal light preserved. Verified source and release node transforms, positions, and normals match the previous versions.",
+  "reviewed": "Compared matched packaged renders: formerly flat base and winch now have visible panel seams, with the existing industrial palette and signal light preserved. Verified source and release node transforms, positions, and normals match the previous versions. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (10 draws) through the packaged-file look harness, package sha256 3143a4b900cb.",
   "changes": "Mapped existing 256 px forge panel albedo onto the rust-painted and bare-metal surfaces. An earlier candidate accidentally used the normal texture as albedo; it was corrected before integration.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_paint_rust 0.46/0.24/0.14, esk_bare_steel 0.62/0.63/0.65, esk_pipe_steel 0.55/0.56/0.60, esk_scorch 0.10/0.09/0.08",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 5 materials, 10 draws at the inspect framing",
+    "R22 2 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/industrial-civic-material-review/place_salvage_clamp_inspect.png",
     ".devshots/salvage-panels-isolated/package-visual/salvage-clamp-current-inspect.png",
     ".devshots/salvage-panels-isolated/package-visual/salvage-clamp-candidate-inspect.png",
     ".devshots/salvage-panels-isolated/package-visual/report.json",
     ".devshots/salvage-clamp-world-fixture/report.json",
-    ".devshots/salvage-clamp-world-fixture/integrated.png"
+    ".devshots/salvage-clamp-world-fixture/integrated.png",
+    ".devshots/material-pass-capture/frames/salvage-clamp-inspect.png"
   ],
   "remaining": "A Pallas Drift developer fixture found one placed clamp, but the captured frame does not identify it clearly. Inspect the loaded model on the ordinary Adventure route and measure GPU and gameplay cost.",
-  "performance": "Matched isolated views use 5 draw calls before and after. Reuses the 5,550-byte compressed forge albedo; release GLB grows from 22,308 to 35,552 bytes. GPU residency and gameplay frame-time impact are unmeasured."
+  "previousVerifiedSha256": "36f10b4c9627babb51b0f7778bc86966cba44eccd74aa360cab0823cf1a09908",
+  "performance": "Matched isolated views use 5 draw calls before and after. Reuses the 5,550-byte compressed forge albedo; release GLB grows from 22,308 to 35,552 bytes. GPU residency and gameplay frame-time impact are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

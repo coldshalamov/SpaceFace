@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1838777b1865505bde5756f54127828368f6acf9b420e42b6c44c1c4fe119083",
+  "contentHash": "67dea22b58a72916ff49258f407c8be6dbb42aafe26e0c7ed100b94c508a66af",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c4cf3b0c314d23a6d16ca97486cfd266fceab7fba7d298725fbf6a8b9e6be130",
+      "geometryHash": "32e81da1e25648273ca1266b7e46bc61710106147371de871391cb4eec22e864",
       "id": "sf.render.pod-utility.mesh.pod-utility-material-accent-merged.primitive.0",
       "indexCount": 432,
       "indexed": true,
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "08a2137e09aea72767b5dad6472243dd7107d733c61b8dbe794888ad26718f82",
+      "geometryHash": "734b28783bc643637f217b6dfddb79218cd5cded7753d5f3bd6923e6587def64",
       "id": "sf.render.pod-utility.mesh.pod-utility-material-mechanical-merged.primitive.0",
       "indexCount": 6324,
       "indexed": true,
-      "materialHash": "0d612528a03bab333df5b88aae8ccb024556b565a4c3510d36bb5c7577608cd2",
+      "materialHash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
       "materialPipelineKey": "opaque",
       "meshName": "pod_utility_Material_Mechanical_Merged",
       "nodeId": "sf.render.pod-utility.mesh.pod-utility-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 1511
+      "vertexCount": 1506
     },
     {
       "bounds": {
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df9db0eac46fdc3333d4d8d45dbabc65325964409039fad3417bdc6211e71660",
+      "geometryHash": "6a851f409c1cc9d4e5c3ad639d1aa4e5aecceb052df3bebd7bbda3ca31451130",
       "id": "sf.render.pod-utility.mesh.utility-band.primitive.0",
       "indexCount": 324,
       "indexed": true,
@@ -98,7 +98,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "85bac85bb8393ae9519181c7733d5ff7ee1049b320994aebb967bf1478a3f9e2",
+      "geometryHash": "adddea74db04652537decb8412af2a8aeebb4615d248ea5d02ffaf20c9bd3de2",
       "id": "sf.render.pod-utility.mesh.utility-shell.primitive.0",
       "indexCount": 576,
       "indexed": true,
@@ -114,13 +114,6 @@
   "kind": "part",
   "lods": [],
   "materials": [
-    {
-      "hash": "0d612528a03bab333df5b88aae8ccb024556b565a4c3510d36bb5c7577608cd2",
-      "id": "material:0d612528a03bab333df5b88a",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
     {
       "hash": "26ac8e79234691141b934c6ced6b37752f56635f18eac9b324d16107985edd6e",
       "id": "material:26ac8e79234691141b934c6c",
@@ -156,6 +149,32 @@
           "colorSpace": "linear",
           "name": "orm",
           "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
+      "id": "material:dfba3bc2bac7c33bf0a6c606",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -412,19 +431,19 @@
       "sha256": "65c61126a1431906582f9d12890bfc50cd206da9420a1122393d2964f8c63a0b"
     },
     "sourceGlb": {
-      "bytes": 250232,
-      "sha256": "2a2d028cf035827209b071e91f4dd2fb748ccfb122b21710d2681f067391ae68",
+      "bytes": 321000,
+      "sha256": "0ae58425704ba6b4fc49af557215a306a7402620fcb3775a706e193bd73d9fbd",
       "uri": "pod_utility.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 243408,
-    "sha256": "c85f3f5572badece556769fa71a775ef19ffda5b28db30a27f69e921f453bf0d",
+    "bytes": 314212,
+    "sha256": "8d48c7bec4e3524f430f5298267f1d1dbc3115cb27954eed7dc30cc4fca15ecf",
     "uri": "render.glb"
   },
   "runtime": {
@@ -660,7 +679,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/pods/pod_utility.glb"
   },
-  "runtimeHash": "3c89d4142b7881826d598da6901b98f217ffea0670344eda9abc537ea669e99f",
+  "runtimeHash": "171c443f84358ab62dd34b48eeb813dd52237cf4fe9863a303cf91e1e6fcbd51",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

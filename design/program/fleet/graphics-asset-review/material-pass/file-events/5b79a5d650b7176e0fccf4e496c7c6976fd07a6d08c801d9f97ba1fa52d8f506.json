@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_lod0_armor_512_normal.png",
+  "sha256": "5b2d443f50ec792f9a84bbfdc42bf5ac76ca4cc0305a9735f348dcf270418722",
+  "status": "needs follow-up",
+  "reviewed": "Full vips/libpng decode passed (512x512 png c4 srgb). Inspected at contact-sheet thumbnail resolution on the lod0_armor family sheet as a tangent-space normal map. Family observation: authored UV-atlas content: dark armor basecolor, normal with panel seams, purple-blue ORM. Actual runtime binding not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-lod0_armor.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Trace the runtime consumer for this file and assess the material on the ordinary player route; contact-sheet review is thumbnail-level only.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d2c20e27fe2296d95f61171994755fd0515a6a1da7c8c0be4d10151af7ca4c50",
+  "contentHash": "c745ba83cc7c8124d67c53ccc92cd02b8df5ed9220dfc691bda2688c69c275e0",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9382e49eebc47fa8654d9a57e871edab916635c4913d0d647a1e33360f72c369",
+      "geometryHash": "df010434ca7cb8b33c62f30143d574c21581d0dd1fbf8e876fab6c2b5c5a5a23",
       "id": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4.primitive.1",
       "indexCount": 1365,
       "indexed": true,
-      "materialHash": "cdf5689d187192f2094a2dced277a61697a410f5fae3100f5d83e9ff8bde7daf",
+      "materialHash": "9feeb0c3ecb67973931be54f8b8187106de1f28575d9739d92bb839d90e95f46",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-liner-hull-panel.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-liner-hull-panel.mesh.aftdeck-4",
       "primitiveIndex": 1,
-      "vertexCount": 677
+      "vertexCount": 520
     },
     {
       "bounds": {
@@ -350,6 +350,38 @@
       ]
     },
     {
+      "hash": "9feeb0c3ecb67973931be54f8b8187106de1f28575d9739d92bb839d90e95f46",
+      "id": "material:9feeb0c3ecb67973931be54f",
+      "name": "Forge_massline_express_liner_wk_scorch",
+      "pipelineKey": "opaque:double",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "liner_damaged_bulkhead",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_c52bdfa1c0",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "a960ad704f56f0f9ba951b08148abdbf2679044fcaa08a85224a1c41f0eb2e4e",
       "id": "material:a960ad704f56f0f9ba951b08",
       "name": "Forge_massline_express_liner_paint2.frame",
@@ -385,38 +417,6 @@
       "hash": "c2ff3b4d4b0ec04b306b6e5d9132b06d11275d7ec28c7b617c9e6acf042d03aa",
       "id": "material:c2ff3b4d4b0ec04b306b6e5d",
       "name": "Forge_massline_express_liner_dark",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "cdf5689d187192f2094a2dced277a61697a410f5fae3100f5d83e9ff8bde7daf",
-      "id": "material:cdf5689d187192f2094a2dce",
-      "name": "Forge_massline_express_liner_wk_scorch",
       "pipelineKey": "opaque:double",
       "textures": [
         {
@@ -1611,19 +1611,19 @@
       "sha256": "df4794b4c99eb2f5b14b0097ba86d6916f4eb8fe15f18f8fee61873d4bb94f6d"
     },
     "sourceGlb": {
-      "bytes": 202808,
-      "sha256": "9440b250ddb599805d7a372f93c6ed39a53f58a6208dc0fae10396da3fbcc38b",
+      "bytes": 483412,
+      "sha256": "6bd5e3aa346cac86278257a41f1a3dba0d28639d7bcb076fe72f7485e45ef53c",
       "uri": "place_aftermath_deb_liner_hull_panel.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 15794,
+      "sha256": "89ec8c26f1334391b1e4b6950c0f56138cfec8c91219b8ea90488280acea9e2e",
+      "uri": "assets/ships/render-packages/inputs/aftermath-deb-liner-hull-panel.json"
     }
   },
   "render": {
-    "bytes": 178840,
-    "sha256": "b8b474377343e65f3f8923ea9a96c32e5d42ff1594b63f6532bb345444b5979b",
+    "bytes": 457384,
+    "sha256": "6a9d7928d8a1ce4946e779a4bb9348bad83a5f3bb44d409f56bf2b466b00f95c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1955,7 +1955,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_liner_hull_panel.glb"
   },
-  "runtimeHash": "3417d144a5a21a4878b288c622fb204696bc68f6200a3aae475a05eae49a3c2f",
+  "runtimeHash": "052d90a4262a3f182549214830f83f0c8880cac41e961088a85e86fcaeb867b6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

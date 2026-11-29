@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a1bd8ef632e46a330926fbd28e6ceeaf0bc4ddb05299aeda21b9495395ccf4df",
+  "contentHash": "a80fb951fea8b4238d8792a21dd92b523300b9a3006cd9be73e6a39048bc4dd7",
   "dynamicGroups": [
     {
       "id": "sf.render.swarm-jackal.node.lod0-hook-drive-core.dynamic",
@@ -4913,8 +4913,8 @@
       "uri": "swarm_jackal.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -7973,7 +7973,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/swarm_jackal.glb"
   },
-  "runtimeHash": "b92f05548cbbbabb8cf9d228cd84053285a4ea74e2294a96b1edc11be0d4634a",
+  "runtimeHash": "d73d93fbe1de9e4d92e731de6fea58e94d8c8c27ff222b628b423e996b33e744",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

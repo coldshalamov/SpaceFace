@@ -1,12 +1,24 @@
 {
   "packageKey": "borrowed-voice-c",
-  "packageSha256": "0d49f8da5cf04571641d8c6f8b6f2f1e186409bb5d708fd3dd9d26980e0229a3",
+  "packageSha256": "36c713268cf85661be0d95f8848183ef35980897c15e57c9f89c36a82f28bdd6",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Broken top component and handles remain recognizable; broad sides are smooth and the pale damage area warrants closer inspection.",
+  "reviewed": "Packaged isolated inspect view: Broken top component and handles remain recognizable; broad sides are smooth and the pale damage area warrants closer inspection. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 36c713268cf8.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Armor 0.20/0.22/0.18, Material_BrushedMetal 0.15/0.19/0.19, Material_Hull 0.09/0.12/0.13, Material_MechanicalDark 0.02/0.02/0.03, Material_Stone 0.28/0.33/0.33",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 16 draws at the inspect framing",
+    "R22 9 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
-    ".devshots/wholeships-material-review-a/borrowed_voice_c_inspect.png"
+    ".devshots/wholeships-material-review-a/borrowed_voice_c_inspect.png",
+    ".devshots/material-pass-capture/frames/borrowed-voice-c-inspect.png"
   ],
   "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "0d49f8da5cf04571641d8c6f8b6f2f1e186409bb5d708fd3dd9d26980e0229a3",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

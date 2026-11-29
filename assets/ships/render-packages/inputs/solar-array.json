@@ -1,0 +1,332 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_solar_array",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.solar-array",
+    "dynamicNameIncludes": [],
+    "key": "solar-array",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/solar-array/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/solar-array",
+    "releaseAssetId": "place_solar_array",
+    "releaseBytes": 402952,
+    "releaseSha256": "241e850f277bc7cf06edaba81fd187abe7321717848f1ab299751140f628df1e",
+    "rootNode": "solar_array",
+    "runtimeAssetId": "place_solar_array",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_solar_array.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 2,
+    "id": "place_solar_array",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 25,
+    "release": "assets/ships/release/parts/places/place_solar_array.glb",
+    "releaseBytes": 402952,
+    "releaseSha256": "241e850f277bc7cf06edaba81fd187abe7321717848f1ab299751140f628df1e",
+    "source": "assets/incubator/everyday_space_kit/source/solar_array.glb",
+    "sourceBytes": 1543640,
+    "sourceSha256": "ac5d684d979ad8c237e8e7ea7a971ebe9186b28f13096119f7cb82d7bba34e71",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_solar_array",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_solar_array.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.solar-array.anchor.socket-gimbal",
+        "kind": "socket",
+        "node": "SOCKET_Gimbal",
+        "parentNodeId": "sf.render.solar-array.root"
+      },
+      {
+        "id": "sf.render.solar-array.anchor.socket-power-out",
+        "kind": "socket",
+        "node": "SOCKET_Power_Out",
+        "parentNodeId": "sf.render.solar-array.root"
+      }
+    ],
+    "assetId": "sf.render.solar-array",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.solar-array.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.solar-array.mesh.base",
+          "sf.render.solar-array.mesh.hub",
+          "sf.render.solar-array.mesh.junction",
+          "sf.render.solar-array.mesh.panel-p0",
+          "sf.render.solar-array.mesh.panel-p1",
+          "sf.render.solar-array.mesh.panel-p2",
+          "sf.render.solar-array.mesh.panel-p3",
+          "sf.render.solar-array.mesh.panel-s0",
+          "sf.render.solar-array.mesh.panel-s1",
+          "sf.render.solar-array.mesh.panel-s2",
+          "sf.render.solar-array.mesh.panel-s3",
+          "sf.render.solar-array.mesh.spine-p",
+          "sf.render.solar-array.mesh.spine-s",
+          "sf.render.solar-array.mesh.status",
+          "sf.render.solar-array.mesh.tip-p",
+          "sf.render.solar-array.mesh.tip-s",
+          "sf.render.solar-array.mesh.tracker"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.base",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "base",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.hub",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hub",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.junction",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "junction",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.panel-p0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "panel_p0",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.panel-p1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "panel_p1",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.panel-p2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "panel_p2",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.panel-p3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "panel_p3",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.panel-s0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "panel_s0",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.panel-s1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "panel_s1",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.panel-s2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "panel_s2",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.panel-s3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "panel_s3",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.spine-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "spine_p",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.spine-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "spine_s",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.status",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "status",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.tip-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "tip_p",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.tip-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "tip_s",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.mesh.tracker",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "tracker",
+        "parentId": "sf.render.solar-array.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.solar-array.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "solar_array",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.solar-array.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 402952,
+    "sha256": "241e850f277bc7cf06edaba81fd187abe7321717848f1ab299751140f628df1e",
+    "uri": "assets/ships/release/parts/places/place_solar_array.glb"
+  }
+}

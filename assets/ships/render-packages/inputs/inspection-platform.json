@@ -1,0 +1,409 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_inspection_platform",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.inspection-platform",
+    "dynamicNameIncludes": [],
+    "key": "inspection-platform",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/inspection-platform/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/inspection-platform",
+    "releaseAssetId": "place_inspection_platform",
+    "releaseBytes": 483748,
+    "releaseSha256": "18910e76d7ab6059b59c3890bebb87cade1a2f20d5d890feacbc3a83b25faa92",
+    "rootNode": "inspection_platform",
+    "runtimeAssetId": "place_inspection_platform",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_inspection_platform.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 2,
+    "id": "place_inspection_platform",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 49,
+    "release": "assets/ships/release/parts/places/place_inspection_platform.glb",
+    "releaseBytes": 483748,
+    "releaseSha256": "18910e76d7ab6059b59c3890bebb87cade1a2f20d5d890feacbc3a83b25faa92",
+    "source": "assets/incubator/everyday_space_kit/source/inspection_platform.glb",
+    "sourceBytes": 1888500,
+    "sourceSha256": "9663c9811bc7af5cb93b91358f7c069ada8c5680e15b0883ceaf4fea8e3adcb5",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_inspection_platform",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_inspection_platform.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.inspection-platform.anchor.socket-approach",
+        "kind": "socket",
+        "node": "SOCKET_Approach",
+        "parentNodeId": "sf.render.inspection-platform.root"
+      },
+      {
+        "id": "sf.render.inspection-platform.anchor.socket-berth",
+        "kind": "socket",
+        "node": "SOCKET_Berth",
+        "parentNodeId": "sf.render.inspection-platform.root"
+      }
+    ],
+    "assetId": "sf.render.inspection-platform",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.inspection-platform.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.inspection-platform.mesh.authority",
+          "sf.render.inspection-platform.mesh.cab-body",
+          "sf.render.inspection-platform.mesh.cab-glow",
+          "sf.render.inspection-platform.mesh.deck",
+          "sf.render.inspection-platform.mesh.deck-frame",
+          "sf.render.inspection-platform.mesh.jaw0",
+          "sf.render.inspection-platform.mesh.jaw1",
+          "sf.render.inspection-platform.mesh.jawbase0",
+          "sf.render.inspection-platform.mesh.jawbase1",
+          "sf.render.inspection-platform.mesh.jawpad0",
+          "sf.render.inspection-platform.mesh.jawpad1",
+          "sf.render.inspection-platform.mesh.lfl0-housing",
+          "sf.render.inspection-platform.mesh.lfl0-lens",
+          "sf.render.inspection-platform.mesh.lfl1-housing",
+          "sf.render.inspection-platform.mesh.lfl1-lens",
+          "sf.render.inspection-platform.mesh.lfl2-housing",
+          "sf.render.inspection-platform.mesh.lfl2-lens",
+          "sf.render.inspection-platform.mesh.lpost0",
+          "sf.render.inspection-platform.mesh.lpost1",
+          "sf.render.inspection-platform.mesh.lpost2",
+          "sf.render.inspection-platform.mesh.strip-p",
+          "sf.render.inspection-platform.mesh.strip-s"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.authority",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "authority",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.cab-body",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab_body",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.cab-glass",
+        "independentlyCulled": false,
+        "mergeBoundary": "cab_glass",
+        "node": "cab_glass",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.cab-glow",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab_glow",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.deck",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "deck",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.deck-frame",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "deck_frame",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.jaw0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "jaw0",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.jaw1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "jaw1",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.jawbase0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "jawbase0",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.jawbase1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "jawbase1",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.jawpad0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "jawpad0",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.jawpad1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "jawpad1",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.lfl0-housing",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lfl0_housing",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.lfl0-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lfl0_lens",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.lfl1-housing",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lfl1_housing",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.lfl1-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lfl1_lens",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.lfl2-housing",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lfl2_housing",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.lfl2-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lfl2_lens",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.lpost0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lpost0",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.lpost1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lpost1",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.lpost2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lpost2",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.strip-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "strip_p",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.mesh.strip-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "strip_s",
+        "parentId": "sf.render.inspection-platform.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.inspection-platform.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "inspection_platform",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.inspection-platform.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 483748,
+    "sha256": "18910e76d7ab6059b59c3890bebb87cade1a2f20d5d890feacbc3a83b25faa92",
+    "uri": "assets/ships/release/parts/places/place_inspection_platform.glb"
+  }
+}

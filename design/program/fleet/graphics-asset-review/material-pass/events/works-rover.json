@@ -2,7 +2,7 @@
   "packageKey": "works-rover",
   "packageSha256": "b62b28b704a7cb7b236494792a9b36e2aa23c168d31770a012a1c07b7a51a469",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated views show the large central Scar housing is smooth beside detailed tracks. A scratch remap of its close-detail UVs to an existing atlas region adds ribs, but the same remap at the simplified detail level produces a visibly different grid; clamping its out-of-region UVs did not resolve the mismatch. The source lower-detail atlas differs materially, so the candidate was rejected.",
+  "reviewed": "Packaged isolated views show the large central Scar housing smooth beside detailed tracks. The two embedded atlases use similar swatch layouts; a previous view of the standalone lower-detail PNG was misleading because alpha hid its RGB. UV remaps to an existing ribbed swatch produced inconsistent patterns between detail levels and were rejected. A new shared worn-steel patch tested the original housing swatch with clamped simplified-detail UVs. Early versions exposed an incorrect atlas row and then downsampling errors; those were corrected. The final staged 512px render still reads as a dark patterned block, and recompression shifts the track color, so it was rejected as well.",
   "changes": "None; experimental remaps were not integrated.",
   "evidence": [
     ".devshots/works-material-review-d/place_works_rover_inspect.png",
@@ -13,8 +13,15 @@
     ".devshots/works-rover-remap-isolated/package-visual/works-rover-candidate-inspect.png",
     ".devshots/works-rover-all-remap-isolated/package-visual/works-rover-candidate-inspect.png",
     ".devshots/works-rover-clamped-remap-isolated/package-visual/works-rover-candidate-inspect.png",
-    ".devshots/rover-lod1-atlas-small.png"
+    ".devshots/rover-lod1-atlas-small.png",
+    ".devshots/rover-embedded-lod0-rgb.png",
+    ".devshots/rover-embedded-lod1-rgb.png",
+    ".devshots/rover-housing-lod0-isolated/package-visual/works-rover-candidate-inspect.png",
+    ".devshots/rover-housing-v2-lod0-isolated/package-visual/works-rover-candidate-inspect.png",
+    ".devshots/rover-housing-v3-lod0-isolated/package-visual/works-rover-candidate-inspect.png",
+    ".devshots/rover-housing-v4-lod0-isolated/package-visual/works-rover-candidate-inspect.png",
+    ".devshots/rover-ktx-info.mjs"
   ],
-  "remaining": "Design a coordinated housing texture and UV treatment for both detail levels; check the ordinary player route.",
-  "performance": "Both isolated candidates and their baselines recorded 20 draws; runtime frame performance was not measured. No shipping changes."
+  "remaining": "Develop a housing treatment that reads clearly in both detail levels while preserving existing color and compressed texture channels; inspect the ordinary player route.",
+  "performance": "The last isolated LOD0 candidate and baseline each recorded 20 draws. The final candidate retained 512px release base-color textures and grew the release GLB from 803676 to 851016 bytes. No shipping changes; runtime frame performance was not measured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

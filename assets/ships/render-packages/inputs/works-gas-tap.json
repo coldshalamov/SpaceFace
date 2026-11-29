@@ -1,0 +1,188 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_works_gas_tap",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.works-gas-tap",
+    "dynamicNameIncludes": [],
+    "key": "works-gas-tap",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/works-gas-tap/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/works-gas-tap",
+    "releaseAssetId": "place_works_gas_tap",
+    "releaseBytes": 326512,
+    "releaseSha256": "813e82557089ec3c17944562a84c9e963f6523c119097f177db34c152d017a1a",
+    "rootNode": "SF_WORKS_GAS_TAP_V1",
+    "runtimeAssetId": "place_works_gas_tap",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/works/place_works_gas_tap.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 8,
+    "id": "place_works_gas_tap",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 22,
+    "release": "assets/ships/release/parts/works/place_works_gas_tap.glb",
+    "releaseBytes": 326512,
+    "releaseSha256": "813e82557089ec3c17944562a84c9e963f6523c119097f177db34c152d017a1a",
+    "source": "assets/ships/parts/works/place_works_gas_tap.glb",
+    "sourceBytes": 2281176,
+    "sourceSha256": "443f3b0277899a4fa8c283b4f9f946deef776165555d059499ee71044f43aa89",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_works_gas_tap",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/works/place_works_gas_tap.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.works-gas-tap",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-gas-tap.mesh.lod0-gas-tap",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_gas_tap",
+        "node": "LOD0_gas_tap",
+        "parentId": "sf.render.works-gas-tap.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-gas-tap.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-gas-tap.mesh.lod0-gauge-needle",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_gauge_needle",
+        "node": "LOD0_gauge_needle",
+        "parentId": "sf.render.works-gas-tap.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-gas-tap.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-gas-tap.mesh.lod0-lamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_lamp",
+        "node": "LOD0_lamp",
+        "parentId": "sf.render.works-gas-tap.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-gas-tap.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-gas-tap.mesh.lod0-valve-wheel",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_valve_wheel",
+        "node": "LOD0_valve_wheel",
+        "parentId": "sf.render.works-gas-tap.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-gas-tap.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-gas-tap.mesh.lod1-gas-tap",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_gas_tap",
+        "node": "LOD1_gas_tap",
+        "parentId": "sf.render.works-gas-tap.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-gas-tap.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-gas-tap.mesh.lod1-gauge-needle",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_gauge_needle",
+        "node": "LOD1_gauge_needle",
+        "parentId": "sf.render.works-gas-tap.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-gas-tap.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-gas-tap.mesh.lod1-lamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_lamp",
+        "node": "LOD1_lamp",
+        "parentId": "sf.render.works-gas-tap.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-gas-tap.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-gas-tap.mesh.lod1-valve-wheel",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_valve_wheel",
+        "node": "LOD1_valve_wheel",
+        "parentId": "sf.render.works-gas-tap.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-gas-tap.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-gas-tap.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_WORKS_GAS_TAP_V1",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-gas-tap.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 326512,
+    "sha256": "813e82557089ec3c17944562a84c9e963f6523c119097f177db34c152d017a1a",
+    "uri": "assets/ships/release/parts/works/place_works_gas_tap.glb"
+  }
+}

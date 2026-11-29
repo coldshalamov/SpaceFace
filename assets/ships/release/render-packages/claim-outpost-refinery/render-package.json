@@ -335,7 +335,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "da0e9dfd98749e633b3603ba17e697bdbde91280f728a19486cfee0f33271738",
+  "contentHash": "da43cd8abe331fd10f8780f2d55b2aff79c25736445b59cd05a5d247dbb31729",
   "dynamicGroups": [
     {
       "id": "sf.render.claim-outpost-refinery.mesh.lod0-hook-nav-port.dynamic",
@@ -3203,8 +3203,8 @@
       "uri": "place_claim_outpost_refinery.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -4800,7 +4800,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_claim_outpost_refinery.glb"
   },
-  "runtimeHash": "5cabfdd4c1691567a0abc7687fbe1307ed5811874cef835957421f75e714ac0c",
+  "runtimeHash": "61e664528ae675bbb53cc2aa78a3e8a4e15e9b75421f8f3b30434381799c3e84",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

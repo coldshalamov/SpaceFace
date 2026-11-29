@@ -2,12 +2,22 @@
   "packageKey": "drill-platform",
   "packageSha256": "4756eea516760badcb6ec2569fbce60b9333b5cca9fd20510dffa3597f39d15b",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Deck has panel divisions; tower and lights read distinctly.",
+  "reviewed": "Isolated inspect view. Deck has panel divisions; tower and lights read distinctly. Two more isolated inspect headings (90 and 180 degrees) were captured. The opposite angles show panel seams on the platform and cabin; the small housings and tower cap still read as broad, smooth painted shapes. The underside is not shown. The shared forge panel albedo was inspected: it is near-white with thin seams and little surface wear. An imagegen-derived micro-wear overlay was blended into its existing 1024px atlas, keeping the panel lines, and compared in matched isolated package views. The subtle treatment is not clearly visible at that view scale; it was rejected rather than shipped. A second generated atlas overlay with larger paint chips was also compared in matched packaged views. At the captured scale it likewise made no clearly perceptible improvement, so it was rejected.",
   "changes": "None yet.",
   "evidence": [
     ".devshots/place-material-review-industrial/place_drill_platform_inspect.png",
-    ".devshots/place-material-review-industrial/_sheet_inspect.png"
+    ".devshots/place-material-review-industrial/_sheet_inspect.png",
+    ".devshots/industrial-reverse-review/place_drill_platform-90.png",
+    ".devshots/industrial-reverse-review/place_drill_platform-180.png",
+    ".devshots/drill-panel-wear/generated.png",
+    ".devshots/drill-panel-wear/panel.png",
+    ".devshots/drill-panel-wear-isolated/package-visual/drill-platform-current-inspect.png",
+    ".devshots/drill-panel-wear-isolated/package-visual/drill-platform-candidate-inspect.png",
+    ".devshots/drill-panel-macro-wear/generated.png",
+    ".devshots/drill-panel-macro-wear/panel.png",
+    ".devshots/drill-panel-macro-wear-isolated/package-visual/drill-platform-current-inspect.png",
+    ".devshots/drill-panel-macro-wear-isolated/package-visual/drill-platform-candidate-inspect.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Address blank surfaces where noted.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "Inspect the underside and ordinary player-route presentation; seek a more legible material treatment for smooth housings without masking the existing panel layout or adding disproportionate asset cost.",
+  "performance": "The isolated current and candidate views each showed 13 draws. The candidate retained atlas dimensions and texture count but increased the release GLB from 427116 to 609236 bytes, with no clear visible benefit; it was not shipped. Gameplay frame time remains unmeasured. The macro-wear candidate also showed 13 draws and increased the release GLB to 617620 bytes; it was not shipped. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

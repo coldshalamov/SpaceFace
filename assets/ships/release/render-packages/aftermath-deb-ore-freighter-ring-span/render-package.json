@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f575e3836888b186fb371e475145671c19e3141fe35f76f9f9b2ba4acfc88473",
+  "contentHash": "7305abfbfbef63daccc95fafbacbdac1a72aebf2ed5c13e54a97c51c0c3df86a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -52,7 +52,7 @@
       "id": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.coaming.primitive.1",
       "indexCount": 876,
       "indexed": true,
-      "materialHash": "cd333b2cda5928c0c354680090b7bd00921bcc04d8583b5cc997d28ae451e830",
+      "materialHash": "de5c77edaa32f52a0137ba9bcf62fae1250abfb89c0fad219e764477006ddff9",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-ring-span.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.coaming",
@@ -97,8 +97,8 @@
       ]
     },
     {
-      "hash": "cd333b2cda5928c0c354680090b7bd00921bcc04d8583b5cc997d28ae451e830",
-      "id": "material:cd333b2cda5928c0c3546800",
+      "hash": "de5c77edaa32f52a0137ba9bcf62fae1250abfb89c0fad219e764477006ddff9",
+      "id": "material:de5c77edaa32f52a0137ba9b",
       "name": "Forge_ore_barge_wk_frame",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -116,7 +116,7 @@
         },
         {
           "colorSpace": "linear",
-          "name": "forge_machinery_normal",
+          "name": "relief_c52bdfa1c0",
           "slot": "normal",
           "uri": null
         },
@@ -576,19 +576,19 @@
       "sha256": "4559b1f8479b2fcb33d13bc17028fd7248334187e4ae9eac95fd83be0d0d89ca"
     },
     "sourceGlb": {
-      "bytes": 129040,
-      "sha256": "f4cb0009c4c7bf2b21e58d96e16f6c0d2b91855ff5ac9dd640211334c8ad1c98",
+      "bytes": 403436,
+      "sha256": "7ffc8f122605be44956b7a3b8f6df0770f1c403f7dbf15ca77bfb0ed9c856b7b",
       "uri": "place_aftermath_deb_ore_freighter_ring_span.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 8318,
+      "sha256": "27fcd83146f2df77848e95f86365a8fe112b9557e27a93277f416887ce890fe2",
+      "uri": "assets/ships/render-packages/inputs/aftermath-deb-ore-freighter-ring-span.json"
     }
   },
   "render": {
-    "bytes": 121540,
-    "sha256": "f746f551f3d5c1e6fbd3d9b0913b3f00a11262e328b082938880a005ca3be96e",
+    "bytes": 385612,
+    "sha256": "c3b0589be2f63ef68df536f3a0e43e6d1780e5496b7014ef7d01a3380e76d9d0",
     "uri": "render.glb"
   },
   "runtime": {
@@ -693,7 +693,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_ring_span.glb"
   },
-  "runtimeHash": "d0df0ee232c94cb85992171bb0a6a832060caea573bf9d31d385532c4e280587",
+  "runtimeHash": "6823a5da320c23bc21f12e2f643114e182e203a374ab2700a449152843195ebb",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

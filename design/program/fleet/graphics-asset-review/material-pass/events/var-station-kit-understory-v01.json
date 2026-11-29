@@ -1,16 +1,28 @@
 {
   "packageKey": "var-station-kit-understory-v01",
-  "packageSha256": "82534e9302d0f67f24021c85ac52b5c83e749a7390a7827ca5f602e1b52ca3a7",
+  "packageSha256": "139c56d5fa1f0bb09cc07503802edf043b2b3d4dad12e364316454a199a7319d",
   "status": "needs follow-up",
-  "reviewed": "Baseline and final packed isolated inspect views of understory; representative light and dark variants staged for comparison.",
+  "reviewed": "Baseline and final packed isolated inspect views of understory; representative light and dark variants staged for comparison. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 139c56d5fa1f.",
   "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Armor 0.05/0.08/0.02, Material_Hull 0.14/0.20/0.04, Material_Hull_soil 0.04/0.03/0.02, Material_Accent 0.27/0.39/0.03, Material_Mechanical 0.05/0.05/0.03, Material_MechanicalDark 0.01/0.01/0.01, Material_Stone 0.08/0.08/0.03",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 18 draws at the inspect framing",
+    "R22 9 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/station-kit-final-look/var_station_kit_understory_v01_inspect.png",
     ".devshots/station-kit-final-look/_sheet_inspect.png",
     ".devshots/station-kit-material-review-retry/var_station_kit_understory_v01_inspect.png",
     ".devshots/station-kit-material-review-retry/_sheet_inspect.png",
-    "test/station-kit-surface.test.mjs"
+    "test/station-kit-surface.test.mjs",
+    ".devshots/material-pass-capture/frames/var-station-kit-understory-v01-inspect.png"
   ],
   "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay performance.",
-  "performance": "9 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured."
+  "previousVerifiedSha256": "82534e9302d0f67f24021c85ac52b5c83e749a7390a7827ca5f602e1b52ca3a7",
+  "performance": "9 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

@@ -1,0 +1,235 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_customs_pylon",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.customs-pylon",
+    "dynamicNameIncludes": [],
+    "key": "customs-pylon",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/customs-pylon/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/customs-pylon",
+    "releaseAssetId": "place_customs_pylon",
+    "releaseBytes": 407360,
+    "releaseSha256": "1e60a193996cb1d3da724ab048beecf9b1ef80fa717195bc2c89ada785f74e28",
+    "rootNode": "customs_pylon",
+    "runtimeAssetId": "place_customs_pylon",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_customs_pylon.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_customs_pylon",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 22,
+    "release": "assets/ships/release/parts/places/place_customs_pylon.glb",
+    "releaseBytes": 407360,
+    "releaseSha256": "1e60a193996cb1d3da724ab048beecf9b1ef80fa717195bc2c89ada785f74e28",
+    "source": "assets/incubator/everyday_space_kit/source/customs_pylon.glb",
+    "sourceBytes": 1396792,
+    "sourceSha256": "f78dfbb344569bd550bad86703250ba43e67e94252bdc12f9163dea702fe3ab7",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_customs_pylon",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_customs_pylon.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.customs-pylon.anchor.socket-scan-emitter",
+        "kind": "socket",
+        "node": "SOCKET_Scan_Emitter",
+        "parentNodeId": "sf.render.customs-pylon.root"
+      }
+    ],
+    "assetId": "sf.render.customs-pylon",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.customs-pylon.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.customs-pylon.mesh.aperture",
+          "sf.render.customs-pylon.mesh.base",
+          "sf.render.customs-pylon.mesh.base-hz",
+          "sf.render.customs-pylon.mesh.column",
+          "sf.render.customs-pylon.mesh.crest",
+          "sf.render.customs-pylon.mesh.head",
+          "sf.render.customs-pylon.mesh.sensor0",
+          "sf.render.customs-pylon.mesh.sensor1",
+          "sf.render.customs-pylon.mesh.slot",
+          "sf.render.customs-pylon.mesh.top"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.customs-pylon.mesh.aperture",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "aperture",
+        "parentId": "sf.render.customs-pylon.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.customs-pylon.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.customs-pylon.mesh.base",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "base",
+        "parentId": "sf.render.customs-pylon.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.customs-pylon.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.customs-pylon.mesh.base-hz",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "base_hz",
+        "parentId": "sf.render.customs-pylon.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.customs-pylon.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.customs-pylon.mesh.column",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "column",
+        "parentId": "sf.render.customs-pylon.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.customs-pylon.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.customs-pylon.mesh.crest",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "crest",
+        "parentId": "sf.render.customs-pylon.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.customs-pylon.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.customs-pylon.mesh.head",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "head",
+        "parentId": "sf.render.customs-pylon.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.customs-pylon.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.customs-pylon.mesh.sensor0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "sensor0",
+        "parentId": "sf.render.customs-pylon.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.customs-pylon.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.customs-pylon.mesh.sensor1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "sensor1",
+        "parentId": "sf.render.customs-pylon.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.customs-pylon.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.customs-pylon.mesh.slot",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "slot",
+        "parentId": "sf.render.customs-pylon.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.customs-pylon.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.customs-pylon.mesh.top",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "top",
+        "parentId": "sf.render.customs-pylon.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.customs-pylon.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.customs-pylon.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "customs_pylon",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.customs-pylon.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 407360,
+    "sha256": "1e60a193996cb1d3da724ab048beecf9b1ef80fa717195bc2c89ada785f74e28",
+    "uri": "assets/ships/release/parts/places/place_customs_pylon.glb"
+  }
+}

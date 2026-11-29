@@ -1,15 +1,27 @@
 {
   "packageKey": "construction-frame",
-  "packageSha256": "96a0bf27eaf2ffa000145bcc52899bed429290812bb0cbcf04f237d6c5eda2a8",
+  "packageSha256": "e391bc9ea5b91b3cdd14bdffafd0e4c1f934d3229570bd573b4a37d04d2f3240",
   "status": "needs follow-up",
-  "reviewed": "Baseline, staged and final packed isolated inspect views; package material and geometry structure checked.",
+  "reviewed": "Baseline, staged and final packed isolated inspect views; package material and geometry structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 e391bc9ea5b9.",
   "changes": "Added shared panel detail to the civic surface.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_struct_alloy 0.42/0.43/0.46, esk_truss_galv 0.55/0.56/0.54, esk_paint_civic_bone 0.78/0.74/0.66",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 8 draws at the inspect framing",
+    "R22 2 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/habitat-construction-final/place_construction_frame_inspect.png",
     ".devshots/cargo-service-review-retry/place_construction_frame_inspect.png",
     ".devshots/habitat-construction-preview/_sheet_inspect.png",
-    "test/habitat-construction-surface.test.mjs"
+    "test/habitat-construction-surface.test.mjs",
+    ".devshots/material-pass-capture/frames/construction-frame-inspect.png"
   ],
   "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay cost.",
-  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured."
+  "previousVerifiedSha256": "f8d526112529314ae375476bf7d009c265431bfce24060c2cbed20996e45ee24",
+  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

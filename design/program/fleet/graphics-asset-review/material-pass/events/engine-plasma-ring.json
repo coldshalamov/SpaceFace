@@ -1,17 +1,29 @@
 {
   "packageKey": "engine-plasma-ring",
-  "packageSha256": "ffe0ee3e086bbf920e3b4cf417651202b76e3c422bd7b3158ed8e8cc41b83c48",
+  "packageSha256": "b8a6efd8a50a159dfcaaa1bca762c7ed1f742e0df2b957c45000223b4362db1e",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect views showed the original housing, outer ring and drive details all uniformly cyan and emissive. A matched candidate gives the physical housing and outer ring a worn metal surface while retaining the cyan inner ring and drive effects. Both views report seven draws.",
+  "reviewed": "Isolated packaged inspect views showed the original housing, outer ring and drive details all uniformly cyan and emissive. A matched candidate gives the physical housing and outer ring a worn metal surface while retaining the cyan inner ring and drive effects. Both views report seven draws. | Re-verified after the placeholder-map sweep, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (14 draws) through the packaged-file look harness, package sha256 b8a6efd8a50a.",
   "changes": "Assigned a new mechanical material to the housing and outer ring and reused the generated 256px ion-small trim sheet; retained the existing emissive material on energy details. Source and release positions, normals and node transforms remain unchanged.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 albedo factors are near-white",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive also binds Material_Accent",
+    "R14/15 2 materials, 14 draws at the inspect framing",
+    "R22 4 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1254x1254, 512x512, 256x256"
+  ],
   "evidence": [
     ".devshots/part-material-review-a/engine_plasma_ring_inspect.png",
     ".devshots/plasma-housing-isolated/package-visual/engine-plasma-ring-current-inspect.png",
     ".devshots/plasma-housing-isolated/package-visual/engine-plasma-ring-candidate-inspect.png",
     ".devshots/plasma-housing-isolated/package-visual/report.json",
     ".devshots/verify-plasma-housing-geometry.mjs",
-    "assets/ships/parts/textures/engine_ion_small/trim_sheet_detailed.png"
+    "assets/ships/parts/textures/engine_ion_small/trim_sheet_detailed.png",
+    ".devshots/material-pass-capture/frames/engine-plasma-ring-inspect.png"
   ],
   "remaining": "Inspect the mounted engine through the ordinary player route at gameplay scale, including the retained cyan energy elements; measure loading, GPU texture residency and frame time.",
-  "performance": "Matched isolated previews report seven draws each. The release has four images rather than three and grows from 70,128 to 158,024 bytes; runtime texture residency, shader compilation and frame-time impact have not been measured."
+  "previousVerifiedSha256": "ffe0ee3e086bbf920e3b4cf417651202b76e3c422bd7b3158ed8e8cc41b83c48",
+  "performance": "Matched isolated previews report seven draws each. The release has four images rather than three and grows from 70,128 to 158,024 bytes; runtime texture residency, shader compilation and frame-time impact have not been measured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

@@ -151,7 +151,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "132b7ff168a9d45479db161521d349b77db4c39fc0b8a9e8c9df8f0ee0c36e1f",
+  "contentHash": "8bc9546df437d0d8c59370d5afb7e14c68681048ffb47d15164be1206eb70a27",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -3292,8 +3292,8 @@
       "uri": "place_rhea_slag_hauler.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -4661,7 +4661,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rhea_slag_hauler.glb"
   },
-  "runtimeHash": "8f4a828dbd094478e5960f15c7c2c05151bf25d9363b5c71b843c8606201ffe6",
+  "runtimeHash": "0c8d75399e6a555bbfc4bf84f092494623c73d838d61d4b4daf6435dd6b77d61",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

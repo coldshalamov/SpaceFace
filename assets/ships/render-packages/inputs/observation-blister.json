@@ -1,0 +1,209 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_observation_blister",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.observation-blister",
+    "dynamicNameIncludes": [],
+    "key": "observation-blister",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/observation-blister/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/observation-blister",
+    "releaseAssetId": "place_observation_blister",
+    "releaseBytes": 431308,
+    "releaseSha256": "94db3d04d5bbb7bf3d20a80d0d103d1f97d2144d9c642253dfa040e6dba2d9b7",
+    "rootNode": "observation_blister",
+    "runtimeAssetId": "place_observation_blister",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_observation_blister.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_observation_blister",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 23,
+    "release": "assets/ships/release/parts/places/place_observation_blister.glb",
+    "releaseBytes": 431308,
+    "releaseSha256": "94db3d04d5bbb7bf3d20a80d0d103d1f97d2144d9c642253dfa040e6dba2d9b7",
+    "source": "assets/incubator/everyday_space_kit/source/observation_blister.glb",
+    "sourceBytes": 1460972,
+    "sourceSha256": "a1fe492ebbc189c3b9e6aaed96342b540be0a3feca9ec7b73d7e2bfdeca8fff0",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_observation_blister",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_observation_blister.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.observation-blister.anchor.socket-dome-focus",
+        "kind": "socket",
+        "node": "SOCKET_Dome_Focus",
+        "parentNodeId": "sf.render.observation-blister.root"
+      }
+    ],
+    "assetId": "sf.render.observation-blister",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.observation-blister.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.observation-blister.mesh.balcony",
+          "sf.render.observation-blister.mesh.base",
+          "sf.render.observation-blister.mesh.dome",
+          "sf.render.observation-blister.mesh.glow",
+          "sf.render.observation-blister.mesh.glow-band",
+          "sf.render.observation-blister.mesh.nav",
+          "sf.render.observation-blister.mesh.ring",
+          "sf.render.observation-blister.mesh.stalk"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.observation-blister.mesh.balcony",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "balcony",
+        "parentId": "sf.render.observation-blister.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.observation-blister.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.observation-blister.mesh.base",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "base",
+        "parentId": "sf.render.observation-blister.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.observation-blister.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.observation-blister.mesh.dome",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "dome",
+        "parentId": "sf.render.observation-blister.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.observation-blister.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.observation-blister.mesh.glow",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "glow",
+        "parentId": "sf.render.observation-blister.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.observation-blister.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.observation-blister.mesh.glow-band",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "glow_band",
+        "parentId": "sf.render.observation-blister.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.observation-blister.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.observation-blister.mesh.nav",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "nav",
+        "parentId": "sf.render.observation-blister.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.observation-blister.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.observation-blister.mesh.ring",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "ring",
+        "parentId": "sf.render.observation-blister.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.observation-blister.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.observation-blister.mesh.stalk",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "stalk",
+        "parentId": "sf.render.observation-blister.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.observation-blister.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.observation-blister.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "observation_blister",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.observation-blister.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 431308,
+    "sha256": "94db3d04d5bbb7bf3d20a80d0d103d1f97d2144d9c642253dfa040e6dba2d9b7",
+    "uri": "assets/ships/release/parts/places/place_observation_blister.glb"
+  }
+}

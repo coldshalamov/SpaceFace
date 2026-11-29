@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9d60d70506f8a19ffb5a493b035c71088accadde0ab56d4c01e8218628ceacb9",
+  "contentHash": "521b8fd8ce64bb52a5f1ac93a8ed4ff3b6c4dacf74b822740eec4ddf5ad1f71a",
   "dynamicGroups": [
     {
       "id": "sf.render.cargo-pod-standard.mesh.lod0-hook-nav-starboard.dynamic",
@@ -5280,8 +5280,8 @@
       "uri": "place_cargo_pod_standard.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -8020,7 +8020,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_cargo_pod_standard.glb"
   },
-  "runtimeHash": "d3dc798a4c7d38a607c5a1fb49f2cf4af62aa00fa35d76860d1985598f40e4e0",
+  "runtimeHash": "9fa072b8ece0e3fbbf04343bf1978c4207894f64b08bbc4c24e45a13774ef5c3",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

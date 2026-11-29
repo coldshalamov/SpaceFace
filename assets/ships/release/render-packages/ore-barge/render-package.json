@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fc78c4daf50ce7fabc90c9a85265e225d291ae44448d409db1ebf5d17306998e",
+  "contentHash": "3be21195ceff3fee3445280fe18d70e4fdac880379faec1e0a754f7c5b971e73",
   "dynamicGroups": [
     {
       "id": "sf.render.ore-barge.node.lod0-hook-drive-core.dynamic",
@@ -6762,8 +6762,8 @@
       "uri": "ore_barge.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -10207,7 +10207,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ore_barge.glb"
   },
-  "runtimeHash": "6749e17bfcd9e84c51474f791e7ddbdb62eec80961d65a90a8d4e8593a6d6b2d",
+  "runtimeHash": "db4e2b5ad68fee3bc358e7e57de7805db0a870efb7aefb6c5ac97c42b1e50de3",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

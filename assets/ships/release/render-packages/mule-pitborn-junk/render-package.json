@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "927206e74b2dfed933a6f3319a777e770558ff051b3362b38209f502a6a10e70",
+  "contentHash": "60708e048793762aef2c56882ddc10d582af6ee391a7510b8843ac13ed23e563",
   "dynamicGroups": [
     {
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-mechanical.dynamic",
@@ -6730,8 +6730,8 @@
       "uri": "mule_pitborn_junk.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -11100,7 +11100,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb"
   },
-  "runtimeHash": "0145d2268a5327194840f38afd38db8354a702a561b8f7c51f2729359bfa3844",
+  "runtimeHash": "39289036d818b58735e037a6394914fc09a0267de700da233977e6e550299384",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

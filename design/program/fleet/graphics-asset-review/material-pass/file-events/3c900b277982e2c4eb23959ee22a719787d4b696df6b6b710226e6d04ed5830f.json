@@ -1,0 +1,11 @@
+{
+  "path": "assets/ships/release/surfaces/rock-candidates/metal_basecolor.jpg",
+  "sha256": "72a8db9e4958d8b480a9f0928517292cd4c6798bd11c6395f85a9f18bf69d504",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the color image on a labeled contact sheet. No direct runtime reference to this candidate directory was found in the source search; its shipping use is unresolved. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png"
+  ]
+}

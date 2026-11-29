@@ -1,13 +1,25 @@
 {
   "packageKey": "rock-cooked-rock-boulder",
-  "packageSha256": "6b8c4fdcd6c2ff1e671d2ff862265af21cc86340af8816b6c05cab89c81d2449",
+  "packageSha256": "312ef72246efb07c7b5a9633d297edb1adb38cc3b92c1db30df8e35d0b1335d8",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock has bright orange seams and green points in this view.",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock has bright orange seams and green points in this view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 312ef72246ef.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Stone 0.01/0.01/0.01, Material_Stone_deep 0.01/0.01/0.01",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 3 materials, 6 draws at the inspect framing",
+    "R22 2 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/rock-material-review-a/place_rock_cooked_rock_boulder_inspect.png",
-    ".devshots/rock-material-review-a/_sheet_inspect.png"
+    ".devshots/rock-material-review-a/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/rock-cooked-rock-boulder-inspect.png"
   ],
   "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "6b8c4fdcd6c2ff1e671d2ff862265af21cc86340af8816b6c05cab89c81d2449",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ee608100412e3e746df1694798ed3a652cf4f515546ace2ba676eb4fb28a6f47",
+  "contentHash": "cffad4eeaf97a165693119a1e03ba67038ea5e42122b22c09d53c99a846b033e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,16 +23,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "60d1c2d64df26db8b325efc8642f54cda3ffd386ce0b4c950784ad99202d6cb3",
+      "geometryHash": "f103f1001bc018751f831df34bcbb8f0f1c0b0b5135176a943644b5bea21b1ab",
       "id": "sf.render.fin-swept-smuggler.mesh.fin-swept-smuggler-material-mechanical-merged.primitive.0",
       "indexCount": 1524,
       "indexed": true,
-      "materialHash": "4bbfc0af06e03d63cd7b8818a3b8950c470583988b09362a871bf437564d9cbc",
+      "materialHash": "f131981f3160653fabe01a57743fef3f553205b16f00c92042a466e8163ff9e1",
       "materialPipelineKey": "opaque",
       "meshName": "fin_swept_smuggler_Material_Mechanical_Merged",
       "nodeId": "sf.render.fin-swept-smuggler.mesh.fin-swept-smuggler-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 268
+      "vertexCount": 460
     },
     {
       "bounds": {
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9a7924be1bb4d184f9e8f4444303945bb1cdbe34bbaafa332f9c6ab8778deafb",
+      "geometryHash": "a21acab07bed33d383fccb4bc72f7e784ea84bf9d7901d834d3b3f1026b25b21",
       "id": "sf.render.fin-swept-smuggler.mesh.swept-blade.primitive.0",
       "indexCount": 108,
       "indexed": true,
@@ -57,7 +57,7 @@
       "meshName": "Swept_Blade",
       "nodeId": "sf.render.fin-swept-smuggler.mesh.swept-blade",
       "primitiveIndex": 0,
-      "vertexCount": 70
+      "vertexCount": 65
     },
     {
       "bounds": {
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ed7c7c709b3548f7000c253c384e5ddd58897e8c819520860a1ad131ef659662",
+      "geometryHash": "a67d7ab2d38f0ecc2c2824c7a9cf810edc1006285e14c88eaa3b0fefae2f5d55",
       "id": "sf.render.fin-swept-smuggler.mesh.swept-edge.primitive.0",
       "indexCount": 96,
       "indexed": true,
@@ -122,18 +122,37 @@
       ]
     },
     {
-      "hash": "4bbfc0af06e03d63cd7b8818a3b8950c470583988b09362a871bf437564d9cbc",
-      "id": "material:4bbfc0af06e03d63cd7b8818",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
       "id": "material:7af6f768ac4f1f4c9ee04b14",
       "name": "Material_Accent",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "f131981f3160653fabe01a57743fef3f553205b16f00c92042a466e8163ff9e1",
+      "id": "material:f131981f3160653fabe01a57",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -339,19 +358,19 @@
       "sha256": "e35debd0ead80cd62c70270542e4ee3eafa14eb0f2353d6f51bcf963c42b725a"
     },
     "sourceGlb": {
-      "bytes": 374240,
-      "sha256": "68541eabfd6a6d32d4b1b93c158aefc235a60925db9b12b5a90aeb6e922780ff",
+      "bytes": 452904,
+      "sha256": "0089625b8f14bb238ede9a8f7509d431c33e8a9203e11503a9c2c1e1eb507aa0",
       "uri": "fin_swept_smuggler.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 374904,
-    "sha256": "c5bf1321a211d84a03a1033ab3bbf4e98009e2d551f4ce7ce408ba292c222668",
+    "bytes": 450680,
+    "sha256": "43b32e33986c4bbb55e0dc44e50d8ab316b2c15cc4556b9d6ae7e968c63faea3",
     "uri": "render.glb"
   },
   "runtime": {
@@ -515,7 +534,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_swept_smuggler.glb"
   },
-  "runtimeHash": "37afcbc87e5de3a5e4299384d3210599525aa867db09f629e2af52e00b65c228",
+  "runtimeHash": "6c4220888d7380494b1150ba2c4a723212191439f8a94e9ace517252fb0c166e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

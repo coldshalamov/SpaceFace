@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d5295d7a1893afadb37c7e6d30c0f2c59a3ae88115412d00ac3058358c50581b",
+  "contentHash": "f48c29a000a1521a84027a9f659d106296463670e584db1457936c72f875d0ce",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9268dc1ea4ff72f8bf26f7a3f70748aae0a750113a2418df4771914adaf59e35",
+      "geometryHash": "85dd403f6b7f18bdd8e28869682de4690a8459af297b30953b922103425baac4",
       "id": "sf.render.fin-stabilator.mesh.fin-stabilator-material-accent-merged.primitive.0",
       "indexCount": 288,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "57811055410dced51e781c357f927cb7e7287a2fb9682b1394a1605d7c13286f",
+      "geometryHash": "5573942a719203b6436dd8b34ff3cbb8598a2609670aaee605cbed3944bbccd9",
       "id": "sf.render.fin-stabilator.mesh.fin-stabilator-material-hull-merged.primitive.0",
       "indexCount": 408,
       "indexed": true,
@@ -57,7 +57,7 @@
       "meshName": "fin_stabilator_Material_Hull_Merged",
       "nodeId": "sf.render.fin-stabilator.mesh.fin-stabilator-material-hull-merged",
       "primitiveIndex": 0,
-      "vertexCount": 167
+      "vertexCount": 160
     },
     {
       "bounds": {
@@ -73,16 +73,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "67f63c9e837516c76f761a57d2d576a6f14c4cd496cfb1563aaa573ceba08655",
+      "geometryHash": "ca7d8c46e6404335e45ddc71e52f4f82d7fec9712d4f7219a59226949c645769",
       "id": "sf.render.fin-stabilator.mesh.fin-stabilator-material-mechanical-merged.primitive.0",
       "indexCount": 864,
       "indexed": true,
-      "materialHash": "4bbfc0af06e03d63cd7b8818a3b8950c470583988b09362a871bf437564d9cbc",
+      "materialHash": "f131981f3160653fabe01a57743fef3f553205b16f00c92042a466e8163ff9e1",
       "materialPipelineKey": "opaque",
       "meshName": "fin_stabilator_Material_Mechanical_Merged",
       "nodeId": "sf.render.fin-stabilator.mesh.fin-stabilator-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 180
+      "vertexCount": 270
     }
   ],
   "hlods": [],
@@ -122,18 +122,37 @@
       ]
     },
     {
-      "hash": "4bbfc0af06e03d63cd7b8818a3b8950c470583988b09362a871bf437564d9cbc",
-      "id": "material:4bbfc0af06e03d63cd7b8818",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
       "id": "material:7af6f768ac4f1f4c9ee04b14",
       "name": "Material_Accent",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "f131981f3160653fabe01a57743fef3f553205b16f00c92042a466e8163ff9e1",
+      "id": "material:f131981f3160653fabe01a57",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -338,19 +357,19 @@
       "sha256": "2c1ad0324d59c5a73d76a882b7838fb63aa2e33bb425eb0de7be2c42c89507cc"
     },
     "sourceGlb": {
-      "bytes": 376796,
-      "sha256": "2838c0fa8c5ac98b4f7424cbbe6cddf656ec8b753e8a25366d073e115ed9f83b",
+      "bytes": 452296,
+      "sha256": "24faeb4698198d3d189670e7193e9384a2144752f92230c5205a2e328d50438d",
       "uri": "fin_stabilator.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 377080,
-    "sha256": "a63b3be6a622b99a4ce1ac7f7c85d9287a76b6d6d4166c60b1b002b349698215",
+    "bytes": 450756,
+    "sha256": "45f6715c34d16f10cba8e7f9f31d6564b2609552d4cb4cfd62725c015830729e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -514,7 +533,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_stabilator.glb"
   },
-  "runtimeHash": "f1cc47d258817e2723a5850bcbb43ae73a28cc69b807a99ecc8a9575029b8c26",
+  "runtimeHash": "5d9f88c6777b5e05319c461c8ee28d6e039665ebb3e998574e5b54ce0afe55f2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

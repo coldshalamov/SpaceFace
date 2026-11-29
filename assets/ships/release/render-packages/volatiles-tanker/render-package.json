@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6180b122c231c83d3e579dd654e15254e017097be113751e77a73727459ca7e7",
+  "contentHash": "1bd8c807e4131ac6ef4ee8c58360f9c3add8b949c17a26a914db73d179c1c943",
   "dynamicGroups": [
     {
       "id": "sf.render.volatiles-tanker.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -4814,8 +4814,8 @@
       "uri": "volatiles_tanker.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -7362,7 +7362,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/volatiles_tanker.glb"
   },
-  "runtimeHash": "31ebdd698d9cba00954be2929be7acfc6ac5af8ede5c0559ebaa7369f1a2106f",
+  "runtimeHash": "b3e0f9c970840567b248cd11a7e6534954de60aa755c8669737aa4733fc414a0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

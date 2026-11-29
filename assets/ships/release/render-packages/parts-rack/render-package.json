@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e233affb3511f8516f6ebf54b92dcdf3f7f2f5d403717c52a437315819737f97",
+  "contentHash": "869a23226b25a8daca380876c5d046dc95bbde7551a3153fa34fda65def99b46",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.0",
       "indexCount": 420,
       "indexed": true,
-      "materialHash": "285085d538b2d7962f386a3bfbfa25b00f12987ffa25656e109907ddf70b4bec",
+      "materialHash": "0f2a4bccfb7d30f14843399fc6e960347d1986099d1f66c0facb80f4b6d6090a",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -52,7 +52,7 @@
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.1",
       "indexCount": 240,
       "indexed": true,
-      "materialHash": "5e380869f146cbd4e93634b064befba6aff16508f76f0eed000309daa8f4dff0",
+      "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -102,7 +102,7 @@
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.3",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "be22fc38209109d7bc12285f39f62e37dd1a3ce1207285a7efa5c1f152eab929",
+      "materialHash": "2947da45c9dbb3d8ea3fbd408541c7f1a87324a262f53f0205691190bddb26bb",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -127,7 +127,7 @@
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.4",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "9966a6657be75991b7eeae34aa869e1ad7a177e0bd48cc48f6c373116cefde40",
+      "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -152,7 +152,7 @@
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.5",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "a165aa6b0dd346c69f27437158b0d744b6d172fa8887eee968366d89d9a07784",
+      "materialHash": "052487d025c503fbc2e64c82ffd56348b58786c505e95027b81acd0f17dee6f6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -177,7 +177,7 @@
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.6",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "d3651868d558474574a0b8595f1994ecca147912e7834803be15bfef47e66c63",
+      "materialHash": "0e0982e9b54111ebabe5561f5b8100d8913e9e0dbb560efbc654398dcbd7eb46",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -202,7 +202,7 @@
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.7",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "b27db0266046f9a8047052b8585f14d834dc45fe210597ddfd124c08f7c8c9e9",
+      "materialHash": "848900c12fd3132eb04594715966f16ea364b3795e3670cb3dff07007525b98d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -227,7 +227,7 @@
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.8",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "cdcc8ad5b289cb3b78f6b6ab5666aa819c036ba74ba2a606ec9201d097d4403f",
+      "materialHash": "e01a8b56bdff560be6b5fbdd97a3ff6baf5980691a2c43c171bc99287dd127fb",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
@@ -240,15 +240,81 @@
   "lods": [],
   "materials": [
     {
-      "hash": "285085d538b2d7962f386a3bfbfa25b00f12987ffa25656e109907ddf70b4bec",
-      "id": "material:285085d538b2d7962f386a3b",
+      "hash": "052487d025c503fbc2e64c82ffd56348b58786c505e95027b81acd0f17dee6f6",
+      "id": "material:052487d025c503fbc2e64c82",
+      "name": "esk_patch_plate",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "0e0982e9b54111ebabe5561f5b8100d8913e9e0dbb560efbc654398dcbd7eb46",
+      "id": "material:0e0982e9b54111ebabe5561f",
+      "name": "esk_paint_civic_bone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "0f2a4bccfb7d30f14843399fc6e960347d1986099d1f66c0facb80f4b6d6090a",
+      "id": "material:0f2a4bccfb7d30f14843399f",
       "name": "esk_paint_service_blue",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "parts_rack_wear",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "2947da45c9dbb3d8ea3fbd408541c7f1a87324a262f53f0205691190bddb26bb",
+      "id": "material:2947da45c9dbb3d8ea3fbd40",
+      "name": "esk_id_plate",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -261,92 +327,81 @@
       "textures": []
     },
     {
-      "hash": "5e380869f146cbd4e93634b064befba6aff16508f76f0eed000309daa8f4dff0",
-      "id": "material:5e380869f146cbd4e93634b0",
-      "name": "esk_struct_alloy",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "parts_rack_wear",
-          "slot": "baseColor",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "9966a6657be75991b7eeae34aa869e1ad7a177e0bd48cc48f6c373116cefde40",
-      "id": "material:9966a6657be75991b7eeae34",
-      "name": "esk_bare_steel",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "parts_rack_wear",
-          "slot": "baseColor",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "a165aa6b0dd346c69f27437158b0d744b6d172fa8887eee968366d89d9a07784",
-      "id": "material:a165aa6b0dd346c69f274371",
-      "name": "esk_patch_plate",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "parts_rack_wear",
-          "slot": "baseColor",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "b27db0266046f9a8047052b8585f14d834dc45fe210597ddfd124c08f7c8c9e9",
-      "id": "material:b27db0266046f9a8047052b8",
+      "hash": "848900c12fd3132eb04594715966f16ea364b3795e3670cb3dff07007525b98d",
+      "id": "material:848900c12fd3132eb0459471",
       "name": "esk_paint_industrial_ochre",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "parts_rack_wear",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
     },
     {
-      "hash": "be22fc38209109d7bc12285f39f62e37dd1a3ce1207285a7efa5c1f152eab929",
-      "id": "material:be22fc38209109d7bc12285f",
-      "name": "esk_id_plate",
+      "hash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
+      "id": "material:9af1e470482fe208dbc88f02",
+      "name": "esk_bare_steel",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     },
     {
-      "hash": "cdcc8ad5b289cb3b78f6b6ab5666aa819c036ba74ba2a606ec9201d097d4403f",
-      "id": "material:cdcc8ad5b289cb3b78f6b6ab",
+      "hash": "e01a8b56bdff560be6b5fbdd97a3ff6baf5980691a2c43c171bc99287dd127fb",
+      "id": "material:e01a8b56bdff560be6b5fbdd",
       "name": "esk_pipe_steel",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "parts_rack_wear",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
     },
     {
-      "hash": "d3651868d558474574a0b8595f1994ecca147912e7834803be15bfef47e66c63",
-      "id": "material:d3651868d558474574a0b859",
-      "name": "esk_paint_civic_bone",
+      "hash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
+      "id": "material:e5f6916c26bd84b63fdf8e5d",
+      "name": "esk_struct_alloy",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "parts_rack_wear",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -995,27 +1050,19 @@
       "sha256": "25d8a8ae4503d48debca1f1937868fe7dfb03640c026d297387e4a299989e675"
     },
     "sourceGlb": {
-      "bytes": 86896,
-      "sha256": "cfbd644d06b4ea3b11073703071a2daf67b0c5b012cbcdb4c59082791c39a4c3",
+      "bytes": 420124,
+      "sha256": "0405bdedc75a1dc05e834ec247cefdf2f462f5d295f0bcf90b7a92390e92c36a",
       "uri": "place_parts_rack.glb"
     },
     "sourceManifest": {
-      "bytes": 8884,
-      "sha256": "bd847af1447475f8075741a8a5b09eb1a654296e140c67224f3e26d91d062807",
+      "bytes": 8707,
+      "sha256": "5105eabf0ff2120af18b94aa0b8f60553054ea293c3ecc902293c7031c9377cd",
       "uri": "assets/ships/render-packages/inputs/parts-rack.json"
     }
   },
   "render": {
-    "bytes": 29936,
-    "resources": [
-      {
-        "bytes": 54142,
-        "mimeType": "image/ktx2",
-        "sha256": "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
-        "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
-      }
-    ],
-    "sha256": "47e19d02d16bd111ba5f53edffd478f0ac354de91efdacc2287e18f5d0f5f9a1",
+    "bytes": 246196,
+    "sha256": "3889319a359bab13777145f2d77236ae510425a03ebd73c1a7d62d67b0f7ee93",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1347,7 +1394,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_parts_rack.glb"
   },
-  "runtimeHash": "872e2354a64cd0370271f9a30fdeb02caf15686f6f869b6dde4ec8fed72a5fc8",
+  "runtimeHash": "cd6719f0c13392a2ebdc757713315771ae4292bd0ced0e1a615df8ea8281d3e9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

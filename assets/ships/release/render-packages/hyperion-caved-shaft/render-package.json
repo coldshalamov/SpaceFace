@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4fc41591ce628f81085e6e5ef7c4098b88114d25d41492418e579e15f850815e",
+  "contentHash": "729a77110afa33ffb59975372e3f1343ca6e7c1280ce6aed1d2822009975a71b",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,16 +23,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "53843fa1f143e6080edd47231533b0d67d4f9cd32f6c22171826ddaa823cd99e",
+      "geometryHash": "119f8ced538624544bc9bb3b0bf9c0fac876e9265dea9ccffd1a167a1b326bf5",
       "id": "sf.render.hyperion-caved-shaft.mesh.cavedshaftrim.primitive.0",
       "indexCount": 672,
       "indexed": true,
-      "materialHash": "417f4277a75cb773137c45d097b33f23d12abb544ab04b8a731765cb9ee29f35",
+      "materialHash": "b01d001cb9ce4def061ee5d32f74984ee6e4a06c570d5716a8bc210a9213b67d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.hyperion-caved-shaft.static-opaque-lane.1",
       "nodeId": "sf.render.hyperion-caved-shaft.mesh.cavedshaftrim",
       "primitiveIndex": 0,
-      "vertexCount": 437
+      "vertexCount": 248
     },
     {
       "bounds": {
@@ -43,16 +43,16 @@
         ],
         "min": [
           -0.32999939112972215,
-          0.1900320407914392,
+          0.18990203194136251,
           -0.04498306212653849
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b5ebca8e6c6716e11ff03a5e30009d466b73a03578985587f1e3db357d60d777",
+      "geometryHash": "ed6ff71a514e682b1e850cd629a7d1c25d293e62834d2685cfb94b5380e3eb88",
       "id": "sf.render.hyperion-caved-shaft.mesh.cavedshaftrim.primitive.1",
       "indexCount": 108,
       "indexed": true,
-      "materialHash": "0ada1c502a884549e343d96c45161b25a498134ddfb826b08800051855d43ce8",
+      "materialHash": "07f53b30a7899fb070716b1b4337a6a386004c2ade197c3ae1063b1861752496",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.hyperion-caved-shaft.static-opaque-lane.1",
       "nodeId": "sf.render.hyperion-caved-shaft.mesh.cavedshaftrim",
@@ -65,15 +65,40 @@
   "lods": [],
   "materials": [
     {
-      "hash": "0ada1c502a884549e343d96c45161b25a498134ddfb826b08800051855d43ce8",
-      "id": "material:0ada1c502a884549e343d96c",
+      "hash": "07f53b30a7899fb070716b1b4337a6a386004c2ade197c3ae1063b1861752496",
+      "id": "material:07f53b30a7899fb070716b1b",
       "name": "FallenMast",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
-      "hash": "417f4277a75cb773137c45d097b33f23d12abb544ab04b8a731765cb9ee29f35",
-      "id": "material:417f4277a75cb773137c45d0",
+      "hash": "b01d001cb9ce4def061ee5d32f74984ee6e4a06c570d5716a8bc210a9213b67d",
+      "id": "material:b01d001cb9ce4def061ee5d3",
       "name": "ShaftRim",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -81,6 +106,12 @@
           "colorSpace": "srgb",
           "name": "silicate_basecolor",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_2c7ab7cedf",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -239,19 +270,19 @@
       "sha256": "acef47610a912d0b656e46be3338a42af6b1ed3b0c773e7b0eec427f2323f205"
     },
     "sourceGlb": {
-      "bytes": 117420,
-      "sha256": "e633a1503b8a01e6e217670730e04e3e797399daddafc3a81786a54eecbfde94",
+      "bytes": 722848,
+      "sha256": "19971dd92314ef7e337a2d877392957ecea9af0aabab334f8dad508492259fd2",
       "uri": "place_hyperion_caved_shaft.glb"
     },
     "sourceManifest": {
-      "bytes": 4076,
-      "sha256": "a98f1978cd5c9f63dae3660cd73035ac6b5f7bac8fa8bcfe5886200aa887eb51",
+      "bytes": 4490,
+      "sha256": "a0c13a7cb1a0bc68d330ae1ab8df93b3f237c9c70cf193dabaa18c15c5c4310c",
       "uri": "assets/ships/render-packages/inputs/hyperion-caved-shaft.json"
     }
   },
   "render": {
-    "bytes": 101968,
-    "sha256": "e1273ceeb0adb714e59cbca83c12e86a5669851b7f6b16a5dd63f8369d6d930f",
+    "bytes": 716888,
+    "sha256": "67857f19f35874268c95755892fd306c4faad42749032d75bff044089d35d6b0",
     "uri": "render.glb"
   },
   "runtime": {
@@ -291,7 +322,7 @@
         "role": "accent"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 4,
         "role": "hull"
       }
@@ -355,7 +386,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_hyperion_caved_shaft.glb"
   },
-  "runtimeHash": "555d9c831c25ecab26fbd26b766b5fc9a78e333d6f4cca1bf717293af32ea07e",
+  "runtimeHash": "92f9f2d1570d8c111165c26a43b9ae936690da5c7877b7184936736134e28dd6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

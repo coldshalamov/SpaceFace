@@ -145,7 +145,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9e8fc84fb6d3d2abcb12d5cae397e7e4003463b258a5c7eb804b73b0d3511302",
+  "contentHash": "2f2a31ecd4aa2f1bb6a5466f4fb76dbf6989779358d647248ab41e3148fae9ae",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -212,11 +212,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "22f22c75ce3fc8bac9d0072909f4815eedfbbf0cc4cce3adffd2746bcd98db8e",
+      "geometryHash": "c685a45a17b6b19f509826611aea847281c60c55dd1cdb4ecb71bd86f9974623",
       "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1.primitive.2",
       "indexCount": 3324,
       "indexed": true,
-      "materialHash": "2fb733515b5673a75312a88f9e48a1a90e134f21d9e7e5c95ad1b0a6221f14af",
+      "materialHash": "585f98e881b2da2642d05af0f9ed70a14540922f9a4d83a69770fd6877fc75f5",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1",
@@ -411,10 +411,10 @@
       ]
     },
     {
-      "hash": "2fb733515b5673a75312a88f9e48a1a90e134f21d9e7e5c95ad1b0a6221f14af",
-      "id": "material:2fb733515b5673a75312a88f",
-      "name": "Forge_massline_express_liner_wk_scorch__dead",
-      "pipelineKey": "opaque:double",
+      "hash": "493b666725c99e1410b46985d40e139266129bdfc79317dc042e026a93a503aa",
+      "id": "material:493b666725c99e1410b46985",
+      "name": "Forge_massline_express_liner_wk_frame__dead",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -443,10 +443,10 @@
       ]
     },
     {
-      "hash": "493b666725c99e1410b46985d40e139266129bdfc79317dc042e026a93a503aa",
-      "id": "material:493b666725c99e1410b46985",
-      "name": "Forge_massline_express_liner_wk_frame__dead",
-      "pipelineKey": "opaque:front",
+      "hash": "585f98e881b2da2642d05af0f9ed70a14540922f9a4d83a69770fd6877fc75f5",
+      "id": "material:585f98e881b2da2642d05af0",
+      "name": "Forge_massline_express_liner_wk_scorch__dead",
+      "pipelineKey": "opaque:double",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -4323,19 +4323,19 @@
       "sha256": "a68b2203a0b2c79fa63d76bf168e4f8760a5ea6b05f593e8322fd412e26676e2"
     },
     "sourceGlb": {
-      "bytes": 350132,
-      "sha256": "a2d9e7971fa1d12cedebf8c5bbaaecfd06a49b854a9b0753221db8cd42dc842d",
+      "bytes": 350152,
+      "sha256": "c50f4429cb32dfa1b93fe255cf07eb180f8b3f841fc87c5b60945db1921e660d",
       "uri": "place_aftermath_wreck_liner_drum__derelict.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 46980,
+      "sha256": "14ecc55c49e5de7c07717bf83bf190b561fcfe57e22a1d3060b80ba42c9f4fa9",
+      "uri": "assets/ships/render-packages/inputs/aftermath-wreck-liner-drum--derelict.json"
     }
   },
   "render": {
-    "bytes": 276216,
-    "sha256": "b3ad437f897d293847bab0cc604170754491f649a307cddf01da140164dbec9d",
+    "bytes": 276240,
+    "sha256": "d95c5632b8c0ab7a8f94df9faf6d3cc221793be95077d4f0ad572e1a33baf001",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4779,7 +4779,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_drum__derelict.glb"
   },
-  "runtimeHash": "167bbef810ee6969f6b3f86eda0dbf89eb2fb7fd433774b8da4c8397c11b60ce",
+  "runtimeHash": "23223dc68bd7fc37ef0b6f6028042d738bee93232f386d3c7e5428eb50011973",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

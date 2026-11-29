@@ -1,14 +1,26 @@
 {
   "packageKey": "solar-array",
-  "packageSha256": "df0d8571f1dd3c72cd7a312f948fcbf9ae467fb6b16841f6e093da3340e7ba37",
+  "packageSha256": "c62ad29bd346ec35f28ee013942550e2775214d5f5b40485f33fdabf5589bfb9",
   "status": "needs follow-up",
-  "reviewed": "Baseline and packed candidate isolated views; candidate render GLB is byte-identical to shipped package. Package rebuilt only to externalize the existing solar image for reuse.",
+  "reviewed": "Baseline and packed candidate isolated views; candidate render GLB is byte-identical to shipped package. Package rebuilt only to externalize the existing solar image for reuse. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 c62ad29bd346.",
   "changes": "Added generated photovoltaic cell grid to eight existing panel faces; preserved structural parts and navigation lights. The same image is now shared with habitat wings.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_struct_alloy 0.42/0.43/0.46, esk_paint_civic_bone 0.78/0.74/0.66, esk_truss_galv 0.55/0.56/0.54, esk_bare_steel 0.62/0.63/0.65",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 16 draws at the inspect framing",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/everyday-material-batch2/place_solar_array_inspect.png",
     ".devshots/solar-array-coarse-preview/place_solar_array_inspect.png",
-    "test/solar-array-surface.test.mjs"
+    "test/solar-array-surface.test.mjs",
+    ".devshots/material-pass-capture/frames/solar-array-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and gameplay frame-time impact.",
-  "performance": "Eight packed primitives before and after; compressed solar image shared across packages. Gameplay impact unmeasured."
+  "previousVerifiedSha256": "cff0a2b17ed4b3a877d792e08f3a603cf153b1217aed3ae129f638ddbfa58895",
+  "performance": "Eight packed primitives before and after; compressed solar image shared across packages. Gameplay impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

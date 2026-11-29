@@ -1,15 +1,35 @@
 {
   "packageKey": "aftermath-wreck-liner-drum",
-  "packageSha256": "0a7eeeb4febf36d8b8a39dcd990d9f4b75ac853edcd418cb13038425c6e22ddc",
+  "packageSha256": "b763e5284ea94950a4aaa8bb7effd492ac024cba6baab69c0cdc11c6c1ffa84b",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Broken drum exposes large dark flat cut surfaces alongside panelled hull. Temporary brightness comparisons of scorched, dark and torn materials did not resolve the broad smooth-looking face; source geometry has UV-mapped scorch caps.",
-  "changes": "None.",
+  "reviewed": "The dark cut surfaces contrasted with the detailed outer hull. An emissive material diagnostic identified the broad faces as the scorch material. The faces repeated their existing machinery map across UV ranges of roughly 37 by 18, hiding its detail. Scaling those UVs and lifting the scorch color reveals a fine dark structural pattern in the matched isolated view; the outer panels and lights remain recognizable. A trial replacing the whole map set with the panel material made the surface too plain and was rejected. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 b763e5284ea9.",
+  "changes": "Scaled UVs for the two drum scorch primitives and lifted the existing scorch material color; no new textures or geometry. Its authoring export now reapplies this cut-face treatment with a repeat-application guard.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Forge_massline_express_liner_wk_frame 0.05/0.05/0.06, Forge_massline_express_liner_wk_scorch 0.10/0.08/0.06, Forge_massline_express_liner_paint 0.38/0.34/0.25, Forge_massline_express_liner_paint2.frame 0.02/0.02/0.03, Forge_massline_express_liner_gunmetal 0.07/0.08/0.10, Forge_massline_express_liner_dark 0.01/0.02/0.02, Forge_massline_express_liner_wk_torn 0.27/0.29/0.31, Forge_massline_express_liner_wk_scorch_edge 0.03/0.02/0.01",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 18 draws at the inspect framing",
+    "R22 6 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512, 1024x1024"
+  ],
   "evidence": [
     ".devshots/aftermath-material-review-c/place_aftermath_wreck_liner_drum_inspect.png",
     ".devshots/aftermath-material-review-c/_sheet_inspect.png",
     ".devshots/liner-cut-material-isolation/place_aftermath_wreck_liner_drum_scorch.png",
-    ".devshots/liner-scorch-map.png"
+    ".devshots/liner-scorch-map.png",
+    ".devshots/liner-drum-diagnostic-isolated/package-visual/aftermath-wreck-liner-drum-candidate-inspect.png",
+    ".devshots/liner-scorch-uv.mjs",
+    ".devshots/liner-drum-scorch-isolated/package-visual/aftermath-wreck-liner-drum-current-inspect.png",
+    ".devshots/liner-drum-scorch-isolated/package-visual/aftermath-wreck-liner-drum-candidate-inspect.png",
+    ".devshots/liner-drum-panel-v2-isolated/package-visual/aftermath-wreck-liner-drum-candidate-inspect.png",
+    ".devshots/verify-liner-drum-geometry.mjs",
+    "scripts/texture-liner-drum-cut.mjs",
+    "tools/blender/build_wreck_aftermath_pack.py",
+    ".devshots/check-liner-drum-builder.mjs",
+    ".devshots/material-pass-capture/frames/aftermath-wreck-liner-drum-inspect.png"
   ],
-  "remaining": "Identify the rendered cut-face material and make its surface legible while preserving damaged appearance; inspect in the ordinary route.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "Inspect the ordinary player route and nearby fragment variants. The export hook reproduced the current UVs and color on a disposable GLB, but a full Blender rebuild was not run. The broad material-sidedness test fails on 120 assets; comparing this fragment to its previous release showed its material sidedness and alpha modes are unchanged.",
+  "performance": "Matched isolated views report nine draws before and after. Six existing textures are retained; release GLB changed from 349892 to 366152 bytes and meshopt buffer views increased from 200 to 201. Gameplay frame time and GPU residency remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

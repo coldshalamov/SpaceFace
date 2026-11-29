@@ -1,0 +1,124 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_hyperion_caved_shaft",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.hyperion-caved-shaft",
+    "dynamicNameIncludes": [],
+    "key": "hyperion-caved-shaft",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/hyperion-caved-shaft/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/hyperion-caved-shaft",
+    "releaseAssetId": "place_hyperion_caved_shaft",
+    "releaseBytes": 722848,
+    "releaseSha256": "19971dd92314ef7e337a2d877392957ecea9af0aabab334f8dad508492259fd2",
+    "rootNode": "place_hyperion_caved_shaft",
+    "runtimeAssetId": "place_hyperion_caved_shaft",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_hyperion_caved_shaft.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_hyperion_caved_shaft",
+    "kind": "part:places",
+    "ktx2Textures": 5,
+    "meshoptBufferViews": 7,
+    "release": "assets/ships/release/parts/places/place_hyperion_caved_shaft.glb",
+    "releaseBytes": 722848,
+    "releaseSha256": "19971dd92314ef7e337a2d877392957ecea9af0aabab334f8dad508492259fd2",
+    "source": "assets/ships/parts/places/place_hyperion_caved_shaft.glb",
+    "sourceBytes": 1078692,
+    "sourceSha256": "ee199c6d00f673fd512f1d6c5e38ba1a9211978bfdcce5b62dcc37eb1db8b0c2",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 5
+  },
+  "runtime": {
+    "assetId": "place_hyperion_caved_shaft",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_hyperion_caved_shaft.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.hyperion-caved-shaft",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.hyperion-caved-shaft.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.hyperion-caved-shaft.mesh.cavedshaftrim",
+          "sf.render.hyperion-caved-shaft.mesh.fallenboremast"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hyperion-caved-shaft.mesh.cavedshaftrim",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "CavedShaftRim",
+        "parentId": "sf.render.hyperion-caved-shaft.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hyperion-caved-shaft.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hyperion-caved-shaft.mesh.fallenboremast",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "FallenBoreMast",
+        "parentId": "sf.render.hyperion-caved-shaft.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hyperion-caved-shaft.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hyperion-caved-shaft.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "place_hyperion_caved_shaft",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hyperion-caved-shaft.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 722848,
+    "sha256": "19971dd92314ef7e337a2d877392957ecea9af0aabab334f8dad508492259fd2",
+    "uri": "assets/ships/release/parts/places/place_hyperion_caved_shaft.glb"
+  }
+}

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "42274d74e18d0f66fdc769fbe25af7d9d2e550e317f61e9937f8f1506aff7e4e",
+  "contentHash": "150252f66791dd33abebb961f44908b4c1772d5b5fceec88a263ea3ce4c62f7a",
   "dynamicGroups": [
     {
       "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -4971,8 +4971,8 @@
       "uri": "rescue_lifter.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -7584,7 +7584,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/rescue_lifter.glb"
   },
-  "runtimeHash": "78df14135e09f298b34d6251f3d9146536e432bd318998a3a3483144799b6512",
+  "runtimeHash": "042fb1bf5bf753d1f4ecbbfb225f3540ef2b22379ad4544a512b929562dda7cc",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

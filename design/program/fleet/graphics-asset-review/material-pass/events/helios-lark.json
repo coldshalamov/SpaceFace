@@ -8,5 +8,49 @@
     ".devshots/wholeships-material-review-a/helios_lark_inspect.png"
   ],
   "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "followUp": {
+    "date": "2026-11-28",
+    "livePackageVerified": {
+      "path": "assets/ships/release/render-packages/helios-lark/render.glb",
+      "sha256": "2bd473d83866c83e6d0e9b9cde22bef98c0e7522368d1118297a15e69e8596f2",
+      "sourceGlb": "assets/ships/release/parts/wholeships/helios_lark.glb (sha256 04a6ed74e88ec68c88877012ed7b2d048780b51f973c2e41f7effde20bc2c645)",
+      "manifestRenderShaMatches": true
+    },
+    "diagnosis": {
+      "bindings": "Hull family shares three textures on one trilinear repeat sampler: forge_panel_normal 1024x1024 KTX2 (35,770 B) + forge_panel_orm 1024x1024 KTX2 (114,191 B) + ship-specific helios_lark_panel_albedo 256x256 KTX2 (19,307 B), on Material_Hull ('paint', ivory #bfb6a3), Material_Armor ('paint2', teal #1b837f) and Material_Accent ('stripe'). Material_Mechanical/MechanicalDark share a 512x512 forge_machinery set. Factor-only emissive/glass materials carry no maps.",
+      "uv": "World-locked tri-planar box projection, 1 UV unit = 4 m (tools/blender/forge/forge.py box_project_uvs, TILE_METERS=4): normal/ORM texel density is 256 px/m, but the 256x256 per-ship albedo resolves only 64 px/m - its baked seam lines are 4x coarser than the relief maps.",
+      "whySmooth": "All panel relief rides on the shared forge_panel_normal at glTF default normalTexture.scale (1.0, absent from the file). The authoring intent keeps albedo near-uniform so occlusion/relief carry the panel language (tools/blender/forge/forge_textures.py generate_panel_set v2), so at inspect distance the ivory paint (roughness 0.46, metallic 0.1) reads flat wherever the relief is subtle.",
+      "authoringSource": "tools/blender/forge/ships/helios_lark.py builds the ship in Blender and swaps forge_panel_albedo for tools/blender/forge/textures/helios_lark_panel_albedo.png (256x256 sRGB PNG, 91,672 B) on paint/paint2/stripe; packaged by glTF-Transform v4.5.0 (EXT_meshopt_compression + KHR_texture_basisu, provenance in render-package.json).",
+      "runtimePath": "src/render/GLTFLoader.js:177 reads normalTexture.scale into material.normalScale with no override pass, so a scale change authored in the GLB is honoured by the live loader without engine changes."
+    },
+    "candidate": {
+      "staged": true,
+      "paths": [
+        ".devshots/zcode-lark/render.nscale16.glb",
+        ".devshots/zcode-lark/make-nscale-candidate.mjs"
+      ],
+      "what": "Byte-copy of the live render.glb with the GLB JSON chunk rewritten so normalTexture.scale = 1.6 on Material_Armor, Material_Hull and Material_Accent only. All six KTX2 textures, geometry and sampler reused byte-identical from the live package (BIN chunk sha256 9a12829d06d029ae08c3089e815ec5c792a1eaf0347b8b65700b90a456411fd1, verified equal).",
+      "candidateSha256": "d90927a2cf326fe6a9138d46e27d6c4ff242353d89cb9204879ce48846e5a141",
+      "candidateBytes": 668836,
+      "liveBytes": 668800,
+      "jsonDiff": "Exactly three paths: $.materials.0/.6/.10.normalTexture.scale undefined -> 1.6",
+      "checked": "Decodes through gltf-transform NodeIO with meshopt+basisu extensions (39 primitives, 6 textures, texture bytes identical 239,594 B); normalScale reads back 1.6 on the three panel materials; GLB BIN chunk byte-identical to live.",
+      "costChange": "None at runtime: same textures, same bandwidth, same draw calls, no new memory; +36 bytes of GLB JSON. If promoted, it is a shader-constant change only.",
+      "notLive": "No live asset, manifest or registry content was modified; packages.jsonl sha and all existing fields above are unchanged."
+    },
+    "unresolved": [
+      "No live visual A/B yet: game/browser launch was off-limits under host memory pressure, so the 1.6 value is an authoring judgement pending a look at chase and inspect distances (mip shimmer over the 1024 relief is the risk; fallback ~1.4).",
+      "Ordinary-player-route inspection from the original remaining item still to do.",
+      "Optional second candidate, not staged: regenerating helios_lark_panel_albedo.png at 512-1024 px from the forge pipeline would sharpen the baked seam lines (currently 64 px/m vs 256 px/m relief) at roughly +20-60 KB KTX2 and more resident texture memory; only worth it if the smoothness survives the normal-scale change.",
+      "The runtime path that would promote a candidate (recompile or overlay) was not exercised; the live package hash above is the pre-change reference."
+    ],
+    "matchedView": "A matched isolated inspect view compared live and staged normal scale 1.6. Panel changes are subtle at this size; no live change was promoted. Both captures used 14 draws. Player-distance appearance, temporal shimmer and gameplay frame time are unmeasured.",
+    "matchedEvidence": [
+      ".devshots/lark-nscale-isolated/package-visual/comparison.png",
+      ".devshots/lark-nscale-isolated/package-visual/crop.png",
+      ".devshots/lark-nscale-isolated/package-visual/report.json"
+    ],
+    "coherentStagingReceipt": ".devshots/zcode-lark/RECEIPT.md"
+  },
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

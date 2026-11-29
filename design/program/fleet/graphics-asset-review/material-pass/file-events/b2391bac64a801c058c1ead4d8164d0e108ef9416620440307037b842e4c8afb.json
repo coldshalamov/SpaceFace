@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_amber_1024_orm.png",
+  "sha256": "30818302fd46bb2e5a42525602ebd4d095e604314aa55302698bae00aa53209a",
+  "status": "needs follow-up",
+  "reviewed": "Full vips/libpng decode passed (1024x1024 png c4 srgb). Inspected at contact-sheet thumbnail resolution on the amber family sheet as a packed occlusion/roughness/metalness map. Family observation: flat solid-color fields (brown basecolor, flat normal, flat orange ORM). Actual runtime binding not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-amber.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Trace the runtime consumer for this file and assess the material on the ordinary player route; contact-sheet review is thumbnail-level only.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

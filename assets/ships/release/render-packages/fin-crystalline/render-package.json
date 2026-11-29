@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d78065677d1553d39340567a8bbf97cc083999c5533602ca07fea408efb7bef4",
+  "contentHash": "815b2016fdb3bcd1d5f579d21e0d5e75b1fc62009681e70fcec44c2a6bd5c57f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -336,8 +336,8 @@
       "uri": "fin_crystalline.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -506,7 +506,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_crystalline.glb"
   },
-  "runtimeHash": "fc728d46fb197fe7682d3455114f6c84dbc7b6199a8484cd281ebb03b17e1562",
+  "runtimeHash": "ea29db82e75ee2e128defcf86b9f1475b9d78af234a71c8e57cbdfe3d01f4fea",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

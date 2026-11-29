@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/renders/hulls/ship_pelican.holo.webp",
+  "sha256": "4c20de46035af2bc84a30425ed067a7be2f1015fdee81dca343494d41d6d9d05",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the monochrome top-down ship render on the labeled hull poster contact sheet. The image has a recognizable ship silhouette and surface or line detail appropriate to its variant. The sheet does not establish appearance at its actual UI size or correspondence with the current live ship model.",
+  "changes": "None.",
+  "remaining": "Inspect the relevant in-game UI presentation and compare the poster against the current model; confirm legibility at the actual display size.",
+  "evidence": [
+    ".devshots/hull-poster-review/sheet.png",
+    "src/ui/hullPosters.js",
+    "src/ui/ship/hullPoster.js"
+  ]
+}

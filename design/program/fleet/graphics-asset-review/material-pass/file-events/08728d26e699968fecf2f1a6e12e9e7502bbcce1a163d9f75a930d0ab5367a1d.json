@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_keel_1024_normal.png",
+  "sha256": "285c1c15bf0da0e3eccdd3adade4b14381f128a8dc1919acc9832929b40e3502",
+  "status": "needs follow-up",
+  "reviewed": "Full vips/libpng decode passed (1024x1024 png c4 srgb). Inspected at contact-sheet thumbnail resolution on the keel family sheet as a tangent-space normal map. Family observation: near-black basecolor, flat normal, flat magenta ORM in the mip set. Actual runtime binding not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-keel.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Trace the runtime consumer for this file and assess the material on the ordinary player route; contact-sheet review is thumbnail-level only.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

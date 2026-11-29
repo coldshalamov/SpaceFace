@@ -1,16 +1,27 @@
 {
   "packageKey": "nyx-false-gate",
-  "packageSha256": "69ca12cbf89a2099737676d3670498bac6d4df5c2ed2f4b8c1f8aee0dc667d04",
+  "packageSha256": "22900dc40e3afccd2f881961b76364f1e2eef232aa32d1da8a34226cb8f0ae44",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Gate is a plain ring crossed by a flat colored bar, with no visible image texture; inspect in its Adventure sector. The final packaged view has visible panel marks. Bright overlapping shapes in the ordinary isolated preview disappeared when other scene meshes were hidden during capture.",
+  "reviewed": "Isolated packaged inspect view. Gate is a plain ring crossed by a flat colored bar, with no visible image texture; inspect in its Adventure sector. The final packaged view has visible panel marks. Bright overlapping shapes in the ordinary isolated preview disappeared when other scene meshes were hidden during capture. | Material-pass re-capture 2026-11-29: inspect (4 draws) through the packaged-file look harness, package sha256 22900dc40e3a.",
   "changes": "Added UVs and the existing shared panel image to the constructed surfaces, preserving the landmark identity and shape.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on GateRing 0.42/0.48/0.54",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 2 materials, 4 draws at the inspect framing",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/world-material-review-b/place_nyx_false_gate_inspect.png",
     ".devshots/world-material-review-b/_sheet_inspect.png",
     ".devshots/world-landmark-panel-final/place_nyx_false_gate_inspect.png",
     ".devshots/world-landmark-panel-isolated/place_nyx_false_gate_inspect.png",
-    "test/landmark-panel-surfaces.test.mjs"
+    "test/landmark-panel-surfaces.test.mjs",
+    ".devshots/material-pass-capture/frames/nyx-false-gate-inspect.png"
   ],
   "remaining": "Inspect the landmark in its Adventure sector and improve the simple geometry if needed; assess practical gameplay rendering cost.",
-  "performance": "Two packed primitives remain, with one shared image added. Gameplay frame time and GPU texture residency are unmeasured."
+  "performance": "Two packed primitives remain, with one shared image added. Gameplay frame time and GPU texture residency are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

@@ -473,7 +473,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a640e0d179097999209c81a30297f65821d020e9f020cefac002f32423bc5160",
+  "contentHash": "05b85836660fccfbed667de3bc7001f10d6eb93fe4eedcdc9690f37ebda6b072",
   "dynamicGroups": [
     {
       "id": "sf.render.charon-colony-service-barge.mesh.lod0-hook-nav-port.dynamic",
@@ -800,7 +800,7 @@
       "id": "sf.render.charon-colony-service-barge.mesh.lod0-stone.primitive.0",
       "indexCount": 2256,
       "indexed": true,
-      "materialHash": "139067918fee2c91b39f7ea9d74cc6ea38b7bb83e885f77e86c7d04b446f2a69",
+      "materialHash": "58ba53d61e7d2701044c8f57f4a82faefae640d6e385fceba071aad851b2ec29",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.charon-colony-service-barge.mesh.lod0-stone",
@@ -1100,7 +1100,7 @@
       "id": "sf.render.charon-colony-service-barge.mesh.lod1-stone.primitive.0",
       "indexCount": 558,
       "indexed": true,
-      "materialHash": "139067918fee2c91b39f7ea9d74cc6ea38b7bb83e885f77e86c7d04b446f2a69",
+      "materialHash": "58ba53d61e7d2701044c8f57f4a82faefae640d6e385fceba071aad851b2ec29",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.charon-colony-service-barge.mesh.lod1-stone",
@@ -1375,7 +1375,7 @@
       "id": "sf.render.charon-colony-service-barge.mesh.lod2-stone.primitive.0",
       "indexCount": 144,
       "indexed": true,
-      "materialHash": "139067918fee2c91b39f7ea9d74cc6ea38b7bb83e885f77e86c7d04b446f2a69",
+      "materialHash": "58ba53d61e7d2701044c8f57f4a82faefae640d6e385fceba071aad851b2ec29",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.charon-colony-service-barge.mesh.lod2-stone",
@@ -1412,13 +1412,6 @@
   "kind": "place",
   "lods": [],
   "materials": [
-    {
-      "hash": "139067918fee2c91b39f7ea9d74cc6ea38b7bb83e885f77e86c7d04b446f2a69",
-      "id": "material:139067918fee2c91b39f7ea9",
-      "name": "Material_Stone",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
     {
       "hash": "18d0ea13c3be0a94dbbd42b5fbd7606e0af20cfa8f54531e2d6316854afd4ce1",
       "id": "material:18d0ea13c3be0a94dbbd42b5",
@@ -1493,6 +1486,32 @@
           "colorSpace": "linear",
           "name": "forge_panel_orm",
           "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "58ba53d61e7d2701044c8f57f4a82faefae640d6e385fceba071aad851b2ec29",
+      "id": "material:58ba53d61e7d2701044c8f57",
+      "name": "Material_Stone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -3491,19 +3510,19 @@
       "sha256": "300eaef171de302c0da140c7c05eb354f68fba5fd735b16d9834b94fc1367b3e"
     },
     "sourceGlb": {
-      "bytes": 498992,
-      "sha256": "24613d199704a08cf171cae45d5bd9999cd9e880479af97ecb584e87de3e5aaf",
+      "bytes": 840556,
+      "sha256": "9181fd87a8cf10fd609b99c4986320ec8e7aa3a30c1cfe6cb8193bc64b44f51d",
       "uri": "place_charon_colony_service_barge.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 508076,
-    "sha256": "d94c3cf2ff5eac1daa6ac828fad84d4b0dc8cd8473b1da406d7f451965b59209",
+    "bytes": 849640,
+    "sha256": "035380bb520c08a2b5f4dc1a5f731a80fdbabcd8a7e65a94be1a26a3e6ac4618",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5334,7 +5353,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_charon_colony_service_barge.glb"
   },
-  "runtimeHash": "4fbb8d7e6b75f035e18e80fa320e87d35fde0fed465514f1e07ee2dc2a9ef3b3",
+  "runtimeHash": "82d4b82c6c061654acf5bea1dfb1b08e22ff58ad076074637b422c3384ae4756",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

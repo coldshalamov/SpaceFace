@@ -1,0 +1,300 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_repair_scaffold",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.repair-scaffold",
+    "dynamicNameIncludes": [],
+    "key": "repair-scaffold",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/repair-scaffold/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/repair-scaffold",
+    "releaseAssetId": "place_repair_scaffold",
+    "releaseBytes": 470720,
+    "releaseSha256": "9b16a44411e43480672e35bc354e6369bff29d265de525b083d6a4c17522276e",
+    "rootNode": "repair_scaffold",
+    "runtimeAssetId": "place_repair_scaffold",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_repair_scaffold.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_repair_scaffold",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 25,
+    "release": "assets/ships/release/parts/places/place_repair_scaffold.glb",
+    "releaseBytes": 470720,
+    "releaseSha256": "9b16a44411e43480672e35bc354e6369bff29d265de525b083d6a4c17522276e",
+    "source": "assets/incubator/everyday_space_kit/source/repair_scaffold.glb",
+    "sourceBytes": 1888248,
+    "sourceSha256": "7b3207bd8359d4f142bff34e2697c1adba1f42a34aba597ff091e29854eb2d9c",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_repair_scaffold",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_repair_scaffold.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.repair-scaffold.anchor.socket-clamp",
+        "kind": "socket",
+        "node": "SOCKET_Clamp",
+        "parentNodeId": "sf.render.repair-scaffold.root"
+      }
+    ],
+    "assetId": "sf.render.repair-scaffold",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.repair-scaffold.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.repair-scaffold.mesh.basket",
+          "sf.render.repair-scaffold.mesh.basket-hanger",
+          "sf.render.repair-scaffold.mesh.clamparm0",
+          "sf.render.repair-scaffold.mesh.clamparm1",
+          "sf.render.repair-scaffold.mesh.clampjaw0",
+          "sf.render.repair-scaffold.mesh.clampjaw1",
+          "sf.render.repair-scaffold.mesh.deck-a",
+          "sf.render.repair-scaffold.mesh.deck-b",
+          "sf.render.repair-scaffold.mesh.lamp-a",
+          "sf.render.repair-scaffold.mesh.lamp-b",
+          "sf.render.repair-scaffold.mesh.post0",
+          "sf.render.repair-scaffold.mesh.post1",
+          "sf.render.repair-scaffold.mesh.post2",
+          "sf.render.repair-scaffold.mesh.post3",
+          "sf.render.repair-scaffold.mesh.rails"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.basket",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "basket",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.basket-hanger",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "basket_hanger",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.clamparm0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "clamparm0",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.clamparm1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "clamparm1",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.clampjaw0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "clampjaw0",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.clampjaw1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "clampjaw1",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.deck-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "deck_a",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.deck-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "deck_b",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.lamp-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lamp_a",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.lamp-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lamp_b",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.post0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "post0",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.post1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "post1",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.post2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "post2",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.post3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "post3",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.mesh.rails",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "rails",
+        "parentId": "sf.render.repair-scaffold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "repair_scaffold",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 470720,
+    "sha256": "9b16a44411e43480672e35bc354e6369bff29d265de525b083d6a4c17522276e",
+    "uri": "assets/ships/release/parts/places/place_repair_scaffold.glb"
+  }
+}

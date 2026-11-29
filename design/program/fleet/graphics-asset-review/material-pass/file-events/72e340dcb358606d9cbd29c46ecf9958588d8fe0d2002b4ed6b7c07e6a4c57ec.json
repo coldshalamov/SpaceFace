@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/renders/hulls/ship_hornet.jig.webp",
+  "sha256": "187466dd7391880e8da83b86cbb204ce6022630301473b1e9aa2fa3871b539fb",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the outlined top-down technical silhouette on the labeled hull poster contact sheet. The image has a recognizable ship silhouette and surface or line detail appropriate to its variant. The sheet does not establish appearance at its actual UI size or correspondence with the current live ship model.",
+  "changes": "None.",
+  "remaining": "Inspect the relevant in-game UI presentation and compare the poster against the current model; confirm legibility at the actual display size.",
+  "evidence": [
+    ".devshots/hull-poster-review/sheet.png",
+    "src/ui/hullPosters.js",
+    "src/ui/ship/hullPoster.js"
+  ]
+}

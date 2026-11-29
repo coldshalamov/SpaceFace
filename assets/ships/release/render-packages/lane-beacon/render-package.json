@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "661e685b93eaf27efc16420e44802aadfc62a047269e0c76c3f0546ce7967f25",
+  "contentHash": "ae1d6dfe145f63a43622681067f1a1652e4426572bf642fc4b3e451c8c28ab0a",
   "dynamicGroups": [
     {
       "id": "sf.render.lane-beacon.node.lod0-hook-nav-port.dynamic",
@@ -7065,8 +7065,8 @@
       "uri": "place_lane_beacon.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -10861,7 +10861,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_lane_beacon.glb"
   },
-  "runtimeHash": "3b08bb39311290e624652877293a7e0e635a0af9b01e701ca5a3133c6f3af1b1",
+  "runtimeHash": "4c83b42055b870a669dca2be579eafb4b3c930b573a0ca03e171381a4de6f7a2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

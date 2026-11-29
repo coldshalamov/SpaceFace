@@ -457,7 +457,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5c8460c10a36daf4b4236a6707899687aae1f62ca499531779867e0a8988ab08",
+  "contentHash": "a8da924ec582f8d949c7726517f5feab2f92ecd7f4a7d3c1752ab2a89cf80e0e",
   "dynamicGroups": [
     {
       "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-armor.dynamic",
@@ -4291,8 +4291,8 @@
       "uri": "ilex_ark_lod2.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -7202,7 +7202,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ilex_ark_lod2.glb"
   },
-  "runtimeHash": "e34b61e09deaba07dea4d5ff1c1e14670907738d94a30b79be314f994bd8109a",
+  "runtimeHash": "5f813a60c01350a8df859ddf84ea4975caacb2d204e4f92d9d0249b06f6b9916",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

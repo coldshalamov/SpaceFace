@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_primer_1024_normal.png",
+  "sha256": "4efc13343717f2f332bc1aa70e35fcf98a1c8385fcb81a3467ba408bbbf6efa2",
+  "status": "needs follow-up",
+  "reviewed": "Full vips/libpng decode passed (1024x1024 png c4 srgb). Inspected at contact-sheet thumbnail resolution on the primer family sheet as a tangent-space normal map. Family observation: olive-gray grainy basecolor; orange ORM with grid detail. Actual runtime binding not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-primer.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Trace the runtime consumer for this file and assess the material on the ordinary player route; contact-sheet review is thumbnail-level only.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

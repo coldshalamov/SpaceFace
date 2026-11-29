@@ -1,0 +1,261 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_cargo_pod_hazmat",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.cargo-pod-hazmat",
+    "dynamicNameIncludes": [],
+    "key": "cargo-pod-hazmat",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/cargo-pod-hazmat/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/cargo-pod-hazmat",
+    "releaseAssetId": "place_cargo_pod_hazmat",
+    "releaseBytes": 381240,
+    "releaseSha256": "cf7e20ff7c3f555aea9a69a448dc63cb10728128dadae6e9029600f42daf8992",
+    "rootNode": "cargo_pod_hazmat",
+    "runtimeAssetId": "place_cargo_pod_hazmat",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_cargo_pod_hazmat",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 22,
+    "release": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb",
+    "releaseBytes": 381240,
+    "releaseSha256": "cf7e20ff7c3f555aea9a69a448dc63cb10728128dadae6e9029600f42daf8992",
+    "source": "assets/incubator/everyday_space_kit/source/cargo_pod_hazmat.glb",
+    "sourceBytes": 1286840,
+    "sourceSha256": "f711a8bade8c4fdd927b153e3afd81164c5ba5ab92d57db78e21e98cdcc49e31",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_cargo_pod_hazmat",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.cargo-pod-hazmat.anchor.socket-clamp-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Clamp_Dorsal",
+        "parentNodeId": "sf.render.cargo-pod-hazmat.root"
+      }
+    ],
+    "assetId": "sf.render.cargo-pod-hazmat",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.cargo-pod-hazmat.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.cargo-pod-hazmat.mesh.banda",
+          "sf.render.cargo-pod-hazmat.mesh.bandf",
+          "sf.render.cargo-pod-hazmat.mesh.placard",
+          "sf.render.cargo-pod-hazmat.mesh.pod-body",
+          "sf.render.cargo-pod-hazmat.mesh.pod-casts",
+          "sf.render.cargo-pod-hazmat.mesh.pod-enda",
+          "sf.render.cargo-pod-hazmat.mesh.pod-endf",
+          "sf.render.cargo-pod-hazmat.mesh.pod-plate",
+          "sf.render.cargo-pod-hazmat.mesh.pod-railp",
+          "sf.render.cargo-pod-hazmat.mesh.pod-rails",
+          "sf.render.cargo-pod-hazmat.mesh.relief-a",
+          "sf.render.cargo-pod-hazmat.mesh.relief-f"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.banda",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "banda",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.bandf",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "bandf",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.placard",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "placard",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.pod-body",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_body",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.pod-casts",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_casts",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.pod-enda",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_enda",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.pod-endf",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_endf",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.pod-plate",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_plate",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.pod-railp",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_railp",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.pod-rails",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "pod_rails",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.relief-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "relief_a",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.relief-f",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "relief_f",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "cargo_pod_hazmat",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 381240,
+    "sha256": "cf7e20ff7c3f555aea9a69a448dc63cb10728128dadae6e9029600f42daf8992",
+    "uri": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb"
+  }
+}

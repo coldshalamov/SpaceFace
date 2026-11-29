@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "df1a3a3ca9a294f8e62b91fc6cf648e5961bc837e730e7332831224cee18df24",
+  "contentHash": "e78af39a5070f8332230255b3407d3451321d59d0498d397c3a82fe2dcf895bf",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -120,7 +120,7 @@
       "id": "sf.render.power-skid.mesh.skid-static-00.primitive.0",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "54fb73362bb5fef4740eaad240c6e6b08c860a5a1e42a257767ee3ce4edc5e51",
+      "materialHash": "0e0c0c8ddaf2a073f95bc56c4f63362a21c9f4250822e57fc9afc8e080c82d83",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid.mesh.skid-static-00",
@@ -145,7 +145,7 @@
       "id": "sf.render.power-skid.mesh.skid-static-00.primitive.1",
       "indexCount": 252,
       "indexed": true,
-      "materialHash": "f6ac19da4caa1b500dda88b075a51b39f92241b30bb252f2dcf2a8ef20fa2a41",
+      "materialHash": "e01a8b56bdff560be6b5fbdd97a3ff6baf5980691a2c43c171bc99287dd127fb",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid.mesh.skid-static-00",
@@ -170,7 +170,7 @@
       "id": "sf.render.power-skid.mesh.skid-static-00.primitive.2",
       "indexCount": 1380,
       "indexed": true,
-      "materialHash": "ebb40d25fe0c163513ae19771fe3d25b6cdc2c350ad0db7d3df9eaab633662dd",
+      "materialHash": "2ebcfae3317f208ff1babf69b0cdd7d314e688350fb7abce93ac363c0519690d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid.mesh.skid-static-00",
@@ -195,7 +195,7 @@
       "id": "sf.render.power-skid.mesh.skid-static-00.primitive.3",
       "indexCount": 732,
       "indexed": true,
-      "materialHash": "b6ee7ac22bd5235074e7b8600abce2868ad1b8af1303de6bc85bddcec9b6f210",
+      "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid.mesh.skid-static-00",
@@ -220,7 +220,7 @@
       "id": "sf.render.power-skid.mesh.skid-static-00.primitive.4",
       "indexCount": 660,
       "indexed": true,
-      "materialHash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
+      "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid.mesh.skid-static-00",
@@ -245,7 +245,7 @@
       "id": "sf.render.power-skid.mesh.skid-static-00.primitive.5",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "6c55db37a0352026e716da349ee59bc3b7c312b1c5ba232279b67042c4d0ef86",
+      "materialHash": "86b2f29a27c22347250726af1f6d2ba958945281567aa151b328af1ed1de9845",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid.mesh.skid-static-00",
@@ -270,7 +270,7 @@
       "id": "sf.render.power-skid.mesh.skid-static-00.primitive.6",
       "indexCount": 144,
       "indexed": true,
-      "materialHash": "01f412e3f0fdec2e47df35033460e28928da5997ea2424b9c0409193507c7d5a",
+      "materialHash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid.mesh.skid-static-00",
@@ -358,18 +358,36 @@
   "lods": [],
   "materials": [
     {
-      "hash": "01f412e3f0fdec2e47df35033460e28928da5997ea2424b9c0409193507c7d5a",
-      "id": "material:01f412e3f0fdec2e47df3503",
-      "name": "esk_scorch",
+      "hash": "0e0c0c8ddaf2a073f95bc56c4f63362a21c9f4250822e57fc9afc8e080c82d83",
+      "id": "material:0e0c0c8ddaf2a073f95bc56c",
+      "name": "Forge_skid_cabinet",
       "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
-      "id": "material:143624083cd581b0939afdce",
-      "name": "esk_bare_steel",
-      "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "193ebfc9185b0fcc79b57cf704681dfab2bac38d0517c48d59075d388de12ce7",
@@ -377,6 +395,58 @@
       "name": "esk_radiator_hot",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
+      "id": "material:28d344b9c805e6aefe3faf89",
+      "name": "esk_scorch",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "2ebcfae3317f208ff1babf69b0cdd7d314e688350fb7abce93ac363c0519690d",
+      "id": "material:2ebcfae3317f208ff1babf69",
+      "name": "Forge_skid_shell",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "34f564162e21bc0296927f4f484f55f128310b56bf176f29079c2ac33b4a2504",
@@ -393,96 +463,84 @@
       "textures": []
     },
     {
-      "hash": "54fb73362bb5fef4740eaad240c6e6b08c860a5a1e42a257767ee3ce4edc5e51",
-      "id": "material:54fb73362bb5fef4740eaad2",
-      "name": "Forge_skid_cabinet",
+      "hash": "86b2f29a27c22347250726af1f6d2ba958945281567aa151b328af1ed1de9845",
+      "id": "material:86b2f29a27c22347250726af",
+      "name": "esk_armor_plate",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
+          "name": "esk_kit_wear_normal",
           "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
           "uri": null
         }
       ]
     },
     {
-      "hash": "6c55db37a0352026e716da349ee59bc3b7c312b1c5ba232279b67042c4d0ef86",
-      "id": "material:6c55db37a0352026e716da34",
-      "name": "esk_armor_plate",
+      "hash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
+      "id": "material:9af1e470482fe208dbc88f02",
+      "name": "esk_bare_steel",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     },
     {
-      "hash": "b6ee7ac22bd5235074e7b8600abce2868ad1b8af1303de6bc85bddcec9b6f210",
-      "id": "material:b6ee7ac22bd5235074e7b860",
+      "hash": "e01a8b56bdff560be6b5fbdd97a3ff6baf5980691a2c43c171bc99287dd127fb",
+      "id": "material:e01a8b56bdff560be6b5fbdd",
+      "name": "esk_pipe_steel",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
+      "id": "material:e5f6916c26bd84b63fdf8e5d",
       "name": "esk_struct_alloy",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "ebb40d25fe0c163513ae19771fe3d25b6cdc2c350ad0db7d3df9eaab633662dd",
-      "id": "material:ebb40d25fe0c163513ae1977",
-      "name": "Forge_skid_shell",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
+          "name": "esk_kit_wear_normal",
           "slot": "normal",
           "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
         }
       ]
-    },
-    {
-      "hash": "f6ac19da4caa1b500dda88b075a51b39f92241b30bb252f2dcf2a8ef20fa2a41",
-      "id": "material:f6ac19da4caa1b500dda88b0",
-      "name": "esk_pipe_steel",
-      "pipelineKey": "opaque:front",
-      "textures": []
     }
   ],
   "nodes": [
@@ -1030,19 +1088,19 @@
       "sha256": "3b5f2285d177906c40661327737a38d7f674ca12b87c2dc2446d1b4cc3fff4f0"
     },
     "sourceGlb": {
-      "bytes": 66144,
-      "sha256": "8f6dd3243948ee420ff2383a2f477a4ed6ed7105528ebb28560ab80499537be6",
+      "bytes": 388272,
+      "sha256": "ebeceea11bcda77cfdd8306c5c12e70ad73bb32f3dd1623f0b011e47b636b00d",
       "uri": "place_power_skid.glb"
     },
     "sourceManifest": {
-      "bytes": 8421,
-      "sha256": "b0d05957f6ff01605f807464dc5e9d5d49b7816807a93babbf70325bf525b4ab",
+      "bytes": 8425,
+      "sha256": "b68b07f8d1412e3664bd6a5fedeb1c166cbd76afd383d7acb3e03c1a48ed41ee",
       "uri": "assets/ships/render-packages/inputs/power-skid.json"
     }
   },
   "render": {
-    "bytes": 64352,
-    "sha256": "b1d7407b30bf9e5748469bbfe1acef860602b00ccae9315eadf9475741122071",
+    "bytes": 262016,
+    "sha256": "0a93fad70b8676b7c911f1ec0143b6de8974bd48fe435b472d334b54a3c91bda",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1483,7 +1541,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_power_skid.glb"
   },
-  "runtimeHash": "18bd9fd889d992c13328d94ca4d27f4757ba9dcdcb0500381c407bfaa81c6bf0",
+  "runtimeHash": "2693bf0b889fcf70bad72a8902c92eea117ccfa26984ed168ea723569ad738f6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

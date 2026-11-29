@@ -191,7 +191,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7aebe8322aa6bde1e1e064e2fc8e845bff51428efafff8d851cbe090d5449dfb",
+  "contentHash": "ea20079cf791c63ea314664022b0fd90197f9a7ff8f3b2b7c441d2d62992b42a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -13830,8 +13830,8 @@
       "uri": "place_aftermath_wreck_ore_freighter_bow__stripped.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -14512,7 +14512,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_bow__stripped.glb"
   },
-  "runtimeHash": "7a18b1e0119a9ac96fe42801e153d2f3ac991da7680ef58fd18bf0b6f93a87c9",
+  "runtimeHash": "d9e1dd918f789031452f7b40467349335f99c4833730f3dea712499771b03285",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

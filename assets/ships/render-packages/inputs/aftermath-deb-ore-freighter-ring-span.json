@@ -1,0 +1,202 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_deb_ore_freighter_ring_span",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-deb-ore-freighter-ring-span",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-deb-ore-freighter-ring-span",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-deb-ore-freighter-ring-span/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-deb-ore-freighter-ring-span",
+    "releaseAssetId": "place_aftermath_deb_ore_freighter_ring_span",
+    "releaseBytes": 403436,
+    "releaseSha256": "7ffc8f122605be44956b7a3b8f6df0770f1c403f7dbf15ca77bfb0ed9c856b7b",
+    "rootNode": "deb_ore_freighter_ring_span",
+    "runtimeAssetId": "place_aftermath_deb_ore_freighter_ring_span",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_ring_span.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_aftermath_deb_ore_freighter_ring_span",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 25,
+    "release": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_ring_span.glb",
+    "releaseBytes": 403436,
+    "releaseSha256": "7ffc8f122605be44956b7a3b8f6df0770f1c403f7dbf15ca77bfb0ed9c856b7b",
+    "source": "assets/incubator/wreck_aftermath_pack/source/deb_ore_freighter_ring_span.glb",
+    "sourceBytes": 589440,
+    "sourceSha256": "c9f1334bcedfb88d3c10bd32f2a535d88076a801f955c23d267d7bfeb8e86e4a",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_deb_ore_freighter_ring_span",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_ring_span.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.aftermath-deb-ore-freighter-ring-span",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-deb-ore-freighter-ring-span.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.coaming",
+          "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.enda-rib0",
+          "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.enda-rib1",
+          "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.enda-rib2",
+          "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.endb-rib0",
+          "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.endb-rib1",
+          "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.endb-rib2",
+          "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.ringarc"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.coaming",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Coaming",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-ring-span.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-ring-span.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.enda-rib0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "endA_rib0",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-ring-span.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-ring-span.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.enda-rib1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "endA_rib1",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-ring-span.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-ring-span.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.enda-rib2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "endA_rib2",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-ring-span.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-ring-span.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.endb-rib0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "endB_rib0",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-ring-span.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-ring-span.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.endb-rib1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "endB_rib1",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-ring-span.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-ring-span.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.endb-rib2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "endB_rib2",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-ring-span.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-ring-span.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.ringarc",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "RingArc",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-ring-span.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-ring-span.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-ring-span.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "deb_ore_freighter_ring_span",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-ring-span.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 403436,
+    "sha256": "7ffc8f122605be44956b7a3b8f6df0770f1c403f7dbf15ca77bfb0ed9c856b7b",
+    "uri": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_ring_span.glb"
+  }
+}

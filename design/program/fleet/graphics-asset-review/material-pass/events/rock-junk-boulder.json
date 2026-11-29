@@ -1,9 +1,19 @@
 {
   "packageKey": "rock-junk-boulder",
-  "packageSha256": "1980bc65cfff5030c9107f1090a81cccbe6f2f15b1357c2036f3496baf50dba0",
+  "packageSha256": "85e98c36b3c6a420ae2580b1f42b04b12092970ddf630427e454750f6ae23dd8",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock and orange scrap bands are distinct; block-like scrap pieces remain fairly plain. The metal and warning surfaces use a shared panel base-color map; the rock material is assigned a runtime triplanar profile. A matched 3x UV-scale trial produced finer lines without a clear improvement. A detailed dark metal sheet made the orange scrap too dark, and brighter material factors did not restore its contrast. A generated pale panel sheet kept the color but its fine details were not visibly clearer at this framing. All candidates were rejected. Source UV analysis found 728 of 1,316 close-detail brushed-metal triangles with near-zero UV area, but these triangles represent approximately 0.015% of that mesh\u2019s geometric surface area. The warning-band UVs are not similarly collapsed. Repairing those tiny triangles alone is unlikely to resolve the visible smooth band.",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock and orange scrap bands are distinct; block-like scrap pieces remain fairly plain. The metal and warning surfaces use a shared panel base-color map; the rock material is assigned a runtime triplanar profile. A matched 3x UV-scale trial produced finer lines without a clear improvement. A detailed dark metal sheet made the orange scrap too dark, and brighter material factors did not restore its contrast. A generated pale panel sheet kept the color but its fine details were not visibly clearer at this framing. All candidates were rejected. Source UV analysis found 728 of 1,316 close-detail brushed-metal triangles with near-zero UV area, but these triangles represent approximately 0.015% of that mesh’s geometric surface area. The warning-band UVs are not similarly collapsed. Repairing those tiny triangles alone is unlikely to resolve the visible smooth band. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 85e98c36b3c6.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_BrushedMetal 0.35/0.16/0.05, Material_MechanicalDark 0.01/0.01/0.01, Material_Stone 0.07/0.04/0.03, Material_Stone_deep 0.05/0.03/0.02, Material_Warning 0.58/0.31/0.02",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 12 draws at the inspect framing",
+    "R22 8 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/rock-material-review-a/place_rock_junk_boulder_inspect.png",
     ".devshots/rock-material-review-a/_sheet_inspect.png",
@@ -17,8 +27,10 @@
     ".devshots/rock-junk-generated-isolated/package-visual/rock-junk-boulder-candidate-inspect.png",
     ".devshots/rock-junk-generated-isolated/package-visual/report.json",
     ".devshots/rock-junk-uv-stats.mjs",
-    ".devshots/rock-junk-uv-area.mjs"
+    ".devshots/rock-junk-uv-area.mjs",
+    ".devshots/material-pass-capture/frames/rock-junk-boulder-inspect.png"
   ],
   "remaining": "Inspect the boulder in ordinary player context at gameplay scale and investigate whether the warning-band surface is worth changing; independently review the other size variants.",
-  "performance": "No production change. Each matched isolated comparison reported six draws. The generated trial replaces a 512px color map with a 256px compressed map, but runtime sharing, image residency and gameplay frame time were not measured."
+  "previousVerifiedSha256": "1980bc65cfff5030c9107f1090a81cccbe6f2f15b1357c2036f3496baf50dba0",
+  "performance": "No production change. Each matched isolated comparison reported six draws. The generated trial replaces a 512px color map with a 256px compressed map, but runtime sharing, image residency and gameplay frame time were not measured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

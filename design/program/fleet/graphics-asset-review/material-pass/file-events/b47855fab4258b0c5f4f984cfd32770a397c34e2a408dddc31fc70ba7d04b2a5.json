@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_cyan_normal.png",
+  "sha256": "09113ebd93b7206210e165b38b4226380a825073fd6d75cc9d92e435c60e350e",
+  "status": "needs follow-up",
+  "reviewed": "Full vips/libpng decode passed (512x512 png c4 srgb). Inspected at contact-sheet thumbnail resolution on the cyan family sheet as a tangent-space normal map. Family observation: teal striped-panel detail at all sizes; bare-name normal is pure blue. Actual runtime binding not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-cyan.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Trace the runtime consumer for this file and assess the material on the ordinary player route; contact-sheet review is thumbnail-level only.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

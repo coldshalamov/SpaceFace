@@ -1,12 +1,24 @@
 {
   "packageKey": "borrowed-voice-ring-lod1",
-  "packageSha256": "5ac120086b933147ff627640007efd1daba28dddc530bd1a02d896e0f3c6258d",
+  "packageSha256": "6b1537c555609db229f78aa1f723216952801fde2e0cd80649176c605702fb60",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Open segmented ring and pale fungal fans retain their silhouette; fans remain visually flat. Packaged geometry has 12337 vertex references and 11082 indexed triangles; preview observed 15 draws.",
+  "reviewed": "Isolated packaged LOD1 inspect view: Open segmented ring and pale fungal fans retain their silhouette; fans remain visually flat. Packaged geometry has 12337 vertex references and 11082 indexed triangles; preview observed 15 draws. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (30 draws) through the packaged-file look harness, package sha256 6b1537c55560.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Armor 0.20/0.22/0.18, Material_BrushedMetal 0.15/0.19/0.19, Material_Hull 0.09/0.12/0.13, Material_MechanicalDark 0.02/0.02/0.03, Material_Stone 0.28/0.33/0.33",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 30 draws at the inspect framing",
+    "R22 9 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
-    ".devshots/lod-material-review-a/borrowed_voice_ring_lod1_inspect.png"
+    ".devshots/lod-material-review-a/borrowed_voice_ring_lod1_inspect.png",
+    ".devshots/material-pass-capture/frames/borrowed-voice-ring-lod1-inspect.png"
   ],
   "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance."
+  "previousVerifiedSha256": "5ac120086b933147ff627640007efd1daba28dddc530bd1a02d896e0f3c6258d",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

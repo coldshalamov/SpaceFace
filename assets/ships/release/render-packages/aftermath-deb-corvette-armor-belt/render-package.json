@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bca117c33295096867f9c4e7849c22f50fc3dba1f81defe7b55d2889f40afe2b",
+  "contentHash": "a47386787608d8cd3726dbcca9482c229cc03f7f76e887209193383d32d54af8",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0.primitive.0",
       "indexCount": 10800,
       "indexed": true,
-      "materialHash": "413bc5886588f6b46a4ecc0464398cdf9cc4773739979e2ceb997ed3ee5d2643",
+      "materialHash": "1556bacc4bb884c0b8e238702df0eda1007a99950fedcede501229cf0488fa4a",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-corvette-armor-belt.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0",
@@ -147,14 +147,14 @@
       ]
     },
     {
-      "hash": "37885cdf4e6b5e498b4175dd3403cc250771377d1407b98b140610f10cb6b576",
-      "id": "material:37885cdf4e6b5e498b4175dd",
-      "name": "Forge_bastion_stripe",
+      "hash": "1556bacc4bb884c0b8e238702df0eda1007a99950fedcede501229cf0488fa4a",
+      "id": "material:1556bacc4bb884c0b8e23870",
+      "name": "Forge_bastion_paint",
       "pipelineKey": "opaque:double",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
+          "name": "liner_damaged_bulkhead",
           "slot": "baseColor",
           "uri": null
         },
@@ -166,7 +166,7 @@
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_normal",
+          "name": "relief_c52bdfa1c0",
           "slot": "normal",
           "uri": null
         },
@@ -179,9 +179,9 @@
       ]
     },
     {
-      "hash": "413bc5886588f6b46a4ecc0464398cdf9cc4773739979e2ceb997ed3ee5d2643",
-      "id": "material:413bc5886588f6b46a4ecc04",
-      "name": "Forge_bastion_paint",
+      "hash": "37885cdf4e6b5e498b4175dd3403cc250771377d1407b98b140610f10cb6b576",
+      "id": "material:37885cdf4e6b5e498b4175dd",
+      "name": "Forge_bastion_stripe",
       "pipelineKey": "opaque:double",
       "textures": [
         {
@@ -984,19 +984,19 @@
       "sha256": "f0f70cb1a8f7a714c2f22fb3a3cfb94ea92f83aaea1b90c897b3270c7de81e94"
     },
     "sourceGlb": {
-      "bytes": 220072,
-      "sha256": "b63a18212f54000d679e446d3be4a7ab04bdefa666843ac037dcdaa6033a9a11",
+      "bytes": 500748,
+      "sha256": "98fbd45fcd1a4a5ae55d154cfa2e39d1b0778168516d5e01041f926d059fc2ce",
       "uri": "place_aftermath_deb_corvette_armor_belt.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 11458,
+      "sha256": "7a8c08bd6ba7f3a0fbe4fa62e5a89cc462d21c4a4751778e92b68703bd2c8f02",
+      "uri": "assets/ships/render-packages/inputs/aftermath-deb-corvette-armor-belt.json"
     }
   },
   "render": {
-    "bytes": 203384,
-    "sha256": "06c0a243642867a433878b742d5f29701bf3d556d8bcf246dee2d1e1d1c64a57",
+    "bytes": 484060,
+    "sha256": "d4bf007ce5e616ea67a9f633f3e5c7855fb58d527d872de4bf1fb57fab28bbed",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1167,7 +1167,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_corvette_armor_belt.glb"
   },
-  "runtimeHash": "71817619ae531be0b55c370e5ada004686ba6e4c96ced709201a941e2e94597b",
+  "runtimeHash": "6f6e6473aa5ba65ab23e243c8d88ad8d313f869fa8a0be353400e044d010aadb",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,13 +1,25 @@
 {
   "packageKey": "rock-metallic-ore-boulder",
-  "packageSha256": "f4989080dd8719f9a3ec2d723c07431c3369fe66ee1d5ba94db8051f3145abce",
+  "packageSha256": "fd3312e11f761942b0c27935b3af87abd2820eb19be97b979c7eeb58cd104ce0",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison across the three size variants. Dark crag surface has fine highlights; resembles reef-metal closely in this lighting.",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Dark crag surface has fine highlights; resembles reef-metal closely in this lighting. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 fd3312e11f76.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_BrushedMetal 0.27/0.39/0.53, Material_Stone 0.05/0.06/0.06, Material_Stone_deep 0.03/0.04/0.05, Material_Stone_quarry 0.07/0.08/0.10, Material_Stone_strata 0.03/0.03/0.04",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 12 draws at the inspect framing",
+    "R22 5 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/rock-material-review-b/place_rock_metallic_ore_boulder_inspect.png",
-    ".devshots/rock-material-review-b/_sheet_inspect.png"
+    ".devshots/rock-material-review-b/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/rock-metallic-ore-boulder-inspect.png"
   ],
   "remaining": "Inspect other sides, ordinary player-route scale and distinctiveness between material families; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "f4989080dd8719f9a3ec2d723c07431c3369fe66ee1d5ba94db8051f3145abce",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

@@ -1,13 +1,28 @@
 {
   "packageKey": "aftermath-deb-ore-freighter-ring-span",
-  "packageSha256": "f746f551f3d5c1e6fbd3d9b0913b3f00a11262e328b082938880a005ca3be96e",
+  "packageSha256": "c3b0589be2f63ef68df536f3a0e43e6d1780e5496b7014ef7d01a3380e76d9d0",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Curved structural span is largely dark and plain at this view; inspect its other side in context.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged inspect view. Curved structural span is largely dark and plain at this view; inspect its other side in context. Reused the damaged-bulkhead image on the separate frame material. Matched isolated previews show subtle surface wear on the curved ring while the attached plate stays unchanged; the ring is still dark at this angle. The exporter helper reproduced the candidate texture and material. | Material-pass re-capture 2026-11-29: inspect (2 draws) through the packaged-file look harness, package sha256 c3b0589be2f6.",
+  "changes": "Replaced the frame base-color image with the generated damage surface, removed its mismatched normal map, and wired the treatment into the Blender exporter.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Forge_ore_barge_wk_torn 0.27/0.29/0.31",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 2 materials, 2 draws at the inspect framing",
+    "R22 6 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 256x256, 512x512"
+  ],
   "evidence": [
     ".devshots/aftermath-material-review-b/place_aftermath_deb_ore_freighter_ring_span_inspect.png",
-    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png",
+    ".devshots/ore-ring-damage-isolated/package-visual/aftermath-deb-ore-freighter-ring-span-current-inspect.png",
+    ".devshots/ore-ring-damage-isolated/package-visual/aftermath-deb-ore-freighter-ring-span-candidate-inspect.png",
+    ".devshots/verify-ore-ring-geometry.mjs",
+    "scripts/texture-ore-ring-damage.mjs",
+    ".devshots/material-pass-capture/frames/aftermath-deb-ore-freighter-ring-span-inspect.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "Inspect the opposite side and ordinary player route; assess whether the subtle detail is legible at gameplay scale and measure gameplay cost.",
+  "performance": "Both isolated views use two draws. Release texture count falls from six to five; release GLB grows from 129040 to 142436 bytes. Positions, normals and transforms match the originals. GPU residency and frame time are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0caddd27cb66f3df59d3dc0fa30cab118f7fce4e8d78dca11a417a6c4eb06f8b",
+  "contentHash": "054fcef43f123b0c9cc654e21bf2419f3905a6a3a59dfd0ab75c3f5251a99449",
   "dynamicGroups": [
     {
       "id": "sf.render.helios-arclight.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -4714,8 +4714,8 @@
       "uri": "helios_arclight.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -7228,7 +7228,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/helios_arclight.glb"
   },
-  "runtimeHash": "15cb168b91fa0d7d87d354c059aeb8f4a943b1966c6143df7c968afc193c6e29",
+  "runtimeHash": "1f87b63eaa04cacfb2f2c3dbc74a5064a7e973bd90900fede9f55e0f0484a1d2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

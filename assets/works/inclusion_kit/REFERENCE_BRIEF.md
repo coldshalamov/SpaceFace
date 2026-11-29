@@ -32,7 +32,7 @@ Do not import live rock maps, rover textures, or procedural geometry. This kit i
 | Vented pocket = permanently dead gray-green split | Law §3.5, D2 permanence |
 | MK lock = engraved stamp on a dull vein, not an 8px sprite | Law §5; playfield §5.5 |
 | Kit inventory, budget, instancing | `design/program/ASTEROID_WORKS_ART_CAMPAIGN.md` §4 row `.10` |
-| Works camera, scale, LOD-by-name, do not wire this cycle | `design/program/roadmap/active/PQ-131.md` |
+| Works camera, scale, LOD-by-name, do not wire this cycle | ``design/program/ASTEROID_WORKS_ART_CAMPAIGN.md`` |
 | Host-rock inclusion is object-space mineral, not UV wallpaper or emissive cue | `src/render/objectSpaceGeology.js` |
 | Common-rock microstructure is a **separate** flight map; do not import it | `src/render/rockSurfaceLibrary.js` |
 | Metal family currently shares one procedural shape; hue is not enough | `asteroidRenderer3d.js` `ORE_FAMILY` / `ORE_SURFACE` |

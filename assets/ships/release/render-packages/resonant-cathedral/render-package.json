@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "767e91b1eb541c39f82454f776057341112f96ecb7f1ff67a157e67e8710d84a",
+  "contentHash": "d5fc1d5609e1511098057b0468212067427ada0007ae366fe3a1068ef16d807b",
   "dynamicGroups": [
     {
       "id": "sf.render.resonant-cathedral.node.lod0-hook-nav-port.dynamic",
@@ -3709,8 +3709,8 @@
       "uri": "place_landmark_resonant_cathedral.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -5408,7 +5408,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_landmark_resonant_cathedral.glb"
   },
-  "runtimeHash": "a0f6ec1c790aaceec298a392315c737d03e3dd07673f3d57d0da26ac00158e69",
+  "runtimeHash": "486ef89b6390a4b876a9e89486092638ace0a74082f7369f7c7edeb3b14bb5cb",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,0 +1,163 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_aft_armor_slab",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-aft-armor-slab",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-aft-armor-slab",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-armor-slab/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-aft-armor-slab",
+    "releaseAssetId": "place_aftermath_aft_armor_slab",
+    "releaseBytes": 385124,
+    "releaseSha256": "23c4cb04701809fe842b8288dab59769ae7205b54b844e107be5fa858de07955",
+    "rootNode": "aft_armor_slab",
+    "runtimeAssetId": "place_aftermath_aft_armor_slab",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_aftermath_aft_armor_slab",
+    "kind": "part:places",
+    "ktx2Textures": 5,
+    "meshoptBufferViews": 19,
+    "release": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab.glb",
+    "releaseBytes": 385124,
+    "releaseSha256": "23c4cb04701809fe842b8288dab59769ae7205b54b844e107be5fa858de07955",
+    "source": "assets/incubator/wreck_aftermath_pack/source/aft_armor_slab.glb",
+    "sourceBytes": 559076,
+    "sourceSha256": "240539bde626c373490279789deea455bcae890bf76b78296e6110623de1998a",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 5
+  },
+  "runtime": {
+    "assetId": "place_aftermath_aft_armor_slab",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.aftermath-aft-armor-slab",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-aft-armor-slab.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-aft-armor-slab.mesh.belt1",
+          "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear0",
+          "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear1",
+          "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear2",
+          "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear3"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab.mesh.belt1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Belt1",
+        "parentId": "sf.render.aftermath-aft-armor-slab.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "slabEdge_tear0",
+        "parentId": "sf.render.aftermath-aft-armor-slab.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "slabEdge_tear1",
+        "parentId": "sf.render.aftermath-aft-armor-slab.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "slabEdge_tear2",
+        "parentId": "sf.render.aftermath-aft-armor-slab.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "slabEdge_tear3",
+        "parentId": "sf.render.aftermath-aft-armor-slab.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "aft_armor_slab",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 385124,
+    "sha256": "23c4cb04701809fe842b8288dab59769ae7205b54b844e107be5fa858de07955",
+    "uri": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab.glb"
+  }
+}

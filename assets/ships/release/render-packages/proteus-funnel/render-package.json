@@ -151,7 +151,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "daf4c7c9be708e03a89327188d7dc516788b7f185af2ebab13b2638df2fd04a0",
+  "contentHash": "784bebf1a5db5716c99a6a33b38fa3337278b0040fb1f88afae015098d8a5080",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -472,7 +472,7 @@
       "id": "sf.render.proteus-funnel.mesh.lod0-stone.primitive.0",
       "indexCount": 240,
       "indexed": true,
-      "materialHash": "f4b001e12c0f71a843c2f4927b7dee5e982d5d2a694dfc2954dda515ac9b23d1",
+      "materialHash": "00601d5b8b7b5cdde53259c5d7f4dc5443b527f8266d8f04579bba0dbc4f2779",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.proteus-funnel.mesh.lod0-stone",
@@ -643,7 +643,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2cd9d4b7364b7a8656f5f56ab2e9ed0dac1f2fa7cdd9c3c74857b5f752322408",
+      "geometryHash": "c69776b67423161dc5b95b9b5bf47ed57707d6e599778704b437acb6fcf0142f",
       "id": "sf.render.proteus-funnel.mesh.lod1-deadmetal.primitive.0",
       "indexCount": 816,
       "indexed": true,
@@ -668,7 +668,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "854926f46cd83ab2928dcd14139154663c3d260da20508191ea55e68ed176e80",
+      "geometryHash": "21117bffd10f2968874e844d451f10dd7ce45d5860662250c09a3c9abfefbd4a",
       "id": "sf.render.proteus-funnel.mesh.lod1-lights-cyan-violet.primitive.0",
       "indexCount": 1398,
       "indexed": true,
@@ -677,7 +677,7 @@
       "meshName": "LOD1_Lights_Cyan_violet",
       "nodeId": "sf.render.proteus-funnel.mesh.lod1-lights-cyan-violet",
       "primitiveIndex": 0,
-      "vertexCount": 952
+      "vertexCount": 954
     },
     {
       "bounds": {
@@ -772,7 +772,7 @@
       "id": "sf.render.proteus-funnel.mesh.lod1-stone.primitive.0",
       "indexCount": 240,
       "indexed": true,
-      "materialHash": "f4b001e12c0f71a843c2f4927b7dee5e982d5d2a694dfc2954dda515ac9b23d1",
+      "materialHash": "00601d5b8b7b5cdde53259c5d7f4dc5443b527f8266d8f04579bba0dbc4f2779",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.proteus-funnel.mesh.lod1-stone",
@@ -918,7 +918,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "de273c1676ef818fe76b3c888a80c5c1c0254d1eedee2552e4fe868f301ae21f",
+      "geometryHash": "8a5324a056158c38540535b5538463461dd4fb339e20c40a1a82d5752d11cc1f",
       "id": "sf.render.proteus-funnel.mesh.lod2-deadmetal.primitive.0",
       "indexCount": 480,
       "indexed": true,
@@ -943,7 +943,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "be4e88679f7c4faa1a091bb8a6eba2e233d449e800d78c0ee7646635299463a6",
+      "geometryHash": "43535066ca9a40ceb534e0ed736b7ba38215cb983a90bd2b5910415e39b24027",
       "id": "sf.render.proteus-funnel.mesh.lod2-lights-cyan-violet.primitive.0",
       "indexCount": 126,
       "indexed": true,
@@ -1047,7 +1047,7 @@
       "id": "sf.render.proteus-funnel.mesh.lod2-stone.primitive.0",
       "indexCount": 162,
       "indexed": true,
-      "materialHash": "f4b001e12c0f71a843c2f4927b7dee5e982d5d2a694dfc2954dda515ac9b23d1",
+      "materialHash": "00601d5b8b7b5cdde53259c5d7f4dc5443b527f8266d8f04579bba0dbc4f2779",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.proteus-funnel.mesh.lod2-stone",
@@ -1059,6 +1059,38 @@
   "kind": "place",
   "lods": [],
   "materials": [
+    {
+      "hash": "00601d5b8b7b5cdde53259c5d7f4dc5443b527f8266d8f04579bba0dbc4f2779",
+      "id": "material:00601d5b8b7b5cdde53259c5",
+      "name": "Material_Stone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
     {
       "hash": "217a33aaf1ae89643cc6a3c0f368c9843ec26e4be843ba9fef11b4acf6ac8414",
       "id": "material:217a33aaf1ae89643cc6a3c0",
@@ -1385,13 +1417,6 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "f4b001e12c0f71a843c2f4927b7dee5e982d5d2a694dfc2954dda515ac9b23d1",
-      "id": "material:f4b001e12c0f71a843c2f492",
-      "name": "Material_Stone",
-      "pipelineKey": "opaque:front",
-      "textures": []
     }
   ],
   "nodes": [
@@ -3213,19 +3238,19 @@
       "sha256": "ec3356d5940d395659a36a68fc1dd1f681b0eab828d47afea0523060f46cfff6"
     },
     "sourceGlb": {
-      "bytes": 355176,
-      "sha256": "9afec20d1b7c23ff291ed97907e3b4f0fde6df597587f4bc86ba69d45595751d",
+      "bytes": 696668,
+      "sha256": "08537c1f02f29a0f606906e13c5b5f212060c2a2eec2e57c8ad17018b7cffe09",
       "uri": "place_proteus_funnel.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 360852,
-    "sha256": "4a4d6b6403cde652299f13a4845051dd3b84d47620fa195766dba48dd7824778",
+    "bytes": 702344,
+    "sha256": "26736039d664868a162239a5194867b3d77d4ffd9b53e5f4f3a00a1dadf38ca4",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4552,7 +4577,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_proteus_funnel.glb"
   },
-  "runtimeHash": "352a1a742b866ee1323cd3207f2d99d8cb0f25123b4616a84ace34a21e268afa",
+  "runtimeHash": "896e6475686c274099c1e7724797871a8731a0f9c67ba217f649900d9bb142e6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

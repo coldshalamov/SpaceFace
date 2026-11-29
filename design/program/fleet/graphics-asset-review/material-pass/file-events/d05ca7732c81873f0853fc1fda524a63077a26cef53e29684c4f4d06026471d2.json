@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/release/surfaces/rubric/rubric_stencil_wheel.png",
+  "sha256": "0b0a00019da4e6b0b0062486438fc5ec5914eaf8f95401f37493d3142408cc09",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the color image on a labeled contact sheet. The runtime surface library identifies this group in src/render/rubricSkinLibrary.js. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png",
+    "src/render/rubricSkinLibrary.js"
+  ]
+}

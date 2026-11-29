@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "479f0b5acf76cbc0192072cf88352d2423f8201af973316f72350c2a59ab78d3",
+  "contentHash": "eef3f8f1bf9c641609c842fd158560a454d0826840387da41fe48a1d018781a3",
   "dynamicGroups": [
     {
       "id": "sf.render.warden-production-v1-lod2.node.lod0-motion-hull-core-hook-armor-port-armor.dynamic",
@@ -3110,8 +3110,8 @@
       "uri": "warden_production_v1_lod2.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -4959,7 +4959,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/warden_production_v1_lod2.glb"
   },
-  "runtimeHash": "b83f5b83b66eb6833a38b543e80a10ae3f7357360e0208683827657818912658",
+  "runtimeHash": "1a658a94410be99e80a0c8c1b3a138d28dac88b0006ede5dd98a0c26d2d3d268",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

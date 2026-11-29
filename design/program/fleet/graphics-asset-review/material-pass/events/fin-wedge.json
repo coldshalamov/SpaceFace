@@ -1,13 +1,24 @@
 {
   "packageKey": "fin-wedge",
-  "packageSha256": "df8851cf1a0caba6febeaa8821be0eefb9d7445d0efdb0f8b9298fd04d15b654",
+  "packageSha256": "4805ee554cefc810bab3ce0901a9234c7bc94b6d66807c0c3d52f5f96e921964",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Dark panel and small structural details visible.",
+  "reviewed": "Isolated inspect view. Dark panel and small structural details visible. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 4805ee554cef.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 albedo factors are near-white",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive also binds Material_Accent",
+    "R14/15 3 materials, 12 draws at the inspect framing",
+    "R22 4 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/material-review-ceres-weapons/fin_wedge_inspect.png",
-    ".devshots/material-review-ceres-weapons/_sheet_inspect.png"
+    ".devshots/material-review-ceres-weapons/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/fin-wedge-inspect.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
-  "performance": "No shipping changes in this inspection."
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

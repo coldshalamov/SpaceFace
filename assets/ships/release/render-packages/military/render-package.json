@@ -197,7 +197,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "dc115b41ae89f7618d59cd65ebe01b520d55b076f23e75c69023eee3405e7f46",
+  "contentHash": "f910f15155cef71da584443802a8587baf83873f76631269b19e187c8a9ec8ba",
   "dynamicGroups": [
     {
       "id": "sf.render.military.node.lod0-hook-nav-port.dynamic",
@@ -6046,8 +6046,8 @@
       "uri": "place_station_military.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -8884,7 +8884,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_station_military.glb"
   },
-  "runtimeHash": "65d1e3ba1fc5918fe38c0a38a95e8821cb8386c44d96d374ed8c10d986f694cf",
+  "runtimeHash": "e37bd38b48a66dacc27755a377757e52cc0add88aa19d3033f462806f6e83bfa",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

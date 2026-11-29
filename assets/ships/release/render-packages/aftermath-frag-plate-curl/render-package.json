@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0e8cc4c293e1d6df40a2147a350c014f78327987035845991ec4a996751c322f",
+  "contentHash": "71ce55a20473876ffc5d96d707d9c93966e8d9f251570afdb0a9a99538f8c74e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.aftermath-frag-plate-curl.mesh.curl0.primitive.0",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "3518f0e87986cac6a5e8484a2267f48259452198763ec13b00fa3246b2a812aa",
+      "materialHash": "73a49b693a1ccda7690225c3afccda6f8ffdae66dae996551d32c52f22003518",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-frag-plate-curl.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-frag-plate-curl.mesh.curl0",
@@ -97,8 +97,8 @@
       ]
     },
     {
-      "hash": "3518f0e87986cac6a5e8484a2267f48259452198763ec13b00fa3246b2a812aa",
-      "id": "material:3518f0e87986cac6a5e8484a",
+      "hash": "73a49b693a1ccda7690225c3afccda6f8ffdae66dae996551d32c52f22003518",
+      "id": "material:73a49b693a1ccda7690225c3",
       "name": "Forge_ore_barge_wk_torn",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -116,7 +116,7 @@
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_normal",
+          "name": "relief_c52bdfa1c0",
           "slot": "normal",
           "uri": null
         },
@@ -331,19 +331,19 @@
       "sha256": "61a726580f88023f933d744219504978b3fd95390abc03670b71a08e0c90e6da"
     },
     "sourceGlb": {
-      "bytes": 46172,
-      "sha256": "ae7c92bcc6d843de7e0fb6e3bb42b112455df42ae9461f24194a39485f91cdf3",
+      "bytes": 123648,
+      "sha256": "d131eaf0c03361a8e6bc69741514870c2b694333c8123ba08ccd5bc773d4124d",
       "uri": "place_aftermath_frag_plate_curl.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 5060,
+      "sha256": "e11072eec01672ebce380a70c59da21654b9b2a153dd289740b1f179db23ad1f",
+      "uri": "assets/ships/render-packages/inputs/aftermath-frag-plate-curl.json"
     }
   },
   "render": {
-    "bytes": 45420,
-    "sha256": "b89f3bb986210b412af8fe4ffba86f811384e8e6c255b715f4951ad609be8b12",
+    "bytes": 119048,
+    "sha256": "2da439cf72bb6731bc00173fc679b858f83624d87870aa07c4d5fceb94f500b3",
     "uri": "render.glb"
   },
   "runtime": {
@@ -449,7 +449,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_frag_plate_curl.glb"
   },
-  "runtimeHash": "e65b18aeff9e18f3fdfb412b8c9756bc69e4f8da07dbdb69a333af6a5f0e9042",
+  "runtimeHash": "5f6b6193e72484a9bfab392b87a4af986b8d0b481a7ea875631ad9f9bccfc016",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,0 +1,137 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_frag_plate_curl",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-frag-plate-curl",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-frag-plate-curl",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-frag-plate-curl/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-frag-plate-curl",
+    "releaseAssetId": "place_aftermath_frag_plate_curl",
+    "releaseBytes": 123648,
+    "releaseSha256": "d131eaf0c03361a8e6bc69741514870c2b694333c8123ba08ccd5bc773d4124d",
+    "rootNode": "frag_plate_curl",
+    "runtimeAssetId": "place_aftermath_frag_plate_curl",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_frag_plate_curl.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_aftermath_frag_plate_curl",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 10,
+    "release": "assets/ships/release/parts/places/place_aftermath_frag_plate_curl.glb",
+    "releaseBytes": 123648,
+    "releaseSha256": "d131eaf0c03361a8e6bc69741514870c2b694333c8123ba08ccd5bc773d4124d",
+    "source": "assets/incubator/wreck_aftermath_pack/source/frag_plate_curl.glb",
+    "sourceBytes": 544604,
+    "sourceSha256": "d3f62a23e166385c5787455eaf0244b30a58287a1efba57834d0a272cf9886a1",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_frag_plate_curl",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_frag_plate_curl.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.aftermath-frag-plate-curl",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-frag-plate-curl.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-frag-plate-curl.mesh.curl0",
+          "sf.render.aftermath-frag-plate-curl.mesh.curl1",
+          "sf.render.aftermath-frag-plate-curl.mesh.curl2"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-plate-curl.mesh.curl0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "curl0",
+        "parentId": "sf.render.aftermath-frag-plate-curl.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-plate-curl.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-plate-curl.mesh.curl1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "curl1",
+        "parentId": "sf.render.aftermath-frag-plate-curl.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-plate-curl.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-plate-curl.mesh.curl2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "curl2",
+        "parentId": "sf.render.aftermath-frag-plate-curl.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-plate-curl.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-plate-curl.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "frag_plate_curl",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-plate-curl.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 123648,
+    "sha256": "d131eaf0c03361a8e6bc69741514870c2b694333c8123ba08ccd5bc773d4124d",
+    "uri": "assets/ships/release/parts/places/place_aftermath_frag_plate_curl.glb"
+  }
+}

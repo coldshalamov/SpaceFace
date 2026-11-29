@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "48cb6baf6af2b42ac99c62b6953f6fb7f1a4d28f5060a22e3d5c5004ee08330d",
+  "contentHash": "2bdad4338104a4abdeccf183e2e3c6a5f76243efbc80f42109795dbb51ea9210",
   "dynamicGroups": [
     {
       "id": "sf.render.rock-slag-pebble.mesh.lod0-hook-nav-port.dynamic",
@@ -677,7 +677,7 @@
       "id": "sf.render.rock-slag-pebble.mesh.lod0-stone-strata.primitive.0",
       "indexCount": 786,
       "indexed": true,
-      "materialHash": "ba8365c90045d923d3226edaebb13bb0f450697fea78ef75a1d43cbcbaec39ed",
+      "materialHash": "de1df78ae982c09e1341675da552ca71af1e5427579b2b988da95e2fecb28d7e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_strata",
       "nodeId": "sf.render.rock-slag-pebble.mesh.lod0-stone-strata",
@@ -702,7 +702,7 @@
       "id": "sf.render.rock-slag-pebble.mesh.lod0-stone.primitive.0",
       "indexCount": 4110,
       "indexed": true,
-      "materialHash": "57683bfe75095e562a90bbbc976ced73b8dfb5e8e5520f080225b409a589fae5",
+      "materialHash": "590c1aa538b7712370f2f11dc9a8a4473802f3025439319fe1836bc5cacdf0c2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.rock-slag-pebble.mesh.lod0-stone",
@@ -777,7 +777,7 @@
       "id": "sf.render.rock-slag-pebble.mesh.lod1-stone-strata.primitive.0",
       "indexCount": 201,
       "indexed": true,
-      "materialHash": "ba8365c90045d923d3226edaebb13bb0f450697fea78ef75a1d43cbcbaec39ed",
+      "materialHash": "de1df78ae982c09e1341675da552ca71af1e5427579b2b988da95e2fecb28d7e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_strata",
       "nodeId": "sf.render.rock-slag-pebble.mesh.lod1-stone-strata",
@@ -802,7 +802,7 @@
       "id": "sf.render.rock-slag-pebble.mesh.lod1-stone.primitive.0",
       "indexCount": 2517,
       "indexed": true,
-      "materialHash": "57683bfe75095e562a90bbbc976ced73b8dfb5e8e5520f080225b409a589fae5",
+      "materialHash": "590c1aa538b7712370f2f11dc9a8a4473802f3025439319fe1836bc5cacdf0c2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.rock-slag-pebble.mesh.lod1-stone",
@@ -877,7 +877,7 @@
       "id": "sf.render.rock-slag-pebble.mesh.lod2-stone-strata.primitive.0",
       "indexCount": 108,
       "indexed": true,
-      "materialHash": "ba8365c90045d923d3226edaebb13bb0f450697fea78ef75a1d43cbcbaec39ed",
+      "materialHash": "de1df78ae982c09e1341675da552ca71af1e5427579b2b988da95e2fecb28d7e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_strata",
       "nodeId": "sf.render.rock-slag-pebble.mesh.lod2-stone-strata",
@@ -902,7 +902,7 @@
       "id": "sf.render.rock-slag-pebble.mesh.lod2-stone.primitive.0",
       "indexCount": 1128,
       "indexed": true,
-      "materialHash": "57683bfe75095e562a90bbbc976ced73b8dfb5e8e5520f080225b409a589fae5",
+      "materialHash": "590c1aa538b7712370f2f11dc9a8a4473802f3025439319fe1836bc5cacdf0c2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.rock-slag-pebble.mesh.lod2-stone",
@@ -922,11 +922,24 @@
       "textures": []
     },
     {
-      "hash": "57683bfe75095e562a90bbbc976ced73b8dfb5e8e5520f080225b409a589fae5",
-      "id": "material:57683bfe75095e562a90bbbc",
+      "hash": "590c1aa538b7712370f2f11dc9a8a4473802f3025439319fe1836bc5cacdf0c2",
+      "id": "material:590c1aa538b7712370f2f11d",
       "name": "Material_Stone",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "9f17bb929091644c86b69d2fef0d4f9c33f345863be3ba917d4b741d174d7eaa",
@@ -936,11 +949,24 @@
       "textures": []
     },
     {
-      "hash": "ba8365c90045d923d3226edaebb13bb0f450697fea78ef75a1d43cbcbaec39ed",
-      "id": "material:ba8365c90045d923d3226eda",
+      "hash": "de1df78ae982c09e1341675da552ca71af1e5427579b2b988da95e2fecb28d7e",
+      "id": "material:de1df78ae982c09e1341675d",
       "name": "Material_Stone_strata",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -1635,19 +1661,19 @@
       "sha256": "de12ec7b5e4e410c484f2261dd4bcbddca58df16f7d9d6f824f26750d93ecd68"
     },
     "sourceGlb": {
-      "bytes": 155036,
-      "sha256": "078a7d76348c3fb80f9d51fe27be3253d9b8dced7c40a5129ed175e3022c149b",
+      "bytes": 467372,
+      "sha256": "27c067538758980f656291681c6b72fe4cf790d7d01055f8a0ed79e9d0810995",
       "uri": "place_rock_slag_pebble.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 159664,
-    "sha256": "b700096765f5ce0cc38e1760090660fcea5541922fd8dfdd6a923c858de5c293",
+    "bytes": 472012,
+    "sha256": "c6b9276e863472d85c6ec932271342274d0e06bfbbf623ec56579bf96a62f8c1",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2804,7 +2830,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rock_slag_pebble.glb"
   },
-  "runtimeHash": "a8ce3b8fee597911d05ca0f3b2eecefc8dc9699c1f7a0376973af680a611fb1e",
+  "runtimeHash": "e6ca3db6b64f82e02388f6e19f820ee0eff5d5352cdedecc0dd0a00f012f0cca",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

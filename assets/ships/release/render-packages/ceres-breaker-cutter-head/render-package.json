@@ -391,7 +391,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8c955fb0b4b29064e81e7d0dfdb6b1bf7a1732d5409ad855f3ff7b040b728d75",
+  "contentHash": "4aef25e4215fd5f6d5719da8da108da667e9d53e77d83cf189fd29835ee809fc",
   "dynamicGroups": [
     {
       "id": "sf.render.ceres-breaker-cutter-head.node.lod0-hook-ceres-thruster-axial-aft-port-glow-drive.dynamic",
@@ -4338,8 +4338,8 @@
       "uri": "place_ceres_breaker_cutter_head.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -6226,7 +6226,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ceres_breaker_cutter_head.glb"
   },
-  "runtimeHash": "b051a28201f4d3fe28a9644d36cf09354d4a149e47b0f3a40bc259b411a8d80a",
+  "runtimeHash": "269ac037f9210cee38406f7a244aecbd0643d041d70782dcdc687f302e3ddf8d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

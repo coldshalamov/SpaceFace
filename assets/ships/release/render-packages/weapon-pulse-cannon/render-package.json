@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "47835a211573d6ab6e17061e95443e0c792e5c611a32114705b1399683fdc81a",
+  "contentHash": "ab160d82986e6c5b1e8ac92f9ab9e32f1bb71bd5ff5ad309748bdd447f19e4a4",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -220,16 +220,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "259bf8fc88aca92b589ce1c1e151a113ccd51b88351da5d919700da38f0d54a0",
+      "geometryHash": "7b52efa081334ae0dc333e373c7416c373da125c8d7840d368cd79e8bd549281",
       "id": "sf.render.weapon-pulse-cannon.node.weapon-pulse-cannon-material-mechanical-merged.primitive.0",
       "indexCount": 3120,
       "indexed": true,
-      "materialHash": "daf05c172b4514b994d970c22aa2c6114dbe4d2095eb8405346a036c8b9293fe",
+      "materialHash": "5673c942cebb43016f5da1e6631788aa2b52b1c450c519738b0ddf64c413f7a6",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_pulse_cannon_Material_Mechanical_Merged",
       "nodeId": "sf.render.weapon-pulse-cannon.node.weapon-pulse-cannon-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 942
+      "vertexCount": 948
     }
   ],
   "hlods": [],
@@ -276,6 +276,32 @@
       "textures": []
     },
     {
+      "hash": "5673c942cebb43016f5da1e6631788aa2b52b1c450c519738b0ddf64c413f7a6",
+      "id": "material:5673c942cebb43016f5da1e6",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "a3835271b1d8aa0e92a83e88144470e27803661fa3c16b9c7844fe3323fb7261",
       "id": "material:a3835271b1d8aa0e92a83e88",
       "name": "Material_Mechanical_ShadowEnamel",
@@ -306,13 +332,6 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "daf05c172b4514b994d970c22aa2c6114dbe4d2095eb8405346a036c8b9293fe",
-      "id": "material:daf05c172b4514b994d970c2",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
     },
     {
       "hash": "fd5cd111187e5e081661850337b4cc777991e0e7eeacd898f17f132e3e7a2262",
@@ -1657,18 +1676,18 @@
       "sha256": "61a368d05a01b9cfefbcd56a2111530709ca7888ce2a3fc1212c8a0749c51156"
     },
     "sourceGlb": {
-      "bytes": 746140,
-      "sha256": "19fa3347fdd72be3e1643081e40ae95b6acb76017e007590e07ebcb14d39c323",
+      "bytes": 832576,
+      "sha256": "64cc333ca1bb8963c2bef73fcf4ec82dd57431072ac31218c1843a67c27607f7",
       "uri": "weapon_pulse_cannon.glb"
     },
     "sourceManifest": {
       "bytes": 16240,
-      "sha256": "b582c42e1e132cd2f51263336a69d7325a036ce349835879d4ace0de9465ecec",
+      "sha256": "07dc46f8fed8975ba12d6ad99d96fd9294f3f0cb49e7a8c96b417db5040df85e",
       "uri": "assets/ships/render-packages/inputs/weapon-pulse-cannon.json"
     }
   },
   "render": {
-    "bytes": 72340,
+    "bytes": 147520,
     "resources": [
       {
         "bytes": 191857,
@@ -1695,7 +1714,7 @@
         "uri": "../_shared/images/9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c.ktx2"
       }
     ],
-    "sha256": "6a0fefc97366e611a280eafab3ff5a61265c6f6af6adcf4180f585b3a50ea5e2",
+    "sha256": "77b1823a91ae2485b142d0cfb50edf0220ba525dcbf80341aea346ed93088ca3",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2046,7 +2065,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_pulse_cannon.glb"
   },
-  "runtimeHash": "0d3e1fa85a1dd01e3aea3d05b4c9aca5dcdcc8462a834145a717387bcfce582a",
+  "runtimeHash": "74623183ff82176b62de66818279bf367c95b2d6d772403e13c1db86cb6b55e2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

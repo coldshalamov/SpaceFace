@@ -1,0 +1,365 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_pirate_sensor_mast",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.pirate-sensor-mast",
+    "dynamicNameIncludes": [],
+    "key": "pirate-sensor-mast",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/pirate-sensor-mast/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/pirate-sensor-mast",
+    "releaseAssetId": "place_pirate_sensor_mast",
+    "releaseBytes": 410032,
+    "releaseSha256": "3e4a843501e2a71891eb62639d5d29f65e44cc4b537e826c105c836f8baea7d4",
+    "rootNode": "pirate_sensor_mast",
+    "runtimeAssetId": "place_pirate_sensor_mast",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_pirate_sensor_mast.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_pirate_sensor_mast",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 41,
+    "release": "assets/ships/release/parts/places/place_pirate_sensor_mast.glb",
+    "releaseBytes": 410032,
+    "releaseSha256": "3e4a843501e2a71891eb62639d5d29f65e44cc4b537e826c105c836f8baea7d4",
+    "source": "assets/incubator/everyday_space_kit/source/pirate_sensor_mast.glb",
+    "sourceBytes": 1349608,
+    "sourceSha256": "ab566f0e22f0b1d16790761127a6669a219535b9d56deddbb16cf28b05dac9db",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_pirate_sensor_mast",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_pirate_sensor_mast.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.pirate-sensor-mast.anchor.socket-listen",
+        "kind": "socket",
+        "node": "SOCKET_Listen",
+        "parentNodeId": "sf.render.pirate-sensor-mast.root"
+      }
+    ],
+    "assetId": "sf.render.pirate-sensor-mast",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.pirate-sensor-mast.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.pirate-sensor-mast.mesh.col-hi",
+          "sf.render.pirate-sensor-mast.mesh.col-lo",
+          "sf.render.pirate-sensor-mast.mesh.drum",
+          "sf.render.pirate-sensor-mast.mesh.foot",
+          "sf.render.pirate-sensor-mast.mesh.guy0",
+          "sf.render.pirate-sensor-mast.mesh.guy1",
+          "sf.render.pirate-sensor-mast.mesh.guy2",
+          "sf.render.pirate-sensor-mast.mesh.guyplate0",
+          "sf.render.pirate-sensor-mast.mesh.guyplate1",
+          "sf.render.pirate-sensor-mast.mesh.guyplate2",
+          "sf.render.pirate-sensor-mast.mesh.hood-lens",
+          "sf.render.pirate-sensor-mast.mesh.hood-post",
+          "sf.render.pirate-sensor-mast.mesh.hood-shade",
+          "sf.render.pirate-sensor-mast.mesh.side-dish-dish",
+          "sf.render.pirate-sensor-mast.mesh.side-dish-feed",
+          "sf.render.pirate-sensor-mast.mesh.side-dish-lnb",
+          "sf.render.pirate-sensor-mast.mesh.splice",
+          "sf.render.pirate-sensor-mast.mesh.stolen-dish-dish",
+          "sf.render.pirate-sensor-mast.mesh.stolen-dish-feed",
+          "sf.render.pirate-sensor-mast.mesh.stolen-dish-lnb"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.col-hi",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "col_hi",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.col-lo",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "col_lo",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.drum",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "drum",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.foot",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "foot",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.guy0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "guy0",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.guy1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "guy1",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.guy2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "guy2",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.guyplate0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "guyplate0",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.guyplate1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "guyplate1",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.guyplate2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "guyplate2",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.hood-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hood_lens",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.hood-post",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hood_post",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.hood-shade",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hood_shade",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.side-dish-dish",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "side_dish_dish",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.side-dish-feed",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "side_dish_feed",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.side-dish-lnb",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "side_dish_lnb",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.splice",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "splice",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.stolen-dish-dish",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "stolen_dish_dish",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.stolen-dish-feed",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "stolen_dish_feed",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.mesh.stolen-dish-lnb",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "stolen_dish_lnb",
+        "parentId": "sf.render.pirate-sensor-mast.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pirate-sensor-mast.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "pirate_sensor_mast",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pirate-sensor-mast.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 410032,
+    "sha256": "3e4a843501e2a71891eb62639d5d29f65e44cc4b537e826c105c836f8baea7d4",
+    "uri": "assets/ships/release/parts/places/place_pirate_sensor_mast.glb"
+  }
+}

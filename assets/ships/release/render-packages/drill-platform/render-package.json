@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "934e6748350cc2b4ccc3be70038fe90348e66bf05c2557c05a9d0618fcc567cb",
+  "contentHash": "d165930f8c4fbe0e37b95893036ec9f96fdf862070d25211c2624a5db3ff6e03",
   "dynamicGroups": [
     {
       "id": "sf.render.drill-platform.mesh.lod0-hook-nav-port.dynamic",
@@ -3480,8 +3480,8 @@
       "uri": "place_drill_platform.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -5161,7 +5161,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_drill_platform.glb"
   },
-  "runtimeHash": "df99f72d043b9b30d54b5dd5c72e1c27bed393c347b682ee79f064a89c2a76c2",
+  "runtimeHash": "6dde3c9021f8806bd4ec1772b1996fc4b63ab8c9a6eb4139130558da08247430",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

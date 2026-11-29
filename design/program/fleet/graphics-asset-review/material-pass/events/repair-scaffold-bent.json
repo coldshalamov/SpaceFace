@@ -1,15 +1,27 @@
 {
   "packageKey": "repair-scaffold-bent",
-  "packageSha256": "e40eb340a751906591702277c4bb7621aab093a2154d198f4024d85ceeddd7f2",
+  "packageSha256": "4f9654b74f2ba6f6fa254399a17c0f23125de99a09d557e3c528c12d37989630",
   "status": "needs follow-up",
-  "reviewed": "Baseline, staged and final packed isolated views; current package material structure.",
+  "reviewed": "Baseline, staged and final packed isolated views; current package material structure. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 4f9654b74f2b.",
   "changes": "Applied same shared grating and blue-hardware surface as intact scaffold, preserving damaged shape and scorch material.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_bare_steel 0.62/0.63/0.65, esk_paint_service_blue 0.28/0.42/0.60, esk_scorch 0.10/0.09/0.08",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 8 draws at the inspect framing",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/cargo-bent-final/place_repair_scaffold_bent_inspect.png",
     ".devshots/cargo-service-review-retry/place_repair_scaffold_bent_inspect.png",
     ".devshots/bent-scaffold-packed-retry/place_repair_scaffold_bent_inspect.png",
-    "test/bent-scaffold-surface.test.mjs"
+    "test/bent-scaffold-surface.test.mjs",
+    ".devshots/material-pass-capture/frames/repair-scaffold-bent-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and gameplay cost.",
-  "performance": "Four packed primitives before and after; both images are already shared with intact scaffold. Gameplay impact remains unmeasured."
+  "previousVerifiedSha256": "d00e27ef5cd6cd8680ac28281a608680a1949565b0f7e6084da08cb3c555a819",
+  "performance": "Four packed primitives before and after; both images are already shared with intact scaffold. Gameplay impact remains unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

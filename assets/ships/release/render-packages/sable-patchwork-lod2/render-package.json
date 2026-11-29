@@ -309,7 +309,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "302cc68429f5a1213370654221a8e9efa459c9cac03bda0954d2a8b64568f699",
+  "contentHash": "8cc277b2ada5c9b699cd823eb46d4ef7ece7921813024e1ec32fe9302864d0d6",
   "dynamicGroups": [
     {
       "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-base-armor.dynamic",
@@ -2671,8 +2671,8 @@
       "uri": "sable_patchwork_lod2.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -4087,7 +4087,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/sable_patchwork_lod2.glb"
   },
-  "runtimeHash": "1be13c51a848a816e559b8234dd66741f56e7755e3a078849f9f2583103ad6f0",
+  "runtimeHash": "c07e0979a4740c464c3049655abe918977e7ef3bab1d05250d18973afda9143e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

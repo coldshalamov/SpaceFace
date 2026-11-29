@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3637f4b08e22a2a9ee44b278ca0fa34dbfb5faa91b43e1551dee830e81d20aab",
+  "contentHash": "8ee891269b9c179149e8cf2cbc1577f20db08d0990f6dede10b6b26958cd792f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,11 +23,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a4080e13f9de4d9e16f08d106cf14f2275ad4c7c1d221791ac47a73ff3829cb7",
+      "geometryHash": "5ccb34c70fd64eda21b89b8347440d3c78eaccc9f91601c0daac3d91baccee04",
       "id": "sf.render.engine-vector.node.det-heat-scorch-band.primitive.0",
       "indexCount": 180,
       "indexed": true,
-      "materialHash": "c2d55757e92e0673c2615db3490cc27a5da15470f7209c7d2447c85fdf3e28be",
+      "materialHash": "2562afe4853742829623b224fa388eb649c4d3ee94ee9a981e1780d58fd1ea82",
       "materialPipelineKey": "opaque",
       "meshName": "Cylinder.010",
       "nodeId": "sf.render.engine-vector.node.det-heat-scorch-band",
@@ -48,11 +48,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4ff58d39a8a695b1de92e5378b03a00c0ee84e2ff287605516fd3f3c695589f5",
+      "geometryHash": "6f5ab335c483c3657727da7021526d44cba2db3340cab9c3ef91cbe50c21921c",
       "id": "sf.render.engine-vector.node.det-heat-streak.primitive.0",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "c2d55757e92e0673c2615db3490cc27a5da15470f7209c7d2447c85fdf3e28be",
+      "materialHash": "2562afe4853742829623b224fa388eb649c4d3ee94ee9a981e1780d58fd1ea82",
       "materialPipelineKey": "opaque",
       "meshName": "Cube",
       "nodeId": "sf.render.engine-vector.node.det-heat-streak",
@@ -73,11 +73,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "414da8a32193155b6143b642c150aa95b9b8a5d22bf648befa933cd0bf763361",
+      "geometryHash": "713415c9df4a40db38d12bfb4a4364783766f221d70f965d0cf4772e0889438b",
       "id": "sf.render.engine-vector.node.hook-drive-core.primitive.0",
       "indexCount": 564,
       "indexed": true,
-      "materialHash": "06158db1900a1fe8f398deb2bc25da5df740367187fc2c865b8745639c64936d",
+      "materialHash": "5e1fd5e4ac8c7f645b3e14c848c15736421f79ab8d773fd6666a7b79e41b1499",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.engine-vector.static-opaque-lane.1",
       "nodeId": "sf.render.engine-vector.node.hook-drive-core",
@@ -87,7 +87,7 @@
     {
       "bounds": {
         "max": [
-          1.725000023841858,
+          0.44996141266566403,
           0.42002046074604715,
           0.42002046074604715
         ],
@@ -98,16 +98,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bf560828d9ede3f08c0337431fd7ccd84286f99776fd6f6c90f690a92325050c",
+      "geometryHash": "bcde54e41e41956b10ddc8892f979c2d3ea552c7bb0c6ab7d7cd523c1cf83d0e",
       "id": "sf.render.engine-vector.node.hook-drive-core.primitive.1",
-      "indexCount": 1128,
+      "indexCount": 564,
       "indexed": true,
-      "materialHash": "c2d55757e92e0673c2615db3490cc27a5da15470f7209c7d2447c85fdf3e28be",
+      "materialHash": "2562afe4853742829623b224fa388eb649c4d3ee94ee9a981e1780d58fd1ea82",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.engine-vector.static-opaque-lane.1",
       "nodeId": "sf.render.engine-vector.node.hook-drive-core",
       "primitiveIndex": 1,
-      "vertexCount": 424
+      "vertexCount": 192
+    },
+    {
+      "bounds": {
+        "max": [
+          1.725000023841858,
+          0.2938853446280389,
+          0.2938853446280389
+        ],
+        "min": [
+          0.9749540860741939,
+          -0.2938853446280389,
+          -0.2938853446280389
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "7f9f8dde3dbd9116f5ee8e6cc1b26c22d5ce5a5cc2c57c14453545c27fbe34a6",
+      "id": "sf.render.engine-vector.node.hook-drive-core.primitive.2",
+      "indexCount": 564,
+      "indexed": true,
+      "materialHash": "2562afe4853742829623b224fa388eb649c4d3ee94ee9a981e1780d58fd1ea82",
+      "materialPipelineKey": "opaque",
+      "meshName": "render:sf.render.engine-vector.static-opaque-lane.1",
+      "nodeId": "sf.render.engine-vector.node.hook-drive-core",
+      "primitiveIndex": 2,
+      "vertexCount": 192
     },
     {
       "bounds": {
@@ -123,11 +148,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a0844e741440de0a27854d6e82dd6d8b8e4e4d8a30cb37f05479b72b526a0de4",
+      "geometryHash": "a8bf000dffe1d5d8d7f6a621314ee74f16c1fb9db537207c909a756f129ee3a9",
       "id": "sf.render.engine-vector.node.lod0-engine-vector-main.primitive.0",
       "indexCount": 14976,
       "indexed": true,
-      "materialHash": "dae750b59bb3e0783ab88da2f174f5dc2fdbbcf75ee21b3a1742d1e1c427975b",
+      "materialHash": "24a4440c25c9f5bdccfcc9f72e2a323876eb725285af0c79cf12824421b8a463",
       "materialPipelineKey": "opaque",
       "meshName": "engine_vector_mesh",
       "nodeId": "sf.render.engine-vector.node.lod0-engine-vector-main",
@@ -140,48 +165,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "06158db1900a1fe8f398deb2bc25da5df740367187fc2c865b8745639c64936d",
-      "id": "material:06158db1900a1fe8f398deb2",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "weapon_housing_panels",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "spaceface_neutral_normal_4x4",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "c2d55757e92e0673c2615db3490cc27a5da15470f7209c7d2447c85fdf3e28be",
-      "id": "material:c2d55757e92e0673c2615db3",
-      "name": "Material_Accent",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "linear",
-          "name": "SF_rough_flat_orm_role",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "spaceface_neutral_normal_4x4",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "dae750b59bb3e0783ab88da2f174f5dc2fdbbcf75ee21b3a1742d1e1c427975b",
-      "id": "material:dae750b59bb3e0783ab88da2",
+      "hash": "24a4440c25c9f5bdccfcc9f72e2a323876eb725285af0c79cf12824421b8a463",
+      "id": "material:24a4440c25c9f5bdccfcc9f7",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -193,13 +178,34 @@
         },
         {
           "colorSpace": "linear",
-          "name": "SF_rough_flat",
-          "slot": "metallicRoughness",
+          "name": "relief_bda66ccb38",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "2562afe4853742829623b224fa388eb649c4d3ee94ee9a981e1780d58fd1ea82",
+      "id": "material:2562afe4853742829623b224",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "5e1fd5e4ac8c7f645b3e14c848c15736421f79ab8d773fd6666a7b79e41b1499",
+      "id": "material:5e1fd5e4ac8c7f645b3e14c8",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "weapon_housing_panels",
+          "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "spaceface_neutral_normal_4x4",
+          "name": "relief_bda66ccb38",
           "slot": "normal",
           "uri": null
         }
@@ -552,19 +558,19 @@
       "sha256": "3d04c65ba7ae4cd7b1cc751f54c7754477afba12d54181ada25927dce814e977"
     },
     "sourceGlb": {
-      "bytes": 454720,
-      "sha256": "650a6e0a9ebfdc78f649c56ed705fae9b5489b84eb91128209e099a7d23ca1cd",
+      "bytes": 638428,
+      "sha256": "3f081e19dd4181c611c55f8a1635c644da5f6490cb659215155af8e570e5b16b",
       "uri": "engine_vector.glb"
     },
     "sourceManifest": {
-      "bytes": 5769,
-      "sha256": "57426a7290929f2c472b151a275ed86fdc9a2a0ff1d0115939f54ac654c7744b",
+      "bytes": 5770,
+      "sha256": "e6f3af51f97b3446ddeb09d54570ba1d22acbf380b8e35f53c73f5f6192ea6fc",
       "uri": "assets/ships/render-packages/inputs/engine-vector.json"
     }
   },
   "render": {
-    "bytes": 368496,
-    "sha256": "b388cfc75de06b4070a6c1b7b11e0f9d08cfbee3f5f1e5abee08915536daaec3",
+    "bytes": 563084,
+    "sha256": "5ec523a4cd79a3eac7a28d01b966b764b17c8484f3c1dff7037d3de3b1eaf82d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -654,7 +660,7 @@
           1
         ],
         "name": "HOOK_DRIVE_FAN",
-        "planIndex": 5,
+        "planIndex": 6,
         "tags": {
           "chamfered": true,
           "drive": "fan",
@@ -695,7 +701,7 @@
           1
         ],
         "name": "HOOK_DRIVE_PLUME",
-        "planIndex": 6,
+        "planIndex": 7,
         "tags": {
           "chamfered": true,
           "drive": "plume",
@@ -718,7 +724,7 @@
       }
     ],
     "materialProfileRoles": {
-      "accent": 3,
+      "accent": 4,
       "hull": 1,
       "mechanical": 1
     },
@@ -735,21 +741,26 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 7,
-        "role": "hull"
+        "planIndex": 5,
+        "role": "accent"
       },
       {
         "allowTextures": true,
         "planIndex": 8,
-        "role": "accent"
+        "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 9,
         "role": "accent"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 10,
+        "role": "accent"
       }
     ],
-    "nodeCount": 10,
+    "nodeCount": 11,
     "primitives": [
       {
         "canopy": false,
@@ -848,6 +859,53 @@
       {
         "canopy": false,
         "matrix": [
+          0.8624936038895612,
+          0,
+          0,
+          0,
+          0,
+          0.8624936038895612,
+          0,
+          0,
+          0,
+          0,
+          0.8624936038895612,
+          0,
+          0.8625064199522967,
+          0,
+          0,
+          1
+        ],
+        "name": "rendersfrenderengine-vectorstatic-opaque-lane1_2",
+        "planIndex": 5,
+        "tags": {
+          "canopy": false,
+          "chamfered": true,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            0.8624936038895612,
+            0,
+            0,
+            0,
+            0,
+            0.8624936038895612,
+            0,
+            0,
+            0,
+            0,
+            0.8624936038895612,
+            0,
+            0.8625064199522967,
+            0,
+            0,
+            1
+          ],
+          "tint": "hull"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
           0.9987764060497284,
           0,
           0,
@@ -866,7 +924,7 @@
           1
         ],
         "name": "LOD0_ENGINE_VECTOR_MAIN",
-        "planIndex": 7,
+        "planIndex": 8,
         "tags": {
           "canopy": false,
           "chamfered": true,
@@ -895,7 +953,7 @@
           1
         ],
         "name": "DET_heat_scorch_band",
-        "planIndex": 8,
+        "planIndex": 9,
         "tags": {
           "canopy": false
         }
@@ -921,7 +979,7 @@
           1
         ],
         "name": "DET_heat_streak",
-        "planIndex": 9,
+        "planIndex": 10,
         "tags": {
           "canopy": false
         }
@@ -931,7 +989,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_vector.glb"
   },
-  "runtimeHash": "e2607279e78b9eab16e3b27e896f997aacd4136b5d80fa94dec3c8509417dcc9",
+  "runtimeHash": "2fb18c83f6c6865453cc532f4b1b8ea9f11765b1bd8ee0911655f1aa5e7b4c3f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

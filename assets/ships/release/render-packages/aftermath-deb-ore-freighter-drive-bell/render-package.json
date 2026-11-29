@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "69d756ddb43af71d36bfa5c67632ab2480f83678d21076694a786169ca501b4e",
+  "contentHash": "3ce4aa42bdf09b35e4fba8d6bc7f4db99cddf861f50f53b3f11c8c6a4cf6d554",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -2082,8 +2082,8 @@
       "uri": "place_aftermath_deb_ore_freighter_drive_bell.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -2421,7 +2421,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_drive_bell.glb"
   },
-  "runtimeHash": "a3415d54d5c2018699f325522294d9e22a32b6f5b6406a13da6f0f0d39e7dd53",
+  "runtimeHash": "a9da31cebe8e39002b4fbf75e880fc7f7fe134b4a4e0c254bc394e86354ff108",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

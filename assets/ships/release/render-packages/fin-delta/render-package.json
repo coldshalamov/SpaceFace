@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ad20696e7b585233baf1c17d5c04d6cb6840211714e0be44a81160805c85539d",
+  "contentHash": "6aba0ef02d5dd3c5c5b2092ca6f7d38e4b21e4d6fc25c7f278ee2b81db9d3d78",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "abaea3c8fa2f0db1d6f9b0af3fa417962a58a5c5c57a347f20611c041d36994a",
+      "geometryHash": "8d33a9ce4e3153472323692e072fa2aa7222b215d64b2cc536d31369f0f77ce5",
       "id": "sf.render.fin-delta.mesh.delta-edge.primitive.0",
       "indexCount": 120,
       "indexed": true,
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "049a002937b3dbc9e67d5a57fe96c3811c0f7805a079e6cc1ea809a40b4666c1",
+      "geometryHash": "aea4e3313db8b683a58ccb10d5a81b36085cd231abb12f092e114034aeea7cdf",
       "id": "sf.render.fin-delta.mesh.delta-main.primitive.0",
       "indexCount": 108,
       "indexed": true,
@@ -73,16 +73,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2c5fbb1b515d8523eec457331d71029d9572eed52334c72d2276558019ffe9a7",
+      "geometryHash": "2721631e6eb8225c4004d0ccd20e981e0c2f57b8e4ab3e6c234efe7fb1dce952",
       "id": "sf.render.fin-delta.mesh.fin-delta-material-mechanical-merged.primitive.0",
       "indexCount": 1524,
       "indexed": true,
-      "materialHash": "4bbfc0af06e03d63cd7b8818a3b8950c470583988b09362a871bf437564d9cbc",
+      "materialHash": "f131981f3160653fabe01a57743fef3f553205b16f00c92042a466e8163ff9e1",
       "materialPipelineKey": "opaque",
       "meshName": "fin_delta_Material_Mechanical_Merged",
       "nodeId": "sf.render.fin-delta.mesh.fin-delta-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 268
+      "vertexCount": 460
     }
   ],
   "hlods": [],
@@ -122,18 +122,37 @@
       ]
     },
     {
-      "hash": "4bbfc0af06e03d63cd7b8818a3b8950c470583988b09362a871bf437564d9cbc",
-      "id": "material:4bbfc0af06e03d63cd7b8818",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
       "id": "material:7af6f768ac4f1f4c9ee04b14",
       "name": "Material_Accent",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "f131981f3160653fabe01a57743fef3f553205b16f00c92042a466e8163ff9e1",
+      "id": "material:f131981f3160653fabe01a57",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -339,19 +358,19 @@
       "sha256": "790bd0928c824782a1b63e3dff241f5e9ab708fb59eed309bd8fa67e310f4953"
     },
     "sourceGlb": {
-      "bytes": 373980,
-      "sha256": "8c149226be3b57bf078209acc6a70026956bf01477f920c69c795d2c2c9ab5eb",
+      "bytes": 452536,
+      "sha256": "1498f890ea1729c637c0944bbcb126b4778d0cca788cb9b4ef5d0fafb4154865",
       "uri": "fin_delta.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 374516,
-    "sha256": "afd557d568fe4dcbb1f5a927a039b0bc58b8f8212ebe01ce513f16ef196e4b6a",
+    "bytes": 450256,
+    "sha256": "a27c8c3b97ee35c9e4908767d684ae5763878fbc6c831efc6a23c87dbebd5f65",
     "uri": "render.glb"
   },
   "runtime": {
@@ -515,7 +534,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_delta.glb"
   },
-  "runtimeHash": "1e69626ff523fcf5f6b73eb52c46bb526039126c79dfc02464d74a537bebcedc",
+  "runtimeHash": "6a5f85996e6c62a606d2e1a14747b0772ad5b4aae782f57346efe3fdeedea4f0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

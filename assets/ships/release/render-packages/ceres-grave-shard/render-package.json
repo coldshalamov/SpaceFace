@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9405a179c2d08e91939422569764817035c50d8010ebc22c4f03f5c2ac752afe",
+  "contentHash": "b2b457cb2d41bc4eb5b10668aa7ee04d02e847ef1a7308e391deffab08360698",
   "dynamicGroups": [
     {
       "id": "sf.render.ceres-grave-shard.mesh.lod0-hook-nav-port.dynamic",
@@ -338,11 +338,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6e5d1d74fb7a46632ed88d156073e90b2e9bf3393eee0e246a9ea486228c5ae0",
+      "geometryHash": "a4d6c6ea031c9cf5a4d0fec1e9ee5f95bd168b7b0f79453fae3fbff2d49b5344",
       "id": "sf.render.ceres-grave-shard.mesh.lod0-deadmetal.primitive.0",
       "indexCount": 564,
       "indexed": true,
-      "materialHash": "33027e0a4b34ac33fa64b206672e66e879d23df2dc6db6fa9ea5fcd7dd893cfd",
+      "materialHash": "093317325087ff2903fb594bce1943b109b655656bd71d34daf41e8ee62fc3f0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal",
       "nodeId": "sf.render.ceres-grave-shard.mesh.lod0-deadmetal",
@@ -663,11 +663,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "396133935ad4d3578974cc7bca7466947b7ed578bf82541f30a6b4ea11d64976",
+      "geometryHash": "5151e72c25732c9d08cdcea25243df029c4b589508585f76e8cb3b92f8034241",
       "id": "sf.render.ceres-grave-shard.mesh.lod1-deadmetal.primitive.0",
       "indexCount": 564,
       "indexed": true,
-      "materialHash": "33027e0a4b34ac33fa64b206672e66e879d23df2dc6db6fa9ea5fcd7dd893cfd",
+      "materialHash": "093317325087ff2903fb594bce1943b109b655656bd71d34daf41e8ee62fc3f0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_deadmetal",
       "nodeId": "sf.render.ceres-grave-shard.mesh.lod1-deadmetal",
@@ -988,11 +988,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d5d4d71ef7b32ddf031b3dc4930c71fddb9af3b72d48ebb80592c7b4b0d5e51c",
+      "geometryHash": "48fd7f931f3ed0865916a722a0df6c02aea37b4e09fd57702a91302def378ce7",
       "id": "sf.render.ceres-grave-shard.mesh.lod2-deadmetal.primitive.0",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "33027e0a4b34ac33fa64b206672e66e879d23df2dc6db6fa9ea5fcd7dd893cfd",
+      "materialHash": "093317325087ff2903fb594bce1943b109b655656bd71d34daf41e8ee62fc3f0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_deadmetal",
       "nodeId": "sf.render.ceres-grave-shard.mesh.lod2-deadmetal",
@@ -1130,14 +1130,14 @@
   "lods": [],
   "materials": [
     {
-      "hash": "33027e0a4b34ac33fa64b206672e66e879d23df2dc6db6fa9ea5fcd7dd893cfd",
-      "id": "material:33027e0a4b34ac33fa64b206",
+      "hash": "093317325087ff2903fb594bce1943b109b655656bd71d34daf41e8ee62fc3f0",
+      "id": "material:093317325087ff2903fb594b",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
+          "name": "liner_damaged_bulkhead",
           "slot": "baseColor",
           "uri": null
         },
@@ -1149,7 +1149,7 @@
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_normal",
+          "name": "relief_c52bdfa1c0",
           "slot": "normal",
           "uri": null
         },
@@ -3511,19 +3511,19 @@
       "sha256": "da6c99ca284b1f52dda6ab2003aaec7b45cc778024420ec8d70e95f967964c96"
     },
     "sourceGlb": {
-      "bytes": 297388,
-      "sha256": "4426bb7ff4ff83e4cca9eea181fe99f8b5dd3e34a611b98f0a60fac4b0449493",
+      "bytes": 578108,
+      "sha256": "92145a4e1b904f794cdcd602271aeff593d65bc836af29de6b438ec2a803b52a",
       "uri": "place_ceres_grave_shard.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 22626,
+      "sha256": "4a0a21452d799d7288e9a4c05ceaf79af4dcea4a00986408b70f5c8a1c8af24c",
+      "uri": "assets/ships/render-packages/inputs/ceres-grave-shard.json"
     }
   },
   "render": {
-    "bytes": 305200,
-    "sha256": "b7a241c47da5c43e7bdb8bab2134c45bf04157e6e88c53bc1e737879ef708a03",
+    "bytes": 585916,
+    "sha256": "72a6edb378c25286d6e3295e84d33dc1c23962fc7e6967b17c6af3d0ecb970e3",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5008,7 +5008,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ceres_grave_shard.glb"
   },
-  "runtimeHash": "f573ee5f521e298a6c29cd898f84e287624ffa26e215264c355b888348dc32ac",
+  "runtimeHash": "95aa850d2d5cba1963baee31b734b7272d11aa3275b1548014b9728b92ca32e4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

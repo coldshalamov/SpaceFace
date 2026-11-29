@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "15906058643c0505675f7cadeddb1a540a3e5896e4ddc0f436ee25e80720e046",
+  "contentHash": "ef43f430471dae29d37a5760b8c5c14fdbd9f6465f1fd78eef265df23408003e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -151,7 +151,7 @@
       "id": "sf.render.ore-sorter.node.bar-p.primitive.1",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "472a700b01e49f9cc4822fb0cbf3c9e5e1c42528095d0e1c3b450ec3a0938256",
+      "materialHash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.ore-sorter.flight-static-lane.1",
       "nodeId": "sf.render.ore-sorter.node.bar-p",
@@ -176,7 +176,7 @@
       "id": "sf.render.ore-sorter.node.bar-p.primitive.2",
       "indexCount": 900,
       "indexed": true,
-      "materialHash": "b3f07a16d4766efd3b9f9cbd2b6fed157ba2644fcd303d14bdb8ea809e6c5d98",
+      "materialHash": "d964d79b1a95484f51d2f59cfcd3abdba19866dbd6bef7100e73d4b7c36215aa",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.ore-sorter.flight-static-lane.1",
       "nodeId": "sf.render.ore-sorter.node.bar-p",
@@ -201,7 +201,7 @@
       "id": "sf.render.ore-sorter.node.bar-p.primitive.3",
       "indexCount": 540,
       "indexed": true,
-      "materialHash": "b27db0266046f9a8047052b8585f14d834dc45fe210597ddfd124c08f7c8c9e9",
+      "materialHash": "848900c12fd3132eb04594715966f16ea364b3795e3670cb3dff07007525b98d",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.ore-sorter.flight-static-lane.1",
       "nodeId": "sf.render.ore-sorter.node.bar-p",
@@ -226,7 +226,7 @@
       "id": "sf.render.ore-sorter.node.bar-p.primitive.4",
       "indexCount": 2400,
       "indexed": true,
-      "materialHash": "f98310bdf868f7e5dd27e0d7fb6b62d0921540f446cca30f89f3740f5cb4a760",
+      "materialHash": "bab0da6b4ba17ead6d3ef1502f116558292a6f63fe9a9c378098b18fff49caa6",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.ore-sorter.flight-static-lane.1",
       "nodeId": "sf.render.ore-sorter.node.bar-p",
@@ -251,7 +251,7 @@
       "id": "sf.render.ore-sorter.node.bar-p.primitive.5",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "9966a6657be75991b7eeae34aa869e1ad7a177e0bd48cc48f6c373116cefde40",
+      "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.ore-sorter.flight-static-lane.1",
       "nodeId": "sf.render.ore-sorter.node.bar-p",
@@ -264,15 +264,41 @@
   "lods": [],
   "materials": [
     {
-      "hash": "472a700b01e49f9cc4822fb0cbf3c9e5e1c42528095d0e1c3b450ec3a0938256",
-      "id": "material:472a700b01e49f9cc4822fb0",
+      "hash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
+      "id": "material:28d344b9c805e6aefe3faf89",
       "name": "esk_scorch",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "parts_rack_wear",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "848900c12fd3132eb04594715966f16ea364b3795e3670cb3dff07007525b98d",
+      "id": "material:848900c12fd3132eb0459471",
+      "name": "esk_paint_industrial_ochre",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -285,50 +311,67 @@
       "textures": []
     },
     {
-      "hash": "9966a6657be75991b7eeae34aa869e1ad7a177e0bd48cc48f6c373116cefde40",
-      "id": "material:9966a6657be75991b7eeae34",
+      "hash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
+      "id": "material:9af1e470482fe208dbc88f02",
       "name": "esk_bare_steel",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "parts_rack_wear",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
           "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "b27db0266046f9a8047052b8585f14d834dc45fe210597ddfd124c08f7c8c9e9",
-      "id": "material:b27db0266046f9a8047052b8",
-      "name": "esk_paint_industrial_ochre",
-      "pipelineKey": "opaque:front",
-      "textures": [
+        },
         {
-          "colorSpace": "srgb",
-          "name": "parts_rack_wear",
-          "slot": "baseColor",
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
     },
     {
-      "hash": "b3f07a16d4766efd3b9f9cbd2b6fed157ba2644fcd303d14bdb8ea809e6c5d98",
-      "id": "material:b3f07a16d4766efd3b9f9cbd",
-      "name": "esk_ore_raw",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "f98310bdf868f7e5dd27e0d7fb6b62d0921540f446cca30f89f3740f5cb4a760",
-      "id": "material:f98310bdf868f7e5dd27e0d7",
+      "hash": "bab0da6b4ba17ead6d3ef1502f116558292a6f63fe9a9c378098b18fff49caa6",
+      "id": "material:bab0da6b4ba17ead6d3ef150",
       "name": "esk_truss_galv",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "parts_rack_wear",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "d964d79b1a95484f51d2f59cfcd3abdba19866dbd6bef7100e73d4b7c36215aa",
+      "id": "material:d964d79b1a95484f51d2f59c",
+      "name": "esk_ore_raw",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_stone_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -1565,27 +1608,19 @@
       "sha256": "a11145fbd7186a1286ff06b034ccd2240b9c2f1288dd52c70e49343785fdcdad"
     },
     "sourceGlb": {
-      "bytes": 105384,
-      "sha256": "29a7a786d9da05ced99de91f9633f825df8f015844133dc91f9c7930d5af6d38",
+      "bytes": 663164,
+      "sha256": "efcceb0bc7df59c7ca5397c22950ca55fa14d6fceb33446c52b07ec2374d58e4",
       "uri": "place_ore_sorter.glb"
     },
     "sourceManifest": {
-      "bytes": 15992,
-      "sha256": "a41b6c35335b06ebc9f4c1a5fdd45c6041eace9f95b40c72e70de6e73957d0c3",
+      "bytes": 15812,
+      "sha256": "f1a68208e6e31fd20db62154d057bde1f0dee0ff2042ee5ccc11d7628a0cd0c2",
       "uri": "assets/ships/render-packages/inputs/ore-sorter.json"
     }
   },
   "render": {
-    "bytes": 52720,
-    "resources": [
-      {
-        "bytes": 54142,
-        "mimeType": "image/ktx2",
-        "sha256": "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
-        "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
-      }
-    ],
-    "sha256": "34bda39eda9c6288b09b2511f95fbedd25d343ab3d5799864416e54a94f9120b",
+    "bytes": 610344,
+    "sha256": "407c8f784c802dceb2c4f306deaaa3f34c6c37c15fee97df281325bdf49b2bcf",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1897,7 +1932,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ore_sorter.glb"
   },
-  "runtimeHash": "40950f9960af1a707510a137e2a71e524e9167a32a3a8f9a44db1afbec1d46d8",
+  "runtimeHash": "91e744e0d796dabde1e320e2ed4101cd80365eea24edd25ddab91f8c788ef274",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

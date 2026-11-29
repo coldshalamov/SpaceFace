@@ -23,5 +23,5 @@
     "test/last-shift-recorder-visual.test.mjs"
   ],
   "remaining": "Inspect the specific opening mission spindle at a readable gameplay distance and measure GPU and gameplay frame-time cost. The short opening capture did not establish the spindle appearance.",
-  "performance": "Matched isolated previews use five draws before and after. The replaced compressed color map remains 512x512; total texture count is unchanged. Release GLB grows from 333,508 to 364,856 bytes. GPU residency and gameplay frame-time impact remain unmeasured."
+  "performance": "Matched isolated previews use five draws before and after. The replaced compressed color map remains 512x512; total texture count is unchanged. Release GLB grows from 333,508 to 364,856 bytes. GPU residency and gameplay frame-time impact remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

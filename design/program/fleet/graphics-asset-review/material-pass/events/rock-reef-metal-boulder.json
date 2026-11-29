@@ -1,13 +1,25 @@
 {
   "packageKey": "rock-reef-metal-boulder",
-  "packageSha256": "f67482002c764025faf66540fae6238ab7c5eb0ee503c555a19affe01e8047ea",
+  "packageSha256": "29b5017774f22ca61475499765779868ed5f0c9e0b6c689fad3c177b87ebbafa",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison across the three size variants. Dark crag surface has fine highlights; resembles metallic ore closely in this lighting.",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Dark crag surface has fine highlights; resembles metallic ore closely in this lighting. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (10 draws) through the packaged-file look harness, package sha256 29b5017774f2.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_BrushedMetal 0.07/0.28/0.28, Material_Stone 0.11/0.06/0.03, Material_Stone_deep 0.07/0.04/0.03, Material_Stone_strata 0.06/0.03/0.02",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 5 materials, 10 draws at the inspect framing",
+    "R22 5 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/rock-material-review-b/place_rock_reef_metal_boulder_inspect.png",
-    ".devshots/rock-material-review-b/_sheet_inspect.png"
+    ".devshots/rock-material-review-b/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/rock-reef-metal-boulder-inspect.png"
   ],
   "remaining": "Inspect other sides, ordinary player-route scale and distinctiveness between material families; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "f67482002c764025faf66540fae6238ab7c5eb0ee503c555a19affe01e8047ea",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "44c0d96dc8dc037bea3b70f7f36ef8d19d3595cd24b1f4c6a481f66be2c46366",
+  "contentHash": "910cfdb1c80742775074b4a047e41cc00de32f94e7250095f5064c293fd89716",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -120,7 +120,7 @@
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.0",
       "indexCount": 396,
       "indexed": true,
-      "materialHash": "d37a51ad7ebe6dabbf6233f2beb317388aa3570e5edf77a3eae158d80f115e84",
+      "materialHash": "5dca10d6295a128acc4298036930955f20a403982556adcf37c9add50c7868a6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -145,7 +145,7 @@
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.1",
       "indexCount": 168,
       "indexed": true,
-      "materialHash": "a165aa6b0dd346c69f27437158b0d744b6d172fa8887eee968366d89d9a07784",
+      "materialHash": "052487d025c503fbc2e64c82ffd56348b58786c505e95027b81acd0f17dee6f6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -170,7 +170,7 @@
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.2",
       "indexCount": 300,
       "indexed": true,
-      "materialHash": "b27db0266046f9a8047052b8585f14d834dc45fe210597ddfd124c08f7c8c9e9",
+      "materialHash": "848900c12fd3132eb04594715966f16ea364b3795e3670cb3dff07007525b98d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -245,7 +245,7 @@
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.5",
       "indexCount": 516,
       "indexed": true,
-      "materialHash": "9966a6657be75991b7eeae34aa869e1ad7a177e0bd48cc48f6c373116cefde40",
+      "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -270,7 +270,7 @@
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.6",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "5e380869f146cbd4e93634b064befba6aff16508f76f0eed000309daa8f4dff0",
+      "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -295,7 +295,7 @@
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.7",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "be22fc38209109d7bc12285f39f62e37dd1a3ce1207285a7efa5c1f152eab929",
+      "materialHash": "2947da45c9dbb3d8ea3fbd408541c7f1a87324a262f53f0205691190bddb26bb",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -320,7 +320,7 @@
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.8",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "472a700b01e49f9cc4822fb0cbf3c9e5e1c42528095d0e1c3b450ec3a0938256",
+      "materialHash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
@@ -333,15 +333,61 @@
   "lods": [],
   "materials": [
     {
-      "hash": "472a700b01e49f9cc4822fb0cbf3c9e5e1c42528095d0e1c3b450ec3a0938256",
-      "id": "material:472a700b01e49f9cc4822fb0",
+      "hash": "052487d025c503fbc2e64c82ffd56348b58786c505e95027b81acd0f17dee6f6",
+      "id": "material:052487d025c503fbc2e64c82",
+      "name": "esk_patch_plate",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
+      "id": "material:28d344b9c805e6aefe3faf89",
       "name": "esk_scorch",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "parts_rack_wear",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "2947da45c9dbb3d8ea3fbd408541c7f1a87324a262f53f0205691190bddb26bb",
+      "id": "material:2947da45c9dbb3d8ea3fbd40",
+      "name": "esk_id_plate",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -354,78 +400,81 @@
       "textures": []
     },
     {
-      "hash": "5e380869f146cbd4e93634b064befba6aff16508f76f0eed000309daa8f4dff0",
-      "id": "material:5e380869f146cbd4e93634b0",
-      "name": "esk_struct_alloy",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "parts_rack_wear",
-          "slot": "baseColor",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "9966a6657be75991b7eeae34aa869e1ad7a177e0bd48cc48f6c373116cefde40",
-      "id": "material:9966a6657be75991b7eeae34",
-      "name": "esk_bare_steel",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "parts_rack_wear",
-          "slot": "baseColor",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "a165aa6b0dd346c69f27437158b0d744b6d172fa8887eee968366d89d9a07784",
-      "id": "material:a165aa6b0dd346c69f274371",
-      "name": "esk_patch_plate",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "parts_rack_wear",
-          "slot": "baseColor",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "b27db0266046f9a8047052b8585f14d834dc45fe210597ddfd124c08f7c8c9e9",
-      "id": "material:b27db0266046f9a8047052b8",
-      "name": "esk_paint_industrial_ochre",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "parts_rack_wear",
-          "slot": "baseColor",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "be22fc38209109d7bc12285f39f62e37dd1a3ce1207285a7efa5c1f152eab929",
-      "id": "material:be22fc38209109d7bc12285f",
-      "name": "esk_id_plate",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "d37a51ad7ebe6dabbf6233f2beb317388aa3570e5edf77a3eae158d80f115e84",
-      "id": "material:d37a51ad7ebe6dabbf6233f2",
+      "hash": "5dca10d6295a128acc4298036930955f20a403982556adcf37c9add50c7868a6",
+      "id": "material:5dca10d6295a128acc429803",
       "name": "esk_paint_logistics_teal",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "parts_rack_wear",
+          "name": "esk_kit_wear",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "848900c12fd3132eb04594715966f16ea364b3795e3670cb3dff07007525b98d",
+      "id": "material:848900c12fd3132eb0459471",
+      "name": "esk_paint_industrial_ochre",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
+      "id": "material:9af1e470482fe208dbc88f02",
+      "name": "esk_bare_steel",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
+      "id": "material:e5f6916c26bd84b63fdf8e5d",
+      "name": "esk_struct_alloy",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -1731,27 +1780,19 @@
       "sha256": "42fc2c22ed6b628f22957df618dc5c9eace0f2bc9819c3cdbc8d1c16a4d4d6eb"
     },
     "sourceGlb": {
-      "bytes": 92360,
-      "sha256": "a0c8e7e95280bb1e3988b6df5c4929c0bbfb73de2f744bc4403432aa4548bbb5",
+      "bytes": 425564,
+      "sha256": "41193eee27d35b1f3422d13902e70e6dc5353eb6ff34c7fc713c673a68ef2b0b",
       "uri": "place_illicit_transfer_frame.glb"
     },
     "sourceManifest": {
-      "bytes": 16937,
-      "sha256": "2a7d09a11b6828b57773070195bf12e96f6b1a26272e8902d67dffd51fce069e",
+      "bytes": 16760,
+      "sha256": "363eb87eeb90fe6fa320ee489fac8c49a3e1c9231156c4175a002cb7ca233b87",
       "uri": "assets/ships/render-packages/inputs/illicit-transfer-frame.json"
     }
   },
   "render": {
-    "bytes": 36752,
-    "resources": [
-      {
-        "bytes": 54142,
-        "mimeType": "image/ktx2",
-        "sha256": "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
-        "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
-      }
-    ],
-    "sha256": "fa866c1e170136afc8355405a431afbc915344a9d64200daf4fc638d778580af",
+    "bytes": 252976,
+    "sha256": "1db36ff2bf14d93c41d14253cf514506218ccff24187ef4c794f9c8eb6ae80b8",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2158,7 +2199,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb"
   },
-  "runtimeHash": "37982ef7f30c16716e6a7ccf6fef9f7d6a788ebda21456ca97f2a42e9b10d2c2",
+  "runtimeHash": "08f13474a860a59c57331ff84368386b4815cee1b664a53d72436a7eb2cc3cac",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

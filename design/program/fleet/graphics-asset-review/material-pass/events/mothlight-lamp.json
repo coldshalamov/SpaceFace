@@ -2,8 +2,18 @@
   "packageKey": "mothlight-lamp",
   "packageSha256": "8263efdbe7e5002386f75c2abe7d81d0db4c5d3097a20524802785c5d282897a",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Orange tubular body, pale fins and glowing tip are distinct; the broad fins look smooth at this scale. The ceramic fins use a map already present on the armor; assigning the model\u2019s existing panel color map gives the fin faces visible seams in matched close-detail and LOD2 isolated previews.",
+  "reviewed": "Packaged isolated inspect view: Orange tubular body, pale fins and glowing tip are distinct; the broad fins look smooth at this scale. The ceramic fins use a map already present on the armor; assigning the model’s existing panel color map gives the fin faces visible seams in matched close-detail and LOD2 isolated previews. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 8263efdbe7e5.",
   "changes": "Reassigned the existing panel color map to the ceramic material while retaining the original color, normal and other materials; geometry and transforms are unchanged.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Armor 0.17/0.09/0.06, Material_Ceramic 0.26/0.27/0.26, Material_MechanicalDark 0.01/0.02/0.02",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 8 draws at the inspect framing",
+    "R22 6 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/wholeships-material-review-c/mothlight_lamp_inspect.png",
     ".devshots/inspect-mothlight-lamp.mjs",
@@ -11,8 +21,9 @@
     ".devshots/mothlight-lamp-panels-isolated/package-visual/mothlight-lamp-current-inspect.png",
     ".devshots/mothlight-lamp-panels-isolated/package-visual/mothlight-lamp-candidate-inspect.png",
     ".devshots/mothlight-lamp-lod2-panels-isolated/package-visual/mothlight-lamp-lod2-candidate-inspect.png",
-    ".devshots/verify-mothlight-lamp-0.mjs"
+    ".devshots/verify-mothlight-lamp-0.mjs",
+    ".devshots/material-pass-capture/frames/mothlight-lamp-inspect.png"
   ],
   "remaining": "Inspect the deployed lamp in ordinary gameplay at actual size and check LOD transitions; assess runtime frame time and material sampling cost.",
-  "performance": "Close-detail and LOD2 isolated previews each report four draws before and after. Material and image counts are unchanged, and source/release positions, normals and transforms match. Gameplay frame time is unmeasured. All three scoped package freshness checks passed. The four visual test cases passed; a combined command also started seven simulation tests and was stopped while a CPU-intensive simulation remained running, so that suite is incomplete."
+  "performance": "Close-detail and LOD2 isolated previews each report four draws before and after. Material and image counts are unchanged, and source/release positions, normals and transforms match. Gameplay frame time is unmeasured. All three scoped package freshness checks passed. The four visual test cases passed; a combined command also started seven simulation tests and was stopped while a CPU-intensive simulation remained running, so that suite is incomplete. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

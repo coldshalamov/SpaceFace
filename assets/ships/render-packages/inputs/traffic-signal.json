@@ -1,0 +1,235 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_traffic_signal",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.traffic-signal",
+    "dynamicNameIncludes": [],
+    "key": "traffic-signal",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/traffic-signal/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/traffic-signal",
+    "releaseAssetId": "place_traffic_signal",
+    "releaseBytes": 410168,
+    "releaseSha256": "b6b41920661c95e578e2055135ec3f7d0def7980a483abd86d6f3b677996ddfc",
+    "rootNode": "traffic_signal",
+    "runtimeAssetId": "place_traffic_signal",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_traffic_signal.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_traffic_signal",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 24,
+    "release": "assets/ships/release/parts/places/place_traffic_signal.glb",
+    "releaseBytes": 410168,
+    "releaseSha256": "b6b41920661c95e578e2055135ec3f7d0def7980a483abd86d6f3b677996ddfc",
+    "source": "assets/incubator/everyday_space_kit/source/traffic_signal.glb",
+    "sourceBytes": 1401084,
+    "sourceSha256": "b4a2818d523a7e7f8ea43bd2e2d29613bfbfbda8b5a2c60548b98782e101689a",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_traffic_signal",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_traffic_signal.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.traffic-signal.anchor.socket-signal-face",
+        "kind": "socket",
+        "node": "SOCKET_Signal_Face",
+        "parentNodeId": "sf.render.traffic-signal.root"
+      }
+    ],
+    "assetId": "sf.render.traffic-signal",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.traffic-signal.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.traffic-signal.mesh.backboard",
+          "sf.render.traffic-signal.mesh.base",
+          "sf.render.traffic-signal.mesh.base-hz",
+          "sf.render.traffic-signal.mesh.counter",
+          "sf.render.traffic-signal.mesh.lens-go",
+          "sf.render.traffic-signal.mesh.lens-hold",
+          "sf.render.traffic-signal.mesh.lens-stop",
+          "sf.render.traffic-signal.mesh.mast",
+          "sf.render.traffic-signal.mesh.panel",
+          "sf.render.traffic-signal.mesh.top"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.traffic-signal.mesh.backboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "backboard",
+        "parentId": "sf.render.traffic-signal.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.traffic-signal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.traffic-signal.mesh.base",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "base",
+        "parentId": "sf.render.traffic-signal.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.traffic-signal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.traffic-signal.mesh.base-hz",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "base_hz",
+        "parentId": "sf.render.traffic-signal.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.traffic-signal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.traffic-signal.mesh.counter",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "counter",
+        "parentId": "sf.render.traffic-signal.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.traffic-signal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.traffic-signal.mesh.lens-go",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lens_go",
+        "parentId": "sf.render.traffic-signal.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.traffic-signal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.traffic-signal.mesh.lens-hold",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lens_hold",
+        "parentId": "sf.render.traffic-signal.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.traffic-signal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.traffic-signal.mesh.lens-stop",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lens_stop",
+        "parentId": "sf.render.traffic-signal.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.traffic-signal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.traffic-signal.mesh.mast",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "mast",
+        "parentId": "sf.render.traffic-signal.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.traffic-signal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.traffic-signal.mesh.panel",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "panel",
+        "parentId": "sf.render.traffic-signal.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.traffic-signal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.traffic-signal.mesh.top",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "top",
+        "parentId": "sf.render.traffic-signal.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.traffic-signal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.traffic-signal.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "traffic_signal",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.traffic-signal.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 410168,
+    "sha256": "b6b41920661c95e578e2055135ec3f7d0def7980a483abd86d6f3b677996ddfc",
+    "uri": "assets/ships/release/parts/places/place_traffic_signal.glb"
+  }
+}

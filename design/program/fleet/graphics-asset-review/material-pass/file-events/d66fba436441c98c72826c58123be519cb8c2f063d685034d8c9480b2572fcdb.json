@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_glass_512_orm.png",
+  "sha256": "be39bf4b4c9598921cdbb9e388742ef4ea17ab0cd81361f28eb0c1f0935983b8",
+  "status": "needs follow-up",
+  "reviewed": "Full vips/libpng decode passed (512x512 png c4 srgb). Inspected at contact-sheet thumbnail resolution on the glass family sheet as a packed occlusion/roughness/metalness map. Family observation: steel-blue flat basecolor (bare-name near-black); flat red ORM (roughness near zero). Actual runtime binding not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-glass.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Trace the runtime consumer for this file and assess the material on the ordinary player route; contact-sheet review is thumbnail-level only.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

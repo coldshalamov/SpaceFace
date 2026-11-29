@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "882f430c66220adc45597b66dd3ec54ad8a00b62e525530d486b50f05e3dbc62",
+  "contentHash": "864b8546380addb43ac675a7f744bf0d66775fcc962788b5df6522047ce1a21d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -14,7 +14,7 @@
         "max": [
           1.0849276298416775,
           1.090000033378601,
-          1.0919464147479823
+          1.0194344346613582
         ],
         "min": [
           -1.0635083431137722,
@@ -23,16 +23,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2bb9b0c58bf39f61b18c335bc2a9bbab277d9c37ceb67f711ffd6fdcd61d9f5f",
+      "geometryHash": "7b1f889a046340481e41c27a8d7ca2b05d17fcf72a55a1c2dfc05e3248f24d3c",
       "id": "sf.render.phoebe-shard-sphere.mesh.shard00.primitive.0",
-      "indexCount": 1440,
+      "indexCount": 1104,
       "indexed": true,
-      "materialHash": "ec131ec35bee659210ce5af2ee4594b97175d43b63093a77b30c41549c799671",
+      "materialHash": "5369e941413a1afc25ff0f3ad355b358308e4bd73fe3c7a54851ab007cb0cca9",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.phoebe-shard-sphere.static-opaque-lane.1",
       "nodeId": "sf.render.phoebe-shard-sphere.mesh.shard00",
       "primitiveIndex": 0,
-      "vertexCount": 1440
+      "vertexCount": 1104
+    },
+    {
+      "bounds": {
+        "max": [
+          1.0390033757868156,
+          1.066097936238936,
+          1.0919464147479823
+        ],
+        "min": [
+          -0.4121761960579012,
+          -0.4512823877959764,
+          -0.44396474864240076
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "fe2e49e1a8ef655c8707ad17dafb2c0caa7893a29b28c2157d278f641652fb65",
+      "id": "sf.render.phoebe-shard-sphere.mesh.shard00.primitive.1",
+      "indexCount": 336,
+      "indexed": true,
+      "materialHash": "5369e941413a1afc25ff0f3ad355b358308e4bd73fe3c7a54851ab007cb0cca9",
+      "materialPipelineKey": "opaque",
+      "meshName": "render:sf.render.phoebe-shard-sphere.static-opaque-lane.1",
+      "nodeId": "sf.render.phoebe-shard-sphere.mesh.shard00",
+      "primitiveIndex": 1,
+      "vertexCount": 336
     }
   ],
   "hlods": [],
@@ -40,11 +65,30 @@
   "lods": [],
   "materials": [
     {
-      "hash": "ec131ec35bee659210ce5af2ee4594b97175d43b63093a77b30c41549c799671",
-      "id": "material:ec131ec35bee659210ce5af2",
+      "hash": "5369e941413a1afc25ff0f3ad355b358308e4bd73fe3c7a54851ab007cb0cca9",
+      "id": "material:5369e941413a1afc25ff0f3a",
       "name": "ShardCrystal",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -3042,19 +3086,19 @@
       "sha256": "d5b88885ada5633e280dc057598694187d02826cb0354ab0d116f3a3235b419c"
     },
     "sourceGlb": {
-      "bytes": 65332,
-      "sha256": "60f86e17739c8e1000fb19c71a0566636bdd974c21c69a41190559407bbfff4c",
+      "bytes": 415704,
+      "sha256": "6f108eaf7abdc4a46f0bc285b2afc6d1b647f0099d00cd7a1dd5c9c4c79b4ca0",
       "uri": "place_phoebe_shard_sphere.glb"
     },
     "sourceManifest": {
-      "bytes": 32549,
-      "sha256": "b16eeabce3cc7529a0bbe2040782d66a15e0ca4e6a61da097bd60748262853b0",
+      "bytes": 32960,
+      "sha256": "7660f123ab04b893ecf5a740f24dcd428c703cdcef2e149bdc4f8eed3ad7c488",
       "uri": "assets/ships/render-packages/inputs/phoebe-shard-sphere.json"
     }
   },
   "render": {
-    "bytes": 23140,
-    "sha256": "bf026d7585300f25c5cce8d07e09fd80f8742ee36c8e8ec37e5d8a113644c7e4",
+    "bytes": 374872,
+    "sha256": "6070f8e424b525384af0197e442b20f10e63c9b67c337389117732904f34284c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3084,16 +3128,21 @@
     "legacyPart": false,
     "markers": [],
     "materialProfileRoles": {
-      "hull": 1
+      "hull": 2
     },
     "materialProfiles": [
       {
-        "allowTextures": false,
-        "planIndex": 2,
+        "allowTextures": true,
+        "planIndex": 3,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 4,
         "role": "hull"
       }
     ],
-    "nodeCount": 62,
+    "nodeCount": 64,
     "primitives": [
       {
         "canopy": false,
@@ -3115,8 +3164,34 @@
           0.01329714059829712,
           1
         ],
-        "name": "Shard00",
-        "planIndex": 2,
+        "name": "rendersfrenderphoebe-shard-spherestatic-opaque-lane1",
+        "planIndex": 3,
+        "tags": {
+          "canopy": false
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.100000023841858,
+          0,
+          0,
+          0,
+          0,
+          1.100000023841858,
+          0,
+          0,
+          0,
+          0,
+          1.100000023841858,
+          0,
+          0.010709643363952637,
+          -0.009999990463256836,
+          0.01329714059829712,
+          1
+        ],
+        "name": "rendersfrenderphoebe-shard-spherestatic-opaque-lane1_1",
+        "planIndex": 4,
         "tags": {
           "canopy": false
         }
@@ -3126,7 +3201,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_phoebe_shard_sphere.glb"
   },
-  "runtimeHash": "54f1798971e0b52c13b2a223c1b11bf79de977c9350fa8f24c364a5ec95b1029",
+  "runtimeHash": "5ce9c0a64251cfc25d6ddecfcf5cefe77a44c02573afd8618c4c843eb6e48a86",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

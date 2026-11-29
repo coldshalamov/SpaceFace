@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6ac7c7ecd8bd9383cfdf837404dd255b91dd926ad0a267fb84fdb607d07e7b51",
+  "contentHash": "533b1dddb869eb3c49ede8d62343117fd10940f7be40f87018bcd48d825abb29",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,16 +23,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "92bdc9812ed50087cdd294c87fff3af19c31dde81408f4d689c9215eb6b55be8",
+      "geometryHash": "89a0cb83b90cb178974d28c83bc7ae8332ee0054dd035bcb7d2f7e9d8b4de3b9",
       "id": "sf.render.cockpit-slab.node.cockpit-slab-material-glass-merged.primitive.0",
       "indexCount": 1296,
       "indexed": true,
-      "materialHash": "40ee7d0077aab77755fb5f0eb6a2f4c77ce299521979103f93e5de954921e6c1",
+      "materialHash": "bac190100a079a5ae9b822573379f00db801d942410501286273929618d18317",
       "materialPipelineKey": "blend",
       "meshName": "cockpit_slab_Material_Glass_Merged",
       "nodeId": "sf.render.cockpit-slab.node.cockpit-slab-material-glass-merged",
       "primitiveIndex": 0,
-      "vertexCount": 536
+      "vertexCount": 528
     },
     {
       "bounds": {
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0427e133184a1ae561b63205180b3f174cb1801270c61b46b98044cefbbadc56",
+      "geometryHash": "998432a58d9004fe2479555b7a60570b7b15f99f6c0ed1a1f6f2ee52adcc7231",
       "id": "sf.render.cockpit-slab.node.cockpit-slab-material-mechanical-merged.primitive.0",
       "indexCount": 2820,
       "indexed": true,
-      "materialHash": "12d76e634bf0ffa9389eb357ffdbdf795e8a2d1b14b3f95515fec4e1cfe6cc85",
+      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
       "materialPipelineKey": "opaque",
       "meshName": "cockpit_slab_Material_Mechanical_Merged",
       "nodeId": "sf.render.cockpit-slab.node.cockpit-slab-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 1218
+      "vertexCount": 1190
     },
     {
       "bounds": {
@@ -73,11 +73,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a6e5a4f7daa2a514165ed2f0bdc274fd67fce8ebbcfd39e8c995bf55f4f7b1d0",
+      "geometryHash": "9425bda49b0f939f77bab8841a8bc1803d495f915134c61676c777b2d8f7d680",
       "id": "sf.render.cockpit-slab.node.det-belt-stencil.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "020fb3713b54b7c37abf75b1ce77da493ca91bc222fe16d7a706d6c4d1b49da4",
+      "materialHash": "42fc6f9a3c38890ac8c981e4925d81e1af287707c7404a51e897622c5dd0312a",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.001",
       "nodeId": "sf.render.cockpit-slab.node.det-belt-stencil",
@@ -98,11 +98,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "85fe5d9e77bb53873b32a36c67e870dfe1ef2317fb909d830417ab432049e6c2",
+      "geometryHash": "d92e5d81879b47c039bda7b3535708ba7ae22b66cf4290fb4b61d9d2848bbd71",
       "id": "sf.render.cockpit-slab.node.det-dock-scuff.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "a0d2803a6bad4c4b18575b5e3efd9ec9379bd0fff7e9fc3a8af318302f3d26f9",
+      "materialHash": "25d8f8b36e48e3259774cf3eca64d55a6008406ca0c9562ab1c8df310ae7b663",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.009",
       "nodeId": "sf.render.cockpit-slab.node.det-dock-scuff",
@@ -123,11 +123,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "505c389b8212694824985ff92e7b937d535eac26c370e4e93cf0c41f8ae21e30",
+      "geometryHash": "0b8b66a2080e300a88f2a995f8ad1a45978a623c250589af1b9341c6996c244a",
       "id": "sf.render.cockpit-slab.node.det-laminate-scratch.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "12d76e634bf0ffa9389eb357ffdbdf795e8a2d1b14b3f95515fec4e1cfe6cc85",
+      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
       "materialPipelineKey": "opaque",
       "meshName": "Cube",
       "nodeId": "sf.render.cockpit-slab.node.det-laminate-scratch",
@@ -148,11 +148,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "842ad1a2643069eb083b5217daf7b4fd865177fa1ec6c808a6ee06ad198e8089",
+      "geometryHash": "67ade8e914a9036d2229dd838cc650a11ea4a244b90572f0774f474c3268a653",
       "id": "sf.render.cockpit-slab.node.det-mount-bolt-001.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "12d76e634bf0ffa9389eb357ffdbdf795e8a2d1b14b3f95515fec4e1cfe6cc85",
+      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.007",
       "nodeId": "sf.render.cockpit-slab.node.det-mount-bolt-001",
@@ -173,11 +173,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e166b9cfef12072e3dd1d3c66b94246fbe791617eb817cc780886d736f30cdff",
+      "geometryHash": "bb69d065ec45b50a8a60b1e502710ab097a0daaf65aec828f7956759cb71a173",
       "id": "sf.render.cockpit-slab.node.det-mount-bolt.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "12d76e634bf0ffa9389eb357ffdbdf795e8a2d1b14b3f95515fec4e1cfe6cc85",
+      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.006",
       "nodeId": "sf.render.cockpit-slab.node.det-mount-bolt",
@@ -198,11 +198,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "53658b1f2933b4879318e78fe641ff5287a65be7d2dab8890e8c757398750799",
+      "geometryHash": "760c1fe78624f9acee39a3674966c8fff2ba2c564586e2f3841f40a360f814cf",
       "id": "sf.render.cockpit-slab.node.det-panel-seam-l.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "12d76e634bf0ffa9389eb357ffdbdf795e8a2d1b14b3f95515fec4e1cfe6cc85",
+      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.003",
       "nodeId": "sf.render.cockpit-slab.node.det-panel-seam-l",
@@ -223,11 +223,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "53658b1f2933b4879318e78fe641ff5287a65be7d2dab8890e8c757398750799",
+      "geometryHash": "760c1fe78624f9acee39a3674966c8fff2ba2c564586e2f3841f40a360f814cf",
       "id": "sf.render.cockpit-slab.node.det-panel-seam-r.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "12d76e634bf0ffa9389eb357ffdbdf795e8a2d1b14b3f95515fec4e1cfe6cc85",
+      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.004",
       "nodeId": "sf.render.cockpit-slab.node.det-panel-seam-r",
@@ -248,11 +248,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "93bea5d715ad3e1f7a4fa513d9478186ed0e4a1fe3943901a6509ab20cf738d3",
+      "geometryHash": "79172605beeab21e8a747e76077ecf04a3f5ae34cc1a10a9922d2fcab1c866d4",
       "id": "sf.render.cockpit-slab.node.det-rust-streak.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "12d76e634bf0ffa9389eb357ffdbdf795e8a2d1b14b3f95515fec4e1cfe6cc85",
+      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.005",
       "nodeId": "sf.render.cockpit-slab.node.det-rust-streak",
@@ -273,11 +273,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a8e5fd46cb9c5940fb9ded740540196c97d9677cd9b5952675a56c16ef1696bc",
+      "geometryHash": "d9a54bc12f1e61e02b5e63e031891f5e52b23ea07c07f44bb574c7d79a1c3967",
       "id": "sf.render.cockpit-slab.node.det-vent-grille-detail.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "12d76e634bf0ffa9389eb357ffdbdf795e8a2d1b14b3f95515fec4e1cfe6cc85",
+      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.008",
       "nodeId": "sf.render.cockpit-slab.node.det-vent-grille-detail",
@@ -298,11 +298,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "10b46eedc46636e249e0db0cce0a6e096658b9612baf6472102c66f37414c632",
+      "geometryHash": "e533159a835030701b30b638c4cf3f31638926138a8d7c90eb23ca5b335c1766",
       "id": "sf.render.cockpit-slab.node.det-wiper-scar.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "12d76e634bf0ffa9389eb357ffdbdf795e8a2d1b14b3f95515fec4e1cfe6cc85",
+      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.002",
       "nodeId": "sf.render.cockpit-slab.node.det-wiper-scar",
@@ -323,11 +323,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "22b1010ed7ff1ee05b68ea6c41503f3e121c164d847370bf51434270728b469f",
+      "geometryHash": "3fa230b0229df43d1d5f5a791b612746aef36b4379a4e901cb6575ffa081033b",
       "id": "sf.render.cockpit-slab.node.slab-bridge-block.primitive.0",
       "indexCount": 576,
       "indexed": true,
-      "materialHash": "a0d2803a6bad4c4b18575b5e3efd9ec9379bd0fff7e9fc3a8af318302f3d26f9",
+      "materialHash": "25d8f8b36e48e3259774cf3eca64d55a6008406ca0c9562ab1c8df310ae7b663",
       "materialPipelineKey": "opaque",
       "meshName": "Slab_Bridge_Block",
       "nodeId": "sf.render.cockpit-slab.node.slab-bridge-block",
@@ -340,74 +340,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "020fb3713b54b7c37abf75b1ce77da493ca91bc222fe16d7a706d6c4d1b49da4",
-      "id": "material:020fb3713b54b7c37abf75b1",
-      "name": "Material_Accent",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "linear",
-          "name": "spaceface_neutral_normal_4x4",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "12d76e634bf0ffa9389eb357ffdbdf795e8a2d1b14b3f95515fec4e1cfe6cc85",
-      "id": "material:12d76e634bf0ffa9389eb357",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "cockpit_slab_trim_sheet_1k",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "cockpit_slab_wear_mask_1k",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "spaceface_neutral_normal_4x4",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "40ee7d0077aab77755fb5f0eb6a2f4c77ce299521979103f93e5de954921e6c1",
-      "id": "material:40ee7d0077aab77755fb5f0e",
-      "name": "Material_Glass",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "cockpit_slab_trim_sheet_1k",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "cockpit_slab_wear_mask_1k",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "spaceface_neutral_normal_4x4",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "a0d2803a6bad4c4b18575b5e3efd9ec9379bd0fff7e9fc3a8af318302f3d26f9",
-      "id": "material:a0d2803a6bad4c4b18575b5e",
+      "hash": "25d8f8b36e48e3259774cf3eca64d55a6008406ca0c9562ab1c8df310ae7b663",
+      "id": "material:25d8f8b36e48e3259774cf3e",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -425,8 +359,61 @@
         },
         {
           "colorSpace": "linear",
-          "name": "spaceface_neutral_normal_4x4",
+          "name": "relief_9f83e719e8",
           "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "42fc6f9a3c38890ac8c981e4925d81e1af287707c7404a51e897622c5dd0312a",
+      "id": "material:42fc6f9a3c38890ac8c981e4",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
+      "id": "material:9a9a7d9651a8c3d4277913e8",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "cockpit_slab_trim_sheet_1k",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "cockpit_slab_wear_mask_1k",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_763774d599",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "bac190100a079a5ae9b822573379f00db801d942410501286273929618d18317",
+      "id": "material:bac190100a079a5ae9b82257",
+      "name": "Material_Glass",
+      "pipelineKey": "opaque:double",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "cockpit_slab_trim_sheet_1k",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "cockpit_slab_wear_mask_1k",
+          "slot": "metallicRoughness",
           "uri": null
         }
       ]
@@ -1853,19 +1840,19 @@
       "sha256": "6f4ff945746a968a89c828da66be838943056c131d1e12b37c126408fdca374b"
     },
     "sourceGlb": {
-      "bytes": 620508,
-      "sha256": "4854430935f40095d8f771cef3e0c478afdfdb9b6de19d6429ec22ecb082252b",
+      "bytes": 919520,
+      "sha256": "91861bc1d5c5d9fea4ad13521ab3e67008dec0db17e26b36d8f03abd1ce95615",
       "uri": "cockpit_slab.glb"
     },
     "sourceManifest": {
       "bytes": 15197,
-      "sha256": "3fd44b1b5343c4ed6bdf626aec90f34ba76483ccc16c767efaa432bfcc3ce79a",
+      "sha256": "cb5f250bcfedd474755e3d8769ba6b56114a5c035f52e375430f2a61a0b4515e",
       "uri": "assets/ships/render-packages/inputs/cockpit-slab.json"
     }
   },
   "render": {
-    "bytes": 608856,
-    "sha256": "373a06dc7c890be5f9b227ac8c8d29820f4b0226fb5a6b9c8c8a575b8d482740",
+    "bytes": 907724,
+    "sha256": "12643de0204565d0c254915305124d6996fc481640e45cb679d2d0cd84dc96b5",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2347,7 +2334,7 @@
     "slot": "cockpit",
     "url": "assets/ships/release/parts/cockpits/cockpit_slab.glb"
   },
-  "runtimeHash": "e6d6e61e28311814c0ce916709cec27cff22c65a37fc9d2296ccfb753c2bd4c3",
+  "runtimeHash": "2a77505d66697936a6d59c12194c473e56903b1185c767ffa0fa170a25bb87e5",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

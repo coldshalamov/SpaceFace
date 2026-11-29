@@ -191,7 +191,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "570324abb0ae09bdddf9e89e979fb2800006e61eb0b01786efbe56873033bc58",
+  "contentHash": "74a7c60a4e214e63499bb10e7c2c4055bfae5d400f74f287814fd0f1e18d0a2a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1530,8 +1530,8 @@
       "uri": "place_ceres_second_measure_long_plate.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -2265,7 +2265,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ceres_second_measure_long_plate.glb"
   },
-  "runtimeHash": "467184141b136293f1a4673c32c156859c8a3d55a118bed90ccafcb0c98f5f91",
+  "runtimeHash": "08d4e22a289e7685d9eb35cb4cf9d99e0aba9b65abf24a5c622b1c822290bb23",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,0 +1,254 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_repair_scaffold_bent",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.repair-scaffold-bent",
+    "dynamicNameIncludes": [],
+    "key": "repair-scaffold-bent",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/repair-scaffold-bent/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/repair-scaffold-bent",
+    "releaseAssetId": "place_repair_scaffold_bent",
+    "releaseBytes": 468912,
+    "releaseSha256": "53d719b7df849ca47c92ea0a2b4493a5db87ff75eb3e681a6c0eeff119d54552",
+    "rootNode": "repair_scaffold_bent",
+    "runtimeAssetId": "place_repair_scaffold_bent",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_repair_scaffold_bent.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_repair_scaffold_bent",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 29,
+    "release": "assets/ships/release/parts/places/place_repair_scaffold_bent.glb",
+    "releaseBytes": 468912,
+    "releaseSha256": "53d719b7df849ca47c92ea0a2b4493a5db87ff75eb3e681a6c0eeff119d54552",
+    "source": "assets/incubator/everyday_space_kit/source/repair_scaffold_bent.glb",
+    "sourceBytes": 1874092,
+    "sourceSha256": "e499acb1f392d1d1def477914512770146cd2f7d6b1a1ab02a264a687e754e48",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_repair_scaffold_bent",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_repair_scaffold_bent.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.repair-scaffold-bent",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.repair-scaffold-bent.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.repair-scaffold-bent.mesh.clamparm0",
+          "sf.render.repair-scaffold-bent.mesh.clampjaw0",
+          "sf.render.repair-scaffold-bent.mesh.deck-a",
+          "sf.render.repair-scaffold-bent.mesh.deck-sprung",
+          "sf.render.repair-scaffold-bent.mesh.post0",
+          "sf.render.repair-scaffold-bent.mesh.post1a",
+          "sf.render.repair-scaffold-bent.mesh.post1b",
+          "sf.render.repair-scaffold-bent.mesh.post2",
+          "sf.render.repair-scaffold-bent.mesh.post3a",
+          "sf.render.repair-scaffold-bent.mesh.post3b",
+          "sf.render.repair-scaffold-bent.mesh.rails",
+          "sf.render.repair-scaffold-bent.mesh.scorch"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.mesh.clamparm0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "clamparm0",
+        "parentId": "sf.render.repair-scaffold-bent.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.mesh.clampjaw0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "clampjaw0",
+        "parentId": "sf.render.repair-scaffold-bent.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.mesh.deck-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "deck_a",
+        "parentId": "sf.render.repair-scaffold-bent.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.mesh.deck-sprung",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "deck_sprung",
+        "parentId": "sf.render.repair-scaffold-bent.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.mesh.post0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "post0",
+        "parentId": "sf.render.repair-scaffold-bent.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.mesh.post1a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "post1a",
+        "parentId": "sf.render.repair-scaffold-bent.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.mesh.post1b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "post1b",
+        "parentId": "sf.render.repair-scaffold-bent.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.mesh.post2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "post2",
+        "parentId": "sf.render.repair-scaffold-bent.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.mesh.post3a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "post3a",
+        "parentId": "sf.render.repair-scaffold-bent.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.mesh.post3b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "post3b",
+        "parentId": "sf.render.repair-scaffold-bent.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.mesh.rails",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "rails",
+        "parentId": "sf.render.repair-scaffold-bent.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.mesh.scorch",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "scorch",
+        "parentId": "sf.render.repair-scaffold-bent.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.repair-scaffold-bent.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "repair_scaffold_bent",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.repair-scaffold-bent.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 468912,
+    "sha256": "53d719b7df849ca47c92ea0a2b4493a5db87ff75eb3e681a6c0eeff119d54552",
+    "uri": "assets/ships/release/parts/places/place_repair_scaffold_bent.glb"
+  }
+}

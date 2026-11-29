@@ -6,19 +6,19 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6b042cca615643daebc3ef359791aebf5fa742afb1b153bd3de9a2705f8d1e8d",
+  "contentHash": "f410fb50e42af80d51b235e4aba74c3fa027fc6f4542b37fc0ddc67360891d1a",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           0.14003356522402285,
-          -0.030050657330992152,
+          -0.03004669362211459,
           0.7249879185963576
         ],
         "min": [
           -0.14003356522402285,
-          -0.12996581220978273,
+          -0.12996184850090517,
           -0.7249879185963576
         ]
       },
@@ -38,12 +38,12 @@
       "bounds": {
         "max": [
           1.0399999618530273,
-          0.18996581459396852,
+          0.1899697783028461,
           0.8500722976869909
         ],
         "min": [
           -1.0399999618530273,
-          0.009940796019476748,
+          0.009944759728354312,
           -0.8500722976869909
         ]
       },
@@ -52,7 +52,7 @@
       "id": "sf.render.haumea-fracture-mouth.mesh.fracturefloor.primitive.1",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "bcf0f94c2432f433d362d1a3311b0dc8503aa4692a10f9197da176123ddfe000",
+      "materialHash": "c1d5818c9f69048e32bdba650f60d2658966430eba184a78d60f98e3eca43aec",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.haumea-fracture-mouth.static-opaque-lane.1",
       "nodeId": "sf.render.haumea-fracture-mouth.mesh.fracturefloor",
@@ -65,8 +65,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "bcf0f94c2432f433d362d1a3311b0dc8503aa4692a10f9197da176123ddfe000",
-      "id": "material:bcf0f94c2432f433d362d1a3",
+      "hash": "c1d5818c9f69048e32bdba650f60d2658966430eba184a78d60f98e3eca43aec",
+      "id": "material:c1d5818c9f69048e32bdba65",
       "name": "IceSheet",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -74,6 +74,12 @@
           "colorSpace": "srgb",
           "name": "shared_ice_surface",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_c63297f8cc",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -103,7 +109,7 @@
         1.0399999618530273,
         0,
         0,
-        0.030000001192092896,
+        0.03000396490097046,
         0,
         1
       ],
@@ -131,7 +137,7 @@
         1.0399999618530273,
         0,
         0,
-        0.030000001192092896,
+        0.03000396490097046,
         0,
         1
       ]
@@ -239,36 +245,36 @@
       "sha256": "3c97b143cce30535980a4f2d1a07df5000c891051335fbb5a76d0441a8c06409"
     },
     "sourceGlb": {
-      "bytes": 94284,
-      "sha256": "257dca7ff69e63abb97db12a4793f0cb19e2093d10d7b93acc37af74ea8fbdbe",
+      "bytes": 375564,
+      "sha256": "95c55e7195121f6c16045ef68ce2c0403086de261dff0768b562fcb71869b860",
       "uri": "place_haumea_fracture_mouth.glb"
     },
     "sourceManifest": {
-      "bytes": 4086,
-      "sha256": "5e3d30c5e26233a9a654b7e0b8952fcb68c2d569c17d6d2d20f51981bdf0812c",
+      "bytes": 4502,
+      "sha256": "b5e52594a5b5b6752340e87bc0a96be80694e89edfa39214ec6afe11b8eefa0d",
       "uri": "assets/ships/render-packages/inputs/haumea-fracture-mouth.json"
     }
   },
   "render": {
-    "bytes": 94132,
-    "sha256": "5c0fbd5f5b4895fc1d692c3e64ee97a7726634f3de8442e78c0eb8ff107e2ecb",
+    "bytes": 376048,
+    "sha256": "d30fa9c7d1136514b79f3204d10973fa4d178b2ed45cca5606131918b10f140e",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        0.030000001192092896,
+        0.03000396490097046,
         0
       ],
       "max": [
         1.0399999618530273,
-        0.18996581459396852,
+        0.1899697783028461,
         0.8500722976869909
       ],
       "min": [
         -1.0399999618530273,
-        -0.12996581220978273,
+        -0.12996184850090517,
         -0.8500722976869909
       ],
       "size": [
@@ -313,7 +319,7 @@
           1.0399999618530273,
           0,
           0,
-          0.030000001192092896,
+          0.03000396490097046,
           0,
           1
         ],
@@ -339,7 +345,7 @@
           1.0399999618530273,
           0,
           0,
-          0.030000001192092896,
+          0.03000396490097046,
           0,
           1
         ],
@@ -354,19 +360,19 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_haumea_fracture_mouth.glb"
   },
-  "runtimeHash": "d5bd0f6c994e92685d72bc4d2073f61004e983f5e4eafeb1c5648ff8bb88cd69",
+  "runtimeHash": "f58a20f08af060c312e01dcea2b27c3feec9042abf1dd58ce8c26041d04768fc",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           1.0399999618530273,
-          0.18996581459396852,
+          0.1899697783028461,
           0.8500722976869909
         ],
         "min": [
           -1.0399999618530273,
-          -0.12996581220978273,
+          -0.12996184850090517,
           -0.8500722976869909
         ]
       },

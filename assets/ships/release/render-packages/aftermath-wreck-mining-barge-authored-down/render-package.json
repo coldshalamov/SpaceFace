@@ -283,7 +283,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bdae336196f7c72723882e6589fc060c545e86a1a1e47d05da892dad53d9375c",
+  "contentHash": "01935a27ecd6adb9dcc55c28ec2feb8270da9d48ee0586215c2bfada42b5a03f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -8547,8 +8547,8 @@
       "uri": "place_aftermath_wreck_mining_barge_authored_down.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -9407,7 +9407,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_mining_barge_authored_down.glb"
   },
-  "runtimeHash": "1ac65876652fdbd354ef793a827af9df65179e7436dfba5d21e83776386458a5",
+  "runtimeHash": "20b9751d989b699e22eca5bd40beb818168347eb63dd6c55024895551fc1c95d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

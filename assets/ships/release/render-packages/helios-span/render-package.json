@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "919de3611677f6a591ed7b2d8bc26b848b792f256ba6b27109548ef22a055514",
+  "contentHash": "d9dad04d6e96a3e4549f97ac1f489b9cc071bdf9cb471f7fe028d30d054e4117",
   "dynamicGroups": [
     {
       "id": "sf.render.helios-span.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -5815,8 +5815,8 @@
       "uri": "helios_span.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -9025,7 +9025,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/helios_span.glb"
   },
-  "runtimeHash": "5d27e1e7a19aa87001ed2b00282ed07040d1187cce477c81daa0c259e53a5057",
+  "runtimeHash": "c53c8d088e3e4ff929ec37d97d77b0ac8da247e8ef41dbe70d5e06686bd72295",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,0 +1,159 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "engine_ion_small",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.engine-ion-small",
+    "dynamicNameIncludes": [],
+    "key": "engine-ion-small",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/engine-ion-small/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/engine-ion-small",
+    "releaseAssetId": "engine_ion_small",
+    "releaseBytes": 510236,
+    "releaseSha256": "bba9f56ec8a196fdb59df1f9acc0c8b142b51962365466e628f5e7f099270984",
+    "runtimeAssetId": "SF_ENGINE_ION_SMALL",
+    "sceneRoot": true,
+    "slot": "engine",
+    "sourceUrl": "assets/ships/release/parts/engines/engine_ion_small.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 4,
+    "id": "engine_ion_small",
+    "kind": "part:engines",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 25,
+    "release": "assets/ships/release/parts/engines/engine_ion_small.glb",
+    "releaseBytes": 510236,
+    "releaseSha256": "bba9f56ec8a196fdb59df1f9acc0c8b142b51962365466e628f5e7f099270984",
+    "source": "assets/ships/parts/engines/engine_ion_small.glb",
+    "sourceBytes": 1302564,
+    "sourceSha256": "4e4a82cda34697be534cf67e7f467ed74c5ad703fdfdb0ecdfdc81b0c286e134",
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "SF_ENGINE_ION_SMALL",
+    "motionBank": null,
+    "slot": "engine",
+    "sourceUrl": "assets/ships/release/parts/engines/engine_ion_small.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.engine-ion-small",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-ion-small.node.det-owner-stencil",
+        "independentlyCulled": false,
+        "mergeBoundary": "DET_owner_stencil",
+        "node": "DET_owner_stencil",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-ion-small.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-ion-small.node.det-patch-plate",
+        "independentlyCulled": false,
+        "mergeBoundary": "DET_patch_plate",
+        "node": "DET_patch_plate",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-ion-small.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-ion-small.node.engine-ion-small-material-mechanical-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "engine_ion_small_Material_Mechanical_Merged",
+        "node": "engine_ion_small_Material_Mechanical_Merged",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-ion-small.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-ion-small.node.hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_CORE",
+        "node": "HOOK_DRIVE_CORE",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-ion-small.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-ion-small.node.hook-drive-fan",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_FAN",
+        "node": "HOOK_DRIVE_FAN",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-ion-small.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-ion-small.node.hook-drive-plume",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_PLUME",
+        "node": "HOOK_DRIVE_PLUME",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-ion-small.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-ion-small.node.lod0-engine-ion-small-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_ENGINE_ION_SMALL_MAIN",
+        "node": "LOD0_ENGINE_ION_SMALL_MAIN",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-ion-small.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 510236,
+    "sha256": "bba9f56ec8a196fdb59df1f9acc0c8b142b51962365466e628f5e7f099270984",
+    "uri": "assets/ships/release/parts/engines/engine_ion_small.glb"
+  }
+}

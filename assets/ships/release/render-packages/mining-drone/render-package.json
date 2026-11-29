@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5cc2b088851fb51af6865d0a4bad41f3ca9ff9597dde2acd8a42d4f360b9dda8",
+  "contentHash": "bdfa854b95e3bc8086fcba69bce2d15e2feae0903134238ebf644a664a2aae93",
   "dynamicGroups": [
     {
       "id": "sf.render.mining-drone.node.lod0-hook-drive-core.dynamic",
@@ -4192,8 +4192,8 @@
       "uri": "place_mining_drone.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -6425,7 +6425,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_mining_drone.glb"
   },
-  "runtimeHash": "9c8def95fd563063ed7586f52ac8bff0cfb1b6df2a000efc84c86a72d9598837",
+  "runtimeHash": "d6faa97dc909323edd21c475fe03fda8ccee8cee46067832771b11ffb9c78bc4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

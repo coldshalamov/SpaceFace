@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_glass_256_normal.png",
+  "sha256": "4404e0b1772ae7b79c2de72b7b5295980a32531099f7ab41c887b8c20533eb2e",
+  "status": "needs follow-up",
+  "reviewed": "Full vips/libpng decode passed (256x256 png c4 srgb). Inspected at contact-sheet thumbnail resolution on the glass family sheet as a tangent-space normal map. Family observation: steel-blue flat basecolor (bare-name near-black); flat red ORM (roughness near zero). Actual runtime binding not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-glass.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Trace the runtime consumer for this file and assess the material on the ordinary player route; contact-sheet review is thumbnail-level only.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

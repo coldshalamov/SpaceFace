@@ -1,9 +1,19 @@
 {
   "packageKey": "cockpit-slab",
-  "packageSha256": "373a06dc7c890be5f9b227ac8c8d29820f4b0226fb5a6b9c8c8a575b8d482740",
+  "packageSha256": "12643de0204565d0c254915305124d6996fc481640e45cb679d2d0cd84dc96b5",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Dark slab looks plain at this angle; inspect mounted and under normal lighting. The source inspection identifies separate glass, mechanical and hull materials that share the same trim sheet; existing seams, scuffs and bolts are present. The dark frame does not establish that the whole object needs a new map. A staged replacement on hull alone preserved the glass but initially stretched the panel image along vertical sides. Projecting the hull UVs by face at a denser scale produced readable panel seams on the former blank frame in matched isolated views. Current and candidate each reported 27 draws.",
+  "reviewed": "Isolated inspect view of modular component. Dark slab looks plain at this angle; inspect mounted and under normal lighting. The source inspection identifies separate glass, mechanical and hull materials that share the same trim sheet; existing seams, scuffs and bolts are present. The dark frame does not establish that the whole object needs a new map. A staged replacement on hull alone preserved the glass but initially stretched the panel image along vertical sides. Projecting the hull UVs by face at a denser scale produced readable panel seams on the former blank frame in matched isolated views. Current and candidate each reported 27 draws. | Re-verified after the placeholder-map sweep, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (27 draws) through the packaged-file look harness, package sha256 12643de02045.",
   "changes": "Reused the existing ion-small 256px metal panel texture on the hull material and adjusted the bridge-block UVs to fit its different faces. The glass and mechanical materials keep their original map; source and release positions, normals, and node transforms match the prior versions.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 albedo factors are near-white",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive also binds Material_Glass",
+    "R14/15 4 materials, 27 draws at the inspect framing",
+    "R22 5 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512, 256x256"
+  ],
   "evidence": [
     ".devshots/part-material-review-a/cockpit_slab_inspect.png",
     ".devshots/part-material-review-a/_sheet_inspect.png",
@@ -18,8 +28,10 @@
     ".devshots/verify-cockpit-slab-box-geometry.mjs",
     "assets/ships/parts/textures/engine_ion_small/trim_sheet_detailed.png",
     ".devshots/check-roster-cockpits.mjs",
-    "design/program/fleet/graphics-asset-review/material-pass/systems/roster-ship-part-selection.json"
+    "design/program/fleet/graphics-asset-review/material-pass/systems/roster-ship-part-selection.json",
+    ".devshots/material-pass-capture/frames/cockpit-slab-inspect.png"
   ],
   "remaining": "Inspect the mounted cockpit on the ordinary player route at gameplay scale and check the material seams from other angles. Measure GPU texture residency and gameplay frame-time impact. Selector check of all 15 roster definitions requests complete whole ships with no separate cockpit, so that check does not establish an ordinary roster route that reaches this asset; investigate non-roster or special-entity use.",
-  "performance": "Matched isolated previews report 27 draws before and after. One 256px compressed color texture is added, with no new material; release GLB grew from 533,024 to 620,508 bytes. Geometry is unchanged; runtime texture sharing, GPU residency, loading and frame-time impact are unmeasured."
+  "previousVerifiedSha256": "373a06dc7c890be5f9b227ac8c8d29820f4b0226fb5a6b9c8c8a575b8d482740",
+  "performance": "Matched isolated previews report 27 draws before and after. One 256px compressed color texture is added, with no new material; release GLB grew from 533,024 to 620,508 bytes. Geometry is unchanged; runtime texture sharing, GPU residency, loading and frame-time impact are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

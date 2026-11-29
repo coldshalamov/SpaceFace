@@ -427,7 +427,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "348b2dbe50d6a8476322421ea8e934e0a83d6924ee138b2f146452fdce589d6e",
+  "contentHash": "7616378149bc119f30ce2f43789a15ea7300cf4e2cf53dd97399cb3a76edcb9f",
   "dynamicGroups": [
     {
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-hatch-1-hull.dynamic",
@@ -4471,8 +4471,8 @@
       "uri": "mothlight_lod2.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -7924,7 +7924,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/mothlight_lod2.glb"
   },
-  "runtimeHash": "939ca92172849749823f07abc298220049acdc739e72ca3bc65c97be7167d75e",
+  "runtimeHash": "26b0003add24dc20a193a183ae81632c106e21c8f6d655ab73082d33cead2198",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

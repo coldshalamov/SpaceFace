@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7011b613d5b143212c5bed53155d764fe825c88240d72cb65e68237c29405a2f",
+  "contentHash": "de175829f221563b997a313da836815d5a87fcba017ad73230c27b353ba7874e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -220,16 +220,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0f589d4ffdf4ab2e0f5f68268c3a68167d3ffd43a2cee29d3ef504dd1b8653d8",
+      "geometryHash": "76812bb0f0156d7bf7af8bc4d71345ff01c90656fc94061345829f97c7faf54c",
       "id": "sf.render.weapon-railgun.node.weapon-railgun-material-mechanical-merged.primitive.0",
       "indexCount": 1764,
       "indexed": true,
-      "materialHash": "daf05c172b4514b994d970c22aa2c6114dbe4d2095eb8405346a036c8b9293fe",
+      "materialHash": "5673c942cebb43016f5da1e6631788aa2b52b1c450c519738b0ddf64c413f7a6",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_railgun_Material_Mechanical_Merged",
       "nodeId": "sf.render.weapon-railgun.node.weapon-railgun-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 544
+      "vertexCount": 564
     }
   ],
   "hlods": [],
@@ -276,6 +276,32 @@
       "textures": []
     },
     {
+      "hash": "5673c942cebb43016f5da1e6631788aa2b52b1c450c519738b0ddf64c413f7a6",
+      "id": "material:5673c942cebb43016f5da1e6",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "a3835271b1d8aa0e92a83e88144470e27803661fa3c16b9c7844fe3323fb7261",
       "id": "material:a3835271b1d8aa0e92a83e88",
       "name": "Material_Mechanical_ShadowEnamel",
@@ -306,13 +332,6 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "daf05c172b4514b994d970c22aa2c6114dbe4d2095eb8405346a036c8b9293fe",
-      "id": "material:daf05c172b4514b994d970c2",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
     },
     {
       "hash": "ffe807b15567637e0a14ecd2b181338323291a386eb295a45d3db0af1b78eefb",
@@ -1429,18 +1448,18 @@
       "sha256": "4cd4a1b33f54179f6c73715f4e7573c67fdb42466a886300db7f82332d4e757b"
     },
     "sourceGlb": {
-      "bytes": 355788,
-      "sha256": "b093e3f10e2246c71e0cb32a3c5fe4149acacdab80f91862d51285ebe79d968e",
+      "bytes": 434164,
+      "sha256": "0191b1ae2807c501c0c8bee66a2dabcb5a3b3f75a0357873550ddf63bcfde90d",
       "uri": "weapon_railgun.glb"
     },
     "sourceManifest": {
-      "bytes": 13053,
-      "sha256": "17ac73e480ca25f61ff276fdfd2d724608f2b862231027471e9c67ffeafb8051",
+      "bytes": 13055,
+      "sha256": "2a19d55df02f47b4e050b35f42c99bb26931f76bd4d78feeb41ab336796242dd",
       "uri": "assets/ships/render-packages/inputs/weapon-railgun.json"
     }
   },
   "render": {
-    "bytes": 59756,
+    "bytes": 133004,
     "resources": [
       {
         "bytes": 293414,
@@ -1449,7 +1468,7 @@
         "uri": "../_shared/images/5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc.ktx2"
       }
     ],
-    "sha256": "1f11e4068a6402ad067d414ceb5456c3f9f7d9bf2d4abf6f216ad3fd1fad2699",
+    "sha256": "31c061c215df75bb3b5245a10185aaeb536198f398745743c62df630b77ae28e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1800,7 +1819,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_railgun.glb"
   },
-  "runtimeHash": "e34288ff22a27f7f8926cb0d3a4e27322c1978223b12f6af28ec859a7274b0e7",
+  "runtimeHash": "e6788c6e6e221e6d87600513b69440e6748403be4eea6e89ba6dac7d1cb1bb2d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

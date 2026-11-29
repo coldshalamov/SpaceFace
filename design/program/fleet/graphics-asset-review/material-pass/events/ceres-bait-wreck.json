@@ -1,13 +1,32 @@
 {
   "packageKey": "ceres-bait-wreck",
-  "packageSha256": "4ed170831736c06ccb3ef01b8c8f9934ab765b45a08302bcbbe10cef8ee05d46",
+  "packageSha256": "758d785028f892381bca311d2fecd6c2de9cec8e48b6a7d493e25f9fc06b5386",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Coiled structure and tank retain rings and surface markings; broad dark cylinder is smooth from this angle.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged inspect view. Coiled structure and tank retain rings and surface markings; broad dark cylinder is smooth from this angle. A staged candidate assigned a generated damaged surface to the dark hull and deep-hull materials while preserving the other maps. The isolated comparison showed a visible change on the forward box but no clear improvement on the large cylindrical shell, so the candidate was rejected. A subsequent emissive material diagnostic confirms that Material_Hull does cover the large cylinder, even though its staged image replacement was not clearly visible there in the lit preview. Material_Hull_deep covers the forward box. The dark-cylinder issue therefore needs a lighting or texture-scale investigation rather than a different material selection. The cylinder’s UV range repeats the map dozens of times. Scaling its UVs across all three LODs and assigning the generated damaged surface revealed legible wear in matched isolated views while preserving the frame and lamps. The Forge export helper reproduced the candidate material and UVs. | Material-pass re-capture 2026-11-29: inspect (24 draws) through the packaged-file look harness, package sha256 758d785028f8.",
+  "changes": "Scaled the hull cylinder UVs on all three LODs, added a 256px compressed damaged surface to the hull material, removed its mismatched normal map, and hooked the Forge export.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Armor 0.04/0.05/0.06, Material_BrushedMetal 0.07/0.06/0.04, Material_Hull_deep 0.01/0.01/0.01, Material_Hull_faded 0.07/0.06/0.04, Material_Hull_rust 0.08/0.03/0.02, Material_Accent 0.15/0.09/0.01, Material_Mechanical 0.02/0.02/0.03, Material_MechanicalDark 0.00/0.00/0.01, Material_Warning 0.10/0.07/0.01",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 12 materials, 24 draws at the inspect framing",
+    "R22 8 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 256x256, 512x512"
+  ],
   "evidence": [
     ".devshots/landmark-material-review-a/place_ceres_bait_wreck_inspect.png",
-    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+    ".devshots/landmark-material-review-a/_sheet_inspect.png",
+    ".devshots/ceres-bait-hull-damage-isolated/package-visual/ceres-bait-wreck-current-inspect.png",
+    ".devshots/ceres-bait-hull-damage-isolated/package-visual/ceres-bait-wreck-candidate-inspect.png",
+    ".devshots/ceres-bait-material-diagnostic-isolated/package-visual/ceres-bait-wreck-candidate-inspect.png",
+    ".devshots/ceres-bait-uv-isolated/package-visual/ceres-bait-wreck-candidate-inspect.png",
+    ".devshots/ceres-bait-uv-damage-isolated/package-visual/ceres-bait-wreck-current-inspect.png",
+    ".devshots/ceres-bait-uv-damage-isolated/package-visual/ceres-bait-wreck-candidate-inspect.png",
+    ".devshots/verify-ceres-bait-geometry.mjs",
+    "scripts/texture-ceres-bait-hull.mjs",
+    ".devshots/material-pass-capture/frames/ceres-bait-wreck-inspect.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "Inspect ordinary player-route appearance and LOD transitions, and measure GPU residency and gameplay frame time.",
+  "performance": "Both isolated views used twelve draws. Adds one 256px KTX2 texture; release GLB grows from 382316 to 428852 bytes. Positions, normals and transforms match the originals. GPU residency and frame time remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

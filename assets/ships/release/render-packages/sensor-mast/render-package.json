@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6ee644c11d82bbe94b6a33b3e1e9a9584fe4038c5607131c8ba97459da01d960",
+  "contentHash": "872fd25fbfd9d2fa73d7648fe1f2ddc7f00694fcf95a6f86fead6b282192d97b",
   "dynamicGroups": [
     {
       "id": "sf.render.sensor-mast.mesh.lod0-hook-nav-port.dynamic",
@@ -2779,8 +2779,8 @@
       "uri": "place_sensor_mast.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -4093,7 +4093,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_sensor_mast.glb"
   },
-  "runtimeHash": "e95ed31b7f08a5aa2546b7fefbbfd84c592a48608d149bd1ec0cc74070c1623a",
+  "runtimeHash": "ba741fc7351855f2ee62d73f37893be31867fcd6d4416c3de0d3652e0a01be83",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

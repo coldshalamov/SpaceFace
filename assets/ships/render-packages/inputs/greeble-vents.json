@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/greeble-vents/render-package.json",
     "outputDir": "assets/ships/release/render-packages/greeble-vents",
     "releaseAssetId": "greeble_vents",
-    "releaseBytes": 416328,
-    "releaseSha256": "9a28cc7825d80a52d5d6c4907ba04602273cf862d2f68001b667d22747052d4a",
+    "releaseBytes": 487216,
+    "releaseSha256": "3ccf5280af25582f80c12710d99d0aaa1243e1d8d9b4ac911100b5992d56c6c7",
     "rootNode": "greeble_vents",
     "runtimeAssetId": "SF_PART_GREEBLE_VENTS",
     "sharedKtx2Hashes": [
@@ -46,15 +46,15 @@
     "contractNodeCount": 0,
     "id": "greeble_vents",
     "kind": "part:greebles",
-    "ktx2Textures": 3,
+    "ktx2Textures": 6,
     "meshoptBufferViews": 8,
     "release": "assets/ships/release/parts/greebles/greeble_vents.glb",
-    "releaseBytes": 416328,
-    "releaseSha256": "9a28cc7825d80a52d5d6c4907ba04602273cf862d2f68001b667d22747052d4a",
+    "releaseBytes": 487216,
+    "releaseSha256": "3ccf5280af25582f80c12710d99d0aaa1243e1d8d9b4ac911100b5992d56c6c7",
     "source": "assets/ships/parts/greebles/greeble_vents.glb",
-    "sourceBytes": 243904,
-    "sourceSha256": "e239fd92da5839e5168b6e789c8a30b3197e0e231b232c815afed38ceb6ef7b5",
-    "textures": 3
+    "sourceBytes": 306828,
+    "sourceSha256": "efad860d82a9187633bcaabc49117d7bf9a0e146af8b5fcd698639ec23f77c81",
+    "textures": 6
   },
   "runtime": {
     "assetId": "SF_PART_GREEBLE_VENTS",
@@ -113,8 +113,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 416328,
-    "sha256": "9a28cc7825d80a52d5d6c4907ba04602273cf862d2f68001b667d22747052d4a",
+    "bytes": 487216,
+    "sha256": "3ccf5280af25582f80c12710d99d0aaa1243e1d8d9b4ac911100b5992d56c6c7",
     "uri": "assets/ships/release/parts/greebles/greeble_vents.glb"
   }
 }

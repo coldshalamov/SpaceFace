@@ -1,16 +1,28 @@
 {
   "packageKey": "triton-aperture-monolith",
-  "packageSha256": "f3c47a1e17be3beae3b0977e03723fff1bb99e91173101fa3679bad2b3e7754a",
+  "packageSha256": "92aa45c0084f6c667488f1403dde18dd1708fd7e00599ac49ee30b80269ce5ff",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. A plain block-like aperture and colored inset dominate this landmark in isolation; inspect its Adventure context and surface treatment. The development-source preview shows carved stone detail while retaining the signal. The final packaged view was checked with other scene meshes hidden to remove an overlapping preview artifact.",
+  "reviewed": "Isolated packaged inspect view. A plain block-like aperture and colored inset dominate this landmark in isolation; inspect its Adventure context and surface treatment. The development-source preview shows carved stone detail while retaining the signal. The final packaged view was checked with other scene meshes hidden to remove an overlapping preview artifact. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (4 draws) through the packaged-file look harness, package sha256 92aa45c0084f.",
   "changes": "Added mapped carved-stone detail using one new shared compressed image; the landmark geometry and signal material were retained.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 albedo factors are near-white",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 2 materials, 4 draws at the inspect framing",
+    "R22 2 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/world-material-review-d/place_triton_aperture_monolith_inspect.png",
     ".devshots/world-material-review-d/_sheet_inspect.png",
     ".devshots/monolith-stone-candidate/__codex_place_triton_aperture_monolith_inspect.png",
     "test/monolith-stone-surfaces.test.mjs",
-    ".devshots/monolith-stone-packaged-isolated/place_triton_aperture_monolith_inspect.png"
+    ".devshots/monolith-stone-packaged-isolated/place_triton_aperture_monolith_inspect.png",
+    ".devshots/material-pass-capture/frames/triton-aperture-monolith-inspect.png"
   ],
   "remaining": "Inspect in its Adventure sector, review simple geometry, and assess gameplay frame time and GPU texture residency.",
-  "performance": "Packed primitive and triangle counts unchanged; one 77,598-byte compressed image is shared across the two packages. Gameplay performance and GPU memory are unmeasured."
+  "previousVerifiedSha256": "f3c47a1e17be3beae3b0977e03723fff1bb99e91173101fa3679bad2b3e7754a",
+  "performance": "Packed primitive and triangle counts unchanged; one 77,598-byte compressed image is shared across the two packages. Gameplay performance and GPU memory are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

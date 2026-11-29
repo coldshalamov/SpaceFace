@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_lod0_ceramic_512_orm.png",
+  "sha256": "fdeaee09cb4d3ee2835ccb1584bac0163bfcda7ee39ae1107caaf2ac073148f9",
+  "status": "needs follow-up",
+  "reviewed": "Full vips/libpng decode passed (512x512 png c4 srgb). Inspected at contact-sheet thumbnail resolution on the lod0_ceramic family sheet as a packed occlusion/roughness/metalness map. Family observation: near-black ceramic basecolor; bright green ORM (occlusion channel reads low). Actual runtime binding not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-lod0_ceramic.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Trace the runtime consumer for this file and assess the material on the ordinary player route; contact-sheet review is thumbnail-level only.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

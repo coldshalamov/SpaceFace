@@ -1,13 +1,25 @@
 {
   "packageKey": "graffiti",
-  "packageSha256": "93d641982fe0e7a2a4d625c6497b79e867b64531f05d5ce5b860fac032fc655f",
+  "packageSha256": "daaba931bc4b81149b6455bdf242348b9fedbc11ef17ab3567bdce61d66af5e4",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Detailed rock has small colored additions, which are difficult to judge at this framing.",
+  "reviewed": "Isolated packaged inspect view. Detailed rock has small colored additions, which are difficult to judge at this framing. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (22 draws) through the packaged-file look harness, package sha256 daaba931bc4b.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Hull_tag1 0.05/0.14/0.12, Material_Hull_tag2 0.25/0.11/0.01, Material_Mechanical 0.04/0.05/0.06, Material_MechanicalDark 0.01/0.01/0.01, Material_Stone 0.08/0.07/0.05, Material_Stone_deep 0.05/0.04/0.03, Material_Stone_quarry 0.11/0.09/0.06, Material_Stone_strata 0.05/0.04/0.03, Material_Warning 0.25/0.17/0.01",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 11 materials, 22 draws at the inspect framing",
+    "R22 9 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/rock-outpost-material-review/place_asteroid_graffiti_inspect.png",
-    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/graffiti-inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "93d641982fe0e7a2a4d625c6497b79e867b64531f05d5ce5b860fac032fc655f",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

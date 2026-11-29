@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fd5aebde07805eb8558f2b561ff97209bd32753f4c7bd4bceea782401b4eed16",
+  "contentHash": "a21944e93bf57199e15726461592dfa0051a200d7b8ef377bf49add482000653",
   "dynamicGroups": [
     {
       "id": "sf.render.dead-hulk.node.lod0-hook-nav-port.dynamic",
@@ -213,11 +213,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e6f095e40167a18fbb869d5d7addab917e423767eb88287167f225fc26cce263",
+      "geometryHash": "fd16cf1bd78e57f4290ce17a4a067712eaca059da7f0352991d637a5ae6f77c6",
       "id": "sf.render.dead-hulk.node.lod0-deadmetal-deep.primitive.0",
       "indexCount": 5880,
       "indexed": true,
-      "materialHash": "f12d5d1d7c75ebaac322ee3188dcd8a242414362bce0078711101fb3082e1f07",
+      "materialHash": "111e4c3a51a0dd64667ce85d9d5d42cbc65d22dd29ae30e281cf16da7e12ac2e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal_deep",
       "nodeId": "sf.render.dead-hulk.node.lod0-deadmetal-deep",
@@ -238,7 +238,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "98355e3d9c829d60c5753124e58c753d45b47b0fe64bf79a7049d21127ef4d95",
+      "geometryHash": "c31f3ee32654563570e4f761144d8840e930fa1bd581c0298bc3312bf88ed823",
       "id": "sf.render.dead-hulk.node.lod0-deadmetal-faded.primitive.0",
       "indexCount": 1128,
       "indexed": true,
@@ -263,7 +263,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "64e01794bed5cfc7b802bf938d959a9ccfccbc318017954f1453d16ce3ad082b",
+      "geometryHash": "76777ff84a8a2f35c2e6c4109876d73e76d1fc894e1f6bc50744e05626fd4fa0",
       "id": "sf.render.dead-hulk.node.lod0-deadmetal-rust.primitive.0",
       "indexCount": 1128,
       "indexed": true,
@@ -288,11 +288,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "aa93b32aa8c7fd5f79b7e7c45e63283d297e7739326e4316ff1c54e4f6c1db0b",
+      "geometryHash": "e393251adcde98bef205618d06713e48823a7278f9b4e32b19dcea89b02ab6ac",
       "id": "sf.render.dead-hulk.node.lod0-deadmetal.primitive.0",
       "indexCount": 2520,
       "indexed": true,
-      "materialHash": "33027e0a4b34ac33fa64b206672e66e879d23df2dc6db6fa9ea5fcd7dd893cfd",
+      "materialHash": "05af8ca2abdcfa0c18f96eac58eac3c43d9bd1eea3a4160882ccf58de2fc49bc",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal",
       "nodeId": "sf.render.dead-hulk.node.lod0-deadmetal",
@@ -488,11 +488,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "31f951ac2768fe8361052f0bef3b07ad8e53b45fb0344da1d10d9742cdc75346",
+      "geometryHash": "fbbea5243f8867e41f5213d7b1b96bc3179c77f59ffda538865635bff7841283",
       "id": "sf.render.dead-hulk.node.lod1-deadmetal-deep.primitive.0",
       "indexCount": 2115,
       "indexed": true,
-      "materialHash": "f12d5d1d7c75ebaac322ee3188dcd8a242414362bce0078711101fb3082e1f07",
+      "materialHash": "111e4c3a51a0dd64667ce85d9d5d42cbc65d22dd29ae30e281cf16da7e12ac2e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_deadmetal_deep",
       "nodeId": "sf.render.dead-hulk.node.lod1-deadmetal-deep",
@@ -513,7 +513,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "020f1b8a46eeedec4af5dfd33a4f28217dd6347dfc120f766e47d3a980a8b8c1",
+      "geometryHash": "a45651309e96d5549d0cffd8399b485f760fa46f47c1a8f4aaf0641ee45d10db",
       "id": "sf.render.dead-hulk.node.lod1-deadmetal-faded.primitive.0",
       "indexCount": 72,
       "indexed": true,
@@ -538,7 +538,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ab4c02c783a0846d90d50bd96fbe218ed2f4edf8f9adb7c2d57903b5963c7588",
+      "geometryHash": "ae51a5d72211686e78589e537ee82843a621a15e0202750394db60bb5feec4da",
       "id": "sf.render.dead-hulk.node.lod1-deadmetal-rust.primitive.0",
       "indexCount": 72,
       "indexed": true,
@@ -563,11 +563,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8b9eb7ef8f8d0d2ae6ae59c1e5a7e8e9e62b2a786638939f461b1d0fe724196d",
+      "geometryHash": "a86956836b0c2ee592a1ccd12c07bc73cfb81fd382ff9962f09dbb47b9f358e3",
       "id": "sf.render.dead-hulk.node.lod1-deadmetal.primitive.0",
       "indexCount": 528,
       "indexed": true,
-      "materialHash": "33027e0a4b34ac33fa64b206672e66e879d23df2dc6db6fa9ea5fcd7dd893cfd",
+      "materialHash": "05af8ca2abdcfa0c18f96eac58eac3c43d9bd1eea3a4160882ccf58de2fc49bc",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_deadmetal",
       "nodeId": "sf.render.dead-hulk.node.lod1-deadmetal",
@@ -763,11 +763,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b91d1a26d8ea82d67ab938cc13abdfd074d023a854fed165cc61c86ce6dc6819",
+      "geometryHash": "985eabebfc2a86accc47271cb5719cf6012765987d63416cac996178168471fe",
       "id": "sf.render.dead-hulk.node.lod2-deadmetal-deep.primitive.0",
       "indexCount": 1116,
       "indexed": true,
-      "materialHash": "f12d5d1d7c75ebaac322ee3188dcd8a242414362bce0078711101fb3082e1f07",
+      "materialHash": "111e4c3a51a0dd64667ce85d9d5d42cbc65d22dd29ae30e281cf16da7e12ac2e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_deadmetal_deep",
       "nodeId": "sf.render.dead-hulk.node.lod2-deadmetal-deep",
@@ -788,7 +788,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e02be9e7c0a8ca0a14f3a5b19506fd333d1489ca08a3979b346fd104560f5393",
+      "geometryHash": "e3c1d52adf168142d570f09af34a791a65bfcfe7a03d9c9a8792713cac376363",
       "id": "sf.render.dead-hulk.node.lod2-deadmetal-faded.primitive.0",
       "indexCount": 54,
       "indexed": true,
@@ -813,7 +813,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3e5e2a938393b5b65ec6258aea45b75e14cb9930b961125a9ab4a093f5cfff6f",
+      "geometryHash": "ee3e658b9a7f0affaec52b7f6a6f1d130c1ad16ec42d1654628f43f7f4556bbd",
       "id": "sf.render.dead-hulk.node.lod2-deadmetal-rust.primitive.0",
       "indexCount": 54,
       "indexed": true,
@@ -838,11 +838,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "63d128461f77f35efc7797847d09e9924476036f762d72894edf8a0e33dfca5d",
+      "geometryHash": "4574a0a82129999c97eacf74041b414842bc471c050fecd392c8023598aee822",
       "id": "sf.render.dead-hulk.node.lod2-deadmetal.primitive.0",
       "indexCount": 276,
       "indexed": true,
-      "materialHash": "33027e0a4b34ac33fa64b206672e66e879d23df2dc6db6fa9ea5fcd7dd893cfd",
+      "materialHash": "05af8ca2abdcfa0c18f96eac58eac3c43d9bd1eea3a4160882ccf58de2fc49bc",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_deadmetal",
       "nodeId": "sf.render.dead-hulk.node.lod2-deadmetal",
@@ -980,9 +980,41 @@
   "lods": [],
   "materials": [
     {
-      "hash": "33027e0a4b34ac33fa64b206672e66e879d23df2dc6db6fa9ea5fcd7dd893cfd",
-      "id": "material:33027e0a4b34ac33fa64b206",
+      "hash": "05af8ca2abdcfa0c18f96eac58eac3c43d9bd1eea3a4160882ccf58de2fc49bc",
+      "id": "material:05af8ca2abdcfa0c18f96eac",
       "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "111e4c3a51a0dd64667ce85d9d5d42cbc65d22dd29ae30e281cf16da7e12ac2e",
+      "id": "material:111e4c3a51a0dd64667ce85d",
+      "name": "Material_Hull_deep",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -1241,38 +1273,6 @@
       "name": "Material_Emissive_NavRed",
       "pipelineKey": "opaque:front",
       "textures": []
-    },
-    {
-      "hash": "f12d5d1d7c75ebaac322ee3188dcd8a242414362bce0078711101fb3082e1f07",
-      "id": "material:f12d5d1d7c75ebaac322ee31",
-      "name": "Material_Hull_deep",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
     },
     {
       "hash": "fab3eefb927c4e588f15130e5632bfea212c99669836460bfd0f41325b1bd5a4",
@@ -3101,19 +3101,19 @@
       "sha256": "41610826f5589fe69d9ee90d604059b20c2d379a37f604132535e6516e8fb2e9"
     },
     "sourceGlb": {
-      "bytes": 501908,
-      "sha256": "06dc4302db1ef6064891d66714c13b65dd50b97f8f592a1496e18683b216c88f",
+      "bytes": 569932,
+      "sha256": "3c7f921d0f25cea50f2b438bed493c4f6d7a672d3e67920417ac4cebae6729ab",
       "uri": "place_dead_hulk.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 20727,
+      "sha256": "accc31ecd88de9e808e60d18293ccfe0eeebbfbf6c238dac0cef0ab90e8f0b8b",
+      "uri": "assets/ships/render-packages/inputs/dead-hulk.json"
     }
   },
   "render": {
-    "bytes": 507136,
-    "sha256": "9e14c79864cae63a5ba9833dc815206ae43e9b99243337acf8cd16a50aa360f5",
+    "bytes": 507060,
+    "sha256": "f51a0eaf1a81678611c046a7ab218bc120a8be6920d97ebdabc1edcc0a963c96",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4441,7 +4441,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_dead_hulk.glb"
   },
-  "runtimeHash": "2c7755baf82ef871bb34d81aec38bfad00f8b20ddf134768aef72b256d11028b",
+  "runtimeHash": "770532e416acfa0f22c8cdbfa41bd7396b27ac18b98c37e59c809cb1d8e2b958",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

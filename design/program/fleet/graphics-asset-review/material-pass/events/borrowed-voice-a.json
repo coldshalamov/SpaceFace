@@ -1,9 +1,19 @@
 {
   "packageKey": "borrowed-voice-a",
-  "packageSha256": "3830704abb82d60cab937170a72c3b29c65be697912e45dc4a087d3a4b2d563e",
+  "packageSha256": "879417c766faf91a807b279b59ed4f512da68e510f6c7d781a8511750013d774",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Dish, handles and illuminated panel read clearly; large box side panels are smooth and subdued beside the detailed top. A matched packaged trial tripled UVs on the existing armor, hull and brushed-metal maps. The top gained more closely spaced panel lines, but existing side seams became less legible, so the candidate was rejected.",
+  "reviewed": "Packaged isolated inspect view: Dish, handles and illuminated panel read clearly; large box side panels are smooth and subdued beside the detailed top. A matched packaged trial tripled UVs on the existing armor, hull and brushed-metal maps. The top gained more closely spaced panel lines, but existing side seams became less legible, so the candidate was rejected. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 879417c766fa.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Armor 0.20/0.22/0.18, Material_BrushedMetal 0.15/0.19/0.19, Material_Hull 0.09/0.12/0.13, Material_MechanicalDark 0.02/0.02/0.03, Material_Stone 0.28/0.33/0.33",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 16 draws at the inspect framing",
+    "R22 9 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/wholeships-material-review-a/borrowed_voice_a_inspect.png",
     ".devshots/inspect-borrowed-voice.mjs",
@@ -11,8 +21,10 @@
     ".devshots/borrowed-voice-bounds.mjs",
     ".devshots/borrowed-voice-uv-isolated/package-visual/borrowed-voice-a-current-inspect.png",
     ".devshots/borrowed-voice-uv-isolated/package-visual/borrowed-voice-a-candidate-inspect.png",
-    ".devshots/borrowed-voice-uv-isolated/package-visual/report.json"
+    ".devshots/borrowed-voice-uv-isolated/package-visual/report.json",
+    ".devshots/material-pass-capture/frames/borrowed-voice-a-inspect.png"
   ],
   "remaining": "Inspect the ordinary player route and its side panels at gameplay scale; if improvement is warranted, target side faces without degrading their existing seams, and assess practical rendering cost.",
-  "performance": "Rejected trial used eight draws in both matched isolated previews and changed no shipping asset. Runtime frame time remains unmeasured."
+  "previousVerifiedSha256": "3830704abb82d60cab937170a72c3b29c65be697912e45dc4a087d3a4b2d563e",
+  "performance": "Rejected trial used eight draws in both matched isolated previews and changed no shipping asset. Runtime frame time remains unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

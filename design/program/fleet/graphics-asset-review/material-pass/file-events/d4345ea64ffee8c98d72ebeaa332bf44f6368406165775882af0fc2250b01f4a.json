@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_keel_orm.png",
+  "sha256": "7c9236edd19f58e4420969534a07473abbe4d0b7183bccffd60050eab1416cc7",
+  "status": "needs follow-up",
+  "reviewed": "Full decode FAILS: sharp/libpng reports \"vipspng: libpng read error / pngload: load error\"; header alone parses (512x512 png c4 srgb). Listed on the keel family sheet as a marked DECODE FAILED tile; its pixel content was NOT visually reviewed. Working-tree bytes are byte-identical to the tracked git blob (424a1f1e, added in f229fd9a03), so the committed copy is itself corrupt. No reference to this filename was found in src/, scripts/, or the massline_express_liner_v1 asset tree (searched 2026-11-28).",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-keel.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Recover or regenerate from authoring source if any consumer needs it; first establish whether any runtime binding exists. Do not delete solely because linkage is unresolved.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

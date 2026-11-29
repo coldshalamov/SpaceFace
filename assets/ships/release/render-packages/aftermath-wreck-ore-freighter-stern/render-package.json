@@ -145,7 +145,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0b299fbda9080609c7932bf469320081878c0a970a426dbf7678884be36498f1",
+  "contentHash": "692690e8624f17a708fe1084fad355bf88a8db2de3dbf01009a481fce37f284f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -5973,8 +5973,8 @@
       "uri": "place_aftermath_wreck_ore_freighter_stern.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -6748,7 +6748,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_stern.glb"
   },
-  "runtimeHash": "efdb1f855183103d9714d07f95875a3053f84cb6242902277a37bd2780eea2b3",
+  "runtimeHash": "40f9ddc07139deb482ca71742b74cc273a04dcc0d5434ed0e0f4bb4a488fb186",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f15c56b62d048719d9706e65e8dcac8bbce5ea85605e92ca7a6802c74c9344d5",
+  "contentHash": "699e23a9396c3ba655a7968065d0a1a41120bddab69b31bec942e3d43875e68e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -2038,8 +2038,8 @@
       "uri": "place_lane_pin.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -2870,7 +2870,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_lane_pin.glb"
   },
-  "runtimeHash": "e9c18e6f71a2b6197a93f918c1ce3a6565bfbdc9342cddab89547ce2967c1d2e",
+  "runtimeHash": "a4eaecebe4073924347f28c889c2b6833ebc6d43a80fefbde5fa06c019a188e8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a2e38e47804a6c92101adabaf790995034dd858fe86ca23b0f6f542c3cdfd110",
+  "contentHash": "a9063ee397ee8d8df47aaf1d1a6d8431c79ca7fcac803c62d4253776d7df7612",
   "dynamicGroups": [
     {
       "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -2289,8 +2289,8 @@
       "uri": "ironback_production_v1_lod2.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -3914,7 +3914,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ironback_production_v1_lod2.glb"
   },
-  "runtimeHash": "dab29ce52ab256a4b8259a757087b4ca6afdb88336806556ec83a8777d650f93",
+  "runtimeHash": "41f2b3afa9501375cf29c2279d104cd6a01a7257aa092e2769a7ce13465becb0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

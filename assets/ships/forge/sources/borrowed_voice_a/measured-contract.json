@@ -2,34 +2,34 @@
   "schema": "spaceface.conceptSourceGeometry.v1",
   "assetId": "SF_PROP_BORROWED_VOICE_A",
   "renderScale": 1,
-  "recipeSha256": "3ce30472329fe83af39df7efe8db67573807b9926c42b7805a49c0c933acd539",
+  "recipeSha256": "c358b51e720ceebe8b7d38f7f40426cfe36f76c75601cbc5b366b1b888450699",
   "lods": {
     "0": {
       "file": "borrowed_voice_a.glb",
-      "sha256": "eeb82edf94ad35cb90d10b6c3c25ca7d74cb78fc5381819b509e531a48df0dc8",
-      "bytes": 549708,
+      "sha256": "9c6c67eb410448b56186a8e5a702eea3f0974cdfb7fc9b9f108c2b94ef1e8b93",
+      "bytes": 1235284,
       "triangles": 6320,
       "drawPrimitives": 8,
       "materials": 6,
-      "sharedImages": 6
+      "sharedImages": 9
     },
     "1": {
       "file": "borrowed_voice_a_lod1.glb",
-      "sha256": "81eff0a40f83c38b66faa29ed1d2b1d48eea2107f247e9c4b2dcf316c1485892",
-      "bytes": 368552,
+      "sha256": "57987ae4d8c3c8fef3ab6e43d2870c8d881658453878a78e113066377573f63d",
+      "bytes": 1054128,
       "triangles": 2526,
       "drawPrimitives": 8,
       "materials": 6,
-      "sharedImages": 6
+      "sharedImages": 9
     },
     "2": {
       "file": "borrowed_voice_a_lod2.glb",
-      "sha256": "03f9f90a221c9717c5c7d55baf3e32788bcacc3b0453df999b9bfea37ea6f249",
-      "bytes": 310760,
+      "sha256": "35a049b8a3bcd46a370eade6aff726e29b34cb5de56724d31e9087b8162ae817",
+      "bytes": 996332,
       "triangles": 1136,
       "drawPrimitives": 8,
       "materials": 6,
-      "sharedImages": 6
+      "sharedImages": 9
     }
   },
   "bounds": {
@@ -1578,7 +1578,7 @@
   "preflight": {
     "idea": "Broken work ring retains echoes",
     "authority": [
-      "design/archive/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/16_borrowed_voice.md"
+      "design/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/16_borrowed_voice.md"
     ],
     "supportedViews": [
       "chase",

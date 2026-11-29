@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/renders/hulls/ship_hawser.top.webp",
+  "sha256": "36834ab2d37cd4659fc4df380569765ab6e8d935c8a14ed3c6d585680dfb4845",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the colored top-down render on the labeled hull poster contact sheet. The image has a recognizable ship silhouette and surface or line detail appropriate to its variant. The sheet does not establish appearance at its actual UI size or correspondence with the current live ship model.",
+  "changes": "None.",
+  "remaining": "Inspect the relevant in-game UI presentation and compare the poster against the current model; confirm legibility at the actual display size.",
+  "evidence": [
+    ".devshots/hull-poster-review/sheet.png",
+    "src/ui/hullPosters.js",
+    "src/ui/ship/hullPoster.js"
+  ]
+}

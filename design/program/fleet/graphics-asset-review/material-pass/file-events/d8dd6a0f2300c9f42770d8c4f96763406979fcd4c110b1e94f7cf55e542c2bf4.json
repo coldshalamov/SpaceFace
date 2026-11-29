@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/release/surfaces/surveyor-prism/surface_basecolor.webp",
+  "sha256": "4454e8463af2f42f27430002d275f540945ba9ac8913d70ff8bdd3367261efbe",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the color image on a labeled contact sheet. The runtime surface library identifies this group in src/render/surveyorSurfaceLibrary.js. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png",
+    "src/render/surveyorSurfaceLibrary.js"
+  ]
+}

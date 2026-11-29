@@ -933,7 +933,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c88acb1bfc6cd3825962fec076b31e655cdd7cbf5610be398dd2bbfc55dafb54",
+  "contentHash": "3f0ac7f826f378562c8f00fe84a6163172e855d7caecbe1553a443d5366483f7",
   "dynamicGroups": [
     {
       "id": "sf.render.stormshift-collector.node.lod0-hook-drive-core.dynamic",
@@ -12915,8 +12915,8 @@
       "uri": "ship_stormshift_collector_v01.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -20232,7 +20232,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ship_stormshift_collector_v01.glb"
   },
-  "runtimeHash": "c4f9f45ccb3b23196c0d5004ae4905dad6584ff836a756f3b5002cae9f6c4f53",
+  "runtimeHash": "791b5d0fcff66f97a4a1f8b94197236d6f2e2dfb8cfd58ef477931ff6822086e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

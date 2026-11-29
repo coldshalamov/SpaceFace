@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d75e55155ed2686e2bb2cb06b2ecdfa80dd375f02681a1e946578da61b0f2168",
+  "contentHash": "083748939c2fe6e942cfee833c8cffaa1aed4a9e419fa9f3f6ee46c173cb31d2",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -76,7 +76,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9e1b0acbc508e13c433f3ad469ac0e1d24a8f0d48298e92e9948f06235e6bb97",
+      "geometryHash": "de7c24059390f0fe3f90188df44d94066ceb9c71389a50f8e90518ab00c66af0",
       "id": "sf.render.graffiti.mesh.collision-hull.primitive.0",
       "indexCount": 900,
       "indexed": true,
@@ -130,7 +130,7 @@
       "id": "sf.render.graffiti.mesh.lod0-hull-tag1.primitive.0",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "5e902e907d755e6f459cd0fe22a1ebf0890d44fc1204b56d3ed1e02d7a64e0db",
+      "materialHash": "09e6a07078c874f780a1057134fb5691f900cf12c7c98df6ce5f63b23017bc67",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull_tag1",
       "nodeId": "sf.render.graffiti.mesh.lod0-hull-tag1",
@@ -155,7 +155,7 @@
       "id": "sf.render.graffiti.mesh.lod0-hull-tag2.primitive.0",
       "indexCount": 108,
       "indexed": true,
-      "materialHash": "14af6e5e38b53de801d6a2dfe74655f1f28f6814635cf27fb66aaefef0f6d508",
+      "materialHash": "40fa24be1bebaf96f39635dd6c3106740c0e4354aa984303ad309feade577244",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull_tag2",
       "nodeId": "sf.render.graffiti.mesh.lod0-hull-tag2",
@@ -176,7 +176,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8a754436465647f2cbad9109eccd61db5f99d3e3277c1f81c8d4add684b8b531",
+      "geometryHash": "4e2ee32ba81ab5da8c9d629d59deb31b5d770baea5126264726a66817fb2bc07",
       "id": "sf.render.graffiti.mesh.lod0-lights-warm.primitive.0",
       "indexCount": 852,
       "indexed": true,
@@ -201,11 +201,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3905395959e7c25c40e5384680cde237f907eedde375c5bb64f34da58232ef09",
+      "geometryHash": "0058b08103363a9802a386cc6c18d8fe3d21e2a3a3e9132ecd09cdb058b8e851",
       "id": "sf.render.graffiti.mesh.lod0-mechanical.primitive.0",
       "indexCount": 2808,
       "indexed": true,
-      "materialHash": "c4e320516ec0b150cb89a0cedf17e091b3d069fcf1fbf6aa33a27202531ed55d",
+      "materialHash": "fddbe2bfc0d7e0ad0a8e32ac0c1635cf3e8fe9bd5f8a7858a62783c541f6224f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.graffiti.mesh.lod0-mechanical",
@@ -226,11 +226,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1050d15d9a5694106695c53da3f9def36a941a748ef3f22254e2f9fccf2c1d1a",
+      "geometryHash": "a43ee4b519146276a41f1b5e0d0f73e656d449a865d63597f67f20738c235747",
       "id": "sf.render.graffiti.mesh.lod0-mechanicaldark.primitive.0",
       "indexCount": 240,
       "indexed": true,
-      "materialHash": "1596da2f23e2c1dd543b727eff38dc2a870cbbe07f4c4faa7a2dc4f7831c57d0",
+      "materialHash": "5ef013365e942f1ac873c307ca54a13fa701007aa7b44366c2578f5021f209c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.graffiti.mesh.lod0-mechanicaldark",
@@ -251,11 +251,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b2a56fb331a9913cf4f63e121b3915c28b3393f90c3a8bbf1ed17a147c48dbed",
+      "geometryHash": "9983cfa30b6441dc9665df7149b1d372679b3c46fff16174f7c9f2745c35e5d6",
       "id": "sf.render.graffiti.mesh.lod0-stone-deep.primitive.0",
       "indexCount": 7680,
       "indexed": true,
-      "materialHash": "5154df8ef8c6ca712f2e49ccf035771a87ab65bcaa4b34319dac5fcea53d9c27",
+      "materialHash": "5e413b99aff7c5dbe4980af2ac505a150a6331dcd9b7fad32ea94fdcdabbb8e6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_deep",
       "nodeId": "sf.render.graffiti.mesh.lod0-stone-deep",
@@ -276,11 +276,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c9645e1a52cba88bdc68338355717f08322d8854ccd1159dd8d369edc469084a",
+      "geometryHash": "182aa8e864e4398a93bb2697fb0b1e4d9d60626c46bd4bb4aa4508d101664852",
       "id": "sf.render.graffiti.mesh.lod0-stone-quarry.primitive.0",
       "indexCount": 177,
       "indexed": true,
-      "materialHash": "f4d0d9d159485b6772a0ebd8405be1f7e8b2466976ec81cfa8e1d76f5a91b73f",
+      "materialHash": "e8e1c50137bf7ab1daf51da5cda7355bff36ef31b5b5c3316980231e75bde153",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_quarry",
       "nodeId": "sf.render.graffiti.mesh.lod0-stone-quarry",
@@ -301,11 +301,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "77e850985e78aa195fdeeb5bd286ed0685c2ef5bffbbba3ba496beadeb21a064",
+      "geometryHash": "81a763cbcf0511eccb2846d69a2dc4f1ec74b8cc8069cc2ef9b0254f4ca1765f",
       "id": "sf.render.graffiti.mesh.lod0-stone-strata.primitive.0",
       "indexCount": 837,
       "indexed": true,
-      "materialHash": "a0b66f6c51a8bd7702daefc0fd0059ac967d21c028e101902ad52c60231767bd",
+      "materialHash": "94976c3e07b057575ed149c8eaa5ce0876a2ed82438f7e78624dbfc603ad1fe1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_strata",
       "nodeId": "sf.render.graffiti.mesh.lod0-stone-strata",
@@ -326,11 +326,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0f7cf4dfcf407fc6a4e2540a918dba1b405ebcd771289fb9c6c7dc9ddcb27f7b",
+      "geometryHash": "2d6d157c9970e6de84bc465f68679df0c8980115f469809a91d6742dc45e6b2e",
       "id": "sf.render.graffiti.mesh.lod0-stone.primitive.0",
       "indexCount": 7728,
       "indexed": true,
-      "materialHash": "68a8a7db911eab1344eb544a687b86a1ceb9b9a50e32b19193801a46acd2d968",
+      "materialHash": "d1526e00caa2d15a5c74ecbbb58cb33580ab4c53b9368a0287763d53b73afc1f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.graffiti.mesh.lod0-stone",
@@ -355,7 +355,7 @@
       "id": "sf.render.graffiti.mesh.lod0-warning.primitive.0",
       "indexCount": 108,
       "indexed": true,
-      "materialHash": "b346ef27b8bd0571f026a51f92b71837372b5d77cb3b86c4d29f6277ec71629f",
+      "materialHash": "ab17b13dc8559ae23c6f811ce161feb70cde245b1a0b56a5276df68c3fcd4508",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Warning",
       "nodeId": "sf.render.graffiti.mesh.lod0-warning",
@@ -405,7 +405,7 @@
       "id": "sf.render.graffiti.mesh.lod1-hull-tag1.primitive.0",
       "indexCount": 30,
       "indexed": true,
-      "materialHash": "5e902e907d755e6f459cd0fe22a1ebf0890d44fc1204b56d3ed1e02d7a64e0db",
+      "materialHash": "09e6a07078c874f780a1057134fb5691f900cf12c7c98df6ce5f63b23017bc67",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull_tag1",
       "nodeId": "sf.render.graffiti.mesh.lod1-hull-tag1",
@@ -430,7 +430,7 @@
       "id": "sf.render.graffiti.mesh.lod1-hull-tag2.primitive.0",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "14af6e5e38b53de801d6a2dfe74655f1f28f6814635cf27fb66aaefef0f6d508",
+      "materialHash": "40fa24be1bebaf96f39635dd6c3106740c0e4354aa984303ad309feade577244",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull_tag2",
       "nodeId": "sf.render.graffiti.mesh.lod1-hull-tag2",
@@ -451,7 +451,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6ee37d25b45c12fa78ecdf6f1d670629bd662f23507aa8fe67a8f5ae46c35a54",
+      "geometryHash": "c1634d8a1ded615afe1fdf3e59a7c70e73eef81c7e6fd5092b201124c3b18c6f",
       "id": "sf.render.graffiti.mesh.lod1-lights-warm.primitive.0",
       "indexCount": 90,
       "indexed": true,
@@ -480,7 +480,7 @@
       "id": "sf.render.graffiti.mesh.lod1-mechanical.primitive.0",
       "indexCount": 108,
       "indexed": true,
-      "materialHash": "c4e320516ec0b150cb89a0cedf17e091b3d069fcf1fbf6aa33a27202531ed55d",
+      "materialHash": "fddbe2bfc0d7e0ad0a8e32ac0c1635cf3e8fe9bd5f8a7858a62783c541f6224f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.graffiti.mesh.lod1-mechanical",
@@ -505,7 +505,7 @@
       "id": "sf.render.graffiti.mesh.lod1-mechanicaldark.primitive.0",
       "indexCount": 9,
       "indexed": true,
-      "materialHash": "1596da2f23e2c1dd543b727eff38dc2a870cbbe07f4c4faa7a2dc4f7831c57d0",
+      "materialHash": "5ef013365e942f1ac873c307ca54a13fa701007aa7b44366c2578f5021f209c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.graffiti.mesh.lod1-mechanicaldark",
@@ -526,11 +526,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d67a1c6001bcc070fd5049e4d8580153251a0d1a640f8130b021fd566539694a",
+      "geometryHash": "68ba3884c2c7e94398e4fd19cf790f3862d5a20cd2c2695568a7fc8e398b6b81",
       "id": "sf.render.graffiti.mesh.lod1-stone-deep.primitive.0",
       "indexCount": 3330,
       "indexed": true,
-      "materialHash": "5154df8ef8c6ca712f2e49ccf035771a87ab65bcaa4b34319dac5fcea53d9c27",
+      "materialHash": "5e413b99aff7c5dbe4980af2ac505a150a6331dcd9b7fad32ea94fdcdabbb8e6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_deep",
       "nodeId": "sf.render.graffiti.mesh.lod1-stone-deep",
@@ -551,11 +551,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7fd4f357d0c19211cd3dbe85b55f677ddd3a2742d8f280d9d8d6fcb21e81da75",
+      "geometryHash": "7ed328a8eed6e606f7c88061e62a76aade8e07b2de87f1c9ad10d7829d6ef69a",
       "id": "sf.render.graffiti.mesh.lod1-stone-quarry.primitive.0",
       "indexCount": 39,
       "indexed": true,
-      "materialHash": "f4d0d9d159485b6772a0ebd8405be1f7e8b2466976ec81cfa8e1d76f5a91b73f",
+      "materialHash": "e8e1c50137bf7ab1daf51da5cda7355bff36ef31b5b5c3316980231e75bde153",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_quarry",
       "nodeId": "sf.render.graffiti.mesh.lod1-stone-quarry",
@@ -576,11 +576,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c1d579b2dc13cd08b2d77b9857b6de426707fcabf744d5cf75e005259307a411",
+      "geometryHash": "4483a5953be13a3b4c4ffbe495f32167f9232f55bf6a02d9818ec2b756668f23",
       "id": "sf.render.graffiti.mesh.lod1-stone-strata.primitive.0",
       "indexCount": 288,
       "indexed": true,
-      "materialHash": "a0b66f6c51a8bd7702daefc0fd0059ac967d21c028e101902ad52c60231767bd",
+      "materialHash": "94976c3e07b057575ed149c8eaa5ce0876a2ed82438f7e78624dbfc603ad1fe1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_strata",
       "nodeId": "sf.render.graffiti.mesh.lod1-stone-strata",
@@ -601,11 +601,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "764a46b0a076b9470bb296581f20a97d46df62eb2ae32b097584d0e4f42d94ba",
+      "geometryHash": "55cb5efd758b7e83f2df85af4a8b22a3d3177c2de8e505c46f1ceb378cbadd9f",
       "id": "sf.render.graffiti.mesh.lod1-stone.primitive.0",
       "indexCount": 4275,
       "indexed": true,
-      "materialHash": "68a8a7db911eab1344eb544a687b86a1ceb9b9a50e32b19193801a46acd2d968",
+      "materialHash": "d1526e00caa2d15a5c74ecbbb58cb33580ab4c53b9368a0287763d53b73afc1f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.graffiti.mesh.lod1-stone",
@@ -626,11 +626,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fe610d4b4fa533bf95ef352f544a340c4aba482e3b87037c8a1b1964c50af5a7",
+      "geometryHash": "0c81b941d019350de8603c927885ef61f6c82efd06debd9692c40332991b9d01",
       "id": "sf.render.graffiti.mesh.lod1-warning.primitive.0",
       "indexCount": 48,
       "indexed": true,
-      "materialHash": "b346ef27b8bd0571f026a51f92b71837372b5d77cb3b86c4d29f6277ec71629f",
+      "materialHash": "ab17b13dc8559ae23c6f811ce161feb70cde245b1a0b56a5276df68c3fcd4508",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Warning",
       "nodeId": "sf.render.graffiti.mesh.lod1-warning",
@@ -680,7 +680,7 @@
       "id": "sf.render.graffiti.mesh.lod2-hull-tag1.primitive.0",
       "indexCount": 15,
       "indexed": true,
-      "materialHash": "5e902e907d755e6f459cd0fe22a1ebf0890d44fc1204b56d3ed1e02d7a64e0db",
+      "materialHash": "09e6a07078c874f780a1057134fb5691f900cf12c7c98df6ce5f63b23017bc67",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull_tag1",
       "nodeId": "sf.render.graffiti.mesh.lod2-hull-tag1",
@@ -705,7 +705,7 @@
       "id": "sf.render.graffiti.mesh.lod2-hull-tag2.primitive.0",
       "indexCount": 18,
       "indexed": true,
-      "materialHash": "14af6e5e38b53de801d6a2dfe74655f1f28f6814635cf27fb66aaefef0f6d508",
+      "materialHash": "40fa24be1bebaf96f39635dd6c3106740c0e4354aa984303ad309feade577244",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull_tag2",
       "nodeId": "sf.render.graffiti.mesh.lod2-hull-tag2",
@@ -726,7 +726,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "694e9a1a0c2e1cd24e97eab08f1e8f7d18d5f1600369002973564e2439faea46",
+      "geometryHash": "09fd35f8601df2b62e0aa379f9e4bcd49b0a1bc352a29b8fd0f33e96bd539811",
       "id": "sf.render.graffiti.mesh.lod2-lights-warm.primitive.0",
       "indexCount": 75,
       "indexed": true,
@@ -755,7 +755,7 @@
       "id": "sf.render.graffiti.mesh.lod2-mechanical.primitive.0",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "c4e320516ec0b150cb89a0cedf17e091b3d069fcf1fbf6aa33a27202531ed55d",
+      "materialHash": "fddbe2bfc0d7e0ad0a8e32ac0c1635cf3e8fe9bd5f8a7858a62783c541f6224f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.graffiti.mesh.lod2-mechanical",
@@ -780,7 +780,7 @@
       "id": "sf.render.graffiti.mesh.lod2-mechanicaldark.primitive.0",
       "indexCount": 6,
       "indexed": true,
-      "materialHash": "1596da2f23e2c1dd543b727eff38dc2a870cbbe07f4c4faa7a2dc4f7831c57d0",
+      "materialHash": "5ef013365e942f1ac873c307ca54a13fa701007aa7b44366c2578f5021f209c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.graffiti.mesh.lod2-mechanicaldark",
@@ -801,11 +801,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f52d82e8372cd6b18a00cbb06f854d20069dae4c69282ab63f921460fd050057",
+      "geometryHash": "02551904000bbf72be4fd27e7516a7b834c34ad91c05d8c91c5f02afd8c86032",
       "id": "sf.render.graffiti.mesh.lod2-stone-deep.primitive.0",
       "indexCount": 1410,
       "indexed": true,
-      "materialHash": "5154df8ef8c6ca712f2e49ccf035771a87ab65bcaa4b34319dac5fcea53d9c27",
+      "materialHash": "5e413b99aff7c5dbe4980af2ac505a150a6331dcd9b7fad32ea94fdcdabbb8e6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_deep",
       "nodeId": "sf.render.graffiti.mesh.lod2-stone-deep",
@@ -830,7 +830,7 @@
       "id": "sf.render.graffiti.mesh.lod2-stone-quarry.primitive.0",
       "indexCount": 24,
       "indexed": true,
-      "materialHash": "f4d0d9d159485b6772a0ebd8405be1f7e8b2466976ec81cfa8e1d76f5a91b73f",
+      "materialHash": "e8e1c50137bf7ab1daf51da5cda7355bff36ef31b5b5c3316980231e75bde153",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_quarry",
       "nodeId": "sf.render.graffiti.mesh.lod2-stone-quarry",
@@ -851,11 +851,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9480d3450de3e9b764c6c8a1f2c3429b1b4d8d6595700b5ca570a2de1e474eb5",
+      "geometryHash": "f87d489c6ab74f7c53f51e216e310df097ef432ed3319e7c97046e2de6680417",
       "id": "sf.render.graffiti.mesh.lod2-stone-strata.primitive.0",
       "indexCount": 153,
       "indexed": true,
-      "materialHash": "a0b66f6c51a8bd7702daefc0fd0059ac967d21c028e101902ad52c60231767bd",
+      "materialHash": "94976c3e07b057575ed149c8eaa5ce0876a2ed82438f7e78624dbfc603ad1fe1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_strata",
       "nodeId": "sf.render.graffiti.mesh.lod2-stone-strata",
@@ -876,11 +876,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "11ce088bfc93b0ba4885f4c36923322982e01c9a93fe4621de6333fa96d7aa92",
+      "geometryHash": "a2e01120d9ccc00ddc2e091ab85dcbdb19c18d5d2b615316f0672601d5f7f673",
       "id": "sf.render.graffiti.mesh.lod2-stone.primitive.0",
       "indexCount": 1935,
       "indexed": true,
-      "materialHash": "68a8a7db911eab1344eb544a687b86a1ceb9b9a50e32b19193801a46acd2d968",
+      "materialHash": "d1526e00caa2d15a5c74ecbbb58cb33580ab4c53b9368a0287763d53b73afc1f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.graffiti.mesh.lod2-stone",
@@ -905,7 +905,7 @@
       "id": "sf.render.graffiti.mesh.lod2-warning.primitive.0",
       "indexCount": 9,
       "indexed": true,
-      "materialHash": "b346ef27b8bd0571f026a51f92b71837372b5d77cb3b86c4d29f6277ec71629f",
+      "materialHash": "ab17b13dc8559ae23c6f811ce161feb70cde245b1a0b56a5276df68c3fcd4508",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Warning",
       "nodeId": "sf.render.graffiti.mesh.lod2-warning",
@@ -918,79 +918,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "14af6e5e38b53de801d6a2dfe74655f1f28f6814635cf27fb66aaefef0f6d508",
-      "id": "material:14af6e5e38b53de801d6a2df",
-      "name": "Material_Hull_tag2",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "1596da2f23e2c1dd543b727eff38dc2a870cbbe07f4c4faa7a2dc4f7831c57d0",
-      "id": "material:1596da2f23e2c1dd543b727e",
-      "name": "Material_MechanicalDark",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "5154df8ef8c6ca712f2e49ccf035771a87ab65bcaa4b34319dac5fcea53d9c27",
-      "id": "material:5154df8ef8c6ca712f2e49cc",
-      "name": "Material_Stone_deep",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "5e902e907d755e6f459cd0fe22a1ebf0890d44fc1204b56d3ed1e02d7a64e0db",
-      "id": "material:5e902e907d755e6f459cd0fe",
+      "hash": "09e6a07078c874f780a1057134fb5691f900cf12c7c98df6ce5f63b23017bc67",
+      "id": "material:09e6a07078c874f780a10571",
       "name": "Material_Hull_tag1",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -1021,11 +950,100 @@
       ]
     },
     {
-      "hash": "68a8a7db911eab1344eb544a687b86a1ceb9b9a50e32b19193801a46acd2d968",
-      "id": "material:68a8a7db911eab1344eb544a",
-      "name": "Material_Stone",
+      "hash": "40fa24be1bebaf96f39635dd6c3106740c0e4354aa984303ad309feade577244",
+      "id": "material:40fa24be1bebaf96f39635dd",
+      "name": "Material_Hull_tag2",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "5e413b99aff7c5dbe4980af2ac505a150a6331dcd9b7fad32ea94fdcdabbb8e6",
+      "id": "material:5e413b99aff7c5dbe4980af2",
+      "name": "Material_Stone_deep",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "5ef013365e942f1ac873c307ca54a13fa701007aa7b44366c2578f5021f209c3",
+      "id": "material:5ef013365e942f1ac873c307",
+      "name": "Material_MechanicalDark",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
@@ -1035,15 +1053,40 @@
       "textures": []
     },
     {
-      "hash": "a0b66f6c51a8bd7702daefc0fd0059ac967d21c028e101902ad52c60231767bd",
-      "id": "material:a0b66f6c51a8bd7702daefc0",
+      "hash": "94976c3e07b057575ed149c8eaa5ce0876a2ed82438f7e78624dbfc603ad1fe1",
+      "id": "material:94976c3e07b057575ed149c8",
       "name": "Material_Stone_strata",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
-      "hash": "b346ef27b8bd0571f026a51f92b71837372b5d77cb3b86c4d29f6277ec71629f",
-      "id": "material:b346ef27b8bd0571f026a51f",
+      "hash": "ab17b13dc8559ae23c6f811ce161feb70cde245b1a0b56a5276df68c3fcd4508",
+      "id": "material:ab17b13dc8559ae23c6f811c",
       "name": "Material_Warning",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -1074,8 +1117,79 @@
       ]
     },
     {
-      "hash": "c4e320516ec0b150cb89a0cedf17e091b3d069fcf1fbf6aa33a27202531ed55d",
-      "id": "material:c4e320516ec0b150cb89a0ce",
+      "hash": "d1526e00caa2d15a5c74ecbbb58cb33580ab4c53b9368a0287763d53b73afc1f",
+      "id": "material:d1526e00caa2d15a5c74ecbb",
+      "name": "Material_Stone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "e8e1c50137bf7ab1daf51da5cda7355bff36ef31b5b5c3316980231e75bde153",
+      "id": "material:e8e1c50137bf7ab1daf51da5",
+      "name": "Material_Stone_quarry",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "fab3eefb927c4e588f15130e5632bfea212c99669836460bfd0f41325b1bd5a4",
+      "id": "material:fab3eefb927c4e588f15130e",
+      "name": "Material_Emissive_Amber",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "fddbe2bfc0d7e0ad0a8e32ac0c1635cf3e8fe9bd5f8a7858a62783c541f6224f",
+      "id": "material:fddbe2bfc0d7e0ad0a8e32ac",
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -1104,20 +1218,6 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "f4d0d9d159485b6772a0ebd8405be1f7e8b2466976ec81cfa8e1d76f5a91b73f",
-      "id": "material:f4d0d9d159485b6772a0ebd8",
-      "name": "Material_Stone_quarry",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "fab3eefb927c4e588f15130e5632bfea212c99669836460bfd0f41325b1bd5a4",
-      "id": "material:fab3eefb927c4e588f15130e",
-      "name": "Material_Emissive_Amber",
-      "pipelineKey": "opaque:front",
-      "textures": []
     }
   ],
   "nodes": [
@@ -2841,19 +2941,19 @@
       "sha256": "e2bccb974effda14ce0163c11a94fb51d6d98afba337a71b6eb7255575fe1bae"
     },
     "sourceGlb": {
-      "bytes": 722204,
-      "sha256": "11fe475dc6809c243383533af9b1577defb30d0746652a4e0ae658f39fa7418f",
+      "bytes": 890616,
+      "sha256": "c97d2bc60bfce68282ae0270b9c0694f0d58a5c0459261a79e5a669b7726813a",
       "uri": "place_asteroid_graffiti.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 728160,
-    "sha256": "93d641982fe0e7a2a4d625c6497b79e867b64531f05d5ce5b860fac032fc655f",
+    "bytes": 896284,
+    "sha256": "daaba931bc4b81149b6455bdf242348b9fedbc11ef17ab3567bdce61d66af5e4",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4010,7 +4110,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_asteroid_graffiti.glb"
   },
-  "runtimeHash": "9cfee280c3b2f3588d018ed892fb2991bcde6d3e441c7a931b0c8b91982c3567",
+  "runtimeHash": "93155e31790ff483a85f4149d8950b2eec4c7229d45c8d1d38c3d0e5a8dd1f2b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

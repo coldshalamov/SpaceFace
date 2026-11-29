@@ -1,13 +1,35 @@
 {
   "packageKey": "dead-hulk",
-  "packageSha256": "9e14c79864cae63a5ba9833dc815206ae43e9b99243337acf8cd16a50aa360f5",
+  "packageSha256": "f51a0eaf1a81678611c046a7ab218bc120a8be6920d97ebdabc1edcc0a963c96",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Dark cylindrical wreck has rings and lit structural details; inspect shaded hull surfaces.",
-  "changes": "None.",
+  "reviewed": "The isolated packaged view showed a dark cylindrical shell with visible rings but little surface detail. The existing panel map was already assigned, but the hull UVs repeated it heavily and the two main color factors were extremely dark. A brightness-only trial showed almost no improvement; reducing UV repetition and lifting the two dark factors reveals panel seams on the shell in matched isolated LOD0, LOD1 and LOD2 views while keeping the wreck dark. | Material-pass re-capture 2026-11-29: inspect (22 draws) through the packaged-file look harness, package sha256 f51a0eaf1a81.",
+  "changes": "Scaled UVs on the existing hull primitives and adjusted two hull material color factors across the existing detail levels. Geometry and normals are unchanged; all six existing textures are retained. Its Forge entry point now reapplies the UV and color treatment after export, with a guard against repeat application.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_BrushedMetal 0.07/0.06/0.04, Material_Hull 0.09/0.08/0.07, Material_Hull_deep 0.10/0.13/0.18, Material_Hull_faded 0.07/0.06/0.04, Material_Hull_rust 0.08/0.03/0.02, Material_Accent 0.15/0.09/0.01, Material_Mechanical 0.02/0.02/0.03, Material_MechanicalDark 0.00/0.00/0.01, Material_Warning 0.10/0.07/0.01",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 11 materials, 22 draws at the inspect framing",
+    "R22 6 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/world-material-review-a/place_dead_hulk_inspect.png",
-    ".devshots/world-material-review-a/_sheet_inspect.png"
+    ".devshots/world-material-review-a/_sheet_inspect.png",
+    ".devshots/dead-hulk-forge-panel.png",
+    ".devshots/dead-hulk-uv-bounds.mjs",
+    ".devshots/dead-hulk-factor-isolated/package-visual/dead-hulk-candidate-inspect.png",
+    ".devshots/dead-hulk-uv-v2-isolated/package-visual/dead-hulk-current-inspect.png",
+    ".devshots/dead-hulk-uv-v2-isolated/package-visual/dead-hulk-candidate-inspect.png",
+    ".devshots/dead-hulk-uv-v2-lod1-isolated/package-visual/dead-hulk-candidate-inspect.png",
+    ".devshots/dead-hulk-uv-v2-lod2-isolated/package-visual/dead-hulk-candidate-inspect.png",
+    ".devshots/verify-dead-hulk-geometry.mjs",
+    "scripts/texture-dead-hulk.mjs",
+    "tools/blender/forge/ships/place_dead_hulk.py",
+    ".devshots/check-dead-hulk-builder.mjs",
+    ".devshots/material-pass-capture/frames/dead-hulk-inspect.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "Inspect this wreck on the ordinary player route and verify transitions between detail levels. The Forge export hook reproduced the current UVs and factors on a disposable GLB; a complete Blender rebuild was not run.",
+  "performance": "All three matched isolated detail views report 11 draws before and after; texture count is unchanged. Release GLB grew from 501908 to 569932 bytes, and meshopt buffer views increased from 126 to 127. Gameplay frame time and GPU residency were not measured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "03c5e1c8414b431d7cdefca15950322c04dc63f8b07d40d5a5cd5cd0b7f2b8ea",
+  "contentHash": "95d1aba37571780424422c885acf058d0c36fe0fec6559cb9ce54cf4f894e81e",
   "dynamicGroups": [
     {
       "id": "sf.render.swarm-warden.node.lod0-hook-drive-core.dynamic",
@@ -5516,8 +5516,8 @@
       "uri": "swarm_warden.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -9028,7 +9028,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/swarm_warden.glb"
   },
-  "runtimeHash": "18e37079628a7c12a7bcc2fdc89efa4308a3a0fcc243fef1613928dc53f62a5d",
+  "runtimeHash": "455f39bfa82f390b5ca543a72ecc2bcccd15a3d64f54572b8b7ebd9d3da85026",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

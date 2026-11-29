@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "79e7a91bbe0e77d4ff4b81a7d3e35038e0affd7b68bbc8baac34cf5cbbccc4e1",
+  "contentHash": "3222074a956ecc595c88b5ecac17121b4db232ef542c293a25c70d87b0e5cc19",
   "dynamicGroups": [
     {
       "id": "sf.render.rock-cooked-rock-pebble.mesh.lod0-hook-nav-starboard.dynamic",
@@ -652,7 +652,7 @@
       "id": "sf.render.rock-cooked-rock-pebble.mesh.lod0-stone.primitive.0",
       "indexCount": 3840,
       "indexed": true,
-      "materialHash": "40165dbe12eadb5b8cddfc0a836467e83d21fb9b0dd7d00bb8a4a796e154dc5f",
+      "materialHash": "d4b87e6192fcf56fad00de827641b711b090a7e43828880e25de94210f33b93a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.rock-cooked-rock-pebble.mesh.lod0-stone",
@@ -702,7 +702,7 @@
       "id": "sf.render.rock-cooked-rock-pebble.mesh.lod1-stone.primitive.0",
       "indexCount": 2298,
       "indexed": true,
-      "materialHash": "40165dbe12eadb5b8cddfc0a836467e83d21fb9b0dd7d00bb8a4a796e154dc5f",
+      "materialHash": "d4b87e6192fcf56fad00de827641b711b090a7e43828880e25de94210f33b93a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.rock-cooked-rock-pebble.mesh.lod1-stone",
@@ -752,7 +752,7 @@
       "id": "sf.render.rock-cooked-rock-pebble.mesh.lod2-stone.primitive.0",
       "indexCount": 1044,
       "indexed": true,
-      "materialHash": "40165dbe12eadb5b8cddfc0a836467e83d21fb9b0dd7d00bb8a4a796e154dc5f",
+      "materialHash": "d4b87e6192fcf56fad00de827641b711b090a7e43828880e25de94210f33b93a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.rock-cooked-rock-pebble.mesh.lod2-stone",
@@ -772,11 +772,24 @@
       "textures": []
     },
     {
-      "hash": "40165dbe12eadb5b8cddfc0a836467e83d21fb9b0dd7d00bb8a4a796e154dc5f",
-      "id": "material:40165dbe12eadb5b8cddfc0a",
+      "hash": "d4b87e6192fcf56fad00de827641b711b090a7e43828880e25de94210f33b93a",
+      "id": "material:d4b87e6192fcf56fad00de82",
       "name": "Material_Stone",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -1177,19 +1190,19 @@
       "sha256": "18262e1f929a5cd1f56b3290c7236b79397f4fcaac27b0ef03d3819910d46f76"
     },
     "sourceGlb": {
-      "bytes": 123216,
-      "sha256": "065c5153e4d80e66d66b5ae61541ec72a81103deac7745efd4dc5c116032fb6b",
+      "bytes": 435476,
+      "sha256": "b21ca61ff27e5cbe3b51a6b47cd06decc5af42f1ff17a7246efe883f7ae78780",
       "uri": "place_rock_cooked_rock_pebble.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 126888,
-    "sha256": "270efe1dc298b4085c3368742407dfbad48662a70b45d82c01df2d0619316eac",
+    "bytes": 439148,
+    "sha256": "8df0e13863804bb207471ce933369005b167f88955dcfaaf8a0305ee98c4646c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2154,7 +2167,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rock_cooked_rock_pebble.glb"
   },
-  "runtimeHash": "4b4eb361d4669cb9b41543fc47dea413f7c1f79e7d05f370f42cc00afa594b62",
+  "runtimeHash": "3480b0d021c589f2d1cea38ebb0bb01422a8ce96082c7dc4cfc533d1a5363283",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

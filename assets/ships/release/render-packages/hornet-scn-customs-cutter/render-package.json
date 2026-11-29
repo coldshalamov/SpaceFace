@@ -611,7 +611,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4611c31e6b54b7b2546fc2f62a84a23d83c502d84a4088619aa0e8fb825579a8",
+  "contentHash": "b585b4f054898b85eec5a7413508887473b180dfc08dd50994162203c37ad048",
   "dynamicGroups": [
     {
       "id": "sf.render.hornet-scn-customs-cutter.node.lod0-hook-drive-core.dynamic",
@@ -6610,8 +6610,8 @@
       "uri": "hornet_scn_customs_cutter.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -10600,7 +10600,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/hornet_scn_customs_cutter.glb"
   },
-  "runtimeHash": "e8e96351da79703c8c6cce49861a3ba2ef94e43b0443181c50753df4829f710d",
+  "runtimeHash": "df1cfa20b21f616930a158cc3d51cd90a92579250ce8fb1f363552f427fed578",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

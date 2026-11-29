@@ -1,0 +1,168 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "engine_vector",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.engine-vector",
+    "dynamicNameIncludes": [],
+    "key": "engine-vector",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/engine-vector/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/engine-vector",
+    "releaseAssetId": "engine_vector",
+    "releaseBytes": 638428,
+    "releaseSha256": "3f081e19dd4181c611c55f8a1635c644da5f6490cb659215155af8e570e5b16b",
+    "runtimeAssetId": "SF_ENGINE_VECTOR",
+    "sceneRoot": true,
+    "slot": "engine",
+    "sourceUrl": "assets/ships/release/parts/engines/engine_vector.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 4,
+    "id": "engine_vector",
+    "kind": "part:engines",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 20,
+    "release": "assets/ships/release/parts/engines/engine_vector.glb",
+    "releaseBytes": 638428,
+    "releaseSha256": "3f081e19dd4181c611c55f8a1635c644da5f6490cb659215155af8e570e5b16b",
+    "source": "assets/ships/parts/engines/engine_vector.glb",
+    "sourceBytes": 1027112,
+    "sourceSha256": "8c81fc00c353bbc923f23d2fbcc2185162a99b2f2aecdf278014300a39808533",
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "SF_ENGINE_VECTOR",
+    "motionBank": null,
+    "slot": "engine",
+    "sourceUrl": "assets/ships/release/parts/engines/engine_vector.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.engine-vector",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.engine-vector.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.engine-vector.node.hook-drive-core",
+          "sf.render.engine-vector.node.hook-drive-fan",
+          "sf.render.engine-vector.node.hook-drive-plume"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-vector.node.det-heat-scorch-band",
+        "independentlyCulled": false,
+        "mergeBoundary": "DET_heat_scorch_band",
+        "node": "DET_heat_scorch_band",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-vector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-vector.node.det-heat-streak",
+        "independentlyCulled": false,
+        "mergeBoundary": "DET_heat_streak",
+        "node": "DET_heat_streak",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-vector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-vector.node.engine-vector-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "ENGINE_VECTOR_ROOT",
+        "node": "ENGINE_VECTOR_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-vector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-vector.node.hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "HOOK_DRIVE_CORE",
+        "parentId": "sf.render.engine-vector.node.engine-vector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-vector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-vector.node.hook-drive-fan",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "HOOK_DRIVE_FAN",
+        "parentId": "sf.render.engine-vector.node.engine-vector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-vector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-vector.node.hook-drive-plume",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "HOOK_DRIVE_PLUME",
+        "parentId": "sf.render.engine-vector.node.engine-vector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-vector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-vector.node.lod0-engine-vector-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_ENGINE_VECTOR_MAIN",
+        "node": "LOD0_ENGINE_VECTOR_MAIN",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-vector.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 638428,
+    "sha256": "3f081e19dd4181c611c55f8a1635c644da5f6490cb659215155af8e570e5b16b",
+    "uri": "assets/ships/release/parts/engines/engine_vector.glb"
+  }
+}

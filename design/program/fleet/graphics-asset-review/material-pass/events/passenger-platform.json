@@ -1,16 +1,28 @@
 {
   "packageKey": "passenger-platform",
-  "packageSha256": "547945f3b59deb664bcacc4e92a7ddb0178d3461d97e6ab620a8bf38a987fbc6",
+  "packageSha256": "cf035b5173393943cb08104e345decda6533dfd9f25eb873208219e53b8c9369",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Passenger deck has a broad blank face beneath the dark glazed canopy. Candidate development-source preview inspected; packaged model rebuilt. Final packaged inspect view confirmed the canopy lights remain visible.",
+  "reviewed": "Isolated packaged inspect view. Passenger deck has a broad blank face beneath the dark glazed canopy. Candidate development-source preview inspected; packaged model rebuilt. Final packaged inspect view confirmed the canopy lights remain visible. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (15 draws) through the packaged-file look harness, package sha256 cf035b517339.",
   "changes": "Added mapped panel detail to the civic deck using the existing shared panel texture. Preserved the original single-sided glass behavior.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_struct_alloy 0.42/0.43/0.46, esk_paint_civic_bone 0.78/0.74/0.66, esk_bare_steel 0.62/0.63/0.65",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 15 draws at the inspect framing",
+    "R22 2 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/industrial-civic-material-review/place_passenger_platform_inspect.png",
     ".devshots/industrial-civic-material-review/_sheet_inspect.png",
     ".devshots/civic-candidate-passenger_platform/__codex_passenger_platform_inspect.png",
     "test/industrial-surfaces.test.mjs",
-    ".devshots/passenger-canopy-final/place_passenger_platform_inspect.png"
+    ".devshots/passenger-canopy-final/place_passenger_platform_inspect.png",
+    ".devshots/material-pass-capture/frames/passenger-platform-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and assess frame-time and GPU-memory impact.",
-  "performance": "Packed primitive count remains 7; surface images are shared with existing packages. Gameplay performance and GPU residency are unmeasured."
+  "previousVerifiedSha256": "848a6d73ef04a4d54eda0228a6019184baaa9207030789afc1e04e331e79f214",
+  "performance": "Packed primitive count remains 7; surface images are shared with existing packages. Gameplay performance and GPU residency are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

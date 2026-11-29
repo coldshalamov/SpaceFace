@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/greeble-rcs/render-package.json",
     "outputDir": "assets/ships/release/render-packages/greeble-rcs",
     "releaseAssetId": "greeble_rcs",
-    "releaseBytes": 410220,
-    "releaseSha256": "9608e939191cf457a2ad846dc0ea8dfda4ad0f42f65fb33e6ea3d3c18b898583",
+    "releaseBytes": 494132,
+    "releaseSha256": "97231cd36a1a7b73cc32344678ffbc02a80ce2f1e1160ef62af8d1575f3ff173",
     "rootNode": "greeble_rcs",
     "runtimeAssetId": "SF_GREEBLE_RCS",
     "sharedKtx2Hashes": [
@@ -46,15 +46,15 @@
     "contractNodeCount": 1,
     "id": "greeble_rcs",
     "kind": "part:greebles",
-    "ktx2Textures": 3,
-    "meshoptBufferViews": 10,
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 11,
     "release": "assets/ships/release/parts/greebles/greeble_rcs.glb",
-    "releaseBytes": 410220,
-    "releaseSha256": "9608e939191cf457a2ad846dc0ea8dfda4ad0f42f65fb33e6ea3d3c18b898583",
+    "releaseBytes": 494132,
+    "releaseSha256": "97231cd36a1a7b73cc32344678ffbc02a80ce2f1e1160ef62af8d1575f3ff173",
     "source": "assets/ships/parts/greebles/greeble_rcs.glb",
-    "sourceBytes": 238516,
-    "sourceSha256": "ebb28eec748a46086b52b96e4c870abfd98f7e38ad256591837356f934d94934",
-    "textures": 3
+    "sourceBytes": 301436,
+    "sourceSha256": "7bbba41cce8c680708a89b88922fa333a3b642199977460917fea83de733c30f",
+    "textures": 6
   },
   "runtime": {
     "assetId": "SF_GREEBLE_RCS",
@@ -125,8 +125,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 410220,
-    "sha256": "9608e939191cf457a2ad846dc0ea8dfda4ad0f42f65fb33e6ea3d3c18b898583",
+    "bytes": 494132,
+    "sha256": "97231cd36a1a7b73cc32344678ffbc02a80ce2f1e1160ef62af8d1575f3ff173",
     "uri": "assets/ships/release/parts/greebles/greeble_rcs.glb"
   }
 }

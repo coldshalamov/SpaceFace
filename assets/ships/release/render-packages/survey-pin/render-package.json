@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "849a99e07a742ea60b2b602003a9a204fe35029ae049a2cdf3fec58aa86b62e0",
+  "contentHash": "189d9fc2dbc0428e774c4b264bee7f6cb876341cd4d1b540279d7be16c97775a",
   "dynamicGroups": [
     {
       "id": "sf.render.survey-pin.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -4300,8 +4300,8 @@
       "uri": "survey_pin.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -6649,7 +6649,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/survey_pin.glb"
   },
-  "runtimeHash": "1fe64a9627336afc81232054bbc812e971ce632e9c8b6e37229bb9a2d21c0c0a",
+  "runtimeHash": "aaf1ed93f1a5566ff05027ec98626078faeb39d7956551331b6baba651cc9d90",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,16 +1,28 @@
 {
   "packageKey": "proteus-funnel",
-  "packageSha256": "4a4d6b6403cde652299f13a4845051dd3b84d47620fa195766dba48dd7824778",
+  "packageSha256": "26736039d664868a162239a5194867b3d77d4ffd9b53e5f4f3a00a1dadf38ca4",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Long housing has illuminated strips and a panelled top; inspect its dark side surfaces. Temporary sixfold brightness comparisons for the two dark hull materials did not visibly resolve the broad wall; the source design calls for a near-black cut interior.",
+  "reviewed": "Isolated packaged inspect view. Long housing has illuminated strips and a panelled top; inspect its dark side surfaces. Temporary sixfold brightness comparisons for the two dark hull materials did not visibly resolve the broad wall; the source design calls for a near-black cut interior. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (24 draws) through the packaged-file look harness, package sha256 26736039d664.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_BrushedMetal 0.07/0.06/0.04, Material_Ceramic 0.16/0.13/0.09, Material_Hull 0.01/0.01/0.00, Material_Hull_deep 0.00/0.01/0.01, Material_Hull_faded 0.19/0.17/0.13, Material_Hull_faded2 0.10/0.09/0.07, Material_Hull_rust 0.08/0.03/0.02, Material_Accent 0.03/0.07/0.07, Material_Mechanical 0.02/0.02/0.03, Material_MechanicalDark 0.00/0.00/0.00, Material_Stone 0.25/0.23/0.19",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 12 materials, 24 draws at the inspect framing",
+    "R22 9 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/world-material-review-c/place_proteus_funnel_inspect.png",
     ".devshots/world-material-review-c/_sheet_inspect.png",
     ".devshots/proteus-material-isolation/place_proteus_funnel_hull.png",
     ".devshots/proteus-material-isolation/place_proteus_funnel_deep.png",
-    "tools/blender/forge/ships/place_proteus_funnel.py"
+    "tools/blender/forge/ships/place_proteus_funnel.py",
+    ".devshots/material-pass-capture/frames/proteus-funnel-inspect.png"
   ],
   "remaining": "Inspect in the Adventure sector and develop a legible treatment that preserves the dark cut interior.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "4a4d6b6403cde652299f13a4845051dd3b84d47620fa195766dba48dd7824778",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

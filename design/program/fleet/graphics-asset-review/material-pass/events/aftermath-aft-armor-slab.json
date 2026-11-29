@@ -1,13 +1,28 @@
 {
   "packageKey": "aftermath-aft-armor-slab",
-  "packageSha256": "4211d529062f1df0eed6bfc6df8290797e1321d7d0277b54318682c4f82b4b34",
+  "packageSha256": "6b1ec28be46453d0dbad3ed4a717de8dffa4f3f7280a2775f871030a58e48097",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Dark armor slab and detached plate are visible; check the broad dark face from another angle.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged inspect view. Dark armor slab and detached plate are visible; check the broad dark face from another angle. A generated damaged-metal image was assigned only to the dead-paint material; the other materials share their original panel image. Matched isolated views show visible damage on the broad face while retaining the stripe and detached piece. The exporter helper reproduced the candidate texture and material. | Material-pass re-capture 2026-11-29: inspect (3 draws) through the packaged-file look harness, package sha256 6b1ec28be464.",
+  "changes": "Added a 256px compressed damaged surface for the dead-paint material, removed that material’s mismatched normal map, and wired the treatment into the Blender export.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Forge_bastion_stripe__dead 0.05/0.02/0.02, Forge_bastion_wk_torn__dead 0.12/0.12/0.13",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 3 materials, 3 draws at the inspect framing",
+    "R22 5 uncompressed buffer views",
+    "R5/R6 map sizes in use: 256x256, 512x512, 1024x1024"
+  ],
   "evidence": [
     ".devshots/aftermath-material-review-a/place_aftermath_aft_armor_slab_inspect.png",
-    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png",
+    ".devshots/aft-slab-damage-isolated/package-visual/aftermath-aft-armor-slab-current-inspect.png",
+    ".devshots/aft-slab-damage-isolated/package-visual/aftermath-aft-armor-slab-candidate-inspect.png",
+    ".devshots/verify-aft-slab-geometry.mjs",
+    "scripts/texture-aft-slab-damage.mjs",
+    ".devshots/material-pass-capture/frames/aftermath-aft-armor-slab-inspect.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "Inspect additional angles and the ordinary player route; measure GPU residency and gameplay frame time.",
+  "performance": "Both isolated views used three draws. One 256px KTX2 texture was added; release GLB grows from 104432 to 129832 bytes. Positions, normals and transforms match the originals. Actual GPU residency and frame time remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

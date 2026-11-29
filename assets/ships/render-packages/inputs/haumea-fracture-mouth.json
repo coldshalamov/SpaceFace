@@ -1,0 +1,124 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_haumea_fracture_mouth",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.haumea-fracture-mouth",
+    "dynamicNameIncludes": [],
+    "key": "haumea-fracture-mouth",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/haumea-fracture-mouth/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/haumea-fracture-mouth",
+    "releaseAssetId": "place_haumea_fracture_mouth",
+    "releaseBytes": 375564,
+    "releaseSha256": "95c55e7195121f6c16045ef68ce2c0403086de261dff0768b562fcb71869b860",
+    "rootNode": "place_haumea_fracture_mouth",
+    "runtimeAssetId": "place_haumea_fracture_mouth",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_haumea_fracture_mouth.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_haumea_fracture_mouth",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 5,
+    "release": "assets/ships/release/parts/places/place_haumea_fracture_mouth.glb",
+    "releaseBytes": 375564,
+    "releaseSha256": "95c55e7195121f6c16045ef68ce2c0403086de261dff0768b562fcb71869b860",
+    "source": "assets/ships/parts/places/place_haumea_fracture_mouth.glb",
+    "sourceBytes": 394772,
+    "sourceSha256": "ff4f3849e72b9a2343fff5149ec7b1700b4f7c3d0799e101763a6fd7a2acb17e",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_haumea_fracture_mouth",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_haumea_fracture_mouth.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.haumea-fracture-mouth",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.haumea-fracture-mouth.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.haumea-fracture-mouth.mesh.fracturefloor",
+          "sf.render.haumea-fracture-mouth.mesh.icesheets"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.haumea-fracture-mouth.mesh.fracturefloor",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "FractureFloor",
+        "parentId": "sf.render.haumea-fracture-mouth.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.haumea-fracture-mouth.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.haumea-fracture-mouth.mesh.icesheets",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "IceSheets",
+        "parentId": "sf.render.haumea-fracture-mouth.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.haumea-fracture-mouth.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.haumea-fracture-mouth.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "place_haumea_fracture_mouth",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.haumea-fracture-mouth.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 375564,
+    "sha256": "95c55e7195121f6c16045ef68ce2c0403086de261dff0768b562fcb71869b860",
+    "uri": "assets/ships/release/parts/places/place_haumea_fracture_mouth.glb"
+  }
+}

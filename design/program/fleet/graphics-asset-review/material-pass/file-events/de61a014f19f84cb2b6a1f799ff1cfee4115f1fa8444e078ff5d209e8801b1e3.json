@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_cyan_256_orm.png",
+  "sha256": "cca1396bbcf24e6c9e7e58d735469b9fbc3c62114309bf19c22091b5cb646d61",
+  "status": "needs follow-up",
+  "reviewed": "Full vips/libpng decode passed (256x256 png c4 srgb). Inspected at contact-sheet thumbnail resolution on the cyan family sheet as a packed occlusion/roughness/metalness map. Family observation: teal striped-panel detail at all sizes; bare-name normal is pure blue. Actual runtime binding not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-cyan.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Trace the runtime consumer for this file and assess the material on the ordinary player route; contact-sheet review is thumbnail-level only.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

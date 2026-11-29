@@ -12,5 +12,5 @@
     "test/ceres-keel-material.test.mjs"
   ],
   "remaining": "Inspect the keel assembled and in the ordinary player route; measure gameplay frame time if making a performance claim.",
-  "performance": "The final package retains 5 materials, 6 images and 15 primitives. Gameplay frame time is unmeasured."
+  "performance": "The final package retains 5 materials, 6 images and 15 primitives. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

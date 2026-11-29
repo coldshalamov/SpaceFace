@@ -24,7 +24,7 @@
       "nodeName": "SOCKET_Barge_Bridge",
       "nodePath": [
         0,
-        35
+        33
       ],
       "parentNodeId": "sf.render.conveyor-barge.root",
       "worldTransform": [
@@ -70,7 +70,7 @@
       "nodeName": "SOCKET_Container_Aft",
       "nodePath": [
         0,
-        38
+        34
       ],
       "parentNodeId": "sf.render.conveyor-barge.root",
       "worldTransform": [
@@ -116,7 +116,7 @@
       "nodeName": "SOCKET_Container_Fore",
       "nodePath": [
         0,
-        36
+        35
       ],
       "parentNodeId": "sf.render.conveyor-barge.root",
       "worldTransform": [
@@ -162,7 +162,7 @@
       "nodeName": "SOCKET_Container_Mid",
       "nodePath": [
         0,
-        37
+        36
       ],
       "parentNodeId": "sf.render.conveyor-barge.root",
       "worldTransform": [
@@ -201,14 +201,14 @@
         1,
         0,
         -2.5,
-        2.2,
+        2.200000047683716,
         0,
         1
       ],
       "nodeName": "SOCKET_Drive_Plume",
       "nodePath": [
         0,
-        40
+        37
       ],
       "parentNodeId": "sf.render.conveyor-barge.root",
       "worldTransform": [
@@ -225,7 +225,7 @@
         1,
         0,
         -2.5,
-        2.2,
+        2.200000047683716,
         0,
         1
       ]
@@ -247,14 +247,14 @@
         1,
         0,
         26,
-        6.2,
+        6.199999809265137,
         0,
         1
       ],
       "nodeName": "SOCKET_Emissive",
       "nodePath": [
         0,
-        39
+        38
       ],
       "parentNodeId": "sf.render.conveyor-barge.root",
       "worldTransform": [
@@ -271,7 +271,7 @@
         1,
         0,
         26,
-        6.2,
+        6.199999809265137,
         0,
         1
       ]
@@ -300,7 +300,7 @@
       "nodeName": "SOCKET_Status_Port",
       "nodePath": [
         0,
-        41
+        39
       ],
       "parentNodeId": "sf.render.conveyor-barge.root",
       "worldTransform": [
@@ -346,7 +346,7 @@
       "nodeName": "SOCKET_Status_Starboard",
       "nodePath": [
         0,
-        42
+        40
       ],
       "parentNodeId": "sf.render.conveyor-barge.root",
       "worldTransform": [
@@ -384,15 +384,15 @@
         0,
         1,
         0,
-        33.8525,
-        3.0125,
+        33.852500915527344,
+        3.012500047683716,
         0,
         1
       ],
       "nodeName": "SOCKET_Structure_Core",
       "nodePath": [
         0,
-        34
+        41
       ],
       "parentNodeId": "sf.render.conveyor-barge.root",
       "worldTransform": [
@@ -408,8 +408,8 @@
         0,
         1,
         0,
-        33.8525,
-        3.0125,
+        33.852500915527344,
+        3.012500047683716,
         0,
         1
       ]
@@ -438,7 +438,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        33
+        42
       ],
       "parentNodeId": "sf.render.conveyor-barge.root",
       "worldTransform": [
@@ -473,7 +473,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bd02b298363e03de2405ec2b92e58cf6da3c82e026091f9ef76cdbaec8c1a200",
+  "contentHash": "17d568baf2312669aeef624bd3579610b1edb69a693effadb52e67ad826fe175",
   "dynamicGroups": [
     {
       "id": "sf.render.conveyor-barge.mesh.lod0-hook-nav-port.dynamic",
@@ -775,7 +775,7 @@
       "id": "sf.render.conveyor-barge.mesh.lod0-stone.primitive.0",
       "indexCount": 2256,
       "indexed": true,
-      "materialHash": "139067918fee2c91b39f7ea9d74cc6ea38b7bb83e885f77e86c7d04b446f2a69",
+      "materialHash": "857b768d8ee712e3f6b2e46e9eebad83e066eea1e3e2b81270210ba8a8821bd6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.conveyor-barge.mesh.lod0-stone",
@@ -1050,7 +1050,7 @@
       "id": "sf.render.conveyor-barge.mesh.lod1-stone.primitive.0",
       "indexCount": 528,
       "indexed": true,
-      "materialHash": "139067918fee2c91b39f7ea9d74cc6ea38b7bb83e885f77e86c7d04b446f2a69",
+      "materialHash": "857b768d8ee712e3f6b2e46e9eebad83e066eea1e3e2b81270210ba8a8821bd6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.conveyor-barge.mesh.lod1-stone",
@@ -1300,7 +1300,7 @@
       "id": "sf.render.conveyor-barge.mesh.lod2-stone.primitive.0",
       "indexCount": 144,
       "indexed": true,
-      "materialHash": "139067918fee2c91b39f7ea9d74cc6ea38b7bb83e885f77e86c7d04b446f2a69",
+      "materialHash": "857b768d8ee712e3f6b2e46e9eebad83e066eea1e3e2b81270210ba8a8821bd6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.conveyor-barge.mesh.lod2-stone",
@@ -1337,13 +1337,6 @@
   "kind": "place",
   "lods": [],
   "materials": [
-    {
-      "hash": "139067918fee2c91b39f7ea9d74cc6ea38b7bb83e885f77e86c7d04b446f2a69",
-      "id": "material:139067918fee2c91b39f7ea9",
-      "name": "Material_Stone",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
     {
       "hash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
       "id": "material:35c00bfb4e1adf84176a4a79",
@@ -1421,6 +1414,38 @@
       "name": "Material_Emissive_NavRed",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "857b768d8ee712e3f6b2e46e9eebad83e066eea1e3e2b81270210ba8a8821bd6",
+      "id": "material:857b768d8ee712e3f6b2e46e",
+      "name": "Material_Stone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
@@ -3237,19 +3262,19 @@
       "sha256": "1b47b272f872da4cb30febced3414a3330eea466bad606c6a6bd2f2bde54286b"
     },
     "sourceGlb": {
-      "bytes": 385484,
-      "sha256": "25abc3fca5083d14871a3e399be2836a3c340e205640ec5918a40c9bca507ada",
+      "bytes": 727100,
+      "sha256": "fb437cdd7ef30b80e23c4f317a7299a45ff1f25cb87ab84542778ac862a6a6c4",
       "uri": "place_conveyor_barge.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 393300,
-    "sha256": "340b8656d6bf01159fbe8841fd6740be5c159dacb9acc349b95dfcc871bde66e",
+    "bytes": 734916,
+    "sha256": "dc8e37a7b424028bfa3d9405624e0ad2a7b673cf57da2037d1a65b2fccb34dff",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3510,104 +3535,13 @@
           0,
           1,
           0,
-          -2.5,
-          2.200000047683716,
-          0,
-          1
-        ],
-        "name": "SOCKET_Trail_Main",
-        "planIndex": 41,
-        "tags": {
-          "socket": true,
-          "socketForward": [
-            -1,
-            0,
-            0
-          ],
-          "socketRole": "vfx"
-        },
-        "userData": {
-          "forward": [
-            -1,
-            0,
-            0
-          ],
-          "name": "SOCKET_Trail_Main",
-          "role": "vfx",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "SOCKET_Trail_Main",
-            "recordIds": [
-              "sf.render.conveyor-barge.anchor.socket-trail-main"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          },
-          "spacefaceSocket": true
-        }
-      },
-      {
-        "matrix": [
-          1,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-          33.8525,
-          3.0125,
-          0,
-          1
-        ],
-        "name": "SOCKET_Structure_Core",
-        "planIndex": 42,
-        "tags": {
-          "socket": true,
-          "socketRole": "structure_core"
-        },
-        "userData": {
-          "name": "SOCKET_Structure_Core",
-          "role": "structure_core",
-          "spaceface": {
-            "semanticMarker": true,
-            "semanticRole": "structure_core"
-          },
-          "spaceface.semanticRole": "structure_core",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "SOCKET_Structure_Core",
-            "recordIds": [
-              "sf.render.conveyor-barge.anchor.socket-structure-core"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          },
-          "spacefaceSocket": true
-        }
-      },
-      {
-        "matrix": [
-          1,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
           44,
           5.5,
           0,
           1
         ],
         "name": "SOCKET_Barge_Bridge",
-        "planIndex": 43,
+        "planIndex": 41,
         "tags": {
           "socket": true,
           "socketRole": "bridge_zone"
@@ -3644,13 +3578,56 @@
           0,
           1,
           0,
+          32,
+          5,
+          0,
+          1
+        ],
+        "name": "SOCKET_Container_Aft",
+        "planIndex": 42,
+        "tags": {
+          "socket": true,
+          "socketRole": "container_row"
+        },
+        "userData": {
+          "name": "SOCKET_Container_Aft",
+          "role": "container_row",
+          "spaceface": {
+            "semanticMarker": true,
+            "semanticRole": "container_row"
+          },
+          "spaceface.semanticRole": "container_row",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Container_Aft",
+            "recordIds": [
+              "sf.render.conveyor-barge.anchor.socket-container-aft"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          },
+          "spacefaceSocket": true
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
           12,
           5,
           0,
           1
         ],
         "name": "SOCKET_Container_Fore",
-        "planIndex": 44,
+        "planIndex": 43,
         "tags": {
           "socket": true,
           "socketRole": "container_row"
@@ -3693,7 +3670,7 @@
           1
         ],
         "name": "SOCKET_Container_Mid",
-        "planIndex": 45,
+        "planIndex": 44,
         "tags": {
           "socket": true,
           "socketRole": "container_row"
@@ -3730,99 +3707,13 @@
           0,
           1,
           0,
-          32,
-          5,
-          0,
-          1
-        ],
-        "name": "SOCKET_Container_Aft",
-        "planIndex": 46,
-        "tags": {
-          "socket": true,
-          "socketRole": "container_row"
-        },
-        "userData": {
-          "name": "SOCKET_Container_Aft",
-          "role": "container_row",
-          "spaceface": {
-            "semanticMarker": true,
-            "semanticRole": "container_row"
-          },
-          "spaceface.semanticRole": "container_row",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "SOCKET_Container_Aft",
-            "recordIds": [
-              "sf.render.conveyor-barge.anchor.socket-container-aft"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          },
-          "spacefaceSocket": true
-        }
-      },
-      {
-        "matrix": [
-          1,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-          26,
-          6.2,
-          0,
-          1
-        ],
-        "name": "SOCKET_Emissive",
-        "planIndex": 47,
-        "tags": {
-          "socket": true,
-          "socketRole": "emissive"
-        },
-        "userData": {
-          "name": "SOCKET_Emissive",
-          "role": "emissive",
-          "spaceface": {
-            "semanticMarker": true,
-            "semanticRole": "emissive"
-          },
-          "spaceface.semanticRole": "emissive",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "SOCKET_Emissive",
-            "recordIds": [
-              "sf.render.conveyor-barge.anchor.socket-emissive"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          },
-          "spacefaceSocket": true
-        }
-      },
-      {
-        "matrix": [
-          1,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
           -2.5,
-          2.2,
+          2.200000047683716,
           0,
           1
         ],
         "name": "SOCKET_Drive_Plume",
-        "planIndex": 48,
+        "planIndex": 45,
         "tags": {
           "socket": true,
           "socketRole": "drive_plume"
@@ -3859,13 +3750,56 @@
           0,
           1,
           0,
+          26,
+          6.199999809265137,
+          0,
+          1
+        ],
+        "name": "SOCKET_Emissive",
+        "planIndex": 46,
+        "tags": {
+          "socket": true,
+          "socketRole": "emissive"
+        },
+        "userData": {
+          "name": "SOCKET_Emissive",
+          "role": "emissive",
+          "spaceface": {
+            "semanticMarker": true,
+            "semanticRole": "emissive"
+          },
+          "spaceface.semanticRole": "emissive",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Emissive",
+            "recordIds": [
+              "sf.render.conveyor-barge.anchor.socket-emissive"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          },
+          "spacefaceSocket": true
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
           44,
           0,
           -7.5,
           1
         ],
         "name": "SOCKET_Status_Port",
-        "planIndex": 49,
+        "planIndex": 47,
         "tags": {
           "socket": true,
           "socketRole": "status_light"
@@ -3908,7 +3842,7 @@
           1
         ],
         "name": "SOCKET_Status_Starboard",
-        "planIndex": 50,
+        "planIndex": 48,
         "tags": {
           "socket": true,
           "socketRole": "status_light"
@@ -3925,6 +3859,97 @@
             "rawNodeName": "SOCKET_Status_Starboard",
             "recordIds": [
               "sf.render.conveyor-barge.anchor.socket-status-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          },
+          "spacefaceSocket": true
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          33.852500915527344,
+          3.012500047683716,
+          0,
+          1
+        ],
+        "name": "SOCKET_Structure_Core",
+        "planIndex": 49,
+        "tags": {
+          "socket": true,
+          "socketRole": "structure_core"
+        },
+        "userData": {
+          "name": "SOCKET_Structure_Core",
+          "role": "structure_core",
+          "spaceface": {
+            "semanticMarker": true,
+            "semanticRole": "structure_core"
+          },
+          "spaceface.semanticRole": "structure_core",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Structure_Core",
+            "recordIds": [
+              "sf.render.conveyor-barge.anchor.socket-structure-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          },
+          "spacefaceSocket": true
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -2.5,
+          2.200000047683716,
+          0,
+          1
+        ],
+        "name": "SOCKET_Trail_Main",
+        "planIndex": 50,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "forward": [
+            -1,
+            0,
+            0
+          ],
+          "name": "SOCKET_Trail_Main",
+          "role": "vfx",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Main",
+            "recordIds": [
+              "sf.render.conveyor-barge.anchor.socket-trail-main"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           },
@@ -4983,7 +5008,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_conveyor_barge.glb"
   },
-  "runtimeHash": "8aeff561fee99535bb2eb3a80244783b77cfa29023bd822eeab006ddecbc6b98",
+  "runtimeHash": "4ad7a432db3cb45f973ef48c4b5fc668fe1971843307628710b4dc4bf4d0e0b9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

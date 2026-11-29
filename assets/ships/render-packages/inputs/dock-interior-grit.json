@@ -1,0 +1,380 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_dock_interior_grit",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.dock-interior-grit",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "dock-interior-grit",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/dock-interior-grit/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/dock-interior-grit",
+    "releaseAssetId": "place_dock_interior_grit",
+    "releaseBytes": 383052,
+    "releaseSha256": "3838ca912bdf62b0f0da0680ffe7d9935b76e0cf6dff8566ff8d413ecc072b6c",
+    "rootNode": "DockInterior_ROOT",
+    "runtimeAssetId": "SF_PLACE_DOCK_INTERIOR_GRIT",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_dock_interior_grit.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 20,
+    "id": "place_dock_interior_grit",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 75,
+    "release": "assets/ships/release/parts/places/place_dock_interior_grit.glb",
+    "releaseBytes": 383052,
+    "releaseSha256": "3838ca912bdf62b0f0da0680ffe7d9935b76e0cf6dff8566ff8d413ecc072b6c",
+    "source": "assets/ships/parts/places/place_dock_interior_grit.glb",
+    "sourceBytes": 1123156,
+    "sourceSha256": "4581d4e40f2f40c92fda2c65275d6db2019ae63f8dbf30751fb501e68e238d35",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_DOCK_INTERIOR_GRIT",
+    "motionBank": {
+      "bytes": 10161,
+      "rigId": "dock_interior",
+      "sha256": "a344642db41ffa15caaf99773c8c41bc0a3dc128a9d063eb87fad11e1ddbe426",
+      "uri": "assets/ships/motions/dock-interior-grit.motion.json"
+    },
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_dock_interior_grit.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.dock-interior-grit.anchor.socket-structure-core",
+        "kind": "socket",
+        "node": "SOCKET_Structure_Core",
+        "parentNodeId": "sf.render.dock-interior-grit.root"
+      }
+    ],
+    "assetId": "sf.render.dock-interior-grit",
+    "collisions": [],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.dock-interior-grit.mesh.lod0-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.dock-interior-grit.mesh.lod0-hook-nav-port"
+      }
+    ],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-deadmetal-rust",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_deadmetal_rust",
+        "node": "LOD0_deadmetal_rust",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-hull-aged",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull_aged",
+        "node": "LOD0_Hull_aged",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-hull-deck",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull_deck",
+        "node": "LOD0_Hull_deck",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-hull-line-white",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull_line_white",
+        "node": "LOD0_Hull_line_white",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Cyan",
+        "node": "LOD0_Lights_Cyan",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Warm",
+        "node": "LOD0_Lights_Warm",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Livery",
+        "node": "LOD0_Livery",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-motion-dock-clamp-l-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_DOCK_CLAMP_L_Armor",
+        "node": "LOD0_MOTION_DOCK_CLAMP_L_Armor",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-motion-dock-clamp-l-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_DOCK_CLAMP_L_MechanicalDark",
+        "node": "LOD0_MOTION_DOCK_CLAMP_L_MechanicalDark",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-motion-dock-clamp-r-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_DOCK_CLAMP_R_Armor",
+        "node": "LOD0_MOTION_DOCK_CLAMP_R_Armor",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-motion-dock-clamp-r-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_DOCK_CLAMP_R_MechanicalDark",
+        "node": "LOD0_MOTION_DOCK_CLAMP_R_MechanicalDark",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-motion-dock-umbilical-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_DOCK_UMBILICAL_Armor",
+        "node": "LOD0_MOTION_DOCK_UMBILICAL_Armor",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-motion-dock-umbilical-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_DOCK_UMBILICAL_Warning",
+        "node": "LOD0_MOTION_DOCK_UMBILICAL_Warning",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.lod0-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Warning",
+        "node": "LOD0_Warning",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.motion-dock-clamp-l",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_DOCK_CLAMP_L",
+        "node": "MOTION_DOCK_CLAMP_L",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.motion-dock-clamp-r",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_DOCK_CLAMP_R",
+        "node": "MOTION_DOCK_CLAMP_R",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.mesh.motion-dock-umbilical",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_DOCK_UMBILICAL",
+        "node": "MOTION_DOCK_UMBILICAL",
+        "parentId": "sf.render.dock-interior-grit.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.dock-interior-grit.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "DockInterior_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.dock-interior-grit.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 383052,
+    "sha256": "3838ca912bdf62b0f0da0680ffe7d9935b76e0cf6dff8566ff8d413ecc072b6c",
+    "uri": "assets/ships/release/parts/places/place_dock_interior_grit.glb"
+  }
+}

@@ -1,0 +1,204 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "engine_plasma_ring",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.engine-plasma-ring",
+    "dynamicNameIncludes": [],
+    "key": "engine-plasma-ring",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/engine-plasma-ring/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/engine-plasma-ring",
+    "releaseAssetId": "engine_plasma_ring",
+    "releaseBytes": 2460872,
+    "releaseSha256": "0ee6eee767c59214aa42ee9c6157985c38425ef3b20f1d36b923cb528a14977c",
+    "rootNode": "engine_plasma_ring",
+    "runtimeAssetId": "SF_ENGINE_PLASMA_RING",
+    "slot": "engine",
+    "sourceUrl": "assets/ships/release/parts/engines/engine_plasma_ring.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 4,
+    "id": "engine_plasma_ring",
+    "kind": "part:engines",
+    "ktx2Textures": 4,
+    "meshoptBufferViews": 34,
+    "release": "assets/ships/release/parts/engines/engine_plasma_ring.glb",
+    "releaseBytes": 2460872,
+    "releaseSha256": "0ee6eee767c59214aa42ee9c6157985c38425ef3b20f1d36b923cb528a14977c",
+    "source": "assets/ships/parts/engines/engine_plasma_ring.glb",
+    "sourceBytes": 3364088,
+    "sourceSha256": "544eb1196b5e85eb732e2271499e968e4ecd8b17654104475da57ea2b30aadf8",
+    "textures": 4
+  },
+  "runtime": {
+    "assetId": "SF_ENGINE_PLASMA_RING",
+    "motionBank": null,
+    "slot": "engine",
+    "sourceUrl": "assets/ships/release/parts/engines/engine_plasma_ring.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.engine-plasma-ring",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.engine-plasma-ring.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.engine-plasma-ring.mesh.det-corporate-polish-band",
+          "sf.render.engine-plasma-ring.mesh.det-fusion-coil-ring",
+          "sf.render.engine-plasma-ring.mesh.det-lattice-strut-a"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-plasma-ring.mesh.det-corporate-polish-band",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_corporate_polish_band",
+        "parentId": "sf.render.engine-plasma-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-plasma-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-plasma-ring.mesh.det-fusion-coil-ring",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_fusion_coil_ring",
+        "parentId": "sf.render.engine-plasma-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-plasma-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-plasma-ring.mesh.det-lattice-strut-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DET_lattice_strut_a",
+        "parentId": "sf.render.engine-plasma-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-plasma-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-plasma-ring.mesh.engine-plasma-ring-material-mechanical-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "engine_plasma_ring_Material_Mechanical_Merged",
+        "node": "engine_plasma_ring_Material_Mechanical_Merged",
+        "parentId": "sf.render.engine-plasma-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-plasma-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-plasma-ring.mesh.hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_CORE",
+        "node": "HOOK_DRIVE_CORE",
+        "parentId": "sf.render.engine-plasma-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-plasma-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-plasma-ring.mesh.hook-drive-fan",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_FAN",
+        "node": "HOOK_DRIVE_FAN",
+        "parentId": "sf.render.engine-plasma-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-plasma-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-plasma-ring.mesh.hook-drive-plume",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_PLUME",
+        "node": "HOOK_DRIVE_PLUME",
+        "parentId": "sf.render.engine-plasma-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-plasma-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-plasma-ring.mesh.lod0-engine-plasma-ring-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_ENGINE_PLASMA_RING_MAIN",
+        "node": "LOD0_ENGINE_PLASMA_RING_MAIN",
+        "parentId": "sf.render.engine-plasma-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-plasma-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-plasma-ring.mesh.plasma-ring-outer",
+        "independentlyCulled": false,
+        "mergeBoundary": "Plasma_Ring_Outer",
+        "node": "Plasma_Ring_Outer",
+        "parentId": "sf.render.engine-plasma-ring.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-plasma-ring.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.engine-plasma-ring.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "engine_plasma_ring",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.engine-plasma-ring.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 2460872,
+    "sha256": "0ee6eee767c59214aa42ee9c6157985c38425ef3b20f1d36b923cb528a14977c",
+    "uri": "assets/ships/release/parts/engines/engine_plasma_ring.glb"
+  }
+}

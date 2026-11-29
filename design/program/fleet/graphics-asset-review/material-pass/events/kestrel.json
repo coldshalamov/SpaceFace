@@ -2,7 +2,7 @@
   "packageKey": "kestrel",
   "packageSha256": "58bf4cafb5cffa2337afd17a25ac803e140f475ff9e911ae173eb963f896cf1c",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Cyan hull stripe disappears from lower-detail views; check the transition in play. The cyan light geometry was restored to both lower-detail packages in matched isolated previews; the middle-distance light was offset slightly to avoid visible overlap with its simplified hull. Current LOD policy keeps player, named, interactive, mission-critical and non-hostile ships at full detail; separate lower-detail files are eligible for anonymous hostile ships.",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Cyan hull stripe disappears from lower-detail views; check the transition in play. The cyan light geometry was restored to both lower-detail packages in matched isolated previews; the middle-distance light was offset slightly to avoid visible overlap with its simplified hull. Current LOD policy keeps player, named, interactive, mission-critical and non-hostile ships at full detail; separate lower-detail files are eligible for anonymous hostile ships. An ordinary Adventure New Game route reached the opening flight with the default Hitch. The player ship is small at the captured default camera scale, so the frame is insufficient to assess fine texture detail or prove the exact loaded model identity.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-core/kestrel_inspect.png",
@@ -10,8 +10,10 @@
     ".devshots/kestrel-cyan-lift-isolated/package-visual/kestrel-lod1-candidate-inspect.png",
     ".devshots/kestrel-cyan-isolated/package-visual/kestrel-lod2-candidate-inspect.png",
     "src/render/wholeShipLodPolicy.js",
-    "test/inference-pic-01-npc-kestrel-body.test.mjs"
+    "test/inference-pic-01-npc-kestrel-body.test.mjs",
+    ".devshots/kestrel-live-graphics/frames/01-05-look.png",
+    ".devshots/kestrel-live-graphics/summary.md"
   ],
-  "remaining": "Inspect the integrated light through real gameplay LOD transitions and assess frame time.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "Inspect the loaded player ship at an ordinary closer camera setting and its real gameplay LOD behavior; assess frame time.",
+  "performance": "No shipping changes in this inspection. The short opening capture had low frame samples and is not a matched before/after measurement; later scripted mining and docking steps did not complete in the short session. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

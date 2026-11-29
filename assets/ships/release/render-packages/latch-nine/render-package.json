@@ -375,7 +375,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6e35078ab32936d1b61ba6379039ded9845889593fa47b5e51cc161ab989ec61",
+  "contentHash": "397f891f8b8c879a42b4a53e37ffc9d0a3f289a4a382dbabe94cc7fb4c3969d9",
   "dynamicGroups": [
     {
       "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-main-port-glow-drive.dynamic",
@@ -8534,8 +8534,8 @@
       "uri": "place_latch_nine.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -13829,7 +13829,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_latch_nine.glb"
   },
-  "runtimeHash": "c115d300869ef0e33767716ce7da874952433ac708445ac910cafe44cf903cbb",
+  "runtimeHash": "4fdf99f758f569d32e2264384a211d1b2d76eed0721bfb60d044d69471ebb02e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

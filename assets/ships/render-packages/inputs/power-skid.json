@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/power-skid/render-package.json",
     "outputDir": "assets/ships/release/render-packages/power-skid",
     "releaseAssetId": "place_power_skid",
-    "releaseBytes": 66144,
-    "releaseSha256": "8f6dd3243948ee420ff2383a2f477a4ed6ed7105528ebb28560ab80499537be6",
+    "releaseBytes": 388272,
+    "releaseSha256": "ebeceea11bcda77cfdd8306c5c12e70ad73bb32f3dd1623f0b011e47b636b00d",
     "rootNode": "power_skid",
     "runtimeAssetId": "place_power_skid",
     "slot": "place",
@@ -37,20 +37,20 @@
     "contractNodeCount": 2,
     "id": "place_power_skid",
     "kind": "part:places",
-    "ktx2Textures": 3,
-    "meshoptBufferViews": 29,
+    "ktx2Textures": 5,
+    "meshoptBufferViews": 28,
     "release": "assets/ships/release/parts/places/place_power_skid.glb",
-    "releaseBytes": 66144,
-    "releaseSha256": "8f6dd3243948ee420ff2383a2f477a4ed6ed7105528ebb28560ab80499537be6",
+    "releaseBytes": 388272,
+    "releaseSha256": "ebeceea11bcda77cfdd8306c5c12e70ad73bb32f3dd1623f0b011e47b636b00d",
     "source": "assets/incubator/everyday_space_kit/source/power_skid.glb",
-    "sourceBytes": 107380,
-    "sourceSha256": "f244b3c9c46ce916801c2b2517b7c966496de0a83351e9289b760173d943e820",
+    "sourceBytes": 1190288,
+    "sourceSha256": "826a04a375a54ad26e402abd0208387fe0d07d7223d5a4779c6bcba3ee170030",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
       "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
     },
-    "textures": 3
+    "textures": 5
   },
   "runtime": {
     "assetId": "place_power_skid",
@@ -234,8 +234,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 66144,
-    "sha256": "8f6dd3243948ee420ff2383a2f477a4ed6ed7105528ebb28560ab80499537be6",
+    "bytes": 388272,
+    "sha256": "ebeceea11bcda77cfdd8306c5c12e70ad73bb32f3dd1623f0b011e47b636b00d",
     "uri": "assets/ships/release/parts/places/place_power_skid.glb"
   }
 }

@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "250579348a3274601dfe6c2b57ab7c6859baa7289e6fdb301df04e8188e6d3b6",
+  "contentHash": "6c859f0fdaf477060ed9d1666e5d83ded80427c310431396da0f13799a3fa5a2",
   "dynamicGroups": [
     {
       "id": "sf.render.whistle.node.lod0-hook-nav-port.dynamic",
@@ -1899,8 +1899,8 @@
       "uri": "place_whistle.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -2741,7 +2741,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_whistle.glb"
   },
-  "runtimeHash": "bfef5cac598452223fdd9274f2dd192ed60a4fa4aabc7168e1e004882f4f909c",
+  "runtimeHash": "9c4d74691b46b1fea47ddd315c40dcd1c961f0031d2c9e5cc093a4ff8ce3f059",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

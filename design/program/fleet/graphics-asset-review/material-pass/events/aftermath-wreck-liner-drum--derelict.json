@@ -1,13 +1,28 @@
 {
   "packageKey": "aftermath-wreck-liner-drum--derelict",
-  "packageSha256": "b3ad437f897d293847bab0cc604170754491f649a307cddf01da140164dbec9d",
+  "packageSha256": "d95c5632b8c0ab7a8f94df9faf6d3cc221793be95077d4f0ad572e1a33baf001",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Derelict drum has dark cut surfaces and faded shell; inspect in gameplay.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged inspect view. Derelict drum has dark cut surfaces and faded shell; inspect in gameplay. The existing machinery map was tested at a larger UV scale with a 24x scorch color lift. Matched isolated previews reveal fine structure on the cut faces while retaining the variant's exterior and window state. The authoring helper reproduces the candidate material and UVs. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 d95c5632b8c0.",
+  "changes": "Scaled the two cut-face UV sets and lifted the existing scorch color; no new image or geometry. The Blender export hook applies the same treatment.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Forge_massline_express_liner_wk_frame__dead 0.02/0.02/0.02, Forge_massline_express_liner_wk_scorch__dead 0.08/0.07/0.06, Forge_massline_express_liner_paint__dead 0.15/0.14/0.12, Forge_massline_express_liner_paint2.frame__dead 0.01/0.01/0.01, Forge_massline_express_liner_gunmetal__dead 0.03/0.03/0.04, Forge_massline_express_liner_dark__dead 0.01/0.01/0.01, Forge_massline_express_liner_wk_torn__dead 0.12/0.12/0.13, Forge_massline_express_liner_wk_scorch_edge__dead 0.01/0.01/0.01",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 18 draws at the inspect framing",
+    "R22 6 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512, 1024x1024"
+  ],
   "evidence": [
     ".devshots/aftermath-material-review-c/place_aftermath_wreck_liner_drum__derelict_inspect.png",
-    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png",
+    ".devshots/liner-drum-derelict-v2-isolated/package-visual/aftermath-wreck-liner-drum--derelict-current-inspect.png",
+    ".devshots/liner-drum-derelict-v2-isolated/package-visual/aftermath-wreck-liner-drum--derelict-candidate-inspect.png",
+    ".devshots/verify-liner-drum-derelict-geometry.mjs",
+    "scripts/texture-liner-drum-cut.mjs",
+    ".devshots/material-pass-capture/frames/aftermath-wreck-liner-drum--derelict-inspect.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "Inspect ordinary player-route appearance and the cut faces from other angles; measure gameplay performance.",
+  "performance": "Both isolated previews used 9 draws. Six texture slots remain; release GLB grows from 350132 to 366392 bytes. Positions, normals and transforms match the originals. GPU residency and frame time remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

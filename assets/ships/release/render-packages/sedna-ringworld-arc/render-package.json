@@ -6,108 +6,108 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f2fb24d20aadaf4e8f7cf33b0df5f7cf39dbbbd55bce8ba455d0fb69b4e97062",
+  "contentHash": "740b0cc0af806d938b478b087a94b9ea50ccd630a20e8b9840ce59525b79480f",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           1.0000325069738691,
-          0.08993834658145676,
+          0.08993834844410191,
           0.9999223351478577
         ],
         "min": [
           -0.6006610617948837,
-          -0.0399383421111084,
+          -0.03993834024846325,
           -0.9999223351478577
         ]
       },
       "drawMode": 4,
-      "geometryHash": "989f54505248d30e7c7511bcee81ee6d69126d88154e8ceb9bec91d63ca6c174",
+      "geometryHash": "5ee36a57a610e6aeaa22d7ee525db3a969ca1a6f728363d85dae4c864785080d",
       "id": "sf.render.sedna-ringworld-arc.mesh.place-sedna-ringworld-arc.primitive.0",
       "indexCount": 1824,
       "indexed": true,
-      "materialHash": "8219e8f5ca4c8532443bd7fb0b193ea9e6490582d754afb17d93278394bd04c9",
+      "materialHash": "0e179051824a22d0aa8ead7c7de2f34e8a3033a3bd8997f4a091252f3c26e95c",
       "materialPipelineKey": "opaque",
       "meshName": "place_sedna_ringworld_arc",
       "nodeId": "sf.render.sedna-ringworld-arc.mesh.place-sedna-ringworld-arc",
       "primitiveIndex": 0,
-      "vertexCount": 1103
+      "vertexCount": 585
     },
     {
       "bounds": {
         "max": [
           0.750257907126913,
-          0.08493369974273948,
+          0.08493370160538463,
           0.751032703339455
         ],
         "min": [
           -0.30999483533889605,
-          0.04501858959004325,
+          0.0450185914526884,
           -0.7490491542875245
         ]
       },
       "drawMode": 4,
-      "geometryHash": "944843ef6cc5d8e308fa29a7805313017a3351028b1f2bd8d6e41135fa830817",
+      "geometryHash": "e6d383d544d943280c3aad2cd8d2f4983c2772121f31287e904451094dbc9737",
       "id": "sf.render.sedna-ringworld-arc.mesh.place-sedna-ringworld-arc.primitive.1",
       "indexCount": 648,
       "indexed": true,
-      "materialHash": "e449cb6acbf99a5dbce2378207d685afc1dbb58f24fb71d1cdad126dc2e17ffc",
+      "materialHash": "563436b4156d6cfd367392bf2284fc9df8468fecbd8e16fb027a6470f5486f1c",
       "materialPipelineKey": "opaque",
       "meshName": "place_sedna_ringworld_arc",
       "nodeId": "sf.render.sedna-ringworld-arc.mesh.place-sedna-ringworld-arc",
       "primitiveIndex": 1,
-      "vertexCount": 514
+      "vertexCount": 432
     },
     {
       "bounds": {
         "max": [
           1.0000325069738691,
-          0.08993834658145676,
+          0.08993834844410191,
           0.9999223351478577
         ],
         "min": [
           -0.6006610617948837,
-          -0.0399383421111084,
+          -0.03993834024846325,
           -0.9999223351478577
         ]
       },
       "drawMode": 4,
-      "geometryHash": "989f54505248d30e7c7511bcee81ee6d69126d88154e8ceb9bec91d63ca6c174",
+      "geometryHash": "5ee36a57a610e6aeaa22d7ee525db3a969ca1a6f728363d85dae4c864785080d",
       "id": "sf.render.sedna-ringworld-arc.root.primitive.0",
       "indexCount": 1824,
       "indexed": true,
-      "materialHash": "8219e8f5ca4c8532443bd7fb0b193ea9e6490582d754afb17d93278394bd04c9",
+      "materialHash": "0e179051824a22d0aa8ead7c7de2f34e8a3033a3bd8997f4a091252f3c26e95c",
       "materialPipelineKey": "root",
       "meshName": "place_sedna_ringworld_arc",
       "nodeId": "sf.render.sedna-ringworld-arc.root",
       "primitiveIndex": 0,
-      "vertexCount": 1103
+      "vertexCount": 585
     },
     {
       "bounds": {
         "max": [
           0.750257907126913,
-          0.08493369974273948,
+          0.08493370160538463,
           0.751032703339455
         ],
         "min": [
           -0.30999483533889605,
-          0.04501858959004325,
+          0.0450185914526884,
           -0.7490491542875245
         ]
       },
       "drawMode": 4,
-      "geometryHash": "944843ef6cc5d8e308fa29a7805313017a3351028b1f2bd8d6e41135fa830817",
+      "geometryHash": "e6d383d544d943280c3aad2cd8d2f4983c2772121f31287e904451094dbc9737",
       "id": "sf.render.sedna-ringworld-arc.root.primitive.1",
       "indexCount": 648,
       "indexed": true,
-      "materialHash": "e449cb6acbf99a5dbce2378207d685afc1dbb58f24fb71d1cdad126dc2e17ffc",
+      "materialHash": "563436b4156d6cfd367392bf2284fc9df8468fecbd8e16fb027a6470f5486f1c",
       "materialPipelineKey": "root",
       "meshName": "place_sedna_ringworld_arc",
       "nodeId": "sf.render.sedna-ringworld-arc.root",
       "primitiveIndex": 1,
-      "vertexCount": 514
+      "vertexCount": 432
     }
   ],
   "hlods": [],
@@ -115,8 +115,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "8219e8f5ca4c8532443bd7fb0b193ea9e6490582d754afb17d93278394bd04c9",
-      "id": "material:8219e8f5ca4c8532443bd7fb",
+      "hash": "0e179051824a22d0aa8ead7c7de2f34e8a3033a3bd8997f4a091252f3c26e95c",
+      "id": "material:0e179051824a22d0aa8ead7c",
       "name": "RingworldArcShell",
       "pipelineKey": "opaque:double",
       "textures": [
@@ -125,12 +125,18 @@
           "name": "sedna_city_deck",
           "slot": "baseColor",
           "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_df2d330b14",
+          "slot": "normal",
+          "uri": null
         }
       ]
     },
     {
-      "hash": "e449cb6acbf99a5dbce2378207d685afc1dbb58f24fb71d1cdad126dc2e17ffc",
-      "id": "material:e449cb6acbf99a5dbce23782",
+      "hash": "563436b4156d6cfd367392bf2284fc9df8468fecbd8e16fb027a6470f5486f1c",
+      "id": "material:563436b4156d6cfd367392bf",
       "name": "RingworldCityGrid",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -138,6 +144,12 @@
           "colorSpace": "srgb",
           "name": "sedna_city_deck",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_df2d330b14",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -160,7 +172,7 @@
         0.9999223351478577,
         0,
         0.1996857225894928,
-        0.02500000223517418,
+        0.02500000409781933,
         0,
         1
       ],
@@ -187,7 +199,7 @@
         0.9999223351478577,
         0,
         0.1996857225894928,
-        0.02500000223517418,
+        0.02500000409781933,
         0,
         1
       ]
@@ -208,7 +220,7 @@
         0.9999223351478577,
         0,
         0.1996857225894928,
-        0.02500000223517418,
+        0.02500000409781933,
         0,
         1
       ],
@@ -235,7 +247,7 @@
         0.9999223351478577,
         0,
         0.1996857225894928,
-        0.02500000223517418,
+        0.02500000409781933,
         0,
         1
       ]
@@ -246,36 +258,36 @@
       "sha256": "1c6e727880619e4640f14d798b61f7549ab45864c3e25d5fc1201bfdfc2da986"
     },
     "sourceGlb": {
-      "bytes": 173520,
-      "sha256": "585f0bd93e064c04ce6ffd42ce4cb701c8a1a044f09f77c2d7b474f88f8bc269",
+      "bytes": 689496,
+      "sha256": "430f1624f2160802a1b20a2f274416a9174417abe03b3fbf7c130c377aa7615c",
       "uri": "place_sedna_ringworld_arc.glb"
     },
     "sourceManifest": {
-      "bytes": 3390,
-      "sha256": "01ffff3f976893fdcb254d26d31e11acb5343c5579e4b45e299cd3667c9300db",
+      "bytes": 3804,
+      "sha256": "ca8aaf6d632f85664a85d992b040e62ebe15d9a0436b28f1893b289f7ec665f5",
       "uri": "assets/ships/render-packages/inputs/sedna-ringworld-arc.json"
     }
   },
   "render": {
-    "bytes": 108664,
-    "sha256": "1b2f61a52e63f7a1081cafba3815ea6e1af9659c5e366d11bb475c5f01d60408",
+    "bytes": 673344,
+    "sha256": "2fc90b98adb7ac09b044695a77c8dd7d72fe67d5827a429094e06c48706f8cdf",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0.19968572258949274,
-        0.02500000223517418,
+        0.02500000409781933,
         0
       ],
       "max": [
         1.0000325069738691,
-        0.08993834658145676,
+        0.08993834844410191,
         0.9999223351478577
       ],
       "min": [
         -0.6006610617948837,
-        -0.0399383421111084,
+        -0.03993834024846325,
         -0.9999223351478577
       ],
       "size": [
@@ -285,7 +297,7 @@
       ]
     },
     "hidden": [],
-    "legacyPart": false,
+    "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
       "hull": 2
@@ -320,14 +332,15 @@
           0.9999223351478577,
           0,
           0.1996857225894928,
-          0.02500000223517418,
+          0.02500000409781933,
           0,
           1
         ],
         "name": "place_sedna_ringworld_arc_1",
         "planIndex": 2,
         "tags": {
-          "canopy": false
+          "canopy": false,
+          "lod": "lod0"
         }
       },
       {
@@ -346,14 +359,15 @@
           0.9999223351478577,
           0,
           0.1996857225894928,
-          0.02500000223517418,
+          0.02500000409781933,
           0,
           1
         ],
         "name": "place_sedna_ringworld_arc_2",
         "planIndex": 3,
         "tags": {
-          "canopy": false
+          "canopy": false,
+          "lod": "lod0"
         }
       }
     ],
@@ -361,19 +375,19 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_sedna_ringworld_arc.glb"
   },
-  "runtimeHash": "3a5a09cc2099a709ca01f91b240d3f3ce28d4ba0acb7c409c6ced77e965a317a",
+  "runtimeHash": "7612f62e483611c746a54f8a520d87044be11f6eb4687f96968f8980b929fa26",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           1.0000325069738691,
-          0.08993834658145676,
+          0.08993834844410191,
           0.9999223351478577
         ],
         "min": [
           -0.6006610617948837,
-          -0.0399383421111084,
+          -0.03993834024846325,
           -0.9999223351478577
         ]
       },

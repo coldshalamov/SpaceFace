@@ -22,6 +22,35 @@ const DRY = process.argv.includes('--dry-run');
 if (!reportArg) throw new Error('Usage: node scripts/fleet/record-material-pass.mjs --report=<capture report.json> [--dry-run]');
 const reportPath = path.resolve(ROOT, reportArg.slice(9));
 const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+
+// A matched gameplay measurement, when one exists, belongs in every event's performance field: the
+// per-package draw count says what one prop costs, and the route measurement says what the frame
+// actually ran at. Written by .devshots/zcode-esk/measure-gameplay-perf.mjs.
+const PERF_PATH = '.devshots/material-pass-capture/gameplay-perf.json';
+let gameplayPerf = null;
+try {
+  const perf = JSON.parse(fs.readFileSync(path.join(ROOT, PERF_PATH), 'utf8'));
+  if (Number.isFinite(perf.fps)) {
+    gameplayPerf = `${perf.fps} fps / ${perf.meanFrameMs} ms mean frame (p50 ${perf.p50} ms, p95 ${perf.p95} ms) `
+      + `on ${perf.gpu?.renderer || 'unknown GPU'} at ${perf.viewport}, ${perf.mode} mode, ${perf.drawCalls} draws / `
+      + `${perf.triangles} triangles, ${perf.geometries} geometries, ${perf.textures} textures `
+      + `(${perf.measuredAt.slice(0, 10)})`;
+  }
+} catch { /* no gameplay measurement captured; the per-package number stands alone */ }
+
+// Windows surfaces an antivirus/indexer scan of a freshly written event file as UNKNOWN/EPERM/EBUSY.
+// The render-package compiler retries the same codes for the same reason; a bounded retry keeps a
+// whole batch from failing at one file while a non-transient code still throws immediately.
+const RETRYABLE_WRITE_CODES = new Set(['UNKNOWN', 'EPERM', 'EBUSY', 'EACCES']);
+function writeFileWithRetry(file, contents) {
+  for (let attempt = 0; ; attempt++) {
+    try { fs.writeFileSync(file, contents); return; } catch (error) {
+      if (!RETRYABLE_WRITE_CODES.has(error.code) || attempt >= 8) throw error;
+      const until = Date.now() + 50 * (attempt + 1);
+      while (Date.now() < until) { /* wait out the scanner */ }
+    }
+  }
+}
 const captureRoot = path.dirname(reportPath);
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -144,11 +173,15 @@ for (const capture of report.captured || []) {
     ruleAnswers: ruleLines,
     evidence,
     remaining: event.remaining || 'Inspect the ordinary player route and measure gameplay cost.',
-    performance: event.performance || `${frames[0]?.draws ?? '?'} draws at the inspect framing; gameplay frame time unmeasured.`,
+    performance: [
+      `${frames[0]?.draws ?? '?'} draws at the inspect framing (this package alone).`,
+      gameplayPerf ? `Matched gameplay frame: ${gameplayPerf}.` : 'Gameplay frame time unmeasured for this batch.',
+      event.performance && !/draws? at the inspect framing/i.test(event.performance) ? `Prior note: ${event.performance}` : null,
+    ].filter(Boolean).join(' '),
     ...(event.previousVerifiedSha256 ? { previousVerifiedSha256: event.previousVerifiedSha256 } : {}),
   };
 
-  if (!DRY) fs.writeFileSync(eventPath, `${JSON.stringify(next, null, 2)}\n`);
+  if (!DRY) writeFileWithRetry(eventPath, `${JSON.stringify(next, null, 2)}\n`);
   recorded.push({ key: pkg.key, frames: relativeFrames.length, draws: frames[0]?.draws ?? null, sha256: answers.sha256.slice(0, 12) });
 }
 

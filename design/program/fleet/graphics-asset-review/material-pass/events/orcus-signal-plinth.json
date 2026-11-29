@@ -1,16 +1,28 @@
 {
   "packageKey": "orcus-signal-plinth",
-  "packageSha256": "e16b8e831ac04b560038e0dbddd0bd5775cdb88583cb25214f269a5734c2c8b9",
+  "packageSha256": "7a806692332b95f57c01bd5c03d0d8bb4da2b05bb3110b0c4735f003ee2626ed",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Plinth appears as plain boxes and a colored lamp in isolation; inspect in its Adventure sector. The development-source preview shows carved stone detail while retaining the signal. The final packaged view was checked with other scene meshes hidden to remove an overlapping preview artifact.",
+  "reviewed": "Isolated packaged inspect view. Plinth appears as plain boxes and a colored lamp in isolation; inspect in its Adventure sector. The development-source preview shows carved stone detail while retaining the signal. The final packaged view was checked with other scene meshes hidden to remove an overlapping preview artifact. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (4 draws) through the packaged-file look harness, package sha256 7a806692332b.",
   "changes": "Added mapped carved-stone detail using one new shared compressed image; the landmark geometry and signal material were retained.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 albedo factors are near-white",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 2 materials, 4 draws at the inspect framing",
+    "R22 2 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/world-material-review-b/place_orcus_signal_plinth_inspect.png",
     ".devshots/world-material-review-b/_sheet_inspect.png",
     ".devshots/monolith-stone-candidate/__codex_place_orcus_signal_plinth_inspect.png",
     "test/monolith-stone-surfaces.test.mjs",
-    ".devshots/monolith-stone-packaged-isolated/place_orcus_signal_plinth_inspect.png"
+    ".devshots/monolith-stone-packaged-isolated/place_orcus_signal_plinth_inspect.png",
+    ".devshots/material-pass-capture/frames/orcus-signal-plinth-inspect.png"
   ],
   "remaining": "Inspect in its Adventure sector, review simple geometry, and assess gameplay frame time and GPU texture residency.",
-  "performance": "Packed primitive and triangle counts unchanged; one 77,598-byte compressed image is shared across the two packages. Gameplay performance and GPU memory are unmeasured."
+  "previousVerifiedSha256": "e16b8e831ac04b560038e0dbddd0bd5775cdb88583cb25214f269a5734c2c8b9",
+  "performance": "Packed primitive and triangle counts unchanged; one 77,598-byte compressed image is shared across the two packages. Gameplay performance and GPU memory are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b0bd9dc196455b5fae944be0672990c8d85a6a967b70786b322bbc0f9b368b0e",
+  "contentHash": "82627aae3023c8d7ec7741dd5c6b91b8276859f1cb8884619f55193bb19272df",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -686,7 +686,7 @@
       "id": "sf.render.rock-junk-monolith.mesh.lod0-stone-deep.primitive.0",
       "indexCount": 11520,
       "indexed": true,
-      "materialHash": "368689ec14bfc79e9b930210a478d364b31e7de74e3145c8a163e0080e32a188",
+      "materialHash": "efe0444a327aca991a96fd2737f75823ac2f6117fd8f2e719398fd63e8859ea2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_deep",
       "nodeId": "sf.render.rock-junk-monolith.mesh.lod0-stone-deep",
@@ -711,7 +711,7 @@
       "id": "sf.render.rock-junk-monolith.mesh.lod0-stone.primitive.0",
       "indexCount": 3960,
       "indexed": true,
-      "materialHash": "d63926f6e55ecf495b96e018471309b0a4d106f865120cbc6380b91eaa6783c9",
+      "materialHash": "68ebff49ca66beccef7bfd9feab9272a55ba0ad29105a3f0183775a6e01e24ec",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.rock-junk-monolith.mesh.lod0-stone",
@@ -836,7 +836,7 @@
       "id": "sf.render.rock-junk-monolith.mesh.lod1-stone-deep.primitive.0",
       "indexCount": 4728,
       "indexed": true,
-      "materialHash": "368689ec14bfc79e9b930210a478d364b31e7de74e3145c8a163e0080e32a188",
+      "materialHash": "efe0444a327aca991a96fd2737f75823ac2f6117fd8f2e719398fd63e8859ea2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_deep",
       "nodeId": "sf.render.rock-junk-monolith.mesh.lod1-stone-deep",
@@ -861,7 +861,7 @@
       "id": "sf.render.rock-junk-monolith.mesh.lod1-stone.primitive.0",
       "indexCount": 2715,
       "indexed": true,
-      "materialHash": "d63926f6e55ecf495b96e018471309b0a4d106f865120cbc6380b91eaa6783c9",
+      "materialHash": "68ebff49ca66beccef7bfd9feab9272a55ba0ad29105a3f0183775a6e01e24ec",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.rock-junk-monolith.mesh.lod1-stone",
@@ -986,7 +986,7 @@
       "id": "sf.render.rock-junk-monolith.mesh.lod2-stone-deep.primitive.0",
       "indexCount": 1920,
       "indexed": true,
-      "materialHash": "368689ec14bfc79e9b930210a478d364b31e7de74e3145c8a163e0080e32a188",
+      "materialHash": "efe0444a327aca991a96fd2737f75823ac2f6117fd8f2e719398fd63e8859ea2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_deep",
       "nodeId": "sf.render.rock-junk-monolith.mesh.lod2-stone-deep",
@@ -1011,7 +1011,7 @@
       "id": "sf.render.rock-junk-monolith.mesh.lod2-stone.primitive.0",
       "indexCount": 1281,
       "indexed": true,
-      "materialHash": "d63926f6e55ecf495b96e018471309b0a4d106f865120cbc6380b91eaa6783c9",
+      "materialHash": "68ebff49ca66beccef7bfd9feab9272a55ba0ad29105a3f0183775a6e01e24ec",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.rock-junk-monolith.mesh.lod2-stone",
@@ -1049,11 +1049,24 @@
   "lods": [],
   "materials": [
     {
-      "hash": "368689ec14bfc79e9b930210a478d364b31e7de74e3145c8a163e0080e32a188",
-      "id": "material:368689ec14bfc79e9b930210",
-      "name": "Material_Stone_deep",
+      "hash": "68ebff49ca66beccef7bfd9feab9272a55ba0ad29105a3f0183775a6e01e24ec",
+      "id": "material:68ebff49ca66beccef7bfd9f",
+      "name": "Material_Stone",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "cd04b88fd2233605d8741287026e8945056d0c8372b14bbc04c703fab8f7668b",
@@ -1088,13 +1101,6 @@
       ]
     },
     {
-      "hash": "d63926f6e55ecf495b96e018471309b0a4d106f865120cbc6380b91eaa6783c9",
-      "id": "material:d63926f6e55ecf495b96e018",
-      "name": "Material_Stone",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "dcb7939f25f17a39fd436817e9d90044aa570a688913c93f4792783589c4610f",
       "id": "material:dcb7939f25f17a39fd436817",
       "name": "Material_Warning",
@@ -1122,6 +1128,26 @@
           "colorSpace": "linear",
           "name": "forge_panel_orm",
           "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "efe0444a327aca991a96fd2737f75823ac2f6117fd8f2e719398fd63e8859ea2",
+      "id": "material:efe0444a327aca991a96fd27",
+      "name": "Material_Stone_deep",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -2152,19 +2178,19 @@
       "sha256": "3e370f2f9dc2e12ece753604dd33a3d5981107832ca05022e4a9de51e1d9545a"
     },
     "sourceGlb": {
-      "bytes": 516336,
-      "sha256": "d26363474425d95254e28aab3e75583a3a6c1793b8e4568cf32acebcfae48757",
+      "bytes": 828324,
+      "sha256": "a302fbc1edfbb2921ebdd94e1fb51c729cdd3d2fef3b858fd5b7fb3250742e03",
       "uri": "place_rock_junk_monolith.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 520444,
-    "sha256": "ead33de9225426d5b7c4f8f2f5c98200a7e5403fcf3a6ac6ee166f0e9d575286",
+    "bytes": 832428,
+    "sha256": "fc06fed51f659a58be89906d4980294f33462bb81b545a70a9df0bf00d52ec3e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3404,7 +3430,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rock_junk_monolith.glb"
   },
-  "runtimeHash": "68a2f45161b8775b278b1d224334272de2dd207a9c1f719c4997b0923732106c",
+  "runtimeHash": "ab514dc590584510a0291b604434cef96c20b631dd7e99a29fe6e249d4bf0f33",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

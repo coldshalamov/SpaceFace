@@ -391,7 +391,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c81b556673e53088a58f0fc512a13654471a38c1e7332e2cfada7156a616c3d0",
+  "contentHash": "d03cac16cbc4d49569c20746089c31b511fda1cbecfdadc8574d6869d3a602df",
   "dynamicGroups": [
     {
       "id": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-armor.dynamic",
@@ -4982,8 +4982,8 @@
       "uri": "kilnback_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -8456,7 +8456,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kilnback_lod1.glb"
   },
-  "runtimeHash": "758d3fdc89bf548b7ab62138eb1a76de32322ac9d214d32eefa9dece69cf384a",
+  "runtimeHash": "c9a3500f3c2372522842c60920916c81baa2548541155135f524551eefc86475",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -29,8 +29,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           0.015
         ],
         "halfExtentsM": [
@@ -39,12 +39,12 @@
           1.615
         ]
       },
-      "bytes": 13932,
-      "sha256": "44089d5f2aed6141233bf124e7d145817f1e99effbf2a8cf7623a7da121744a2",
+      "bytes": 1099980,
+      "sha256": "6cdab654bf86b44a3029f8a42b045b4c8e9266626e699b0d46bd5e133201b248",
       "family": "cargo",
-      "role": "Berth-standard 6x3x3 freight pod \u2014 the unit of this economy",
+      "role": "Berth-standard 6x3x3 freight pod — the unit of this economy",
       "states": "active=racked/clamped; abandoned=drifting loose; see _breached variant",
-      "placement": "racks, hauler spines, platform decks, customs cradles \u2014 everywhere",
+      "placement": "racks, hauler spines, platform decks, customs cradles — everywhere",
       "lodPlan": "LOD1: body+end frames; LOD2: single box"
     },
     {
@@ -63,8 +63,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           0.175
         ],
         "halfExtentsM": [
@@ -73,8 +73,8 @@
           1.775
         ]
       },
-      "bytes": 30256,
-      "sha256": "ec236cd614cb04e1fe3d113bce18ba3c0668edce5a1ed6c887229004e5df2951",
+      "bytes": 1286840,
+      "sha256": "f711a8bade8c4fdd927b153e3afd81164c5ba5ab92d57db78e21e98cdcc49e31",
       "family": "cargo",
       "role": "volatile-cargo pod: white shell, red banding, relief domes",
       "states": "as cargo_pod_standard; hazard read must survive LOD1",
@@ -95,7 +95,7 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
+          0,
           -1.518,
           -0.074
         ],
@@ -105,8 +105,8 @@
           1.704
         ]
       },
-      "bytes": 24428,
-      "sha256": "992af8fc56dba3d3900817312d655b72f5a366854f37fbfdd54444fe4d388c10",
+      "bytes": 1278544,
+      "sha256": "df71b608691082ac7ccd99220bc7fae9ea90b5f55c2d1539500a9997fb7d175f",
       "family": "cargo",
       "role": "breached pod: torn flank, spilled crates, no lights",
       "states": "this IS the damaged state of cargo_pod_standard",
@@ -129,8 +129,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           0.654
         ],
         "halfExtentsM": [
@@ -139,8 +139,8 @@
           2.654
         ]
       },
-      "bytes": 714692,
-      "sha256": "756667dd8665fbde4c6c28f48ed3cee437f14aae423717b75a2c3ff59ef50ab8",
+      "bytes": 2456924,
+      "sha256": "6863cfd94fbc574e763742d344ca60efaa01f6ad9622c694d2abcb8116e3bdc0",
       "family": "cargo",
       "role": "open-top bulk ore box, load proud of the rim (show your mass)",
       "states": "active=ore mound present; abandoned=empty box (subtraction)",
@@ -165,8 +165,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           1.78
         ],
         "halfExtentsM": [
@@ -175,8 +175,8 @@
           5.85
         ]
       },
-      "bytes": 329220,
-      "sha256": "07433358ac38ffd77d424e6a1bfa9a68092483ffa21e1030e2c0616fe11e4339",
+      "bytes": 1513560,
+      "sha256": "ad2a1f52898ed8fcf9b67eef1ca94e6a411e08603856e5ed8b5fe003cf4de0a3",
       "family": "cargo",
       "role": "six-bay pod rack; the lit green bay says \"space available\"",
       "states": "active=pods+bay lamps; see _abandoned variant",
@@ -207,8 +207,8 @@
           5.741
         ]
       },
-      "bytes": 244912,
-      "sha256": "3868d64ecf83f8bb5d77884b3788035d00130ebba420a19c1286300f66de5f73",
+      "bytes": 1402848,
+      "sha256": "46cedd3c38dd0e963de5f2429232ec117b45a6a8b128144f48c1a6867974b295",
       "family": "cargo",
       "role": "stripped dead rack: cargo gone, lamps gone, one leg buckled",
       "states": "this IS the abandoned state of container_rack",
@@ -233,7 +233,7 @@
         "kind": "box",
         "centerM": [
           6.25,
-          0.0,
+          0,
           5.175
         ],
         "halfExtentsM": [
@@ -242,12 +242,12 @@
           5.225
         ]
       },
-      "bytes": 70728,
-      "sha256": "5d1e207f42ffa9890edcbd84b11d334f88fc3762dcdc84ea2ef51a8c15436442",
+      "bytes": 1171524,
+      "sha256": "54da7a113613b232dd2c1295bc7ff5dfb475334b74d329f4fc726ccafba3280a",
       "family": "cargo",
       "role": "slew-ring cargo crane, two-segment boom, four-finger grapple",
       "states": "active=boom out+flood on; cold=boom parked over counterweight (pose at instancing)",
-      "placement": "freight platforms, refinery aprons, dock edges \u2014 reach must overlap a rack",
+      "placement": "freight platforms, refinery aprons, dock edges — reach must overlap a rack",
       "lodPlan": "LOD1: booms as boxes; LOD2: post+single bent box"
     },
     {
@@ -267,7 +267,7 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          2.0,
+          2,
           0.1,
           3.808
         ],
@@ -277,8 +277,8 @@
           3.808
         ]
       },
-      "bytes": 47752,
-      "sha256": "4a757f274d98748389aee75b2e9b27a3e4345a338674a17f1c239c41d31bc321",
+      "bytes": 1613036,
+      "sha256": "ddadbe939f9f11ed9a9980c1c94b05d868446e6b08cb70088a7a70781b482fe1",
       "family": "cargo",
       "role": "volatile transfer manifold: risers, insulated hose boom, drip shield",
       "states": "active=flood lit, hose down to coupler; cold=hose racked vertical (re-pose)",
@@ -302,7 +302,7 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
+          0,
           -0.025,
           4.142
         ],
@@ -312,8 +312,8 @@
           4.992
         ]
       },
-      "bytes": 224744,
-      "sha256": "044ee39801e304af5993a4efce1392da48cbe766019ad3dd9b16d5ee35291c28",
+      "bytes": 1373796,
+      "sha256": "d8dce3f98d69d48ef0fa3b25c859c918feee2ce7e03ecf01ae07e8407d51cbc4",
       "family": "cargo",
       "role": "open freight deck: rack rows, crew cab, flood masts, handed approach",
       "states": "active=pods+lights; abandoned=strip pods, kill lights, keep hazard edge",
@@ -337,8 +337,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           -1.63
         ],
         "halfExtentsM": [
@@ -347,12 +347,12 @@
           5.87
         ]
       },
-      "bytes": 114044,
-      "sha256": "afdc5297fddd7fa283a70d5dfd6f9d99f00983441835b3d2a87559e995eb0c3e",
+      "bytes": 1229144,
+      "sha256": "19d2ce4dfeeebfd0efb0db3ad576b8af6ac2d6822f692004434c5ba5975214a5",
       "family": "mining",
       "role": "anchored seam drill: four outrigger anchors, ring deck, lit bit",
       "states": "active=amber floods on bit; see _cold variant (stowed+dark)",
-      "placement": "ON an asteroid seam \u2014 feet must contact rock; pairs with power_skid via trunk",
+      "placement": "ON an asteroid seam — feet must contact rock; pairs with power_skid via trunk",
       "lodPlan": "LOD1: legs as boxes; LOD2: house+column silhouette"
     },
     {
@@ -369,8 +369,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           -1.128
         ],
         "halfExtentsM": [
@@ -379,8 +379,8 @@
           5.073
         ]
       },
-      "bytes": 88028,
-      "sha256": "0adbd335c5077b73c9daf1ea241b93491515bad3a6aa689770ef813d19288424",
+      "bytes": 1488308,
+      "sha256": "494767e886cdaf1195ef73b863949f725c0c179fdffdb4157b6904c97f9e05f6",
       "family": "mining",
       "role": "cold drill: bit stowed and clamped on deck, hatch dogged, no light",
       "states": "this IS the cold/inactive state of drill_platform",
@@ -390,7 +390,7 @@
     {
       "id": "crusher_module",
       "status": "design_candidate",
-      "triangles": 640,
+      "triangles": 656,
       "sizeM": [
         11.954,
         10.889,
@@ -405,7 +405,7 @@
         "kind": "box",
         "centerM": [
           -0.532,
-          0.0,
+          0,
           1.93
         ],
         "halfExtentsM": [
@@ -414,8 +414,8 @@
           4.625
         ]
       },
-      "bytes": 62516,
-      "sha256": "60a635505ba228622fe5b3d392854beac35368c3af7736b56741be9dc1a5e0fe",
+      "bytes": 1436936,
+      "sha256": "76fb6f1e24d893fde11e1913b6c2e1e810daba3cdf8eee7f1e24c9f56ab09915",
       "family": "mining",
       "role": "jaw crusher: funnel hopper, armored cheeks, scorched discharge chute",
       "states": "active=feed lumps+amber light; cold=empty hopper, no light",
@@ -440,7 +440,7 @@
         "kind": "box",
         "centerM": [
           0.094,
-          0.0,
+          0,
           1.699
         ],
         "halfExtentsM": [
@@ -449,8 +449,8 @@
           3.699
         ]
       },
-      "bytes": 85032,
-      "sha256": "478a4a066d241f73180a2cb60d59dff6f005b12a14f2919b50188475d9332e17",
+      "bytes": 1487400,
+      "sha256": "9bda7d250c3649ee5a93327210bde3310b8a9ab2755e432c277c7b32537e72e7",
       "family": "mining",
       "role": "inclined grizzly screen over three grade hoppers with tell-tale lamps",
       "states": "active=feed on screen, lamps lit; cold=bare screen, dark",
@@ -474,7 +474,7 @@
         "kind": "box",
         "centerM": [
           0.455,
-          0.0,
+          0,
           0.02
         ],
         "halfExtentsM": [
@@ -483,8 +483,8 @@
           2.88
         ]
       },
-      "bytes": 130088,
-      "sha256": "d4a11c9e473fba823f6dfb4e8bcd483d267b2b3809d5fb6bd87d2e39c6e7afd8",
+      "bytes": 1251404,
+      "sha256": "e4d286aafed4b0c7091fddf7793f8c37186056e489a5d70f55caddd313a64fb2",
       "family": "mining",
       "role": "three formed spheres in a hazard-ended cradle + insulated downpipe",
       "states": "active=level lamp; abandoned=lamp gone, one dome scorched",
@@ -496,7 +496,7 @@
       "status": "design_candidate",
       "triangles": 880,
       "sizeM": [
-        17.0,
+        17,
         1.6,
         7.05
       ],
@@ -507,8 +507,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           2.475
         ],
         "halfExtentsM": [
@@ -517,8 +517,8 @@
           3.525
         ]
       },
-      "bytes": 57356,
-      "sha256": "b98f6450a24a211d704ee928346d29502ef37953938a32e754cbe1d3da043106",
+      "bytes": 1155268,
+      "sha256": "6826a6ef1e476b079eeb86d44bae0db50b2e7ab88d8e88f6a463e6d2f4fc6d98",
       "family": "mining",
       "role": "six-fin heat rejection bank, cores glowing furnace-amber",
       "states": "active=hot cores; cold=swap cores to esk_bare_steel at instancing (dark fins)",
@@ -530,7 +530,7 @@
       "status": "design_candidate",
       "triangles": 2824,
       "sizeM": [
-        27.0,
+        27,
         4.6,
         6.83
       ],
@@ -552,8 +552,8 @@
           3.415
         ]
       },
-      "bytes": 162508,
-      "sha256": "e02f6c1365ac300bb7a0edd90c558b25697345343c3b7e02d2410eee07916106",
+      "bytes": 1293156,
+      "sha256": "a3e09725f6909c45e45188961876b49b4a02319f42849b760cbfa5c6f44a71ac",
       "family": "mining",
       "role": "24 m span-gauge bucket conveyor with drive house, part-loaded",
       "states": "active=loaded buckets+lamps; abandoned=empty buckets, belt gap, dark",
@@ -586,8 +586,8 @@
           6.545
         ]
       },
-      "bytes": 46748,
-      "sha256": "42e3b1de45126dfffe4a2b99468de6016fd5e75de027b0743e52701668888852",
+      "bytes": 1141408,
+      "sha256": "e93a71d75d2d9bab18596aa37df449a23738348a7d39ac7a6ae06f06b8179c26",
       "family": "mining",
       "role": "yard mast in extraction fit: three amber floods + claim strobe",
       "states": "active=lit; cold=dark (the unlit yard is a dead yard)",
@@ -599,7 +599,7 @@
       "status": "design_candidate",
       "triangles": 1716,
       "sizeM": [
-        4.0,
+        4,
         20.1,
         10.711
       ],
@@ -612,17 +612,17 @@
         "kind": "box",
         "centerM": [
           0.45,
-          0.0,
+          0,
           5.314
         ],
         "halfExtentsM": [
-          2.0,
+          2,
           10.05,
           5.356
         ]
       },
-      "bytes": 98404,
-      "sha256": "f4c48993ba7119b6a5a08c9a7462aaba2ae9164a6a45834276ab05979eb7fdbb",
+      "bytes": 1209084,
+      "sha256": "371e7e7b9ab362f1b46e5f3cbb94e07e3ab2a6afb3732b6697f9586f7ba5c0fb",
       "family": "service",
       "role": "portal gantry a small hull parks under: trolley hoist + tool booms",
       "states": "active=blue-white floods down; cold=trolley parked at leg, dark",
@@ -645,7 +645,7 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
+          0,
           0.03,
           3.094
         ],
@@ -655,12 +655,12 @@
           4.576
         ]
       },
-      "bytes": 35212,
-      "sha256": "7e42f9e79e1f2aa0619aa141d28f0fe2c68efe3e8bbc1992d8fc355f159acaf1",
+      "bytes": 1888248,
+      "sha256": "7b3207bd8359d4f142bff34e2697c1adba1f42a34aba597ff091e29854eb2d9c",
       "family": "service",
       "role": "clamp-on hull scaffold: two work decks, parts basket, rail lamps",
       "states": "active=lamps lit; see _bent variant",
-      "placement": "clamped to a hull or frame under repair \u2014 clamp jaws must touch the client",
+      "placement": "clamped to a hull or frame under repair — clamp jaws must touch the client",
       "lodPlan": "LOD1: rails merged; LOD2: open box"
     },
     {
@@ -687,13 +687,13 @@
           4.576
         ]
       },
-      "bytes": 24192,
-      "sha256": "b96ee8dd4678cc5120efb192b72ea919c7178ff3ab47e5ff4a75185ac7ba3fca",
+      "bytes": 1874092,
+      "sha256": "e499acb1f392d1d1def477914512770146cd2f7d6b1a1ab02a264a687e754e48",
       "family": "service",
       "role": "impact-bent scaffold: kinked posts, sprung deck, one clamp gone",
       "states": "this IS the damaged state of repair_scaffold",
       "placement": "accident sites, hard-luck yards, salvage auctions",
-      "lodPlan": "as repair_scaffold \u2014 the kink must survive LOD1"
+      "lodPlan": "as repair_scaffold — the kink must survive LOD1"
     },
     {
       "id": "construction_frame",
@@ -712,7 +712,7 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
+          0,
           1.932,
           0.583
         ],
@@ -722,8 +722,8 @@
           4.063
         ]
       },
-      "bytes": 119188,
-      "sha256": "fb5c5719f4776f43c61948412e17f494dc5db085939f5c15bf4972f747fe639a",
+      "bytes": 1526256,
+      "sha256": "6677e1dc1df91dfd87a3b5740df7fc8011e6e1458705f3bc769d8810770fc7ae",
       "family": "service",
       "role": "26 m keel section mid-build: skinned aft, bare ribs forward, panels staged",
       "states": "this asset IS the under-construction state; completed = a future hull",
@@ -747,7 +747,7 @@
         "kind": "box",
         "centerM": [
           0.414,
-          0.0,
+          0,
           0.015
         ],
         "halfExtentsM": [
@@ -756,8 +756,8 @@
           0.415
         ]
       },
-      "bytes": 26892,
-      "sha256": "9003f3c5cfc050160ca2b2e2d5aa11aad486e7ee0512b1fb7064c502dc64fa25",
+      "bytes": 1407400,
+      "sha256": "edf3bc30925899578f7a606c7ae7c6fe50a4bbd7c02d15a9fbec6035598b6b07",
       "family": "service",
       "role": "1.9 m free-flying welder: twin manipulators, torch, quad thrusters",
       "states": "active=torch lens lit (VFX arc at SOCKET_Torch); stowed=racked on parts_rack",
@@ -770,7 +770,7 @@
       "triangles": 412,
       "sizeM": [
         8.62,
-        4.0,
+        4,
         5.029
       ],
       "parts": 12,
@@ -779,17 +779,17 @@
         "kind": "box",
         "centerM": [
           0.21,
-          0.0,
+          0,
           2.414
         ],
         "halfExtentsM": [
           4.31,
-          2.0,
+          2,
           2.514
         ]
       },
-      "bytes": 30388,
-      "sha256": "325688b1c3ed509076792d47d2199e24a8efcd61d1c2fd4659d81a438e02fd74",
+      "bytes": 1416452,
+      "sha256": "96c2e541934451a2f040da28bd98cfe41eccfc4ee2cbba4061532af41678a1ae",
       "family": "service",
       "role": "A-frame stock rack: leaning mixed hull plates + spar tubes in cradles",
       "states": "full=as built; depleted=fewer plates (subtraction at instancing)",
@@ -803,7 +803,7 @@
       "sizeM": [
         8.249,
         3.484,
-        5.0
+        5
       ],
       "parts": 10,
       "sockets": [
@@ -823,12 +823,12 @@
           2.5
         ]
       },
-      "bytes": 104804,
-      "sha256": "b0e8d6a758899227aaf3d11a456ab33890a8c2a5ba9332eed0a2486142fe49fd",
+      "bytes": 1190288,
+      "sha256": "826a04a375a54ad26e402abd0208387fe0d07d7223d5a4779c6bcba3ee170030",
       "family": "service",
       "role": "portable reactor skid: formed core, hot fin, cabinet, visible cable run",
       "states": "active=amber status+hot fin; cold=dark; see _patched (salvage) variant",
-      "placement": "wherever plant runs \u2014 the trunk should visibly reach what it powers",
+      "placement": "wherever plant runs — the trunk should visibly reach what it powers",
       "lodPlan": "LOD1: core+cabinet; LOD2: single box"
     },
     {
@@ -836,8 +836,8 @@
       "status": "design_candidate",
       "triangles": 768,
       "sizeM": [
-        3.0,
-        3.0,
+        3,
+        3,
         15.82
       ],
       "parts": 11,
@@ -847,8 +847,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           7.91
         ],
         "halfExtentsM": [
@@ -857,8 +857,8 @@
           7.91
         ]
       },
-      "bytes": 47588,
-      "sha256": "d2d39dcadf1b7572fb98be41783bc758a2f1264cb48b3004ae16c3080dce1195",
+      "bytes": 1142684,
+      "sha256": "8e3b8cdf5138695d302589c0d9eb16854c224b7367968cb52d893756e5ea9940",
       "family": "service",
       "role": "yard mast in flood fit: three big white-warm heads (work happens here)",
       "states": "active=lit; cold=dark",
@@ -881,8 +881,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           7.08
         ],
         "halfExtentsM": [
@@ -891,8 +891,8 @@
           7.08
         ]
       },
-      "bytes": 18240,
-      "sha256": "cfa6c47ed5839d283f206d0d8ad41e4e2be3c548aa16bd600eb6b33554d99c6a",
+      "bytes": 1396792,
+      "sha256": "f78dfbb344569bd550bad86703250ba43e67e94252bdc12f9163dea702fe3ab7",
       "family": "law",
       "role": "customs scan pylon: navy monolith, lit aperture slot, white crest",
       "states": "active=slot+aperture lit; the state machine (sweep/lock) is VFX at the socket",
@@ -916,8 +916,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           1.994
         ],
         "halfExtentsM": [
@@ -926,12 +926,12 @@
           2.844
         ]
       },
-      "bytes": 35820,
-      "sha256": "ef84164bca205637ddebb3d1f1899d9b4c21515fe8ece2c5e20a5e8d228d2d21",
+      "bytes": 1888500,
+      "sha256": "9663c9811bc7af5cb93b91358f7c069ada8c5680e15b0883ceaf4fea8e3adcb5",
       "family": "law",
       "role": "floodlit holding dock: clamp cradle, perimeter arc-blue, watch cab",
       "states": "active=strips+floods; occupied=held craft at SOCKET_Berth (instancing)",
-      "placement": "off-lane behind customs pylons \u2014 where the pulled-over go",
+      "placement": "off-lane behind customs pylons — where the pulled-over go",
       "lodPlan": "LOD1: deck+jaws+cab; LOD2: slab with lit edges"
     },
     {
@@ -950,8 +950,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           0.27
         ],
         "halfExtentsM": [
@@ -960,12 +960,12 @@
           2.47
         ]
       },
-      "bytes": 41444,
-      "sha256": "49951374dfe9b7186c7347eec69440da2cc8d00be201c97918c88dd5ecbabd87",
+      "bytes": 1135000,
+      "sha256": "3a3032444b03ebb661c2a1e75ba35d6c7c539498bd9650fff9b0fa5d1e2afa4f",
       "family": "law",
       "role": "interdiction buoy: spiked bicone that reads THREAT, not guidance",
       "states": "armed=strobes lit; the deterrent silhouette works even dark",
-      "placement": "closed lanes, exclusion rings, impound perimeters \u2014 in the flight path",
+      "placement": "closed lanes, exclusion rings, impound perimeters — in the flight path",
       "lodPlan": "LOD1: bicone+4 spikes; LOD2: octahedron"
     },
     {
@@ -984,8 +984,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           6.579
         ],
         "halfExtentsM": [
@@ -994,8 +994,8 @@
           6.621
         ]
       },
-      "bytes": 102208,
-      "sha256": "f24187ffd8b7f83cf4760d27ee1ee14c6f141729302e1d2db1b82f41176937ab",
+      "bytes": 1214176,
+      "sha256": "276a65d16ba945c8834f1022db0cf27ac32b09de0620a7463ee6fe918589942e",
       "family": "law",
       "role": "lane gate: green pass pods on the crossbeam, red hold edges, white crest",
       "states": "open=green lenses; closed=swap to red at instancing (paired lens boxes)",
@@ -1028,8 +1028,8 @@
           6.665
         ]
       },
-      "bytes": 74652,
-      "sha256": "01be0cd5ffd65ea00858b1a39c1944a0e4b219c746118080ff5a26bc85a227aa",
+      "bytes": 1177492,
+      "sha256": "a0f3fa716bd43ba43b818832be0e588b0713a766e8496e0723fe3e7e27aa4404",
       "family": "law",
       "role": "listening mast: one big + two small dishes and a signals drum",
       "states": "active=authority strobe; passive plant otherwise (it just watches)",
@@ -1053,7 +1053,7 @@
         "kind": "box",
         "centerM": [
           0.575,
-          0.0,
+          0,
           4.08
         ],
         "halfExtentsM": [
@@ -1062,8 +1062,8 @@
           4.08
         ]
       },
-      "bytes": 21916,
-      "sha256": "920341746ef8e7da7cd70ef20ba257af6390e9731b6f67443e417619513bf629",
+      "bytes": 1401084,
+      "sha256": "b4a2818d523a7e7f8ea43bd2e2d29613bfbfbda8b5a2c60548b98782e101689a",
       "family": "law",
       "role": "counterweighted lane signal: stacked go/hold/stop faces one approach",
       "states": "live=all three lenses authored; a wiring lane picks the active one",
@@ -1086,8 +1086,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           0.095
         ],
         "halfExtentsM": [
@@ -1096,12 +1096,12 @@
           3.595
         ]
       },
-      "bytes": 56364,
-      "sha256": "5244997837de7a23c2f8471d13f316a249f9704269723a2674ca80e934b851b8",
+      "bytes": 1829676,
+      "sha256": "b8c17ea45591e508e9697e0e7c23e603c4b9e291b8301ca2fde24fe1fbfc4d73",
       "family": "civic",
       "role": "crew habitat capsule: lit window row, airlock collar, solar cross",
       "states": "occupied=windows warm; see _derelict variant",
-      "placement": "clustered near worksites and platforms \u2014 proof somebody sleeps here",
+      "placement": "clustered near worksites and platforms — proof somebody sleeps here",
       "lodPlan": "LOD1: capsule+wings; LOD2: capsule (windows baked)"
     },
     {
@@ -1118,7 +1118,7 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
+          0,
           -0.093,
           0.728
         ],
@@ -1128,8 +1128,8 @@
           3.19
         ]
       },
-      "bytes": 48164,
-      "sha256": "317df505df4a8a2b44c2bfc396652a4fab7c353d210e87ff01e6c8cd78ca4f1c",
+      "bytes": 1819180,
+      "sha256": "f3737e2a649a5ce8fdc97985e2cb4d343ce7bdc5ba6287e2db92b05c62acae09",
       "family": "civic",
       "role": "dead habitat: dark windows, snapped wing, hatch swung open",
       "states": "this IS the derelict state of habitat_pod",
@@ -1154,7 +1154,7 @@
         "kind": "box",
         "centerM": [
           5.427,
-          0.0,
+          0,
           3.479
         ],
         "halfExtentsM": [
@@ -1163,8 +1163,8 @@
           4.329
         ]
       },
-      "bytes": 115924,
-      "sha256": "07ebbb0d957d07d1e6c01bdfedbb62f5686e88434fb995b10e6303c48ca0cbd3",
+      "bytes": 1993052,
+      "sha256": "f7469f7f29ca52551037a0802f9ad3d64d66319effc060b6e42076bc805d04e0",
       "family": "civic",
       "role": "shuttle cradle dock: twin hoops, handed approach light lane, glazed walkway",
       "states": "active=approach lights+cabin glow; cold=dark lane (closed to traffic)",
@@ -1187,8 +1187,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           3.87
         ],
         "halfExtentsM": [
@@ -1197,12 +1197,12 @@
           3.87
         ]
       },
-      "bytes": 68136,
-      "sha256": "39e05c1c85e969359bffba3e79a7f12e608719040d3b5df340ad9d5a23616a17",
+      "bytes": 1460972,
+      "sha256": "a1fe492ebbc189c3b9e6aaed96342b540be0a3feca9ec7b73d7e2bfdeca8fff0",
       "family": "civic",
       "role": "glazed observation dome on a stalk, warm-lit floor, ring balcony",
       "states": "occupied=floor glow; vacant=dark dome",
-      "placement": "platform corners, habitat clusters \u2014 pointed at the best view",
+      "placement": "platform corners, habitat clusters — pointed at the best view",
       "lodPlan": "LOD1: dome+stalk; LOD2: ball on post"
     },
     {
@@ -1231,12 +1231,12 @@
           3.885
         ]
       },
-      "bytes": 59524,
-      "sha256": "0534838b1de57facf97312dbf6d07a8623d2a2a58fa4516d1ded2a7523dbd3f3",
+      "bytes": 1338508,
+      "sha256": "f88440294fbb4426520eeee202174df3284a7328570795e9ace188cd8dfb08e6",
       "family": "civic",
       "role": "relay farm: one big steerable dish, two subs, manned kiosk",
       "states": "live=kiosk glow+rim strobes; dead=dark (a cut-off outpost)",
-      "placement": "habitat clusters, platform edges, claim sites \u2014 aimed at the sky, not the ground",
+      "placement": "habitat clusters, platform edges, claim sites — aimed at the sky, not the ground",
       "lodPlan": "LOD1: dishes as cones; LOD2: pedestal+one cone"
     },
     {
@@ -1256,8 +1256,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           1.85
         ],
         "halfExtentsM": [
@@ -1266,8 +1266,8 @@
           1.85
         ]
       },
-      "bytes": 69996,
-      "sha256": "d84adbcea79f0a307e0b77c593c34ec94d33fbde858e8c48895b3d6bcabade71",
+      "bytes": 1543640,
+      "sha256": "ac5d684d979ad8c237e8e7ea7a971ebe9186b28f13096119f7cb82d7bba34e71",
       "family": "civic",
       "role": "sun-tracking twin-wing array on span-gauge spines, handed tip lights",
       "states": "live=amber status; wings feather edge-on when cold (re-pose at instancing)",
@@ -1300,12 +1300,12 @@
           2.425
         ]
       },
-      "bytes": 24408,
-      "sha256": "59fcb21378283b0f608937196f5226651b9b4c926cd70df422e86d83e9fb3ccd",
+      "bytes": 1404548,
+      "sha256": "fec8402fc70007bbf7e7d81b93c45606d4ed979d6bcd7e2b24c057dc751d6f5c",
       "family": "civic",
       "role": "life-support box: external pipe runs, vent, hatches, lift lugs",
       "states": "running=amber status; failed=dark + one hatch open (instancing)",
-      "placement": "bolted near habitats and cabs \u2014 one per three crewed modules",
+      "placement": "bolted near habitats and cabs — one per three crewed modules",
       "lodPlan": "LOD1: body+fins; LOD2: single box"
     },
     {
@@ -1314,7 +1314,7 @@
       "triangles": 568,
       "sizeM": [
         16.504,
-        4.0,
+        4,
         5.77
       ],
       "parts": 32,
@@ -1326,17 +1326,17 @@
         "kind": "box",
         "centerM": [
           0.252,
-          0.0,
+          0,
           2.885
         ],
         "halfExtentsM": [
           8.252,
-          2.0,
+          2,
           2.885
         ]
       },
-      "bytes": 46688,
-      "sha256": "9ddb5f911b3f7d13a032bd2d1b271c6481ff3c3a64a6c2d7676ceec5bafe5628",
+      "bytes": 1432204,
+      "sha256": "3957332958efba011237cee438157faab69ab714733ab3072545dc0533ab1e66",
       "family": "civic",
       "role": "covered boarding walkway: glow canopy, guide lights, green gate arch",
       "states": "boarding=green gate+guides; closed=gate dark",
@@ -1359,8 +1359,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          0.0,
+          0,
+          0,
           3.738
         ],
         "halfExtentsM": [
@@ -1369,12 +1369,12 @@
           3.738
         ]
       },
-      "bytes": 28392,
-      "sha256": "d5293628a48badbeccdc58aa2bbb4dc42c9453d1e49e691b4e8ecdc432154c10",
+      "bytes": 1127316,
+      "sha256": "5808c9c5e82482970adf0e55ee8c77c63651fd5dd96535c9b52727486fe5694d",
       "family": "salvage",
       "role": "free-standing grab: winch, A-frame, scorched jaws, hooded red lamp",
       "states": "working=jaws at a carcass; idle=jaws hang empty",
-      "placement": "shipbreaking yards, wreck fields \u2014 jaws toward the meat",
+      "placement": "shipbreaking yards, wreck fields — jaws toward the meat",
       "lodPlan": "LOD1: frame+jaws; LOD2: tripod blob"
     },
     {
@@ -1403,8 +1403,8 @@
           2.852
         ]
       },
-      "bytes": 38372,
-      "sha256": "28483b8c2ff2e6e1b581836a3f8820089ebf76061113139d79639a4832bf59b5",
+      "bytes": 1130576,
+      "sha256": "0b46dd2547f369fc9bb3662cde22d70e761318e2b40d2a03829a00e937e4ee96",
       "family": "salvage",
       "role": "scrap holding cage, crushed hull chunks inside, gate swung open",
       "states": "full=junk load; empty=bare cage (subtraction)",
@@ -1427,8 +1427,8 @@
       "collisionProxy": {
         "kind": "box",
         "centerM": [
-          0.0,
-          -0.0,
+          0,
+          0,
           3.172
         ],
         "halfExtentsM": [
@@ -1437,8 +1437,8 @@
           3.743
         ]
       },
-      "bytes": 190156,
-      "sha256": "26bdf32c925d5ba978a8ea9a89b96027f63b58f3142a3721ef76c6435ba34b75",
+      "bytes": 1621288,
+      "sha256": "942f3785b8c2f30115d33d5534fe2dc248735b2ab877c699339313cfd5bc3ad1",
       "family": "salvage",
       "role": "shipbreaking rack: three stripped rib sections, torch scars, part skins",
       "states": "working=sections racked; picked-clean=empty frame",
@@ -1472,8 +1472,8 @@
           2.237
         ]
       },
-      "bytes": 43644,
-      "sha256": "26e9eb4fc77d6022e9fd8dbb4e1062482f0ea00164df264505810a5f57e0942e",
+      "bytes": 1433184,
+      "sha256": "26284c80cf20e91b6d25ff8674316a1fb56bccf9a6cd9dc51b78f135f063624e",
       "family": "salvage",
       "role": "smuggler transfer frame: two stolen-parts berths, hooded light only",
       "states": "live=pod in berth A; the missing nav/strobe lights ARE the tell",
@@ -1506,8 +1506,8 @@
           2.229
         ]
       },
-      "bytes": 59224,
-      "sha256": "f39694ce75d7d9483eac1c3ea2912d35238fadd823c1142e89df10ce293e3973",
+      "bytes": 1157096,
+      "sha256": "2fff1fe07e5d26df7cefb088dee00e1a0636a1c46c9be9f98e814c4d05b7c2e0",
       "family": "salvage",
       "role": "cobbled dock: pod-turned-shack, two-gauge scavenged arm, dim red window",
       "states": "occupied=window glow; the mismatched gauges never change",
@@ -1540,8 +1540,8 @@
           5.805
         ]
       },
-      "bytes": 67964,
-      "sha256": "cab5dfb6fc1fb2d71ccd909c5d975197bcdf983d9437b6d490d902bfc32ea9b6",
+      "bytes": 1349608,
+      "sha256": "ab566f0e22f0b1d16790761127a6669a219535b9d56deddbb16cf28b05dac9db",
       "family": "salvage",
       "role": "pirate ear: leaning spliced mast, stolen navy dish aimed at the lane",
       "states": "watching=hooded tell-tale only; never a strobe",
@@ -1574,8 +1574,8 @@
           2.825
         ]
       },
-      "bytes": 47068,
-      "sha256": "aeed5ec6fca4262582d28f3298e8cb9a0bd689f378c9e0a129a82e2425e3f9b2",
+      "bytes": 1152128,
+      "sha256": "e49be5374cb8d82a304e64985643d35bb3921a4ac46d7d0e306acd336539d32d",
       "family": "salvage",
       "role": "stolen reactor skid: patched core, wrong fin, hooded status lamp",
       "states": "this IS the faction-modified state of power_skid",

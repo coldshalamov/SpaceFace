@@ -1,13 +1,25 @@
 {
   "packageKey": "rock-crystal-boulder",
-  "packageSha256": "76958a57e02d2ad8593f6e1cca8c34575261dc2af6e4da346344aef20ad1d1bc",
+  "packageSha256": "51700f16e1bc7ccdffd2326ad2a040e8bf8812193a1b3ca48892ffd6f6c1e28f",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison across the three size variants. Purple crag surface and crystal spikes read consistently across the family in this view.",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Purple crag surface and crystal spikes read consistently across the family in this view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 51700f16e1bc.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Stone 0.06/0.05/0.08, Material_Stone_deep 0.04/0.03/0.06",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 8 draws at the inspect framing",
+    "R22 2 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/rock-material-review-a/place_rock_crystal_boulder_inspect.png",
-    ".devshots/rock-material-review-a/_sheet_inspect.png"
+    ".devshots/rock-material-review-a/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/rock-crystal-boulder-inspect.png"
   ],
   "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "76958a57e02d2ad8593f6e1cca8c34575261dc2af6e4da346344aef20ad1d1bc",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

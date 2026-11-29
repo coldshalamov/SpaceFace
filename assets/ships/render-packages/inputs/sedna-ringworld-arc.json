@@ -1,0 +1,104 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_sedna_ringworld_arc",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.sedna-ringworld-arc",
+    "dynamicNameIncludes": [],
+    "key": "sedna-ringworld-arc",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/sedna-ringworld-arc/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/sedna-ringworld-arc",
+    "releaseAssetId": "place_sedna_ringworld_arc",
+    "releaseBytes": 689496,
+    "releaseSha256": "430f1624f2160802a1b20a2f274416a9174417abe03b3fbf7c130c377aa7615c",
+    "rootNode": "place_sedna_ringworld_arc",
+    "runtimeAssetId": "place_sedna_ringworld_arc",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_sedna_ringworld_arc.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_sedna_ringworld_arc",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 7,
+    "release": "assets/ships/release/parts/places/place_sedna_ringworld_arc.glb",
+    "releaseBytes": 689496,
+    "releaseSha256": "430f1624f2160802a1b20a2f274416a9174417abe03b3fbf7c130c377aa7615c",
+    "source": "assets/ships/parts/places/place_sedna_ringworld_arc.glb",
+    "sourceBytes": 1328608,
+    "sourceSha256": "beb6f6ae75abda237885b7300115575b95f19ae3c961499a88541ad774d592ed",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_sedna_ringworld_arc",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_sedna_ringworld_arc.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.sedna-ringworld-arc",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sedna-ringworld-arc.mesh.place-sedna-ringworld-arc",
+        "independentlyCulled": false,
+        "mergeBoundary": "place_sedna_ringworld_arc",
+        "node": "place_sedna_ringworld_arc",
+        "parentId": "sf.render.sedna-ringworld-arc.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sedna-ringworld-arc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sedna-ringworld-arc.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "place_sedna_ringworld_arc",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sedna-ringworld-arc.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 689496,
+    "sha256": "430f1624f2160802a1b20a2f274416a9174417abe03b3fbf7c130c377aa7615c",
+    "uri": "assets/ships/release/parts/places/place_sedna_ringworld_arc.glb"
+  }
+}

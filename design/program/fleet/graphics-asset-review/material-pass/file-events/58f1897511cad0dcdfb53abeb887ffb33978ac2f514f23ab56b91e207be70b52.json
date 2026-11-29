@@ -1,0 +1,11 @@
+{
+  "path": "assets/ships/release/surfaces/rock-candidates/ice_normal.png",
+  "sha256": "4216589bac05b526d4c7acc0cfddeb43ae9cac9d7893477d7e010d2f5ee7b5e4",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the normal map on a labeled contact sheet. No direct runtime reference to this candidate directory was found in the source search; its shipping use is unresolved. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png"
+  ]
+}

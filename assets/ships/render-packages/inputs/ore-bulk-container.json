@@ -1,0 +1,177 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_ore_bulk_container",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.ore-bulk-container",
+    "dynamicNameIncludes": [],
+    "key": "ore-bulk-container",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/ore-bulk-container/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/ore-bulk-container",
+    "releaseAssetId": "place_ore_bulk_container",
+    "releaseBytes": 895708,
+    "releaseSha256": "ca6632a0b96dc37a3e1c94708402c561285cc09744dda67dadb374252b7f7ace",
+    "rootNode": "SF_ORE_BULK_CONTAINER_ROOT",
+    "runtimeAssetId": "place_ore_bulk_container",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_ore_bulk_container.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 6,
+    "id": "place_ore_bulk_container",
+    "kind": "part:places",
+    "ktx2Textures": 8,
+    "meshoptBufferViews": 24,
+    "release": "assets/ships/release/parts/places/place_ore_bulk_container.glb",
+    "releaseBytes": 895708,
+    "releaseSha256": "ca6632a0b96dc37a3e1c94708402c561285cc09744dda67dadb374252b7f7ace",
+    "source": "assets/incubator/everyday_space_kit/source/ore_bulk_container.glb",
+    "sourceBytes": 2456924,
+    "sourceSha256": "6863cfd94fbc574e763742d344ca60efaa01f6ad9622c694d2abcb8116e3bdc0",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 8
+  },
+  "runtime": {
+    "assetId": "place_ore_bulk_container",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_ore_bulk_container.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.ore-bulk-container.anchor.socket-hoist-center",
+        "kind": "socket",
+        "node": "SOCKET_Hoist_Center",
+        "parentNodeId": "sf.render.ore-bulk-container.root"
+      }
+    ],
+    "assetId": "sf.render.ore-bulk-container",
+    "collisions": [
+      {
+        "id": "sf.render.ore-bulk-container.collision",
+        "nodeId": "sf.render.ore-bulk-container.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-bulk-container.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.ore-bulk-container.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-bulk-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-bulk-container.mesh.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.ore-bulk-container.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-bulk-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-bulk-container.mesh.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.ore-bulk-container.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-bulk-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-bulk-container.mesh.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.ore-bulk-container.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-bulk-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-bulk-container.mesh.lod0-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone",
+        "node": "LOD0_Stone",
+        "parentId": "sf.render.ore-bulk-container.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-bulk-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-bulk-container.mesh.lod0-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_deep",
+        "node": "LOD0_Stone_deep",
+        "parentId": "sf.render.ore-bulk-container.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-bulk-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-bulk-container.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_ORE_BULK_CONTAINER_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-bulk-container.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 895708,
+    "sha256": "ca6632a0b96dc37a3e1c94708402c561285cc09744dda67dadb374252b7f7ace",
+    "uri": "assets/ships/release/parts/places/place_ore_bulk_container.glb"
+  }
+}

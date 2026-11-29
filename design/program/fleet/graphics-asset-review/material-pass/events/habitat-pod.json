@@ -1,16 +1,28 @@
 {
   "packageKey": "habitat-pod",
-  "packageSha256": "1f52956b4f9c4225e4cfeaab037911e4f5f890962b4e7bfe2c753c5d5e0e24c6",
+  "packageSha256": "547985cb0956b655a93cbcc788630845ae34a62a6798499b12874c25fd9a6cac",
   "status": "needs follow-up",
-  "reviewed": "Baseline, staged and final packed isolated inspect views; package material and geometry structure checked.",
+  "reviewed": "Baseline, staged and final packed isolated inspect views; package material and geometry structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 547985cb0956.",
   "changes": "Added shared panel detail to the civic surface. Added shared solar cells and smoothed the curved hull normals.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_struct_alloy 0.42/0.43/0.46, esk_bare_steel 0.62/0.63/0.65, esk_paint_civic_bone 0.78/0.74/0.66, esk_pipe_steel 0.55/0.56/0.60",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 18 draws at the inspect framing",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/habitat-construction-final/place_habitat_pod_inspect.png",
     ".devshots/everyday-material-batch2/place_habitat_pod_inspect.png",
     ".devshots/habitat-construction-preview/_sheet_inspect.png",
     "test/habitat-construction-surface.test.mjs",
-    ".devshots/habitat-smooth-preview/place_habitat_pod_inspect.png"
+    ".devshots/habitat-smooth-preview/place_habitat_pod_inspect.png",
+    ".devshots/material-pass-capture/frames/habitat-pod-inspect.png"
   ],
   "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay cost.",
-  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured."
+  "previousVerifiedSha256": "c5d7e665998fa733be38457e3cb9444928ddde42529f17ab5e5e792995fbc899",
+  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

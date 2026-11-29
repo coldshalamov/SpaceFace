@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "49b1339e109bd09537f929ac095801e9865ea52621be85c2a9c661c7a22e9fc4",
+  "contentHash": "1558fb54598d67dce40c80017e8d9ea08458a140c9daaeb3ef23015e660a256f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -661,7 +661,7 @@
       "id": "sf.render.rock-reef-metal-boulder.mesh.lod0-stone-deep.primitive.0",
       "indexCount": 7680,
       "indexed": true,
-      "materialHash": "a803b74d57ed6b7aa6c5c09918de55c20a6a716e81198aec30c93e9d177b3123",
+      "materialHash": "a3af13e4399cf2ad843b7d67c9b052bac82225f1a9608c2736b94b09eabd2a7b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_deep",
       "nodeId": "sf.render.rock-reef-metal-boulder.mesh.lod0-stone-deep",
@@ -686,7 +686,7 @@
       "id": "sf.render.rock-reef-metal-boulder.mesh.lod0-stone-strata.primitive.0",
       "indexCount": 1539,
       "indexed": true,
-      "materialHash": "56145e710d0d685ce7e25def6f8b41789d37cf84f7b550268d087431fcd8758a",
+      "materialHash": "f84385c5321b302557566884a3e1da4a1936c1faecf3feaf36311d7a9fb2244c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_strata",
       "nodeId": "sf.render.rock-reef-metal-boulder.mesh.lod0-stone-strata",
@@ -711,7 +711,7 @@
       "id": "sf.render.rock-reef-metal-boulder.mesh.lod0-stone.primitive.0",
       "indexCount": 4395,
       "indexed": true,
-      "materialHash": "8e47ccb7104aae16d78c2a76321711925c446bd71b02c82a37ce9e04c2f06341",
+      "materialHash": "5232f6e91e219e29583d6f66f98698463dbc8044e339fa3336c41cd7a26d222d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.rock-reef-metal-boulder.mesh.lod0-stone",
@@ -786,7 +786,7 @@
       "id": "sf.render.rock-reef-metal-boulder.mesh.lod1-stone-deep.primitive.0",
       "indexCount": 3036,
       "indexed": true,
-      "materialHash": "a803b74d57ed6b7aa6c5c09918de55c20a6a716e81198aec30c93e9d177b3123",
+      "materialHash": "a3af13e4399cf2ad843b7d67c9b052bac82225f1a9608c2736b94b09eabd2a7b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_deep",
       "nodeId": "sf.render.rock-reef-metal-boulder.mesh.lod1-stone-deep",
@@ -811,7 +811,7 @@
       "id": "sf.render.rock-reef-metal-boulder.mesh.lod1-stone-strata.primitive.0",
       "indexCount": 444,
       "indexed": true,
-      "materialHash": "56145e710d0d685ce7e25def6f8b41789d37cf84f7b550268d087431fcd8758a",
+      "materialHash": "f84385c5321b302557566884a3e1da4a1936c1faecf3feaf36311d7a9fb2244c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_strata",
       "nodeId": "sf.render.rock-reef-metal-boulder.mesh.lod1-stone-strata",
@@ -836,7 +836,7 @@
       "id": "sf.render.rock-reef-metal-boulder.mesh.lod1-stone.primitive.0",
       "indexCount": 2730,
       "indexed": true,
-      "materialHash": "8e47ccb7104aae16d78c2a76321711925c446bd71b02c82a37ce9e04c2f06341",
+      "materialHash": "5232f6e91e219e29583d6f66f98698463dbc8044e339fa3336c41cd7a26d222d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.rock-reef-metal-boulder.mesh.lod1-stone",
@@ -911,7 +911,7 @@
       "id": "sf.render.rock-reef-metal-boulder.mesh.lod2-stone-deep.primitive.0",
       "indexCount": 1218,
       "indexed": true,
-      "materialHash": "a803b74d57ed6b7aa6c5c09918de55c20a6a716e81198aec30c93e9d177b3123",
+      "materialHash": "a3af13e4399cf2ad843b7d67c9b052bac82225f1a9608c2736b94b09eabd2a7b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_deep",
       "nodeId": "sf.render.rock-reef-metal-boulder.mesh.lod2-stone-deep",
@@ -936,7 +936,7 @@
       "id": "sf.render.rock-reef-metal-boulder.mesh.lod2-stone-strata.primitive.0",
       "indexCount": 210,
       "indexed": true,
-      "materialHash": "56145e710d0d685ce7e25def6f8b41789d37cf84f7b550268d087431fcd8758a",
+      "materialHash": "f84385c5321b302557566884a3e1da4a1936c1faecf3feaf36311d7a9fb2244c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_strata",
       "nodeId": "sf.render.rock-reef-metal-boulder.mesh.lod2-stone-strata",
@@ -961,7 +961,7 @@
       "id": "sf.render.rock-reef-metal-boulder.mesh.lod2-stone.primitive.0",
       "indexCount": 1374,
       "indexed": true,
-      "materialHash": "8e47ccb7104aae16d78c2a76321711925c446bd71b02c82a37ce9e04c2f06341",
+      "materialHash": "5232f6e91e219e29583d6f66f98698463dbc8044e339fa3336c41cd7a26d222d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.rock-reef-metal-boulder.mesh.lod2-stone",
@@ -1006,25 +1006,64 @@
       ]
     },
     {
-      "hash": "56145e710d0d685ce7e25def6f8b41789d37cf84f7b550268d087431fcd8758a",
-      "id": "material:56145e710d0d685ce7e25def",
-      "name": "Material_Stone_strata",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "8e47ccb7104aae16d78c2a76321711925c446bd71b02c82a37ce9e04c2f06341",
-      "id": "material:8e47ccb7104aae16d78c2a76",
+      "hash": "5232f6e91e219e29583d6f66f98698463dbc8044e339fa3336c41cd7a26d222d",
+      "id": "material:5232f6e91e219e29583d6f66",
       "name": "Material_Stone",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     },
     {
-      "hash": "a803b74d57ed6b7aa6c5c09918de55c20a6a716e81198aec30c93e9d177b3123",
-      "id": "material:a803b74d57ed6b7aa6c5c099",
+      "hash": "a3af13e4399cf2ad843b7d67c9b052bac82225f1a9608c2736b94b09eabd2a7b",
+      "id": "material:a3af13e4399cf2ad843b7d67",
       "name": "Material_Stone_deep",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "f84385c5321b302557566884a3e1da4a1936c1faecf3feaf36311d7a9fb2244c",
+      "id": "material:f84385c5321b302557566884",
+      "name": "Material_Stone_strata",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "fa3cc734dc2d886d3f09f4ae79872eed85da27bcfc0fb43bbe1c76eb9dfbb4c1",
@@ -1873,19 +1912,19 @@
       "sha256": "9aaed730ea842af057834e3f4a8d3d200919b512fa8ce53a1418681b81f9d6ab"
     },
     "sourceGlb": {
-      "bytes": 362532,
-      "sha256": "38248e4ff64afdbd5c8c7531ba521b100d5f1b10771424c8d168452486f1362e",
+      "bytes": 674588,
+      "sha256": "7b8c0cefbcb5dde2992cc07fcbc9d51fab71b26637f64203d86bfb8321aeee37",
       "uri": "place_rock_reef_metal_boulder.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 367260,
-    "sha256": "f67482002c764025faf66540fae6238ab7c5eb0ee503c555a19affe01e8047ea",
+    "bytes": 679316,
+    "sha256": "29b5017774f22ca61475499765779868ed5f0c9e0b6c689fad3c177b87ebbafa",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3028,7 +3067,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rock_reef_metal_boulder.glb"
   },
-  "runtimeHash": "a274a529ddaa02b21d67819d42d050fe3583345b3478783148fa0af0bdfde725",
+  "runtimeHash": "cc72b062b0c3f83c219f54917e4dfd6b86b2de60b949ea613e1bca6ae785a4f8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,0 +1,129 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "12e70c57785770abfd4815b8aeb3eed3581f99b0785a1aab47d588f9487275dd"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_triton_aperture_monolith",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.triton-aperture-monolith",
+    "dynamicNameIncludes": [],
+    "key": "triton-aperture-monolith",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/triton-aperture-monolith/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/triton-aperture-monolith",
+    "releaseAssetId": "place_triton_aperture_monolith",
+    "releaseBytes": 425612,
+    "releaseSha256": "9fca3490604848109d4437d48554f4eaed77448d85be2b8ffc9e1bb4104c0d9f",
+    "rootNode": "place_triton_aperture_monolith",
+    "runtimeAssetId": "place_triton_aperture_monolith",
+    "sharedKtx2Hashes": [
+      "12e70c57785770abfd4815b8aeb3eed3581f99b0785a1aab47d588f9487275dd"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_triton_aperture_monolith.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_triton_aperture_monolith",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 5,
+    "release": "assets/ships/release/parts/places/place_triton_aperture_monolith.glb",
+    "releaseBytes": 425612,
+    "releaseSha256": "9fca3490604848109d4437d48554f4eaed77448d85be2b8ffc9e1bb4104c0d9f",
+    "source": "assets/ships/parts/places/place_triton_aperture_monolith.glb",
+    "sourceBytes": 4161240,
+    "sourceSha256": "d684c9ddf9f31344e988879d8b09654e68a9a7d4f84aa26e4a66a73e5228f0c8",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_triton_aperture_monolith",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_triton_aperture_monolith.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.triton-aperture-monolith",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.triton-aperture-monolith.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.triton-aperture-monolith.mesh.apertureframe",
+          "sf.render.triton-aperture-monolith.mesh.aperturelamp"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.triton-aperture-monolith.mesh.apertureframe",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "ApertureFrame",
+        "parentId": "sf.render.triton-aperture-monolith.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.triton-aperture-monolith.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.triton-aperture-monolith.mesh.aperturelamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "ApertureLamp",
+        "parentId": "sf.render.triton-aperture-monolith.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.triton-aperture-monolith.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.triton-aperture-monolith.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "place_triton_aperture_monolith",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.triton-aperture-monolith.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 425612,
+    "sha256": "9fca3490604848109d4437d48554f4eaed77448d85be2b8ffc9e1bb4104c0d9f",
+    "uri": "assets/ships/release/parts/places/place_triton_aperture_monolith.glb"
+  }
+}

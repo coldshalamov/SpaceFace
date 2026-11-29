@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8381c3e980c3298b489997486c9658dc6bc2fddbecfbf4b98684c5b5f5cafb44",
+  "contentHash": "02605f863b6bf0ba841ad62407b36a1946928597ca9f2bb44c191f45ac9386ba",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -183,7 +183,7 @@
       "id": "sf.render.mark.node.lod0-stone.primitive.0",
       "indexCount": 240,
       "indexed": true,
-      "materialHash": "5c648aac4be9ebe81119eb1183d523cdc812e2a3b1607b3ccd15e33d040dbbed",
+      "materialHash": "de9c9c1e9c9c66a50ec3b7b99909236fa14679aee51eb8d05660f0c901a5704e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.mark.node.lod0-stone",
@@ -358,7 +358,7 @@
       "id": "sf.render.mark.node.lod1-stone.primitive.0",
       "indexCount": 240,
       "indexed": true,
-      "materialHash": "5c648aac4be9ebe81119eb1183d523cdc812e2a3b1607b3ccd15e33d040dbbed",
+      "materialHash": "de9c9c1e9c9c66a50ec3b7b99909236fa14679aee51eb8d05660f0c901a5704e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.mark.node.lod1-stone",
@@ -508,7 +508,7 @@
       "id": "sf.render.mark.node.lod2-stone.primitive.0",
       "indexCount": 240,
       "indexed": true,
-      "materialHash": "5c648aac4be9ebe81119eb1183d523cdc812e2a3b1607b3ccd15e33d040dbbed",
+      "materialHash": "de9c9c1e9c9c66a50ec3b7b99909236fa14679aee51eb8d05660f0c901a5704e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.mark.node.lod2-stone",
@@ -642,13 +642,6 @@
       ]
     },
     {
-      "hash": "5c648aac4be9ebe81119eb1183d523cdc812e2a3b1607b3ccd15e33d040dbbed",
-      "id": "material:5c648aac4be9ebe81119eb11",
-      "name": "Material_Stone",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "87ce293d2b9c7a48807a5e3a42b0e5da7ffdb35523689efec2c606c307cc222a",
       "id": "material:87ce293d2b9c7a48807a5e3a",
       "name": "Material_Mechanical",
@@ -675,6 +668,38 @@
         {
           "colorSpace": "linear",
           "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "de9c9c1e9c9c66a50ec3b7b99909236fa14679aee51eb8d05660f0c901a5704e",
+      "id": "material:de9c9c1e9c9c66a50ec3b7b9",
+      "name": "Material_Stone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -1804,18 +1829,18 @@
       "sha256": "f744bf69e9c479a55a1338bc0ee0391f7017c76ebe0911016a277620f523a032"
     },
     "sourceGlb": {
-      "bytes": 154112,
-      "sha256": "a1542c852d954de0913332d5b43fc1b3371ecdd944be0149339db85a121a60d8",
+      "bytes": 251108,
+      "sha256": "3ffc8eadcef518db1a28917093a6b5848003655121f8eee27b511a5e3afe7f52",
       "uri": "place_claim_mark.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 123984,
+    "bytes": 220996,
     "resources": [
       {
         "bytes": 5378,
@@ -1854,7 +1879,7 @@
         "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
       }
     ],
-    "sha256": "f06912d1e08c24eb38509fff567b818cca570fb740df6510fcb66f95be5ff690",
+    "sha256": "cc8cd12a22a073eff2e6d2a32f3d3c2b818fe56da646fe4e5462d8e7cfd716dd",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2546,7 +2571,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_claim_mark.glb"
   },
-  "runtimeHash": "b89d42e63b1cd86dda4c2772393439a435cff3923ead7faec1d243d20a34794b",
+  "runtimeHash": "49d05662c99425718590fd3d4a8369f9fe2ae0e58e09ae65686dd537bb3441d2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -427,7 +427,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d4d5add32105cc3365adca4a938bc7b7360508d4547e9a95fe58be27e68fffd6",
+  "contentHash": "11377d0be8792e8efe9af2456c5ee86485c66a3b4f39172d51dac6f98ba7c4a7",
   "dynamicGroups": [
     {
       "id": "sf.render.kestrel-understory-growth.mesh.lod0-hook-drive-core.dynamic",
@@ -660,7 +660,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "26bbe2052dfbe0297f16d59399a236714e2827735c189d00c7b5f3bb2394003c",
+      "geometryHash": "64d0f9e918fd5dda496441455b42a7abb29403c0c80378f989f50d63e09a9c05",
       "id": "sf.render.kestrel-understory-growth.mesh.lod0-armor.primitive.0",
       "indexCount": 30324,
       "indexed": true,
@@ -1589,7 +1589,7 @@
       "id": "sf.render.kestrel-understory-growth.mesh.lod0-stone-moss.primitive.0",
       "indexCount": 2508,
       "indexed": true,
-      "materialHash": "7ca8f88ec7cd8ea2083b05e84e701cb84ce38d2d6697d98ef3e407929c542be0",
+      "materialHash": "d84d3d2542ced0093ed25f53f342285bbaa29d4ab5bbcbbbd7ac1e878953c2b8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_moss",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod0-stone-moss",
@@ -1614,7 +1614,7 @@
       "id": "sf.render.kestrel-understory-growth.mesh.lod0-stone-mossdeep.primitive.0",
       "indexCount": 4824,
       "indexed": true,
-      "materialHash": "a248dfbfbccb91e19c0a5f8203e3ee174ccfa4f0769c78806b2d6745fa3555c1",
+      "materialHash": "cf05a8855d85b185c3f427e83f320f2120a31674ceda9257d1e3cf143841c5b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_mossDeep",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod0-stone-mossdeep",
@@ -1660,7 +1660,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dba3bfcd31221e9c9b554eb8c62e34be0e01941b594f24f57e05616a299f366a",
+      "geometryHash": "1e5fc817958856f93e7cea80fb5f8d82ff33c341a577c2272d17666ef3bb48a3",
       "id": "sf.render.kestrel-understory-growth.mesh.lod1-armor.primitive.0",
       "indexCount": 11292,
       "indexed": true,
@@ -1900,17 +1900,17 @@
       "bounds": {
         "max": [
           4.799488067626953,
-          2.3099487775827408,
-          0.26170036949474945
+          2.31003903379649,
+          0.32204322587997364
         ],
         "min": [
-          -10.199498176574707,
-          2.167131805989647,
-          -0.3223844245847
+          -10.19947624206543,
+          2.167222271058857,
+          -0.2510548092082207
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bd77f8d6de153d381f49116dfe6b91637699d7581894c080e0c3b53e9940e511",
+      "geometryHash": "15a2fd78bf13fbb031962376cc7518486b43c4df894ccdd9d5b76acdbf2ed937",
       "id": "sf.render.kestrel-understory-growth.mesh.lod1-lights-cyan.primitive.0",
       "indexCount": 18,
       "indexed": true,
@@ -2274,18 +2274,18 @@
     {
       "bounds": {
         "max": [
-          -13.5259885734993,
-          -0.5556392430350543,
-          -1.143357753753662
+          -13.525986906846747,
+          -0.555618455164378,
+          -1.143326759338379
         ],
         "min": [
-          -13.616011626727603,
-          -1.3832119644596814,
+          -13.616013289654866,
+          -1.383221785075719,
           -1.9813649654388428
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f67add36eb2fbbf30f55018c18b1e8f02927a86941b17eddab5f0f43449dc547",
+      "geometryHash": "cadf25688c5b59f9328d315ca72c482308ca9d1271db3098dac3d99e3a0f05d9",
       "id": "sf.render.kestrel-understory-growth.mesh.lod1-motion-kestrel-iris-5-mechanicaldark.primitive.0",
       "indexCount": 264,
       "indexed": true,
@@ -2294,7 +2294,7 @@
       "meshName": "LOD1_MOTION_KESTREL_IRIS_5_MechanicalDark",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod1-motion-kestrel-iris-5-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 86
+      "vertexCount": 87
     },
     {
       "bounds": {
@@ -2564,7 +2564,7 @@
       "id": "sf.render.kestrel-understory-growth.mesh.lod1-stone-moss.primitive.0",
       "indexCount": 2106,
       "indexed": true,
-      "materialHash": "7ca8f88ec7cd8ea2083b05e84e701cb84ce38d2d6697d98ef3e407929c542be0",
+      "materialHash": "d84d3d2542ced0093ed25f53f342285bbaa29d4ab5bbcbbbd7ac1e878953c2b8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_moss",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod1-stone-moss",
@@ -2589,7 +2589,7 @@
       "id": "sf.render.kestrel-understory-growth.mesh.lod1-stone-mossdeep.primitive.0",
       "indexCount": 2802,
       "indexed": true,
-      "materialHash": "a248dfbfbccb91e19c0a5f8203e3ee174ccfa4f0769c78806b2d6745fa3555c1",
+      "materialHash": "cf05a8855d85b185c3f427e83f320f2120a31674ceda9257d1e3cf143841c5b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_mossDeep",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod1-stone-mossdeep",
@@ -2635,7 +2635,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ba90b226e25dec6bb96095c7516199a3800b281277115b424aca76fb5e35e1d3",
+      "geometryHash": "d07885c44e8cca4380288b5b1d3f9dd113e825518edb0744ec3cde65be9b2cf4",
       "id": "sf.render.kestrel-understory-growth.mesh.lod2-armor.primitive.0",
       "indexCount": 4926,
       "indexed": true,
@@ -2875,17 +2875,17 @@
       "bounds": {
         "max": [
           4.7973952293396,
-          2.30479533817056,
-          0.2731548585389886
+          2.3049952075170506,
+          0.33227730465180144
         ],
         "min": [
-          -10.1976318359375,
-          2.1675075754952116,
-          -0.3327418007348809
+          -10.197726249694824,
+          2.167706580431558,
+          -0.2534875042462991
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f2622e42e123dc8ff3dc8439d81986d6faf649f852cb046790442ae79f464d27",
+      "geometryHash": "df0afefa4994c3dee05b1298bfa8b8a083b057fc6cf5c51053e744259bf1352a",
       "id": "sf.render.kestrel-understory-growth.mesh.lod2-lights-cyan.primitive.0",
       "indexCount": 6,
       "indexed": true,
@@ -3224,18 +3224,18 @@
     {
       "bounds": {
         "max": [
-          -13.526987277581402,
-          -0.5563638618549429,
-          -1.1421271562576294
+          -13.526984419774582,
+          -0.5564149266613827,
+          -1.1420725584030151
         ],
         "min": [
-          -13.614843166754536,
-          -1.3847669848838724,
+          -13.614846020836065,
+          -1.3847693854437961,
           -1.9819095134735107
         ]
       },
       "drawMode": 4,
-      "geometryHash": "984dcbe5538dff91ed1901052ddf8cd0d6bf270e72bc11fdc58432555290ea30",
+      "geometryHash": "3edec7186f5afa775cd25b4da27fe67f8a6b05b199846d7d312630c330e41526",
       "id": "sf.render.kestrel-understory-growth.mesh.lod2-motion-kestrel-iris-5-mechanicaldark.primitive.0",
       "indexCount": 114,
       "indexed": true,
@@ -3439,7 +3439,7 @@
       "id": "sf.render.kestrel-understory-growth.mesh.lod2-stone-moss.primitive.0",
       "indexCount": 1038,
       "indexed": true,
-      "materialHash": "7ca8f88ec7cd8ea2083b05e84e701cb84ce38d2d6697d98ef3e407929c542be0",
+      "materialHash": "d84d3d2542ced0093ed25f53f342285bbaa29d4ab5bbcbbbd7ac1e878953c2b8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_moss",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod2-stone-moss",
@@ -3464,7 +3464,7 @@
       "id": "sf.render.kestrel-understory-growth.mesh.lod2-stone-mossdeep.primitive.0",
       "indexCount": 1308,
       "indexed": true,
-      "materialHash": "a248dfbfbccb91e19c0a5f8203e3ee174ccfa4f0769c78806b2d6745fa3555c1",
+      "materialHash": "cf05a8855d85b185c3f427e83f320f2120a31674ceda9257d1e3cf143841c5b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_mossDeep",
       "nodeId": "sf.render.kestrel-understory-growth.mesh.lod2-stone-mossdeep",
@@ -3690,13 +3690,6 @@
       "textures": []
     },
     {
-      "hash": "7ca8f88ec7cd8ea2083b05e84e701cb84ce38d2d6697d98ef3e407929c542be0",
-      "id": "material:7ca8f88ec7cd8ea2083b05e8",
-      "name": "Material_Stone_moss",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "id": "material:7dbce0f058ce69aeee64664b",
       "name": "Material_Mechanical",
@@ -3727,13 +3720,6 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "a248dfbfbccb91e19c0a5f8203e3ee174ccfa4f0769c78806b2d6745fa3555c1",
-      "id": "material:a248dfbfbccb91e19c0a5f82",
-      "name": "Material_Stone_mossDeep",
-      "pipelineKey": "opaque:front",
-      "textures": []
     },
     {
       "hash": "ac4fa6cce4ab14a0881372f2d1f01a12714171715fe8cee48c1f2ad931272cbb",
@@ -3807,11 +3793,75 @@
       "textures": []
     },
     {
+      "hash": "cf05a8855d85b185c3f427e83f320f2120a31674ceda9257d1e3cf143841c5b7",
+      "id": "material:cf05a8855d85b185c3f427e8",
+      "name": "Material_Stone_mossDeep",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "d1fab059dfde0d75df07736949b3aee990457fd8ed598d0a030bec5892fef301",
       "id": "material:d1fab059dfde0d75df077369",
       "name": "Material_Emissive_Warm",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "d84d3d2542ced0093ed25f53f342285bbaa29d4ab5bbcbbbd7ac1e878953c2b8",
+      "id": "material:d84d3d2542ced0093ed25f53",
+      "name": "Material_Stone_moss",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "e2ad8cf5ae34a50501ca1f6079aca7831d42c1dcf445b8c7d3a1c3bbe57d9989",
@@ -6441,21 +6491,21 @@
     {
       "id": "sf.render.kestrel-understory-growth.mesh.lod1-lights-cyan",
       "localTransform": [
-        7.49949312210083,
+        7.499482154846191,
         0,
         0,
         0,
         0,
-        7.49949312210083,
+        7.499482154846191,
         0,
         0,
         0,
         0,
-        7.49949312210083,
+        7.499482154846191,
         0,
-        -2.700005054473877,
-        2.238540291786194,
-        -0.03034202754497528,
+        -2.6999940872192383,
+        2.2386306524276733,
+        0.035494208335876465,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -6469,21 +6519,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kestrel-understory-growth.body",
       "worldTransform": [
-        7.49949312210083,
+        7.499482154846191,
         0,
         0,
         0,
         0,
-        7.49949312210083,
+        7.499482154846191,
         0,
         0,
         0,
         0,
-        7.49949312210083,
+        7.499482154846191,
         0,
-        -2.700005054473877,
-        2.238540291786194,
-        -0.03034202754497528,
+        -2.6999940872192383,
+        2.2386306524276733,
+        0.035494208335876465,
         1
       ]
     },
@@ -7190,21 +7240,21 @@
     {
       "id": "sf.render.kestrel-understory-growth.mesh.lod1-motion-kestrel-iris-5-mechanicaldark",
       "localTransform": [
-        0.41900360584259033,
+        0.41901910305023193,
         0,
         0,
         0,
         0,
-        0.41900360584259033,
+        0.41901910305023193,
         0,
         0,
         0,
         0,
-        0.41900360584259033,
+        0.41901910305023193,
         0,
-        -0.0209999093785882,
-        -0.1044255942106247,
-        -0.06413745880126953,
+        -0.02099990751594305,
+        -0.10442011058330536,
+        -0.06412196159362793,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -7219,21 +7269,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kestrel-understory-growth.body",
       "worldTransform": [
-        0.41900360584259033,
+        0.41901910305023193,
         0,
         0,
         0,
         0,
-        0.41900360584259033,
+        0.41901910305023193,
         0,
         0,
         0,
         0,
-        0.41900360584259033,
+        0.41901910305023193,
         0,
-        -13.571000100113451,
-        -0.9694256037473679,
-        -1.5623613595962524,
+        -13.571000098250806,
+        -0.9694201201200485,
+        -1.5623458623886108,
         1
       ]
     },
@@ -8380,21 +8430,21 @@
     {
       "id": "sf.render.kestrel-understory-growth.mesh.lod2-lights-cyan",
       "localTransform": [
-        7.49751353263855,
+        7.497560739517212,
         0,
         0,
         0,
         0,
-        7.49751353263855,
+        7.497560739517212,
         0,
         0,
         0,
         0,
-        7.49751353263855,
+        7.497560739517212,
         0,
-        -2.70011830329895,
-        2.2361514568328857,
-        -0.029793471097946167,
+        -2.7001655101776123,
+        2.236350893974304,
+        0.03939490020275116,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -8408,21 +8458,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kestrel-understory-growth.body",
       "worldTransform": [
-        7.49751353263855,
+        7.497560739517212,
         0,
         0,
         0,
         0,
-        7.49751353263855,
+        7.497560739517212,
         0,
         0,
         0,
         0,
-        7.49751353263855,
+        7.497560739517212,
         0,
-        -2.70011830329895,
-        2.2361514568328857,
-        -0.029793471097946167,
+        -2.7001655101776123,
+        2.236350893974304,
+        0.03939490020275116,
         1
       ]
     },
@@ -9080,21 +9130,21 @@
     {
       "id": "sf.render.kestrel-understory-growth.mesh.lod2-motion-kestrel-iris-5-mechanicaldark",
       "localTransform": [
-        0.4198911786079407,
+        0.4199184775352478,
         0,
         0,
         0,
         0,
-        0.4198911786079407,
+        0.4199184775352478,
         0,
         0,
         0,
         0,
-        0.4198911786079407,
+        0.4199184775352478,
         0,
-        -0.02091503143310547,
-        -0.10556541383266449,
-        -0.06379443407058716,
+        -0.02091502957046032,
+        -0.10559214651584625,
+        -0.06376713514328003,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -9109,21 +9159,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kestrel-understory-growth.body",
       "worldTransform": [
-        0.4198911786079407,
+        0.4199184775352478,
         0,
         0,
         0,
         0,
-        0.4198911786079407,
+        0.4199184775352478,
         0,
         0,
         0,
         0,
-        0.4198911786079407,
+        0.4199184775352478,
         0,
-        -13.570915222167969,
-        -0.9705654233694077,
-        -1.56201833486557,
+        -13.570915220305324,
+        -0.9705921560525894,
+        -1.561991035938263,
         1
       ]
     },
@@ -10567,19 +10617,19 @@
       "sha256": "5f9e37084115a479d1226a51e1f215006ad89c15e2d1bbd48860a7b7f8fb97fd"
     },
     "sourceGlb": {
-      "bytes": 1429980,
-      "sha256": "a5ed27ef2cb13640d69d21a2eb15e33d317d39bf0b82c9bac5346dc42c7356e6",
+      "bytes": 2045928,
+      "sha256": "5103fadd8b5ddd3b6d862b99dcba79cfd05243f42f757c560a7ed3e5f59df455",
       "uri": "kestrel_understory_growth.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 1461328,
-    "sha256": "1c2f90c45ebfc9a22fa8eb764b21e0b6d9b26d31ed757feb65880400e031d2a9",
+    "bytes": 2076708,
+    "sha256": "219b43284e675ce05dbe1c8f5443b62e422ec98fbdb93c78beec24d4d90505f5",
     "uri": "render.glb"
   },
   "runtime": {
@@ -14048,7 +14098,7 @@
     "motionBank": {
       "bytes": 41880,
       "rigId": "kestrel_dish",
-      "sha256": "583ea36e9cad0014ac6bf891a5a2a2c51eb48eafc3d4642722f697b8e08de4cc",
+      "sha256": "c08dc8c70598b2f6f372233a85c6fe6da00d59d2a7c4a2fb4d29cd3e7a5627c6",
       "uri": "assets/ships/motions/kestrel-understory-growth.motion.json"
     },
     "nodeCount": 178,
@@ -14887,21 +14937,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.49949312210083,
+          7.499482154846191,
           0,
           0,
           0,
           0,
-          7.49949312210083,
+          7.499482154846191,
           0,
           0,
           0,
           0,
-          7.49949312210083,
+          7.499482154846191,
           0,
-          -2.700005054473877,
-          2.238540291786194,
-          -0.03034202754497528,
+          -2.6999940872192383,
+          2.2386306524276733,
+          0.035494208335876465,
           1
         ],
         "name": "LOD1_Lights_Cyan",
@@ -15397,21 +15447,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.49751353263855,
+          7.497560739517212,
           0,
           0,
           0,
           0,
-          7.49751353263855,
+          7.497560739517212,
           0,
           0,
           0,
           0,
-          7.49751353263855,
+          7.497560739517212,
           0,
-          -2.70011830329895,
-          2.2361514568328857,
-          -0.029793471097946167,
+          -2.7001655101776123,
+          2.236350893974304,
+          0.03939490020275116,
           1
         ],
         "name": "LOD2_Lights_Cyan",
@@ -16494,21 +16544,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.41900360584259033,
+          0.41901910305023193,
           0,
           0,
           0,
           0,
-          0.41900360584259033,
+          0.41901910305023193,
           0,
           0,
           0,
           0,
-          0.41900360584259033,
+          0.41901910305023193,
           0,
-          -13.571000100113451,
-          -0.9694256037473679,
-          -1.5623613595962524,
+          -13.571000098250806,
+          -0.9694201201200485,
+          -1.5623458623886108,
           1
         ],
         "name": "LOD1_MOTION_KESTREL_IRIS_5_MechanicalDark",
@@ -16522,21 +16572,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.4198911786079407,
+          0.4199184775352478,
           0,
           0,
           0,
           0,
-          0.4198911786079407,
+          0.4199184775352478,
           0,
           0,
           0,
           0,
-          0.4198911786079407,
+          0.4199184775352478,
           0,
-          -13.570915222167969,
-          -0.9705654233694077,
-          -1.56201833486557,
+          -13.570915220305324,
+          -0.9705921560525894,
+          -1.561991035938263,
           1
         ],
         "name": "LOD2_MOTION_KESTREL_IRIS_5_MechanicalDark",
@@ -17311,7 +17361,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kestrel_understory_growth.glb"
   },
-  "runtimeHash": "bd5bf13b401cfd663f6a9ca6aef52f56f3abdd8b6ab9ba0abf8a196f93ad7e83",
+  "runtimeHash": "95ee567aaee8d89573d6d3b27dd2bc59653814ddb2ef643574e5710af5169535",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

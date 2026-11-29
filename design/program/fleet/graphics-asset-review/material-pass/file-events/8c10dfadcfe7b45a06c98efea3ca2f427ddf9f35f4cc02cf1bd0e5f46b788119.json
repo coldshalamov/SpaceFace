@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_refractory_256_normal.png",
+  "sha256": "89711857ea30998340221f3019f67a7f3241e5b20a2c1235d6e60ead917329c1",
+  "status": "needs follow-up",
+  "reviewed": "Full vips/libpng decode passed (256x256 png c4 srgb). Inspected at contact-sheet thumbnail resolution on the refractory family sheet as a tangent-space normal map. Family observation: dark brown basecolor; yellow ORM. Actual runtime binding not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-refractory.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Trace the runtime consumer for this file and assess the material on the ordinary player route; contact-sheet review is thumbnail-level only.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

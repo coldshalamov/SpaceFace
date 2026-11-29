@@ -21,8 +21,9 @@
     ".devshots/verify-refinery-tank.mjs",
     ".devshots/check-refinery-rebuild.mjs",
     ".devshots/asteroid-works/works-part-place_works_refinery-work.png",
-    ".devshots/asteroid-works/works-part-place_works_refinery-site.png"
+    ".devshots/asteroid-works/works-part-place_works_refinery-site.png",
+    ".devshots/check-refinery-release-dimensions.mjs"
   ],
   "remaining": "Inspect the ordinary player installation and work-to-site switch. The fixture is developer-mounted; the selected-runtime export hook was verified on a disposable GLB, but a complete export was not run. The generic full authoring rebuild path does not apply the selected-runtime color adjustment.",
-  "performance": "Both matched work-view previews and both isolated registers use three draws. Texture count and dimensions are unchanged; the release GLB grew from 3295360 to 3315456 bytes. Gameplay frame time and GPU residency were not measured."
+  "performance": "Both matched work-view previews and both isolated registers use three draws. Texture count and dimensions are unchanged; the release GLB grew from 3295360 to 3315456 bytes. Gameplay frame time and GPU residency were not measured. Direct KTX inspection against the pre-change release confirmed the modified base-color maps retain their original 1024px dimensions. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

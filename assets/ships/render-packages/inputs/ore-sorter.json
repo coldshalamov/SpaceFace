@@ -1,0 +1,426 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_ore_sorter",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": true
+  },
+  "pilot": {
+    "assetId": "sf.render.ore-sorter",
+    "dynamicNameIncludes": [],
+    "key": "ore-sorter",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/ore-sorter/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/ore-sorter",
+    "releaseAssetId": "place_ore_sorter",
+    "releaseBytes": 663164,
+    "releaseSha256": "efcceb0bc7df59c7ca5397c22950ca55fa14d6fceb33446c52b07ec2374d58e4",
+    "runtimeAssetId": "place_ore_sorter",
+    "sceneRoot": true,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_ore_sorter.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 2,
+    "id": "place_ore_sorter",
+    "kind": "part:places",
+    "ktx2Textures": 5,
+    "meshoptBufferViews": 37,
+    "release": "assets/ships/release/parts/places/place_ore_sorter.glb",
+    "releaseBytes": 663164,
+    "releaseSha256": "efcceb0bc7df59c7ca5397c22950ca55fa14d6fceb33446c52b07ec2374d58e4",
+    "source": "assets/incubator/everyday_space_kit/source/ore_sorter.glb",
+    "sourceBytes": 1487400,
+    "sourceSha256": "9bda7d250c3649ee5a93327210bde3310b8a9ab2755e432c277c7b32537e72e7",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 5
+  },
+  "runtime": {
+    "assetId": "place_ore_sorter",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_ore_sorter.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.ore-sorter.anchor.socket-feed",
+        "kind": "socket",
+        "node": "SOCKET_Feed",
+        "parentNodeId": "sf.render.ore-sorter.node.ore-sorter"
+      },
+      {
+        "id": "sf.render.ore-sorter.anchor.socket-grade-out",
+        "kind": "socket",
+        "node": "SOCKET_Grade_Out",
+        "parentNodeId": "sf.render.ore-sorter.node.ore-sorter"
+      }
+    ],
+    "assetId": "sf.render.ore-sorter",
+    "collisions": [
+      {
+        "id": "sf.render.ore-sorter.collision",
+        "nodeId": "sf.render.ore-sorter.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.ore-sorter.flight-static-lane.1",
+        "nodeIds": [
+          "sf.render.ore-sorter.node.bar-p",
+          "sf.render.ore-sorter.node.bar-s",
+          "sf.render.ore-sorter.node.chute0",
+          "sf.render.ore-sorter.node.chute1",
+          "sf.render.ore-sorter.node.chute2",
+          "sf.render.ore-sorter.node.feed-0",
+          "sf.render.ore-sorter.node.feed-1",
+          "sf.render.ore-sorter.node.feed-2",
+          "sf.render.ore-sorter.node.grade0-lamp",
+          "sf.render.ore-sorter.node.grade1-lamp",
+          "sf.render.ore-sorter.node.grade2-lamp",
+          "sf.render.ore-sorter.node.hopper0",
+          "sf.render.ore-sorter.node.hopper1",
+          "sf.render.ore-sorter.node.hopper2",
+          "sf.render.ore-sorter.node.leg-3",
+          "sf.render.ore-sorter.node.leg-3b",
+          "sf.render.ore-sorter.node.leg4",
+          "sf.render.ore-sorter.node.leg4b",
+          "sf.render.ore-sorter.node.screen",
+          "sf.render.ore-sorter.node.screen-rail-p",
+          "sf.render.ore-sorter.node.screen-rail-s"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.bar-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "bar_p",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.bar-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "bar_s",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.chute0",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "chute0",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.chute1",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "chute1",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.chute2",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "chute2",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.feed-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "feed_0",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.feed-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "feed_1",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.feed-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "feed_2",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.grade0-lamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "grade0_lamp",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.grade1-lamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "grade1_lamp",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.grade2-lamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "grade2_lamp",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.hopper0",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "hopper0",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.hopper1",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "hopper1",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.hopper2",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "hopper2",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.leg-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "leg-3",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.leg-3b",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "leg-3b",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.leg4",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "leg4",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.leg4b",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "leg4b",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.ore-sorter",
+        "independentlyCulled": false,
+        "mergeBoundary": "ore_sorter",
+        "node": "ore_sorter",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.screen",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "screen",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.screen-rail-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "screen_rail_p",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.screen-rail-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "screen_rail_s",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.socket-feed",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Feed",
+        "node": "SOCKET_Feed",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ore-sorter.node.socket-grade-out",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Grade_Out",
+        "node": "SOCKET_Grade_Out",
+        "parentId": "sf.render.ore-sorter.node.ore-sorter",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ore-sorter.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 663164,
+    "sha256": "efcceb0bc7df59c7ca5397c22950ca55fa14d6fceb33446c52b07ec2374d58e4",
+    "uri": "assets/ships/release/parts/places/place_ore_sorter.glb"
+  }
+}

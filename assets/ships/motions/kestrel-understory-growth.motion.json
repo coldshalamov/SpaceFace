@@ -2,7 +2,7 @@
  "schema": "spaceface.rigidMotionBank.v1",
  "rigId": "kestrel_dish",
  "sourceAssetId": "SF_KESTREL_UNDERSTORY_GROWTH",
- "sourceGlbSha256": "9f6931b6714515e51dfb4ef235fcedf341d8953eadea657af0eb3c0bccc775eb",
+ "sourceGlbSha256": "8c8dfb5ce52d470aadab64c35cf974cba1cb04013c1a7364311b036a668dca2f",
  "fps": 60,
  "bindings": [
   {

@@ -1,0 +1,13 @@
+{
+  "path": "assets/ships/massline_express_liner_v1/source/textures/liner_frame_1024_orm.png",
+  "sha256": "afce8a1b21ff884b33fb090d07fab908c294ee4d2d4d3f540106adf22db9746b",
+  "status": "needs follow-up",
+  "reviewed": "Full vips/libpng decode passed (1024x1024 png c4 srgb). Inspected at contact-sheet thumbnail resolution on the frame family sheet as a packed occlusion/roughness/metalness map. Family observation: dark slate basecolor with fine grain; magenta ORM with grid detail. Actual runtime binding not established.",
+  "changes": "None.",
+  "evidence": [
+    ".devshots/zcode-liner-textures/sheet-frame.png",
+    ".devshots/zcode-liner-textures/decode-results.json"
+  ],
+  "remaining": "Trace the runtime consumer for this file and assess the material on the ordinary player route; contact-sheet review is thumbnail-level only.",
+  "performance": "No shipping change; memory and runtime usage unknown."
+}

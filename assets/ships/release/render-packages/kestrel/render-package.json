@@ -427,7 +427,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "479f957fe581c727b80241f878f8a7e8397eef2c68a6334129d7965d07658ff3",
+  "contentHash": "f44cdc6df8e525c181a81a90d68aaece5c23acd86b3589ebc7f62b6c3b801304",
   "dynamicGroups": [
     {
       "id": "sf.render.kestrel.node.lod0-hook-drive-core.dynamic",
@@ -5212,8 +5212,8 @@
       "uri": "kestrel.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -8622,7 +8622,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kestrel.glb"
   },
-  "runtimeHash": "49b4ec5c3e36c2e1059fb2f356a1fa49723b60f65a4154ac5fa97ce54c36606e",
+  "runtimeHash": "8dbbb85cbb8c481ceca6c7b2c6ef0552488627883d03769e347f80d93f42ec04",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8383be3cf23c4dc2fce1328e0ab356a3a42c1cf520eeea28f3931458f4bc9b82",
+  "contentHash": "aa501ce6c3e08ec3bbd3ffeda061c163a4db1ffec934154add78bfd61d3c2d27",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -4335,8 +4335,8 @@
       "uri": "place_landmark_skerris_throne.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -6036,7 +6036,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_landmark_skerris_throne.glb"
   },
-  "runtimeHash": "73831071b53b28cec4039204b3b986645cc3344919163f519c89e58c0de8c763",
+  "runtimeHash": "2b36d43ad134114517b54f3e93a42eca9d3a1a839dea4be6a67bfeb527281a82",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

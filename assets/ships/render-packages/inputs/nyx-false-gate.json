@@ -1,0 +1,129 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_nyx_false_gate",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.nyx-false-gate",
+    "dynamicNameIncludes": [],
+    "key": "nyx-false-gate",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/nyx-false-gate/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/nyx-false-gate",
+    "releaseAssetId": "place_nyx_false_gate",
+    "releaseBytes": 223056,
+    "releaseSha256": "63fc8a9e98b85050c30c925a2c73112f8dcced22723e61cb733f2aad99083707",
+    "rootNode": "place_nyx_false_gate",
+    "runtimeAssetId": "place_nyx_false_gate",
+    "sharedKtx2Hashes": [
+      "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_nyx_false_gate.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_nyx_false_gate",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 6,
+    "release": "assets/ships/release/parts/places/place_nyx_false_gate.glb",
+    "releaseBytes": 223056,
+    "releaseSha256": "63fc8a9e98b85050c30c925a2c73112f8dcced22723e61cb733f2aad99083707",
+    "source": "assets/ships/parts/places/place_nyx_false_gate.glb",
+    "sourceBytes": 429500,
+    "sourceSha256": "b8149ff166e11523a64233d9c902b1878f56f820853925258291d207ad21d32a",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_nyx_false_gate",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_nyx_false_gate.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.nyx-false-gate",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.nyx-false-gate.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.nyx-false-gate.mesh.falsegatering",
+          "sf.render.nyx-false-gate.mesh.weldeddiameterbar"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.nyx-false-gate.mesh.falsegatering",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "FalseGateRing",
+        "parentId": "sf.render.nyx-false-gate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.nyx-false-gate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.nyx-false-gate.mesh.weldeddiameterbar",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "WeldedDiameterBar",
+        "parentId": "sf.render.nyx-false-gate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.nyx-false-gate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.nyx-false-gate.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "place_nyx_false_gate",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.nyx-false-gate.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 223056,
+    "sha256": "63fc8a9e98b85050c30c925a2c73112f8dcced22723e61cb733f2aad99083707",
+    "uri": "assets/ships/release/parts/places/place_nyx_false_gate.glb"
+  }
+}

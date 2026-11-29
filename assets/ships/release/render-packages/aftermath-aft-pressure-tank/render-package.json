@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a1701e40a42b32546030bb201bb98d20e963410d389173085f96136104f9759f",
+  "contentHash": "b97afe681510b8858a42f6ff90b8b0d0747aa188097c771220ac6c269bb65be7",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -889,8 +889,8 @@
       "uri": "place_aftermath_aft_pressure_tank.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -1143,7 +1143,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_pressure_tank.glb"
   },
-  "runtimeHash": "ad5bdbb1ae7b3e02fe377217737ac7409416b29663cfbc60c7194798c5f6ca15",
+  "runtimeHash": "34d2145785b4cdd293af0aa3155425d3c6490f67f6b1665d9ded3448b4e790da",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

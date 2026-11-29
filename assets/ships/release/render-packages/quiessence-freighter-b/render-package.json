@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ac0dfc74fd6668eb4ab639091cd6956789cd0b0e3bc49e538850b97bd6b54c28",
+  "contentHash": "2ccf3569ffffe0c75dadbc3b89d4b88347bba404e84ba8b3ce344ac9123860ef",
   "dynamicGroups": [
     {
       "id": "sf.render.quiessence-freighter-b.node.lod0-hook-drive-core.dynamic",
@@ -4762,8 +4762,8 @@
       "uri": "place_quiessence_freighter_b.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -7274,7 +7274,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_quiessence_freighter_b.glb"
   },
-  "runtimeHash": "4cbfd72a0655a168eec1740d83958835f0f2639ce050857bb5ecfee9aa8bd05a",
+  "runtimeHash": "e209116b74edc0c4f3fc04865ed3492ec6ea9473889344ed4387365bdaa2f8a2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,12 +1,23 @@
 {
   "packageKey": "hull-frigate",
-  "packageSha256": "0fdc86fe7c4a933113c4189bdefd47693d6bb1d6f32176b7803e28e252ffe79f",
+  "packageSha256": "c632ed7d544d59839202e81d8fc3ee9e0b1c372f05711a2efb34758034da3ae7",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Tall rear housing and long side bars are distinct; broad side surfaces appear dark and flat. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis.",
+  "reviewed": "Packaged isolated inspect view: Tall rear housing and long side bars are distinct; broad side surfaces appear dark and flat. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 c632ed7d544d.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Accent 0.55/0.28/0.18, Material_Hull 0.42/0.40/0.38, Material_Mechanical 0.35/0.38/0.41",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive also binds Material_Accent",
+    "R14/15 3 materials, 18 draws at the inspect framing",
+    "R22 5 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024"
+  ],
   "evidence": [
-    ".devshots/hulls-material-review-a/hull_frigate_inspect.png"
+    ".devshots/hulls-material-review-a/hull_frigate_inspect.png",
+    ".devshots/material-pass-capture/frames/hull-frigate-inspect.png"
   ],
   "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

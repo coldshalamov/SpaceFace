@@ -1,15 +1,27 @@
 {
   "packageKey": "utility-module",
-  "packageSha256": "1eb60f87693f9a6f9b50e6aad923745520d99979be975075b1e66494a2001466",
+  "packageSha256": "63b668c91b97fdac92e11fd7d52a6968635f6b7f96455071564ae80868c2b25f",
   "status": "needs follow-up",
-  "reviewed": "Baseline, staged and final packed isolated inspect views; target material and package structure checked.",
+  "reviewed": "Baseline, staged and final packed isolated inspect views; target material and package structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (22 draws) through the packaged-file look harness, package sha256 63b668c91b97.",
   "changes": "Added shared panel seams and fasteners to civic body; retained teal band, lights and hardware.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_paint_logistics_teal 0.16/0.44/0.46, esk_paint_civic_bone 0.78/0.74/0.66, esk_paint_service_blue 0.28/0.42/0.60, esk_bare_steel 0.62/0.63/0.65, esk_pipe_steel 0.55/0.56/0.60, esk_armor_plate 0.36/0.38/0.41, esk_struct_alloy 0.42/0.43/0.46",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 11 materials, 22 draws at the inspect framing",
+    "R22 2 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/utility-module-final/place_utility_module_inspect.png",
     ".devshots/place-material-review-industrial/place_utility_module_inspect.png",
     ".devshots/utility-module-preview/place_utility_module_inspect.png",
-    "test/tanker-drone-surface.test.mjs"
+    "test/tanker-drone-surface.test.mjs",
+    ".devshots/material-pass-capture/frames/utility-module-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
-  "performance": "11 packed primitives before and after; reuses the existing compressed panel image. Gameplay frame-time effect is unmeasured."
+  "previousVerifiedSha256": "fdb905af02e36f8d1a9d7b03ee1adcbe6be1453a467f8f092d04e44b5196ca3d",
+  "performance": "11 packed primitives before and after; reuses the existing compressed panel image. Gameplay frame-time effect is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

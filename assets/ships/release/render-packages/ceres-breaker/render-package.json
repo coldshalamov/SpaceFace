@@ -947,7 +947,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2a708650bd9caece1828d8d3cc24237c02cc75a075d825e89bab7d3b5adfcf6e",
+  "contentHash": "45550fc5bb8ccbfd48d4dae1dcad101a9bb04a06aa8d9d4d3e8fbeae3c858be5",
   "dynamicGroups": [
     {
       "id": "sf.render.ceres-breaker.node.lod0-hook-ceres-thruster-main-port-inner-glow-drive.dynamic",
@@ -11670,8 +11670,8 @@
       "uri": "ceres_breaker.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -18529,7 +18529,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ceres_breaker.glb"
   },
-  "runtimeHash": "6ffe72105f8897102eb50115b7360b1f8322908b1cc05f92ebb592d39c7be420",
+  "runtimeHash": "7d0ee117ead301ffd26ce3dcb720cae29f2579dacdaf0f4f35f68a593aec2128",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

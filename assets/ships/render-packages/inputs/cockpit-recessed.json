@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/cockpit-recessed/render-package.json",
     "outputDir": "assets/ships/release/render-packages/cockpit-recessed",
     "releaseAssetId": "cockpit_recessed",
-    "releaseBytes": 94380,
-    "releaseSha256": "ec90f896c5d15ee88a539af811a73c9fabd78c71ca3ffb9eab2423f43a740174",
+    "releaseBytes": 129768,
+    "releaseSha256": "cf0d592afdcb461e9d8c9345d101d1e50c17a92debc78c75de43cd1b4e6cdb80",
     "runtimeAssetId": "SF_COCKPIT_RECESSED",
     "sceneRoot": true,
     "slot": "cockpit",
@@ -40,11 +40,11 @@
     "ktx2Textures": 4,
     "meshoptBufferViews": 39,
     "release": "assets/ships/release/parts/cockpits/cockpit_recessed.glb",
-    "releaseBytes": 94380,
-    "releaseSha256": "ec90f896c5d15ee88a539af811a73c9fabd78c71ca3ffb9eab2423f43a740174",
+    "releaseBytes": 129768,
+    "releaseSha256": "cf0d592afdcb461e9d8c9345d101d1e50c17a92debc78c75de43cd1b4e6cdb80",
     "source": "assets/ships/parts/cockpits/cockpit_recessed.glb",
-    "sourceBytes": 2223428,
-    "sourceSha256": "6fa6342acc011044934dd2e5bc17de9984b0a87d441c148c51960d756a8c6386",
+    "sourceBytes": 2254892,
+    "sourceSha256": "dfbd013e5557c3c1a3d7ace7f1c162cbb55c3297b344a6fe744177e387a2c5e0",
     "textureProfiles": {
       "baseColorTexture": "Reviewed recessed cockpit sheet resized to 256px, ETC1S KTX2, mipmapped, quality255, sRGB transfer; full-resolution source retained",
       "metallicRoughnessTexture": "Reviewed recessed cockpit sheet resized to 256px, ETC1S KTX2, mipmapped, quality255, linear transfer; full-resolution source retained"
@@ -347,8 +347,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 94380,
-    "sha256": "ec90f896c5d15ee88a539af811a73c9fabd78c71ca3ffb9eab2423f43a740174",
+    "bytes": 129768,
+    "sha256": "cf0d592afdcb461e9d8c9345d101d1e50c17a92debc78c75de43cd1b4e6cdb80",
     "uri": "assets/ships/release/parts/cockpits/cockpit_recessed.glb"
   }
 }

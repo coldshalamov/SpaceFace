@@ -1,0 +1,339 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_salvage_clamp",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.salvage-clamp",
+    "dynamicNameIncludes": [],
+    "key": "salvage-clamp",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/salvage-clamp/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/salvage-clamp",
+    "releaseAssetId": "place_salvage_clamp",
+    "releaseBytes": 367256,
+    "releaseSha256": "3788c5f44927f0e31ee6e137076b197466a8be3af2383fd6a9466862d82a76db",
+    "rootNode": "salvage_clamp",
+    "runtimeAssetId": "place_salvage_clamp",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_salvage_clamp.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_salvage_clamp",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 33,
+    "release": "assets/ships/release/parts/places/place_salvage_clamp.glb",
+    "releaseBytes": 367256,
+    "releaseSha256": "3788c5f44927f0e31ee6e137076b197466a8be3af2383fd6a9466862d82a76db",
+    "source": "assets/incubator/everyday_space_kit/source/salvage_clamp.glb",
+    "sourceBytes": 1127316,
+    "sourceSha256": "5808c9c5e82482970adf0e55ee8c77c63651fd5dd96535c9b52727486fe5694d",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_salvage_clamp",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_salvage_clamp.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.salvage-clamp.anchor.socket-jaw",
+        "kind": "socket",
+        "node": "SOCKET_Jaw",
+        "parentNodeId": "sf.render.salvage-clamp.root"
+      }
+    ],
+    "assetId": "sf.render.salvage-clamp",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.salvage-clamp.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.salvage-clamp.mesh.aframe-p",
+          "sf.render.salvage-clamp.mesh.aframe-s",
+          "sf.render.salvage-clamp.mesh.apex-cap",
+          "sf.render.salvage-clamp.mesh.brace",
+          "sf.render.salvage-clamp.mesh.cable-a",
+          "sf.render.salvage-clamp.mesh.drop-a",
+          "sf.render.salvage-clamp.mesh.drop-b",
+          "sf.render.salvage-clamp.mesh.hinge",
+          "sf.render.salvage-clamp.mesh.hood-lens",
+          "sf.render.salvage-clamp.mesh.hood-shade",
+          "sf.render.salvage-clamp.mesh.jaw-p",
+          "sf.render.salvage-clamp.mesh.jaw-s",
+          "sf.render.salvage-clamp.mesh.skid",
+          "sf.render.salvage-clamp.mesh.tooth-p",
+          "sf.render.salvage-clamp.mesh.tooth-s",
+          "sf.render.salvage-clamp.mesh.winch",
+          "sf.render.salvage-clamp.mesh.winch-stand-a",
+          "sf.render.salvage-clamp.mesh.winch-stand-b"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.aframe-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "aframe_p",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.aframe-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "aframe_s",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.apex-cap",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "apex_cap",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.brace",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "brace",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.cable-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cable_a",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.drop-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "drop_a",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.drop-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "drop_b",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.hinge",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hinge",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.hood-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hood_lens",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.hood-shade",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hood_shade",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.jaw-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "jaw_p",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.jaw-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "jaw_s",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.skid",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "skid",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.tooth-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "tooth_p",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.tooth-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "tooth_s",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.winch",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "winch",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.winch-stand-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "winch_stand_a",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.mesh.winch-stand-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "winch_stand_b",
+        "parentId": "sf.render.salvage-clamp.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.salvage-clamp.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "salvage_clamp",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.salvage-clamp.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 367256,
+    "sha256": "3788c5f44927f0e31ee6e137076b197466a8be3af2383fd6a9466862d82a76db",
+    "uri": "assets/ships/release/parts/places/place_salvage_clamp.glb"
+  }
+}

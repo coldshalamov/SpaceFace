@@ -151,7 +151,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "80a6bd886815d6dc22c616ada2a23917fb74cd386f9915423552b688b7147742",
+  "contentHash": "66ef125e7548328b1f88bafd94af6acb23bcf0ddfe0ac8f556a61323941dae2f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -197,7 +197,7 @@
       "id": "sf.render.anvil-condensate-pod.node.lod0-armor.primitive.0",
       "indexCount": 564,
       "indexed": true,
-      "materialHash": "83b6059a17af77a3b62a1fb49f976d30c4729eb3a9b60ab2f4cac40966db0b7f",
+      "materialHash": "05ec79b283cca16d6778cbc315dc840eca13e90659dc0300008522b18544e426",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.anvil-condensate-pod.node.lod0-armor",
@@ -272,7 +272,7 @@
       "id": "sf.render.anvil-condensate-pod.node.lod0-warning.primitive.0",
       "indexCount": 1428,
       "indexed": true,
-      "materialHash": "30881231ca9587d968ef6fbbb74fed4ad9d74d295d2c4af429c1034a45036c66",
+      "materialHash": "08c1951da1feae80eddc4882dcaf5099929d817d713395bac6c3b2f1fff0b310",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Warning",
       "nodeId": "sf.render.anvil-condensate-pod.node.lod0-warning",
@@ -297,7 +297,7 @@
       "id": "sf.render.anvil-condensate-pod.node.lod1-armor.primitive.0",
       "indexCount": 204,
       "indexed": true,
-      "materialHash": "83b6059a17af77a3b62a1fb49f976d30c4729eb3a9b60ab2f4cac40966db0b7f",
+      "materialHash": "05ec79b283cca16d6778cbc315dc840eca13e90659dc0300008522b18544e426",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.anvil-condensate-pod.node.lod1-armor",
@@ -372,7 +372,7 @@
       "id": "sf.render.anvil-condensate-pod.node.lod1-warning.primitive.0",
       "indexCount": 762,
       "indexed": true,
-      "materialHash": "30881231ca9587d968ef6fbbb74fed4ad9d74d295d2c4af429c1034a45036c66",
+      "materialHash": "08c1951da1feae80eddc4882dcaf5099929d817d713395bac6c3b2f1fff0b310",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Warning",
       "nodeId": "sf.render.anvil-condensate-pod.node.lod1-warning",
@@ -397,7 +397,7 @@
       "id": "sf.render.anvil-condensate-pod.node.lod2-armor.primitive.0",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "83b6059a17af77a3b62a1fb49f976d30c4729eb3a9b60ab2f4cac40966db0b7f",
+      "materialHash": "05ec79b283cca16d6778cbc315dc840eca13e90659dc0300008522b18544e426",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.anvil-condensate-pod.node.lod2-armor",
@@ -472,7 +472,7 @@
       "id": "sf.render.anvil-condensate-pod.node.lod2-warning.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "30881231ca9587d968ef6fbbb74fed4ad9d74d295d2c4af429c1034a45036c66",
+      "materialHash": "08c1951da1feae80eddc4882dcaf5099929d817d713395bac6c3b2f1fff0b310",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Warning",
       "nodeId": "sf.render.anvil-condensate-pod.node.lod2-warning",
@@ -485,9 +485,9 @@
   "lods": [],
   "materials": [
     {
-      "hash": "30881231ca9587d968ef6fbbb74fed4ad9d74d295d2c4af429c1034a45036c66",
-      "id": "material:30881231ca9587d968ef6fbb",
-      "name": "Material_Warning",
+      "hash": "05ec79b283cca16d6778cbc315dc840eca13e90659dc0300008522b18544e426",
+      "id": "material:05ec79b283cca16d6778cbc3",
+      "name": "Material_Armor",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -517,9 +517,9 @@
       ]
     },
     {
-      "hash": "83b6059a17af77a3b62a1fb49f976d30c4729eb3a9b60ab2f4cac40966db0b7f",
-      "id": "material:83b6059a17af77a3b62a1fb4",
-      "name": "Material_Armor",
+      "hash": "08c1951da1feae80eddc4882dcaf5099929d817d713395bac6c3b2f1fff0b310",
+      "id": "material:08c1951da1feae80eddc4882",
+      "name": "Material_Warning",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -1427,19 +1427,19 @@
       "sha256": "10decf9b9196fa16b8a63543a00b147413efef02c8c1fdea74bf366b64d8475a"
     },
     "sourceGlb": {
-      "bytes": 107036,
-      "sha256": "6f401321a81afd6810dc75643eebd92a644c6b9b4bc8b8de450b9303cf7eb608",
+      "bytes": 120916,
+      "sha256": "436a1eff49fc48eafbe1b4167deaa8df66b5b5a577869fad233283ce4db490d9",
       "uri": "place_anvil_condensate_pod.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 110564,
-    "sha256": "3602c6b38736133bbd4304c20863ee4c87a668037a0ea39a48b320daacd3dcef",
+    "bytes": 124448,
+    "sha256": "a495f1e4b99ed91b73b0df674044993ab71bc2bc86cb3e1995a37239ad0301b9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2031,7 +2031,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_anvil_condensate_pod.glb"
   },
-  "runtimeHash": "1d4b348bcb7ea2764ee4da9d57f26452bec6ba918130925ba3dbd2ba99d1ae34",
+  "runtimeHash": "6e71dab3d365c37511520c6c4c09eb73dcd15bcf4be0594c2379a61cb92ae778",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

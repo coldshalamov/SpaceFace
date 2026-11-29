@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "48dc422db61b111483c03b3a9e4147ca86c536c37d14cddeb54abbd190f7bcef",
+  "contentHash": "a1f93932649cdc0b16697a9a96c8e2cf3a1d31c650d08eb88a96680ac7cd4d8c",
   "dynamicGroups": [
     {
       "id": "sf.render.massline-express-liner-v1-lod1.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -2862,8 +2862,8 @@
       "uri": "massline_express_liner_v1_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -4338,7 +4338,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/massline_express_liner_v1_lod1.glb"
   },
-  "runtimeHash": "e256ee4bb8041ee9c84275eaee7b6f0bfa824e1e6a3ed428c1df0caf15f2d169",
+  "runtimeHash": "81f403d4190ca10ba022c157441e8cf010645147fb9d0bb2573e0eb2552465fb",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

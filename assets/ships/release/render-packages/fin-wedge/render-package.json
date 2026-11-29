@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b1a0745fe89272e68c9e49f449f07ce77bbf94d3af86585139f3f629eccdc4dc",
+  "contentHash": "bb30ea9f534853ea7b67608a8e353426c81fbb639d371ad35741ec7d7e8568c3",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.fin-wedge.node.det-mount-bracket.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "58c6380baba828404a6c042dba859cda67b3e5d87e8d926e05a5d9ee58a2cba4",
+      "materialHash": "d74a20867da99bd1ce9afc226337eeb6de683a684f582f16d3148e6d1f08bf74",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.001",
       "nodeId": "sf.render.fin-wedge.node.det-mount-bracket",
@@ -52,7 +52,7 @@
       "id": "sf.render.fin-wedge.node.det-radiator-slit.primitive.0",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "58c6380baba828404a6c042dba859cda67b3e5d87e8d926e05a5d9ee58a2cba4",
+      "materialHash": "d74a20867da99bd1ce9afc226337eeb6de683a684f582f16d3148e6d1f08bf74",
       "materialPipelineKey": "opaque",
       "meshName": "Cube",
       "nodeId": "sf.render.fin-wedge.node.det-radiator-slit",
@@ -77,7 +77,7 @@
       "id": "sf.render.fin-wedge.node.det-root-soot.primitive.0",
       "indexCount": 6,
       "indexed": true,
-      "materialHash": "58c6380baba828404a6c042dba859cda67b3e5d87e8d926e05a5d9ee58a2cba4",
+      "materialHash": "d74a20867da99bd1ce9afc226337eeb6de683a684f582f16d3148e6d1f08bf74",
       "materialPipelineKey": "opaque",
       "meshName": "Plane",
       "nodeId": "sf.render.fin-wedge.node.det-root-soot",
@@ -152,7 +152,7 @@
       "id": "sf.render.fin-wedge.node.wedge-main.primitive.0",
       "indexCount": 1332,
       "indexed": true,
-      "materialHash": "7df08e403f24d2d7bf5f1ff44b3c4e8bfcf5c2aff92ad1091a161c317e30416d",
+      "materialHash": "72f32074f5d5b98c24334653cc5b3a3fbd45ce5b2115b69fac0e4fc2947c585c",
       "materialPipelineKey": "opaque",
       "meshName": "Wedge_Main",
       "nodeId": "sf.render.fin-wedge.node.wedge-main",
@@ -179,34 +179,8 @@
       ]
     },
     {
-      "hash": "58c6380baba828404a6c042dba859cda67b3e5d87e8d926e05a5d9ee58a2cba4",
-      "id": "material:58c6380baba828404a6c042d",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "fin_wedge_trim_sheet_1k",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "fin_wedge_wear_mask_1k",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "spaceface_neutral_normal_4",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "7df08e403f24d2d7bf5f1ff44b3c4e8bfcf5c2aff92ad1091a161c317e30416d",
-      "id": "material:7df08e403f24d2d7bf5f1ff4",
+      "hash": "72f32074f5d5b98c24334653cc5b3a3fbd45ce5b2115b69fac0e4fc2947c585c",
+      "id": "material:72f32074f5d5b98c24334653",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -224,7 +198,33 @@
         },
         {
           "colorSpace": "linear",
-          "name": "spaceface_neutral_normal_4",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "d74a20867da99bd1ce9afc226337eeb6de683a684f582f16d3148e6d1f08bf74",
+      "id": "material:d74a20867da99bd1ce9afc22",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "fin_wedge_trim_sheet_1k",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "fin_wedge_wear_mask_1k",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
           "slot": "normal",
           "uri": null
         }
@@ -1068,19 +1068,19 @@
       "sha256": "41b18e343600c2857d430be2e4ef7bbe6941202038edb69573d3a062f501df15"
     },
     "sourceGlb": {
-      "bytes": 2527636,
-      "sha256": "e98ae169f1676be98595cbabcd928d50facbe9da90dee4d98de4f92f51eb8b88",
+      "bytes": 2533168,
+      "sha256": "6804c50d94ef436ffe9929f44af96e0039b62870b6bf3087a0b0e01479044f9c",
       "uri": "fin_wedge.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "bc152e9aa1873dec7353087f5820982dc7574b2c370d602b222ea6769b19e080",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 2526424,
-    "sha256": "df8851cf1a0caba6febeaa8821be0eefb9d7445d0efdb0f8b9298fd04d15b654",
+    "bytes": 2531456,
+    "sha256": "4805ee554cefc810bab3ce0901a9234c7bc94b6d66807c0c3d52f5f96e921964",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1344,7 +1344,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_wedge.glb"
   },
-  "runtimeHash": "1bdb84977cff192e7b5c46218e93a696cca5171e6c009b20e9aefbcb43969424",
+  "runtimeHash": "33e3f66cc1533b5073e974f48f77a9726ae0c61442d7db28c56dd73e6b595cd2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

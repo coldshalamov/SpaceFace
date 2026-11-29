@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8cd129909c6212cab30392a030b010ebeb7f025738bd05d9d2ecc999b2f8db35",
+  "contentHash": "6431fcc44fe977eea934a152500f974103686ed7d8ca4af1123af3da5a8e4155",
   "dynamicGroups": [
     {
       "id": "sf.render.wasp-scn-patrol.node.lod0-hook-armor-flap-armor.dynamic",
@@ -6405,8 +6405,8 @@
       "uri": "wasp_scn_patrol.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -10211,7 +10211,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/wasp_scn_patrol.glb"
   },
-  "runtimeHash": "de599b420af7c66367f4b12abdf8ee44d83c7c3ab93ab0342e5a26692c7bbe3b",
+  "runtimeHash": "7301c076919e9e0fd1108528b47a24f3d58d1cdb6e059178a06961f9ab497e09",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

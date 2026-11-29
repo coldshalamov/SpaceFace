@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "330233d70d0d19bd0ef7d365e0658f5a17f5bb4b1d8f17e01c281bd850e27425",
+  "contentHash": "76938baa54f261a302ba3d27e73f4d9e2d2f6bc07735a71cb0160c1729da0ce6",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -851,8 +851,8 @@
       "uri": "kilnback_cask.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -1170,7 +1170,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/kilnback_cask.glb"
   },
-  "runtimeHash": "b815944fcd06721265ed115bbebd751072fceb0899bf1c7b6177ac2775396fa6",
+  "runtimeHash": "c2b8d433ab7dd663f54bea47c02873114e63de03e4cc89c44b3e9317461d6b42",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

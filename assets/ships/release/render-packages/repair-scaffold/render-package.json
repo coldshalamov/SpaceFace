@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3f570f23a20ad63479ece75577f04da084d874d14068e5898f2de7356f4fdda7",
+  "contentHash": "d7cd91e0560eb30edb2aeee4c358ea559e503f8a10cc7ff1d2f02e3e0184e0c7",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -74,7 +74,7 @@
       "id": "sf.render.repair-scaffold.mesh.basket.primitive.0",
       "indexCount": 108,
       "indexed": true,
-      "materialHash": "87fc2d7ee4d39859d8997a68d0a48407b5edd69391f59151b21382cd2c0c002d",
+      "materialHash": "0f2a4bccfb7d30f14843399fc6e960347d1986099d1f66c0facb80f4b6d6090a",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.repair-scaffold.static-opaque-lane.1",
       "nodeId": "sf.render.repair-scaffold.mesh.basket",
@@ -95,11 +95,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1ae490049b0016e580337f0c7003fc556614c69bef3316fa4396fc9fae57e336",
+      "geometryHash": "f2eb73defd274c4602ee7eb6ee8fdd909de75c47d3756587845c1572b4a63cb7",
       "id": "sf.render.repair-scaffold.mesh.basket.primitive.1",
       "indexCount": 1260,
       "indexed": true,
-      "materialHash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
+      "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.repair-scaffold.static-opaque-lane.1",
       "nodeId": "sf.render.repair-scaffold.mesh.basket",
@@ -145,7 +145,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f7d7eee2d9a42f00f9aaa29266c30186aa1cb39a4f8da47fda586526f689722c",
+      "geometryHash": "b9092bb8c1ce57decf3f97f8c1d8c5b7c4e52bb1769a742e31e081c989f8e96f",
       "id": "sf.render.repair-scaffold.mesh.basket.primitive.3",
       "indexCount": 72,
       "indexed": true,
@@ -162,11 +162,24 @@
   "lods": [],
   "materials": [
     {
-      "hash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
-      "id": "material:143624083cd581b0939afdce",
-      "name": "esk_bare_steel",
+      "hash": "0f2a4bccfb7d30f14843399fc6e960347d1986099d1f66c0facb80f4b6d6090a",
+      "id": "material:0f2a4bccfb7d30f14843399f",
+      "name": "esk_paint_service_blue",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "445c58dd17d49c031fa46fe70138f092e2b97e76938aea7865a3dc68eb769f23",
@@ -174,20 +187,6 @@
       "name": "esk_light_repair",
       "pipelineKey": "opaque:front",
       "textures": []
-    },
-    {
-      "hash": "87fc2d7ee4d39859d8997a68d0a48407b5edd69391f59151b21382cd2c0c002d",
-      "id": "material:87fc2d7ee4d39859d8997a68",
-      "name": "esk_paint_service_blue",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "authority_panels",
-          "slot": "baseColor",
-          "uri": null
-        }
-      ]
     },
     {
       "hash": "9219d93a76039df4ec9e989fde326c8d4378e806bfc5ff2eb79e32890e22b1d8",
@@ -199,6 +198,26 @@
           "colorSpace": "srgb",
           "name": "maintenance_grate",
           "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
+      "id": "material:9af1e470482fe208dbc88f02",
+      "name": "esk_bare_steel",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -994,33 +1013,19 @@
       "sha256": "f20d902a1fa9ab89479ff55ff924d60eb86b9274e45fb8a579128acc252447f1"
     },
     "sourceGlb": {
-      "bytes": 131516,
-      "sha256": "80f26091cb73a0610aa9c220a388c75c6300392dfd167489c63aa85f1069fd75",
+      "bytes": 470720,
+      "sha256": "9b16a44411e43480672e35bc354e6369bff29d265de525b083d6a4c17522276e",
       "uri": "place_repair_scaffold.glb"
     },
     "sourceManifest": {
-      "bytes": 11023,
-      "sha256": "5736c0faa5d733c7b5294154783a3318a3b8192de6a95233cb10ced4e8ede5e1",
+      "bytes": 10695,
+      "sha256": "c3a949ddb3f4de6b781b7612b5e880ad5729b883cd1d9fe3a603e0102718ffd1",
       "uri": "assets/ships/render-packages/inputs/repair-scaffold.json"
     }
   },
   "render": {
-    "bytes": 19200,
-    "resources": [
-      {
-        "bytes": 52019,
-        "mimeType": "image/ktx2",
-        "sha256": "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
-        "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
-      },
-      {
-        "bytes": 57531,
-        "mimeType": "image/ktx2",
-        "sha256": "5bc5cfca278c1504ed2feb6e2833a4fac484a51f39de69bc8b4b03872b34f1e8",
-        "uri": "../_shared/images/5bc5cfca278c1504ed2feb6e2833a4fac484a51f39de69bc8b4b03872b34f1e8.ktx2"
-      }
-    ],
-    "sha256": "e5a138352e613518156c959b4a611ea59e6ecd12fea7a88d5dd05560aa1ef39e",
+    "bytes": 298056,
+    "sha256": "fb9b247000b60bf5a4294cc3f6cc8879cc0974b0e0435d633e6ea4b711305a29",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1099,7 +1104,7 @@
         "role": "service"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 4,
         "role": "hull"
       },
@@ -1109,7 +1114,7 @@
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 6,
         "role": "signal"
       }
@@ -1229,7 +1234,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_repair_scaffold.glb"
   },
-  "runtimeHash": "525e36ab6feddeab6a484e002931e7abbe5002f277f40959078af9a374670792",
+  "runtimeHash": "b162b66b722c7d0a75c1fbd4711722a8846b85cbf979d8834ff4e99010b023d2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

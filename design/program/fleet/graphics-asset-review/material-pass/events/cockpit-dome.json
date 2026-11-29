@@ -1,13 +1,25 @@
 {
   "packageKey": "cockpit-dome",
-  "packageSha256": "c132827dae9a6ba620e6fda97f3b50a53eb970fdcc7bb0a464f091a339de196d",
+  "packageSha256": "03a469b16ff52a86cde56856f28c7aa93358e5702c5515eff3c151225ff95289",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Tinted canopy contrasts with the plain frame; inspect when mounted on hull.",
+  "reviewed": "Isolated inspect view of modular component. Tinted canopy contrasts with the plain frame; inspect when mounted on hull. | Re-verified after the placeholder-map sweep, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 03a469b16ff5.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 albedo factors are near-white",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 18 draws at the inspect framing",
+    "R22 2 uncompressed buffer views",
+    "R5/R6 map sizes in use: 256x256, 512x512"
+  ],
   "evidence": [
     ".devshots/part-material-review-a/cockpit_dome_inspect.png",
-    ".devshots/part-material-review-a/_sheet_inspect.png"
+    ".devshots/part-material-review-a/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/cockpit-dome-inspect.png"
   ],
   "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "c132827dae9a6ba620e6fda97f3b50a53eb970fdcc7bb0a464f091a339de196d",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

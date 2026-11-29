@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "728f2cf444552fe26e5d5e5f296b9d838c02d38a095cd831dcbc76c102a57b21",
+  "contentHash": "868facf6ed56ae3687d99fa562c3a09b56279737a05ecbd862fc33f9fc344a92",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -116,11 +116,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "87d104bbc1ff015436f218f2962c69c651c025807a2880cde000b54d3430e847",
+      "geometryHash": "bc7169972e66714ec9b6c79c0f581067e0ade22fedd5e5dc31ef066d9e3a36ed",
       "id": "sf.render.solar-array.mesh.base.primitive.0",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "ef83aaa905288b1ffc8a4f70a3e53b116e2023318bdaa0f61fc2789039568538",
+      "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.solar-array.static-opaque-lane.1",
       "nodeId": "sf.render.solar-array.mesh.base",
@@ -141,11 +141,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "747c21e49522f28d92e37db7058bd26321ef9ae8558b997e2d4151f1bc9f8399",
+      "geometryHash": "f7d05fa5cc0d72561991f614829d8daccfe5f54a72ca600154973fe483394908",
       "id": "sf.render.solar-array.mesh.base.primitive.1",
       "indexCount": 168,
       "indexed": true,
-      "materialHash": "2df5fe4085e82053eaa20e316736ad31f0b587906b276af912a790c1f5999fe3",
+      "materialHash": "0e0982e9b54111ebabe5561f5b8100d8913e9e0dbb560efbc654398dcbd7eb46",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.solar-array.static-opaque-lane.1",
       "nodeId": "sf.render.solar-array.mesh.base",
@@ -191,11 +191,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "32661acc4f59669f89af1d6a86db41a135d6be880c6b583073097f2b493cc386",
+      "geometryHash": "71446657b8b93bdb5d00d9d5892fed000b2fb85fb743c11f2f2bc45f6c658f08",
       "id": "sf.render.solar-array.mesh.base.primitive.3",
       "indexCount": 2160,
       "indexed": true,
-      "materialHash": "11ee3508b0192ad7582dd7fadd407f6914f47afb6f41aba0f7a8499f975df37f",
+      "materialHash": "bab0da6b4ba17ead6d3ef1502f116558292a6f63fe9a9c378098b18fff49caa6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.solar-array.static-opaque-lane.1",
       "nodeId": "sf.render.solar-array.mesh.base",
@@ -216,7 +216,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dd828596459435e3803c37368d34b714d6f491facbea522019bdd3df0f0ad70d",
+      "geometryHash": "9d6ebf4b104df1537af64b3be2f15f3c94cb42674214f1f3c48727179158a75c",
       "id": "sf.render.solar-array.mesh.base.primitive.4",
       "indexCount": 36,
       "indexed": true,
@@ -241,7 +241,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1284d0b223ebdbdd5c1baf98c57f2cd2a3e076e7cbd376b06408fe36a52699a3",
+      "geometryHash": "1d24965939c9aac3bbeac942b93308e4a0a000d604ca40912563e5bbb8b54ac8",
       "id": "sf.render.solar-array.mesh.base.primitive.5",
       "indexCount": 300,
       "indexed": true,
@@ -266,7 +266,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "06cefd04cf61fd7f6cc9966eaef621a41fdcb99cafb21940f61b47031ddbfd69",
+      "geometryHash": "07b22c6dd1210e03aaac933fde01d8c962e795110cddf9cb533a00386ec57c7b",
       "id": "sf.render.solar-array.mesh.base.primitive.6",
       "indexCount": 300,
       "indexed": true,
@@ -291,11 +291,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "db36f82a864bbb22cb699a2907121a9003f2e67ca0cabf6b34f06fa6b717b626",
+      "geometryHash": "d4e59eb1d0e02382901c54f90380df24140bc3bf40d5c427b240ea17362e351c",
       "id": "sf.render.solar-array.mesh.base.primitive.7",
       "indexCount": 156,
       "indexed": true,
-      "materialHash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
+      "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.solar-array.static-opaque-lane.1",
       "nodeId": "sf.render.solar-array.mesh.base",
@@ -308,18 +308,24 @@
   "lods": [],
   "materials": [
     {
-      "hash": "11ee3508b0192ad7582dd7fadd407f6914f47afb6f41aba0f7a8499f975df37f",
-      "id": "material:11ee3508b0192ad7582dd7fa",
-      "name": "esk_truss_galv",
+      "hash": "0e0982e9b54111ebabe5561f5b8100d8913e9e0dbb560efbc654398dcbd7eb46",
+      "id": "material:0e0982e9b54111ebabe5561f",
+      "name": "esk_paint_civic_bone",
       "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "143624083cd581b0939afdceab5c899bf657b2aed5f3b564889a38aa774950fe",
-      "id": "material:143624083cd581b0939afdce",
-      "name": "esk_bare_steel",
-      "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "1bf7f153f4d00b538bcf06f03c4b4aeb5bd6403a2935dc11f870617e535de945",
@@ -336,13 +342,6 @@
       ]
     },
     {
-      "hash": "2df5fe4085e82053eaa20e316736ad31f0b587906b276af912a790c1f5999fe3",
-      "id": "material:2df5fe4085e82053eaa20e31",
-      "name": "esk_paint_civic_bone",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "34f564162e21bc0296927f4f484f55f128310b56bf176f29079c2ac33b4a2504",
       "id": "material:34f564162e21bc0296927f4f",
       "name": "esk_light_signal_amber",
@@ -357,6 +356,46 @@
       "textures": []
     },
     {
+      "hash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
+      "id": "material:9af1e470482fe208dbc88f02",
+      "name": "esk_bare_steel",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "bab0da6b4ba17ead6d3ef1502f116558292a6f63fe9a9c378098b18fff49caa6",
+      "id": "material:bab0da6b4ba17ead6d3ef150",
+      "name": "esk_truss_galv",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "da4ab03ee34c8a536220eec297e959a0eca84181bb811449b8921f6e53adf883",
       "id": "material:da4ab03ee34c8a536220eec2",
       "name": "esk_light_nav_green",
@@ -364,11 +403,24 @@
       "textures": []
     },
     {
-      "hash": "ef83aaa905288b1ffc8a4f70a3e53b116e2023318bdaa0f61fc2789039568538",
-      "id": "material:ef83aaa905288b1ffc8a4f70",
+      "hash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
+      "id": "material:e5f6916c26bd84b63fdf8e5d",
       "name": "esk_struct_alloy",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "esk_kit_wear",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "esk_kit_wear_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -1259,27 +1311,19 @@
       "sha256": "3a3000b7971f03efdb9e159146e3a61491430eed76673970aff5a0c8aa3daf80"
     },
     "sourceGlb": {
-      "bytes": 55208,
-      "sha256": "631d04a01015ca7105acdc3efdc907366c1d4622c1bf84971878653f6b0a2b3a",
+      "bytes": 402952,
+      "sha256": "241e850f277bc7cf06edaba81fd187abe7321717848f1ab299751140f628df1e",
       "uri": "place_solar_array.glb"
     },
     "sourceManifest": {
-      "bytes": 11655,
-      "sha256": "26bff798c146bc0a0900a3b6418e4d1f5c13e5861f94ece345d998163d759286",
+      "bytes": 11478,
+      "sha256": "ba55594424b3c7cdbbe543f59ed9ac84ec33cda8c4f9cdc3a78b020e48df9d22",
       "uri": "assets/ships/render-packages/inputs/solar-array.json"
     }
   },
   "render": {
-    "bytes": 30004,
-    "resources": [
-      {
-        "bytes": 26240,
-        "mimeType": "image/ktx2",
-        "sha256": "624b5b1468ea2224e7699a4a650f997589ed02a266a78899b51a90f67ca34dcc",
-        "uri": "../_shared/images/624b5b1468ea2224e7699a4a650f997589ed02a266a78899b51a90f67ca34dcc.ktx2"
-      }
-    ],
-    "sha256": "df0d8571f1dd3c72cd7a312f948fcbf9ae467fb6b16841f6e093da3340e7ba37",
+    "bytes": 286352,
+    "sha256": "c62ad29bd346ec35f28ee013942550e2775214d5f5b40485f33fdabf5589bfb9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1390,12 +1434,12 @@
     },
     "materialProfiles": [
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 3,
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 4,
         "role": "hull"
       },
@@ -1405,27 +1449,27 @@
         "role": "hull"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 6,
         "role": "mechanical"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 7,
         "role": "signal"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 8,
         "role": "signal"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 9,
         "role": "signal"
       },
       {
-        "allowTextures": false,
+        "allowTextures": true,
         "planIndex": 10,
         "role": "hull"
       }
@@ -1653,7 +1697,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_solar_array.glb"
   },
-  "runtimeHash": "f440c11eb236a8cd0cd311ef155ca755e54c3994c2b4ae5f2dce4b9a6cab463a",
+  "runtimeHash": "8501660895d10692ce03055d2b8d22e4fe89e5721a61f97a49b4ee6b39545b12",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

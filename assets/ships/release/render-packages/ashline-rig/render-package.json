@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e37e265fea8d3238402e2a33135262ced4d85d0dc5cdb59ec9019dc2e383a792",
+  "contentHash": "bf027ec3d2ced31922fcba2a158620fa684785e5c5c67e66e47a58296f281b2e",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-rig.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -4664,8 +4664,8 @@
       "uri": "ashline_rig.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -7146,7 +7146,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_rig.glb"
   },
-  "runtimeHash": "664eadf9cb45526b1cbb28d145ba4e019a880347978369fe0042181f723d8384",
+  "runtimeHash": "b0f366a65b26a6a592e6ea24313cdd0fe92cfa8520fe10b7a303156fc3e1b160",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

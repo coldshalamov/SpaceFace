@@ -120,7 +120,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4b82b21c7c6db0e52c3f7f24b3f714377798e304deffd245ec6b3ea5bf541255",
+  "contentHash": "8ff7ceb5e61cb503fe251a2dec3044191a5562667a2987fc847819dbeb4c8997",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -795,8 +795,8 @@
       "uri": "towline_debris.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -1038,7 +1038,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/towline_debris.glb"
   },
-  "runtimeHash": "b583de0423bb529a8698feb0d9fd32f1d7f933a7080cfa976dd9f4245cecf445",
+  "runtimeHash": "dbba779fe919fdb0026d426f6765b50564ca84076d6200a4b2810956cbc236c2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

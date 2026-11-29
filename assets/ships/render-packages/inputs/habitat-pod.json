@@ -1,0 +1,339 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_habitat_pod",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.habitat-pod",
+    "dynamicNameIncludes": [],
+    "key": "habitat-pod",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/habitat-pod/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/habitat-pod",
+    "releaseAssetId": "place_habitat_pod",
+    "releaseBytes": 452572,
+    "releaseSha256": "ae13d0c34dda8a1c5fff8856f86c48c274b07353d58fad4f55ea3fd1a4c7db40",
+    "rootNode": "habitat_pod",
+    "runtimeAssetId": "place_habitat_pod",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_habitat_pod.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_habitat_pod",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 35,
+    "release": "assets/ships/release/parts/places/place_habitat_pod.glb",
+    "releaseBytes": 452572,
+    "releaseSha256": "ae13d0c34dda8a1c5fff8856f86c48c274b07353d58fad4f55ea3fd1a4c7db40",
+    "source": "assets/incubator/everyday_space_kit/source/habitat_pod.glb",
+    "sourceBytes": 1829676,
+    "sourceSha256": "b8c17ea45591e508e9697e0e7c23e603c4b9e291b8301ca2fde24fe1fbfc4d73",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_habitat_pod",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_habitat_pod.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.habitat-pod.anchor.socket-airlock",
+        "kind": "socket",
+        "node": "SOCKET_Airlock",
+        "parentNodeId": "sf.render.habitat-pod.root"
+      }
+    ],
+    "assetId": "sf.render.habitat-pod",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.habitat-pod.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.habitat-pod.mesh.collar",
+          "sf.render.habitat-pod.mesh.hatch",
+          "sf.render.habitat-pod.mesh.hull-domea",
+          "sf.render.habitat-pod.mesh.hull-domef",
+          "sf.render.habitat-pod.mesh.hull-shell",
+          "sf.render.habitat-pod.mesh.mast",
+          "sf.render.habitat-pod.mesh.nav",
+          "sf.render.habitat-pod.mesh.plate",
+          "sf.render.habitat-pod.mesh.radfin",
+          "sf.render.habitat-pod.mesh.utility",
+          "sf.render.habitat-pod.mesh.win0",
+          "sf.render.habitat-pod.mesh.win1",
+          "sf.render.habitat-pod.mesh.win2",
+          "sf.render.habitat-pod.mesh.win3",
+          "sf.render.habitat-pod.mesh.win4",
+          "sf.render.habitat-pod.mesh.wing-boom",
+          "sf.render.habitat-pod.mesh.wing-p",
+          "sf.render.habitat-pod.mesh.wing-s"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.collar",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "collar",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.hatch",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hatch",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.hull-domea",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hull_domea",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.hull-domef",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hull_domef",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.hull-shell",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hull_shell",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.mast",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "mast",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.nav",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "nav",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.plate",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "plate",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.radfin",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "radfin",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.utility",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "utility",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.win0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "win0",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.win1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "win1",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.win2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "win2",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.win3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "win3",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.win4",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "win4",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.wing-boom",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "wing_boom",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.wing-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "wing_p",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.mesh.wing-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "wing_s",
+        "parentId": "sf.render.habitat-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.habitat-pod.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "habitat_pod",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.habitat-pod.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 452572,
+    "sha256": "ae13d0c34dda8a1c5fff8856f86c48c274b07353d58fad4f55ea3fd1a4c7db40",
+    "uri": "assets/ships/release/parts/places/place_habitat_pod.glb"
+  }
+}

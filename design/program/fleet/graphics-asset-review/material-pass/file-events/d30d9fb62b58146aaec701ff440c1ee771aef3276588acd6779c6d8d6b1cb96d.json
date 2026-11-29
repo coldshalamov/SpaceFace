@@ -1,0 +1,12 @@
+{
+  "path": "assets/incubator/wreck_aftermath_pack/maps/liner_damaged_bulkhead_v1.png",
+  "sha256": "5d73e5e31a4dc7e089de7392ce819ea460112536f2de4f469edf757f94431208",
+  "status": "needs follow-up",
+  "reviewed": "Generated damaged bulkhead source used for the boatbay cut face and inspected in an isolated packaged view.",
+  "changes": "New authoring image; the runtime uses a 256px compressed derivative.",
+  "evidence": [
+    ".devshots/liner-boatbay-damage-isolated/package-visual/aftermath-wreck-liner-boatbay-candidate-inspect.png",
+    "scripts/texture-liner-boatbay-cut.mjs"
+  ],
+  "remaining": "Inspect the normal Adventure route and complete an authoring rebuild."
+}

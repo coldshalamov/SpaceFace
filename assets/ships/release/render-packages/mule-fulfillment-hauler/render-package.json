@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2f6f09b77ce866fd0d7dc9e209c7df41c61a1f0a1d5bc6d2dafabf71cc780748",
+  "contentHash": "73d68ab7dfe1640c6eb15b95933a5048dc8738d941cabbe408ec2d8f2d29f21a",
   "dynamicGroups": [
     {
       "id": "sf.render.mule-fulfillment-hauler.mesh.lod0-motion-hull-core-hook-armor-bumper-mechanical.dynamic",
@@ -6025,8 +6025,8 @@
       "uri": "mule_fulfillment_hauler.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -10145,7 +10145,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/mule_fulfillment_hauler.glb"
   },
-  "runtimeHash": "0a56ee299c82631cd96cf03b27e92b0a5902dba7d26c9780d88666a0c4582eef",
+  "runtimeHash": "b64c34ff0752a2b43fbafd9535aca18f74ffb0805540e6e59e17d4b19c90e2ee",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,0 +1,11 @@
+{
+  "path": "assets/ships/release/surfaces/rock-candidates/exotic_basecolor.jpg",
+  "sha256": "46de61c02fe8fc083ac8932382118a442024e03d07973e25aebb974f330dd31c",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the color image on a labeled contact sheet. No direct runtime reference to this candidate directory was found in the source search; its shipping use is unresolved. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png"
+  ]
+}

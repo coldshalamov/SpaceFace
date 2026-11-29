@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5001d80eadd2fe26a8d1d0663c8173aaef612d23406f1bf4d24fcf8af2c98925",
+  "contentHash": "2541c6eecb6c3e9db30ace4566c0ca22df9ad8aadef3f8a084ba4f4dc0e0417d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -2670,8 +2670,8 @@
       "uri": "place_aftermath_deb_ore_freighter_hopper_lid.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -3105,7 +3105,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_hopper_lid.glb"
   },
-  "runtimeHash": "d1fc4808ecbd8b24f36cd617b5e076f7e8d799bfb57289d6c80c82712d677aa6",
+  "runtimeHash": "a6eea26689e32e2ce27639c22909bfe7a3d9a61dab3c4f4e729879060e918422",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

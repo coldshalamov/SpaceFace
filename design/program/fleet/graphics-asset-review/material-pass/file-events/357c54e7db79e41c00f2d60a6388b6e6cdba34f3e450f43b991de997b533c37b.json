@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/release/surfaces/common-rock/rock_basecolor.png",
+  "sha256": "80388e8456f2e0b52c3f648c862634eb12c4f3d597d3233b4c2e7a058e0417e0",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the color image on a labeled contact sheet. The runtime surface library identifies this group in src/render/rockSurfaceLibrary.js. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png",
+    "src/render/rockSurfaceLibrary.js"
+  ]
+}

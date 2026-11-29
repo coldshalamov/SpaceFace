@@ -1,0 +1,397 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_tanker_coupling",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.tanker-coupling",
+    "dynamicNameIncludes": [],
+    "key": "tanker-coupling",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/tanker-coupling/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/tanker-coupling",
+    "releaseAssetId": "place_tanker_coupling",
+    "releaseBytes": 427712,
+    "releaseSha256": "01c132ce53cc7e7847874347ed7dca74b128ae91549359f02dc62357ab298da5",
+    "rootNode": "tanker_coupling",
+    "runtimeAssetId": "place_tanker_coupling",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_tanker_coupling.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 2,
+    "id": "place_tanker_coupling",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 36,
+    "release": "assets/ships/release/parts/places/place_tanker_coupling.glb",
+    "releaseBytes": 427712,
+    "releaseSha256": "01c132ce53cc7e7847874347ed7dca74b128ae91549359f02dc62357ab298da5",
+    "source": "assets/incubator/everyday_space_kit/source/tanker_coupling.glb",
+    "sourceBytes": 1613036,
+    "sourceSha256": "ddadbe939f9f11ed9a9980c1c94b05d868446e6b08cb70088a7a70781b482fe1",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_tanker_coupling",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_tanker_coupling.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.tanker-coupling.anchor.socket-berth-tanker",
+        "kind": "socket",
+        "node": "SOCKET_Berth_Tanker",
+        "parentNodeId": "sf.render.tanker-coupling.root"
+      },
+      {
+        "id": "sf.render.tanker-coupling.anchor.socket-coupler",
+        "kind": "socket",
+        "node": "SOCKET_Coupler",
+        "parentNodeId": "sf.render.tanker-coupling.root"
+      }
+    ],
+    "assetId": "sf.render.tanker-coupling",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.tanker-coupling.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.tanker-coupling.mesh.base",
+          "sf.render.tanker-coupling.mesh.base-hazard",
+          "sf.render.tanker-coupling.mesh.boom",
+          "sf.render.tanker-coupling.mesh.coupler",
+          "sf.render.tanker-coupling.mesh.coupler-flood-housing",
+          "sf.render.tanker-coupling.mesh.coupler-flood-lens",
+          "sf.render.tanker-coupling.mesh.drip-shield",
+          "sf.render.tanker-coupling.mesh.hose-a",
+          "sf.render.tanker-coupling.mesh.hose-b",
+          "sf.render.tanker-coupling.mesh.manifold",
+          "sf.render.tanker-coupling.mesh.riser0",
+          "sf.render.tanker-coupling.mesh.riser1",
+          "sf.render.tanker-coupling.mesh.riser2",
+          "sf.render.tanker-coupling.mesh.shield-strut-p",
+          "sf.render.tanker-coupling.mesh.shield-strut-s",
+          "sf.render.tanker-coupling.mesh.top-strobe",
+          "sf.render.tanker-coupling.mesh.valve0",
+          "sf.render.tanker-coupling.mesh.valve1",
+          "sf.render.tanker-coupling.mesh.valve2",
+          "sf.render.tanker-coupling.mesh.wrap0",
+          "sf.render.tanker-coupling.mesh.wrap1",
+          "sf.render.tanker-coupling.mesh.wrap2"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.base",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "base",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.base-hazard",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "base_hazard",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.boom",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "boom",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.coupler",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "coupler",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.coupler-flood-housing",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "coupler_flood_housing",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.coupler-flood-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "coupler_flood_lens",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.drip-shield",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "drip_shield",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.hose-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hose_a",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.hose-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hose_b",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.manifold",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "manifold",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.riser0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "riser0",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.riser1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "riser1",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.riser2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "riser2",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.shield-strut-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "shield_strut_p",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.shield-strut-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "shield_strut_s",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.top-strobe",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "top_strobe",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.valve0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "valve0",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.valve1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "valve1",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.valve2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "valve2",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.wrap0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "wrap0",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.wrap1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "wrap1",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.mesh.wrap2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "wrap2",
+        "parentId": "sf.render.tanker-coupling.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.tanker-coupling.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "tanker_coupling",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.tanker-coupling.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 427712,
+    "sha256": "01c132ce53cc7e7847874347ed7dca74b128ae91549359f02dc62357ab298da5",
+    "uri": "assets/ships/release/parts/places/place_tanker_coupling.glb"
+  }
+}

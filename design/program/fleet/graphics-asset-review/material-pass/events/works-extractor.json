@@ -18,8 +18,9 @@
     ".devshots/asteroid-works/works-part-place_works_extractor-site.png",
     "tools/art/apply-extractor-paint.mjs",
     "tools/blender/build_works_extractor.py",
-    ".devshots/check-extractor-rebuild.mjs"
+    ".devshots/check-extractor-rebuild.mjs",
+    ".devshots/check-works-prechange-dimensions.mjs"
   ],
   "remaining": "Inspect the ordinary player installation and visible LOD transition. The Works screenshot is a developer-mounted fixture and the surface wear is difficult to judge at its shown scale. The Blender hook ran on a disposable LOD and reproduced current LOD0/LOD1 authoring atlas pixels, but a full asset rebuild was not run.",
-  "performance": "Both matched isolated LOD0 and LOD1 views report five draws before and after; atlas dimensions and texture count are unchanged. Release GLB increased from 2014412 to 2100160 bytes. Gameplay frame time and GPU residency were not measured."
+  "performance": "Both matched isolated LOD0 and LOD1 views report five draws before and after; atlas dimensions and texture count are unchanged. Release GLB increased from 2014412 to 2100160 bytes. Gameplay frame time and GPU residency were not measured. Direct KTX inspection against the pre-change release confirmed the modified base-color maps retain their original 1024px dimensions. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

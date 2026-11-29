@@ -1,9 +1,19 @@
 {
   "packageKey": "weapon-turret-dual",
-  "packageSha256": "9ba928255f071aef7268ec29c7f8dd2b1130b584cdea6a37949f3d88931b6d0a",
+  "packageSha256": "3c74b258cf24272302583ad159ad1ffed32e1cc413a526ea95500a7bb96ef628",
   "status": "needs follow-up",
-  "reviewed": "Baseline and final packed isolated inspect views; material and primitive structure checked.",
+  "reviewed": "Baseline and final packed isolated inspect views; material and primitive structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (20 draws) through the packaged-file look harness, package sha256 3c74b258cf24.",
   "changes": "Replaced the flat ceramic housing albedo with a shared detailed panel texture and mapped its housing surfaces.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Mechanical 0.05/0.07/0.09",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 5 materials, 20 draws at the inspect framing",
+    "R22 11 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x32, 512x512"
+  ],
   "evidence": [
     ".devshots/weapon-housing-final-look/weapon_turret_dual_inspect.png",
     ".devshots/weapon-housing-final-look/_sheet_inspect.png",
@@ -12,8 +22,10 @@
     ".devshots/weapon-turret-stage-look/weapon_turret_dual_inspect.png",
     ".devshots/weapon-turret-isolate/weapon_turret_dual_inspect.png",
     ".devshots/weapon-turret-scene-isolate-retry/report.json",
-    "test/weapon-housing-surface.test.mjs"
+    "test/weapon-housing-surface.test.mjs",
+    ".devshots/material-pass-capture/frames/weapon-turret-dual-inspect.png"
   ],
   "remaining": "Inspect other sides and mounted ordinary player-route appearance; measure gameplay cost.",
-  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured."
+  "previousVerifiedSha256": "9ba928255f071aef7268ec29c7f8dd2b1130b584cdea6a37949f3d88931b6d0a",
+  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

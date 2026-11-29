@@ -1,16 +1,28 @@
 {
   "packageKey": "traffic-signal",
-  "packageSha256": "c67aa1ee6a87565b27c5fc366961e6e78a0bfcf1df77dd72f06a55969fbdd97c",
+  "packageSha256": "f5a88ede3ef89802793274876e88e218e3003899ec46c20541a209d885c0dbe2",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Bright signal faces remain legible; base and structural support are flat colored. Matched isolated previews show panel divisions on the previously flat housing, support, counterweight and yellow base; the signal colors remain legible. Both previews used eight draws. Original release positions, normals and node transforms are unchanged; material comparison shows only the intended four nonemissive roles gained maps and extras. A developer Dione sector jump located two signal entities, but the captured signal is too small to judge its detailed surface.",
+  "reviewed": "Isolated packaged inspect view. Bright signal faces remain legible; base and structural support are flat colored. Matched isolated previews show panel divisions on the previously flat housing, support, counterweight and yellow base; the signal colors remain legible. Both previews used eight draws. Original release positions, normals and node transforms are unchanged; material comparison shows only the intended four nonemissive roles gained maps and extras. A developer Dione sector jump located two signal entities, but the captured signal is too small to judge its detailed surface. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 f5a88ede3ef8.",
   "changes": "Mapped the existing authority panel texture to the body and base; retained signal lenses and lighting.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_paint_authority_navy 0.20/0.26/0.44, esk_struct_alloy 0.42/0.43/0.46, esk_armor_plate 0.36/0.38/0.41",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 16 draws at the inspect framing",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/industrial-civic-material-review/place_traffic_signal_inspect.png",
     ".devshots/traffic-signal-base-isolated/package-visual/traffic-signal-current-inspect.png",
     ".devshots/traffic-signal-base-isolated/package-visual/traffic-signal-candidate-inspect.png",
     ".devshots/traffic-signal-dione-fixture/report.json",
-    ".devshots/traffic-signal-dione-fixture/integrated.png"
+    ".devshots/traffic-signal-dione-fixture/integrated.png",
+    ".devshots/material-pass-capture/frames/traffic-signal-inspect.png"
   ],
   "remaining": "Inspect the fully loaded signal during ordinary player travel, including its small rear solar panel, and measure GPU residency and gameplay performance.",
-  "performance": "Eight draws in both isolated previews. One 52,019-byte KTX2 image is identical to existing authority-kit textures; release grows from 17,928 to 73,768 bytes. Runtime sharing and gameplay frame time remain unmeasured."
+  "previousVerifiedSha256": "33fd2ec9b7103a4d1fdaf19cdea57a6bbca8ddc6131452986c6f4b048b82cf47",
+  "performance": "Eight draws in both isolated previews. One 52,019-byte KTX2 image is identical to existing authority-kit textures; release grows from 17,928 to 73,768 bytes. Runtime sharing and gameplay frame time remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

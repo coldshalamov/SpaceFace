@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "dbd805e6d13e201310737c1e63070bf0e33dd2972c69eb41706d778e46e88880",
+  "contentHash": "cb2ce15f62d71ccd37efb351bd7536bb9263b3c2e2b58dcb3245d6476f5adcdc",
   "dynamicGroups": [
     {
       "id": "sf.render.colossus-production-v1-lod1.mesh.lod0-motion-hull-core-hook-armor-port-armor.dynamic",
@@ -2440,8 +2440,8 @@
       "uri": "colossus_production_v1_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -4244,7 +4244,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/colossus_production_v1_lod1.glb"
   },
-  "runtimeHash": "045943d66dc46fc2e3edce06fc32e606ed9c1f7fe9773d970ca019cf9b987d04",
+  "runtimeHash": "6f0f4d6c4d39a5750832c1baa3b1d03c90be037807d86c6306921c195d68996a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

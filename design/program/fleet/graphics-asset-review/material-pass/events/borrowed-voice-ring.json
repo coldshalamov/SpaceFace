@@ -1,14 +1,31 @@
 {
   "packageKey": "borrowed-voice-ring",
-  "packageSha256": "bfbcb3fc5f48778b96ecd3ba314e285f5c63fb952bef760dd42f9e105e3d36ec",
+  "packageSha256": "fc36a758be100300e6e67762a835c4b5e16c24cc97189a33e40785a9cc8a6ff7",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Segmented curved ring is recognizable, with pale patches that need checking against intended damage treatment. A brighter version of the same texture trial makes the six pale fans appear pink and fleshy; fine grain is difficult to see at the packaged inspect distance. The source identifies these as dry fungal fans.",
+  "reviewed": "Packaged isolated inspect view: Segmented curved ring is recognizable, with pale patches that need checking against intended damage treatment. A brighter version of the same texture trial makes the six pale fans appear pink and fleshy; fine grain is difficult to see at the packaged inspect distance. The source identifies these as dry fungal fans. Generated a pale dry fungal albedo and tested it in matched packaged views. With the original tint it was too dark; a brighter tint reveals detail but gives the organic feature a pink, fleshy cast under the preview lighting. Two cooler tint trials reduced the pink cast on the generated dry fungal map, but the strongest neutral-looking option is blue-gray and its fine detail is subtle at the isolated inspect distance. The warmer compromise again looks pink. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (30 draws) through the packaged-file look harness, package sha256 fc36a758be10.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Armor 0.20/0.22/0.18, Material_BrushedMetal 0.15/0.19/0.19, Material_Hull 0.09/0.12/0.13, Material_MechanicalDark 0.02/0.02/0.03, Material_Stone 0.28/0.33/0.33",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 30 draws at the inspect framing",
+    "R22 9 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/wholeships-material-review-a/borrowed_voice_ring_inspect.png",
     ".devshots/borrowed-organ-candidate/ring-baseline.png",
-    ".devshots/borrowed-organ-candidate/ring-bright.png"
+    ".devshots/borrowed-organ-candidate/ring-bright.png",
+    ".devshots/borrowed-dry-bright-ring-isolated/package-visual/comparison.png",
+    ".devshots/borrowed-dry-bright-ring-isolated/package-visual/report.json",
+    ".devshots/borrowed-dry-b/fungal.png",
+    ".devshots/borrowed-dry-cool-ring-isolated/package-visual/comparison.png",
+    ".devshots/borrowed-dry-neutral-ring-isolated/package-visual/comparison.png",
+    ".devshots/material-pass-capture/frames/borrowed-voice-ring-inspect.png"
   ],
-  "remaining": "Develop a dry, pale organic finish that remains readable at player distance; validate the ordinary player route and practical rendering cost before shipping.",
-  "performance": "Temporary preview had unchanged draw counts (recorder 7, ring 15); residency and gameplay frame-time impact are unmeasured. No shipping changes."
+  "remaining": "Inspect in the ordinary player route at relevant scale before adding a texture; the isolated view does not establish that the added texture would be noticeable enough to justify its cost.",
+  "previousVerifiedSha256": "bfbcb3fc5f48778b96ecd3ba314e285f5c63fb952bef760dd42f9e105e3d36ec",
+  "performance": "Temporary preview had unchanged draw counts (recorder 7, ring 15); residency and gameplay frame-time impact are unmeasured. No shipping changes. Latest isolated baseline and candidate each used 15 draws; the trial added a 256px texture, and gameplay performance was not measured. The cooler and neutral trials each retained 15 preview draws but would add a 256px KTX2 texture; gameplay cost remains unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

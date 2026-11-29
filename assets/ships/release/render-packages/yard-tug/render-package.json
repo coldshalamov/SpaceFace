@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "410d8381882a5ac4c7f9daefa89dff7ebb58b4322fba61b938570bf9ae0b88d0",
+  "contentHash": "2d8ffdbf6595c622cbdfb67c12527f5b15058a2522f4b19509d7f4d10841619f",
   "dynamicGroups": [
     {
       "id": "sf.render.yard-tug.node.lod0-hook-armor-winch-armor.dynamic",
@@ -7029,8 +7029,8 @@
       "uri": "yard_tug.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -11325,7 +11325,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/yard_tug.glb"
   },
-  "runtimeHash": "edf51efc0a2a681d9f51cfaab61e1de331db3e4d7e58633aa2c3272b377b8716",
+  "runtimeHash": "2ab40fa420c1cda84a2c2b7fe3a2f430381cdca62891d5225f1f0788ac3afbf1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

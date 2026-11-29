@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/hull-miner/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hull-miner",
     "releaseAssetId": "hull_miner",
-    "releaseBytes": 731600,
-    "releaseSha256": "819b5eb6fc8d1579bbb12d4093572072044eaef7ea0294322ad4d871c4e83ce3",
+    "releaseBytes": 3083224,
+    "releaseSha256": "c231068187abe5ae87f0c7180b9a397dc55c9b093101607e4af8504b9d42c118",
     "rootNode": "HULL_MINER_ROOT",
     "runtimeAssetId": "SF_HULL_MINER",
     "slot": "hull",
@@ -38,18 +38,13 @@
     "id": "hull_miner",
     "kind": "part:hulls",
     "ktx2Textures": 5,
-    "meshoptBufferViews": 19,
+    "meshoptBufferViews": 16,
     "release": "assets/ships/release/parts/hulls/hull_miner.glb",
-    "releaseBytes": 731600,
-    "releaseSha256": "819b5eb6fc8d1579bbb12d4093572072044eaef7ea0294322ad4d871c4e83ce3",
+    "releaseBytes": 3083224,
+    "releaseSha256": "c231068187abe5ae87f0c7180b9a397dc55c9b093101607e4af8504b9d42c118",
     "source": "assets/ships/parts/hulls/hull_miner.glb",
-    "sourceBytes": 4018732,
-    "sourceSha256": "2440f4b822b018787799eef8134791941b5edcfe517fc4a44f845caaaa2d2028",
-    "textureProfiles": {
-      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
-      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
-      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
-    },
+    "sourceBytes": 3976500,
+    "sourceSha256": "0de79af2fc53a514214bc49074b82062317a77dac652cca163697471a1694e3a",
     "textures": 5
   },
   "runtime": {
@@ -230,8 +225,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 731600,
-    "sha256": "819b5eb6fc8d1579bbb12d4093572072044eaef7ea0294322ad4d871c4e83ce3",
+    "bytes": 3083224,
+    "sha256": "c231068187abe5ae87f0c7180b9a397dc55c9b093101607e4af8504b9d42c118",
     "uri": "assets/ships/release/parts/hulls/hull_miner.glb"
   }
 }

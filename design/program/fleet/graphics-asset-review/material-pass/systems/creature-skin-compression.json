@@ -1,0 +1,19 @@
+{
+  "key": "creature-skin-compression",
+  "source": "src/render/creatureSkinLibrary.js",
+  "sourceSha256": "db4227999fde3f45f9ec8af5ea9097c2d088725b78a5b0bc9002b45e0b429a05",
+  "status": "needs follow-up",
+  "reviewed": "Machine and fauna isolated previews using raster and compressed texture paths. A missing compressed image was forced and successfully fell back to the raster. Images were inspected visually; backgrounds differed between captures. Tested on Intel integrated graphics via ANGLE. UASTC selected BC7 and its four mip chains total 1398208 bytes, compared with approximately 5592404 bytes for RGBA8 mip chains by calculation. Instrumented isolated preload was 1061–1070 ms raster versus 1385–1778 ms UASTC. A smaller ETC1S trial totaled 326898 bytes and retained major surface detail in the two isolated views, but measured 1456–2332 ms versus 1079–1113 ms raster. Samples include concurrent startup work and are not gameplay cadence.",
+  "changes": "The compressed runtime path and trial outputs were removed after the preload regression; existing raster textures remain active.",
+  "evidence": [
+    ".devshots/creature-ktx-review/report.json",
+    ".devshots/creature-tissue-ktx-review/report.json",
+    ".devshots/creature-ktx-fallback-review/report.json",
+    ".devshots/creature-texture-timed/report.json",
+    ".devshots/creature-etc1s-timed/report.json",
+    ".devshots/creature-etc1s-review/compare.png",
+    ".devshots/creature-tissue-etc1s-review/compare.png"
+  ],
+  "remaining": "Inspect normal gameplay and investigate a compression or streaming approach that saves residency without delaying startup.",
+  "performance": "Two samples per condition on one contended host show slower compressed preload; no claim is made about representative gameplay frame time or total GPU memory."
+}

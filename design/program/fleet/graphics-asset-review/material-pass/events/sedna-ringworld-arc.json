@@ -1,9 +1,19 @@
 {
   "packageKey": "sedna-ringworld-arc",
-  "packageSha256": "1b2f61a52e63f7a1081cafba3815ea6e1af9659c5e366d11bb475c5f01d60408",
+  "packageSha256": "2fc90b98adb7ac09b044695a77c8dd7d72fe67d5827a429094e06c48706f8cdf",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Ring arc is partially obscured by a bright scene shape; isolate and inspect in context. Scene-mesh-isolated draw: The isolated arc has block-like forms and mostly smooth surfaces; inspect its Adventure presentation. Matched isolated candidate views show the once-smooth arc and blocks with detailed industrial city panels; KTX2 version was visually inspected. A development sector jump reached the ringworld POI but the ring itself is not distinguishable in the captured frame, so ordinary route appearance is unresolved. A subsequent fixture found the resolving stand-in scaled about 672 million times because the landmark lacks a model-truth row. After fixing the pending bounds fallback, the same fixture reported a scale of about 420, consistent with its 420-unit target radius. The full textured model remained pending and the edge frame was clipped and washed out, so its normal-route appearance is still unverified. A sector fixture observed the stand-in give way to the authored model. In a controlled fixture, reducing the stand-in materials removed a clipped white surface; the integrated authored stand-in colors reproduced that result without a texture map.",
+  "reviewed": "Isolated packaged inspect view. Ring arc is partially obscured by a bright scene shape; isolate and inspect in context. Scene-mesh-isolated draw: The isolated arc has block-like forms and mostly smooth surfaces; inspect its Adventure presentation. Matched isolated candidate views show the once-smooth arc and blocks with detailed industrial city panels; KTX2 version was visually inspected. A development sector jump reached the ringworld POI but the ring itself is not distinguishable in the captured frame, so ordinary route appearance is unresolved. A subsequent fixture found the resolving stand-in scaled about 672 million times because the landmark lacks a model-truth row. After fixing the pending bounds fallback, the same fixture reported a scale of about 420, consistent with its 420-unit target radius. The full textured model remained pending and the edge frame was clipped and washed out, so its normal-route appearance is still unverified. A sector fixture observed the stand-in give way to the authored model. In a controlled fixture, reducing the stand-in materials removed a clipped white surface; the integrated authored stand-in colors reproduced that result without a texture map. | Material-pass re-capture 2026-11-29: inspect (4 draws) through the packaged-file look harness, package sha256 2fc90b98adb7.",
   "changes": "Generated and mapped one 512px city-deck texture onto the arc and city blocks, retaining geometry; saved source image, KTX2 release, and refreshed package. Added optional per-material stand-in colors to this landmark and renderer support, avoiding clipped white while its model loads.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 albedo factors are near-white",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 2 materials, 4 draws at the inspect framing",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/world-material-review-c/place_sedna_ringworld_arc_inspect.png",
     ".devshots/world-material-review-c/_sheet_inspect.png",
@@ -20,8 +30,9 @@
     ".devshots/sedna-load-inspect/timeline.json",
     ".devshots/sedna-standin-material-fixture/before.png",
     ".devshots/sedna-standin-final-fixture/before.png",
-    "test/standin-authored-color.test.mjs"
+    "test/standin-authored-color.test.mjs",
+    ".devshots/material-pass-capture/frames/sedna-ringworld-arc-inspect.png"
   ],
   "remaining": "Inspect the full loaded arc on ordinary Adventure travel; review block geometry and surface scale, and measure representative GPU residency and frame time. The temporary stand-in remains flat while loading.",
-  "performance": "Both isolated previews reported two draws. Release GLB grew from 66,132 to 173,408 bytes with one 512px KTX2 texture; gameplay frame time and GPU texture residency remain unmeasured. Authored stand-in color retains the same map-free shader and draw count; no per-frame texture sampling is added."
+  "performance": "Both isolated previews reported two draws. Release GLB grew from 66,132 to 173,408 bytes with one 512px KTX2 texture; gameplay frame time and GPU texture residency remain unmeasured. Authored stand-in color retains the same map-free shader and draw count; no per-frame texture sampling is added. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

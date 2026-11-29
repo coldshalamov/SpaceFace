@@ -1,0 +1,326 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_power_skid_patched",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.power-skid-patched",
+    "dynamicNameIncludes": [],
+    "key": "power-skid-patched",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/power-skid-patched/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/power-skid-patched",
+    "releaseAssetId": "place_power_skid_patched",
+    "releaseBytes": 376572,
+    "releaseSha256": "05b7ebd85ea976bf8d4c0b7d0c185c31fd8359040f5fc0197c5a5b0f6966511e",
+    "rootNode": "power_skid_patched",
+    "runtimeAssetId": "place_power_skid_patched",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_power_skid_patched.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_power_skid_patched",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 38,
+    "release": "assets/ships/release/parts/places/place_power_skid_patched.glb",
+    "releaseBytes": 376572,
+    "releaseSha256": "05b7ebd85ea976bf8d4c0b7d0c185c31fd8359040f5fc0197c5a5b0f6966511e",
+    "source": "assets/incubator/everyday_space_kit/source/power_skid_patched.glb",
+    "sourceBytes": 1152128,
+    "sourceSha256": "e49be5374cb8d82a304e64985643d35bb3921a4ac46d7d0e306acd336539d32d",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_power_skid_patched",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_power_skid_patched.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.power-skid-patched.anchor.socket-power-out",
+        "kind": "socket",
+        "node": "SOCKET_Power_Out",
+        "parentNodeId": "sf.render.power-skid-patched.root"
+      }
+    ],
+    "assetId": "sf.render.power-skid-patched",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.power-skid-patched.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.power-skid-patched.mesh.cab-patch",
+          "sf.render.power-skid-patched.mesh.cabinet",
+          "sf.render.power-skid-patched.mesh.cable",
+          "sf.render.power-skid-patched.mesh.core-domea",
+          "sf.render.power-skid-patched.mesh.core-domef",
+          "sf.render.power-skid-patched.mesh.core-patch",
+          "sf.render.power-skid-patched.mesh.core-saddlea",
+          "sf.render.power-skid-patched.mesh.core-saddlef",
+          "sf.render.power-skid-patched.mesh.core-shell",
+          "sf.render.power-skid-patched.mesh.fin-frame",
+          "sf.render.power-skid-patched.mesh.fin-wrong",
+          "sf.render.power-skid-patched.mesh.hood-lens",
+          "sf.render.power-skid-patched.mesh.hood-shade",
+          "sf.render.power-skid-patched.mesh.plug-taped",
+          "sf.render.power-skid-patched.mesh.runner-p",
+          "sf.render.power-skid-patched.mesh.runner-s",
+          "sf.render.power-skid-patched.mesh.skid"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.cab-patch",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab_patch",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.cabinet",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cabinet",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.cable",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cable",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.core-domea",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "core_domea",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.core-domef",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "core_domef",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.core-patch",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "core_patch",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.core-saddlea",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "core_saddlea",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.core-saddlef",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "core_saddlef",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.core-shell",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "core_shell",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.fin-frame",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "fin_frame",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.fin-wrong",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "fin_wrong",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.hood-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hood_lens",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.hood-shade",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hood_shade",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.plug-taped",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "plug_taped",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.runner-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "runner_p",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.runner-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "runner_s",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.mesh.skid",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "skid",
+        "parentId": "sf.render.power-skid-patched.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.power-skid-patched.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "power_skid_patched",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.power-skid-patched.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 376572,
+    "sha256": "05b7ebd85ea976bf8d4c0b7d0c185c31fd8359040f5fc0197c5a5b0f6966511e",
+    "uri": "assets/ships/release/parts/places/place_power_skid_patched.glb"
+  }
+}

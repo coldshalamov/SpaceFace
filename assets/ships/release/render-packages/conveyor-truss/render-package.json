@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "92769d048f4af3e1b3ab638c48eb1c0dbee6d29a97a9937ad50cae30e5d2067f",
+  "contentHash": "47f10f6d386054f48f0abe8c54a631ebb4296260453a98c816ac8aea8d7c1200",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1747,8 +1747,8 @@
       "uri": "place_conveyor_truss.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -2464,7 +2464,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_conveyor_truss.glb"
   },
-  "runtimeHash": "bdb5e3699ad97075bdb1905647776c9826eabdcef9b6ed1accae9229f1cb8fdd",
+  "runtimeHash": "b0c5beaf5183636c42798f7db921bd3932622a5fa10efbbf41eca221911798ba",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

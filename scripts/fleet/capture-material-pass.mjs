@@ -53,11 +53,6 @@ function needsFrame(pkg) {
 
 let todo = ONLY ? [...ONLY] : packages.filter(needsFrame).map((p) => p.key);
 if (ALL) todo = packages.map((p) => p.key);
-// Frames from an earlier attempt count as done: a capture killed by host pressure still wrote every
-// package it reached, and re-shooting those would waste the window that remains.
-if (!ONLY && !ALL) {
-  todo = todo.filter((key) => !VIEWS.every((view) => fs.existsSync(path.join(FRAMES, `${key}-${view}.png`))));
-}
 if (!ONLY) todo = todo.slice(0, LIMIT);
 console.log(`capturing ${todo.length} packages (${todo.filter((k) => !pilotByKey.has(k)).length} without a pilot)`);
 

@@ -1,13 +1,25 @@
 {
   "packageKey": "mark",
-  "packageSha256": "f06912d1e08c24eb38509fff567b818cca570fb740df6510fcb66f95be5ff690",
+  "packageSha256": "cc8cd12a22a073eff2e6d2a32f3d3c2b818fe56da646fe4e5462d8e7cfd716dd",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Lit claim marker has panelled top and a faceted rock-like base; inspect its context.",
+  "reviewed": "Isolated packaged inspect view. Lit claim marker has panelled top and a faceted rock-like base; inspect its context. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (14 draws) through the packaged-file look harness, package sha256 cc8cd12a22a0.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Armor 0.04/0.05/0.06, Material_BrushedMetal 0.07/0.05/0.04, Material_Hull 0.14/0.13/0.11, Material_Mechanical 0.02/0.02/0.03, Material_Stone 0.07/0.06/0.05, Material_Warning 0.15/0.09/0.01",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 14 draws at the inspect framing",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 256x256"
+  ],
   "evidence": [
     ".devshots/world-material-review-b/place_claim_mark_inspect.png",
-    ".devshots/world-material-review-b/_sheet_inspect.png"
+    ".devshots/world-material-review-b/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/mark-inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "f06912d1e08c24eb38509fff567b818cca570fb740df6510fcb66f95be5ff690",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

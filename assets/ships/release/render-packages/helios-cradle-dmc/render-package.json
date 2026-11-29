@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c658ddebcda332ba7bb35f228c37b0b95533f11577b7ac9dff9c002815b4f055",
+  "contentHash": "6d3ae72b7975525f5d235c56337a8471e163cfacba85362f53b104c21787e9f2",
   "dynamicGroups": [
     {
       "id": "sf.render.helios-cradle-dmc.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -5028,8 +5028,8 @@
       "uri": "helios_cradle_dmc.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -7642,7 +7642,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/helios_cradle_dmc.glb"
   },
-  "runtimeHash": "04f78ec9c7a471d7fdca0040889ccf1cf718858c72b8774177d43cfe8bd7ff79",
+  "runtimeHash": "87bbfb305f22ed8e5c1c499bbf4885b1b30ab9a715915ebf11d4199fc9ba9a8a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

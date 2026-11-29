@@ -1,0 +1,332 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_drill_platform_cold",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.drill-platform-cold",
+    "dynamicNameIncludes": [],
+    "key": "drill-platform-cold",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/drill-platform-cold/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/drill-platform-cold",
+    "releaseAssetId": "place_drill_platform_cold",
+    "releaseBytes": 435044,
+    "releaseSha256": "cb59450b8552b5cb8a68d04cdeb1f86d620a574223cfb76a2dde22466f068244",
+    "rootNode": "drill_platform_cold",
+    "runtimeAssetId": "place_drill_platform_cold",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_drill_platform_cold.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_drill_platform_cold",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 34,
+    "release": "assets/ships/release/parts/places/place_drill_platform_cold.glb",
+    "releaseBytes": 435044,
+    "releaseSha256": "cb59450b8552b5cb8a68d04cdeb1f86d620a574223cfb76a2dde22466f068244",
+    "source": "assets/incubator/everyday_space_kit/source/drill_platform_cold.glb",
+    "sourceBytes": 1488308,
+    "sourceSha256": "494767e886cdaf1195ef73b863949f725c0c179fdffdb4157b6904c97f9e05f6",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_drill_platform_cold",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_drill_platform_cold.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.drill-platform-cold",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.drill-platform-cold.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.drill-platform-cold.mesh.bit-clamp",
+          "sf.render.drill-platform-cold.mesh.bit-stowed",
+          "sf.render.drill-platform-cold.mesh.column-stub",
+          "sf.render.drill-platform-cold.mesh.foot0",
+          "sf.render.drill-platform-cold.mesh.foot1",
+          "sf.render.drill-platform-cold.mesh.foot2",
+          "sf.render.drill-platform-cold.mesh.foot3",
+          "sf.render.drill-platform-cold.mesh.hatch-dogged",
+          "sf.render.drill-platform-cold.mesh.house",
+          "sf.render.drill-platform-cold.mesh.leg0",
+          "sf.render.drill-platform-cold.mesh.leg1",
+          "sf.render.drill-platform-cold.mesh.leg2",
+          "sf.render.drill-platform-cold.mesh.leg3",
+          "sf.render.drill-platform-cold.mesh.plate",
+          "sf.render.drill-platform-cold.mesh.ring0",
+          "sf.render.drill-platform-cold.mesh.ring1",
+          "sf.render.drill-platform-cold.mesh.ring2",
+          "sf.render.drill-platform-cold.mesh.ring3"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.bit-clamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "bit_clamp",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.bit-stowed",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "bit_stowed",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.column-stub",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "column_stub",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.foot0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "foot0",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.foot1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "foot1",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.foot2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "foot2",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.foot3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "foot3",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.hatch-dogged",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hatch_dogged",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.house",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "house",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.leg0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "leg0",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.leg1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "leg1",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.leg2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "leg2",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.leg3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "leg3",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.plate",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "plate",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.ring0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "ring0",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.ring1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "ring1",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.ring2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "ring2",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.mesh.ring3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "ring3",
+        "parentId": "sf.render.drill-platform-cold.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.drill-platform-cold.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "drill_platform_cold",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.drill-platform-cold.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 435044,
+    "sha256": "cb59450b8552b5cb8a68d04cdeb1f86d620a574223cfb76a2dde22466f068244",
+    "uri": "assets/ships/release/parts/places/place_drill_platform_cold.glb"
+  }
+}

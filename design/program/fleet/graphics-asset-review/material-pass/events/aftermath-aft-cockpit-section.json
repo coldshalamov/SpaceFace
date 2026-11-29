@@ -2,12 +2,14 @@
   "packageKey": "aftermath-aft-cockpit-section",
   "packageSha256": "c3c45c6a2f2be7c964c6c878ee6c3c2d83ce85a2193b3427bb28934602d994ec",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Light hull shows panel detail and emissive cabin windows, with a broad dark underside.",
+  "reviewed": "Isolated packaged inspect view. Light hull shows panel detail and emissive cabin windows, with a broad dark underside. A staged generated damage image targeted the separate scorch material on the underside without changing the hull, windows, or machinery maps. The matched isolated preview showed only faint detail in this lighting; the candidate was not integrated because the gain was unclear for an additional texture.",
   "changes": "None.",
   "evidence": [
     ".devshots/aftermath-material-review-a/place_aftermath_aft_cockpit_section_inspect.png",
-    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png",
+    ".devshots/aft-cockpit-damage-isolated/package-visual/aftermath-aft-cockpit-section-current-inspect.png",
+    ".devshots/aft-cockpit-damage-isolated/package-visual/aftermath-aft-cockpit-section-candidate-inspect.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "Inspect the underside from other angles and on the ordinary player route before selecting a treatment.",
+  "performance": "No shipping change. Both isolated views used nine draws; the rejected candidate would add a 256px compressed image and grow the release GLB from 211860 to 239232 bytes. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

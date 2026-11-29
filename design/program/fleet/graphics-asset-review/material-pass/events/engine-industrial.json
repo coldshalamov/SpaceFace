@@ -1,13 +1,30 @@
 {
   "packageKey": "engine-industrial",
-  "packageSha256": "11a25e2fd6b024551b1af9110ad013fb74121691df0379d409788d06ee900aef",
+  "packageSha256": "508e2cf80d9ae423781b24921d0ad922409108a9ad95d1a61638bee6fe24b1ad",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Exposed rings and dark housing visible; cylinder end is smooth.",
-  "changes": "None.",
+  "reviewed": "Isolated inspect view of modular component. Exposed rings and dark housing visible; cylinder end is smooth. The shared 1024px trim sheet is largely flat dark paint with stripes. A generated worn-metal alternative was staged in the existing texture slot, but in a matched isolated view it made no clear improvement and changed the atlas markings. A Mule assembled-ship preview failed to finish authored-asset admission and produced no usable mounted view. | Re-verified after the placeholder-map sweep, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (28 draws) through the packaged-file look harness, package sha256 508e2cf80d9a.",
+  "changes": "None. The generated atlas was rejected.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 albedo factors are near-white",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive also binds Material_Accent",
+    "R14/15 3 materials, 28 draws at the inspect framing",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/part-material-review-a/engine_industrial_inspect.png",
-    ".devshots/part-material-review-a/_sheet_inspect.png"
+    ".devshots/part-material-review-a/_sheet_inspect.png",
+    ".devshots/industrial-engine-study/0.png",
+    ".devshots/industrial-engine-wear/surface.png",
+    ".devshots/industrial-engine-wear-isolated/package-visual/comparison.png",
+    ".devshots/industrial-engine-wear-isolated/package-visual/report.json",
+    ".devshots/industrial-engine-mounted-check/report.json",
+    ".devshots/material-pass-capture/frames/engine-industrial-inspect.png"
   ],
-  "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "Inspect the engine mounted on a player-reachable ship and assess whether the smooth end cap is visible; any future atlas edit must preserve the existing stripe placements.",
+  "previousVerifiedSha256": "11a25e2fd6b024551b1af9110ad013fb74121691df0379d409788d06ee900aef",
+  "performance": "Both isolated previews used 14 draws and the trial reused the existing texture slot. No shipping change or gameplay performance claim. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

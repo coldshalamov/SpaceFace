@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9be5f1ea5f3e919aa3a889129c39f395de0e06749ba990d2eb6b387b4f41d163",
+  "contentHash": "fb5f527f2401a9f27d0cee22ce0b429ed2eb3b065ed0009ab71a943563f7fdbb",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-rig-corsair-blade.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -4814,8 +4814,8 @@
       "uri": "ashline_rig_corsair_blade.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -7362,7 +7362,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_rig_corsair_blade.glb"
   },
-  "runtimeHash": "a09ae7907a7544b1c73186e1197e3ad104a738ddac39a777c848a2adf190c0bc",
+  "runtimeHash": "6f0d33b8dad576b94b1352c17d80d4ee4d23f48d7a63cde28e9f6122dfab92f7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

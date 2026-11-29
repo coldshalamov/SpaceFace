@@ -2,34 +2,34 @@
   "schema": "spaceface.conceptSourceGeometry.v1",
   "assetId": "SF_PROP_BORROWED_VOICE_C",
   "renderScale": 1,
-  "recipeSha256": "3ce30472329fe83af39df7efe8db67573807b9926c42b7805a49c0c933acd539",
+  "recipeSha256": "c358b51e720ceebe8b7d38f7f40426cfe36f76c75601cbc5b366b1b888450699",
   "lods": {
     "0": {
       "file": "borrowed_voice_c.glb",
-      "sha256": "3dbc3ab95135d0ed9d8ae2af051e007a89f6e9161e3d3834fdbb86f08f4ba598",
-      "bytes": 487488,
+      "sha256": "bed1625e2c49f68f7ac507b07de74fdbc1897e19aea7a24f9b344725cee89b69",
+      "bytes": 1173064,
       "triangles": 4960,
       "drawPrimitives": 8,
       "materials": 6,
-      "sharedImages": 6
+      "sharedImages": 9
     },
     "1": {
       "file": "borrowed_voice_c_lod1.glb",
-      "sha256": "4c05f89949f81e2faa5007b17a52eb17013b8d401a78a35a63fb62d87496ad50",
-      "bytes": 346564,
+      "sha256": "64b375a4f71537787bf32da518323deaa8a2efdbea09c60c075c4f91c5aec9e4",
+      "bytes": 1032136,
       "triangles": 1982,
       "drawPrimitives": 8,
       "materials": 6,
-      "sharedImages": 6
+      "sharedImages": 9
     },
     "2": {
       "file": "borrowed_voice_c_lod2.glb",
-      "sha256": "f35f7015ff7c60a23d25b2783ed40efc5c1f9cd3578dda670cb08dbdffa8b2b0",
-      "bytes": 296844,
+      "sha256": "a861f879cf8160d4dad2687b135f48d774ad7185bf6bc5d7f3128e339c598758",
+      "bytes": 982416,
       "triangles": 892,
       "drawPrimitives": 8,
       "materials": 6,
-      "sharedImages": 6
+      "sharedImages": 9
     }
   },
   "bounds": {
@@ -1578,7 +1578,7 @@
   "preflight": {
     "idea": "Broken work ring retains echoes",
     "authority": [
-      "design/archive/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/16_borrowed_voice.md"
+      "design/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/16_borrowed_voice.md"
     ],
     "supportedViews": [
       "chase",

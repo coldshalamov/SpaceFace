@@ -1,13 +1,24 @@
 {
   "packageKey": "cockpit-recessed",
-  "packageSha256": "88d62e28102f220acd833ad9b159b280b79d8bda65f5458e38df6099c9d564ac",
+  "packageSha256": "903f36d7a1424b982138ec088dc2df19ea97d94a2beffd6e0cbc9425f1be7a03",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Tinted panel and dark frame read separately; check apparent offset features when mounted.",
+  "reviewed": "Isolated inspect view of modular component. Tinted panel and dark frame read separately; check apparent offset features when mounted. | Material-pass re-capture 2026-11-29: inspect (14 draws) through the packaged-file look harness, package sha256 903f36d7a142.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 albedo factors are near-white",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive also binds Material_Accent",
+    "R14/15 4 materials, 14 draws at the inspect framing",
+    "R22 4 uncompressed buffer views",
+    "R5/R6 map sizes in use: 256x256, 1024x1024, 4x4"
+  ],
   "evidence": [
     ".devshots/part-material-review-a/cockpit_recessed_inspect.png",
-    ".devshots/part-material-review-a/_sheet_inspect.png"
+    ".devshots/part-material-review-a/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/cockpit-recessed-inspect.png"
   ],
   "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
-  "performance": "No shipping changes in this inspection."
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

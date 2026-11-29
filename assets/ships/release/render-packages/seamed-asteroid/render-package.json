@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0dfa19c650aa2059df6b9a072d77e47e851838de1fdf7e92da6c318f6a0a4006",
+  "contentHash": "115b3ab32e1b96bb73ab17866df1ea1d1dd8cd572f2108830d3d154a13e1ea96",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -76,7 +76,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d5f6b274d10eedfb99e6687bf617d1852b14d10f0bfb69d0eedfd804ef532c2d",
+      "geometryHash": "33922f9366911a6ceb3930bc4c595dacbc973ad5eef6d28c4fc7f8405c6551bb",
       "id": "sf.render.seamed-asteroid.mesh.collision-hull.primitive.0",
       "indexCount": 900,
       "indexed": true,
@@ -101,7 +101,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3228c4bbe674d3cf446748b7356976073ff043eb0adc0eb08d0f3fdd3be96ec0",
+      "geometryHash": "ccb65ff9d597d2bf1184e3d3ef8218322b9a19c02ce4f9b2045c8cba5ecd4e91",
       "id": "sf.render.seamed-asteroid.mesh.lod0-lights-warm.primitive.0",
       "indexCount": 708,
       "indexed": true,
@@ -110,7 +110,7 @@
       "meshName": "LOD0_Lights_Warm",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod0-lights-warm",
       "primitiveIndex": 0,
-      "vertexCount": 370
+      "vertexCount": 372
     },
     {
       "bounds": {
@@ -126,11 +126,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0847164a2643429e863343f77f58c19f40f8bdb1bdbe330eb628da24340a9db6",
+      "geometryHash": "7e2cdd6b449208592220e8d5c172bd71cd72935e781bf61e90392d6e8fe6d456",
       "id": "sf.render.seamed-asteroid.mesh.lod0-stone-deep.primitive.0",
       "indexCount": 8697,
       "indexed": true,
-      "materialHash": "5154df8ef8c6ca712f2e49ccf035771a87ab65bcaa4b34319dac5fcea53d9c27",
+      "materialHash": "5e413b99aff7c5dbe4980af2ac505a150a6331dcd9b7fad32ea94fdcdabbb8e6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_deep",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod0-stone-deep",
@@ -151,11 +151,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "aef75d4ad65905fc8563887b986833a5bda19876888399c589e620dc9ea81881",
+      "geometryHash": "496ccab9e89d68bd09df5afaae43bd76bc4dedf7b5f764c5ca2b51f66ac18017",
       "id": "sf.render.seamed-asteroid.mesh.lod0-stone-strata.primitive.0",
       "indexCount": 1380,
       "indexed": true,
-      "materialHash": "a0b66f6c51a8bd7702daefc0fd0059ac967d21c028e101902ad52c60231767bd",
+      "materialHash": "94976c3e07b057575ed149c8eaa5ce0876a2ed82438f7e78624dbfc603ad1fe1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_strata",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod0-stone-strata",
@@ -176,11 +176,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0b00c698a3c9775766718709d311b68fbe6db3dacd683090348cb25f8a989dd3",
+      "geometryHash": "0fe2a3956c59f772043b4572deda1019d47dfa5ec9fcc11b2cfe058b0ea059b7",
       "id": "sf.render.seamed-asteroid.mesh.lod0-stone-vein.primitive.0",
       "indexCount": 4458,
       "indexed": true,
-      "materialHash": "8e534df13d31830d4db33c24b615cfcd916f9604da7162f50e7fe35a3f675e74",
+      "materialHash": "ce4dd069e0f2ad5b213b7761c4a738397be05c297dee46e5dcb802642ac64989",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_vein",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod0-stone-vein",
@@ -201,11 +201,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3166f5fbb2bca3f4d045ece43cba42a337da3bb594f7bc18d3c65bed03552f55",
+      "geometryHash": "3b134043ad4e95906e847f5f50c99edbbee4ae2bff716bb66765b18656d5f644",
       "id": "sf.render.seamed-asteroid.mesh.lod0-stone.primitive.0",
       "indexCount": 7239,
       "indexed": true,
-      "materialHash": "68a8a7db911eab1344eb544a687b86a1ceb9b9a50e32b19193801a46acd2d968",
+      "materialHash": "d1526e00caa2d15a5c74ecbbb58cb33580ab4c53b9368a0287763d53b73afc1f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod0-stone",
@@ -226,11 +226,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6fe0959965e4af37df320887cbcb32c6285a4c051b065a38653f9bccfd050bf3",
+      "geometryHash": "15f371a349b10fa4d078bb18055e32c72349418d795e91db5b76fe617d440eb4",
       "id": "sf.render.seamed-asteroid.mesh.lod1-stone-deep.primitive.0",
       "indexCount": 3588,
       "indexed": true,
-      "materialHash": "5154df8ef8c6ca712f2e49ccf035771a87ab65bcaa4b34319dac5fcea53d9c27",
+      "materialHash": "5e413b99aff7c5dbe4980af2ac505a150a6331dcd9b7fad32ea94fdcdabbb8e6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_deep",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod1-stone-deep",
@@ -251,11 +251,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "428b79b283c3905d71879512b530f004102fb7f7f2e6456823535b6da467c678",
+      "geometryHash": "cba6f622f0dcce3bf5a89ea6f554fdb15f83a19142b52bd60a56f3e86ba043c3",
       "id": "sf.render.seamed-asteroid.mesh.lod1-stone-strata.primitive.0",
       "indexCount": 354,
       "indexed": true,
-      "materialHash": "a0b66f6c51a8bd7702daefc0fd0059ac967d21c028e101902ad52c60231767bd",
+      "materialHash": "94976c3e07b057575ed149c8eaa5ce0876a2ed82438f7e78624dbfc603ad1fe1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_strata",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod1-stone-strata",
@@ -276,11 +276,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f0d2cdd444601e4f229126cf621e34a8d17dc46d5a20d3b54c1e24cfc6c7c3ce",
+      "geometryHash": "80cd61e57d1d7d8dab0f43755dfdbf816ad9cada4b84c2114d53a898d624e552",
       "id": "sf.render.seamed-asteroid.mesh.lod1-stone-vein.primitive.0",
       "indexCount": 1152,
       "indexed": true,
-      "materialHash": "8e534df13d31830d4db33c24b615cfcd916f9604da7162f50e7fe35a3f675e74",
+      "materialHash": "ce4dd069e0f2ad5b213b7761c4a738397be05c297dee46e5dcb802642ac64989",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_vein",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod1-stone-vein",
@@ -301,11 +301,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e3d2f806ca1a5514c77620ac88e52ee3fece2d48f379c6735c7f5066b6a37f4e",
+      "geometryHash": "af4ec0eaf8f28150b330aa190373457863575a5977301c915c204d6aebc9adf0",
       "id": "sf.render.seamed-asteroid.mesh.lod1-stone.primitive.0",
       "indexCount": 3894,
       "indexed": true,
-      "materialHash": "68a8a7db911eab1344eb544a687b86a1ceb9b9a50e32b19193801a46acd2d968",
+      "materialHash": "d1526e00caa2d15a5c74ecbbb58cb33580ab4c53b9368a0287763d53b73afc1f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod1-stone",
@@ -326,11 +326,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b05e348a225d6b24422fabe5d030f6c12e6531ee92750c7e7b0cb915dde5705d",
+      "geometryHash": "79c6798fc8ee2f4f2a41dac8b12e48f53a9e0fca3669baceeb06bf24ec8a159f",
       "id": "sf.render.seamed-asteroid.mesh.lod2-stone-deep.primitive.0",
       "indexCount": 1452,
       "indexed": true,
-      "materialHash": "5154df8ef8c6ca712f2e49ccf035771a87ab65bcaa4b34319dac5fcea53d9c27",
+      "materialHash": "5e413b99aff7c5dbe4980af2ac505a150a6331dcd9b7fad32ea94fdcdabbb8e6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_deep",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod2-stone-deep",
@@ -355,7 +355,7 @@
       "id": "sf.render.seamed-asteroid.mesh.lod2-stone-strata.primitive.0",
       "indexCount": 198,
       "indexed": true,
-      "materialHash": "a0b66f6c51a8bd7702daefc0fd0059ac967d21c028e101902ad52c60231767bd",
+      "materialHash": "94976c3e07b057575ed149c8eaa5ce0876a2ed82438f7e78624dbfc603ad1fe1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_strata",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod2-stone-strata",
@@ -376,11 +376,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "99f7045907fbfc569a5165c7dcf0aae94e5adc16dd6e7282449c85c46ec200bb",
+      "geometryHash": "e071ac83dabbfde9424703ece50d50754f1b33e6bfab020aa7cc18ce2a745810",
       "id": "sf.render.seamed-asteroid.mesh.lod2-stone-vein.primitive.0",
       "indexCount": 621,
       "indexed": true,
-      "materialHash": "8e534df13d31830d4db33c24b615cfcd916f9604da7162f50e7fe35a3f675e74",
+      "materialHash": "ce4dd069e0f2ad5b213b7761c4a738397be05c297dee46e5dcb802642ac64989",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_vein",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod2-stone-vein",
@@ -401,11 +401,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "243494a645728129eeefa19ab5631870e18a5a7c57c7ee0970d388396b122754",
+      "geometryHash": "40c80db5d438396da82a02e5456a686de252eb0cd6f52e407a941798736a2900",
       "id": "sf.render.seamed-asteroid.mesh.lod2-stone.primitive.0",
       "indexCount": 1773,
       "indexed": true,
-      "materialHash": "68a8a7db911eab1344eb544a687b86a1ceb9b9a50e32b19193801a46acd2d968",
+      "materialHash": "d1526e00caa2d15a5c74ecbbb58cb33580ab4c53b9368a0287763d53b73afc1f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.seamed-asteroid.mesh.lod2-stone",
@@ -425,32 +425,132 @@
       "textures": []
     },
     {
-      "hash": "5154df8ef8c6ca712f2e49ccf035771a87ab65bcaa4b34319dac5fcea53d9c27",
-      "id": "material:5154df8ef8c6ca712f2e49cc",
+      "hash": "5e413b99aff7c5dbe4980af2ac505a150a6331dcd9b7fad32ea94fdcdabbb8e6",
+      "id": "material:5e413b99aff7c5dbe4980af2",
       "name": "Material_Stone_deep",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
-      "hash": "68a8a7db911eab1344eb544a687b86a1ceb9b9a50e32b19193801a46acd2d968",
-      "id": "material:68a8a7db911eab1344eb544a",
-      "name": "Material_Stone",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "8e534df13d31830d4db33c24b615cfcd916f9604da7162f50e7fe35a3f675e74",
-      "id": "material:8e534df13d31830d4db33c24",
-      "name": "Material_Stone_vein",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "a0b66f6c51a8bd7702daefc0fd0059ac967d21c028e101902ad52c60231767bd",
-      "id": "material:a0b66f6c51a8bd7702daefc0",
+      "hash": "94976c3e07b057575ed149c8eaa5ce0876a2ed82438f7e78624dbfc603ad1fe1",
+      "id": "material:94976c3e07b057575ed149c8",
       "name": "Material_Stone_strata",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "ce4dd069e0f2ad5b213b7761c4a738397be05c297dee46e5dcb802642ac64989",
+      "id": "material:ce4dd069e0f2ad5b213b7761",
+      "name": "Material_Stone_vein",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "d1526e00caa2d15a5c74ecbbb58cb33580ab4c53b9368a0287763d53b73afc1f",
+      "id": "material:d1526e00caa2d15a5c74ecbb",
+      "name": "Material_Stone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_stone_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_stone_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -1194,19 +1294,19 @@
       "sha256": "0334e54858a57021e1a22240dbea7907354ea34fc2f02b4a80fdb46b84cfba0c"
     },
     "sourceGlb": {
-      "bytes": 422520,
-      "sha256": "9cb963c45400cd13d0a526b8922161847d3e3db389eb82a7a7843489ae6df661",
+      "bytes": 765432,
+      "sha256": "faa3f47b4bb4391f05d22a2959d82e822a5adf7e5eb941006aa0cd61ca1925b5",
       "uri": "place_asteroid_seamed.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 423988,
-    "sha256": "bb116cb0d72f9789b94656c9107687bea0d786a49f4238ce7d87f80d45a39879",
+    "bytes": 766540,
+    "sha256": "967e71b3cdae231c96b62b269f515538716c137020a139fd7421ed5a4a5360c0",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1720,7 +1820,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_asteroid_seamed.glb"
   },
-  "runtimeHash": "ba91677b0d999469e005355475769ad4f6706524d6b7f96867070b025bc582c5",
+  "runtimeHash": "b6c59a50bbd17744ac1edf38f6c6e1589ed90fe78485925421f0926873994a3d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

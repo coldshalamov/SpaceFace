@@ -1,13 +1,25 @@
 {
   "packageKey": "rock-junk-monolith",
-  "packageSha256": "ead33de9225426d5b7c4f8f2f5c98200a7e5403fcf3a6ac6ee166f0e9d575286",
+  "packageSha256": "fc06fed51f659a58be89906d4980294f33462bb81b545a70a9df0bf00d52ec3e",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock and orange scrap bands are distinct; block-like scrap pieces remain fairly plain.",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock and orange scrap bands are distinct; block-like scrap pieces remain fairly plain. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 fc06fed51f65.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_BrushedMetal 0.35/0.16/0.05, Material_MechanicalDark 0.01/0.01/0.01, Material_Stone 0.07/0.04/0.03, Material_Stone_deep 0.05/0.03/0.02, Material_Warning 0.58/0.31/0.02",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 12 draws at the inspect framing",
+    "R22 8 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/rock-material-review-a/place_rock_junk_monolith_inspect.png",
-    ".devshots/rock-material-review-a/_sheet_inspect.png"
+    ".devshots/rock-material-review-a/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/rock-junk-monolith-inspect.png"
   ],
   "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "ead33de9225426d5b7c4f8f2f5c98200a7e5403fcf3a6ac6ee166f0e9d575286",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

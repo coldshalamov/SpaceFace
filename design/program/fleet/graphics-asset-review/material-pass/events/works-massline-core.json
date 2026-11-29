@@ -29,5 +29,5 @@
     ".devshots/asteroid-works/works-part-place_works_massline_core-site.png"
   ],
   "remaining": "The works view above uses a developer-mounted fixture and does not prove the ordinary install route. Inspect ordinary player placement and any visible LOD transition; measure GPU and gameplay cost.",
-  "performance": "Matched isolated LOD0 and LOD1 previews each use three draws before and after; atlas dimensions and texture count are unchanged. Release GLB grows from 1,173,664 to 1,274,476 bytes across both edits. GPU residency and gameplay frame-time impact are unmeasured."
+  "performance": "Matched isolated LOD0 and LOD1 previews each use three draws before and after; atlas dimensions and texture count are unchanged. Release GLB grows from 1,173,664 to 1,274,476 bytes across both edits. GPU residency and gameplay frame-time impact are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

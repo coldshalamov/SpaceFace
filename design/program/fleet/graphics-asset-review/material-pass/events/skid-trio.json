@@ -1,13 +1,25 @@
 {
   "packageKey": "skid-trio",
-  "packageSha256": "a5521390df794d57f796c0023c647e170427d687b1d024b32b2ff45acdf00978",
+  "packageSha256": "58a544f31f9d79c51145150a0d8aed66916bf4bc1d43d0bcdfb783d536b47f6e",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Rails and legs read as simple dark mechanical parts.",
+  "reviewed": "Isolated inspect view of modular component. Rails and legs read as simple dark mechanical parts. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the placeholder-map sweep, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 58a544f31f9d.",
   "changes": "None.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Mechanical 0.05/0.07/0.09",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 3 materials, 6 draws at the inspect framing",
+    "R22 4 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/part-material-review-b/skid_trio_inspect.png",
-    ".devshots/part-material-review-b/_sheet_inspect.png"
+    ".devshots/part-material-review-b/_sheet_inspect.png",
+    ".devshots/material-pass-capture/frames/skid-trio-inspect.png"
   ],
   "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "previousVerifiedSha256": "4ab8cffee4ac758e58f70ea27f0354dfa437a899740e206a96c9eada0dc59bb7",
+  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

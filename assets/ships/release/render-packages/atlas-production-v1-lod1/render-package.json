@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2bb9b51512031bc3b7ac13fe3c3615954a971abfdaf87e2d9f36d5b64a6a2368",
+  "contentHash": "90bf6b5a7f1503f84064828955dcba68519602c700d06d46090d0e6dd215af1d",
   "dynamicGroups": [
     {
       "id": "sf.render.atlas-production-v1-lod1.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -3458,8 +3458,8 @@
       "uri": "atlas_production_v1_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -5370,7 +5370,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb"
   },
-  "runtimeHash": "381d6b7061847be8f1b9b5c7f1afa0361587bd2adb5620387e26d3c7422d3f98",
+  "runtimeHash": "b02be7847ebdeaf53dfd1a4792add4653d6dd3a403db49186e57a5a323ccd253",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

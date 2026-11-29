@@ -1,16 +1,27 @@
 {
   "packageKey": "var-station-kit-archive-v01",
-  "packageSha256": "671bceb94f3fd531ebb9407d0250b4cd88c8aea6e3cb81215e87e92afb19f08b",
+  "packageSha256": "3f4be12053efbb58d664d77d0fd87b205f39af67b7e500fbe4b798593e0b4c5d",
   "status": "needs follow-up",
-  "reviewed": "Baseline and final packed isolated inspect views of archive; representative light and dark variants staged for comparison.",
+  "reviewed": "Baseline and final packed isolated inspect views of archive; representative light and dark variants staged for comparison. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 3f4be12053ef.",
   "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on Material_Armor 0.04/0.02/0.08, Material_Ceramic 0.25/0.19/0.32, Material_Hull 0.08/0.05/0.20, Material_Accent 0.14/0.07/0.32, Material_Mechanical 0.04/0.03/0.05, Material_MechanicalDark 0.01/0.01/0.01",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 16 draws at the inspect framing",
+    "R22 6 uncompressed buffer views",
+    "R5/R6 map sizes in use: 1024x1024, 512x512"
+  ],
   "evidence": [
     ".devshots/station-kit-final-look/var_station_kit_archive_v01_inspect.png",
     ".devshots/station-kit-final-look/_sheet_inspect.png",
     ".devshots/station-kit-material-review-retry/var_station_kit_archive_v01_inspect.png",
     ".devshots/station-kit-material-review-retry/_sheet_inspect.png",
-    "test/station-kit-surface.test.mjs"
+    "test/station-kit-surface.test.mjs",
+    ".devshots/material-pass-capture/frames/var-station-kit-archive-v01-inspect.png"
   ],
   "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay performance.",
-  "performance": "8 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured."
+  "performance": "8 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

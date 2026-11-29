@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1f52619cca1d9870291d3dbf537cfc3e7bdf4f0137f7781bbe6d73fe87175784",
+  "contentHash": "a6756355cfc64b1a4b66dfd6f03020d7fe72e028112b79c0692c2877d63c8059",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-dart-choir.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -4814,8 +4814,8 @@
       "uri": "ashline_dart_choir.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -7362,7 +7362,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_dart_choir.glb"
   },
-  "runtimeHash": "420741ecce3d2bf1c584027d0ecae91838d87771a9dd6db9528d1f6bfd0a35c0",
+  "runtimeHash": "9f925c4f689cec3a56dd65027c17d01aea8a08ff13dd0bfca167025d81e438de",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

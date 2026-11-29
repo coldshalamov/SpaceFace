@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/release/surfaces/asteroid-families/crystal_emissive.jpg",
+  "sha256": "7cf0b7a21bb13ecae18e235d0afba6851593de451250b795f6477d3fed8791ca",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the emissive map on a labeled contact sheet. The runtime surface library identifies this group in src/render/rockFamilyLibrary.js. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png",
+    "src/render/rockFamilyLibrary.js"
+  ]
+}

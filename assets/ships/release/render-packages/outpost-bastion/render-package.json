@@ -335,7 +335,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "dd746f778be9f5e7d8d49285b86f8d953d6ce92063283a9e62f6287f0effafcc",
+  "contentHash": "81b60431b3a3b2557336e8df514ba65f8e66229a3014466d09e60dbaea3e61b9",
   "dynamicGroups": [
     {
       "id": "sf.render.outpost-bastion.mesh.lod0-hook-nav-port.dynamic",
@@ -3457,8 +3457,8 @@
       "uri": "place_claim_outpost_bastion.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -5150,7 +5150,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_claim_outpost_bastion.glb"
   },
-  "runtimeHash": "d935db99f418a2f5cbe21d112120e04fb8b7f0225ff5d5caafa6ea695ad07a6a",
+  "runtimeHash": "11aaf28c00b22f231cce0b32b904a4e6f56d3c87f70c777e200c3db05094c09a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

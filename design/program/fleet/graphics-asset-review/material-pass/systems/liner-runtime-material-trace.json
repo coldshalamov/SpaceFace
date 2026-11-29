@@ -1,0 +1,34 @@
+{
+  "key": "liner-runtime-material-trace",
+  "source": "assets/ships/parts/wholeships/massline_express_liner_v1.glb",
+  "sourceSha256": "01fcbbf32311f908abf508eed4c558096856deb374be1ccc0a2dc1a64255ab12",
+  "status": "needs follow-up",
+  "reviewed": "Read the authoring GLB and the three packaged render GLBs. The authoring GLB embeds six images named forge_panel_albedo/normal/orm and forge_machinery_albedo/normal/orm; none has the same byte hash as the corrupt liner_keel_orm.png. The three packages list those same image names. In the main render package armor, hull and warning materials use forge_panel maps; mechanical materials use forge_machinery maps. This establishes the named embedded material bindings for these package files, not the visual quality or every possible pipeline source.",
+  "packages": [
+    {
+      "key": "massline-express-liner-v1",
+      "path": "assets/ships/release/render-packages/massline-express-liner-v1/render.glb",
+      "sha256": "5660deeafb963212dd8bb5a9e31fed4161777742a3fff224d7bf008e4ae18fc9"
+    },
+    {
+      "key": "massline-express-liner-v1-lod1",
+      "path": "assets/ships/release/render-packages/massline-express-liner-v1-lod1/render.glb",
+      "sha256": "f7c266762df6ccd16e452443b662745eb8e5e01c57dab6b99a172240f1d54321"
+    },
+    {
+      "key": "massline-express-liner-v1-lod2",
+      "path": "assets/ships/release/render-packages/massline-express-liner-v1-lod2/render.glb",
+      "sha256": "9dcacb1e722379aa3d4749139f87dfc37552cb6a39fdb93e29657c89008010fb"
+    }
+  ],
+  "changes": "None.",
+  "evidence": [
+    "assets/ships/parts/wholeships/massline_express_liner_v1.glb",
+    "assets/ships/release/render-packages/massline-express-liner-v1/render.glb",
+    "assets/ships/release/render-packages/massline-express-liner-v1-lod1/render.glb",
+    "assets/ships/release/render-packages/massline-express-liner-v1-lod2/render.glb",
+    "design/program/fleet/graphics-asset-review/material-pass/file-events/d4345ea64ffee8c98d72ebeaa332bf44f6368406165775882af0fc2250b01f4a.json"
+  ],
+  "remaining": "Check actual in-game appearance and whether alternate liner assets or rebuild paths use the damaged source image. Do not replace the damaged source without an authoritative original.",
+  "performance": "No production changes; gameplay cost unmeasured."
+}

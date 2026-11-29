@@ -1,14 +1,26 @@
 {
   "packageKey": "parts-rack",
-  "packageSha256": "47e19d02d16bd111ba5f53edffd478f0ac354de91efdacc2287e18f5d0f5f9a1",
+  "packageSha256": "3889319a359bab13777145f2d77236ae510425a03ebd73c1a7d62d67b0f7ee93",
   "status": "needs follow-up",
-  "reviewed": "Final release asset in an isolated inspect view and packed material structure; player-route appearance remains unverified.",
+  "reviewed": "Final release asset in an isolated inspect view and packed material structure; player-route appearance remains unverified. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 3889319a359b.",
   "changes": "Applied shared generated worn-metal color texture to structural materials, retaining existing colors and scalar PBR; ore and lights stay separate.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R3 no 4x4 or neutral placeholder bound in a live slot",
+    "R4 tinted albedo on esk_paint_service_blue 0.28/0.42/0.60, esk_struct_alloy 0.42/0.43/0.46, esk_bare_steel 0.62/0.63/0.65, esk_patch_plate 0.58/0.48/0.38, esk_paint_civic_bone 0.78/0.74/0.66, esk_paint_industrial_ochre 0.58/0.42/0.18, esk_pipe_steel 0.55/0.56/0.60",
+    "R9 colour maps sRGB, normal and ORM linear",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 18 draws at the inspect framing",
+    "R22 2 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
   "evidence": [
     ".devshots/everyday-wear-final/place_parts_rack_inspect.png",
     ".devshots/parts-rack-full-surface-review/__codex_parts_rack_full_surface_inspect.png",
-    "test/parts-rack-surface.test.mjs"
+    "test/parts-rack-surface.test.mjs",
+    ".devshots/material-pass-capture/frames/parts-rack-inspect.png"
   ],
   "remaining": "Inspect final package on the ordinary player route and measure gameplay frame time.",
-  "performance": "Shared 54 KB compressed texture across both assets; unchanged primitive counts. Gameplay impact is unmeasured."
+  "previousVerifiedSha256": "2931a38e0652709842774f585f260c5b9222760537ec3e9b81be2e5172fab8af",
+  "performance": "Shared 54 KB compressed texture across both assets; unchanged primitive counts. Gameplay impact is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

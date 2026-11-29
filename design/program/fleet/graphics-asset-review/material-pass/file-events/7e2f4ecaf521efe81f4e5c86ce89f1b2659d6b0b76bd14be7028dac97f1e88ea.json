@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/release/surfaces/common-rock/rock_orm.png",
+  "sha256": "7ddae6313be25ae05f56cb8f99082d4b79d2dbcf6f1aca5364d89604f75a2a70",
+  "status": "needs follow-up",
+  "reviewed": "Inspected the packed material map on a labeled contact sheet. The runtime surface library identifies this group in src/render/rockSurfaceLibrary.js. The image contains visible surface structure; inspection of the image alone does not establish its appearance or binding on a model.",
+  "changes": "None.",
+  "remaining": "Inspect the surface on the actual player-visible object, including scale and mapping; verify its compressed counterpart where applicable and evaluate practical GPU and frame-time cost.",
+  "evidence": [
+    ".devshots/release-surfaces-review/sheet.png",
+    "src/render/rockSurfaceLibrary.js"
+  ]
+}

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "505c64c73039c18d49f10d18ab4ec3e2bd968d444fd9958a66017f5f55b3679c",
+  "contentHash": "93c0e6859a125431d2ca4b6a943cf0affadfbca040027ec2d5a0bf2a11f146d7",
   "dynamicGroups": [
     {
       "id": "sf.render.inspection-cutter.node.lod0-hook-drive-core.dynamic",
@@ -5917,8 +5917,8 @@
       "uri": "inspection_cutter.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -8976,7 +8976,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/inspection_cutter.glb"
   },
-  "runtimeHash": "a027054a99dcf5d3ca730f698f1d7badc7e8db097bd557ff3e80b9b7ab537bde",
+  "runtimeHash": "53b704ef8a356099a76468a0985e294d639b726e19f69860268242d81f079f9d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

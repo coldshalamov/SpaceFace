@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "aca148d9dcfeaeeea37fa6fe3d900d3f93774e610f757e1fd7556596c1e16747",
+  "contentHash": "265e6a1c810fbcafd5b21402f6835d6aa5606a5ec1362044b599046bc6a9a03d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "76de1e71eaf827ab7a1f43c866ebcb816dced7e22b62de36b593e5f3a2e4a413",
+      "geometryHash": "b4d3fac62fb83ab0040b0e975ad9de1c7d6598f59cfec5f7e26c2de11467afe2",
       "id": "sf.render.skid-quad.mesh.skid-quad-material-accent-merged.primitive.0",
       "indexCount": 6912,
       "indexed": true,
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "14de981d13c78386d7a485334add5944a1b9889c513e2bb2846d03f5e4f42e65",
+      "geometryHash": "001f56b3c31d6a347182d623a62967cceaec65d90c7355c828adf31da8cfcee5",
       "id": "sf.render.skid-quad.mesh.skid-quad-material-hull-merged.primitive.0",
       "indexCount": 1620,
       "indexed": true,
-      "materialHash": "c1ee96606c87c237dac98ac547fa41f8714219a88fd32bf2d882106c5d7eff38",
+      "materialHash": "9287482cbb64f5f09a5de437788ac6c9bd03f1d6b79feb346fdf470f57c8a7ba",
       "materialPipelineKey": "opaque",
       "meshName": "skid_quad_Material_Hull_Merged",
       "nodeId": "sf.render.skid-quad.mesh.skid-quad-material-hull-merged",
       "primitiveIndex": 0,
-      "vertexCount": 670
+      "vertexCount": 660
     },
     {
       "bounds": {
@@ -73,11 +73,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9588439720ac88696b26fbd349de42eaf3c56777aed2ad91d2c3faffc334f6b7",
+      "geometryHash": "d97ec15206ddb70f7f44c1ccfc7069a2529410152c1b98f4cec1075629a77223",
       "id": "sf.render.skid-quad.mesh.skid-quad-material-mechanical-merged.primitive.0",
       "indexCount": 2016,
       "indexed": true,
-      "materialHash": "0d612528a03bab333df5b88aae8ccb024556b565a4c3510d36bb5c7577608cd2",
+      "materialHash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
       "materialPipelineKey": "opaque",
       "meshName": "skid_quad_Material_Mechanical_Merged",
       "nodeId": "sf.render.skid-quad.mesh.skid-quad-material-mechanical-merged",
@@ -90,13 +90,6 @@
   "lods": [],
   "materials": [
     {
-      "hash": "0d612528a03bab333df5b88aae8ccb024556b565a4c3510d36bb5c7577608cd2",
-      "id": "material:0d612528a03bab333df5b88a",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
       "hash": "26ac8e79234691141b934c6ced6b37752f56635f18eac9b324d16107985edd6e",
       "id": "material:26ac8e79234691141b934c6c",
       "name": "Material_Accent",
@@ -104,8 +97,8 @@
       "textures": []
     },
     {
-      "hash": "c1ee96606c87c237dac98ac547fa41f8714219a88fd32bf2d882106c5d7eff38",
-      "id": "material:c1ee96606c87c237dac98ac5",
+      "hash": "9287482cbb64f5f09a5de437788ac6c9bd03f1d6b79feb346fdf470f57c8a7ba",
+      "id": "material:9287482cbb64f5f09a5de437",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -117,20 +110,46 @@
         },
         {
           "colorSpace": "linear",
-          "name": "orm",
+          "name": "forge_machinery_orm",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "normal",
+          "name": "forge_machinery_normal",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "orm",
+          "name": "forge_machinery_orm",
           "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
+      "id": "material:dfba3bc2bac7c33bf0a6c606",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -338,19 +357,19 @@
       "sha256": "43bb44df74ebdbb8f038aef27cb8dca3ba79648397aa2c8a78449ba28e6d9e2e"
     },
     "sourceGlb": {
-      "bytes": 254480,
-      "sha256": "41fff3b98701f80d26f51604530e51020b2b9e047181a18e97129dd258d0db29",
+      "bytes": 321336,
+      "sha256": "cd31c20dff1022ff9001b58c2b6c61114779052a8a548d360e04d1dc23fca52e",
       "uri": "skid_quad.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 245216,
-    "sha256": "0f0a7093d563d17ed0e7dfe5e111d86e5910619a0ad46a51d1d18c8a508868c9",
+    "bytes": 312228,
+    "sha256": "8903a81e0e61b46aa1ab0407ebdc3191721e71eed8eae670471d8b3426f52e7f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -486,7 +505,7 @@
     "slot": "gear",
     "url": "assets/ships/release/parts/gear/skid_quad.glb"
   },
-  "runtimeHash": "21950c63ece1854fbb8e3fc7435279b9668b17de7bfddf31aeb5371a61f962af",
+  "runtimeHash": "7390df4daea7069f976ab4679f1b0fc1e889b65a8cf6f4c0123146dc5085149e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

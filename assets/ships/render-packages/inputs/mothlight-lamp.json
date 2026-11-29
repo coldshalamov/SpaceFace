@@ -1,0 +1,172 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_mothlight_lamp",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.mothlight-lamp",
+    "dynamicNameIncludes": [],
+    "key": "mothlight-lamp",
+    "kind": "prop",
+    "metadataUrl": "assets/ships/release/render-packages/mothlight-lamp/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/mothlight-lamp",
+    "releaseAssetId": "wholeship_mothlight_lamp",
+    "releaseBytes": 343760,
+    "releaseSha256": "36b62ab7d5919d9eaa9f106ad2242064c1cf5fb065f5c745adf56abf4b7b4502",
+    "runtimeAssetId": "SF_PROP_MOTHLIGHT_LAMP",
+    "sceneRoot": true,
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/wholeships/mothlight_lamp.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 5,
+    "id": "wholeship_mothlight_lamp",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 19,
+    "release": "assets/ships/release/parts/wholeships/mothlight_lamp.glb",
+    "releaseBytes": 343760,
+    "releaseSha256": "36b62ab7d5919d9eaa9f106ad2242064c1cf5fb065f5c745adf56abf4b7b4502",
+    "source": "assets/ships/parts/wholeships/mothlight_lamp.glb",
+    "sourceBytes": 359248,
+    "sourceSha256": "c264cc9bcd987cf4894bcb18a467baa8770fd7d9e27de51d374dfba5e7efec99",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_PROP_MOTHLIGHT_LAMP",
+    "motionBank": null,
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/wholeships/mothlight_lamp.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.mothlight-lamp.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.mothlight-lamp.node.sf-prop-mothlight-lamp-root"
+      }
+    ],
+    "assetId": "sf.render.mothlight-lamp",
+    "collisions": [
+      {
+        "id": "sf.render.mothlight-lamp.node.collision-mothlight-lamp-lamp.collision",
+        "nodeId": "sf.render.mothlight-lamp.node.collision-mothlight-lamp-lamp",
+        "reference": "COLLISION_MOTHLIGHT_LAMP_LAMP"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "prop",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight-lamp.node.collision-mothlight-lamp-lamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_MOTHLIGHT_LAMP_LAMP",
+        "node": "COLLISION_MOTHLIGHT_LAMP_LAMP",
+        "parentId": "sf.render.mothlight-lamp.node.sf-prop-mothlight-lamp-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight-lamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight-lamp.node.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.mothlight-lamp.node.sf-prop-mothlight-lamp-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight-lamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight-lamp.node.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.mothlight-lamp.node.sf-prop-mothlight-lamp-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight-lamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight-lamp.node.lod0-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Ceramic",
+        "node": "LOD0_Ceramic",
+        "parentId": "sf.render.mothlight-lamp.node.sf-prop-mothlight-lamp-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight-lamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight-lamp.node.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.mothlight-lamp.node.sf-prop-mothlight-lamp-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight-lamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight-lamp.node.sf-prop-mothlight-lamp-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_PROP_MOTHLIGHT_LAMP_ROOT",
+        "node": "SF_PROP_MOTHLIGHT_LAMP_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight-lamp.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight-lamp.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.mothlight-lamp.node.sf-prop-mothlight-lamp-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight-lamp.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 343760,
+    "sha256": "36b62ab7d5919d9eaa9f106ad2242064c1cf5fb065f5c745adf56abf4b7b4502",
+    "uri": "assets/ships/release/parts/wholeships/mothlight_lamp.glb"
+  }
+}

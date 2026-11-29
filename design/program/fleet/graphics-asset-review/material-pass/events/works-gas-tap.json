@@ -21,8 +21,9 @@
     ".devshots/asteroid-works/works-part-place_works_gas_tap-site.png",
     "tools/art/apply-gas-tap-paint.mjs",
     "tools/blender/build_works_gas_tap.py",
-    ".devshots/check-gas-tap-rebuild.mjs"
+    ".devshots/check-gas-tap-rebuild.mjs",
+    ".devshots/check-works-prechange-dimensions.mjs"
   ],
   "remaining": "Inspect ordinary player installation and a visible LOD transition. The Works fixture places the asset but its angle and size do not establish whether the surface improvement is visible in play. The paint export hook was exercised through Blender on a disposable LOD file; a full asset rebuild was not run.",
-  "performance": "Both matched isolated LOD0 previews use four draws; the LOD1 previews with initial compression also use four. Texture count and dimensions are unchanged. Release GLB grew from 318260 to 326512 bytes. Gameplay frame time and GPU residency were not measured."
+  "performance": "Both matched isolated LOD0 previews use four draws; the LOD1 previews with initial compression also use four. Texture count and dimensions are unchanged. Release GLB grew from 318260 to 326512 bytes. Gameplay frame time and GPU residency were not measured. Direct KTX inspection against the pre-change release confirmed the modified base-color maps retain their original 1024px dimensions. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
 }

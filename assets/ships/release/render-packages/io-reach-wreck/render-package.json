@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e542236f4907efa33285b919f9536b963e79329a13f0fa87f2ef2a4345cc7b79",
+  "contentHash": "6ff88be30e2f37c35645a4b264564b697a4bf284edddfef0814e852967ec0e54",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.io-reach-wreck.mesh.brokennave.primitive.0",
       "indexCount": 144,
       "indexed": true,
-      "materialHash": "d14cc87e3cd53cced382fc3e6fa808dce86a4b04bd6ea38bc4626f5fce2da7c6",
+      "materialHash": "81075b6a6a218f1d973fc686b497fdf03141f305aa12dadf1d7d1a3517716846",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.io-reach-wreck.static-opaque-lane.1",
       "nodeId": "sf.render.io-reach-wreck.mesh.brokennave",
@@ -52,7 +52,7 @@
       "id": "sf.render.io-reach-wreck.mesh.brokennave.primitive.1",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "f6b220d365bef2c3a18f1475c63a8f6b60f2b0de23a8a008f4b1422634ebb849",
+      "materialHash": "ce354b89cce8dd02b95c5bef0af6fbf0dcd03df592dc7d6a4d7530017753425c",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.io-reach-wreck.static-opaque-lane.1",
       "nodeId": "sf.render.io-reach-wreck.mesh.brokennave",
@@ -65,8 +65,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "d14cc87e3cd53cced382fc3e6fa808dce86a4b04bd6ea38bc4626f5fce2da7c6",
-      "id": "material:d14cc87e3cd53cced382fc3e",
+      "hash": "81075b6a6a218f1d973fc686b497fdf03141f305aa12dadf1d7d1a3517716846",
+      "id": "material:81075b6a6a218f1d973fc686",
       "name": "NaveHull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -75,12 +75,18 @@
           "name": "authority_panels",
           "slot": "baseColor",
           "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_c1ce5606df",
+          "slot": "normal",
+          "uri": null
         }
       ]
     },
     {
-      "hash": "f6b220d365bef2c3a18f1475c63a8f6b60f2b0de23a8a008f4b1422634ebb849",
-      "id": "material:f6b220d365bef2c3a18f1475",
+      "hash": "ce354b89cce8dd02b95c5bef0af6fbf0dcd03df592dc7d6a4d7530017753425c",
+      "id": "material:ce354b89cce8dd02b95c5bef",
       "name": "TranseptStub",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -88,6 +94,12 @@
           "colorSpace": "srgb",
           "name": "authority_panels",
           "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_c1ce5606df",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -246,18 +258,18 @@
       "sha256": "a2dcd668a229faa3f44af2e726978d3daec62ab9a0c37cd0fc2ae7b8b94132a4"
     },
     "sourceGlb": {
-      "bytes": 59888,
-      "sha256": "84ad478827c62929e5a9367900cbfdb451a89d7f934ffedcc01a362bd355bb29",
+      "bytes": 373616,
+      "sha256": "9772e9e2ab28ec19b336dff171c3499f728f31b577a1b8289c686a3550039f7d",
       "uri": "place_io_reach_wreck.glb"
     },
     "sourceManifest": {
-      "bytes": 4496,
-      "sha256": "7111f6b16d79331769bf7496bc2731e479ea8578dda0e72289f3c01b7eff343e",
+      "bytes": 4499,
+      "sha256": "6cf20b0cb32339ebf322b9663a2e4c533628150b89071df6487cf31ab1d99e09",
       "uri": "assets/ships/render-packages/inputs/io-reach-wreck.json"
     }
   },
   "render": {
-    "bytes": 7816,
+    "bytes": 321556,
     "resources": [
       {
         "bytes": 52019,
@@ -266,7 +278,7 @@
         "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
       }
     ],
-    "sha256": "f356aa13e09b460c901b64d4a7af6510e11f8900446d89a4a8ba1175362b312c",
+    "sha256": "dcda2c6408680c965902ff143deb8a06bd3b89be081b03f6a5812e56b542a9dc",
     "uri": "render.glb"
   },
   "runtime": {
@@ -372,7 +384,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_io_reach_wreck.glb"
   },
-  "runtimeHash": "b528ec977e59960932b5e9c537e03a8a65247dd7684690211a4b16c9783fe153",
+  "runtimeHash": "ca59a355c9e00866dc0ea2a87655a5780a7b8409e665b4aca5bf4701967d5ab6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

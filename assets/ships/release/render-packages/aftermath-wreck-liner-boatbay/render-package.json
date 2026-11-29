@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "73ac3c796faff1c85250b7a1d65a72b09dc6642bb7a65e01472d41c2b1ce00eb",
+  "contentHash": "080ed87dfd1627aa295bf73b44962077f891474dab068463786ae680b9316b07",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -166,11 +166,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "56e011893e791fd33553dba14a778637e28124e9d9466438506735f2aa4b7150",
+      "geometryHash": "bd928bd1b54f746dca6412d523cc406c531f0ec4f2ef3838daf8450fed1707b3",
       "id": "sf.render.aftermath-wreck-liner-boatbay.mesh.baya-f-rib0.primitive.10",
       "indexCount": 2847,
       "indexed": true,
-      "materialHash": "cdf5689d187192f2094a2dced277a61697a410f5fae3100f5d83e9ff8bde7daf",
+      "materialHash": "9feeb0c3ecb67973931be54f8b8187106de1f28575d9739d92bb839d90e95f46",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-wreck-liner-boatbay.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-wreck-liner-boatbay.mesh.baya-f-rib0",
@@ -420,7 +420,7 @@
       "id": "sf.render.aftermath-wreck-liner-boatbay.mesh.galleryglass-3-1.primitive.1",
       "indexCount": 6,
       "indexed": true,
-      "materialHash": "cdf5689d187192f2094a2dced277a61697a410f5fae3100f5d83e9ff8bde7daf",
+      "materialHash": "9feeb0c3ecb67973931be54f8b8187106de1f28575d9739d92bb839d90e95f46",
       "materialPipelineKey": "blend",
       "meshName": "GalleryGlass-3.1",
       "nodeId": "sf.render.aftermath-wreck-liner-boatbay.mesh.galleryglass-3-1",
@@ -470,7 +470,7 @@
       "id": "sf.render.aftermath-wreck-liner-boatbay.mesh.galleryglass3-1.primitive.1",
       "indexCount": 6,
       "indexed": true,
-      "materialHash": "cdf5689d187192f2094a2dced277a61697a410f5fae3100f5d83e9ff8bde7daf",
+      "materialHash": "9feeb0c3ecb67973931be54f8b8187106de1f28575d9739d92bb839d90e95f46",
       "materialPipelineKey": "blend",
       "meshName": "GalleryGlass3.1",
       "nodeId": "sf.render.aftermath-wreck-liner-boatbay.mesh.galleryglass3-1",
@@ -625,6 +625,38 @@
       ]
     },
     {
+      "hash": "9feeb0c3ecb67973931be54f8b8187106de1f28575d9739d92bb839d90e95f46",
+      "id": "material:9feeb0c3ecb67973931be54f",
+      "name": "Forge_massline_express_liner_wk_scorch",
+      "pipelineKey": "opaque:double",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "liner_damaged_bulkhead",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_c52bdfa1c0",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "a960ad704f56f0f9ba951b08148abdbf2679044fcaa08a85224a1c41f0eb2e4e",
       "id": "material:a960ad704f56f0f9ba951b08",
       "name": "Forge_massline_express_liner_paint2.frame",
@@ -660,38 +692,6 @@
       "hash": "c2ff3b4d4b0ec04b306b6e5d9132b06d11275d7ec28c7b617c9e6acf042d03aa",
       "id": "material:c2ff3b4d4b0ec04b306b6e5d",
       "name": "Forge_massline_express_liner_dark",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "cdf5689d187192f2094a2dced277a61697a410f5fae3100f5d83e9ff8bde7daf",
-      "id": "material:cdf5689d187192f2094a2dce",
-      "name": "Forge_massline_express_liner_wk_scorch",
       "pipelineKey": "opaque:double",
       "textures": [
         {
@@ -6237,19 +6237,19 @@
       "sha256": "ab10ffce5bd7600e7c4ea66e386282eba1aa63590acf22349660668b2c938577"
     },
     "sourceGlb": {
-      "bytes": 421312,
-      "sha256": "0a81a062d1ae8a313586a6420f1e199237d84817953d037cf9e3cf7edd117b2c",
+      "bytes": 702016,
+      "sha256": "2f6916006d988882b1f53b958fae7ea0b36347a96ab696ea9bd6c1b01f464951",
       "uri": "place_aftermath_wreck_liner_boatbay.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
-      "uri": "pilots.json"
+      "bytes": 64213,
+      "sha256": "f00547b2bc63984193662d8fcb39029e9d5e2c8e006d08bd875225933fefb2ea",
+      "uri": "assets/ships/render-packages/inputs/aftermath-wreck-liner-boatbay.json"
     }
   },
   "render": {
-    "bytes": 332944,
-    "sha256": "f76d3ac7f0b220803345c0213f6b0fc50e128df935c0315a2819f207f07e7373",
+    "bytes": 613652,
+    "sha256": "87422d15ba35bae488f86b583817f79c82d82523ac373bb80d0f08b711354484",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6850,7 +6850,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_boatbay.glb"
   },
-  "runtimeHash": "f1856eef793f809503346d7ca50ace7c42c2b112d2cd04c8aced128d232e0ee9",
+  "runtimeHash": "8dad148c246ac12c69a778c9c1ef40c62df49a5ee43d3df5fcbd2ecef6f48a97",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

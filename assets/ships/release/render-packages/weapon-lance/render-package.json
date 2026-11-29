@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ae3180e4f3f723f17a28763b16d7df18a8484809fed2836faad822c3c1ccff40",
+  "contentHash": "e7d84982e3a9fa1b2186c8413f83ca91310a6f53add77957dc6063d6f73e40fb",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -220,16 +220,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4b99639463f80e4dbc11b0d4e87f40619e44bc26e76e7445ea356aa778c1d2f9",
+      "geometryHash": "01ed01843b713e3e31e387101dc97129fe54f2a48d2cdc45a202ec7158a00104",
       "id": "sf.render.weapon-lance.node.weapon-lance-material-mechanical-merged.primitive.0",
       "indexCount": 864,
       "indexed": true,
-      "materialHash": "daf05c172b4514b994d970c22aa2c6114dbe4d2095eb8405346a036c8b9293fe",
+      "materialHash": "5673c942cebb43016f5da1e6631788aa2b52b1c450c519738b0ddf64c413f7a6",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_lance_Material_Mechanical_Merged",
       "nodeId": "sf.render.weapon-lance.node.weapon-lance-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 264
+      "vertexCount": 258
     }
   ],
   "hlods": [],
@@ -276,6 +276,32 @@
       "textures": []
     },
     {
+      "hash": "5673c942cebb43016f5da1e6631788aa2b52b1c450c519738b0ddf64c413f7a6",
+      "id": "material:5673c942cebb43016f5da1e6",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "a3835271b1d8aa0e92a83e88144470e27803661fa3c16b9c7844fe3323fb7261",
       "id": "material:a3835271b1d8aa0e92a83e88",
       "name": "Material_Mechanical_ShadowEnamel",
@@ -306,13 +332,6 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "daf05c172b4514b994d970c22aa2c6114dbe4d2095eb8405346a036c8b9293fe",
-      "id": "material:daf05c172b4514b994d970c2",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": []
     },
     {
       "hash": "fd5cd111187e5e081661850337b4cc777991e0e7eeacd898f17f132e3e7a2262",
@@ -1416,18 +1435,18 @@
       "sha256": "c2bee69e6faf536f207222142ad8fd9523561341b1dbfbede88177989d6b55d5"
     },
     "sourceGlb": {
-      "bytes": 715936,
-      "sha256": "2be3f0abd7d4b2b69d1573629508fc5a365c9dcab954983b2bdc25c2a973ea0d",
+      "bytes": 790796,
+      "sha256": "328b4388f286b6e6950e5bdcacba379f628707a52679638499587af1aa448e5c",
       "uri": "weapon_lance.glb"
     },
     "sourceManifest": {
       "bytes": 12825,
-      "sha256": "1c4296cd8d4c6bc815beefcf9368cc52ca7c8b7486b371e81b27e1dde6260d66",
+      "sha256": "754c7d48a03712c33ff1d15ee00a7ffc056ba7174017f0fbe414e0918a9cc00f",
       "uri": "assets/ships/render-packages/inputs/weapon-lance.json"
     }
   },
   "render": {
-    "bytes": 49204,
+    "bytes": 121176,
     "resources": [
       {
         "bytes": 191857,
@@ -1454,7 +1473,7 @@
         "uri": "../_shared/images/9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c.ktx2"
       }
     ],
-    "sha256": "b644480a4be510454dc1594bf93ee337b2b123686787ccfd1a4dcdc0c7c4c9cf",
+    "sha256": "107562b14161c1e43156cf038e360aa788fc88d00d09d2e66cb575ff234b495e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1805,7 +1824,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_lance.glb"
   },
-  "runtimeHash": "7899f3c4b92881ac2e7539799e2cc714dbfa4b867a95e00ff885e59d884d034d",
+  "runtimeHash": "2b8c8058391d0310da68ecacf66cc1c91153b4df6ef52a3f5741af398839663b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1d4ff840ea52771244291f2d1654b52d7ebbdf4b915db700def417ad75032d71",
+  "contentHash": "67dad445039d68d8273a656b8462ad8fd061c15d7145935d2ff3bd071af39c78",
   "dynamicGroups": [
     {
       "id": "sf.render.drifter-helix-courier.mesh.lod0-motion-hull-core-hook-armor-winglet-armor.dynamic",
@@ -7622,8 +7622,8 @@
       "uri": "drifter_helix_courier.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -12869,7 +12869,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/drifter_helix_courier.glb"
   },
-  "runtimeHash": "ca50964c97122de74ee0213e0f507e99eeb58b8ba30d4ed5207d4c06801b2ffa",
+  "runtimeHash": "49d1b551d6288aa6471790d61a7628e4156f5939e22536ebe475fd661e76d7c4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

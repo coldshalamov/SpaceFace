@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c4aa9c59e17a6acc7e9932848e8909e47670588ea73b5be25fe148716b957e38",
+  "contentHash": "fab7c942af13b7e83ee2a1f359c9301df80897c33df2e9fda8f2e0a722f2b2cf",
   "dynamicGroups": [
     {
       "id": "sf.render.maintenance-gantry.mesh.lod0-hook-nav-port.dynamic",
@@ -1967,8 +1967,8 @@
       "uri": "place_maintenance_gantry.glb"
     },
     "sourceManifest": {
-      "bytes": 352460,
-      "sha256": "7b29a65ee148539881ae9782eccdf6b975daa858f6ccb23db9554e3ec5c293f7",
+      "bytes": 353863,
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
@@ -2891,7 +2891,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_maintenance_gantry.glb"
   },
-  "runtimeHash": "bc5d29633b4fa0a6e0dda75ef243c96857d02b2eb5f890ea18fcfbad039b802a",
+  "runtimeHash": "277b38eb3d7135fd7d6b7d45f6f829d9cbc1568411d8bb758f828103f0bf2ce4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
