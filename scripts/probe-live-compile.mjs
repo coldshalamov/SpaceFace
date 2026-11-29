@@ -101,6 +101,7 @@ try {
     L.startedAt = performance.now();
     L.seenPrograms = r.info.programs.length;
     L.programsAtStart = L.seenPrograms;
+    L.startProgramKeys = r.info.programs.map((p) => String(p.name || '') + '|' + String(p.cacheKey || ''));
     const ownersOf = (wrappers) => {
       const set = new Set(wrappers);
       const rows = [];
@@ -135,7 +136,7 @@ try {
         const fresh = r.info.programs.slice(L.seenPrograms);
         L.seenPrograms = n;
         if (L.programs.length < 300) {
-          L.programs.push({ at: Math.round(now), live, count: fresh.length, ids: fresh.map((p) => p.id), names: fresh.map((p) => String(p.name || '') + '|' + String(p.cacheKey || '').split(',').slice(0, 2).join(',')).slice(0, 8), owners: ownersOf(fresh) });
+          L.programs.push({ at: Math.round(now), live, count: fresh.length, ids: fresh.map((p) => p.id), names: fresh.map((p) => String(p.name || '') + '|' + String(p.cacheKey || '')).slice(0, 8), owners: ownersOf(fresh) });
         }
       } else if (n < L.seenPrograms) L.seenPrograms = n;
       requestAnimationFrame(loop);
@@ -167,7 +168,7 @@ try {
   const data = await page.evaluate(() => {
     const S = window.SF.state;
     const L = globalThis.__lc;
-    const out = { loaf: L.loaf, gaps: L.gaps, programs: L.programs, frames: L.frames, liveFrames: L.liveFrames, programsAtStart: L.programsAtStart, programsAtEnd: S.render.renderer.info.programs.length, loafUnsupported: !!L.loafUnsupported, startedAt: Math.round(L.startedAt) };
+    const out = { loaf: L.loaf, gaps: L.gaps, programs: L.programs, frames: L.frames, liveFrames: L.liveFrames, programsAtStart: L.programsAtStart, programsAtEnd: S.render.renderer.info.programs.length, loafUnsupported: !!L.loafUnsupported, startedAt: Math.round(L.startedAt), startProgramKeys: L.startProgramKeys || [] };
     try { out.tasks = globalThis.__SF_BG_TASKS__ ? globalThis.__SF_BG_TASKS__() : null; } catch (e) { out.tasksErr = String(e); }
     try { out.onGlass = globalThis.__SF_LIVE_PROGRAMS__ ? globalThis.__SF_LIVE_PROGRAMS__() : null; } catch (e) { out.onGlassErr = String(e); }
     out.render = { dynResScale: S.render.dynResScale, frameCap: S.render.frameCap, autoPresentCap: S.render.autoPresentCap, gpuFrameMs: S.render.gpuFrameMs, caps: S.render.gpuCapabilities || null,
