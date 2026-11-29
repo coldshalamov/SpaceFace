@@ -139,7 +139,8 @@ if (devin) {
   cmd = process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe';
   cmdArgs = ['/d', '/s', '/c', join(HOME, 'bin', 'zcode.cmd'), '-p',
     `Read the file ${join(runDir, 'PROMPT.txt')} and follow it exactly. Work in ${REPO}.`,
-    '-m', 'glm-5.3', '--provider', 'account:zai-individual-coding-plan', '--mode', 'build', '--effort', 'max', '-C', REPO];
+    // Owner 2026-11-28: the seat is GLM 5.3 Flash on the individual coding plan (override with FLEET_ZCODE_MODEL).
+    '-m', process.env.FLEET_ZCODE_MODEL || 'glm-5.3-flash', '--provider', 'account:zai-individual-coding-plan', '--mode', 'build', '--effort', 'max', '-C', REPO];
 } else if (backend === 'codex' || backend === 'codexro') {
   // The senior agent (owner, 2026-11-24): GPT 6.2 Sol, high effort, via the npm codex 0.167 shim
   // (the codex.exe on PATH is an old desktop bundle). Prompt on stdin. Use for hard backend /
