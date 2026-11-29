@@ -32,25 +32,25 @@
     "metadataUrl": "assets/ships/release/render-packages/hornet-production-v1-lod2/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hornet-production-v1-lod2",
     "releaseAssetId": "wholeship_hornet_production_v1_lod2",
-    "releaseBytes": 373756,
-    "releaseSha256": "86a5744056fb0debfecba7451ce79ffdce5a8701d7acb1793917c34610118aa9",
+    "releaseBytes": 359828,
+    "releaseSha256": "b2f211931657e73b388d05a197bb0748e83f148b0d7100450403961233fd89c6",
     "rootNode": "HORNET_LOD2_ROOT",
     "runtimeAssetId": "SF_HORNET_PRODUCTION_V1",
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/wholeships/hornet_production_v1_lod2.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 29,
+    "contractNodeCount": 21,
     "id": "wholeship_hornet_production_v1_lod2",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 63,
+    "meshoptBufferViews": 33,
     "release": "assets/ships/release/parts/wholeships/hornet_production_v1_lod2.glb",
-    "releaseBytes": 373756,
-    "releaseSha256": "86a5744056fb0debfecba7451ce79ffdce5a8701d7acb1793917c34610118aa9",
+    "releaseBytes": 359828,
+    "releaseSha256": "b2f211931657e73b388d05a197bb0748e83f148b0d7100450403961233fd89c6",
     "source": "assets/ships/parts/wholeships/hornet_production_v1_lod2.glb",
-    "sourceBytes": 363452,
-    "sourceSha256": "5ecdbe2f78c181fc87cdf25e83a9e15149adf9f85c95af258789a18a1abaca35",
+    "sourceBytes": 372196,
+    "sourceSha256": "809297c310f1c6e6d9cbc31579a1035d9bc127b845db6b745e6d39975ea659d5",
     "textures": 6
   },
   "runtime": {
@@ -174,11 +174,6 @@
         "id": "sf.render.hornet-production-v1-lod2.mesh.lod0-hook-sensor-beacon-beacon-amber-beacon.dynamic",
         "kind": "dynamic-surface",
         "nodeId": "sf.render.hornet-production-v1-lod2.mesh.lod0-hook-sensor-beacon-beacon-amber-beacon"
-      },
-      {
-        "id": "sf.render.hornet-production-v1-lod2.mesh.lod0-motion-hornet-flap-p-hook-armor-flap-armor.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.hornet-production-v1-lod2.mesh.lod0-motion-hornet-flap-p-hook-armor-flap-armor"
       }
     ],
     "hlods": [],
@@ -195,18 +190,6 @@
         "node": "COLLISION_HULL",
         "parentId": "sf.render.hornet-production-v1-lod2.root",
         "pipelineKey": "non-render",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1-lod2.mesh.lod0-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_Armor",
-        "node": "LOD0_Armor",
-        "parentId": "sf.render.hornet-production-v1-lod2.root",
-        "pipelineKey": "opaque",
         "role": "immutable",
         "spatialClusterId": "sf.render.hornet-production-v1-lod2.body",
         "transparency": "opaque"
@@ -297,94 +280,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1-lod2.mesh.lod0-livery",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_Livery",
-        "node": "LOD0_Livery",
-        "parentId": "sf.render.hornet-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.hornet-production-v1-lod2.mesh.lod0-mechanical",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_Mechanical",
         "node": "LOD0_Mechanical",
-        "parentId": "sf.render.hornet-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1-lod2.mesh.lod0-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MechanicalDark",
-        "node": "LOD0_MechanicalDark",
-        "parentId": "sf.render.hornet-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1-lod2.mesh.lod0-motion-hornet-canard-p-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_CANARD_P_Armor",
-        "node": "LOD0_MOTION_HORNET_CANARD_P_Armor",
-        "parentId": "sf.render.hornet-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1-lod2.mesh.lod0-motion-hornet-canard-s-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_CANARD_S_Armor",
-        "node": "LOD0_MOTION_HORNET_CANARD_S_Armor",
-        "parentId": "sf.render.hornet-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1-lod2.mesh.lod0-motion-hornet-flap-p-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_FLAP_P_Armor",
-        "node": "LOD0_MOTION_HORNET_FLAP_P_Armor",
-        "parentId": "sf.render.hornet-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1-lod2.mesh.lod0-motion-hornet-flap-p-hook-armor-flap-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_FLAP_P_HOOK_ARMOR_FLAP_Armor",
-        "node": "LOD0_MOTION_HORNET_FLAP_P_HOOK_ARMOR_FLAP_Armor",
-        "parentId": "sf.render.hornet-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.hornet-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1-lod2.mesh.lod0-motion-hornet-flap-s-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_FLAP_S_Armor",
-        "node": "LOD0_MOTION_HORNET_FLAP_S_Armor",
         "parentId": "sf.render.hornet-production-v1-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -478,8 +377,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 373756,
-    "sha256": "86a5744056fb0debfecba7451ce79ffdce5a8701d7acb1793917c34610118aa9",
+    "bytes": 359828,
+    "sha256": "b2f211931657e73b388d05a197bb0748e83f148b0d7100450403961233fd89c6",
     "uri": "assets/ships/release/parts/wholeships/hornet_production_v1_lod2.glb"
   }
 }

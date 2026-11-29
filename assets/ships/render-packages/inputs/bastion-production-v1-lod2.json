@@ -32,26 +32,26 @@
     "metadataUrl": "assets/ships/release/render-packages/bastion-production-v1-lod2/render-package.json",
     "outputDir": "assets/ships/release/render-packages/bastion-production-v1-lod2",
     "releaseAssetId": "wholeship_bastion_production_v1_lod2",
-    "releaseBytes": 453480,
-    "releaseSha256": "58095c5f7f023bd65e012b8916454bd21f15c02a3f87b5edf84f596f92b11273",
+    "releaseBytes": 429992,
+    "releaseSha256": "9326b13967169ce6c82b4c52056f6f15f563d69074fa89470cc9a7bc97330cd4",
     "runtimeAssetId": "SF_BASTION_PRODUCTION_V1",
     "sceneRoot": true,
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/wholeships/bastion_production_v1_lod2.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 32,
+    "contractNodeCount": 19,
     "id": "wholeship_bastion_production_v1_lod2",
     "kind": "part:wholeships",
-    "ktx2Textures": 6,
-    "meshoptBufferViews": 71,
+    "ktx2Textures": 7,
+    "meshoptBufferViews": 27,
     "release": "assets/ships/release/parts/wholeships/bastion_production_v1_lod2.glb",
-    "releaseBytes": 453480,
-    "releaseSha256": "58095c5f7f023bd65e012b8916454bd21f15c02a3f87b5edf84f596f92b11273",
+    "releaseBytes": 429992,
+    "releaseSha256": "9326b13967169ce6c82b4c52056f6f15f563d69074fa89470cc9a7bc97330cd4",
     "source": "assets/ships/parts/wholeships/bastion_production_v1_lod2.glb",
-    "sourceBytes": 626152,
-    "sourceSha256": "70f34e8f59c19a2d59fbdfde561bfbdac655b53fa196d6d640c80cc5cecb15ec",
-    "textures": 6
+    "sourceBytes": 688676,
+    "sourceSha256": "ccec8f3249b06baa223cd85eba9dc7898e0a0602e3c98b5866761ac7c9d4f99d",
+    "textures": 7
   },
   "runtime": {
     "assetId": "SF_BASTION_PRODUCTION_V1",
@@ -150,16 +150,6 @@
     ],
     "dynamicGroups": [
       {
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-armor-port-hull.dynamic",
-        "kind": "moving-part",
-        "nodeId": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-armor-port-hull"
-      },
-      {
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-armor-port-livery.dynamic",
-        "kind": "moving-part",
-        "nodeId": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-armor-port-livery"
-      },
-      {
         "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-drive-core.dynamic",
         "kind": "moving-part",
         "nodeId": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-drive-core"
@@ -175,34 +165,9 @@
         "nodeId": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-nav-starboard"
       },
       {
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-secondary-casemate-armor.dynamic",
-        "kind": "moving-part",
-        "nodeId": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-secondary-casemate-armor"
-      },
-      {
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-secondary-casemate-mechanical.dynamic",
-        "kind": "moving-part",
-        "nodeId": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-secondary-casemate-mechanical"
-      },
-      {
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-secondary-casemate-mechanicaldark.dynamic",
-        "kind": "moving-part",
-        "nodeId": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-secondary-casemate-mechanicaldark"
-      },
-      {
         "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-mast-beacon-amber-beacon.dynamic",
         "kind": "moving-part",
         "nodeId": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-mast-beacon-amber-beacon"
-      },
-      {
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-mast-mechanical.dynamic",
-        "kind": "moving-part",
-        "nodeId": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-mast-mechanical"
-      },
-      {
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-mast-mechanicaldark.dynamic",
-        "kind": "moving-part",
-        "nodeId": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-mast-mechanicaldark"
       }
     ],
     "hlods": [],
@@ -232,54 +197,6 @@
         "parentId": "sf.render.bastion-production-v1-lod2.node.bastion-lod2-root",
         "pipelineKey": "non-render",
         "role": "immutable",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor",
-        "node": "LOD0_MOTION_HULL_CORE_Armor",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-beacon-amber",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
-        "node": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-armor-port-hull",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_PORT_Hull",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_PORT_Hull",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-armor-port-livery",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_PORT_Livery",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_PORT_Livery",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
         "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
         "transparency": "opaque"
       },
@@ -321,70 +238,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-secondary-casemate-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CASEMATE_Armor",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CASEMATE_Armor",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-secondary-casemate-mechanical",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CASEMATE_Mechanical",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CASEMATE_Mechanical",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-secondary-casemate-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CASEMATE_MechanicalDark",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CASEMATE_MechanicalDark",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-mast-beacon-amber-beacon",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Beacon_Amber_beacon",
         "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Beacon_Amber_beacon",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-mast-mechanical",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hook-sensor-mast-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_MechanicalDark",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_MechanicalDark",
         "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
         "pipelineKey": "opaque",
         "role": "dynamic",
@@ -405,46 +262,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-hull-upper",
+        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-lights-cyan",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Hull_upper",
-        "node": "LOD0_MOTION_HULL_CORE_Hull_upper",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-lights-cyan-warning",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan_warning",
-        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan_warning",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-lights-warm",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Warm",
-        "node": "LOD0_MOTION_HULL_CORE_Lights_Warm",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-livery",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Livery",
-        "node": "LOD0_MOTION_HULL_CORE_Livery",
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
         "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -457,18 +278,6 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_MOTION_HULL_CORE_Mechanical",
         "node": "LOD0_MOTION_HULL_CORE_Mechanical",
-        "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.bastion-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.bastion-production-v1-lod2.node.lod0-motion-hull-core-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_MechanicalDark",
-        "node": "LOD0_MOTION_HULL_CORE_MechanicalDark",
         "parentId": "sf.render.bastion-production-v1-lod2.node.motion-hull-core",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -634,8 +443,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 453480,
-    "sha256": "58095c5f7f023bd65e012b8916454bd21f15c02a3f87b5edf84f596f92b11273",
+    "bytes": 429992,
+    "sha256": "9326b13967169ce6c82b4c52056f6f15f563d69074fa89470cc9a7bc97330cd4",
     "uri": "assets/ships/release/parts/wholeships/bastion_production_v1_lod2.glb"
   }
 }

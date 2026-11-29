@@ -32,25 +32,25 @@
     "metadataUrl": "assets/ships/release/render-packages/hornet-production-v1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hornet-production-v1",
     "releaseAssetId": "wholeship_hornet_production_v1",
-    "releaseBytes": 582172,
-    "releaseSha256": "701ca39cb8abeacc723296e0d90e45d4ba157acf448bb946ea4ad01849d1c684",
+    "releaseBytes": 561420,
+    "releaseSha256": "f88d3a20b828425c8587ee74fe1a39afa1b888f97913b58fd470e3b29cf90c6e",
     "runtimeAssetId": "SF_HORNET_PRODUCTION_V1",
     "sceneRoot": true,
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/wholeships/hornet_production_v1.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 37,
+    "contractNodeCount": 24,
     "id": "wholeship_hornet_production_v1",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 86,
+    "meshoptBufferViews": 45,
     "release": "assets/ships/release/parts/wholeships/hornet_production_v1.glb",
-    "releaseBytes": 582172,
-    "releaseSha256": "701ca39cb8abeacc723296e0d90e45d4ba157acf448bb946ea4ad01849d1c684",
+    "releaseBytes": 561420,
+    "releaseSha256": "f88d3a20b828425c8587ee74fe1a39afa1b888f97913b58fd470e3b29cf90c6e",
     "source": "assets/ships/parts/wholeships/hornet_production_v1.glb",
-    "sourceBytes": 1167896,
-    "sourceSha256": "61fdc2fa84fad774de2fbbe112f40e7fbbf9038106993cd102d247b55c820281",
+    "sourceBytes": 1339948,
+    "sourceSha256": "7a19f64cb57fba9739f869f98318a36036cdf3e803f0bead18e944f43ddf9e29",
     "textures": 6
   },
   "runtime": {
@@ -171,6 +171,11 @@
         "nodeId": "sf.render.hornet-production-v1.node.lod0-hook-nav-starboard"
       },
       {
+        "id": "sf.render.hornet-production-v1.node.lod0-hook-secondary-tippod-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-production-v1.node.lod0-hook-secondary-tippod-mechanical"
+      },
+      {
         "id": "sf.render.hornet-production-v1.node.lod0-hook-sensor-beacon-beacon-amber-beacon.dynamic",
         "kind": "dynamic-surface",
         "nodeId": "sf.render.hornet-production-v1.node.lod0-hook-sensor-beacon-beacon-amber-beacon"
@@ -184,16 +189,6 @@
         "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-armor.dynamic",
         "kind": "moving-part",
         "nodeId": "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-armor"
-      },
-      {
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-mechanical.dynamic",
-        "kind": "moving-part",
-        "nodeId": "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-mechanical"
-      },
-      {
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-mechanicaldark.dynamic",
-        "kind": "moving-part",
-        "nodeId": "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-mechanicaldark"
       }
     ],
     "hlods": [],
@@ -222,18 +217,6 @@
         "node": "HORNET_LOD0_ROOT",
         "parentId": null,
         "pipelineKey": "root",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_Armor",
-        "node": "LOD0_Armor",
-        "parentId": "sf.render.hornet-production-v1.node.hornet-lod0-root",
-        "pipelineKey": "opaque",
         "role": "immutable",
         "spatialClusterId": "sf.render.hornet-production-v1.body",
         "transparency": "opaque"
@@ -288,6 +271,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.hornet-production-v1.node.lod0-hook-secondary-tippod-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_TIPPOD_Mechanical",
+        "node": "LOD0_HOOK_SECONDARY_TIPPOD_Mechanical",
+        "parentId": "sf.render.hornet-production-v1.node.hornet-lod0-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-production-v1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.hornet-production-v1.node.lod0-hook-sensor-beacon-beacon-amber-beacon",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
@@ -324,18 +319,6 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-livery",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_Livery",
-        "node": "LOD0_Livery",
-        "parentId": "sf.render.hornet-production-v1.node.hornet-lod0-root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.hornet-production-v1.node.lod0-mechanical",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_Mechanical",
@@ -348,97 +331,13 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MechanicalDark",
-        "node": "LOD0_MechanicalDark",
-        "parentId": "sf.render.hornet-production-v1.node.hornet-lod0-root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-canard-p-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_CANARD_P_Armor",
-        "node": "LOD0_MOTION_HORNET_CANARD_P_Armor",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-canard-p",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-canard-s-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_CANARD_S_Armor",
-        "node": "LOD0_MOTION_HORNET_CANARD_S_Armor",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-canard-s",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-flap-p-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_FLAP_P_Armor",
-        "node": "LOD0_MOTION_HORNET_FLAP_P_Armor",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-flap-p",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-flap-p-hook-armor-flap-armor",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_MOTION_HORNET_FLAP_P_HOOK_ARMOR_FLAP_Armor",
         "node": "LOD0_MOTION_HORNET_FLAP_P_HOOK_ARMOR_FLAP_Armor",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-flap-p",
+        "parentId": "sf.render.hornet-production-v1.node.hornet-lod0-root",
         "pipelineKey": "opaque",
         "role": "dynamic",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-flap-p-mechanical",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_FLAP_P_Mechanical",
-        "node": "LOD0_MOTION_HORNET_FLAP_P_Mechanical",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-flap-p",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-flap-s-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_FLAP_S_Armor",
-        "node": "LOD0_MOTION_HORNET_FLAP_S_Armor",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-flap-s",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-flap-s-mechanical",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_FLAP_S_Mechanical",
-        "node": "LOD0_MOTION_HORNET_FLAP_S_Mechanical",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-flap-s",
-        "pipelineKey": "opaque",
-        "role": "immutable",
         "spatialClusterId": "sf.render.hornet-production-v1.body",
         "transparency": "opaque"
       },
@@ -448,69 +347,9 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Armor",
         "node": "LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Armor",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-tippod-p",
+        "parentId": "sf.render.hornet-production-v1.node.hornet-lod0-root",
         "pipelineKey": "opaque",
         "role": "dynamic",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-mechanical",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Mechanical",
-        "node": "LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Mechanical",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-tippod-p",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_MechanicalDark",
-        "node": "LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_MechanicalDark",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-tippod-p",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-s-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_TIPPOD_S_Armor",
-        "node": "LOD0_MOTION_HORNET_TIPPOD_S_Armor",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-tippod-s",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-s-mechanical",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_TIPPOD_S_Mechanical",
-        "node": "LOD0_MOTION_HORNET_TIPPOD_S_Mechanical",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-tippod-s",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.hornet-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.hornet-production-v1.node.lod0-motion-hornet-tippod-s-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HORNET_TIPPOD_S_MechanicalDark",
-        "node": "LOD0_MOTION_HORNET_TIPPOD_S_MechanicalDark",
-        "parentId": "sf.render.hornet-production-v1.node.motion-hornet-tippod-s",
-        "pipelineKey": "opaque",
-        "role": "immutable",
         "spatialClusterId": "sf.render.hornet-production-v1.body",
         "transparency": "opaque"
       },
@@ -745,8 +584,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 582172,
-    "sha256": "701ca39cb8abeacc723296e0d90e45d4ba157acf448bb946ea4ad01849d1c684",
+    "bytes": 561420,
+    "sha256": "f88d3a20b828425c8587ee74fe1a39afa1b888f97913b58fd470e3b29cf90c6e",
     "uri": "assets/ships/release/parts/wholeships/hornet_production_v1.glb"
   }
 }
