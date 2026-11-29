@@ -330,6 +330,31 @@ test('POWERS-LOOK-2: Shove and Bomb emit zero BOW_WALL arcs, Pin honors real sim
   fxBomb.sparks.dispose();
   fxBomb.sheets.dispose();
 
+  // Pin: honors real sim stakeCast payload (startAt = now + flightS, endAt = startAt + holdS)
+  // AND renders dark-backed thick clamp jaws & tension cables (matter >= 0.85)
+  const fxPin = makeMockFx(scene);
+  fxPin.time = 2.0;
+  emitPinStakeCast(fxPin, { from: { x: 0, z: 0 }, to: { x: 120, z: 0 }, startAt: 2.12, endAt: 7.12 }, state);
+  let lastSparkBirth = 0;
+  for (let i = 0; i < fxPin.sparks.highWater; i++) lastSparkBirth = Math.max(lastSparkBirth, fxPin.sparks.arrays[0][i * 4 + 3]);
+  assert.ok(Math.abs(lastSparkBirth - 2.12) < 1e-4, `Pin stakeCast uses real flightS = startAt - now (${lastSparkBirth})`);
+
+  fxPin.sheets.beginSustained();
+  sustainPinStakes(fxPin, state);
+  const [, pB, pC, pD, pE] = fxPin.sheets.arrays;
+  let thickCables = 0;
+  let armoredClamps = 0;
+  for (let slot = 0; slot < fxPin.sheets.sustainedCursor; slot++) {
+    const o = slot * 4;
+    if (pB[o + 3] >= 0) continue;
+    if (pD[o + 3] === SHEET_KIND.TENSION_CABLE && pC[o] >= 6.0 && pE[o + 3] >= 0.85) thickCables++;
+    if (pD[o + 3] === SHEET_KIND.CLAMP_VANE && pC[o + 2] >= 4.2 && pE[o + 3] >= 0.85) armoredClamps++;
+  }
+  assert.ok(thickCables >= 1, `Pin renders thick dark-jacketed tension cable (${thickCables})`);
+  assert.ok(armoredClamps >= 5, `Pin renders crisp dark-backed clamp jaws + vise calipers (${armoredClamps})`);
+  fxPin.sparks.dispose();
+  fxPin.sheets.dispose();
+
   // Precompile group: warms all three kit meshes with >= 1 instance so zero shader links occur on first cast
   const preGroup = createPowerFxPrecompileGroup();
   const names = preGroup.children.map((m) => m.name);

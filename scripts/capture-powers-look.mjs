@@ -504,20 +504,22 @@ try {
       await approachTarget(page, 'hostile', 2000);
       await dismissModals(page);
       const snap = await readSceneSnapshot(page);
-      // Prefer an open-floor hostile or asteroid cleanly visible near the player (not tucked under static racks).
-      const aimObj = snap.hostiles.find((h) => h.scr?.onScreen && h.d > 75 && h.d < 300)
-        || snap.rocks.find((r) => r.scr?.onScreen && r.d > 75 && r.d < 280)
-        || snap.hostiles[0] || snap.rocks[0];
+      // Prefer an open-center asteroid (won't explode mid-hold) or hostile away from bottom HUD tooltips.
+      const inCenter = (o) => o.scr?.onScreen && o.scr.x > 260 && o.scr.x < WIDTH - 360 && o.scr.y > 140 && o.scr.y < HEIGHT - 280;
+      const aimObj = snap.rocks.find((r) => inCenter(r) && r.d > 105 && r.d < 300)
+        || snap.hostiles.find((h) => inCenter(h) && h.d > 105 && h.d < 300)
+        || snap.rocks.find((r) => r.scr?.onScreen && r.d > 85 && r.d < 300)
+        || snap.hostiles.find((h) => h.scr?.onScreen && h.d > 85 && h.d < 300)
+        || snap.rocks[0] || snap.hostiles[0];
       if (aimObj?.scr) await moveCursor(page, aimObj.scr.x, aimObj.scr.y, 1);
       else await moveCursor(page, WIDTH * 0.64, HEIGHT * 0.46, 1);
       await waitFrames(page, 1);
       await markEventCursor(page);
       await tapKey(page, 'Digit3');
       const ev = await waitForBusEvent(page, ['massSeed:stakeCast', 'massSeed:deployed'], 3000);
-      await waitSimMs(page, 45);
       await captureFrame(page, report, 'pin', 'anticipation', { event: ev?.name || null });
       const landEv = await waitForBusEvent(page, ['massSeed:staked', 'massSeed:locking', 'massSeed:locked'], 2500);
-      await waitSimMs(page, 35);
+      await waitSimMs(page, 20);
       await captureFrame(page, report, 'pin', 'release', { event: landEv?.name || null });
       await waitSimMs(page, 550);
       await captureFrame(page, report, 'pin', 'afterglow');

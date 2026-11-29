@@ -165,17 +165,20 @@ void main() {
     world = vec3(centerXZ.x + side.x * v * halfW, mix(p0.y, p1.y, u) + liftY, centerXZ.y + side.y * v * halfW);
     heightRatio = 1.0 - abs(v);
   } else if (kind < 3.5) {
-    // CLAMP_VANE (3): sharp machined glint blade / lock-claw / Pull shear / flying stake lance.
+    // CLAMP_VANE (3): sharp machined armored harpoon lance / lock-claw / Pull shear / glint blade.
     float heading = fB.x;
     float e = isSustained ? 0.0 : easeCurve(t, fF.w);
     float dist = mix(fB.y, fB.z, e);
     float bladeLen = mix(fC.x, fC.y, t);
-    float bladeHalfW = fC.z * 0.5 * sin(u * PI);
+    float armor = smoothstep(0.35, 0.85, fE.w);
+    // Machined chisel/spear profile when armored (flat parallel flanks + crisp pointed tip), diamond glint otherwise.
+    float taper = mix(sin(u * PI), smoothstep(0.0, 0.14, u) * smoothstep(1.0, 0.72, u), armor);
+    float bladeHalfW = fC.z * 0.5 * taper;
     vec2 fwd = vec2(cos(heading), sin(heading));
     vec2 side = vec2(-fwd.y, fwd.x);
     float along = (u - 0.5) * bladeLen;
     vec2 xz = fA.xz + fwd * (dist + along) + side * (v * bladeHalfW);
-    float bevelY = fC.w * (1.0 - abs(v)) * sin(u * PI);
+    float bevelY = fC.w * (1.0 - abs(v)) * taper;
     world = vec3(xz.x, fA.y + bevelY, xz.y);
     heightRatio = 1.0 - abs(v);
   } else if (kind < 4.5) {
@@ -338,40 +341,46 @@ void main() {
     hdrCap = 2.6;
   } else if (kind < 2.5) {
     // TENSION_CABLE: high-contrast braided armored cable (matter > 0) or crackling tractor arc (matter == 0).
-    alphaCap = 0.88;
-    float ends = smoothstep(0.0, 0.025, u) * smoothstep(1.0, 0.975, u);
+    alphaCap = 0.94;
+    float ends = smoothstep(0.0, 0.02, u) * smoothstep(1.0, 0.98, u);
     float av = abs(v);
     float mAmt = clamp(matter, 0.0, 1.0);
-    float coreExp = mix(22.0, 7.2, mAmt);
-    float core = exp(-v * v * coreExp);
-    float braid = 0.5 + 0.5 * sin(u * 28.0 - clock * max(6.0, speed * 11.0) + seed * 19.0);
+    // Armored Pin cable: solid dark steel outer casing + crisp flat-topped inner energy braid (NO bloom blob!).
+    float crispCore = 1.0 - smoothstep(0.18, 0.44, av);
+    float arcCore = exp(-v * v * 22.0);
+    float core = mix(arcCore, crispCore, mAmt);
+    float braid = 0.5 + 0.5 * sin(u * 26.0 - clock * max(6.0, speed * 9.0) + seed * 19.0);
     float braidPulse = mix(
       0.68 + 0.62 * pow(clamp(braid, 1e-4, 1.0), 3.0),
-      0.78 + 0.45 * pow(clamp(braid, 1e-4, 1.0), 2.0),
+      0.72 + 0.42 * smoothstep(0.25, 0.85, braid),
       mAmt
     );
-    float jacket = (1.0 - smoothstep(0.72, 0.98, av)) * ends;
+    float jacket = (1.0 - smoothstep(0.80, 0.98, av)) * ends;
+    float rimLine = gauss(av - 0.72, 0.08) * mAmt * 0.28;
     float sheath = exp(-v * v * 4.5) * (1.0 - smoothstep(0.84, 1.0, av));
-    float flicker = 0.86 + 0.22 * noise2(vec2(u * 14.0 - clock * 14.0, seed * 9.0));
-    hot = (core * (1.28 + strain * 0.58) + sheath * 0.24 * (1.0 - mAmt * 0.65)) * braidPulse * flicker * ends;
-    darkBody = jacket * (1.0 - core * 0.35) * mAmt * 0.92;
+    float flicker = 0.90 + 0.16 * noise2(vec2(u * 14.0 - clock * 14.0, seed * 9.0));
+    hot = (core * mix(1.32 + strain * 0.62, 1.15 + strain * 0.32, mAmt) + rimLine + sheath * 0.22 * (1.0 - mAmt)) * braidPulse * flicker * ends;
+    darkBody = jacket * (1.0 - core * 0.30) * mAmt * 0.96;
     pigmentCol = vec3(0.025, 0.045, 0.075);
-    hdrCap = mix(3.8, 3.0, mAmt);
+    hdrCap = mix(3.6, 2.35, mAmt);
   } else if (kind < 3.5) {
     // CLAMP_VANE: crisp machined armored harpoon lance / lock-claw / Pull shear / glint blade.
-    alphaCap = 0.90;
+    alphaCap = 0.94;
     float dAlong = abs(u * 2.0 - 1.0);
     float dAcross = abs(v);
-    float armor = smoothstep(0.25, 0.85, matter);
+    float armor = smoothstep(0.35, 0.85, matter);
     float diamond = 1.0 - smoothstep(0.76, 1.0, dAlong * 0.56 + dAcross * 0.78);
-    float spineExp = mix(24.0, 8.5, armor);
-    float razorSpine = exp(-v * v * spineExp) * smoothstep(1.0, 0.14, dAlong);
-    float edgeRail = gauss(dAcross - 0.58, 0.12) * smoothstep(0.92, 0.25, dAlong) * smoothstep(0.35, 0.85, matter);
-    float bevel = smoothstep(1.0, 0.16, dAcross) * smoothstep(1.0, 0.12, dAlong);
-    hot = (razorSpine * 1.32 + edgeRail * 0.65 + bevel * 0.24 * (1.0 - armor * 0.6)) * diamond;
-    darkBody = bevel * (1.0 - razorSpine * 0.32) * diamond * matter * 0.96;
-    pigmentCol = vec3(0.025, 0.05, 0.08);
-    hdrCap = mix(3.8, 3.1, armor);
+    float bodyMask = mix(diamond, 1.0 - smoothstep(0.84, 1.0, dAcross), armor);
+    // Armored mode: dark machined steel plate with crisp inlaid cyan spine & hairline rim (NO bloom blob!).
+    float crispSpine = (1.0 - smoothstep(0.16, 0.38, dAcross)) * smoothstep(0.96, 0.14, dAlong);
+    float glintSpine = exp(-v * v * 24.0) * smoothstep(1.0, 0.14, dAlong);
+    float razorSpine = mix(glintSpine, crispSpine, armor);
+    float edgeRail = gauss(dAcross - 0.72, 0.09) * smoothstep(0.92, 0.18, dAlong) * armor;
+    float bevel = smoothstep(1.0, 0.12, dAcross) * smoothstep(1.0, 0.08, dAlong);
+    hot = (razorSpine * mix(1.38, 1.12, armor) + edgeRail * 0.48 + bevel * 0.24 * (1.0 - armor)) * bodyMask;
+    darkBody = bodyMask * (1.0 - razorSpine * 0.28) * matter * 0.96;
+    pigmentCol = vec3(0.03, 0.055, 0.09);
+    hdrCap = mix(3.6, 2.35, armor);
   } else if (kind < 4.5) {
     // HEAT_SHIMMER: dark charred carbon scorch with razor-fine magma cracks (strain < 0.5)
     // OR subtle translucent settling thermal mist (strain >= 0.5).

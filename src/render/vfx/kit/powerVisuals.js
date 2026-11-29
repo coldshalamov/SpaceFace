@@ -425,7 +425,8 @@ export function emitPullReleaseAfterglow(fx, w, t) {
 }
 
 // -----------------------------------------------------------------------------------------------
-// 3. PIN — industrial stake bolt, biting lock-claws, taut glowing cable under strain
+// 3. PIN — high-contrast armored harpoon lance, bold 3-jaw mooring clamp + hull vise calipers,
+//    and thick dark-jacketed braided tension cables readable at 1920x1080 play size (NO bloom blobs).
 // -----------------------------------------------------------------------------------------------
 
 export function emitPinStakeCast(fx, p, state) {
@@ -434,30 +435,54 @@ export function emitPinStakeCast(fx, p, state) {
   const b = fx._toLocal(p.to.x, p.to.z); const bx = b.x; const bz = b.z;
   const t0 = fx.time;
   const now = state && Number.isFinite(state.simTime) ? state.simTime : 0;
-  const dur = Math.max(0.05, Math.min(0.6, (Number(p.endAt) || now + 0.3) - (Number(p.startAt) || now)));
+  // Real sim publishes startAt = now + flightS and endAt = startAt + holdS;
+  // unit tests may pass startAt = now and endAt = now + flightS. Handle both honestly!
+  const startAt = Number(p.startAt);
+  const endAt = Number(p.endAt);
+  const rawFlight = (Number.isFinite(startAt) && startAt > now + 1e-4)
+    ? (startAt - now)
+    : (Number.isFinite(endAt) && Number.isFinite(startAt) ? (endAt - startAt) : 0.14);
+  const dur = Math.max(0.05, Math.min(0.45, rawFlight));
   const dist = Math.hypot(bx - ax, bz - az);
   const heading = Math.atan2(bz - az, bx - ax);
 
-  // BEAT 1 — ANTICIPATION: crisp machined bow glint + high-velocity flying harpoon lance traveling
-  // the exact span in exact `dur` seconds (constant speed ease = 1.0).
-  emitSheet(fx, ax, 2.0, az, t0, heading, 4, 18, 0.14,
-    24, 14, 5.4, 2.6, 3.8, 8.4, 10.5, SHEET_KIND.CLAMP_VANE, 1.0, 3.4, 5.0, 0.1, 0.96, 0.17, 1.0, 2.4);
-  emitSheet(fx, ax, 2.0, az, t0, heading + Math.PI * 0.5, 0, 0, 0.13,
-    28, 12, 3.2, 2.0, 4.6, 9.2, 11.0, SHEET_KIND.CLAMP_VANE, 1.0, 3.0, 4.5, 0.0, 0.92, 0.31, 1.0, 2.4);
-  // Flying industrial harpoon lance racing from ship nose to target over exact `dur`.
-  emitSheet(fx, ax, 2.2, az, t0, heading, 10, Math.max(12, dist), dur,
-    Math.min(58, Math.max(26, dist * 0.28)), Math.min(40, Math.max(20, dist * 0.20)), 6.2, 3.2,
-    5.8, 9.8, 11.5, SHEET_KIND.CLAMP_VANE, 4.4, 9.0, 11.0, 0.14, 0.98, 0.43, 1.0, 1.0);
+  // BEAT 1 — ANTICIPATION: crisp dark-backed bow launch rail + sleek armored harpoon lance racing
+  // along a thick dark-jacketed guide-wire from ship prow to target over exact `dur` seconds!
+  emitSheet(fx, ax, 2.2, az, t0, heading, 4, 22, 0.16,
+    26, 14, 6.2, 2.4, 0.85, 2.1, 2.6, SHEET_KIND.CLAMP_VANE, 0.4, 1.2, 1.6, 0.90, 0.98, 0.17, 1.0, 2.4);
 
-  fx._spark(ax, 2.2, az, 0, 0, 0, t0, 0.10, 12, 18, 0, 0, 4, 8.5, 10.5, 1.2, 3, 4.2, SPARK_SHAPE.GLOW, SPARK_ADD);
-  const steps = 14;
+  // High-contrast dark-jacketed launch slipstream wire connecting prow straight to target!
+  if (dist > 6) {
+    emitSheet(fx, ax, 2.1, az, t0, bx, 2.1, bz, dur + 0.20,
+      8.0, 5.6, fx.reduced.motion ? 0 : 0.85, 0,
+      0.95, 2.65, 3.25, SHEET_KIND.TENSION_CABLE, 0.45, 1.4, 1.9, 0.94, 0.99, 0.23, 3.0, 0.6);
+  }
+
+  // Sleek machined armored harpoon lance (dark gunmetal chisel blade + razor electric-cyan spine — NO bloom blob!).
+  const lanceLen0 = Math.min(76, Math.max(46, dist * 0.36));
+  const lanceLen1 = Math.min(58, Math.max(38, dist * 0.28));
+  emitSheet(fx, ax, 2.4, az, t0, heading, 12, Math.max(14, dist), dur,
+    lanceLen0, lanceLen1, 9.6, 3.2,
+    1.15, 2.85, 3.45, SHEET_KIND.CLAMP_VANE, 0.95, 2.65, 3.25, 0.95, 0.99, 0.43, 1.0, 1.0);
+  // Twin tight swept harpoon barbs flanking the spearhead for an unmistakable mechanical silhouette.
+  for (let side = -1; side <= 1; side += 2) {
+    const barbAng = heading + side * 0.34;
+    const offX = -Math.sin(heading) * side * 4.2;
+    const offZ = Math.cos(heading) * side * 4.2;
+    emitSheet(fx, ax + offX, 2.3, az + offZ, t0, barbAng, 6, Math.max(10, dist * 0.92), dur,
+      22, 18, 5.0, 2.4,
+      0.95, 2.55, 3.15, SHEET_KIND.CLAMP_VANE, 0.75, 2.25, 2.85, 0.94, 0.98, side > 0 ? 0.57 : 0.71, 1.0, 1.0);
+  }
+
+  fx._spark(ax, 2.3, az, 0, 0, 0, t0, 0.10, 9, 13, 0, 0, 2.2, 5.2, 6.4, 0.8, 2.0, 2.8, SPARK_SHAPE.GLOW, SPARK_ADD);
+  const steps = 16;
   const dx = (bx - ax) / steps; const dz = (bz - az) / steps;
   const vx = (bx - ax) / dur; const vz = (bz - az) / dur;
   for (let i = 0; i <= steps; i++) {
-    fx._spark(ax + dx * i, 2.0, az + dz * i, vx * 0.02, 0, vz * 0.02, t0 + (dur * i) / steps, 0.16, 3.0, 0.9, 0, 0.55,
-      5.5, 9.8, 11.5, 1.0, 2.6, 3.5, SPARK_SHAPE.STREAK, SPARK_ADD);
+    fx._spark(ax + dx * i, 2.1, az + dz * i, vx * 0.02, 0, vz * 0.02, t0 + (dur * i) / steps, 0.18, 2.8, 0.8, 0, 0.55,
+      2.6, 5.8, 7.0, 0.8, 2.0, 2.8, SPARK_SHAPE.STREAK, SPARK_ADD);
   }
-  if (fx.host.flashLight && fx.host.flashLight(p.from, '#7fe8ff', 8.5, 8.0, 155, 0.82)) fx.stats.lights++;
+  if (fx.host.flashLight && fx.host.flashLight(p.from, '#7fe8ff', 10.0, 7.5, 175, 0.86)) fx.stats.lights++;
   fx.stats.casts++;
 }
 
@@ -466,32 +491,33 @@ export function emitPinStaked(fx, p, state, seed) {
   const s = fx._toLocal(p.pos.x, p.pos.z); const sx = s.x; const sz = s.z;
   const t0 = fx.time;
 
-  // Record worker-safe active stake ledger so sustainPinStakes renders the taut cable even when
-  // state.massSeedStakes is not mirrored from the simulation worker!
+  // Record worker-safe active stake ledger so sustainPinStakes renders the clamp & taut cables
+  // even when state.massSeedStakes is not mirrored from the simulation worker!
   if (p.targetId != null) {
     if (!fx.activeStakes) fx.activeStakes = new Map();
     if (fx.activeStakes.size > 8) fx.activeStakes.clear();
     fx.activeStakes.set(p.targetId, { targetId: p.targetId, pos: { x: p.pos.x, z: p.pos.z }, born: t0 });
   }
 
-  // BEAT 2 — RELEASE: blazing landing flash, 3 machined lock-claws slamming inward, directional
-  // open shock flares, welding sparks, distortion snap, and a bright cyan light landing on victim!
-  emitSheet(fx, sx, 2.3, sz, t0, unit(seed, 1) * TAU, 12, 28, 0.16,
-    1.15, 2.0, 0, 0, 6.8, 9.8, 11.5, SHEET_KIND.LENS_THROAT, 1.8, 4.2, 6.0, 0, 0.98, unit(seed, 2), 1.0, 2.4);
+  // BEAT 2 — RELEASE: sharp impact flash + 3 compact armored lock-claws slamming violently inward
+  // onto the mooring point (ZERO rings/BOW_WALL arcs, ZERO bloom blobs!), welding sparks, cyan light!
+  emitSheet(fx, sx, 2.3, sz, t0, unit(seed, 1) * TAU, 8, 20, 0.14,
+    1.15, 1.8, 0, 0, 3.6, 6.8, 8.2, SHEET_KIND.LENS_THROAT, 1.2, 3.2, 4.4, 0, 0.94, unit(seed, 2), 1.0, 2.4);
+  const clampBase = 0.35;
   for (let i = 0; i < 3; i++) {
-    const a = (i * TAU) / 3 + unit(seed, 5) * TAU;
-    emitSheet(fx, sx, 2.2, sz, t0, a, 36, 9, 0.28,
-      24, 14, 5.2, 3.2, 5.2, 9.2, 11.0, SHEET_KIND.CLAMP_VANE, 1.8, 4.8, 6.4, 0.24, 0.98, unit(seed, 10 + i), 1.0, 2.6);
-    emitSheet(fx, sx, 0.9, sz, t0, a + 0.52, 10, 46, 0.28,
-      12, 18, 4.4, 0.36, 3.8, 8.4, 10.2, SHEET_KIND.BOW_WALL, 0.8, 2.6, 3.8, 0.26, 0.88, unit(seed, 15 + i), 1.9, 2.4);
+    const a = (i * TAU) / 3 + clampBase;
+    emitSheet(fx, sx, 2.4, sz, t0, a, 38, 13, 0.24,
+      20, 14, 5.4, 2.6,
+      0.95, 2.2, 2.7, SHEET_KIND.CLAMP_VANE, 0.65, 1.85, 2.35, 0.94, 0.99, unit(seed, 10 + i), 1.0, 2.6);
   }
 
-  fx._spark(sx, 2.4, sz, 0, 0, 0, t0, 0.12, 16, 24, 0, 0, 7, 10, 12, 2, 4, 6, SPARK_SHAPE.GLOW, SPARK_ADD);
-  const nStakeSparks = fx.budgetActive ? 10 : 14;
+  fx._spark(sx, 2.4, sz, 0, 0, 0, t0, 0.10, 10, 15, 0, 0, 3.8, 6.8, 8.2, 1.2, 2.8, 3.8, SPARK_SHAPE.GLOW, SPARK_ADD);
+  const nStakeSparks = fx.budgetActive ? 12 : 16;
   for (let i = 0; i < nStakeSparks; i++) {
     const a = unit(seed, i) * TAU;
-    const v = 100 + 210 * unit(seed, 20 + i);
-    fx._spark(sx, 2.0, sz, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.28, 1.7, 0.4, 4.4, 0.04, 5.5, 9.2, 10.5, 1.0, 2.8, 3.8, SPARK_SHAPE.STREAK, SPARK_ADD);
+    const v = 115 + 230 * unit(seed, 20 + i);
+    fx._spark(sx, 2.1, sz, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.30, 1.9, 0.5, 4.2, 0.042,
+      4.2, 7.6, 9.0, 0.9, 2.4, 3.4, SPARK_SHAPE.STREAK, SPARK_ADD);
   }
   const ent = state && state.entities && state.entities.get ? state.entities.get(p.targetId) : null;
   if (ent && ent.pos) {
@@ -499,12 +525,13 @@ export function emitPinStaked(fx, p, state, seed) {
     const nBodySparks = fx.budgetActive ? 12 : 18;
     for (let i = 0; i < nBodySparks; i++) {
       const a = unit(seed, 40 + i) * TAU;
-      const v = 125 + 240 * unit(seed, 60 + i);
-      fx._spark(e.x, 2.0, e.z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.30, 1.8, 0.5, 4.4, 0.042, 6.2, 9.5, 10.8, 1.0, 2.6, 3.8, SPARK_SHAPE.STREAK, SPARK_ADD);
+      const v = 135 + 250 * unit(seed, 60 + i);
+      fx._spark(e.x, 2.1, e.z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.32, 1.9, 0.5, 4.2, 0.044,
+        4.6, 8.0, 9.4, 0.9, 2.4, 3.4, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
   }
-  if (fx.host.flashLight && fx.host.flashLight(p.pos, '#7fe8ff', 13.5, 5.0, 205, 0.90)) fx.stats.lights++;
-  if (fx.host.distortion && !fx.reduced.motion) fx.host.distortion({ x: sx, y: 1, z: sz, radius: 40, strength: 0.95, life: 0.18 });
+  if (fx.host.flashLight && fx.host.flashLight(p.pos, '#7fe8ff', 15.5, 4.8, 225, 0.92)) fx.stats.lights++;
+  if (fx.host.distortion && !fx.reduced.motion) fx.host.distortion({ x: sx, y: 1, z: sz, radius: 44, strength: 1.0, life: 0.18 });
 }
 
 function drawOnePinStake(fx, state, st, idx, t, frame) {
@@ -515,47 +542,102 @@ function drawOnePinStake(fx, state, st, idx, t, frame) {
   const b = fx._toLocal(st.pos.x, st.pos.z); const bx = b.x; const bz = b.z;
   const len = Math.hypot(bx - ax, bz - az);
   const rad = Number.isFinite(ent.radius) ? ent.radius : 8;
-  const strain = Math.min(1.25, len / 48);
+  const strain = Math.min(1.25, len / 38);
 
-  // Anchor post 3-vane industrial lock-spire at the fixed stake point in space (sustained, zero lag!).
+  // Crisp, controlled non-blooming cyan -> vivid hazard amber-orange under strain (contrast, NOT bloom blobs!).
+  const cr = 0.95 + 2.15 * Math.min(1, strain * 1.15);
+  const cg = 2.75 - 0.95 * Math.max(0, strain - 0.45);
+  const cb = 3.35 - 2.85 * Math.min(1, strain * 1.1);
+
+  // 1) COMPACT MACHINED 3-PRONG STEEL MOORING ANCHOR BOLLARD at (bx, bz) — dark gunmetal steel
+  //    spikes with crisp cyan status rails (never oversized blooming flower petals!).
+  const tripodR = 13.0;
+  const jawLen = 17.0;
+  const jawW = 5.6;
+  const baseAng = 0.35;
   for (let k = 0; k < 3; k++) {
-    const ang = (k * TAU) / 3 + 0.35;
-    emitSustainedSheet(fx, bx, 2.2, bz, ang, 6.0, 6.0,
-      14.0, 14.0, 2.8, 2.8, 3.0, 8.2, 10.0, SHEET_KIND.CLAMP_VANE, 3.0, 8.2, 10.0, 0.16, 0.94, idx * 0.19 + k * 0.31, 1.0, 1.0);
+    const ang = (k * TAU) / 3 + baseAng;
+    emitSustainedSheet(fx, bx, 2.3, bz, ang, tripodR, tripodR,
+      jawLen, jawLen, jawW, 2.6,
+      0.95, 2.70, 3.30, SHEET_KIND.CLAMP_VANE, 0.95, 2.70, 3.30, 0.95, 0.99, idx * 0.19 + k * 0.31, 1.0, 1.0);
+  }
+  // Compact steel bollard center hub.
+  emitSustainedSheet(fx, bx, 2.4, bz, baseAng + 0.52, 0, 0,
+    12.0, 12.0, 5.4, 2.4,
+    1.15, 2.85, 3.45, SHEET_KIND.CLAMP_VANE, 1.15, 2.85, 3.45, 0.95, 0.99, idx * 0.37, 1.0, 1.0);
+
+  // 2) TAUT ARMORED GUY-STRAPS when the pinned body sits close to the anchor (len < 34),
+  //    giving a clean mechanical 2-side tie-down without cluttering the main tension hawser!
+  const showGuys = (!fx.budgetActive || idx === 0) && len < 34;
+  if (showGuys) {
+    const guyFade = len < 18 ? 1.0 : Math.max(0.28, 1.0 - (len - 18) / 18);
+    const axis = len > 1 ? Math.atan2(az - bz, ax - bx) : 0.35;
+    const anchorSpan = Math.max(28, rad + 22);
+    for (let side = -1; side <= 1; side += 2) {
+      const ang = axis + side * 1.18;
+      const gx = bx + Math.cos(ang) * anchorSpan;
+      const gz = bz + Math.sin(ang) * anchorSpan;
+      // Compact outer floor stake spike at each guy-strap anchor.
+      emitSustainedSheet(fx, gx, 2.25, gz, ang + Math.PI, 0, 0,
+        14.0, 14.0, 5.2, 2.2,
+        0.95, 2.65, 3.25, SHEET_KIND.CLAMP_VANE, 0.95, 2.65, 3.25, 0.95, 0.98 * guyFade, idx * 0.21 + side * 0.3, 1.0, 1.0);
+      const gdx = ax - gx; const gdz = az - gz;
+      const glen = Math.hypot(gdx, gdz);
+      if (glen > 4) {
+        const gux = gdx / glen; const guz = gdz / glen;
+        const tx = ax - gux * Math.min(rad * 0.78, glen * 0.35);
+        const tz = az - guz * Math.min(rad * 0.78, glen * 0.35);
+        emitSustainedSheet(fx, gx, 2.2, gz, tx, 2.2, tz,
+          7.4, 6.4, fx.reduced.motion ? 0 : 0.50, 0,
+          cr, cg, cb, SHEET_KIND.TENSION_CABLE, cr, cg, cb, 0.95, 0.98 * guyFade, idx * 0.29 + side * 0.23, 2.2, strain);
+      }
+    }
   }
 
+  // 3) THE HERO: THICK DARK-JACKETED BRAIDED TENSION CABLE + COMPACT HULL VISE CALIPERS!
   if (len > 0.5) {
     const ux = (bx - ax) / len; const uz = (bz - az) / len;
-    const hx = len > rad ? (ax + ux * rad * 0.82) : ax;
-    const hz = len > rad ? (az + uz * rad * 0.82) : az;
-    // Continuous taut glowing 3D energy cable: shifts cyan -> scorching white-amber under strain!
-    const cr = 1.6 + 6.8 * strain * strain;
-    const cg = 6.4 + 3.4 * strain;
-    const cb = 8.8 - 2.6 * Math.max(0, strain - 0.55);
-    emitSustainedSheet(fx, hx, 2.1, hz, bx, 2.1, bz,
-      4.4 + strain * 2.2, 3.6 + strain * 1.6, fx.reduced.motion ? 0 : (0.65 + strain * 2.6), 0,
-      cr, cg, cb, SHEET_KIND.TENSION_CABLE, cr, cg, cb, 0, 0.98, idx * 0.27, 1.8 + strain * 2.4, strain);
-    // Open clamp-arc biting ONLY the anchor-facing edge of the pinned target (NO closed ring!).
-    emitSustainedSheet(fx, ax, 1.8, az, Math.atan2(uz, ux), rad * 1.42, rad * 1.42,
-      Math.max(4.5, rad * 0.42), Math.max(4.5, rad * 0.42), 3.4, 0.72,
-      cr * 0.85, cg * 0.92, cb, SHEET_KIND.BOW_WALL, cr * 0.85, cg * 0.92, cb, 0.22, 0.86, idx * 0.41, 2.4, 1.0);
+    const pullAng = Math.atan2(uz, ux);
+    const offset = Math.min(rad * 0.68, len * 0.26);
+    const hx = ax + ux * offset;
+    const hz = az + uz * offset;
 
-    // Keep spark-count contract (>= 6 per frame) + hot cable beads.
+    if (len > 3.5) {
+      // Unmistakable thick dark-jacketed braided tension hawser (~18..24 px wide, ZERO bloom smear!).
+      emitSustainedSheet(fx, hx, 2.38, hz, bx, 2.38, bz,
+        8.8 + strain * 2.8, 7.8 + strain * 2.4, fx.reduced.motion ? 0 : (0.95 + strain * 2.4), 0,
+        cr, cg, cb, SHEET_KIND.TENSION_CABLE, cr, cg, cb, 0.95, 0.99, idx * 0.27, 2.4 + strain * 2.6, strain);
+    }
+
+    // Two sleek mechanical vise-clamp brackets biting the pinned hull's shoulders (NO petals, NO ring!).
+    const jawDist = rad + 6.0;
+    const caliperLen = Math.max(16, rad * 1.55);
+    const caliperW = 5.4;
+    for (let side = -1; side <= 1; side += 2) {
+      const ca = pullAng + side * 0.82;
+      const cx = ax + Math.cos(ca) * jawDist;
+      const cz = az + Math.sin(ca) * jawDist;
+      emitSustainedSheet(fx, cx, 2.35, cz, pullAng + side * (Math.PI * 0.5 - 0.35), 0, 0,
+        caliperLen, caliperLen, caliperW, 2.4,
+        cr, cg, cb, SHEET_KIND.CLAMP_VANE, cr, cg, cb, 0.94, 0.98, idx * 0.41 + side * 0.17, 1.0, 1.0);
+    }
+
+    // Keep spark-count contract (>= 6 per frame) + crisp subtle cable sparks.
     const nNodes = Math.max(6, Math.min(12, Math.round(len / 12)));
     for (let k = 0; k < nNodes; k++) {
       const f = k / nNodes;
-      fx._spark(hx + (bx - hx) * f, 2.0, hz + (bz - hz) * f, ux * 18, 0, uz * 18, t, 0.06, 1.2 + strain * 0.5, 0.6, 2.0, 0.04,
-        cr * 0.8, cg * 0.8, cb * 0.8, 0.8, 2.2, 3.0, SPARK_SHAPE.STREAK, SPARK_ADD);
+      fx._spark(hx + (bx - hx) * f, 2.1, hz + (bz - hz) * f, ux * 20, 0, uz * 20, t, 0.06, 1.2 + strain * 0.4, 0.5, 2.0, 0.036,
+        cr * 1.3, cg * 1.3, cb * 1.3, 0.6, 1.6, 2.2, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
     // Victim's thrusters fighting the stake: hot orange-amber counter-sparks tearing off!
-    if (!fx.reduced.motion && (frame % 2 === 0) && strain > 0.08) {
+    if (!fx.reduced.motion && (frame % 2 === 0) && strain > 0.06) {
       const fightA = Math.atan2(-uz, -ux) + (unit(frame * 73 + st.targetId, 1) - 0.5) * 1.0;
-      const spd = 80 + 125 * strain;
-      fx._spark(ax - ux * rad * 0.92, 1.8, az - uz * rad * 0.92, Math.cos(fightA) * spd, 0, Math.sin(fightA) * spd,
-        t, 0.25, 1.9, 0.5, 3.5, 0.04, 5.6, 3.2, 1.1, 1.6, 0.5, 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
+      const spd = 95 + 145 * strain;
+      fx._spark(ax - ux * rad * 0.92, 1.9, az - uz * rad * 0.92, Math.cos(fightA) * spd, 0, Math.sin(fightA) * spd,
+        t, 0.28, 2.2, 0.6, 3.4, 0.044, 6.2, 3.6, 1.2, 1.8, 0.55, 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
   }
-  fx._spark(bx, 2.3, bz, 0, 0, 0, t, 0.055, 6.0, 6.0, 0, 0, 3.4, 7.8, 9.4, 3.4, 7.8, 9.4, SPARK_SHAPE.GLOW, SPARK_ADD);
+  fx._spark(bx, 2.45, bz, 0, 0, 0, t, 0.055, 4.2, 4.2, 0, 0, 1.2, 3.6, 4.6, 1.2, 3.6, 4.6, SPARK_SHAPE.GLOW, SPARK_ADD);
   return true;
 }
 
@@ -602,14 +684,14 @@ export function emitPinStakeReleased(fx, p, state, seed) {
     const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     const ux = (b.x - a.x) / len; const uz = (b.z - a.z) / len;
     const heading = Math.atan2(uz, ux);
-    emitSheet(fx, a.x, 2.0, a.z, t0, b.x, 2.0, b.z, 0.16,
-      4.5, 1.2, 4.8, 0, 7.5, 10.0, 11.5, SHEET_KIND.TENSION_CABLE, 1.0, 3.0, 4.5, 0, 0.94, unit(seed, 1), 4.0, 1.0);
+    emitSheet(fx, a.x, 2.2, a.z, t0, b.x, 2.2, b.z, 0.18,
+      9.0, 2.2, 5.2, 0, 5.2, 8.8, 10.4, SHEET_KIND.TENSION_CABLE, 1.0, 3.0, 4.5, 0.85, 0.96, unit(seed, 1), 4.0, 1.0);
     emitSheet(fx, (a.x + b.x) * 0.5, -0.6, (a.z + b.z) * 0.5, t0 + 0.04,
       heading, 8, 10, 0.80, Math.min(72, len * 0.65), Math.min(88, len * 0.8), 14, 1.0,
       1.2, 3.6, 4.8, SHEET_KIND.HEAT_SHIMMER, 0.25, 0.7, 1.0, 0.42, 0.42, unit(seed, 2), 0.6, 1.0);
     for (let i = 0; i < 12; i++) {
       const f = i / 12;
-      fx._spark(a.x + (b.x - a.x) * f, 2.0, a.z + (b.z - a.z) * f, ux * 220, 0, uz * 220, t0 + f * 0.045, 0.16, 1.6, 0.4, 5.5, 0.06, 9, 10, 11, 2, 3.2, 4.5, SPARK_SHAPE.STREAK, SPARK_ADD);
+      fx._spark(a.x + (b.x - a.x) * f, 2.1, a.z + (b.z - a.z) * f, ux * 220, 0, uz * 220, t0 + f * 0.045, 0.18, 1.8, 0.5, 5.5, 0.06, 7.5, 9.4, 10.6, 2, 3.2, 4.5, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
   }
   for (let k = 0; k < ends.length; k++) {
@@ -617,7 +699,7 @@ export function emitPinStakeReleased(fx, p, state, seed) {
     for (let i = 0; i < 12; i++) {
       const a = unit(seed, k * 50 + i) * TAU;
       const v = 100 + 210 * unit(seed, k * 50 + 20 + i);
-      fx._spark(x, 2.0, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.25, 1.6, 0.4, 4.0, 0.04, 4.5, 8.5, 10.5, 0.8, 2.2, 3.4, SPARK_SHAPE.STREAK, SPARK_ADD);
+      fx._spark(x, 2.0, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.25, 1.8, 0.45, 4.0, 0.04, 4.5, 8.5, 10.5, 0.8, 2.2, 3.4, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
   }
 }
@@ -627,21 +709,30 @@ export function emitPinAnchorFired(fx, p, seed) {
   const { x, z } = fx._toLocal(p.spawnPos.x, p.spawnPos.z);
   const t0 = fx.time;
   let dx = 1; let dz = 0;
+  let dist = 90;
+  let lx = x + 90; let lz = z;
   if (p.lockPos) {
     const l = fx._toLocal(p.lockPos.x, p.lockPos.z);
-    dx = l.x - x; dz = l.z - z;
-    const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+    lx = l.x; lz = l.z;
+    dx = lx - x; dz = lz - z;
+    dist = Math.hypot(dx, dz) || 1; dx /= dist; dz /= dist;
   }
   const heading = Math.atan2(dz, dx);
-  emitSheet(fx, x, 2.0, z, t0, heading, 4, 22, 0.14,
-    24, 14, 5.0, 2.5, 4.2, 9.0, 10.8, SHEET_KIND.CLAMP_VANE, 1.2, 3.6, 5.0, 0.1, 0.96, unit(seed, 1), 1.0, 2.4);
-  fx._spark(x, 2.2, z, 0, 0, 0, t0, 0.1, 13, 20, 0, 0, 4, 8, 10, 1.5, 3, 4, SPARK_SHAPE.GLOW, SPARK_ADD);
+  const dur = Math.max(0.08, Math.min(0.45, (Number(p.lockAt) - Number(p.deployedAt || 0)) || (dist / 950)));
+  // High-contrast dark-jacketed launch wire + sleek armored harpoon lance for space-post Pin too!
+  emitSheet(fx, x, 2.1, z, t0, lx, 2.1, lz, dur + 0.16,
+    7.0, 4.8, fx.reduced.motion ? 0 : 0.85, 0,
+    0.75, 2.0, 2.5, SHEET_KIND.TENSION_CABLE, 0.35, 1.1, 1.5, 0.92, 0.96, unit(seed, 3), 3.0, 0.5);
+  emitSheet(fx, x, 2.4, z, t0, heading, 8, Math.max(16, dist), dur,
+    Math.min(68, Math.max(42, dist * 0.32)), Math.min(52, Math.max(32, dist * 0.24)), 8.4, 2.8,
+    0.95, 2.25, 2.75, SHEET_KIND.CLAMP_VANE, 0.80, 2.05, 2.55, 0.94, 0.99, unit(seed, 1), 1.0, 1.0);
+  fx._spark(x, 2.2, z, 0, 0, 0, t0, 0.1, 11, 16, 0, 0, 2.8, 6.2, 7.6, 1.0, 2.4, 3.2, SPARK_SHAPE.GLOW, SPARK_ADD);
   for (let i = 0; i < 12; i++) {
     const a = heading + (unit(seed, i) - 0.5) * 0.65;
     const v = 170 + 260 * unit(seed, 20 + i);
-    fx._spark(x, 2.0, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.22 + 0.14 * unit(seed, 40 + i), 1.3, 0.4, 4.8, 0.032, 3.5, 7.5, 9.5, 0.8, 2.2, 3.2, SPARK_SHAPE.STREAK, SPARK_ADD);
+    fx._spark(x, 2.0, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.22 + 0.14 * unit(seed, 40 + i), 1.5, 0.45, 4.8, 0.034, 3.2, 7.0, 8.8, 0.8, 2.2, 3.2, SPARK_SHAPE.STREAK, SPARK_ADD);
   }
-  if (fx.host.flashLight && fx.host.flashLight(p.spawnPos, '#7fe8ff', 7.0, 8.5, 140, 0.76)) fx.stats.lights++;
+  if (fx.host.flashLight && fx.host.flashLight(p.spawnPos, '#7fe8ff', 9.0, 8.0, 165, 0.82)) fx.stats.lights++;
   fx.pin = { seedId: p.seedId, phase: 'travel', x, z, prevX: x, prevZ: z, seed, n: 0, next: t0 + 0.9, born: t0 };
   fx.stats.casts++;
 }
@@ -651,27 +742,27 @@ export function emitPinAnchorLanding(fx, p, locked, seed) {
   const { x, z } = fx._toLocal(p.pos.x, p.pos.z);
   const t0 = fx.time;
   if (!locked) {
-    emitSheet(fx, x, 2.2, z, t0, unit(seed, 1) * TAU, 10, 24, 0.14,
-      1.1, 2.0, 0, 0, 7.5, 10.2, 11.8, SHEET_KIND.LENS_THROAT, 2.0, 4.5, 6.0, 0, 0.98, unit(seed, 2), 1.0, 2.4);
-    fx._spark(x, 2.5, z, 0, 0, 0, t0, 0.1, 22, 16, 0, 0, 12, 14, 15, 3, 6, 8, SPARK_SHAPE.GLOW, SPARK_ADD);
+    emitSheet(fx, x, 2.2, z, t0, unit(seed, 1) * TAU, 8, 20, 0.14,
+      1.1, 1.8, 0, 0, 4.2, 7.2, 8.8, SHEET_KIND.LENS_THROAT, 1.4, 3.6, 4.8, 0, 0.94, unit(seed, 2), 1.0, 2.4);
+    fx._spark(x, 2.5, z, 0, 0, 0, t0, 0.1, 14, 11, 0, 0, 6.5, 9.2, 10.5, 2, 4.5, 6, SPARK_SHAPE.GLOW, SPARK_ADD);
     for (let i = 0; i < 24; i++) {
       const a = unit(seed, i) * TAU;
       const v = 120 + 290 * unit(seed, 30 + i);
-      fx._spark(x, 2.0, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.26 + 0.26 * unit(seed, 60 + i), 1.4, 0.4, 4.4, 0.032, 6, 9, 10.5, 1, 2.5, 3.6, SPARK_SHAPE.STREAK, SPARK_ADD);
+      fx._spark(x, 2.0, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.26 + 0.26 * unit(seed, 60 + i), 1.6, 0.45, 4.4, 0.036, 4.5, 7.8, 9.2, 1, 2.5, 3.6, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
-    if (fx.host.flashLight && fx.host.flashLight(p.pos, '#7fe8ff', 11.5, 5.5, 185, 0.88)) fx.stats.lights++;
-    if (fx.host.distortion && !fx.reduced.motion) fx.host.distortion({ x, y: 1, z, radius: 34, strength: 0.85, life: 0.15 });
+    if (fx.host.flashLight && fx.host.flashLight(p.pos, '#7fe8ff', 13.5, 5.0, 205, 0.90)) fx.stats.lights++;
+    if (fx.host.distortion && !fx.reduced.motion) fx.host.distortion({ x, y: 1, z, radius: 38, strength: 0.9, life: 0.16 });
   } else {
     for (let i = 0; i < 3; i++) {
-      const a = (i * TAU) / 3 + unit(seed, 100) * TAU;
-      emitSheet(fx, x, 2.1, z, t0, a, 32, 7, 0.24,
-        22, 12, 4.6, 3.0, 5.4, 9.4, 11.0, SHEET_KIND.CLAMP_VANE, 1.8, 4.8, 6.2, 0.22, 0.96, unit(seed, 110 + i), 1.0, 2.6);
-      const r0 = 18;
+      const a = (i * TAU) / 3 + 0.35;
+      emitSheet(fx, x, 2.3, z, t0, a, 34, 12, 0.22,
+        18, 14, 5.2, 2.6, 0.95, 2.2, 2.7, SHEET_KIND.CLAMP_VANE, 0.70, 1.9, 2.4, 0.94, 0.98, unit(seed, 110 + i), 1.0, 2.6);
+      const r0 = 22;
       const q = fx.p;
       Object.assign(q, {
         x: x + Math.cos(a) * r0, y: 2, z: z + Math.sin(a) * r0, vx: 0, vy: 0, vz: 0, birth: t0, life: 0.16,
-        size0: 2.2, size1: 1.5, drag: 0, stretch: 0.06,
-        r0: 6, g0: 9, b0: 10, r1: 2, g1: 4, b1: 5, shape: SPARK_SHAPE.STREAK, blend: SPARK_ADD,
+        size0: 2.2, size1: 1.2, drag: 0, stretch: 0.06,
+        r0: 4, g0: 7.4, b0: 8.8, r1: 1.6, g1: 3.6, b1: 4.6, shape: SPARK_SHAPE.STREAK, blend: SPARK_ADD,
         cx: x, cz: z, accel: (2 * (r0 - 3)) / (0.16 * 0.16), swirl: 0,
       });
       fx.sparks.emit(q);
@@ -685,9 +776,13 @@ export function sustainPinAnchor(fx, pin) {
   if (!pin || pin.phase !== 'held') return;
   for (let k = 0; k < 3; k++) {
     const ang = (k * TAU) / 3 + 0.35;
-    emitSustainedSheet(fx, pin.x, 2.2, pin.z, ang, 6.2, 6.2,
-      14.5, 14.5, 2.8, 2.8, 3.2, 8.2, 10.0, SHEET_KIND.CLAMP_VANE, 3.2, 8.2, 10.0, 0.18, 0.94, k * 0.33, 1.0, 1.0);
+    emitSustainedSheet(fx, pin.x, 2.3, pin.z, ang, 11.5, 11.5,
+      14.5, 14.5, 4.8, 2.4,
+      0.75, 2.05, 2.55, SHEET_KIND.CLAMP_VANE, 0.75, 2.05, 2.55, 0.94, 0.98, k * 0.33, 1.0, 1.0);
   }
+  emitSustainedSheet(fx, pin.x, 2.4, pin.z, 0.87, 0, 0,
+    10.5, 10.5, 4.6, 2.2,
+    0.95, 2.2, 2.7, SHEET_KIND.CLAMP_VANE, 0.95, 2.2, 2.7, 0.94, 0.98, 0.51, 1.0, 1.0);
 }
 
 // -----------------------------------------------------------------------------------------------
