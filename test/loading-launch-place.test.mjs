@@ -26,12 +26,14 @@ test('the controls card is one short card in plain words', () => {
   for (const line of Object.values(LOADING_SCENE_LINE)) assert.doesNotMatch(line, /Crucible|AFTERMATH/i);
 });
 
-test('the controls card teaches F for the Line', () => {
+test('the controls card teaches RMB / F for the Line', () => {
   const line = LOADING_CONTROLS.find(([, verb]) => /^Line/.test(verb));
   assert.ok(line, 'the card still has its Line row');
-  assert.equal(line[0], 'F');
+  assert.equal(line[0], 'RMB / F');
   assert.equal(line[1], 'Line: hook, swing, throw', 'the Line speaks one grammar, director 2026-11-23');
-  assert.deepEqual(loadingKeyCapTokens(line[0]), [{ kind: 'kbd', text: 'F' }]);
+  assert.deepEqual(loadingKeyCapTokens(line[0]), [
+    { kind: 'kbd', text: 'RMB' }, { kind: 'sep', text: '/' }, { kind: 'kbd', text: 'F' },
+  ]);
   assert.deepEqual(loadingKeyCapTokens('F / T'), [
     { kind: 'kbd', text: 'F' },
     { kind: 'sep', text: '/' },

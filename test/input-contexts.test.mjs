@@ -198,7 +198,7 @@ test('X5 P0: labels stay live in every context — the sheet never blanks a real
     assert.equal(resolveActionLabel(st, 'brake'), 'X', `${ctx}: brake is the X full-stop key`);
     // Fire is the left mouse button and the Line the right: no KeyboardEvent code, never blank.
     assert.equal(resolveActionLabel(st, 'fire'), 'LMB');
-    assert.equal(resolveActionLabel(st, 'tether'), 'F');
+    assert.equal(resolveActionLabel(st, 'tether'), 'RMB / F');
   }
 });
 

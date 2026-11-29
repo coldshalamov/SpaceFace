@@ -82,7 +82,7 @@ test('G18-02: LMB fires and F also operates the Line', () => {
   assert.deepEqual(resolveActionCodes(st, 'fire'), []);
   assert.deepEqual(resolveActionCodes(st, 'tether'), ['KeyF']);
   assert.equal(resolveActionLabel(st, 'fire'), 'LMB');
-  assert.equal(resolveActionLabel(st, 'tether'), 'F');
+  assert.equal(resolveActionLabel(st, 'tether'), 'RMB / F');
   // Every overflow verb ships unbound — it lives on the wheel, not a key. The cloak keeps a
   // real seat (V) beside its slice; the wheel-only verbs hold none.
   for (const action of WHEEL_ACTIONS) {
@@ -98,7 +98,7 @@ test('G18-02: LMB fires and F also operates the Line', () => {
 test('G18-02: a rebound key on the Line overrides the stock label', () => {
   const st = flightState();
   st.settings.controls.bindings = { tether: ['KeyZ'] };
-  assert.equal(resolveActionLabel(st, 'tether'), 'Z');
+  assert.equal(resolveActionLabel(st, 'tether'), 'RMB / Z');
 });
 
 // ── context gates and the wheel ───────────────────────────────────────────────
@@ -147,7 +147,7 @@ test('G18-02: the flight help card teaches the wheel', () => {
   assert.ok(wheelRow, 'wheel row present');
   assert.equal(wheelRow[0], 'Q');
   const lineRow = rows.find(([, verb]) => verb.startsWith('Line'));
-  assert.equal(lineRow[0], 'F');
+  assert.equal(lineRow[0], 'RMB / F');
   const fireRow = rows.find(([, verb]) => verb === 'Fire');
   assert.equal(fireRow[0], 'LMB');
 });
@@ -157,7 +157,7 @@ test('G18-02: the Swarm card matches the unified table', () => {
   assert.equal(verbs['Move'], 'W A S D');
   assert.equal(verbs['Aim'], 'Mouse');
   assert.equal(verbs['Fire'], 'LMB');
-  assert.equal(verbs['Line: hook, swing, throw'], 'F', 'the default Line binding is F');
+  assert.equal(verbs['Line: hook, swing, throw'], 'RMB / F', 'R17: the default Line binding is RMB / F');
   assert.equal(verbs['Boost / dash'], 'Shift');
   assert.equal(verbs['Interact'], 'E');
   // G18-02b: Q is the wheel in the Swarm door too; the Call-in slice lives inside it.

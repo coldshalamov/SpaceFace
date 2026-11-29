@@ -90,7 +90,7 @@ test('labels come from the live binding table, so a rebind moves the label', () 
   assert.equal(stock[1], '1');
   assert.equal(stock[5], '5');
   // An unbound Line must not claim a key that does nothing.
-  assert.equal(stock[6], '');
+  assert.equal(stock[6], 'RMB', 'R17: right mouse remains fixed even when the keyboard Line seat is unbound');
 
   const rebound = resolveSlotLabels({ pin: ['KeyG'] });
   assert.equal(rebound[3], 'G', 'a rebound verb relabels rather than lying about Digit3');
@@ -206,11 +206,11 @@ test('the rank reads as one hotbar: a slot shows its own digit whenever the acti
   assert.equal(stock[2], '2');
   assert.equal(stock[3], '3');
   assert.equal(stock[4], '4');
-  assert.equal(stock[6], 'Space', 'the Line has no digit of its own');
+  assert.equal(stock[6], 'RMB / Space', 'R17: the Line has no digit of its own and still names RMB');
   // The letter keys stay bound; they just do not own the label. The tip lists them all.
   const keys = resolveSlotKeys({ bomb: ['KeyY', 'Digit4'], tether: ['Space', 'KeyF'] });
   assert.equal(keys[4], '4 · Y');
-  assert.equal(keys[6], 'Space · F');
+  assert.equal(keys[6], 'RMB / Space');
   // The label never invents a key: only the slot's own digit counts, and a digitless rebind
   // falls back to the primary code.
   assert.equal(resolveSlotLabels({ bomb: ['KeyY'] })[4], 'Y');
