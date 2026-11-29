@@ -18,6 +18,14 @@ machine load "cause a whipsaw thrashing my CPU flipping back and forth". This pa
   Grep for anything else that reads measured frame time / hitch history and changes resolution, quality,
   cap, particle density, LOD, or how much work runs.
 
+## Measured decision (FRAME-COST, 2026-11-29, owner's laptop, round 6, 161 draws)
+GPU timer queries on a held fight frame: 18.3 ms at scale 1.0, 15.8 at 0.75, 10.7 at 0.6, 9.1 at 0.5
+(about 6 ms fixed + 12 ms per full 1080p; post chain ~4.3 ms). CPU submit is ~6-8 ms at every scale. At the
+30 fps cap the GPU fits at FULL resolution (18 of 33 ms); the frame is bound by main-thread CPU, which
+resolution does not touch. So dynamic resolution bought nothing and only blurred fights. **The integrated-GPU
+preset is full resolution (renderScale 1) with a fixed 30 cap**, until frame-cost work makes 60 reachable.
+(For 60, the GPU would need ~0.55 scale *and* the callback must halve; decide that preset then, once, by measurement.)
+
 ## Build
 1. **One preset, chosen once.** graphicsProfileBootstrap picks Low/Medium/High (+ frame cap) at FIRST
    launch from the detected GPU, stores it in settings, and never changes it again; Settings lets the
