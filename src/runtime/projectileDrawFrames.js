@@ -332,14 +332,17 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     const othersTick = tickAt(othersTimeS);
     const leadTick = tickAt(leadTimeS);
     let count = 0;
-    for (const [id, track] of tracks) {
+    // values(), not entries(): this runs every presented frame over every live bolt, and a
+    // destructured [id, track] pair is a fresh array per bolt per frame. A track's entity.id is
+    // its key (apply writes both together).
+    for (const track of tracks.values()) {
       const lead = leadOwnerId != null && track.ownerId === leadOwnerId;
       const tick = lead ? leadTick : othersTick;
       const timeS = lead ? leadTimeS : othersTimeS;
       // An ended bolt leaves when its clock reaches its last tick, or once it has flown as far
       // past its last sample as it may be drawn: it is never left hanging still in the air.
       if (track.endTick >= 0 && (tick >= track.endTick || timeS - track.lastTimeS > ENDED_COAST_MAX_S)) {
-        tracks.delete(id);
+        tracks.delete(track.entity.id);
         spare.push(track);
         continue;
       }
