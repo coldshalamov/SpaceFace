@@ -393,7 +393,9 @@ test('shared accessibility freezes bolt decoration and removes crackle without s
     projectile.pos.x += 5;
     presenter.update(1 / 60, { state, interpolationAlpha: 1 });
     assert.equal(presenter.bolts.pos.getX(0), projectile.pos.x);
-    assert.equal(presenter.bolts.prev.getX(0), projectile.prevPos.x);
+    const recipe = resolveWeaponRecipe(projectile.data.weaponId, projectile.data);
+    assert.ok(Math.abs(presenter.bolts.prev.getX(0) - (projectile.pos.x - recipe.flight.dashLength)) < 1e-5,
+      'EMP tail is velocity-derived rather than the previous tick position');
     assert.equal(presenter.bolts.size.getW(0), 4, 'EMP family remains selected');
     assert.equal(presenter.bolts.live, 1);
   };

@@ -100,7 +100,7 @@ const VERTEX_SHADER = /* glsl */`
     // the dash is a one-sided smear along the velocity axis whose length is dominated by the
     // distance travelled this frame, and the authoritative collision radius stays with the
     // simulation. Nothing here is a ring, a shell or a symmetric footprint at a damage radius.
-    float dash = max(aBoltSize.x + smear, worldPerPx * uMinLengthPixels);
+    float dash = max(max(aBoltSize.x, smear), worldPerPx * uMinLengthPixels);
 
     // Stable 3D orthonormal frame around velocity axis (no camera-facing billboarding)
     vec3 up = abs(axis.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);

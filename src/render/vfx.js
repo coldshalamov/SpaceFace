@@ -16849,7 +16849,10 @@ export function runProjectileTrailEmissionSelfCheck() {
   if (!railBolts || railBolts.live < 1) fail('rail energy card should be live');
   else {
     const width = railBolts.size.getY(0);
-    const length = railBolts.size.getX(0);
+    const length = Math.hypot(
+      railBolts.pos.getX(0) - railBolts.prev.getX(0),
+      railBolts.pos.getZ(0) - railBolts.prev.getZ(0),
+    );
     railScale = { x: width, z: length };
     if (width >= 1.2) fail(`rail needle width must stay thin, got ${width}`);
     if (length <= 12) fail(`rail needle length must stay long, got ${length}`);

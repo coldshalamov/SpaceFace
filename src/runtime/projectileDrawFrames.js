@@ -106,12 +106,18 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       const x = rows[at + ROW.X];
       const y = rows[at + ROW.Y];
       const z = rows[at + ROW.Z];
-      entity.prevPos.x = interpolate ? entity.latestPos.x : x;
-      entity.prevPos.y = interpolate ? entity.latestPos.y : y;
-      entity.prevPos.z = interpolate ? entity.latestPos.z : z;
+      const priorX = entity.latestPos.x;
+      const priorY = entity.latestPos.y;
+      const priorZ = entity.latestPos.z;
+      entity.prevPos.x = interpolate ? priorX : x;
+      entity.prevPos.y = interpolate ? priorY : y;
+      entity.prevPos.z = interpolate ? priorZ : z;
       entity.pos.x = entity.latestPos.x = x;
       entity.pos.y = entity.latestPos.y = y;
       entity.pos.z = entity.latestPos.z = z;
+      entity.travelDistance = sameLife
+        ? Math.max(0, (entity.travelDistance || 0) + Math.hypot(x - priorX, y - priorY, z - priorZ))
+        : 0;
       entity.vel.x = rows[at + ROW.VX];
       entity.vel.y = rows[at + ROW.VY];
       entity.vel.z = rows[at + ROW.VZ];

@@ -62,6 +62,10 @@ function markAnchor(mesh) {
 }
 const NEAR_MISS_RADIUS = 10;
 const FULL_LOD_DISTANCE = 240;
+// Energy-bolt streak time is fixed by the recipe's authored length. The packet rows do not
+// carry launch speed, so the common ballistic reference keeps presentation independent of
+// display cadence; the current velocity supplies direction and actual streak length.
+const PROJECTILE_STREAK_REFERENCE_SPEED = 320;
 
 // Impact point-light voice by weapon dialect: [peak, distance]. Heavy ordnance seats
 // itself with a harder, wider beat across the target hull and nearby crags; light
@@ -690,14 +694,10 @@ export class WeaponVfxPresenter {
       if (!entity || !entity.alive || entity.type !== 'projectile') continue;
       const recipe = entity.visualRecipe ?? resolveWeaponRecipe(entity.data && entity.data.weaponId, entity.data);
       const prev = entity.prevPos || entity.pos;
-      const currX = interpolate(prev, entity.pos, alpha, 'x');
-      const currZ = interpolate(prev, entity.pos, alpha, 'z');
+      const committed = !!(entity.latestPos && entity.visualRecipe);
+      const currX = committed ? entity.pos.x : interpolate(prev, entity.pos, alpha, 'x');
+      const currZ = committed ? entity.pos.z : interpolate(prev, entity.pos, alpha, 'z');
       const currLocal = this.toLocalXZ(currX, currZ, _local);
-      const prevLocal = this.toLocalXZ(
-        Number.isFinite(prev.x) ? prev.x : currX,
-        Number.isFinite(prev.z) ? prev.z : currZ,
-        this._prevLocal,
-      );
       const y = 0.32;
       // The frame is the only place a round is drawn. Player fire, the current
       // target, and a stray all use the same test: on the glass (plus a short
@@ -774,12 +774,29 @@ export class WeaponVfxPresenter {
         : 80;
       const lodScale = dist > FULL_LOD_DISTANCE ? 0.92 : 1;
       const bolt = this._boltSpec;
+      const ax = vx / speed;
+      const az = vz / speed;
+      const streakSeconds = Math.max(0, recipe.flight.dashLength * lodScale)
+        / PROJECTILE_STREAK_REFERENCE_SPEED;
+      let travelAtHead = Infinity;
+      if (Number.isFinite(entity.travelDistance)) {
+        const signedPastLatest = committed
+          ? ((currX - entity.latestPos.x) * ax + (currZ - entity.latestPos.z) * az)
+          : 0;
+        travelAtHead = Math.max(0, entity.travelDistance + signedPastLatest);
+      }
+      const streakTime = speed * streakSeconds > 1e-5
+        ? Math.min(streakSeconds, travelAtHead / speed)
+        : 0;
+      const tailX = currX - vx * streakTime;
+      const tailZ = currZ - vz * streakTime;
+      const tailLocal = this.toLocalXZ(tailX, tailZ, this._prevLocal);
       bolt.entityId = entity.id;
       bolt.occupantGeneration = entity.occupantGeneration;
       bolt.x = currLocal.x; bolt.y = y; bolt.z = currLocal.z;
-      bolt.prevX = prevLocal.x; bolt.prevY = y; bolt.prevZ = prevLocal.z;
-      bolt.ax = vx / speed; bolt.ay = 0; bolt.az = vz / speed;
-      bolt.length = recipe.flight.dashLength * lodScale;
+      bolt.prevX = tailLocal.x; bolt.prevY = y; bolt.prevZ = tailLocal.z;
+      bolt.ax = ax; bolt.ay = 0; bolt.az = az;
+      bolt.length = motor ? recipe.flight.dashLength * lodScale : 0;
       bolt.width = recipe.flight.width; bolt.intensity = recipe.flight.intensity;
       bolt.variant = recipe.flight.boltVariant;
       bolt.coreR = cr; bolt.coreG = cg; bolt.coreB = cb;
