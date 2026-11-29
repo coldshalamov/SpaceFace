@@ -51,3 +51,10 @@ src/systems/collisionConsequences.js, src/systems/survivalRewards.js, src/system
 src/systems/swarmMode.js / src/data/swarmMode.js (wave-clear XP only), src/combat/damage.js
 (friendly-fire hole only). NOT src/systems/weapons.js (another agent owns it now), NOT ship/gun
 tuning data (another agent is tuning hulls and guns).
+
+## Continuation (2026-11-29 03:25Z)
+A previous attempt (this seat, 21 min) ended its turn while the Brood test suite was running, before
+writing a receipt. In this harness your session ENDS when you stop calling tools: run every test in the
+foreground and wait for it; never end your turn until RECEIPT.md is written. Its partial, uncommitted
+Step 1 edits are in src/data/swarmBrood.js, src/systems/swarmBrood.js and src/combat/damage.js: read
+`git diff` on them, keep what is correct, and continue from there.
