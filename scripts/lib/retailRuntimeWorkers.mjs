@@ -61,8 +61,11 @@ export async function validateRetailModuleWorkers({ outdir }) {
     if (!text.length) throw new Error(`Runtime worker is empty or missing: ${spec.output}`);
     const dir = dirname(file);
     // Static `from`/`import "x"` and dynamic `import("x")` specifiers in the
-    // minified ESM output all appear adjacent to these keywords.
-    for (const m of text.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)) {
+    // minified ESM output all appear adjacent to these keywords. The keyword must be
+    // a token of its own: not the tail of a string literal (`slot==="import"||...`),
+    // an identifier (`xfrom`) or a member (`Array.from("…")`), all of which the
+    // minifier also places next to a quote.
+    for (const m of text.matchAll(/(?<![\w$.'"`])(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)) {
       const specifier = m[1];
       if (!specifier.startsWith('.')) {
         throw new Error(`Runtime worker ${spec.id} imports '${specifier}' — must resolve inside the bundle`);
