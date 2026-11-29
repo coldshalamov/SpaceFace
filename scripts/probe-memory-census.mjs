@@ -234,6 +234,51 @@ async function threeCensus() {
     const out = { at: performance.now(), mode: S.mode, wave: S.run ? S.run.wave : null, entities: S.entities ? S.entities.size : null };
     try { out.info = { memory: { ...renderer.info.memory }, programs: renderer.info.programs ? renderer.info.programs.length : null, render: { ...renderer.info.render } }; } catch (e) { out.info = String(e); }
     try { out.jsHeap = { used: MB(performance.memory.usedJSHeapSize), total: MB(performance.memory.totalJSHeapSize), limit: MB(performance.memory.jsHeapSizeLimit) }; } catch (_) {}
+    // ---- linked programs grouped by shader family: how many variants each look costs, and which
+    // cache-key fields make them different programs
+    try {
+      const fams = new Map();
+      for (const p of renderer.info.programs || []) {
+        const name = String(p.name || p.type || 'unnamed').slice(0, 60);
+        const f = fams.get(name) || { name, n: 0, used: 0, keys: [] };
+        f.n++; f.used += p.usedTimes || 0; f.keys.push(String(p.cacheKey || '')); fams.set(name, f);
+      }
+      out.programFamilies = [...fams.values()].sort((a, b) => b.n - a.n).map((f) => {
+        const split = f.keys.map((k) => k.split(','));
+        const width = Math.max(...split.map((s) => s.length));
+        const varying = [];
+        for (let i = 0; i < width && f.n > 1; i++) { const vals = new Set(split.map((s) => s[i])); if (vals.size > 1) varying.push({ i, distinct: vals.size, sample: [...vals].slice(0, 4).map((v) => String(v).slice(0, 48)) }); }
+        return { name: f.name, n: f.n, used: f.used, keyChars: f.keys.reduce((s, k) => s + k.length, 0), varyingFields: varying.length, varying: varying.slice(0, 14) };
+      });
+    } catch (e) { out.programFamilies = String(e); }
+    // ---- what makes three.js run its transmission pass (a full extra 4x HDR target per camera)
+    try {
+      const rows = []; const seen = new Set();
+      const sc = R.scene;
+      sc && sc.traverse((o) => {
+        const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        for (const m of mats) if (m && Number(m.transmission) > 0 && !seen.has(m)) {
+          seen.add(m); let chain = ''; for (let q = o, d = 0; q && d < 5; q = q.parent, d++) chain = (q.name || q.type) + (chain ? ' > ' + chain : '');
+          rows.push({ material: m.name || m.type, transmission: m.transmission, visible: o.visible, object: chain.slice(0, 160) });
+        }
+      });
+      out.transmission = { resolutionScale: renderer.transmissionResolutionScale, materialsInFlightScene: rows.length, rows: rows.slice(0, 20) };
+    } catch (e) { out.transmission = String(e); }
+    // ---- same-shape geometries uploaded more than once (each copy is its own set of GL buffers)
+    try {
+      const byShape = new Map(); let total = 0;
+      const sig = (g) => {
+        const p = g.attributes && g.attributes.position; if (!p) return null;
+        const arr = p.isInterleavedBufferAttribute ? p.data && p.data.array : p.array;
+        let h = 2166136261; const n = arr ? Math.min(arr.length, 96) : 0;
+        for (let i = 0; i < n; i++) { h ^= Math.round(arr[i] * 1024) | 0; h = Math.imul(h, 16777619); }
+        return Object.keys(g.attributes).sort().join('|') + ':' + p.count + ':' + (g.index ? g.index.count : 0) + ':' + (n ? h >>> 0 : 'freed');
+      };
+      const geoms = new Set(); sc && sc.traverse((o) => { if (o.geometry) geoms.add(o.geometry); });
+      for (const g of geoms) { const s = sig(g); if (!s) continue; total++; const e = byShape.get(s) || { sig: s, n: 0, attrs: Object.keys(g.attributes).length + (g.index ? 1 : 0) }; e.n++; byShape.set(s, e); }
+      const dups = [...byShape.values()].filter((e) => e.n > 1).sort((a, b) => b.n - a.n);
+      out.geometryDuplication = { inScene: total, distinctShapes: byShape.size, extraCopies: dups.reduce((s, e) => s + e.n - 1, 0), extraGlBuffers: dups.reduce((s, e) => s + (e.n - 1) * e.attrs, 0), top: dups.slice(0, 15) };
+    } catch (e) { out.geometryDuplication = String(e); }
     // ---- attribute / texture accounting helpers
     const seenBuffers = new Set();
     const attrBytes = (attr) => {
@@ -316,6 +361,7 @@ async function threeCensus() {
     // grouped by the path it was first reached through. Resources not in the scene are caches/pools.
     const visited = new WeakSet(); let visits = 0; const LIMIT = 4_000_000;
     const found = { geom: new Map(), tex: new Map(), mat: new Map(), obj: new Map() };
+    const geomLongPath = new Map();
     const stackQ = [[window.SF, 'SF', 0]];
     const pathKey = (p) => p.split('.').slice(0, 5).join('.').replace(/\[\d+\]/g, '[]').replace(/\.\d+(\.|$)/g, '.#$1');
     while (stackQ.length && visits < LIMIT) {
@@ -325,7 +371,7 @@ async function threeCensus() {
       if (ArrayBuffer.isView(o) || o instanceof ArrayBuffer) continue;
       if (typeof Node !== 'undefined' && o instanceof Node) continue;
       if (o === window || (typeof WebGL2RenderingContext !== 'undefined' && o instanceof WebGL2RenderingContext)) continue;
-      if (o.isBufferGeometry) { if (!found.geom.has(o)) found.geom.set(o, pathKey(p)); }
+      if (o.isBufferGeometry) { if (!found.geom.has(o)) { found.geom.set(o, pathKey(p)); geomLongPath.set(o, p.split('.').slice(3, 16).join('.').replace(/.d+(?=.|$)/g, '.#').slice(0, 200)); } }
       else if (o.isTexture) { if (!found.tex.has(o)) found.tex.set(o, pathKey(p)); }
       else if (o.isMaterial) { if (!found.mat.has(o)) found.mat.set(o, pathKey(p)); }
       else if (o.isObject3D) { if (!found.obj.has(o)) found.obj.set(o, pathKey(p)); }
@@ -350,6 +396,58 @@ async function threeCensus() {
     reach.offScene = { geometries: offSceneGeoms, geometryCpuMB: MB(offSceneGeomBytes), attrsHoldingCpu: offSceneHeld, textures: offSceneTex, textureCpuMB: MB(offSceneTexCpu) };
     reach.byPath = [...byPath.values()].map((r) => ({ ...r, geomMB: +r.geomMB.toFixed(2), texCpuMB: +r.texCpuMB.toFixed(2) })).sort((a, b) => (b.geomMB + b.texCpuMB) - (a.geomMB + a.texCpuMB) || b.objs - a.objs).slice(0, 40);
     out.reach = reach;
+    // ---- every reachable geometry (scene + pools + caches): same-shape copies and who holds them
+    try {
+      const sig = (g) => {
+        const pos = g.attributes && g.attributes.position; if (!pos) return null;
+        const arr = pos.isInterleavedBufferAttribute ? pos.data && pos.data.array : pos.array;
+        let h = 2166136261; const n = arr ? Math.min(arr.length, 96) : 0;
+        for (let i = 0; i < n; i++) { h ^= Math.round(arr[i] * 1024) | 0; h = Math.imul(h, 16777619); }
+        return Object.keys(g.attributes).sort().join('|') + ':' + pos.count + ':' + (g.index ? g.index.count : 0) + ':' + (n ? h >>> 0 : 'freed');
+      };
+      const byShape = new Map(); let total = 0; let glBuffers = 0; const sharedAttr = new Set(); const sizeHist = { '<1KB': 0, '1-4KB': 0, '4-64KB': 0, '>64KB': 0 };
+      for (const [g, path] of found.geom) {
+        const s2 = sig(g); if (!s2) continue; total++;
+        for (const k in g.attributes) { const a = g.attributes[k]; const key = a.isInterleavedBufferAttribute ? a.data : a; if (!sharedAttr.has(key)) { sharedAttr.add(key); glBuffers++; const arr = key.array; const b = arr ? arr.byteLength : 0; sizeHist[b < 1024 ? '<1KB' : b < 4096 ? '1-4KB' : b < 65536 ? '4-64KB' : '>64KB']++; } }
+        if (g.index && !sharedAttr.has(g.index)) { sharedAttr.add(g.index); glBuffers++; }
+        const e = byShape.get(s2) || { sig: s2, n: 0, attrs: Object.keys(g.attributes).length + (g.index ? 1 : 0), paths: {}, names: {} };
+        e.n++; { const lp = geomLongPath.get(g) || path; e.paths[lp] = (e.paths[lp] || 0) + 1; } const nm = (g.name || '').slice(0, 40); e.names[nm] = (e.names[nm] || 0) + 1; byShape.set(s2, e);
+      }
+      const dups = [...byShape.values()].filter((e) => e.n > 1).sort((a, b) => (b.n - 1) * b.attrs - (a.n - 1) * a.attrs);
+      out.geometryDuplicationAll = { reachable: total, distinctShapes: byShape.size, distinctAttributeBuffers: glBuffers, attributeSizeHistogram: sizeHist,
+        extraCopies: dups.reduce((s3, e) => s3 + e.n - 1, 0), extraGlBuffers: dups.reduce((s3, e) => s3 + (e.n - 1) * e.attrs, 0), top: dups.slice(0, 30) };
+    } catch (e) { out.geometryDuplicationAll = String(e); }
+    try { out.transmissionTargets = renderer.sfTransmissionTargetStats ? renderer.sfTransmissionTargetStats() : null; } catch (_) {}
+    // ---- who re-versions a package texture (needsUpdate) and whether its CPU bytes were already
+    // released at that moment: a released texture that is re-versioned cannot upload, so every
+    // draw of it is refused until a re-decode. Installed on the first census, reported on each.
+    try {
+      if (!window.__texBumps) {
+        let any = null; for (const [t] of found.tex) { any = t; break; }
+        let proto = any ? Object.getPrototypeOf(any) : null;
+        while (proto && !Object.getOwnPropertyDescriptor(proto, 'needsUpdate')) proto = Object.getPrototypeOf(proto);
+        const desc = proto && Object.getOwnPropertyDescriptor(proto, 'needsUpdate');
+        if (desc && desc.set) {
+          const rows = window.__texBumps = new Map();
+          Object.defineProperty(proto, 'needsUpdate', { configurable: true, set(v) {
+            try {
+              const mark = v === true && this.userData && this.userData.spacefaceCpuDetach;
+              if (mark) {
+                const released = (!this.mipmaps || this.mipmaps.length === 0) && !(this.source && this.source.data);
+                const st = String(new Error().stack || '').split('\n').slice(2, 9).map((l) => l.trim().replace(/^at /, '').replace(/https?:\/\/[^/]+/, '').replace(/\?[^:)]*/, '')).join(' < ');
+                const key = (released ? 'RELEASED ' : 'held ') + '|' + st;
+                const r = rows.get(key) || { n: 0, released, names: {}, stack: st, firstAt: Math.round(performance.now()), lastAt: 0 };
+                r.n++; r.lastAt = Math.round(performance.now()); const nm = String(this.name || '?').slice(0, 48); if (Object.keys(r.names).length < 12 || r.names[nm]) r.names[nm] = (r.names[nm] || 0) + 1;
+                if (rows.size < 400 || rows.has(key)) rows.set(key, r);
+              }
+            } catch (_) {}
+            desc.set.call(this, v);
+          } });
+        }
+      }
+      out.textureReversions = window.__texBumps ? [...window.__texBumps.values()].sort((x, y) => (y.released - x.released) || (y.n - x.n)).slice(0, 40) : 'no hook';
+      out.detachDiagnostics = typeof globalThis.__sfPackageDetachDiagnostics === 'function' ? (() => { const d = globalThis.__sfPackageDetachDiagnostics(); return { presentedBlocks: d.presentedBlocks, byCause: (d.presentedBlocksByCause || []).slice(0, 20) }; })() : null;
+    } catch (e) { out.textureReversions = String(e); }
     // ---- 3) the game's own residency ledger and authored (GLB) cache
     try { const AR = await import('/src/render/assetResidency.js'); const res = AR.getAssetResidency(renderer); const d = res && typeof res.diagnostics === 'function' ? res.diagnostics() : null; out.residency = d ? JSON.parse(JSON.stringify(d, (k, v) => (Array.isArray(v) && v.length > 60 ? v.slice(0, 60) : v))) : null; try { out.residencyOwnership = res.cacheOwnershipTotals(); } catch (_) {} } catch (e) { out.residency = 'err ' + String(e).slice(0, 160); }
     try {

@@ -59,6 +59,9 @@
  *  - WebGLObjects.invalidateGeometry and renderer.invalidateGeometryUpload:
  *    src/render/startupGpuResidency.js.
  *  - getEmptyShadowTexture: a shadow sampler with no map yet binds a comparison depth texture.
+ *  - _sfTransmissionTargets / sfReleaseIdleTransmissionTargets, renderer.sfTransmissionTargetStats:
+ *    a per-camera transmission target unused for 10 s releases its GPU storage at the end of an
+ *    outermost render and is set up again by the next transmissive draw. No caller needed.
  *  - PMREMGenerator.fromScene options.depthBuffer (default true): src/render/renderer.js
  *    environment bake, src/render/worker/pictureFoundryEnvironment.js.
  * Context loss
@@ -16734,6 +16737,48 @@ class WebGLRenderer {
 
 		let _renderBackground = false;
 
+		// SpaceFace: every transmission target this renderer has made. One is a full-size 4x HDR
+		// colour + depth set with a mip chain per camera (about 130 MB at 1920x1080) and upstream
+		// keeps it until the renderer dies, even when the only transmissive draw was a warm-up.
+		// A target nothing has drawn into for _sfTransmissionIdleMs gives its GPU storage back;
+		// the next transmissive draw sets it up again through setRenderTarget.
+		const _sfTransmissionTargets = new Set();
+		const _sfTransmissionIdleMs = 10000;
+
+		function sfReleaseIdleTransmissionTargets( now ) {
+
+			let released = 0;
+
+			for ( const target of _sfTransmissionTargets ) {
+
+				if ( target._sfTransmissionLive !== true || target === _currentRenderTarget ) continue;
+				if ( now - target._sfTransmissionUsedAt < _sfTransmissionIdleMs ) continue;
+
+				target.dispose();
+				target._sfTransmissionLive = false;
+				released ++;
+
+			}
+
+			return released;
+
+		}
+
+		// SpaceFace diagnostics: how many transmission targets exist and how many hold storage now.
+		this.sfTransmissionTargetStats = function () {
+
+			let live = 0, pixels = 0;
+
+			for ( const target of _sfTransmissionTargets ) {
+
+				if ( target._sfTransmissionLive === true ) { live ++; pixels += target.width * target.height; }
+
+			}
+
+			return { targets: _sfTransmissionTargets.size, live, livePixels: pixels, idleMs: _sfTransmissionIdleMs };
+
+		};
+
 		function getTargetPixelRatio() {
 
 			return _currentRenderTarget === null ? _pixelRatio : 1;
@@ -18602,6 +18647,9 @@ class WebGLRenderer {
 
 				currentRenderState = null;
 
+				// SpaceFace: outermost render finished; idle transmission targets give back their storage.
+				if ( _sfTransmissionTargets.size > 0 ) sfReleaseIdleTransmissionTargets( performance.now() );
+
 			}
 
 			renderListStack.pop();
@@ -18806,6 +18854,9 @@ class WebGLRenderer {
 			} else {
 
 				currentRenderState = null;
+
+				// SpaceFace: outermost render finished; idle transmission targets give back their storage.
+				if ( _sfTransmissionTargets.size > 0 ) sfReleaseIdleTransmissionTargets( performance.now() );
 
 			}
 
@@ -19096,6 +19147,8 @@ class WebGLRenderer {
 					colorSpace: ColorManagement.workingColorSpace,
 				} );
 
+				_sfTransmissionTargets.add( currentRenderState.state.transmissionRenderTarget[ camera.id ] );
+
 				// debug
 
 				/*
@@ -19109,6 +19162,9 @@ class WebGLRenderer {
 			}
 
 			const transmissionRenderTarget = currentRenderState.state.transmissionRenderTarget[ camera.id ];
+
+			transmissionRenderTarget._sfTransmissionLive = true;
+			transmissionRenderTarget._sfTransmissionUsedAt = performance.now();
 
 			const activeViewport = camera.viewport || _currentViewport;
 			transmissionRenderTarget.setSize( activeViewport.z * _this.transmissionResolutionScale, activeViewport.w * _this.transmissionResolutionScale );
