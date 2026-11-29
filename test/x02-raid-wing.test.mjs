@@ -115,13 +115,15 @@ test('the Raid waypoint guides the held Raider and resets after a simple cut', (
   h.bus.emit('tether:latched', { targetId: raider.id });
   updateWaypoint();
   assert.deepEqual(h.state.nav.waypoint.pos, rock.pos);
-  assert.match(h.state.nav.waypoint.reason, /Hold F.*let out the line/);
+  assert.match(h.state.nav.waypoint.reason, /Hold RMB \/ F.*let out the line/,
+    'R17: the Line is right mouse and F, so the prompt names both');
   h.state.player.tether.restLength = 100;
   updateWaypoint();
   assert.match(h.state.nav.waypoint.reason, /Thrust.*past one side of the rock.*Aim at it as the Raider swings/);
   raider.vel = { x: 60, z: 0 };
   updateWaypoint();
-  assert.match(h.state.nav.waypoint.reason, /lit throw cue.*\(RMB\)/);
+  assert.match(h.state.nav.waypoint.reason, /lit throw cue.*\(RMB \/ F\)/,
+    'R17: a tap on the Line (right mouse or F) throws, so the throw cue names both');
   h.state.input.promptDevice = 'touch';
   updateWaypoint();
   assert.match(h.state.nav.waypoint.reason, /lit throw cue.*\(Flick\)/);
