@@ -174,36 +174,50 @@ html[data-sf-mobile-flight="1"] .sf-bag__card { position:static; width:auto; }
 html[data-sf-mobile-flight="1"] .sf-bag { top:calc(60px + var(--sf-safe-inset-top, 0px)); right:10px; width:min(300px, 86vw); max-height:calc(100% - 190px); }
 @media (prefers-reduced-motion: reduce) { .sf-bag__slot, .sf-bag-ghost.is-dropping { transition:none; } .sf-bag__count.is-tick { animation:none; } }
 
-/* The flat system (src/ui/orrery/stationFlatLayouts.js): the bag is a flat plate on the game's neutrals — one
-   hairline, 10px corners, no sand crown, no glass gradient, no cut corner, no drop shadow. A tab, a verb and the
-   close key are flat dark keys (the open tab by its gold edge); an empty slot is a flat well, not a hatch. */
-body .sf-bag { background:#141416; border:1px solid rgb(255 255 255 / .13); border-radius:10px; box-shadow:none; clip-path:none; color:#f2f0ea; }
-body .sf-bag__title { text-transform:none; letter-spacing:0; color:#f2f0ea; }
-body .sf-bag__close { background:#1a1a1d; border:1px solid rgb(255 255 255 / .13); border-radius:6px; color:#f2f0ea; }
-body .sf-bag__close kbd { background:#0c0c0d; color:rgb(242 240 234 / .7); border-radius:4px; }
-body .sf-bag__tab { background:#1a1a1d; border:1px solid rgb(255 255 255 / .13); border-radius:6px; color:#f2f0ea; }
-body .sf-bag__tab[aria-selected="true"] { background:rgb(242 185 80 / .14); border-color:#f2b950; color:#ffd98c; }
-body .sf-bag__meta { color:rgb(242 240 234 / .64); }
-body .sf-bag__meta b { color:#f2f0ea; }
-body .sf-bag__slot { background:#0c0c0d; border:1px solid rgb(255 255 255 / .1); border-radius:6px; }
-body .sf-bag__slot.is-empty { background:#0c0c0d; }
-body .sf-bag__slot:not(.is-empty):hover { border-color:rgb(255 255 255 / .3); }
-body .sf-bag__slot.is-picked { border-color:#f2b950; box-shadow:0 0 0 1px #f2b950; }
-body .sf-bag__slot.is-target { border-color:#f2b950; background:rgb(242 185 80 / .14); }
+/* Shared arcade-industrial popup family: top-lit dark-iron plate, 6px precision corners, amber crown,
+   grounded shadow (no glow blobs, no blur), legible disabled states and crisp count chips over art. */
+body .sf-bag {
+  background:linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%);
+  border:1px solid rgb(242 240 234 / .16); border-top:3px solid #f2b950; border-radius:6px;
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 18px 42px rgb(0 0 0 / .62), 0 3px 10px rgb(0 0 0 / .42);
+  clip-path:none; color:#f4f2ec; padding:12px 13px 13px; gap:9px;
+}
+body .sf-bag__title { display:inline-flex; align-items:center; gap:7px; text-transform:none; letter-spacing:0; font-size:14px; font-weight:700; color:#f4f2ec; }
+body .sf-bag__title kbd { display:inline-grid; place-items:center; min-width:20px; padding:2px 5px; font-size:12px; font-weight:700; line-height:1; }
+body .sf-bag__close { display:inline-flex; align-items:center; background:#1c1f26; border:1px solid rgb(242 240 234 / .16); border-radius:5px; color:#f4f2ec; padding:3px 9px; }
+body .sf-bag__close:is(:hover, :focus-visible) { background:#272b34; border-color:rgb(242 240 234 / .3); }
+body .sf-bag__close kbd { background:#0c0e12; color:rgb(242 240 234 / .78); border-radius:4px; box-shadow:inset 0 -1px 0 rgb(0 0 0 / .55); }
+body .sf-bag__tab { background:#1a1d23; border:1px solid rgb(242 240 234 / .14); border-radius:5px; color:rgb(242 240 234 / .78); }
+body .sf-bag__tab:hover { background:#242830; color:#f4f2ec; }
+body .sf-bag__tab[aria-selected="true"] { background:rgb(242 185 80 / .16); border-color:#f2b950; color:#ffd98c; }
+body .sf-bag__meta { color:rgb(242 240 234 / .68); font-size:12px; padding-bottom:2px; border-bottom:1px solid rgb(255 255 255 / .08); }
+body .sf-bag__meta b { color:#f4f2ec; font-variant-numeric:tabular-nums; }
+body .sf-bag__slot { background:#0c0e12; border:1px solid rgb(242 240 234 / .12); border-radius:5px; }
+body .sf-bag__slot.is-empty { background:#0b0d10; border-color:rgb(255 255 255 / .08); }
+body .sf-bag__slot:not(.is-empty):hover { border-color:rgb(242 185 80 / .72); background:#14171e; }
+body .sf-bag__slot.is-picked { border-color:#f2b950; box-shadow:0 0 0 1px #f2b950; background:#171a22; }
+body .sf-bag__slot.is-target { border-color:#f2b950; background:rgb(242 185 80 / .16); }
 body .sf-bag__slot:focus-visible { outline:2px solid #f2b950; outline-offset:1px; }
-body .sf-bag__fill { background:rgb(255 255 255 / .1); }
+body .sf-bag__count { right:3px; bottom:3px; padding:1px 4px; border-radius:3px; background:rgb(10 12 16 / .86);
+  border:1px solid rgb(255 255 255 / .14); color:#f6f4ee; text-shadow:none; line-height:1.05; }
+body .sf-bag__fill { left:4px; right:4px; bottom:1px; height:2px; background:rgb(255 255 255 / .12); }
 body .sf-bag__fill i { background:#f2b950; }
-body .sf-bag__card { background:#141416 !important; border:1px solid rgb(255 255 255 / .13); border-radius:8px; box-shadow:none; color:rgb(242 240 234 / .8); }
-body .sf-bag__card b { color:#f2f0ea; }
-body .sf-bag__act { background:#1a1a1d; border:1px solid rgb(255 255 255 / .13); border-radius:6px; color:#f2f0ea; }
-body .sf-bag__act:disabled { opacity:1; color:rgb(242 240 234 / .4); border-color:rgb(255 255 255 / .08); background:#141416; }
-body .sf-bag__act--drop { border-color:rgb(255 123 110 / .6); color:#ff9a8c; }
-body .sf-bag__act:not(:disabled):is(:hover, :focus-visible) { background:#26262a; border-color:rgb(255 255 255 / .13); color:#f2f0ea; }
-body .sf-bag__act--drop:not(:disabled):is(:hover, :focus-visible) { border-color:#ff7b6e; color:#ffb3a8; }
-body .sf-bag__hint { color:rgb(242 240 234 / .64); }
-body .sf-bag-ghost { background:#141416; border:1px solid #f2b950; border-radius:8px; color:#f2f0ea; box-shadow:none; }
-body .sf-bag-ghost.is-out { border-color:#ff7b6e; }
-body .sf-bag kbd { box-shadow:none; text-shadow:none; text-transform:none; letter-spacing:0; border:1px solid rgb(255 255 255 / .13); color:rgb(242 240 234 / .7); }
+body .sf-bag__card {
+  background:linear-gradient(180deg, #1d2026 0%, #14161b 100%) !important;
+  border:1px solid rgb(242 240 234 / .18); border-left:3px solid #f2b950; border-radius:6px;
+  box-shadow:0 14px 32px rgb(0 0 0 / .62); color:rgb(242 240 234 / .84); padding:9px 11px; line-height:1.4;
+}
+body .sf-bag__card b { color:#f6f4ee; margin-bottom:4px; }
+body .sf-bag__act { background:#1c1f26; border:1px solid rgb(242 240 234 / .16); border-radius:5px; color:#f4f2ec; }
+body .sf-bag__act:disabled { opacity:1; color:rgb(242 240 234 / .5); border-color:rgb(255 255 255 / .11); background:#13151a; cursor:not-allowed; }
+body .sf-bag__act--drop:not(:disabled) { border-color:rgb(255 98 74 / .62); color:#ff9c8a; background:rgb(255 80 56 / .1); }
+body .sf-bag__act:not(:disabled):is(:hover, :focus-visible) { background:#272b34; border-color:rgb(242 240 234 / .32); color:#f6f4ee; }
+body .sf-bag__act--drop:not(:disabled):is(:hover, :focus-visible) { background:#ff5e48; border-color:#ff5e48; color:#121010; }
+body .sf-bag__hint { color:rgb(242 240 234 / .68); line-height:1.35; }
+body .sf-bag-ghost { background:#161920; border:1px solid #f2b950; border-radius:6px; color:#f4f2ec; box-shadow:0 12px 28px rgb(0 0 0 / .58); }
+body .sf-bag-ghost.is-out { border-color:#ff624a; }
+body .sf-bag kbd { box-shadow:inset 0 -1px 0 rgb(0 0 0 / .55); text-shadow:none; text-transform:none; letter-spacing:0;
+  border:1px solid rgb(242 240 234 / .18); background:#0c0e12; color:rgb(242 240 234 / .78); border-radius:4px; }
 `;
 
 function injectStyle(doc) {
@@ -602,7 +616,9 @@ export function createCargoBag({ root, state, bus, ctx = null }) {
     if (open) {
       opener = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null;
       closeKey.textContent = 'Esc';
-      title.textContent = `Bag · ${promptLabel('cargo').replace(/^\[\s*|\s*\]$/g, '')}`;
+      const bagKey = promptLabel('cargo').replace(/^\[\s*|\s*\]$/g, '');
+      title.textContent = '';
+      title.append('Bag', el(doc, 'kbd', null, bagKey));
       render();
       // No focus is taken on open: flight keys (Space, Enter) stay with the ship. Tab, arrows
       // after a click, or the pad's d-pad move into the grid.

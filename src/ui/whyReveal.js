@@ -80,29 +80,58 @@ function describe(carrier) {
   }
 }
 
-function place(el, x, y, preferAbove) {
+function place(el, x, y, preferAbove, anchorRect = null) {
   const pad = 14;
+  const gap = 10;
+  const edge = 10;
   const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
   const vh = (typeof window !== 'undefined' && window.innerHeight) || 720;
   const w = el.offsetWidth || 280;
   const h = el.offsetHeight || 40;
-  const left = Math.max(8, Math.min(x + pad, vw - w - 8));
-  let top = preferAbove ? y - pad - h : y + pad;
-  if (top + h > vh - 8) top = Math.max(8, y - pad - h);
+  let left;
+  let top;
+  if (anchorRect) {
+    // Anchored to a control (keyboard focus or explicit element): place cleanly below its bottom
+    // edge, or above its top edge when below would clip — never covering the control itself.
+    left = anchorRect.left;
+    if (left + w > vw - edge) left = (anchorRect.right ?? anchorRect.left) - w;
+    left = Math.max(edge, Math.min(left, vw - w - edge));
+    const below = (anchorRect.bottom ?? y) + gap;
+    const above = (anchorRect.top ?? y) - gap - h;
+    if (preferAbove) {
+      top = above >= edge ? above : (below + h <= vh - edge ? below : Math.max(edge, vh - h - edge));
+    } else {
+      top = below + h <= vh - edge ? below : (above >= edge ? above : Math.max(edge, vh - h - edge));
+    }
+  } else {
+    // Pointer seat: flip left of the cursor when near the right viewport edge so right-side
+    // readouts (e.g. Hold 0/12) are not obscured by a clamped tip sliding back under the cursor.
+    left = x + pad;
+    if (left + w > vw - edge && x - pad - w >= edge) left = x - pad - w;
+    left = Math.max(edge, Math.min(left, vw - w - edge));
+    top = preferAbove ? y - pad - h : y + pad;
+    if (!preferAbove && top + h > vh - edge && y - pad - h >= edge) top = y - pad - h;
+    else if (preferAbove && top < edge && y + pad + h <= vh - edge) top = y + pad;
+    top = Math.max(edge, Math.min(top, vh - h - edge));
+  }
   el.style.left = Math.round(left) + 'px';
-  el.style.top = Math.round(Math.max(8, Math.min(top, vh - h - 8))) + 'px';
+  el.style.top = Math.round(top) + 'px';
 }
 
 function show(text, x, y, owner, anchorEl) {
   const el = tipElement();
   if (!el) return;
-  el.toggleAttribute('data-visor-tip', !!anchorEl?.hasAttribute?.('data-why-brief'));
+  if (anchorEl && typeof anchorEl.getAttribute === 'function' && anchorEl.getAttribute('data-why-brief') !== null) {
+    el.setAttribute('data-visor-tip', '');
+  } else {
+    el.removeAttribute('data-visor-tip');
+  }
   el.textContent = String(text);
   el.style.display = 'block';
   if (anchorEl) {
     const rect = typeof anchorEl.getBoundingClientRect === 'function'
       ? anchorEl.getBoundingClientRect()
-      : { left: 0, top: 0, bottom: 0 };
+      : { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
     const panel = anchorEl.closest?.('[data-why-above]');
     if (panel) {
       const bounds = panel.getBoundingClientRect();
@@ -112,7 +141,8 @@ function show(text, x, y, owner, anchorEl) {
     }
     else {
       const vh = (typeof window !== 'undefined' && window.innerHeight) || 720;
-      place(el, rect.left, rect.bottom, rect.bottom + 60 > vh);
+      const h = el.offsetHeight || 60;
+      place(el, rect.left, rect.bottom, rect.bottom + 10 + h > vh - 10, rect);
     }
   } else {
     place(el, x, y, false);

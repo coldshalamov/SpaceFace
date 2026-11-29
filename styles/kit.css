@@ -465,10 +465,10 @@ body.k-screen-top #modal-backdrop { background: none; }
 /* The shared floating surface for decisions, messages and receipts. */
 :root {
   --sf-pop-emblem: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9' stroke-width='1.2'/%3E%3Cpath d='M12 1.4v2.8M12 19.8v2.8M1.4 12h2.8M19.8 12h2.8' stroke-width='1.2'/%3E%3Cpath d='M12 12l6.3-6.3' stroke-width='2.1'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3C/svg%3E");
-  --sf-pop-scrim: rgb(5 7 10 / .74);
-  --sf-pop-glass: #191b1f;
-  --sf-pop-seam: var(--dp-rule-hi, rgb(232 226 212 / .22));
-  --sf-pop-shadow: 0 14px 34px rgb(0 0 0 / .42);
+  --sf-pop-scrim: rgb(5 6 9 / .86);
+  --sf-pop-glass: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%);
+  --sf-pop-seam: rgb(242 240 234 / .16);
+  --sf-pop-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 22px 54px rgb(0 0 0 / .66), 0 4px 14px rgb(0 0 0 / .44);
   --sf-pop-seal: url("../assets/ui/orrery/clearance-marks.svg#seal");
   --sf-pop-interlock: url("../assets/ui/orrery/clearance-marks.svg#interlock");
   --sf-pop-record: url("../assets/ui/orrery/clearance-marks.svg#record");
@@ -481,8 +481,8 @@ body.k-screen-top #modal-backdrop { background: none; }
    dialog, the search palette, the dossier and the tooltips turned navy again. Each root restates the two
    tokens: an element's own token outranks the one it would inherit (frontend pass, 2026-11-25). */
 #sf-confirm-root, .sf-find, .sf-drawerlayer, .sf-endgame--c, #sf-why-tip {
-  --sf-pop-glass: #191b1f;
-  --sf-pop-seam: var(--dp-rule-hi, rgb(232 226 212 / .22));
+  --sf-pop-glass: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%);
+  --sf-pop-seam: rgb(242 240 234 / .16);
 }
 /* The corner brackets — shared by every pane (::before) and every focused key (::after). */
 @keyframes sf-pop-scrim { from { opacity: 0; } to { opacity: 1; } }
@@ -567,12 +567,11 @@ body.k-screen-top #modal-backdrop { background: none; }
 .sf-confirm__key--lamp:hover, .sf-confirm__key--lamp:focus-visible {
   color: var(--dp-metal-0, #10131a);
   background: var(--dp-lamp-hot, #ffd98c); }
-/* A destructive key is outlined in the danger colour, like every other key here (a hairline, 8px
-   corners). It used to carry a 2px red bar along its bottom edge, which read as a tab's underline. */
-.sf-confirm__key--hazard { border-color: var(--dp-danger, #ff5038); color: #ff8e7a; box-shadow: none; }
+/* A destructive key carries a real 1px danger hairline at rest and floods solid danger on intent. */
+.sf-confirm__key--hazard { border: 1px solid rgb(255 98 74 / .68); background: rgb(255 80 56 / .12); color: #ff9c8a; box-shadow: none; }
 .sf-confirm__key--hazard:hover, .sf-confirm__key--hazard:focus-visible {
-  color: #141414;
-  background: var(--dp-danger, #ff5038); border-color: var(--dp-danger, #ff5038); }
+  color: #121010;
+  background: #ff5e48; border-color: #ff5e48; }
 /* ── A decision put to the player in flight (comms.js) speaks like the confirm dialog: a flat plate, a
    hairline, sentence case, one flat gold key for the way forward. The base sheet's button rule set its
    keys as tracked capitals, and the forward key was an outline. ── */

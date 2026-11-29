@@ -541,7 +541,7 @@ ${S} #hud #sf-ml2 .ml2-preview:not(.ml2-preview-verdict), ${S} #hud .sf-first-us
 @media (min-width:1400px) and (min-height:680px) {
   ${S} #hud #sf-ml2 .ml2-preview.ml2-visor-latch { min-width:118px; min-height:36px; }
 }
-${S} #hud .sf-band-hud__button, ${S} .sf-comm-backlog, ${S} .sf-speaker {
+${S} #hud .sf-band-hud__button, ${S} .sf-comm-backlog {
   border-radius:0 !important; border-color:var(--visor-rule) !important; background:var(--visor-glass) !important; box-shadow:none !important;
 }
 ${S} #hud .sf-band-hud__button {
@@ -630,17 +630,64 @@ ${S} .sf-alert.sf-alert--dock::before, ${S} .sf-alert.sf-alert--dock::after { co
 ${S} .sf-alert--dock .sf-alert__dock-chip { color:#ffd98c; }
 ${S} .sf-alert--dock :is(.sf-alert__text, .sf-alert__dock-chip, .sf-alert__dock-verb) { text-shadow:none !important; }
 ${S} .sf-alert__dock-chip kbd { background:#0c0c0d; color:#ffd98c; border:1px solid rgb(242 185 80 / .6); border-radius:4px; box-shadow:none; text-shadow:none; }
-${S} #hud .sf-toast, ${S} #sf-stage-feed .sf-toast { background:#141416 !important; border-radius:8px !important; clip-path:none; box-shadow:none !important; text-shadow:none; }
-${S} .sf-comm-backlog { background:#141416 !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:10px !important; color:#f2f0ea; }
+/* Shared arcade-industrial popup family over the flight visor: receipts, speaker card, confirm,
+   why-tip, prompt card and comm backlog all wear the same top-lit dark-iron plate, 6px precision
+   corners, crisp accent crown/rail and grounded elevation shadow (no glow blobs, no cut corners). */
+${S} #hud .sf-toast, ${S} #sf-stage-feed .sf-toast {
+  --sf-toast-accent:#7ec8e3;
+  background:linear-gradient(180deg, #1d2026 0%, #14161b 100%) !important;
+  border:1px solid rgb(242 240 234 / .16) !important;
+  border-left:3px solid var(--sf-toast-accent) !important;
+  border-radius:6px !important; clip-path:none !important;
+  padding:9px 14px 10px 11px !important; gap:10px !important;
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 12px 28px rgb(0 0 0 / .56), 0 2px 8px rgb(0 0 0 / .4) !important;
+  color:#f4f2ec !important; text-shadow:none !important;
+}
+${S} #hud .sf-toast--warn, ${S} #sf-stage-feed .sf-toast--warn,
+${S} #hud .sf-toast--credits, ${S} #sf-stage-feed .sf-toast--credits,
+${S} #hud .sf-toast--rep, ${S} #sf-stage-feed .sf-toast--rep { --sf-toast-accent:#f2b950; }
+${S} #hud .sf-toast--error, ${S} #sf-stage-feed .sf-toast--error,
+${S} #hud .sf-toast--danger, ${S} #sf-stage-feed .sf-toast--danger { --sf-toast-accent:#ff624a; }
+${S} #hud .sf-toast--success, ${S} #sf-stage-feed .sf-toast--success,
+${S} #hud .sf-toast--good, ${S} #sf-stage-feed .sf-toast--good { --sf-toast-accent:#72dc96; }
+${S} #hud .sf-toast__icon, ${S} #sf-stage-feed .sf-toast__icon {
+  width:26px; height:26px; display:inline-grid; place-items:center; border-radius:5px;
+  background:color-mix(in srgb, var(--sf-toast-accent) 14%, #0d0f13);
+  border:1px solid color-mix(in srgb, var(--sf-toast-accent) 38%, transparent);
+  color:var(--sf-toast-accent) !important;
+}
+${S} #hud .sf-toast__decay, ${S} #sf-stage-feed .sf-toast__decay {
+  bottom:0; height:2px; opacity:1;
+  background:color-mix(in srgb, var(--sf-toast-accent) 72%, transparent);
+}
+${S} #hud .sf-toast:focus-visible, ${S} #sf-stage-feed .sf-toast:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
+${S} .sf-speaker {
+  border-radius:6px !important;
+  border:1px solid rgb(242 240 234 / .16) !important;
+  border-left:3px solid #f2b950 !important;
+  background:linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important;
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 14px 34px rgb(0 0 0 / .58), 0 3px 10px rgb(0 0 0 / .4) !important;
+  color:#f4f2ec !important;
+}
+${S} .sf-comm-backlog { background:linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important; border:1px solid rgb(242 240 234 / .16) !important; border-top:3px solid #f2b950 !important; border-radius:6px !important; color:#f4f2ec; }
 ${S} .sf-comm-backlog::before, ${S} .sf-comm-backlog::after { content:none; display:none; }
 ${S} .sf-comm-backlog :is(button,summary):focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
-${S} .sf-comm-backlog__close:hover { border-color:#f2b950; background:#26262a; }
-/* The confirm card and the why-tip meet the flight visor as cut-cornered glass; here they are the same
-   flat plates they are on the station screens (styles/ui.css, the popup family's block). */
-${S} .sf-confirm { border:1px solid rgb(255 255 255 / .13); border-radius:10px !important; background:#141416 !important; box-shadow:none !important; color:#f2f0ea; }
-${S} .sf-confirm.sf-confirm--danger { border-color:rgb(255 255 255 / .13); border-top:1px solid #ff7b6e; }
+${S} .sf-comm-backlog__close:hover { border-color:#f2b950; background:#272b34; }
+${S} .sf-confirm {
+  border:1px solid rgb(242 240 234 / .16); border-top:3px solid #f2b950; border-radius:6px !important;
+  background:linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important;
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 24px 56px rgb(0 0 0 / .68), 0 4px 14px rgb(0 0 0 / .44) !important;
+  color:#f4f2ec;
+}
+${S} .sf-confirm.sf-confirm--danger { border-color:rgb(242 240 234 / .16); border-top:3px solid #ff624a; }
 ${S} .sf-confirm :is(button,[role="button"]):focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
-${S} #sf-why-tip { border:1px solid rgb(255 255 255 / .13); border-top:1px solid rgb(255 255 255 / .13); border-radius:8px !important; background:#141416 !important; box-shadow:none !important; color:#f2f0ea; }
-${S} #sf-why-tip[data-visor-tip] { clip-path:none; border-color:rgb(255 255 255 / .13); border-top-color:rgb(255 255 255 / .13); color:#f2f0ea; }
-${S} #sf-why-tip[data-visor-tip]::first-line { font-weight:700; color:#f2f0ea; }
+${S} .sf-confirm .sf-confirm__key--lamp:focus-visible { outline:2px solid #ffffff; outline-offset:2px; }
+${S} #sf-why-tip {
+  border:1px solid rgb(242 240 234 / .18); border-left:3px solid #f2b950; border-radius:6px !important;
+  background:linear-gradient(180deg, #1f232b 0%, #14161c 100%) !important;
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 14px 34px rgb(0 0 0 / .64), 0 3px 10px rgb(0 0 0 / .42) !important;
+  color:#f4f2ec;
+}
+${S} #sf-why-tip[data-visor-tip] { clip-path:none; border-color:rgb(242 240 234 / .18); border-left:3px solid #f2b950; color:#f4f2ec; }
+${S} #sf-why-tip[data-visor-tip]::first-line { font-weight:700; color:#f6f4ee; }
 `;

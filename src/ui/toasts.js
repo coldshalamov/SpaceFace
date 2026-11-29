@@ -435,7 +435,7 @@ export function createToasts(ctx) {
       el.style.opacity = '';
       el.style.setProperty('--sf-toast-ttl', `${(normalizeTtlMs(ttl) / 1000).toFixed(2)}s`);
     }
-    node.icon.innerHTML = glyphSvg(KIND_ICON[kind] || 'info', 12);
+    node.icon.innerHTML = glyphSvg(KIND_ICON[kind] || 'info', 14);
     node.body.textContent = text;
     // A grouped card's count badge stays cached on the pooled node, mounted only while >1.
     if (node.badge && node.badge.parentNode === el) el.removeChild(node.badge);
@@ -477,8 +477,16 @@ export function createToasts(ctx) {
     }
     announceStatus(text, 1);
     recomputeNextWake();
-    // animate in next frame
-    requestAnimationFrame(() => el.classList.add('sf-toast--in'));
+    // animate in next frame (immediately when reduced-motion is on; guarded against fast dismiss)
+    const reduced = typeof document !== 'undefined'
+      && document.documentElement?.classList?.contains?.('sf-reduce-motion');
+    if (reduced) {
+      el.classList.add('sf-toast--in');
+    } else {
+      requestAnimationFrame(() => {
+        if (!rec._dismissing && el.isConnected !== false) el.classList.add('sf-toast--in');
+      });
+    }
     while (live.length > MAX) dismiss(pickEvictionVictim(live));
     // Newest rides first in the shared flow — the lane's old prepend order — including a card
     // that promoted off the queue when an eviction just freed its seat.

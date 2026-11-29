@@ -57,30 +57,33 @@ ${F} .sf-commsfan__close kbd { margin-left:3px; color:var(--dp-ink-dim); }
   ${F} :is(.sf-commsfan__keychip,.sf-commsfan__close kbd) { visibility:hidden; }
 }
 
-/* The flat system (src/ui/orrery/stationFlatLayouts.js). Under the flight visor's skin the popup glass is a
-   see-through gradient with an ice seam, and the HUD behind the card (the speed gauge) showed through it. The
-   card is an opaque plate on the game's neutrals: the contact header over one hairline, each action a flat dark
-   key, the key chips and the close key flat, the one seam weight everywhere. */
-${F} { --sf-pop-glass:#141416; --sf-pop-seam:rgb(255 255 255 / .13); --sf-pop-shadow:none;
-  --dp-rule:rgb(255 255 255 / .13); --dp-rule-hi:rgb(255 255 255 / .2); --dp-line-hi:rgb(255 255 255 / .2);
+/* Shared arcade-industrial popup family: top-lit dark-iron plate, 6px corners, amber crown,
+   grounded elevation shadow (no glow blobs, no blur), tactile keycaps. Seated above the vitals
+   row so HEAT 22% stays clear at every desktop viewport. */
+${F} { --sf-pop-glass:linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%);
+  --sf-pop-seam:rgb(242 240 234 / .16);
+  --sf-pop-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 18px 44px rgb(0 0 0 / .62), 0 3px 10px rgb(0 0 0 / .42);
+  --dp-rule:rgb(242 240 234 / .14); --dp-rule-hi:rgb(242 240 234 / .24); --dp-line-hi:rgb(242 240 234 / .28);
+  border-radius:6px !important; border-top:3px solid #f2b950 !important;
   clip-path:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
-  color:#f2f0ea; }
-${F} .sf-commsfan__hub { border-bottom:1px solid rgb(255 255 255 / .13); color:#f2f0ea; }
-${F} .sf-commsfan__hub:is(:hover,:focus-visible) { background:rgb(255 255 255 / .04); }
-${F} .sf-commsfan__crest { border-color:rgb(255 255 255 / .13); color:#ffd98c; }
-${F} .sf-commsfan__pilot { color:#f2f0ea; }
-${F} .sf-commsfan__class { color:rgb(242 240 234 / .64); }
-${F} .sf-commsfan__deckhint { color:rgb(242 240 234 / .8); border:1px solid rgb(255 255 255 / .13); border-radius:5px; }
-${F} .sf-commsfan__hub:is(:hover,:focus-visible) .sf-commsfan__deckhint { color:#ffd98c; border-color:#f2b950; }
-${F} .sf-commsfan__wedge { border:1px solid rgb(255 255 255 / .13); border-radius:6px; background:#1a1a1d; color:#f2f0ea; }
-${F} .sf-commsfan__wedge:not(.is-dim):is(:hover,:focus-visible) { background:#26262a; border-color:rgb(255 255 255 / .13); color:#f2f0ea; }
-${F} .sf-commsfan__wedge.is-dim { color:rgb(242 240 234 / .64); }
-${F} .sf-commsfan__why { color:rgb(242 240 234 / .64); }
+  color:#f4f2ec; }
+${F} .sf-commsfan__hub { border-bottom:1px solid rgb(242 240 234 / .12); color:#f4f2ec; }
+${F} .sf-commsfan__hub:is(:hover,:focus-visible) { background:rgb(255 255 255 / .05); }
+${F} .sf-commsfan__crest { border-color:rgb(242 185 80 / .32); background:#0f1116; color:#ffd98c; }
+${F} .sf-commsfan__pilot { color:#f6f4ee; }
+${F} .sf-commsfan__class { color:rgb(242 240 234 / .68); }
+${F} .sf-commsfan__deckhint { color:rgb(242 240 234 / .84); background:#1c1f26; border:1px solid rgb(242 240 234 / .16); border-radius:5px; }
+${F} .sf-commsfan__hub:is(:hover,:focus-visible) .sf-commsfan__deckhint { color:#ffd98c; border-color:#f2b950; background:rgb(242 185 80 / .12); }
+${F} .sf-commsfan__wedge { border:1px solid rgb(242 240 234 / .14); border-radius:5px; background:#1a1d23; color:#f4f2ec; }
+${F} .sf-commsfan__wedge:not(.is-dim):is(:hover,:focus-visible) { background:#252932; border-color:rgb(242 240 234 / .28); color:#f6f4ee; }
+${F} .sf-commsfan__wedge.is-dim { color:rgb(242 240 234 / .58); }
+${F} .sf-commsfan__why { color:rgb(242 240 234 / .66); }
 ${F} .sf-commsfan__glyph { color:#ffd98c; }
-${F} .sf-commsfan__keychip { border:1px solid rgb(255 255 255 / .13); border-radius:4px; background:#0c0c0d; color:rgb(242 240 234 / .8); }
-${F} .sf-commsfan__close { background:#1a1a1d; border:1px solid rgb(255 255 255 / .13); border-radius:6px; color:#f2f0ea; font-weight:600; }
-${F} .sf-commsfan__close:hover { background:#26262a; border-color:rgb(255 255 255 / .13); }
-${F} .sf-commsfan__close kbd { color:rgb(242 240 234 / .7); }
+${F} .sf-commsfan__keychip { border:1px solid rgb(242 240 234 / .2); border-radius:4px; background:#0c0e12; color:rgb(242 240 234 / .85);
+  box-shadow:inset 0 -1px 0 rgb(0 0 0 / .55) !important; }
+${F} .sf-commsfan__close { background:#1c1f26; border:1px solid rgb(242 240 234 / .16); border-radius:5px; color:#f4f2ec; font-weight:600; }
+${F} .sf-commsfan__close:hover { background:#272b34; border-color:rgb(242 240 234 / .3); }
+${F} .sf-commsfan__close kbd { padding:1px 5px; border-radius:4px; background:#0c0e12; border:1px solid rgb(242 240 234 / .18); color:rgb(242 240 234 / .78); }
 /* The card's own sheet and the HUD's re-assert tracked capitals, haloed words and a gold bloom under
    the held row; the flat card has none of them: sentence case, no tracking, no halo, and the held row
    is said by its fill and one gold ring. The pilot's name stays as the scanner wrote it (a callsign). */

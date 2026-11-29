@@ -2590,13 +2590,13 @@ html.sf-reduce-motion .orr-clip__plate { transition:none; }
   background:#0c0c0d; color:rgb(242 240 234 / .7); }
 
 
-/* The contact hail panel on the game's flat system (src/ui/orrery/stationFlatLayouts.js): the Stage frame it
-   sits in is a flat plate (no glass gradient, no cut corner, no drop shadow); its words read in sentence case;
-   its deck, its actions and its close key are flat dark keys. The frame's fill carries !important because the
-   console sheet paints every .dp-glass with its scanline-and-glass gradient under !important. */
+/* The contact hail panel in the shared arcade-industrial popup family: top-lit dark-iron plate,
+   6px corners, 3px amber crown, grounded elevation shadow, tactile dark action keys. */
 body .sf-stage__item--info.dp-glass:has(> .sf-contact-hail__panel) {
-  background: #141416 !important; border: 1px solid rgb(255 255 255 / .13); border-radius: 10px;
-  box-shadow: none; clip-path: none; }
+  background: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important;
+  border: 1px solid rgb(242 240 234 / .16); border-top: 3px solid #f2b950; border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 18px 44px rgb(0 0 0 / .62), 0 3px 10px rgb(0 0 0 / .42);
+  clip-path: none; }
 .sf-contact-hail__panel :is(.sf-contact-hail__deck, .sf-contact-hail__pilot, .sf-contact-hail__class, .sf-contact-hail__freq,
   .sf-contact-hail__actions button, .sf-contact-hail__close) { text-transform: none; letter-spacing: 0; }
 .sf-contact-hail__panel .sf-contact-hail__ribbon { color: #f2b950; }
@@ -2604,67 +2604,92 @@ body .sf-stage__item--info.dp-glass:has(> .sf-contact-hail__panel) {
 .sf-contact-hail__panel .sf-contact-hail__actions { flex-wrap: wrap; }
 .sf-contact-hail__panel .sf-contact-hail__actions button { flex: 1 1 auto; white-space: nowrap; }
 body .sf-contact-hail__panel .sf-contact-hail__deck {
-  background: #0f1012; border: 1px solid rgb(255 255 255 / .13); border-radius: 6px; color: #f2f0ea; }
-body .sf-contact-hail__panel .sf-contact-hail__deck:is(:hover, :focus-visible) { background: #1a1a1d; border-color: #f2b950; }
-body .sf-contact-hail__panel .sf-contact-hail__pilot { font-weight: 600; }
+  background: #0d0f14; border: 1px solid rgb(242 240 234 / .14); border-radius: 5px; color: #f4f2ec; }
+body .sf-contact-hail__panel .sf-contact-hail__deck:is(:hover, :focus-visible) { background: #191d24; border-color: #f2b950; }
+body .sf-contact-hail__panel .sf-contact-hail__pilot { font-weight: 700; }
 /* One face: the header, the frequency and the keys read in the reading face, like the lines. */
 body .sf-contact-hail__panel :is(.sf-contact-hail__pilot, .sf-contact-hail__class, .sf-contact-hail__freq, .sf-contact-hail__close, .sf-contact-hail__actions button) {
   font-family: var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif; letter-spacing: 0; }
-body .sf-contact-hail__panel .sf-contact-hail__pilot { font-size: 15px; }
+body .sf-contact-hail__panel .sf-contact-hail__pilot { font-size: 15px; color: #f6f4ee; }
 body .sf-contact-hail__panel .sf-contact-hail__freq { font-size: 13px; }
-body .sf-contact-hail__panel .sf-contact-hail__class { color: rgb(242 240 234 / .64); }
+body .sf-contact-hail__panel .sf-contact-hail__class { color: rgb(242 240 234 / .68); }
 body .sf-contact-hail__panel :is(.sf-contact-hail__freq, .sf-contact-hail__crest) { color: #ffd98c; font-weight: 600; }
-body .sf-contact-hail__panel .sf-contact-hail__line + .sf-contact-hail__line { color: rgb(242 240 234 / .64); }
+body .sf-contact-hail__panel .sf-contact-hail__line { font-size: 13px; color: #f4f2ec; }
+body .sf-contact-hail__panel .sf-contact-hail__line + .sf-contact-hail__line { color: rgb(242 240 234 / .78); }
 body .sf-contact-hail__panel .sf-contact-hail__actions button,
 body .sf-contact-hail__panel .sf-contact-hail__close {
-  background: #1a1a1d; border: 1px solid rgb(255 255 255 / .13); border-radius: 6px; color: #f2f0ea; font-weight: 600; }
+  background: #1c1f26; border: 1px solid rgb(242 240 234 / .16); border-radius: 5px; color: #f4f2ec;
+  font-size: 13px; font-weight: 600; min-height: 34px; padding: 6px 10px; }
 body .sf-contact-hail__panel .sf-contact-hail__actions button:is(:hover, :focus-visible),
 body .sf-contact-hail__panel .sf-contact-hail__close:is(:hover, :focus-visible) {
-  background: #26262a; border-color: rgb(255 255 255 / .13); color: #f2f0ea; }
+  background: rgb(242 185 80 / .14); border-color: #f2b950; color: #ffd98c; }
 
-/* The popup family — the find palette, the dossier sheet, the confirm card and the why-tip — on the game's
-   flat system (src/ui/orrery/stationFlatLayouts.js). Opaque plates on one hairline: the ice top edge, the
-   drop shadow, the wash behind a record row and the search "material" are gone; the search mark is a drawn
-   lens in the ink; the flag word and the kind tag read in sentence case; the keys and their focus rings are
-   the system's. One element deeper than the sheets that paint these popups and, where those re-assert
-   themselves under !important, marked the same way. Under the flight visor the same plates are restated
-   in visorHudSkin.js. */
+/* The popup family — find palette, dossier sheet, confirm dialog and why-tip — shares one machined
+   arcade-industrial hardware language with the level-up hand, receipt toasts and speaker card:
+   top-lit dark-iron plates, 6px precision corners, crisp 3px accent crown or rail, grounded shadows,
+   no glow blobs, no blur. */
+body .sf-find { padding-top: clamp(210px, 25vh, 244px); background: rgb(5 6 9 / .86); }
 body .sf-find .sf-find__pane {
-  border: 1px solid rgb(255 255 255 / .13) !important; border-top-width: 1px !important; border-radius: 10px !important;
-  background: #141416 !important; box-shadow: none !important; }
-body .sf-find .sf-find__field { padding: 12px 16px; border-bottom: 1px solid rgb(255 255 255 / .13); }
+  max-height: calc(100dvh - clamp(210px, 25vh, 244px) - 20px);
+  border: 1px solid rgb(242 240 234 / .16) !important; border-top: 3px solid #f2b950 !important; border-radius: 6px !important;
+  background: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 24px 56px rgb(0 0 0 / .68), 0 4px 14px rgb(0 0 0 / .44) !important; }
+body .sf-find .sf-find__field { padding: 12px 16px; border-bottom: 1px solid rgb(242 240 234 / .14); }
 body .sf-find .sf-find__field::before {
-  width: 22px; height: 22px; background: rgb(242 240 234 / .7);
+  width: 22px; height: 22px; background: rgb(242 240 234 / .72);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M16 16l4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M16 16l4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat; }
 body .sf-find .sf-find__field:focus-within::before { background: #f2b950; }
-body .sf-find .sf-find__field:focus-within { border-bottom-color: rgb(255 255 255 / .13); }
+body .sf-find .sf-find__field:focus-within { border-bottom-color: rgb(242 185 80 / .48); }
+/* The field header itself answers focus (amber lens + amber bottom seam); silence the consoleStandard
+   #screens input outline so the text box never draws a second yellow rectangle above the selected row. */
+html body #screens .sf-find input.sf-find__input:focus-visible,
+html body .sf-find input.sf-find__input:focus-visible { outline: none !important; }
 body .sf-find .sf-find__dismiss {
-  border: 1px solid rgb(255 255 255 / .13); border-radius: 6px; background: #1a1a1d; color: #f2f0ea; }
-body .sf-find .sf-find__dismiss:is(:hover, :focus-visible) { background: #26262a; border-color: rgb(255 255 255 / .13); color: #f2f0ea; }
-body .sf-find .sf-find__dismiss:focus-visible { outline: 2px solid #f2b950; outline-offset: 2px; }
+  border: 1px solid rgb(242 240 234 / .16); border-radius: 5px; background: #1c1f26; color: #f4f2ec; }
+body .sf-find .sf-find__dismiss:is(:hover, :focus-visible) { background: #272b34; border-color: rgb(242 240 234 / .32); color: #f6f4ee; }
+body .sf-find .sf-find__dismiss:focus-visible { outline: 2px solid #f2b950 !important; outline-offset: 2px !important; }
 body .sf-find :is(.sf-find__kind, .sf-find__name, .sf-find__detail, .sf-find__hint) { text-transform: none !important; letter-spacing: 0 !important; }
-body .sf-find :is(.sf-find__kind, .sf-find__hint) { color: rgb(242 240 234 / .64) !important; }
+body .sf-find :is(.sf-find__kind, .sf-find__hint) { color: rgb(242 240 234 / .68) !important; }
 body .sf-find .sf-find__row--sel .sf-find__kind { color: #ffd98c !important; }
-body .sf-find .sf-find__pane .sf-find__results { display: grid; gap: 2px; padding: 6px; }
-body .sf-find .sf-find__row { border: 1px solid transparent; border-radius: 6px; }
-body .sf-find .sf-find__row--sel { background: rgb(242 185 80 / .14) !important; border-color: #f2b950 !important; color: #f2f0ea !important; }
+body .sf-find .sf-find__pane .sf-find__results { display: grid; gap: 3px; padding: 6px; }
+body .sf-find .sf-find__row { border: 1px solid transparent; border-radius: 5px; }
+body .sf-find .sf-find__row--sel { background: rgb(242 185 80 / .15) !important; border-color: #f2b950 !important; color: #f6f4ee !important; }
 body .sf-find .sf-find__row--sel:focus-visible { outline: 2px solid #f2b950 !important; outline-offset: -2px !important; border-color: transparent !important; }
-body .sf-find .sf-find__pane .sf-find__hint { background: #0f1012; border-top: 1px solid rgb(255 255 255 / .13); }
+body .sf-find .sf-find__pane .sf-find__hint { background: #0d0f14; border-top: 1px solid rgb(242 240 234 / .12); }
 body .sf-drawerlayer > .sf-drawer--entity {
-  background: #141416 !important; box-shadow: none !important; border-top-width: 1px !important; }
+  background: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 22px 54px rgb(0 0 0 / .62) !important; border-top: 3px solid #f2b950 !important; border-radius: 6px !important; }
 body .sf-drawer--entity :is(.sf-tile__k, .sf-deck__label, .sf-drawer__kicker) { letter-spacing: 0 !important; }
 body .sf-drawer--entity .sf-tile--calm { background: none !important; }
-body .sf-drawer--entity .sf-entity-link--row { background: none !important; border-radius: 6px; }
+body .sf-drawer--entity .sf-entity-link--row { background: none !important; border-radius: 5px; }
 body .sf-drawer--entity .sf-entity-link--row:is(:hover, :focus-visible) { background: rgb(255 255 255 / .05) !important; }
-body .sf-confirm { background: #141416 !important; box-shadow: none !important; border-radius: 10px !important; }
-body .sf-confirm:not(.sf-confirm--danger) { border: 1px solid rgb(255 255 255 / .13); }
-body .sf-confirm.sf-confirm--danger { border-color: rgb(255 255 255 / .13); border-top: 1px solid #ff7b6e; }
-body .sf-confirm .sf-confirm__flag { text-transform: none !important; letter-spacing: 0 !important; }
-body .sf-confirm .sf-confirm__key { border-radius: 6px !important; text-transform: none !important; letter-spacing: 0 !important; }
-body .sf-confirm .sf-confirm__key:focus-visible { outline: 2px solid #f2b950 !important; outline-offset: 2px !important; }
-body .sf-confirm .sf-confirm__kbd { background: #0c0c0d; color: rgb(242 240 234 / .7); border-radius: 4px; box-shadow: none; text-shadow: none; }
-body #sf-why-tip { box-shadow: none !important; border-radius: 8px !important; }
+body .sf-confirm {
+  background: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 24px 56px rgb(0 0 0 / .68), 0 4px 14px rgb(0 0 0 / .44) !important;
+  border-radius: 6px !important; color: #f4f2ec; }
+body .sf-confirm:not(.sf-confirm--danger) { border: 1px solid rgb(242 240 234 / .16); border-top: 3px solid #f2b950; }
+body .sf-confirm.sf-confirm--danger { border: 1px solid rgb(242 240 234 / .16); border-top: 3px solid #ff624a; }
+body .sf-confirm .sf-confirm__flag { text-transform: none !important; letter-spacing: 0 !important; font-weight: 700; }
+body .sf-confirm .sf-confirm__title { color: #f6f4ee; }
+body .sf-confirm .sf-confirm__body { color: #d6d8de; }
+body .sf-confirm .sf-confirm__note { border-inline-start: 3px solid #ff624a; border-radius: 4px; padding: 9px 12px;
+  background: rgb(255 80 56 / .10); color: #ffa698; }
+body .sf-confirm .sf-confirm__keys { border-top-color: rgb(242 240 234 / .12); padding-top: 16px; gap: 10px; }
+body .sf-confirm .sf-confirm__key { border-radius: 5px !important; text-transform: none !important; letter-spacing: 0 !important; }
+body .sf-confirm .sf-confirm__cancel { background: #1c1f26; border: 1px solid rgb(242 240 234 / .18); color: #f4f2ec; }
+body .sf-confirm .sf-confirm__cancel:is(:hover, :focus-visible) { background: #272b34; border-color: rgb(242 240 234 / .34); color: #f6f4ee; }
+body .sf-confirm .sf-confirm__key--hazard { border: 1px solid rgb(255 98 74 / .72) !important; background: rgb(255 80 56 / .12); color: #ff9c8a; }
+body .sf-confirm .sf-confirm__key--hazard:is(:hover, :focus-visible) { background: #ff5e48; border-color: #ff5e48 !important; color: #121010; }
+body #sf-confirm-root .sf-confirm .sf-confirm__key:focus-visible { outline: 2px solid #f2b950 !important; outline-offset: 2px !important; }
+body #sf-confirm-root .sf-confirm .sf-confirm__key--lamp:focus-visible { outline: 2px solid #ffffff !important; outline-offset: 2px !important; }
+body .sf-confirm .sf-confirm__kbd { background: #0c0e12; border: 1px solid rgb(242 240 234 / .2); color: rgb(242 240 234 / .78);
+  border-radius: 4px; box-shadow: inset 0 -1px 0 rgb(0 0 0 / .55); text-shadow: none; }
+body #sf-why-tip {
+  background: linear-gradient(180deg, #1f232b 0%, #14161c 100%) !important;
+  border: 1px solid rgb(242 240 234 / .18) !important; border-left: 3px solid #f2b950 !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 14px 34px rgb(0 0 0 / .64), 0 3px 10px rgb(0 0 0 / .42) !important;
+  border-radius: 6px !important; color: #f4f2ec !important; }
 
 /* ============================================================================
    G16-02 — every popup through one door (design/program/fleet/drafts/G16-one-glass.md §2).
@@ -3291,41 +3316,75 @@ html.sf-reduce-motion .sf-airlock { transition:none; }
   font-family: var(--dp-face-read, var(--hud-data)); font-size: 13px; font-weight: 500;
   letter-spacing: .01em; line-height: 1.35; margin-top: 4px; color: var(--dp-ink, #e8e2d4); }
 
-/* ── G16-04 receipt plates ───────────────────────────────────────────────────────────────────
-   Every line in the notice/receipt feed rides the shared flight-glass plate: padding, a hairline
-   rim, a max measure, and text that wraps to two lines then ellipsises — never bare type over the
-   world. The id selector outranks the several older flattening passes on .sf-toast. */
+/* ── G16-04 receipt plates (shared arcade-industrial popup family) ───────────────────────────
+   Every line in the notice/receipt feed wears the shared top-lit dark-iron plate: 6px corners,
+   a 3px left severity rail, a framed icon well tinted to the receipt kind, flush decay rail,
+   and a grounded drop shadow — never bare type over the world or an unbordered slab. */
 #toasts .sf-toast, #sf-stage-feed .sf-toast {
-  box-sizing: border-box; width: fit-content; max-width: min(320px, calc(100vw - 24px));
-  padding: 6px 12px; border-radius: var(--dp-r-plate, 3px);
-  background: var(--dp-glass-flight, rgb(8 10 14 / .72)); background-color: rgb(8 10 14 / .5);
-  border: 1px solid var(--dp-rule, rgb(232 226 212 / .16));
-  box-shadow: var(--dp-glass-depth, 0 2px 10px rgb(0 0 0 / .45));
-  line-height: 1.3;
+  --sf-toast-accent: #7ec8e3;
+  position: relative; box-sizing: border-box; overflow: hidden;
+  width: fit-content; max-width: min(344px, calc(100vw - 24px));
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 14px 10px 11px; border-radius: 6px;
+  background: linear-gradient(180deg, #1d2026 0%, #14161b 100%);
+  border: 1px solid rgb(242 240 234 / .16); border-left: 3px solid var(--sf-toast-accent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 12px 28px rgb(0 0 0 / .56), 0 2px 8px rgb(0 0 0 / .4);
+  color: #f4f2ec; font: 500 13.5px/1.35 var(--dp-face-read, "Instrument Sans", sans-serif);
+}
+#toasts .sf-toast--warn, #sf-stage-feed .sf-toast--warn,
+#toasts .sf-toast--credits, #sf-stage-feed .sf-toast--credits,
+#toasts .sf-toast--rep, #sf-stage-feed .sf-toast--rep { --sf-toast-accent: #f2b950; }
+#toasts .sf-toast--error, #sf-stage-feed .sf-toast--error,
+#toasts .sf-toast--danger, #sf-stage-feed .sf-toast--danger { --sf-toast-accent: #ff624a; }
+#toasts .sf-toast--success, #sf-stage-feed .sf-toast--success,
+#toasts .sf-toast--good, #sf-stage-feed .sf-toast--good { --sf-toast-accent: #72dc96; }
+#toasts .sf-toast--info, #sf-stage-feed .sf-toast--info,
+#toasts .sf-toast--discovery, #sf-stage-feed .sf-toast--discovery { --sf-toast-accent: #7ec8e3; }
+#toasts .sf-toast__icon, #sf-stage-feed .sf-toast__icon {
+  flex: none; width: 26px; height: 26px; display: inline-grid; place-items: center; border-radius: 5px;
+  background: color-mix(in srgb, var(--sf-toast-accent) 14%, #0d0f13);
+  border: 1px solid color-mix(in srgb, var(--sf-toast-accent) 38%, transparent);
+  color: var(--sf-toast-accent);
 }
 #toasts .sf-toast__text, #sf-stage-feed .sf-toast__text {
-  min-width: 0; overflow: hidden; overflow-wrap: anywhere;
+  min-width: 0; overflow: hidden; overflow-wrap: anywhere; color: #f4f2ec;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
 }
-@media (forced-colors: active) { #toasts .sf-toast, #sf-stage-feed .sf-toast { border-color: CanvasText; } }
+#toasts .sf-toast__decay, #sf-stage-feed .sf-toast__decay {
+  bottom: 0; left: 0; right: 0; height: 2px;
+  background: color-mix(in srgb, var(--sf-toast-accent) 72%, transparent);
+}
+#toasts .sf-toast:hover, #sf-stage-feed .sf-toast:hover { border-color: rgb(242 240 234 / .28); border-left-color: var(--sf-toast-accent); }
+#toasts .sf-toast:focus-visible, #sf-stage-feed .sf-toast:focus-visible { outline: 2px solid #f2b950; outline-offset: 2px; }
+@media (forced-colors: active) { #toasts .sf-toast, #sf-stage-feed .sf-toast { border-color: CanvasText; background: Canvas; color: CanvasText; } }
 
-/* ── OPENING-3 speaker card (speakerCard.js) ─────────────────────────────────────────────────
+/* ── OPENING-3 speaker card (speakerCard.js — shared arcade-industrial popup family) ─────────
    A named cast member's face: portrait, name, one line, ~6 s. Seats on the left rail under the
-   objective line, where the comms feed lives — clear of the radar and the centre of the screen. */
+   objective line, clear of the radar and centre. Shares the machined plate and amber accent rail. */
 #sf-stage-speaker .sf-stage__flow { position: absolute; left: var(--sf-hud-edge, 20px); top: var(--sf-speaker-top, 218px); z-index: 20; display: flex; flex-direction: column; align-items: flex-start; }
-.sf-speaker { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: min(320px, calc(100vw - 24px)); padding: 6px 12px 6px 6px;
-  border-radius: var(--dp-r-plate, 3px); background: var(--dp-glass-flight, rgb(8 10 14 / .72)); border: 1px solid var(--dp-rule, rgb(232 226 212 / .16));
-  box-shadow: var(--dp-glass-depth, 0 2px 10px rgb(0 0 0 / .45)); }
+.sf-speaker {
+  display: flex; align-items: center; gap: 12px; box-sizing: border-box;
+  width: min(352px, calc(100vw - 24px)); padding: 9px 14px 9px 10px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%);
+  border: 1px solid rgb(242 240 234 / .16); border-left: 3px solid #f2b950;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 14px 34px rgb(0 0 0 / .58), 0 3px 10px rgb(0 0 0 / .4);
+  animation: sf-speaker-in 180ms cubic-bezier(.16, 1, .3, 1) backwards;
+}
+@keyframes sf-speaker-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
 /* Entry is the kit's settle (slide) or cut (reduced motion: it just appears); the exit is a fade only. */
 .sf-speaker.sf-speaker--out { opacity: 0; transform: none; transition: opacity .3s ease; }
-.sf-speaker__face { flex: 0 0 auto; width: 60px; height: 60px; object-fit: cover; border-radius: 2px; border: 1px solid var(--dp-rule, rgb(232 226 212 / .16)); background: rgb(8 10 14 / .6); }
+.sf-speaker__face { flex: 0 0 auto; width: 58px; height: 58px; object-fit: cover; border-radius: 4px; border: 1px solid rgb(242 240 234 / .2); background: #0c0e12; }
 .sf-speaker--faceless .sf-speaker__face { display: none; }
-.sf-speaker__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sf-speaker__name { font-family: var(--dp-face-label, var(--hud-display, sans-serif)); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dp-lamp, #f2b950); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sf-speaker__line { font-family: var(--dp-face-read, var(--hud-data)); font-size: 13px; line-height: 1.35; color: var(--dp-ink, #e8e2d4);
+.sf-speaker__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sf-speaker__name { font-family: var(--dp-face-read, "Instrument Sans", sans-serif); font-size: 13px; font-weight: 700; letter-spacing: .01em; text-transform: none; color: #ffd98c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-speaker__line { font-family: var(--dp-face-read, "Instrument Sans", sans-serif); font-size: 14px; line-height: 1.4; color: #f4f2ec;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 body.ui-modal-open #sf-stage-speaker, body.ui-live-screen #sf-stage-speaker { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .sf-speaker { animation: none; } .sf-speaker.sf-speaker--out { transition: none; } }
+html.sf-reduce-motion .sf-speaker { animation: none; }
+html.sf-reduce-motion .sf-speaker.sf-speaker--out { transition: none; }
 @media (max-width: 760px) { #sf-stage-speaker .sf-stage__flow { top: auto; bottom: max(262px, 31vh); left: 12px; }
-  .sf-speaker { width: min(300px, calc(100vw - 24px)); gap: 8px; padding: 4px 8px 4px 4px; }
-  .sf-speaker__face { width: 40px; height: 40px; } .sf-speaker__line { font-size: 12px; } }
-@media (forced-colors: active) { .sf-speaker { border-color: CanvasText; } }
+  .sf-speaker { width: min(300px, calc(100vw - 24px)); gap: 9px; padding: 7px 10px 7px 8px; }
+  .sf-speaker__face { width: 44px; height: 44px; } .sf-speaker__line { font-size: 13px; } }
+@media (forced-colors: active) { .sf-speaker { border-color: CanvasText; background: Canvas; color: CanvasText; } }
