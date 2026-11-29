@@ -16042,7 +16042,15 @@ export const vfx = {
   // (rfx `ribbonBatch`, default ON). Lanes are checked out per entity id in _ribbonTrails;
   // the map's dispose() calls are slot checkouts, so joins/leaves never allocate.
   _ribbonBatch: null,
-  _initRibbonTrails() { this._ribbonTrails = new Map(); },
+  _initRibbonTrails() {
+    this._ribbonTrails = new Map();
+    // The fleet wake batch is one mesh and one program for every NPC lane. Minted on the first
+    // NPC thrust it linked that program inside the fight (the staged exemplar's copy had been
+    // released with the exemplar). Minted with the scene, it is one of the VFX owner roots the
+    // opening compiles and makes resident behind the veil, and its own material keeps the
+    // program alive for the whole run.
+    if (frameCostFixOn('ribbonBatch')) this._ensureRibbonBatch(false);
+  },
 
   _ensureRibbonBatch(compile = false) {
     if (this._ribbonBatch || !this._scene) return this._ribbonBatch;
