@@ -64,6 +64,26 @@ simulation reader the player can fly into.
 
 ---
 
+## 2026-11-29 — plan of record for performance, stability and finishing
+
+- **Performance and stability first:** [design/overhaul/23_BACKEND_PROGRAM.md](design/overhaul/23_BACKEND_PROGRAM.md) (ranked rows R1–R21,
+  rules, guards), with [21](design/overhaul/21_ONE_OWNER_PLAN.md) (owners, measured split, the owner's symptom table) and
+  [22](design/overhaul/22_UNIFIED_SYSTEMS.md) (contracts and the ten unified systems). It supersedes Chunk A's method; Chunk A's goal stands.
+  Session handoff: [design/overhaul/HANDOFF_PERF_SESSION.md](design/overhaul/HANDOFF_PERF_SESSION.md).
+- **Then finishing:** [design/overhaul/24_FINISH_PROGRAM.md](design/overhaul/24_FINISH_PROGRAM.md):
+  - F0 loose ends: reviews of unreviewed landings, an honest green test suite, unintegrated asset packs, duplicate-system sweep, doc hygiene.
+  - F1 quality runs: stranger first hour, screen and popup photo sweep, owner-complaint harnesses, tuning audit, later levels, input reach, audio, a long-session soak.
+  - F2 improvements with obvious upside:
+    - fast restart; loading ≤ 10 s with a live warm view
+    - find yourself in 0.5 s; every hit reads in one frame
+    - pause/focus safety; never lose progress
+    - teach by play; readable rewards
+    - composed difficulty with real bosses at 5 and 10
+    - respectful settings
+    - the unnamed adrenaline slowdown once budgets allow
+    - an owner performance overlay
+  - F3 content completion. Look-and-feel polish waits for the render world (R17).
+
 # The open chunks
 
 Order matters where it is stated. The current stage is
