@@ -10,6 +10,7 @@
 // nodes. Bone light: nothing here is a gain or in motion, so there is no ice.
 import { svg } from './svg.js';
 import { injectOrrery } from './tokens.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'sf-orrery-hullring-style';
 const BONE = '232 226 212';
@@ -255,7 +256,7 @@ export function createHullRing({ host, anchor } = {}) {
     if (disposed) return;
     if (typeof requestAnimationFrame !== 'function') { relayout(); return; }
     if (frame) return;
-    frame = requestAnimationFrame(() => { frame = 0; relayout(); });
+    frame = requestUiFrame(() => { frame = 0; relayout(); });
   }
 
   let ro = null;
@@ -269,7 +270,7 @@ export function createHullRing({ host, anchor } = {}) {
     layout,
     dispose() {
       disposed = true;
-      if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+      if (frame) cancelUiFrame(frame);
       frame = 0;
       if (ro) ro.disconnect();
       layer.remove();

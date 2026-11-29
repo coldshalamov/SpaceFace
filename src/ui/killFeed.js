@@ -5,6 +5,7 @@
 import { ENEMY_TYPES } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
 import { getMotionReduced } from './accessibility.js';
+import { requestUiFrame } from './uiFrameClock.js';
 
 const ENEMY_NAME_BY_ID = new Map();
 for (const row of (Array.isArray(ENEMY_TYPES) ? ENEMY_TYPES : [])) {
@@ -155,6 +156,9 @@ export function formatKillFeedEntry(payload, state) {
 const FEED_CSS = `
 .sf-killfeed { position:absolute; top:76px; right:18px; z-index:12; display:flex; flex-direction:column;
   align-items:flex-end; gap:4px; pointer-events:none; max-width:300px; }
+/* A Swarm round seats the Scrap + Score purse in the top-right corner (swarmHudLayer.js, top 34px,
+   about 52px tall): the feed starts under it instead of printing its top row over the score. */
+body.sf-swarm-flight .sf-killfeed { top:calc(98px + var(--sf-safe-inset-top, 0px)); }
 .sf-killfeed__row { display:flex; align-items:baseline; gap:7px; padding:3px 9px;
   background:color-mix(in srgb, var(--dp-ink-dim, #10181f) 55%, transparent);
   border-radius:2px; font-size:12px; letter-spacing:0.02em; line-height:1.3;
@@ -225,7 +229,7 @@ export function createKillFeed({ bus, state, root } = {}) {
     rows.push(row);
     // Reveal on the next frame so the transition runs (instant when motion is reduced).
     if (still) node.classList.add('is-live');
-    else if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => node.classList.add('is-live'));
+    else if (typeof requestAnimationFrame === 'function') requestUiFrame(() => node.classList.add('is-live'));
     else node.classList.add('is-live');
     while (rows.length > MAX_ROWS) removeRow(rows[0]);
     return row;

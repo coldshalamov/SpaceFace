@@ -42,6 +42,7 @@ import { createCrestOrbit } from '../orrery/crestOrbit.js';
 import { syncScrollExtent } from '../orrery/scrollExtent.js';
 import { decrypt } from '../orrery/text.js';
 import { reducedMotion } from '../orrery/motion.js';
+import { requestUiFrame } from '../uiFrameClock.js';
 
 function getManager(ctx) {
   if (ctx && ctx.screenManager) return ctx.screenManager;
@@ -889,7 +890,7 @@ export const helpScreen = {
     }
     const run = () => this._syncHelpPageFold();
     run();
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    if (typeof requestAnimationFrame === 'function') requestUiFrame(run);
   },
 
   /** The search field on the long-list tabs; filters the ladder in place. */

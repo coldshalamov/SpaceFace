@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 import assert from 'node:assert/strict';
 import { deriveTemperature, bindTemperature, setTemperature, TEMPERATURE_EVENTS } from '../src/ui/kit/temperature.js';
 import { cut, settle, stamp, SETTLE_MS } from '../src/ui/kit/motion.js';
@@ -115,7 +116,7 @@ function motionEnvironment() {
   globalThis.requestAnimationFrame = fn => { const id = ++frameId; frames.set(id, fn); return id; };
   globalThis.cancelAnimationFrame = id => frames.delete(id);
   return { element, frames, html, reduce: value => { reduction = value; },
-    frame() { const pending = [...frames.entries()]; frames.clear(); pending.forEach(([, fn]) => fn()); },
+    frame() { pumpUiFrame(); },
     restore() {
       for (const [name, descriptor] of Object.entries(original)) {
         if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
@@ -133,9 +134,9 @@ test('reduced motion is a named synchronous cut with no scheduled work', () => {
     settle(next, { state: 'ui:screenTop', from: 'right' });
     assert.equal(previous.hidden, true); assert.equal(next.hidden, false);
     assert.equal(next.dataset.kMotionState, 'ui:screenTop');
-    assert.equal(next.classes.size, 0); assert.equal(env.frames.size, 0);
+    assert.equal(next.classes.size, 0); assert.equal((uiFrameClockBusy() ? 1 : 0), 0);
     env.reduce(false); env.html.classList.add('sf-reduce-motion');
-    settle(next, { state: 'dock:undocked' }); assert.equal(env.frames.size, 0);
+    settle(next, { state: 'dock:undocked' }); assert.equal((uiFrameClockBusy() ? 1 : 0), 0);
   } finally { env.restore(); }
 });
 
@@ -154,7 +155,7 @@ test('motion replacement, cancellation and cleanup cannot leave a hidden stale a
     newCancel(); assert.equal(target.classes.size, 0); assert.equal(target.events.size, 0);
     settle(target, { state: 'test:interrupt' });
     cut(target, null, { state: 'test:close' });
-    assert.equal(env.frames.size, 0); assert.equal(target.classes.size, 0); assert.equal(target.hidden, true);
+    assert.equal((uiFrameClockBusy() ? 1 : 0), 0); assert.equal(target.classes.size, 0); assert.equal(target.hidden, true);
     assert.throws(() => stamp(Array.from({ length: 20 }, () => env.element()), { state: 'test', gap: 60 }), /budget/);
   } finally { env.restore(); }
 });

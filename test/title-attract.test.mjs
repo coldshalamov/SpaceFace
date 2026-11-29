@@ -166,12 +166,10 @@ test('stage spec: still by default, live scene only once armed', () => {
 // replay framed a few far-off hulls in an empty black field, one behind the Adventure door, six
 // seconds after the title arrived. The idle window arms only the still's drift; the replay is a lab
 // picture behind the title's dev switch (?titleLab=1).
-function runIdleGate({ search = '' } = {}) {
-  const rafQueue = [];
-  const old = { raf: globalThis.requestAnimationFrame, cancel: globalThis.cancelAnimationFrame,
-    window: globalThis.window, document: globalThis.document, location: globalThis.location };
-  globalThis.requestAnimationFrame = (cb) => { rafQueue.push(cb); return rafQueue.length; };
-  globalThis.cancelAnimationFrame = () => {};
+// The idle gate is one re-armed timeout (FRAME-LOOP-1: nothing on the title ticks per frame).
+function runIdleGate(t, { search = '' } = {}) {
+  const old = { window: globalThis.window, document: globalThis.document, location: globalThis.location };
+  t.mock.timers.enable({ apis: ['setTimeout'], now: 0 });
   globalThis.window = { addEventListener() {}, removeEventListener() {} };
   globalThis.document = { addEventListener() {}, removeEventListener() {} };
   Object.defineProperty(globalThis, 'location', { value: { search }, configurable: true, writable: true });
@@ -180,26 +178,23 @@ function runIdleGate({ search = '' } = {}) {
     const rootEl = { dataset: {} };
     mainMenuScreen._attractLive = false;
     mainMenuScreen._startIdleAttract({ ctx, state: ctx.state, rootEl });
-    const pump = (ms) => { for (const cb of rafQueue.splice(0)) cb(ms); };
-    pump(0);
-    pump(5900);
+    t.mock.timers.tick(5900);
     const before = { attract: rootEl.dataset.attract, live: mainMenuScreen._attractLive };
-    pump(6100);
+    t.mock.timers.tick(200);
     const after = { attract: rootEl.dataset.attract, live: mainMenuScreen._attractLive, syncs: calls.syncVisibility };
     mainMenuScreen._stopIdleAttract();
     const stopped = { attract: rootEl.dataset.attract, live: mainMenuScreen._attractLive };
     return { before, after, stopped };
   } finally {
-    globalThis.requestAnimationFrame = old.raf;
-    globalThis.cancelAnimationFrame = old.cancel;
+    t.mock.timers.reset();
     globalThis.window = old.window;
     globalThis.document = old.document;
     Object.defineProperty(globalThis, 'location', { value: old.location, configurable: true, writable: true });
   }
 }
 
-test('idle gate on a player title arms only the drift; the hero shot stays', () => {
-  const { before, after, stopped } = runIdleGate();
+test('idle gate on a player title arms only the drift; the hero shot stays', (t) => {
+  const { before, after, stopped } = runIdleGate(t);
   assert.equal(before.attract, undefined, 'drift armed before the idle window');
   assert.equal(after.attract, '1', 'drift did not arm after the idle window');
   assert.equal(after.live, false, 'a player title must keep the hero shot, not swap to the replay');
@@ -207,8 +202,8 @@ test('idle gate on a player title arms only the drift; the hero shot stays', () 
   assert.equal(stopped.live, false);
 });
 
-test('with the lab switch the idle gate arms the live replay after the idle window', () => {
-  const { before, after, stopped } = runIdleGate({ search: '?titleLab=1' });
+test('with the lab switch the idle gate arms the live replay after the idle window', (t) => {
+  const { before, after, stopped } = runIdleGate(t, { search: '?titleLab=1' });
   assert.equal(before.live, false);
   assert.equal(after.attract, 'live', 'lab attract marks the plate so it can step aside');
   assert.equal(after.live, true, 'lab idle swaps the stage request to the live replay');
@@ -216,14 +211,10 @@ test('with the lab switch the idle gate arms the live replay after the idle wind
   assert.equal(stopped.live, false);
 });
 
-test('reduced motion never arms the live title', () => {
-  const rafQueue = [];
-  const oldRaf = globalThis.requestAnimationFrame;
-  const oldCancel = globalThis.cancelAnimationFrame;
+test('reduced motion never arms the live title', (t) => {
   const oldWindow = globalThis.window;
   const oldDocument = globalThis.document;
-  globalThis.requestAnimationFrame = (cb) => { rafQueue.push(cb); return rafQueue.length; };
-  globalThis.cancelAnimationFrame = () => {};
+  t.mock.timers.enable({ apis: ['setTimeout'], now: 0 });
   globalThis.window = { addEventListener() {}, removeEventListener() {} };
   globalThis.document = { addEventListener() {}, removeEventListener() {} };
   try {
@@ -231,14 +222,12 @@ test('reduced motion never arms the live title', () => {
     ctx.state.settings.video.motionReduce = true;
     const rootEl = { dataset: {} };
     mainMenuScreen._startIdleAttract({ ctx, state: ctx.state, rootEl });
-    for (const cb of rafQueue.splice(0)) cb(0);
-    for (const cb of rafQueue.splice(0)) cb(60_000);
+    t.mock.timers.tick(60_000);
     assert.equal(rootEl.dataset.attract, undefined);
     assert.equal(mainMenuScreen._attractLive, false);
     mainMenuScreen._stopIdleAttract();
   } finally {
-    globalThis.requestAnimationFrame = oldRaf;
-    globalThis.cancelAnimationFrame = oldCancel;
+    t.mock.timers.reset();
     globalThis.window = oldWindow;
     globalThis.document = oldDocument;
   }

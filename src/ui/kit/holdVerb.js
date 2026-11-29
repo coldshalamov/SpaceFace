@@ -1,4 +1,5 @@
 import { el } from './dom.js';
+import { cancelUiFrame } from '../uiFrameClock.js';
 
 /**
  * Hold-to-fire verb (D30): a footer word whose consequence is big enough that a tap must not
@@ -44,7 +45,7 @@ export function attachHoldVerb(button, { ms = 600, onFire } = {}) {
   };
   const disarm = () => {
     armedAt = -1;
-    if (frame && globalThis.cancelAnimationFrame) cancelAnimationFrame(frame);
+    if (frame && globalThis.cancelAnimationFrame) cancelUiFrame(frame);
     frame = 0;
     paint(0);
   };

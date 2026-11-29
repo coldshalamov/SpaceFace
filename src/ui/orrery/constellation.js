@@ -22,6 +22,7 @@
 import { svg, polar, arcD, ticksD } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { createSpring, reducedMotion, onFrame } from './motion.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'orr-constellation-style';
 const BONE = '236 230 216';
@@ -980,9 +981,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
 
   const schedule = () => {
     if (frame) return;
-    const raf = globalThis.requestAnimationFrame;
-    if (typeof raf === 'function') frame = raf(() => { frame = 0; layout(); });
-    else layout();
+    frame = requestUiFrame(() => { frame = 0; layout(); });
   };
   if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => schedule()); ro.observe(host); }
 
@@ -1753,7 +1752,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       length.stop();
       clearTimeout(arriveTimer);
       if (ro) { try { ro.disconnect(); } catch (_) { /* gone */ } }
-      if (frame && typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(frame);
+      if (frame) cancelUiFrame(frame);
     },
   };
 }

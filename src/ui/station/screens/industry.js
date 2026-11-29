@@ -34,6 +34,7 @@ import { buildDuration } from '../../../systems/crafting.js';
 import { sellableCargoQuantity } from '../../../systems/cargo.js';
 import { techDisplayName } from '../../../data/tech.js';
 import { marketStockStatus } from '../../../systems/economy.js';
+import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
 
 /** How long FABRICATE is held before the run commits (the process bezel fills over it). */
 export const INDUSTRY_HOLD_MS = 900;
@@ -561,7 +562,7 @@ export function createIndustryScreen(ctx) {
     if (chain && hold && !hold.done) chain.run(f);
   }
   function endHold() {
-    if (hold && hold.frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(hold.frame);
+    if (hold && hold.frame) cancelUiFrame(hold.frame);
     hold = null;
     paintHold();
     if (chain) chain.reset();
@@ -579,7 +580,7 @@ export function createIndustryScreen(ctx) {
     if (hold.frac >= 1) { hold.frac = 1; paintHold(); fireHold(); return; }
     if (hold.frac <= 0 && hold.dir < 0) { endHold(); return; }
     paintHold();
-    if (typeof requestAnimationFrame === 'function') hold.frame = requestAnimationFrame(stepHold);
+    if (typeof requestAnimationFrame === 'function') hold.frame = requestUiFrame(stepHold);
   }
   function startHold(source) {
     if (!visible || disposed) return;
@@ -588,14 +589,14 @@ export function createIndustryScreen(ctx) {
     if (hold && hold.done) return;
     if (!hold) hold = { frac: 0, dir: 1, source, bpId: key.getAttribute('data-build'), last: clock(), frame: 0, done: false };
     else { hold.dir = 1; hold.source = source; }
-    if (!hold.frame && typeof requestAnimationFrame === 'function') { hold.last = clock(); hold.frame = requestAnimationFrame(stepHold); }
+    if (!hold.frame && typeof requestAnimationFrame === 'function') { hold.last = clock(); hold.frame = requestUiFrame(stepHold); }
     else if (typeof requestAnimationFrame !== 'function') { hold.frac = 1; fireHold(); }
   }
   function releaseHold(source) {
     if (!hold || hold.done || hold.source === 'auto') return;
     if (source && hold.source !== source) return;
     hold.dir = -1;
-    if (!hold.frame && typeof requestAnimationFrame === 'function') { hold.last = clock(); hold.frame = requestAnimationFrame(stepHold); }
+    if (!hold.frame && typeof requestAnimationFrame === 'function') { hold.last = clock(); hold.frame = requestUiFrame(stepHold); }
   }
   function fireHold() {
     if (!hold || hold.done) return;
@@ -758,7 +759,7 @@ export function createIndustryScreen(ctx) {
     if (landingTimer) clearTimeout(landingTimer);
     landingTimer = 0;
     for (const stop of stopDecrypt.splice(0)) stop();
-    if (hold && hold.frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(hold.frame);
+    if (hold && hold.frame) cancelUiFrame(hold.frame);
     hold = null;
     pendingRender = false;
     if (footRo) { footRo.disconnect(); footRo = null; }

@@ -20,6 +20,7 @@ import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pi
 import { createTimeEffects } from '../core/timeEffects.js';
 import { dpIcon } from './deckplate/icons.js';
 import { cue } from './kit/index.js';
+import { onUiFrame } from './uiFrameClock.js';
 import { pilotCardArtSvg } from './pilotCardArt.js';
 import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
 
@@ -532,16 +533,17 @@ export const pilotCardsScreen = {
     if (s.view && s.view.closed) this._build();
     else if (s.view) { s.view.render(); s.view.restartBreath(); }
     cue('open');
-    if (s.timer) clearInterval(s.timer);
-    s.timer = setInterval(() => { if (s.view) s.view.tick(Date.now()); }, 50);
-    if (s.timer && typeof s.timer.unref === 'function') s.timer.unref();
+    // The breath's countdown rides the one UI frame clock while this screen is shown (no private
+    // interval); its writes are change-only (whole seconds, whole percent).
+    if (s.timer) s.timer();
+    s.timer = onUiFrame(() => { if (s.view) s.view.tick(Date.now()); });
     if (s.view) s.view.tick(Date.now());
   },
 
   onHide() {
     const s = screenState;
     if (!s) return;
-    if (s.timer) { clearInterval(s.timer); s.timer = null; }
+    if (s.timer) { s.timer(); s.timer = null; }
   },
 
   /** The input owner's lane for 1/2/3, R and Esc (src/ui/input.js routes modal keys here). */
@@ -574,7 +576,7 @@ export const pilotCardsScreen = {
   dispose() {
     const s = screenState;
     if (!s) return;
-    if (s.timer) clearInterval(s.timer);
+    if (s.timer) s.timer();
     if (s.view) s.view.destroy();
     screenState = null;
   },
@@ -648,15 +650,16 @@ export function createPilotBreathController({ state, bus, doc = globalThis.docum
     if (bus && typeof bus.emit === 'function') bus.emit('ui:pushScreen', { id: PILOT_CARDS_SCREEN_ID });
     return true;
   }
-  function stopBreathPoll() { if (breathPoll) { clearInterval(breathPoll); breathPoll = null; } }
+  function stopBreathPoll() { if (breathPoll) { breathPoll(); breathPoll = null; } }
   function startBreathPoll() {
     stopBreathPoll();
-    let tries = 0;
-    breathPoll = setInterval(() => {
-      tries += 1;
-      if (tryBreath() || tries >= 60) stopBreathPoll(); // ~3 s, then the next tick or draft retries
-    }, 50);
-    if (breathPoll && typeof breathPoll.unref === 'function') breathPoll.unref();
+    // Waits on the UI frame clock for the screen stack to settle, bounded at ~3 s; then the
+    // next tick or draft retries.
+    const until = Date.now() + 3000;
+    breathPoll = onUiFrame(() => {
+      if (tryBreath() || Date.now() >= until) { breathPoll = null; return false; }
+      return true;
+    });
   }
   if (bus && typeof bus.on === 'function') {
     const listen = (event, fn) => { const off = bus.on(event, fn); if (typeof off === 'function') offs.push(off); };
@@ -683,7 +686,7 @@ export function createPilotBreathController({ state, bus, doc = globalThis.docum
   function closeOverlay() {
     setSlow(false);
     if (!overlay) return;
-    if (overlay.timer) clearInterval(overlay.timer);
+    if (overlay.timer) overlay.timer();
     // The capture-phase key listener goes with the overlay; a fresh one is added on the next open.
     if (overlay.keyHandler && doc && typeof doc.removeEventListener === 'function') {
       doc.removeEventListener('keydown', overlay.keyHandler, true);
@@ -706,8 +709,9 @@ export function createPilotBreathController({ state, bus, doc = globalThis.docum
     overlay = { view, timer: null, padHeld: [false, false, false] };
     overlay.keyHandler = (ev) => { if (overlay && overlay.view.key(ev)) { ev.preventDefault(); ev.stopPropagation(); } };
     if (doc && typeof doc.addEventListener === 'function') doc.addEventListener('keydown', overlay.keyHandler, true);
-    overlay.timer = setInterval(() => padPoll(), 50);
-    if (overlay.timer && typeof overlay.timer.unref === 'function') overlay.timer.unref();
+    // Gamepad reach rides the UI frame clock while the overlay is up (the same frame the UI input
+    // layer reads pads in), not a private 50 ms interval.
+    overlay.timer = onUiFrame(() => { padPoll(); return !!overlay; });
     setSlow(true);
     cue('open');
     void hand;

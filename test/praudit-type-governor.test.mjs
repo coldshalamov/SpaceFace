@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 import { installTypeGovernor } from '../src/ui/orrery/typeGovernor.js';
 
 test('a hidden station screen waits for idle while a visible screen is governed on the frame', () => {
@@ -36,8 +37,8 @@ test('a hidden station screen waits for idle while a visible screen is governed 
   }
   const host = { children: [screen('station', ['screen', 'sx-berth']), screen('menu', ['screen', 'k-screen', 'sf-screen--visible'])] };
   installTypeGovernor(doc);
-  assert.equal(frames.length, 1);
-  frames.shift()();
+  assert.equal(uiFrameClockBusy(), true);
+  pumpUiFrame();
   assert.deepEqual(reads, ['menu'], 'the hidden station must not be measured in the visible frame');
   assert.equal(idle.length, 1, 'the hidden station is prewarmed in an idle slice');
   idle.shift()();
@@ -77,7 +78,7 @@ test('a queued hidden station is promoted when it starts opening', () => {
   assert.ok(visibility, 'the screen root must be watched for opening');
   classes.add('sf-screen--entering');
   visibility.callback([{ type: 'attributes', target: station }]);
-  assert.equal(frames.length, 1, 'opening moves pending type work to the next frame');
-  frames.shift()();
+  assert.equal(uiFrameClockBusy(), true, 'opening moves pending type work to the next frame');
+  pumpUiFrame();
   assert.deepEqual(reads, ['station']);
 });

@@ -68,6 +68,7 @@ import { reducedMotion, stagger } from '../../orrery/motion.js';
 import { syncScrollExtent } from '../../orrery/scrollExtent.js';
 import { dressLampKey } from '../../orrery/lampKey.js';
 import { counted } from '../../numberFormat.js';
+import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
 
 
 const CMDTY = new Map(COMMODITIES.map((c) => [c.id, c]));
@@ -808,7 +809,7 @@ export function createContractsScreen(ctx) {
     if (hangEl && typeof ResizeObserver === 'function' && typeof requestAnimationFrame === 'function') {
       hangFitObserver = new ResizeObserver(() => {
         if (hangFitFrame) return;
-        hangFitFrame = requestAnimationFrame(() => { hangFitFrame = 0; fitLadderWindow(); });
+        hangFitFrame = requestUiFrame(() => { hangFitFrame = 0; fitLadderWindow(); });
       });
       hangFitObserver.observe(hangEl);
     }
@@ -1212,7 +1213,7 @@ export function createContractsScreen(ctx) {
       // the dossier settles after the orrery's first layout (the scales land, the key seats): measure again on
       // the next frames and redraw if anything moved; at most two extra passes per layout
       if (!g.__settled && typeof requestAnimationFrame === 'function') {
-        const again = (n) => requestAnimationFrame(() => {
+        const again = (n) => requestUiFrame(() => {
           const kr2 = key.getBoundingClientRect(); const dr2 = dossier.getBoundingClientRect();
           const moved = Math.abs(kr2.top - kr.top) > 0.5 || Math.abs(kr2.right - kr.right) > 0.5 || Math.abs(dr2.top - dr.top) > 0.5 || Math.abs(dr2.left - dr.left) > 0.5 || Math.abs(dr2.width - dr.width) > 0.5;
           if (moved) layTether(dossier, routeHost, { ...g, __settled: n >= 2 });
@@ -1364,7 +1365,7 @@ export function createContractsScreen(ctx) {
     if (paintHoldPath) paintHoldPath(frac);
   }
   function endHold() {
-    if (hold && hold.frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(hold.frame);
+    if (hold && hold.frame) cancelUiFrame(hold.frame);
     hold = null;
     paintHold();
   }
@@ -1419,7 +1420,7 @@ export function createContractsScreen(ctx) {
     // reduced motion shows the end state at once: no retract travel, the light simply goes out
     if (hold.frac <= 0 && hold.dir < 0) { endHold(); return; }
     paintHold();
-    if (typeof requestAnimationFrame === 'function') hold.frame = requestAnimationFrame(stepHold);
+    if (typeof requestAnimationFrame === 'function') hold.frame = requestUiFrame(stepHold);
   }
   function startHold(source) {
     const key = acceptKey();
@@ -1442,7 +1443,7 @@ export function createContractsScreen(ctx) {
       hold.startedAt = resumedAt - hold.frac * hold.ms;
       hold.last = resumedAt;
     }
-    if (!hold.frame && typeof requestAnimationFrame === 'function') { hold.last = holdClock(); hold.frame = requestAnimationFrame(stepHold); }
+    if (!hold.frame && typeof requestAnimationFrame === 'function') { hold.last = holdClock(); hold.frame = requestUiFrame(stepHold); }
     else if (typeof requestAnimationFrame !== 'function') { hold.frac = 1; fireHold(); }
   }
   function releaseHold(source) {
@@ -1462,7 +1463,7 @@ export function createContractsScreen(ctx) {
     if (reducedMotion()) { endHold(); return; }
     hold.dir = -1;
     hold.last = releasedAt;
-    if (!hold.frame && typeof requestAnimationFrame === 'function') { hold.last = holdClock(); hold.frame = requestAnimationFrame(stepHold); }
+    if (!hold.frame && typeof requestAnimationFrame === 'function') { hold.last = holdClock(); hold.frame = requestUiFrame(stepHold); }
   }
   function cancelHold() {
     if (hold && !hold.done) endHold();
@@ -1530,7 +1531,7 @@ export function createContractsScreen(ctx) {
       if (token.cancelled || pendingCommit !== token) return;
       const t = Math.min(1, (holdClock() - t0) / 260);
       if (hold && hold === drainedHold) { hold.frac = 1 - t; paintHold(); }
-      if (t < 1) { requestAnimationFrame(step); return; }
+      if (t < 1) { requestUiFrame(step); return; }
       // the bead takes the light back: it swells as the run lands in it, then settles
       try {
         if (bead && bead.isConnected) {
@@ -1540,7 +1541,7 @@ export function createContractsScreen(ctx) {
       } catch (_) { /* cosmetic */ }
       commit();
     };
-    requestAnimationFrame(step);
+    requestUiFrame(step);
   }
   /** The last leg of the commit: a pulse from the key to the new YOURS row's Track control. */
   function flyHomeTrack(missionId, fromRect) {
@@ -1890,8 +1891,8 @@ export function createContractsScreen(ctx) {
       lifecycleTarget?.removeEventListener?.('pagehide', cancelInteraction, true);
       for (const stop of stopDecrypt.splice(0)) stop();
       if (hangFitObserver) { hangFitObserver.disconnect(); hangFitObserver = null; }
-      if (hangFitFrame && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(hangFitFrame);
+      if (hangFitFrame) {
+        cancelUiFrame(hangFitFrame);
         hangFitFrame = 0;
       }
       if (routeInstrument) { routeInstrument.dispose(); routeInstrument = null; }

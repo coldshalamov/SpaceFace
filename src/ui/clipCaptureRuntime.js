@@ -4,6 +4,7 @@ import { attachClipDirectorToBus, createClipDirector } from '../core/simSnapshot
 import { installReplayAudioTape, getReplayAudioTape } from '../audio/replayAudioTape.js';
 import { createTrailerClipCollector } from '../sim/trailerClipTape.js';
 import { getFlightFootage, installFlightFootage } from './screens/flightFootageCapture.js';
+import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 
 let clipDirector = null;
 let clipUnsub = null;
@@ -78,7 +79,7 @@ export function installLiveClipDirector(bus, options = {}) {
   clipStateOf = options.stateOf || (() => null);
   installReplayAudioTape(bus, options);
   trailerOff?.();
-  if (trailerRaf != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(trailerRaf);
+  if (trailerRaf != null) cancelUiFrame(trailerRaf);
   trailerCollector = createTrailerClipCollector({ audioWaitTicks: 12,
     audioWindow: (from, to) => getReplayAudioTape()?.window(from, to) || null });
   const poseRecording = () => clipStateOf()?.replay?.recording || getFlightFootage()?.recording();
@@ -92,9 +93,9 @@ export function installLiveClipDirector(bus, options = {}) {
       // thirty-second mirror again on every presentation frame.
       if (tick !== trailerPoseTick) { trailerPoseTick = tick; trailerCollector.note(poseRecording()); }
     }
-    if (typeof requestAnimationFrame === 'function') trailerRaf = requestAnimationFrame(noteTrailer);
+    trailerRaf = requestUiFrame(noteTrailer);
   };
-  if (typeof requestAnimationFrame === 'function') trailerRaf = requestAnimationFrame(noteTrailer);
+  trailerRaf = requestUiFrame(noteTrailer);
   if (!clipDirector) clipDirector = createClipDirector();
   if (clipUnsub) {
     try { clipUnsub(); } catch { /* best-effort */ }
@@ -122,7 +123,7 @@ export function installLiveClipDirector(bus, options = {}) {
 /** Drop capture subscriptions without transferring or resetting session ownership. */
 export function uninstallLiveClipDirector() {
   trailerOff?.(); trailerOff = null;
-  if (trailerRaf != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(trailerRaf);
+  if (trailerRaf != null) cancelUiFrame(trailerRaf);
   trailerRaf = null;
   getReplayAudioTape()?.dispose();
   clipStateOf = () => null;

@@ -32,6 +32,7 @@ import {
   paintLeftoverVersion,
   resetLeftoverVersionCache,
 } from '../releaseIdentity.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 export {
   applyLeftoverVersionText,
@@ -1111,7 +1112,7 @@ export const mainMenuScreen = {
       (state && state.settings && state.settings.video && state.settings.video.motionReduce)
       || reducedMotion()
     );
-    let idleStartedAtMs = null;
+    let idleTimer = null;
     let drifting = false;
     // The recorded replay is a lab picture for now (dev switch only, ?titleLab=1): looked at on the
     // real boot (2026-11-23) it framed a few far-off hulls in an empty black field, one of them behind
@@ -1138,10 +1139,24 @@ export const mainMenuScreen = {
         delete rootEl.dataset.attract;
       }
     };
-    const reset = () => { idleStartedAtMs = null; if (drifting) setDrift(false); };
+    // Event-driven idle window: input re-arms one timeout; nothing runs per frame. When it fires it
+    // re-arms itself so a reduced-motion switch flipped while the title sits idle is honoured on the
+    // next window (both ways), at one wake per ATTRACT_IDLE_MS while the title is open.
+    const arm = () => {
+      if (idleTimer != null) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        idleTimer = null;
+        if (mainMenuScreen._attractSession !== session) return;
+        if (motionReduced()) { if (drifting) setDrift(false); }
+        else if (!drifting) setDrift(true);
+        arm();
+      }, ATTRACT_IDLE_MS);
+      if (idleTimer && typeof idleTimer.unref === 'function') idleTimer.unref();
+    };
+    const reset = () => { if (drifting) setDrift(false); arm(); };
     this._attractRoot = rootEl;
     this._attractReset = reset;
-    const session = (this._attractSession = {});
+    const session = (this._attractSession = { cancel: () => { if (idleTimer != null) clearTimeout(idleTimer); idleTimer = null; } });
     if (typeof window !== 'undefined' && window.addEventListener) {
       window.addEventListener('keydown', reset);
       window.addEventListener('pointerdown', reset);
@@ -1152,29 +1167,12 @@ export const mainMenuScreen = {
       this._attractVisibilityReset = reset;
       document.addEventListener('visibilitychange', reset);
     }
-    this._attractRaf = (typeof requestAnimationFrame === 'function')
-      ? requestAnimationFrame(function tick(frameNowMs) {
-          // A dispatched tick can outlive a stop() — refuse to re-arm from a dead session.
-          if (mainMenuScreen._attractSession !== session) return;
-          const nowMs = Number.isFinite(frameNowMs) ? frameNowMs : Date.now();
-          if (idleStartedAtMs == null) idleStartedAtMs = nowMs;
-          if (motionReduced()) {
-            idleStartedAtMs = nowMs;
-            if (drifting) setDrift(false);
-          } else if (nowMs - idleStartedAtMs >= ATTRACT_IDLE_MS && !drifting) {
-            setDrift(true);
-          }
-          mainMenuScreen._attractRaf = requestAnimationFrame(tick);
-        })
-      : null;
+    arm();
   },
   _stopIdleAttract() {
     const reset = this._attractReset;
     this._attractReset = null;
-    if (this._attractRaf && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(this._attractRaf);
-      this._attractRaf = null;
-    }
+    this._attractSession?.cancel?.();
     if (reset && typeof window !== 'undefined' && window.removeEventListener) {
       window.removeEventListener('keydown', reset);
       window.removeEventListener('pointerdown', reset);
@@ -1282,7 +1280,7 @@ export const mainMenuScreen = {
     const previous = fade._sfContinueFadeLoop;
     if (previous) {
       previous.stale = true;
-      if (previous.rafId != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(previous.rafId);
+      if (previous.rafId != null) cancelUiFrame(previous.rafId);
       if (previous.timerId != null) clearTimeout(previous.timerId);
       if (previous.removeTimerId != null) clearTimeout(previous.removeTimerId);
       if (typeof previous.offModeChanged === 'function') previous.offModeChanged();
@@ -1293,7 +1291,7 @@ export const mainMenuScreen = {
     const lift = () => {
       if (loop.stale) return;
       loop.stale = true;
-      if (loop.rafId != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(loop.rafId);
+      if (loop.rafId != null) cancelUiFrame(loop.rafId);
       if (loop.timerId != null) clearTimeout(loop.timerId);
       if (typeof loop.offModeChanged === 'function') loop.offModeChanged();
       if (typeof loop.offSaveError === 'function') loop.offSaveError();
@@ -1342,7 +1340,7 @@ export const mainMenuScreen = {
       // timer fire and a new timeout per rAF wake inside the stall window this guards. Each
       // channel self-clears before re-entering check(), which re-arms it if still pending.
       if (typeof requestAnimationFrame === 'function' && loop.rafId == null) {
-        loop.rafId = requestAnimationFrame(() => { loop.rafId = null; check(); });
+        loop.rafId = requestUiFrame(() => { loop.rafId = null; check(); });
       }
       // The timer must re-arm on every wake, not just when rAF is missing: on a rAF-throttled
       // host (background tab) the first timer fire is the last check unless it keeps itself
@@ -1352,7 +1350,7 @@ export const mainMenuScreen = {
       }
     };
     if (typeof requestAnimationFrame === 'function') {
-      loop.rafId = requestAnimationFrame(() => { loop.rafId = null; check(); });
+      loop.rafId = requestUiFrame(() => { loop.rafId = null; check(); });
       // failsafe only: rAF-throttled hosts still lift — and self-clears so check()'s guarded
       // re-arm keeps exactly one pending per channel.
       loop.timerId = setTimeout(() => { loop.timerId = null; check(); }, 200);

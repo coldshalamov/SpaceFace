@@ -22,6 +22,7 @@ import { drawGlyph, glyphSvg } from '../glyphs.js';
 import { injectOrrery } from '../orrery/tokens.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { counted } from '../numberFormat.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 
 const FACTION_NAME = Object.create(null);
@@ -1104,13 +1105,13 @@ export const starmapScreen = {
         const still = prefersReducedMotion() || !this._animates;
         if (!still || this._drawSignature() !== this._drawSig) this._draw();
       }
-      this._animFrame = requestAnimationFrame(tick);
+      this._animFrame = requestUiFrame(tick);
     };
-    this._animFrame = requestAnimationFrame(tick);
+    this._animFrame = requestUiFrame(tick);
   },
 
   _stopAnimLoop() {
-    if (this._animFrame) cancelAnimationFrame(this._animFrame);
+    if (this._animFrame) cancelUiFrame(this._animFrame);
     this._animFrame = null;
   },
 

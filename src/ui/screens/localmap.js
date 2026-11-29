@@ -29,6 +29,7 @@ import { injectOrrery } from '../orrery/tokens.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../../world/livingWorldViews.js';
 import { objectiveText } from './missionLog.js';
 import { formatDistance } from '../units.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 // Friendly commodity/station names for the route panel (single source: the data catalogs).
 const COMM_NAME = new Map(COMMODITIES.map((c) => [c.id, c.name]));
@@ -613,7 +614,7 @@ export const localmapScreen = {
     }
     this._visible = true;
     invalidateCanvasFonts();
-    cancelAnimationFrame(this._animFrame);
+    cancelUiFrame(this._animFrame);
     this._resize(); // size the canvas synchronously so the first draw isn't on a 0x0 surface
     const loop = () => {
       if (!this._visible) return;
@@ -646,7 +647,7 @@ export const localmapScreen = {
       if (refreshTick || zoomChanged) {
         this._draw();
       }
-      this._animFrame = requestAnimationFrame(loop);
+      this._animFrame = requestUiFrame(loop);
     };
     this._lastTime = performance.now();
     this._lastFrameAt = 0;
@@ -664,7 +665,7 @@ export const localmapScreen = {
       mem.set('localmap', mapZoomMemoryPatch(this._zoom, this._zoomAnchor, currentSectorId));
     }
     this._visible = false;
-    cancelAnimationFrame(this._animFrame);
+    cancelUiFrame(this._animFrame);
   },
 
   // releaseScreen()/manager.destroy() call dispose(): the ResizeObserver would keep observing a
@@ -675,7 +676,7 @@ export const localmapScreen = {
       try { this._ro.disconnect(); } catch (_) { /* observer teardown is best-effort */ }
       this._ro = null;
     }
-    cancelAnimationFrame(this._animFrame);
+    cancelUiFrame(this._animFrame);
     this._animFrame = null;
   },
 
@@ -875,7 +876,7 @@ export const localmapScreen = {
         }
       } catch (_) { /* cosmetic */ }
     };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(reveal));
+    if (typeof requestAnimationFrame === 'function') requestUiFrame(() => requestUiFrame(reveal));
     else reveal();
   },
 

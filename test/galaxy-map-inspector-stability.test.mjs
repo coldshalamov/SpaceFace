@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 
 async function main() {
 const documentRef = createDocumentFixture();
@@ -315,13 +316,11 @@ function testRealShowHideLifecycle(screen, screenCtx, persistentButton) {
   };
   globalThis.cancelAnimationFrame = (id) => { frames.delete(id); };
 
+  // The map's frames come from the one UI frame clock (uiFrameClock.js, pumped by uiRoot.frame).
   const step = (timestamp) => {
-    const next = frames.entries().next();
-    assert.equal(next.done, false, `real lifecycle should have a scheduled frame before ${timestamp}ms`);
-    const [id, callback] = next.value;
-    frames.delete(id);
+    assert.equal(uiFrameClockBusy(), true, `real lifecycle should have a scheduled frame before ${timestamp}ms`);
     now = timestamp;
-    callback(timestamp);
+    pumpUiFrame(timestamp);
   };
 
   try {
@@ -337,7 +336,7 @@ function testRealShowHideLifecycle(screen, screenCtx, persistentButton) {
         `show/hide cycle ${cycle + 1} resets selection through the real inspector update`);
       assert.equal(persistentButton.disabled, true);
       screen.onHide();
-      assert.equal(frames.size, 0, `show/hide cycle ${cycle + 1} must cancel its owned frame`);
+      assert.equal(uiFrameClockBusy(), false, `show/hide cycle ${cycle + 1} must cancel its owned frame`);
     }
   } finally {
     screen.onHide();
@@ -381,9 +380,9 @@ async function testScheduledRefreshCadence(screen, screenCtx, persistentButton) 
   screen._updateInspector = () => { inspectorCount += 1; };
 
   const step = (timestamp) => {
-    assert(frames.length > 0, `animation callback should be scheduled before ${timestamp}ms`);
+    assert(uiFrameClockBusy(), `animation callback should be scheduled before ${timestamp}ms`);
     now = timestamp;
-    frames.shift()(timestamp);
+    pumpUiFrame(timestamp);
   };
 
   try {
@@ -396,7 +395,7 @@ async function testScheduledRefreshCadence(screen, screenCtx, persistentButton) 
     step(16);
     assert.deepEqual({ resizeCount, drawCount, inspectorCount }, { resizeCount: 1, drawCount: 1, inspectorCount: 1 },
       'a newly opened static chart paints its content and current inspector once');
-    assert.equal(frames.length, 0, 'a static chart must leave no animation callback running');
+    assert.equal(uiFrameClockBusy(), false, 'a static chart must leave no animation callback running');
 
     screen.refresh();
     assert.deepEqual({ drawCount, inspectorCount }, { drawCount: 2, inspectorCount: 2 },
@@ -404,7 +403,7 @@ async function testScheduledRefreshCadence(screen, screenCtx, persistentButton) 
     step(32);
     assert.deepEqual({ drawCount, inspectorCount }, { drawCount: 2, inspectorCount: 2 },
       'waking after a completed static refresh does not paint the same data again');
-    assert.equal(frames.length, 0, 'the chart returns to sleep after the change');
+    assert.equal(uiFrameClockBusy(), false, 'the chart returns to sleep after the change');
 
     // A live contact keeps the authored sweep running. Its animation redraws every frame, while
     // the inspector remains on the existing state-change/periodic refresh cadence.

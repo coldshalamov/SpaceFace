@@ -3,6 +3,7 @@ import { publishedWardTarget, refreshWardScreenPublication } from '../ai/special
 import { nameThreatFromVisibleRead, specialistPlanByDoctrine, specialistPlanById } from '../ai/specialistPlans.js';
 import { contactThreatTier, isHostileToPlayer, SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
 import { contactCensus } from './contactCensus.js';
+import { HUD_RATES } from './hudRates.js';
 import { countermeasureReadiness } from '../systems/countermeasures.js';
 import { countArmedOwnerMines } from '../systems/mines.js';
 import { resolveWaypointPresentationPosition } from './navigationWaypoint.js';
@@ -1542,9 +1543,40 @@ export function createThreatHalo(root, busOrOpts) {
     return current;
   }
 
-  function collectHostiles(player, state, worldToScreen) {
-    hostileCount = 0;
-    tetherPass += 1;
+  // The hostile roster (who is a hostile ship in halo range, and the per-hull facts the label
+  // reads: tier, role, silhouette, faction, armed-mine count) is rebuilt at the HUD contact-marks
+  // rate (hudRates.js) or the moment the entity index changes membership. Every frame only
+  // re-projects that roster and writes the edge marks, so the marks still track the picture.
+  const HOSTILE_ROSTER_INTERVAL_S = 1 / HUD_RATES.contactMarks;
+  const hostileRoster = [];
+  let hostileRosterCount = 0;
+  let hostileRosterVersion = undefined;
+  let hostileRosterAtS = -Infinity;
+  let hostileRosterPlayer = null;
+  function hostileRosterDue(player, state) {
+    const index = state.entityIndex;
+    const version = index && index.__spacefaceEntityIndexV1 ? index.version : null;
+    const simT = Number.isFinite(state.simTime) ? state.simTime : 0;
+    if (player !== hostileRosterPlayer || version !== hostileRosterVersion
+      || simT - hostileRosterAtS >= HOSTILE_ROSTER_INTERVAL_S || simT < hostileRosterAtS) {
+      hostileRosterPlayer = player;
+      hostileRosterVersion = version;
+      hostileRosterAtS = simT;
+      return true;
+    }
+    return false;
+  }
+  // A replaced occupant (same id, new life) must never publish the stale object: one Map lookup
+  // per rostered hull catches it the frame it happens and rebuilds at once.
+  function hostileRosterStale(state) {
+    for (let i = 0; i < hostileRosterCount; i++) {
+      const slot = hostileRoster[i];
+      if (slot.indexed && resolveIndexedHostileEntity(state, slot.entity) !== slot.entity) return true;
+    }
+    return false;
+  }
+  function rebuildHostileRoster(player, state) {
+    hostileRosterCount = 0;
     // Ship-like contacts + hostility come from the shared per-tick census
     // (src/ui/contactCensus.js) instead of a private bucket walk: the combat HUD's contact
     // marks and the roster scan the same set this frame. Rows are treated as id hints exactly
@@ -1555,8 +1587,6 @@ export function createThreatHalo(root, busOrOpts) {
     // even when the census walked the entity list instead of the stale bucket.
     const indexedShips = !!(state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1
       && Array.isArray(state.entityIndex.ships));
-    const playerVelX = player.vel && Number.isFinite(player.vel.x) ? player.vel.x : 0;
-    const playerVelZ = player.vel && Number.isFinite(player.vel.z) ? player.vel.z : 0;
 
     for (let i = 0; i < census.rows.length; i++) {
       const row = census.rows[i];
@@ -1568,12 +1598,43 @@ export function createThreatHalo(root, busOrOpts) {
       const dx = entity.pos.x - player.pos.x;
       const dz = entity.pos.z - player.pos.z;
       const distSq = entity === row.e ? row.distSq : dx * dx + dz * dz;
-      if (distSq > HALO_RANGE_SQ) continue;
+      // A margin past the halo range: a hull closing in between rebuilds is already on the roster
+      // when the per-frame pass checks the exact range.
+      if (distSq > HALO_RANGE_SQ * 1.21) continue;
       // row.hostile was computed on the bucket entry; when the index hint resolved to a
       // replacement object the live entity's hostility is the one that counts (the old code
       // checked the resolved entity too).
       const hostile = entity === row.e ? row.hostile : isHostileToPlayer(entity, player.team, state);
       if (!hostile) continue;
+      const occRule = resolveEntityOccupationalRule(entity);
+      let slot = hostileRoster[hostileRosterCount];
+      if (!slot) hostileRoster[hostileRosterCount] = slot = { entity: null, indexed: false, tier: 0, role: '', token: '', faction: null, mineLayer: false };
+      hostileRosterCount += 1;
+      slot.entity = entity;
+      slot.indexed = !!(census.indexed || indexedShips);
+      slot.tier = contactThreatTier(entity, true);
+      slot.role = occRule ? occRule.role : (entity.role || (entity.data && (entity.data.role || entity.data.trafficRole)) || 'unknown');
+      slot.token = occRule ? occRule.silhouetteToken : 'token_silhouette_standard';
+      slot.faction = entity.factionId || (entity.data && entity.data.factionId) || null;
+      slot.mineLayer = isMineLayerHaloEntity(entity);
+    }
+    for (let i = hostileRosterCount; i < hostileRoster.length; i++) hostileRoster[i].entity = null;
+  }
+
+  function collectHostiles(player, state, worldToScreen) {
+    hostileCount = 0;
+    tetherPass += 1;
+    if (hostileRosterDue(player, state) || hostileRosterStale(state)) rebuildHostileRoster(player, state);
+    const playerVelX = player.vel && Number.isFinite(player.vel.x) ? player.vel.x : 0;
+    const playerVelZ = player.vel && Number.isFinite(player.vel.z) ? player.vel.z : 0;
+    for (let i = 0; i < hostileRosterCount; i++) {
+      const slot = hostileRoster[i];
+      const entity = slot.entity;
+      if (!entity || entity.alive === false || !entity.pos) continue;
+      const dx = entity.pos.x - player.pos.x;
+      const dz = entity.pos.z - player.pos.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq > HALO_RANGE_SQ) continue;
 
       // The submitted root is frame-local and may trail the simulation by one fixed tick.
       // Project that visible pose through the canonical global helper. Unavailable roots
@@ -1613,7 +1674,6 @@ export function createThreatHalo(root, busOrOpts) {
       rememberTetherCut(entity, cue);
 
       const dist = Math.sqrt(distSq);
-      const tier = contactThreatTier(entity, true);
       const evx = entity.vel && Number.isFinite(entity.vel.x) ? entity.vel.x : 0;
       const evz = entity.vel && Number.isFinite(entity.vel.z) ? entity.vel.z : 0;
       const relX = evx - playerVelX;
@@ -1621,19 +1681,14 @@ export function createThreatHalo(root, busOrOpts) {
       const closing = -((relX * dx + relZ * dz) / Math.max(1, dist));
       const closure = clamp(closing / HOSTILE_CLOSING_FOR_MAX, 0, 1);
       const opacity = HOSTILE_OPACITY_BASE + closure * (HOSTILE_OPACITY_MAX - HOSTILE_OPACITY_BASE);
-      const occRule = resolveEntityOccupationalRule(entity);
-      const role = occRule ? occRule.role : (entity.role || (entity.data && (entity.data.role || entity.data.trafficRole)) || 'unknown');
-      const token = occRule ? occRule.silhouetteToken : 'token_silhouette_standard';
-      const faction = entity.factionId || (entity.data && entity.data.factionId) || null;
-      // FIGHT-11 — the layer's live screen, counted where the label is read: armed
-      // hulls only, and only for the mine-layer doctrine. Every other hull passes 0,
-      // so its label never carries a count.
-      const armedMines = isMineLayerHaloEntity(entity) ? countArmedOwnerMines(state, entity.id) : 0;
       pushHostileCandidate(
-        sx, sy, tier,
+        sx, sy, slot.tier,
         telegraphed ? 1 : 0, closingBucketOf(closing), Math.floor(dist / DIST_BAND_WU),
-        opacity, role, token, faction, entity.id, entity.occupantGeneration ?? null, projected.behind === true,
-        armedMines,
+        opacity, slot.role, slot.token, slot.faction, entity.id, entity.occupantGeneration ?? null, projected.behind === true,
+        // FIGHT-11 — the layer's live screen, counted where the label is read: armed
+        // hulls only, and only for the mine-layer doctrine. Every other hull passes 0,
+        // so its label never carries a count.
+        slot.mineLayer ? countArmedOwnerMines(state, entity.id) : 0,
       );
     }
 

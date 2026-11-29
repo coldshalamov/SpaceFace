@@ -2,6 +2,7 @@
 // extra two seconds preserve a full thirty-second clip across the render handoff. Audio
 // graph ownership stays with audioSystem: never create/unlock/close an AudioContext.
 import { getReplayAudioSource } from './audioSystem.js';
+import { requestUiFrame, cancelUiFrame } from '../ui/uiFrameClock.js';
 
 const WINDOW_SECONDS = 32;
 const MARKER_CAPACITY = 4096;
@@ -80,7 +81,7 @@ export function installReplayAudioTape(bus, { stateOf = () => null, sourceOf = g
     clear() { ring?.clear(); },
     dispose() {
       disposed = true;
-      if (raf != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+      if (raf != null) cancelUiFrame(raf);
       for (const stop of off) stop?.();
       try { master?.disconnect(tap); } catch { /* the game may have already torn its graph down */ }
       try { tap?.disconnect(); tap?.port.close(); } catch { /* teardown */ }
@@ -114,11 +115,12 @@ export function installReplayAudioTape(bus, { stateOf = () => null, sourceOf = g
     const on = !!tap && state?.mode === 'flight' && !state.paused;
     if (tap && on !== recording) { recording = on; tap.port.postMessage({ recording: on }); }
     if (on && context?.state === 'running') ring.mark(state.tick, context.currentTime);
-    if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(frame);
+    // Samples the presented frame: rides the one UI frame clock (uiRoot.frame).
+    raf = requestUiFrame(frame);
   }
   for (const event of ['game:new', 'save:loaded', 'game:exitToMenu']) if (bus?.on) off.push(bus.on(event, () => session.clear()));
   active = session;
-  if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(frame);
+  raf = requestUiFrame(frame);
   return session;
 }
 

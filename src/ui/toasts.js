@@ -30,6 +30,7 @@ import { bindReturningPilotSummary } from './dockArrival.js';
 import { createToastActionButton, normalizeToastAction, pickEvictionVictim, runToastAction } from './toastAction.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { openingThrowPayoffWait } from '../onboarding/openingQuiet.js';
+import { requestUiFrame } from './uiFrameClock.js';
 
 const MAX = RECEIPT_MAX;
 // Receipt kind icons — inline SVG from src/ui/glyphs.js (was text ✓ ✕ ! ¢ ◈, which leaned on
@@ -483,7 +484,7 @@ export function createToasts(ctx) {
     if (reduced) {
       el.classList.add('sf-toast--in');
     } else {
-      requestAnimationFrame(() => {
+      requestUiFrame(() => {
         if (!rec._dismissing && el.isConnected !== false) el.classList.add('sf-toast--in');
       });
     }

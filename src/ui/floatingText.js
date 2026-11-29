@@ -14,7 +14,6 @@ import { damageLayer, admitLayerVoice } from '../audio/hitVoice.js';
 import { shouldHideOwnRepDelta } from '../story/endings/publicIdentity.js';
 import { floatLedger, floatPriority, seatOutOfRects } from './floatingTextRules.js';
 import { createAvoidRects, createSelectorRects, afterLayout } from './hudAvoidRects.js';
-import { frameCostFixOn } from '../render/frameCostSwitches.js';
 import { loadingShellVisible } from '../localization/idleWarmPolicy.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { swarmTapModById } from '../data/swarmMods.js';
@@ -975,11 +974,11 @@ export function createFloatingText(ctx) {
       // browser has already laid the page out: reading it here, after this frame's HUD writes,
       // laid the whole page out on the spot (up to 43 ms a word in a round-6 Swarm fight). The word
       // stays invisible until sized - one frame - so it never shows unseated over the centre
-      // column. ?rfx=-ftMeasure restores the in-frame read.
+      // column.
       let sizing = false;
       if (!n.w && n.el.style.display !== 'none') {
         const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
-        if (frameCostFixOn('ftMeasure') && typeof document !== 'undefined'
+        if (typeof document !== 'undefined'
           && !(nowMs - n.sizeAskedAt > FT_SIZE_PATIENCE_MS && n.sizeAskedAt > -Infinity)) {
           sizing = true;
           if (n.sizeAskedAt === -Infinity) {

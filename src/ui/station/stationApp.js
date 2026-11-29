@@ -69,6 +69,7 @@ import { AMMO_BATCH as MUNITIONS_LOAD } from './serviceQuotes.js';
 import { clearTradeExpectation, consumeStationTradeReceipt, TRADE_EXPECTATION_KEY } from './tradeReceipt.js';
 import { consumeFitCapabilityMilestone } from '../ship/capabilityMilestone.js';
 import { counted, pluralWord } from '../numberFormat.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 
 export function stationReceiptOverlapsControls(receiptRect, controls) {
@@ -470,7 +471,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       elementResize: true,
       animationFrame: false,
     });
-    requestAnimationFrame(() => { if (popEl.hidden || !shown) return; popEl.classList.add('is-open'); (popEl.querySelector('button') || popEl).focus({ preventScroll: true }); });
+    requestUiFrame(() => { if (popEl.hidden || !shown) return; popEl.classList.add('is-open'); (popEl.querySelector('button') || popEl).focus({ preventScroll: true }); });
   }
   function closePop() {
     if (popEl.hidden) return;
@@ -892,7 +893,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       // market's bottom-of-page offset and appear blank after its tab was touched.
       // Where the berth itself doesn't scroll (a portrait phone off the Market tab), that same
       // offset would hide the berth header with no way back: put the berth back at its top instead.
-      requestAnimationFrame(() => {
+      requestUiFrame(() => {
         if (activeId !== id || !shown || !rootEl.isConnected) return;
         const view = rootEl.ownerDocument?.defaultView;
         const oy = view?.getComputedStyle ? view.getComputedStyle(rootEl).overflowY : 'auto';
@@ -1215,7 +1216,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   const refreshReceiptPlacement = () => {
     if (receiptPlacementFrame) return;
     if (typeof requestAnimationFrame !== 'function') { keepReceiptOffControls(); return; }
-    receiptPlacementFrame = requestAnimationFrame(() => {
+    receiptPlacementFrame = requestUiFrame(() => {
       receiptPlacementFrame = 0;
       keepReceiptOffControls();
     });
@@ -2039,8 +2040,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       stopFloating();
       if (popCloseTimer) clearTimeout(popCloseTimer);
       if (receiptTimer) clearTimeout(receiptTimer);
-      if (receiptPlacementFrame && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(receiptPlacementFrame);
+      if (receiptPlacementFrame) {
+        cancelUiFrame(receiptPlacementFrame);
         receiptPlacementFrame = 0;
       }
       window.removeEventListener('resize', refreshReceiptPlacement);

@@ -20,6 +20,7 @@ import { reducedMotion, onFrame, createSpring } from './motion.js';
 import { decrypt } from './text.js';
 
 import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 const STYLE_ID = 'sf-orrery-settings-layouts';
 const S = 'html body #screens > .k-screen.of-settings.orr-settings';
 const C = 'html body #screens > .k-screen.of-credits.orr-credits';
@@ -1116,7 +1117,7 @@ export function attachSpotlight(root) {
   const onMove = (ev) => {
     px = ev.clientX; py = ev.clientY;
     if (frame) return;
-    if (typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(paint); else paint();
+    if (typeof requestAnimationFrame === 'function') frame = requestUiFrame(paint); else paint();
   };
   const onLeave = () => spot.classList.remove('is-on');
   root.addEventListener('pointermove', onMove, { passive: true });
@@ -1124,7 +1125,7 @@ export function attachSpotlight(root) {
   return {
     el: spot,
     dispose() {
-      if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+      if (frame) cancelUiFrame(frame);
       root.removeEventListener('pointermove', onMove);
       root.removeEventListener('pointerleave', onLeave);
       spot.remove();

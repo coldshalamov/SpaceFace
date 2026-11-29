@@ -8,6 +8,8 @@
 // NOT add new `!important` stacks for these concerns elsewhere -- change this file.
 //
 // Tokens only: --dp-* from deckplate/tokens.js plus --dp-face-num (declared here, on the screen root).
+import { requestUiFrame } from '../uiFrameClock.js';
+
 const STYLE_ID = 'sf-station-standard';
 
 // Out-specifies `html:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-station` (4 classes).
@@ -1995,7 +1997,7 @@ export function injectStationStandard(doc = globalThis.document) {
     const selected = doc.querySelector?.('.of-facility-rail [role="tab"][aria-selected="true"]');
     selected?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
   };
-  if (typeof doc.defaultView?.requestAnimationFrame === 'function') doc.defaultView.requestAnimationFrame(revealSelectedFacility);
+  if (typeof doc.defaultView?.requestAnimationFrame === 'function') requestUiFrame(revealSelectedFacility);
   else revealSelectedFacility();
 }
 

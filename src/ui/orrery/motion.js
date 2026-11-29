@@ -1,10 +1,12 @@
 // ORRERY motion: motion has mass (design/frontend/ORRERY.md §3.5).
 //
-// One shared rAF scheduler for every instrument, one spring solver, one reduced-motion switch.
+// One shared frame scheduler (the UI frame clock) for every instrument, one spring solver, one reduced-motion switch.
 // Springs, not easing curves, because SpaceFace is a physics game and its interface should move
 // like objects with inertia: the Hand overshoots and settles, a gauge leans into its new value.
 //
 // Reduced motion follows the game setting (html.sf-reduce-motion), not the OS query: see tokens.js.
+
+import { onUiFrame } from '../uiFrameClock.js';
 
 export const SPRINGS = Object.freeze({
   swing: Object.freeze({ k: 170, c: 16 }),   // the Hand, radial selection, carousels (slight overshoot)
@@ -16,24 +18,10 @@ export function reducedMotion() {
   return globalThis.document?.documentElement?.classList.contains('sf-reduce-motion') === true;
 }
 
-const frameListeners = new Set();
-let frameHandle = 0;
-
-function tick(now) {
-  frameHandle = 0;
-  for (const listener of [...frameListeners]) {
-    let keep = false;
-    try { keep = listener(now) !== false; } catch (error) { keep = false; console.warn('[orrery] frame listener failed', error); }
-    if (!keep) frameListeners.delete(listener);
-  }
-  if (frameListeners.size && typeof requestAnimationFrame === 'function') frameHandle = requestAnimationFrame(tick);
-}
-
-/** Run `listener(now)` every frame until it returns false or the returned function is called. */
+/** Run `listener(now)` every presented frame until it returns false or the returned function is called.
+ * The one UI frame clock (src/ui/uiFrameClock.js) drives it from uiRoot.frame, never a private rAF. */
 export function onFrame(listener) {
-  frameListeners.add(listener);
-  if (!frameHandle && typeof requestAnimationFrame === 'function') frameHandle = requestAnimationFrame(tick);
-  return () => { frameListeners.delete(listener); };
+  return onUiFrame(listener);
 }
 
 /**

@@ -5,6 +5,7 @@ import { stationControlAttrs } from './stationBindingMap.js';
 // The old artwork rail (.sx-tile__seat) is display:none in the Orrery station sheet, which is
 // why the rail read as micro-text with no icons; the seat span stays (checks query it).
 import { stationTabGlyphSvg } from '../icons/index.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 /** The glyph each of the station's places wears, on the hub's doors and on the rail alike. People
  *  (the bar's player-facing name) is two figures, not a glass. */
@@ -163,7 +164,7 @@ export function createCommandDock(cfg) {
   }
 
   function runPointerField() {
-    if (fieldFrame) { cancelAnimationFrame(fieldFrame); fieldFrame = 0; }
+    if (fieldFrame) { cancelUiFrame(fieldFrame); fieldFrame = 0; }
     if (fieldTimer) { clearTimeout(fieldTimer); fieldTimer = 0; }
     applyPointerField(pendingPointerX);
   }
@@ -171,7 +172,7 @@ export function createCommandDock(cfg) {
   function queuePointerField(clientX) {
     pendingPointerX = clientX;
     if (fieldFrame || fieldTimer) return;
-    fieldFrame = requestAnimationFrame(runPointerField);
+    fieldFrame = requestUiFrame(runPointerField);
     // The docked station is event-rendered: on a starved host (headless software GL, a pinned
     // main thread) the next compositor frame can land far behind the input — the same stall
     // decrypt()'s timer backstop exists for. Physical feedback is the response, not decoration:
@@ -198,7 +199,7 @@ export function createCommandDock(cfg) {
   const onPointerMove = (ev) => queuePointerField(ev.clientX);
   const onPointerLeave = () => {
     pendingPointerX = null;
-    if (fieldFrame) cancelAnimationFrame(fieldFrame);
+    if (fieldFrame) cancelUiFrame(fieldFrame);
     fieldFrame = 0;
     if (fieldTimer) clearTimeout(fieldTimer);
     fieldTimer = 0;
@@ -263,7 +264,7 @@ export function createCommandDock(cfg) {
 
   function dispose() {
     narrowQuery?.removeEventListener?.('change', syncOrientation);
-    if (fieldFrame) cancelAnimationFrame(fieldFrame);
+    if (fieldFrame) cancelUiFrame(fieldFrame);
     if (fieldTimer) clearTimeout(fieldTimer);
     el.removeEventListener('pointermove', onPointerMove);
     el.removeEventListener('pointerleave', onPointerLeave);

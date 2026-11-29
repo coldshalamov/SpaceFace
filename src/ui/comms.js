@@ -32,6 +32,7 @@ import { openingInstructionSolo } from './hudAttention.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { createSpeakerCard, castPortraitFor } from './speakerCard.js';
+import { requestUiFrame } from './uiFrameClock.js';
 
 // G16-02: the injected sheet retired to styles/ui.css. The backlog log and the endgame
 // choice scrim seat inside the Stage's dialog slot (the screens host — the same tier they
@@ -45,7 +46,7 @@ const dialogHost = (ctx) =>
 // mounts when the seat frees. Buttons keep their own click ownership; `open` lands on mount.
 function seatDialog(ctx, wrap, id) {
   const stage = ctx && ctx.stage && typeof ctx.stage.show === 'function' ? ctx.stage : null;
-  const open = () => requestAnimationFrame(() => wrap.classList.add('open'));
+  const open = () => requestUiFrame(() => wrap.classList.add('open'));
   if (!stage) { dialogHost(ctx).appendChild(wrap); open(); return null; }
   return stage.show('dialog', wrap, { id, severity: 'warn', bare: true, onMount: open });
 }
@@ -520,7 +521,7 @@ export function createComms(ctx) {
     backlog.unshift({ sender: rec.sender, text: rec.text, category: rec.category, note: rec.note, at: Date.now() });
     while (backlog.length > MAX_BACKLOG) backlog.pop();
 
-    requestAnimationFrame(() => entry.classList.add('sf-comm--in'));
+    requestUiFrame(() => entry.classList.add('sf-comm--in'));
     // Persistent story receipts skip the TTL sweep, not the four-line live cap. The newest row
     // (index 0) was just admitted and is never evicted to make room for itself; older ordinary
     // rows go first, then the oldest persistent row when the rest are receipts. Either way the
@@ -807,7 +808,7 @@ export function createComms(ctx) {
     });
     const seat = seatDialog(ctx, wrap, 'comms-choice');
     wrap._sfSeat = seat;
-    requestAnimationFrame(() => {
+    requestUiFrame(() => {
       if (!wrap.isConnected) return;
       wrap.focus({ preventScroll: true });
     });

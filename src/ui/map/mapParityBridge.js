@@ -11,6 +11,7 @@
 // the key and overlay instead of trusting a process-global "installed" bit.
 
 import { CHART_KEY_MARKS, MAP_LEGEND_ORDER, symbolDescriptor } from './tacticalMapGrammar.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'sf-map-parity-bridge-style';
 const rootStates = new WeakMap();
@@ -219,16 +220,16 @@ function createRootState(root, key, overlay, viewport, canvas) {
       // clipped bracket at an invented coordinate.
       hideObjective();
     }
-    frame = requestAnimationFrame(draw);
+    frame = requestUiFrame(draw);
   };
 
   const startIfVisible = () => {
     if (disposed || frame || !isVisible()) return;
-    frame = requestAnimationFrame(draw);
+    frame = requestUiFrame(draw);
   };
 
   const stop = () => {
-    if (frame) cancelAnimationFrame(frame);
+    if (frame) cancelUiFrame(frame);
     frame = 0;
     hideObjective();
   };

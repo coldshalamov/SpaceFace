@@ -20,6 +20,7 @@ import { laneSetMode } from '../../core/simLaneCommands.js';
 import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
 import { getFlightFootage, createFootageViewer } from './flightFootage.js';
 import { createTheaterSession } from './theaterSession.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 export const REPLAY_LABEL = 'Replay';
 export const REPLAY_SCREEN_ID = 'replay';
@@ -224,8 +225,8 @@ function disposeTapeView(view) {
   view.disposed = true;
   view.footageViewer?.dispose();
   view.theater?.dispose();
-  if (view.raf != null && typeof cancelAnimationFrame === 'function') {
-    cancelAnimationFrame(view.raf);
+  if (view.raf != null) {
+    cancelUiFrame(view.raf);
   }
   view.raf = null;
   if (view.ro && typeof view.ro.disconnect === 'function') view.ro.disconnect();
@@ -923,18 +924,18 @@ function buildContent(container, recording, ctx, options = {}) {
     } else if (view.pulse && view.pulse.style.display !== 'none') {
       paintTapeFrame(view);
     }
-    if (typeof requestAnimationFrame === 'function') view.raf = requestAnimationFrame(loop);
+    if (typeof requestAnimationFrame === 'function') view.raf = requestUiFrame(loop);
   };
   if (typeof requestAnimationFrame === 'function' && summary.available) {
-    view.raf = requestAnimationFrame(loop);
+    view.raf = requestUiFrame(loop);
   } else if (typeof requestAnimationFrame === 'function') {
     // Dormant tape still watches the shoulders (they simply find no events).
     const idle = () => {
       if (view.disposed) return;
       pollTapeGamepad(view);
-      view.raf = requestAnimationFrame(idle);
+      view.raf = requestUiFrame(idle);
     };
-    view.raf = requestAnimationFrame(idle);
+    view.raf = requestUiFrame(idle);
   }
 
   // Arrival: the scale ticks in, the word decrypts, the Hand is already parked.

@@ -77,6 +77,7 @@ import { rollTo } from '../orrery/text.js';
 import { jumpRoute } from '../orrery/routeOrrery.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { syncScrollExtent } from '../orrery/scrollExtent.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 /** A host that can draw SVG and measure (the reachability checks mount on a minimal fake DOM). */
 function richDom() {
@@ -2353,7 +2354,7 @@ export const missionLogScreen = {
         try {
           const ro = new ResizeObserver(() => {
             if (this._hangFrame) return;
-            this._hangFrame = requestAnimationFrame(() => { this._hangFrame = 0; this._placeHand(true); });
+            this._hangFrame = requestUiFrame(() => { this._hangFrame = 0; this._placeHand(true); });
           });
           ro.observe(body);
           this._hangObserver = ro;
@@ -2693,7 +2694,7 @@ export const missionLogScreen = {
   onHide() {
     cue('close');
     // park the measuring frame and let the trace rest on the chosen node
-    if (this._hangFrame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._hangFrame);
+    if (this._hangFrame) cancelUiFrame(this._hangFrame);
     this._hangFrame = 0;
     if (this._floorTimer) clearTimeout(this._floorTimer);
     this._floorTimer = 0;

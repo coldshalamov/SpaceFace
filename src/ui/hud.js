@@ -25,7 +25,6 @@ import { createTargetPanel, targetDisplayName, authoredSiteRosterDetail, isWorld
 import { createFloatingText } from './floatingText.js';
 import { afterLayout, createAvoidRects, invalidateAvoidRects } from './hudAvoidRects.js';
 import { HUD_RATES } from './hudRates.js';
-import { frameCostFixOn } from '../render/frameCostSwitches.js';
 import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
 import { seatPhoneTell } from './phoneTellSeat.js';
 import { createDamageIndicators } from './damageIndicators.js';
@@ -151,6 +150,7 @@ import { counted, pluralWord } from './numberFormat.js';
 import { verbChipKey } from './controlPrompts.js';
 import { taughtLatchKey } from '../onboarding/verbSpeech.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
+import { requestUiFrame } from './uiFrameClock.js';
 
 
 // ---- Aerospace Optical G-Lag & G-LOC simulation helpers (Blueprint Category D) ----
@@ -2545,7 +2545,7 @@ export function createHud(ctx, alerts) {
   // roster suite down with `ReferenceError: requestAnimationFrame is not defined` before a
   // single assertion ran. A nicety must not be able to prevent the HUD from being built.
   const _commsAdoptFrame = typeof requestAnimationFrame === 'function'
-    ? requestAnimationFrame(adoptCommsChrome)
+    ? requestUiFrame(adoptCommsChrome)
     : null;
   leftContext.prepend(commsTape);
   // marketNews owns the feed and may have initialized before this HUD rebuilt its tape host.
@@ -3139,7 +3139,7 @@ export function createHud(ctx, alerts) {
     // Restart the glitch animation by re-adding the class on the next animation frame
     // (a `void offsetWidth` read here forced a synchronous layout of the whole HUD).
     if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
+      requestUiFrame(() => {
         root.classList.add('sf-hud--glitch');
         if (glitchOverlay) glitchOverlay.classList.add('active');
       });
@@ -3601,7 +3601,7 @@ export function createHud(ctx, alerts) {
     deathBanner.hidden = false;
     deathBanner.removeAttribute('aria-hidden');
     deathBanner.classList.remove('show');
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => deathBanner.classList.add('show'));
+    if (typeof requestAnimationFrame === 'function') requestUiFrame(() => deathBanner.classList.add('show'));
     else deathBanner.classList.add('show');
     document.body.classList.add('sf-deathflash');
     setTimeout(() => document.body.classList.remove('sf-deathflash'), 700);
@@ -3698,7 +3698,7 @@ export function createHud(ctx, alerts) {
     if (!captionFlushedThisFrame) {
       captionFlushedThisFrame = true;
       const reshow = () => { releaseCaptionFlush(); if (!caption.hidden) caption.classList.add('show'); };
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(reshow);
+      if (typeof requestAnimationFrame === 'function') requestUiFrame(reshow);
       else setTimeout(reshow, 16);
     } else {
       caption.classList.add('show');
@@ -7195,22 +7195,22 @@ export function createHud(ctx, alerts) {
   let overlayPassElapsed = 0;
   const slowPassTask = hudTasks.register('hud-slow-pass', () => { slowPassArmed = true; }, { hz: HUD_RATES.readouts });
   const overlayPassTask = hudTasks.register('hud-overlay-pass', () => { overlayPassArmed = true; }, { hz: HUD_RATES.overlayGeometry });
-  // HUD-FRAME-BREADTH (?rfx=-hudBreadth restores the single slow-flag path): the slow numeric
+  // HUD-FRAME-BREADTH: the slow numeric
   // block splits into three small jobs — readouts, mission tracker, context row — so each pays
   // only its own cost inside the shared frame-task budget. Contact marks solve at their own rate
   // while their transforms keep being written every frame.
   let hudBreadthArmed = false;
   const readoutsTask = hudTasks.register('hud-readouts', (elapsedS) => {
-    if (frameCostFixOn('hudBreadth')) runSlowReadouts(elapsedS);
+    runSlowReadouts(elapsedS);
   }, { hz: HUD_RATES.readouts });
   const missionTrackerTask = hudTasks.register('mission-tracker', () => {
-    if (frameCostFixOn('hudBreadth')) runMissionTrackerTick();
+    runMissionTrackerTick();
   }, { hz: HUD_RATES.missionTracker });
   const contextRowTask = hudTasks.register('context-row', () => {
-    if (frameCostFixOn('hudBreadth')) runContextRowTick();
+    runContextRowTick();
   }, { hz: HUD_RATES.contextRow });
   const contactMarksTask = hudTasks.register('contact-marks', () => {
-    if (frameCostFixOn('hudBreadth')) solveContactMarks();
+    solveContactMarks();
   }, { hz: HUD_RATES.contactMarks });
 
   // The bodies below are the exact statements the `slow` gate used to run inline; the jobs
@@ -7475,6 +7475,9 @@ export function createHud(ctx, alerts) {
     if (lastSwarmHudClass === next) return;
     lastSwarmHudClass = next;
     document.body?.classList?.toggle('sf-swarm-hud', next);
+    // The class moves the HUD plates: their boxes refill at the top of the next frame, while the
+    // page is laid out, never by a read straight after this write.
+    objectiveEdgeBoxes.stale = true;
     flightTextObstaclesStale = true;
     flightTextObstacleGeomStale = true;
     alertLanePlacementStale = true;
@@ -7555,20 +7558,20 @@ export function createHud(ctx, alerts) {
   }
 
   function frame(dt, deferReceiptPlacement = false) {
-    syncSwarmHudClass(isSwarmHudActive(state));
-    // Read dirty obstacle geometry before this frame's HUD writes.
+    // Read dirty obstacle geometry before this frame's HUD writes (the Swarm class toggle below is
+    // one of them: run first it made this read lay the whole page out on the spot).
     if (objectiveEdgeBoxes.stale) objectiveEdgeObstacles();
+    syncSwarmHudClass(isSwarmHudActive(state));
     const frameDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 1 / 60;
     killFeed.tick(frameDt);
     // Under the main UI frame the jobs that only have to be recent (scope repaint, target card,
     // contact roster) run from the HUD's budgeted scheduler at the end of this frame instead of
     // on their own clocks: at 8 frames a second every 10/20/30 Hz clock fires on every frame, so
     // the clocks saved nothing exactly when it mattered. A bare frame(dt) keeps the clocks.
-    const budgeted = deferReceiptPlacement === true && frameCostFixOn('hudTasks');
+    const budgeted = deferReceiptPlacement === true;
     // Breadth: the 10 Hz families below are carried by their own scheduler jobs instead of
     // this flag, so the inline copies skip (a family must never run twice in one frame).
-    const breadth = budgeted && frameCostFixOn('hudBreadth');
-    hudBreadthArmed = breadth;
+    hudBreadthArmed = budgeted;
     const numericDt = budgeted ? 0 : consumeHudClock(numericClock, frameDt);
     const targetDt = budgeted ? 0 : consumeHudClock(targetClock, frameDt);
     const overlayDt = budgeted ? 0 : consumeHudClock(overlayClock, frameDt);
@@ -7594,7 +7597,7 @@ export function createHud(ctx, alerts) {
     resolveReticle();
     const swarmTells = isSwarmGlass(state);
     if (!swarmTells) updateDoctrineTells(frameDt, false);
-    if (slow && !breadth) updateFlightCargoBar();
+    if (slow && !budgeted) updateFlightCargoBar();
 
     // --- Optical G-force lag & G-LOC simulation (Blueprint Category D) ---
     const isMotionReduced = getMotionReduced() || !!(state.settings && state.settings.video && state.settings.video.motionReduce);
@@ -7671,11 +7674,11 @@ export function createHud(ctx, alerts) {
 
     // ORRERY Cluster: ordnance on the slow clock, speed/drift every frame; its own change detection
     // means a settled frame writes nothing.
-    if (orreryCluster) orreryCluster.update(state, p, breadth ? false : slow);
+    if (orreryCluster) orreryCluster.update(state, p, budgeted ? false : slow);
     // PQ-195.02: the fork instrument rides the slow clock like the rail — its own change detection
     // means a settled reading costs nothing, and a fast approach is heard within a tenth of a second.
-    if (slow && !breadth) forkInstrument.update(state);
-    if (slow && !breadth) ionStormHud.update();
+    if (slow && !budgeted) forkInstrument.update(state);
+    if (slow && !budgeted) ionStormHud.update();
     travelVectorHud.update(p);
 
     // Safety alerts stay live independently of the visual instrument owner.
@@ -7728,10 +7731,10 @@ export function createHud(ctx, alerts) {
 
     updateTravelTape(p, frameDt, slow);
 
-    if (slow && p && !breadth) runSlowTetherBlock(p, frameDt);
+    if (slow && p && !budgeted) runSlowTetherBlock(p, frameDt);
 
     // --- mission tracker @10Hz ---
-    if (slow && !breadth) runMissionTrackerTick();
+    if (slow && !budgeted) runMissionTrackerTick();
 
     if (objDirty) refreshObjectives();
 
@@ -7775,7 +7778,7 @@ export function createHud(ctx, alerts) {
     if (overlayTick || slow) updateFirstUseHint(p);
     if (overlayTick && trackedDockCue) placeFlightReadouts(window.innerWidth, window.innerHeight, trackedDockCue);
     if (overlayTick) flightHelm.frame(overlayPassDt || frameDt, window.innerWidth, window.innerHeight);
-    if (slow && !breadth) runContextRowTick();
+    if (slow && !budgeted) runContextRowTick();
 
     // --- toasts/alerts expiry sweep ---
     if (alerts && alerts.tick) alerts.tick();
@@ -8202,17 +8205,13 @@ export function createHud(ctx, alerts) {
     consider('caption', caption);
     // Toasts have a single mount. The placement flush already has its current membership;
     // a doctrine tell outside that flush still reads the mounted lane directly.
-    const cards = receiptCards ?? (frameCostFixOn('hudBreadth') ? liveToastEls()
-      : (toastsLaneEl || document.getElementById('toasts'))?.querySelectorAll?.('.sf-toast:not(.sf-toast--out)') ?? []);
+    const cards = receiptCards ?? liveToastEls();
     for (const el of cards) consider('receipt', el);
     const snapAlertsHost = (typeof alertsEl !== 'undefined' && alertsEl) || document.getElementById?.('alerts') || null;
     if (typeof alertsEl !== 'undefined' && !alertsEl && snapAlertsHost) alertsEl = snapAlertsHost;
     const snapHasAlerts = !snapAlertsHost || (snapAlertsHost.childElementCount ?? snapAlertsHost.children?.length ?? 1) > 0;
     if (snapHasAlerts) {
-      const alertEls = frameCostFixOn('hudBreadth') ? liveAlertEls(snapAlertsHost)
-        : (snapAlertsHost?.querySelectorAll
-          ? queryReceiptGeometry(snapAlertsHost, '.sf-alert:not([hidden])')
-          : queryReceiptGeometry(document, '#alerts .sf-alert:not([hidden])'));
+      const alertEls = liveAlertEls(snapAlertsHost);
       for (const el of alertEls) consider('alert', el);
     }
     for (const el of cachedSnap.stunt) consider('stunt', el);
@@ -8329,8 +8328,7 @@ export function createHud(ctx, alerts) {
     const elements = [
       ...queryReceiptGeometry(root, '#race-tape'),
       ...queryReceiptGeometry(root, '#race-tape[data-options-open="true"] .race-tape-actions, .sf-mt-details:not([hidden]), .sf-radar-wrap--expanded'),
-      ...(frameCostFixOn('hudBreadth') ? touchOverlayAvoidEls(touch)
-        : touch?.querySelectorAll?.('.mf-status, .mf-pause, .mf-edge, .mf-buttons, .mf-dock, .mf-ghost:not([hidden]) svg, .mf-ghost:not([hidden]) .mf-ghost-label, .mf-stick:not([hidden]) .mf-readout, .mf-caption:not([hidden])') || []),
+      ...touchOverlayAvoidEls(touch),
     ];
     const elementSet = new Set(elements);
     for (const el of responsiveOverlayElements) {
@@ -8362,7 +8360,6 @@ export function createHud(ctx, alerts) {
   hudUnsubscribers.push(cleanupAlertLanePlacement);
   function overlaySafeSlot(layout, w, h) {
     const safe = layout && layout.centerSafe;
-    const breadth = frameCostFixOn('hudBreadth');
     const measured = objectiveEdgeObstacles();
     const rail = measured.rail;
     const dock = measured.right;
@@ -8374,17 +8371,13 @@ export function createHud(ctx, alerts) {
       // text column; a full-width band makes that key and the radar block every row.
       const mobileFlight = document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1';
       if (!mobileFlight && document.body?.classList?.contains('sf-swarm-flight')) {
-        const centre = plateBox(breadth ? swarmColumnElement() : root.querySelector('.sf-sj__col'));
-        const moment = plateBox((breadth
-          ? keptEl(keptEl(document, '#sf-stage-banner'), '.sf-discovery-plate__frame')
-          : document.querySelector('#sf-stage-banner .sf-discovery-plate__frame'))?.parentElement);
+        const centre = plateBox(swarmColumnElement());
+        const moment = plateBox(keptEl(keptEl(document, '#sf-stage-banner'), '.sf-discovery-plate__frame')?.parentElement);
         const left = Math.max(w * .68, (centre?.right || 0) + 12, (moment?.right || 0) + 12);
         const right = layout.safe.right - 12;
         if (right - left >= 200) return { x: left, width: right - left, wide: false };
       }
-      const cameraKey = mobileFlight ? plateBox(breadth
-        ? keptEl(keptEl(document, '#race-tape'), '.race-tape-options-trigger')
-        : root.querySelector('#race-tape .race-tape-options-trigger')) : null;
+      const cameraKey = mobileFlight ? plateBox(keptEl(keptEl(document, '#race-tape'), '.race-tape-options-trigger')) : null;
       if (cameraKey && cameraKey.top < h / 3 && dockVisible) {
         const left = Math.max(layout.safe.left + 12, cameraKey.right + 8, railVisible ? rail.right + 12 : 0);
         const right = Math.min(layout.safe.right - 12, dock.left - 8);
@@ -8405,7 +8398,7 @@ export function createHud(ctx, alerts) {
     // and the receipts. A boss line wraps inside this lane instead of running under the panel.
     if (w > 760 && h > 500 && layout?.safe && document.body?.classList?.contains('sf-run-flight')
       && document.documentElement?.getAttribute?.('data-sf-mobile-flight') !== '1') {
-      const panel = plateBox(breadth ? contactCrunElement() : root.querySelector('.sf-crun'));
+      const panel = plateBox(contactCrunElement());
       const left = Math.max(layout.safe.left + 12, panel ? panel.right + 12 : 0);
       const right = Math.min(layout.safe.right - 12, dockVisible ? dock.left - 12 : Infinity);
       if (right - left >= 240) return { x: left, width: Math.min(right - left, 640), wide: false };
@@ -8428,9 +8421,7 @@ export function createHud(ctx, alerts) {
     const x = (layout?.safe?.left || 0) + 12;
     const width = Math.max(160, (layout?.safe?.width || w) - 24);
     const slot = { x, width: Math.min(width, w - x - 12), wide: false };
-    const thumb = plateBox(breadth
-      ? keptEl(document.getElementById('sf-touch-overlay'), '.mf-buttons')
-      : document.getElementById('sf-touch-overlay')?.querySelector('.mf-buttons'));
+    const thumb = plateBox(keptEl(document.getElementById('sf-touch-overlay'), '.mf-buttons'));
     if (w <= 760 && h > w && thumb) {
       // Use the lane opposite the actual thumb cluster, including left-handed layouts.
       // Full-width bands cannot fit a discovery between the portrait radar and touch keys.
@@ -8445,22 +8436,16 @@ export function createHud(ctx, alerts) {
   let receiptPlacementMode = 'shared';
   let receiptGeometryRects = null;
   function queryReceiptGeometry(scope, selector) {
-    const breadth = frameCostFixOn('hudBreadth');
-    if (!receiptGeometryRects) {
-      return breadth ? keptGeometryQuery(scope, selector)
-        : (scope?.querySelectorAll?.(selector) || []);
-    }
+    if (!receiptGeometryRects) return keptGeometryQuery(scope, selector);
     const queries = receiptGeometryRects.q || (receiptGeometryRects.q = new Map());
     let hit = queries.get(selector);
     if (!hit) {
-      queries.set(selector, hit = breadth
-        ? Array.from(keptGeometryQuery(scope, selector))
-        : Array.from(scope?.querySelectorAll?.(selector) || []));
+      queries.set(selector, hit = Array.from(keptGeometryQuery(scope, selector)));
     }
     return hit;
   }
 
-  // Pattern 2 (HUD-FRAME-BREADTH; ?rfx=-hudBreadth restores live queries): a mounted panel is
+  // Pattern 2 (HUD-FRAME-BREADTH): a mounted panel is
   // found once and kept while every member stays connected — the placement flush re-measures
   // element geometry anyway, so only identity has to stay fresh. Membership changes arrive
   // through the same invalidations geometry already obeys (staleKeptQueries below rides them);
@@ -8743,17 +8728,13 @@ export function createHud(ctx, alerts) {
         staticEls = cachedStatic.els;
         hasOrrCluster = cachedStatic.hasCluster;
       } else {
-        const breadth = frameCostFixOn('hudBreadth');
-        staticEls = breadth ? Array.from(keptQueryList(root, staticSelector))
-          : Array.from(root?.querySelectorAll?.(staticSelector) || []);
-        hasOrrCluster = !!(breadth ? keptEl(root, '.orr-hud-cluster .orr-cluster')
-          : root?.querySelector?.('.orr-hud-cluster .orr-cluster'));
+        staticEls = Array.from(keptQueryList(root, staticSelector));
+        hasOrrCluster = !!keptEl(root, '.orr-hud-cluster .orr-cluster');
         freeOverlayBands._staticCache = { root, at: staticNowMs, els: staticEls, hasCluster: hasOrrCluster };
       }
     } else {
       staticEls = queryReceiptGeometry(root, staticSelector);
-      hasOrrCluster = !!(frameCostFixOn('hudBreadth') ? keptEl(root, '.orr-hud-cluster .orr-cluster')
-        : root?.querySelector?.('.orr-hud-cluster .orr-cluster'));
+      hasOrrCluster = !!keptEl(root, '.orr-hud-cluster .orr-cluster');
     }
     let vtapeTellEls;
     let stuntEls;
@@ -8769,10 +8750,7 @@ export function createHud(ctx, alerts) {
     const alertsHost = (typeof alertsEl !== 'undefined' && alertsEl) || document.getElementById?.('alerts') || null;
     if (typeof alertsEl !== 'undefined' && !alertsEl && alertsHost) alertsEl = alertsHost;
     const hasAlerts = !alertsHost || (alertsHost.childElementCount ?? alertsHost.children?.length ?? 1) > 0;
-    const alertEls = !hasAlerts ? [] : (frameCostFixOn('hudBreadth') ? liveAlertEls(alertsHost)
-      : (alertsHost?.querySelectorAll
-        ? queryReceiptGeometry(alertsHost, '.sf-alert:not([hidden])')
-        : queryReceiptGeometry(document, '#alerts .sf-alert:not([hidden])')));
+    const alertEls = !hasAlerts ? [] : liveAlertEls(alertsHost);
     const candidates = [
       ...staticEls,
       ...vtapeTellEls,
@@ -8781,9 +8759,7 @@ export function createHud(ctx, alerts) {
       ...(hasTouchControls ? queryReceiptGeometry(root, '.sf-leftcontext') : []),
       ...alertEls,
       ...responsive.filter(el => !ignoreFlightGhost || !el.closest?.('.mf-ghost')),
-      ...(radarYielded ? (frameCostFixOn('hudBreadth')
-        ? Array.from(rightDock?.children || [])
-        : queryReceiptGeometry(root, '.sf-rightdock > *')) : []),
+      ...(radarYielded ? Array.from(rightDock?.children || []) : []),
     ];
     if (includeLiveCaptionsAndToasts) {
       if (canCacheBands && freeOverlayBands._liveCache && freeOverlayBands._liveCache.root === root
@@ -8906,9 +8882,7 @@ export function createHud(ctx, alerts) {
       restoreAlertLanePlacement(lane);
       return;
     }
-    const alertCards = frameCostFixOn('hudBreadth')
-      ? liveLaneChildren(lane, 'sf-alert').filter((el) => !el.hidden)
-      : [...(lane.querySelectorAll?.('.sf-alert:not([hidden])') || [])];
+    const alertCards = liveLaneChildren(lane, 'sf-alert').filter((el) => !el.hidden);
     const nowMs = (typeof performance !== 'undefined' && typeof performance.now === 'function')
       ? performance.now() : Date.now();
     const quickSig = `${w}x${h}|${mobileFlight ? 1 : 0}|${shortSwarm ? 1 : 0}|${runFlight ? 1 : 0}|${alertCards.length}|${alertCards[0]?.getAttribute?.('class') ?? alertCards[0]?.className ?? ''}|${alertCards[0]?.hidden ? 1 : 0}`;
@@ -9046,16 +9020,10 @@ export function createHud(ctx, alerts) {
         // Yield only informational visuals, in priority order. Input controls remain
         // blockers, and their owners/state continue running while visually covered.
         const tiers = [
-          [...(frameCostFixOn('hudBreadth')
-            ? keptGeometryQuery(root, '.sf-caption.show, .sf-toast:not(.sf-toast--out)')
-            : root.querySelectorAll('.sf-caption.show, .sf-toast:not(.sf-toast--out)')),
+          [...keptGeometryQuery(root, '.sf-caption.show, .sf-toast:not(.sf-toast--out)'),
             ...Array.from(externalFlightCaptions).filter(other => other !== el && other.dataset?.flightCritical !== 'true')],
-          [...(frameCostFixOn('hudBreadth')
-            ? keptQueryList(root, '.sf-leftcontext, .sf-mt-obj')
-            : root.querySelectorAll('.sf-leftcontext, .sf-mt-obj'))],
-          [...(frameCostFixOn('hudBreadth')
-            ? keptQueryList(root, '.sf-radar-wrap')
-            : root.querySelectorAll('.sf-radar-wrap'))],
+          [...keptQueryList(root, '.sf-leftcontext, .sf-mt-obj')],
+          [...keptQueryList(root, '.sf-radar-wrap')],
         ];
         for (const tier of tiers) {
           for (const visual of tier) yieldFlightVisual(visual);
@@ -9163,8 +9131,7 @@ export function createHud(ctx, alerts) {
   // every read made the browser lay the whole page out on the spot: 5-118 ms a time in a round-6
   // Swarm fight. The main UI frame now hands it to afterLayout (hudAvoidRects.js): it runs in the
   // same frame, after the browser's own layout pass and before paint, where those reads are free
-  // and its writes only disturb the overlays it moves. ?rfx=-hudLayout keeps the old in-frame path
-  // so the two can be measured against each other. A deferred run that has not happened within
+  // and its writes only disturb the overlays it moves. A deferred run that has not happened within
   // POST_LAYOUT_PATIENCE_MS (hidden window, a host whose observer never fires) runs in the frame.
   const POST_LAYOUT_PATIENCE_MS = 250;
   const postLayoutNow = () => ((typeof performance !== 'undefined' && typeof performance.now === 'function')
@@ -9192,7 +9159,7 @@ export function createHud(ctx, alerts) {
   /** Called by the main UI frame: place receipts and captions after this frame's layout pass. */
   function flushReceiptLaneAfterLayout() {
     if (!receiptLanePlacementDirty) return;
-    if (typeof document !== 'undefined' && frameCostFixOn('hudLayout')) {
+    if (typeof document !== 'undefined') {
       const t = postLayoutNow();
       if (receiptFlushAskedAt !== -Infinity && t - receiptFlushAskedAt < POST_LAYOUT_PATIENCE_MS) return;
       if (receiptFlushAskedAt === -Infinity && afterLayout(document, runDeferredReceiptFlush, { writes: true })) {
@@ -9206,7 +9173,7 @@ export function createHud(ctx, alerts) {
   /** True when a stale obstacle snapshot was handed to the post-layout slot (or needs nothing). */
   function refreshObstaclesAfterLayout() {
     if (!flightTextObstaclesStale) return true;
-    if (typeof document === 'undefined' || !frameCostFixOn('hudLayout')) return false;
+    if (typeof document === 'undefined') return false;
     const t = postLayoutNow();
     if (obstacleRefreshAskedAt !== -Infinity && t - obstacleRefreshAskedAt < POST_LAYOUT_PATIENCE_MS) return true;
     if (obstacleRefreshAskedAt === -Infinity && afterLayout(document, runDeferredObstacleRefresh)) {
@@ -9294,7 +9261,7 @@ export function createHud(ctx, alerts) {
     if (slot.el !== el) { slot.el = el; slot.at = now; slot.asked = false; slot.box = plateBox(el); return slot.box; }
     if (now - slot.at > 1500) {
       if (slot.asked && now - slot.at < 1500 + POST_LAYOUT_PATIENCE_MS) return slot.box;
-      if (!slot.asked && typeof document !== 'undefined' && frameCostFixOn('hudLayout')
+      if (!slot.asked && typeof document !== 'undefined'
         && afterLayout(document, () => {
           slot.asked = false;
           if (slot.el === el) { slot.at = postLayoutNow(); slot.box = plateBox(el); }
@@ -9323,8 +9290,7 @@ export function createHud(ctx, alerts) {
     if (swarmColumnObserver && state.run?.ruleset === 'swarm' && !observedSwarmColumn?.isConnected
       && performance.now() - swarmColumnQueriedAt >= 250) {
       swarmColumnQueriedAt = performance.now();
-      observedSwarmColumn = frameCostFixOn('hudBreadth') ? swarmColumnElement()
-        : document.querySelector('.sf-sj__col');
+      observedSwarmColumn = swarmColumnElement();
       swarmColumnObserver.disconnect();
       if (observedSwarmColumn) swarmColumnObserver.observe(observedSwarmColumn);
     }
@@ -9338,9 +9304,7 @@ export function createHud(ctx, alerts) {
       return;
     }
     const lane = layout.receipt;
-    const receiptCards = frameCostFixOn('hudBreadth')
-      ? liveLaneChildren(laneRoot, 'sf-toast', 'sf-toast--out')
-      : Array.from(laneRoot.querySelectorAll?.('.sf-toast:not(.sf-toast--out)') || []);
+    const receiptCards = liveLaneChildren(laneRoot, 'sf-toast', 'sf-toast--out');
     const activeReceipt = receiptCards[0] || null;
     const captionVisible = caption && !caption.hidden && caption.classList.contains('show');
     if (activeReceipt !== lastReceiptObstacle || captionVisible !== lastCaptionObstacleVisible) {

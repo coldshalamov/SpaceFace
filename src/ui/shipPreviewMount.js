@@ -39,6 +39,7 @@ import { setEnvMapForShips, createVisualFactory } from '../render/visualFactory.
 import { installVisualOverrides } from '../render/visualOverrides.js';
 import { buildKestrelHero } from '../render/ships/kestrelHero.js';
 import { bindInstanceMotion } from '../render/authoredMotion.js';
+import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 
 const PART_ROOT = 'assets/ships/parts/';
 const PART_RELEASE_ROOT = 'assets/ships/release/parts/';
@@ -1173,7 +1174,7 @@ export function createShipPreviewMount(canvas, opts) {
 
   function requestLoop() {
     if (disposed || !active || rafId) return;
-    rafId = requestAnimationFrame(frame);
+    rafId = requestUiFrame(frame);
   }
 
   function frame() {
@@ -1429,7 +1430,7 @@ export function createShipPreviewMount(canvas, opts) {
     if (rotating) {
       requestLoop();
     } else if (rafId) {
-      cancelAnimationFrame(rafId);
+      cancelUiFrame(rafId);
       rafId = 0;
     }
   }
@@ -1476,7 +1477,7 @@ export function createShipPreviewMount(canvas, opts) {
   function setActive(v) {
     active = !!v;
     if (!active) {
-      if (rafId) cancelAnimationFrame(rafId);
+      if (rafId) cancelUiFrame(rafId);
       rafId = 0;
       return;
     }
@@ -1528,7 +1529,7 @@ export function createShipPreviewMount(canvas, opts) {
     canvas.removeEventListener('webglcontextlost', onPreviewContextLost, false);
     canvas.removeEventListener('webglcontextrestored', onPreviewContextRestored, false);
     if (resizeObserver) resizeObserver.disconnect();
-    if (rafId) cancelAnimationFrame(rafId);
+    if (rafId) cancelUiFrame(rafId);
     rafId = 0;
     dockLoadGen++;
     // Destroying programs or the context while this context's own links are still running waits for

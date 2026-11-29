@@ -12,6 +12,7 @@
 import { svg, polar, arcD, ticksD } from './svg.js';
 import { createSpring, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'orr-crest-orbit-style';
 const BONE = '236 230 216';
@@ -191,9 +192,7 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
 
   const schedule = () => {
     if (frame) return;
-    const raf = globalThis.requestAnimationFrame;
-    if (typeof raf === 'function') frame = raf(() => { frame = 0; layout(); });
-    else layout();
+    frame = requestUiFrame(() => { frame = 0; layout(); });
   };
   if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => schedule()); ro.observe(host); }
 
@@ -544,7 +543,7 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
     dispose() {
       if (ro) ro.disconnect();
       spring.stop();
-      if (frame && typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(frame);
+      if (frame) cancelUiFrame(frame);
       frame = 0;
       standDown();
       for (const n of [layer, centre]) if (n.parentNode) n.parentNode.removeChild(n);

@@ -10,6 +10,7 @@
 // RUN: node --test test/load-style-02-quiet-js-behind-veil.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 
 import { createBus } from '../src/core/eventBus.js';
 import { installTypeGovernor, governTree } from '../src/ui/orrery/typeGovernor.js';
@@ -124,14 +125,14 @@ test('typeGovernor: no reads or writes while the loading shell is up; the first 
   doc.getElementById = (id) => (id === 'screens' ? host : id === 'boot-overlay' ? veil.shell : null);
   installTypeGovernor(doc);
 
-  assert.equal(frames.length, 1, 'the visible screen queues a frame');
-  frames.shift()();
+  assert.equal(uiFrameClockBusy(), true, 'the visible screen queues a frame');
+  pumpUiFrame();
   assert.equal(reads.length, 0, 'the veil must stand the step down before even the measured read');
   assert.equal(fixture.writes.length, 0, 'no style write may land while the shell is up');
-  assert.equal(frames.length, 1, 'the screen stays queued for the frame after the shell lifts');
+  assert.equal(uiFrameClockBusy(), true, 'the screen stays queued for the frame after the shell lifts');
 
   veil.lift();
-  frames.shift()();
+  pumpUiFrame();
   assert.deepEqual(reads, [fixture.label], 'the first uncovered frame measures the label');
   assert.ok(fixture.writes.includes('letter-spacing'), 'the tracked-out label is governed once the veil lifts');
 });

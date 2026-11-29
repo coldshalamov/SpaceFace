@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createYardCarousel, yardRingPose } from '../src/ui/orrery/yardCarousel.js';
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 import { createHullRing } from '../src/ui/orrery/hullRing.js';
 
 const HOST_RECT = { left: 0, top: 0, width: 1440, height: 900 };
@@ -167,6 +168,7 @@ function installRaf() {
       rafNow += dt;
       const batch = rafQ.splice(0);
       for (const cb of batch) cb(rafNow);
+      pumpUiFrame(rafNow);
     }
   };
   const restore = () => { globalThis.requestAnimationFrame = prevRaf; globalThis.cancelAnimationFrame = prevCaf; };

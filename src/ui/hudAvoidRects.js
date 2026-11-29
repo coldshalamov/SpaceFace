@@ -1,4 +1,4 @@
-import { frameCostFixOn } from '../render/frameCostSwitches.js';
+import { requestUiFrame } from './uiFrameClock.js';
 // The rects a world label must not sit in (G16-04): the Swarm centre column's live children
 // (round callouts, the ignition countdown, PILE-UP / chain words), the Stage banner, and the HUD
 // corner panels. Read from the live DOM so a layout change is followed, never hard-coded; cached
@@ -222,9 +222,6 @@ const fontsWatched = new WeakSet();
 // An invalidation now re-reads on the next get() only once this long has passed since the last
 // read: at most ~7 reads a second, while a quiet HUD still follows a real change within a frame.
 export const AVOID_RECT_INVALIDATE_COALESCE_MS = 500;
-// ?rfx=-hudRects (or a live probe flip) restores the old every-invalidation / every-frame reads so
-// the saving can be measured against its absence in one page.
-const hudRectCacheOn = () => frameCostFixOn('hudRects');
 
 // Reading a rectangle straight after the frame's HUD writes makes the browser lay the whole page
 // out on the spot (5-118 ms a time in a round-6 Swarm fight). The browser lays the page out once per
@@ -277,9 +274,9 @@ export function afterLayout(doc, fn, opts = null) {
           phase.pending.clear();
           for (let i = done; i < run.length; i += 1) phase.pending.add(run[i]);
           for (const job of late) phase.pending.add(job);
-          if (!phase.nudgeQueued && phase.carry && typeof view.requestAnimationFrame === 'function') {
+          if (!phase.nudgeQueued && phase.carry) {
             phase.nudgeQueued = true;
-            view.requestAnimationFrame(phase.carry);
+            requestUiFrame(phase.carry);
           }
         }
       });
@@ -303,11 +300,12 @@ export function afterLayout(doc, fn, opts = null) {
   phase.carry = nudge;
   if (phase.running) {
     // Asked from inside the post-layout slot itself: nudging the sentinel now would make the
-    // observer loop on its own element, so the job takes the next frame's slot.
-    if (!phase.nudgeQueued && typeof view.requestAnimationFrame === 'function') {
+    // observer loop on its own element, so the job takes the next frame's slot (the UI frame clock
+    // nudges it from uiRoot.frame, inside the presented frame).
+    if (!phase.nudgeQueued) {
       phase.nudgeQueued = true;
-      view.requestAnimationFrame(nudge);
-    } else if (!phase.nudgeQueued) { phase.pending.delete(fn); return false; }
+      requestUiFrame(nudge);
+    }
   } else if (first || (!phase.nudgeQueued && clock() - phase.nudgedAt > 200)) {
     // A second nudge in one frame would put the sentinel back to its old size and cancel the
     // first; jobs left over from a frame that never rendered get a fresh nudge after a while.
@@ -319,7 +317,7 @@ export function afterLayout(doc, fn, opts = null) {
 // that never fires) is taken directly instead.
 const AFTER_LAYOUT_PATIENCE_MS = 400;
 
-function createRectSnapshot(doc, query, ttl, exclude, perFrameWhenOff = false, customNow = false) {
+function createRectSnapshot(doc, query, ttl, exclude, customNow = false) {
   let rows = [];
   let at = -Infinity;
   let lastReadAt = -Infinity;
@@ -357,16 +355,13 @@ function createRectSnapshot(doc, query, ttl, exclude, perFrameWhenOff = false, c
       } else {
         lastReadAt = t;
       }
-      const cacheOn = hudRectCacheOn();
-      const effectiveTtl = cacheOn
-        ? (!customNow && ttl >= 200 ? Math.max(ttl, 1000) : ttl)
-        : (perFrameWhenOff ? 0 : ttl);
-      const coalesceMs = cacheOn ? AVOID_RECT_INVALIDATE_COALESCE_MS : 0;
+      const effectiveTtl = !customNow && ttl >= 200 ? Math.max(ttl, 1000) : ttl;
+      const coalesceMs = AVOID_RECT_INVALIDATE_COALESCE_MS;
       if (t - at >= effectiveTtl || (dirty && t - at >= coalesceMs)) {
-        // The first read, a custom clock (tests) and the measurable old path read on the spot;
+        // The first read and a custom clock (tests) read on the spot;
         // every later refresh waits for this frame's own layout pass.
         if (asked && t - askedAt < AFTER_LAYOUT_PATIENCE_MS) return rows;
-        if (cacheOn && !customNow && at !== -Infinity && !asked && afterLayout(doc, readAfterLayout)) {
+        if (!customNow && at !== -Infinity && !asked && afterLayout(doc, readAfterLayout)) {
           asked = true;
           askedAt = t;
           at = t;
@@ -439,7 +434,7 @@ export function createAvoidRects(doc, opts = {}) {
     }
   } else {
     const query = [opts.selectors?.join(',') ?? defaultQuery, extraQuery].filter(Boolean).join(',');
-    snapshot = createRectSnapshot(doc, query, ttl, opts.exclude, false, customNow);
+    snapshot = createRectSnapshot(doc, query, ttl, opts.exclude, customNow);
   }
 
   let source;
@@ -485,11 +480,11 @@ export function createSelectorRects(doc, selectors, opts = {}) {
     const key = `${selectors}|${Math.max(ttlMs, 1000)}`;
     snapshot = byKey.get(key);
     if (!snapshot) {
-      snapshot = createRectSnapshot(doc, selectors, ttlMs, undefined, true, false);
+      snapshot = createRectSnapshot(doc, selectors, ttlMs, undefined, false);
       byKey.set(key, snapshot);
     }
   } else {
-    snapshot = createRectSnapshot(doc, selectors, ttlMs, opts.exclude, true, customNow);
+    snapshot = createRectSnapshot(doc, selectors, ttlMs, opts.exclude, customNow);
   }
   let source;
   let cache = [];

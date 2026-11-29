@@ -13,6 +13,7 @@ import { classifyImpactResponsibility } from '../combat/killCausality.js';
 import { targetDisplayName } from './targetPanel.js';
 import { counted } from './numberFormat.js';
 import { isSwarmGlass } from './swarmGlass.js';
+import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 
 
 const STYLE_ID = 'sf-sector-law-style';
@@ -334,7 +335,7 @@ export function createSectorLawPresenter(ctx) {
   const onResize = () => {
     if (resizeFrame) return;
     if (typeof requestAnimationFrame !== 'function') { syncFlightPlacement(); return; }
-    resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; if (!destroyed) syncFlightPlacement(); });
+    resizeFrame = requestUiFrame(() => { resizeFrame = 0; if (!destroyed) syncFlightPlacement(); });
   };
   if (typeof window !== 'undefined') window.addEventListener?.('resize', onResize);
 
@@ -473,7 +474,7 @@ export function createSectorLawPresenter(ctx) {
   function destroy() {
     if (destroyed) return;
     destroyed = true;
-    if (resizeFrame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(resizeFrame);
+    if (resizeFrame) cancelUiFrame(resizeFrame);
     if (typeof window !== 'undefined') window.removeEventListener?.('resize', onResize);
     registeredHud?.releaseExternalFlightCaption?.(root);
     registeredHud = null;
@@ -517,8 +518,9 @@ function injectStyle() {
      gas giant fills this corner, and the band tuner chip used to anchor inside the block. */
   #sf-sector-law { position:relative; width:100%; z-index:1070;
     box-sizing:border-box; padding:9px 11px 10px; pointer-events:none; contain:layout paint style;
-    background:rgba(10,14,20,.88);
-    backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    /* Opaque enough to hold the headline over a lit planet without a backdrop blur (flight floor:
+       no backdrop-filter over the live picture). */
+    background:rgba(10,14,20,.92);
     border:1px solid var(--hud-line, rgba(148,178,205,.2));
     border-radius:4px; box-shadow:0 14px 30px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.05);
     color:#e7edf5; text-shadow:${INK_SHADOW};

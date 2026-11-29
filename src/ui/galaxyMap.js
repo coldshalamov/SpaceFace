@@ -163,6 +163,7 @@ import {
   formatDurationS,
 } from './map/mapRouteRibbon.js';
 import { counted, pluralWord } from './numberFormat.js';
+import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 
 
 // ---------------------------------------------------------------------------------------------
@@ -5537,8 +5538,8 @@ export const galaxyMapScreen = {
     this._syncScaleButtons();
 
     // Cancel any prior animation frame before (re)starting so top-map re-show cannot stack rAF loops.
-    if (this._animFrame != null && typeof cancelAnimationFrame !== 'undefined') {
-      cancelAnimationFrame(this._animFrame);
+    if (this._animFrame != null) {
+      cancelUiFrame(this._animFrame);
       this._animFrame = null;
     }
 
@@ -5594,8 +5595,8 @@ export const galaxyMapScreen = {
     if (this._lockTimer) { clearTimeout(this._lockTimer); this._lockTimer = null; }
     this._lock = null;
     if (this._engageButton && this._engageButton.classList) this._engageButton.classList.remove('is-locking');
-    if (this._animFrame != null && typeof cancelAnimationFrame !== 'undefined') {
-      cancelAnimationFrame(this._animFrame);
+    if (this._animFrame != null) {
+      cancelUiFrame(this._animFrame);
     }
     this._animFrame = null;
     this._unsubscribeKills();
@@ -6032,10 +6033,10 @@ _stepAnimation(now) {
         return;
       }
       const keepAlive = galaxyMapScreen._stepAnimation(galaxyMapScreen._nowMs());
-      if (keepAlive) galaxyMapScreen._animFrame = requestAnimationFrame(frame);
+      if (keepAlive) galaxyMapScreen._animFrame = requestUiFrame(frame);
       else galaxyMapScreen._animFrame = null;
     };
-    this._animFrame = requestAnimationFrame(frame);
+    this._animFrame = requestUiFrame(frame);
   },
 
   onKey(event, ctx) {

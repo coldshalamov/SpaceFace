@@ -13,6 +13,7 @@
 import { svg } from './svg.js';
 import { createSpring } from './motion.js';
 import { injectOrrery } from './tokens.js';
+import { requestUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'sf-orrery-stopscale-style';
 const CSS = `
@@ -286,7 +287,7 @@ export function createStopScale({ row, width = 460, art = null, artSize = 72, ax
     for (const li of items()) ro.observe(li);
   }
   if (doc.fonts && doc.fonts.ready && typeof doc.fonts.ready.then === 'function') doc.fonts.ready.then(() => layout());
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => layout());
+  if (typeof requestAnimationFrame === 'function') requestUiFrame(() => layout());
   layout();
   return {
     el: wrap,
@@ -484,7 +485,7 @@ export function createStationRow({ row } = {}) {
   }
   for (const img of row.querySelectorAll('img')) if (!img.complete) img.addEventListener('load', () => measure(), { once: true });
   if (doc.fonts && doc.fonts.ready && typeof doc.fonts.ready.then === 'function') doc.fonts.ready.then(() => measure());
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => measure());
+  if (typeof requestAnimationFrame === 'function') requestUiFrame(() => measure());
   measure();
   return { el: face, update, measure, dispose() { spring.stop(); if (mo) mo.disconnect(); if (ro) ro.disconnect(); face.remove(); } };
 }
@@ -656,7 +657,7 @@ export function createTurntable({ row, host, anchor, art = null, artWidth = 150,
     for (const li of items()) ro.observe(li);
   }
   if (doc.fonts && doc.fonts.ready && typeof doc.fonts.ready.then === 'function') doc.fonts.ready.then(() => build());
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => build());
+  if (typeof requestAnimationFrame === 'function') requestUiFrame(() => build());
   build();
   return { el: wrap, update, layout: build, get geometry() { return g; }, dispose() { spring.stop(); if (mo) mo.disconnect(); if (ro) ro.disconnect(); wrap.remove(); } };
 }

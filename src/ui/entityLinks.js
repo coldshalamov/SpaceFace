@@ -30,6 +30,7 @@
 import { resolveEntity } from './entityResolver.js';
 import { pinKindForRef, isWatched, toggleWatchPin, watchlistPins } from './watchlist.js';
 import { ensurePopupsLayout } from './orrery/popupsLayouts.js';
+import { requestUiFrame } from './uiFrameClock.js';
 
 const MAX_BACK = 12;   // capped: the trail is a convenience, not a history feature (J6 owns history)
 
@@ -370,7 +371,7 @@ export function createEntityLinks(ctx) {
     if (bus && bus.emit) bus.emit('ui:entityDrawer', { open: true, ref });
     // One frame before `is-open` so the slide transition actually runs (adding both at once gives
     // the element no start value to transition from).
-    requestAnimationFrame(() => { if (drawer.isConnected) drawer.classList.add('is-open'); });
+    requestUiFrame(() => { if (drawer.isConnected) drawer.classList.add('is-open'); });
     try { drawer.focus({ preventScroll: true }); } catch (_) { try { drawer.focus(); } catch (__) {} }
     return true;
   }

@@ -14,6 +14,8 @@
 //     matchMedia fallback and an explicit opts override.
 // Every helper reads globals LAZILY (never at module scope) so `import` never touches the DOM — that
 // is what makes the modules import-safe in Node (scripts/check-ui-effects.mjs proves it).
+// Frames come from the one UI frame clock (uiFrameClock.js, pumped by uiRoot.frame), not a private rAF.
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 // The ONLY colour tokens an effect may resolve. Exported as data so the check can cross-reference
 // every getPropertyValue('--…') call against this allowlist (no off-palette hue can sneak in).
@@ -139,14 +141,14 @@ export function createRafDriver(tick) {
   }
   function schedule() {
     if (handle || typeof requestAnimationFrame === 'undefined') return;
-    handle = requestAnimationFrame(frame);
+    handle = requestUiFrame(frame);
   }
   return {
     start() { if (running) return; running = true; startTs = -1; schedule(); },
     stop() {
       running = false;
       startTs = -1;
-      if (handle && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(handle);
+      if (handle) cancelUiFrame(handle);
       handle = 0;
     },
     get running() { return running; },

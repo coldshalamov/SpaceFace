@@ -42,6 +42,7 @@ import {
   runNewGameStartTransition,
 } from './core/newGameStartTransition.js';
 import { applyAccessibility } from './ui/accessibility.js';
+import { onUiFrame } from './ui/uiFrameClock.js';
 import { ensureStylesheet as ensureStationStylesheet } from './ui/station/stationStyles.js';
 import { createLoadingPresenter } from './ui/loadingPresenter.js';
 import { mountStartupReportControl } from './ui/startupReportControl.js';
@@ -1783,7 +1784,8 @@ function noteFlightFrameMarks(state) {
 
 // The overlay hides before uiRoot's first screen necessarily paints — "title interactive"
 // is the frame a [data-screen] root is actually visible. Poll on presented frames until
-// it mounts (bounded: a wedged uiRoot leaves the mark absent, which the probe reports).
+// it mounts (bounded: a wedged uiRoot leaves the mark absent, which the probe reports). The check
+// rides the one UI frame clock (uiRoot.frame) and leaves it the frame the title is up.
 function markTitleInteractiveWhenScreenMounts() {
   const mounted = () => {
     for (const root of document.querySelectorAll('[data-screen]')) {
@@ -1796,11 +1798,10 @@ function markTitleInteractiveWhenScreenMounts() {
   };
   if (mounted()) { bootMarkOnce('title-interactive'); return; }
   let tries = 0;
-  const poll = () => {
-    if (mounted()) { bootMarkOnce('title-interactive'); return; }
-    if (++tries < 7200) requestAnimationFrame(poll); // ~2 min at 60 fps, then give up
-  };
-  requestAnimationFrame(poll);
+  onUiFrame(() => {
+    if (mounted()) { bootMarkOnce('title-interactive'); return false; }
+    return ++tries < 7200; // ~2 min at 60 fps, then give up
+  });
 }
 
 function loadingDetailForStage(stageOrId) {

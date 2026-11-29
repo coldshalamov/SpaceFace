@@ -16,6 +16,7 @@
 
 import { planConfirmCopy } from './kit/motion.js';
 import { getStage } from './stage.js';
+import { requestUiFrame } from './uiFrameClock.js';
 
 let _openResolver = null;   // tracks the currently-open dialog's resolver so only one is live at a time
 // The value a live dialog resolves on an "away" dismiss (dismissConfirm/Esc/backdrop when a
@@ -198,7 +199,7 @@ export function confirm(opts) {
     if (settled || root._sfConfirmToken !== token) return;
     if (!dialog.contains(document.activeElement)) focusInitial();
   };
-  requestAnimationFrame(() => {
+  requestUiFrame(() => {
     if (settled || root._sfConfirmToken !== token) return;
     root.classList.add('sf-confirm--in');
     recoverInitialFocus();

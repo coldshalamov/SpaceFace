@@ -11,6 +11,7 @@
 // No jsdom in this repo — the screen is mounted on a scoped fake DOM whose dossier parses the
 // accept node out of the real dossier markup (the pq024/probe pattern), and a fake clock + rAF
 // queue drives the hold and the drain deterministically.
+import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 import assert from 'node:assert/strict';
 
 let clockNow = 10_000;
@@ -239,6 +240,7 @@ async function main() {
     const q = rafState.queue;
     rafState.queue = [];
     for (const fn of q) if (fn) fn(clockNow);
+    pumpUiFrame(clockNow);
   };
   const advance = (totalMs, stepMs = 16) => {
     for (let t = 0; t < totalMs; t += stepMs) stepFrame(stepMs);

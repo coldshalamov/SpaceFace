@@ -15,6 +15,7 @@ import { svg, arcD, ticksD, polar } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { reducedMotion } from './motion.js';
 import { rollTo } from './text.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'orr-chain-beam-style';
 const BONE = '236 230 216';
@@ -161,9 +162,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
 
   const schedule = () => {
     if (frame) return;
-    const raf = globalThis.requestAnimationFrame;
-    if (typeof raf === 'function') frame = raf(() => { frame = 0; layout(); });
-    else layout();
+    frame = requestUiFrame(() => { frame = 0; layout(); });
   };
   if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => schedule()); ro.observe(host); }
 
@@ -194,9 +193,9 @@ export function createChainBeam(host, { onLayout = null } = {}) {
   let previewing = false;
   let driven = false; // a screen is driving a hold: no preview may start over it
   const now = () => (globalThis.performance && performance.now ? performance.now() : Date.now());
-  const raf = (fn) => (typeof globalThis.requestAnimationFrame === 'function' ? globalThis.requestAnimationFrame(fn) : 0);
+  const raf = (fn) => requestUiFrame(fn);
   function stopAnim() {
-    if (anim && typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(anim);
+    if (anim) cancelUiFrame(anim);
     anim = 0;
   }
   // when a unit sets out along its beam (fraction of the hold), and how long it travels: units are
@@ -582,7 +581,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
     dispose() {
       stopAnim();
       if (ro) ro.disconnect();
-      if (frame && typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(frame);
+      if (frame) cancelUiFrame(frame);
       frame = 0;
       standDown();
       if (layer.parentNode) layer.parentNode.removeChild(layer);

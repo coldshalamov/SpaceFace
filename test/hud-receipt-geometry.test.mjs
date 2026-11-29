@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parse } from '@babel/parser';
+import { HUD_ELEMENT_QUERY_STAND_INS } from './helpers/hudElementQueryStandIns.mjs';
 
 // Execute the production nested allocator/flush owners with a small DOM geometry boundary.
 // This checks ordering and placement; it does not simulate browser layout cost or pixels.
@@ -99,8 +100,6 @@ function fixture({ mode = 'shared', cards = 1, captionHeight = 56, captionSlot =
   const pendingTimers = [];
   const context = {
     Set,
-    // HUD-FRAME-BREADTH switches are off in the fixture: the live querySelectorAll stubs answer.
-    frameCostFixOn: () => false,
     // placeReceiptLane re-points the Swarm column observer from state.run (ac5fde80c2).
     state: { run: null },
     performance: { now: () => performanceNow },
@@ -131,7 +130,8 @@ function fixture({ mode = 'shared', cards = 1, captionHeight = 56, captionSlot =
   const extraCode = externalOwner ? [...extraOwners].filter(([name]) =>
     !['objectiveEdgeObstacles', 'invalidateObjectiveEdgeBoxes', 'invalidateTransientOverlayGeometry',
       'invalidateAndPlaceHudOverlays'].includes(name)).map(([, code]) => code).join('\n') : '';
-  const api = runInNewContext(`let receiptPlacementMode = ${JSON.stringify(mode)};
+  const api = runInNewContext(`${HUD_ELEMENT_QUERY_STAND_INS}
+    let receiptPlacementMode = ${JSON.stringify(mode)};
     let receiptGeometryRects = new Map();
     let keptQueryScopes = new Map();
     let receiptGeometryReusable = false;

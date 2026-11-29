@@ -7,6 +7,7 @@ import { NEW_GAME } from '../../data/newGameDefaults.js';
 import { createShipPreviewMount, dockInteriorIdForArchetype } from '../shipPreviewMount.js';
 import { el, reducedMotion } from '../kit/index.js';
 import { hullPosterUrl } from '../hullPosters.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 // The title's drift: ≈ 3.4° per second. The sheet says the hull turns very slowly, never spins.
 const DRIFT_RAD_PER_S = 0.06;
@@ -139,7 +140,7 @@ export function createStageHull(stageEl, {
   }
 
   function stopDrift() {
-    if (driftRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(driftRaf);
+    if (driftRaf) cancelUiFrame(driftRaf);
     driftRaf = 0;
   }
   function startDrift() {
@@ -179,9 +180,9 @@ export function createStageHull(stageEl, {
         pendingRad = 0;
         try { mount.rotateBy(rad); } catch (_) {}
       }
-      driftRaf = requestAnimationFrame(tick);
+      driftRaf = requestUiFrame(tick);
     };
-    driftRaf = requestAnimationFrame(tick);
+    driftRaf = requestUiFrame(tick);
   }
 
   function activate(ctx) {

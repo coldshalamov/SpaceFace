@@ -1,4 +1,3 @@
-import { frameCostFixOn } from '../../render/frameCostSwitches.js';
 import { resolveCollisionProxyManifest, proxyWorldPrimitives, resolveDockAnchor } from '../../data/collisionProxyManifests.js';
 import { canvasFont } from '../canvasFonts.js';
 import { formatDistance } from '../units.js';
@@ -170,7 +169,7 @@ function createHatchPattern(ctx, doc, strokeColor, spacing = 7, lineWidth = 1.15
 // glyph atlas: stroked canvas text re-shaped every repaint cost the scope ~1.7 ms a frame in a
 // round-6 Swarm fight (one font parse + stroke + fill per cluster). A sprite is drawn once per
 // (text, colour, font) and blitted after; until the page fonts settle the label draws directly so
-// a fallback face is never frozen into the cache. ?rfx=-minimapGlyphs restores direct text.
+// a fallback face is never frozen into the cache.
 const COUNT_GLYPH_PAD = 2;
 function createCountGlyphCache(doc, dpr) {
   const sprites = new Map();
@@ -190,7 +189,7 @@ function createCountGlyphCache(doc, dpr) {
   return function drawCount(ctx, text, x, y, color, font) {
     const fonts = doc && doc.fonts;
     const settled = !fonts || fonts.status === 'loaded';
-    if (!settled || !frameCostFixOn('minimapGlyphs') || !doc || typeof doc.createElement !== 'function') {
+    if (!settled || !doc || typeof doc.createElement !== 'function') {
       direct(ctx, text, x, y, color, font);
       return;
     }
@@ -2050,10 +2049,9 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
       ctx.save();
       paintLabelPlate(ctx, tagged, placed.x, placed.y, placed.w, placed.h);
       const midY = placed.y + placed.h * 0.5 + 0.5;
-      if (measured >= 0 && frameCostFixOn('hudText')) drawLabelRuns(ctx, weight, placed.x + padX, midY);
+      if (measured >= 0) drawLabelRuns(ctx, weight, placed.x + padX, midY);
       else {
-        // No detached canvas on this host (or ?rfx=-hudText, the measurable old path): draw the
-        // words directly.
+        // No detached canvas on this host: draw the words directly.
         const text = `${steady || ''}${changing || ''}`;
         ctx.font = canvasFont(weight, 12, 'read');
         ctx.textAlign = 'left';

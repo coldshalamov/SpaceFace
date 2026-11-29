@@ -7,6 +7,7 @@ import {
   paintLegend,
   pin,
 } from './fhChrome.js';
+import { requestUiFrame } from '../../uiFrameClock.js';
 
 const STYLE_ID = 'sf-station-events-fh';
 
@@ -105,7 +106,7 @@ export function watchEvents(root) {
     if (!watching && !recordsMayCarryStationHost(records)) return;
     scheduled = true;
     const run = () => { scheduled = false; kick(doc); };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    if (typeof requestAnimationFrame === 'function') requestUiFrame(run);
     else run();
   };
   observer = new MutationObserver(onMut);

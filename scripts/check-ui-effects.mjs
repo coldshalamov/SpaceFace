@@ -44,10 +44,15 @@ assert.equal(typeof uiPrimitives.trace, 'function', 'uiPrimitives.trace should i
 console.log('ok   import-before-DOM — the effect layer imports in Node without a document');
 
 // ───────────────────────────────────────────────────────────────────────────
-// Fake DOM + deferred rAF (installed AFTER the import-safety proof above).
+// Fake DOM + the UI frame clock (installed AFTER the import-safety proof above). Effects schedule on
+// the one UI frame clock (src/ui/uiFrameClock.js), which uiRoot.frame pumps in the game; here the
+// check pumps it. `rafPending.size` reads "anything waiting on the clock".
 // ───────────────────────────────────────────────────────────────────────────
-const rafPending = new Map();
-let rafSeq = 0;
+const uiClock = await import(new URL('../src/ui/uiFrameClock.js', import.meta.url).href);
+const rafPending = {
+  get size() { return uiClock.uiFrameClockBusy() ? 1 : 0; },
+  clear() { uiClock.resetUiFrameClockForTests(); },
+};
 
 function makeCtx() {
   const ctx = { __calls: 0, fillStyle: '', strokeStyle: '', globalAlpha: 1, font: '', textAlign: '', textBaseline: '', lineWidth: 1 };
@@ -136,8 +141,9 @@ function installDom() {
     matchMedia() { return { matches: false, addEventListener() {}, removeEventListener() {} }; },
   };
   globalThis.getComputedStyle = globalThis.window.getComputedStyle;
-  globalThis.requestAnimationFrame = (fn) => { const id = ++rafSeq; rafPending.set(id, fn); return id; };
-  globalThis.cancelAnimationFrame = (id) => { rafPending.delete(id); };
+  // A frame host exists (effects check for one); the frames themselves come from the UI clock.
+  globalThis.requestAnimationFrame = () => 0;
+  globalThis.cancelAnimationFrame = () => {};
   return document;
 }
 
@@ -147,9 +153,7 @@ function flush(maxSteps = 1000, dt = 16) {
   let ts = 0; let steps = 0;
   while (rafPending.size && steps < maxSteps) {
     ts += dt; steps++;
-    const batch = [...rafPending.values()];
-    rafPending.clear();
-    for (const fn of batch) fn(ts);
+    uiClock.pumpUiFrame(ts);
   }
   if (rafPending.size) { rafPending.clear(); throw new Error(`rAF did not settle within ${maxSteps} frames — a bounded effect is free-running`); }
   return steps;

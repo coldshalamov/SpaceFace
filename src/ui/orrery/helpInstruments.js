@@ -17,6 +17,7 @@ import { createSpring, reducedMotion, onFrame } from './motion.js';
 import { injectOrrery } from './tokens.js';
 import { rollTo } from './text.js';
 import { hullPosterUrl } from '../hullPosters.js';
+import { cancelUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'orr-help-instruments-style';
 // Hero renders made for Help where the shared set has none (tools/art/render_hull.py, the game's own GLBs;
@@ -246,7 +247,7 @@ function observe(host, fn) {
   if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(schedule); ro.observe(host); }
   return {
     schedule,
-    stop() { if (ro) ro.disconnect(); if (frame && typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(frame); frame = 0; },
+    stop() { if (ro) ro.disconnect(); if (frame) cancelUiFrame(frame); frame = 0; },
   };
 }
 

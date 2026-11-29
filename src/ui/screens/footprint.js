@@ -30,6 +30,7 @@ import { injectFootprintLayouts } from '../orrery/footprintLayouts.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { crestUrl } from '../orrery/crestOrbit.js';
 import { counted } from '../numberFormat.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 
 /** The bounty's produced token (assets/ui/generated/footprint/manifest.json); a chain carries its power's crest. */
@@ -681,7 +682,7 @@ export const footprintScreen = {
       this._resizeHandler = null;
     }
     if (this._raf) {
-      cancelAnimationFrame(this._raf);
+      cancelUiFrame(this._raf);
       this._raf = 0;
     }
     this._pendingFocusKey = null;
@@ -1098,8 +1099,8 @@ export const footprintScreen = {
   },
 
   _queueEdgeDraw() {
-    if (this._raf) cancelAnimationFrame(this._raf);
-    this._raf = requestAnimationFrame(() => {
+    if (this._raf) cancelUiFrame(this._raf);
+    this._raf = requestUiFrame(() => {
       this._raf = 0;
       this._drawEdges();
     });

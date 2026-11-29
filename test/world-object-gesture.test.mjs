@@ -1078,13 +1078,14 @@ test('world sweep under a still cursor is latched — hover never strobes at pic
       state.render.meshes.get(hostile.id).position.set(0, 0, 0);
       state.render.scene.updateMatrixWorld(true);
 
+      // Idle repicks run at the HUD readout rate (hudRates.js, 5 Hz) while something is hovered.
       // Idle-cadence repick 1 sees the hostile once — a single sighting must not switch.
-      woi.tick(0.13);
+      woi.tick(0.2);
       assert.equal(woi.diagnostics().hoverId, rock.id,
         'one pick under a still cursor does not retarget the hover');
 
       // Repick 2 agrees — the sweep is real, not jitter, so the hover follows.
-      woi.tick(0.13);
+      woi.tick(0.2);
       assert.equal(woi.diagnostics().hoverId, hostile.id,
         'a sustained sweep retargets after two agreeing picks');
 
@@ -1092,11 +1093,11 @@ test('world sweep under a still cursor is latched — hover never strobes at pic
       hostile.pos.x = 250; hostile.pos.z = 250;
       state.render.meshes.get(hostile.id).position.set(250, 0, 250);
       state.render.scene.updateMatrixWorld(true);
-      woi.tick(0.13);
+      woi.tick(0.2);
       assert.equal(woi.diagnostics().hoverId, hostile.id,
         'a first empty pick does not blink the hover off');
       now += 200;
-      woi.tick(0.13);
+      woi.tick(0.2);
       assert.equal(woi.diagnostics().hoverId, null,
         'a sustained empty pick retires the hover');
     } finally {
@@ -1235,5 +1236,26 @@ test('destroy disconnects the observer once and drops the invalidation listeners
     woi.destroy();
     assert.equal(counter.reads, 0, 'a stale observer delivery after destroy is inert');
     assert.equal(ro.disconnects, 1, 'a second destroy cannot double-disconnect');
+  });
+});
+
+test('a still cursor over empty space under a still view never re-raycasts; a moving view does, at the readout rate', () => {
+  // HUD frame cost: hover picking walks every mesh root, so it runs only when its answer can change.
+  withWorldObjectHarness(({ state, canvas, woi }) => {
+    const pt = { x: 20, y: 20 };
+    state.input.pointerScreen = { x: pt.x, y: pt.y, active: true };
+    canvas.dispatch('mousemove', { target: canvas, clientX: pt.x, clientY: pt.y });
+    woi.tick(1 / 60);
+    assert.equal(woi.diagnostics().hoverId, null, 'precondition: nothing under the cursor');
+    const settled = woi.diagnostics().picks;
+    for (let i = 0; i < 120; i++) woi.tick(1 / 60);
+    assert.equal(woi.diagnostics().picks, settled, 'two still seconds cost no picks');
+
+    state.render.camera.position.x += 5;
+    state.render.camera.updateMatrixWorld(true);
+    for (let i = 0; i < 60; i++) woi.tick(1 / 60);
+    const moved = woi.diagnostics().picks - settled;
+    assert.ok(moved >= 1, 'a view that moved under the cursor repicks');
+    assert.ok(moved <= 1, 'one view move is one pick, not a pick per frame');
   });
 });

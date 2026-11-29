@@ -33,6 +33,7 @@
 // stands down until it lifts — the task stays queued and resumes on the next frame.
 
 import { afterLayout } from '../hudAvoidRects.js';
+import { requestUiFrame } from '../uiFrameClock.js';
 import { loadingShellVisible } from '../../localization/idleWarmPolicy.js';
 
 export const TYPE_GOVERNOR = Object.freeze({
@@ -218,7 +219,8 @@ export function installTypeGovernor(doc = globalThis.document) {
       let ran = false;
       const slice = () => { if (ran) return; ran = true; frame = 0; run(visible, cfg.visibleBudgetMs); pump(); };
       // A window that is not rendering never reaches the post-layout slot: the timer covers it.
-      frame = win.requestAnimationFrame(() => { if (!afterLayout(doc, slice)) slice(); else win.setTimeout(slice, 300); });
+      // The visible slice rides the one UI frame clock (uiRoot.frame), then the post-layout slot.
+      frame = requestUiFrame(() => { if (!afterLayout(doc, slice)) slice(); else win.setTimeout(slice, 300); });
     }
     if (!visible.length && hidden.length && !idle) {
       // No forced idle timeout: the prewarm backlog must wait for a genuinely idle slice. A

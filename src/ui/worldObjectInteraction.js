@@ -1,4 +1,3 @@
-import { frameCostFixOn } from '../render/frameCostSwitches.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { releaseWindowOpen, throwActionCue } from './throwCue.js';
@@ -25,6 +24,7 @@ import { lineLessonBody } from '../data/lineProgression.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { verbBindingLabel } from '../onboarding/verbSpeech.js';
+import { HUD_RATES } from './hudRates.js';
 
 function hasOwn(o, k) {
   return !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -205,20 +205,52 @@ export function createWorldObjectInteraction(ctx, screenManager) {
         hoverPickTask = tasks.register('hover-pick', () => {
           hoverPickJobRanAt = (typeof performance !== 'undefined' && performance.now)
             ? performance.now() : Date.now();
-          if (!frameCostFixOn('hudBreadth')) return;
           const job = queuedHoverPick;
           queuedHoverPick = null;
           if (!job || destroyed || !acceptingInput()) return;
           const hit = pickAt(job.pt);
           applyHoverPick(hit && hit.entity ? hit.entity : null, job.deliberate);
           publishHover();
-        }, { hz: 8 });
+        }, { hz: HUD_RATES.readouts });
       }
     } catch (_) { hoverPickTask = null; }
     return hoverPickTask;
   }
   let lastRepickX = null;
   let lastRepickY = null;
+  // Hover picking walks every mesh root (render/worldObjectPicking.js), so it runs only when its
+  // answer can change: the pointer moved, the view moved under a still pointer by at least
+  // HOVER_VIEW_SHIFT_PX, or something is hovered (it may slide out from under the cursor) — and
+  // never faster than the HUD readout rate (hudRates.js), except a jump / first pick / layout change.
+  const HOVER_PICK_INTERVAL_S = 1 / HUD_RATES.readouts;
+  const HOVER_VIEW_SHIFT_PX = 2;
+  const pickedView = { x: NaN, y: NaN, z: NaN, qx: NaN, qy: NaN, qz: NaN, qw: NaN, zoom: NaN, fov: NaN };
+  function notePickedView() {
+    const cam = state.render && state.render.camera;
+    const p = cam && cam.position, q = cam && cam.quaternion;
+    if (!p) { pickedView.x = NaN; return; }
+    pickedView.x = p.x; pickedView.y = p.y; pickedView.z = p.z;
+    pickedView.qx = q ? q.x : 0; pickedView.qy = q ? q.y : 0; pickedView.qz = q ? q.z : 0; pickedView.qw = q ? q.w : 1;
+    pickedView.zoom = Number.isFinite(cam.zoom) ? cam.zoom : 1;
+    pickedView.fov = Number.isFinite(cam.fov) ? cam.fov : 50;
+  }
+  /** How far (px) the picture has moved under a still pointer since the last pick. */
+  function viewShiftSincePickPx() {
+    const cam = state.render && state.render.camera;
+    const p = cam && cam.position, q = cam && cam.quaternion;
+    if (!p || !Number.isFinite(pickedView.x)) return Infinity;
+    if (q && (Math.abs(q.x - pickedView.qx) + Math.abs(q.y - pickedView.qy)
+      + Math.abs(q.z - pickedView.qz) + Math.abs(q.w - pickedView.qw)) > 1e-4) return Infinity;
+    const zoom = Number.isFinite(cam.zoom) ? cam.zoom : 1;
+    const fov = Number.isFinite(cam.fov) ? cam.fov : 50;
+    if (zoom !== pickedView.zoom || fov !== pickedView.fov) return Infinity;
+    // Distance to the play plane stands in for depth: px per world unit at that depth.
+    const depth = Math.max(1, Math.abs(p.y));
+    const pxPerUnit = (viewport.height || 1) * zoom / (2 * depth * Math.tan((fov * Math.PI) / 360));
+    const lateral = Math.hypot(p.x - pickedView.x, p.z - pickedView.z) * pxPerUnit;
+    const dolly = (Math.abs(p.y - pickedView.y) / depth) * (viewport.height || 1) * 0.5;
+    return lateral + dolly;
+  }
   let previewTextKey = '';
   // The massline preview elements live under the persistent #sf-ml2 mount. Keep each found
   // element while it stays connected — the document queries ran on every hovered-entity frame.
@@ -438,8 +470,10 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     repickIdleS = Infinity;
   }
 
+  let pickCount = 0;
   function pickAt(pt) {
     if (!pt) return null;
+    pickCount += 1;
     if (viewportDirty || !viewportObserved) refreshViewport();
     return picker.pick(pt.x - viewport.left, pt.y - viewport.top);
   }
@@ -791,11 +825,16 @@ export function createWorldObjectInteraction(ctx, screenManager) {
         // Without a ResizeObserver the cached bounds can lie at any time; only the
         // observed path may sit out a repick.
         // Raycasting the whole scene is the expensive part of this tick. Pointer drift
-        // repicks at ~7 Hz; a jump (> 48 px), layout change, or first pick is immediate.
+        // repicks at the HUD readout rate; a jump (> 48 px), layout change, or first pick is
+        // immediate. A still pointer repicks only when the view moved under it or something is
+        // hovered (it can slide away), at the same rate — never on a bare clock.
         const sweep = lastRepickX == null || viewportInvalidated
           || Math.abs(pt.x - lastRepickX) > 48
           || Math.abs(pt.y - lastRepickY) > 48;
-        if ((moved && (sweep || repickIdleS >= 0.14)) || !viewportObserved || repickIdleS >= 0.125) {
+        const due = repickIdleS >= HOVER_PICK_INTERVAL_S;
+        const answerCanChange = moved || !!hoverEntity || hoverCandidateId != null
+          || viewShiftSincePickPx() >= HOVER_VIEW_SHIFT_PX;
+        if (sweep || !viewportObserved || (due && answerCanChange)) {
           repickIdleS = 0;
           const deliberateMove = viewportInvalidated || lastRepickX == null
             || Math.abs(pt.x - lastRepickX) > HOVER_SWEEP_MOVE_PX
@@ -803,10 +842,11 @@ export function createWorldObjectInteraction(ctx, screenManager) {
           viewportInvalidated = false;
           lastRepickX = pt.x;
           lastRepickY = pt.y;
+          notePickedView();
           const task = hoverPickJob();
           const nowMs = (typeof performance !== 'undefined' && performance.now)
             ? performance.now() : Date.now();
-          const schedulerLive = !!task && frameCostFixOn('hudBreadth')
+          const schedulerLive = !!task
             && nowMs - hoverPickJobRanAt < 250;
           if (schedulerLive) {
             queuedHoverPick = { pt, deliberate: deliberateMove };
@@ -850,6 +890,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     diagnostics() {
       return {
         hoverId,
+        picks: pickCount,
         hoverName: hoverEntity ? interactionDisplayName(hoverEntity) : null,
         gestureActive,
         gestureTargetId,

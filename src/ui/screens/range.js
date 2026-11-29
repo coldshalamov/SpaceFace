@@ -51,6 +51,7 @@ import {
   POWER_RUNG_IDS,
 } from '../../data/rangeRails.js';
 import { pluralWord } from '../numberFormat.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 
 // THE RANGE (F4). Field Hardware EDGE: the drill box on the sky; the teaching voice as one
@@ -3230,7 +3231,7 @@ export const rangeScreen = {
       // If this high-refresh frame did not advance fixed simulation time, keep the run status
       // current without repeating the full chrome/beam/rail synchronization.
       if (!stepped) this._syncRun();
-      if (!this._shouldPark()) this._rafId = requestAnimationFrame(this._renderFrame);
+      if (!this._shouldPark()) this._rafId = requestUiFrame(this._renderFrame);
     };
   },
 
@@ -3287,7 +3288,7 @@ export const rangeScreen = {
     this._settleIn();
 
     this._wakeLoop();
-    requestAnimationFrame(() => {
+    requestUiFrame(() => {
       if (this._active && this._els && this._els.canvas && typeof this._els.canvas.focus === 'function') {
         this._els.canvas.focus({ preventScroll: true });
       }
@@ -3319,7 +3320,7 @@ export const rangeScreen = {
     this._toggleConeQueued = false;
     this._toggleSkimQueued = false;
     if (this._rafId) {
-      cancelAnimationFrame(this._rafId);
+      cancelUiFrame(this._rafId);
       this._rafId = 0;
     }
     if (typeof window !== 'undefined') {
@@ -4220,7 +4221,7 @@ export const rangeScreen = {
   _wakeLoop() {
     if (!this._active) return;
     if (this._rafId) return;
-    this._rafId = requestAnimationFrame(this._renderFrame);
+    this._rafId = requestUiFrame(this._renderFrame);
   },
 
   _shouldPark() {

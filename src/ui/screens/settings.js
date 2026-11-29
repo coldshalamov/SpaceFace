@@ -66,6 +66,7 @@ import {
   normalizeTouchScale,
   readTouchOverlayConfig,
 } from '../../systems/touch.js';
+import { requestUiFrame } from '../uiFrameClock.js';
 
 const TOUCH_LAYOUT_LABELS = Object.freeze({
   standard: 'Right hand — gun and tether on the right; the stick appears where you touch',
@@ -694,7 +695,7 @@ export const settingsScreen = {
       pane.addEventListener('scroll', syncMore, { passive: true });
       more.addEventListener('click', () => { pane.scrollBy({ top: Math.max(120, pane.clientHeight * 0.8), behavior: 'smooth' }); });
       if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(syncMore); ro.observe(pane); }
-      if (typeof MutationObserver === 'function') { new MutationObserver(() => requestAnimationFrame(syncMore)).observe(pane, { childList: true }); }
+      if (typeof MutationObserver === 'function') { new MutationObserver(() => requestUiFrame(syncMore)).observe(pane, { childList: true }); }
     }
 
     const foot = el('footer', 'k-foot');

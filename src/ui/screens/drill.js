@@ -23,6 +23,7 @@ import { prefersReducedMotion } from '../effects/effectRuntime.js';
 import { formatBindingCode, resolveActionCodes } from '../../systems/input.js';
 import { injectOrrery } from '../orrery/tokens.js';
 import { stagger, reducedMotion } from '../orrery/motion.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const { COLS, ROWS, TILE, SCAN_RADIUS, SCAN_COOLDOWN_S, SCAN_ACTIVE_S, GAS_TELL_RADIUS } = DRILL_CONST;
 const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
@@ -1526,7 +1527,7 @@ export const drillScreen = {
 
     function announce(text) {
       srStatus.textContent = '';
-      requestAnimationFrame(() => { srStatus.textContent = text; });
+      requestUiFrame(() => { srStatus.textContent = text; });
     }
 
     // Sidebar receipt feed. Consecutive duplicates collapse instead of stacking over the board.
@@ -2146,7 +2147,7 @@ export const drillScreen = {
     }
 
     function frame(now) {
-      rafId = requestAnimationFrame(frame);
+      rafId = requestUiFrame(frame);
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
 
@@ -3031,16 +3032,16 @@ export const drillScreen = {
       canvas.addEventListener('mouseleave', onMouseLeave);
       
       last = performance.now();
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(frame);
-      requestAnimationFrame(() => canvas.focus({ preventScroll: true }));
+      cancelUiFrame(rafId);
+      rafId = requestUiFrame(frame);
+      requestUiFrame(() => canvas.focus({ preventScroll: true }));
       this._active = true;
     };
 
     const stopSession = () => {
       if (!this._active) return;
       this._active = false;
-      cancelAnimationFrame(rafId);
+      cancelUiFrame(rafId);
       inputController.cancel();
       strataCanvas = null;
       strataCtx = null;
@@ -3094,7 +3095,7 @@ function triggerDockFade(show) {
     fade.hidden = false;
     fade.setAttribute('aria-hidden', 'false');
     fade.style.pointerEvents = 'auto';
-    requestAnimationFrame(() => fade.classList.add('active'));
+    requestUiFrame(() => fade.classList.add('active'));
   } else {
     fade.classList.remove('active');
     setTimeout(() => {
@@ -3225,7 +3226,7 @@ function showDrillSummaryModal(yieldLog) {
 
   root.appendChild(modal);
   setTimeout(() => modal.classList.add('active'), 20);
-  requestAnimationFrame(() => closeBtn.focus());
+  requestUiFrame(() => closeBtn.focus());
 }
 
 function drawAugerDrillBit(ctx2d, x, y, size, angle, time) {

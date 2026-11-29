@@ -3,6 +3,7 @@ import { cabinetBoardRows, loadCrucibleMeta, submitCabinetInitials, roundProgres
   utcDateKeyNow, dailySeedForDateKey } from '../systems/survivalRecords.js';
 import { survivalArenaById } from '../data/survivalArenas.js';
 import { EQUIPMENT_GLYPHS } from './orrery/equipmentGlyphs.js';
+import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 
 const quantize = (value, scale) => Math.round((Number(value) || 0) * scale) / scale || 0;
 const pose = entity => ({ id: entity.id, x: quantize(entity.pos?.x, 10), z: quantize(entity.pos?.z, 10),
@@ -75,7 +76,7 @@ export function drawCabinetFrame(ctx, canvas, frame, { Path = globalThis.Path2D,
 /** Lifecycle is armed by the visible door, then waits eight input-free seconds. */
 export function createCabinetAttract({ host, tape, doc = host?.ownerDocument,
   now = () => performance.now(), schedule = (fn, delay) => setTimeout(fn, delay), cancel = id => clearTimeout(id),
-  requestFrame = fn => requestAnimationFrame(fn), cancelFrame = id => cancelAnimationFrame(id),
+  requestFrame = fn => requestUiFrame(fn), cancelFrame = id => cancelUiFrame(id),
   reducedMotion = () => false } = {}) {
   let canvas, ctx;
   try { canvas = doc.createElement('canvas'); ctx = canvas.getContext('2d'); } catch { /* optional preview */ }

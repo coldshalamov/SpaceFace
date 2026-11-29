@@ -47,6 +47,7 @@ import { findStarterBay, miningNextStep } from './progressionGuide.js';
 import { findFactoryBay, findFactoryRoute } from './networkRoute.js';
 import { firstTunnelControl } from './miningEntryFeedback.js';
 import { pluralWord } from '../numberFormat.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 
 // PQ-130.06 — the cursor lens (law §6.4) landed and the context bay is gone (law §10). Timings
@@ -850,7 +851,7 @@ export const asteroidScreen = {
 
     function announce(text) {
       srStatus.textContent = '';
-      requestAnimationFrame(() => { srStatus.textContent = text; });
+      requestUiFrame(() => { srStatus.textContent = text; });
     }
 
     // ---------- session + render state ----------
@@ -3172,7 +3173,7 @@ export const asteroidScreen = {
     // The 3D scene is continuously lit (emissive pulses, headlight, camera settle), so it renders
     // every frame while the screen is up.
     function frame(now) {
-      rafId = requestAnimationFrame(frame);
+      rafId = requestUiFrame(frame);
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (!boardPublication.poll()) {
@@ -3333,9 +3334,9 @@ export const asteroidScreen = {
       }
 
       last = performance.now();
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(frame);
-      requestAnimationFrame(() => canvas.focus({ preventScroll: true }));
+      cancelUiFrame(rafId);
+      rafId = requestUiFrame(frame);
+      requestUiFrame(() => canvas.focus({ preventScroll: true }));
       this._active = true;
     };
 
@@ -3352,7 +3353,7 @@ export const asteroidScreen = {
       currentSiteId = null;
       if (!screen._active) return;
       screen._active = false;
-      cancelAnimationFrame(rafId);
+      cancelUiFrame(rafId);
       controller.cancel();
       delete wrap.dataset.session;
       guideToggle.hidden = true; // the cold screen teaches nothing (F6)
@@ -3409,7 +3410,7 @@ export const asteroidScreen = {
         fade.hidden = false;
         fade.setAttribute('aria-hidden', 'false');
         fade.style.pointerEvents = 'auto';
-        requestAnimationFrame(() => fade.classList.add('active'));
+        requestUiFrame(() => fade.classList.add('active'));
       }
       const camCtrl = state.render && state.render.cameraCtrl;
       if (camCtrl && typeof camCtrl.pushZoom === 'function') camCtrl.pushZoom(0.18, 0.7);

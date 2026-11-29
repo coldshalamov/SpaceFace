@@ -33,6 +33,7 @@ import {
   pilotNodeStanding,
 } from '../../data/pilotTree.js';
 import { adventureRespecFee, adventureXpForLevel } from '../../data/pilotAdventure.js';
+import { requestUiFrame } from '../uiFrameClock.js';
 
 export const PILOT_TREE_SCREEN_ID = 'pilotTree';
 export const PILOT_NODE_INTENT = 'pilot:nodeRequested';
@@ -385,7 +386,7 @@ export const pilotTreeScreen = {
     }
     if (this._markCssReady) this._markCssReady();
     const focus = () => { if (this._sky && this._root && this._root.isConnected) this._sky.focusChosen(); };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(focus)); else focus();
+    if (typeof requestAnimationFrame === 'function') requestUiFrame(() => requestUiFrame(focus)); else focus();
   },
 
   onHide() { cue('close'); },

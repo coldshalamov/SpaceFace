@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 import assert from 'node:assert/strict';
 
 import {
@@ -430,6 +431,7 @@ function mountTestFixture(options = {}) {
     flushRaf() {
       const pending = rafQueue.splice(0);
       for (const fn of pending) fn();
+      pumpUiFrame();
     },
     restore() {
       hudInstance.destroy();

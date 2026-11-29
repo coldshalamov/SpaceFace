@@ -123,7 +123,8 @@ test('the full chart teaches the exact vocabulary and brackets the actual live o
   assert.match(bridge, /screenModule\._clickTargets/,
     'the overlay must consume the chart authority instead of reimplementing projection');
   assert.match(bridge, /import\('\.\.\/galaxyMap\.js'\)/);
-  assert.match(bridge, /requestAnimationFrame\(draw\)/);
+  // The bracket follows the chart on the one UI frame clock (uiFrameClock.js), not a private rAF.
+  assert.match(bridge, /requestUiFrame\(draw\)/);
   assert.match(bridge, /visibilityOwner\.style\.display === 'none'/,
     'the overlay loop must sleep with the cached chart screen');
   assert.doesNotMatch(bridge, /if \(!root \|\| rootStates\.has\(root\)\)/,

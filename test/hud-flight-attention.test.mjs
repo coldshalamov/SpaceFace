@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext as runOwnerInNewContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
+import { HUD_ELEMENT_QUERY_STAND_INS } from './helpers/hudElementQueryStandIns.mjs';
 
 import {
   admitReceipt,
@@ -65,9 +66,9 @@ function collectReceiptHelpers(node) {
 collectReceiptHelpers(parse(HUD_SRC, { sourceType: 'module' }));
 assert.equal(receiptHelperOwners.length, receiptHelperNames.size);
 function runInNewContext(code, context) {
-  return runOwnerInNewContext(`var receiptPlacementMode = 'shared'; var receiptGeometryRects = null;
+  return runOwnerInNewContext(`${HUD_ELEMENT_QUERY_STAND_INS}
+    var receiptPlacementMode = 'shared'; var receiptGeometryRects = null;
     var keptQueryScopes = new Map();
-    var frameCostFixOn = typeof frameCostFixOn !== 'undefined' ? frameCostFixOn : () => false;
     ${receiptHelperOwners.join('\n')};\n${code}`, context);
 }
 
@@ -714,7 +715,9 @@ test('short landscape flight text uses the gap between the camera key and radar'
   const dock = { left: 612, right: 760, top: 95, bottom: 260, width: 148, height: 165 };
   const keyNode = { isConnected: true, getBoundingClientRect: () => key };
   const context = {
-    document: { documentElement: { getAttribute: () => '1' } },
+    // The key is found the shipped way: #race-tape, then its options trigger inside it.
+    document: { documentElement: { getAttribute: () => '1' },
+      querySelector: (sel) => (sel === '#race-tape' ? { querySelector: () => keyNode } : null) },
     root: { querySelector: () => keyNode },
     plateBox: (el) => el?.getBoundingClientRect?.() || null,
     objectiveEdgeObstacles: () => ({ rail: null, right: dock }),

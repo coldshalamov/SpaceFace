@@ -13,6 +13,7 @@
 import { svg } from './svg.js';
 import { createSpring, onFrame, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
+import { requestUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'sf-orrery-yard-style';
 const CSS = `
@@ -204,7 +205,7 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
     const nearest = lis.reduce((best, _, i) => (Math.abs(wrapDeg(i * step - r)) < Math.abs(wrapDeg(best * step - r)) ? i : best), 0);
     if (lastFront !== -1 && nearest !== lastFront && !reducedMotion()) {
       for (const b of [bead, beadBloom]) b.classList.add('is-detent');
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(() => { for (const b of [bead, beadBloom]) b.classList.remove('is-detent'); }));
+      if (typeof requestAnimationFrame === 'function') requestUiFrame(() => requestUiFrame(() => { for (const b of [bead, beadBloom]) b.classList.remove('is-detent'); }));
     }
     lastFront = nearest;
     if (typeof onTurn === 'function' && lis.length) {
@@ -332,7 +333,7 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
     buildDirty = true;
     if (buildFrame) return;
     buildFrame = true;
-    requestAnimationFrame(() => {
+    requestUiFrame(() => {
       buildFrame = false;
       if (buildDirty) build();
     });
@@ -612,14 +613,14 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
       if (!drag) build();
     } else watchStill += 1;
     lastAt = at;
-    if (watchStill < WATCH_STILL_FRAMES && nowMs() < watchUntil) { watching = true; requestAnimationFrame(watch); }
+    if (watchStill < WATCH_STILL_FRAMES && nowMs() < watchUntil) { watching = true; requestUiFrame(watch); }
   };
   const startWatch = () => {
     if (typeof requestAnimationFrame !== 'function' || typeof performance === 'undefined') return;
     watchStill = 0;
     lastAt = null;
     watchUntil = nowMs() + WATCH_MAX_MS;
-    if (!watching) { watching = true; requestAnimationFrame(watch); }
+    if (!watching) { watching = true; requestUiFrame(watch); }
   };
   startWatch();
   const setActive = (v = true) => {

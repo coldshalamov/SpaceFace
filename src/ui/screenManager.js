@@ -14,6 +14,7 @@ import { laneSetMode } from '../core/simLaneCommands.js';
 
 import { createTimeEffects } from '../core/timeEffects.js';
 import { createScreenMemory } from './screenMemory.js';
+import { requestUiFrame } from './uiFrameClock.js';
 
 // Known inventory retained as an auditable product contract and for audio-policy probes. Runtime
 // pause ownership is deliberately based on stack occupancy, so a newly registered future screen
@@ -351,7 +352,7 @@ export function createScreenManager(ctx) {
         // Trigger enter animation: start invisible, then fade in next frame
         rec.el.classList.remove('sf-screen--exiting');
         rec.el.classList.add('sf-screen--entering');
-        requestAnimationFrame(() => {
+        requestUiFrame(() => {
           rec.el.classList.remove('sf-screen--entering');
           rec.el.classList.add('sf-screen--visible');
         });

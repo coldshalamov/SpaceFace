@@ -2,6 +2,7 @@ import { svg, lightPath } from './svg.js';
 import { reducedMotion } from './motion.js';
 import { KITE_CORNER_PROGRAM as PROGRAM, kiteCornerAvailable, kiteCornerDuration,
   kiteCornerMoment, kiteCornerPassSeconds, KITE_CORNER_INTRO_SECONDS } from '../../data/kiteCornerProgram.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const seconds = ticks => (ticks / 60).toFixed(2);
 const COPY = {
@@ -14,7 +15,7 @@ const COPY = {
 // A single authored programme on the existing station workspace. No simulation,
 // canvas/WebGL context, media stream, campaign mutation or persistent visit state.
 export function createKiteCornerScreen(ctx, { onReturn = () => {},
-  requestFrame = cb => requestAnimationFrame(cb), cancelFrame = id => cancelAnimationFrame(id),
+  requestFrame = cb => requestUiFrame(cb), cancelFrame = id => cancelUiFrame(id),
   motionReduced = reducedMotion } = {}) {
   const doc = globalThis.document;
   const root = doc.createElement('section'); root.className = 'dp-work__stage dp-frame__scroll sx-kite-corner';

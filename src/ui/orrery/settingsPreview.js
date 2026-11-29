@@ -25,6 +25,7 @@ import { svg, arcD, polar, ticksD, circularText } from './svg.js';
 import { createSpring, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
 import { createCounter } from './text.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'sf-orrery-settings-preview';
 const BONE = '236 230 216';
@@ -1202,7 +1203,7 @@ export function createSettingsPreview(doc = globalThis.document) {
   };
   const queueBeam = () => {
     if (beamFrame) return;
-    if (typeof requestAnimationFrame === 'function') beamFrame = requestAnimationFrame(routeBeam); else routeBeam();
+    if (typeof requestAnimationFrame === 'function') beamFrame = requestUiFrame(routeBeam); else routeBeam();
   };
   const liveBeam = () => {
     if (reducedMotion()) return;
@@ -1346,7 +1347,7 @@ export function createSettingsPreview(doc = globalThis.document) {
     dispose() {
       clearTimeout(flashTimer);
       clearTimeout(liveTimer);
-      if (beamFrame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(beamFrame);
+      if (beamFrame) cancelUiFrame(beamFrame);
       beam.remove();
       rootRo?.disconnect?.();
       ro?.disconnect?.();

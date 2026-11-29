@@ -15,6 +15,7 @@
 import { svg, arcD, polar, circularText, ticksD } from './svg.js';
 import { createSpring } from './motion.js';
 import { injectOrrery } from './tokens.js';
+import { requestUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'sf-orrery-arcrail-style';
 
@@ -1250,7 +1251,7 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
   // Words are measured to seat a row; they change size once fonts load and the dial's type rules
   // apply, so seat them again then (a row measured early packs its verbs on top of each other).
   const relayout = () => { if (root.isConnected) { build(); paintHand(handSpring.value); } };
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(relayout));
+  if (typeof requestAnimationFrame === 'function') requestUiFrame(() => requestUiFrame(relayout));
   // Fonts already in when the dial mounts: the mount build measured the real words, and the
   // two-frame relayout above still follows. Only a font that arrives later needs its own pass.
   if (doc.fonts && doc.fonts.status !== 'loaded' && doc.fonts.ready && typeof doc.fonts.ready.then === 'function') doc.fonts.ready.then(relayout, () => {});

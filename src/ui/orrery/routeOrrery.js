@@ -16,6 +16,7 @@ import { svg, polar, arcD, ticksD } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { reducedMotion, createSpring } from './motion.js';
 import { pluralWord } from '../numberFormat.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 
 const STYLE_ID = 'orr-route-orrery-style';
@@ -218,9 +219,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
 
   const schedule = () => {
     if (frame) return;
-    const raf = globalThis.requestAnimationFrame;
-    if (typeof raf === 'function') frame = raf(() => { frame = 0; layout(); });
-    else layout();
+    frame = requestUiFrame(() => { frame = 0; layout(); });
   };
 
   if (typeof ResizeObserver === 'function') {
@@ -636,7 +635,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     dispose() {
       if (igniteTimer) { clearTimeout(igniteTimer); igniteTimer = 0; }
       if (ro) ro.disconnect();
-      if (frame && typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(frame);
+      if (frame) cancelUiFrame(frame);
       frame = 0;
       standDown();
       for (const n of [layer, caption]) if (n.parentNode) n.parentNode.removeChild(n);

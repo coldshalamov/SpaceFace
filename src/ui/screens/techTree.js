@@ -35,6 +35,7 @@ import { itemThumbHtml, injectItemThumbnailStyles } from '../icons/itemThumbnail
 import { el, settle, cue } from '../kit/index.js';
 import { wrapCanvasLines } from '../../localization/layout.js';
 import { injectDeckplate, dpIcon } from '../deckplate/index.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 
 /** Keep the hour-verb curve under the title; full string belongs on title=. */
@@ -463,7 +464,7 @@ export const techTreeScreen = {
     if (this._markCssReady) this._markCssReady();
     // keyboard and pad land on the chosen star
     const focus = () => { if (this._sky && this._root && this._root.isConnected) this._sky.focusChosen(); };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(focus)); else focus();
+    if (typeof requestAnimationFrame === 'function') requestUiFrame(() => requestUiFrame(focus)); else focus();
   },
 
   onHide() { cue('close'); this._curveReset && this._curveReset(); /* cached DOM retained */ },
@@ -571,7 +572,7 @@ export const techTreeScreen = {
       // fit on the next frame: hiding a rung resizes the observed row, which inside the callback
       // itself raised "ResizeObserver loop completed with undelivered notifications"
       let fitFrame = 0;
-      this._rungsObserver = new ResizeObserver(() => { cancelAnimationFrame(fitFrame); fitFrame = requestAnimationFrame(fitRungs); });
+      this._rungsObserver = new ResizeObserver(() => { cancelUiFrame(fitFrame); fitFrame = requestUiFrame(fitRungs); });
       this._rungsObserver.observe(rungs);
     }
     btn.addEventListener('pointerenter', open);

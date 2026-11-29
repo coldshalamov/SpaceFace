@@ -37,6 +37,7 @@ import { isMobileRenderContext } from '../../render/renderCapabilityProfile.js';
 import { dpMark, injectDeckplate } from '../deckplate/index.js';
 import { capPins, platePins, channelPins }
   from '../kit/computedMaterial.js';
+import { requestUiFrame } from '../uiFrameClock.js';
 
 // PQ-156.00: the catalog owns the three starter hulls; Hitch stays the default pick so a
 // Launch with no interaction emits the exact legacy ship_kestrel payload.
@@ -322,7 +323,7 @@ function showFirstRunSplash(ctx) {
     if (splash.parentNode) splash.remove();
     if (ctx && ctx.bus) ctx.bus.emit('ui:firstRunSplash:done', { skipped: false });
   };
-  requestAnimationFrame(() => splash.classList.add('open'));
+  requestUiFrame(() => splash.classList.add('open'));
   setTimeout(() => {
     splash.classList.remove('open');
     setTimeout(finish, 600);
@@ -1029,7 +1030,7 @@ export const newGameScreen = {
     this._setDifficulty(DEFAULT_DIFFICULTY, { silent: true });
     this._setFirstFlight(false, { silent: true });
     syncBodyOverflow();
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(syncBodyOverflow);
+    if (typeof requestAnimationFrame === 'function') requestUiFrame(syncBodyOverflow);
   },
 
   // The newGame screen used to be the only embark path with no speculation emit — every
@@ -1179,7 +1180,7 @@ export const newGameScreen = {
     }
     if (refs.syncBodyOverflow) {
       refs.syncBodyOverflow();
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(refs.syncBodyOverflow);
+      if (typeof requestAnimationFrame === 'function') requestUiFrame(refs.syncBodyOverflow);
     }
     if (this._starterDial) this._starterDial.setActive(true);
     // Native iPhone focus opens the keyboard and scrolls before the form has settled. Let a
@@ -1205,7 +1206,7 @@ export const newGameScreen = {
         this._nameFocus = null;
         try { field.focus(); field.select(); } catch (e) {}
       };
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(focusName));
+      if (typeof requestAnimationFrame === 'function') requestUiFrame(() => requestUiFrame(focusName));
       else focusName();
     }
   },

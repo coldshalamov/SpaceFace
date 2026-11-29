@@ -17,6 +17,7 @@ import { injectOrrery } from './tokens.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { loadHullPosterManifest, markForSlot, SLOT_MARKS } from '../ship/hullPoster.js';
 import { separateBeads } from '../ship/calloutLayout.js';
+import { cancelUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'orr-hull-schematic-style';
 
@@ -687,7 +688,7 @@ export function createHullSchematic({ host, avoid = () => [], onPick = null, lab
     dispose() {
       if (ro) ro.disconnect();
       spring.stop();
-      if (frame && typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(frame);
+      if (frame) cancelUiFrame(frame);
       frame = 0;
       standDown();
       for (const n of [pool, under, art, scan, layer]) if (n.parentNode) n.parentNode.removeChild(n);

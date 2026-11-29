@@ -75,6 +75,7 @@ import {
   syncKeys,
 } from './fhChrome.js';
 import { markStationControl, stationControlAttrs, stationControlLabel } from '../stationBindingMap.js';
+import { requestUiFrame } from '../../uiFrameClock.js';
 
 const STYLE_ID = 'sf-station-bar-fh';
 function ensureBarStyle() {
@@ -767,7 +768,7 @@ export function createBarScreen(ctx) {
   function renderAll(state) {
     if (ceresPending && (sid() !== CERES_RETURN_STATION || !state.ui?.docked)) clearCeresPending();
     renderRail(state); renderStage(state); renderLeads(state); seatSpine();
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(seatSpine);
+    if (typeof requestAnimationFrame === 'function') requestUiFrame(seatSpine);
     // the hang is the tab body's scroll window: its fold and extent cursor follow every re-render's
     // height, so the foot's board verbs dissolve under the rim ("more below") instead of standing
     // there guillotined mid-glyph (bench 1440x900)

@@ -80,6 +80,7 @@ import { injectCrucibleDoorLayouts } from '../orrery/crucible-doorLayouts.js';
 import { injectCruciblePreparation } from '../orrery/cruciblePreparationLayouts.js';
 import { injectCrucibleRefitLayouts } from '../orrery/crucible-refitLayouts.js';
 import { counted } from '../numberFormat.js';
+import { requestUiFrame } from '../uiFrameClock.js';
 
 
 /**
@@ -744,7 +745,7 @@ function createBenchShipView({ host, stage, onPick }) {
         }
       }
       placePins();
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(markSettled);
+      if (typeof requestAnimationFrame === 'function') requestUiFrame(markSettled);
       else markSettled();
     },
     light(index) {

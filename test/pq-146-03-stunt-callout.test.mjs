@@ -6,6 +6,7 @@
 // overlay mount, and no sim clock — every builder takes its tick explicitly.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 
 import {
   bankActive,
@@ -331,21 +332,20 @@ test('the layer re-arms after going dark — a trick after expiry still names it
   // Regression: the ORRERY frame scheduler deletes a listener whose step returned false, so the
   // layer's own frame handle had to be cleared when it went dark — otherwise the first settled
   // chain put the callout stream to sleep for the rest of the round. This test drives the REAL
-  // scheduler shape: a queued rAF, a tick that drops listeners which return false.
+  // scheduler: the one UI frame clock (uiFrameClock.js), which drops listeners that return false.
   const doc = fakeDocument();
   const bus = fakeBus();
   const combo = createComboState();
   const state = calloutState(combo);
-  const pending = [];
   const realRAF = globalThis.requestAnimationFrame;
-  globalThis.requestAnimationFrame = (fn) => { pending.push(fn); return pending.length; };
+  globalThis.requestAnimationFrame = () => 0;
   let owner;
   try {
     owner = createStuntCallout({ state, bus, doc });
-    const runFrame = (now) => { for (const fn of pending.splice(0)) fn(now); };
+    const runFrame = (now) => { pumpUiFrame(now); };
 
     bus.emit('stunt:trickDetected', trickFor());
-    assert.ok(pending.length > 0, 'the first act wakes the frame step');
+    assert.ok(uiFrameClockBusy(), 'the first act wakes the frame step');
     const t0 = calloutNow();
     runFrame(t0 + 1);
     assert.ok(!owner.root.hidden, 'the line is up');
@@ -354,10 +354,10 @@ test('the layer re-arms after going dark — a trick after expiry still names it
     bankActive(combo, { tick: 2000 });
     runFrame(t0 + CALLOUT_TTL_MS + 100);
     assert.ok(owner.root.hidden, 'the layer is dark');
-    const queuedAfterDark = pending.length;
+    assert.equal(uiFrameClockBusy(), false, 'a dark layer leaves nothing on the frame clock');
 
     bus.emit('stunt:trickDetected', trickFor({ episodeId: 'ep9' }));
-    assert.ok(pending.length > queuedAfterDark, 'a later act re-arms the frame step');
+    assert.ok(uiFrameClockBusy(), 'a later act re-arms the frame step');
     // Drive on the layer's real clock from here: the fresh line lives at wallNow + TTL, so a
     // synthetic now past t0 + TTL would prune it the frame it appears.
     runFrame(calloutNow() + 1);

@@ -1,4 +1,7 @@
 // Named-state, interruptible cut/settle. No timer survives replacement or disposal.
+// Frames come from the one UI frame clock (uiFrameClock.js, pumped by uiRoot.frame).
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+
 const DIRECTIONS = new Set(['left', 'right', 'top', 'bottom', 'stamp']);
 const CLASS_NAMES = ['k-in', 'k-in--go', ...[...DIRECTIONS].map(name => `k-in--${name}`)];
 const active = new WeakMap();
@@ -17,7 +20,7 @@ function stateName(state) {
 function clear(element) {
   const pending = active.get(element);
   if (pending) {
-    cancelAnimationFrame(pending.frame);
+    cancelUiFrame(pending.frame);
     clearTimeout(pending.timer);
     element.removeEventListener('transitionend', pending.onEnd);
     active.delete(element);
@@ -42,9 +45,9 @@ export function settle(element, { from = 'left', delay = 0, state } = {}) {
   element.addEventListener('transitionend', pending.onEnd);
   element.classList.add('k-in', `k-in--${from}`);
   element.style.setProperty('--k-in-delay', `${delay}ms`);
-  pending.frame = requestAnimationFrame(() => {
+  pending.frame = requestUiFrame(() => {
     if (active.get(element) !== pending) return;
-    pending.frame = requestAnimationFrame(() => {
+    pending.frame = requestUiFrame(() => {
       if (active.get(element) !== pending) return;
       if (reducedMotion() || element.hidden || !element.isConnected) { finish(); return; }
       element.classList.add('k-in--go');

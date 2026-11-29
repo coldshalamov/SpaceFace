@@ -1,3 +1,4 @@
+import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
@@ -60,12 +61,13 @@ function fixture({ mode = 'menu', top = 'newGame', mountMs = 0 } = {}) {
   const frame = async () => {
     await Promise.resolve(); // Finish the synchronous screen/mode transition before the wake check.
     for (const callback of frames.splice(0)) callback(now);
+    pumpUiFrame(now);
     for (const callback of tasks.splice(0)) callback();
     await Promise.resolve();
     await Promise.resolve();
   };
   return {
-    owner, manager, calls, frame, screens, pendingFrames: () => frames.length,
+    owner, manager, calls, frame, screens, pendingFrames: () => frames.length + (uiFrameClockBusy() ? 1 : 0),
     setTop(value) {
       stack.splice(0, stack.length, value);
       manager.syncVisibility();

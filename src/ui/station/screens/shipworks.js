@@ -134,6 +134,7 @@ import {
 } from './fhChrome.js';
 import { bindStationMarkup, markStationControl, stationControlAttrs, stationControlLabel } from '../stationBindingMap.js';
 import { counted } from '../../numberFormat.js';
+import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
 
 
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
@@ -2276,18 +2277,18 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   function scheduleSaleLightStep(run) {
     const step = () => {
       if (run.dead) return;
-      if (run.raf) { cancelAnimationFrame(run.raf); run.raf = 0; }
+      if (run.raf) { cancelUiFrame(run.raf); run.raf = 0; }
       if (run.timer) { clearTimeout(run.timer); run.timer = 0; }
       saleLightStep(run);
     };
-    run.raf = requestAnimationFrame(step);
+    run.raf = requestUiFrame(step);
     run.timer = setTimeout(step, 160); // a stalled rAF (hidden tab) still finishes under the poster
   }
   function abortSaleLightRun(run, ok) {
     if (!run || run.dead) return;
     run.dead = true;
     if (run === saleLightRun) saleLightRun = null;
-    if (run.raf) { cancelAnimationFrame(run.raf); run.raf = 0; }
+    if (run.raf) { cancelUiFrame(run.raf); run.raf = 0; }
     if (run.timer) { clearTimeout(run.timer); run.timer = 0; }
     const waiters = run.waiters.splice(0);
     for (const w of waiters) { try { w(ok); } catch (_) { /* a dead waiter must not stall the rest */ } }
@@ -2548,8 +2549,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     applyTurn(v);
     if (v === turnSpring.target && !turnDrag) {
       turnMoving = false;
-      if (turnSettleFrame) cancelAnimationFrame(turnSettleFrame);
-      turnSettleFrame = requestAnimationFrame(() => { turnSettleFrame = 0; afterTurnSettle(); });
+      if (turnSettleFrame) cancelUiFrame(turnSettleFrame);
+      turnSettleFrame = requestUiFrame(() => { turnSettleFrame = 0; afterTurnSettle(); });
     }
   }
   // the bezel carries the hull's mass (Hitch 18 t = 1): a light hull swings free and settles fast, a heavy
@@ -3067,16 +3068,16 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   }
   let carrierWatchFrame = 0;
   function watchFixedCarrier(frames = 180) {
-    if (carrierWatchFrame) cancelAnimationFrame(carrierWatchFrame);
+    if (carrierWatchFrame) cancelUiFrame(carrierWatchFrame);
     let left = frames;
     const tick = () => {
       carrierWatchFrame = 0;
       if (!stageEl.isConnected) return;
       left -= 1;
-      if (left > 0 && fixedUnderCarrier(stageEl)) { carrierWatchFrame = requestAnimationFrame(tick); return; }
+      if (left > 0 && fixedUnderCarrier(stageEl)) { carrierWatchFrame = requestUiFrame(tick); return; }
       scheduleSpatialProjection();
     };
-    carrierWatchFrame = requestAnimationFrame(tick);
+    carrierWatchFrame = requestUiFrame(tick);
   }
   // the lit extent of the verb row: from the first verb's chevron to the last glyph of the last word
   function verbInk(rack) {
@@ -3323,8 +3324,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   }
 
   function scheduleSpatialProjection() {
-    if (projectionFrame) cancelAnimationFrame(projectionFrame);
-    projectionFrame = requestAnimationFrame(() => {
+    if (projectionFrame) cancelUiFrame(projectionFrame);
+    projectionFrame = requestUiFrame(() => {
       projectionFrame = 0;
       updateSpatialProjection();
     });
@@ -3383,7 +3384,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (saleHandover) return;
     saleHandover = true;
     const hull = poster.defId();
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    requestUiFrame(() => requestUiFrame(() => {
       saleHandover = false;
       if (poster.isLive() || poster.defId() !== hull) return;
       poster.setLive(true);
@@ -3812,7 +3813,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   function revealSelectedShip({ focus = false } = {}) {
     const active = railListEl.querySelector('.sx-sw-row.is-active');
     if (!active) {
-      requestAnimationFrame(updateRailControls);
+      requestUiFrame(updateRailControls);
       return;
     }
     if (focus) active.focus({ preventScroll: true });
@@ -3820,18 +3821,18 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const railRect = railListEl.getBoundingClientRect();
     const activeRect = active.getBoundingClientRect();
     const max = Math.max(0, railListEl.scrollHeight - railListEl.clientHeight);
-    if (max <= 0) { requestAnimationFrame(updateRailControls); return; }
+    if (max <= 0) { requestUiFrame(updateRailControls); return; }
     const desired = railListEl.scrollTop
       + (activeRect.top + activeRect.height / 2)
       - (railRect.top + railRect.height / 2);
     const top = Math.max(0, Math.min(max, desired));
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     railListEl.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' });
-    requestAnimationFrame(updateRailControls);
+    requestUiFrame(updateRailControls);
   }
 
   function queueRevealSelectedShip(options = {}) {
-    requestAnimationFrame(() => revealSelectedShip(options));
+    requestUiFrame(() => revealSelectedShip(options));
   }
 
   function renderRail() {
@@ -3888,8 +3889,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     dressRail();
     syncScrollExtent(railListEl);
     syncListFold();
-    requestAnimationFrame(updateRailControls);
-    requestAnimationFrame(syncListFold);
+    requestUiFrame(updateRailControls);
+    requestUiFrame(syncListFold);
   }
 
   function selectRailButton(button, { focus = false } = {}) {
@@ -4191,7 +4192,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       rim.appendChild(orrSvg('path', { d: `M 0.5 0.5 L ${w - c - 0.5} 0.5 L ${w - 0.5} ${c + 0.5} L ${w - 0.5} ${h - 0.5} L 0.5 ${h - 0.5} Z` }));
     };
     place();
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(place);
+    if (typeof requestAnimationFrame === 'function') requestUiFrame(place);
   }
 
   // The six-stat reading of a candidate, from the same model the sheet above mounts. A row never
@@ -4512,7 +4513,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     dressChooser();
     chooserEl.hidden = false;
     el.classList.add('is-choosing');
-    requestAnimationFrame(() => {
+    requestUiFrame(() => {
       chooserEl.classList.add('is-open');
       const first = chooserEl.querySelector('[data-preview-module]') || chooserEl.querySelector('[data-unfit], [data-close]');
       if (first && typeof first.focus === 'function') first.focus({ preventScroll: true });
@@ -4644,7 +4645,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     renderPayloadChooser();
     chooserEl.hidden = false;
     el.classList.add('is-choosing');
-    requestAnimationFrame(() => {
+    requestUiFrame(() => {
       chooserEl.classList.add('is-open');
       const first = chooserEl.querySelector('button:not([disabled])');
       if (first && typeof first.focus === 'function') first.focus({ preventScroll: true });
@@ -4796,7 +4797,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     renderPaintChooser();
     chooserEl.hidden = false;
     el.classList.add('is-choosing');
-    requestAnimationFrame(() => {
+    requestUiFrame(() => {
       chooserEl.classList.add('is-open');
       const first = chooserEl.querySelector('button:not([disabled])');
       if (first && typeof first.focus === 'function') first.focus({ preventScroll: true });
@@ -5562,7 +5563,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   // re-seated whenever it moves, until it has held still for a few frames.
   let seatWatchFrame = 0;
   function watchStageSeat(frames = 90) {
-    if (seatWatchFrame) cancelAnimationFrame(seatWatchFrame);
+    if (seatWatchFrame) cancelUiFrame(seatWatchFrame);
     let left = frames;
     let still = 0;
     let last = null;
@@ -5574,9 +5575,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       if (last !== null && at !== last) { still = 0; scheduleSpatialProjection(); } else still += 1;
       last = at;
       left -= 1;
-      if (left > 0 && still < 12) seatWatchFrame = requestAnimationFrame(tick);
+      if (left > 0 && still < 12) seatWatchFrame = requestUiFrame(tick);
     };
-    seatWatchFrame = requestAnimationFrame(tick);
+    seatWatchFrame = requestUiFrame(tick);
   }
   const onWindowResize = () => {
     syncNameplatePlacement();
@@ -5841,7 +5842,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     // The row grows when focused to expose its metrics. Keep its name in the chooser's own
     // scrollport after that layout change; nested Buy/lock controls keep their normal focus.
     if (ev.target !== row) return;
-    requestAnimationFrame(() => {
+    requestUiFrame(() => {
       if (!row.isConnected || chooserEl.hidden || document.activeElement !== row) return;
       const list = row.closest('.sx-chooser__list');
       const name = row.querySelector('.sx-modrow__name');
@@ -5938,13 +5939,13 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       clearSableDemo(); for (const off of sableLifecycleUnsubs) off();
       if (chooserCloseTimer) clearTimeout(chooserCloseTimer);
       if (previewSettleTimer) clearTimeout(previewSettleTimer);
-      if (projectionFrame) cancelAnimationFrame(projectionFrame);
+      if (projectionFrame) cancelUiFrame(projectionFrame);
       if (appearanceSavedUnsub) { try { appearanceSavedUnsub(); } catch (_) {} appearanceSavedUnsub = null; }
       if (presetRejectedUnsub) { try { presetRejectedUnsub(); } catch (_) {} presetRejectedUnsub = null; }
       if (presetAppliedUnsub) { try { presetAppliedUnsub(); } catch (_) {} presetAppliedUnsub = null; }
       if (stageResizeObserver) stageResizeObserver.disconnect();
       if (typeof window !== 'undefined') window.removeEventListener('resize', onWindowResize);
-      if (seatWatchFrame) { cancelAnimationFrame(seatWatchFrame); seatWatchFrame = 0; }
+      if (seatWatchFrame) { cancelUiFrame(seatWatchFrame); seatWatchFrame = 0; }
       if (typeof rangeIntentUnsub === 'function') { try { rangeIntentUnsub(); } catch (_) {} }
       rangeIntentUnsub = null;
       try { powerBeam.dispose(); } catch (_) {}

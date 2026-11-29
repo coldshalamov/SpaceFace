@@ -3,6 +3,7 @@
 // here is cost, not looks: the SVG elements are made once, a paint only rewrites their values, and the
 // two boxes it measures are read once and re-read only when the layout moved. The picture itself must
 // not change, so the paint is also held against a verbatim copy of the previous drawing routine.
+import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -285,14 +286,14 @@ test('a layout() with frames available waits for the frame and coalesces; dispos
     ring.layout();
     ring.layout();
     assert.equal(reads(env), before, 'a layout request reads nothing inside the caller\'s write');
-    assert.equal(queue.length, 1, 'three requests share one frame');
-    queue.splice(0).forEach((cb) => cb(16));
+    assert.equal(uiFrameClockBusy(), true, 'three requests share one frame (the UI frame clock)');
+    pumpUiFrame(16);
     assert.equal(reads(env) - before, 2, 'the frame measures both boxes once');
     assert.deepEqual(visiblePicture(layer), referencePicture(statsFor(0.3), HOST, env.anchor._rect));
     ring.layout();
     ring.dispose();
     const made = env.doc.made;
-    queue.splice(0).forEach((cb) => cb(32));
+    pumpUiFrame(32);
     assert.equal(env.doc.made, made, 'a frame that lands after dispose draws nothing');
   } finally {
     globalThis.requestAnimationFrame = prevRaf;

@@ -14,6 +14,7 @@
 import { svg, arcD, polar } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { reducedMotion } from './motion.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'orr-ledger-tape-style';
 const BONE = '236 230 216';
@@ -139,9 +140,7 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
 
   const schedule = () => {
     if (frame) return;
-    const raf = globalThis.requestAnimationFrame;
-    if (typeof raf === 'function') frame = raf(() => { frame = 0; layout(); });
-    else layout();
+    frame = requestUiFrame(() => { frame = 0; layout(); });
   };
   if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => schedule()); ro.observe(host); }
 
@@ -563,7 +562,7 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
     relayout: schedule,
     dispose() {
       if (ro) ro.disconnect();
-      if (frame && typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(frame);
+      if (frame) cancelUiFrame(frame);
       layer.removeEventListener('click', onClick);
       layer.textContent = '';
       host.classList.add('is-off');

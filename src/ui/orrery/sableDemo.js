@@ -3,6 +3,7 @@ import { dressLampKey } from './lampKey.js';
 import { measureSableDemo } from '../../core/sableDemo.js';
 import { getDerivedStats } from '../../systems/ships.js';
 import { hullNameForOwnedShip } from '../../data/hullIdentity.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 function basis(state,owned){return JSON.stringify([owned.defId,owned.fittings,getDerivedStats(owned.defId,owned.fittings,state.player)]);}
 export function sablePreviewStamp(state,owned,moduleId,slotIndex){return {player:state.player,run:state.run,owned,moduleId,slotIndex,basis:basis(state,owned)};}
@@ -23,10 +24,10 @@ export function mountSableDemo(host,{state,owned,moduleId,slotIndex,afterFitting
     b.addEventListener('click',event=>{event.stopPropagation();action();});if(primary)dressLampKey(b);verbs.appendChild(b);return b;};
   let disposed=false,frame=0,start=null,time=0,playing=false,packet=null;
   const abort=new AbortController();
-  const stop=()=>{playing=false;if(frame)cancelAnimationFrame(frame);frame=0;};
+  const stop=()=>{playing=false;if(frame)cancelUiFrame(frame);frame=0;};
   const close=()=>{dispose();onClose?.();};
-  const replay=button('Replay',()=>{if(!packet)return;stop();time=0;start=null;playing=!reducedMotion;draw();if(playing)frame=requestAnimationFrame(tick);},true);replay.disabled=true;
-  const pause=button('Pause',()=>{if(playing){stop();pause.textContent='Play';}else if(packet&&!reducedMotion){playing=true;start=null;pause.textContent='Pause';frame=requestAnimationFrame(tick);}});pause.disabled=true;
+  const replay=button('Replay',()=>{if(!packet)return;stop();time=0;start=null;playing=!reducedMotion;draw();if(playing)frame=requestUiFrame(tick);},true);replay.disabled=true;
+  const pause=button('Pause',()=>{if(playing){stop();pause.textContent='Play';}else if(packet&&!reducedMotion){playing=true;start=null;pause.textContent='Pause';frame=requestUiFrame(tick);}});pause.disabled=true;
   button('Keep current',close);button('Return to fit',close);
   root.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}
     else if(event.key==='Enter'||event.key===' ')event.stopPropagation();});
@@ -49,7 +50,7 @@ export function mountSableDemo(host,{state,owned,moduleId,slotIndex,afterFitting
     }
   }
   function tick(now){frame=0;if(disposed||!playing)return;if(!stillCurrent()){close();return;}if(start==null)start=now-time*1000;
-    time=Math.min(packet.duration,(now-start)/1000);draw();if(time>=packet.duration){playing=false;pause.textContent='Play';return;}frame=requestAnimationFrame(tick);}
+    time=Math.min(packet.duration,(now-start)/1000);draw();if(time>=packet.duration){playing=false;pause.textContent='Play';return;}frame=requestUiFrame(tick);}
   function dispose(){if(disposed)return;disposed=true;abort.abort();stop();root.remove();}
   const ready=measureSableDemo({defId:owned.defId,beforeFittings:[...(owned.fittings||[])],afterFittings,moduleId,player:state.player,signal:abort.signal,
     yieldControl:()=>new Promise(resolve=>setTimeout(resolve,0))}).then(result=>{
@@ -60,7 +61,7 @@ export function mountSableDemo(host,{state,owned,moduleId,slotIndex,afterFitting
         :`shield ${number(before.shieldMax)} → ${number(after.shieldMax)}; three identical 30-damage strikes`;
       status.textContent=`${benefit}. Mass ${number(before.mass)} → ${number(after.mass)}; capacitor ${number(before.capMax)} → ${number(after.capMax)}. More capability carries its cost.`;
       onMeasured?.(result);replay.disabled=false;pause.disabled=reducedMotion;time=reducedMotion?result.duration:0;draw();
-      if(!reducedMotion){playing=true;frame=requestAnimationFrame(tick);}return result;
+      if(!reducedMotion){playing=true;frame=requestUiFrame(tick);}return result;
     }).catch(error=>{if(!disposed&&error.name!=='AbortError')status.textContent='The native trial is unavailable. Your current fit is unchanged.';return null;});
   return {ready,dispose,root};
 }

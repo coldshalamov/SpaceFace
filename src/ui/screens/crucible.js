@@ -178,6 +178,7 @@ import { renderResultsSheet, resultsSheetModel, recordedKitId } from './resultsS
 import { capPins, platePins, panePins, channelPins, rowPins }
   from '../kit/computedMaterial.js';
 import { counted, pluralWord } from '../numberFormat.js';
+import { requestUiFrame, onUiFrame } from '../uiFrameClock.js';
 
 
 const FH_KEY = {
@@ -1617,7 +1618,7 @@ export const crucibleScreen = {
           // read (`void offsetWidth`) inside the click handler.
           card.classList.remove('is-denied');
           const redenyCard = () => { if (card.isConnected !== false) card.classList.add('is-denied'); };
-          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(redenyCard);
+          if (typeof requestAnimationFrame === 'function') requestUiFrame(redenyCard);
           else setTimeout(redenyCard, 16);
           cue('deny');
           return;
@@ -1688,7 +1689,7 @@ export const crucibleScreen = {
             // The shake restarts on the next animation frame — no synchronous layout read.
             button.classList.remove('is-denied');
             const redenyButton = () => { if (button.isConnected !== false) button.classList.add('is-denied'); };
-            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(redenyButton);
+            if (typeof requestAnimationFrame === 'function') requestUiFrame(redenyButton);
             else setTimeout(redenyButton, 16);
             cue('deny');
             return;
@@ -1893,13 +1894,14 @@ export const crucibleScreen = {
       armEmbarkSpec();
       const reduce = typeof document !== 'undefined' && document.documentElement
         && document.documentElement.classList.contains('sf-reduce-motion');
-      if (reduce || typeof setInterval !== 'function') return;
+      if (reduce) return;
       const digits = freeSeed.length;
       const started = Date.now();
       const dur = 420;
       const mine = ++seedRoll;
-      const iv = setInterval(() => {
-        if (mine !== seedRoll) { clearInterval(iv); return; }
+      // The roll runs on the UI frame clock while it lasts (420 ms), not a private interval.
+      onUiFrame(() => {
+        if (mine !== seedRoll) return false;
         const t = Date.now() - started;
         let shown = '';
         for (let i = 0; i < digits; i += 1) {
@@ -1908,10 +1910,11 @@ export const crucibleScreen = {
         }
         seedInput.value = shown;
         if (t >= dur) {
-          clearInterval(iv);
           seedInput.value = freeSeed;
+          return false;
         }
-      }, 40);
+        return true;
+      });
     }
     reroll.addEventListener('click', () => {
       if (daily) { cue('deny'); return; }

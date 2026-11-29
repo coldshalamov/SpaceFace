@@ -12,6 +12,7 @@
 
 import { createScreenManager } from './screenManager.js';
 import { refreshDueAvoidRects } from './hudAvoidRects.js';
+import { pumpUiFrame } from './uiFrameClock.js';
 import { commitDockedUiState } from './dockStateCommit.js';
 import { createEntityLinks } from './entityLinks.js';
 import { mountWhyReveal } from './whyReveal.js';
@@ -187,6 +188,7 @@ import { createWingmanRadial } from './wingmanRadial.js';
 import { restoredDefeatIntent } from './sim/restoredDefeatIntent.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { createFieldBuildMode } from './fieldBuild/fieldBuildMode.js';
+import { requestUiFrame } from './uiFrameClock.js';
 
 // id-of-export → { load, export }. Order matters only for nicer console logs.
 // Use literal dynamic-import call sites, not import(path): esbuild can rewrite these to bundled
@@ -283,7 +285,7 @@ function yieldPresentationFrame() {
     // awaiting prewarm/paintWarm leg as a microtask inside this frame's task — pre-present.
     return new Promise((resolve) => {
       const timer = setTimeout(resolve, 250);
-      requestAnimationFrame(() => {
+      requestUiFrame(() => {
         clearTimeout(timer);
         postTaskAtBackgroundPriorityBounded(resolve);
       });
@@ -544,7 +546,7 @@ export function replaceCommsOwner(owner, ctx, factory = createComms) {
 }
 
 export function createFadeLeaseController(dockFade, {
-  requestFrame = (fn) => requestAnimationFrame(fn),
+  requestFrame = (fn) => requestUiFrame(fn),
   setDelay = (fn, ms) => setTimeout(fn, ms),
   clearDelay = (id) => clearTimeout(id),
   hideDelayMs = 420,
@@ -1638,7 +1640,7 @@ export const ui = {
       }
 
       if (active && !wasActive) {
-        requestAnimationFrame(() => {
+        requestUiFrame(() => {
           if (!this._fulfillmentBlackoutActive || dockFade.hidden) return;
           try { blackoutStatus.focus({ preventScroll: true }); } catch (_) { blackoutStatus.focus(); }
         });
@@ -2423,6 +2425,10 @@ export const ui = {
       this._fe = (this._fe || 0) + 1;
       if (this._fe <= 10) console.error('[ui] frame error:', err);
     }
+    // The one UI frame clock: springs, text effects, open screens' animation and the post-layout
+    // carry-over run here, after the HUD's own writes, inside the presented frame. Nothing in the
+    // UI keeps a private requestAnimationFrame chain.
+    pumpUiFrame();
   },
 
   destroy() {

@@ -16,6 +16,7 @@ import { svg, polar, arcD, ticksD, circularText } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { counted } from '../numberFormat.js';
+import { cancelUiFrame } from '../uiFrameClock.js';
 
 
 const STYLE_ID = 'orr-death-dial-style';
@@ -367,7 +368,7 @@ export function createDeathDial({ host, hullId = null, direction = null, vitals 
     relayout: schedule,
     dispose() {
       if (ro) ro.disconnect();
-      if (frame && typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(frame);
+      if (frame) cancelUiFrame(frame);
       for (const n of [pool, under, hull, layer, cap]) if (n.parentNode) n.parentNode.removeChild(n);
     },
   };

@@ -3,6 +3,7 @@
 // every assertion about a choice is an assertion about the INTENT the screen puts on the bus.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createUiInput } from '../src/ui/input.js';
@@ -425,12 +426,13 @@ test('the breath rises over a PAUSED draft: no HUD tick needed, once per draft',
   state.run.phase = 'draft';
   state.ui.screenStack = ['crucibleDraft']; // the screen manager lands the draft a moment later
   bus.emit('ui:pushScreen', { id: 'crucibleDraft' });
-  await new Promise((r) => setTimeout(r, 200)); // no ticks: the game is paused
+  // No sim ticks: the game is paused. The presentation frame still runs (the UI frame clock).
+  for (let i = 0; i < 12; i++) pumpUiFrame();
   const cardPushes = () => bus.of('ui:pushScreen').filter((p) => p && p.id === PILOT_CARDS_SCREEN_ID);
   assert.equal(cardPushes().length, 1, 'the cards are pushed over the paused draft');
   state.ui.screenStack = ['crucibleDraft', PILOT_CARDS_SCREEN_ID];
   bus.emit('run:draftOffered', { wave: state.run.wave }); // a re-offer inside the same draft
-  await new Promise((r) => setTimeout(r, 200));
+  for (let i = 0; i < 12; i++) pumpUiFrame();
   assert.equal(cardPushes().length, 1, 'still once per draft');
   ctl.destroy();
 });

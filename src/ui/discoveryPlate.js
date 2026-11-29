@@ -9,6 +9,7 @@ import { seatBelowColumn, visibleRects } from './hudAvoidRects.js';
 import { uniqueWreckById } from '../data/uniqueWrecks.js';
 import { presentReceipt } from '../core/receiptPresenter.js';
 import { isSwarmGlass } from './swarmGlass.js';
+import { requestUiFrame } from './uiFrameClock.js';
 
 const QUEUE_MAX = 3;
 const RECEIPT_SPACING_MS = 3500;
@@ -89,7 +90,7 @@ export function createDiscoveryPlate(ctx) {
     host.appendChild(el);
     momentEl = el;
     if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => { if (momentEl === el) el.classList.add('sf-discovery-plate--in'); });
+      requestUiFrame(() => { if (momentEl === el) el.classList.add('sf-discovery-plate--in'); });
     } else {
       el.classList.add('sf-discovery-plate--in');
     }

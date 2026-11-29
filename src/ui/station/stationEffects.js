@@ -1,6 +1,8 @@
 // Orbital presentation has no independent render loop and never writes GameState.
 // Pointer work is coalesced to one requested frame. Observers exist only while shown.
 // Web Animations are bounded, interruptible, and cancelled on hide/dispose.
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+
 const SVG = 'http://www.w3.org/2000/svg';
 const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
@@ -36,7 +38,7 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
     return enabled;
   }
   function cancelWork() {
-    if (frame) cancelAnimationFrame(frame); frame = 0; pointer = null;
+    if (frame) cancelUiFrame(frame); frame = 0; pointer = null;
     for (const animation of animations) animation.cancel();
     animations.clear();
     if (light) light.removeAttribute('data-so-lit'); light = null;
@@ -143,7 +145,7 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
   on(root, 'pointermove', e => {
     if (!visible || e.pointerType === 'touch') return;
     pointer = { target: e.target, x: e.clientX, y: e.clientY };
-    if (!frame) frame = requestAnimationFrame(pointerFlush);
+    if (!frame) frame = requestUiFrame(pointerFlush);
   }, { passive: true });
   on(root, 'pointerleave', () => { if (light) light.removeAttribute('data-so-lit'); light = null; });
   on(body, 'pointerout', e => {

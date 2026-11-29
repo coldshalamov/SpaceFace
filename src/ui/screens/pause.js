@@ -31,7 +31,6 @@ import { leftoverVersionLabel, leftoverVersionDisplay, paintLeftoverVersion, tit
 import { el, words, settle, cue } from '../kit/index.js';
 import { createArcRail } from '../orrery/arcRail.js';
 import { postTaskAtBackgroundPriorityBounded } from '../../core/backgroundPost.js';
-import { frameCostFixOn } from '../../render/frameCostSwitches.js';
 import { isPhoneLayout } from '../../systems/mobile/model.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { injectPauseLayouts, PAUSE_COLUMN_QUERY } from '../orrery/pauseLayouts.js';
@@ -141,11 +140,11 @@ function getManager(ctx) {
 // press: a fresh DOM plus the dial reading its host size laid the whole page out on the spot
 // (66 ms in a round-6 fight, 89 ms with the focus). A round start re-seats the hidden sheet for
 // the run in a background task instead, while the page is already laid out and the sheet is
-// display:none, so the press only shows it. ?rfx=-pauseWarm restores the rebuild-on-press.
+// display:none, so the press only shows it.
 let pauseRunWarmBus = null;
 let pauseRunWarmQueued = false;
 function schedulePauseRunReseat(ctx) {
-  if (pauseRunWarmQueued || !frameCostFixOn('pauseWarm')) return;
+  if (pauseRunWarmQueued) return;
   pauseRunWarmQueued = true;
   postTaskAtBackgroundPriorityBounded(() => {
     pauseRunWarmQueued = false;

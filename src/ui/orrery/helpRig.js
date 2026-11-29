@@ -24,6 +24,7 @@ import { injectOrrery } from './tokens.js';
 import { stackEvenly } from './hullSchematic.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { loadHullPosterManifest } from '../ship/hullPoster.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'orr-help-rig-style';
 let rigSeq = 0;
@@ -427,9 +428,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
 
   const schedule = () => {
     if (frame) return;
-    const raf = globalThis.requestAnimationFrame;
-    if (typeof raf === 'function') frame = raf(() => { frame = 0; layout(); });
-    else layout();
+    frame = requestUiFrame(() => { frame = 0; layout(); });
   };
   if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => schedule()); ro.observe(host); }
   // Station columns are sized from each verb's measured width, and the DOM localization bridge
@@ -1011,7 +1010,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
       if (textObserver) textObserver.disconnect();
       host.removeEventListener('pointermove', onSpot);
       host.removeEventListener('pointerleave', offSpot);
-      if (frame && typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(frame);
+      if (frame) cancelUiFrame(frame);
       frame = 0;
       for (const t of timers.values()) clearTimeout(t);
       timers.clear();

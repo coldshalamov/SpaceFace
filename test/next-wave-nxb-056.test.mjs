@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import { marketTradeHtml } from '../src/ui/views/marketPresentation.js';
 import { formatPreviewDelta } from '../src/ui/presenters/engineeringPreview.js';
 import { localmapScreen } from '../src/ui/screens/localmap.js';
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 
 // ── NXI-222: a negative delta is one unbreakable item ─────────────────────────────────────────
 
@@ -121,7 +122,8 @@ function makeScreen(routes) {
   const priorRaf = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = (fn) => { raf.queue.push(fn); return raf.queue.length; };
   try {
-    const step = () => { const q = raf.queue; raf.queue = []; for (const fn of q) fn(); };
+    // The settle frames come from the one UI frame clock (pumped by uiRoot.frame in the game).
+    const step = () => { pumpUiFrame(); };
 
     // focus on a route, then a repaint with the same route still posted
     const { screen, doc, panel } = makeScreen([route('st_a', 'st_b', 'food'), route('st_c', 'st_d', 'ore')]);

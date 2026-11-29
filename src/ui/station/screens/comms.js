@@ -11,6 +11,7 @@ import {
   pinKeyrack,
   syncKeys,
 } from './fhChrome.js';
+import { requestUiFrame } from '../../uiFrameClock.js';
 
 const STYLE_ID = 'sf-station-comms-fh';
 
@@ -115,7 +116,7 @@ export function watchComms(root) {
     if (!watching && !recordsMayCarryComms(records)) return;
     scheduled = true;
     const run = () => { scheduled = false; kick(doc); };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    if (typeof requestAnimationFrame === 'function') requestUiFrame(run);
     else run();
   };
   observer = new MutationObserver(onMut);

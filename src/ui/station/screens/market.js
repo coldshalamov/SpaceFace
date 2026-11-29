@@ -67,6 +67,7 @@ import { laneCommandSink, laneRpc, nextLaneToken } from '../../../core/simLaneCo
 // DUST P5: the register's category glyphs (one distinct silhouette per catalogue category)
 // graft into the presentation layer's row HTML — the row's author stays marketPresentation.js.
 import { applyCommodityGlyph } from '../../icons/index.js';
+import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
 
 const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 function marketIntentSessionToken() {
@@ -2997,7 +2998,7 @@ export function createMarketScreen(ctx) {
     qty = next;
     const input = tradeEl.querySelector('.sx-qty__in');
     if (input) input.value = String(qty);
-    if (!scrubFrame) scrubFrame = requestAnimationFrame(flushScrub);
+    if (!scrubFrame) scrubFrame = requestUiFrame(flushScrub);
   }
   consoleEl.addEventListener('pointermove', (ev) => {
     if (!turn || ev.pointerId !== turn.id) return;
@@ -3008,7 +3009,7 @@ export function createMarketScreen(ctx) {
     if (!turn || (ev && ev.pointerId !== turn.id)) return;
     if (turn.host) turn.host.classList.remove('is-turning');
     turn = null;
-    if (scrubFrame) { cancelAnimationFrame(scrubFrame); scrubFrame = 0; }
+    if (scrubFrame) { cancelUiFrame(scrubFrame); scrubFrame = 0; }
     renderStage(ctx.state || {}); renderConsole(ctx.state || {});
   }
   consoleEl.addEventListener('pointerup', endTurn);
@@ -3038,7 +3039,7 @@ export function createMarketScreen(ctx) {
     try { scrub.input.setSelectionRange(scrub.input.value.length, scrub.input.value.length); } catch (_) {}
     // One quote per frame, and only the console's: the pointer can fire far faster than a frame,
     // and the quote above (its trace, its readings) does not depend on the quantity until release.
-    if (!scrubFrame) scrubFrame = requestAnimationFrame(flushScrub);
+    if (!scrubFrame) scrubFrame = requestUiFrame(flushScrub);
   });
   let scrubFrame = 0;
   function refreshSaleLine() {
@@ -3063,7 +3064,7 @@ export function createMarketScreen(ctx) {
     const moved = scrub.moved;
     scrub = null;
     consoleEl.classList.remove('is-scrubbing');
-    if (scrubFrame) { cancelAnimationFrame(scrubFrame); scrubFrame = 0; }
+    if (scrubFrame) { cancelUiFrame(scrubFrame); scrubFrame = 0; }
     if (moved) { renderStage(ctx.state || {}); renderConsole(ctx.state || {}); }
   }
   consoleEl.addEventListener('pointerup', endScrub);

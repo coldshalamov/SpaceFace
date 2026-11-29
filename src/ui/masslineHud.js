@@ -25,7 +25,6 @@
 import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../systems/input.js';
 import { representativeActorForId, representativePlayer, structuralActorIsSuperseded } from '../render/representativeCombatActors.js';
-import { frameCostFixOn } from '../render/frameCostSwitches.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import {
   clearHudSignature,
@@ -1639,7 +1638,7 @@ export const masslineHud = {
       && (line?.managed || state.player?.remoteMassline?.active !== true);
     const now = globalThis.performance?.now() ?? Date.now();
     if (!followsActor && !tethered && this._submittedPreviewDirty === false) return previousMark;
-    if (!followsActor && !tethered && frameCostFixOn('hudBreadth') && now - this._submittedPreviewAt < 1000 / 15) {
+    if (!followsActor && !tethered && now - this._submittedPreviewAt < 1000 / 15) {
       return previousMark;
     }
     this._submittedPreviewDirty = false;

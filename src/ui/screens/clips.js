@@ -55,6 +55,7 @@ import {
   releaseClipDownloadURLs,
 } from './clipExport.js';
 import { pluralWord } from '../numberFormat.js';
+import { cancelUiFrame } from '../uiFrameClock.js';
 
 
 export const CLIPS_LABEL = 'Clips';
@@ -280,8 +281,8 @@ function disposeReelView(view) {
   view.disposed = true;
   view.exportController?.abort();
   for (const viewer of view.footageViewers || []) viewer.dispose();
-  if (view.raf != null && typeof cancelAnimationFrame === 'function') {
-    cancelAnimationFrame(view.raf);
+  if (view.raf != null) {
+    cancelUiFrame(view.raf);
   }
   view.raf = null;
   if (view.ro && typeof view.ro.disconnect === 'function') view.ro.disconnect();

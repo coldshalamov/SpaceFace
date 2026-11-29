@@ -5,9 +5,10 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { decrypt } from '../src/ui/orrery/text.js';
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 
-// One shared rAF stub for the file: motion.js keeps a module-level frameHandle, and a
-// fresh queue per test would orphan the re-armed tick and starve every later driver.
+// The drivers run on the one UI frame clock (uiFrameClock.js, pumped by uiRoot.frame in the game);
+// the rAF stub only tells text.js a frame host exists.
 const rafQueue = [];
 const prevRAF = globalThis.requestAnimationFrame;
 const prevDoc = globalThis.document;
@@ -17,6 +18,7 @@ const prevDoc = globalThis.document;
 function pump(now) {
   const pending = rafQueue.splice(0);
   for (const cb of pending) cb(now);
+  pumpUiFrame(now);
 }
 
 const element = () => ({ textContent: '' });

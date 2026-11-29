@@ -18,6 +18,7 @@ import { rollTo } from './text.js';
 import { createSpring } from './motion.js';
 import { createSlotJig } from './slotJig.js';
 import { injectCruciblePreparation } from './cruciblePreparationLayouts.js';
+import { requestUiFrame } from '../uiFrameClock.js';
 
 const defs = new Map([...WEAPONS, ...MODULES].map(d => [d.id, d]));
 const modeName = rules => ({ swarm: 'Swarm', scored: 'Gauntlet', boss_circuit: 'Boss circuit', block: 'Foundry Block' })[rules] || 'Swarm';
@@ -300,7 +301,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
       // The weigh-in: the render rises and settles, the name snaps, the manifest staggers in.
       shipHero.classList.remove('is-arriving');
       if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => shipHero.classList.add('is-arriving'));
+        requestUiFrame(() => shipHero.classList.add('is-arriving'));
       } else shipHero.classList.add('is-arriving');
     }
     if (placeHand) placeHand();
