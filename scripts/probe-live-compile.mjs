@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const { loadPlaywright } = await import(pathToFileURL(path.join(ROOT, 'scripts/lib/load-playwright.mjs')).href);
+const { fightBeat } = await import(pathToFileURL(path.join(ROOT, 'scripts/player-truth/driver.mjs')).href);
 const arg = (n, d) => { const a = process.argv.find((x) => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : d; };
 const ROUND = arg('round', '1');
 const ARENA = arg('arena', 'helios_core');
@@ -154,11 +155,11 @@ try {
     if (pressed === 'launch') report.launches++;
     if (pressed === 'retry') report.retries = (report.retries || 0) + 1;
     if (mode.mode === 'flight' && !pressed) {
-      if (!firing) { await page.mouse.down().catch(() => {}); firing = true; }
-      const key = i % 4 === 3 ? 'KeyA' : 'KeyD';
-      await page.keyboard.down(key); await sleep(450); await page.keyboard.up(key);
+      // Use the same public-input kiting fighter as player-truth: pick a reachable hull,
+      // aim at the painted lead pip, and fire. The old blind held-mouse sweep almost never
+      // finished a wave, so the probe measured round 1 forever and reported picks/launches 0.
+      await fightBeat(page, i).catch(() => null);
       if (i % 3 === 0) { const power = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'][(i / 3) % 5 | 0]; await page.keyboard.press(power).catch(() => {}); }
-      await page.mouse.move(600 + ((i * 137) % 700), 250 + ((i * 71) % 380)).catch(() => {});
     } else if (firing) { await page.mouse.up().catch(() => {}); firing = false; }
     i++;
     await sleep(900);
