@@ -7,6 +7,7 @@ quality that anyone would notice".
 
 | Page | What it decides |
 |---|---|
+| [21 One owner per job](21_ONE_OWNER_PLAN.md) | **Read first for any performance or presentation work (2026-11-29):** the seven owners (clock, quality, asset lifetime, drawing, sim step, sim-to-picture feed, render route), their gates, the chain, the deletion ledger |
 | [20 Polish pass handoff](20_POLISH_PASS_HANDOFF.md) | **Read first (2026-11-29):** what the polish pass landed, measured state, weakest parts ranked, workflows that worked, next steps |
 | [00 Rulings](00_RULINGS.md) | Where the owner's 2026-11-18 words override the written design (twelve rulings) |
 | [01 The game](01_THE_GAME.md) | The game in one place: two maxima, seven laws of the fight, styles, the bar; the owner's words verbatim |
