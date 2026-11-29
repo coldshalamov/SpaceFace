@@ -20,7 +20,7 @@
 import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 import { MODULES } from '../data/modules.js';
 import { SHIPS } from '../data/ships.js';
-import { massLoadFactor } from './ships.js';
+import { HULL_DRIVE_ACCEL_MASS_EXPONENT, massLoadFactor } from './ships.js';
 import { PLAYER_TRANSLATION_RESPONSIVENESS, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsionKernel.js';
 import {
@@ -200,7 +200,7 @@ function towRatedForce(derived) {
   const liveLoad = Math.max(0.01, Math.min(1, finite(derived && derived.massLoadFactor,
     finite(derived && derived.propulsion && derived.propulsion.massLoadFactor, 1))));
   const dryLoad = dryLoadFactorFor(derived, dry);
-  return force * (dry / self) * (dryLoad / liveLoad);
+  return force * Math.pow(dry / self, 1 - HULL_DRIVE_ACCEL_MASS_EXPONENT) * (dryLoad / liveLoad);
 }
 
 /** The heaviest partner mass this fit can put under way, in tonnes. Zero means "nothing". */

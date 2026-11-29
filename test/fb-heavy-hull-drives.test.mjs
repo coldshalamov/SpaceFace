@@ -146,23 +146,22 @@ test('FB-059 the heavy ladder is the real fleet: five distinct hulls, one shared
       `${id} rides its authored FB-059 band`);
   }
 
-  // The packet done-when: three distinct handling triples across the five heavies —
-  // the tug keeps its torch, the mid band runs the gravimetric's short leash, the
-  // flagships carry the XL's long reach. Within a band the feel stays byte-identical
-  // (kernel acceleration is mass-independent at stock): measured, not assumed.
+  // SWARM-TUNE-1 replaces the old clone rule: five heavy hulls, five measured handling
+  // triples. Shared drive families still share hardware, but each hull's own mass and
+  // handling shape the triple before it reaches the pilot.
   const tripleKey = (t) => `${t.t90}|${t.t180}|${t.vCap}|${t.stopDist}`;
   const distinct = new Set(HEAVIES.map((id) => tripleKey(triples[id])));
-  assert.equal(distinct.size, 3,
-    `three distinct handling triples across the five heavies (got ${distinct.size})`);
-  assert.equal(tripleKey(triples.ship_bastion), tripleKey(triples.ship_warden),
-    'the gravimetric pair share one feel');
-  assert.equal(tripleKey(triples.ship_colossus), tripleKey(triples.ship_leviathan),
-    'the XL pair share one feel');
+  assert.equal(distinct.size, HEAVIES.length,
+    `every heavy hull owns a distinct handling triple (got ${distinct.size})`);
+  assert.notEqual(tripleKey(triples.ship_bastion), tripleKey(triples.ship_warden),
+    'the gravimetric pair must not clone one feel across different masses');
+  assert.notEqual(tripleKey(triples.ship_colossus), tripleKey(triples.ship_leviathan),
+    'the XL pair must not clone one feel across different masses');
 
   // The measured landed receipt — the numbers this file's header once called the residual.
-  assert.equal(triples.ship_hawser.cap, 320, 'the tug keeps the torch governor cap');
+  assert.equal(triples.ship_hawser.cap, 200, 'the tug keeps the retuned torch governor cap');
   assert.equal(triples.ship_bastion.cap, 156, 'the gravimetric band caps lower, answers sooner');
-  assert.equal(triples.ship_colossus.cap, 280, 'the XL band trades cap for reach');
+  assert.equal(triples.ship_colossus.cap, 140, 'the XL band now uses the heavy-ladder torch cap');
 });
 
 test('FB-059 the landed fit: all three authored drives are in the catalog and in service', () => {

@@ -85,6 +85,19 @@ function finiteAmount(value) {
 // ---- catalog lookup tables (built once at module load) ------------------------------------
 const SHIP_DECAL_SET = new Set(SHIP_DECALS);
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
+// A shared drive profile is authored as the lightest hull that carries it. Heavier or less
+// agile hulls on the same drive derive their own feel from that reference instead of cloning it.
+const DRIVE_REFERENCE_BY_ID = new Map();
+for (const hull of SHIPS) {
+  if (!hull || typeof hull.driveId !== 'string' || !hull.driveId) continue;
+  const mass = Number(hull.mass);
+  const handling = Number(hull.handling);
+  if (!(mass > 0) || !(handling > 0)) continue;
+  const current = DRIVE_REFERENCE_BY_ID.get(hull.driveId);
+  if (!current || mass < current.mass || (mass === current.mass && handling > current.handling)) {
+    DRIVE_REFERENCE_BY_ID.set(hull.driveId, { mass, handling });
+  }
+}
 const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 const TECH_BY_ID = new Map(TECH_NODES.map((t) => [t.id, t]));
@@ -1211,6 +1224,80 @@ const MASS_SCALED_PROFILE_KEYS = Object.freeze([
   'baseImpulseDv', 'maxImpulseDv',
 ]);
 
+// SWARM-TUNE-1 — hull shape is continuous, not a boolean overload cliff. The shared drive is
+// reference-shaped on its lightest hull; every other hull keeps less speed, acceleration and yaw
+// authority as its own operational mass rises or its handling falls. Mass is the stronger term in
+// yaw/accel, while handling dominates the helm. Speed moves least: mass decides how quickly a hull
+// gets there and how wide it turns, while the drive family still owns the cruise ladder.
+const HULL_DRIVE_ACCEL_MASS_EXPONENT = 0.15;
+const HULL_DRIVE_SHAPE = Object.freeze({
+  speedMassExponent: 0.08,
+  speedHandlingExponent: 0.20,
+  accelMassExponent: HULL_DRIVE_ACCEL_MASS_EXPONENT,
+  accelHandlingExponent: 0.35,
+  turnMassExponent: 0.15,
+  turnHandlingExponent: 0.45,
+  minScale: 0.35,
+  maxScale: 1.35,
+});
+const HULL_SPEED_PROFILE_KEYS = Object.freeze([
+  'precisionSpeed', 'combatSpeed', 'maxSpeed', 'boostMaxSpeed', 'travelCeiling',
+]);
+const HULL_ACCEL_PROFILE_KEYS = Object.freeze([
+  'mainAccel', 'reverseAccel', 'strafeAccel',
+  'maxAccel', 'maxBrakeAccel',
+  'rcsForwardAccel', 'rcsReverseAccel', 'rcsStrafeAccel',
+  'fieldAccel', 'trimAccel',
+  'baseImpulseDv', 'maxImpulseDv',
+]);
+const HULL_TURN_PROFILE_KEYS = Object.freeze(['yawAccel', 'yawBrake', 'maxYawRate']);
+
+function boundedHullScale(value) {
+  if (!Number.isFinite(value) || value <= 0) return HULL_DRIVE_SHAPE.minScale;
+  return Math.max(HULL_DRIVE_SHAPE.minScale, Math.min(HULL_DRIVE_SHAPE.maxScale, value));
+}
+
+/** Reference mass/handling for the lightest hull carrying this drive. */
+export function driveReferenceForHull(shipDefOrId) {
+  const shipDef = typeof shipDefOrId === 'string' ? SHIP_BY_ID.get(shipDefOrId) : shipDefOrId;
+  const fallbackMass = Number(shipDef && shipDef.mass);
+  const fallbackHandling = Number(shipDef && shipDef.handling);
+  const reference = shipDef && shipDef.driveId ? DRIVE_REFERENCE_BY_ID.get(shipDef.driveId) : null;
+  return reference || {
+    mass: Number.isFinite(fallbackMass) && fallbackMass > 0 ? fallbackMass : 1,
+    handling: Number.isFinite(fallbackHandling) && fallbackHandling > 0 ? fallbackHandling : 1,
+  };
+}
+
+export { HULL_DRIVE_ACCEL_MASS_EXPONENT };
+
+/** The three hull-shape multipliers applied to a shared drive before fitted parts compose. */
+export function hullDriveShapeScales(shipDefOrId, operationalMass) {
+  const shipDef = typeof shipDefOrId === 'string' ? SHIP_BY_ID.get(shipDefOrId) : shipDefOrId;
+  const reference = driveReferenceForHull(shipDef);
+  const mass = Number(operationalMass);
+  const handling = Number(shipDef && shipDef.handling);
+  if (!(mass > 0) || !(handling > 0) || !(reference.mass > 0) || !(reference.handling > 0)) {
+    return Object.freeze({ speed: 1, accel: 1, turn: 1 });
+  }
+  const massRatio = reference.mass / mass;
+  const handlingRatio = handling / reference.handling;
+  return Object.freeze({
+    speed: boundedHullScale(
+      Math.pow(massRatio, HULL_DRIVE_SHAPE.speedMassExponent)
+      * Math.pow(handlingRatio, HULL_DRIVE_SHAPE.speedHandlingExponent),
+    ),
+    accel: boundedHullScale(
+      Math.pow(massRatio, HULL_DRIVE_SHAPE.accelMassExponent)
+      * Math.pow(handlingRatio, HULL_DRIVE_SHAPE.accelHandlingExponent),
+    ),
+    turn: boundedHullScale(
+      Math.pow(massRatio, HULL_DRIVE_SHAPE.turnMassExponent)
+      * Math.pow(handlingRatio, HULL_DRIVE_SHAPE.turnHandlingExponent),
+    ),
+  });
+}
+
 /** The hull's authored drive rating, in operational tonnes. Hulls without one fall back to the dry
  *  hull mass so a hand-authored or legacy def is never divided by zero or silently over-rated. */
 export function designMassForHull(shipDefOrId) {
@@ -1245,23 +1332,29 @@ export function massLoadFactor(shipDefOrId, operationalMass) {
 function buildDerivedPropulsion(shipDef, flightClass, totalMass, engine, equipped) {
   const base = resolvePropulsionProfile({ driveId: shipDef.driveId, flightClass, mass: totalMass });
   const mult = engineMods(engine).travelCeilingMult;
+  const hullShape = hullDriveShapeScales(shipDef, totalMass);
+  const shaped = { ...base };
+  scaleProfileKeys(shaped, base, HULL_SPEED_PROFILE_KEYS, hullShape.speed);
+  scaleProfileKeys(shaped, base, HULL_ACCEL_PROFILE_KEYS, hullShape.accel);
+  scaleProfileKeys(shaped, base, HULL_TURN_PROFILE_KEYS, hullShape.turn);
   const derived = {
-    ...base,
-    travelCeiling: resolveTravelCeiling(base) * mult,
+    ...shaped,
+    travelCeiling: resolveTravelCeiling(shaped) * mult,
   };
 
   // PQ-176.01, in order: the drive advances forward thrust and top speed, the thruster bay advances
-  // turning, strafe and brake, and then PQ-176.00's mass law divides every acceleration by what the
-  // ship is actually carrying. Applied in that order, "I fitted a bigger drive" and "I loaded the
-  // hold" compose instead of overwriting each other.
+  // turning, strafe and brake, and then PQ-176.00's overload law divides every acceleration by what
+  // the ship is carrying past its rating. Hull shape comes first so the fitted part multiplies the
+  // hull the player actually bought, never the shared catalog clone. Applied in that order, "I
+  // fitted a bigger drive" and "I loaded the hold" compose instead of overwriting each other.
   const drive = driveScaling(engine);
   const thruster = thrusterScaling(shipDef, equipped);
-  scaleProfileKeys(derived, base, DRIVE_SCALED_ACCEL_KEYS, drive.accel);
-  scaleProfileKeys(derived, base, DRIVE_SCALED_SPEED_KEYS, drive.speed);
-  scaleProfileKeys(derived, base, THRUSTER_TURN_KEYS, thruster.turn);
-  scaleProfileKeys(derived, base, THRUSTER_RATE_KEYS, Math.sqrt(thruster.turn));
-  scaleProfileKeys(derived, base, THRUSTER_STRAFE_KEYS, thruster.strafe);
-  scaleProfileKeys(derived, base, THRUSTER_BRAKE_KEYS, thruster.brake);
+  scaleProfileKeys(derived, shaped, DRIVE_SCALED_ACCEL_KEYS, drive.accel);
+  scaleProfileKeys(derived, shaped, DRIVE_SCALED_SPEED_KEYS, drive.speed);
+  scaleProfileKeys(derived, shaped, THRUSTER_TURN_KEYS, thruster.turn);
+  scaleProfileKeys(derived, shaped, THRUSTER_RATE_KEYS, Math.sqrt(thruster.turn));
+  scaleProfileKeys(derived, shaped, THRUSTER_STRAFE_KEYS, thruster.strafe);
+  scaleProfileKeys(derived, shaped, THRUSTER_BRAKE_KEYS, thruster.brake);
 
   const load = massLoadFactor(shipDef, totalMass);
   if (load < 1) {
