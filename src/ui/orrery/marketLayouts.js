@@ -152,8 +152,8 @@ ${M} .sx-mkt-browser__rail { overflow:auto !important; scrollbar-width:thin !imp
 ${M} .sx-mkt-browser__rail[data-overflow="1"] { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 28px), transparent); mask-image:linear-gradient(180deg, #000 calc(100% - 28px), transparent); padding-bottom:28px !important; }
 ${M} .sx-mkt-browser__rail { ${PLAIN} }
 ${M} .sx-mkt-table { ${PLAIN} border-collapse:separate !important; border-spacing:0 !important; table-layout:fixed !important; width:100% !important; }
-${M} .sx-mkt-table thead th:nth-child(2), ${M} .sx-mkt-row td:nth-child(2) { width:86px; }
-${M} .sx-mkt-table thead th:nth-child(3), ${M} .sx-mkt-row td:nth-child(3) { width:60px; }
+${M} .sx-mkt-table thead th:nth-child(2), ${M} .sx-mkt-row td:nth-child(2) { width:96px; }
+${M} .sx-mkt-table thead th:nth-child(3), ${M} .sx-mkt-row td:nth-child(3) { width:88px; }
 ${M} .sx-mkt-table thead th:nth-child(4), ${M} .sx-mkt-row td:nth-child(4) { width:92px; }
 ${M} .sx-mkt-table thead th:nth-child(5) { display:none !important; }
 ${M} .sx-mkt-table thead th:nth-child(1) { color:transparent !important; }
@@ -193,7 +193,7 @@ ${M} .sx-mkt-row .of-commodity-icon { display:inline-block !important; width:16p
 ${M} .sx-mkt-row .sx-mkt-row__name > .of-commodity-icon { margin-right:8px !important; color:rgb(${BONE} / .8) !important; }
 ${M} .sx-mkt-row.is-active .sx-mkt-row__thumb { border-color:var(--dp-hand, #f2b950) !important; box-shadow:0 0 8px rgb(242 185 80 / .24); }
 ${M} .sx-mkt-row.is-active .sx-mkt-row__commodity, ${M} .sx-mkt-row.is-active .sx-mkt-row__name > .of-commodity-icon { color:rgb(250 247 238) !important; }
-${M} .sx-mkt-row .sx-mkt-row__price { color:rgb(248 244 234) !important; font-weight:620; white-space:nowrap; }
+${M} .sx-mkt-row .sx-mkt-row__price { color:rgb(248 244 234) !important; font-weight:620; white-space:nowrap; text-overflow:clip !important; overflow:visible !important; }
 ${M} .sx-mkt-row .sx-mkt-row__tr { font-size:12px !important; margin-left:6px; color:rgb(${BONE} / .7) !important; font-variant-numeric:tabular-nums; font-weight:650; }
 /* the register speaks state (fresh-eyes 2026-11-15: ▲11% and ▼20% were the same pale grey): an
    up-move is a live reading in phosphor, a down-move is a loss in the house red — ORRERY §3.3's
@@ -316,6 +316,7 @@ ${M} .so-route-disclosure[open] > summary::before { content:"‹  "; }
 ${M} .so-route-disclosure > summary:is(:hover, :focus-visible) { color:rgb(248 244 234) !important; outline:none; }
 /* the tape: the ladder's prices streaming under the analysis — one ruled line, names dim, prices lit, movers in ice */
 ${M} .orr-mkt-tape { position:relative; overflow:hidden; margin:14px 0 0 !important; padding:9px 0 11px !important;
+  -webkit-mask-image:linear-gradient(to right, #000 88%, transparent 100%) !important; mask-image:linear-gradient(to right, #000 88%, transparent 100%) !important;
   background:repeating-linear-gradient(90deg, rgb(${BONE} / .34) 0 1.5px, transparent 1.5px 8px) 0 0 / 100% 5px no-repeat,
     linear-gradient(rgb(${BONE} / .55), rgb(${BONE} / .55)) 0 0 / 100% 2px no-repeat !important;
   -webkit-mask-image:linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent);

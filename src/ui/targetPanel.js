@@ -1,8 +1,10 @@
 import { pallasSeamInfoLine } from '../data/pallasSeamWork.js';
+import { asteroidSignatureFor, hasVolatilePocket } from '../data/mining.js';
 import { rockAssayLine } from './asteroid/rockAssay.js';
 import { claimedRockLine } from './asteroid/rockReport.js';
 import { targetFrameHtml } from './views/targetFrame.js';
 import { commodityDisplayName } from './commodityNames.js';
+import { coreAssayVeinSuffix } from './station/marketPresentation.js';
 import { normalizePatrolPaperwork } from '../missions/patrolPaperwork.js';
 // Target panel (ARCHITECTURE §5, spec "Target panel") — the selected-target readout above
 // the radar. Populated from state.player.targetId → entity lookup. Shows name, faction tag,
@@ -36,6 +38,7 @@ import { interactionClassLine, interactionDisplayName, interactionProfileForEnti
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
 import { initialMouseToolLane, resolveActionLabel } from '../systems/input.js';
+import { throwActionCue } from './throwCue.js';
 import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { oreTableByWeight, oreTableForAsteroidType } from '../data/mining.js';
 import { listSelectableComponents } from '../systems/interactionDescriptors.js';
@@ -225,7 +228,19 @@ export function targetInteractionClass(e, state = null) {
   if (isOrchardPod(e)) return 'Orchard pod';
   if (isWorldSiteWorkTarget(e)) return e.data.worldSiteStructural ? 'Structural section' : 'Work site';
   const interaction = interactionProfileForEntity(e);
-  if (interaction.kind === 'asteroid') return asteroidClassLine(e);
+  if (interaction.kind === 'asteroid') {
+    // W4: Core Assay made visible — the deep-seam richness readout rides the class line so a
+    // cockpit scan of any rock shows what the skill sees.
+    let base = asteroidClassLine(e);
+    // WS-F: the rock's signature is plain scanner knowledge — what the cut feels like and
+    // whether a volatile pocket is waiting inside it.
+    const sig = asteroidSignatureFor(e.data?.typeId);
+    if (sig) base += ' · ' + sig.label;
+    if (e.data && !e.data._volatileResolved
+      && hasVolatilePocket(state?.world?.seed, e.id, e.data.typeId)) base += ' · Volatile Pocket';
+    const suffix = state ? coreAssayVeinSuffix(state) : '';
+    return suffix ? base + suffix : base;
+  }
   return interactionClassLine(e);
 }
 
@@ -385,6 +400,9 @@ export function lawfulInspectionStatusText(target, state) {
   switch (last.outcome) {
     case 'cleared': return 'LAW · HOLD CLEAR';
     case 'contraband_discovered': return 'LAW · CONTRABAND SEIZED';
+    case 'bribed': return 'LAW · WAVED THROUGH';
+    case 'spoofed': return 'LAW · PAPERS ACCEPTED';
+    case 'dumped': return 'LAW · DUMP LOGGED';
     case 'escaped': return 'LAW · ESCAPED';
     case 'collateral_assault': return 'LAW · COLLATERAL ASSAULT';
     case 'collateral_patrol_destroyed': return 'LAW · PATROL DESTROYED';
@@ -957,12 +975,12 @@ export function objectInfoLine(t, state, p, dist) {
     if (!eligible) {
       action = d.respawnAt != null ? 'Beam depleted' : 'Beam unavailable';
     } else if (beamRange != null && dist <= beamRange + (t.radius || 0)) {
-      action = `Hold RMB · ${beamVerbWordFor(t)}`;
+      action = beamVerbWordFor(t);
     } else {
       action = 'Out of beam range';
     }
   } else if (lane === 'sling') {
-    action = 'Hold RMB · aim sling';
+    action = throwActionCue(state);
   } else {
     action = 'Inspect only';
   }

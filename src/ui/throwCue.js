@@ -1,12 +1,11 @@
 import { getPromptDevice } from './bindings.js';
 import { verbChip } from './controlPrompts.js';
 
-// The aimed release uses its own mouse or touch gesture. The tether key cuts the line.
+// The aimed release names the live Line binding or the touch flick gesture.
 export function throwActionCue(state) {
   const device = getPromptDevice();
   if (device === 'touch') return 'FLICK · THROW';
-  if (device === 'gamepad') return verbChip(state, 'tether', 'THROW');
-  return 'RMB · THROW';
+  return verbChip(state, 'tether', 'THROW');
 }
 
 // The same tag can light up when the rope's release window opens on the aimed target.

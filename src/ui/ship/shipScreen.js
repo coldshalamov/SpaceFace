@@ -15,6 +15,7 @@
 
 import { ensureStylesheet as ensureStationStylesheet } from '../station/stationStyles.js';
 import { injectShipOrrery } from '../orrery/shipLayouts.js';
+import { injectOrreryStationFlat } from '../orrery/stationFlatLayouts.js';
 import { getSharedShipStage } from '../station/screens/shipworks.js';
 
 // The shared stage's .sx-* vocabulary is styled by the station sheets, which the station shell
@@ -23,9 +24,12 @@ import { getSharedShipStage } from '../station/screens/shipworks.js';
 // The ORRERY sheet (orrery/shipLayouts.js) rides after them: it is this screen's composition of
 // the shared stage — light pools, the rendered power dial, the etched/numeral type voices — and
 // is scoped to #sf-ship so the dock's shipworks tab never sees a byte of it.
+// The station's flat system (orrery/stationFlatLayouts.js) rides after that: the stage is one
+// component in both hosts, so its keys, words and plates read the same over the hangar.
 function ensureStageStyles() {
   try { ensureStationStylesheet(); } catch (_) { /* styles best-effort; the screen still renders */ }
   try { injectShipOrrery(); } catch (_) { /* composition best-effort; the stage still renders */ }
+  try { injectOrreryStationFlat(); } catch (_) { /* flat system best-effort; the stage still renders */ }
 }
 
 export const shipScreen = {

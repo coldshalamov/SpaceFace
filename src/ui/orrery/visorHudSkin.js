@@ -605,4 +605,42 @@ ${S}[data-sf-rig-active="1"][data-sf-rig-active][data-sf-rig-active] .sf-field-p
 html.sf-reduce-motion ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart),
 html.sf-reduce-motion ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
 html.sf-reduce-motion ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; white-space:normal; transform:none; }
+
+/* ---- the flight popups on the game's flat system (src/ui/orrery/stationFlatLayouts.js) ---------------
+   The prompt card, the Dock alert, a receipt and the comm backlog are flat plates on the game's neutrals: one
+   hairline weight, 8–10px corners, no cut corner, no glass gradient, no corner mark. A choice is a flat dark key;
+   the one under the pointer carries the 1px gold edge on the flat gold tint. The HUD around them keeps the visor. */
+${S} #sf-prompt-deck .sf-prompt { border:1px solid rgb(255 255 255 / .13); border-radius:10px; background:#141416; color:#f2f0ea; }
+${S} #sf-prompt-deck .sf-prompt::before, ${S} #sf-prompt-deck .sf-prompt::after { content:none; display:none; }
+${S} #sf-prompt-deck .sf-prompt--warn { border-color:#f2b950; }
+${S} #sf-prompt-deck .sf-prompt--danger { border-color:#ff7b6e; }
+${S} #sf-prompt-deck .sf-prompt__head { color:rgb(242 240 234 / .64); border-bottom-color:rgb(255 255 255 / .13); }
+${S} #sf-prompt-deck .sf-prompt__head::after { content:none; display:none; }
+${S} #sf-prompt-deck .sf-prompt__choice { border:1px solid rgb(255 255 255 / .13); border-radius:6px; background:#1a1a1d; clip-path:none; color:#f2f0ea; }
+${S} #sf-prompt-deck .sf-prompt__choice::before { content:none; display:none; }
+${S} #sf-prompt-deck .sf-prompt__choice b { border:1px solid rgb(255 255 255 / .13); border-radius:4px; background:#0c0c0d; color:rgb(242 240 234 / .8); }
+${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) {
+  background:rgb(242 185 80 / .14); border-color:#f2b950; color:#ffd98c; box-shadow:none; }
+${S} #sf-prompt-deck .sf-prompt__choice:active:not(:disabled) { background:rgb(242 185 80 / .2); }
+${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) b { border-color:#f2b950; background:#1a1a1d; color:#ffd98c; }
+${S} #sf-prompt-deck .sf-prompt__choice:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
+${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled)::after { border-color:#ffd98c; }
+${S} .sf-alert.sf-alert--dock { border:1px solid #f2b950 !important; border-radius:8px !important; background:#141416 !important; color:#ffd98c; }
+${S} .sf-alert.sf-alert--dock::before, ${S} .sf-alert.sf-alert--dock::after { content:none; display:none; }
+${S} .sf-alert--dock .sf-alert__dock-chip { color:#ffd98c; }
+${S} .sf-alert--dock :is(.sf-alert__text, .sf-alert__dock-chip, .sf-alert__dock-verb) { text-shadow:none !important; }
+${S} .sf-alert__dock-chip kbd { background:#0c0c0d; color:#ffd98c; border:1px solid rgb(242 185 80 / .6); border-radius:4px; box-shadow:none; text-shadow:none; }
+${S} #hud .sf-toast, ${S} #sf-stage-feed .sf-toast { background:#141416 !important; border-radius:8px !important; clip-path:none; box-shadow:none !important; text-shadow:none; }
+${S} .sf-comm-backlog { background:#141416 !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:10px !important; color:#f2f0ea; }
+${S} .sf-comm-backlog::before, ${S} .sf-comm-backlog::after { content:none; display:none; }
+${S} .sf-comm-backlog :is(button,summary):focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
+${S} .sf-comm-backlog__close:hover { border-color:#f2b950; background:#26262a; }
+/* The confirm card and the why-tip meet the flight visor as cut-cornered glass; here they are the same
+   flat plates they are on the station screens (styles/ui.css, the popup family's block). */
+${S} .sf-confirm { border:1px solid rgb(255 255 255 / .13); border-radius:10px !important; background:#141416 !important; box-shadow:none !important; color:#f2f0ea; }
+${S} .sf-confirm.sf-confirm--danger { border-color:rgb(255 255 255 / .13); border-top:1px solid #ff7b6e; }
+${S} .sf-confirm :is(button,[role="button"]):focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
+${S} #sf-why-tip { border:1px solid rgb(255 255 255 / .13); border-top:1px solid rgb(255 255 255 / .13); border-radius:8px !important; background:#141416 !important; box-shadow:none !important; color:#f2f0ea; }
+${S} #sf-why-tip[data-visor-tip] { clip-path:none; border-color:rgb(255 255 255 / .13); border-top-color:rgb(255 255 255 / .13); color:#f2f0ea; }
+${S} #sf-why-tip[data-visor-tip]::first-line { font-weight:700; color:#f2f0ea; }
 `;

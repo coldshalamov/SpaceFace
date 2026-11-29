@@ -1,6 +1,7 @@
 import { frameCostFixOn } from '../../render/frameCostSwitches.js';
 import { resolveCollisionProxyManifest, proxyWorldPrimitives, resolveDockAnchor } from '../../data/collisionProxyManifests.js';
 import { canvasFont } from '../canvasFonts.js';
+import { formatDistance } from '../units.js';
 import { ENEMY_TYPES, enemyKindWord } from '../../data/enemies.js';
 import { drawTradeHubPlan, tradeHubPlan } from './harborPlan.js';
 import { createRockFieldPainter, isRockRecord } from './rockFieldRegion.js';
@@ -602,6 +603,35 @@ function civilianWord(entity) {
 const ROOM_SCROLL_PAD = 48;
 
 /**
+ * The one contact the minimap captions. `rows` are the contacts the scope drew this paint:
+ * `{ id, words, distWorld, hostile }`, where `words` is the label the contact would print (empty for
+ * a Swarm traffic contact, which has no words) and `hostile` is true only for an enemy drawn on the
+ * scope itself (an off-range rim pin is a bearing mark, not a contact on the globe).
+ *
+ * The ladder, highest first: the contact under the cursor, the selected target, the nearest hostile on
+ * the scope, then the nearest contact with words at all. Bare "Traffic" yields to a hostile drawn on
+ * the scope, so a fight's caption names the enemy and its range; with no enemy on the scope a traffic
+ * contact still reads "Traffic".
+ */
+export function resolveContactCaption(rows, { hoverRow = null, targetId = null } = {}) {
+  let selected = null;
+  let nearestHostile = null;
+  let nearestAny = null;
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    if (!row || !Number.isFinite(row.distWorld) || !row.words) continue;
+    if (row.hostile && (!nearestHostile || row.distWorld < nearestHostile.distWorld)) nearestHostile = row;
+    if (targetId != null && row.id === targetId) selected = row;
+    if (!nearestAny || row.distWorld < nearestAny.distWorld) nearestAny = row;
+  }
+  // Only the bare word "Traffic" steps aside for an enemy; a named hull keeps the caption it earned.
+  const holds = (row) => !!row && row.words && (/^traffic$/i.test(row.words) ? !nearestHostile : true);
+  if (holds(hoverRow)) return hoverRow;
+  if (holds(selected)) return selected;
+  return nearestHostile || nearestAny;
+}
+
+/**
  * Unified tactical flight minimap for both Adventure and Swarm.
  * Single DOM canvas + cached offscreen layers (resize-only well/sweep sprites, range-keyed rings,
  * and an oversized world-anchored scrolling room cache); contacts draw at 20 Hz with zero
@@ -1024,6 +1054,9 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
   const hostileCellScratch = new Map();
   const neutralCellScratch = new Map();
   const labelObstacles = [];
+  const captionWordMemo = new Map();
+  const contactCaptionRows = [];
+  const contactCaptionRowPool = [];
   const roomRockRefs = [];
   const jobMemo = new WeakMap();
 
@@ -1541,8 +1574,9 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
     };
 
     hoverTargets.length = 0;
-    const registerHoverable = (entity, role, x, y, color, distWorld) => {
-      hoverTargets.push({ entity, role, x, y, color, distWorld });
+    // `hostile` is the contact's stance toward the player; the caption ladder prefers an enemy.
+    const registerHoverable = (entity, role, x, y, color, distWorld, hostile = false) => {
+      hoverTargets.push({ entity, role, x, y, color, distWorld, hostile });
     };
 
     // 5. Ghosts (nebula-veiled contacts)
@@ -1671,7 +1705,7 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
         selected,
       });
       if (!held) neutralCells.set(cell, { x: at.x, y: at.y, color, count: 1 });
-      registerHoverable(entity, role, at.x, at.y, color, Math.sqrt(mark.distanceSq || 0));
+      registerHoverable(entity, role, at.x, at.y, color, Math.sqrt(mark.distanceSq || 0), stance === 'hostile');
     }
     for (const c of neutralCells.values()) {
       if (c.count >= NEUTRAL_COUNT_MIN) drawClusterCount(c.x, c.y, c.count, NEUTRAL_COUNT_INK);
@@ -1748,7 +1782,7 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
       });
       if (!held) hostileCells.set(cell, { x: at.x, y: at.y, color, count: 1 });
       visibleHostiles.push({ x: at.x - cx, y: at.y - cy });
-      registerHoverable(entity, role, at.x, at.y, color, distW);
+      registerHoverable(entity, role, at.x, at.y, color, distW, true);
     }
     for (const c of hostileCells.values()) drawClusterCount(c.x, c.y, c.count, c.color);
 
@@ -1822,7 +1856,7 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
       const color = (jobColors && CONTACT_JOB_PALETTE[rimRole]) || (colorOf ? colorOf(item.entity) : TACTICAL_MAP_PALETTE.hostile);
       drawOffEdgeRimPin(ctx, rimPt, 'hostile', color, closeness, item.selected);
       if (!edgeBearing) edgeBearing = { x: dx, y: dy };
-      registerHoverable(item.entity, classifyContactRole(item.entity), rimPt.x, rimPt.y, color, item.distW);
+      registerHoverable(item.entity, classifyContactRole(item.entity), rimPt.x, rimPt.y, color, item.distW, true);
     }
 
     // Objective marker & bright rim bearing notch
@@ -2039,8 +2073,11 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
       drawSmartLabel(objectiveText, objectiveDistText, objectiveAnchor, COLOR_COURSE, { tagged: true, markRadius: 11 });
     }
 
-    // Label priority 2: ONE contact under cursor OR selected target
-    let focusContact = null;
+    // Label priority 2: exactly ONE contact caption. The ladder lives in `resolveContactCaption`
+    // (pure, tested): the cursor's contact, the selected target, the nearest hostile, then the
+    // nearest named contact — and a bare "Traffic" caption yields to a hostile on the scope, so a
+    // fight names the enemy and its range while calm traffic still reads "Traffic".
+    let hoverContact = null;
     if (hoverActive) {
       let bestD = HOVER_HIT_RADIUS_PX;
       for (let i = 0; i < hoverTargets.length; i += 1) {
@@ -2048,18 +2085,39 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
         const d = Math.hypot(cand.x - hoverX, cand.y - hoverY);
         if (d <= bestD) {
           bestD = d;
-          focusContact = cand;
+          hoverContact = cand;
         }
       }
     }
-    if (!focusContact && targetId != null) {
-      for (let i = 0; i < hoverTargets.length; i += 1) {
-        if (hoverTargets[i].entity?.id === targetId) {
-          focusContact = hoverTargets[i];
-          break;
-        }
+    // Caption words for a candidate; empty when the contact has nothing to print (Swarm traffic).
+    captionWordMemo.clear();
+    const captionWords = (cand) => {
+      if (!cand) return '';
+      let words = captionWordMemo.get(cand);
+      if (words === undefined) {
+        words = contactDisplayName(cand.entity, cand.role, { isSwarm });
+        captionWordMemo.set(cand, words);
       }
+      return words;
+    };
+    const captionRows = contactCaptionRows;
+    captionRows.length = 0;
+    let hoverRow = null;
+    for (let i = 0; i < hoverTargets.length; i += 1) {
+      const cand = hoverTargets[i];
+      const words = captionWords(cand);
+      // A contact with no distance or no words cannot be captioned; skip it before the row exists.
+      if (!Number.isFinite(cand.distWorld) || !words) continue;
+      const row = contactCaptionRowPool[captionRows.length] || (contactCaptionRowPool[captionRows.length] = { cand: null, id: null, words: '', distWorld: 0, hostile: false });
+      row.cand = cand;
+      row.id = cand.entity?.id ?? null;
+      row.words = words;
+      row.distWorld = cand.distWorld;
+      row.hostile = cand.hostile === true && cand.distWorld <= range;
+      captionRows.push(row);
+      if (cand === hoverContact) hoverRow = row;
     }
+    const focusContact = resolveContactCaption(captionRows, { hoverRow, targetId })?.cand || null;
     if (focusContact) {
       const sameAsObjective = !hoverActive && objectiveAnchor
         && Math.hypot(focusContact.x - objectiveAnchor.x, focusContact.y - objectiveAnchor.y) < 18;
@@ -2081,8 +2139,8 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
         ctx.restore();
       }
       if (!sameAsObjective) {
-        const name = contactDisplayName(focusContact.entity, focusContact.role, { isSwarm });
-        const distStr = formatMinimapDistance(focusContact.distWorld);
+        const name = captionWords(focusContact);
+        const distStr = Number.isFinite(focusContact.distWorld) ? formatDistance(focusContact.distWorld) : '';
         if (name) drawSmartLabel(name, distStr ? ` · ${distStr}` : '', focusContact, COLOR_FRAME_INK, { tagged: false, markRadius: 11 });
       }
     }

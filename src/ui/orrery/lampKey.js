@@ -1,11 +1,12 @@
 // src/ui/orrery/lampKey.js — the Lamp Key (design/frontend/ORRERY.md §3.6, §4 #10): the one primary
-// verb on a screen. An amber field with dark ink and softly rounded corners, a slow sheen
-// that crosses it, a ripple on press; and for an irreversible verb the Hold: a line of the Hand's
-// light that traces the key's own silhouette while the key is held — out from the top-right corner, down the
-// right edge, along the foot, up the left edge and back across the top — with a bright bead at its
-// head, and a short bright segment before that corner where the verb commits. Let go early and it empties.
-// The line reads the hold from `--sf-hold-p` (0..1), which src/ui/kit/holdVerb.js clocks on the
-// `span.dp-holdring` it appends; this module puts the drawing inside that span.
+// verb on a screen. A flat amber field with dark ink and 8px corners, a ripple on press; and for an
+// irreversible verb the Hold: a line of the Hand's light that traces the key's own silhouette while the
+// key is held — out from the top-right corner, down the right edge, along the foot, up the left edge and
+// back across the top — with a bright bead at its head, and a short bright segment before that corner
+// where the verb commits. Let go early and it empties. The line reads the hold from `--sf-hold-p` (0..1),
+// which src/ui/kit/holdVerb.js clocks on the `span.dp-holdring` it appends; this module puts the drawing
+// inside that span. On the game's flat system the field carries no sheen, no highlight and no drop
+// shadow, its word reads in sentence case untracked, and a disabled key is a dark key with a muted word.
 //
 // A screen dresses its existing button; the word, the handlers and the attributes stay its own.
 // The station's one Lamp Key is the tab's commit verb (Accept, Trade, Buy); Undock stays a word.
@@ -29,17 +30,13 @@ const CSS = `
   padding:0 22px !important; margin:0; border:0 !important; border-radius:${RADIUS}px !important; background:none !important; box-shadow:none !important; clip-path:none !important;
   color:#1c1406 !important; cursor:pointer; overflow:visible !important; isolation:isolate; text-shadow:none !important;
   font-family:var(--dp-face-display, "Archivo") !important; font-stretch:125% !important; font-variation-settings:"wdth" 125, "wght" 800 !important; font-weight:800 !important;
-  font-size:15px !important; letter-spacing:.14em !important; text-transform:uppercase; line-height:1 !important; }
+  font-size:15px !important; letter-spacing:0 !important; text-transform:none !important; line-height:1 !important; }
 .orr-lampkey::before { content:"" !important; position:absolute !important; z-index:-1; inset:0 !important; display:block !important; width:auto !important; height:auto !important; margin:0 !important;
   background:var(--dp-hand, #f2b950) !important; clip-path:none !important; border-radius:${RADIUS}px !important; border:0 !important;
-  box-shadow:inset 0 1px 0 rgb(255 248 228 / .45), 0 1px 2px rgb(0 0 0 / .35) !important;
+  box-shadow:none !important;
   transition:background .16s linear; }
-/* the sheen: a band of light crossing the field every six seconds */
-.orr-lampkey::after { content:"" !important; position:absolute !important; z-index:-1; inset:0 !important; display:block !important; pointer-events:none;
-  clip-path:none !important; border-radius:${RADIUS}px !important; border:0 !important; box-shadow:none !important;
-  background:linear-gradient(112deg, transparent 38%, rgb(255 250 236 / .42) 50%, transparent 62%) !important; background-size:60% 100% !important; background-repeat:no-repeat !important;
-  background-position:-80% 0 !important; animation:orr-lampkey-sheen 6s linear infinite; }
-@keyframes orr-lampkey-sheen { 0% { background-position:-80% 0; } 22% { background-position:180% 0; } 100% { background-position:180% 0; } }
+/* the field carries no sheen: the band of light that crossed it every six seconds is retired */
+.orr-lampkey::after { content:none !important; display:none !important; }
 .orr-lampkey > .orr-lampkey__word { position:relative; z-index:1; }
 .orr-lampkey:not(:disabled):is(:hover, :focus-visible)::before { background:var(--dp-hand-hot, #ffd98c) !important; }
 .orr-lampkey:focus-visible { outline:2px solid rgb(255 217 140 / .85) !important; outline-offset:3px !important; }
@@ -49,10 +46,9 @@ const CSS = `
 .orr-lampkey:not(:disabled):active, .orr-lampkey.is-holding { transform:translateY(1px); }
 /* the key being charged stays the brightest filled shape; the travelling light is bigger than the field's edge */
 .orr-lampkey.is-holding::before { background:var(--dp-hand-hot, #ffd98c) !important; }
-.orr-lampkey:disabled { cursor:default; color:rgb(${BONE} / .9) !important; opacity:1 !important; filter:none !important; }
-/* a disabled key is an unlit lamp: the field's own rounded shape filled with bone near a third (a body, never a 1px ghost
-   outline), the verb in bone on it; no sheen, no amber */
-.orr-lampkey:disabled::before { background:rgb(${BONE} / .3) !important; background-image:none !important; box-shadow:inset 0 0 0 1px rgb(${BONE} / .14) !important; }
+/* a disabled key is a dark key with a muted word: no amber, no sheen, no body of bone */
+.orr-lampkey:disabled { cursor:default; color:rgb(242 240 234 / .64) !important; opacity:1 !important; filter:none !important; }
+.orr-lampkey:disabled::before { background:#1a1a1d !important; background-image:none !important; box-shadow:inset 0 0 0 1px rgb(255 255 255 / .08) !important; }
 .orr-lampkey__rim { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; display:none; z-index:1; }
 .orr-lampkey__rim path { fill:none; stroke:rgb(${BONE} / .5); stroke-width:1; stroke-linejoin:miter; }
 .orr-lampkey:disabled .orr-lampkey__track { stroke:rgb(${BONE} / .34); }

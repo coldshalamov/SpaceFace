@@ -1,3 +1,4 @@
+import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell } from '../runtime/requiredCombatOutcomes.js';
 import { publishedWardTarget, refreshWardScreenPublication } from '../ai/specialistCounterplay.js';
 import { nameThreatFromVisibleRead, specialistPlanByDoctrine, specialistPlanById } from '../ai/specialistPlans.js';
 import { contactThreatTier, isHostileToPlayer, SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
@@ -881,11 +882,13 @@ export function createThreatHalo(root, busOrOpts) {
     halfAlong: 0,
   };
 
-  function expireTelegraphCues(tick) {
+  function expireTelegraphCues(tick, state) {
     let write = 0;
     for (let i = 0; i < telegraphCues.length; i++) {
       const cue = telegraphCues[i];
-      if (!cue || tick > cue.expiresAtTick) continue;
+      if (!cue) continue;
+      const cueTick = cue.dangerTell ? doctrineTellPresentationTick(state, cue.dangerTell) : tick;
+      if (cueTick > cue.expiresAtTick) continue;
       telegraphCues[write++] = cue;
     }
     telegraphCues.length = write;
@@ -900,15 +903,20 @@ export function createThreatHalo(root, busOrOpts) {
           : (payload.ownerId != null ? payload.ownerId : null)));
     const mineId = payload.mineId != null ? payload.mineId : null;
     if (entityId == null && mineId == null) return null;
+    const sourceGeneration = kind === 'detonator_fuse' && Number.isSafeInteger(payload.sourceGeneration)
+      ? payload.sourceGeneration : null;
     const startedTick = Number.isInteger(payload.tick) ? payload.tick
       : (Number.isInteger(tick) ? tick : 0);
-    const expiresAtTick = startedTick + telegraphDurationTicks(payload);
+    const dangerTell = isRequiredDoctrineDangerTell(payload, payload.targetId) ? payload : null;
+    const expiresAtTick = startedTick + (dangerTell ? dangerTell.durationTicks : telegraphDurationTicks(payload));
+    if (dangerTell && doctrineTellPresentationTick(null, dangerTell) > expiresAtTick) return null;
     if (Number.isInteger(tick) && tick > expiresAtTick) return null;
 
     for (let i = 0; i < telegraphCues.length; i++) {
       const cue = telegraphCues[i];
       if (!cue) continue;
-      const sameEntity = entityId != null && cue.entityId === entityId;
+      const sameEntity = entityId != null && cue.entityId === entityId
+        && cue.sourceGeneration === sourceGeneration;
       const sameMine = mineId != null && cue.mineId === mineId;
       if (sameEntity || sameMine) {
         cue.kind = kind;
@@ -916,12 +924,13 @@ export function createThreatHalo(root, busOrOpts) {
         cue.mineId = mineId;
         cue.startedTick = startedTick;
         cue.expiresAtTick = expiresAtTick;
+        cue.dangerTell = dangerTell;
         noteTetherPhase(payload, startedTick);
         return cue;
       }
     }
 
-    const next = { kind, entityId, mineId, startedTick, expiresAtTick };
+    const next = { kind, entityId, mineId, sourceGeneration, startedTick, expiresAtTick, dangerTell };
     telegraphCues.push(next);
     noteTetherPhase(payload, startedTick);
     return next;
@@ -959,7 +968,12 @@ export function createThreatHalo(root, busOrOpts) {
     if (DETONATOR_ARMED_PHASES.has(payload.phase)) return;
     for (let i = 0; i < telegraphCues.length; i++) {
       const cue = telegraphCues[i];
-      if (cue && cue.entityId === payload.entityId && cue.kind === 'detonator_fuse') {
+      if (cue && cue.entityId === payload.entityId && cue.kind === 'detonator_fuse'
+          && (!cue.dangerTell || (isDoctrineDangerTellEnd(payload, cue.dangerTell.targetId)
+            && doctrineDangerTellEnds(cue.dangerTell, payload)))
+          && !(Number.isSafeInteger(payload.tick) && payload.tick < cue.startedTick)
+          && !(payload.sourceGeneration != null && cue.sourceGeneration != null
+            && payload.sourceGeneration !== cue.sourceGeneration)) {
         telegraphCues.splice(i, 1);
         return;
       }
@@ -1006,11 +1020,12 @@ export function createThreatHalo(root, busOrOpts) {
     }
   }
 
-  function cueForIds(entityId, mineId) {
+  function cueForIds(entityId, mineId, generation) {
     for (let i = 0; i < telegraphCues.length; i++) {
       const cue = telegraphCues[i];
       if (!cue) continue;
-      if (entityId != null && cue.entityId === entityId) return cue;
+      if (entityId != null && cue.entityId === entityId
+          && (cue.sourceGeneration == null || cue.sourceGeneration === generation)) return cue;
       if (mineId != null && cue.mineId === mineId) return cue;
     }
     return null;
@@ -1073,12 +1088,12 @@ export function createThreatHalo(root, busOrOpts) {
     busUnsub = bus.on('ai:telegraph', (payload) => {
       const tick = payload && Number.isInteger(payload.tick) ? payload.tick : 0;
       noteTelegraph(payload || {}, tick);
-    });
+    }, { committedPresentation: true });
     phaseUnsub = bus.on('ai:doctrinePhase', (payload) => {
       const tick = payload && Number.isInteger(payload.tick) ? payload.tick : haloTick;
       noteTetherPhase(payload, tick);
       dropDetonatorCueOnDisarm(payload);
-    });
+    }, { committedPresentation: true });
   }
 
   function refreshLayout(width, height) {
@@ -1561,7 +1576,7 @@ export function createThreatHalo(root, busOrOpts) {
       projectionWorld.y = 0;
       projectionWorld.z = pos ? pos.z + (Number.isFinite(origin?.z) ? origin.z : 0) : entity.pos.z;
       const projected = worldToScreen(projectionWorld, projectionScreen);
-      const cue = cueForIds(entity.id, null);
+      const cue = cueForIds(entity.id, null, entity.occupantGeneration);
       const telegraphed = !!cue;
       if (!projected) continue;
       // Behind the camera the perspective divide mirrors both axes; un-mirror around the
@@ -1754,7 +1769,7 @@ export function createThreatHalo(root, busOrOpts) {
         frame: haloPublication, checkedAt: publicationAt,
         onScreen: false, behind: hostileBehind[i] === 1 };
       setAttr(slot, 'data-placement-read', JSON.stringify(slot._sfPlacementRead));
-      const cue = cueForIds(hostileId[i], null);
+      const cue = cueForIds(hostileId[i], null, hostileLife[i]);
       setOpacity(slot, cue ? '1' : hostileOpacity[i].toFixed(2));
       if (cue) {
         setAttr(slot, 'data-telegraph-kind', cue.kind);
@@ -1830,7 +1845,7 @@ export function createThreatHalo(root, busOrOpts) {
       const tick = Number.isInteger(state.tick) ? state.tick : 0;
       haloTick = tick;
       haloSim = Number.isFinite(state.simTime) ? state.simTime : tick / 60;
-      expireTelegraphCues(tick);
+      expireTelegraphCues(tick, state);
       // Hazard harvest is a fallback for silently-stamped telegraph data, so it only needs to
       // run when entity membership changed or on a slow heartbeat (in-place _attackTelegraph
       // stamps do not bump the index version). Skipping it between those moments removes a
@@ -1845,7 +1860,7 @@ export function createThreatHalo(root, busOrOpts) {
         lastHarvestIndexVersion = version;
         lastHarvestAtS = simT;
       }
-      expireTelegraphCues(tick);
+      expireTelegraphCues(tick, state);
       haloPlayer = player;
       haloState = state;
       const width = (typeof window !== 'undefined' && Number.isFinite(window.innerWidth))

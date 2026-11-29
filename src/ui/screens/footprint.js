@@ -1265,7 +1265,7 @@ export const footprintScreen = {
       ? { enabled: false, reason: 'No bounty stands against you.' }
       : credits < bounty
         ? { enabled: false, reason: `${creditsText(bounty - credits)} short.` }
-        : { enabled: true, reason: `Pay ${creditsText(bounty)} and clear standing bounty.` };
+        : { enabled: true, reason: `Pay ${creditsText(bounty)} and clear the standing bounty.` };
 
     const bribeState = (() => {
       if (!factionId) return { enabled: false, reason: 'Trace a chain with a standing node first.', cost: 0 };

@@ -396,7 +396,7 @@ function cargoFitView(state, def, qty) {
       needU: 0,
       freeUnits,
       fits: true,
-      label: freeUnits > 0 ? freeUnits + 'u room' : 'hold full',
+      label: freeUnits > 0 ? (freeUnits === 1 ? '1 unit free' : freeUnits + ' units free') : 'hold full',
       tone: freeUnits > 0 ? 'muted' : 'warn',
       show: true,
     };
@@ -406,7 +406,7 @@ function cargoFitView(state, def, qty) {
     needU: Math.round(need * 10) / 10,
     freeUnits,
     fits,
-    label: fits ? 'fits ' + qty + 'u' : 'hold short',
+    label: fits ? (qty === 1 ? 'fits 1 unit' : 'fits ' + qty + ' units') : 'hold short',
     tone: fits ? 'good' : 'warn',
     show: true,
   };
@@ -457,14 +457,14 @@ function marginView({ side, liveBuy, liveSell, quoteUnit, bestSell, lane, qty, s
 
   const expected = qty > 0 ? Math.round(perUnit * qty) : null;
   const label = expected != null
-    ? '+' + fmtCr(expected) + ' · ' + fmtCr(perUnit) + '/u'
-    : '+' + fmtCr(perUnit) + '/u';
+    ? '+' + fmtCr(expected) + ' · ' + fmtCr(perUnit) + '/unit'
+    : '+' + fmtCr(perUnit) + '/unit';
   return {
     perUnit,
     expected,
     dest,
     label,
-    short: '+' + fmtCr(perUnit) + '/u',
+    short: '+' + fmtCr(perUnit) + '/unit',
     tone: 'good',
     caveat: STALE_CAVEAT,
     show: true,
@@ -603,10 +603,10 @@ function assembleInspectorRows(fields) {
     add('risk', 'RISK', fields.risk.legality, fields.risk.tone);
   }
   if (fields.cargoFit && fields.cargoFit.show) {
+    // The label already says whether the load fits; the only other reading a pilot wants is
+    // how much more the hold would take. Volume-per-unit is an internal ratio, never a word.
     add('cargo', 'CARGO FIT', fields.cargoFit.label
-      + (fields.cargoFit.needU > 0
-        ? ' · need ' + fields.cargoFit.needU + 'u / free ' + fields.cargoFit.freeU + 'u'
-        : ' · free ' + fields.cargoFit.freeU + 'u'),
+      + ' · room for ' + fields.cargoFit.freeUnits,
     fields.cargoFit.tone);
   }
   if (fields.margin && fields.margin.show) {

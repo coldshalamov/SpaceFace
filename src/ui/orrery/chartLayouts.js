@@ -21,6 +21,10 @@ import { injectLampKey } from './lampKey.js';
 const STYLE_ID = 'sf-orrery-chart';
 const C = 'html body #screens #sf-galaxymap.of-chart.orr-chart';
 const BONE = '236 230 216';
+// the flat system's weight (the FLAT SYSTEM block at the end of the sheet): above the chart's own sheet
+const F = 'html:root:root:root:root body #screens #sf-galaxymap.of-chart.orr-chart';
+const PANEL = '#141416', KEY = '#1a1a1d', KEY_HOT = '#26262a', LINE = 'rgb(255 255 255 / .13)', LINE_SOFT = 'rgb(255 255 255 / .08)';
+const INK = '#f2f0ea', MUTE = 'rgb(242 240 234 / .64)', GOLD = '#f2b950', GOLD_HOT = '#ffcf5c', GOLD_TINT = 'rgb(242 185 80 / .14)', GOLD_TEXT = '#ffd98c';
 const LABEL = 'font-family:var(--dp-face-label, "Archivo") !important; font-stretch:112% !important; font-variation-settings:"wdth" 112, "wght" 650 !important; font-weight:650 !important; text-transform:uppercase !important;';
 const PLAIN = 'background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; clip-path:none !important; border-radius:0 !important;';
 const RESET_PSEUDO = 'content:none !important; display:none !important;';
@@ -228,7 +232,6 @@ ${C} #gm-engage-route-btn.is-locking + #gm-engage-reason { ${SR} }
 /* ENGAGE ROUTE: the one Lamp Key — its natural width, not a bar */
 ${C} #gm-engage-route-btn.orr-lampkey { width:auto !important; align-self:flex-start !important; margin-top:6px !important; }
 ${C} #gm-engage-route-btn.orr-lampkey[data-engage-state="nav:abortRoute"]:not(:disabled)::before { background:var(--dp-danger, #ff5038) !important; }
-html:not(.sf-reduce-motion) ${C} #gm-engage-route-btn.orr-lampkey:not(:disabled)::after { animation:orr-lampkey-sheen 6s linear infinite !important; }
 ${C} :is(.gm-frame-reason, .gm-plot-reason, .gm-engage-reason, .gm-ribbon-reason) { color:rgb(${BONE} / .72) !important; }
 ${C} .gm-place-actions { gap:0 22px !important; }
 ${C} .gm-place-btn { ${PLAIN} ${LABEL} min-height:24px !important; padding:2px 0 2px 10px !important; font-size:12px !important; letter-spacing:.16em !important; color:rgb(248 244 234) !important; }
@@ -583,6 +586,178 @@ ${COMPACT_DESKTOP} :is(.gm-layer-btn, .gm-tab).k-word:focus-visible {
 @media (min-width: 761px) and (max-width: 1179px) {
   ${C} .gm-frame-group .gm-frame-btn { max-width:100% !important; white-space:normal !important; text-align:left !important; line-height:1.25 !important; }
 }
+
+/* The rail's reading: a route alternative and an inspector note are sentences, not legend words. In caps with
+   tracking they had 71px to wrap in (34px went to the marker gutter) and "CHEAPEST" broke mid-word. Sentence
+   case, untracked, wrapped at spaces only; the gutter keeps the marker's 16px. */
+${C} :is(.gm-rail-item, .gm-rail-item-t, .gm-rail-item-s, .gm-ins-note) {
+  text-transform:none !important; letter-spacing:0 !important; overflow-wrap:normal !important; word-break:normal !important; }
+${C} .gm-rail-item { padding-left:16px !important; padding-right:6px !important; }
+${C} .gm-rail-item-t { overflow:visible !important; font-size:13px !important; line-height:1.3 !important; }
+${C} .gm-rail-item-s { line-height:1.35 !important; }
+${C} .gm-ins-note { line-height:1.4 !important; }
+/* "Find on chart" is one line: it reads as a key, and wrapped it pushed the rail down a row */
+${C} .gm-locate-action { text-transform:none !important; letter-spacing:0 !important; white-space:nowrap !important; font-weight:650 !important; }
+
+/* >>> flat system */
+/* ============================ THE FLAT SYSTEM ======================================== */
+/* The chart speaks the game's flat system (stationFlatLayouts.js): four plates over the map — the head, the
+   lens rail, the inspector, the foot — flat dark keys and one flat gold primary, a switched-on thing marked by a
+   1px gold edge on a flat gold tint, keys and labels in sentence case. The instruments of light (spines, beads,
+   blooms, sheens, pools of shade) are retired. This block sits above the chart's own sheet (galaxyMap.js), which
+   lands after this one, so its selectors carry four :root. */
+
+/* nothing glows, shades or sheens */
+${F} :where(*) { text-shadow:none !important; }
+${F} :is(.gm-head, .gm-body-container, .gm-apron, .gmh-tools)::before, ${F} .gm-body-container::after { content:none !important; display:none !important; }
+${F} .orr-chart-lever, ${F} .orr-chart-tabscale { display:none !important; }
+${F} .gm-navfoot.is-locking::after { display:none !important; }
+${F} :is(button, .k-word, summary, input, select, a, [role="button"], [role="link"], [tabindex]):focus-visible {
+  outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
+
+/* the four plates */
+${F} .gm-head { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; padding:12px 18px 8px !important; }
+${F} .gm-left-rail { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; }
+${F} .gm-right-inspector { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; padding:14px !important; }
+${F} .gm-navfoot { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; padding:12px 18px 10px !important; }
+${F} .gm-navfoot .gm-nav-row { background:none !important; box-shadow:none !important; }
+${F} .gm-navfoot .gm-nav-row::before, ${F} .gm-navfoot .gm-nav-row::after { content:none !important; display:none !important; }
+${F} .gm-navfoot .gm-nav-row + .gm-nav-row { border-left:1px solid ${LINE_SOFT} !important; padding-left:18px !important; }
+${F} .gmh-tools { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; box-shadow:none !important; }
+
+/* ==== words =================================================================================== */
+/* keys and labels read in sentence case, untracked */
+${F} :is(.gm-title, .gm-stamp, .gm-scale-btn, .gm-hint-btn, .gm-close, .gm-places-btn, .gm-locate-goal, .gm-frame-btn, .gm-ins-kind, .gm-ins-title,
+  .gm-ins-target-name, .gm-ov-marker-row, .gm-ov-marker-k, .gm-ov-marker-d, .gm-ribbon-btn, .gm-place-btn, .gm-nav-row-k, .gm-nav-row-v,
+  .gm-ov-wp-kind, .gm-ov-contract-tag, .gm-ov-mission-switch-k, .gm-layer-bank-title, .gm-layer-btn, .gmh-wire__text, #gm-set-course-btn, .gm-plot-btn) {
+  text-transform:none !important; letter-spacing:0 !important; }
+${F} .gm-rail-commodity :is(label, .sf-select__field, .sf-select__opt) { text-transform:none !important; letter-spacing:0 !important; }
+${F} .gm-title { font-size:clamp(22px, 1.9vw, 28px) !important; line-height:1.1 !important; font-variation-settings:"wdth" 125, "wght" 800 !important; }
+${F} .gm-stamp { color:${MUTE} !important; font-size:13px !important; }
+
+/* ==== the head ================================================================================ */
+${F} :is(.gm-hint-btn, .gm-close, .gm-places-btn) {
+  background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important;
+  font-size:13px !important; font-weight:600 !important; min-height:32px !important; padding:5px 12px !important; justify-content:center !important; }
+${F} :is(.gm-hint-btn, .gm-close, .gm-places-btn):not(:disabled):is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
+${F} .gm-hint-btn::after, ${F} .gm-hint-btn::before { content:none !important; display:none !important; }
+${F} .gm-close.k-word::after { content:"Esc" !important; display:inline-flex !important; align-items:center !important; margin-left:10px !important; padding:0 6px !important;
+  border:1px solid ${LINE} !important; border-radius:5px !important; background:#0c0c0d !important; color:${MUTE} !important;
+  font:600 11px "Instrument Sans", system-ui, sans-serif !important; letter-spacing:0 !important; line-height:18px !important; }
+${F} .gm-search-input.k-input { background:#0c0c0d !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:8px !important; }
+${F} .gm-search-input.k-input:focus { background-image:none !important; border-color:${LINE} !important; }
+/* the scale words are a key strip: the current one by its gold edge */
+${F} .gm-scale-buttons.k-words { gap:0 6px !important; padding:0 0 6px !important; }
+${F} .gm-scale-btn.k-word { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important;
+  font-size:13px !important; font-weight:600 !important; padding:3px 12px !important; min-height:28px !important; justify-content:center !important; }
+${F} .gm-scale-btn.k-word:is(:hover) { background:${KEY_HOT} !important; }
+${F} .gm-scale-btn.k-word:is([aria-pressed="true"], .is-current) { background:${GOLD_TINT} !important; border-color:${GOLD} !important; color:${GOLD_TEXT} !important; }
+${F} .gm-scale-btn.k-word::after { content:none !important; display:none !important; }
+/* the weather wire and the zoom tools sit over the map: flat words and a flat plate */
+${F} .gmh-wire__bar { background:none !important; border:0 !important; box-shadow:none !important; }
+${F} .gmh-wire__text { color:${MUTE} !important; font-size:12px !important; font-weight:600 !important; }
+${F} .gmh-lamp { box-shadow:none !important; border-radius:50% !important; }
+${F} .gmh-tool { background:transparent !important; border:0 !important; border-radius:8px !important; color:${INK} !important; box-shadow:none !important; }
+${F} .gmh-tool::before, ${F} .gmh-tool::after { content:none !important; display:none !important; }
+${F} .gmh-tool:is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
+${F} .gmh-tool:is([aria-pressed="true"], .is-active, .active) { background:${GOLD_TINT} !important; color:${GOLD_TEXT} !important; }
+
+/* ==== the rail ================================================================================ */
+${F} .gm-locate-goal { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:8px !important; color:${MUTE} !important; }
+${F} .gm-locate-goal::before, ${F} .gm-locate-goal::after { content:none !important; display:none !important; }
+${F} .gm-locate-name { color:${INK} !important; }
+${F} .gm-locate-action { color:${GOLD_TEXT} !important; }
+/* the four lenses: on is the gold edge, off a dark key */
+${F} .gm-lens-chip { border-radius:6px !important; font-weight:600 !important; }
+${F} .gm-lens-chip[aria-pressed="true"] { background:${GOLD_TINT} !important; border:1px solid ${GOLD} !important; color:${GOLD_TEXT} !important; }
+${F} .gm-lens-chip:not([aria-pressed="true"]) { background:${KEY} !important; border:1px solid ${LINE} !important; color:${INK} !important; }
+${F} .gm-lens-chip:not([aria-pressed="true"]):is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
+${F} .gm-lens-chip::before, ${F} .gm-lens-chip::after { content:none !important; display:none !important; }
+/* a section and a row keep their tick, in a 16px gutter of its own (it stood 10px into the first word) */
+${F} .gm-rail-sum { padding-left:16px !important; border-radius:6px !important; }
+${F} .gm-rail-sum::before { left:2px !important; width:8px !important; height:2px !important; margin-top:-1px !important; background:rgb(255 255 255 / .3) !important; }
+${F} .gm-rail-sec[open] > .gm-rail-sum::before { background:${GOLD} !important; }
+${F} .gm-rail-sum:is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; color:${INK} !important; }
+${F} .gm-rail-item { padding-left:16px !important; border-radius:6px !important; }
+${F} .gm-rail-item::before { top:13px !important; margin-top:0 !important; left:2px !important; width:8px !important; height:2px !important; background:rgb(255 255 255 / .24) !important; }
+${F} .gm-rail-item:is(.is-tracked, .is-current)::before { background:${GOLD} !important; }
+${F} .gm-rail-item:is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; }
+${F} .gm-rail-item-tag { color:${GOLD_TEXT} !important; }
+${F} .gm-rail-item-s, ${F} .gm-ins-note { color:${MUTE} !important; }
+${F} .gm-rail-legend, ${F} .gm-hint-text, ${F} .gm-rail-add { margin-left:16px !important; }
+${F} .gm-layer-btn.k-word { padding-left:16px !important; border-radius:6px !important; color:${MUTE} !important; }
+${F} .gm-layer-btn.k-word::before { left:5px !important; width:6px !important; height:6px !important; margin-top:-3px !important; border-radius:50% !important; background:rgb(255 255 255 / .3) !important; }
+${F} .gm-layer-btn.k-word:is([aria-pressed="true"], .active) { color:${INK} !important; background:${KEY} !important; }
+${F} .gm-layer-btn.k-word:is([aria-pressed="true"], .active)::before { width:6px !important; height:6px !important; margin-top:-3px !important; background:${GOLD} !important; }
+${F} .gm-layer-btn.k-word:hover { background:${KEY_HOT} !important; color:${INK} !important; }
+${F} .gm-layer-state { display:none !important; }
+${F} .gm-rail-commodity { padding-left:16px !important; }
+${F} .gm-rail-commodity :is(select, .sf-select__field) { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; padding:2px 8px !important; min-height:26px !important; }
+${F} .gm-rail-commodity .sf-select__field::before { box-shadow:none !important; background:${GOLD} !important; }
+
+/* ==== the inspector =========================================================================== */
+${F} .gm-tabs.k-words { padding:0 0 10px !important; }
+${F} .gm-tab.k-word { padding:4px 10px !important; border-radius:6px !important; color:${MUTE} !important; font-size:13px !important; font-weight:600 !important; min-height:0 !important; }
+${F} .gm-tab.k-word:is(:hover, :focus-visible) { color:${INK} !important; background:rgb(255 255 255 / .05) !important; }
+${F} .gm-tab.k-word[aria-selected="true"], ${F} .gm-tab.k-word[aria-selected="true"]:is(:hover, :focus-visible) {
+  background:${GOLD_TINT} !important; box-shadow:inset 0 0 0 1px ${GOLD} !important; color:${GOLD_TEXT} !important; }
+${F} .gm-frame-group .gm-frame-btn { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important;
+  font-size:13px !important; font-weight:600 !important; padding:5px 12px !important; }
+${F} .gm-frame-group .gm-frame-btn:not(:disabled):is(:hover, :focus-visible) { background:${KEY_HOT} !important; border-color:${LINE} !important; }
+${F} .gm-frame-group .gm-frame-btn:disabled { color:${MUTE} !important; border-color:${LINE_SOFT} !important; background:${KEY} !important; }
+${F} :is(.gm-frame-reason, .gm-plot-reason, .gm-engage-reason, .gm-ribbon-reason) { color:${MUTE} !important; }
+${F} :is(#gm-set-course-btn, .gm-plot-btn) { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${GOLD_TEXT} !important;
+  font-size:14px !important; font-weight:650 !important; padding:6px 14px !important; }
+${F} :is(#gm-set-course-btn, .gm-plot-btn):not(:disabled):is(:hover, :focus-visible) { background:${KEY_HOT} !important; color:${GOLD_TEXT} !important; }
+${F} :is(#gm-set-course-btn, .gm-plot-btn):disabled { color:${MUTE} !important; }
+${F} .gm-place-btn { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important;
+  font-size:13px !important; font-weight:600 !important; padding:4px 12px !important; }
+/* Engage route: the one filled key */
+${F} #gm-engage-route-btn.orr-lampkey { background:${GOLD} !important; border:1px solid ${GOLD} !important; border-radius:8px !important; color:#141414 !important;
+  font-size:15px !important; font-weight:700 !important; padding:0 18px !important; min-height:40px !important; }
+${F} #gm-engage-route-btn .orr-lampkey__word { text-transform:none !important; letter-spacing:0 !important; font-size:15px !important; font-weight:700 !important;
+  font-family:"Instrument Sans", system-ui, sans-serif !important; text-shadow:none !important; }
+${F} #gm-engage-route-btn.orr-lampkey::before, ${F} #gm-engage-route-btn.orr-lampkey::after, ${F} #gm-engage-route-btn .orr-lampkey__rim,
+${F} #gm-engage-route-btn.orr-lampkey.is-locking::before { content:none !important; display:none !important; }
+${F} #gm-engage-route-btn.orr-lampkey:not(:disabled):is(:hover, :focus-visible) { background:${GOLD_HOT} !important; color:#141414 !important; }
+${F} #gm-engage-route-btn.orr-lampkey:disabled { background:${KEY} !important; border-color:${LINE} !important; color:${MUTE} !important; }
+${F} #gm-engage-route-btn.orr-lampkey.is-locking { background:${GOLD_HOT} !important; color:#141414 !important; }
+${F} #gm-engage-route-btn.orr-lampkey[data-engage-state="nav:abortRoute"] { background:#ff7b6e !important; border-color:#ff7b6e !important; }
+${F} .gm-ribbon-btn { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important;
+  font-size:13px !important; font-weight:600 !important; padding:4px 12px !important; min-height:28px !important; }
+${F} .gm-ribbon-btn:not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
+${F} .gm-ribbon-btn:is(:disabled, [aria-disabled="true"]) { color:${MUTE} !important; border-color:${LINE_SOFT} !important; }
+${F} .gm-right-inspector .gm-ribbon-actions.k-words { gap:6px !important; }
+/* the readings: a muted label over an ink value */
+${F} .gm-ins-kind { color:${MUTE} !important; font-size:12px !important; font-weight:600 !important; }
+${F} .gm-ins-title { color:${GOLD_TEXT} !important; font-size:12px !important; font-weight:600 !important; }
+${F} .gm-ins-target-name { font-weight:700 !important; font-variation-settings:"wdth" 112, "wght" 700 !important; }
+${F} .gm-ins-target-name .sf-entity-link { text-decoration:none !important; }
+${F} .gm-ins-target-name .sf-entity-link:is(:hover, :focus-visible) { text-decoration:underline !important; }
+${F} .gm-ins-row { color:${MUTE} !important; }
+${F} .gm-ins-row-val, ${F} .gm-ov-wp-dist, ${F} .gm-ov-contract-prog, ${F} .gm-ov-contract-loc { color:${INK} !important; }
+${F} .gm-ins-section { background-image:linear-gradient(${LINE_SOFT}, ${LINE_SOFT}) !important; background-size:100% 1px !important; }
+${F} .gm-ov-wp-box { background:${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:6px !important; }
+${F} .gm-ov-contract, ${F} .gm-ov-mission-switch, ${F} .gm-ov-key-grid { border-top:1px solid ${LINE_SOFT} !important; }
+${F} .gm-ov-contract-bar { background:${LINE_SOFT} !important; border-radius:2px !important; }
+${F} .gm-ov-contract-bar > span { background:${GOLD} !important; border-radius:2px !important; }
+${F} .gm-ov-mission-pill { border-radius:6px !important; color:${INK} !important; }
+${F} .gm-ov-mission-pill.is-active { background:${GOLD_TINT} !important; border:0 !important; box-shadow:inset 0 0 0 1px ${GOLD} !important; color:${GOLD_TEXT} !important; }
+${F} .gm-ov-mission-pill:is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
+${F} .gm-ov-mission-pill.is-active:is(:hover, :focus-visible) { background:${GOLD_TINT} !important; }
+${F} .gm-ov-marker-row { border-bottom:1px solid ${LINE_SOFT} !important; color:${INK} !important; border-radius:6px !important; }
+${F} .gm-ov-marker-row[data-marker-tone="goal"] { background:${GOLD_TINT} !important; }
+${F} .gm-ov-marker-row:not([data-marker-tone="goal"]):is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; }
+${F} .gm-ov-marker-k { color:${MUTE} !important; font-size:11px !important; }
+${F} .gm-ov-marker-d { color:${MUTE} !important; font-family:"Instrument Sans", system-ui, sans-serif !important; font-size:12px !important; }
+${F} .gm-ins-plate__art { background:#0c0c0d !important; box-shadow:none !important; border:1px solid ${LINE} !important; }
+
+/* ==== the foot ================================================================================ */
+${F} .gm-navfoot .gm-nav-row-k { color:${MUTE} !important; font-size:12px !important; font-weight:600 !important; }
+${F} .gm-navfoot .gm-nav-row-v { color:${INK} !important; font-size:15px !important; font-weight:650 !important; }
+${F} .gm-navfoot .gm-nav-row[data-tone="tracked"] .gm-nav-row-v { color:${GOLD_TEXT} !important; }
+${F} .gm-navfoot .gm-nav-row-d { color:${MUTE} !important; }
+/* <<< flat system */
 
 @media (forced-colors:active) {
   ${C} .gm-left-rail, ${C} .gm-navfoot { background:none !important; }

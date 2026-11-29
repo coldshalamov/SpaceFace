@@ -15,6 +15,7 @@ import { getDerivedStats } from '../../systems/ships.js';
 import { shipCapabilityVerbs, withArticle } from '../../systems/shipCapabilities.js';
 import { handlingProfileForShip } from '../panels/handlingProfile.js';
 import { describeTechNodeReadiness } from '../screens/techTree.js';
+import { formatDistance } from '../units.js';
 import {
   moduleSentencesForFittings,
   reversalSentence,
@@ -986,7 +987,7 @@ function subFromDerivedChip(chipId, derived, moduleDef = null) {
     case 'reel':
       return `x${formatMultiplier(derived.tetherReelRateMult)} reel`;
     case 'magnet':
-      return `${formatUnits(derived.magnetRange, ' u')}`;
+      return formatDistance(derived.magnetRange);
     case 'drone':
       return `${formatUnits(derived.droneBayCount)} bay`;
     case 'jump': {
@@ -1014,9 +1015,9 @@ function subFromDerivedChip(chipId, derived, moduleDef = null) {
       return `+${formatUnits(plus, '%')}`;
     }
     case 'radar':
-      return `${formatUnits(derived.radarRange, ' u')}`;
+      return formatDistance(derived.radarRange);
     case 'cargo':
-      return `${formatUnits(derived.cargoCap, ' u')}`;
+      return formatUnits(derived.cargoCap);
     default:
       if (moduleDef && moduleDef.mods && moduleDef.mods.masslineHeadId && MASSLINE_BANK[moduleDef.mods.masslineHeadId]) {
         return MASSLINE_BANK[moduleDef.mods.masslineHeadId].sub;

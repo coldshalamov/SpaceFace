@@ -426,6 +426,8 @@ function forcedColorsActive() {
 }
 // Materials (sprite borders, fills) are the deckplate sheet's, bridged from the fh-* classes; a pin
 // that set them inline would outrank the sheet. Forced colours keeps every pin (the system palette).
+// The pins set the flat system's type: a marking is a sentence-case title at a plain width, a legend a
+// sentence-case label; the wide tracked capitals they pinned inline outranked every sheet.
 const DP_MATERIAL_PROP = /^(border-image|border-style$|border-width$|background)/;
 function pin(node, props) {
   if (!node || !node.style || typeof node.style.setProperty !== 'function') return node;
@@ -441,10 +443,10 @@ function paintMarking(node) {
   node.classList.add('fh-title');
   return pin(node, {
     'font-family': 'var(--fh-face-display)',
-    'font-variation-settings': "'wght' 900, 'wdth' 125",
-    'letter-spacing': 'var(--fh-track-display)',
-    'text-transform': 'uppercase',
-    'line-height': '0.9',
+    'font-variation-settings': "'wght' 800, 'wdth' 115",
+    'letter-spacing': '-0.02em',
+    'text-transform': 'none',
+    'line-height': '1.05',
     color: 'var(--fh-text)',
   });
 }
@@ -454,9 +456,9 @@ function paintLegend(node, lit = false) {
   if (!node.getAttribute('data-fh-lit')) node.setAttribute('data-fh-lit', lit ? 'on' : 'off');
   return pin(node, {
     'font-family': 'var(--fh-face-display)',
-    'font-variation-settings': "'wght' 600, 'wdth' 62",
-    'letter-spacing': 'var(--fh-track-legend)',
-    'text-transform': 'uppercase',
+    'font-variation-settings': "'wght' 600, 'wdth' 100",
+    'letter-spacing': '0',
+    'text-transform': 'none',
     'font-size': 'var(--fh-size-fine)',
     color: lit ? 'var(--fh-legend-lit)' : 'var(--fh-legend-rest)',
     margin: '0',
@@ -501,7 +503,7 @@ function paintKey(button, kind = 'legend') {
       // a key's padding is the sheet's (room for its lamp); a legend tab keeps the kit's
       ...(kind === 'legend' ? { padding: spec.pad } : {}),
       'font-size': spec.typeSize,
-      'text-transform': 'uppercase',
+      'text-transform': 'none',
       'justify-content': 'center',
       'align-items': 'center',
       'box-sizing': 'border-box',
@@ -2139,7 +2141,7 @@ export function tickConeLaneDrill(sim, stepS, { input = {}, toggleCone = false, 
           text: 'YOU CLIPPED THE CLUTTER',
           because: cone.on
             ? 'The wedge only owns the lane ahead — hull-width is yours to fly.'
-            : 'The clutter does not move for a closed wedge. Open the cone.',
+            : 'The clutter does not move for a closed wedge. Open the plow.',
         },
         cue: 'deny',
       };
@@ -2170,7 +2172,7 @@ export function tickConeLaneDrill(sim, stepS, { input = {}, toggleCone = false, 
   if (sim.timeS > 30) {
     return {
       cleared: false,
-      verdict: { kind: 'fail', text: sim.cone.on ? 'THE LANE RAN OUT' : 'THE CONE NEVER OPENED', because: sim.because },
+      verdict: { kind: 'fail', text: sim.cone.on ? 'THE LANE RAN OUT' : 'THE PLOW NEVER OPENED', because: sim.because },
       cue: 'deny',
     };
   }
@@ -3855,7 +3857,7 @@ export const rangeScreen = {
       well_pulls_light: `Well ${this._controlMap.wellLabel}.`,
       seed_parks_drift: `Mass Seed ${this._controlMap.seedLabel}.`,
       repulsor_piles_berm: `Repulsor ${this._controlMap.repulsorLabel}.`,
-      cone_plows_lane: `Clearing Cone ${this._controlMap.coneLabel}.`,
+      cone_plows_lane: `Plow ${this._controlMap.coneLabel}.`,
       skim_collects_band: `Skim Collector ${this._controlMap.skimLabel}.`,
     }[this._sim.id] || '';
     this._els.canvas.setAttribute(

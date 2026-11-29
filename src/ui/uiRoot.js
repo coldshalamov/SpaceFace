@@ -40,6 +40,7 @@ import { completeRacingLaunch, noteRacingNewGame } from './racingLaunch.js';
 import { mountRacingHud } from './racingHud.js';
 import { installPhysicsVenueHooks, mountPhysicsVenueHud } from './physicsVenues.js';
 import { mountSpectrumOverlay } from '../render/spectrum/overlay.js';
+import { mountAgentFeedback } from './agentFeedback.js';
 import { createPhysicalJobsPrompt } from './physicalJobsPrompt.js';
 import { createBlackFlagPrompt } from './blackFlag.js';
 import { createLogbookRecap } from './logbookRecap.js';
@@ -1007,6 +1008,7 @@ export const ui = {
       });
       this.physicsVenueHud = mountPhysicsVenueHud({ root: uiRootEl, bus: this.bus, state: this.state, screens: this.screenManager });
       this.spectrumOverlay = mountSpectrumOverlay({ root: uiRootEl, state: this.state, helpers: this.helpers, screens: this.screenManager });
+      this.agentFeedback = IS_DEV ? mountAgentFeedback({ ...ctx, screens: this.screenManager }) : null;
     } catch (e) { console.warn('[ui] racing tape mount failed', e); }
 
     this.worldObject = createWorldObjectInteraction(ctx, this.screenManager);
@@ -2525,6 +2527,8 @@ export const ui = {
     this.physicsVenueHud = null;
     this.spectrumOverlay?.dispose?.();
     this.spectrumOverlay = null;
+    this.agentFeedback?.dispose?.();
+    this.agentFeedback = null;
   },
 };
 

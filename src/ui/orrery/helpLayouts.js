@@ -16,6 +16,8 @@ const H = 'html body #screens > .k-screen.of-help.orr-help';
 const HD = 'html:root:not([data-sf-mobile="1"]) body #screens > .k-screen.of-help.orr-help';
 /** The Controls tab only (the section row below 1500 wide is scoped to it). */
 const HDC = `${HD}[data-tab="controls"]`;
+// the flat-system block's weight (the end of the sheet): above every rule above it, on every size
+const HF = 'html:root:root:root body #screens > .k-screen.of-help.orr-help.orr-help';
 const BONE = '236 230 216';
 const HOT = '248 244 234';
 const LABEL = 'font-family:var(--dp-face-label, "Archivo") !important; font-stretch:112%; font-variation-settings:"wdth" 112, "wght" 650 !important; font-weight:650 !important; text-transform:uppercase !important;';
@@ -728,6 +730,54 @@ ${SCROLL_EXTENT_CSS}
   ${HDC}[data-tab="controls"] .orr-help__tabs .sf-tab[aria-selected="true"]::before { background:var(--dp-hand-hot, #ffd98c) !important; box-shadow:0 0 8px rgb(255 217 140 / .7) !important; }
   ${HDC} .orr-help__tabs .sf-tab[aria-selected="true"]::after { content:none !important; display:none !important; }
 }
+
+/* ------------------------------------------------ the flat system (stationFlatLayouts.js) ------ */
+/* The title and every label read in sentence case without tracking; the six sections are keys (the ruled spine,
+   its ticks and the Hand under the strip are retired, and so is the strip's heavy underline); the rig's pools of
+   light and glows are gone (the hull, its callouts and the key glyphs stay); a key glyph is a flat chip. */
+${HF} :where(*) { text-shadow:none !important; }
+${HF} > .k-title .k-t-title { text-transform:none !important; letter-spacing:-.02em !important; font-variation-settings:"wdth" 115, "wght" 800 !important;
+  font-size:clamp(30px, 2.8vw, 40px) !important; line-height:1.05 !important; }
+${HF} > .k-title > .sf-help-now { text-transform:none !important; letter-spacing:0 !important; color:rgb(242 240 234 / .64) !important; font-size:13px !important; font-weight:600 !important; }
+${HF} > .k-title > .sf-help-now::after { content:none !important; display:none !important; }
+${HF} :is(.orr-help__tabs .sf-tab, .orr-hreg__title, .orr-hreg__secword, .orr-hreg__sec, .orr-hrig__verb, .orr-hrig__devword, .orr-help__close, .orr-help__close-word, .orr-hrig__echo) {
+  text-transform:none !important; letter-spacing:0 !important; }
+${HF} > .orr-help__rail { border:0 !important; background:none !important; box-shadow:none !important; padding:0 !important; }
+${HF} .orr-help__tabs { display:flex !important; flex-direction:row !important; flex-wrap:wrap; gap:6px !important; padding:0 !important; margin:0 !important;
+  border:0 !important; background:none !important; box-shadow:none !important; -webkit-mask-image:none !important; mask-image:none !important; animation:none !important; }
+${HF} .orr-help__tabs > li { width:auto !important; flex:none !important; }
+${HF} .orr-help__tabs > li::before { content:none !important; display:none !important; }
+${HF} .orr-help__tabs .sf-tab { width:auto !important; min-height:32px !important; padding:4px 12px !important; font-size:13px !important; font-weight:600 !important;
+  border:1px solid rgb(255 255 255 / .13) !important; border-radius:6px !important; background:#1a1a1d !important; color:#f2f0ea !important; justify-content:center !important; }
+${HF} .orr-help__tabs .sf-tab::before, ${HF} .orr-help__tabs .sf-tab::after { content:none !important; display:none !important; }
+${HF} .orr-help__tabs .sf-tab:is(:hover, :focus-visible) { background:#26262a !important; color:#f2f0ea !important; text-decoration:none !important; }
+${HF} .orr-help__tabs .sf-tab[aria-selected="true"] { background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; color:#ffd98c !important; }
+${HF} .orr-help__tabs .sf-tab:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
+${HF} :is(.orr-hrig__pool, .orr-hrig__spot, .orr-hrig__glows) { display:none !important; }
+${HF} .orr-hrig__verb { color:rgb(242 240 234 / .86) !important; font-weight:600 !important; }
+${HF} .orr-hrig__echo { color:rgb(242 240 234 / .64) !important; }
+${HF} .orr-hrig__devword { padding:3px 10px !important; font-size:13px !important; font-weight:600 !important; border:1px solid transparent !important; border-radius:6px !important; color:rgb(242 240 234 / .72) !important; }
+${HF} .orr-hrig__devword::after { content:none !important; display:none !important; }
+${HF} .orr-hrig__devword[aria-current="true"], ${HF} .orr-hrig__devword[aria-pressed="true"] { background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; color:#ffd98c !important; }
+${HF} .orr-hreg__title { font-variation-settings:"wdth" 115, "wght" 800 !important; font-size:20px !important; }
+${HF} .orr-hreg__secword { padding:4px 10px !important; font-size:13px !important; font-weight:600 !important; color:rgb(242 240 234 / .72) !important;
+  border:1px solid transparent !important; border-radius:6px !important; }
+${HF} .orr-hreg__secword::after { content:none !important; display:none !important; }
+${HF} .orr-hreg__secword[aria-current="true"] { color:#ffd98c !important; background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; }
+${HF} .orr-hreg__secword:is(:hover, :focus-visible) { color:#f2f0ea !important; }
+${HF} .orr-hreg__secword[aria-current="true"]:is(:hover, :focus-visible) { color:#ffd98c !important; }
+${HF} .orr-hreg__sec { color:rgb(242 240 234 / .64) !important; font-weight:600 !important; font-size:12px !important; }
+${HF} .orr-hreg__row .orr-hkey, ${HF} .orr-hkey--word, ${HF} .orr-hkey--small.orr-hkey--word { background:#0c0c0d !important; border:1px solid rgb(255 255 255 / .13) !important;
+  border-radius:5px !important; box-shadow:none !important; color:rgb(242 240 234 / .8) !important; letter-spacing:0 !important; text-transform:none !important;
+  padding:2px 7px !important; font-size:12px !important; font-weight:600 !important; }
+${HF} .orr-hreg__row .orr-hkey::before, ${HF} .orr-hreg__row .orr-hkey::after { content:none !important; display:none !important; }
+${HF} .orr-hreg__row.is-echo .orr-hkey { color:#ffd98c !important; border-color:#f2b950 !important; }
+${HF} .orr-hrig__kb .orr-hrig__key { background:#0c0c0d !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:5px !important; box-shadow:none !important;
+  text-decoration:none !important; text-transform:none !important; letter-spacing:0 !important; }
+/* the glyph's bar of light under the chip, and the ruler under Keys / Pad */
+${HF} .orr-hrig__kb::before, ${HF} .orr-hrig__kb::after { content:none !important; display:none !important; }
+${HF} .orr-hrig__kb { padding:0 2px !important; }
+${HF} .orr-hrig__dev { background:none !important; padding-bottom:0 !important; gap:6px !important; }
 `;
 
 export function injectHelpLayouts(doc = globalThis.document) {

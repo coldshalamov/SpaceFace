@@ -44,6 +44,7 @@ import { asteroidSites } from '../../systems/asteroidSites.js';
 import { spawnParticleBurst, stepParticles } from '../screens/drill.js';
 import { ORE_TINTS, STATUS_COLORS } from './asteroidRenderer2d.js';
 import { beginScenePipelineReadinessBatch, createBloom } from '../../render/bloom.js';
+import { retryPendingExactTouch } from '../../render/openingGpuAdmission.js';
 import {
   preloadRockSurfaceLibrary, getReadyRockSurfaceTextures, ROCK_SURFACE_TEXTURE_REPEAT,
 } from '../../render/rockSurfaceLibrary.js';
@@ -1109,7 +1110,7 @@ const ROCK_BUCKETS = ['matrix', 'basalt', 'metal', 'ice', 'exotic', 'gas'];
 const BLOCK_LIFTS = [0.030, 0.068, 0.104];
 // ...and the matching centre bulge, which is what the pad's highest point actually sits at.
 const BLOCK_BULGES = [0.022, 0.058, -0.016];
-const padLocalTop = (v) => BLOCK_LIFTS[v] + Math.max(0, BLOCK_BULGES[v]);
+export const worksCellPadLocalTop = (v) => (BLOCK_LIFTS[v] + Math.max(0, BLOCK_BULGES[v])) * WORKS_CELL_GEOMETRY_OPTIONS.reliefScale;
 
 function familyForOre(oreId) { return ORE_FAMILY[oreId] || 'metal'; }
 
@@ -1460,7 +1461,8 @@ export function worksBoreStage(tile) {
   return { prog, stage: Math.min(2, Math.floor(prog * 3)) };
 }
 
-const ROCK_UV_CELLS = 6.8;
+// Spread the prominent rock strata across more cells without losing work-zoom detail.
+const ROCK_UV_CELLS = 11.5;
 const ROCK_UV_ANGLE = 0.54;    // ~31 degrees
 const ROCK_WALL_WINDOW = 0.34; // fraction of the map one cavity wall shows
 export function patchRockUvWindow(mat) {
@@ -1520,13 +1522,10 @@ export function patchRockUvWindow(mat) {
   return mat;
 }
 
-// MEASURED 2026-11-21: these three do not decide how strongly the cell joints read. Raising them
-// to 0.64 / 0.42 / 0.42 moved a joint from luminance 80 to 84 against a pad at 134. The joint is
-// the shadow of the block shapes themselves (pad inset and lift in makeCellBlockGeos, which the
-// inclusion kits and contact brackets are seated on). Making the cut face read as one body of
-// rock (05_ADVENTURE 3.1) means changing that geometry, not these numbers.
+// Narrow and flatten the relief so the continuous stone face does not read as masonry. The cell
+// footprint is unchanged; worksCellPadLocalTop applies the same relief scale to seated ore and details.
 export const WORKS_CELL_GEOMETRY_OPTIONS = Object.freeze({
-  jointOcclusion: 0.38, wallTopOcclusion: 0.30, grooveDepthScale: 0.75,
+  jointOcclusion: 0.38, wallTopOcclusion: 0.30, grooveDepthScale: 0.35, bevelScale: 0.55, reliefScale: 0.3,
 });
 
 export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, getSite, getProjection,
@@ -1666,12 +1665,24 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
           else await new Promise(resolve => setTimeout(resolve, 0));
         }
         await batch.drain();
-        const skipped = (await Promise.all(links)).find(result => result?.skipped);
-        if (skipped) throw new Error(skipped.reason || 'Mining pipeline unavailable');
+        const failed = (await Promise.all(links)).find(result => result?.skipped || result?.incomplete);
+        if (failed) throw new Error(failed.reason || 'Mining pipeline unavailable');
       } finally {
         batch.close();
       }
       if (disposed || worksTearingDown) return false;
+      if (subject.name === 'worksRover') {
+        // Compile alone can miss the variant selected by the actual HDR scene pass. Do not
+        // clear the landing screen while that pass still suppresses the player's rover.
+        const touched = await retryPendingExactTouch(
+          () => bloom.touchScenePipelines(subject, camera, scene),
+          { renderer, isActive: () => !disposed && !worksTearingDown && !glTeardownDone },
+        );
+        if (touched?.skipped || touched?.incomplete) {
+          throw new Error(touched.reason || 'Mining rover pipeline unavailable');
+        }
+      }
+      if (disposed || worksTearingDown || glTeardownDone) return false;
       // compile() creates NO attribute records — ledgering here would mark this renderer
       // resident before a single buffer exists and blind the per-admission gate to a re-detach
       // in the pre-draw window (W140-D1). Arm each drawable's onAfterRender: the ledger lands
@@ -4564,7 +4575,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       bi.receiveShadow = true;
       bi.frustumCulled = false;
       list.forEach((cell, i) => {
-        dummy.position.set(worldX(cell.c), worldY(cell.r), ROCK_FACE + padLocalTop(cell.v) * DEPTH);
+        dummy.position.set(worldX(cell.c), worldY(cell.r), ROCK_FACE + worksCellPadLocalTop(cell.v) * DEPTH);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(S, S, S);
         dummy.updateMatrix();
@@ -4827,7 +4838,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // The cut face of a solid block, in world z. Each cell's pad sits at its own relief height, so an
   // inclusion placed at one constant z reads proud on a low block and half-buried on a high one.
   function padZ(c, r) {
-    return ROCK_FACE + padLocalTop(hash32(c, r, 'ckv') % blockGeos.length) * DEPTH;
+    return ROCK_FACE + worksCellPadLocalTop(hash32(c, r, 'ckv') % blockGeos.length) * DEPTH;
   }
 
   // Per-family placement. Footprint is deliberately just under one cell for the metal vein (it runs

@@ -186,6 +186,50 @@ ${screen} .base-foot .orr-base__lamp { font-size:14px !important; letter-spacing
   ${page} .base-hero { background:Canvas; }
   ${page} .base-spec.active, ${page} .orr-base__cand.is-armed { border:2px solid Highlight; }
 }
+
+/* ---- the flat system (src/ui/orrery/stationFlatLayouts.js) -------------------------------------
+   The dossier is a flat plate on the game's neutrals with one hairline weight; a chosen thing (the active
+   identity, an armed candidate) carries the 1px gold edge on the flat gold tint where it wore a teal one; the
+   labels read in sentence case without tracking; a key is a flat dark key. The hero's art stays. */
+${screen}.orr-base {
+  --base-line: rgb(255 255 255 / .13);
+  --base-panel: #0f1012;
+  --base-dim: rgb(242 240 234 / .64);
+  --base-water: #ffd98c;
+  background: #141416;
+  border-radius: 12px;
+  box-shadow: none;
+}
+${page}.orr-base, ${screen}.orr-base .base-foot { scrollbar-color: rgb(255 255 255 / .2) transparent; }
+${page} .base-hero { background-color: #141416; }
+${page} :is(.base-kicker, .base-plan-k, .base-sec-h, .base-ledger-k) {
+  text-transform: none; letter-spacing: 0; font-weight: 600; color: rgb(242 240 234 / .64); }
+${page} .base-plan { border: 1px solid rgb(255 255 255 / .13); border-inline-start: 1px solid var(--base-gold); border-radius: 8px; }
+${page} .base-plan .base-plan-k { color: #ffd98c; }
+${page} .base-sec-h { color: #f2f0ea; }
+${page} .base-slot, ${page} .base-slot:hover {
+  background: #1a1a1d; border: 1px solid rgb(255 255 255 / .13); border-radius: 8px; }
+${page} .base-slot .eff { color: rgb(242 240 234 / .64); }
+${page} .base-slot.empty, ${page} .base-slot.empty:hover { background: transparent; border: 1px dashed rgb(255 255 255 / .2); border-radius: 8px; }
+${page} .base-spec, ${page} .base-spec:hover {
+  background: #1a1a1d; border: 1px solid rgb(255 255 255 / .13); border-radius: 8px; }
+${page} .base-spec.active, ${page} .base-spec.active:hover {
+  background: rgb(242 185 80 / .14); border-color: var(--base-gold); }
+${page} .base-ledger { border-radius: 8px; }
+${page} .base-mod .meta { color: rgb(242 240 234 / .8); }
+${page} .k-word, ${screen}.orr-base .base-foot .k-word, ${screen}.orr-base .base-jump button, ${page} .orr-base__cand {
+  border: 1px solid rgb(255 255 255 / .13); border-radius: 6px;
+  background: #1a1a1d; color: #f2f0ea; }
+${page} .k-word:disabled { background: #1a1a1d; color: rgb(242 240 234 / .64); border-color: rgb(255 255 255 / .08); }
+${page} button:enabled:hover, ${screen}.orr-base .base-foot .k-word:hover, ${screen}.orr-base .base-jump button:hover {
+  background: #26262a; border-color: rgb(255 255 255 / .13); color: #f2f0ea; }
+${page} .orr-base__cand.is-armed { background: rgb(242 185 80 / .14); border-color: var(--base-gold); color: #ffd98c; }
+${screen}.orr-base .orr-base__cand-num, ${screen}.orr-base .orr-base__cand-range, ${screen}.orr-base .orr-base__key,
+${screen}.orr-base .orr-base__esc { color: rgb(242 240 234 / .64); }
+${screen}.orr-base .base-foot { background: #141416; border-top: 1px solid rgb(255 255 255 / .13); }
+${screen}.orr-base .orr-base__lamp { letter-spacing: 0 !important; text-transform: none !important; }
+/* the page keeps its own scrollbar: the rim cue beside it only covered the ledger's first reading */
+${screen}.orr-base > .orr-extent--foot { display: none !important; }
 `;
 export function injectBaseLayout() {
   if (document.getElementById('sf-base-style')) return;

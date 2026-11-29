@@ -455,7 +455,7 @@ function buildTapeSvg(view, width) {
   for (const node of [...view.tapeHost.querySelectorAll('.orr-replay__ev, .orr-replay__sec')]) node.remove();
   for (let s = 0; s <= whole; s += 5) {
     const x = tapeTickToX(Math.min(ticks - 1, Math.round((s / seconds) * (ticks - 1))), width, ticks);
-    const lab = el('p', 'orr-replay__sec', s === 0 ? '0' : (s === Math.floor(whole / 5) * 5 ? s + ' S' : String(s)));
+    const lab = el('p', 'orr-replay__sec', s === 0 ? '0' : (s === Math.floor(whole / 5) * 5 ? s + ' s' : String(s)));
     lab.style.left = x + 'px';
     lab.style.top = TAPE_SEC_TOP + 'px';
     lab.setAttribute('aria-hidden', 'true');
@@ -472,12 +472,12 @@ function buildTapeSvg(view, width) {
 
 function legendFor(view) {
   const { summary, events, boosts } = view;
-  if (!summary.available) return 'Choose FLY TO RECORD, fly for a few seconds, then open Pause → Media → Replay to scrub the last 30 seconds. Death also opens the kill-cam.';
+  if (!summary.available) return 'Choose Fly to record, fly for a few seconds, then open Pause → Media → Replay to scrub the last 30 seconds. Death also opens the kill-cam.';
   const marks = [];
-  if (events.length) marks.push(events.length + (events.length === 1 ? ' MARK' : ' MARKS'));
-  if (boosts.length) marks.push(boosts.length + (boosts.length === 1 ? ' BURN' : ' BURNS'));
-  if (!marks.length) return 'A CLEAN RUN — NO MOMENTS MARKED ON THIS TAPE';
-  return marks.join(' · ') + ' ON THE TAPE — DRAG OR ARROW KEYS TO RIDE IT · SHOULDERS STEP EVENTS';
+  if (events.length) marks.push(events.length + (events.length === 1 ? ' mark' : ' marks'));
+  if (boosts.length) marks.push(boosts.length + (boosts.length === 1 ? ' burn' : ' burns'));
+  if (!marks.length) return 'A clean run — no moments marked on this tape';
+  return marks.join(' · ') + ' on the tape — drag or arrow keys to ride it · shoulders step events';
 }
 
 function paintTapeFrame(view) {
@@ -509,8 +509,8 @@ function paintTapeFrame(view) {
     if (view.elapsedEl) view.elapsedEl.setAttribute('aria-label', fmtTapeTime(view.elapsed));
     if (view.codes) {
       view.codes.textContent = summary.available
-        ? 'SEED ' + (summary.seed == null ? '—' : summary.seed) + ' · TICK ' + tick + ' / ' + ticks
-        : 'SEED — · NO TAPE';
+        ? 'Seed ' + (summary.seed == null ? '—' : summary.seed) + ' · tick ' + tick + ' / ' + ticks
+        : 'Seed — · no tape';
     }
     if (view.tapeHost) view.tapeHost.setAttribute('aria-valuenow', String(tick));
   }
@@ -564,7 +564,7 @@ function setTapePlaying(view, playing) {
   if (playing && view.elapsed >= view.summary.seconds - 1e-6) view.elapsed = 0;
   view.playing = playing;
   view.ended = false;
-  if (view.lampWord) view.lampWord.textContent = playing ? 'PAUSE' : 'PLAY';
+  if (view.lampWord) view.lampWord.textContent = playing ? 'Pause' : 'Play';
   if (view.lamp) view.lamp.setAttribute('aria-label', playing ? 'Pause replay' : 'Play replay');
   if (view.readout) view.readout.textContent = legendFor(view);
   cue('confirm');
@@ -663,8 +663,8 @@ function buildContent(container, recording, ctx, options = {}) {
   const totalEl = el('span', 'orr-replay__total', fmtTapeTime(summary.available ? summary.seconds : REPLAY_TAPE_SECONDS));
   count.append(elapsedEl, sep, totalEl);
   const codes = el('div', 'orr-replay__codes', summary.available
-    ? 'SEED ' + (summary.seed == null ? '—' : summary.seed) + ' · TICK 0 / ' + summary.ticks
-    : 'SEED — · NO TAPE');
+    ? 'Seed ' + (summary.seed == null ? '—' : summary.seed) + ' · tick 0 / ' + summary.ticks
+    : 'Seed — · no tape');
   read.append(count, codes);
   container.append(read);
   view.counter = createCounter(elapsedSec, { format: (n) => String(Math.max(0, Math.floor(Number(n) || 0))) });
@@ -693,13 +693,13 @@ function buildContent(container, recording, ctx, options = {}) {
   const transport = el('div', 'orr-replay__transport');
   const lamp = document.createElement('button');
   lamp.type = 'button';
-  lamp.textContent = summary.available ? 'PLAY' : 'FLY TO RECORD';
+  lamp.textContent = summary.available ? 'Play' : 'Fly to record';
   lamp.setAttribute('aria-label', summary.available ? 'Play replay' : 'Fly to record a replay');
   transport.append(lamp);
   if (summary.available) {
     const left = words([
-      { label: 'STEP −1', action: 'step-back', bank: true },
-      { label: 'SPEED 1×', action: 'speed', bank: true },
+      { label: 'Step −1', action: 'step-back', bank: true },
+      { label: 'Speed 1×', action: 'speed', bank: true },
     ], {
       row: true, ariaLabel: 'Step and speed', system: 'light',
       onPick: (action) => {
@@ -709,14 +709,14 @@ function buildContent(container, recording, ctx, options = {}) {
           cue('move');
         } else if (action === 'speed') {
           view.speed = view.speed === 1 ? 0.25 : 1;
-          if (view.speedButton) view.speedButton.textContent = view.speed === 1 ? 'SPEED 1×' : 'SPEED ¼×';
+          if (view.speedButton) view.speedButton.textContent = view.speed === 1 ? 'Speed 1×' : 'Speed ¼×';
         }
       },
     });
     const right = words([
-      { label: 'STEP +1', action: 'step-fwd', bank: true },
-      { label: 'EVENT »', action: 'next-event', bank: true },
-      ...(view.theater ? [{ label: 'PHOTO CAMERA', action: 'photo-camera', bank: true }] : []),
+      { label: 'Step +1', action: 'step-fwd', bank: true },
+      { label: 'Event »', action: 'next-event', bank: true },
+      ...(view.theater ? [{ label: 'Photo camera', action: 'photo-camera', bank: true }] : []),
     ], {
       row: true, ariaLabel: 'Step and events', system: 'light',
       onPick: (action) => {
@@ -730,9 +730,9 @@ function buildContent(container, recording, ctx, options = {}) {
           if (view.playing) setTapePlaying(view, false);
           view.theater.setPhoto(!view.theater.photo.enabled);
           const button = right.querySelector('[data-action="photo-camera"]');
-          if (button) button.textContent = view.theater.photo.enabled ? 'DIRECTED CAMERA' : 'PHOTO CAMERA';
+          if (button) button.textContent = view.theater.photo.enabled ? 'Directed camera' : 'Photo camera';
           if (view.readout) view.readout.textContent = view.theater.photo.enabled
-            ? 'DRAG TO ORBIT · WHEEL TO ZOOM · WASD TO PAN' : legendFor(view);
+            ? 'Drag to orbit · wheel to zoom · WASD to pan' : legendFor(view);
         }
       },
     });
@@ -905,9 +905,9 @@ function buildContent(container, recording, ctx, options = {}) {
         view.elapsed = summary.seconds;
         view.playing = false;
         view.ended = true;
-        if (view.lampWord) view.lampWord.textContent = 'PLAY';
+        if (view.lampWord) view.lampWord.textContent = 'Play';
         if (view.lamp) view.lamp.setAttribute('aria-label', 'Play replay');
-        if (view.readout) view.readout.textContent = 'END OF TAPE · ' + legendFor(view);
+        if (view.readout) view.readout.textContent = 'End of tape · ' + legendFor(view);
         cue('close');
       } else {
         // Crossing an event kicks the Hand so the moment lands visibly.

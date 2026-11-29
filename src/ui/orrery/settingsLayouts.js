@@ -115,6 +115,13 @@ ${S} > .orr-set-more:hover { color:rgb(${BONE}) !important; }
 /* one scroll cue, not two: the shared rim cue (scrollExtent's "MORE" foot) stands down here, where the
    pane's own clickable More chip already says the rows continue */
 ${S} .orr-extent--foot { display:none !important; }
+/* The shared shell fold bottoms out at --sf-fade-a .08 across the last 46px, so at 1280×720 the last
+   complete row (COMMS on Audio, CONTROLLER RUMBLE on Access) sat halfway inside it and was painted
+   at ~50%: a live slider read as a dead control. Settings keeps the fold only as a 14px dissolve at
+   the very edge — below any complete row's text — so a full row stays at full strength while a row
+   caught mid-height by the fold still fades out instead of ending on a hard cut. */
+${S} #sf-settings-pane { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 14px), rgb(0 0 0 / var(--sf-fade-a, 1)) 100%) !important;
+  mask-image:linear-gradient(180deg, #000 calc(100% - 14px), rgb(0 0 0 / var(--sf-fade-a, 1)) 100%) !important; }
 ${S} #sf-settings-pane.is-scrolled { -webkit-mask-image:linear-gradient(180deg, transparent 0, #000 34px, #000 calc(100% - 88px), rgb(0 0 0 / var(--sf-fade-a, 1)) 100%) !important;
   mask-image:linear-gradient(180deg, transparent 0, #000 34px, #000 calc(100% - 88px), rgb(0 0 0 / var(--sf-fade-a, 1)) 100%) !important; }
 ${S} #sf-settings-pane .k-row { scroll-margin:40px 0 80px; }

@@ -689,7 +689,7 @@ export const FIRST_USE_LINE = Object.freeze({
   firstBombDrop: 'Bomb away. Clear the blast.',
   firstWellDrop: 'Well deployed. Pull the scrap.',
   firstRepulsorDrop: 'Repulsor out. Everything near just got shoved.',
-  firstConeOn: 'Cone on. The lane ahead is yours.',
+  firstConeOn: 'Plow on. The lane ahead is yours.',
 });
 
 export function firstUseLine(verbId) {
@@ -727,7 +727,7 @@ export const MISSING_THREE_BEAT_LINES = Object.freeze({
   stroke: 'Draw a line. Fly it.',
   well: 'Drop a well. Pull the scrap.',
   repulsor: 'Drop the plow. Shove the scrap.',
-  cone: 'Cone on. Clear a lane.',
+  cone: 'Plow on. Clear a lane.',
 });
 
 export function missingThreeBeatLine(verbId) {

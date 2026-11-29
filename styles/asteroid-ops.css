@@ -1822,3 +1822,115 @@ html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
    than the leave key beside it. Released here and nowhere else: in the shared rule above, a
    `min-height: 0` would tie those 30px floors and beat them on order. */
 .ast-screen .aw-drawer-key.fh-key { min-height: 0; }
+
+
+/* ========================================================================== the flat system
+   The screen's chrome reads on the game's flat system (src/ui/orrery/stationFlatLayouts.js): the crest, the
+   guide, the rig and the palette are flat plates with one hairline; a key is a flat dark key and the screen's
+   one verb a flat gold one. No corner ticks, no sheen, no bloom. The rock, the gauges, the lens and the
+   event flashes keep their drawing. */
+.ast-screen .aw-crest {
+  background: #141416;
+  background-image: none;
+  border-bottom: 1px solid rgb(255 255 255 / .13);
+}
+.ast-screen .aw-crest::before,
+.ast-screen .aw-crest::after { content: none; display: none; }
+.ast-screen .aw-chip {
+  min-height: 26px;
+  padding: 0 10px;
+  background: #1a1a1d;
+  border: 1px solid rgb(255 255 255 / .13);
+  border-radius: 6px;
+  letter-spacing: normal;
+  color: rgb(242 240 234 / .8);
+}
+.ast-screen .aw-chip.ok { color: #f2f0ea; }
+.ast-screen .aw-chip.warn { color: #ffd98c; }
+.ast-screen .aw-drawer-key.fh-key,
+.ast-screen .aw-leave.fh-key {
+  background: #1a1a1d;
+  background-image: none;
+  border: 1px solid rgb(255 255 255 / .13);
+  border-radius: 6px;
+  box-shadow: none;
+  clip-path: none;
+  color: #f2f0ea;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 600;
+}
+.ast-screen .aw-drawer-key.fh-key:is(:hover, :focus-visible),
+.ast-screen .aw-leave.fh-key:is(:hover, :focus-visible) {
+  background: #26262a;
+  background-image: none;
+  border-color: rgb(255 255 255 / .13);
+  color: #f2f0ea;
+  transform: none;
+}
+.ast-screen .aw-drawer-key.fh-key[aria-expanded="true"] {
+  background: rgb(242 185 80 / .14);
+  border-color: #f2b950;
+  color: #ffd98c;
+}
+.ast-screen .aw-key {
+  background: #0c0c0d;
+  border: 1px solid rgb(255 255 255 / .13);
+  border-radius: 4px;
+  box-shadow: none;
+  color: rgb(242 240 234 / .7);
+}
+.ast-screen .aw-guide {
+  background: #141416;
+  background-image: none;
+  border: 1px solid rgb(255 255 255 / .13);
+  border-radius: 8px;
+  box-shadow: none;
+}
+.ast-screen .aw-stake-key {
+  background: #f2b950;
+  color: #141414;
+  font-stretch: 115%;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+  clip-path: none;
+  border: 1px solid #f2b950;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ast-screen .aw-stake-key:is(:hover, :focus-visible) { background: #ffcf5c; border-color: #ffcf5c; }
+.ast-screen .aw-stake-key:active { background: #ffcf5c; }
+.ast-screen .aw-stake-key::after { content: none; display: none; animation: none; }
+.ast-screen .aw-rig {
+  background: #141416;
+  background-image: none;
+  border: 1px solid rgb(255 255 255 / .13);
+  border-radius: 10px;
+  box-shadow: none;
+}
+.ast-screen .aw-palette {
+  background: #141416;
+  background-image: none;
+  border: 1px solid rgb(255 255 255 / .13);
+  border-radius: 10px;
+  box-shadow: none;
+}
+.ast-screen .aw-build-key {
+  background: transparent;
+  background-image: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.ast-screen .aw-build-key:is(:hover, :focus-visible) {
+  background: #1a1a1d;
+  background-image: none;
+  box-shadow: none;
+}
+.ast-screen .aw-build-key.armed {
+  background: rgb(242 185 80 / .14);
+  background-image: none;
+  border-color: #f2b950;
+  box-shadow: none;
+}

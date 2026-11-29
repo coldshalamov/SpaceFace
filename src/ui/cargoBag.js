@@ -173,6 +173,37 @@ const CSS = `
 html[data-sf-mobile-flight="1"] .sf-bag__card { position:static; width:auto; }
 html[data-sf-mobile-flight="1"] .sf-bag { top:calc(60px + var(--sf-safe-inset-top, 0px)); right:10px; width:min(300px, 86vw); max-height:calc(100% - 190px); }
 @media (prefers-reduced-motion: reduce) { .sf-bag__slot, .sf-bag-ghost.is-dropping { transition:none; } .sf-bag__count.is-tick { animation:none; } }
+
+/* The flat system (src/ui/orrery/stationFlatLayouts.js): the bag is a flat plate on the game's neutrals — one
+   hairline, 10px corners, no sand crown, no glass gradient, no cut corner, no drop shadow. A tab, a verb and the
+   close key are flat dark keys (the open tab by its gold edge); an empty slot is a flat well, not a hatch. */
+body .sf-bag { background:#141416; border:1px solid rgb(255 255 255 / .13); border-radius:10px; box-shadow:none; clip-path:none; color:#f2f0ea; }
+body .sf-bag__title { text-transform:none; letter-spacing:0; color:#f2f0ea; }
+body .sf-bag__close { background:#1a1a1d; border:1px solid rgb(255 255 255 / .13); border-radius:6px; color:#f2f0ea; }
+body .sf-bag__close kbd { background:#0c0c0d; color:rgb(242 240 234 / .7); border-radius:4px; }
+body .sf-bag__tab { background:#1a1a1d; border:1px solid rgb(255 255 255 / .13); border-radius:6px; color:#f2f0ea; }
+body .sf-bag__tab[aria-selected="true"] { background:rgb(242 185 80 / .14); border-color:#f2b950; color:#ffd98c; }
+body .sf-bag__meta { color:rgb(242 240 234 / .64); }
+body .sf-bag__meta b { color:#f2f0ea; }
+body .sf-bag__slot { background:#0c0c0d; border:1px solid rgb(255 255 255 / .1); border-radius:6px; }
+body .sf-bag__slot.is-empty { background:#0c0c0d; }
+body .sf-bag__slot:not(.is-empty):hover { border-color:rgb(255 255 255 / .3); }
+body .sf-bag__slot.is-picked { border-color:#f2b950; box-shadow:0 0 0 1px #f2b950; }
+body .sf-bag__slot.is-target { border-color:#f2b950; background:rgb(242 185 80 / .14); }
+body .sf-bag__slot:focus-visible { outline:2px solid #f2b950; outline-offset:1px; }
+body .sf-bag__fill { background:rgb(255 255 255 / .1); }
+body .sf-bag__fill i { background:#f2b950; }
+body .sf-bag__card { background:#141416 !important; border:1px solid rgb(255 255 255 / .13); border-radius:8px; box-shadow:none; color:rgb(242 240 234 / .8); }
+body .sf-bag__card b { color:#f2f0ea; }
+body .sf-bag__act { background:#1a1a1d; border:1px solid rgb(255 255 255 / .13); border-radius:6px; color:#f2f0ea; }
+body .sf-bag__act:disabled { opacity:1; color:rgb(242 240 234 / .4); border-color:rgb(255 255 255 / .08); background:#141416; }
+body .sf-bag__act--drop { border-color:rgb(255 123 110 / .6); color:#ff9a8c; }
+body .sf-bag__act:not(:disabled):is(:hover, :focus-visible) { background:#26262a; border-color:rgb(255 255 255 / .13); color:#f2f0ea; }
+body .sf-bag__act--drop:not(:disabled):is(:hover, :focus-visible) { border-color:#ff7b6e; color:#ffb3a8; }
+body .sf-bag__hint { color:rgb(242 240 234 / .64); }
+body .sf-bag-ghost { background:#141416; border:1px solid #f2b950; border-radius:8px; color:#f2f0ea; box-shadow:none; }
+body .sf-bag-ghost.is-out { border-color:#ff7b6e; }
+body .sf-bag kbd { box-shadow:none; text-shadow:none; text-transform:none; letter-spacing:0; border:1px solid rgb(255 255 255 / .13); color:rgb(242 240 234 / .7); }
 `;
 
 function injectStyle(doc) {

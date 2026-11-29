@@ -10,26 +10,26 @@
 export const DRILL_LAYOUTS_STYLE_ID = 'sf-drill-layouts-style';
 
 const DRILL_LAYOUTS_CSS = `
+/* The flat system (src/ui/orrery/stationFlatLayouts.js): the Plan key is a flat dark key, the planner a flat
+   plate and its one verb a flat gold key — no crown line, no drop shadow, no cut corner. */
 #aw-plan-key {
   position: absolute; left: 12px; bottom: 12px;
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 64px; min-height: 40px; padding: 0 16px;
   box-sizing: border-box;
-  background-color: rgb(8 11 16 / .88);
-  background-image: linear-gradient(180deg, rgb(236 230 216 / .5) 0 2px, transparent 2px);
-  background-size: 100% 100%; background-repeat: no-repeat;
-  color: var(--dp-ink, #e8e2d4);
-  font: 600 12px/1 "Instrument Sans", system-ui, sans-serif;
-  letter-spacing: 0.02em; text-transform: none;
-  box-shadow: 0 4px 14px rgb(0 0 0 / .5);
+  background: #1a1a1d;
+  border: 1px solid rgb(255 255 255 / .13);
+  border-radius: 6px;
+  color: #f2f0ea;
+  font: 600 13px/1 "Instrument Sans", system-ui, sans-serif;
+  letter-spacing: 0; text-transform: none;
+  box-shadow: none;
   cursor: pointer; pointer-events: auto;
   transition: background-color 120ms var(--dp-ease-out, ease-out), color 120ms var(--dp-ease-out, ease-out);
 }
-/* Bone-hot names --orr-bone-hot (styles/asteroid-ops.css); the literal is the fallback because
-   this key mounts on document.body, outside the .ast-screen scope that declares it. */
-#aw-plan-key:hover { background-color: rgb(16 21 29 / .92); color: var(--orr-bone-hot, #fffdf6); }
-#aw-plan-key:active { background-color: rgb(8 11 16 / .88); color: #b7b4a6; }
-#aw-plan-key:focus-visible { outline: 2px solid #ece6d8; outline-offset: 2px; }
+#aw-plan-key:hover { background: #26262a; color: #f2f0ea; border-color: rgb(255 255 255 / .13); }
+#aw-plan-key:active { background: #26262a; color: rgb(242 240 234 / .8); }
+#aw-plan-key:focus-visible { outline: 2px solid #f2b950; outline-offset: 2px; }
 
 #aw-industry-planner {
   box-sizing: border-box;
@@ -38,12 +38,11 @@ const DRILL_LAYOUTS_CSS = `
   padding: 22px 26px 24px;
   overflow: auto;
   color-scheme: dark;
-  background-color: rgb(6 8 12 / .92);
-  background-image: linear-gradient(180deg, rgb(236 230 216 / .5) 0 2px, transparent 2px);
-  background-size: 100% 100%; background-repeat: no-repeat;
-  color: var(--dp-ink-dim, #b7b4a6);
-  border: 0;
-  box-shadow: 0 24px 70px rgb(0 0 0 / .6);
+  background: #141416;
+  border: 1px solid rgb(255 255 255 / .13);
+  border-radius: 12px;
+  box-shadow: none;
+  color: rgb(242 240 234 / .64);
   font: 400 14px/1.5 "Instrument Sans", system-ui, sans-serif;
   text-transform: none;
 }
@@ -87,12 +86,12 @@ const DRILL_LAYOUTS_CSS = `
   display: block; width: 100%; box-sizing: border-box;
   min-height: 44px; margin-top: 6px; padding: 0 10px;
   font: 500 13px/1.2 "Instrument Sans", system-ui, sans-serif;
-  background: rgb(236 230 216 / .06);
-  color: #ece6d8;
-  border: 0; border-radius: 0;
+  background: #0c0c0d;
+  color: #f2f0ea;
+  border: 1px solid rgb(255 255 255 / .13); border-radius: 6px;
 }
-.aw-plan-input:focus-visible { outline: 2px solid #ece6d8; outline-offset: 1px; background: rgb(236 230 216 / .12); }
-.aw-plan-input:disabled { color: rgb(236 230 216 / .38); background: transparent; }
+.aw-plan-input:focus-visible { outline: 2px solid #f2b950; outline-offset: 1px; background: #0c0c0d; }
+.aw-plan-input:disabled { color: rgb(242 240 234 / .38); background: transparent; border-color: rgb(255 255 255 / .08); }
 .aw-plan-input option { background: #0c0a08; color: #ece6d8; }
 
 .aw-plan-subtitle {
@@ -138,18 +137,19 @@ const DRILL_LAYOUTS_CSS = `
   display: inline-flex; align-items: center; justify-content: center;
   width: 100%; min-height: 44px; margin-top: 14px;
   box-sizing: border-box;
-  background: var(--dp-hand, #f2b950);
-  color: #1a1206;
-  font: 700 15px/1 "Archivo", "Instrument Sans", system-ui, sans-serif;
-  font-stretch: 118%; letter-spacing: 0.02em; text-transform: none;
-  border: 0;
-  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  background: #f2b950;
+  color: #141414;
+  font: 700 15px/1 "Instrument Sans", system-ui, sans-serif;
+  letter-spacing: 0; text-transform: none;
+  border: 1px solid #f2b950;
+  border-radius: 8px;
+  clip-path: none;
   cursor: pointer;
   transition: background-color 120ms var(--dp-ease-out, ease-out);
 }
-.aw-plan-done:hover { background: var(--dp-hand-hot, #ffd98c); }
-.aw-plan-done:active { background: #e0a33e; }
-.aw-plan-done:focus-visible { outline: 2px solid #ece6d8; outline-offset: 3px; }
+.aw-plan-done:hover { background: #ffcf5c; border-color: #ffcf5c; }
+.aw-plan-done:active { background: #ffcf5c; }
+.aw-plan-done:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
 @media (prefers-reduced-motion: reduce) {
   #aw-industry-planner[open] { animation: none; }

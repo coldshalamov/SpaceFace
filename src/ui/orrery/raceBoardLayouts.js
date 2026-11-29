@@ -14,6 +14,8 @@ import { SCROLL_EXTENT_CSS } from './scrollExtent.js';
 
 const STYLE_ID = 'sf-orrery-race-board-layouts';
 const R = 'html body #screens .k-screen.race-board';
+// the flat-system block's weight (the end of the sheet): two :root and one class above every rule above it
+const RF = 'html:root:root body #screens .k-screen.race-board.race-board';
 const BONE = '236 230 216';
 const ETCH = 'font-family:var(--dp-face-etch, "Archivo"), sans-serif !important; font-stretch:112% !important; font-variation-settings:"wdth" 112, "wght" 650 !important; font-weight:650 !important; text-transform:uppercase !important; font-style:normal !important;';
 const READ = 'font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important; font-stretch:100% !important; text-transform:none !important; letter-spacing:0 !important;';
@@ -220,6 +222,45 @@ ${R}:has(> .race-board-start) { scroll-padding-top:128px; }
 /* 1080p band: lift the whole flow (no getBoundingClientRect positioning on this board). */
 @media (min-width: 1800px) and (max-width: 2199px) and (min-height: 900px) { ${R} > * { zoom:1.14; } ${R} > .race-board-start { top:calc(-1 * clamp(26px, 6vh, 72px) / 1.14) !important; } ${R}:has(> .race-board-start) { scroll-padding-top:148px; } }
 @media (min-width: 2200px) and (min-height: 1200px) { ${R} > * { zoom:1.4; } ${R} > .race-board-start { top:calc(-1 * clamp(26px, 6vh, 72px) / 1.4) !important; } ${R}:has(> .race-board-start) { scroll-padding-top:180px; } }
+
+/* ==== the flat system (src/ui/orrery/stationFlatLayouts.js) =================================== */
+/* The title and every label read in sentence case without tracking; the tools, the start bar and the course cards
+   are flat plates; a select and a word are flat dark keys. On a desktop window the cards of a row share their rows
+   (a subgrid): the course's bands and its first verb stand at one height across the row, where each card's verb
+   sat wherever its own description ended. The page's extent cue stood at the window's left edge over the first
+   card; the page keeps its scrollbar instead. */
+${RF} :where(*) { text-shadow:none !important; }
+${RF} > .k-title > .k-t-title { text-transform:none !important; letter-spacing:-.02em !important; font-variation-settings:"wdth" 115, "wght" 800 !important;
+  font-size:clamp(30px, 2.8vw, 40px) !important; line-height:1.05 !important; }
+${RF} :is(.race-board-course > p.k-sentence:first-child, .race-board-course > .race-map + p + p, .race-board-tools label, .race-board-tools .k-word,
+  .race-board-event .dp-lit__item, .race-board-result h2) {
+  text-transform:none !important; letter-spacing:0 !important; }
+${RF} :is(.race-board-course > p.k-sentence:first-child, .race-board-course > .race-map + p + p, .race-board-tools label) {
+  font-stretch:100% !important; font-variation-settings:"wdth" 100, "wght" 600 !important; font-size:12px !important; }
+${RF} :is(.race-board-course > .race-map + p + p, .race-board-tools label) { color:rgb(242 240 234 / .64) !important; }
+${RF} :is(.race-board-tools, .race-board-result) { background:#141416 !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
+  border-radius:10px !important; box-shadow:none !important; }
+${RF} .race-board-tools :is(select.k-word, button.k-word) { background:#1a1a1d !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
+  border-radius:6px !important; clip-path:none !important; box-shadow:none !important; color:#f2f0ea !important; font-size:14px !important; font-weight:600 !important;
+  min-height:36px !important; padding:0 14px !important; text-decoration:none !important; }
+${RF} .race-board-tools select.k-word { padding-right:34px !important; appearance:none !important;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23f2f0ea' stroke-opacity='.7' stroke-width='1.6'/%3E%3C/svg%3E") !important;
+  background-repeat:no-repeat !important; background-position:right 12px center !important; background-size:10px 6px !important; }
+${RF} .race-board-tools button.k-word[aria-pressed="true"] { background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; color:#ffd98c !important; }
+${RF} .race-board-tools :is(select.k-word, button.k-word):is(:hover, :focus-visible) { background-color:#26262a !important; color:#f2f0ea !important; }
+${RF} .race-board-tools button.k-word[aria-pressed="true"]:is(:hover, :focus-visible) { background-color:rgb(242 185 80 / .14) !important; color:#ffd98c !important; }
+${RF} .race-board-tools .k-word kbd { background:#0c0c0d !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:4px !important; color:rgb(242 240 234 / .7) !important;
+  box-shadow:none !important; }
+${RF} .race-board-course { background:#141416 !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:10px !important;
+  box-shadow:none !important; }
+${RF} .race-board-course:has(.dp-lit__item[aria-pressed="true"]) { border-color:#f2b950 !important; }
+${RF} .race-board-event .dp-lit__item { color:#ffd98c !important; }
+${RF} .race-board-event .dp-lit__item:is(:hover, :focus-visible) { color:#ffcf5c !important; }
+${RF} .race-board-event .dp-lit__item:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
+${RF} .orr-extent--foot, html body #screens > .k-screen.race-board ~ .orr-extent--foot { display:none !important; }
+@media (min-width: 1101px) {
+  ${RF} .race-board-course { display:grid !important; grid-row:span 7; grid-template-rows:subgrid; row-gap:6px !important; }
+}
 `;
 
 export function injectRaceBoardLayouts() {

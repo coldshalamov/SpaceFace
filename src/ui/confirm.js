@@ -170,7 +170,7 @@ export function confirm(opts) {
   const kbd = document.createElement('span');
   kbd.className = 'sf-confirm__kbd';
   kbd.setAttribute('aria-hidden', 'true');
-  kbd.textContent = 'ESC';
+  kbd.textContent = 'Esc';
   cancelBtn.appendChild(kbd);
 
   root.innerHTML = '';

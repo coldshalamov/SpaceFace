@@ -28,6 +28,7 @@ import { drawGlyph, glyphSvg } from '../glyphs.js';
 import { injectOrrery } from '../orrery/tokens.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../../world/livingWorldViews.js';
 import { objectiveText } from './missionLog.js';
+import { formatDistance } from '../units.js';
 
 // Friendly commodity/station names for the route panel (single source: the data catalogs).
 const COMM_NAME = new Map(COMMODITIES.map((c) => [c.id, c.name]));
@@ -1345,7 +1346,7 @@ export const localmapScreen = {
     const wpPos = wp ? resolveWaypointPresentationPosition(state, wp) : null;
     if (wpPos && player && player.pos) {
       const d = Math.hypot(wpPos.x - player.pos.x, wpPos.z - player.pos.z);
-      meta.push({ text: Math.round(d) + ' u', hot: false });
+      meta.push({ text: formatDistance(d), hot: false });
     } else if (wp && !wp.pos) {
       const targetSectorId = wp.sectorId || null;
       const currentSectorId = state.world && state.world.currentSectorId || null;

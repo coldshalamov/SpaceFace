@@ -52,6 +52,24 @@ export function injectManifestLayouts(doc = globalThis.document) {
     ${MF} .sf-key { min-height:42px; padding:8px 12px; letter-spacing:0; text-transform:none; font-size:15px; line-height:1.2; }
     ${MF} .manifest-primary { clip-path:none; background:#eed09a; border-color:#f1d9ac; color:#1c231c; }
     ${MF} .manifest-primary:is(:hover,:focus-visible) { background:#ffe6ae; }
+    /* the flat system (stationFlatLayouts.js): a flat felt with no scanlines, flat plates, flat keys. A ghost key
+       is a dark key with a hairline, the one primary flat gold; a label reads in sentence case, untracked */
+    ${MF} { background:#111c1d; }
+    ${MF}::before { content:none; }
+    ${MF} .manifest-label { text-transform:none; letter-spacing:0; font-weight:600; font-size:13px; color:rgb(242 240 234 / .64); }
+    ${MF} .manifest-table { border:1px solid rgb(255 255 255 / .13); border-radius:8px; background:#121d1f; }
+    ${MF} .manifest-card { border:1px solid rgb(255 255 255 / .13); border-radius:8px; background:#1a2422; box-shadow:none; }
+    ${MF} button.manifest-card:enabled:is(:hover,:focus-visible) { background:#22302b; border-color:var(--suit); box-shadow:none; }
+    ${MF} .manifest-rank { box-shadow:none; border-radius:0 0 4px 4px; }
+    ${MF} .sf-key { border-radius:8px; min-height:40px; box-shadow:none; }
+    ${MF} .sf-key:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
+    ${MF} .sf-key:not(.sf-key--ghost):not(.sf-key--text):not([disabled]):is(:hover,:focus-visible) { background:#ffcf5c; border-color:#ffcf5c; }
+    ${MF} .sf-key--ghost { background:#1a1a1d; border-color:rgb(255 255 255 / .13); color:#f2f0ea; }
+    ${MF} .sf-key--ghost:is(:hover,:focus-visible) { background:#26262a; border-color:rgb(255 255 255 / .13); color:#f2f0ea; }
+    ${MF} .sf-key--ghost[disabled], ${MF} .sf-key--ghost[aria-disabled="true"] { opacity:1; background:#1a1a1d; border-color:rgb(255 255 255 / .08); color:rgb(242 240 234 / .64); }
+    ${MF} .manifest-primary { background:#f2b950; border-color:#f2b950; color:#141414; }
+    ${MF} .manifest-primary:is(:hover,:focus-visible) { background:#ffcf5c; border-color:#ffcf5c; }
+    ${MF} .manifest-primary[disabled], ${MF} .manifest-primary[aria-disabled="true"] { opacity:1; background:#1a1a1d; border-color:rgb(255 255 255 / .08); color:rgb(242 240 234 / .64); }
     ${MF} .manifest-hand > .manifest-section-title { margin-bottom:13px; }
     ${MF} .manifest-hand > .manifest-label { margin-bottom:5px; }
     ${MF} .manifest-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(8px,1vw,16px); }

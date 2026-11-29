@@ -564,10 +564,11 @@ export function createFieldBuildMode(ctx) {
     if (activeTether && distOk) {
       bus.emit('drill:approachRequested', { asteroidId: ast.id, attachmentId: activeTether.id });
     } else {
-      const tetherKey = resolveActionLabel(state, 'tether') || 'RMB';
+      const tetherKey = resolveActionLabel(state, 'tether');
+      const latch = tetherKey ? `latch (${tetherKey})` : 'latch';
       const hint = sys?.siteForAsteroid?.(ast.id)
-        ? `Selected claimed site — fly within 220u, latch (${tetherKey}), and press B to inspect interior works.`
-        : `Target locked — approach within 220u, latch (${tetherKey}), and press B to drill.`;
+        ? `Selected claimed site — fly within 220u, ${latch}, and press B to inspect interior works.`
+        : `Target locked — approach within 220u, ${latch}, and press B to drill.`;
       announceToast(hint, 'info');
     }
   }

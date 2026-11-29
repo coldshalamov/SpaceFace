@@ -210,7 +210,7 @@ export function createCommandBar(ctx) {
     const sig = used + '/' + cap;
     if (sig === lastCargoSig) return;
     lastCargoSig = sig;
-    setText(el.cargo, used + ' / ' + cap + ' u');
+    setText(el.cargo, used + ' / ' + cap);
     bar.classList.toggle('sf-cb--cargo-full', cap > 0 && used >= cap);
   }
 

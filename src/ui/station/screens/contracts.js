@@ -11,8 +11,9 @@ import { contractsFrameHtml } from '../../views/stationFrames.js';
 // When the station shell passes attention / missionId (from missionDockAttention), that job is
 // sorted first and selected so turn-in / accept is not a scavenger hunt.
 // `.sx-ct`, `.sx-ct__board`, `.sx-ct__dossier`, `.sx-ct__active`, `.sx-ct-row[data-mid]`,
-// `.sx-job[data-active-mid]`, `.sx-job__track[data-track]`, `.sx-ct-commit[data-accept]`,
-// `.sx-dossier__summary` and `.sx-tag[data-why]` are inert hooks the checks and probes query.
+// `.sx-ct-row.is-pick`, `.sx-job[data-active-mid]`, `.sx-job__track[data-track]`,
+// `.sx-ct-commit[data-accept]`, `.sx-dossier__summary` and `.sx-tag[data-why]` are inert hooks the
+// checks and probes query.
 import { COMMODITIES } from '../../../data/commodities.js';
 import { FACTION_META } from '../../../data/factions.js';
 import { MISSION_TYPES } from '../../../data/missions.js';
@@ -39,6 +40,7 @@ import { missionBoardReadiness } from '../stationHubModel.js';
 import { recommendMissionBoardOffer } from '../stationMissionModel.js';
 import { acceptMissionOnLane, chooseAdventureDecision, presentSurfaceDecisions } from '../../adventureDecisions.js';
 import { objectiveText } from '../../screens/missionLog.js';
+import { playerFacingContractTitle } from '../../sim/missionRecap.js';
 import { closedFileRead } from '../closedFileRead.js';
 import {
   dressState,
@@ -282,6 +284,24 @@ export function boardRecommendedOfferId(list = [], state = {}) {
   };
 }
 
+/**
+ * The ONE offer the board leads with, as a mission id (or null) — presentation's read of the shared
+ * policy, never a second opinion about it. Two sources, in the order the badge already resolves:
+ *  · the ordinary board's ready pick (a blocked pick is a prep target, not a job to hand a stranger);
+ *  · the authored first-hour RECOMMENDED delivery, which owns the badge whenever it is posted.
+ * The row it names is the loud one; every other offer keeps its place and its full terms.
+ */
+export function boardLeadOfferId(list = [], state = {}) {
+  const offers = (Array.isArray(list) ? list : []).filter(Boolean);
+  const pick = boardRecommendedOfferId(offers, state);
+  if (pick && pick.missionId && !pick.blocker) return String(pick.missionId);
+  const authored = offers.find((offer) => {
+    const firstHour = firstHourBoardOfferPresentation(state, offer);
+    return !!firstHour && firstHour.kind === 'recommended';
+  });
+  return authored ? String(mid(authored)) : null;
+}
+
 /** The badge names the blocker when the pick is prep-gated; a bare PREP FIRST hides the work. */
 function recommendedBadge(pick, missionId) {
   if (!pick || pick.missionId == null || String(pick.missionId) !== String(missionId)) return '';
@@ -383,11 +403,12 @@ function finalDispositionDossierHtml(mission, filing, options = {}) {
  * stand outside the arc's ends. composeDossier mounts the two arcGauge halves into the
  * `.orr-ct-standgauge` placeholder; the ticks, key and labels below are static string.
  */
-// cy 90 (was 96): the arc's ends clear the ON FAILURE / ON SUCCESS label line instead of touching
-// its baseline; labels 226/302 → 214/314 give the arc's ends and the gauge head's bloom their own
-// air instead of starting at the labels' last glyph; flatY 34 keeps NO CHANGE above the raised crown
-const CT_STAND = { cx: 264, cy: 90, r: 46, half: 40, keyY: 61, labelY: 61, labelL: 232, labelR: 314, flatY: 34 };
-const CT_STAND_COMPACT = { cx: 192, cy: 76, r: 40, half: 40, keyY: 48, labelY: 51, labelL: 158, labelR: 226, flatY: 28 };
+// cy 106 (was 90) and a 96px box (was 84): the arc's crown stood 44px down, under the risk row's ROUTINE /
+// SEVERE line (baseline 40) and its centre tick ran up through that line's baseline, so the gauge read as
+// stray marks over the words. Now the risk row ends at 43 and the gauge begins at 55, and the STANDING words
+// (baseline 86) sit under the arc's ends (71) instead of level with them.
+const CT_STAND = { cx: 264, cy: 106, r: 46, half: 40, keyY: 86, labelY: 86, labelL: 232, labelR: 314, flatY: 50 };
+const CT_STAND_COMPACT = { cx: 192, cy: 88, r: 40, half: 40, keyY: 63, labelY: 63, labelL: 158, labelR: 226, flatY: 40 };
 
 /**
  * The consequences as instruments of light (ORRERY §3.2: a quantity is an arc or a scale): RISK
@@ -397,8 +418,8 @@ const CT_STAND_COMPACT = { cx: 192, cy: 76, r: 40, half: 40, keyY: 48, labelY: 5
  * the live end. Pure string; composeDossier mounts the gauge halves into the placeholder.
  */
 export function consequenceScalesSvg(m, state, { compact = false } = {}) {
-  // compact: a short screen draws the scales at 1:1 in a 400x60 box (no endpoint captions), so the labels never shrink
-  const w = compact ? 400 : 520; const h = compact ? 60 : 84;
+  // compact: a short screen draws the scales at 1:1 in a 400x70 box (no endpoint captions), so the labels never shrink
+  const w = compact ? 400 : 520; const h = compact ? 70 : 96;
   const f = (n) => Math.round(n * 100) / 100;
   const r = Math.min(risk(m), 5);
   const high = r >= 3;
@@ -558,10 +579,85 @@ export function contractAcceptHoldNote(state, collateral) {
   return Number(collateral) > 0 ? 'hold' : '';
 }
 
+const PICK_STYLE_ID = 'sf-station-contracts-pick';
+
+/**
+ * The board's one lead row, and nothing else. A stranger reading the posted list sees a pile of
+ * equal names, so the job the station actually recommends stands on a lit plate with the Hand's
+ * amber bar on its leading edge, its title and pay at a larger emphasis, and its mark in amber at
+ * full ink; every other offer keeps its place and its terms with its mark and pay held quieter.
+ *
+ * The station's sheets outbid each other by weight, not order (stationFlatLayouts.js owns the flat
+ * grammar with eight :root and six #screens, and strips background-image and shadow from every
+ * control), so this rule carries the same weight plus the classes it needs — the same device the
+ * Bar's sheet uses — and never edits another screen's stylesheet.
+ */
+function ensureContractsPickStyle(doc = globalThis.document) {
+  if (!doc || !doc.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
+  if (doc.getElementById(PICK_STYLE_ID)) return;
+  const BONE = '236 230 216';
+  const P = `html${':root'.repeat(8)} body ${'#screens'.repeat(6)} > .sx-berth.orr-station.orr-station .sx-ct`;
+  const ROWS = `${P} .sx-ct__rows`;
+  const PICK = '.sx-ct-row.is-pick';
+  const OTHER = '.sx-ct-row:not(.is-pick)';
+  const style = doc.createElement('style');
+  style.id = PICK_STYLE_ID;
+  style.textContent = `
+/* ONE lead offer on the posted board: a raised plate, the Hand's amber on the leading edge, a
+   taller row and larger type — so the list has one name to read before it has five. */
+${ROWS} .sx-ct-row${PICK} {
+  background-color:#1d1d21 !important;
+  background-image:linear-gradient(90deg, #f2b950 0 3px, rgb(242 185 80 / 0) 3px) !important;
+  outline:1px solid rgb(242 185 80 / .42) !important;
+  outline-offset:-1px !important;
+  border-radius:8px !important;
+  border-bottom-color:transparent !important;
+  padding-top:11px !important;
+  padding-bottom:11px !important;
+}
+/* ...and it keeps that plate when it is the open row: the selection's own gold tint would
+   otherwise be the only thing that distinguishes it, which is exactly the pile to avoid. */
+${ROWS} .sx-ct-row${PICK}:is(.is-active, .is-selected, [aria-selected="true"]) {
+  background-color:#241f16 !important;
+  background-image:linear-gradient(90deg, #ffcf5c 0 3px, rgb(242 185 80 / 0) 3px) !important;
+  outline:1px solid #f2b950 !important;
+}
+${ROWS} .sx-ct-row${PICK} .sx-ct-row__title {
+  color:#fffaf0 !important;
+  font-size:14.5px !important;
+  font-weight:640 !important;
+  line-height:1.28 !important;
+}
+${ROWS} .sx-ct-row${PICK} .sx-ct-row__badge {
+  color:#f2b950 !important;
+  font-size:12px !important;
+  font-weight:750 !important;
+  letter-spacing:.15em !important;
+}
+${ROWS} .sx-ct-row${PICK} .sx-ct-row__rew {
+  color:#ffd98c !important;
+  font-size:16px !important;
+  font-weight:700 !important;
+}
+/* every other offer stays posted, quieter — but only on a board that HAS a lead row, so a board
+   with nothing to recommend keeps painting exactly as it did */
+${ROWS}:has(.sx-ct-row${PICK}) .sx-ct-row${OTHER} .sx-ct-row__badge { color:rgb(${BONE} / .56) !important; }
+${ROWS}:has(.sx-ct-row${PICK}) .sx-ct-row${OTHER} .sx-ct-row__rew { color:rgb(${BONE} / .7) !important; }
+${ROWS}:has(.sx-ct-row${PICK}) .sx-ct-row${OTHER} .sx-ct-row__title { color:rgb(${BONE} / .84) !important; }
+${ROWS}:has(.sx-ct-row${PICK}) .sx-ct-row${OTHER}:is(:hover, :focus-visible) .sx-ct-row__title,
+${ROWS}:has(.sx-ct-row${PICK}) .sx-ct-row${OTHER}:is(:hover, :focus-visible) .sx-ct-row__rew { color:rgb(248 244 234) !important; }
+@media (forced-colors:active) {
+  ${ROWS} .sx-ct-row${PICK} { outline:2px solid CanvasText !important; }
+}
+`;
+  doc.head.appendChild(style);
+}
+
 export function createContractsScreen(ctx) {
   // this tab's layout home: the commit word rests in flow under its terms (never a pinned band
   // over them) and the consequence scales' paint lives in the sheet, not in svg attributes
   injectOrreryStationContracts();
+  ensureContractsPickStyle();
   const el = document.createElement('div');
   el.className = 'k-panel sx-ct';
   el.innerHTML = contractsFrameHtml();
@@ -747,6 +843,11 @@ export function createContractsScreen(ctx) {
       return;
     }
     const recommended = boardRecommendedOfferId(list, state);
+    // The board leads with ONE offer (the shared policy's ready pick, or the authored first-hour
+    // delivery). It is the loud row: a lit plate, the mark in the Hand's amber, the pay at emphasis,
+    // and the dossier beside it already open so Accept is the next press. Every other offer stays
+    // posted, quieter, in its own place.
+    const leadId = boardLeadOfferId(list, state);
     // ORRERY: the dispatch's choice hangs off the jobs it names, as flagged sub-rows on the same
     // ladder; only an option that names no posted job keeps its own section under the list.
     const decisions = presentSurfaceDecisions(state, stationId, 'contracts');
@@ -790,7 +891,8 @@ export function createContractsScreen(ctx) {
       list.map((m) => {
         const id = String(mid(m));
         const selected = id === selectedId;
-        const rowClasses = ` k-row${selected ? ' is-active' : ''}`;
+        const isLead = leadId != null && id === leadId;
+        const rowClasses = ` k-row${selected ? ' is-active' : ''}${isLead ? ' is-pick' : ''}`;
         const needs = attention && String(attention.focusMissionId) === id && attention.surface === 'board'
           ? ' is-attention' : '';
         const r = risk(m);
@@ -1545,7 +1647,7 @@ export function createContractsScreen(ctx) {
           const sub = [objectiveText(m), status].filter(Boolean).join(' · ');
           return (
             `<li class="k-row k-row--static sx-job${tracked ? ' is-tracked' : ''}${needs ? ' is-attention' : ''}" data-active-mid="${escapeHtml(id)}">` +
-              `<span class="k-row__name sx-job__title">${missionTypeGlyphSvg(m.type)}${escapeHtml(m.title || typeLabel(m.type, m))}</span>` +
+              `<span class="k-row__name sx-job__title">${missionTypeGlyphSvg(m.type)}${escapeHtml(playerFacingContractTitle(m) || typeLabel(m.type, m))}</span>` +
               `<span class="k-row__sub sx-job__meta${needs ? ' k-signal' : ''}">${escapeHtml(sub)}</span>` +
               `<button type="button" ${stationControlAttrs('track')} class="k-word k-word--fine sx-job__track" data-track="${escapeHtml(id)}" aria-pressed="${tracked}">${tracked ? 'Tracked' : 'Track'}</button>` +
             `</li>`

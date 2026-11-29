@@ -111,10 +111,11 @@ export function handlineSenseLine(eventName, payload) {
   if (eventName === 'tether:broke') {
     return p.reason === 'target_lost' ? { key: 'line-lost', name: 'LOST', detail: '' } : null;
   }
+  // The first throw of a run is a first beat, and a first beat is one word: THROWN stands alone,
+  // exactly like LATCHED and CRUSHED. The speed figure belongs to the details surfaces.
   if (eventName === 'massline:throw') {
-    const spd = Number.isFinite(p.payloadSpeed) ? Math.round(p.payloadSpeed) : null;
     const id = p.releaseId != null ? String(p.releaseId) : 'throw';
-    return { key: `throw:${id}`, name: 'THROWN', detail: spd == null ? '' : String(spd) };
+    return { key: `throw:${id}`, name: 'THROWN', detail: '' };
   }
   // The latch click and the capture picture do not say whether the snag was clean.
   if (eventName === 'tether:snapCatch') {

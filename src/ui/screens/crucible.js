@@ -59,11 +59,13 @@ import {
   swarmZoneIndexFor,
 } from '../../data/swarmLadder.js';
 import {
+  activeHangarTracks,
   emptyHangar,
-  HANGAR_TRACKS,
   hangarHullRackView,
   hangarRank,
+  isRetiredHangarTrack,
   trackPrice,
+  HANGAR_TRACKS,
 } from '../../data/swarmHangar.js';
 import {
   SWARM_THREATS,
@@ -71,7 +73,7 @@ import {
   normalizeThreatIds,
   swarmThreatBountyMult,
 } from '../../data/swarmThreats.js';
-import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned } from '../../data/swarmCrossover.js';
+import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned, swarmShopWindowEntries } from '../../data/swarmCrossover.js';
 import {
   SWARM_PERKS,
   SWARM_PERK_SLOTS,
@@ -167,7 +169,7 @@ import {
   starterUnlockEntry,
 } from '../../systems/survivalUnlocks.js';
 import { compileAttackSpec } from '../../combat/attackSpec.js';
-import { STUNT_RULE_REVISIONS, stuntAssistProfile } from '../../combat/stuntRunRules.js';
+import { STUNT_RULE_REVISIONS, recordSimulationAssistProfile } from '../../combat/stuntRunRules.js';
 import { normalizeGameSpeed } from '../../core/timeEffects.js';
 import { causalKindsFromSpec } from '../../systems/adventureMigration.js';
 import { comboSummary } from '../../systems/stuntCombo.js';
@@ -1179,7 +1181,7 @@ export const crucibleScreen = {
           starter: currentStarterId(),
           stake: daily || ruleset !== SWARM_RULESET ? null : normalizeSwarmStake(stake),
         }),
-        simulationAssistProfile: stuntAssistProfile(ctx.state),
+        simulationAssistProfile: recordSimulationAssistProfile(ctx.state, ruleset),
         ...(normalizeGameSpeed(ctx.state.settings?.gameplay?.gameSpeed) < 1
           ? { simulationSpeedAssist: normalizeGameSpeed(ctx.state.settings?.gameplay?.gameSpeed) }
           : {}),
@@ -2061,10 +2063,25 @@ export const crucibleScreen = {
       const hangar = (doorProfile && doorProfile.hangar) || emptyHangar();
       const bounty = Math.max(0, Math.round(Number(hangar.bounty) || 0));
       const hulls = Array.isArray(hangar.ownedHulls) ? hangar.ownedHulls : [];
-      els.hangarNote.textContent = `Bounty ${bounty} cr — banked across runs, not the run purse.`
+      els.hangarNote.textContent = `Bounty ${bounty} cr — banked across runs. Buys extra rerolls and permanent bay hulls; every run starts on an even footing.`
         + (hulls.length ? ` ${counted(hulls.length, 'hull', 'hulls')} in the bay.` : '');
       els.hangarTracks.innerHTML = '';
+      // W3: only live tracks sell buttons. Retired stat tracks with legacy ranks read as
+      // service marks — no buy button, the rank stays as a quiet honorific.
       for (const track of HANGAR_TRACKS) {
+        if (isRetiredHangarTrack(track.id)) {
+          const legacyRank = hangarRank(hangar, track.id);
+          if (legacyRank > 0) {
+            const mark = word(`${track.name} ${legacyRank}/5 · service mark`, 'k-word--fine');
+            mark.disabled = true;
+            mark.setAttribute('aria-disabled', 'true');
+            mark.title = 'Retired — every run starts on an even footing now. The rank stays as a service mark.';
+            addWord(els.hangarTracks, mark);
+          }
+          continue;
+        }
+      }
+      for (const track of activeHangarTracks()) {
         const rank = hangarRank(hangar, track.id);
         const price = trackPrice(track.id, rank);
         const label = price == null
@@ -2124,6 +2141,28 @@ export const crucibleScreen = {
         });
         addWord(els.hangarHulls, button);
       }
+      // W3: Tried in the Pit — the read-only shop window catalog. Guns and hulls the pilot
+      // has flown or met in Swarm, each with where Adventure hands it over.
+      try {
+        const entries = swarmShopWindowEntries((doorProfile && doorProfile.crossover) || null).slice(0, 6);
+        const head = document.createElement('div');
+        head.className = 'k-word k-word--fine';
+        head.textContent = 'Tried in the Pit';
+        head.setAttribute('aria-hidden', 'true');
+        els.hangarHulls.appendChild(head);
+        if (!entries.length) {
+          const empty = document.createElement('div');
+          empty.className = 'k-word k-word--fine';
+          empty.textContent = 'Fly guns and hulls in Swarm to log where to find them in Adventure.';
+          els.hangarHulls.appendChild(empty);
+        }
+        for (const row of entries) {
+          const line = document.createElement('div');
+          line.className = 'k-word k-word--fine';
+          line.textContent = `${row.name} — ${row.clue}`;
+          els.hangarHulls.appendChild(line);
+        }
+      } catch (_) { /* the drawer never breaks on a missing profile */ }
     }
 
     // Share (PQ-160.02): a run travels as a code, a ghost as a share block — files and codes,
@@ -4659,6 +4698,15 @@ export const crucibleResultsScreen = {
     plate.appendChild(buildRow);
     const take = runOverTakeLine(result);
     if (take) plate.appendChild(el('p', 'sf-runover__take', take));
+    // W4: the quiet shop-window line — where Adventure hands over what the Pit just proved.
+    try {
+      const meta = loadCrucibleMeta();
+      const rows = swarmShopWindowEntries(meta && meta.crossover).slice(0, 2);
+      if (rows.length) {
+        const clues = rows.map((row) => `${row.name}: ${row.clue}`).join(' · ');
+        plate.appendChild(el('p', 'sf-runover__take sf-runover__shopwindow', `Find in Adventure — ${clues}`));
+      }
+    } catch (_) { /* the plate never breaks on a missing profile */ }
 
     // C01-03 — the round-30 win: exactly two ways off the plate. Keep going (Enter) hands the
     // still-banked run back to the deep course; Take the win leaves through the hangar exit.
@@ -4777,8 +4825,7 @@ export const crucibleResultsScreen = {
     this._dial = null;
     if (ORRERY && result.defeat) {
       const spec = deathDialSpec(result, ctx);
-      const legend = abbreviatedHitLegend(result);
-      const impact = buildRunOverImpactCard(doc, spec, legend);
+      const impact = buildRunOverImpactCard(doc, spec);
       if (impact) rootEl.appendChild(impact);
     }
     injectRunOverLayouts(doc);
@@ -4981,6 +5028,14 @@ export function resultCelebration(result) {
     const entry = SWARM_CROSSOVER_CATALOG.find((row) => row && row.id === id);
     lines.push(`Proven — ${entry ? entry.name : id}. ${entry ? entry.blurb : 'Adventure shipyards will sell it.'}`);
   }
+  // W3: the shop window — what the run proved in the Pit and where Adventure sells it.
+  try {
+    const meta = loadCrucibleMeta();
+    const window3 = swarmShopWindowEntries(meta && meta.crossover).slice(0, 3);
+    for (const row of window3) {
+      lines.push(`Adventure catalog — ${row.name}: ${row.clue}`);
+    }
+  } catch (_) { /* the plate never breaks on a missing profile */ }
   // SWARM-06 §4.3 — the loadout that rode the run. The door's pick is what the begin stamp
   // carried, so the plate names the same two slots the wager ran under.
   const perks = Array.isArray(result.perks) ? result.perks : [];
@@ -5189,10 +5244,15 @@ export function runOverBuildLine(pilot, hullName = null, gunName = null) {
   const nodes = Array.isArray(pilot && pilot.nodes) ? pilot.nodes : [];
   const evolution = nodes.map((id) => PILOT_EVOLUTIONS.find((row) => row.id === id)).find(Boolean);
   const head = [evolution && evolution.name, hullName].filter(Boolean).join(' · ') || 'Your ship';
-  return branches.length ? `${head} — ${branches.join(' · ')}` : `${head} — no cards taken`;
+  // A pilot who took no branches reads only what they flew: no clause, no slogan for it.
+  return branches.length ? `${head} — ${branches.join(' · ')}` : head;
 }
 
-/** What the run paid toward the next one: new stars, an unlock, the next room's gate. */
+/**
+ * What the run paid toward the next one: new stars, a banked checkpoint, an unlock. The next
+ * arena's star gate is the door's business, not this screen's — a death that paid none of
+ * these three reads no take line at all.
+ */
 export function runOverTakeLine(result) {
   if (!result || result.recordRules?.mode === 'practice') return null;
   const parts = [];
@@ -5207,17 +5267,6 @@ export function runOverTakeLine(result) {
     const label = (entry && entry.label) || (row && typeof row === 'object' && (row.label || row.name)) || null;
     if (label) { parts.push(`unlocked ${label}`); break; }
   }
-  try {
-    const profile = loadCrucibleMeta();
-    const stars = swarmLadderStarTotal(profile && profile.ladder);
-    for (const arenaId of SWARM_LADDER_ARENA_ORDER) {
-      const gate = SWARM_ARENA_STAR_GATES[arenaId];
-      if (!Number.isInteger(gate) || stars >= gate) continue;
-      const name = (ARENA_DESCRIPTIONS[arenaId] || [])[0];
-      if (name) parts.push(`${name} opens at ${counted(gate, 'star', 'stars')}, ${gate - stars} to go`);
-      break;
-    }
-  } catch { /* the profile read is optional */ }
   if (!parts.length) return null;
   const text = parts.join(' · ');
   return text[0] === '★' ? text : capFirst(text);
@@ -5295,9 +5344,9 @@ const RUNOVER_BEARING_INFO = Object.freeze({
 /**
  * Ring-free fatal blow readout for Swarm Run Over: the ship picture with ONE directional threat
  * arc on the side the blow came from (never concentric circles), three flat horizontal vital bars,
- * and a plain hit strip showing the final hits and weapon legend.
+ * and a plain hit strip naming the gun behind each of the final hits.
  */
-function buildRunOverImpactCard(doc, spec, legend) {
+function buildRunOverImpactCard(doc, spec) {
   if (!doc || typeof doc.createElement !== 'function' || !spec) return null;
   const hits = Array.isArray(spec.hitAmounts) ? spec.hitAmounts.filter((n) => Number.isFinite(n) && n > 0) : [];
   const hitWeapons = Array.isArray(spec.hitWeapons) ? spec.hitWeapons : [];
@@ -5415,7 +5464,8 @@ function buildRunOverImpactCard(doc, spec, legend) {
     card.appendChild(vRow);
   }
 
-  // Plain hit strip: damage bars oldest -> fatal blow + weapon legend
+  // Plain hit strip: damage bars oldest -> fatal blow. Each bar is labelled with the gun's
+  // plain name (the same words the killer row uses, or "Collision"), never an initial code.
   if (hits.length) {
     const hitsBox = el('div', 'sf-runover__hits');
     const hHead = el('div', 'sf-runover__hits-head');
@@ -5435,13 +5485,12 @@ function buildRunOverImpactCard(doc, spec, legend) {
       bar.style.height = `${Math.max(16, Math.round((amount / max) * 100))}%`;
       well.appendChild(bar);
       col.appendChild(well);
-      const code = hitWeapons[i] ? deathDialInitials(hitWeapons[i]) : '';
-      col.appendChild(el('span', 'sf-runover__hit-who', code));
+      const who = hitWeapons[i] || '';
+      col.appendChild(el('span', 'sf-runover__hit-who', who));
       strip.appendChild(col);
     });
     hitsBox.appendChild(strip);
 
-    if (legend) hitsBox.appendChild(el('p', 'sf-runover__legend', legend));
     card.appendChild(hitsBox);
   }
 

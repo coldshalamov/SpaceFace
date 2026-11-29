@@ -128,7 +128,7 @@ export const RAIL_SLOTS = Object.freeze([
     description: FLIGHT_POWER_COPY[4].caption },
   { index: 5, band: BAND_RIG, action: 'rig', name: FLIGHT_POWER_COPY[5].name, glyph: 'cone',
     description: FLIGHT_POWER_COPY[5].caption },
-  // The Line sits after Plow (RMB / F); index 6 keeps it off the power row's own numbers.
+  // The Line sits after Plow. Index 6 keeps it off the power row's own numbers.
   { index: 6, band: BAND_LINE, action: 'tether', name: FLIGHT_POWER_COPY[6].name, glyph: 'tether',
     description: FLIGHT_POWER_COPY[6].caption },
 ]);
@@ -757,9 +757,11 @@ function socketVerb(slot, given) {
       return `drop ${n}`;
     }
     case POWER_SLOT.rig: {
+      // Two different verbs live on this socket: the fitted Skim Collector (Scoop) in a planet
+      // band, and the Plow's clearing wedge everywhere else. Only the plow branch is renamed.
       const skim = given.glyph === 'skim';
       const on = given.state === 'armed';
-      return `${skim ? 'Scoop' : 'Cone'} ${on ? 'ON' : 'OFF'}`;
+      return `${skim ? 'Scoop' : 'Plow'} ${on ? 'ON' : 'OFF'}`;
     }
     case POWER_SLOT.line: return lineWords().verb;
     default: return given.name || slot.name;

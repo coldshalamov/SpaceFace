@@ -13,6 +13,8 @@ import { createMorphLabel } from './effects/morphLabel.js';
 import { factionIcon, icon as stationIcon } from './station/icons.js';
 import {
   buildHailRibbonPath,
+  hailCaseLine,
+  hailCaseWord,
   hailFrequencyText,
   resolveHailVisual,
 } from './commsRadial.js';
@@ -48,8 +50,8 @@ export function createContactHailPrompt(ctx) {
         aria-label="Open tactical hail deck">
         <span class="sf-contact-hail__crest" data-k="crest"></span>
         <span class="sf-contact-hail__who">
-          <span class="sf-contact-hail__pilot" data-k="pilot">NO CONTACT</span>
-          <span class="sf-contact-hail__class" data-k="classword">CHANNEL IDLE</span>
+          <span class="sf-contact-hail__pilot" data-k="pilot">No contact</span>
+          <span class="sf-contact-hail__class" data-k="classword">Channel idle</span>
         </span>
         <span class="sf-contact-hail__freq" data-k="freq"></span>
         <svg class="sf-contact-hail__ribbon" viewBox="0 0 152 24" aria-hidden="true" focusable="false">
@@ -58,7 +60,7 @@ export function createContactHailPrompt(ctx) {
       </button>
       <div class="sf-contact-hail__lines" data-k="lines"></div>
       <div class="sf-contact-hail__actions" data-k="actions"></div>
-      <button type="button" class="sf-contact-hail__close" data-k="close" hidden aria-label="Close route details">CLOSE DETAILS</button>
+      <button type="button" class="sf-contact-hail__close" data-k="close" hidden aria-label="Close route details">Close details</button>
     </aside>`;
   const uiRoot = document.getElementById('ui-root');
   // The hail chip flows with the tracker column beside its COMMS chip (comms.js adopts the same
@@ -87,7 +89,7 @@ export function createContactHailPrompt(ctx) {
   const classEl = panel.querySelector('[data-k="classword"]');
   const ribbonPath = panel.querySelector('[data-k="ribbon"]');
   const freqHost = panel.querySelector('[data-k="freq"]');
-  const freqMorph = createMorphLabel(freqHost, { text: 'FREQ IDLE' });
+  const freqMorph = createMorphLabel(freqHost, { text: 'Freq idle' });
 
   let active = null;
   let routeReadUntil = null;
@@ -138,7 +140,7 @@ export function createContactHailPrompt(ctx) {
     crestEl.innerHTML = visual.factionId ? factionIcon(visual.factionId, 22) : stationIcon('target', 22);
     pilotEl.textContent = visual.pilot;
     // A selected route can contain actionable prose, not a ship-class word.
-    classEl.textContent = payload?.choice === 'route' ? 'ROUTE DETAILS · SNAPSHOT' : visual.classWord;
+    classEl.textContent = payload?.choice === 'route' ? 'Route details · snapshot' : hailCaseWord(visual.classWord);
     const now = Number(state.simTime) || 0;
     const ttl = active && active.choice ? CONTACT_HAIL_RECEIPT_TTL_S : CONTACT_HAIL_REQUEST_TTL_S;
     const amplitude = active
@@ -147,7 +149,7 @@ export function createContactHailPrompt(ctx) {
     ribbonPath.setAttribute('d', buildHailRibbonPath(visual.seed, amplitude, visual.density));
     const freq = hailFrequencyText(amplitude, visual.density);
     const dir = previousFreq && freq > previousFreq ? 'up' : previousFreq && freq < previousFreq ? 'down' : 'flat';
-    freqMorph.set(freq, { dir });
+    freqMorph.set(freq.replace(/^FREQ /, 'Freq '), { dir });
     previousFreq = freq;
   }
 
@@ -230,7 +232,7 @@ export function createContactHailPrompt(ctx) {
       ? (Number(state.simTime) || 0) + ROUTE_READING_GRACE_S : null;
     closeBtn.hidden = !detail && payload.residentChannel !== true;
     closeBtn.setAttribute('aria-label', payload.residentChannel ? 'Close resident conversation' : 'Close route details');
-    closeBtn.textContent = payload.residentChannel ? 'CLOSE CHANNEL' : 'CLOSE DETAILS';
+    closeBtn.textContent = payload.residentChannel ? 'Close channel' : 'Close details';
     panel.classList.toggle('sf-contact-hail__panel--detail', detail);
     panel.classList.toggle('sf-contact-hail__panel--resident', payload.residentChannel === true);
     // Keyboard users can focus and scroll a long chosen route.
@@ -242,7 +244,8 @@ export function createContactHailPrompt(ctx) {
     // transport field and one visible wrapped row. Never extend receipt lifetime.
     const towAdvice=payload.kind==='tally_three'&&typeof payload.towAdvice==='string'
       ?payload.towAdvice.trim().slice(0,240):'';
-    linesEl.replaceChildren(...lines.slice(0, 2).map((line) => {
+    const shown = lines.slice(0, 2).map(hailCaseLine);
+    linesEl.replaceChildren(...shown.map((line) => {
       const row = document.createElement('div');
       row.className = 'sf-contact-hail__line';
       row.textContent = line;
@@ -257,8 +260,9 @@ export function createContactHailPrompt(ctx) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.choice = action.id;
-      button.textContent = `${promptAnswerKey(index) || '·'} · ${action.label}`;
-      button.setAttribute('aria-label', `${action.label}. Key ${promptAnswerKey(index)}.`);
+      const label = hailCaseWord(action.label);
+      button.textContent = `${promptAnswerKey(index) || '·'} · ${label}`;
+      button.setAttribute('aria-label', `${label}. Key ${promptAnswerKey(index)}.`);
       return button;
     }));
     panel.hidden = false;
@@ -273,7 +277,7 @@ export function createContactHailPrompt(ctx) {
       toldRequestId = payload.requestId;
       markTold(state, payload.deedId, { by: `hail:${payload.targetId}` });
     }
-    panel.setAttribute('aria-label', [...lines.slice(0,2),...(towAdvice?[towAdvice]:[])].join(' '));
+    panel.setAttribute('aria-label', [...shown,...(towAdvice?[towAdvice]:[])].join(' '));
     nextRibbonUpdateAt = Number(state.simTime) || 0;
     updateDeckVisual(true);
     return true;

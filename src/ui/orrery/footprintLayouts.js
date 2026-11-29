@@ -14,6 +14,8 @@ const STYLE_ID = 'sf-orrery-footprint';
 const BONE = '236 230 216';
 const INK = 'rgb(248 244 234)';
 const S = 'html body #screens .k-screen.fp-orrery.fp-orrery.fp-orrery[data-screen="footprint"]';
+// the flat system's weight (the block at the end of the sheet): one class more than every rule above it
+const SF = 'html body #screens .k-screen.fp-orrery.fp-orrery.fp-orrery.fp-orrery[data-screen="footprint"]';
 const LABEL = 'font-family:var(--dp-face-label, "Archivo") !important; font-stretch:112% !important; font-variation-settings:"wdth" 112, "wght" 650 !important; font-weight:650 !important; text-transform:uppercase !important; font-style:normal !important;';
 const BODY = 'font-family:var(--dp-face-body, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important; text-transform:none !important; letter-spacing:0 !important;';
 const PLAIN = 'background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; clip-path:none !important; border-radius:0 !important;';
@@ -289,6 +291,42 @@ ${S} :focus-visible { outline:none !important; }
   ${S} .fp-answer, ${S} .fp-drawer { flex:none !important; }
   ${S} .fp-drawer { max-height:none !important; overflow:visible !important; scrollbar-width:auto; }
   ${S} .fp-dossier__k, ${S} .fp-dossier__sub { display:block !important; }
+}
+
+/* ==== the flat system (src/ui/orrery/stationFlatLayouts.js) =================================== */
+/* The reading column is a flat plate, its labels read in sentence case without tracking, the verbs that are not
+   the Lamp Key are dark keys, and nothing carries a pool of shade, a beam pulse or a bloom. */
+${SF} :where(*) { text-shadow:none !important; }
+${SF} > .k-stage.fp-stage::after { content:none !important; display:none !important; }
+${SF} .fp-reading { background:#141416 !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:10px !important; box-shadow:none !important; }
+${SF} > .k-title > .fp-display { text-transform:none !important; font-size:clamp(34px, 2.8vw, 52px) !important; line-height:1 !important; letter-spacing:-.02em !important; }
+${SF} > .k-title > .fp-line { color:rgb(242 240 234 / .64) !important; }
+${SF} :is(.fp-trace__k, .fp-trace__name, .fp-node__stage, .fp-answer__k, .fp-dossier__k, .fp-dossier__cap, .fp-statehost .sf-state__word,
+  .fp-statehost .sf-state__head, .fp-answer .k-word:not(.orr-lampkey), .fp-statehost .sf-state__verb) {
+  text-transform:none !important; letter-spacing:0 !important; }
+${SF} :is(.fp-trace__k, .fp-node__stage, .fp-answer__k, .fp-dossier__k, .fp-dossier__cap, .fp-statehost .sf-state__word) { color:rgb(242 240 234 / .64) !important; }
+${SF} .fp-trace__k b { color:#f2f0ea !important; }
+${SF} .fp-trace__name { font-variation-settings:"wdth" 115, "wght" 800 !important; font-size:clamp(20px, 1.5vw, 26px) !important; }
+${SF} .fp-board::before { display:none !important; }
+${SF} .fp-board::after { animation:none !important; background:rgb(255 255 255 / .13) !important; }
+${SF} .fp-node.fp-node--latch::before { background:#0f1012 !important; box-shadow:inset 0 0 0 2px #f2b950 !important; }
+${SF} .fp-node__d { color:#f2f0ea !important; }
+${SF} .fp-edge-bloom { display:none !important; }
+${SF} .sf-entity-link:is(:hover, :focus-visible)::before { box-shadow:none !important; }
+${SF} .fp-dossier__cell::before { display:none !important; }
+${SF} .fp-dossier__name::before { box-shadow:inset 0 0 0 1.5px rgb(255 255 255 / .35) !important; }
+${SF} .fp-dossier__name.is-proved::before { background:#f2b950 !important; box-shadow:none !important; }
+/* the other verbs: dark keys, each with what it costs beside it */
+${SF} :is(.fp-answer .k-word:not(.orr-lampkey), .fp-statehost .sf-state__verb) {
+  background:#1a1a1d !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:6px !important; padding:0 12px !important;
+  color:#f2f0ea !important; font-family:var(--dp-face-body, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important;
+  font-weight:600 !important; font-size:calc(13px * var(--fp-s, 1)) !important; }
+${SF} :is(.fp-answer .k-word:not(.orr-lampkey), .fp-statehost .sf-state__verb)::before { content:none !important; display:none !important; }
+${SF} :is(.fp-answer .k-word:not(.orr-lampkey), .fp-statehost .sf-state__verb):is(:hover, :focus-visible, .is-previewing) { background:#26262a !important; color:#f2f0ea !important; }
+${SF} .fp-answer .k-word:not(.orr-lampkey)[aria-disabled="true"] { background:#1a1a1d !important; border-color:rgb(255 255 255 / .08) !important; color:rgb(242 240 234 / .64) !important; }
+@media (max-width:760px) {
+  ${SF} .fp-answer { background:none !important; }
+  ${SF} .fp-answer .k-word:not(.orr-lampkey) { padding-right:12px !important; }
 }
 `;
 

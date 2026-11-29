@@ -356,7 +356,7 @@ function hullDossier(state, id) {
   ];
   const details = [
     { k: 'Hull', v: String(s.hull), tone: 'calm', num: true },
-    { k: 'Cargo', v: String(s.cargo) + ' u', tone: 'calm', num: true },
+    { k: 'Cargo', v: String(s.cargo), tone: 'calm', num: true },
   ];
   const lines = [];
   // The hull record reads the same six-stat sheet every hull surface mounts. It deliberately does

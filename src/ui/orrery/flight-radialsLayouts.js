@@ -10,11 +10,11 @@
 //     viewport condenses type, never shrinks it below the 12px floor — so every size on the dial
 //     compensates (12/.8 = 15 declared, 14/.8 = 17.5 declared) and stays ≥12px on the composited
 //     pixels, and the hub title (the widest string) also condenses on the width axis's tracking
-//     (.14em → .07em) so "ALL WINGS" holds one line inside the 124px hub. The band is guarded
+//     (.14em → .07em) so it holds one line inside the 124px hub. The band is guarded
 //     against the phone tier (≤760px / ≤560px tall), which compensates
 //     itself (scale .72 with --wr-type 16.7px);
 //   - the wingman key face widens and its legend tightens to .12em so the longest legend
-//     ("ATTACK TARGET") holds one line — the four keys share one rhythm;
+//     ("Attack Target") holds one line — the four keys share one rhythm;
 //   - press feedback: the keys and the hub answer :active on the snap preset (a press is felt, not
 //     only seen), and the hub arrives on the settle preset instead of a bare ease;
 //   - the comms keys ride the token key height (--dp-key-h-2 40px); --fan-key-h is written by the
@@ -32,7 +32,7 @@
 //     SPACE legend and the ability column by ~60px instead of feathering over them; on short
 //     narrow frames (641–800 × ≤560) the same clearance steps to 58%, because the 54% band
 //     is gated on min-height:561px and otherwise leaves Shove/Pin/Bomb/Rig ∩ HAIL DECK;
-//   - the dial's hub pours deeper, so a live HUD line behind cannot print through onto the
+//   - the dial's hub is an opaque plate, so a live HUD line behind cannot print through onto the
 //     scope word either;
 //   - one Hand per screen: the surface NOT under the pointer stands down (fan verbs while the
 //     plate is hovered; the dial's scope cue while a key is), and the wingman glyphs rest bone —
@@ -98,11 +98,11 @@ ${W} .sf-wradial__wedge:not(.sf-wradial__wedge--disabled):active .sf-wradial__se
 body.sf-radial-owns-frame
   :is(.sf-tells, .sf-lockdiamond, .sf-gravity-mark, .sf-momentum-sink, .sf-alert--dock, .sf-dock-prompt) { visibility:hidden !important; }
 
-/* ── wingman dial: the hub is the reading centre — deep enough glass that a live-HUD line behind
-   it (the tell) cannot print through onto "2 CRAFT / TAB"; same glass hue, a near-opaque pour
-   (background-color carries the depth: the shorthand above would reset it) ──────────────────── */
-${W} .sf-wradial__hub { background:radial-gradient(circle, rgb(7 9 13 / .96), rgb(7 9 13 / .9) 70%, rgb(7 9 13 / .6) 100%) !important;
-  background-color:rgb(7 9 13 / .97) !important; }
+/* ── wingman dial: the hub is the reading centre — an opaque plate, so a live-HUD line behind it
+   (the tell) cannot print through onto "2 craft / Tab". It used to be a pour of near-opaque glass
+   (a radial gradient); on the game's flat system it is the well colour, flat. Injected after the
+   dial's own sheet, so it is here that the hub's fill is final. ──────────────────────────────── */
+${W} .sf-wradial__hub { background:#0f1012 !important; background-color:#0f1012 !important; }
 
 /* ── wingman keys: bone glyphs at rest — amber is the Hand on the chosen key only (the comms
    fan's own language); the authored hover/focus rule re-lights the key under the pilot's hand */

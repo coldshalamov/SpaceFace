@@ -3,6 +3,7 @@ import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-comms';
 const F = 'html body #sf-commsfan';
+const D = 'html body .sf-drawer--haildeck';
 
 const CSS = `
 ${F} { box-sizing:border-box; width:min(380px,calc(100vw - 32px)); bottom:clamp(100px,16vh,150px);
@@ -55,9 +56,80 @@ ${F} .sf-commsfan__close kbd { margin-left:3px; color:var(--dp-ink-dim); }
   ${F} :is(.sf-commsfan__wedge,.sf-commsfan__close) { min-height:44px; }
   ${F} :is(.sf-commsfan__keychip,.sf-commsfan__close kbd) { visibility:hidden; }
 }
+
+/* The flat system (src/ui/orrery/stationFlatLayouts.js). Under the flight visor's skin the popup glass is a
+   see-through gradient with an ice seam, and the HUD behind the card (the speed gauge) showed through it. The
+   card is an opaque plate on the game's neutrals: the contact header over one hairline, each action a flat dark
+   key, the key chips and the close key flat, the one seam weight everywhere. */
+${F} { --sf-pop-glass:#141416; --sf-pop-seam:rgb(255 255 255 / .13); --sf-pop-shadow:none;
+  --dp-rule:rgb(255 255 255 / .13); --dp-rule-hi:rgb(255 255 255 / .2); --dp-line-hi:rgb(255 255 255 / .2);
+  clip-path:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
+  color:#f2f0ea; }
+${F} .sf-commsfan__hub { border-bottom:1px solid rgb(255 255 255 / .13); color:#f2f0ea; }
+${F} .sf-commsfan__hub:is(:hover,:focus-visible) { background:rgb(255 255 255 / .04); }
+${F} .sf-commsfan__crest { border-color:rgb(255 255 255 / .13); color:#ffd98c; }
+${F} .sf-commsfan__pilot { color:#f2f0ea; }
+${F} .sf-commsfan__class { color:rgb(242 240 234 / .64); }
+${F} .sf-commsfan__deckhint { color:rgb(242 240 234 / .8); border:1px solid rgb(255 255 255 / .13); border-radius:5px; }
+${F} .sf-commsfan__hub:is(:hover,:focus-visible) .sf-commsfan__deckhint { color:#ffd98c; border-color:#f2b950; }
+${F} .sf-commsfan__wedge { border:1px solid rgb(255 255 255 / .13); border-radius:6px; background:#1a1a1d; color:#f2f0ea; }
+${F} .sf-commsfan__wedge:not(.is-dim):is(:hover,:focus-visible) { background:#26262a; border-color:rgb(255 255 255 / .13); color:#f2f0ea; }
+${F} .sf-commsfan__wedge.is-dim { color:rgb(242 240 234 / .64); }
+${F} .sf-commsfan__why { color:rgb(242 240 234 / .64); }
+${F} .sf-commsfan__glyph { color:#ffd98c; }
+${F} .sf-commsfan__keychip { border:1px solid rgb(255 255 255 / .13); border-radius:4px; background:#0c0c0d; color:rgb(242 240 234 / .8); }
+${F} .sf-commsfan__close { background:#1a1a1d; border:1px solid rgb(255 255 255 / .13); border-radius:6px; color:#f2f0ea; font-weight:600; }
+${F} .sf-commsfan__close:hover { background:#26262a; border-color:rgb(255 255 255 / .13); }
+${F} .sf-commsfan__close kbd { color:rgb(242 240 234 / .7); }
+/* The card's own sheet and the HUD's re-assert tracked capitals, haloed words and a gold bloom under
+   the held row; the flat card has none of them: sentence case, no tracking, no halo, and the held row
+   is said by its fill and one gold ring. The pilot's name stays as the scanner wrote it (a callsign). */
+${F} :is(.sf-commsfan__hub, .sf-commsfan__wedgehost, .sf-commsfan__wedge, .sf-commsfan__action-copy, .sf-commsfan__close) {
+  text-transform:none !important; letter-spacing:0 !important; text-shadow:none !important; }
+${F} .sf-commsfan__pilot { text-shadow:none !important; }
+${F} .sf-commsfan__class { text-transform:none !important; letter-spacing:0 !important; }
+${F} .sf-commsfan__close kbd { text-transform:none !important; letter-spacing:0 !important; }
+${F} .sf-commsfan__wedge:not(.is-dim):is(:hover, :focus-visible) { box-shadow:none !important; text-shadow:none !important; }
+${F} .sf-commsfan__wedge:not(.is-dim):is(:hover, :focus-visible) :is(.sf-commsfan__verb, .sf-commsfan__keychip) { text-shadow:none !important; }
+${F} :is(.sf-commsfan__keychip, .sf-commsfan__close kbd) { box-shadow:none !important; }
+${F} :is(.sf-commsfan__hub,.sf-commsfan__close):focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
+${F} .sf-commsfan__wedge:not(.is-dim):focus-visible { outline:2px solid #f2b950 !important; outline-offset:-2px !important;
+  border-color:transparent !important; background:rgb(242 185 80 / .14) !important; color:#ffd98c !important; }
+${F} .sf-commsfan__wedge:not(.is-dim):focus-visible .sf-commsfan__keychip { border-color:#f2b950; color:#ffd98c; }
 @media (forced-colors:active) {
   ${F} { border-color:CanvasText !important; background:Canvas !important; color:CanvasText !important; }
+  ${D} { background:Canvas !important; border-color:CanvasText !important; color:CanvasText !important; }
 }
+
+/* ---- the tactical hail deck (the drawer behind "Contact details") on the flat system -------------
+   Under the visor the deck is a pane of blur-backed glass with ice trim: the HUD's radar showed through
+   it, blurred. It is an opaque plate on the game's neutrals: its labels read in sentence case, its tiles
+   are flat wells, the signal trace is gold over its plain ruler, and the verb and the close key are flat
+   dark keys. */
+${D} { background:#141416 !important; background-image:none !important; border:0 !important;
+  border-left:1px solid rgb(255 255 255 / .13) !important; box-shadow:none !important; clip-path:none !important;
+  -webkit-backdrop-filter:none !important; backdrop-filter:none !important; color:#f2f0ea !important; }
+${D} :is(.sf-drawer__kicker, .sf-tile__k, .sf-deck__label, .sf-drawer__verb, .sf-drawer__x, .sf-haildeck__sub, .sf-drawer__prose,
+  .sf-tile__v, .sf-haildeck__receipt, .sf-haildeck__link) { text-transform:none !important; letter-spacing:0 !important; text-shadow:none !important; }
+${D} :is(.sf-drawer__kicker, .sf-tile__k, .sf-deck__label, .sf-haildeck__crestmark, .sf-haildeck__sub) { color:rgb(242 240 234 / .64) !important; }
+${D} .sf-drawer__title { color:#f2f0ea !important; text-shadow:none !important; }
+${D} .sf-tile--calm { background:#0f1012 !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13); border-radius:8px; box-shadow:none !important; }
+${D} .sf-tile__v { color:#f2f0ea !important; }
+${D} .sf-drawer__prose { color:rgb(242 240 234 / .8) !important; }
+${D} .sf-haildeck__ribbon { color:#f2b950; }
+${D} .sf-haildeck__ribbon-bloom { display:none; }
+${D} .sf-drawer__crest::after { background:rgb(255 255 255 / .13) !important; background-image:none !important; }
+${D} .sf-haildeck__link { background:#1a1a1d !important; border:1px solid rgb(255 255 255 / .13); border-radius:6px;
+  box-shadow:none !important; color:#f2f0ea !important; translate:none; }
+${D} .sf-haildeck__link:is(:hover, :focus-visible) { background:#26262a !important; box-shadow:none !important; }
+${D} .sf-haildeck__link:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
+${D} .sf-drawer__apron::before { content:none !important; display:none !important; }
+${D} .sf-drawer__verb { background:#1a1a1d !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:6px !important;
+  color:#f2f0ea !important; box-shadow:none !important; }
+${D} .sf-drawer__verb::after { content:none !important; display:none !important; }
+${D} .sf-drawer__verb:is(:hover, :focus-visible) { background:#26262a !important; box-shadow:none !important; }
+${D} .sf-drawer__x { color:rgb(242 240 234 / .7); border-radius:6px; }
+${D} :is(.sf-drawer__verb, .sf-drawer__x):focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
 `;
 
 export function injectCommsLayouts(doc = globalThis.document) {

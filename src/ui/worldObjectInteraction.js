@@ -11,7 +11,7 @@ import { createWorldObjectHoverPresentation } from '../render/objectHoverFeedbac
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
-import { initialMouseToolLane, recordMouseDownServicePick } from '../systems/input.js';
+import { initialMouseToolLane } from '../systems/input.js';
 import { interactionClassLine, interactionDisplayName, presentationStatusWord } from '../data/entityInteractionProfiles.js';
 import { isHostileToPlayer } from '../systems/scanner.js';
 import { DENIAL, denialText, intentDenial } from '../combat/contactClassifier.js';
@@ -28,6 +28,21 @@ import { verbBindingLabel } from '../onboarding/verbSpeech.js';
 
 function hasOwn(o, k) {
   return !!o && Object.prototype.hasOwnProperty.call(o, k);
+}
+
+// The world tag now says `<key> · Latch` while the acquisition bracket may say `<key> · ANCHOR` on the
+// same body. Both name one press of the Line, so they are the same chip for the one-voice rule; the
+// tag must not print a second copy of the instruction the bracket already gives.
+const LINE_PRESS_VERBS = new Set(['LATCH', 'ANCHOR', 'TOW', 'TUG']);
+function sameLinePressChip(a, b) {
+  const read = (text) => {
+    if (typeof text !== 'string') return null;
+    const at = text.indexOf(' · ');
+    if (at <= 0) return null;
+    return LINE_PRESS_VERBS.has(text.slice(at + 3).trim().toUpperCase()) ? text.slice(0, at).trim() : null;
+  };
+  const left = read(a), right = read(b);
+  return !!(left && right && left === right);
 }
 
 function beamVerbWord(entity) {
@@ -113,7 +128,7 @@ export function clearWorldObjectSelection(state) {
 export function createWorldObjectInteraction(ctx, screenManager) {
   const state = ctx.state;
   const bus = ctx.bus || null;
-  const canvas = (typeof document !== 'undefined') ? document.getElementById('gl-canvas') : null;
+  let canvas = null;
   const hudRoot = (typeof document !== 'undefined') ? document.getElementById('hud') : null;
   const hoverProjection = { x: 0, y: 0, onScreen: false };
   const listeners = [];
@@ -431,11 +446,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     gestureActive = true;
     gestureTargetId = inp.worldObjectTargetId;
     if (hit && hit.entity) {
-      const entity = hit.entity;
-      if (state.run?.kind === 'adventure' && entity.type === 'fx' && entity.presentationAdmission === 'ready'
-          && entity.data?.furnaceCapstanId && entity.data?.masslineTetherable === false) {
-        recordMouseDownServicePick(e, entity.id, occupantGenerationOf(entity));
-      }
       applyWorldObjectSelection(state, hit.entity, 'pointer');
       setHover(hit.entity);
     } else {
@@ -476,35 +486,64 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   }
 
   const usePointer = typeof window !== 'undefined' && 'PointerEvent' in window;
-  if (canvas) {
+  const canvasEvents = [
     // Resolve the pick on the same mouse press before either flight adapter samples it.
-    listen(canvas, 'mousedown', onRightDown, { capture: true });
-    listen(canvas, usePointer ? 'pointermove' : 'mousemove', onPointerMove);
-    listen(canvas, usePointer ? 'pointerover' : 'mouseover', onPointerMove);
-    listen(canvas, 'pointerleave', onCanvasLeave);
-    listen(canvas, 'mouseleave', onCanvasLeave);
+    ['mousedown', onRightDown, { capture: true }],
+    [usePointer ? 'pointermove' : 'mousemove', onPointerMove],
+    [usePointer ? 'pointerover' : 'mouseover', onPointerMove],
+    ['pointerleave', onCanvasLeave],
+    ['mouseleave', onCanvasLeave],
+  ];
+
+  function disconnectViewportObserver() {
+    try { viewportObserver?.disconnect(); } catch (_) {}
+    viewportObserver = null;
+    viewportObserved = false;
   }
+
+  function bindCanvas(nextCanvas) {
+    if (canvas === nextCanvas) return;
+    disconnectViewportObserver();
+    for (const [type, handler, options] of canvasEvents) {
+      canvas?.removeEventListener?.(type, handler, options);
+    }
+    canvas = nextCanvas;
+    for (const [type, handler, options] of canvasEvents) {
+      canvas?.addEventListener?.(type, handler, options);
+    }
+    markViewportDirty();
+    try {
+      if (canvas && typeof ResizeObserver === 'function') {
+        viewportObserver = new ResizeObserver(markViewportDirty);
+        viewportObserver.observe(canvas);
+        viewportObserved = true;
+      }
+    } catch (_) {
+      disconnectViewportObserver();
+    }
+  }
+
+  bindCanvas(typeof document !== 'undefined' ? document.getElementById('gl-canvas') : null);
   const windowTarget = typeof window !== 'undefined' ? window : null;
   listen(windowTarget, usePointer ? 'pointerup' : 'mouseup', onButtonUp);
   listen(windowTarget, 'blur', onBlur);
   if (typeof document !== 'undefined') listen(document, 'visibilitychange', onVisibility);
 
-  try {
-    if (canvas && typeof ResizeObserver === 'function') {
-      viewportObserver = new ResizeObserver(markViewportDirty);
-      viewportObserver.observe(canvas);
-      viewportObserved = true;
-    }
-  } catch (_) {
-    try { if (viewportObserver) viewportObserver.disconnect(); } catch (_) {}
-    viewportObserver = null;
-    viewportObserved = false;
-  }
   listen(windowTarget, 'resize', markViewportDirty);
   // Scroll does not bubble — the captured listener catches offsets moved by nested scrollers.
   if (typeof document !== 'undefined') listen(document, 'scroll', markViewportDirty, true);
 
   if (bus && typeof bus.on === 'function') {
+    unsubs.push(bus.on('render:canvas-replaced', ({ previousCanvas, canvas: nextCanvas } = {}) => {
+      if (destroyed || previousCanvas !== canvas || !nextCanvas || nextCanvas === canvas) return;
+      insideCanvas = false;
+      lastPoint = null;
+      lastRepickX = null;
+      lastRepickY = null;
+      queuedHoverPick = null;
+      cancelAll('canvas-replaced');
+      bindCanvas(nextCanvas);
+    }));
     unsubs.push(bus.on('mining:start', (payload) => {
       if (!payload || payload.minerId !== state.playerId) return;
       const entity = resolveWorldPresentationEntity(state, payload.targetId);
@@ -555,7 +594,9 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // so the light lesson rock is the one thing that speaks.
     const hushed = lineWord === 'ANCHOR' && openingQuiet(state)
       && !(state.onboarding && state.onboarding.firstThrowSeen === true) && !lineLessonBody(entity);
-    return hushed ? '' : verbChip(state, 'tether', lineWord);
+    // The world tag names the press: `F · Latch` on any body the Line can take, with the live key.
+    // Who moves (TOW / TUG / ANCHOR) is the acquisition bracket's line, not this chip's.
+    return hushed ? '' : verbChip(state, 'tether', 'Latch');
   }
   // The rope verb (who moves) and the work-tool / wheel guidance are separate segments of one hint.
   function beamHint(entity, player, scanLesson) {
@@ -569,16 +610,10 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   function beamHintBase(entity, player, scanLesson) {
     const lane = initialMouseToolLane(state, entity && entity.id);
     if (lane === 'sling') {
-      // G18-02: RMB is the Line — while a throwable is latched it arms the throw.
       return { sling: true, text: throwActionCue(state), beam: false };
     }
     if (lane !== 'beam' || isSwarmControls(state)) {
-      // Packet 02: say what the press COMMITS to before it happens — an attack target takes the guns,
-      // a prop only selects a tool subject, a friendly or neutral hull only informs. RMB still
-      // selects under the cursor; under G18-02 the same press also fires the Line.
-      // One verb chip, whatever the pick intent: the press latches the Line (guns still lock).
-      // R12 (design/overhaul/03_COMBAT.md §2.1): the rope verb itself (TOW / TUG / ANCHOR, with OPENING-1b's
-      // hush) is added by beamHint from the acquisition verdict; this lane carries no guidance of its own.
+      // The acquisition verdict adds the Line verb for this body separately from selection.
       return { sling: false, text: '', beam: false };
     }
     if (scanLesson || intentDenial(state, entity, null) === DENIAL.UNOBSERVED) {
@@ -642,7 +677,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const throwCue = heldHere ? ml2ThrowCueElement() : null;
     const heldThrowShown = throwCue && throwCue.style.display !== 'none'
       && throwCue.textContent === throwActionCue(state);
-    // One voice on the body (08 §4): the held body's aim tag (RMB · THROW) sits where this card
+    // The held body's throw tag sits where this card
     // would, so the card steps aside entirely while that tag is painted.
     if (heldThrowShown) { tag.el.hidden = true; return; }
     const disabledRaider = entity.data?.onboardingRaid === true && entity.data?.ai?.passive === true;
@@ -651,7 +686,9 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const latchCue = (disabledRaider || desktopVisor) && !rawHint.sling
       ? ml2LatchCueElement() : null;
     const duplicateLatch = latchCue && latchCue.style.display !== 'none' && latchCue.dataset.targetId === String(entity.id)
-      && (latchCue.textContent === rawHint.text || (rawHint.lineText && latchCue.textContent === rawHint.lineText)
+      && (latchCue.textContent === rawHint.text
+        || sameLinePressChip(latchCue.textContent, rawHint.lineText)
+        || sameLinePressChip(latchCue.textContent, rawHint.text)
         || latchCue.classList.contains('ml2-visor-latch') && !rawHint.beam);
     // A bracket that already names the rope verb keeps only the work-tool guidance on the hover tag.
     const hint = relation === 'You' || heldThrowShown ? { sling: false, beam: false, text: '' }
@@ -779,10 +816,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     destroyed = true;
     laneSetComponentSelection(state, null, null);
     cancelGesture('destroy');
-    if (viewportObserver) {
-      try { viewportObserver.disconnect(); } catch (_) {}
-      viewportObserver = null;
-    }
+    bindCanvas(null);
     for (const { target, type, fn, options } of listeners) {
       try { target.removeEventListener(type, fn, options); } catch (_) {}
     }

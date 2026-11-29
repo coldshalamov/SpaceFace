@@ -93,6 +93,30 @@ function roleWord(entity) {
   return String(data.trafficRole || data.role || entity && entity.role || '').trim().toLowerCase();
 }
 
+// The flat system sets its words in sentence case. Hail receipts arrive from the simulation with shouty
+// words ("CIVILIAN FREIGHT", "HIRE TOW · 120CR"); both contact popups case what they show and leave the
+// receipt, and any string its author already wrote with lower case ("Freight Seal Clerk"), as it is.
+export function isShouty(text) {
+  const letters = String(text).replace(/[^A-Za-z]/g, '');
+  return letters.length > 0 && letters === letters.toUpperCase();
+}
+export function shoutyToSentence(text) {
+  return String(text).toLowerCase()
+    .replace(/(^|[.!?]\s+)([^\p{L}]*)(\p{L})/gu, (_, lead, gap, letter) => lead + gap + letter.toUpperCase())
+    .replace(/(?<![a-z])cr(?![a-z])/g, 'CR');
+}
+export function hailCaseWord(text) { return isShouty(text) ? shoutyToSentence(text) : String(text); }
+// A receipt line leads with its speaker's name or its tag, which the popups cannot tell apart, and may
+// follow with the message: 'MIRA · YARD REGISTRY', 'DISTRESS · DRIVE DEAD · MANIFEST ABOARD.' The lead
+// stays as the simulation wrote it; a shouty message is shown in sentence case. A line with no separator
+// is a name ('HAULER 12') unless it carries sentence punctuation, which no name does.
+export function hailCaseLine(line) {
+  const text = String(line);
+  const at = text.indexOf(' · ');
+  if (at >= 0) return isShouty(text.slice(at + 3)) ? text.slice(0, at + 3) + shoutyToSentence(text.slice(at + 3)) : text;
+  return /[.!?](\s|$)/.test(text) ? hailCaseWord(text) : text;
+}
+
 function callsign(entity, seed = 0) {
   const data = entity && entity.data || {};
   const aceBoss = data.aceMemory && data.aceMemory.role === 'boss' ? data.aceMemory.aceName : null;
@@ -457,7 +481,7 @@ export function createCommsRadial(ctx) {
     if (!visual) return;
     crestEl.innerHTML = visual.factionId ? factionIcon(visual.factionId, 22) : stationIcon('target', 22);
     pilotEl.textContent = visual.pilot;
-    classEl.textContent = visual.classWord;
+    classEl.textContent = hailCaseWord(visual.classWord);
     if (deckOpen) {
       const now = Number(state.simTime) || 0;
       const ttl = payload && payload.choice ? CONTACT_HAIL_RECEIPT_TTL_S : CONTACT_HAIL_REQUEST_TTL_S;
@@ -670,11 +694,11 @@ export function createCommsRadial(ctx) {
     );
     deckCrestEl.innerHTML = factionId ? factionIcon(factionId, 22) : stationIcon('target', 22);
     deckTitleEl.textContent = visual.pilot;
-    deckKickerEl.textContent = visual.classWord;
+    deckKickerEl.textContent = hailCaseWord(visual.classWord);
     // lines[0] is "CALLSIGN · CLASS" — the title and kicker directly above already say it, so the
     // sub carries the contact's own words (lines[1]) instead of repeating the nameplate.
     const hailLines = payload && Array.isArray(payload.lines) ? payload.lines.filter(Boolean) : [];
-    deckSubEl.textContent = hailLines[1] || 'Channel active';
+    deckSubEl.textContent = hailLines[1] ? hailCaseLine(hailLines[1]) : 'Channel active';
     // Colour stays information-quiet in the register: red only on the hostile tier (threat), bone
     // otherwise — the words and numbers carry the rest (ORRERY §3.3: red is threat only).
     const hostile = repValue < -149;
@@ -686,17 +710,17 @@ export function createCommsRadial(ctx) {
     ];
     setDeckFacts(rows);
     if (payload && Array.isArray(payload.actions) && payload.actions.length) {
-      const labels = payload.actions.map((row) => String(row && row.label || '').trim()).filter(Boolean);
+      const labels = payload.actions.map((row) => hailCaseWord(String(row && row.label || '').trim())).filter(Boolean);
       // Same no-duplicate-copy rule: lines[0] is the nameplate; the terms quote the voice and the verbs.
-      const voiceLines = hailLines.slice(1);
-      const body = voiceLines.length ? voiceLines : hailLines;
-      deckTermsEl.textContent = `${body.join(' · ')} · ACTIONS: ${labels.join(' / ')}`;
+      const voiceLines = hailLines.slice(1).map(hailCaseLine);
+      const body = voiceLines.length ? voiceLines : hailLines.map(hailCaseLine);
+      deckTermsEl.textContent = `${body.join(' · ')} · Actions: ${labels.join(' / ')}`;
     } else {
       deckTermsEl.textContent = 'No active offer.';
     }
     if (availability && availability.parley) {
       const parley = availability.parley;
-      deckParleyEl.textContent = `PARLEY ${String(parley.phase || 'DEMAND').toUpperCase()} · DEADLINE ${Math.max(0, Math.round((Number(parley.deadlineAt) || 0) - (Number(state.simTime) || 0)))}s`;
+      deckParleyEl.textContent = `Parley ${hailCaseWord(parley.phase || 'demand')} · deadline ${Math.max(0, Math.round((Number(parley.deadlineAt) || 0) - (Number(state.simTime) || 0)))}s`;
     } else {
       deckParleyEl.textContent = 'No negotiation in progress.';
     }

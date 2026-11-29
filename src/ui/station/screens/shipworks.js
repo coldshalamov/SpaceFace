@@ -1711,11 +1711,16 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     }).join('');
     const saveDisabled = !saveSlot || !saveSlot.canSave;
     const saveWhy = saveDisabled ? (saveSlot && saveSlot.reasonText) || 'Cannot save right now' : '';
-    const saveLabel = saveSlot ? `Save current fit as ${saveSlot.label}` : 'Save current fit';
-    const countText = saveSlot ? `${saveSlot.count}/${saveSlot.cap}` : '';
+    // A stranger has never met "fit". The key is the screen's one amber action, so it says what it
+    // keeps (the equipment now on this hull, as a build you can put back later) and the sub says
+    // what the fraction is. The count reads "0 of 6" rather than "0/6" for the same reason.
+    const saveLabel = saveSlot
+      ? `Save this build. Keeps the modules on this hull as a build you can put back later. ${saveSlot.count} of ${saveSlot.cap} saved.`
+      : 'Save this build';
+    const countText = saveSlot ? `${saveSlot.count} of ${saveSlot.cap}` : '';
     const saveButton = (
       `<li><button type="button" ${stationControlAttrs('save-build')} class="k-word k-word--fine sx-sw-preset sx-sw-preset--save${saveDisabled ? ' is-dim' : ''}" data-loadout-preset-save="1"${saveSlot ? ` data-loadout-preset-id="${escapeHtml(saveSlot.presetId)}" data-loadout-label-key="${escapeHtml(saveSlot.labelKey)}" data-loadout-created-at="${saveSlot.createdAt}"` : ''}${saveDisabled ? ' disabled' : ''}${whyAttr(saveWhy)} aria-label="${escapeHtml(saveLabel)}">` +
-        `<span class="sx-sw-preset__label">Save fit</span>` +
+        `<span class="sx-sw-preset__label">Save this build</span>` +
         (countText ? `<span class="k-word-sub sx-sw-preset__sub">${escapeHtml(countText)}</span>` : '') +
       `</button></li>`
     );
@@ -1784,8 +1789,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         fitEnabled
           ? 'Fit'
           : (selectedSlot >= 0
-            ? (model.availability && model.availability.outfitEnabled ? 'Select a module' : model.availability.outfitLabel || 'Dock to fit')
-            : 'Select a slot')
+            ? (model.availability && model.availability.outfitEnabled ? 'Pick a module' : model.availability.outfitLabel || 'Dock to fit')
+            : 'Pick a slot')
       );
     const fitBlockedText = selectedPreset
       ? (((selectedPreset.applyState && selectedPreset.applyState.text) || 'Cannot apply this build'))
@@ -2111,14 +2116,28 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const W = stageEl.clientWidth || 0; const H = stageEl.clientHeight || 0;
     if (W < 240 || H < 160) return null;
     if (mode !== 'buy') { const r = readJigRing(); if (r) jigRing = r; }
-    if (jigRing && Math.abs(jigRing.W - W) <= 1 && Math.abs(jigRing.H - H) <= 1) return { hx: jigRing.hx, hy: jigRing.hy, R: jigRing.R, W, H };
+    const g = jigRing && Math.abs(jigRing.W - W) <= 1 && Math.abs(jigRing.H - H) <= 1
+      ? { hx: jigRing.hx, hy: jigRing.hy, R: jigRing.R }
+      : saleRingGeo(W, H);
+    return saleDialSeat(g, W, H);
+  }
+  function saleRingGeo(W, H) {
     const top = mode === 'buy' ? 28 : jigBandTop(W, H);
     const bottom = ringBandBottom(W, H, top);
     const R = ringRadius(W, top, bottom);
     // For Sale reached before the jig has drawn at this size: on a short dock stage the Fleet dial stands
     // on its foot line (the nameplate's lines push it there), so the sale dial stands there too
     const hy = mode === 'buy' && ringShort() && host === 'dock' ? Math.max((top + bottom) / 2, H - 27 - R) : (top + bottom) / 2;
-    return { hx: W / 2, hy, R, W, H };
+    return { hx: W / 2, hy, R };
+  }
+  // For Sale seats its readings in the gutter left of the dial (seatSaleStats). The dial's ring text stands
+  // about 88px outside its radius, so a dial centred on the stage printed its left-hand words under that card
+  // (1440x900). Where the readings fit, the dial takes the middle of the room right of them. `gutter` is
+  // the width the readings have, counted before the dial moves.
+  function saleDialSeat(g, W, H) {
+    const gutter = W / 2 - g.R - (ringShort() ? 18 : 28);
+    if (mode !== 'buy' || gutter < 170) return { ...g, W, H, gutter };
+    return { ...g, hx: g.hx + (16 + Math.min(250, gutter)) / 2, W, H, gutter };
   }
   // the render manifest: a hull's length for the caption (four hulls carry one; the rest say none)
   let posterManifest = null;
@@ -2894,9 +2913,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     // readouts fall back to the sheet's static seat under the stage (D112). The class marks the
     // bail itself: it fires on the measured stage, not the window — the ≤700 media stack only
     // covers phone widths, but a mid-width berth can starve the stage the same way.
-    if (g.hx - g.R - (tight ? 18 : 28) < 170) { stats.classList.add('sx-sw__stats--unseated'); for (const k of props) stats.style.removeProperty(k); return; }
+    // the gutter is counted before the dial moves to make room (saleDialSeat); hx already carries that move
+    const gutter = Number.isFinite(g.gutter) ? g.gutter : g.hx - g.R - (tight ? 18 : 28);
+    if (gutter < 170) { stats.classList.add('sx-sw__stats--unseated'); for (const k of props) stats.style.removeProperty(k); return; }
     stats.classList.remove('sx-sw__stats--unseated');
-    const w = Math.max(170, Math.min(250, g.hx - g.R - (tight ? 18 : 28)));
+    const w = Math.max(170, Math.min(250, gutter));
     const sr = stageEl.getBoundingClientRect();
     const k = stageScale();
     stats.style.setProperty('position', 'fixed', 'important');
@@ -3030,6 +3051,32 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const k = stageScale();
     node.style.setProperty('left', `${Math.round((x - o.left) / k)}px`, 'important');
     node.style.setProperty('top', `${Math.round((y - o.top) / k)}px`, 'important');
+    if (fixedUnderCarrier(node)) watchFixedCarrier();
+  }
+  // A fixed node is placed against the nearest ancestor that carries a transform or a filter. That is the
+  // screen root (which holds an identity one) except during the station's entrance, when a pane carries one
+  // for a few hundred milliseconds: a seat taken then counts from the pane, and the node leaps to the
+  // root's corner the frame the entrance ends (the For Sale readings landed at the top left of the berth
+  // at 1440x900). The seat's own geometry does not change when that carrier goes, so nothing re-seated it.
+  function fixedUnderCarrier(node) {
+    for (let q = node.parentElement; q && q.parentElement && q.parentElement.id !== 'screens'; q = q.parentElement) {
+      const cs = getComputedStyle(q);
+      if (cs.transform !== 'none' || cs.filter !== 'none' || cs.perspective !== 'none') return true;
+    }
+    return false;
+  }
+  let carrierWatchFrame = 0;
+  function watchFixedCarrier(frames = 180) {
+    if (carrierWatchFrame) cancelAnimationFrame(carrierWatchFrame);
+    let left = frames;
+    const tick = () => {
+      carrierWatchFrame = 0;
+      if (!stageEl.isConnected) return;
+      left -= 1;
+      if (left > 0 && fixedUnderCarrier(stageEl)) { carrierWatchFrame = requestAnimationFrame(tick); return; }
+      scheduleSpatialProjection();
+    };
+    carrierWatchFrame = requestAnimationFrame(tick);
   }
   // the lit extent of the verb row: from the first verb's chevron to the last glyph of the last word
   function verbInk(rack) {
@@ -3904,7 +3951,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // is not buyable here at all.
       const yard = shipyardPurchaseQuote(ctx.state, def.id);
       const usedHull = yard.usedHull;
-      const hullLabel = usedHull ? `Used ${def.name}${usedHull.callsign ? ' \u00b7 ' + usedHull.callsign : ''}` : def.name;
+      // the title is set in a 229px column: the hull's name keeps the line and the callsign takes the
+      // next one, where a joined label broke as "Used" / "Wasp ·" / "Marrow"
+      const hullLabel = usedHull ? `Used ${def.name}` : def.name;
       const buyLabel = usedHull ? 'Buy used hull' : 'Buy ship';
       const price = yard.price;
       const afford = price <= credits;
@@ -3933,7 +3982,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         return `<li class="sx-sw-read__cell"><span class="sx-sw-read__v"><b>${fmt(v)}${unit ? `<small>${unit}</small>` : ''}</b>${ghost}</span><span class="sx-sw-read__k">${label}</span></li>`;
       };
       sideEl.innerHTML =
-        `<h3 class="k-t-sub sx-sw-side__name">${entitySpanHtml('hull:' + def.id, escapeHtml(hullLabel))}</h3>` +
+        `<h3 class="k-t-sub sx-sw-side__name">${entitySpanHtml('hull:' + def.id, escapeHtml(hullLabel))}${usedHull?.callsign ? `<span class="sx-sw-side__callsign">${escapeHtml(usedHull.callsign)}</span>` : ''}</h3>` +
         `<p class="sx-sw-side__class">${escapeHtml(sideClass)}</p>` +
         `<div class="k-hero sx-sw-side__hero"><span class="k-hero__n">${price > 0 ? fmt(price) : 'Starter'}</span><span class="k-hero__w">${price > 0 ? (usedHull ? 'credits · used hull' : yard.offer ? 'credits · yard offer' : 'credits') : 'hull'}</span></div>` +
         (usedHull ? `<p class="k-sentence sx-muted">${escapeHtml(usedHull.scarSentence)} ${escapeHtml(usedHull.deedLine)} Thrusters bored out; pulls harder than stock.</p>` : '') +
@@ -4043,7 +4092,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (rack.sockets < BOMB_RACK.socketsMax) {
       const afford = rack.credits >= BOMB_RACK.socketUpgradeCr;
       const upgradeLabel = !availability.outfitEnabled ? 'Dock to extend'
-        : afford ? `Third bomb slot · ${fmt(BOMB_RACK.socketUpgradeCr)} cr` : `Third bomb slot · need ${fmt(BOMB_RACK.socketUpgradeCr)} cr`;
+        : afford ? `Add a third bomb slot · ${fmt(BOMB_RACK.socketUpgradeCr)} cr` : `Add a third bomb slot · need ${fmt(BOMB_RACK.socketUpgradeCr)} cr`;
       const upgradeHint = !availability.outfitEnabled ? availability.outfitLabel
         : afford ? 'Weld a third bomb-rack socket into the bay' : 'Not enough credits';
       rackVerbs.push(`<li><button type="button" ${stationControlAttrs('upgrade-rack')} class="k-word k-word--fine" data-rack-upgrade ${availability.outfitEnabled && afford ? '' : `disabled aria-label="${escapeHtml(upgradeHint)}"`}>${escapeHtml(upgradeLabel)}</button></li>`);
@@ -4084,7 +4133,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
             `<span class="k-row__name k-62 sx-sw-flow__copy">${escapeHtml(SLOT_LABEL[type] || type)}<span class="k-row__sub">${stock ? 'stock' : `${fitted}/${available} fitted`}</span></span>` +
           `</li>`;
         }).join('')}</ul>` +
-        `<p class="k-sentence sx-sw-circuit__instruction">Choose a system on the hull to preview compatible hardware.</p>` +
+        `<p class="k-sentence sx-sw-circuit__instruction">Pick a slot on the hull to see the parts that fit it.</p>` +
         (switchCargo ? `<p class="k-sentence sx-sw-circuit__hold-note">${escapeHtml(switchCargo)}</p>` : '') +
         (activeControl ? `<ul class="k-words k-words--row sx-sw-circuit__acts">${activeControl}</ul>` : '') +
         (inspectedIndex === activeIndex ? ransomDeskHtml() : '') +

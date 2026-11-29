@@ -241,8 +241,7 @@ function publishFrameCap(ctx) {
 // input.js owns the binding tables; the settings UI mirrors the active control scheme and overlays
 // saved custom keys so "reset to defaults" means the defaults for the selected scheme.
 const DEFAULT_BINDINGS = INPUT_DEFAULTS.BINDINGS;
-// Flight actions the player may rebind. Mouse buttons stay out of the grid; the Line defaults
-// to RMB and the overflow verbs to wheel slices — every one can take a dedicated key back.
+// Flight actions the player may rebind. The Line defaults to F and overflow verbs use the wheel.
 export const REBINDABLE = ['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'boost', 'autoFire',
   'brake', 'siteBeam', 'tether', 'contextWheel',
   // The five powers (owner 2026-10-22, src/systems/powerVerbs.js), in number-row order.
@@ -263,7 +262,7 @@ export const REBIND_LABELS = {
   autoFire: 'Toggle auto-target / draw-to-fly',
   brake: 'Brake / full stop (wheel latch by default)',
   siteBeam: 'World Site beam (selected target)',
-  tether: 'Line · tap to latch or cut, hold for line controls',
+  tether: 'Line · tap to latch or release, hold to reel',
   contextWheel: 'Context wheel: hold, aim a slice, release to choose',
   pull: 'Pull: gravity well at your aim',
   shove: 'Shove: tap for outward blast + detonate armed explosives',
@@ -1098,6 +1097,9 @@ export const settingsScreen = {
       rowToggle('Pause when the window loses focus', () => g.pauseOnFocusLoss !== false, (v) => this._set(ctx, 'gameplay', 'pauseOnFocusLoss', v));
       rowSelect('Stunt moments', () => g.stuntMoments || 'cinematic', [['cinematic', 'Cinematic · brief slowdown'], ['flow', 'Flow · continuous play']], (v) => this._set(ctx, 'gameplay', 'stuntMoments', v));
       rowSelect('Game speed', () => String(g.gameSpeed ?? 1), [['1', '100% · full speed'], ['0.9', '90%'], ['0.8', '80%'], ['0.7', '70% · assisted']], (v) => this._set(ctx, 'gameplay', 'gameSpeed', Number(v)));
+      rowToggle('Adaptive combat pace', () => g.adaptiveCombatPace === true,
+        (v) => this._set(ctx, 'gameplay', 'adaptiveCombatPace', v === true));
+      build.note('Dense fights in Swarm and Adventure can ease down to 70% speed and return to your selected speed as the fight clears.');
       // OVH-01b: when a level-up's cards appear. Absent = at the round's end (the shipped default).
       rowToggle('Pick level-ups at once', () => g.pilotPickAtOnce === true, (v) => this._set(ctx, 'gameplay', 'pilotPickAtOnce', v === true));
       build.note('Off: level-up cards wait for the end of the round. On: the cards appear the moment you level up and the fight slows to 15 % until you choose.');
@@ -1137,7 +1139,7 @@ export const settingsScreen = {
       rowToggle('Velocity vectoring assist', () => g.velocityVectoring !== false, (v) => this._set(ctx, 'gameplay', 'velocityVectoring', v));
       build.note('Turn your drift toward the nose while thrusting. Off leaves momentum unassisted.');
       const masslineFamilyOn = massline2Flag('enabled');
-      const releaseRow = rowSelect('Line release assist', () => g.masslineReleaseAssist || 'arm', [
+      const releaseRow = rowSelect('Line release assist', () => g.masslineReleaseAssist || 'snap', [
         ['arm', 'Auto-release on solution (default)'],
         ['snap', 'Snap window on manual release'],
         ['off', 'Off — raw physics'],

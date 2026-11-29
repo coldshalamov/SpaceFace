@@ -14,6 +14,9 @@ const PH = 'html body #screens > .of-pause.orr-pause--phone.orr-pause--phone';
 // the phone column in a narrow desktop window (no data-sf-mobile, so the phone sheet's flow rules don't apply)
 const PN = 'html:root:not([data-sf-mobile="1"]) body #screens > .of-pause.orr-pause--phone.orr-pause--phone';
 const BOTH = 'html body #screens > .of-pause:is(.orr-pause, .orr-pause--phone)';
+// the flat-system block's weight (the end of the sheet): two :root above every rule above it
+const PF = 'html:root:root:root body #screens > .of-pause:is(.orr-pause, .orr-pause--phone)';
+const PFN = 'html:root:root:root body #screens > .of-pause.orr-pause--phone';
 const LABEL = 'font-family:var(--dp-face-label, "Archivo") !important; font-stretch:112% !important; font-variation-settings:"wdth" 112, "wght" 650 !important; font-weight:650 !important; text-transform:uppercase !important;';
 const HALO = 'text-shadow:0 0 2px rgb(4 6 9), 0 0 8px rgb(4 6 9 / .9), 0 0 18px rgb(4 6 9 / .75) !important;';
 
@@ -448,6 +451,43 @@ ${BOTH} > .sf-pause-foot [data-role="version"] {
     align-items:center !important; gap:8px 0 !important; }
   :is(${PH}, ${PN}) > .sf-pause-foot .sf-pause-key-verb { margin-right:12px !important; }
 }
+
+/* ---------- the flat system (src/ui/orrery/stationFlatLayouts.js) ---------- */
+/* The held world is dimmed by one flat veil, not by a pool of shade under the dial; the title, the verbs and every
+   label read in sentence case without tracking and carry no halo; the flight brief is a flat plate. The dial's
+   own drawing (rings, needle, group legends) stays. */
+${PF} { background:rgb(6 7 10 / .55) !important; }
+${PF} :where(*) { text-shadow:none !important; }
+${PF} .orr-arcrail__glow { display:none !important; }
+${PF} :is(.dp-title__name, .dp-title__eyebrow, .dp-etch, .dp-copy, .dp-read, .sf-slot-sub, .orr-brief__kind, .orr-brief__name, .dp-lit__item,
+  .sf-pause-words .k-word, .dp-menu__label) {
+  text-transform:none !important; letter-spacing:0 !important; }
+${PF} .dp-title__name { font-size:clamp(34px, 4.6vh, 48px) !important; line-height:1.05 !important; letter-spacing:-.02em !important;
+  font-variation-settings:"wdth" 115, "wght" 800 !important; }
+${PF} :is(.dp-etch, .orr-brief__kind, .sf-pause-brief .sf-slot-sub:not(.dp-etch)) { color:rgb(242 240 234 / .64) !important; }
+${PF} .sf-pause-brief, ${PF} .sf-pause-brief.orr-brief, ${PF} > .sf-pause-brief.orr-brief {
+  background:#141416 !important; border:1px solid rgb(255 255 255 / .13) !important; box-shadow:none !important; border-radius:10px !important; }
+${PF} > .sf-pause-brief.orr-brief > .dp-etch.sf-slot-sub:first-child::after,
+${PF} .sf-pause-brief > .dp-etch.sf-slot-sub:first-child::after { display:none !important; }
+${PF} .orr-brief__read b { color:#f2f0ea !important; }
+${PF} .orr-arcrail-host .dp-lit__item:not([data-awake]) { color:rgb(242 240 234 / .78) !important; }
+${PF} .orr-arcrail-host .dp-lit__item--danger:not([data-awake]) { color:#ff9a8c !important; }
+${PF} .orr-arcrail-host .dp-lit__item:is(:hover, :focus-visible) { color:#f2f0ea !important; }
+${PF} .orr-arcrail-host .dp-lit__item--danger:is(:hover, :focus-visible) { color:#ffb3a8 !important; }
+${PF} .orr-arcrail-host .dp-lit__item:focus-visible { outline:2px solid #f2b950 !important; outline-offset:4px !important;
+  background:none !important; background-image:none !important; box-shadow:none !important; border-radius:4px !important; }
+${PF} .orr-arcrail-host .dp-lit__item[data-awake] { color:#f2f0ea !important; }
+${PF} .orr-arcrail-host .dp-lit__item--primary[data-awake] { color:#ffd98c !important; }
+/* the phone column's words are keys: the current one by its gold edge */
+${PFN} .sf-pause-words :is(.k-word, .dp-lit__item)[aria-current="true"] { background:rgb(242 185 80 / .14) !important; background-image:none !important;
+  box-shadow:inset 0 0 0 1px #f2b950 !important; border-radius:6px !important; color:#ffd98c !important; }
+${PFN} .sf-pause-words :is(.k-word, .dp-lit__item):is(:hover, :focus-visible):not([aria-current="true"]) { background:rgb(255 255 255 / .07) !important; background-image:none !important; }
+${PFN} .sf-pause-words :is(.k-word, .dp-lit__item):focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
+${PFN} .sf-pause-words :is(.k-word, .dp-lit__item)[aria-current="true"]:focus-visible { outline-color:#fff !important; }
+/* the dial's group legends keep the size and tracking arcRail.js measures its rules by (a different size or
+   tracking stalls its layout wait); only the stroke halo goes, and the rest tone is muted */
+${PF} .orr-svg text.orr-arcrail__legend { fill:rgb(242 240 234 / .72) !important; stroke:none !important; paint-order:normal !important; }
+${PF} .orr-svg .orr-arcrail__head.is-lit text.orr-arcrail__legend { fill:rgb(242 240 234 / .9) !important; }
 `;
 
 export function injectPauseLayouts(doc = globalThis.document) {

@@ -15,6 +15,9 @@
 //
 // The HUD READS state for display and never mutates sim state (§5, §0.6).
 
+import { representativeActorForId } from '../render/representativeCombatActors.js';
+import { adventureSenseFor, isAdventureSensesActive } from '../ai/adventureSenses.js';
+import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../runtime/requiredCombatOutcomes.js';
 import { createRadar } from './radar.js';
 import { mountIonStormHud } from './ionStormHud.js';
 import { mountTravelVectorHud } from './travelVectorHud.js';
@@ -25,6 +28,8 @@ import { frameCostFixOn } from '../render/frameCostSwitches.js';
 import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
 import { seatPhoneTell } from './phoneTellSeat.js';
 import { createDamageIndicators } from './damageIndicators.js';
+import { createKillFeed } from './killFeed.js';
+import { bindProgressionReceipts } from './progressionReceipts.js';
 import { buildReducedMotionContactCue } from './reducedMotionInformation.js';
 import { createHudMeta, HUD_META_CSS } from './hudMeta.js';
 import { icon } from './station/icons.js';
@@ -1452,9 +1457,7 @@ export function splitTrackerActionKey(actionLine) {
   if (!keyed) return null;
   return { text: keyed[1], key: keyed[2] };
 }
-// A latch line's key cap is the form Help and the loading card already teach (F / RMB).
-// The line's author writes that form; leftover keyboard-only suffixes are expanded here
-// so the tracker never names a different key than the spoken beat.
+// Show the active Line binding even if a saved tracker line carries an older key.
 const TRACKER_LATCH_LINE = /\blatch\b/i;
 export function resolveTrackerActionKey(state, actionLine) {
   const keyed = splitTrackerActionKey(actionLine);
@@ -1641,6 +1644,12 @@ export function doctrineTellKind(payload) {
 
 const TELL_URGENCY = Object.freeze({ INCOMING: 3, LAUNCH: 2 });
 /** The one tell that speaks: most urgent kind, nearest carrier; `count` = live tells of that kind. */
+function doctrineTellSlotSource(state, slot) {
+  return slot.dangerTell
+    ? resolveDoctrineDangerTellSource(state, slot.dangerTell, representativeActorForId(state, slot.entityId))
+    : state.entities?.get?.(slot.entityId);
+}
+
 function pickLeadTell(slots, state) {
   const me = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
   let best = null;
@@ -1648,10 +1657,11 @@ function pickLeadTell(slots, state) {
   let bestD = Infinity;
   const counts = new Map();
   for (const slot of slots) {
-    if (slot.age >= Infinity) continue;
+    if (slot.age >= Infinity || (slot.dangerTell
+        && doctrineTellPresentationTick(state, slot.dangerTell) > slot.expiresAtTick)) continue;
     counts.set(slot.tellId, (counts.get(slot.tellId) || 0) + 1);
     const rank = TELL_URGENCY[slot.tellId] || 1;
-    const ent = state.entities && state.entities.get ? state.entities.get(slot.entityId) : null;
+    const ent = doctrineTellSlotSource(state, slot);
     const d = me && me.pos && ent && ent.pos ? Math.hypot(ent.pos.x - me.pos.x, ent.pos.z - me.pos.z) : 0;
     if (rank > bestRank || (rank === bestRank && d < bestD)) { best = slot; bestRank = rank; bestD = d; }
   }
@@ -2571,7 +2581,7 @@ export function createHud(ctx, alerts) {
   const mtCompact = document.createElement('div');
   mtCompact.className = 'sf-mt-compact';
   const mtAction = document.createElement('div'); mtAction.className = 'sf-mt-compact-action';
-  // The opening's taught-verb line names its key in brackets ('Latch the loose rock. (F / RMB)');
+  // The opening's taught-verb line names its key in brackets ('Latch the loose rock. (F)');
   // the line prints the words and the key as a key cap, the way every other prompt shows a key.
   const mtActionText = document.createElement('span');
   const mtActionKey = document.createElement('kbd');
@@ -2821,6 +2831,12 @@ export function createHud(ctx, alerts) {
     state.playerId,
   );
   root.appendChild(dmgInd.el);
+
+  // WSA: the quiet combat kill feed — top-right, four rows max, ticked by the HUD frame.
+  const killFeed = createKillFeed({ bus: ctx.bus, state, root });
+  // T11: progression milestones (ship bought, module fitted, standing tier crossed, level up)
+  // speak one quiet toast each — silent moments the pilot used to have to notice in a menu.
+  const progressionReceipts = bindProgressionReceipts({ bus: ctx.bus, state });
   on('combat:damage', (p) => dmgInd.onDamage(p), { presentation: true });
   on('projectile:nearMiss', (p) => dmgInd.onNearMiss(p));
   on('physics:impact', (p) => {
@@ -2841,6 +2857,9 @@ export function createHud(ctx, alerts) {
   let shieldBlowoutTimer = null;
   on('shieldDown', (p) => {
     if (!p || p.combatantId !== state.playerId) return;
+    // WS5: muted and low-volume players still get the exact tactical break beat — a crisp
+    // brief danger pill, distinct from the sustained SHIELDS LOW warning below.
+    if (alerts) alerts.raise({ key: 'shields-down', sev: 'danger', text: 'SHIELDS DOWN', ttl: 2.5 });
     root.classList.add('sf-hud--blowout');
     if (shieldBlowoutTimer) clearTimeout(shieldBlowoutTimer);
     shieldBlowoutTimer = setTimeout(() => {
@@ -3361,6 +3380,65 @@ export function createHud(ctx, alerts) {
       `<line class="sf-leadpip__deny" x1="3.6" y1="18.4" x2="18.4" y2="3.6"/>` +
     `</svg>`;
   root.appendChild(leadPip);
+  // W2: Adventure sense pips — a fixed pool of six lightweight badges riding the nearest
+  // sensed hostiles: ? with a filling suspicion fuse, ! on the fresh spot, RET on the walk home.
+  const sensePips = [];
+  for (let i = 0; i < 6; i++) {
+    const pip = document.createElement('div');
+    pip.className = 'sf-sensepip';
+    pip.style.cssText = 'position:absolute;display:none;pointer-events:none;z-index:10;'
+      + 'min-width:18px;padding:1px 4px;border-radius:3px;text-align:center;'
+      + 'font:700 12px/1.2 monospace;transform:translate(-50%,-100%);';
+    pip.setAttribute('aria-hidden', 'true');
+    root.appendChild(pip);
+    sensePips.push(pip);
+  }
+  function hideSensePips() {
+    for (const pip of sensePips) pip.style.display = 'none';
+  }
+  function updateSensePips(state, projectCenter) {
+    // HUD is always-mounted and keeps ticking outside flight — hide on menu/dock/map too.
+    if (!state || !projectCenter || state.mode !== 'flight'
+      || (state.run && state.run.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive')) {
+      hideSensePips();
+      return;
+    }
+    const simTimeS = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const rows = [];
+    const player = (state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null)
+      || (state.player && state.player.pos ? state.player : null);
+    for (const e of state.entityList || []) {
+      if (!e || e.alive === false || !e.pos || !isAdventureSensesActive(state, e)) continue;
+      const sense = adventureSenseFor(state, e);
+      if (!sense) continue;
+      let badge = null;
+      if (sense.state === 'suspicious') badge = '?';
+      else if (sense.state === 'returning') badge = 'RET';
+      else if (sense.state === 'engaged'
+        && (sense.lastTransitionFrom === 'unaware' || sense.lastTransitionFrom === 'suspicious')
+        && (simTimeS - sense.lastTransitionS) <= 1.8) badge = '!';
+      if (!badge) continue;
+      const dist = player && player.pos ? Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) : 0;
+      rows.push({ e, sense, badge, dist });
+      if (rows.length > 24) break;
+    }
+    rows.sort((a, b) => a.dist - b.dist);
+    for (let i = 0; i < sensePips.length; i++) {
+      const pip = sensePips[i];
+      const row = rows[i];
+      if (!row) { pip.style.display = 'none'; continue; }
+      const proj = projectCenter(row.e.pos);
+      if (!proj || proj.onScreen === false) { pip.style.display = 'none'; continue; }
+      const pct = Math.round((row.sense.suspiciousProgress || 0) * 100);
+      pip.textContent = row.badge === '?' ? `? ${pct}%` : row.badge;
+      pip.style.color = row.badge === '?' ? '#ffb84d' : row.badge === '!' ? '#ff5252' : '#9fb4c8';
+      pip.style.border = `1px solid ${row.badge === '?' ? '#ffb84d' : row.badge === '!' ? '#ff5252' : '#9fb4c8'}`;
+      pip.style.background = 'rgba(8,10,14,0.72)';
+      pip.style.left = `${Math.round(proj.x)}px`;
+      pip.style.top = `${Math.round(proj.y) - 28}px`;
+      pip.style.display = 'block';
+    }
+  }
   const leadPipArc = leadPip.querySelector('.sf-leadpip__arc');
   // Packet 02 target truth. ONE projection (src/combat/targetTruth.js) says what is selected and
   // what the guns will actually address; the bracket, the pip and this tag all read it. When the
@@ -3745,6 +3823,7 @@ export function createHud(ctx, alerts) {
   function retireTell(slot) {
     if (!slot || slot.age >= Infinity) return;
     slot.entityId = null;
+    slot.dangerTell = null;
     slot.tellId = null;
     slot.startedTick = -1;
     slot.expiresAtTick = -1;
@@ -3763,11 +3842,11 @@ export function createHud(ctx, alerts) {
     setText(slot.hintEl, '');
   }
 
-  function acquireTellSlot(entityId) {
+  function acquireTellSlot(entityId, generation) {
     let free = null;
     let oldest = tellSlots[0];
     for (const slot of tellSlots) {
-      if (slot.entityId === entityId && slot.age < Infinity) return slot;
+      if (slot.entityId === entityId && slot.dangerTell?.sourceGeneration === generation && slot.age < Infinity) return slot;
       if (slot.age >= Infinity && !free) free = slot;
       if (slot.age > oldest.age) oldest = slot;
     }
@@ -3786,13 +3865,18 @@ export function createHud(ctx, alerts) {
     // CW-TELLS: floor to the design's 0.6 s tell beat so the HUD never under-telegraphs the sim
     // hold-fire window (03_COMBAT §9: every attack telegraphs ≥ 0.6 s).
     const durationTicks = Math.max(DEFAULT_TELEGRAPH_TICKS, Math.floor(Number(payload.durationTicks) || DEFAULT_TELEGRAPH_TICKS));
-    const slot = acquireTellSlot(entityId);
-    const wasSame = slot.entityId === entityId && slot.tellId === tellId && slot.age < Infinity;
+    const dangerTell = isRequiredDoctrineDangerTell(payload, state.playerId) ? payload : null;
+    if (dangerTell && doctrineTellPresentationTick(state, payload) > tick + payload.durationTicks) return;
+    const generation = dangerTell?.sourceGeneration;
+    const slot = acquireTellSlot(entityId, generation);
+    const wasSame = slot.entityId === entityId && slot.dangerTell?.sourceGeneration === generation
+      && slot.tellId === tellId && slot.age < Infinity;
     if (!wasSame) slot.layoutOffset = null;
     slot.entityId = entityId;
+    slot.dangerTell = dangerTell;
     slot.tellId = tellId;
     slot.startedTick = tick;
-    slot.expiresAtTick = tick + durationTicks;
+    slot.expiresAtTick = tick + (dangerTell ? dangerTell.durationTicks : durationTicks);
     slot.age = 0;
     const kindLabel = tellId;
     // Several live tells of one kind (three Fuse carriers at once) each keep their chip, but only the first
@@ -3851,7 +3935,13 @@ export function createHud(ctx, alerts) {
     }
   }
 
-  on('ai:telegraph', (p) => pushDoctrineTell(p || {}));
+  on('ai:telegraph', (p) => pushDoctrineTell(p || {}), { committedPresentation: true });
+  on('ai:doctrinePhase', (p) => {
+    if (!isDoctrineDangerTellEnd(p, state.playerId)) return;
+    for (const slot of tellSlots) {
+      if (slot.dangerTell && doctrineDangerTellEnds(slot.dangerTell, p)) retireTell(slot);
+    }
+  }, { committedPresentation: true });
   // CW-TELLS (INV-21 item 5): the Enemy Mind's facts ride the same chip machinery. Only
   // decisions aimed at the player pass pushDoctrineTell's existing target filter, and the
   // pure mapper decides which verbs earn a chip at all (press/regroup stay silent).
@@ -3922,8 +4012,9 @@ export function createHud(ctx, alerts) {
       const slot = tellSlots[slotIndex];
       if (slot.age >= Infinity) continue;
       slot.age += frameDt;
-      if (tick > slot.expiresAtTick) { retireTell(slot); continue; }
-      const ent = state.entities && state.entities.get && state.entities.get(slot.entityId);
+      const cueTick = slot.dangerTell ? doctrineTellPresentationTick(state, slot.dangerTell) : tick;
+      if (cueTick > slot.expiresAtTick) { retireTell(slot); continue; }
+      const ent = doctrineTellSlotSource(state, slot);
       if (!ent || ent.alive === false || !ent.pos) { retireTell(slot); continue; }
       if (lead) {
         if (slot !== lead.slot) { setDisplay(slot.el, false); slot.linkEl.hidden = true; continue; }
@@ -5551,7 +5642,9 @@ export function createHud(ctx, alerts) {
         alerts.clear('wpn-vent');
       }
     }
-    if (venting) ctx.bus.emit('audio:cue', { id: 'ui_deny' });
+    // WS5: a gun locking itself out is not a button click — the vent clack/coolant hiss
+    // voices it; audioSystem owns the phase-end bonus only, so this never double-fires.
+    if (venting) ctx.bus.emit('audio:cue', { id: 'sfx_wpn_overheat_vent' });
   });
 
   let lastObjectivesSig = '';
@@ -6030,6 +6123,7 @@ export function createHud(ctx, alerts) {
     // projected edge placement) are refreshed at 30 Hz alongside the other world-anchored DOM.
     if (overlayTick) {
       threatHalo.update(p, state, helpers.worldToScreen);
+      updateSensePips(state, typeof projectTargetCenter === 'function' ? projectTargetCenter : null);
       if (!hudBreadthArmed) updateContactMarks(p, truth.selectedId, truth.effectiveGunTargetId);
     }
     // Under breadth the marks solve on the 'contact-marks' job; their transforms still
@@ -7107,9 +7201,35 @@ export function createHud(ctx, alerts) {
       const want = swarmRadioOff || temporaryCircuit ? 'none' : '';
       if (commsTape.style.display !== want) commsTape.style.display = want;
       if (utilityRow.style.display !== want) utilityRow.style.display = want;
+      // SWARM-GLANCE: a Swarm fight's first glance is the round and the instruments, not a row
+      // of mode pills. Field Build, COMMS, HAIL and RADIO leave the glass, and so do the
+      // Chart/Survey controls beside the scope. They are HIDDEN, never removed: M still opens
+      // the chart, Shift+O still tunes the band, Hail still answers, and every key and
+      // screen-reader path keeps working — only the paint goes.
+      //
+      // The chips this file owns (the utility row, the comms tape) are hidden above. The rest
+      // are hidden here because their owner modules have no Swarm notion of their own and
+      // nothing else can reach them:
+      //  · .sf-flight-chart__footer — radar.js's footer, whose own swarm gate covers the
+      //    non-orrery scope; in orrery mode the footer element is appended outside the canvas
+      //    wrapper's display gate, so the M·Chart and Survey keys survived a Swarm fight.
+      //  · .sf-contact-hail__panel — contactHailPrompt.js mounts this on #ui-root, OUTSIDE
+      //    #sf-contact-hail. Hiding the host chip (styles/crucible.css does) left a live hail
+      //    card painting over the fight from its own fixed seat.
+      //  · .fb-pill-btn — fieldBuildMode.js's pill keeps its own `hidden` flag, but the visor
+      //    sheet paints it `display:inline-flex`, which beats the attribute in its fallback
+      //    seat; this makes the Swarm answer unconditional.
+      //
+      // Adoption still runs during a fight so a chip mounted mid-run lands in the row (and so
+      // inherits the row's display:none) instead of keeping a fallback fixed seat, and so the
+      // row is already correct the moment the run ends.
       // HUD-2 item 15: adoption walks six document lookups; chips mount once per session, so
       // once a second is soon enough to pick up a late one (it was every 10 Hz tick).
-      if (!swarmRadioOff && !temporaryCircuit && (++adoptCommsTicks % 10 === 1)) adoptCommsChrome();
+      if (++adoptCommsTicks % 10 === 1) adoptCommsChrome();
+      // Swarm only: a Gauntlet or Foundry block run is an Adventure-shaped run and keeps the
+      // open-world chrome it has always had (this brief covers a Swarm fight). isSwarmGlass is
+      // the same predicate every other Swarm rule in this file uses.
+      syncSwarmGlanceChrome(isSwarmGlass(state));
     }
     updateTetherFeedback(tether, latching, ml);
     const auto = !!(state.input && state.input.autoFire);
@@ -7308,8 +7428,68 @@ export function createHud(ctx, alerts) {
     flightTextObstacleGeomStale = true;
     alertLanePlacementStale = true;
   }
+
+  // SWARM-GLANCE. In a Swarm fight the round and the instruments are the first glance, so the
+  // open-world chrome leaves the glass: the Field Build pill, COMMS, HAIL, RADIO, and the
+  // Chart/Survey controls beside the scope.
+  //
+  // HIDDEN, never removed. `display:none` keeps every node, listener and key alive — M still
+  // opens the chart, Shift+O still tunes the band, Hail still answers — so the controls stay
+  // reachable for the keyboard and a screen reader, and appear again the instant the run ends.
+  // A node already hidden by its owner is left alone; only this pass's own writes are undone.
+  const SWARM_GLANCE_SELECTORS = Object.freeze([
+    '.fb-pill-btn',
+    '#sf-comm-backlog-btn',
+    '#sf-contact-hail',
+    '#sf-band-hud',
+    '.sf-flight-chart__footer',
+  ]);
+  // The hail panel is mounted on #ui-root by contactHailPrompt.js, outside #sf-contact-hail, so
+  // hiding the host chip alone left a live hail card painting over the fight from its own seat.
+  const SWARM_GLANCE_PANEL_SELECTOR = '.sf-contact-hail__panel';
+  // The nodes this pass hid. Owners of these five control their own visibility with the `hidden`
+  // attribute, never an inline display, so releasing our write means removing it.
+  const swarmGlanceHidden = new Set();
+  let lastSwarmGlance = null;
+  function syncSwarmGlanceChrome(active) {
+    const want = !!active;
+    const doc = typeof document !== 'undefined' ? document : null;
+    if (!doc) return;
+    if (want) {
+      // Re-applied on every pass, not only on the edge: a hail reply arriving mid-fight shows
+      // its panel late, and it has to be hidden the moment it appears. The per-node display
+      // check makes this idempotent, so a settled fight writes nothing. It runs on the slow
+      // readout tick (10 Hz), beside the other HUD chrome lookups.
+      lastSwarmGlance = true;
+      for (const selector of SWARM_GLANCE_SELECTORS) {
+        for (const node of doc.querySelectorAll(selector)) {
+          if (!node.style || node.style.display === 'none') continue;
+          node.style.display = 'none';
+          swarmGlanceHidden.add(node);
+        }
+      }
+      for (const node of doc.querySelectorAll(SWARM_GLANCE_PANEL_SELECTOR)) {
+        if (!node.style || node.style.display === 'none') continue;
+        node.style.display = 'none';
+        swarmGlanceHidden.add(node);
+      }
+      return;
+    }
+    if (lastSwarmGlance === false) return;
+    lastSwarmGlance = false;
+    for (const node of swarmGlanceHidden) {
+      if (node.style) node.style.removeProperty('display');
+    }
+    swarmGlanceHidden.clear();
+  }
   if (ctx.bus && typeof ctx.bus.on === 'function') {
-    const clearSwarmHud = () => syncSwarmHudClass(false);
+    const clearSwarmHud = () => {
+      syncSwarmHudClass(false);
+      // The glance pass writes inline display:none on nodes other modules own; a run that ends
+      // (or a save restore, or a return to the menu) has to hand those nodes back painted, or
+      // the next Adventure flight would inherit a HUD with no chart keys and no pill.
+      syncSwarmGlanceChrome(false);
+    };
     hudUnsubscribers.push(ctx.bus.on('run:ended', clearSwarmHud));
     hudUnsubscribers.push(ctx.bus.on('game:exitToMenu', clearSwarmHud));
     hudUnsubscribers.push(ctx.bus.on('save:restoring', clearSwarmHud));
@@ -7320,6 +7500,7 @@ export function createHud(ctx, alerts) {
     // Read dirty obstacle geometry before this frame's HUD writes.
     if (objectiveEdgeBoxes.stale) objectiveEdgeObstacles();
     const frameDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 1 / 60;
+    killFeed.tick(frameDt);
     // Under the main UI frame the jobs that only have to be recent (scope repaint, target card,
     // contact roster) run from the HUD's budgeted scheduler at the end of this frame instead of
     // on their own clocks: at 8 frames a second every 10/20/30 Hz clock fires on every frame, so
@@ -7546,6 +7727,10 @@ export function createHud(ctx, alerts) {
 
   function tickHidden(dt) {
     syncSwarmHudClass(false);
+    // The flight HUD is off the glass (dock, pause, a menu): the glance pass's inline hides have
+    // to be released too, or a chip the player dismissed a run with would stay invisible after
+    // returning through an Adventure flight.
+    syncSwarmGlanceChrome(false);
     const p = state.entities.get(state.playerId);
     syncSafetyAlerts(p);
     if (wantedActive || ((state.player && state.player.heat) || 0) >= 0.15) syncWantedAlert();
@@ -9423,7 +9608,10 @@ export function createHud(ctx, alerts) {
   }
 
   function setVisible(v) {
-    if (!v) syncSwarmHudClass(false);
+    if (!v) {
+      syncSwarmHudClass(false);
+      syncSwarmGlanceChrome(false);
+    }
     setDisplay(root, !!v, 'block');
     if (hudMeta && hudMeta.setVisible) hudMeta.setVisible(v);
   }
@@ -9522,6 +9710,8 @@ export function createHud(ctx, alerts) {
       ionStormHud.destroy();
       travelVectorHud.destroy();
       threatHalo.destroy();
+      killFeed.destroy();
+      progressionReceipts.destroy();
       if (clusterSizeObserver) clusterSizeObserver.disconnect();
       if (leftContextSizeObserver) leftContextSizeObserver.disconnect();
       if (typeof window !== 'undefined' && window.removeEventListener) {

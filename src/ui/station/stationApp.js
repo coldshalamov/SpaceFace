@@ -62,6 +62,7 @@ import { yardJobReadout } from './serviceQuotes.js';
 import { isChoiceECourierReady } from '../../story/endings/eligibility.js';
 import { injectOrreryStation, setVitalDial, vitalDialSvg, vitalValueHtml } from '../orrery/stationLayouts.js';
 import { injectOrreryStationTabs } from '../orrery/stationTabsLayouts.js';
+import { injectOrreryStationFlat } from '../orrery/stationFlatLayouts.js';
 import { injectStationStandard } from '../orrery/stationStandard.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { AMMO_BATCH as MUNITIONS_LOAD } from './serviceQuotes.js';
@@ -327,6 +328,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     injectOrreryStationTabs(rootEl.ownerDocument || globalThis.document);
     // Station Standard (design/frontend/STATION_STANDARD.md): organised, legible layer over the above
     injectStationStandard(rootEl.ownerDocument || globalThis.document);
+    // the station's flat system: above every sheet, kept last in <head>
+    injectOrreryStationFlat(rootEl.ownerDocument || globalThis.document);
     rootEl.dataset.dp = '1';
     rootEl.setAttribute('data-fh-temp', 'docked');
     rootEl.setAttribute('data-fh-register', 'bench');
@@ -610,7 +613,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       ? Math.max(0, Math.min(100, usedSlots / cargo.slotCount * 100))
       : (cap > 0 ? Math.max(0, Math.min(100, used / cap * 100)) : 0);
     const headText = slotted
-      ? `${fmtCr(usedSlots)} / ${fmtCr(cargo.slotCount)} slots · ${usedPct.toFixed(0)}% · ${fmtCr(used)} u`
+      ? `${fmtCr(usedSlots)} / ${fmtCr(cargo.slotCount)} slots · ${usedPct.toFixed(0)}% · ${fmtCr(used)} units`
       : `${fmtCr(used)} / ${fmtCr(cap)} units · ${usedPct.toFixed(0)}%`;
     const headAria = slotted
       ? `Cargo hold ${usedPct.toFixed(0)} percent full, ${fmtCr(usedSlots)} of ${fmtCr(cargo.slotCount)} slots used`

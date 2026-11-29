@@ -51,17 +51,17 @@ const assetUrl = (rel) => {
   try { return new URL('../../' + rel, import.meta.url).href; } catch { return rel; }
 };
 export const LOADING_SCENE_ART = Object.freeze({
-  swarm: 'assets/ui/kit/assets/tiles/tile.arena.ricochet-foundry@2x.png',
+  swarm: 'assets/ui/kit/assets/tiles/tile.arena.ricochet-foundry@2x.webp',
   adventure: 'assets/ui/generated/stations/station_helios.webp',
   space: 'assets/ui/backdrops/backdrop-space.jpg',
 });
 // Each Swarm room's own picture (the same renders the Swarm setup screen shows).
 const SWARM_ARENA_ART = Object.freeze({
-  helios_core: 'assets/ui/kit/assets/tiles/tile.arena.ricochet-foundry@2x.png',
-  lagrange_crucible: 'assets/ui/kit/assets/tiles/tile.arena.lagrange-crucible@2x.png',
-  cinder_sluice: 'assets/ui/kit/assets/tiles/tile.arena.cinder-sluice@2x.png',
-  cryo_drift: 'assets/ui/kit/assets/tiles/tile.arena.cryo-drift@2x.png',
-  storm_lattice: 'assets/ui/kit/assets/tiles/tile.arena.storm-lattice@2x.png',
+  helios_core: 'assets/ui/kit/assets/tiles/tile.arena.ricochet-foundry@2x.webp',
+  lagrange_crucible: 'assets/ui/kit/assets/tiles/tile.arena.lagrange-crucible@2x.webp',
+  cinder_sluice: 'assets/ui/kit/assets/tiles/tile.arena.cinder-sluice@2x.webp',
+  cryo_drift: 'assets/ui/kit/assets/tiles/tile.arena.cryo-drift@2x.webp',
+  storm_lattice: 'assets/ui/kit/assets/tiles/tile.arena.storm-lattice@2x.webp',
 });
 export const LOADING_SCENE_LINE = Object.freeze({
   // The launch's own words (setScene) win over these kind defaults; the swarm entry is the
@@ -88,10 +88,10 @@ export const LOADING_CONTROLS = Object.freeze([
   Object.freeze(['W A S D', 'Fly', 'move']),
   Object.freeze(['Mouse', 'Aim', null]),
   Object.freeze(['LMB', 'Fire', 'fire']),
-  Object.freeze(['F / RMB', 'Line: hook, swing, throw', 'tether']),
+  Object.freeze(['F', 'Line: hook, swing, throw', 'tether']),
   Object.freeze(['Shift', 'Boost', 'boost']),
 ]);
-/** Split a row's keys so a spaced slash is a separator, never a chip: 'F / RMB' paints two keys
+/** Split a row's keys so a spaced slash is a separator, never a chip: 'F / T' paints two keys
  *  with a plain '/' between them, matching Help's card. 'W A S D' still paints four chips, and a
  *  key's own glyph pair from the live Fly row ('W/↑ A/← S/↓ D/→') stays one chip per direction. */
 export function loadingKeyCapTokens(keys) {
@@ -255,8 +255,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   }
   /** The five rows with the player's live keys — Help's own rules, one owner per label: the Fly row
    *  is the resolved move set (single glyphs run together, exactly the Help card's Move row), Fire
-   *  and Boost are the live labels, and the Line prints its rebound key beside the permanent RMB
-   *  seat. A pad player reads the pad's own buttons (sticks fly and aim), falling back to the live
+   *  and Boost are the live labels, and the Line prints its live key. A pad player reads the
+   *  pad's own buttons (sticks fly and aim), falling back to the live
    *  keyboard label when their map leaves a verb without one; a row nothing can express is dropped
    *  rather than taught with a phantom key — the same rule as the Help card. */
   function loadingControlRows() {
@@ -271,8 +271,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       if (action === 'move') {
         keys = compactKeys(MOVE_CARD_ACTIONS.map((a) => resolveActionLabel(state, a)));
       } else if (action === 'tether') {
-        const key = resolveActionLabel(state, 'tether');
-        keys = key && key !== 'RMB' ? `${key} / RMB` : key || stock;
+        keys = resolveActionLabel(state, 'tether', { sep: ' / ' });
       } else if (action != null) {
         keys = resolveActionLabel(state, action) || stock;
       } else {
@@ -637,6 +636,15 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // The hidden class reveals the canvas immediately. Keep the spawn state for
   // the first uncovered world submit, independently of the DOM cleanup timer.
   let pendingRelease = null;
+  function currentContinueAdmission() {
+    const render = state?.render;
+    const admission = render?.continueAdmission;
+    return admission && !admission.uncoveredFrame && admission.admission === render.admissionRunGeneration ? admission : null;
+  }
+  function continueWorkerFrame(admission) {
+    return state?.render?.workerPicture && admission.workerSubmission
+      ? admission.workerSubmittedFrame : null;
+  }
   function releaseHoldNow() {
     if (pendingRelease) {
       if (pendingRelease.raf !== null) cancelRaf?.(pendingRelease.raf);
@@ -647,20 +655,68 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   }
   function releaseHoldAfterWorldSubmit() {
     if (pendingRelease) return;
-    const readFrame = Number.isFinite(state?.render?.worldSubmittedFrames)
-      ? () => state.render?.worldSubmittedFrames : frameNow;
-    const base = readFrame();
-    if (base === null || !raf) { releaseHoldNow(); return; }
-    const release = { raf: null, fallback: null };
+    const continueAdmission = currentContinueAdmission();
+    const readWindowFrame = Number.isFinite(state?.render?.worldSubmittedFrames)
+      ? () => state.render?.worldSubmittedFrames : windowFrameNow;
+    const windowBase = readWindowFrame();
+    const workerBase = continueAdmission ? continueWorkerFrame(continueAdmission) : workerFrameNow();
+    if ((workerBase ?? windowBase) === null || !raf) {
+      if (continueAdmission) continueAdmission.fail?.();
+      else releaseHoldNow();
+      return;
+    }
+    const release = { raf: null, fallback: null, waitedForRecovery: false };
     pendingRelease = release;
-    release.fallback = setTimeout(() => {
-      if (pendingRelease === release) releaseHoldNow();
-    }, hideDelayMs + 1000);
+    const finishIfSubmitted = () => {
+      if (pendingRelease !== release) return true;
+      if (state?.render?.workerPictureRecovering) return false;
+      if (continueAdmission && currentContinueAdmission() !== continueAdmission) {
+        releaseHoldNow();
+        return true;
+      }
+      const workerFrame = continueAdmission ? continueWorkerFrame(continueAdmission) : workerFrameNow();
+      const frame = workerFrame ?? (continueAdmission ? continueAdmission.submittedFrame : readWindowFrame());
+      // A retired worker hands back to the window's own counter. A window frame
+      // from before the swap cannot satisfy the uncovered-frame hold.
+      const base = workerFrame === null ? windowBase : workerBase ?? 0;
+      if (frame > base) {
+        if (continueAdmission) continueAdmission.uncoveredFrame = frame;
+        releaseHoldNow();
+        return true;
+      }
+      return false;
+    };
+    const timeout = hideDelayMs + 1000;
+    function scheduleFallback(delay) {
+      clearTimeout(release.fallback);
+      release.fallback = setTimeout(() => {
+        release.fallback = null;
+        if (finishIfSubmitted() || waitForRecovery()) return;
+        if (continueAdmission) continueAdmission.fail?.();
+        else if (!state?.render?.workerPictureRecovering) releaseHoldNow();
+      }, delay);
+    }
+    function waitForRecovery() {
+      if (!continueAdmission) return false;
+      if (state?.render?.workerPictureRecovering) {
+        // The GPU recovery owner has its own deadline and terminal error.
+        release.waitedForRecovery = true;
+        if (release.fallback === null) scheduleFallback(200);
+        return true;
+      }
+      if (!release.waitedForRecovery) return false;
+      release.waitedForRecovery = false;
+      scheduleFallback(timeout);
+      return true;
+    }
+    scheduleFallback(timeout);
     const check = () => {
       if (pendingRelease !== release) return;
       release.raf = null;
-      if (readFrame() > base) { releaseHoldNow(); return; }
-      release.raf = raf(check);
+      if (!finishIfSubmitted()) {
+        waitForRecovery();
+        release.raf = raf(check);
+      }
     };
     release.raf = raf(check);
   }
@@ -693,9 +749,15 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       if (flipped) bus.emit('ui:loadingHidden', { mode: state?.mode });
     }, hideDelayMs);
   }
-  const frameNow = () => {
+  const windowFrameNow = () => {
     const count = state?.render?.renderer?.info?.render?.frame;
     return Number.isFinite(count) ? count : null;
+  };
+  const workerFrameNow = () => {
+    const render = state?.render;
+    if (!render?.workerPicture) return null;
+    const count = render.workerOpeningPaints;
+    return Number.isSafeInteger(count) && count > 0 ? count : 0;
   };
 
   function openingArmoryPresented() {
@@ -748,9 +810,17 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   function hideAfterFirstFlightFrame() {
     if (startupFailure || pendingRelease) return;
     cancelRevealWait(); clearWork(); accumulator = null;
-    const baseline = frameNow();
-    if (baseline === null || !raf || !visible()) { hide({ completed: false }); return; }
-    // Reserve the final arc until the existing renderer-frame handoff gate actually advances.
+    const continueAdmission = currentContinueAdmission();
+    const windowBaseline = windowFrameNow();
+    const readWorkerFrame = () => continueAdmission ? continueWorkerFrame(continueAdmission) : workerFrameNow();
+    if ((readWorkerFrame() ?? windowBaseline) === null || !raf || !visible()) {
+      if (continueAdmission) {
+        setFlightVeilHold(state?.render, true);
+        releaseHoldAfterWorldSubmit();
+      } else hide({ completed: false });
+      return;
+    }
+    // Reserve the final arc until the active presentation path submits its opening picture.
     ring?.report({ id: 'entering-flight', progress: .96, ceiling: .997, label: 'Presenting the first frame' });
     // rAF alone can starve the whole escape window on a throttled host (background tab,
     // occluded window) while the game presents frames on its own cadence — pair it with a
@@ -763,7 +833,12 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // The fade itself is unchanged.
     const render = state?.render;
     const tracksFirstDraw = !!render && Object.prototype.hasOwnProperty.call(render, 'firstPlayableFrameAt');
-    const firstDrawSubmitted = () => !tracksFirstDraw || Number.isFinite(render.firstPlayableFrameAt);
+    const firstDrawSubmitted = () => {
+      const workerFrame = readWorkerFrame();
+      if (workerFrame !== null) return workerFrame > 0 && Number.isFinite(render.firstPlayableFrameAt);
+      return (!continueAdmission || continueAdmission.submittedFrame > 0)
+        && (!tracksFirstDraw || Number.isFinite(render.firstPlayableFrameAt));
+    };
     let capped = false;
     // After the first playable paint, keep the veil (sim still held) while the renderer's
     // per-object pipeline admissions drain: streamed meshes for what the camera sees compile and
@@ -774,6 +849,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ? performance.now() : Date.now());
     let firstDrawSeenAt = null;
     const admissionsSettled = () => {
+      if (readWorkerFrame() !== null) return true;
       // The drain has its own short cap past the first draw: smooth-from-the-first-second must
       // not cost a long load. Whatever is still pending then links after the lift.
       if (firstDrawSeenAt === null) firstDrawSeenAt = clockNow();
@@ -798,23 +874,63 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ring?.report({ id: 'rendering-sector', progress: .96, ceiling: .997, label: 'Rendering the sector…' });
     }, FIRST_DRAW_STAGE_LABEL_MS);
     // Hold the sim at spawn while the veil waits (presentationRunner reads this); every hide clears it.
-    if (tracksFirstDraw) setFlightVeilHold(render, true);
-    revealCapTimer = setTimeout(() => {
+    if (tracksFirstDraw || readWorkerFrame() !== null) setFlightVeilHold(render, true);
+    let revealWaitedForRecovery = false;
+    function pauseContinueRevealDeadline() {
+      if (!continueAdmission || !render?.workerPictureRecovering) return false;
+      revealWaitedForRecovery = true;
+      clearTimeout(revealCapTimer); revealCapTimer = null;
+      clearTimeout(revealDeadlineTimer); revealDeadlineTimer = null;
+      return true;
+    }
+    function onRevealCap() {
+      if (pauseContinueRevealDeadline()) return;
       revealCapTimer = null; capped = true;
+      if (continueAdmission && !firstDrawSubmitted()) {
+        cancelRevealWait();
+        if (currentContinueAdmission() === continueAdmission) continueAdmission.fail?.();
+        return;
+      }
       if (!firstDrawSubmitted()) console.info('[loading] veil lifted by the first-draw cap', { capMs: FIRST_DRAW_REVEAL_CAP_MS });
       poll('cap');
-    }, FIRST_DRAW_REVEAL_CAP_MS);
+    }
+    function armRevealDeadlines() {
+      revealCapTimer = setTimeout(onRevealCap, FIRST_DRAW_REVEAL_CAP_MS);
+      // A timeout is not evidence of readiness or 100%.
+      revealDeadlineTimer = setTimeout(() => {
+        if (pauseContinueRevealDeadline()) return;
+        if (continueAdmission && currentContinueAdmission() === continueAdmission) continueAdmission.fail?.();
+        else if (!render?.workerPictureRecovering) hide({ completed: false });
+      }, 20500);
+    }
     // Each channel clears only its own handle: the cap must not orphan a live poll timer.
     const poll = (source) => {
       if (source === 'timer') revealPollTimer = null; else if (source === 'raf') revealRaf = null;
       if (disposed) return;
+      const recoveringContinue = pauseContinueRevealDeadline();
+      if (!recoveringContinue && revealWaitedForRecovery) {
+        revealWaitedForRecovery = false;
+        capped = false;
+        armRevealDeadlines();
+      }
       const armoryPresented = (state?.mode === 'flight' || state?.mode === 'paused') && openingArmoryPresented();
-      if (armoryPresented || (frameNow() > baseline && (capped || (firstDrawSubmitted() && admissionsSettled())))) {
+      // The worker's first accepted paint can precede the flight-mode event.
+      const workerFrame = readWorkerFrame();
+      const paintAdvanced = workerFrame === null
+        ? !render?.workerPictureRecovering && windowFrameNow() > windowBaseline : workerFrame > 0;
+      if (!recoveringContinue && (armoryPresented || (paintAdvanced && (capped || (firstDrawSubmitted() && admissionsSettled()))))) {
         // Debug flag: tells a capped lift apart from a first-draw lift.
         if (render) render.veilLiftReason = armoryPresented ? 'opening-armory' : firstDrawSubmitted() ? 'first-draw' : 'cap';
         cancelRevealWait(); ring?.finish();
         // A small, bounded finish interval lets the needle settle before removing the shell.
-        const reveal = () => hide({ releaseAfterReveal: !armoryPresented });
+        const workerOwner = workerFrame === null ? null : render.workerPicture;
+        const reveal = () => {
+          if (workerOwner && render.workerPicture !== workerOwner) {
+            hideAfterFirstFlightFrame();
+            return;
+          }
+          hide({ releaseAfterReveal: !armoryPresented });
+        };
         if (ring?.mounted) revealDeadlineTimer = setTimeout(reveal, REVEAL_FINISH_MS);
         else reveal(); // no decorative instrument to finish on minimal shells
         return;
@@ -824,8 +940,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     };
     revealRaf = raf(() => poll('raf'));
     revealPollTimer = setTimeout(() => poll('timer'), 200);
-    // Preserve the pre-existing escape hatch; timeout is NOT evidence of readiness or 100%.
-    revealDeadlineTimer = setTimeout(() => hide({ completed: false }), 20500);
+    armRevealDeadlines();
   }
   function removeFailurePane() {
     if (failurePane) {
@@ -844,7 +959,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     return true;
   }
   function eventMatchesCurrentGeneration(payload) {
-    const eventGeneration = payload?.transitionGeneration
+    const eventGeneration = payload?.continueAdmission ?? payload?.transitionGeneration
       ?? payload?.admissionRunGeneration
       ?? payload?.generation
       ?? payload?.transitionToken?.generation;
@@ -958,6 +1073,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         show(activeStage || DEFAULT_STAGE);
       }
       else if (mode === 'flight') {
+        if (state?.render?.workerOpening) return;
         newGamePending = false;
         if (startupFailure && state?.mode === 'flight') clearStartupFailure();
         if (!startupFailure) { activeStage = null; hideAfterFirstFlightFrame(); }
@@ -982,10 +1098,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       resetDestination();
     }),
     bus.on('save:error', (payload = {}) => {
-      if (startupFailure) return;
+      if (startupFailure || !eventMatchesCurrentGeneration(payload)) return;
       const loadingRoute = state?.mode === 'loading'
         || (activeStage && !activeStage.id?.startsWith('boot-'));
-      if (payload.reason === 'load_failed' && loadingRoute && visible()) {
+      if ((payload.reason === 'load_failed' || payload.reason === 'restore_busy') && loadingRoute && visible()) {
         const failure = {
           ...payload,
           code: payload.code || 'SAVE_LOAD_FAILED',

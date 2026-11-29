@@ -16,6 +16,7 @@ import { SHIPS } from '../../data/ships.js';
 import { describeHullRole } from '../../data/shipRoleLattice.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { fittingsFromDefaultModules } from '../../systems/ships.js';
+import { taughtLatchKey } from '../../onboarding/verbSpeech.js';
 import { starterAirCard } from '../starterAirCard.js';
 import { bindShipSheet, ensureShipSheetStyles, shipSheetHtml } from '../ship/shipSheet.js';
 import { paintStarterWorkPreview } from '../starterWorkPreview.js';
@@ -382,7 +383,7 @@ function starterLoadoutRows(starter) {
 // rock, throw it, dock at Helios, take a job). Rendered as four static kit rows under the loadout
 // (check-new-game-first-run-rail); the fourth row follows the picked hull's own Helios ticket.
 const FIRST_MINUTES = [
-  ['Latch the loose rock', 'F / RMB on the marked rock beside you. One verb at a time.'],
+  ['Latch the loose rock', 'Aim at the marked rock beside you and use the Line (LINE_KEY).'],
   ['Throw it at the wreck', 'Swing round, aim, and tap the Line again to let go.'],
   ['Dock at Helios', 'DOCK_KEY · the autopilot flies you to the berth.'],
   ['Take a job', 'Pick work from the Helios Jobs board, then undock and do it.'],
@@ -774,9 +775,10 @@ export const newGameScreen = {
     const steps = el('ul', 'k-rows sf-ng-route__steps');
     steps.style.setProperty('--k-row-cols', 'minmax(0, 1fr)');
     let workHeading, workDetail;
+    const lineKey = taughtLatchKey(ctx.state);
     const firstMinutes = FIRST_MINUTES.map(([beat, verb]) => [
       beat,
-      verb.replace('DOCK_KEY', promptLabel('dock')),
+      verb.replace('DOCK_KEY', promptLabel('dock')).replace(' (LINE_KEY)', lineKey ? ` (${lineKey})` : ''),
     ]);
     for (const [index, [beat, verb]] of firstMinutes.entries()) {
       const row = el('li', 'k-row k-row--static sf-ng-route__step');

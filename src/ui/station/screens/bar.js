@@ -53,7 +53,7 @@ import {
   frontierRumorOwned,
   TETHYS_BLACK_MARKET_DISCOVERY,
 } from '../../../data/frontierRumors.js';
-import { expeditionBarRumorsForSector } from '../../../data/expeditionSignposts.js';
+import { expeditionBarRumorsForSector, expeditionBarRumorRowsForSector } from '../../../data/expeditionSignposts.js';
 import { stationInfo } from '../../../economy/stationMarketProfile.js';
 import { DOSS_ARCHIVE_CONTACT_ID, dossArchiveMapOffer } from '../../../data/dossArchive.js';
 import { CERES_RETURN_CONTACT, CERES_RETURN_STATION } from '../../../story/ceresShiftReturn.js';
@@ -87,6 +87,12 @@ function ensureBarStyle() {
   // on weight alone, whatever the injection order. P matches that sheet's root plus our own column.
   const P = 'html body #screens > .sx-berth.orr-station';
   const PG = 'html.sf-gamepad-focus body #screens > .sx-berth.orr-station';
+  // The one talk key. The station's sheets outbid each other by selector weight, not order
+  // (stationFlatLayouts.js owns the flat key grammar at eight :root and six #screens), so this rule
+  // carries the same weight plus the classes it needs: the reply the cursor is on reads as the
+  // screen's primary key, and it only stands down when an offer below owns the pane's filled verb.
+  const ASK = `html${':root'.repeat(8)} body ${'#screens'.repeat(6)} > .sx-berth.orr-station.orr-station` +
+    ' .sx-bar .sx-talk.is-asking .sx-talk__choices > li .sx-choice.is-current:not(:disabled)';
   const BONE = '236 230 216';
   const spine = (x, a) => `linear-gradient(90deg, transparent ${x}px, rgb(${BONE} / ${a}) ${x}px, rgb(${BONE} / ${a}) ${x + 2}px, transparent ${x + 2}px) 0 0 / 100% 100% no-repeat`;
   const band = (x, a) => `linear-gradient(90deg, transparent ${x - 2.5}px, rgb(${BONE} / ${a}) ${x - 2.5}px, rgb(${BONE} / ${a}) ${x + 4.5}px, transparent ${x + 4.5}px) 0 0 / 100% 100% no-repeat`;
@@ -107,7 +113,16 @@ function ensureBarStyle() {
     // only; reduce-motion lands it at once like every other arrival on this screen)
     '@keyframes sf-bar-offer-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}' +
     `${P} .sx-bar .sx-bar-offer{animation:sf-bar-offer-in 260ms cubic-bezier(.22,.61,.36,1) both}` +
-    `html.sf-reduce-motion ${P} .sx-bar .sx-bar-offer{animation:none}`;
+    `html.sf-reduce-motion ${P} .sx-bar .sx-bar-offer{animation:none}` +
+    // B6: the reply you are on is the bar's one filled key (the station's gold primary). It is the
+    // same key the station uses for Undock and Buy, so "say this to them" is the loudest thing on
+    // the screen after the shell's own verb — not three equal rows beside an Inspect column.
+    `${ASK}{background:#f2b950!important;border-color:#f2b950!important;color:#141414!important;` +
+    'box-shadow:inset 3px 0 0 #ffcf5c, 0 4px 14px rgb(0 0 0 / .45)!important}' +
+    `${ASK}::before{background:#141414!important;border-color:#141414!important;color:#ffd98c!important}` +
+    `${ASK}:is(:hover,:focus-visible){background:#ffcf5c!important;border-color:#ffcf5c!important;color:#141414!important}` +
+    `${ASK}:is(:hover,:focus-visible)::before{background:#141414!important;border-color:#141414!important;color:#ffcf5c!important}` +
+    `${ASK}:focus-visible{outline:2px solid #fff!important;outline-offset:2px!important}`;
   document.head.appendChild(style);
 }
 
@@ -389,11 +404,14 @@ export function createBarScreen(ctx) {
   }
 
   function expeditionRumorStripHtml(state) {
-    // W4-7: the five physical expeditions are signposted in bar talk one jump out.
+    // W4-7: the five physical expeditions are signposted in bar talk one jump out — every
+    // rumor carries a Chart button that opens the galaxy map on the expedition's sector.
     const info = stationInfo(state, sid());
-    const rumors = expeditionBarRumorsForSector(info && info.sectorId, info && info.neighbors);
-    if (!rumors.length) return '';
-    const lines = rumors.map((r) => `<li class="k-sentence">${escapeHtml(r)}</li>`).join('');
+    const rows = expeditionBarRumorRowsForSector(info && info.sectorId, info && info.neighbors, sid());
+    if (!rows.length) return '';
+    const lines = rows.map((row) =>
+      `<li class="k-sentence">${escapeHtml(row.barRumor)} <button type="button" class="k-word k-word--fine sx-bar-offer__chart" data-expedition-sector="${escapeHtml(row.sectorId)}" aria-label="Chart ${escapeHtml(row.title)}">Chart</button></li>`
+    ).join('');
     return `<section class="sx-bar-offer" aria-label="Expedition talk"><p class="k-sentence sx-bar-offer__state">Talk in the bar:</p><ul>${lines}</ul></section>`;
   }
 
@@ -557,6 +575,17 @@ export function createBarScreen(ctx) {
       `</div>`;
 
     appendVonnFreightLossMapOffer(state, c);
+
+    // The pane has one loud verb. While a usable offer stands under the words with its own primary
+    // key (an accept, a buy, a map) that key is the primary and the reply list stays quiet; otherwise
+    // the reply the cursor is on is the bar's talk action. A blocked offer verb is not a usable
+    // action, so the replies keep the loud key instead of leaving the pane with none. Rumor strips
+    // carry only quiet Chart keys, so they do not take the reply's place.
+    const talkEl = stageEl.querySelector('.sx-talk');
+    if (talkEl) {
+      talkEl.classList.toggle('is-asking',
+        !talkEl.querySelector('.sx-bar-offer__verb:not(:disabled)'));
+    }
 
     // Told exactly once per dock, and only when the line is on a live screen (not a hidden cache).
     if (c.deedId && el.isConnected !== false
@@ -892,6 +921,16 @@ export function createBarScreen(ctx) {
     }
     if (ev.target.closest('[data-open-vonn-freight-loss-map]')) {
       if (openVonnFreightLossMap(ctx) && ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_open' });
+      return;
+    }
+    const chartButton = ev.target.closest('[data-expedition-sector]');
+    if (chartButton) {
+      const focusSectorId = chartButton.getAttribute('data-expedition-sector');
+      if (focusSectorId && openGalaxyMap(ctx, {
+        focus: MAP_FOCUS.GALAXY,
+        sectorId: focusSectorId,
+        source: 'station-bar:expedition-rumor',
+      }) && ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_open' });
       return;
     }
     if (ev.target.closest('[data-open-doss-archive-map]')) {

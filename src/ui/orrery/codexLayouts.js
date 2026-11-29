@@ -36,6 +36,8 @@ const STYLE_ID = 'sf-orrery-codex-layouts';
 const BONE = '236 230 216';
 const INK = 'rgb(248 244 234)';
 const CX = 'html body #screens > .k-screen.of-codex.orr-archive.orr-archive';
+// the flat-system block's weight (rule 9): two :root and one class above every rule above it
+const CXF = 'html:root:root body #screens > .k-screen.of-codex.orr-archive.orr-archive.orr-archive';
 const CX_PHONE = 'html:root[data-sf-mobile="1"] body #screens > .k-screen.of-codex.orr-archive.orr-archive';
 const FADE_MASK = `linear-gradient(180deg, #000 calc(100% - var(--cx-fade, 44px)), transparent) border-box,
     linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0) border-box`;
@@ -160,6 +162,47 @@ ${CX_PHONE} > .k-stage > .sf-codex-entry[data-overflow="1"]:not(.is-at-end) {
 /* 8. The reader's PREVIOUS / NEXT keys sat on a baseline row: their glyphs (‹ before, › after) gave them different
    baselines, so NEXT hung 3-4px lower than PREVIOUS at every size. Both 28px keys now centre on one line. */
 ${CX} .cx-reader__turn { align-items:center !important; }
+
+/* 9. THE FLAT SYSTEM (src/ui/orrery/stationFlatLayouts.js). The title, the labels, the tabs and the keys read in
+   sentence case without tracking; the unlock counts and the reading are flat plates (no cut corners, no scanlines,
+   no fan behind the tabs); a tab, a rung and the turn keys are flat dark keys, the chosen one by its gold edge.
+   The count and its total keep one gap ("26 /46" had none, "1 / 8" a space's worth). */
+${CXF} :where(*) { text-shadow:none !important; }
+${CXF} > .k-title > .k-t-title { text-transform:none !important; letter-spacing:-.02em !important; font-variation-settings:"wdth" 115, "wght" 800 !important;
+  font-size:clamp(30px, 2.8vw, 40px) !important; line-height:1.05 !important; }
+${CXF} :is(.k-t-emph, .cx-index__cap, .cx-index__w, .k-caps, .cx-chrome, .cx-reader__meta, .cx-reader__filed, .sf-tab, .cx-reader__turn-key, .sf-back,
+  .sf-codex-entry .k-t-title, .sf-codex-entry .k-38) {
+  text-transform:none !important; letter-spacing:0 !important; }
+${CXF} :is(.k-t-emph, .cx-index__cap, .cx-index__w, .k-caps, .cx-chrome, .cx-reader__meta, .cx-reader__filed) { color:rgb(242 240 234 / .64) !important; }
+${CXF} .cx-index__item { background:#141416 !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:8px !important;
+  clip-path:none !important; box-shadow:none !important; }
+${CXF} .cx-index__bar { background:rgb(255 255 255 / .08) !important; }
+${CXF} .cx-index__bar::before { background:#f2b950 !important; background-image:none !important; }
+${CXF} .cx-index__of { margin-left:5px !important; color:rgb(242 240 234 / .64) !important; }
+${CXF} .cx-index__n { color:#f2f0ea !important; }
+${CXF} > .k-hang > .cx-wedge { display:none !important; }
+${CXF} .cx-search .k-input { background:#0c0c0d !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:8px !important; }
+${CXF} .cx-search .k-input::placeholder { text-transform:none !important; letter-spacing:0 !important; }
+${CXF} .sf-tabbar .sf-tab { background:#1a1a1d !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
+  border-radius:6px !important; clip-path:none !important; box-shadow:none !important; color:#f2f0ea !important; text-decoration:none !important;
+  justify-content:flex-start !important; padding:0 12px !important; }
+${CXF} .sf-tabbar .sf-tab::before, ${CXF} .sf-tabbar .sf-tab::after { content:none !important; display:none !important; }
+${CXF} .sf-tabbar .sf-tab:is(:hover, :focus-visible) { background:#26262a !important; color:#f2f0ea !important; }
+${CXF} .sf-tabbar .sf-tab:is([aria-selected="true"], [aria-pressed="true"], [aria-current="true"], .is-active, .active) {
+  background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; color:#ffd98c !important; }
+${CXF} .cx-ladder .k-row { border-radius:6px !important; }
+${CXF} .cx-ladder .k-row:not(.k-row--static):is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; }
+${CXF} .cx-ladder .k-row:is([aria-current="true"], [aria-selected="true"], .is-active) { background:rgb(242 185 80 / .14) !important;
+  box-shadow:inset 0 0 0 1px #f2b950 !important; color:#ffd98c !important; }
+${CXF} .cx-ladder .orr-arc-hand { display:none !important; }
+${CXF} .sf-codex-entry { background:#141416 !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
+  border-radius:10px !important; box-shadow:none !important; }
+${CXF} .cx-reader__num-n { color:#f2f0ea !important; }
+${CXF} .sf-codex-entry .k-t-title { font-size:26px !important; font-variation-settings:"wdth" 112, "wght" 800 !important; }
+${CXF} :is(.cx-reader__turn-key, .sf-back) { background:#1a1a1d !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
+  border-radius:6px !important; clip-path:none !important; box-shadow:none !important; color:#f2f0ea !important; text-decoration:none !important; padding:0 12px !important; }
+${CXF} :is(.cx-reader__turn-key, .sf-back):not(:disabled):is(:hover, :focus-visible) { background:#26262a !important; color:#f2f0ea !important; }
+${CXF} .sf-back:focus-visible, ${CXF} .sf-tabbar .sf-tab:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
 `;
 
 /** Inject the Codex's own composition layer once (after the archive sheet). */

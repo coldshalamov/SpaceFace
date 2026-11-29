@@ -67,8 +67,6 @@ function buildKbmPromptsRaw(state) {
   const yaw = pairKeys(state, 'yawLeft', 'yawRight');
   const strafe = pairKeys(state, 'strafeLeft', 'strafeRight');
   const fire = promptKey(state, 'fire') || MOUSE_ACTION_LABELS.fire;
-  // R17: mining is held on its own key (G); the Line is RMB / F. The tutorial used to say
-  // "Hold RMB on the marked rock to mine", which fired the Line instead.
   const mine = promptKey(state, 'mine') || 'G';
   const tether = promptKey(state, 'tether');
   const shove = promptKey(state, 'shove');
@@ -203,21 +201,16 @@ export function controlPrompt(key, modality = 'kbm', state = null) {
 }
 
 /**
- * The one verb chip (20_THE_FIRST_HOUR rule 2): "<live key> · VERB", e.g. `RMB · LATCH`. The key is the
+ * The one verb chip (20_THE_FIRST_HOUR rule 2): "<live key> · VERB", e.g. `F · LATCH`. The key is the
  * player's current binding for the action (rebinds, gamepad glyph or touch included), never a
  * hardcoded name. Falls back to the bare verb when no key can be named.
- * The chip sits on the body under the cursor, so with keyboard and mouse the hand that is on the
- * target answers: a verb with a fixed mouse button names that button (the Line is always RMB,
- * systems/input.js MOUSE_ACTION_LABELS), whatever key the keyboard copy is bound to (08 §4).
  */
-const AIM_MOUSE_BUTTON = Object.freeze({ tether: 'RMB' });
 /** The key half of verbChip, so a tracker cap and the aim chip name the same control. */
 export function verbChipKey(state, action) {
   const device = getPromptDevice();
   if (device === 'gamepad') return gamepadGlyphForAction(action) || '';
   if (device === 'touch') return 'TAP';
-  return AIM_MOUSE_BUTTON[action]
-    || resolveActionLabel(state || _promptState || defaultPromptState(_kbmScheme), action, { arrows: 'word' }) || '';
+  return resolveActionLabel(state || _promptState || defaultPromptState(_kbmScheme), action, { arrows: 'word' }) || '';
 }
 export function verbChip(state, action, verb) {
   const key = verbChipKey(state, action);

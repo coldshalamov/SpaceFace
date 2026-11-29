@@ -26,6 +26,16 @@ function playerEntity(state) {
 // The hub's doors and the rail inside every door wear the same glyphs (People is two figures).
 const doorGlyphSvg = stationDoorGlyphSvg;
 
+// The filled key on the next-step plate names the verb the step asks for, not the room it lives in.
+const HANDOFF_VERBS = {
+  market: 'Open the Market',
+  contracts: 'Open Jobs',
+  shipworks: 'Open the Shipyard',
+  bar: 'Go to People',
+  industry: 'Open Works',
+  undock: 'Undock',
+};
+
 export function createConcourseScreen(ctx, hooks = {}) {
   const el = document.createElement('section');
   el.className = 'sx-concourse';
@@ -105,24 +115,47 @@ export function createConcourseScreen(ctx, hooks = {}) {
         : '') +
       `</div>`;
 
+    // THE ONE NEXT STEP. While the opening guide is live it is the loudest thing on the deck: a
+    // berth plate carrying the step in plain words and one filled key that actually does it. The
+    // doors keep their summaries -- a stranger still reads where they are -- but the target door
+    // is the only lit one, and Service ship drops to a quiet key so exactly one thing is filled.
+    const handoffKey = (() => {
+      if (!handoff || !handoff.next) return null;
+      const t = handoff.target || {};
+      const modeAttr = (handoff.next.tradeMode === 'sell' || handoff.next.tradeMode === 'buy')
+        ? ` data-cc-handoff-mode="${handoff.next.tradeMode}"`
+        : '';
+      // A launch risk resolves at the service strip the pilot is already standing in front of: the
+      // key services the ship instead of walking them back to the screen they are on. With nothing
+      // serviceable there is no key -- the plate still says the step in words.
+      if (t.destination === 'concourse') {
+        if (!service.actionableItems || service.actionableItems.length === 0) return null;
+        return { label: 'Service the ship', attr: ' data-cc-handoff-act="service-all"' };
+      }
+      if (t.destination) {
+        return {
+          label: HANDOFF_VERBS[t.destination] || 'Go',
+          attr: ` data-cc-handoff="${escapeHtml(t.destination)}"${modeAttr}`,
+        };
+      }
+      if (t.action) return { label: HANDOFF_VERBS[t.action] || 'Go', attr: ` data-cc-handoff-act="${escapeHtml(t.action)}"` };
+      return null;
+    })();
+
     const handoffHtml = handoff && handoff.next
-      ? (() => {
-        const t = handoff.target || {};
-        const targetAttr = t.destination
-          ? ` data-cc-handoff="${escapeHtml(t.destination)}"`
-          : (t.action ? ` data-cc-handoff-act="${escapeHtml(t.action)}"` : '');
-        const modeAttr = (handoff.next.tradeMode === 'sell' || handoff.next.tradeMode === 'buy')
-          ? ` data-cc-handoff-mode="${handoff.next.tradeMode}"`
-          : '';
-        return `<aside class="sx-cc__teach" aria-label="First-visit guide">` +
-          `<button type="button" ${stationControlAttrs('handoff-step')} class="sx-cc__teach-go"${targetAttr}${modeAttr}>` +
-            `<span class="sx-cc__teach-step">Step ${handoff.doneCount + 1} of ${handoff.total}</span>` +
-            `<strong class="sx-cc__teach-title">${escapeHtml(handoff.next.title)}</strong>` +
-            `<span class="sx-cc__teach-text">${escapeHtml(handoff.next.text)}</span>` +
-          `</button>` +
+      // The berth's own line shape, at its strongest tone: the step in plain words, one filled gold
+      // key that does it, and the dismissal beside it. It is the only filled key on the deck while
+      // it is up (Service ship folds into its item row below), so there is one thing to press.
+      ? `<aside class="sx-cc__news" data-priority="high" aria-label="Next step">` +
+          `<span class="sx-cc__news-tag">Next step ${handoff.doneCount + 1} of ${handoff.total}</span>` +
+          `<p class="sx-cc__news-text"><strong>${escapeHtml(handoff.next.title)}.</strong> ${escapeHtml(handoff.next.text)}</p>` +
+          (handoffKey
+            ? `<button type="button" ${stationControlAttrs('handoff-step')} class="sx-cc-svc__primary"${handoffKey.attr}>` +
+                `<span class="sx-cc-svc__primary-label">${escapeHtml(handoffKey.label)}</span>` +
+              `</button>`
+            : '') +
           `<button type="button" ${stationControlAttrs('dismiss-handoff')} class="sx-cc__teach-x" data-cc-handoff-dismiss aria-label="${stationControlLabel('dismiss-handoff')} guide">${stationControlLabel('dismiss-handoff')}</button>` +
-        `</aside>`;
-      })()
+        `</aside>`
       : '';
 
     const primaryDisabled = service.ready || service.blocked;
@@ -154,17 +187,34 @@ export function createConcourseScreen(ctx, hooks = {}) {
         ? `<p class="sx-cc-svc__note is-warn">${escapeHtml(service.blockedReason)}</p>`
         : '');
 
-    const serviceHtml = `<section class="sx-cc__service" aria-label="Ship service">` +
-      `<div class="sx-cc-svc__top">` +
-        `<button type="button" ${stationControlAttrs('service-all')} class="sx-cc-svc__primary${service.ready ? ' is-ready' : ''}${service.blocked ? ' is-blocked' : ''}"` +
+    // While the guide owns the deck its key is the only filled one: Service ship folds into the
+    // item strip as one more dark key, so a stranger sees exactly one loud thing to press and the
+    // Repair/Refuel/Rearm row still does its job. When the guide's own step IS servicing the ship,
+    // the strip drops its duplicate -- one verb, one key.
+    const serviceInGuide = !!handoffKey && handoffKey.attr === ' data-cc-handoff-act="service-all"';
+    const servicePrimaryHtml = handoffKey
+      ? ''
+      : `<button type="button" ${stationControlAttrs('service-all')} class="sx-cc-svc__primary${service.ready ? ' is-ready' : ''}${service.blocked ? ' is-blocked' : ''}"` +
           ` data-cc-service-all${primaryDisabled ? ' aria-disabled="true"' : ''}` +
           `${service.blockedReason ? ` data-why="${escapeHtml(service.blockedReason)}"` : ''}` +
           ` aria-label="${escapeHtml(service.primaryLabel + (service.blockedReason ? '. ' + service.blockedReason : ''))}">` +
           `<span class="sx-cc-svc__primary-label">${escapeHtml(service.primaryLabel)}</span>` +
-        `</button>` +
+        `</button>`;
+    const serviceQuietHtml = handoffKey && !serviceInGuide
+      ? `<button type="button" ${stationControlAttrs('service-all')} class="sx-cc-svc__item is-needed"` +
+          ` data-cc-service-all${primaryDisabled ? ' aria-disabled="true"' : ''}` +
+          `${service.blockedReason ? ` data-why="${escapeHtml(service.blockedReason)}"` : ''}` +
+          ` aria-label="${escapeHtml(service.primaryLabel + (service.blockedReason ? '. ' + service.blockedReason : ''))}">` +
+          `<span class="sx-cc-svc__item-label">${escapeHtml(service.primaryLabel)}</span>` +
+        `</button>`
+      : '';
+
+    const serviceHtml = `<section class="sx-cc__service" aria-label="Ship service">` +
+      `<div class="sx-cc-svc__top">` +
+        servicePrimaryHtml +
         `<span class="sx-cc-svc__status">${escapeHtml(service.summaryLine)}</span>` +
       `</div>` +
-      `<div class="sx-cc-svc__items" role="group" aria-label="Individual ship services">${serviceItemsHtml}${decantBtnHtml}</div>` +
+      `<div class="sx-cc-svc__items" role="group" aria-label="Individual ship services">${serviceQuietHtml}${serviceItemsHtml}${decantBtnHtml}</div>` +
       yardNoticeHtml +
     `</section>`;
 
@@ -204,9 +254,12 @@ export function createConcourseScreen(ctx, hooks = {}) {
         `</div>` +
       `</header>` +
       newsHtml +
+      // The guide sits between the berth's own line and the open window over the 3D bay: where you
+      // are, then the one thing to do, then the ship you can see. Dismissed or finished, it is gone
+      // and the spacer takes the room back.
+      handoffHtml +
       `<div class="sx-cc__spacer" aria-hidden="true"></div>` +
       `<div class="sx-cc__lower">` +
-        handoffHtml +
         serviceHtml +
         doorsHtml +
       `</div>`;

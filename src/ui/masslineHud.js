@@ -23,6 +23,8 @@
 // nothing but its own DOM. Runs late in UPDATE_ORDER; every update exits immediately when the
 // master flag is off or the DOM is absent (headless-safe by construction).
 import { createSelectorRects } from './hudAvoidRects.js';
+import { displayedPlayerLine } from '../systems/input.js';
+import { representativeActorForId, representativePlayer, structuralActorIsSuperseded } from '../render/representativeCombatActors.js';
 import { frameCostFixOn } from '../render/frameCostSwitches.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import {
@@ -87,9 +89,9 @@ const VERDICT_CAUSE_COPY = Object.freeze({
   unobserved: 'UNGRADED',
 });
 /** True when a live release grade has been read for 0.6 s and a different ready candidate is aimed. */
-export function releaseVerdictYieldsToAim(state) {
+export function releaseVerdictYieldsToAim(state, acquisition = state?.masslineAcquisition) {
   const verdict = state && state.masslineReleaseVerdict;
-  const sel = state && state.masslineAcquisition && state.masslineAcquisition.selected;
+  const sel = acquisition?.selected;
   if (!verdict || !sel || sel.status !== 'ready' || sel.targetId == null || sel.targetId === verdict.targetId) return false;
   const age = finite(state.simTime) - (finite(verdict.untilSimTime) - MASSLINE_VERDICT_PILL_S);
   return age > 0.6;
@@ -766,7 +768,7 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 svg.ml2-ink[data-grade="good"] .ml2-ink-flown { stroke:rgba(232,226,212,0.34); }
 #sf-ml2 svg.ml2-ink[data-grade="messy"] .ml2-ink-ahead { stroke:rgba(255,208,138,0.9); stroke-dasharray:2 6; }
 #sf-ml2 svg.ml2-ink[data-grade="messy"] .ml2-ink-flown { stroke:rgba(255,208,138,0.4); }
-/* The throw and self-sling aims are words only ('RMB · THROW'): no ring, diamond or tick sits on
+/* The throw and self-sling aims are words only ('F · THROW'): no ring, diamond or tick sits on
    the target. The release ghost path draws where the throw will fly; the tag's colour names the
    timing. A degraded solution paints nothing at all. */
 #sf-ml2 .ml2-throw, #sf-ml2 .ml2-self { width:0; height:0; }
@@ -1014,12 +1016,23 @@ function throwCollateralSpots(state, throwState) {
 
 const EMPTY_HUD_OBJECT = Object.freeze({});
 
-function appendEntityFields(fields, cursor, state, id) {
+function lineAcquisition(state) {
+  const line = state.render?.combatLine;
+  return line?.managed ? line.acquisition : state.masslineAcquisition;
+}
+
+function acquisitionDisplayTarget(state, selected) {
+  if (selected?.targetId == null) return null;
+  const actor = representativeActorForId(state, selected.targetId);
+  const structural = actor ? null : state.entities?.get?.(selected.targetId);
+  const target = actor || (structuralActorIsSuperseded(state, structural) ? null : structural);
+  return target?.pos && target.alive !== false
+    && (selected.occupantGeneration ?? null) === (target.occupantGeneration ?? null) ? target : null;
+}
+
+function appendEntityFields(fields, cursor, state, id, entity = state.entities?.get?.(id)) {
   if (id == null) return cursor;
   fields[cursor++] = id;
-  const entity = state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(id)
-    : null;
   fields[cursor++] = entity && entity.alive !== false;
   fields[cursor++] = entity && entity.pos && entity.pos.x;
   fields[cursor++] = entity && entity.pos && entity.pos.z;
@@ -1159,6 +1172,7 @@ function writeMasslineHudFields(fields, state, player) {
   fields[index++] = remoteLine && remoteLine.targetShare;
   const seedAim = state.massSeed && state.massSeed.latchPreview;
   fields[index++] = seedAim && seedAim.targetId;
+  fields[index++] = seedAim && seedAim.occupantGeneration;
   fields[index++] = seedAim ? seedAim.isMassSeedTetherEligible : null;
   fields[index++] = seedAim && seedAim.word;
   fields[index++] = bridle.phase;
@@ -1188,6 +1202,7 @@ function writeMasslineHudFields(fields, state, player) {
   fields[index++] = selected.status;
   fields[index++] = selected.reason;
   fields[index++] = selected.targetId;
+  fields[index++] = selected.occupantGeneration;
   fields[index++] = selected.confidence;
   fields[index++] = selected.intentLabel;
   fields[index++] = selected.context;
@@ -1195,6 +1210,7 @@ function writeMasslineHudFields(fields, state, player) {
   fields[index++] = selected.targetType;
   fields[index++] = receipt.id;
   fields[index++] = !!(playerState.tether && playerState.tether.active);
+  fields[index++] = displayedPlayerLine(state)?.attachmentId;
   // VERB-29: the orbit ring repaints when the assist engages or the held radius shifts; the
   // anchor's drift is covered by appendEntityFields on the tether target below. The quiescent
   // gate already disqualifies every non-tethered frame, so this stays off the idle path.
@@ -1280,7 +1296,7 @@ function writeMasslineHudFields(fields, state, player) {
     throwState.releaseTarget && throwState.releaseTarget.targetId,
   );
   index = appendEntityFields(fields, index, state, selfSolution.targetId);
-  index = appendEntityFields(fields, index, state, selected.targetId);
+  index = appendEntityFields(fields, index, state, selected.targetId, acquisitionDisplayTarget(state, selected));
   index = appendEntityFields(fields, index, state, bridle.sourceId);
   // A release receipt follows its original body, including its movement or retirement.
   index = appendEntityFields(fields, index, state, verdict && verdict.targetId);
@@ -1505,13 +1521,20 @@ export const masslineHud = {
     };
   },
 
-  _clearLineReceipt() {
-    if (this.state) this.state.masslineReleaseVerdict = null;
-    clearHudSignature(this.state, 'masslineHud');
+  clearSubmittedLineMark() {
+    this._submittedPreviewDirty = true;
+    this._submittedPreviewAt = -Infinity;
     if (this._dom) this._hideAcquisitionPreview(this._dom);
   },
 
+  _clearLineReceipt() {
+    this.clearSubmittedLineMark();
+    if (this.state) this.state.masslineReleaseVerdict = null;
+    clearHudSignature(this.state, 'masslineHud');
+  },
+
   destroy() {
+    this._submittedPreviewAt = -Infinity;
     for (const off of this._receiptLifecycleUnsubs || []) if (typeof off === 'function') off();
     this._receiptLifecycleUnsubs = [];
     this._lineStrainReadout?.destroy();
@@ -1541,7 +1564,7 @@ export const masslineHud = {
     if (!dom) return;
     if (state.mode !== 'flight' || (state.ui && state.ui.docked)) { this._hideAll(); return; }
     const w2s = this.helpers && this.helpers.worldToScreen;
-    const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
+    const player = representativePlayer(state) || state.entities?.get?.(state.playerId);
     if (typeof w2s !== 'function' || !player || !player.alive) { this._hideAll(); return; }
 
     const ml2 = state.massline2 || EMPTY_HUD_OBJECT;
@@ -1566,10 +1589,11 @@ export const masslineHud = {
       // A ready billboard follows the presented camera even when the sim receipt is quiet.
       if (layoutChanged || dom.previewEl.classList.contains('ml2-ready-detonator')
         || dom.previewEl.classList.contains('ml2-visor-latch')) {
-        this._queueAcquisitionPreview(dom, state, player, w2s, hud);
+        this._submittedPreviewDirty = true;
       }
       return;
     }
+    this._submittedPreviewDirty = true;
     const reducedMotion = !!(state.settings && state.settings.video && state.settings.video.motionReduce)
       || !!(state.settings && state.settings.accessibility
         && state.settings.accessibility.motionPreference === 'reduce');
@@ -1577,7 +1601,6 @@ export const masslineHud = {
     const reducedFlash = !!(state.settings && state.settings.accessibility
       && state.settings.accessibility.flashReduce);
     setClass(dom.root, 'ml2-reduced-flash', reducedFlash);
-    this._queueAcquisitionPreview(dom, state, player, w2s, hud);
     this._updateThrowMark(dom, ml2.throw, state, w2s);
     this._updateSelfMark(dom, ml2.throw, state, w2s);
     this._updateThreatMark(dom, state, w2s);
@@ -1594,6 +1617,37 @@ export const masslineHud = {
     }
   },
 
+  // The frame owner calls this only after an uncovered flight draw succeeded.
+  paintSubmittedLineMark(state, previousMark = null, acquisition = lineAcquisition(state)) {
+    const dom = this._dom;
+    const source = representativePlayer(state) || state.entities?.get?.(state.playerId);
+    const w2s = this.helpers?.worldToScreen;
+    if (!dom || !massline2Flag('enabled') || state.mode !== 'flight' || state.ui?.docked
+      || !source?.alive || typeof w2s !== 'function') return null;
+    if (previousMark && (previousMark.sourceId !== source.id
+      || previousMark.sourceGeneration !== (source.occupantGeneration ?? null)
+      || !acquisitionDisplayTarget(state, previousMark.selected) || higherWorldPromptActive())) {
+      this.clearSubmittedLineMark();
+      previousMark = null;
+    }
+    const line = state.render?.combatLine;
+    const selected = acquisition?.selected;
+    const followsActor = (selected?.status === 'ready' && representativeActorForId(state, selected.targetId))
+      || (previousMark?.selected.status === 'ready' && representativeActorForId(state, previousMark.selected.targetId));
+    const visibleLine = previousMark && displayedPlayerLine(state);
+    const tethered = visibleLine && visibleLine.remote !== true
+      && (line?.managed || state.player?.remoteMassline?.active !== true);
+    const now = globalThis.performance?.now() ?? Date.now();
+    if (!followsActor && !tethered && this._submittedPreviewDirty === false) return previousMark;
+    if (!followsActor && !tethered && frameCostFixOn('hudBreadth') && now - this._submittedPreviewAt < 1000 / 15) {
+      return previousMark;
+    }
+    this._submittedPreviewDirty = false;
+    this._submittedPreviewAt = now;
+    const hud = this.registry?.get?.('ui')?.hud;
+    return this._updateAcquisitionPreview(dom, state, source, w2s, hud, acquisition) ?? null;
+  },
+
   _hideSwarmJargon(dom) {
     setStyle(dom.snagMark, 'display', 'none');
     setStyle(dom.btPill, 'display', 'none');
@@ -1604,48 +1658,20 @@ export const masslineHud = {
     this._cadenceReadout?.hide();
   },
 
-  // HUD-FRAME-BREADTH: the acquisition preview solve runs on the HUD's budgeted
-  // 'massline-preview' job at 15 Hz where a scheduler is live (?rfx=-hudBreadth keeps the
-  // per-frame solve). Without a live scheduler the call is a straight pass-through.
-  _registerPreviewTask(hud) {
-    try {
-      const tasks = (hud && hud.frameTasks)
-        || this.registry?.get?.('ui')?.hud?.frameTasks;
-      if (!tasks || typeof tasks.register !== 'function') return null;
-      this._previewJobRanAt = -Infinity;
-      return tasks.register('massline-preview', () => {
-        this._previewJobRanAt = (typeof performance !== 'undefined' && performance.now)
-          ? performance.now() : Date.now();
-        if (!frameCostFixOn('hudBreadth') || !this._previewQueued) return;
-        this._previewQueued = false;
-        const a = this._previewArgs;
-        if (a) this._updateAcquisitionPreview(a.dom, a.state, a.player, a.w2s, a.hud);
-      }, { hz: 15 });
-    } catch (_) { return null; }
-  },
-  _queueAcquisitionPreview(dom, state, player, w2s, hud) {
-    const a = this._previewArgs || (this._previewArgs = {});
-    a.dom = dom; a.state = state; a.player = player; a.w2s = w2s; a.hud = hud;
-    const nowMs = (typeof performance !== 'undefined' && performance.now)
-      ? performance.now() : Date.now();
-    a.at = nowMs;
-    const task = this._previewTask !== undefined ? this._previewTask
-      : (this._previewTask = this._registerPreviewTask(hud));
-    if (task && frameCostFixOn('hudBreadth') && nowMs - this._previewJobRanAt < 250) {
-      this._previewQueued = true;
-      return;
-    }
-    this._previewQueued = false;
-    this._updateAcquisitionPreview(dom, state, player, w2s, hud);
-  },
-
   // The pre-latch answer to "what will the Massline grab?" (PHYSICAL_PLAY_GRAMMAR §7.1, rule 2).
   //
   // A MARK sits on the candidate and a caption sits beside it. There is deliberately NO line back
   // to the ship: a dashed player-to-target link reads as a second cable and claims an attachment
   // that does not exist yet — only the real rendered Massline may connect the player to an object.
   // A ready visor caption can have a short mark-to-caption leader. Only the real cable joins bodies.
-  _updateAcquisitionPreview(dom, state, player, w2s, hud) {
+  _updateAcquisitionPreview(dom, state, player, w2s, hud, receipt = lineAcquisition(state)) {
+    const source = player;
+    player = representativePlayer(state) || player;
+    const displayedLine = displayedPlayerLine(state);
+    const managedLine = state.render?.combatLine?.managed === true;
+    const remoteActive = managedLine ? displayedLine?.remote === true
+      : state.player?.remoteMassline?.active === true;
+    const tethered = !!displayedLine && !remoteActive;
     // X3: on a flight glass the bracket says a plain verb at the target ("GRAB", "TOO HEAVY"),
     // never the mass/tonnage register. The number stays on the target dossier.
     const quietTelemetry = isSwarmGlass(state) || isAdventureFlight(state);
@@ -1653,7 +1679,7 @@ export const masslineHud = {
     // nothing must still say so, in words, at the spot it was aimed.
     // INF-015: a successful latch clears the pill at once — the tether mirror is the truth,
     // not the pill timer.
-    if (state.masslineDenial && state.player && state.player.tether && state.player.tether.active) {
+    if (state.masslineDenial && tethered) {
       state.masslineDenial = null;
     }
     const denial = state.masslineDenial;
@@ -1665,35 +1691,34 @@ export const masslineHud = {
     // A grade while the line is up is stale (re-latch). A failure can land in the
     // same tick the mirror still says active — that pill is the snap, keep it.
     // tether:latched clears a failure once a new line is actually up.
-    if (state.masslineReleaseVerdict && state.player && state.player.tether && state.player.tether.active
+    if (state.masslineReleaseVerdict && tethered
         && state.masslineReleaseVerdict.broke !== true && state.masslineReleaseVerdict.severed !== true) {
       state.masslineReleaseVerdict = null;
     }
     // THROW-01: a grade must not hide the aim tag of the NEXT target the pilot is already lining up.
-    if (releaseVerdictYieldsToAim(state)) state.masslineReleaseVerdict = null;
+    if (releaseVerdictYieldsToAim(state, receipt)) state.masslineReleaseVerdict = null;
     const verdict = state.masslineReleaseVerdict;
     if (verdict && !isSwarmGlass(state) && finite(state.simTime) < finite(verdict.untilSimTime)) {
       return this._renderVerdictPill(dom, state, player, w2s, verdict);
     }
     if (verdict) state.masslineReleaseVerdict = null;   // expired — free the quiescent path
     const snarePreview = state.player && state.player.masslineSnarePreview;
-    const remoteActive = !!(state.player && state.player.remoteMassline && state.player.remoteMassline.active);
     const bridleSetup = state.masslineBridle;
     if (bridleSetup && bridleSetup.phase === 'select_endpoint_b' && !remoteActive) {
-      this._updateTwinBridlePreview(dom, bridleSetup, state, w2s);
+      this._updateTwinBridlePreview(dom, bridleSetup, state, w2s, receipt);
       return;
     }
     if (snarePreview && snarePreview.valid && !remoteActive) {
       this._updateSnarePreview(dom, snarePreview, w2s);
       return;
     }
-    const receipt = state.masslineAcquisition;
-    const selected = receipt && receipt.selected;
-    const tethered = !!(state.player && state.player.tether && state.player.tether.active);
+    const selected = receipt?.selected;
     const seedAim = !tethered && state.massSeed && state.massSeed.latchPreview;
     if (seedAim && seedAim.word && Number.isFinite(seedAim.x) && Number.isFinite(seedAim.z)
       && (!selected || selected.targetId !== seedAim.targetId)) {
-      return this._renderSeedLatchPreview(dom, state, player, w2s, seedAim);
+      const seed = acquisitionDisplayTarget(state, seedAim);
+      if (seed?.type !== 'massSeed') return this._hideAcquisitionPreview(dom);
+      return this._renderSeedLatchPreview(dom, state, player, w2s, seedAim, seed, source);
     }
     // OPENING-1b (doc 20 rule 2): holding a throwable, the one world tag says the throw verb (live binding)
     // on the held body, and lights while the rope's release window is open - Adventure, like Swarm.
@@ -1701,8 +1726,8 @@ export const masslineHud = {
       return this._renderHeldThrowCue(dom, state, player, w2s);
     }
     if (!selected || tethered || higherWorldPromptActive()) return this._hideAcquisitionPreview(dom);
-    const target = state.entities && state.entities.get ? state.entities.get(selected.targetId) : null;
-    if (!target || !target.pos) return this._hideAcquisitionPreview(dom);
+    const target = acquisitionDisplayTarget(state, selected);
+    if (!target) return this._hideAcquisitionPreview(dom);
     // The aim tag names a thing to grab: never the pilot's own hull, nor anything riding on it.
     if (target.id === state.playerId || (player && player.pos && Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) < 16)) {
       return this._hideAcquisitionPreview(dom);
@@ -1734,10 +1759,6 @@ export const masslineHud = {
       && state.run?.wave === 5 && state.run.phase === 'active' && isSwarmGlass(state);
     const read = resolveMasslineBracketRead(selected.status, selected.reason);
     const seedPreview = target.type === 'massSeed' ? massSeedLatchPreview(target) : null;
-    if (seedPreview) {
-      selected.isMassSeedTetherEligible = seedPreview.isMassSeedTetherEligible;
-      selected.seedStateWord = seedPreview.word;
-    }
     const seedText = masslineSeedPreviewText(seedPreview);
     // F4: a latchable body with mass answers the swing question on the same caption line.
     const playerMass = lineBodyMassT(player);
@@ -1806,6 +1827,23 @@ export const masslineHud = {
     for (const name of ['ready', 'blocked', 'protected', 'out-of-range', 'cooldown', 'invalid']) {
       setClass(dom.previewEl, `ml2-preview-${name}`, selected.status === name);
     }
+    return this._displayedAcquisition(state, source, receipt);
+  },
+
+  _displayedAcquisition(state, source, receipt) {
+    const { selected } = receipt;
+    return Object.freeze({
+      submittedPicture: true,
+      displayed: true,
+      sourceId: source.id ?? state.playerId,
+      sourceGeneration: source.occupantGeneration ?? null,
+      id: receipt.id,
+      publishedTick: receipt.publishedTick,
+      validUntil: receipt.validUntil,
+      worldEpoch: receipt.worldEpoch,
+      admissionGeneration: receipt.admissionGeneration,
+      selected: Object.freeze({ ...selected }),
+    });
   },
 
   _renderHeldThrowCue(dom, state, player, w2s) {
@@ -1834,10 +1872,9 @@ export const masslineHud = {
   },
 
   // VERB-25 — a mass seed under the cursor uses the same preview caption, not a second mark.
-  // A locking seed is not an acquisition candidate; this reads the preview massSeed published.
-  _renderSeedLatchPreview(dom, state, player, w2s, preview) {
+  _renderSeedLatchPreview(dom, state, player, w2s, preview, seed, source) {
     if (higherWorldPromptActive()) return this._hideAcquisitionPreview(dom);
-    const screen = projectWorld(w2s, preview.x, preview.z);
+    const screen = projectWorld(w2s, seed.pos.x, seed.pos.z);
     if (!finiteProjection(screen)) return this._hideAcquisitionPreview(dom);
     const viewportWidth = viewportExtent('innerWidth', 'clientWidth', 1440);
     const viewportHeight = viewportExtent('innerHeight', 'clientHeight', 900);
@@ -1849,10 +1886,11 @@ export const masslineHud = {
     const cueY = pinned ? pinned.y : screen.y;
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
     if (!offscreen && pointUnderHud(cueX, cueY, liveObstacles, 18)) return this._hideAcquisitionPreview(dom);
-    const text = masslineSeedPreviewText(preview);
+    const livePreview = massSeedLatchPreview(seed);
+    const text = masslineSeedPreviewText(livePreview.word === 'HOLDS' ? preview : livePreview);
     const placed = placeHudBracketWords(this, dom.previewEl, text,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles);
-    const holds = preview.isMassSeedTetherEligible === true;
+    const holds = preview.word === 'HOLDS' && livePreview.word === 'HOLDS';
     setStyle(dom.previewMark, 'display', 'block');
     setStyle(dom.previewSourceMark, 'display', 'none');
     setStyle(dom.previewMark, 'transform', `translate3d(${Math.round(cueX)}px, ${Math.round(cueY)}px, 0)`);
@@ -1881,6 +1919,11 @@ export const masslineHud = {
     for (const name of ['ready', 'blocked', 'protected', 'out-of-range', 'cooldown', 'invalid']) {
       setClass(dom.previewEl, `ml2-preview-${name}`, !holds && name === 'invalid');
     }
+    if (!holds || offscreen || !Number.isSafeInteger(preview.occupantGeneration) || preview.occupantGeneration <= 0) return null;
+    return this._displayedAcquisition(state, source, {
+      id: `mass-seed-latch:${preview.targetId}:${preview.occupantGeneration}`,
+      selected: { targetId: preview.targetId, occupantGeneration: preview.occupantGeneration, status: 'ready' },
+    });
   },
 
   // M3 denial pill: a 1.2 s floor caption at the denied target (or just under the ship when the
@@ -2006,6 +2049,7 @@ export const masslineHud = {
 
   _hideAcquisitionPreview(dom) {
     setStyle(dom.previewEl, 'display', 'none');
+    if (dom.previewEl.textContent) dom.previewEl.textContent = '';
     setAttr(dom.previewEl, 'data-throw-cue', '0');
     setAttr(dom.previewEl, 'data-window', '0');
     setBracketShape(dom.previewMark, '');
@@ -2062,7 +2106,7 @@ export const masslineHud = {
     }
   },
 
-  _updateTwinBridlePreview(dom, setup, state, w2s) {
+  _updateTwinBridlePreview(dom, setup, state, w2s, receipt = lineAcquisition(state)) {
     const sourceEntity = state.entities?.get ? state.entities.get(setup.sourceId) : null;
     if (!sourceEntity || !sourceEntity.pos) {
       this._hideAcquisitionPreview(dom);
@@ -2082,11 +2126,10 @@ export const masslineHud = {
     setStyle(dom.previewSourceMark, 'transform', `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0)`);
     setClass(dom.previewSourceMark, 'ml2-offscreen', sourceScreen.onScreen === false);
 
-    const receipt = state.masslineAcquisition;
-    const selected = receipt && receipt.selected;
-    const targetEntity = selected && state.entities?.get ? state.entities.get(selected.targetId) : null;
+    const selected = receipt?.selected;
+    const targetEntity = selected ? acquisitionDisplayTarget(state, selected) : null;
     const sameEndpoint = !!(targetEntity && targetEntity.id === sourceEntity.id);
-    const pairDenial = setup.lastDenial && setup.lastDenialTargetId === selected?.targetId
+    const pairDenial = setup.lastDenial && setup.lastDenialTargetId === targetEntity?.id
       ? setup.lastDenial
       : null;
     const targetScreen = targetEntity && targetEntity.pos

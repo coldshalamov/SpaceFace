@@ -350,6 +350,10 @@ const STYLE_ID = 'sf-automation-style';
 // A desktop window 760px wide or narrower. A phone (data-sf-mobile) has its own sheet in
 // orrery/mobileScreenLayouts.js, so these rules leave it alone.
 const AU_NARROW = 'html:root:not([data-sf-mobile="1"]) body #screens #sf-automation.au-orrery';
+// the flat-system block at the end of the sheet: one :root above every rule above it, on every size for the
+// plate and the words, on desktop only for the keys' geometry (the phone sheet keeps its own layout)
+const AU_FLAT = 'html:root:root body #screens #sf-automation.au-orrery';
+const AU_FLAT_D = 'html:root:root:not([data-sf-mobile="1"]) body #screens #sf-automation.au-orrery';
 const CSS = `
 /* Operations board on the shared plate vocabulary (styles/menu.css): one flat dark surface, a
    19px title, tabs and buttons that match Settings / Codex / Help, IBM Plex for words and Plex
@@ -1026,6 +1030,44 @@ ${AU_NARROW} .au-summary > .au-metric .v { margin-top: 3px; }
   ${AU_NARROW} .au-summary > .au-metric:hover { padding: 5px 8px 6px; }
   ${AU_NARROW} .au-summary > .au-metric .s { text-wrap: balance; }
 }
+
+/* ---- the flat system (src/ui/orrery/stationFlatLayouts.js) ---------------------------------- */
+/* The panel speaks the game's flat system: a flat plate, flat dark keys and one flat gold key, every label in
+   sentence case without tracking. The arc rail and its Hand under the tabs are retired (a tab is a key, as on
+   every other tab strip); no ring, bead or beam carries a glow. */
+${AU_FLAT} { background: #141416; border: 1px solid rgb(255 255 255 / .13); }
+${AU_FLAT} :where(*) { text-shadow: none; }
+${AU_FLAT} :is(.au-title, .au-close, .au-credits, .au-income .lbl, .au-captxt, .au-flow__cap, .au-node__t i, .au-tab, .au-kicker, .au-metric .k,
+  .au-section-h, .au-flow-k, .au-pill, .au-program-label, .au-card button, .au-route__from, .au-route__to, .au-cta) {
+  text-transform: none !important; letter-spacing: 0 !important; }
+${AU_FLAT} :is(.au-income .lbl, .au-captxt, .au-flow__cap, .au-node__t i, .au-kicker, .au-metric .k, .au-section-h, .au-flow-k, .au-route__from) {
+  color: rgb(242 240 234 / .64); }
+${AU_FLAT} .au-title { font-size: 24px; line-height: 1.15; }
+${AU_FLAT} .au-title::before { content: none; display: none; }
+${AU_FLAT} .au-node[data-live="1"] .au-node__ring { box-shadow: none; }
+${AU_FLAT} button.au-node__ring:hover, ${AU_FLAT} .au-node.is-conducted .au-node__ring { box-shadow: none; border-color: #f2b950; }
+${AU_FLAT} .au-node__beam i, ${AU_FLAT} .au-node__beam b, ${AU_FLAT} .au-route__beam i { box-shadow: none; }
+${AU_FLAT} :is(.au-shop, .au-empty, .au-summary) { border-color: rgb(255 255 255 / .13); background: #0f1012; }
+${AU_FLAT} .au-shop:hover, ${AU_FLAT} .au-shop:focus-within { border-color: rgb(255 255 255 / .13); background: #0f1012; }
+${AU_FLAT} .au-summary > .au-metric, ${AU_FLAT} .au-summary > .au-metric:hover { box-shadow: -1px 0 0 rgb(255 255 255 / .08), 0 -1px 0 rgb(255 255 255 / .08); }
+/* tabs are keys: the current one by its gold edge */
+${AU_FLAT_D} .au-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 6px; width: auto; }
+${AU_FLAT_D} .au-tabs::before { content: none; display: none; }
+${AU_FLAT_D} .au-tab, ${AU_FLAT_D} .au-tab:nth-child(2), ${AU_FLAT_D} .au-tab:nth-child(3) {
+  margin-top: 0; padding: 5px 12px; border: 1px solid rgb(255 255 255 / .13); border-radius: 6px; background: #1a1a1d; color: #f2f0ea; text-decoration: none; }
+${AU_FLAT_D} .au-tab:hover { background: #26262a; color: #f2f0ea; }
+${AU_FLAT_D} .au-tab.active { background: rgb(242 185 80 / .14); border-color: #f2b950; color: #ffd98c; }
+${AU_FLAT_D} .au-tab::before, ${AU_FLAT_D} .au-tab::after { content: none !important; display: none !important; }
+${AU_FLAT_D} .au-close { text-decoration: none; padding: 5px 12px; border: 1px solid rgb(255 255 255 / .13); border-radius: 6px; background: #1a1a1d; color: #f2f0ea; }
+${AU_FLAT_D} .au-close:hover { background: #26262a; color: #f2f0ea; }
+/* every verb in a rung is a dark key; the board's one verb is the flat gold key */
+${AU_FLAT_D} .au-card button { min-height: 30px; padding: 4px 12px; border: 1px solid rgb(255 255 255 / .13); border-radius: 6px; background: #1a1a1d; color: #f2f0ea;
+  text-decoration: none; font-size: 13px; }
+${AU_FLAT_D} .au-card button:hover:not(:disabled) { background: #26262a; color: #f2f0ea; text-decoration: none; }
+${AU_FLAT_D} .au-card button:disabled { border-color: rgb(255 255 255 / .08); background: #1a1a1d; color: rgb(242 240 234 / .64); text-decoration: none; }
+${AU_FLAT_D} .au-cta { clip-path: none; border: 1px solid #f2b950; border-radius: 8px; background: #f2b950; color: #141414; box-shadow: none; filter: none; translate: none;
+  font-size: 15px; font-weight: 700; padding: 8px 18px; }
+${AU_FLAT_D} .au-cta:hover, ${AU_FLAT_D} .au-cta:active { background: #ffcf5c; border-color: #ffcf5c; box-shadow: none; filter: none; translate: none; }
 `;
 
 function injectStyle() {

@@ -638,9 +638,9 @@ function buildPlate(clip, view, geo, { ghost = null } = {}) {
   plate.appendChild(el('p', 'orr-clip__sub', subLineFor(clip)));
   const win = trimmedWindow(clip, view.trims);
   plate.appendChild(el('p', 'orr-clip__bounds',
-    fmtClipSeconds(win.startTick, win.tickRate) + ' – ' + fmtClipSeconds(win.endTick, win.tickRate) + ' S'));
+    fmtClipSeconds(win.startTick, win.tickRate) + ' – ' + fmtClipSeconds(win.endTick, win.tickRate) + ' s'));
   plate.appendChild(el('p', 'orr-clip__tickcode',
-    'TICK ' + win.startTick + '–' + win.endTick + (clip.seed == null ? '' : ' · SEED ' + clip.seed)));
+    'Tick ' + win.startTick + '–' + win.endTick + (clip.seed == null ? '' : ' · seed ' + clip.seed)));
   const gaugeBox = el('div', 'orr-clip__gauge');
   const gaugeSvg = svg('svg', { class: 'orr-svg', 'aria-hidden': 'true' });
   gaugeSvg.setAttribute('viewBox', '0 0 46 46');
@@ -724,9 +724,9 @@ function layoutReel(view) {
     for (let i = from; i <= to; i += 1) items.push({ clip: clips[i], d: i - view.chosenIdx });
   } else {
     const ghosts = [
-      { label: 'A STUNT', sub: 'LAND A NAMED TRICK', kind: 'trick' },
-      { label: 'A KILL', sub: 'SCORE A KILL', kind: 'kill' },
-      { label: 'A SAVE', sub: 'PULL OFF A SAVE', kind: 'save' },
+      { label: 'A stunt', sub: 'Land a named trick', kind: 'trick' },
+      { label: 'A kill', sub: 'Score a kill', kind: 'kill' },
+      { label: 'A save', sub: 'Pull off a save', kind: 'save' },
     ];
     layoutGhosts(view, geo, railW, cx, ghosts);
     return;
@@ -863,7 +863,7 @@ async function doExport(view) {
   if (view.disposed) return;
   if (outcome.ok) {
     exportedKeys.add(clipStableKey(clip) + '|' + view.format);
-    if (view.readout) view.readout.textContent = 'EXPORTED ' + outcome.filename + ' (' + outcome.source + ')';
+    if (view.readout) view.readout.textContent = 'Exported ' + outcome.filename + ' (' + outcome.source + ')';
     cue('confirm');
     buildExportLamp(view);
   } else {
@@ -880,14 +880,14 @@ function buildExportLamp(view) {
   const lamp = document.createElement('button');
   lamp.type = 'button';
   if (!clip) {
-    lamp.textContent = 'FLY TO MAKE ONE';
+    lamp.textContent = 'Fly to make one';
     lamp.setAttribute('aria-label', 'Fly to make a clip');
     lamp.addEventListener('click', () => { cue('confirm'); flyToMakeOne(view.ctx); });
     view.lampSlot.appendChild(lamp);
     dressLampKey(lamp);
     return;
   }
-  lamp.textContent = 'EXPORT';
+  lamp.textContent = 'Export';
   const overwrite = exportedKeys.has(clipStableKey(clip) + '|' + view.format);
   lamp.setAttribute('aria-label', overwrite ? 'Export clip (hold to overwrite)' : 'Export clip');
   view.lampSlot.appendChild(lamp);
@@ -895,7 +895,7 @@ function buildExportLamp(view) {
     const hold = attachHoldVerb(lamp, { ms: 600, onFire: () => { view.exportFiredAt = Date.now(); doExport(view); } });
     view.holds.push(hold);
     wireHoldFeeds(lamp, hold);
-    dressLampKey(lamp, { hold: true, note: 'OVERWRITE' });
+    dressLampKey(lamp, { hold: true, note: 'Overwrite' });
     lamp.addEventListener('click', () => {
       if (Date.now() - (view.exportFiredAt || 0) < 500) return;
       cue('deny');
@@ -913,7 +913,7 @@ function doDelete(view) {
   const director = view.director;
   if (!clip || !director || typeof director.clear !== 'function' || typeof director.mark !== 'function') {
     cue('deny');
-    if (view.readout) view.readout.textContent = 'NOTHING TO DELETE';
+    if (view.readout) view.readout.textContent = 'Nothing to delete';
     return;
   }
   if (clip.kind === 'set-piece') removeRecordedSetPieceClip(clip.id);
@@ -935,8 +935,8 @@ function doDelete(view) {
   buildVerbs(view);
   if (view.readout) {
     view.readout.textContent = view.clips.length
-      ? 'DELETED ' + (clip.label || 'MOMENT') + ' — ' + view.clips.length + ' LEFT'
-      : 'Choose FLY TO MAKE ONE, then fight or perform a tether trick. Open Pause → Media → Clips, choose a moment, then EXPORT.';
+      ? 'Deleted ' + (clip.label || 'moment') + ' — ' + view.clips.length + ' left'
+      : 'Choose Fly to make one, then fight or perform a tether trick. Open Pause → Media → Clips, choose a moment, then export.';
   }
   cue('confirm');
 }
@@ -949,7 +949,7 @@ function doPlayInReplay(view) {
   const ticks = recording ? Math.max(0, recording.ticks | 0) : 0;
   if (!recording || !(ticks > 0)) {
     cue('deny');
-    if (view.readout) view.readout.textContent = 'NO TAPE — FLY TO RECORD BEFORE REPLAYING A MOMENT';
+    if (view.readout) view.readout.textContent = 'No tape — fly to record before replaying a moment';
     return;
   }
   const win = trimmedWindow(clip, view.trims);
@@ -960,7 +960,7 @@ function doPlayInReplay(view) {
     openReplay(rootEl, ctx, { recording, setPiece: clip.kind === 'set-piece' ? clip : null });
   } else {
     cue('confirm');
-    if (view.readout) view.readout.textContent = 'TAPE CUED AT TICK ' + win.startTick + ' — PAUSE › REPLAY OPENS THIS WINDOW';
+    if (view.readout) view.readout.textContent = 'Tape cued at tick ' + win.startTick + ' — Pause › Replay opens this window';
   }
 }
 
@@ -973,13 +973,13 @@ function buildVerbs(view) {
   list.setAttribute('aria-label', 'Clip actions');
   const playLi = el('li');
   playLi.dataset.bank = '1';
-  const play = el('button', 'dp-lit__item', 'PLAY-IN-REPLAY');
+  const play = el('button', 'dp-lit__item', 'Play in replay');
   play.type = 'button';
   play.addEventListener('click', () => doPlayInReplay(view));
   playLi.appendChild(play);
   const delLi = el('li');
   delLi.dataset.bank = '1';
-  const del = el('button', 'dp-lit__item', 'DELETE');
+  const del = el('button', 'dp-lit__item', 'Delete');
   del.type = 'button';
   del.setAttribute('aria-label', 'Delete clip (hold to confirm)');
   const hold = attachHoldVerb(del, { ms: 600, onFire: () => { view.deleteFiredAt = Date.now(); doDelete(view); } });
@@ -988,7 +988,7 @@ function buildVerbs(view) {
   del.addEventListener('click', () => {
     if (Date.now() - (view.deleteFiredAt || 0) < 500) return;
     cue('deny');
-    if (view.readout) view.readout.textContent = 'HOLD DELETE TO CONFIRM — IT DROPS THE MOMENT';
+    if (view.readout) view.readout.textContent = 'Hold Delete to confirm — it drops the moment';
   });
   delLi.appendChild(del);
   list.append(playLi, delLi);
@@ -1095,7 +1095,7 @@ function buildDial(view) {
 }
 
 function reelLegend(view) {
-  if (!view.clips.length) return 'Choose FLY TO MAKE ONE, then fight or perform a tether trick. Open Pause → Media → Clips, choose a moment, then EXPORT.';
+  if (!view.clips.length) return 'Choose Fly to make one, then fight or perform a tether trick. Open Pause → Media → Clips, choose a moment, then export.';
   return 'DRAG A WINDOW EDGE TO RESIZE · [ AND ] TRIM · ARROW KEYS SCRUB';
 }
 
@@ -1162,10 +1162,10 @@ function buildContent(container, ctx) {
 
   const read = el('div', 'orr-clips__read');
   const countEl = el('div', 'orr-clips__count', '0');
-  const countLabel = el('div', 'orr-clips__count-label', pluralWord(clips.length, 'CLIP', 'CLIPS'));
+  const countLabel = el('div', 'orr-clips__count-label', pluralWord(clips.length, 'clip', 'clips'));
   const runtimeEl = el('div', 'orr-clips__runtime');
   const runtimeNum = el('span', 'orr-clips__runtime-num', '0.0');
-  runtimeEl.append(runtimeNum, el('span', 'orr-clips__runtime-unit', ' S TOTAL'));
+  runtimeEl.append(runtimeNum, el('span', 'orr-clips__runtime-unit', ' s total'));
   read.append(countEl, countLabel, runtimeEl);
   container.append(read);
   view.countCounter = createCounter(countEl);

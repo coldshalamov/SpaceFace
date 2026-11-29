@@ -21,7 +21,7 @@ import { COMMODITIES } from '../../data/commodities.js';
 import { ORES, ASTEROIDS } from '../../data/mining.js';
 import { FACTION_META } from '../../data/factions.js';
 import { createListControls } from '../listControls.js';
-import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionLabel, resolveActionCodes } from '../../systems/input.js';
+import { formatBindingCode, resolveActionLabel, resolveActionCodes } from '../../systems/input.js';
 import { powersFireOnPress } from '../../systems/powerVerbs.js';
 import { staticVerbSentence } from '../../data/arsenalWords.js';
 import { resolveArsenalPresentation } from '../../data/arsenalPresentation.js';
@@ -101,10 +101,7 @@ function liveBoostLabel(state) {
 }
 
 function liveLineLabel(state) {
-  const mouse = MOUSE_ACTION_LABELS.tether || 'RMB';
-  const kb = resolveActionLabel(state, 'tether', { sep: ' / ' });
-  if (!kb || kb === mouse) return mouse;
-  return `${mouse} / ${kb}`;
+  return resolveActionLabel(state, 'tether', { sep: ' / ' });
 }
 
 function mouseSteersScheme(state) {
@@ -461,8 +458,7 @@ const RIG_STATIONS = Object.freeze([
   { id: 'fire', action: 'fire', verb: 'Fire', part: 'hardpoint', fx: 'fire', partName: 'hardpoint', side: 'left', padAction: 'fire', mouse: 'Mouse0' },
   { id: 'strafeLeft', action: 'strafeLeft', verb: 'Lateral left', part: 'flankL', fx: 'flankL', partName: 'port thruster', side: 'left' },
   { id: 'autoFire', action: 'autoFire', verb: 'Draw-to-fly', part: 'helm', fx: 'helm', partName: 'helm', side: 'left', padAction: 'autoTarget' },
-  // G18-02: RMB is the Line, so the mouse echo lights the winch card, not the mining head.
-  { id: 'tether', action: 'tether', verb: 'Line', part: 'winch', fx: 'winch', partName: 'winch', side: 'left', padAction: 'massline', mouse: 'Mouse2' },
+  { id: 'tether', action: 'tether', verb: 'Line', part: 'winch', fx: 'winch', partName: 'winch', side: 'left', padAction: 'massline' },
   { id: 'forward', action: 'forward', verb: 'Throttle', part: 'drive', fx: 'drive', partName: 'drive', side: 'left', stick: 'up', order: 0 },
   { id: 'brake', action: 'brake', verb: 'Brake', part: 'drive', fx: 'brake', partName: 'drive', side: 'left', padAction: 'brake', order: 1 },
   { id: 'yawRight', action: 'yawRight', verb: 'Steer right', part: 'bowR', fx: 'steerR', partName: 'bow', side: 'right', stick: 'right' },
@@ -482,7 +478,7 @@ function fixedRowCodes(state) {
   return new Map([
     ['Move', moveCodes],
     ['Fire', ['Mouse0', ...resolveActionCodes(state, 'fire')]],
-    ['Line: hook, swing, throw', ['Mouse2', ...resolveActionCodes(state, 'tether')]],
+    ['Line: hook, swing, throw', resolveActionCodes(state, 'tether')],
     ['Pull · Shove · Pin · Bomb · Plow', ['pull', 'shove', 'pin', 'bomb', 'rig'].flatMap((a) => resolveActionCodes(state, a))],
     ['Boost', resolveActionCodes(state, 'boost')],
     ['Mine beam', resolveActionCodes(state, 'mine')],
@@ -563,13 +559,7 @@ export function rigStations(state) {
       continue;
     }
     let kb;
-    if (s.id === 'tether') {
-      // RMB is the permanent Line seat; a bound keyboard key sits beside it as RMB · F.
-      const mouse = MOUSE_ACTION_LABELS.tether || 'RMB';
-      const codes = resolveActionCodes(state, 'tether');
-      const key = codes.length ? formatBindingCode(codes[0]) : '';
-      kb = key && key !== mouse ? { main: mouse, alt: key } : { main: mouse };
-    } else if (s.id === 'boost') {
+    if (s.id === 'boost') {
       const label = liveBoostLabel(state);
       kb = { main: label.length > 8 ? label.split('/')[0] : label };
     } else {
@@ -623,7 +613,6 @@ function echoIndex(state, sections, stations) {
       if (action) {
         for (const c of resolveActionCodes(state, action)) put(c, 'rows', key);
         if (action === 'fire') put('Mouse0', 'rows', key);
-        if (action === 'tether') put('Mouse2', 'rows', key);
       } else for (const c of fixed.get(label) || []) put(c, 'rows', key);
     });
   });

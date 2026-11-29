@@ -85,8 +85,8 @@ export function createWingmanRadial(ctx) {
   hub.type = 'button';
   hub.className = 'sf-wradial__hub';
   hub.setAttribute('aria-label', 'Cycle wingman command scope');
-  hub.innerHTML = '<span class="sf-wradial__hub-title">ALL WINGS</span><span class="sf-wradial__hub-pips" aria-hidden="true"></span>'
-    + '<span class="sf-wradial__hub-count mono">0</span><span class="sf-wradial__hub-scope mono">TAB</span>';
+  hub.innerHTML = '<span class="sf-wradial__hub-title">All wings</span><span class="sf-wradial__hub-pips" aria-hidden="true"></span>'
+    + '<span class="sf-wradial__hub-count mono">0</span><span class="sf-wradial__hub-scope mono">Tab</span>';
   overlay.insertAdjacentHTML('beforeend', DIAL_SVG);
   overlay.appendChild(hub);
   const hubTitle = hub.querySelector('.sf-wradial__hub-title');
@@ -317,7 +317,7 @@ export function createWingmanRadial(ctx) {
   function refreshScope() {
     const f = fleet();
     const selected = f[selectedIndex] || null;
-    hubTitle.textContent = scope === 'all' ? 'ALL WINGS' : 'ONE WING';
+    hubTitle.textContent = scope === 'all' ? 'All wings' : 'One wing';
     // One lamp per wingman (up to eight), lit for every recipient of the next order.
     const shown = Math.min(8, f.length);
     let pips = '';
@@ -325,8 +325,8 @@ export function createWingmanRadial(ctx) {
     hubPips.innerHTML = pips;
     const who = selected && (selected.name || selected.id);
     hubCount.textContent = scope === 'all'
-      ? `${f.length} CRAFT`
-      : String(who || `WING ${selectedIndex + 1}`).toUpperCase();
+      ? `${f.length} craft`
+      : String(who || `Wing ${selectedIndex + 1}`);
     hub.setAttribute('aria-label', scope === 'all'
       ? `Command all ${f.length} wingmen; activate to select one`
       : `Command selected wingman ${selected && (selected.name || selected.id) || selectedIndex + 1}; activate to cycle`);

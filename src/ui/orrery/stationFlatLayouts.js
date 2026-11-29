@@ -1,0 +1,264 @@
+// The station on the game's flat system (the one the title, the Swarm screens and the popups already speak):
+// flat neutral plates with one hairline weight and 8px corners, flat dark keys and one flat gold primary, a
+// chosen thing marked by a 1px gold edge on a flat gold tint. No clipped corners, sheens, inset bevels, scanlines,
+// text halos or lamp glows on anything the station draws.
+//
+// The tab sheets (stationTabsLayouts.js, shipworksLayouts.js, …) each rebuild the deckplate grammar per tab; this
+// sheet sits above all of them. It is kept last in <head> (a tab sheet injected later moves it back to the end) and
+// its selectors carry eight :root pseudo-classes, so a rule here wins against any tab rule of the same shape
+// without repeating class names. Geometry is desktop-only; colour and flatness hold on every size.
+import { injectOrrery } from './tokens.js';
+
+const STYLE_ID = 'sf-orrery-station-flat';
+
+// Six of each here sits above all of them. The same system dresses the in-flight Shipworks (shipScreen.js), the
+// station's component over the hangar: its root is .sf-ship.
+const TOP = `html${':root'.repeat(8)} body ${'#screens'.repeat(6)}`;
+const S = `${TOP} > :is(.sx-berth.orr-station, .sf-ship)`;
+// the station alone: what belongs to its shell (the well behind a tab's stage, the dial's seat in its side column)
+const ST = `${TOP} > .sx-berth.orr-station`;
+// desktop (the phone layout is mobileScreenLayouts.js's)
+const D = S.replace('html', 'html:not([data-sf-mobile="1"])');
+
+const PANEL = '#141416';
+const WELL = '#0f1012';
+const KEY = '#1a1a1d';
+const KEY_HOT = '#26262a';
+const LINE = 'rgb(255 255 255 / .13)';
+const LINE_SOFT = 'rgb(255 255 255 / .08)';
+const INK = '#f2f0ea';
+const MUTE = 'rgb(242 240 234 / .64)';
+const GOLD = '#f2b950';
+const GOLD_HOT = '#ffcf5c';
+const GOLD_TINT = 'rgb(242 185 80 / .14)';
+const GOLD_TEXT = '#ffd98c';
+
+// everything that can be a key, a cap, a field or a row
+const CTRL = ':is(button, .k-word, .k-row, kbd, input, select, .orr-extent--foot)';
+// a key that is switched on: a tab, a filter, a segment
+const ON = ':is(.is-on, .is-active, [aria-selected="true"], [aria-pressed="true"], [aria-current="true"])';
+// the one filled key of a pane (Undock is the shell's own verb and stays a dark key with a gold label)
+const PRIMARY = ':is(.fh-key--primary, .k-word--primary, .orr-lampkey, .sx-btn-primary, .sx-cc-svc__primary, .sx-trade__go--buy):not(.sxb-launch)';
+// a key drawn as a box
+const BOXED = ':is(.fh-key, .sx-dock__back, .sx-tile, .sxb-launch, .sx-sw-verb, .sx-cc-svc__item)';
+// the plates the tabs draw inside the shell (cards, reading panels, side columns, the verbs strip)
+const PLATE = ':is(.sx-sw__rail, .sx-sw__nameplate, .sx-sw__stats, .sx-sw__side, .sx-sw-verbs, .orr-sw-node, .sx-fab, .sx-fac-reading, .orr-fac-orbit,'
+  + ' .sx-talk__id, .st-panel, .orr-ledger-tape, .orr-ledger-purse, .dust-em, .st-ledger-empty, .st-ledger-board-head, .sx-mkt-brief, .sx-mkt__specimen,'
+  + ' .orr-ct-route, .sx-dossier, .sx-cc__service, .sx-cc__purse, .sx-cc__hero, .sx-cc-door)';
+
+const CSS = `
+/* ==== nothing in the station paints the old grammar ========================================== */
+${S} :where(*) { text-shadow:none !important; }
+${S} ${CTRL},
+${S} ${CTRL}::before,
+${S} ${CTRL}::after { box-shadow:none !important; clip-path:none !important; filter:none !important; }
+${S} ${CTRL}::before,
+${S} ${CTRL}::after { background-image:none !important; }
+
+/* ==== keys ==================================================================================== */
+/* a dark key: flat, one hairline, 8px corners */
+${S} :is(button, .k-word):not(${PRIMARY}):not(${ON}):not(.k-row)${BOXED} {
+  background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:8px !important; color:${INK} !important; }
+${S} :is(button, .k-word):not(${PRIMARY}):not(${ON}):not(.k-row)${BOXED}:is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
+/* switched on: a 1px gold edge on a flat gold tint */
+${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):is(${ON}) {
+  background:${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:8px !important; color:${GOLD_TEXT} !important; }
+/* the one filled key */
+${S} :is(button, .k-word)${PRIMARY} {
+  background:${GOLD} !important; border:1px solid ${GOLD} !important; border-radius:8px !important; color:#141414 !important; }
+${S} :is(button, .k-word)${PRIMARY}:is(:hover, :focus-visible) { background:${GOLD_HOT} !important; }
+${S} :is(button, .k-word)${PRIMARY} kbd { background:transparent !important; border:1px solid rgb(20 20 20 / .58) !important; color:#141414 !important; }
+${S} :is(button, .k-word).k-word--danger { color:#ff7b6e !important; }
+/* a keycap: flat chip, 5px corners */
+${S} kbd { background:#0c0c0d !important; border:1px solid ${LINE} !important; border-radius:5px !important; color:${MUTE} !important; }
+${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):is(${ON}) kbd { border-color:${GOLD} !important; color:${GOLD_TEXT} !important; }
+${S} :is(button, .k-word):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
+${S} :is(button, .k-word)${PRIMARY}:focus-visible { outline-color:#fff !important; }
+
+/* a list row: chosen is the same 1px gold edge on the tint, so every list in the station marks its choice once */
+${S} .k-row:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"]) {
+  background:${GOLD_TINT} !important; background-image:none !important; border-radius:8px !important; border-bottom-color:transparent !important;
+  outline:1px solid ${GOLD} !important; outline-offset:-1px !important; }
+${S} .k-row:not(.k-row--static):not(.is-active):not(.is-selected):is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; }
+${S} .k-row { background-image:none !important; }
+/* a switched-on key inside a chosen row stays a dark key with a gold word (gold on gold is a doubled edge) */
+${S} .k-row:is(.is-active, .is-selected) :is(button, .k-word)${ON} { background:${KEY} !important; border-color:${LINE} !important; color:${GOLD_TEXT} !important; }
+/* the bar's contacts are keys shaped like rows */
+${S} .sx-bar-row { border-radius:8px !important; }
+
+/* the rim cue over a list that continues */
+${S} .orr-extent--foot::before { content:"More ▾"; font:600 12px "Instrument Sans", system-ui, sans-serif; letter-spacing:0; color:${MUTE};
+  background:${KEY}; border:1px solid ${LINE}; border-radius:6px; padding:3px 9px; }
+
+/* ==== the shell =============================================================================== */
+${S}:not([data-operation="concourse"]) .dp-veil.sxb-veil { background:rgb(6 7 10 / .84) !important; }
+${S} .sx-dh, ${S}:not([data-operation="concourse"]) footer.sxb-ops { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; }
+${S}:not([data-operation="concourse"]) .dp-frame__body > .sx-screen__body { background:${WELL} !important; outline:1px solid ${LINE_SOFT}; outline-offset:-1px; border-radius:10px; }
+${S}:not([data-operation="concourse"]) .dp-frame__body > .sx-screen__body > .k-panel { background:transparent !important; border:0 !important; border-radius:0 !important; }
+${S} :is(.dp-work__index, .dp-work__stage).dp-frame__scroll { background:transparent !important; border-radius:0 !important; box-shadow:none !important; }
+${S} .dp-work__index.dp-frame__scroll { border:0 !important; border-right:1px solid ${LINE_SOFT} !important; }
+${S} .dp-work__stage.dp-frame__scroll { border:0 !important; }
+
+/* the head's title block */
+${S} .sx-dh__station, ${S} .sx-dh__credits-k { color:${GOLD_TEXT} !important; }
+${S} .sx-dh__vital { color:${MUTE} !important; }
+${S} .sx-dh__vital b { color:${INK} !important; }
+${S} .sx-dh__vital--hold { text-decoration:none !important; }
+
+/* the foot's keys */
+${S} .sx-tile::before, ${S} .sx-tile::after, ${S} .sx-dock__back::after { content:none !important; display:none !important; }
+${S} .sx-tile__badge { color:${GOLD_TEXT} !important; }
+${S} .sxb-launch { color:${GOLD_TEXT} !important; }
+${S} .sxb-launch__state { color:${MUTE} !important; }
+${S} .sx-dock__back-label, ${S} .sx-tile__label { color:inherit !important; }
+
+${S} :is(button, .k-word)${PRIMARY}::before, ${S} :is(button, .k-word)${PRIMARY}::after { content:none !important; display:none !important; border:0 !important; }
+
+/* ==== words =================================================================================== */
+/* keys, legends and labels read in sentence case, untracked (STATION_STANDARD §2): the tracked caps were the
+   station's second voice, and in a 100px column they broke words ("CHEAPEST", "KNOWN BUYERS") */
+${S} :is(button, .k-word, .fh-legend, .k-caps, .k-62, dt, th, .sx-cc__eyebrow, .sx-dh__station, .sx-dh__credits-k,
+  .sxb-launch__label, .sxb-launch__state, .orr-sw-node__state, .orr-sw-node__num, .sx-cc-door, .sx-cc-door__title, .sx-cc-door__title > span) {
+  text-transform:none !important; letter-spacing:0 !important; }
+/* a label is one muted tone; the old ice cyan was a third accent */
+${S} :is(.fh-legend, .k-caps, .k-62, dt, th, .orr-sw-node__num, .sfs__name, .sfs__role, .sfs__class, .sx-cc__eyebrow):not(.k-word):not(button):not(.sx-tile__label):not(.sx-dh__station):not(.sx-dh__credits-k):not(h1, h2, h3, h4, h5, h6, [class*="__name"], [class*="-name"], strong, b) {
+  color:${MUTE} !important; }
+
+/* ==== the plates the tabs draw inside the shell ================================================ */
+${S} ${PLATE} { background:${PANEL} !important; background-image:none !important; box-shadow:none !important;
+  border-color:${LINE} !important; border-radius:8px !important; }
+${S} ${PLATE}::before, ${S} ${PLATE}::after { background-image:none !important; box-shadow:none !important; }
+/* the ledger's column is the index itself: no second plate inside it */
+${S} .st-panel { background:transparent !important; border:0 !important; }
+${S} .sx-fac-reading, ${S} .sx-talk__id, ${S} .orr-fac-orbit, ${S} .sx-fab { border-radius:10px !important; }
+
+/* a thumb: a flat dark well with a hairline, no spotlight */
+${S} .sf-thumb { background:#0c0c0d !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:6px !important; }
+${S} .sf-thumb__img { filter:none !important; }
+${S} img.sx-sw__poster { filter:none !important; }
+${S} input.k-input { background:#0c0c0d !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:8px !important; }
+
+/* ==== jobs ==================================================================================== */
+/* the standing gauge's box grew with its drawing (contracts.js): 96px, 70px on a short window */
+${S} .orr-ct-scales { height:96px !important; }
+@media (max-height:800px) { ${S} .orr-ct-scales { height:70px !important; } }
+
+/* ==== market ================================================================================== */
+${S} .sx-mkt-table th { background:transparent !important; background-image:none !important; box-shadow:none !important; border-bottom:1px solid ${LINE} !important; }
+${S} .sx-mkt-row td { background:transparent !important; background-image:none !important; box-shadow:none !important; }
+${S} .sx-mkt-row.is-active td { background:${GOLD_TINT} !important; }
+${S} .sx-mkt-row.is-active td:first-child { box-shadow:inset 2px 0 0 ${GOLD} !important; }
+${S} .sx-mkt-brief__cell { background:#0c0c0d !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:6px !important; }
+/* the price tape is a ticker: its items dissolve at the rim instead of being cut mid-word */
+${S} .orr-mkt-tape { background-image:none !important;
+  -webkit-mask-image:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  mask-image:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); }
+${S} .orr-mkt-tape__it { letter-spacing:.03em !important; }
+${S} .sx-mkt-browser__rail + .orr-extent--foot { display:none !important; }
+
+/* ==== industry ================================================================================ */
+/* the "needs a refinery" notice sat 22px above the chain, across the head's last line: it stands inside the chain */
+${S} .orr-ind-chain > .orr-chain__label:has(.orr-chain__wayout) { top:8px !important; }
+
+/* ==== factions ================================================================================ */
+/* the crest is a watermark, not a backing: at a fifth it fought the name and the tagline over it */
+${S} .sx-fac-crest { opacity:.05 !important; }
+
+/* ==== concourse =============================================================================== */
+${S} .sx-cc__hero { border-radius:10px !important; }
+${S} .sx-cc__purse { background:#0c0c0d !important; border-radius:8px !important; }
+${S} .sx-cc__service { background:${PANEL} !important; border-radius:10px !important; }
+${S} .sx-cc-door { border:1px solid ${LINE} !important; border-radius:8px !important; }
+${S} .sx-cc-door.is-attention { border-top-color:${GOLD} !important; }
+${S} .sx-cc-door__key { border-radius:5px !important; }
+${S} .sx-cc__eyebrow .sf-entity-link { text-decoration:none !important; color:inherit !important; }
+
+/* ==== people ================================================================================== */
+/* the portrait is the reading's other half: it starts on the identity card's top line */
+${D} .sx-talk__avatar { align-self:start !important; }
+/* a contact with no picture gets the drawn stand-in: shown whole as a flat card, not faded to an empty frame */
+${S} .sx-talk__avatar:has(> canvas) { border-radius:8px !important; overflow:hidden !important; -webkit-mask-image:none !important; mask-image:none !important; }
+${S} .sx-talk__avatar:has(> canvas)::before, ${S} .sx-talk__avatar:has(> canvas)::after { content:none !important; display:none !important; }
+${S} .sx-talk__avatar:has(> canvas) > canvas { -webkit-mask-image:none !important; mask-image:none !important; }
+${S} .sx-bar .k-word.k-word--fine:not(.fh-key) { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important; }
+/* a name that has to wrap breaks evenly ("Captain Maera / Vols" left one word alone) */
+${S} .sx-talk__name { text-wrap:balance !important; }
+${S} .sx-bar-offer { background:${PANEL} !important; border-radius:8px !important; }
+
+/* ==== ledger ================================================================================== */
+/* an empty ledger says so once, in the middle of its column, not at the top of a blank one */
+${S} .st-ledger > .st-ledger-empty { border:0 !important; background:transparent !important; padding:0 !important; }
+
+/* ==== shipyard ================================================================================ */
+${ST} .sx-sw__stage, ${ST} .sx-sw__stage::before, ${ST} .sx-sw__stage::after { background:${WELL} !important; background-image:none !important; box-shadow:none !important; border:0 !important; }
+${S} .sx-sw__nameplate { background:${PANEL} !important; }
+/* the fleet rail shows a small fleet whole: two and three hulls had their last row cut by a 164px cap, and the
+   readings under it follow the rail's foot */
+${D} .orr-sw--jig:not(.sx-sw--buying) .sx-sw__rail:has(.sx-sw-row:nth-of-type(2):last-of-type) { max-height:224px !important; }
+${D} .orr-sw--jig:not(.sx-sw--buying) .sx-sw__rail:has(.sx-sw-row:nth-of-type(3):last-of-type) { max-height:296px !important; }
+@media (min-width:1101px) and (min-height:801px) {
+  ${D} .orr-sw--jig:not(.sx-sw--buying):has(.sx-sw-row:nth-of-type(2):last-of-type) .sx-sw__stats:not(.sx-sw__stats--unseated) { top:234px !important; }
+  ${D} .orr-sw--jig:not(.sx-sw--buying):has(.sx-sw-row:nth-of-type(3):last-of-type) .sx-sw__stats:not(.sx-sw__stats--unseated) { top:306px !important; }
+}
+/* the systems dial keeps its ring words inside the side column ("WEAPON 0/2" began 3px outside it) */
+${ST} .sx-sw-circuit__core { width:calc(100% - 22px) !important; margin-left:11px !important; }
+${S} .sfs__pip { transform:none !important; border-radius:2px !important; }
+${S} .sfs__pip.is-lit { background:${GOLD} !important; border-color:${GOLD} !important; }
+${S} .sx-sw-verbs { padding:5px !important; gap:6px !important; }
+/* a used hull's callsign takes its own line under the hull's name (shipworks.js): joined in the 229px column
+   the title broke as "Used" / "Wasp ·" / "Marrow", and balanced it opened the second line with the dot */
+${S} .sx-sw-side__callsign { display:block !important; font-size:22px !important; line-height:1.2 !important; margin:0 0 4px !important;
+  letter-spacing:0 !important; color:${INK} !important; }
+
+/* the side column is as tall as its reading: a full-height card with nothing under the rack is a blank box */
+${D} .orr-sw--jig .sx-sw__side { align-self:start !important; height:auto !important; max-height:100% !important; }
+${S} .sx-sw__rail .orr-extent--foot { display:none !important; }
+
+/* ==== the law desk: a fine on the counter is a notice in the head, between the title and the purse ====== */
+@media (min-width:1101px) {
+  ${D} .sxb-berth.dp-frame__head > .sxb-crown:has(> .sxb-law-fine:not([hidden])) { display:contents !important; }
+  ${D} .sxb-law-fine:not([hidden]) { position:absolute !important; left:352px !important; right:auto !important; top:50% !important;
+    transform:translateY(-50%) !important; width:max-content !important; max-width:min(640px, calc(100% - 640px)) !important;
+    flex-wrap:wrap !important; align-items:center !important; gap:4px !important; margin:0 !important; padding:4px 4px 4px 12px !important;
+    border:1px solid ${LINE} !important; border-radius:8px !important; background:#0c0c0d !important; }
+  ${D} .sxb-law-fine > [role='status'] { flex:0 0 auto !important; margin:0 8px 0 0 !important; white-space:nowrap; text-transform:none !important;
+    letter-spacing:0 !important; font-size:13px !important; font-weight:600 !important; font-stretch:100% !important; color:${GOLD_TEXT} !important; }
+  ${D} .sxb-law-fine > button { flex:0 0 auto !important; padding:4px 10px !important; border:1px solid ${LINE} !important; border-radius:6px !important;
+    background:${KEY} !important; text-transform:none !important; letter-spacing:0 !important; font-size:13px !important; font-weight:600 !important;
+    font-stretch:100% !important; color:${INK} !important; }
+  ${D} .sxb-law-fine > button::before { content:none !important; }
+  ${D} .sxb-law-fine > button:is(:hover, :focus-visible) { background:${KEY_HOT} !important; color:${INK} !important; }
+  ${D} .sxb-law-fine > button:disabled { color:${MUTE} !important; }
+}
+
+/* ==== the in-flight Shipworks (.sf-ship): the same component over the hangar ===================== */
+/* its readings fill their plate: five ran down a 340px column and left the plate's right half empty, and the
+   column ran under the plate's foot; in rows of cells the plate holds them whole */
+${S} .sx-sw--flight .sx-sw__stats { background:${WELL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; }
+${D} .sx-sw--flight .sx-sw__stats .sfs { max-width:none !important; }
+${D} .sx-sw--flight .sfs__stats { grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)) !important; column-gap:24px !important; }
+${D} .sx-sw--flight .sfs__stat { grid-template-columns:minmax(0, 1fr) auto !important; }
+/* a chosen fleet row is marked once, by its gold edge (the lamp square it also drew at its left edge doubled it) */
+${S} .sx-sw-row::before { content:none !important; display:none !important; }
+/* the readings' own labels (a reading's name is a label here, not a name: the rule above keeps names bright) */
+${S} :is(.sfs__name, .sfs__role, .sfs__class, .sx-sw-row__flag, .sx-sw-circuit__sub, .sx-sw-band__meta, .sx-hardpoint__copy, .sx-hardpoint__copy *) {
+  text-transform:none !important; letter-spacing:0 !important; }
+${S} .sfs__name { color:${MUTE} !important; }
+`;
+
+export function injectOrreryStationFlat(doc = globalThis.document) {
+  if (!doc?.head || typeof doc.createElement !== 'function') return;
+  injectOrrery(doc);
+  if (typeof doc.getElementById === 'function' && doc.getElementById(STYLE_ID)) return;
+  const style = doc.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = CSS;
+  doc.head.appendChild(style);
+  // a tab sheet injected the first time its tab renders lands after this one; move back to the end so the
+  // flat system stays the top layer at equal specificity
+  const keepLast = () => { if (style.parentElement === doc.head && style.nextElementSibling) doc.head.appendChild(style); };
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver((records) => { if (records.some(r => [...r.addedNodes].some(n => n !== style && n.nodeName === 'STYLE'))) keepLast(); })
+      .observe(doc.head, { childList: true });
+  }
+}

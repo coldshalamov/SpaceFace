@@ -30,18 +30,14 @@ export function createLawfulInspectionPrompt(ctx = {}) {
       kind: 'warn',
       sender: 'CONCORD TRAFFIC CONTROL',
       headline: 'LAWFUL CARGO INSPECTION',
-      detail: offerDetail(payload.deadlineAt),
+      detail: offerDetail(payload.deadlineAt, payload.hasIllicit === true),
       deadlineAt: finiteOrNull(payload.deadlineAt),
-      choices: [{
-        id: 'comply',
-        label: 'COMPLY — HOLD FOR SCAN',
-        title: 'Comply. Hold for cargo scan.',
-      }],
+      choices: offerChoices(payload),
       onChoose: (choiceId, source) => {
         if (caseId == null) return;
         deck.updateDecision(CASE_ID, {
           statusFlag: 'TRANSMITTING COMPLIANCE…',
-          choices: [{ id: 'comply', label: 'COMPLY — HOLD FOR SCAN', disabled: true }],
+          choices: offerChoices(payload).map((row) => ({ ...row, disabled: true })),
         });
         bus.emit('lawfulInspection:choose', { caseId, choice: choiceId, source });
       },
@@ -106,8 +102,37 @@ function finiteOrNull(value) {
   return Number.isFinite(number) ? number : null;
 }
 
-function offerDetail(deadlineAt) {
+function offerChoices(payload) {
+  const choices = [{
+    id: 'comply',
+    label: 'COMPLY — HOLD FOR SCAN',
+    title: 'Comply. Hold for cargo scan.',
+  }];
+  if (payload && payload.hasIllicit === true) {
+    const bribe = Math.max(0, Math.round(Number(payload.bribeCost) || 0)).toLocaleString('en-US');
+    const pct = Math.round((Number(payload.spoofChance) || 0.35) * 100);
+    choices.push({
+      id: 'bribe',
+      label: `BRIBE (${bribe} cr)`,
+      title: 'Pay off the patrol officer to wave your hold through.',
+    });
+    choices.push({
+      id: 'spoof',
+      label: `SPOOF MANIFEST (${pct}%)`,
+      title: 'Transmit forged manifest papers. Fails into a full scan if caught.',
+    });
+    choices.push({
+      id: 'dump',
+      label: 'DUMP CONTRABAND',
+      title: 'Jettison illicit cargo before the scan starts. Draws suspicion but avoids seizure fines.',
+    });
+  }
+  return choices;
+}
+
+function offerDetail(deadlineAt, hasIllicit) {
   if (!Number.isFinite(deadlineAt)) return 'Patrol requests a manifest scan. Flight remains active.';
+  if (hasIllicit === true) return 'Comply, bribe, spoof, dump, or burn out of range.';
   return 'Comply, or break range to escape.';
 }
 
@@ -119,12 +144,16 @@ function resultText(outcome) {
     case 'collateral_assault': return 'INSPECTION ABORTED — firing on patrol is a lawful assault.';
     case 'collateral_patrol_destroyed': return 'PATROL DESTROYED — Concord records the attack.';
     case 'cloak_evaded': return 'PATROL LOST THE TRACE — inspection aborted.';
+    case 'bribed': return 'WAVED THROUGH — the patrol credits your cooperation.';
+    case 'spoofed': return 'PAPERS ACCEPTED — the forged manifest holds.';
+    case 'dumped': return 'CONTRABAND DUMPED — jettison logged, suspicion noted.';
     default: return 'INSPECTION INTERRUPTED — no scan result recorded.';
   }
 }
 
 function receiptKind(outcome) {
-  if (outcome === 'cleared') return 'success';
+  if (outcome === 'cleared' || outcome === 'bribed' || outcome === 'spoofed') return 'success';
+  if (outcome === 'dumped') return 'warn';
   if (String(outcome).startsWith('collateral') || outcome === 'contraband_discovered') return 'danger';
   return 'info';
 }

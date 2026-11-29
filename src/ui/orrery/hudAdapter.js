@@ -15,7 +15,7 @@
 //   ordnance            readRailModel(state, simTime)     (slots 1..9, states ready/armed/cooling/…)
 //   tether              masslineInstrumentReadout(tether) + the attached body's mass — for a
 //                       declared manifest, only the measurement the loaded rope earned
-import { HEAT_AMBER_BAND, weaponHeatSummary } from '../weaponHeat.js';
+import { HEAT_AMBER_BAND, weaponHeatSummary, weaponHeatSlots } from '../weaponHeat.js';
 import { BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, readRailModel, RAIL_SLOTS, SUPPORT_SLOTS, railSlotTip, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
 import { createArsenalPresentation, readArsenalBindings } from '../../data/arsenalPresentation.js';
 import { masslineInstrumentReadout } from '../hudAttention.js';
@@ -25,6 +25,7 @@ import { SWARM_TEACH_MECHANIC } from '../../data/swarmTeaching.js';
 import { loadCrucibleMeta } from '../../systems/survivalRecords.js';
 import { massDeclarationForTarget, physicalMassT } from '../../systems/cargoCustody.js';
 import { SHIPS } from '../../data/ships.js';
+import { WEAPONS } from '../../data/weapons.js';
 import { targetDisplayName } from '../targetPanel.js';
 import { couplingBodyMass, resolveMassInterpretation } from '../masslineHud.js';
 import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../lineRelation.js';
@@ -198,15 +199,14 @@ function activeLineControlHint(state, claimedDigits) {
   const hold = label('tether');
   if (!hold) return '';
   const first = action => formatBindingCode(availableCodes(resolveActionCodes(state, action), claimedDigits)[0]);
-  const forward = first('forward'); const reverse = first('reverse');
+  const reverse = first('reverse');
   const orbit = [first('yawLeft'), first('yawRight')].filter(Boolean).join('/');
   const boost = label('boost');
   const parts = [];
-  if (forward) parts.push(`${forward} REEL`);
   if (reverse) parts.push(`${reverse} PAY OUT`);
   if (orbit) parts.push(`${orbit} ORBIT`);
   if (boost) parts.push(`${boost} PUMP`);
-  return parts.length ? `Hold ${hold} for line control: ${parts.join(' · ')}` : '';
+  return `Hold ${hold} to reel in${parts.length ? ` · ${parts.join(' · ')}` : ''}`;
 }
 
 export function readOrdnanceModel(state, tracker, bindings, options = {}) {
@@ -242,9 +242,7 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
       ? (SLOT_ARSENAL[slot.index] || '')
       : (pe && slot.index === 8 ? pe.glyph : (SLOT_ARSENAL[slot.index] || ''));
     const kbLabel = labels[slot.index] || '';
-    const slotKeyLabel = slot.index === 6
-      ? (kbLabel && kbLabel !== 'RMB' ? `RMB / ${kbLabel}` : (kbLabel || 'RMB'))
-      : (kbLabel || MOUSE_ACTION_LABELS[slot.action] || '');
+    const slotKeyLabel = kbLabel || MOUSE_ACTION_LABELS[slot.action] || '';
     const entry = {
       state: st,
       key: slotKeyLabel,
@@ -400,8 +398,49 @@ function clusterSpeedRef(p, state) {
   return governed > 0 ? governed : (p && p.maxSpeed);
 }
 
+const WEAPON_DEF_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
+
+/** A fitted gun as the pilot reads it: the live runtime's name (a Forge form overwrites it), else
+ *  the shipped definition's name. Ids never reach the glass — a defId is not a word. */
+function gunDisplayName(w) {
+  if (!w) return null;
+  if (typeof w.name === 'string' && w.name.trim()) return w.name.trim();
+  for (const id of [w.defId, w.id]) {
+    const def = id ? WEAPON_DEF_BY_ID.get(String(id)) : null;
+    if (def && typeof def.name === 'string' && def.name.trim()) return def.name.trim();
+  }
+  return null;
+}
+
+/**
+ * The gun the heat row should name, or null when no gun is hot. A locked gun wins — it is the one
+ * holding the trigger off — otherwise the hottest gun, and only once it is past the amber band the
+ * gauge itself lights at. Heat is read with `weaponHeatSummary`'s arithmetic so the name and the
+ * percentage can never disagree.
+ */
+function hotGunDisplayName(weapons, simTime) {
+  if (!Array.isArray(weapons) || !weapons.length) return null;
+  const hasClock = Number.isFinite(simTime);
+  let lockedGun = null;
+  let lockedRemaining = -1;
+  let hotGun = null;
+  let hottest = 0;
+  for (const w of weapons) {
+    if (!w) continue;
+    const heatMax = Number.isFinite(w.heatMax) ? w.heatMax : 100;
+    const fraction = heatMax > 0 ? (w._heat || 0) / heatMax : 0;
+    const lockUntil = Number(w._lockUntil);
+    if (hasClock && Number.isFinite(lockUntil) && simTime < lockUntil) {
+      const remaining = lockUntil - simTime;
+      if (remaining > lockedRemaining) { lockedRemaining = remaining; lockedGun = w; }
+    }
+    if (fraction >= HEAT_AMBER_BAND && fraction > hottest) { hottest = fraction; hotGun = w; }
+  }
+  return gunDisplayName(lockedGun || hotGun);
+}
+
 /** The Cluster's model for this frame; only the caller's tracker and heat scratch are updated. */
-export function readClusterModel(state, p, { tracker = null, ordnance = null, bindings = null, speedMax = 0, weaponHeatScratch = null } = {}) {
+export function readClusterModel(state, p, { tracker = null, ordnance = null, bindings = null, speedMax = 0, weaponHeatScratch = null, weaponHeatSlotsScratch = null } = {}) {
   if (!p) return null;
   const drive = travelDriveOf(state);
   const vx = finite(p.vel && p.vel.x);
@@ -471,6 +510,11 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
     heatLocked: !!(heat && heat.locked),
     heatOverheated: !!(heat && heat.overheated),
     heatLockRemainingS: finite(heat && heat.lockRemainingS),
+    // The gun the heat row names while it is hot or locked, in player words. Null when nothing is hot.
+    heatWeaponName: hotGunDisplayName(p.data && p.data.weapons, finite(state && state.simTime, NaN)),
+    // Per-gun strip: same arithmetic as the summary, one descriptor per mounted gun. The scratch
+    // array is module-owned so a settled frame allocates nothing.
+    heatSlots: weaponHeatSlots(p.data && p.data.weapons, finite(state && state.simTime, NaN), weaponHeatSlotsScratch),
     speed, speedRef: finite(clusterSpeedRef(p, state), 180), speedMax: finite(speedMax),
     boost: p.boost && p.boost.max > 0 ? Math.max(0, Math.min(1, p.boost.energy / p.boost.max)) : 0,
     boosting: !!(p.flags && p.flags.boosting),
@@ -648,6 +692,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null } =
   cluster.arrive();
   const tracker = createCooldownTracker();
   const weaponHeatScratch = {};
+  const weaponHeatSlotsScratch = [];
   let ordnance = null;
   let lastClaimedDigits = null;
   let ceiling = null;
@@ -828,7 +873,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null } =
         lastClaimedDigits = claimedDigits;
       }
       if (slow || ceiling == null) ceiling = readSpeedCeiling(liveState, p);
-      const model = readClusterModel(liveState, p, { ordnance, speedMax: ceiling, weaponHeatScratch });
+      const model = readClusterModel(liveState, p, { ordnance, speedMax: ceiling, weaponHeatScratch, weaponHeatSlotsScratch });
       if (model) {
         model.perks = runPerkIds(liveState && liveState.run).map((id) => ({
           id,

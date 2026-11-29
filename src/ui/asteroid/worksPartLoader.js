@@ -245,6 +245,7 @@ export const WORKS_PARTS = Object.freeze({
       'hopper_fill_0', 'hopper_fill_1', 'hopper_fill_2', 'hopper_fill_3', 'hopper_fill_4',
       'hopper_lid', 'lamp_socket', 'vent_stack', 'track_L', 'track_R', 'scar_plate',
     ]),
+    binding: 'works-rover',
   }),
   // PQ-131.02. The combined release GLB contains only work (LOD0) and site (LOD1) meshes;
   // LOD2 remains in authoring/evidence output and must never become a live fallback.
@@ -421,7 +422,7 @@ function disposeInstanceOwnedResources(group) {
   });
 }
 
-function cloneMaterialForInstance(material, primitiveName, binding) {
+function cloneMaterialForInstance(material, primitiveName, binding, structuralMaterials) {
   if (!material || typeof material.clone !== 'function') return material;
   // Conduit atlas materials are immutable template resources. The renderer clones only the named
   // powered/flow hook shells per connected component; cloning every body here would defeat atlas
@@ -433,22 +434,31 @@ function cloneMaterialForInstance(material, primitiveName, binding) {
   if (binding === 'works-derrick' && !/^LOD[01]_lamp_[LR]_lens$/u.test(primitiveName || '')) {
     return material;
   }
-  // The gas tap's authored atlas is permanent structural surfacing. Only its hooded lamp glass
-  // carries live status; plate, valve, wheel, gauge, and hose shells stay shared blueprint
-  // resources so a live network update cannot drift into static surfacing or palette mutation.
-  if (binding === 'works-gas-tap' && !/^LOD[01]_lamp$/u.test(primitiveName || '')) {
-    return material;
-  }
   // The fabricator's authored atlas is permanent structural surfacing. Only its hooded lamp glass
   // carries live status (authored names are camel-cased: LOD0_Lamp); frame, bed, rail, and gantry
   // shells stay shared blueprint resources.
   if (binding === 'works-fabricator' && !/^LOD[01]_Lamp$/u.test(primitiveName || '')) {
     return material;
   }
-  // The cargo port's atlas is permanent structural surfacing. Only the courier's thruster bell
-  // lights (during the climb); frame, cradle, crates, and pod hulls stay shared blueprint resources.
-  if (binding === 'works-cargo-port' && !/^LOD[01]_pod_thruster$/u.test(primitiveName || '')) {
-    return material;
+  // These exports use their entire color atlas as an emissive map: glTF does not apply
+  // atlas alpha as emission strength. Share a corrected structural shell per source
+  // material; the separately owned lamp and thruster retain their live emission.
+  const unmaskedStructuralEmission =
+    (binding === 'works-cargo-port' && !/^LOD[01]_pod_thruster$/u.test(primitiveName || '')) ||
+    (binding === 'works-gas-tap' && !/^LOD[01]_lamp$/u.test(primitiveName || ''));
+  if (unmaskedStructuralEmission) {
+    let corrected = structuralMaterials.get(material);
+    if (!corrected) {
+      corrected = material.clone();
+      corrected.onBeforeCompile = material.onBeforeCompile;
+      corrected.customProgramCacheKey = material.customProgramCacheKey;
+      corrected.userData = { ...(corrected.userData || {}), worksInstanceOwned: true };
+      corrected.emissiveMap = null;
+      if (corrected.emissive) corrected.emissive.setHex(0);
+      corrected.emissiveIntensity = 0;
+      structuralMaterials.set(material, corrected);
+    }
+    return corrected;
   }
   // Runtime status can only mutate these authored state surfaces. The furnace jacket, stack,
   // tank, and their atlas-backed materials remain shared blueprint resources across instances.
@@ -459,6 +469,13 @@ function cloneMaterialForInstance(material, primitiveName, binding) {
   clone.onBeforeCompile = material.onBeforeCompile;
   clone.customProgramCacheKey = material.customProgramCacheKey;
   clone.userData = { ...(clone.userData || {}), worksInstanceOwned: true };
+  // The rover's exported atlas has the same unmasked emissive RGB as the other Works
+  // machines. The lamp, glass and bit are actively driven; the remaining pieces are not.
+  if (binding === 'works-rover' && !/^LOD[01]_Merged_Material_(?:Lamp|Glass|Bit_Boom)$/u.test(primitiveName || '')) {
+    clone.emissiveMap = null;
+    if (clone.emissive) clone.emissive.setHex(0);
+    clone.emissiveIntensity = 0;
+  }
   // The extractor's belt scrolls its atlas sampler. Keep that sampler per instance
   // just as the Rover keeps its track sampler, so no live machine changes a cached
   // blueprint or another Extractor's belt phase.
@@ -706,11 +723,12 @@ function instantiateBlueprint(blueprint, hookNames, binding) {
   const tagsPresent = [];
   let untagged = 0;
   const gpuResources = new Set();
+  const structuralMaterials = new Map();
 
   for (const prim of blueprint.primitives) {
     // A blueprint is cache/residency-owned. Clone only the material shell per instance so
     // state-driven lamp/bit/track updates cannot mutate another Rover or the cached source.
-    const material = cloneMaterialForInstance(prim.material, prim.name, binding);
+    const material = cloneMaterialForInstance(prim.material, prim.name, binding, structuralMaterials);
     const mesh = new THREE.Mesh(prim.geometry, material);
     mesh.name = prim.name;
     prim.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);

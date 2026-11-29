@@ -3,7 +3,7 @@
 // UI owns: ESC (back/pause), map bindings, T (tech), mission log, K (codex), F1/H (help),
 //          Tab (cycle target), Backspace (free aim), P (pause), E (dock in range / undock station hub; Enter secondary dock),
 //          F5/F9 (quick save/load), cargo/comms overlays, mouse-wheel (camera zoom passthrough → camera:zoom).
-// Flight/input system owns movement+fire keys (W/A/S/D, mouse-aim, Space/LMB, RMB, Q/E, F) — NOT here.
+// The flight input system owns movement, aiming, fire and the Line binding.
 //
 // Routing rule: if a modal screen is open and it has a key handler, route there first
 // (ESC always = back). Otherwise translate UI-owned keys into intent events / screen pushes.

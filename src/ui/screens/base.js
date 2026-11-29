@@ -34,6 +34,8 @@ const TECH_BY_ID = new Map(TECH_NODES.map((t) => [t.id, t]));
 const BASE_BUILD_PRIORITY = ['mod_depot', 'mod_refinery', 'mod_sensor_post', 'mod_throughline_sling', 'mod_defense', 'mod_teleporter'];
 
 function pretty(id) { return (id || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()); }
+// a status word reads in sentence case ("Active"), never in capitals
+function sentenceCase(text) { return text ? text.charAt(0).toUpperCase() + text.slice(1) : text; }
 function fmtCr(n) { return (Math.round(n) || 0).toLocaleString('en-US'); }
 function techName(id) {
   const node = TECH_BY_ID.get(id);
@@ -295,7 +297,7 @@ export function recommendBaseBuildPlan(player = {}, body = {}) {
     return {
       kind: blocked.action.state === 'locked' ? 'warn' : 'bad',
       state: blocked.action.state,
-      label: blocked.action.state === 'locked' ? 'PILOT SKILL NEXT' : 'PREP NEXT',
+      label: blocked.action.state === 'locked' ? 'Pilot skill next' : 'Prep next',
       title: blocked.mod.name,
       body: blocked.action.state === 'locked'
         ? 'Learn the Pilot skill first: ' + blocked.action.title
@@ -855,7 +857,7 @@ export const baseScreen = {
       const ledgerTitle = document.createElement('h3');
       ledgerHeading = ledgerTitle;
       ledgerTitle.className = 'base-plan-k';
-      ledgerTitle.textContent = ledger.specName + ' · ' + String(ledger.status || 'offline').toUpperCase();
+      ledgerTitle.textContent = ledger.specName + ' · ' + sentenceCase(String(ledger.status || 'offline'));
       ledgerEl.appendChild(ledgerTitle);
 
       if (ledger.stores) {
@@ -890,7 +892,7 @@ export const baseScreen = {
         const convoySub = document.createElement('div');
         convoySub.className = 'base-ledger-v base-ledger-v--sub';
         const legQty = Math.max(0, Number(convoy.qty) || 0);
-        const legDest = pretty(String(convoy.destStationId || '').replace(/^station_/, '')).toUpperCase() || '—';
+        const legDest = pretty(String(convoy.destStationId || '').replace(/^station_/, '')) || '—';
         const legPct = convoyProgress(state, convoy);
         convoySub.textContent = legQty + 'u ▸ ' + legDest + (legPct === null ? '' : ' · ' + legPct + '%');
         convoyCell.append(convoyK, convoyV, convoySub);

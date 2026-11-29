@@ -20,6 +20,8 @@ const BONE = '236 230 216';
 const SL = 'html body #screens > .k-screen.of-saveload.orr-saveload.orr-saveload';
 /** SL for desktop-only rules (same root as saveLayouts' SLD), after `html:root:not([data-sf-mobile="1"])`. */
 const SLD = 'html:root:not([data-sf-mobile="1"]) body #screens > .k-screen.of-saveload.orr-saveload.orr-saveload';
+/** SL with one class more, for the flat-system block at the end of the sheet (above the shared sheet and the filmstrip's). */
+const SLF = 'html:root:root body #screens > .k-screen.of-saveload.orr-saveload.orr-saveload.orr-saveload';
 
 const CSS = `
 /* the save-name field: a quiet hover, a focus the eye finds, a disabled state that reads.
@@ -105,6 +107,27 @@ ${SL} > .k-stage__foot.sf-save-ledger {
   ${SLD} .sf-ledger-fact--figure { display:flex; align-items:baseline; gap:14px; }
   ${SLD} .sf-ledger-fact--figure dd { margin:0; gap:8px; align-items:baseline; }
 }
+
+/* ==== the flat system (src/ui/orrery/stationFlatLayouts.js) =================================== */
+/* The reading is a flat plate (no scanlines, no edge lights); the title, the slot names and every label read in
+   sentence case without tracking (a slot's name ran to four lines in tracked capitals); the foot's and the
+   card's verbs are flat dark keys. SLF carries one class more than the shared sheet and the filmstrip's. */
+${SLF} :where(*) { text-shadow:none !important; }
+${SLF} > .k-stage__foot.sf-save-ledger { background:#141416 !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
+  box-shadow:none !important; border-radius:10px !important; }
+${SLF} > .k-title > .k-t-title { text-transform:none !important; letter-spacing:-.02em !important; font-variation-settings:"wdth" 115, "wght" 800 !important;
+  font-size:clamp(30px, 2.8vw, 40px) !important; line-height:1.05 !important; }
+${SLF} :is(.sf-slot-context, .sf-slot-context__part, .sf-slot-card-title, .sf-ledger-facts dt, .sf-ledger-head, .sf-ledger-k, .sf-slot-name,
+  .sf-slot-badges, .sf-fact-u, .k-row__num, .k-foot .k-word, .sf-save-verb, .sf-slot-label .k-caps) {
+  text-transform:none !important; letter-spacing:0 !important; }
+${SLF} :is(.sf-slot-context__part, .sf-ledger-facts dt, .sf-ledger-head, .sf-ledger-k, .sf-slot-label .k-caps) { color:rgb(242 240 234 / .64) !important; }
+${SLF} .sf-slot-card-title { font-variation-settings:"wdth" 115, "wght" 800 !important; }
+${SLF} .sf-slot-name { font-weight:600 !important; }
+${SLF} :is(.k-foot, .sf-save-actions) .k-word:not(.orr-lampkey) { background:#1a1a1d !important; background-image:none !important;
+  border:1px solid rgb(255 255 255 / .13) !important; border-radius:6px !important; clip-path:none !important; box-shadow:none !important;
+  color:#f2f0ea !important; text-decoration:none !important; padding:4px 12px !important; min-height:30px !important; font-size:13px !important; font-weight:600 !important; }
+${SLF} :is(.k-foot, .sf-save-actions) .k-word:not(.orr-lampkey):is(:hover, :focus-visible) { background:#26262a !important; color:#f2f0ea !important; }
+${SLF} .k-word--danger { color:#ff7b6e !important; }
 `;
 
 export function injectSaveLoadLayouts(doc = globalThis.document) {

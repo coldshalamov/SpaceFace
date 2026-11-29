@@ -19,6 +19,8 @@ import { SCROLL_EXTENT_CSS } from './scrollExtent.js';
 
 const STYLE_ID = 'sf-orrery-physics-race';
 const R = 'html body #screens .k-screen.pv-board';
+// the flat-system block's weight (the end of the sheet): two :root and one class above every rule above it
+const RV = 'html:root:root body #screens .k-screen.pv-board.pv-board';
 const BONE = '236 230 216';
 const INK = 'rgb(248 244 234)';
 const LABEL = 'font-family:var(--dp-face-label, "Archivo") !important; font-stretch:112% !important; font-variation-settings:"wdth" 112, "wght" 650 !important; font-weight:650 !important; text-transform:uppercase !important; font-style:normal !important;';
@@ -304,6 +306,38 @@ ${R} .pv-tools > button:is(:hover, :focus-visible)::after { color:rgb(255 253 24
   ${R} .pv-lane .k-row { margin-bottom:4px !important; padding-top:6px !important; padding-bottom:6px !important; }
   ${R} > .pv-foot { margin-top:4px !important; padding-top:10px !important; }
 }
+
+/* ============================ the flat system (stationFlatLayouts.js) ============================ */
+/* The title, the lane heads and every word read in sentence case without tracking; a rung is a flat card and
+   the chosen one carries the 1px gold edge on the flat tint (its tick turns gold with it); the Hand keeps its
+   shape and loses its glow; the board is dimmed by one flat veil. The ladder, its rail and its fade stay. */
+${RV} :where(*) { text-shadow:none !important; }
+${RV}::before { background:rgb(8 10 13 / .92) !important; }
+${RV} > .k-title > .k-sentence:first-child { text-transform:none !important; letter-spacing:0 !important; font-size:13px !important; font-weight:600 !important;
+  color:rgb(242 240 234 / .64) !important; }
+${RV} > .k-title > .k-display { text-transform:none !important; letter-spacing:-.02em !important; font-variation-settings:"wdth" 115, "wght" 800 !important;
+  font-size:clamp(34px, 3.4vw, 52px) !important; line-height:1.02 !important; }
+${RV} :is(.pv-lane__name, .pv-lane__count small, .pv-tools .k-word, .pv-lane .k-row[data-record="word"] .k-row__num, .pv-lane .k-row[data-locked="true"] .k-row__name::after) {
+  text-transform:none !important; letter-spacing:0 !important; }
+${RV} :is(.pv-lane__name, .pv-lane__count small) { color:rgb(242 240 234 / .64) !important; font-size:12px !important; font-weight:600 !important; }
+${RV} .pv-lane__count { color:#f2f0ea !important; }
+${RV} .pv-tools .k-word { background:#1a1a1d !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
+  border-radius:6px !important; clip-path:none !important; box-shadow:none !important; color:#f2f0ea !important; text-decoration:none !important;
+  font-size:13px !important; font-weight:600 !important; padding:0 14px !important; }
+${RV} .pv-tools .k-word:is(:hover, :focus-visible) { background:#26262a !important; color:#f2f0ea !important; }
+${RV} .pv-lane .k-row { background:#141416 !important; background-image:none !important; border:1px solid rgb(255 255 255 / .08) !important;
+  border-radius:8px !important; box-shadow:none !important; }
+${RV} .pv-lane .k-row:not([aria-selected="true"]):not([aria-disabled="true"]):is(:hover, :focus-visible) { background:#1a1a1d !important; border-color:rgb(255 255 255 / .13) !important; }
+${RV} .pv-lane .k-row[aria-selected="true"] { background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; }
+${RV} .pv-lane .k-row[aria-selected="true"]::before { background:#f2b950 !important; box-shadow:none !important; }
+${RV} .pv-lane .k-row .k-row__num { color:#f2f0ea !important; }
+${RV} .pv-lane .k-row[data-locked="true"] .k-row__name::after { content:" · Locked" !important; color:rgb(242 240 234 / .5) !important; font-weight:600 !important; font-size:12.5px !important; }
+${RV} .pv-lane .k-row:focus-visible:not([aria-selected="true"]) { outline:2px solid #f2b950 !important; outline-offset:1px !important; text-shadow:none !important; }
+${RV} .orr-arc-hand::before { background:#f2b950 !important; box-shadow:none !important; }
+${RV} .orr-arc-hand::after { background:#f2b950 !important; box-shadow:none !important; }
+${RV} > .pv-foot { background:linear-gradient(rgb(255 255 255 / .13), rgb(255 255 255 / .13)) 0 0 / 100% 1px no-repeat !important; }
+${RV} > .pv-foot .orr-extent--foot::before, ${RV} .pv-lane .orr-extent--foot::before { background:#1a1a1d !important; border:1px solid rgb(255 255 255 / .13) !important;
+  border-radius:6px !important; color:rgb(242 240 234 / .7) !important; box-shadow:none !important; text-transform:none !important; letter-spacing:0 !important; }
 `;
 
 

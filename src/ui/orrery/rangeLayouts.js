@@ -16,6 +16,8 @@ const STYLE_ID = 'sf-orrery-range-layouts';
 const R = 'html:root:not([data-sf-mobile="1"])';
 const S = `${R} body #screens #sf-range`;
 const T = `${R} #sf-range`;
+// one class more than the in-file sheet's desktop rules (range.js), for the flat-system block below
+const TX = `${R}:root #sf-range`;
 
 const CSS = `
 /* ui-polish-365: densify short desktop ≤1100 × ≤500 (covers 651/700/801×461). The in-file
@@ -80,6 +82,24 @@ const CSS = `
    read in sentence case while the twelve short ones stayed tracked capitals in the same row
    (ui-bench still, 2026-11-09). Every rung now reads in the governor's sentence voice. */
 ${T} .sf-range__ladder .sf-range__word { text-transform: none; letter-spacing: .005em; font-size: 13px; font-weight: 500; }
+
+/* ==== the flat system (stationFlatLayouts.js) ================================================= */
+/* The Range reads like the rest of the game: the rule's name is a sentence-case title, labels are sentence case
+   and untracked, a word key is muted words over one hairline, and the rung you are on is marked by a gold
+   underline alone (the tick under every rung and the lit bead under the current one were ruler marks that read
+   as dirt at 13px). */
+${TX} :is(.sf-range__word, .sf-range__run, .sf-range__dossier, .k-hero__w, .sf-range__progress) { text-transform: none !important; letter-spacing: 0 !important; text-shadow: none !important; }
+${TX} .sf-range__rule { text-transform: none !important; letter-spacing: -.02em !important; font-size: 40px !important; line-height: 1.05 !important; text-shadow: none !important; }
+${TX} .sf-range__word { color: rgb(242 240 234 / .72) !important; text-decoration-line: underline !important; text-decoration-style: solid !important;
+  text-decoration-color: rgb(255 255 255 / .2) !important; text-decoration-thickness: 1px !important; text-underline-offset: 5px !important; }
+${TX} .sf-range__word:is(:hover, :focus-visible) { color: #f2f0ea !important; text-decoration-color: rgb(255 255 255 / .5) !important; }
+${TX} .sf-range__word:is([aria-pressed="true"], [aria-current="true"]) { color: #f2f0ea !important; text-decoration-color: #f2b950 !important; text-decoration-thickness: 2px !important; }
+${TX} .sf-range__ladder .sf-range__word { text-decoration-line: none !important; }
+${TX} .sf-range__ladder .sf-range__word:is([aria-current="true"]) { text-decoration-line: underline !important; }
+${TX} .sf-range__ladder > li { padding-bottom: 4px !important; }
+${TX} .sf-range__ladder > li::before, ${TX} .sf-range__ladder > li:has(> [aria-current="true"])::after { content: none !important; display: none !important; }
+${TX} .sf-range__dossier { border-color: rgb(255 255 255 / .13) !important; }
+${TX} .sf-range__run :is(.sf-range__run-best, .sf-range__run-clock) { color: #f2f0ea !important; }
 `;
 
 /** Idempotent: the Range mounts once per bench/session; the densify sheet lands once per doc. */

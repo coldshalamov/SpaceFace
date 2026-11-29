@@ -330,13 +330,44 @@ export function firstDockHandoffVisible(state, stationId) {
   return true;
 }
 
+// Launch readiness is about the SHIP, not about the job list: a "no tracked job" warning belongs to
+// the Jobs step, so the launch sentence and its key must only ever speak for hull, fuel, heat or a
+// paid yard job — otherwise the step sends the pilot to the board when the thing to fix is the hull.
+const SHIP_ISSUE_LABELS = new Set(['Hull', 'Fuel', 'Heat', 'Yard']);
+
+function shipIssueChip(chips) {
+  const ship = (Array.isArray(chips) ? chips : []).filter((chip) => chip && SHIP_ISSUE_LABELS.has(chip.label));
+  return ship.find((chip) => chip.kind === 'bad') || ship.find((chip) => chip.kind === 'warn') || null;
+}
+
+/** The ship problem in the check's own words: "Hull 41%", or the yard job's own sentence. */
+function departureIssueClause(chips) {
+  const issue = shipIssueChip(chips);
+  if (!issue) return '';
+  if (issue.label === 'Yard') return String(issue.text || '').trim();
+  if (issue.label === 'Heat') return 'You are wanted at this berth';
+  // "41% · 41 of 100" reads once, as "Hull 41%".
+  const figure = String(issue.text || '').split(' · ')[0].trim();
+  return figure ? `${issue.label} ${figure}` : '';
+}
+
+/** One sentence for a launch that is not ready: what is wrong, and that the fix is on this deck. */
+function launchStepText(departure, chips) {
+  const clause = departureIssueClause(chips);
+  if (clause) {
+    const wrong = departure.state === 'risk' ? 'Not safe to undock yet' : 'Check before you undock';
+    return `${wrong}: ${clause}. Service the ship here, then undock.`;
+  }
+  // The ship reads fine, so the remaining warning is the job list, which the Jobs step owns.
+  return 'The ship is ready. Take or track a job before you undock.';
+}
+
 function firstDockDepartureTarget(chips) {
+  // A ship issue is fixed on this deck, where the service strip is; only a clean launch is a verb.
+  if (shipIssueChip(chips)) return 'concourse';
   const issue = (Array.isArray(chips) ? chips : []).find((chip) => chip && (chip.kind === 'bad' || chip.kind === 'warn'));
   if (issue && issue.targetTab) return issue.targetTab;
-  // W4: services are verbs on the hub fascia, not a retired tab — an issue without its own
-  // target resolves at the concourse where the service bar lives.
-  if (issue) return 'concourse';
-  return 'services'; // no issue: the step's one verb is undock
+  return 'services'; // no ship issue: the step's one verb is undock
 }
 
 /** The sell → job → launch steps for the first-dock handoff strip. */
@@ -361,7 +392,7 @@ export function firstDockHandoffSteps(state = {}) {
       label: 'Cargo',
       title: hasCargo ? 'Sell what you hauled' : (sold ? 'Cargo sold — hold is clear' : 'Nothing to sell yet'),
       text: hasCargo
-        ? 'Open the Market and sell it, then refill the hold.'
+        ? 'Take it to the exchange and sell it there.'
         : (sold
             ? 'Credits banked, hold clear for the next run.'
             : 'Your hold is empty. Open the Market to see what this port pays.'),
@@ -387,9 +418,12 @@ export function firstDockHandoffSteps(state = {}) {
       key: 'departure',
       label: 'Launch',
       title: departure.state === 'ready' ? 'Safe to undock' : 'Fix launch risks',
+      // Say what is actually wrong, in the words the check itself uses ("Hull 41%", "Fuel 12%"):
+      // the key beside this sentence services the ship, and the strip under it names the three
+      // services, so the sentence does not have to repeat either.
       text: departure.state === 'ready'
         ? 'Fuel, hull and job all look good — undock when ready.'
-        : departure.status + ' — service the ship on the Hub (Repair/Refuel/Rearm) before you undock.',
+        : launchStepText(departure, departureChips),
       kind: departure.state === 'risk' ? 'bad' : (departure.state === 'check' ? 'warn' : 'ok'),
       done: departure.state === 'ready' && missionDone,
       targetTab: firstDockDepartureTarget(departureChips),

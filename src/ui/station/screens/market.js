@@ -2015,11 +2015,15 @@ export function createMarketScreen(ctx) {
       cause,
       saleQty: qty,
       saleQuote: contemplatedSaleQuote(sid, r.id, qty) })
-      + marketTradeBriefHtml({ state, sid, def, buy, sell, avg, demandWord: demandLabel, stationType: resolveDockStationType(state) })
-      + (decisionEl ? '' : marketDecisionHtml(state, sid));
+      // The berth's trade brief is the intelligence card. It reads beside the trade, never
+      // between the price and the Buy key: the first glance is the commodity, its price, and
+      // the action. A frame without the side slot keeps it under the quote as before.
+      + (decisionEl ? '' : marketTradeBriefHtml({ state, sid, def, buy, sell, avg, demandWord: demandLabel, stationType: resolveDockStationType(state) })
+        + marketDecisionHtml(state, sid));
     marketHistoryNotice(sid, r.id, entry);
     if (decisionEl) {
-      const decisionHtml = marketDecisionHtml(state, sid);
+      const briefHtml = marketTradeBriefHtml({ state, sid, def, buy, sell, avg, demandWord: demandLabel, stationType: resolveDockStationType(state) });
+      const decisionHtml = marketDecisionHtml(state, sid) + briefHtml;
       if (decisionEl.innerHTML !== decisionHtml) decisionEl.innerHTML = decisionHtml;
     }
     dressStage();
@@ -2426,11 +2430,11 @@ export function createMarketScreen(ctx) {
       ? retryPending
       : !tradeBusy && quoteReady && creditReady && qty >= 1 && qty <= maxQty && maxQty >= 1;
     const intelRows = selectedMarketIntel(state, r, quote);
-    const receiptHtml = rowKV('Quantity', fmt(qty) + ' u') +
+    const receiptHtml = rowKV('Quantity', fmt(qty)) +
       rowKV('Average unit', quoteReady ? fmt(quoteUnit) + ' cr' : '—') +
       rowKV(mode === 'buy' ? 'Total cost' : 'Sale proceeds', quoteReady ? fmt(total) + ' cr' : '—', mode === 'buy' ? 'loss' : 'gain') +
       (quoteReady && quote.shortagePremium ? rowKV('Shortage premium', 'Included in sale price', 'gain') : '') +
-      rowKV('You hold', fmt(held) + ' u') + rowKV('Credits', fmt(cr) + ' cr') +
+      rowKV('You hold', fmt(held)) + rowKV('Credits', fmt(cr) + ' cr') +
       (quoteReady ? rowKV('Credits after', fmt(mode === 'buy' ? cr - total : cr + total) + ' cr') : '') +
       (free !== Infinity ? rowKV('Open slots', fmt(free)) : '') +
       intelRows.map((intelRow) => rowKV(intelRow.label, intelRow.value,

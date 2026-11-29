@@ -51,6 +51,10 @@ const NODE_R = 22;
 const STEP_KEY = 15;
 const STEP_NODE = 13;
 const CRESCENT_START = 35;
+// The sim's amber feather band (weapons.js FEATHER_BAND, mirrored as HEAT_AMBER_BAND in
+// ui/weaponHeat.js): the fraction at which a gun reads HOT. The heat row warms its tone here and
+// starts naming the gun here, so the two always agree about when a gun is hot.
+const HEAT_HOT_FRAC = 0.6;
 export const FLIGHT_CLUSTER_SIZE = Object.freeze({ width: W, height: H });
 
 const CSS = `
@@ -92,6 +96,23 @@ const CSS = `
 .orr-cluster__next[hidden] { display:none !important; }
 .orr-cluster__read { position:absolute; display:flex; flex-direction:column; gap:3px; }
 .orr-cluster__read .orr-value { font-size:15px; }
+.orr-cluster__heat-slots { display:flex; gap:3px; margin-top:1px; }
+.orr-cluster__heat-slot { position:relative; width:20px; height:3px; background:color-mix(in srgb, var(--dp-ink-dim, #5a6b78) 30%, transparent); border-radius:1px; overflow:hidden; }
+.orr-cluster__heat-slot-fill { position:absolute; left:0; top:0; bottom:0; width:0%; background:var(--dp-phos, #9fd8e8); }
+.orr-cluster__heat-slot[data-tone="amber"] .orr-cluster__heat-slot-fill { background:var(--dp-hand, #ffb84d); }
+.orr-cluster__heat-slot[data-tone="locked"] .orr-cluster__heat-slot-fill { background:var(--dp-danger, #ff5038); }
+/* The heat row names the gun when one is hot. Gun names are long ("Heavy Autocannon M"), so the
+   label takes the row's full width and may wrap rather than ellipsizing the one word that matters. */
+.orr-cluster__read .orr-label.is-naming-gun { color:var(--dp-hand-hot, #ffd98c); text-transform:none;
+  letter-spacing:.02em; line-height:1.15; max-width:190px; }
+/* The fight cluster's readout grid after the ship portrait is dropped: dial · hull/shield · heat.
+   Three columns, no portrait seat. Specificity beats the library's own grid, which is injected later. */
+.orr-visor__readouts.is-fight {
+  grid-template-columns:max(26.85%, calc(var(--visor-dial-size) + 6px)) 23.15% minmax(0, 1fr);
+}
+.orr-visor__readouts.is-fight .orr-visor__vitals--systems { gap:0; }
+.orr-visor__line .orr-label.is-naming-gun { color:var(--dp-hand-hot, #ffd98c); white-space:normal;
+  min-width:0; overflow-wrap:anywhere; text-transform:none; letter-spacing:.02em; }
 .orr-cluster__key { position:absolute; width:48px; height:48px; margin:-24px 0 0 -24px; border-radius:50%;
   /* the one part of the Cluster that answers the cursor: a verb key is hoverable and focusable so
      its tier-2 [data-why] reveal can fire (shared whyReveal.js mechanism). A click fires nothing —
@@ -406,6 +427,19 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   const heatLabel = el('span', 'orr-label', 'Heat');
   const heatVal = el('b', 'orr-value');
   heatRead.append(heatLabel, heatVal);
+  // Per-gun strip: one quiet bar per mounted gun, seated inside the heat row so it moves with
+  // it and never reaches the legend or the dial. Hidden unless two or more guns are mounted.
+  const heatSlotsRow = el('div', 'orr-cluster__heat-slots');
+  heatSlotsRow.style.display = 'none';
+  const heatSlotNodes = [];
+  for (let i = 0; i < 6; i++) {
+    const track = el('span', 'orr-cluster__heat-slot');
+    const fill = el('span', 'orr-cluster__heat-slot-fill');
+    track.appendChild(fill);
+    heatSlotsRow.appendChild(track);
+    heatSlotNodes.push({ track, fill });
+  }
+  heatRead.appendChild(heatSlotsRow);
   const [htx, hty] = at(R.flank + 12, 198);
   place(heatRead, htx - 70, hty - 14);
 
@@ -658,12 +692,20 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   // hidden by visibility, not opacity: the arrival animation drives opacity and would flash it
   payload.style.visibility = 'hidden';
 
+  // The fight cluster reads four things: hull, shield, heat and the speed dial. Armour and energy are
+  // gone from the glass (a Swarm run never asks the pilot to spend either). So is the ship wireframe:
+  // the hull plan was a portrait, not an instrument, and this cluster reports what the hull and the
+  // guns are doing right now. Dropping the portrait node reflows the grid to three real columns.
   const readouts = visor ? createVisorReadouts(dial.el, shipId, variantId, name, [
     ['hull', hullRow.lab, hullRow.val], ['shield', shieldRow.lab, shieldRow.val],
-    ['armor', armorRow.lab, armorRow.val], ['energy', energyLabel, energyVal], ['heat', heatLabel, heatVal],
+    ['heat', heatLabel, heatVal],
   ]) : null;
-  if (readouts) root.append(readouts.el, keyLayer, captionEl, nextEl, payload, perksWrap);
-  else root.append(dial.el, energyRead, heatRead, legend, nextEl, payload, perksWrap);
+  const shipPortrait = readouts ? readouts.el.querySelector('.orr-visor__portrait') : null;
+  if (shipPortrait) shipPortrait.remove();
+  if (readouts) {
+    readouts.el.classList.add('is-fight');
+    root.append(readouts.el, keyLayer, captionEl, nextEl, payload, perksWrap);
+  } else root.append(dial.el, energyRead, heatRead, legend, nextEl, payload, perksWrap);
 
   // The visor skin hides the field pill's cone label while the Rig socket is active. The page reads
   // that from one attribute on <body>, written here when a socket's state actually changes: a
@@ -720,14 +762,44 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     }
     const heatF = Math.max(0, Math.min(1, Number(d.heat) || 0));
     const heatLocked = d.heatLocked === true || d.heatOverheated === true;
-    const heatToneKey = heatLocked || heatF >= 0.99 ? 'threat' : (heatF >= 0.6 ? 'hand' : 'hi');
-    if (changed('heat', `${Math.round(heatF * 1000)}:${heatToneKey}`)) {
+    const heatToneKey = heatLocked || heatF >= 0.99 ? 'threat' : (heatF >= HEAT_HOT_FRAC ? 'hand' : 'hi');
+    // The row names the gun that is hot or locked instead of a bare "Heat". A locked gun always
+    // names itself; a merely warm one only past the band the gauge turns amber at.
+    const heatGun = !heatLocked && heatF < HEAT_HOT_FRAC
+      ? ''
+      : (typeof d.heatWeaponName === 'string' ? d.heatWeaponName.trim() : '');
+    // The lock countdown must tick even while heat is pegged at 100%: tenths of the remaining
+    // lock join the change key, so (1.4s) counts down smoothly instead of freezing.
+    const heatLockTenths = heatLocked ? Math.ceil(Math.max(0, Number(d.heatLockRemainingS) || 0) * 10) : 0;
+    if (changed('heat', `${Math.round(heatF * 1000)}:${heatToneKey}:${heatGun}:${heatLockTenths}`)) {
       heat.set(heatF);
       heat.setTone(heatToneKey);
+      heatLabel.textContent = heatGun || 'Heat';
+      heatLabel.classList.toggle('is-naming-gun', !!heatGun);
       heatVal.textContent = heatLocked && Number(d.heatLockRemainingS) > 0
         ? `${Math.round(heatF * 100)}% (${Number(d.heatLockRemainingS).toFixed(1)}s)`
         : `${Math.round(heatF * 100)}%`;
       readouts?.setMeter('heat', heatF);
+    }
+    // Per-gun strip. Change detection covers pct + tone per slot so settled frames write nothing.
+    {
+      const slots = Array.isArray(d.heatSlots) ? d.heatSlots : [];
+      const shown = slots.length > 1;
+      const sig = shown ? slots.map((sl) => `${sl.index}:${Math.round((sl.frac || 0) * 100)}:${sl.locked ? 'L' : sl.amber ? 'A' : 'C'}`).join('|') : 'hidden';
+      if (changed('heatSlots', sig)) {
+        heatSlotsRow.style.display = shown ? '' : 'none';
+        if (shown) {
+          for (let i = 0; i < heatSlotNodes.length; i++) {
+            const node = heatSlotNodes[i];
+            const sl = slots[i];
+            if (!sl) { node.track.style.display = 'none'; continue; }
+            node.track.style.display = '';
+            const tone = sl.locked ? 'locked' : sl.amber ? 'amber' : 'cool';
+            node.track.dataset.tone = tone;
+            node.fill.style.width = `${Math.round((sl.frac || 0) * 100)}%`;
+          }
+        }
+      }
     }
     // speed and boost live in the Speed Dial; it keeps its own change detection, so a settled frame
     // writes nothing. `speedMax` is the travel drive's ceiling (V-MAX), the dial's last blade.
@@ -980,7 +1052,9 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       nextEl.textContent = decision;
       nextEl.hidden = decision === '';
     }
-    if (readouts && typeof readouts.updateShipPanel === 'function' && d.shipStatus) {
+    // No portrait in the fight cluster, so the ship-panel overlay (hit arcs, hardpoint pips, Line
+    // tag) has nowhere to paint: skip the read entirely rather than writing to a detached node.
+    if (shipPortrait && readouts && typeof readouts.updateShipPanel === 'function' && d.shipStatus) {
       readouts.updateShipPanel(d.shipStatus);
     }
   }
@@ -1017,7 +1091,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       variantId = nextVariantId;
       const url = hullPosterUrl(shipId, 'holo');
       if (glyphImage && url) glyphImage.setAttribute('href', url);
-      readouts?.setHull(shipId, variantId);
+      if (shipPortrait) readouts?.setHull(shipId, variantId);
     }
     if (next.name != null) name = next.name;
     if (next.classLine != null) classLine = next.classLine;

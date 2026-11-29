@@ -2556,6 +2556,116 @@ html.sf-reduce-motion .orr-clip__plate { transition:none; }
   .orr-clip__thumb::before { background:CanvasText; box-shadow:none; }
 }
 
+/* The media theatre on the game's flat system (src/ui/orrery/stationFlatLayouts.js): one flat veil where
+   two pools of shade faded the held world; every readout in sentence case, untracked and without its halo
+   (the words themselves are authored in sentence case — replay.js, clips.js); Exit and the transport's
+   words are flat dark keys. The tape, the reel and the Hand keep their drawing. Later in the file and one
+   class deeper, so the short-frame bands above that re-track a readout stand down too. */
+.orr-replay, .orr-clips { background:rgb(6 7 10 / .62); }
+.orr-replay :is(.orr-replay__veil-top, .orr-replay__veil-foot),
+.orr-clips :is(.orr-clips__veil-top, .orr-clips__veil-foot) { display:none; }
+.orr-replay :is(.orr-replay__readout, .orr-replay__ev, .orr-replay__codes, .orr-replay__count),
+.orr-clips :is(.orr-clips__readout, .orr-clips__count-label, .orr-clips__runtime-unit, .orr-clips__pos, .orr-clips__count,
+  .orr-clip__name, .orr-clip__sub, .orr-clip__dial-opt, .orr-clip__tickcode) {
+  text-transform:none; letter-spacing:0; font-stretch:100%; text-shadow:none; }
+.orr-replay :is(.orr-replay__codes, .orr-replay__ev),
+.orr-clips :is(.orr-clips__count-label, .orr-clips__runtime-unit, .orr-clips__pos, .orr-clip__sub, .orr-clip__dial-opt, .orr-clip__tickcode) {
+  color:rgb(242 240 234 / .64); }
+.orr-clip__foot { background:rgb(236 230 216 / .3); }
+.orr-clip__plate.is-ghost .orr-clip__foot { background:rgb(236 230 216 / .14); }
+.orr-clip__thumb::before { box-shadow:none; }
+.orr-replay :is(.orr-replay__exit, .orr-replay__transport) .dp-lit__item:not(.orr-lampkey),
+.orr-clips :is(.orr-clips__exit, .orr-clips__actions) .dp-lit__item:not(.orr-lampkey) {
+  padding:5px 12px; border:1px solid rgb(255 255 255 / .13); border-radius:6px; background:#1a1a1d;
+  font-size:13px; font-weight:600; letter-spacing:0; text-transform:none; line-height:1.2; color:#f2f0ea;
+  box-shadow:none; text-shadow:none; }
+.orr-replay :is(.orr-replay__exit, .orr-replay__transport) .dp-lit__item:not(.orr-lampkey):is(:hover, :focus-visible),
+.orr-clips :is(.orr-clips__exit, .orr-clips__actions) .dp-lit__item:not(.orr-lampkey):is(:hover, :focus-visible) {
+  border-color:rgb(255 255 255 / .13); background:#26262a; color:#f2f0ea; }
+.orr-replay :is(.orr-replay__exit, .orr-replay__transport) .dp-lit__item:focus-visible,
+.orr-clips :is(.orr-clips__exit, .orr-clips__actions) .dp-lit__item:focus-visible {
+  outline:2px solid #f2b950; outline-offset:2px; }
+.orr-replay .orr-replay__exit .dp-kbd, .orr-clips .orr-clips__exit .dp-kbd {
+  letter-spacing:0; padding:.25em .5em; border:1px solid rgb(255 255 255 / .13); border-radius:4px;
+  background:#0c0c0d; color:rgb(242 240 234 / .7); }
+
+
+/* The contact hail panel on the game's flat system (src/ui/orrery/stationFlatLayouts.js): the Stage frame it
+   sits in is a flat plate (no glass gradient, no cut corner, no drop shadow); its words read in sentence case;
+   its deck, its actions and its close key are flat dark keys. The frame's fill carries !important because the
+   console sheet paints every .dp-glass with its scanline-and-glass gradient under !important. */
+body .sf-stage__item--info.dp-glass:has(> .sf-contact-hail__panel) {
+  background: #141416 !important; border: 1px solid rgb(255 255 255 / .13); border-radius: 10px;
+  box-shadow: none; clip-path: none; }
+.sf-contact-hail__panel :is(.sf-contact-hail__deck, .sf-contact-hail__pilot, .sf-contact-hail__class, .sf-contact-hail__freq,
+  .sf-contact-hail__actions button, .sf-contact-hail__close) { text-transform: none; letter-spacing: 0; }
+.sf-contact-hail__panel .sf-contact-hail__ribbon { color: #f2b950; }
+/* The action keys hug their words: two short ones share a row, a long one takes the row it needs. */
+.sf-contact-hail__panel .sf-contact-hail__actions { flex-wrap: wrap; }
+.sf-contact-hail__panel .sf-contact-hail__actions button { flex: 1 1 auto; white-space: nowrap; }
+body .sf-contact-hail__panel .sf-contact-hail__deck {
+  background: #0f1012; border: 1px solid rgb(255 255 255 / .13); border-radius: 6px; color: #f2f0ea; }
+body .sf-contact-hail__panel .sf-contact-hail__deck:is(:hover, :focus-visible) { background: #1a1a1d; border-color: #f2b950; }
+body .sf-contact-hail__panel .sf-contact-hail__pilot { font-weight: 600; }
+/* One face: the header, the frequency and the keys read in the reading face, like the lines. */
+body .sf-contact-hail__panel :is(.sf-contact-hail__pilot, .sf-contact-hail__class, .sf-contact-hail__freq, .sf-contact-hail__close, .sf-contact-hail__actions button) {
+  font-family: var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif; letter-spacing: 0; }
+body .sf-contact-hail__panel .sf-contact-hail__pilot { font-size: 15px; }
+body .sf-contact-hail__panel .sf-contact-hail__freq { font-size: 13px; }
+body .sf-contact-hail__panel .sf-contact-hail__class { color: rgb(242 240 234 / .64); }
+body .sf-contact-hail__panel :is(.sf-contact-hail__freq, .sf-contact-hail__crest) { color: #ffd98c; font-weight: 600; }
+body .sf-contact-hail__panel .sf-contact-hail__line + .sf-contact-hail__line { color: rgb(242 240 234 / .64); }
+body .sf-contact-hail__panel .sf-contact-hail__actions button,
+body .sf-contact-hail__panel .sf-contact-hail__close {
+  background: #1a1a1d; border: 1px solid rgb(255 255 255 / .13); border-radius: 6px; color: #f2f0ea; font-weight: 600; }
+body .sf-contact-hail__panel .sf-contact-hail__actions button:is(:hover, :focus-visible),
+body .sf-contact-hail__panel .sf-contact-hail__close:is(:hover, :focus-visible) {
+  background: #26262a; border-color: rgb(255 255 255 / .13); color: #f2f0ea; }
+
+/* The popup family — the find palette, the dossier sheet, the confirm card and the why-tip — on the game's
+   flat system (src/ui/orrery/stationFlatLayouts.js). Opaque plates on one hairline: the ice top edge, the
+   drop shadow, the wash behind a record row and the search "material" are gone; the search mark is a drawn
+   lens in the ink; the flag word and the kind tag read in sentence case; the keys and their focus rings are
+   the system's. One element deeper than the sheets that paint these popups and, where those re-assert
+   themselves under !important, marked the same way. Under the flight visor the same plates are restated
+   in visorHudSkin.js. */
+body .sf-find .sf-find__pane {
+  border: 1px solid rgb(255 255 255 / .13) !important; border-top-width: 1px !important; border-radius: 10px !important;
+  background: #141416 !important; box-shadow: none !important; }
+body .sf-find .sf-find__field { padding: 12px 16px; border-bottom: 1px solid rgb(255 255 255 / .13); }
+body .sf-find .sf-find__field::before {
+  width: 22px; height: 22px; background: rgb(242 240 234 / .7);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M16 16l4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M16 16l4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+body .sf-find .sf-find__field:focus-within::before { background: #f2b950; }
+body .sf-find .sf-find__field:focus-within { border-bottom-color: rgb(255 255 255 / .13); }
+body .sf-find .sf-find__dismiss {
+  border: 1px solid rgb(255 255 255 / .13); border-radius: 6px; background: #1a1a1d; color: #f2f0ea; }
+body .sf-find .sf-find__dismiss:is(:hover, :focus-visible) { background: #26262a; border-color: rgb(255 255 255 / .13); color: #f2f0ea; }
+body .sf-find .sf-find__dismiss:focus-visible { outline: 2px solid #f2b950; outline-offset: 2px; }
+body .sf-find :is(.sf-find__kind, .sf-find__name, .sf-find__detail, .sf-find__hint) { text-transform: none !important; letter-spacing: 0 !important; }
+body .sf-find :is(.sf-find__kind, .sf-find__hint) { color: rgb(242 240 234 / .64) !important; }
+body .sf-find .sf-find__row--sel .sf-find__kind { color: #ffd98c !important; }
+body .sf-find .sf-find__pane .sf-find__results { display: grid; gap: 2px; padding: 6px; }
+body .sf-find .sf-find__row { border: 1px solid transparent; border-radius: 6px; }
+body .sf-find .sf-find__row--sel { background: rgb(242 185 80 / .14) !important; border-color: #f2b950 !important; color: #f2f0ea !important; }
+body .sf-find .sf-find__row--sel:focus-visible { outline: 2px solid #f2b950 !important; outline-offset: -2px !important; border-color: transparent !important; }
+body .sf-find .sf-find__pane .sf-find__hint { background: #0f1012; border-top: 1px solid rgb(255 255 255 / .13); }
+body .sf-drawerlayer > .sf-drawer--entity {
+  background: #141416 !important; box-shadow: none !important; border-top-width: 1px !important; }
+body .sf-drawer--entity :is(.sf-tile__k, .sf-deck__label, .sf-drawer__kicker) { letter-spacing: 0 !important; }
+body .sf-drawer--entity .sf-tile--calm { background: none !important; }
+body .sf-drawer--entity .sf-entity-link--row { background: none !important; border-radius: 6px; }
+body .sf-drawer--entity .sf-entity-link--row:is(:hover, :focus-visible) { background: rgb(255 255 255 / .05) !important; }
+body .sf-confirm { background: #141416 !important; box-shadow: none !important; border-radius: 10px !important; }
+body .sf-confirm:not(.sf-confirm--danger) { border: 1px solid rgb(255 255 255 / .13); }
+body .sf-confirm.sf-confirm--danger { border-color: rgb(255 255 255 / .13); border-top: 1px solid #ff7b6e; }
+body .sf-confirm .sf-confirm__flag { text-transform: none !important; letter-spacing: 0 !important; }
+body .sf-confirm .sf-confirm__key { border-radius: 6px !important; text-transform: none !important; letter-spacing: 0 !important; }
+body .sf-confirm .sf-confirm__key:focus-visible { outline: 2px solid #f2b950 !important; outline-offset: 2px !important; }
+body .sf-confirm .sf-confirm__kbd { background: #0c0c0d; color: rgb(242 240 234 / .7); border-radius: 4px; box-shadow: none; text-shadow: none; }
+body #sf-why-tip { box-shadow: none !important; border-radius: 8px !important; }
+
 /* ============================================================================
    G16-02 — every popup through one door (design/program/fleet/drafts/G16-one-glass.md §2).
    The straggler popups retired their injected <style> blocks here. Base rules stay

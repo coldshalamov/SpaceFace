@@ -32,11 +32,11 @@ import { MODULES } from '../../data/modules.js';
 import { SWARM_DRAFT_EVERY } from '../../data/swarmMode.js';
 import { arsenalIdentity } from '../../data/arsenalIdentity.js';
 import { ENEMY_TYPES } from '../../data/enemies.js';
-import { summarizeRunBuild } from '../../data/runModifiers.js';
 import { SURVIVAL_DRAFT_CHOICES, swarmSellPrice } from '../../data/survivalDraft.js';
 import { SWARM_CATEGORIES, catalogBlurbFor } from '../../data/swarmCatalog.js';
 import { swarmRoundPreview } from '../../data/swarmLadder.js';
 import { WEAPONS } from '../../data/weapons.js';
+import { formatWeaponShopFigures } from '../../data/gunFamilies.js';
 import { hasTowRating, towClassMassFor } from '../../systems/shipCapabilities.js';
 import { getDerivedStats } from '../../systems/ships.js';
 import { handlingRawFor, shipStatDef, statScoreFor, statTenthsFor } from '../ship/shipStats.js';
@@ -48,9 +48,7 @@ import {
   securedBountyOf,
 } from '../../systems/survivalExtraction.js';
 import { canContinueSurvivalEndless, continueSurvivalEndless } from '../../systems/survivalEndless.js';
-import { difficultyForWave } from '../../data/survivalActs.js';
-import { planWave } from '../../systems/survivalWavePlanner.js';
-import { normalizeMutators } from '../../systems/survivalMutators.js';
+import { planOrdinarySwarmRound } from '../../runtime/survivalRoundPlan.js';
 import {
   circuitBossFor,
   circuitChoicesFor,
@@ -137,6 +135,59 @@ function addWord(list, button) {
   li.appendChild(button);
   list.appendChild(li);
   return button;
+}
+
+export function waitForCrucibleLaunchWarm(state, phase, { legacy = false } = {}) {
+  const run = state?.run;
+  const render = state?.render;
+  if (!run || run.phase !== phase || !render) return null;
+  const { retireToken, wave } = run;
+  const admission = render.admissionRunGeneration;
+  const pending = [];
+  try {
+    const foundry = render.prepareFoundryNextWave?.();
+    if (typeof foundry?.then === 'function') pending.push(foundry);
+  } catch {
+    // A failed visual preparation can still launch through the ordinary bind.
+  }
+  const warm = legacy ? render.swarmDeferredWarm : null;
+  if (warm?.pending && (warm.wave == null || warm.wave === wave + 1)
+      && typeof warm.promise?.then === 'function') pending.push(warm.promise);
+  if (!pending.length) return null;
+  let timeout;
+  return Promise.race([
+    Promise.allSettled(pending),
+    new Promise((resolve) => { timeout = setTimeout(resolve, 10000); }),
+  ]).then(() => {
+    clearTimeout(timeout);
+    const current = state.run;
+    return state.render === render && render.admissionRunGeneration === admission
+      && current?.phase === phase && current.wave === wave
+      && (retireToken == null ? current === run : current.retireToken === retireToken);
+  });
+}
+
+function launchAfterFieldWarm(screen, ctx, button, phase, launch, options) {
+  if (screen._warmHold) return;
+  const pending = waitForCrucibleLaunchWarm(ctx.state, phase, options);
+  if (!pending) {
+    launch();
+    return;
+  }
+  screen._warmHold = pending;
+  const wasFocused = document.activeElement === button;
+  button.disabled = true;
+  button.setAttribute('aria-disabled', 'true');
+  setKeyLabel(button, 'Readying the field…', 'Enter', 'Enter');
+  pending.then((current) => {
+    if (screen._warmHold !== pending) return;
+    screen._warmHold = null;
+    if (current) launch();
+    if (button.isConnected) {
+      screen.refresh(ctx);
+      if (wasFocused && document.activeElement === document.body && !button.disabled) button.focus();
+    }
+  });
 }
 
 /**
@@ -347,12 +398,14 @@ export function offerCardLines(offer, state) {
   if (offer.purchaseStatus) {
     slot = offer.purchaseStatus === 'In spares' ? 'Open Rearrange loadout to fit it again.' : '';
   }
+  const figures = formatWeaponShopFigures(WEAPON_DEF_BY_ID.get(offer.defId));
   return {
     verb: offer.verb || offer.id || '',
     name: offer.name || offer.defId || '',
     blurb: arsenalIdentity(offer.defId)?.sentence || offer.blurb || '',
     activation: crucibleFittingDescription(offer.defId, state),
     slot,
+    figures: figures ? figures.summary : null,
   };
 }
 
@@ -863,6 +916,10 @@ export function refitRowLines(row) {
       contrast: null,
       description: arsenalIdentity(row.defId)?.sentence
         || catalogBlurbFor(WEAPON_DEF_BY_ID.get(row.defId) || MODULES.find(def => def.id === row.defId)),
+      figures: (() => {
+        const fig = formatWeaponShopFigures(WEAPON_DEF_BY_ID.get(row.defId));
+        return fig ? fig.summary : null;
+      })(),
     };
   }
   const spares = Array.isArray(row.spares) ? row.spares : [];
@@ -1077,14 +1134,6 @@ export function firstSwarmIntermission(run, offers) {
 /** SWARM-04 §6.5 — the next-round sentence shared by the armory and the refit bench. */
 const SWARM_ENEMY_NAME_BY_ID = new Map(ENEMY_TYPES.map((enemy) => [enemy.id, enemy.name]));
 
-function canForecastOrdinarySwarm(run) {
-  if (!run || run.ruleset !== 'swarm' || circuitStateError(run)) return false;
-  const circuit = circuitFor(run);
-  // The finite Circuit has its own authored objective panel. After its sixteen rounds,
-  // circuitRoundFor returns null and survivalRun deliberately plans ordinary Swarm again.
-  return !circuit || circuit.status === 'overtime';
-}
-
 /**
  * The shared shop next-round model. The zone and event are authored by the ladder; the values that
  * change with a player's choices come from the same pure planner and the same inputs the run
@@ -1093,24 +1142,8 @@ function canForecastOrdinarySwarm(run) {
  * looking base-ladder guess.
  */
 export function swarmForecastForRun(run, nextWave) {
-  if (!canForecastOrdinarySwarm(run) || !Number.isInteger(nextWave) || nextWave < 1) return null;
   try {
-    const plan = planWave({
-      seed: run.seed,
-      arenaId: run.arenaId,
-      wave: nextWave,
-      act: 0,
-      difficulty: difficultyForWave(nextWave),
-      mutators: normalizeMutators(run.arenaMutators),
-      buildSummary: summarizeRunBuild(run.modifiers),
-      mode: 'swarm',
-      ruleset: run.ruleset,
-      swarmStake: run.telemetry && typeof run.telemetry.swarmStake === 'string'
-        ? run.telemetry.swarmStake : null,
-      swarmThreats: Array.isArray(run.telemetry?.threats) ? run.telemetry.threats : null,
-      // Ordinary Swarm is the only caller. A Circuit's next objective belongs to its own route.
-      circuitRound: null,
-    });
+    const plan = planOrdinarySwarmRound(run, nextWave);
     const swarm = plan && plan.swarm;
     if (!plan || plan.ok === false || plan.error || !swarm
       || !Number.isInteger(swarm.killTarget) || swarm.killTarget <= 0
@@ -1158,9 +1191,7 @@ export function swarmNextLine(next) {
 /** The shared read-only preview painter. Circuit owns its own next-round language. */
 function paintSwarmPreview(node, run, nextWave) {
   if (!node) return '';
-  const text = canForecastOrdinarySwarm(run)
-    ? swarmNextLine(swarmForecastForRun(run, nextWave))
-    : '';
+  const text = swarmNextLine(swarmForecastForRun(run, nextWave));
   node.textContent = text;
   node.hidden = !text;
   return text;
@@ -1431,13 +1462,13 @@ export const crucibleDraftScreen = {
       } catch { /* full verbs on a box without media queries */ }
     }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      this._onRailResize = () => this._clipRailToWholeRows();
+      this._onRailResize = () => { this._fitDealtRowToStage(); this._clipRailToWholeRows(); };
       window.addEventListener('resize', this._onRailResize);
     }
     // Row heights settle with the display face: re-clip once it arrives, or the fold lands mid-row.
     if (typeof document !== 'undefined' && document.fonts && document.fonts.ready
       && typeof document.fonts.ready.then === 'function') {
-      document.fonts.ready.then(() => this._clipRailToWholeRows());
+      document.fonts.ready.then(() => { this._fitDealtRowToStage(); this._clipRailToWholeRows(); });
     }
 
     // .k-foot — Keep current loadout, Re-roll (with the wallet beside it), the keys in fine print.
@@ -1455,33 +1486,8 @@ export const crucibleDraftScreen = {
       // A Circuit that owes a destination (or the finale) refuses the launch and says why; the
       // press is not swallowed by a dead button.
       if (this._circuitGate(ctx)) return;
-      // The render lane warms the next wave's newcomers behind this surface; launching
-      // before that batch links would pay its program links inside the round. The dwell
-      // is player-paced so the promise has normally already settled and this emits
-      // immediately — the button only shows a hold when the player out-clicks a compile
-      // that is still running.
-      const warm = ctx.state && ctx.state.render && ctx.state.render.swarmDeferredWarm;
-      if (warm && warm.pending === true && warm.promise && typeof warm.promise.then === 'function') {
-        if (this._warmHold === true) return;
-        this._warmHold = true;
-        skip.disabled = true;
-        skip.setAttribute('aria-disabled', 'true');
-        setKeyLabel(skip, 'Readying the field…', 'Enter', 'Enter');
-        // Bounded: a compile that never settles must not strand the player in the armory.
-        Promise.race([
-          Promise.resolve(warm.promise).catch(() => null),
-          new Promise((resolve) => setTimeout(resolve, 10000)),
-        ]).then(() => {
-          this._warmHold = false;
-          // The run could have ended while the batch settled — a stale emit must not
-          // resolve a draft that no longer waits on an answer.
-          if (ctx.state && ctx.state.run && ctx.state.run.phase === 'draft') {
-            ctx.bus.emit('run:draftPickRequested', { offerId: null });
-          }
-        });
-        return;
-      }
-      ctx.bus.emit('run:draftPickRequested', { offerId: null });
+      launchAfterFieldWarm(this, ctx, skip, 'draft',
+        () => ctx.bus.emit('run:draftPickRequested', { offerId: null }), { legacy: true });
     });
     this._skip = skip;
     const refit = addWord(words, word('Rearrange loadout', 'k-word--emph'));
@@ -1647,17 +1653,21 @@ export const crucibleDraftScreen = {
   },
 
   onHide() {
+    this._warmHold = null;
     this._offCancel?.();
     this._offCancel = null;
     unbindScreenResultRefresh(this);
+    this._releaseDealtRowFit();
     this._visualArmory?.setActive(false);
     if (canAnimate()) cue('close');
   },
 
   dispose() {
+    this._warmHold = null;
     this._offCancel?.();
     this._offCancel = null;
     unbindScreenResultRefresh(this);
+    this._releaseDealtRowFit();
     this._visualArmory?.dispose();
     this._purchaseArmed = true;
     this._purchasePending = false;
@@ -2114,7 +2124,7 @@ export const crucibleDraftScreen = {
     }
 
     setKeyLabel(this._skip,
-      this._warmHold === true ? 'Readying the field…'
+      this._warmHold ? 'Readying the field…'
         : circuitOwed
           ? (circuitError ? 'Circuit data invalid — start a new run'
             : circuitRun.status === 'route' ? 'Choose a destination first' : 'Finish or enter Overtime first')
@@ -2126,8 +2136,8 @@ export const crucibleDraftScreen = {
     this._skip.classList.toggle('k-word--primary', shop && !circuitOwed && !canFitStarter);
     // A warm hold that resolved off-draft left the control disabled+relabelled; re-arm it here
     // (and keep it held while a hold is actually in flight, so a repaint cannot un-gate it).
-    this._skip.disabled = this._warmHold === true;
-    this._skip.setAttribute('aria-disabled', this._warmHold === true || circuitOwed ? 'true' : 'false');
+    this._skip.disabled = Boolean(this._warmHold);
+    this._skip.setAttribute('aria-disabled', this._warmHold || circuitOwed ? 'true' : 'false');
 
     const reroll = this._rerollBtn;
     setKeyLabel(reroll, lines.label || 'Re-roll', 'R', 'R');
@@ -2151,6 +2161,7 @@ export const crucibleDraftScreen = {
       this._hint.append(cap(keyRange), el('span', 'orr-armory-hintword', 'Inspect'));
     }
     if (this._flash && this._flash.until > Date.now() && !notice) this._note.textContent = this._flash.text;
+    this._fitDealtRowToStage();
     this._clipRailToWholeRows();
 
     // Only claim focus when it is not already inside this surface, and when the rebuild did not
@@ -2293,6 +2304,12 @@ export const crucibleDraftScreen = {
       sub: lines.slot,
     });
     parts.compare.textContent = '';
+    if (lines.figures) {
+      const figLine = document.createElement('div');
+      figLine.className = 'sf-offer__figures';
+      figLine.textContent = lines.figures;
+      parts.compare.appendChild(figLine);
+    }
     const best = this._starterComparison?.bounds || weaponComparisonBounds(this._offersById?.values() || []);
     const compare = offerCompare(offer, best);
     if (compare) parts.compare.appendChild(compare);
@@ -2355,6 +2372,92 @@ export const crucibleDraftScreen = {
           if (row.top < box.top + clear || row.bottom > box.bottom - clear) card.scrollIntoView({ block: 'nearest', behavior: 'auto' });
         }
       }
+    }
+  },
+
+  /**
+   * The dealt three are the draft: a player must see all of them without scrolling a column that
+   * looks finished. On a short plate (1280×720, 1366×768) the sheet stacks the hand into one
+   * column, and three stacked cards are taller than the stage — the third card sat below the fold.
+   * When the stacked hand does not fit, stand the three side by side as upright cards (glyph above
+   * the key line, the name and the sentence) and cap the glyph until the row fits. The override is
+   * only kept when the row truly fits and no card clips its own words; otherwise the sheet's own
+   * layout stands and the stage scrolls, so a short plate is never made worse.
+   */
+  _fitDealtRowToStage() {
+    this._releaseDealtRowFit();
+    const dealt = this._dealt;
+    const stage = this._regions && this._regions.stage;
+    if (!dealt || !stage || !dealt.children || !dealt.children.length) return;
+    if (typeof dealt.getBoundingClientRect !== 'function') return;
+    if (!dealt.style || typeof dealt.style.setProperty !== 'function') return;
+    if (dealt.hidden) return;
+    // Only the cards: anything else the container may carry (a divider, a held-row note) must not
+    // be handed a column of its own.
+    const cards = [...dealt.children].filter((child) => !child.classList
+      || typeof child.classList.contains !== 'function'
+      || child.classList.contains('sf-cru-card--dealt'));
+    if (!cards.length) return;
+    // The stage scrolls, so measure in its CONTENT space: where the hand ends counting from the
+    // stage's own top, against the height the stage actually shows. Using the viewport rects
+    // directly would call a cut hand "fitted" whenever the player had scrolled past it.
+    const bottomInContent = () => {
+      const stageBox = stage.getBoundingClientRect();
+      return dealt.getBoundingClientRect().bottom - stageBox.top + stage.scrollTop;
+    };
+    const cut = () => bottomInContent() > stage.clientHeight + 1
+      || cards.some((card) => card.scrollHeight > card.clientHeight + 1);
+    if (!cut()) return;
+    dealt.style.setProperty('grid-template-columns', `repeat(${cards.length}, minmax(0, 1fr))`, 'important');
+    for (const card of cards) {
+      card.style.setProperty('display', 'flex', 'important');
+      card.style.setProperty('flex-direction', 'column', 'important');
+    }
+    // The sheet sizes the glyph from the card's width, which on a 225px card runs past the fold;
+    // the largest cap that fits is the one used, so the picture stays as big as the stage allows.
+    // The sheet also pins `align-self:start` + `width:auto` on the face for its wide row, which in
+    // a flex column collapses the picture to nothing — the face has to span the card again.
+    const faces = [];
+    for (const card of cards) {
+      const face = [...(card.children || [])].find((child) => child.classList
+        && typeof child.classList.contains === 'function'
+        && child.classList.contains('sf-cru-dealtface'));
+      if (face) faces.push(face);
+    }
+    for (const face of faces) {
+      face.style.setProperty('align-self', 'stretch', 'important');
+      face.style.setProperty('width', '100%', 'important');
+    }
+    let fitted = false;
+    for (const faceHeight of [110, 96, 80, 64, 48]) {
+      for (const face of faces) {
+        face.style.setProperty('height', `${faceHeight}px`, 'important');
+        face.style.setProperty('min-height', `${faceHeight}px`, 'important');
+      }
+      if (!cut()) { fitted = true; break; }
+    }
+    if (fitted) this._dealtRowFit = true;
+    else this._releaseDealtRowFit();
+  },
+
+  /** Undo `_fitDealtRowToStage`, so every pass starts from the stylesheet's own composition. */
+  _releaseDealtRowFit() {
+    const dealt = this._dealt;
+    this._dealtRowFit = false;
+    if (!dealt || !dealt.style || typeof dealt.style.removeProperty !== 'function') return;
+    dealt.style.removeProperty('grid-template-columns');
+    for (const card of [...(dealt.children || [])]) {
+      if (!card.style || typeof card.style.removeProperty !== 'function') continue;
+      card.style.removeProperty('display');
+      card.style.removeProperty('flex-direction');
+      const face = [...(card.children || [])].find((child) => child.classList
+        && typeof child.classList.contains === 'function'
+        && child.classList.contains('sf-cru-dealtface'));
+      if (!face || !face.style || typeof face.style.removeProperty !== 'function') continue;
+      face.style.removeProperty('height');
+      face.style.removeProperty('min-height');
+      face.style.removeProperty('align-self');
+      face.style.removeProperty('width');
     }
   },
 
@@ -2712,7 +2815,9 @@ export const crucibleRefitScreen = {
     const done = addWord(words, word('Launch next block', 'k-word--emph k-word--primary'));
     done.addEventListener('click', () => {
       if (ctx.state.run?.phase === 'draft') ctx.bus.emit('ui:popScreen', {});
-      else ctx.bus.emit('run:refitCloseRequested', {});
+      else if (refitFootLines(ctx.state.run).finishes) ctx.bus.emit('run:refitCloseRequested', {});
+      else launchAfterFieldWarm(this, ctx, done, 'refit',
+        () => ctx.bus.emit('run:refitCloseRequested', {}), { legacy: true });
     });
     this._done = done;
     this._doneNote = keyNote(done.parentElement);
@@ -2926,6 +3031,7 @@ export const crucibleRefitScreen = {
   },
 
   onHide() {
+    this._warmHold = null;
     this._feedEndHold(false);
     unbindScreenResultRefresh(this);
     if (canAnimate()) cue('close');
@@ -2956,6 +3062,7 @@ export const crucibleRefitScreen = {
   },
 
   dispose() {
+    this._warmHold = null;
     unbindScreenResultRefresh(this);
     this._refitResultOff?.();
     this._refitResultOff = null;
@@ -2983,7 +3090,12 @@ export const crucibleRefitScreen = {
     // D30 caps: the launch key answers to Escape, endless-continue to Space / pad Y, and the
     // run-ending word (the win or the walk-away) to a 0.6 s hold of F / pad X — the ring on the
     // word is the hold's progress, so the cap is what fires it, not a tooltip.
-    setKeyLabel(this._done, lines.primary, lines.finishes ? 'hold F·X' : 'Enter', lines.finishes ? 'f' : 'Enter');
+    setKeyLabel(this._done, this._warmHold ? 'Readying the field…' : lines.primary,
+      lines.finishes ? 'hold F·X' : 'Enter', lines.finishes ? 'f' : 'Enter');
+    if (this._done) {
+      this._done.disabled = Boolean(this._warmHold);
+      this._done.setAttribute('aria-disabled', this._warmHold ? 'true' : 'false');
+    }
     // The run-ending commit takes the Lamp; every other key rests in bone. (The first refresh
     // runs before the foot exists, like every other word here.)
     if (this._done) this._done.classList.toggle('is-lamp', !!lines.finishes);
@@ -3292,6 +3404,9 @@ export const crucibleRefitScreen = {
       }
       // INF-036: the honest comparison, under the picker — the picker itself is untouched,
       // so customization is preserved and the contrast only advises.
+      if (lines.figures) {
+        left.appendChild(el('div', 'k-row__sub orr-hp__figures', lines.figures));
+      }
       if (lines.description) {
         left.appendChild(el('div', 'k-row__sub orr-hp__contrast orr-hp__description', lines.description));
       }
@@ -3443,6 +3558,7 @@ export const crucibleRefitScreen = {
       const nameEl = el('p', 'sf-bench__insp-name', lines.value);
       if (lines.valueRef) decorateEntityNode(nameEl, lines.valueRef);
       partText.appendChild(nameEl);
+      if (lines.figures) partText.appendChild(el('p', 'sf-bench__insp-figures', lines.figures));
       if (lines.description) partText.appendChild(el('p', 'sf-bench__insp-desc', lines.description));
       partRow.appendChild(partText);
       host.appendChild(partRow);
@@ -3484,6 +3600,8 @@ export const crucibleRefitScreen = {
         }
         const partText = el('div', 'sf-bench__insp-part-text');
         partText.appendChild(el('p', 'sf-bench__insp-name', chosen.name || fittingName(chosenDef)));
+        const chosenFig = chosenDef ? formatWeaponShopFigures(WEAPON_DEF_BY_ID.get(chosenDef)) : null;
+        if (chosenFig && chosenFig.summary) partText.appendChild(el('p', 'sf-bench__insp-figures', chosenFig.summary));
         const blurb = chosenDef ? (arsenalIdentity(chosenDef)?.sentence
           || catalogBlurbFor(WEAPON_DEF_BY_ID.get(chosenDef) || MODULES.find((d) => d.id === chosenDef))) : '';
         if (blurb) partText.appendChild(el('p', 'sf-bench__insp-desc', blurb));

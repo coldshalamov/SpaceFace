@@ -16,7 +16,7 @@
 //                            end and, for the "Pick at once" setting, raises the same cards over
 //                            the fight with the presented clock at 15 %.
 
-import { getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints } from '../data/pilotTree.js';
+import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints } from '../data/pilotTree.js';
 import { createTimeEffects } from '../core/timeEffects.js';
 import { dpIcon } from './deckplate/icons.js';
 import { cue } from './kit/index.js';
@@ -85,6 +85,7 @@ export function pilotCardFace(state, id) {
     tier: evolution ? null : card.tier,
     frame: evolution ? 'evolution' : (card.tier === 'capstone' ? 'capstone' : 'standard'),
     tag: evolution ? 'Evolution' : (TIER_TAG[card.tier] || ''),
+    bend: !evolution && pilotBendGroupFor(card.id) ? true : null,
     color: evolution ? (BRANCH_LOOK[card.requires[0]] || look).color : look.color,
     color2: second ? second.color : null,
     icon: look.icon,
@@ -250,6 +251,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       where.appendChild(pips);
     }
     top.append(icon, where, make(doc, 'span', 'pc__tag', face.tag));
+    if (face.bend) top.appendChild(make(doc, 'span', 'pc__tag pc__tag--bend', 'Power bend · pick one'));
     const name = make(doc, 'strong', 'pc__name', face.name);
     const text = make(doc, 'span', 'pc__text', face.text);
     const foot = make(doc, 'span', 'pc__foot');
@@ -282,7 +284,12 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   function render() {
     if (closed) return false;
     const next = readPilotHand(state);
-    if (!next) { close('done'); return false; }
+    if (!next) {
+      // The worker can acknowledge a choice before the replacement hand reaches the HUD.
+      if (pending?.kind === 'card' && state.run?.pilot?.banked > 0) return true;
+      close('done');
+      return false;
+    }
     const fresh = !current || next.signature !== current.signature;
     if (fresh) {
       generation += 1;
@@ -547,9 +554,9 @@ function screenStackOf(state) {
  * over the room itself while the run waits in `draft` for the breath to end.
  */
 export function breathStop(run, stack) {
-  if (!run) return false;
-  if (stack.includes('crucibleDraft')) return true;
-  return run.phase === 'draft' && run.ruleset === 'swarm' && stack.length === 0;
+  if (run?.phase !== 'draft') return false;
+  return stack.at(-1) === 'crucibleDraft'
+    || (run.ruleset === 'swarm' && stack.length === 0);
 }
 
 export function pilotPickAtOnceOn(state) {
@@ -579,16 +586,15 @@ export function createPilotBreathController({ state, bus, doc = globalThis.docum
   // a played round: level 4, three picks banked, a hand dealt, no cards). The draft's own events
   // still fire, so the opening is caught here, and a short wall-clock poll waits until the draft
   // is actually on the stack before pushing the cards on top of it.
-  function tryBreath() {
-    const st = latest;
+  function tryBreath(st = latest) {
     const run = liveSurvival(st);
-    const hand = run ? readPilotHand(st) : null;
-    if (!run || !hand) return false;
+    if (run?.phase !== 'draft') return false;
     const stack = screenStackOf(st);
     if (stack.includes(PILOT_CARDS_SCREEN_ID)) return true;
     if (!breathStop(run, stack)) return false;
     const key = `${run.seed}:${run.wave}`;
     if (breathKey === key) return true;
+    if (!readPilotHand(st)) return false;
     breathKey = key;
     // "Pick at once" must not leave its document-capture keys and 15 % clock over a screen the
     // breath is about to push (or hand its keys to the breath's own cards).
@@ -612,7 +618,8 @@ export function createPilotBreathController({ state, bus, doc = globalThis.docum
     // once: its tick stops with the simulation, so a tick-only check would leave the capture
     // key handler, the timer and the 15 % clock pinned over the next screen.
     listen('sim:pause', () => closeOverlay());
-    listen('run:ended', () => closeOverlay());
+    listen('run:started', () => { breathKey = null; dismissedSignature = null; });
+    listen('run:ended', () => { closeOverlay(); stopBreathPoll(); });
     listen('run:draftOffered', () => { closeOverlay(); startBreathPoll(); });
     listen('ui:pushScreen', (p) => {
       closeOverlay();
@@ -682,35 +689,21 @@ export function createPilotBreathController({ state, bus, doc = globalThis.docum
 
   function tick(st = state) {
     if (st) latest = st;
+    if (tryBreath(st)) return;
+
     const run = liveSurvival(st);
-    const hand = run ? readPilotHand(st) : null;
-    const stack = screenStackOf(st);
-
-    // The overlay lives only while its hand does.
+    if (run?.phase !== 'active' || !pilotPickAtOnceOn(st)
+      || st.mode !== 'flight' || screenStackOf(st).length > 0) {
+      closeOverlay();
+      return;
+    }
     if (overlay) {
-      if (!hand || !pilotPickAtOnceOn(st) || stack.length > 0 || st.mode !== 'flight') closeOverlay();
-      else overlay.view.tick();
-    }
-    if (!run || !hand) {
-      if (!stack.includes('crucibleDraft')) breathKey = null;
-      if (!hand) dismissedSignature = null;
+      if (!overlay.view.tick()) closeOverlay();
       return;
     }
-
-    // 1. The breath, between rounds: over the armory on a Bench round, over the room otherwise.
-    const draftUp = breathStop(run, stack);
-    if (!draftUp) breathKey = null;
-    else if (!stack.includes(PILOT_CARDS_SCREEN_ID) && breathKey !== `${run.seed}:${run.wave}`) {
-      breathKey = `${run.seed}:${run.wave}`;
-      if (bus && typeof bus.emit === 'function') bus.emit('ui:pushScreen', { id: PILOT_CARDS_SCREEN_ID });
-      return;
-    }
-
-    // 2. Pick at once, over the fight.
-    if (!overlay && pilotPickAtOnceOn(st) && stack.length === 0 && st.mode === 'flight'
-      && hand.signature !== dismissedSignature) {
-      openOverlay(hand);
-    }
+    const hand = readPilotHand(st);
+    if (!hand) dismissedSignature = null;
+    else if (hand.signature !== dismissedSignature) openOverlay(hand);
   }
 
   function destroy() {

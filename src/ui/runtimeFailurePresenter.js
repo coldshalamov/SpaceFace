@@ -23,11 +23,9 @@ const FLIGHT_FAILURE_DEFAULTS = Object.freeze({
 });
 
 /**
- * Name a boot-stage failure as a player-facing recovery spec. The boot route's own missing
- * asset / failed service is the scenario-contract load (main.js loadScenarioContract — a
- * bounded fetch of `47a.scenario.json`); its message and the platform fetch/timeout error
- * names are the fingerprint. A renderer's exact context-creation failure names unavailable
- * graphics without guessing why. Everything else is an honest generic startup failure.
+ * Name a boot-stage failure as a player-facing recovery spec. Model data and the opening
+ * scenario each have a specific message. The renderer's exact context-creation error
+ * identifies unavailable graphics. Other failures use the generic startup recovery.
  * These specs cannot touch stored saves: no save write happens before the main menu.
  * @returns {code,headline,fills,detail,verbLabel,message} — pass straight to show().
  */
@@ -41,6 +39,16 @@ export function describeBootFailure(err) {
       headline: 'Graphics could not start',
       fills: 'This browser could not create a WebGL graphics context for SpaceFace.',
       detail: 'Your saved games are unaffected. Retry; if it keeps failing, restart your browser or try another WebGL-capable browser.',
+      verbLabel: 'Retry',
+      message: firstLine,
+    };
+  }
+  if (/^model truth census\b/i.test(firstLine)) {
+    return {
+      code: 'BOOT_MODEL_DATA_UNAVAILABLE',
+      headline: 'Model data could not load',
+      fills: 'SpaceFace needs its ship and object measurements to start.',
+      detail: 'Your saved games are unaffected. Retry the launch. If it keeps failing, check the game files or connection.',
       verbLabel: 'Retry',
       message: firstLine,
     };

@@ -22,6 +22,9 @@ const STAND = `${W}:has(.sf-wradial__wedge:hover) .sf-wradial__wedge:not(:hover)
 // a bezel bead whose key is not under the pointer goes back to bone while any key is hovered
 const LAMP_STAND = ['top', 'right', 'bottom', 'left'].map((side) =>
   `${W}:has(.sf-wradial__wedge:hover):not(:has(.sf-wradial__wedge--${side}:hover)) .sf-wradial__lamp--${side} { background:rgb(${BONE} / .92); box-shadow:0 0 0 2px rgb(5 7 10), 0 0 8px rgb(${BONE} / .4); }`).join('\n');
+// the same beads on the flat system (the block at the end of the sheet): a flat bead, no halo
+const LAMP_STAND_FLAT = ['top', 'right', 'bottom', 'left'].map((side) =>
+  `${W}:has(.sf-wradial__wedge:hover):not(:has(.sf-wradial__wedge--${side}:hover)) .sf-wradial__lamp--${side} { background:rgb(255 255 255 / .5); box-shadow:none; }`).join('\n');
 
 const CSS = `
 /* the disc: one pool of shade, ~55 %, the rim feathered over ~40 px */
@@ -96,6 +99,40 @@ ${W} .sf-wradial__hub-pips i.is-on { background:rgb(248 244 234); box-shadow:0 0
 @media (max-width:760px) {
   ${W} { top:calc(69% - 28px); }
 }
+
+/* ---- the flat system (src/ui/orrery/stationFlatLayouts.js) -----------------------------------
+   The dial is a solid disc, not a pool of shade: the HUD behind it (the speed gauge, the heat bar) showed
+   through the glass. The keys are flat dark arcs on one hairline; the one under the Hand (hovered or focused)
+   by its gold edge on the flat gold tint. The legends read in sentence case, untracked, without a halo; the
+   bezel lamps and the scope pips are flat beads that light gold. */
+${W}::before { content:none; display:none; }
+${W}::after { background:#141416; border:1px solid rgb(255 255 255 / .13); }
+${W} .sf-wradial__bezel-edge { stroke:rgb(255 255 255 / .2); stroke-width:1; }
+${W} .sf-wradial__graticule { stroke:rgb(255 255 255 / .1); stroke-width:1; }
+${W} .sf-wradial__seg .sf-wradial__segarc, ${STAND} .sf-wradial__seg .sf-wradial__segarc { fill:#1a1a1d; stroke:rgb(255 255 255 / .13); stroke-width:1; }
+${W} .sf-wradial__wedge:is(:hover, :focus-visible) .sf-wradial__seg .sf-wradial__segarc { fill:rgb(242 185 80 / .14); stroke:#f2b950; stroke-width:1.6; }
+${W} .sf-wradial__label, ${STAND} .sf-wradial__label, ${W} .sf-wradial__wedge .sf-wradial__label {
+  font-stretch:100%; font-variation-settings:"wdth" 100, "wght" 600; letter-spacing:0; text-transform:none; text-shadow:none; color:rgb(242 240 234 / .86); }
+${W} .sf-wradial__wedge:is(:hover, :focus-visible) .sf-wradial__label { color:#ffd98c; text-shadow:none; }
+${W} .sf-wradial__glyph, ${STAND} .sf-wradial__glyph { opacity:.9; }
+${W} .sf-wradial__key, ${STAND} .sf-wradial__key { color:#f2f0ea; }
+${W} .sf-wradial__wedge:is(:hover, :focus-visible) .sf-wradial__key { color:#ffd98c; }
+${W} .sf-wradial__lamp { background:rgb(255 255 255 / .5); box-shadow:none; }
+${W}:has(.sf-wradial__wedge--top:is(:hover, :focus-visible)) .sf-wradial__lamp--top,
+${W}:has(.sf-wradial__wedge--right:is(:hover, :focus-visible)) .sf-wradial__lamp--right,
+${W}:has(.sf-wradial__wedge--bottom:is(:hover, :focus-visible)) .sf-wradial__lamp--bottom,
+${W}:has(.sf-wradial__wedge--left:is(:hover, :focus-visible)) .sf-wradial__lamp--left {
+  background:#f2b950; box-shadow:none; }
+${LAMP_STAND_FLAT}
+${W} .sf-wradial__hub { background:#0f1012 !important; }
+${W} .sf-wradial__hub::before { border:1px solid rgb(255 255 255 / .13); }
+${W} .sf-wradial__hub:focus-visible::before { border-color:#f2b950; }
+${W} .sf-wradial__hub-title { font-stretch:100%; font-variation-settings:"wdth" 100, "wght" 600; letter-spacing:0; text-transform:none; color:rgb(242 240 234 / .64); }
+${W} .sf-wradial__hub-count { color:#f2f0ea; letter-spacing:0; text-transform:none; }
+${W} .sf-wradial__hub-scope { font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif; font-variation-settings:normal; font-weight:600; font-size:12px !important;
+  letter-spacing:0; text-transform:none; color:rgb(242 240 234 / .64); }
+${W} .sf-wradial__hub-pips i { background:rgb(255 255 255 / .2); }
+${W} .sf-wradial__hub-pips i.is-on { background:#f2b950; box-shadow:none; }
 
 @media (forced-colors:active) { ${W}::before, ${W}::after, ${W} .sf-wradial__hub::before { display:none; } }
 `;
