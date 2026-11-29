@@ -31,7 +31,17 @@ function isFlashable(mat) {
     && !(mat.userData && (mat.userData.sfNoHitFlash || mat.userData.shieldShell)));
 }
 
-function buildRecord(group, rec) {
+function buildRecord(group, rec, previous = null) {
+  // Re-reading the tree must not throw the warm away: a mesh whose authored material is still the
+  // same one we cloned keeps its clone. Only genuinely new or retargeted meshes allocate.
+  // `previous` defaults to the record's own arrays, so they are snapshotted before the clear.
+  const oldMeshes = (previous || rec).meshes.slice();
+  const oldOrig = (previous || rec).orig.slice();
+  const oldClones = (previous || rec).clones.slice();
+  const carried = new Map();
+  for (let i = 0; i < oldMeshes.length; i += 1) {
+    if (oldClones[i]) carried.set(oldMeshes[i], { orig: oldOrig[i], clone: oldClones[i] });
+  }
   rec.meshes.length = 0;
   rec.orig.length = 0;
   rec.clones.length = 0;
@@ -43,21 +53,26 @@ function buildRecord(group, rec) {
     if (node.userData && (node.userData.blink || node.userData.plume)) return;
     rec.meshes.push(node);
     rec.orig.push(mat);
-    rec.clones.push(null);
+    const kept = carried.get(node);
+    rec.clones.push(kept && kept.orig === mat ? kept.clone : null);
   });
 }
 
-function swapIn(rec) {
+function swapIn(group, rec) {
+  // The tree is re-read on every flash start, not just when it looks broken: a warm can run
+  // before the authored body lands (bind time), and an authored commit, a LOD family swap, a
+  // pooled-hardware seam or a later-attached part can change what is under this group. Reading
+  // it here costs a traversal on the two frames a flash is live and keeps the clones already
+  // warmed, so the flash never silently stops landing and a first hit still allocates nothing.
+  buildRecord(group, rec, rec);
   for (let i = 0; i < rec.meshes.length; i += 1) {
-    const mesh = rec.meshes[i];
-    if (mesh.material !== rec.orig[i]) continue; // someone else replaced it: leave their work
     let clone = rec.clones[i];
     if (!clone) {
       clone = rec.orig[i].clone();
       clone.userData = { ...(rec.orig[i].userData || {}), sfHitFlashClone: true };
       rec.clones[i] = clone;
     }
-    mesh.material = clone;
+    rec.meshes[i].material = clone;
   }
   rec.active = true;
 }
@@ -101,9 +116,7 @@ export function syncHullHitFlash(entityId, group, now, reducedFlash = false, boo
     records.set(group, rec);
   }
   if (!rec.active) {
-    // A new flash: re-read the hierarchy (a LOD swap or rebuild may have changed it).
-    if (rec.meshes.length === 0 || rec.meshes[0].parent == null) buildRecord(group, rec);
-    swapIn(rec);
+    swapIn(group, rec);
   }
   paint(rec, level);
   return level;
@@ -121,7 +134,11 @@ export function warmHullHitFlash(group) {
     rec = { meshes: [], orig: [], clones: [], active: false };
     records.set(group, rec);
   }
-  if (rec.meshes.length === 0 || rec.meshes[0].parent == null) buildRecord(group, rec);
+  // Re-read the tree and keep the clones that still match: a later warm (after an authored
+  // commit, a LOD swap, or a part attached by an upgrade) warms the new hierarchy instead of
+  // trusting a stale snapshot. A live flash owns the materials while it is on, so the record is
+  // left alone until it swaps back out.
+  if (!rec.active) buildRecord(group, rec, rec);
   for (let i = 0; i < rec.meshes.length; i += 1) {
     if (!rec.clones[i]) {
       const clone = rec.orig[i].clone();

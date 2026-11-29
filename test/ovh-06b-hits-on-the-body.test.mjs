@@ -9,7 +9,7 @@ import {
   bodyDamageTier, bodyHitEnabled, corkscrewOffset, createHitFlashBook, hitFlashLevel,
   lampFlicker, plumeStutter, reflectAxis, seed01, seedSigned, tierEmitRates,
 } from '../src/render/vfx/bodyHitRead.js';
-import { syncHullHitFlash, hullFlashMeshCount } from '../src/render/hullHitFlash.js';
+import { syncHullHitFlash, hullFlashMeshCount, warmHullHitFlash } from '../src/render/hullHitFlash.js';
 
 test('the damage ladder enters at 60 / 30 / 10 percent hull', () => {
   assert.equal(bodyDamageTier(100, 100), BODY_TIER_CLEAN);
@@ -154,6 +154,54 @@ test('the struck hull flashes on a private clone and the shared material is neve
   book.noteHit(9, 5.0, 1);
   syncHullHitFlash(9, h.group, 5.0, false, book);
   assert.equal(h.a.material, clone, 'the clone is pooled per mesh');
+});
+
+test('warmHullHitFlash leaves no clone work for the first hit', () => {
+  const h = makeHull();
+  const book = createHitFlashBook(8);
+  let clones = 0;
+  const origA = h.a.material.clone.bind(h.a.material);
+  const origB = h.b.material.clone.bind(h.b.material);
+  h.a.material.clone = function cloneWarmSpy() { clones += 1; return origA(); };
+  h.b.material.clone = function cloneWarmSpy() { clones += 1; return origB(); };
+  const warmed = warmHullHitFlash(h.group);
+  assert.equal(warmed, 2);
+  assert.equal(h.a.material, h.shared, 'warm does not swap the authored material');
+  assert.ok(clones >= 2, 'warm pre-allocates the clones');
+  const clonesAfterWarm = clones;
+  book.noteHit(9, 1.0, 1);
+  syncHullHitFlash(9, h.group, 1.0, false, book);
+  assert.equal(clones, clonesAfterWarm, 'the first hit clones nothing — the shelf is already warm');
+  assert.notEqual(h.a.material, h.shared, 'the flash still swaps the warmed clone in');
+});
+
+test('a warm survives the authored body replacing its materials', () => {
+  // Bind-time warming runs before an authored commit can swap the composed materials in. The
+  // record must notice and re-read the hierarchy, or the flash would silently stop landing.
+  const h = makeHull();
+  warmHullHitFlash(h.group);
+  const committed = new THREE.MeshStandardMaterial({ color: 0x889099, emissive: 0x000000, emissiveIntensity: 1 });
+  h.a.material = committed;
+  h.b.material = committed.clone();
+  const book = createHitFlashBook(8);
+  book.noteHit(9, 1.0, 1);
+  assert.equal(syncHullHitFlash(9, h.group, 1.0, false, book), 1);
+  assert.notEqual(h.a.material, committed, 'the flash lands on the committed material');
+  assert.ok(h.a.material.emissiveIntensity > 1, 'and it actually brightens');
+  assert.equal(committed.emissiveIntensity, 1, 'the committed material is never edited');
+});
+
+test('a warm sees parts attached after it and leaves the rest of the tree alone', () => {
+  const h = makeHull();
+  warmHullHitFlash(h.group);
+  const lateMaterial = h.shared.clone();
+  const late = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), lateMaterial);
+  h.group.add(late);
+  const book = createHitFlashBook(8);
+  book.noteHit(9, 1.0, 1);
+  syncHullHitFlash(9, h.group, 1.0, false, book);
+  assert.notEqual(late.material, lateMaterial, 'a part attached after the warm still flashes');
+  assert.notEqual(h.a.material, h.shared, 'and so does an original part');
 });
 
 test('an unstruck hull costs nothing and is never touched', () => {

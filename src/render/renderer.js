@@ -492,7 +492,7 @@ import { globalInfrastructureMotion } from './infrastructureMotion.js';
 import { globalProjectileMotion } from './projectileMotionPresentation.js';
 import { globalOrdnanceMotion } from './ordnanceMotionPresentation.js';
 import { createLivingHullPresentation } from './livingHullPresentation.js';
-import { syncHullHitFlash } from './hullHitFlash.js';
+import { syncHullHitFlash, warmHullHitFlash } from './hullHitFlash.js';
 import { resolveVfxAccessibilityProfile as resolveHitFlashAccessibility } from './vfxAccessibility.js';
 import { createCrucibleGhostPresentation } from './crucibleGhost.js';
 import { createPhaseBlinkPresentation, createPhaseBlinkWarmSubject } from './phaseBlinkPresentation.js';
@@ -588,6 +588,7 @@ import {
 import {
   collectOpeningEffectSubjects,
   openingEffectWarmAllowed,
+  warmPresentedHullHitFlashes,
   OPENING_EFFECT_PLUME_DRIVE_RE,
   OPENING_WARM_TOUCH_BUDGET_MS,
   OPENING_WARM_TOUCH_TIMEOUT_MS,
@@ -8687,12 +8688,21 @@ function requestAuthoredUpgrade(mesh, renderer, scene, options = {}) {
       // Compose clones packed-ORM materials after the first bind. Re-stamp family keys
       // so the upgraded hull compiles one program instead of one UUID per paint.
       stampCanonicalSurfaceProgramKeys(mesh);
+      // The committed authored body replaced the meshes the bind-time flash warm saw. Re-warm
+      // the new hierarchy here, off the combat path, so its first hit clones nothing.
+      warmAuthoredHullHitFlash(mesh);
       return result;
     });
   } catch (error) {
     stormWarn('authoredUpgradeRequest', '[render] authored asset upgrade request failed', error);
     return Promise.resolve({ status: 'authored-upgrade-request-threw', error });
   }
+}
+
+function warmAuthoredHullHitFlash(mesh) {
+  const data = mesh && mesh.userData;
+  if (!data || (data.presentationEntityType !== 'ship' && data.presentationEntityType !== 'drone')) return;
+  try { warmHullHitFlash(mesh); } catch (_) { /* the flash re-warms on its own first hit */ }
 }
 
 export function requestWindowRecoveryAuthoredUpgrade(owner, entity) {
@@ -24408,6 +24418,7 @@ export const render = {
         boundary.position.set(0, 0, 0);
         boundary.userData = boundary.userData || {};
         boundary.userData.rosterPrewarm = spec.id;
+        if (spec.type === 'ship' || spec.type === 'drone') warmHullHitFlash(boundary);
         // PERF-HOT-03: this boundary exists to link programs and upload buffers, nothing else —
         // mark it so the park sweep recognises it. Without the mark the launch cohort's exemplars
         // were never parked (the sweep only knew the three profile tags), and INV-06 measured nine
@@ -25199,6 +25210,7 @@ export const render = {
             }
             ship.visible = false;
             root.add(ship);
+            warmHullHitFlash(ship);
             // Whole-ship exemplars build a zero-draw substrate: the fallback above warms nothing
             // for them. Kick the boundary through the production upgrade queue so the composed
             // clone compiles and uploads behind the shell — a live spawn's identical compose then
@@ -25817,6 +25829,7 @@ export const render = {
       if (!ship) return;
       ship.visible = false;
       warm.root.add(ship);
+      warmHullHitFlash(ship);
       warm.playerSpecDefId = defId;
       if (typeof ship.userData?.requestAuthoredUpgrade === 'function') {
         const entry = { id: spec.id, boundary: ship, result: undefined };
@@ -26505,6 +26518,7 @@ export const render = {
         new Promise((resolve) => setTimeout(resolve, decodeWaitMs)),
       ]);
     }
+    try { warmPresentedHullHitFlashes(root); } catch (_) { /* flash clones are optional behind the veil */ }
     // Deferred-lane parity: kicks that settled retriable inside the window released
     // their coverage row mid-settle — one bounded re-kick pass before the building
     // flag drains, or the archetype's first round-1 spawn pays the in-round compose
@@ -27755,6 +27769,7 @@ export const render = {
       return true;
     };
     const loading = () => state.mode === 'loading';
+    try { warmPresentedHullHitFlashes(this.scene); } catch (_) { /* first-hit clones stay optional */ }
     const startedAt = Date.now();
     let extrasDone = false;
     // Touches run as soon as the subset exists, inside the opening compile burst. The first
@@ -29369,6 +29384,7 @@ export const render = {
     if (isOrchardFrame(entity)) {
       mesh.userData.rebindOrchardPhysicalState?.(entity, this.state);
     }
+    if (entity.type === 'ship' || entity.type === 'drone') warmHullHitFlash(mesh);
     return true;
   },
 

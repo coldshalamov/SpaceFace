@@ -15,6 +15,7 @@
 // loading shell owns the picture, so the ANGLE link is paid behind the veil, not in a frame.
 
 import { shouldAwaitOpeningGpuCook } from './renderCapabilityProfile.js';
+import { warmHullHitFlash } from './hullHitFlash.js';
 
 export const OPENING_EFFECT_ROOT_NAMES = Object.freeze([
   'sf-liquid-plasma-root',
@@ -51,6 +52,25 @@ export const OPENING_EFFECT_PLUME_DRIVE_RE = /^plume:family_industrial_main_plum
  */
 export function openingEffectWarmAllowed({ gpu, renderer } = {}) {
   return !!gpu && !shouldAwaitOpeningGpuCook({ gpu, renderer });
+}
+
+/**
+ * Pre-clone hit-flash materials on hulls already in the graph (opening cook / crucible
+ * exemplars / bound ships). `syncHullHitFlash` keys the WeakMap by the same group, so a
+ * first combat hit on a warmed hull allocates nothing.
+ */
+export function warmPresentedHullHitFlashes(root) {
+  if (!root || typeof root.traverse !== 'function') return 0;
+  let warmed = 0;
+  root.traverse((node) => {
+    if (!node || !node.isObject3D) return;
+    const ud = node.userData || {};
+    if (ud.presentationEntityType === 'ship' || ud.presentationEntityType === 'drone'
+        || ud.rosterPrewarmExemplar === true || ud.rosterPrewarm) {
+      warmed += warmHullHitFlash(node);
+    }
+  });
+  return warmed;
 }
 
 function materialsOf(object) {
