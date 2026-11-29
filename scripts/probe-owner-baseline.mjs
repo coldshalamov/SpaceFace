@@ -633,6 +633,9 @@ try {
   } else if (CAPTURE === 'adventure') {
     const pressAt = mark('new-game-door-press');
     await page.evaluate(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="newGame"]'); if (b) b.click(); });
+    // A profile with a save asks "Start a new game?" first (src/ui/confirm.js): answer it.
+    await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame' || !!document.querySelector('#sf-confirm-root .sf-confirm__ok'), null, { timeout: 30_000 }).catch(() => {});
+    await page.evaluate(() => { const ok = document.querySelector('#sf-confirm-root .sf-confirm__ok'); if (ok && ok.getClientRects().length) ok.click(); });
     await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame', null, { timeout: 60_000 }).catch(async () => { await answerFirstRunPrompt(page, () => {}).catch(() => {}); await page.evaluate(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="newGame"]'); if (b) b.click(); }); await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame', null, { timeout: 60_000 }); });
     report.times.doorToSetupS = +((Date.now() - pressAt) / 1000).toFixed(2);
     await shot('new-game-setup');
