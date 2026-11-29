@@ -5,6 +5,17 @@ import { RESIDENCY_HELD } from './residencyManager.js';
 import { clearEntityMeshReference } from './runtime/sectorBoundaryLifecycle.js';
 
 const ledgers = new WeakMap();
+// Recipe membership per structural life: the recipe selector reads only spawn-time identity
+// (hull, roster id, cohort, stowaway flag), so one answer per entity object and occupant life.
+const recipeMembership = new WeakMap();
+
+function swarmShipHasRecipe(entity) {
+  const cached = recipeMembership.get(entity);
+  if (cached && cached.generation === entity.occupantGeneration) return cached.has;
+  const has = representativeCombatRecipeForEntity(entity) != null;
+  recipeMembership.set(entity, { generation: entity.occupantGeneration, has });
+  return has;
+}
 
 function structuralHandbackTarget(state, actor) {
   const structural = state.entities?.get(actor.id);
@@ -51,11 +62,13 @@ export function representativePlayer(state) {
 export function structuralActorIsSuperseded(state, entity) {
   if (!entity || state?.render?.combatActors?.active !== true) return false;
   if (representativeActorForId(state, entity.id)) return true;
-  // In a Swarm run every representable hostile is packet-owned from birth. Treat the
-  // structural mirror as superseded before its first row lands too; otherwise the legacy
-  // mesh queue races the packet and spends the pop-in window composing a direct hull the
-  // packet owner immediately replaces.
-  if (state?.run?.kind === 'survival' && entity.type === 'ship' && entity.isPlayer !== true && entity.team === 1) return true;
+  // In a Swarm run every ship that has a representative recipe is packet-owned from birth (the
+  // worker fills a packet row for each one, src/runtime/representativeCombatActors.js). Treat the
+  // structural mirror as superseded before its first row lands too; otherwise the legacy mesh
+  // queue races the packet and spends the pop-in window composing a direct hull the packet owner
+  // immediately replaces. That race is what drew freight stowaways (team 2, not hostiles) late.
+  if (state?.run?.kind === 'survival' && entity.type === 'ship' && entity.isPlayer !== true
+      && swarmShipHasRecipe(entity)) return true;
   const retiredLife = ledgers.get(state)?.retired.get(entity.id);
   return retiredLife != null && Number.isSafeInteger(entity.occupantGeneration)
     && entity.occupantGeneration <= retiredLife;

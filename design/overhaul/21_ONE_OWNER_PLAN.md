@@ -83,13 +83,13 @@ Evidence: .devshots/director/polish/frame-cost-1..3, scripts/probe-frame-cost.mj
 | Symptom (his words) | Mechanism | Counter | Gone? |
 |---|---|---|---|
 | "10 things at different speeds", VFX faster/slower than ships | ~5 clocks | probe `worldClockSpreadMs` | Spread 0 since ea6cbef2f4; not yet seen by him |
-| VFX "snapping forward in pumps like a lower framerate" | 30/45/24/20/12 Hz stepped updates | `check:one-clock` | Removed in ea6cbef2f4; not yet seen by him |
+| VFX "snapping forward in pumps like a lower framerate" | 30/45/24/20/12 Hz stepped updates; settled ships' idle motion (breath, turret, drill, gimbal) ran every 3rd frame = 10 Hz at the 30 cap (cosmeticCadence) | `check:one-clock`; test/cosmetic-cadence-sockets | Removed in ea6cbef2f4; idle-motion cadence removed 2026-11-29 (lead 2); not yet seen by him |
 | Positions freeze while effects animate in place, then blip | Chromium starves worker `message` tasks for seconds under heavy frames; spawns/deaths/mirror arrived 3–15 s late (MIRROR-FEED). Fixed by the pull model: the frame drains the shared reply ring (b65679f39a) | probe mirror age; `--page-hook=scripts/probe-mirror-feed-hook.js` drawn-vs-pose | Mirror age p95 12.3 s → ~0, max 201 ms; 0 stale, 0 unborn/orphan (transport-after-2); not yet seen by him |
-| Whole battle slows ("adrenaline slowdown") | Sim step over budget → uniform world slowdown since ba1c4c76b9 | probe world pace, worst 10 s (0.585 in clock-after) | Open (SIM-STEP-1) |
-| Frames taking 1–4 s in battles | Not reproduced by bot captures (worst ~1.1 s). Suspects: host memory paging (Cursor 36 GB spikes), hybrid-CPU scheduling, his route | HITCH-RECORDER-1 reports | Open |
-| Things appear out of nowhere / white diamonds | Pool misses, run-scoped reserve not rebuilt on Again, stowaways with no recipe drawn as resolving markers | probe bodies/late/stand-in lines (to extend to all types) | Partly (578d9b47c2); open (POPIN-RENDERER-1) |
-| Choppy at a "30 fps" game | 23–32 ms of main-thread work against 33 ms → 12–19% of frames at 50 ms+ | probe frame over50, callback p95 | Open (HUD, prepare, draw core, VFX) |
-| Fights go blurry | Dynamic resolution 0.6 at no gain | probe `dynResMin` | Open (NO-WHIPSAW-1) |
+| Whole battle slows ("adrenaline slowdown") | Sim step over budget → uniform world slowdown since ba1c4c76b9 | probe world pace, worst 10 s (0.585 in clock-after) | Pace 0.998 overall, worst 10 s 0.952 (r1-lead2-1313, after SIM-STEP-1 slices 1–5 + SIM-STEP-2); worker complete-step p99 worst window 26 ms (target 8) |
+| Frames taking 1–4 s in battles | Not reproduced by bot captures (worst ~1.1 s; r1-lead2-1313 worst 200 ms, 5 frames over 100 ms in 6.5 min). Suspects: host memory paging when another app spikes (game ~4.7–5.8 GB private; machine 31.5 GB), hybrid-CPU scheduling, his route | HITCH-RECORDER-1 reports (eb9fa55057) | Open: memory budget (T7) in flight |
+| Things appear out of nowhere / white diamonds | Pool misses, run-scoped reserve not rebuilt on Again, stowaways raced by a direct authored build (team-2 riders were not packet-superseded) | probe bodies/late/stand-in lines | r1-lead2-1313: late 11 (10 stowaway Wasps + 1 Atlas), stand-ins 1, after-veil programs 4, on-glass 0. Stowaway race fixed (packet ownership by recipe, not by team) — re-measure |
+| Choppy at a "30 fps" game | 23–32 ms of main-thread work against 33 ms → 12–19% of frames at 50 ms+ | probe frame over50, callback p95 | r1-lead2-1313: 28.9 fps, callback p50 13.3 ms (was ~24–30), 6.9% of frames over 50 ms. 80% of those have a short callback: the time is GPU/native after it (iGPU 18–29 ms at full res) — next lever is GPU (R17–R19), not script |
+| Fights go blurry | Dynamic resolution 0.6 at no gain | probe `dynResMin` | Gone: every runtime governor deleted (bae7769a2d); Auto on iGPU = native, fixed 30 |
 
 **Reference scene for every before/after:** Swarm round 6, Foundry, start-round seam, same stop time; print
 the ship count beside every number (ship median drifted 21 → 24 → 44 across today's captures; the stowaway
@@ -101,11 +101,11 @@ leak inflates long runs).
 |---|---|---|---|
 | presentedClock smoothed ratio, wall×timeScale, mirror-simTime readers in render | WorldFrame | ONE-WORLD-CLOCK | Done (30 reads remain listed as debt in check:one-clock; may only shrink) |
 | Two extrapolation coasts (fence + pose facade) | fence, capped ~100 ms | ONE-WORLD-CLOCK | Done |
-| createAdaptiveResolution, createGpuBudgetResolution, createSmoothDrsGovernor, createAutoPresentationGovernor, presentation hitch governor, late-frame skipping | fixed preset | NO-WHIPSAW-1 | Packet |
+| createAdaptiveResolution, createGpuBudgetResolution, createSmoothDrsGovernor, createAutoPresentationGovernor, presentation hitch governor, late-frame skipping | fixed preset | NO-WHIPSAW-1 | Done (bae7769a2d); every frameCostFixOn switch baked and frameCostSwitches.js deleted |
 | _warmSwarmDeferredRoster, _admitSurvivalRosterPrewarm, src/render/worker/pictureFoundryStock.js vs _prepareFlightStockReserve | the stock reserve (onboarding prewarm may stay for onboarding only) | POPIN-RENDERER-1 | Packet |
 | Static-batch cache (48 entries) rebuilding merged geometry during flight (Cursor: ~144 build+dispose per 30 s in Adventure) | build once per assembly behind the veil, keep for the run | after FRAME-COST confirms hit/miss/evict in Swarm | Unmeasured in Swarm |
 | Sim→picture channels: pose table, combat draw packets, reliable replies + mirror, journal, gameplay fact ring, transfer fallback | one snapshot feed (+ reliable facts) | One-feed packet | Not started |
-| Window renderer vs worker-picture route | decided after FRAME-COST | — | Open |
+| Window renderer vs worker-picture route | window renderer | R20 (route-delete lane, 2026-11-29) | In flight |
 
 ## What every agent does differently from now on
 

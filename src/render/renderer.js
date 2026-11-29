@@ -53,7 +53,6 @@ import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterw
 import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore } from './uiStage.js';
 import { updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
 import { createOpaqueStateSort, createTransparentStateSort } from './opaqueStateSort.js';
-import { frameCostFixOn, frameCostFixPending } from './frameCostSwitches.js';
 import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
 // Per-frame budget for render work that only has to be recent (see _ensureFrameTasks).
 const FRAME_TASK_BUDGET_MS = 2;
@@ -183,7 +182,7 @@ import {
   loadFoundryIblTexture,
   resolveIblSource,
 } from './foundryEnvironment.js';
-import { asteroidLeafResources, asteroidPoolCensusKeys, asteroidPoolWarmResources, asteroidVisualExemplarSpecs, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, fractureFragmentFilesForDef, hulkEmberSpent, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, settleColdHulk, unsettleColdHulk, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
+import { asteroidLeafResources, asteroidPoolCensusKeys, asteroidPoolWarmResources, asteroidVisualExemplarSpecs, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, fractureFragmentFilesForDef, hulkEmberSpent, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, settleColdHulk, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
 import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, packagedPropSpec, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, syncStandInMergeSwitch, upgradeAdmissionStandIn } from './visualOverrides.js';
 import {
   beginScenePipelineReadinessBatch,
@@ -234,7 +233,6 @@ import {
   pumpAuthoredUpgradeQueue,
   releaseOwnerInstances,
   poolColdHulkLeaves,
-  unpoolColdHulkLeaves,
   poolStandInLeaves,
   unpoolStandInLeaves,
   poolStaticPropLeaves,
@@ -1198,12 +1196,6 @@ function refreshEntityViewSlot(owner, world, slot, entity, mesh, visualRadius, r
   world.refreshVisibleEntity(slot, entity, visualRadius);
 }
 
-// rfx cosmeticCadence: how often a SETTLED craft's cosmetic enrichment (micro-motion ambient
-// channels, damage-state cosmetics) re-evaluates. Slot-staggered so a mass-dirty burst spreads
-// the work instead of paying every craft's full stack in one pass. Combat-live channels exempt
-// themselves per frame via globalShipMicroMotion.craftCombatHot, and transform sync above never
-// cadences — a settled ship's authored pose is identical when its turn arrives.
-const COSMETIC_SYNC_PERIOD = 3;
 // rfx shadowCadence: drifting/tumbling asteroid instance uploads re-arm the directional shadow
 // depth pass at most this often (the individual caster-pose gate still catches every real hull).
 const SHADOW_INSTANCE_DIRTY_PERIOD = 3;
@@ -5263,7 +5255,7 @@ export function syncResolvingMarker(mesh, state) {
   const syncStandInPool = () => {
     if (!standInScene || !standInScene.isScene) return;
     if (marker.visible === true) {
-      if (standInMergedOn && frameCostFixOn('drawBatchOpt') && marker.userData && marker.userData.standInPooled !== true) {
+      if (standInMergedOn && marker.userData && marker.userData.standInPooled !== true) {
         try { poolStandInLeaves(standInScene, mesh, marker); } catch (_) { /* fall back to direct stand-in */ }
       }
     } else if (marker.userData && marker.userData.standInPooled === true) {
@@ -10533,7 +10525,7 @@ export const render = {
     // program and material so three stops re-binding programs and re-sending light/camera blocks
     // on almost every draw (opaqueStateSort.js). ?rfx=-sort restores the raw traversal order.
     if (typeof renderer.setOpaqueSort === 'function') {
-      renderer.setOpaqueSort(frameCostFixOn('sort') ? createOpaqueStateSort(renderer) : () => 0);
+      renderer.setOpaqueSort(createOpaqueStateSort(renderer));
     }
     if (typeof renderer.setTransparentSort === 'function') {
       renderer.setTransparentSort(createTransparentStateSort(renderer));
@@ -17451,8 +17443,7 @@ export const render = {
           holdLeftoverFx: true,
           warmFirstFlightFx: true,
           yieldToMain: yieldLiveSectorGpu,
-          yieldRockPoolsToMain: frameCostFixPending('rockPoolSinglePresent')
-            ? () => yieldLiveSectorGpuSlice(true) : null,
+          yieldRockPoolsToMain: null,
           isActive: () => !cookStale(),
           // Survival: the pool-warm/stamp/depth steps at the tail of the cook are what keep
           // mid-round registrations from creating cold chunks inside the fight — a 20 s
@@ -32133,9 +32124,6 @@ export const render = {
     const presFrameDt = !headless ? worldFrame.dt
       : Math.max(0, this._presentationFrameDt || 0); // one-clock: headless harness, no frame begun
     noteWorldLayer('entity-motion', presFrameDt);
-    // rfx cosmeticCadence — settled craft pay ambient enrichment every COSMETIC_SYNC_PERIOD-th
-    // frame, staggered by slot; craftCombatHot keeps combat-critical channels per-frame.
-    const cosmeticCadenceOn = frameCostFixOn('cosmeticCadence');
     const retainPacketView = globalThis.__sfRfx?.retainedActorView !== false;
     const settings = this.state.settings || {};
     _worldSiteA11y.reducedMotion = !!(settings.video && settings.video.motionReduce);
@@ -32409,39 +32397,24 @@ export const render = {
         // A fresh kill's hulk cools on sim time — uniform emissive fade on its own clones only.
         if (userData.hulkEmber) {
           updateHulkEmber(userData.hulkEmber, simNow);
-          // Spent: the hulk joins the cold material set its kind shares (?rfx=-coldHulks keeps
-          // every hulk on its own clones), and its leaves join the cross-hulk instance pool
-          // (?rfx=-hulkPool keeps them on direct draws). Under an in-run on/off measurement the
-          // private clones are kept so the OFF side really draws them again.
-          if (frameCostFixOn('coldHulks') && hulkEmberSpent(userData.hulkEmber, simNow)) {
-            const live = globalThis.__sfRfx;
-            settleColdHulk(mesh, { keepPrivate: !!(live && typeof live.coldHulks === 'boolean') });
-            if (frameCostFixOn('hulkPool')) {
-              tryPresentedCall(this, 'cold-hulk-pool', () => poolColdHulkLeaves(this.scene, mesh));
-            }
-          }
-        } else if (userData.coldHulk === 'reversible') {
-          // Measurement harness only (keepPrivate above): follow the live switches both ways.
-          if (!frameCostFixOn('coldHulks')) {
-            unpoolColdHulkLeaves(this.scene, mesh);
-            unsettleColdHulk(mesh);
-          } else if (frameCostFixOn('hulkPool') !== (userData.coldHulkPooled === true)) {
-            if (userData.coldHulkPooled === true) unpoolColdHulkLeaves(this.scene, mesh);
-            else tryPresentedCall(this, 'cold-hulk-pool', () => poolColdHulkLeaves(this.scene, mesh));
+          // Spent: the hulk joins the cold material set its kind shares, and its leaves join the
+          // cross-hulk instance pool.
+          if (hulkEmberSpent(userData.hulkEmber, simNow)) {
+            settleColdHulk(mesh, { keepPrivate: false });
+            tryPresentedCall(this, 'cold-hulk-pool', () => poolColdHulkLeaves(this.scene, mesh));
           }
         }
         // Repeated static place props (rocks, monoliths, arena furniture) and BroodRemain debris
-        // join the cross-owner instance pool once. Live drawBatchOpt A/B toggles bypass the
-        // resident chunks in syncAuthoredInstancePools without tearing down or recompiling them.
+        // join the cross-owner instance pool once.
         if (this.scene && (userData.authoredAssetState === 'authored' || userData.broodRemainKind)) {
-          if (frameCostFixOn('drawBatchOpt') && userData.staticPropPooled !== true && userData.staticPropPoolChecked !== true) {
+          if (userData.staticPropPooled !== true && userData.staticPropPoolChecked !== true) {
             tryPresentedCall(this, 'static-prop-pool', () => {
               const pooled = poolStaticPropLeaves(this.scene, mesh);
               if (pooled === 0) userData.staticPropPoolChecked = true;
             });
           }
         }
-        if (this.scene && userData.retroIdleHotItems && frameCostFixOn('drawBatchOpt') && userData.retroIdleHotPooled !== true) {
+        if (this.scene && userData.retroIdleHotItems && userData.retroIdleHotPooled !== true) {
           syncHostileRetroIdleHotPool(this.scene, mesh, true);
         }
         if (this.collisionDebug && this.collisionDebug.on) userData.__lastEntity = entity;
@@ -32520,10 +32493,6 @@ export const render = {
         // Off-glass runway closures are throttled on the RENDER frame counter, never the mirror
         // tick: the mirror stalls with worker replies and froze these in step with it.
         const runClosures = shouldRunEntityClosures(viewBand, this._viewSyncSeq, slot, _viewBandOptions);
-        // cosmeticCadence: settled cosmetic channels stagger by slot; the player and
-        // off-switch keep every frame. Combat-live craft override this at the call site.
-        const cosmeticDue = !cosmeticCadenceOn || isPlayer
-          || ((this._viewSyncSeq + slot) % COSMETIC_SYNC_PERIOD) === 0;
         const typeName = (entity && entity.type) || (world.getTypeName && world.getTypeName(slot)) || '';
         let lodLevel = userData.lod ? userData.lod.level : null;
         const hlodVisualRadius = userData.hlod && Number(userData.hlod.visualRadius);
@@ -32541,8 +32510,7 @@ export const render = {
         const sampledShip = typeName === 'ship' && !!entity && !isPlayer
           && posed && isOrdinaryLodShip(entity);
         const projectedPx = shipFamily && !posed ? Infinity : (shipFamily || sampledShip) ? projectedShipDiameterPx(
-          mesh.position, frameCostFixOn('shipTier') ? shipLodSphereRadius(entity?.radius, lodRadius)
-            : Math.max(lodRadius, (Number(entity?.radius) || 0) * 2), this.cam && this.cam.obj, this.viewport,
+          mesh.position, shipLodSphereRadius(entity?.radius, lodRadius), this.cam && this.cam.obj, this.viewport,
         ) : presentedLodWidthPx(
           userData,
           mesh.position,
@@ -32808,18 +32776,15 @@ export const render = {
             resolveHitFlashAccessibility(this.state.settings).flashOpacityScale < 1);
         }
         if (entity && runClosures && userData.updateDamageState) {
-          // cosmeticDue: a settled row pays the hull/shield-fraction write (emissive/armor/smoke
-          // state) on its stagger frame at worst COSMETIC_SYNC_PERIOD-1 frames late. The change
-          // check itself stays per-frame so the latch reads fresh hull/shield/alive, and the
-          // alive transition — the readable death boundary — never waits on the cadence.
+          // The hull/shield-fraction write (emissive/armor/smoke state) runs on the frame a change
+          // is seen; the alive transition is the readable death boundary.
           const damageTransition = entity.alive !== userData._dmgAlive;
           // A wounded hull (damaged/critical) animates continuously — nav-light flicker, plume
           // sputter — on the frame clock, so it must update every frame even when hull and shield
           // stop changing; healthy hulls keep the zero-extra-work hull/shield-change gate.
           const dmgAnimated = entity.alive !== false && isAnimatedDamageState(entity);
-          if ((cosmeticDue || damageTransition || dmgAnimated)
-            && (entity.hull !== userData._dmgHull || entity.shield !== userData._dmgShield
-            || damageTransition || dmgAnimated)) {
+          if (entity.hull !== userData._dmgHull || entity.shield !== userData._dmgShield
+            || damageTransition || dmgAnimated) {
             // Latches commit after the call: a faulting updateDamageState retried
             // by the row-fault machinery must still read stale (pre-commit
             // latches would claim the transition applied and skip it forever).
@@ -32866,22 +32831,13 @@ export const render = {
               _craftMicroMotionOptions.tetherPhase = tetherView && tetherView.phase ? tetherView.phase : '';
               _craftMicroMotionOptions.flashReduce = _worldSiteA11y.reducedFlash;
               _craftMicroMotionOptions.arenaId = this.state?.run?.arenaId || null;
-              // cosmeticCadence: a settled craft's ambient enrichment (breath, turret settle,
-              // drill, gimbal) re-runs on its stagger frame; the accumulated dt keeps those
-              // channels at real rate. craftCombatHot returns TRUE whenever any per-frame
-              // channel is live — flinch, recoil, impact yaw, actuators, tumbles, dock clamps,
-              // jump/hazard clocks — so combat-critical motion never cadences.
-              const craftDue = cosmeticDue
-                || globalShipMicroMotion.craftCombatHot(entity, simTime, _craftMicroMotionOptions);
-              if (craftDue) {
-                const motionDt = frameDt + (userData._mmDtCarry || 0);
-                userData._mmDtCarry = 0;
-                globalShipMicroMotion.updateCraftMicroMotion(entity, mesh, simTime, motionDt, _craftMicroMotionOptions);
-                globalForgeCrown.updateForgeCrown(entity, mesh, simTime, motionDt, _craftMicroMotionOptions);
-                globalLawArenaDressing.updateBossDressing(entity, mesh, simTime, motionDt, _craftMicroMotionOptions);
-              } else {
-                userData._mmDtCarry = (userData._mmDtCarry || 0) + frameDt;
-              }
+              // A craft's ambient enrichment (breath, turret settle, drill, gimbal) moves on every
+              // presented frame like everything else on the glass. (It used to re-run on every third
+              // frame for settled craft: 10 Hz at the 30 cap, the "pumps like a lower frame rate"
+              // the owner saw. One world clock means one rate.)
+              globalShipMicroMotion.updateCraftMicroMotion(entity, mesh, simTime, frameDt, _craftMicroMotionOptions);
+              globalForgeCrown.updateForgeCrown(entity, mesh, simTime, frameDt, _craftMicroMotionOptions);
+              globalLawArenaDressing.updateBossDressing(entity, mesh, simTime, frameDt, _craftMicroMotionOptions);
             }
             if (isPlayer && this.scene) {
               slipstreamSeen = true;
@@ -33996,15 +33952,11 @@ export const render = {
       // the pool (only real matrix deltas count as uploads), so tumbling below the resolution
       // gate never reaches this line at all. Outside flight the flag promotes immediately: the
       // opening picture and loading transitions need the true cast set, not a deferred one.
-      if (frameCostFixOn('shadowCadence')) {
-        this._shadowInstanceUploadPending = true;
-        if ((this.state && this.state.mode) !== 'flight'
-          || ((this._viewSyncSeq || 0) % SHADOW_INSTANCE_DIRTY_PERIOD) === 0) {
-          this._shadowMapDirty = true;
-          this._shadowInstanceUploadPending = false;
-        }
-      } else {
+      this._shadowInstanceUploadPending = true;
+      if ((this.state && this.state.mode) !== 'flight'
+        || ((this._viewSyncSeq || 0) % SHADOW_INSTANCE_DIRTY_PERIOD) === 0) {
         this._shadowMapDirty = true;
+        this._shadowInstanceUploadPending = false;
       }
     }
     if (this.state && this.state.render) this.state.render.asteroidInstancePool = result;
@@ -35136,8 +35088,7 @@ export const render = {
     // Membership changes still request the publish for the very next frame. ?rfx=-frameTasks
     // restores the every-frame path.
     const budgetedTasks = this.state && this.state.mode === 'flight'
-      && Number.isFinite(this.state.render && this.state.render.firstPlayableFrameAt)
-      && frameCostFixOn('frameTasks');
+      && Number.isFinite(this.state.render && this.state.render.firstPlayableFrameAt);
     if (budgetedTasks) {
       const tasks = this._ensureFrameTasks();
       const indexVersion = entityIndexVersion(this.state);

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 
 import { vfx } from '../src/render/vfx.js';
@@ -106,30 +107,12 @@ test('the socket pose cache is the only path: a reread of an unchanged view does
   assert.ok(walks <= 1, `cached view must not re-walk on an unchanged reread (walks=${walks})`);
 });
 
-// rfx cosmeticCadence — craftCombatHot gates the staggered enrichment path: combat-live channels
-// (flinch, recoil, tumbles, dock clamps, actuators) force per-frame updates; a fully settled
-// record is the only cadence-able case.
-test('craftCombatHot holds combat-critical channels per-frame and frees only settled craft', () => {
-  const tracker = createShipMicroMotionTracker();
-  const entity = { id: 4242, vel: { x: 0, z: 0 }, flags: {}, pos: { x: 0, z: 0 }, rot: 0, alive: true };
-  assert.equal(tracker.craftCombatHot(entity, 10), true, 'an unrecorded craft still runs');
-
-  const rec = tracker.getRecord(entity.id);
-  rec.frameSim = 10;
-  assert.equal(tracker.craftCombatHot(entity, 10), false, 'a settled craft cadences down');
-
-  rec.flinchX = 0.4;
-  assert.equal(tracker.craftCombatHot(entity, 10), true, 'a live flinch spring stays per-frame');
-  rec.flinchX = 0;
-
-  rec.recoilX = 0.2;
-  assert.equal(tracker.craftCombatHot(entity, 10), true, 'a live recoil stays per-frame');
-  rec.recoilX = 0;
-
-  rec.subTumbleT = 0.5;
-  assert.equal(tracker.craftCombatHot(entity, 10), true, 'a sub-tumble stays per-frame');
-  rec.subTumbleT = -1;
-
-  entity.vel.x = 13;
-  assert.equal(tracker.craftCombatHot(entity, 10), true, 'motion above the settled speed stays per-frame');
+// One world clock: every craft's ambient enrichment (breath, turret settle, drill, gimbal) moves on
+// every presented frame. It used to re-run on every third frame for settled craft (10 Hz at the 30
+// cap) - the "pumps like a lower frame rate" the owner saw - gated by a craftCombatHot helper.
+test('settled craft micro-motion runs every presented frame: no cosmetic cadence remains', () => {
+  const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(renderer, /COSMETIC_SYNC_PERIOD|cosmeticDue|_mmDtCarry/);
+  assert.match(renderer, /globalShipMicroMotion\.updateCraftMicroMotion\(entity, mesh, simTime, frameDt,/);
+  assert.equal('craftCombatHot' in createShipMicroMotionTracker(), false);
 });

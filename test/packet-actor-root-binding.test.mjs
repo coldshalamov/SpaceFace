@@ -152,16 +152,26 @@ test('packet-first hull keeps its exact binding through delayed SPAWN and remap 
   assert.equal(bindCount, beforeStructuralBind + 1, 'compatibility still binds a structural owner');
 });
 
-test('a Swarm hostile structural mirror waits for packet ownership from birth', () => {
+test('a Swarm ship with a packet recipe waits for packet ownership from birth; one without stays on the mirror', () => {
   const state = {
     run: { kind: 'survival' },
     render: { combatActors: { active: true, entities: new Map(), owns: () => false, handedBack: () => false } },
   };
-  const hostile = { id: 91, type: 'ship', team: 1, occupantGeneration: 1, data: {} };
-  assert.equal(structuralActorIsSuperseded(state, hostile), true,
-    'a team-1 Swarm hull is packet-owned before its first row arrives; the legacy mesh queue must not race it');
-  assert.equal(structuralActorIsSuperseded(state, { ...hostile, team: 0 }), false,
-    'the packet-only suppression never hides a non-hostile ship');
+  // A freight stowaway (team 2, not a hostile) has the Swarm Wasp recipe: the worker fills a packet
+  // row for it, so the legacy mesh queue must not race it with a direct hull.
+  const stowaway = {
+    id: 91, type: 'ship', team: 2, occupantGeneration: 1, alive: true,
+    data: { defId: 'ship_wasp', pl61Stowaway: true, ridingContainerId: 7 },
+  };
+  assert.equal(structuralActorIsSuperseded(state, stowaway), true,
+    'a Swarm ship with a representative recipe is packet-owned before its first row arrives');
+  // A hull the packet path cannot draw (no recipe: e.g. a champion or a scripted boss) is drawn by the
+  // structural mirror; superseding it would leave it invisible.
+  const unrepresentable = { id: 92, type: 'ship', team: 1, occupantGeneration: 1, alive: true, data: {} };
+  assert.equal(structuralActorIsSuperseded(state, unrepresentable), false,
+    'a hostile with no packet recipe is never hidden from the mirror');
+  assert.equal(structuralActorIsSuperseded({ ...state, run: { kind: 'adventure' } }, stowaway), false,
+    'the birth rule is Swarm-only');
 });
 
 test('a retained structural hull binds to the accepted actor without replacing its mesh', () => {

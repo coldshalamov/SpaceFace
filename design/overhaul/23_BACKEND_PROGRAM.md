@@ -137,3 +137,29 @@ Revised order (each row still obeys the rules above; renderer.js keeps one write
 - T6 material collapse (R16) → enemy render world by kind (R17) → effects (R18) → post (R19).
 - T7 memory budget: target < 2 GB total in a round-6 fight; heap snapshot + GPU texture/geometry census; CPU copies freed.
 - R9 sim step continues; R21 `check:backend` ratchets every line above.
+
+## Status, 2026-11-29 afternoon (third lead: Claude Opus, after the Devin lead's quota ran out)
+
+Reference capture `.devshots/perf/r1-lead2-1313` (round 6, otherLoad 0.17, before the governor removal): 28.9 fps at
+the 30 cap, frame p50 33.3 / p95 50 / p99 66.7 / max 200 ms, 5 frames over 100 ms in 6.5 min, callback p50 13.3 ms
+(was ~24–30), render p50 9.0, UI p50 1.2; mirror age p95 −40 ms; world clock spread 0; world pace 0.998 (worst 10 s
+0.952); worker complete-step p99 worst window 26 ms; memory peak 5.8 GB; programs after veil 4, on glass 0; late
+bodies 11 (10 freight stowaway Wasps, 1 Atlas), stand-ins 1; frameCapSeen [30, 60] (the governor still flipping).
+Long frames: 80 % have a short callback — the time is GPU/native after it, so the next frame-time lever is the GPU
+(R17–R19) and the memory budget (T7), not more script trimming.
+
+Landed this afternoon:
+- POPIN-RENDERER-1 finish (d53b83747c) and the R18 effects slice the Devin lane left (9aec204190: one draw per
+  drive for forges/throats, single-pass additive trails, one presented pose per body per frame, shared field reads).
+- **T2 done:** every runtime governor and the hitch ladder deleted, Auto on iGPU = native and a fixed 30
+  (bae7769a2d); every `frameCostFixOn/Pending` switch baked (7a1e5c4199 + this lead's renderer bake) and
+  `src/render/frameCostSwitches.js` deleted. Settled ships' idle motion now runs every frame (it ran every 3rd
+  frame — 10 Hz at the 30 cap — the owner's "pumps like a lower framerate").
+- Stowaway pop-in: a Swarm ship is packet-owned from birth when it has a representative recipe (not "when it is
+  team 1"): stowaways (team 2) no longer race a direct authored build, and a hostile with no recipe (champion,
+  scripted boss) is never hidden from the mirror.
+- In flight: R20 worker-picture route deletion; T7 memory budget; R2/R21 `npm run check:backend`.
+
+Still open, in order: re-measure late bodies/stand-ins; T7; GPU per pass on the iGPU (post chain ~4.3 ms, scene
+~14 ms at native) → R19 post merge and R17 render world; T3 bind-on-change (lower priority now that the callback
+is ~13 ms); R13/R14 one feed + run manifest; sim step p99 26 → 8 ms (R9); the three-way kill count (R1).
