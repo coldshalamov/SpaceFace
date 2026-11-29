@@ -127,7 +127,7 @@ export function planFoundryGeologyReserve(carried = new Map(), {
  */
 export function planFoundryVisualReserve(plan, {
   arenaId, seed, allowKey = allowAll, carried = [], carriedSharesWaveBudget = true, bodyLimit = SWARM_SPAWN_CAP,
-  coverEveryStreamFamily = true,
+  coverEveryStreamFamily = true, oneFamilyRootBudget = 0,
 } = {}) {
   const swarm = plan?.swarm;
   if (typeof arenaId !== 'string' || !arenaId || plan?.mode !== SWARM_RULESET || plan.ok === false
@@ -276,12 +276,34 @@ export function planFoundryVisualReserve(plan, {
     }
   }
 
+  // Repeated picks of one family while its earlier bodies still live can fill the whole room
+  // with it (observed: the 13th Bastion against 14 roots). Under a total root budget, deepen
+  // the shallowest stream family one root at a time toward a one-family room. Off unless the
+  // builder asks: it must stage scheduled depth for every row before this extra depth.
+  if (count(oneFamilyRootBudget) && oneFamilyRootBudget > 0 && stream.length) {
+    const room = Math.min(concurrent, legalCapacity);
+    let total = 0;
+    for (const row of rows.values()) total += row.capacity;
+    while (total < oneFamilyRootBudget) {
+      let best = null;
+      for (const row of stream) {
+        if (waveCapacity(row) >= room) continue;
+        if (!best || waveCapacity(row) < waveCapacity(best)) best = row;
+      }
+      if (!best) break;
+      best.capacity++;
+      best.roomDepthCount = (best.roomDepthCount ?? 0) + 1;
+      total++;
+    }
+  }
+
   const result = [...rows.values()].map((row) => ({
     ...row,
     warmCount: row.capacity - row.carried,
     // Idle roots the builder should restore after a batch claims them (one legal stream batch).
     batchDepth: row.batchDepth ?? 0,
     batchFloorCount: row.batchFloorCount ?? 0,
+    roomDepthCount: row.roomDepthCount ?? 0,
     // Upper bound for the ordinary refill's one-family crowd, not a forecast.
     streamCapacityGap: row.streamWeight > 0 ? Math.max(0, Math.min(concurrent, legalCapacity) - waveCapacity(row)) : 0,
   }));

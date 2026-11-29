@@ -400,3 +400,24 @@ test('the plan names the bodies it cannot stock instead of counting them covered
   assert.equal(reserve.unstockedSpecial.reduce((sum, entry) => sum + entry.count, 0), reserve.unrepresentedScheduled);
   assert.ok(reserve.unstockedSpecial.every((entry) => entry.champion || entry.characterScoreId));
 });
+
+test('a root budget closes the one-family room where it fits and leaves wide rosters on the batch floor', () => {
+  for (const [swarmStake, wave, total] of [['ironbound', 6, 42], ['ironbound', 7, 46], ['contender', 6, 32]]) {
+    const plan = planWave({ arenaId, seed: 73311, wave, mode: 'swarm', swarmStake });
+    const reserve = planFoundryVisualReserve(plan, { arenaId, seed: 73311, oneFamilyRootBudget: 64 });
+    assert.equal(reserve.reserveCapacity, total);
+    for (const row of reserve.rows) {
+      assert.equal(row.streamCapacityGap, 0, `${swarmStake} R${wave} ${row.enemyId} covers a room of only its kind`);
+      assert.equal(row.warmCount, Math.min(reserve.concurrent, reserve.legalCapacity));
+    }
+  }
+  const wide = planWave({ arenaId, seed: 73311, wave: 32, mode: 'swarm', swarmStake: 'ironbound' });
+  const floor = planFoundryVisualReserve(wide, { arenaId, seed: 73311 });
+  const budgeted = planFoundryVisualReserve(wide, { arenaId, seed: 73311, oneFamilyRootBudget: 64 });
+  assert.deepEqual(capacities(budgeted), capacities(floor), 'a roster already past the budget gains nothing');
+  const partial = planFoundryVisualReserve(planWave({ arenaId, seed: 73311, wave: 12, mode: 'swarm', swarmStake: 'ironbound' }),
+    { arenaId, seed: 73311, oneFamilyRootBudget: 64 });
+  assert.equal(partial.reserveCapacity, 64, 'the budget is spent, never exceeded');
+  const depths = partial.rows.map((row) => row.capacity);
+  assert.ok(Math.max(...depths) - Math.min(...depths) <= 1, 'the shallowest family is deepened first');
+});
