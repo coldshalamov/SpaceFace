@@ -85,6 +85,21 @@ Fleet runs: `.devshots/fleet/active/<id>.json` holds the worker pid while runnin
 | Why positions freeze while effects play (R13 input) | MIRROR-FEED (brief: doc 21 symptom row 3) | Claude subagent | Look for `scripts/analyze-mirror-feed.mjs`, `scripts/probe-mirror-feed-hook.js`, `.devshots/director/polish/mirror-feed-1/`. If there's no report, re-run: per entity type, find where its DRAWN position comes from (pose table/fence vs main mirror); find why the mirror lags 2 s p95 / 10.5 s max (worker unacked, stale-ack, merges); design the drawn-vs-pose per-frame check |
 | Reference capture (R1) | — | — | `.devshots/director/polish/r1-reference/summary.txt`. If missing or broken, rerun R1 first |
 
+## R1 result (captured at handoff, .devshots/director/polish/r1-reference/)
+Ran with **37% other load** on the machine (six agent lanes testing and building), so its frame, worker and mirror
+numbers are NOT valid scores: fps 20, callback p50 30 / p95 54 ms, mirror age p95 6 s, reply gap worst 12.7 s. That
+says the reply/ACK path collapses under host contention, which is worth knowing, but it is not a before/after.
+
+What it DID confirm:
+- `dynResMin` stayed at 1.0 the whole run, so the blur fix holds live.
+- Kills ran at 131 in 193 live s (~0.68/s, the normal rate), so the kill-key change is not dropping kills. The
+  three-way count is still owed for exact conservation.
+- Programs linked after the veil fell to 7 (from 31).
+- World clock spread stayed 0.
+
+**Lesson:** scored captures need a quiet machine. Pause or finish lanes before R2's ladder and every before/after,
+and read the summary's `machine.otherLoadFraction` (keep it under ~0.1) before trusting a number.
+
 ## Owed and unverified (do these before building on them)
 - **R1:** one reference capture of the current build, plus a three-way kill count (worker emits = gameplay
   listeners = explosions painted). The kill-dedupe key changed twice today (2a74f9bb11 is the current rule:
