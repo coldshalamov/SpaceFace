@@ -341,6 +341,22 @@ test('R17: tap throws and hold reels with one grammar on F and right mouse', (t)
   }
 });
 
+test('R17: right mouse arms the throw in Arm mode exactly like F', (t) => {
+  const saved = { ...MASSLINE2_FLAGS };
+  t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
+  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
+  const host = makeInput();
+  const state = makeState();
+  host.state = state;
+  state.settings.gameplay.masslineReleaseAssist = 'arm';
+  state.entities.get('rock').data = { isChunk: true };
+  Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8 });
+  lineMouse(host, true, 1000);
+  step(host, state);
+  assert.equal(state.input.actions.throwArm, true, 'R17: RMB is the same Line button in Arm mode');
+  lineMouse(host, false, 1120);
+});
+
 test('R17: holding the Line reels in, and holding it with S pays out instead of reversing', () => {
   const host = makeInput();
   const state = makeState();

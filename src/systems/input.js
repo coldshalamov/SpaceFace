@@ -1245,18 +1245,22 @@ export function flightMouseDownDescriptor(event, canvas, pointer, state = null, 
     d.tetherAttachment = captureDisplayedLineIdentity(state);
     if (d.capturedAt !== null) d.pressWallMs = d.capturedAt;
     if (!d.tetherAttachment) {
-      const preview = aimSample === undefined ? state?.masslineAcquisition : null;
-      const input = state?.input;
-      const aim = (typeof aimSample === 'function' ? aimSample() : aimSample) || (input?.aimWorld && {
-        ...input.aimWorld,
-        active: (input.aimIntentActive ?? input.pointerScreen?.active === true)
-          && !(input.autoFire && input.autoAim?.targetId != null),
-      });
-      d.tetherPreview = {
-        ...preview,
-        selected: preview?.selected ? { ...preview.selected } : null,
-        aim: Number.isFinite(aim?.x) && Number.isFinite(aim?.z) ? { ...aim } : { active: false },
-      };
+      if (massline2Flag('enabled') && typeof state?.render?.getSubmittedLineMark === 'function') {
+        d.tetherPreview = state.render.getSubmittedLineMark() ?? EMPTY_SUBMITTED_LINE_PREVIEW;
+      } else {
+        const preview = aimSample === undefined ? state?.masslineAcquisition : null;
+        const input = state?.input;
+        const aim = (typeof aimSample === 'function' ? aimSample() : aimSample) || (input?.aimWorld && {
+          ...input.aimWorld,
+          active: (input.aimIntentActive ?? input.pointerScreen?.active === true)
+            && !(input.autoFire && input.autoAim?.targetId != null),
+        });
+        d.tetherPreview = {
+          ...preview,
+          selected: preview?.selected ? { ...preview.selected } : null,
+          aim: Number.isFinite(aim?.x) && Number.isFinite(aim?.z) ? { ...aim } : { active: false },
+        };
+      }
     }
   }
   return d;
@@ -2625,7 +2629,8 @@ export const input = {
       && canAimAttachedThrow(state);
     // Explicit Arm mode still waits for a solution while held. A completed tap queued between
     // worker ticks has no physical hold to authorize that mode.
-    const throwArmHeld = throwMode === 'arm' && throwInput && input._held.call(this, state, 'tether');
+    const throwArmHeld = throwMode === 'arm' && throwInput
+      && (input._held.call(this, state, 'tether') || this._m2 === true);
     if (throwArmHeld) this._throwTapGuard = true;
     inp.fireGroup = (mineHeld && !throwInput) ? 2 : (inp.fire ? 1 : null);
 
