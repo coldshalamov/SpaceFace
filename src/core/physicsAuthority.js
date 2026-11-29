@@ -14,13 +14,21 @@ const EXTERNAL_FEEDBACK = new WeakMap();
 // inventing motion from a key press or serializing transient hit feedback.
 export function readExternalPhysicsFeedback(entity) { return EXTERNAL_FEEDBACK.get(entity) || null; }
 const ANCHORED_IMPULSES = new WeakMap();
+let _pendingAnchoredImpulseCount = 0;
 export function consumeAnchoredPhysicsImpulse(entity) {
   const impulse = ANCHORED_IMPULSES.get(entity);
-  ANCHORED_IMPULSES.delete(entity);
-  return impulse || null;
+  if (impulse !== undefined) {
+    ANCHORED_IMPULSES.delete(entity);
+    if (_pendingAnchoredImpulseCount > 0) _pendingAnchoredImpulseCount--;
+    return impulse;
+  }
+  return null;
 }
 export function hasPendingAnchoredPhysicsImpulse(entity) {
   return ANCHORED_IMPULSES.has(entity);
+}
+export function hasAnyPendingAnchoredPhysicsImpulse() {
+  return _pendingAnchoredImpulseCount > 0;
 }
 
 export function prepareExternalPhysicsImpulse(entity, impulse, evidence = null, tickOverride = null) {
@@ -229,9 +237,13 @@ export function queuePhysicsImpulse(entity, impulse, evidence = null) {
     if (entity.physicsBody?.anchorRecoil === false) return false;
     const body = ensurePhysicsBodySpec(entity);
     if (!body.anchorRecoil) body.anchorRecoil = { rest: { x: finite(entity.pos?.x), z: finite(entity.pos?.z) }, x: 0, z: 0, vx: 0, vz: 0 };
-    const previous = ANCHORED_IMPULSES.get(entity) || { x: 0, z: 0 };
+    let previous = ANCHORED_IMPULSES.get(entity);
+    if (!previous) {
+      previous = { x: 0, z: 0 };
+      ANCHORED_IMPULSES.set(entity, previous);
+      _pendingAnchoredImpulseCount++;
+    }
     previous.x += prepared.x / body.mass; previous.z += prepared.z / body.mass;
-    ANCHORED_IMPULSES.set(entity, previous);
     return true;
   }
   const command = commandFor(entity);
@@ -344,12 +356,77 @@ export function clearPhysicsAuthority(entity) {
   RESOLVED_BODY_CACHE.delete(entity);
 }
 
+function sharedFrozenVector3Scalars(previous, rx, ry, rz) {
+  const x = finite(rx);
+  const y = finite(ry);
+  const z = finite(rz);
+  if (previous && previous.x === x && previous.y === y && previous.z === z) return previous;
+  return Object.freeze({ x, y, z });
+}
+
+function materializeLazyTelemetry(entity, entry) {
+  if (!entry || entry.lazy !== true) return;
+  const sample = entry.sample;
+  const mass = positive(entry.rawMass, 1);
+  const inertiaY = positive(entry.rawInertiaY, 1);
+  sample.tick = Math.max(0, Math.trunc(finite(entry.rawTick)));
+  sample.bodyHandle = finite(entry.rawBodyHandle, -1);
+  sample.dynamic = entry.rawDynamic;
+  sample.ccd = entry.rawCcd;
+  sample.mass = mass;
+  sample.inertiaY = inertiaY;
+  sample.force = sharedFrozenVector3Scalars(sample.force, entry.rawFx, entry.rawFy, entry.rawFz);
+  sample.torque = sharedFrozenVector3Scalars(sample.torque, entry.rawTx, entry.rawTy, entry.rawTz);
+  sample.linearAcceleration = sharedFrozenVector3Scalars(sample.linearAcceleration, entry.rawFx / mass, 0, entry.rawFz / mass);
+  sample.angularAccelerationY = finite(entry.rawTy / inertiaY);
+  sample.lateralAcceleration = 0;
+  sample.authority = sharedFrozenAuthority(sample.authority, measureThrusterAuthority(entity));
+  sample.mode = String(entry.rawMode || 'uncontrolled');
+  entry.lazy = false;
+}
+
+/** Physics-only: capture raw post-solve scalars without allocating or measuring thruster authority until read. */
+export function capturePhysicsTelemetryLazy(
+  entity, tick, bodyHandle, dynamic, ccd, mass, inertiaY, fx, fy, fz, tx, ty, tz, mode,
+) {
+  if (!entity || typeof entity !== 'object') return;
+  let entry = TELEMETRY.get(entity);
+  if (!entry) {
+    entry = {
+      snapshot: null,
+      sample: { schemaVersion: PHYSICS_TELEMETRY_SCHEMA_VERSION },
+      lazy: true,
+      rawTick: 0, rawBodyHandle: -1, rawDynamic: false, rawCcd: false,
+      rawMass: 1, rawInertiaY: 1,
+      rawFx: 0, rawFy: 0, rawFz: 0,
+      rawTx: 0, rawTy: 0, rawTz: 0,
+      rawMode: 'uncontrolled',
+    };
+    TELEMETRY.set(entity, entry);
+  }
+  entry.lazy = true;
+  entry.snapshot = null;
+  entry.rawTick = tick;
+  entry.rawBodyHandle = bodyHandle;
+  entry.rawDynamic = !!dynamic;
+  entry.rawCcd = !!ccd;
+  entry.rawMass = mass;
+  entry.rawInertiaY = inertiaY;
+  entry.rawFx = fx;
+  entry.rawFy = fy;
+  entry.rawFz = fz;
+  entry.rawTx = tx;
+  entry.rawTy = ty;
+  entry.rawTz = tz;
+  entry.rawMode = mode;
+}
+
 /** Physics-only: capture completed solver values before its scratch is reused. */
 export function capturePhysicsTelemetry(entity, telemetry = {}) {
   if (!entity || typeof entity !== 'object') return;
   let entry = TELEMETRY.get(entity);
   if (!entry) {
-    entry = { snapshot: null, sample: { schemaVersion: PHYSICS_TELEMETRY_SCHEMA_VERSION } };
+    entry = { snapshot: null, sample: { schemaVersion: PHYSICS_TELEMETRY_SCHEMA_VERSION }, lazy: false };
     TELEMETRY.set(entity, entry);
   }
   const sample = entry.sample;
@@ -366,6 +443,7 @@ export function capturePhysicsTelemetry(entity, telemetry = {}) {
   sample.lateralAcceleration = finite(telemetry.lateralAcceleration);
   sample.authority = sharedFrozenAuthority(sample.authority, telemetry.authority);
   sample.mode = String(telemetry.mode || 'uncontrolled');
+  entry.lazy = false;
   entry.snapshot = null;
 }
 
@@ -378,6 +456,7 @@ export function writePhysicsTelemetry(entity, telemetry = {}) {
 export function readPhysicsTelemetry(entity) {
   const entry = entity && TELEMETRY.get(entity);
   if (!entry) return null;
+  if (entry.lazy === true) materializeLazyTelemetry(entity, entry);
   // Most bodies go unread. Freeze the outer receipt once when requested, while
   // older returned receipts keep their original scalars and immutable parts.
   return (entry.snapshot ||= Object.freeze({ ...entry.sample }));
@@ -610,6 +689,8 @@ export function setThrusterHealth(entity, thrusterId, health) {
   if (!body) return null;
   const thruster = body.thrusters.find((item) => item.id === thrusterId);
   if (!thruster) return null;
+  const entry = TELEMETRY.get(entity);
+  if (entry && entry.lazy === true) materializeLazyTelemetry(entity, entry);
   thruster.health = clamp(finite(health, thruster.health), 0, 1);
   body.revision++;
   return { id: thruster.id, health: thruster.health, authority: measureThrusterAuthority(entity) };

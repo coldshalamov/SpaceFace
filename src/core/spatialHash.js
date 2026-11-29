@@ -22,6 +22,8 @@ function queryFootprintKey(x0, x1, z0, z1, scanActive) {
 export class SpatialHash {
   constructor(cell = 64) {
     this.cell = cell;
+    // Exact inverse for power-of-2 cell sizes (e.g. 64 => 1/64 = 0.015625 is bit-identical to / 64).
+    this._invCell = (cell > 0 && (cell | 0) === cell && (cell & (cell - 1)) === 0) ? (1 / cell) : 0;
     this.buckets = new Map(); // dynamic/full layer: cx -> Map<cz, Entity[]>
     this._activeBuckets = [];
     this._activeCellX = [];
@@ -43,6 +45,7 @@ export class SpatialHash {
     this._coherentQueryLimit = 256;
     // id -> { entity, x0, x1, z0, z1, r, stamp } — dynamic membership for incremental rehash
     this._dynamicMembers = new Map();
+    this._dynamicMembersArr = new Array(4096);
     // Lane-version gate for the stale-member sweep: the dynamics lane's membership version
     // (entityIndex.spatialDynamicsVersion / activity physicsDynamicsVersion) bumps on every
     // enter/exit, so an unchanged version + same lane array + length proves every member is
@@ -212,15 +215,22 @@ export class SpatialHash {
     let unchanged = 0;
     let removed = 0;
     const list = dynamicEntities || [];
+    const dynMap = this._dynamicMembers;
+    const dynArr = this._dynamicMembersArr;
+    const c = this.cell;
+    const invC = this._invCell;
 
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (!e || !e.alive || !e.collides || !e.pos) {
         if (e && e.id != null) {
-          const stale = this._dynamicMembers.get(e.id);
+          const eid = e.id;
+          const fastId = eid >= 0 && eid < 4096 && (eid | 0) === eid;
+          const stale = fastId ? dynArr[eid] : dynMap.get(eid);
           if (stale && (stale.entity === e || !stale.entity || !stale.entity.alive)) {
             this._removeDynamicMemberRecord(stale);
-            this._dynamicMembers.delete(e.id);
+            dynMap.delete(eid);
+            if (fastId) dynArr[eid] = undefined;
             removed++;
           }
         }
@@ -234,7 +244,8 @@ export class SpatialHash {
         continue;
       }
 
-      const prev = this._dynamicMembers.get(id);
+      const fastId = id >= 0 && id < 4096 && (id | 0) === id;
+      const prev = fastId ? dynArr[id] : dynMap.get(id);
       // A native sleeper can receive a restored center or radius without waking. All
       // unchanged members still skip cell computation after this exact identity/pose check.
       const px = e.pos.x;
@@ -246,11 +257,10 @@ export class SpatialHash {
         continue;
       }
 
-      const c = this.cell;
-      const x0 = Math.floor((px - pr) / c);
-      const x1 = Math.floor((px + pr) / c);
-      const z0 = Math.floor((pz - pr) / c);
-      const z1 = Math.floor((pz + pr) / c);
+      const x0 = invC ? Math.floor((px - pr) * invC) : Math.floor((px - pr) / c);
+      const x1 = invC ? Math.floor((px + pr) * invC) : Math.floor((px + pr) / c);
+      const z0 = invC ? Math.floor((pz - pr) * invC) : Math.floor((pz - pr) / c);
+      const z1 = invC ? Math.floor((pz + pr) * invC) : Math.floor((pz + pr) / c);
 
       if (!prev || prev.entity !== e) {
         // New entity, id reuse with a different object, or first insert after clear.
@@ -258,12 +268,14 @@ export class SpatialHash {
           this._removeDynamicMemberRecord(prev);
         }
         this._insertInto(this.buckets, this._activeBuckets, this._activeCellX, this._activeCellZ, e);
-        this._dynamicMembers.set(id, {
+        const rec = {
           entity: e,
           x0, x1, z0, z1, r: pr,
           lastX: px, lastZ: pz, lastR: pr,
           stamp,
-        });
+        };
+        dynMap.set(id, rec);
+        if (fastId) dynArr[id] = rec;
         reinserts++;
         continue;
       }
@@ -296,15 +308,16 @@ export class SpatialHash {
     if (!membershipStable) {
       const removeScratch = this._memberRemoveScratch;
       removeScratch.length = 0;
-      for (const [id, rec] of this._dynamicMembers) {
+      for (const [id, rec] of dynMap) {
         if (rec.stamp !== stamp) removeScratch.push(id);
       }
       for (let i = 0; i < removeScratch.length; i++) {
         const id = removeScratch[i];
-        const rec = this._dynamicMembers.get(id);
+        const rec = dynMap.get(id);
         if (!rec) continue;
         this._removeDynamicMemberRecord(rec);
-        this._dynamicMembers.delete(id);
+        dynMap.delete(id);
+        if (id >= 0 && id < 4096 && (id | 0) === id) dynArr[id] = undefined;
         removed++;
       }
       removeScratch.length = 0;
@@ -491,12 +504,15 @@ export class SpatialHash {
   _recordDynamicMember(e) {
     if (!e || e.id == null || !e.pos) return;
     const span = this._cellSpan(e);
-    this._dynamicMembers.set(e.id, {
+    const rec = {
       entity: e,
       x0: span.x0, x1: span.x1, z0: span.z0, z1: span.z1, r: span.r,
       lastX: e.pos.x, lastZ: e.pos.z, lastR: span.r,
       stamp: this._dynamicSyncStamp,
-    });
+    };
+    this._dynamicMembers.set(e.id, rec);
+    const id = e.id;
+    if (id >= 0 && id < 4096 && (id | 0) === id) this._dynamicMembersArr[id] = rec;
   }
 
   _removeDynamicMemberRecord(rec) {
@@ -980,6 +996,7 @@ export class SpatialHash {
     this._activeCellX.length = 0;
     this._activeCellZ.length = 0;
     this._dynamicMembers.clear();
+    this._dynamicMembersArr.fill(undefined);
     this._clearDynamicQueryCache();
   }
 

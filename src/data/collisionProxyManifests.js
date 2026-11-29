@@ -29,6 +29,7 @@ import {
   modelTruthPlanarRadius,
   modelTruthProxyManifest,
   modelTruthProxyRowForEntity,
+  modelTruthRow,
   modelTruthSkinHull,
   modelTruthSkinPolygon,
 } from './modelTruth.js';
@@ -466,6 +467,49 @@ function proxyFingerprintMatches(entity, fp, allDataUndef = false, nullBody = fa
     && fp[PROXY_FP_DATA_ARCHETYPE] === data.archetype;
 }
 
+function proxyFingerprintMatchesFastDynamic(entity, fp, fastDynamicKind) {
+  const rawBody = entity.physicsBody;
+  if (fp[PROXY_FP_BODY] !== rawBody) return false;
+  const rawData = entity.data;
+  if (fp[PROXY_FP_DATA] !== rawData
+    || fp[PROXY_FP_TYPE] !== entity.type
+    || fp[PROXY_FP_COLLIDES] !== entity.collides) return false;
+  const body = rawBody;
+  if (fp[PROXY_FP_BODY_REVISION] !== body.revision
+    || fp[PROXY_FP_BODY_MANIFEST] !== body.collisionProxyManifest
+    || fp[PROXY_FP_BODY_MATERIAL] !== body.material
+    || fp[PROXY_FP_BODY_MEASURED_SKIN] !== body.useMeasuredSkin
+    || fp[PROXY_FP_BODY_SHAPE] !== body.shape
+    || body.dynamic !== true) return false;
+  const data = rawData && typeof rawData === 'object' ? rawData : null;
+  if (!data) return fastDynamicKind === 3 && fp[PROXY_FP_ID] === entity.id;
+  if (fp[PROXY_FP_DATA_PROXY] !== data.collisionProxy
+    || fp[PROXY_FP_DATA_DEF_ID] !== data.defId) return false;
+  if (fastDynamicKind === 1) return true;
+  if (fp[PROXY_FP_DATA_PLACE_ID] !== data.placeId) return false;
+  if (fastDynamicKind === 2) return true;
+  return fp[PROXY_FP_ID] === entity.id
+    && fp[PROXY_FP_DATA_ARCHETYPE_GLB] === data.archetypeGlb
+    && fp[PROXY_FP_DATA_TYPE_ID] === data.typeId
+    && fp[PROXY_FP_DATA_LOOT_TABLE_ID] === data.lootTableId
+    && fp[PROXY_FP_DATA_TRAFFIC_ROLE] === data.trafficRole
+    && fp[PROXY_FP_DATA_IS_GATE] === data.isGate
+    && fp[PROXY_FP_DATA_IS_WORMHOLE] === data.isWormhole;
+}
+
+function classifyFastDynamicKind(entity, fp) {
+  const body = fp[PROXY_FP_BODY];
+  const type = fp[PROXY_FP_TYPE];
+  if (!body || typeof body !== 'object' || body.dynamic !== true
+    || type === 'station' || !SKIN_DYNAMIC_TYPES.has(type)) return 0;
+  const data = fp[PROXY_FP_DATA];
+  if (data && typeof data === 'object') {
+    if (fp[PROXY_FP_DATA_DEF_ID] && modelTruthRow(fp[PROXY_FP_DATA_DEF_ID])) return 1;
+    if (fp[PROXY_FP_DATA_PLACE_ID] && modelTruthRow(fp[PROXY_FP_DATA_PLACE_ID])) return 2;
+  }
+  return 3;
+}
+
 /** Declared manifests and adopted measured skins resolve here. An authored
  * physicsBody.collisionProxyManifest wins when valid; a declared non-skin proxy id beats a skin;
  * an eligible entity that declares nothing still takes its measured skin on older saves. */
@@ -474,8 +518,8 @@ export function resolveCollisionProxyManifest(entity) {
     const slot = entity._collisionProxyResolve;
     if (slot) {
       // Validated once per sim step: a body asked many times in one step (line checks, witness
-      // occluders, dock reads, impact consequences) pays the full 33-field fingerprint once and
-      // a 4-field identity check after. A body, data shell, revision or type swap is still seen
+      // occluders, dock reads, impact consequences) pays the full fingerprint once and
+      // a minimal identity check after. A body, data shell, revision or type swap is still seen
       // at once; an in-place edit of a data field is seen from the next step.
       if (proxyResolveEpoch > 0 && slot.epoch === proxyResolveEpoch) {
         const fp = slot.fp;
@@ -496,7 +540,9 @@ export function resolveCollisionProxyManifest(entity) {
           && fp[PROXY_FP_DATA_PROXY] === (data ? data.collisionProxy : undefined)) {
           return slot.manifest;
         }
-      } else if (proxyFingerprintMatches(entity, slot.fp, slot.allDataUndef, slot.nullBody)) {
+      } else if (slot.fastDynamicKind > 0
+        ? proxyFingerprintMatchesFastDynamic(entity, slot.fp, slot.fastDynamicKind)
+        : proxyFingerprintMatches(entity, slot.fp, slot.allDataUndef, slot.nullBody)) {
         slot.epoch = proxyResolveEpoch;
         return slot.manifest;
       }
@@ -511,13 +557,25 @@ export function resolveCollisionProxyManifest(entity) {
         if (fp[i] !== undefined) { allDataUndef = false; break; }
       }
       const nullBody = !(entity.physicsBody && typeof entity.physicsBody === 'object');
-      entity._collisionProxyResolve = {
+      const fastDynamicKind = classifyFastDynamicKind(entity, fp);
+      const nextSlot = {
         fp,
         manifest,
         epoch: proxyResolveEpoch,
         allDataUndef,
         nullBody,
+        fastDynamicKind,
       };
+      if (slot) {
+        entity._collisionProxyResolve = nextSlot;
+      } else {
+        Object.defineProperty(entity, '_collisionProxyResolve', {
+          value: nextSlot,
+          writable: true,
+          configurable: true,
+          enumerable: false,
+        });
+      }
     }
     return manifest;
   }

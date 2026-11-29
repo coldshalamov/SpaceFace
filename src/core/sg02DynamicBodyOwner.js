@@ -15,7 +15,7 @@ import { LATCH_BODY_ID } from '../data/latchNineBody.js';
 import { stepCeresWorkfleetSlides, syncCeresWorkfleetColliders } from './ceresWorkfleetArticulation.js';
 import { ceresWorkfleetSlideRole } from '../data/ceresWorkfleetArticulation.js';
 import {
-  consumeAnchoredPhysicsImpulse, hasPendingAnchoredPhysicsImpulse,
+  consumeAnchoredPhysicsImpulse, hasPendingAnchoredPhysicsImpulse, hasAnyPendingAnchoredPhysicsImpulse,
   queuePhysicsImpulse, prepareExternalPhysicsImpulse,
   consumePhysicsCommand,
   takeConsumedPhysicsControlReceipt,
@@ -26,6 +26,7 @@ import {
   measureThrusterAuthority,
   resolvePhysicsBodySpec,
   capturePhysicsTelemetry,
+  capturePhysicsTelemetryLazy,
 } from './physicsAuthority.js';
 import {
   MAX_PROXY_PRIMITIVES,
@@ -455,6 +456,7 @@ export class Sg02DynamicBodyOwner {
     this.quantum = positive(options.quantum, SG02_DYNAMIC_BODY_OWNER_QUANTUM);
     this.records = new Map();
     this.dynamicRecords = new Set();
+    this.staticRecords = new Set();
     this.ceresWorkfleetRecords = new Set();
     this.attachments = new Map();
     this._suspendedAttachments = new Map();
@@ -1421,6 +1423,7 @@ export class Sg02DynamicBodyOwner {
     for (const owned of colliders) this._colliderOwners.set(owned.handle, { rec: record, collider: owned });
     this.records.set(entity.id, record);
     if (spec.dynamic) this.dynamicRecords.add(record);
+    else this.staticRecords.add(record);
     // Same contract as rebindEntity: the restored body already holds the entity's saved
     // scalars, so the next sync must not force a scalar pose write over solver state.
     this._reboundEntityIds.add(entity.id);
@@ -2231,6 +2234,8 @@ export class Sg02DynamicBodyOwner {
       const receipt = stepReceipts[i];
       const ra = this.records.get(receipt.aId);
       const rb = this.records.get(receipt.bId);
+      if (ra) ra._hadContactTick = this.tick;
+      if (rb) rb._hadContactTick = this.tick;
       if (compact) {
         sleepers.delete(ra?.body);
         sleepers.delete(rb?.body);
@@ -2250,6 +2255,7 @@ export class Sg02DynamicBodyOwner {
       // except via an explicit wake path, and _wakeSleepingBody clears this flag). A sleeping
       // island's kinematics did not move, so neither the WASM readback nor the give pass — which
       // would only compare that frozen pose against a stale prediction — has anything to do.
+      rec._postStepAwakeConfirmed = false;
       rec._postStepSleepSkip = this._sleepingRecordSkipsCpu(rec, true);
       if (rec._postStepSleepSkip) {
         // The body can be directly mutated while an island is asleep. Keep its mirror dirty
@@ -2305,9 +2311,12 @@ export class Sg02DynamicBodyOwner {
       this._syncEntityFromKinematics(rec, kinematics);
       this._publishTelemetry(rec);
       // Contact wakes already invalidated the first verdict, and corrections and
-      // replay writes above can wake this body too. Stamp its final native state.
+      // replay writes above can wake this body too. An awake post-step body cannot
+      // fall back asleep mid-step, so only re-query WASM when sleep was not ruled out.
       if (rec.entity && rec.body && typeof rec.body.isSleeping === 'function') {
-        this._stampIslandSleep(rec, rec._sleepAllowed !== false && rec.body.isSleeping() === true);
+        const sleeping = rec._sleepAllowed !== false && rec._postStepAwakeConfirmed !== true
+          && rec.body.isSleeping() === true;
+        this._stampIslandSleep(rec, sleeping);
       }
     }
     for (const rec of recoilRecords) this._syncEntityFromKinematics(rec, this._enforcePlane(rec));
@@ -2330,16 +2339,19 @@ export class Sg02DynamicBodyOwner {
   }
 
   _stepAnchoredRecoil() {
-    const moved = [];
+    const moved = this._recoilMovedScratch || (this._recoilMovedScratch = []);
+    moved.length = 0;
+    if (this.staticRecords.size === 0) return moved;
+    const anyPendingImpulse = hasAnyPendingAnchoredPhysicsImpulse();
     // Restored recoil lives on the durable body profile, so admission resumes it.
     // Only anchored fixed bodies with live recoil work past the cheap skip; once a
     // recoil settles it snaps to the rest pose exactly once and the kinematic body
     // then holds that pose undriven (no more setNextKinematicTranslation).
-    for (const rec of this.records.values()) {
+    for (const rec of this.staticRecords) {
       if (rec.spec.dynamic !== false) continue;
       const recoil = rec.entity.physicsBody?.anchorRecoil;
       if (!recoil) continue;
-      if (recoil.settled === true && !hasPendingAnchoredPhysicsImpulse(rec.entity)) continue;
+      if (recoil.settled === true && (!anyPendingImpulse || !hasPendingAnchoredPhysicsImpulse(rec.entity))) continue;
       const impulse = consumeAnchoredPhysicsImpulse(rec.entity);
       if (impulse) { recoil.vx += impulse.x; recoil.vz += impulse.z; }
       const dt = this.fixedDt;
@@ -2442,8 +2454,14 @@ export class Sg02DynamicBodyOwner {
     if (!rec || !rec.body || typeof rec.body.isSleeping !== 'function') return false;
     // Ineligible bodies are provably awake at this point: either created canSleep=false
     // (cannot sleep) or woken by the keep-awake hammer in _refreshSleepPolicy this tick.
-    if (rec._sleepAllowed === false) return false;
-    if (rec.body.isSleeping() !== true) return false;
+    if (rec._sleepAllowed === false) {
+      if (afterStep) rec._postStepAwakeConfirmed = true;
+      return false;
+    }
+    if (rec.body.isSleeping() !== true) {
+      if (afterStep) rec._postStepAwakeConfirmed = true;
+      return false;
+    }
     return shouldSkipSleepingKinematics(rec.entity, rec.spec, {
       sleeping: true,
       held: this._sleepReeled.has(rec),
@@ -2453,10 +2471,13 @@ export class Sg02DynamicBodyOwner {
 
   _stampIslandSleep(rec, sleeping) {
     if (!rec || !rec.entity || !rec.body) return;
-    rec.entity.physicsSleeping = sleeping === true;
+    const entity = rec.entity;
+    const wantSleep = sleeping === true;
+    if (entity.physicsSleeping !== wantSleep) entity.physicsSleeping = wantSleep;
     const handle = rec.body.handle;
-    rec.entity.physicsIslandId = typeof handle === 'number' ? handle
+    const islandId = typeof handle === 'number' ? handle
       : (typeof rec.body.islandId === 'function' ? rec.body.islandId() | 0 : 0);
+    if (entity.physicsIslandId !== islandId) entity.physicsIslandId = islandId;
   }
 
   _canonicalizeManualSpringBody(rec, kinematics) {
@@ -3614,6 +3635,14 @@ export class Sg02DynamicBodyOwner {
   // solver-moved body is always awake (sleep-skipped records keep pose), so the mirrors equal
   // the WASM poses and the scan costs no WASM calls.
   _resolveCoincidentSpawnSlot(posX, posZ, candidateEntity, candidateSpec, exclude = null) {
+    // Ghost/sensor candidates (projectiles, pickups with ghost material) never form narrow-phase
+    // contact pairs with any body, so the coincident-spawn nudge ladder is always a no-op.
+    const candidateMaterial = contactMaterialFor(candidateEntity, candidateSpec);
+    if (candidateMaterial.ghost) return posX;
+    const candidateGroups = computeCollisionGroups(candidateEntity, candidateSpec, candidateMaterial);
+    if (candidateGroups === 0) return posX;
+    const candidateMember = (candidateGroups >>> 16) & 0xffff;
+    const candidateFilter = candidateGroups & 0xffff;
     const candidateDynamic = candidateSpec && candidateSpec.dynamic === true;
     // Eligible partner windows, lazily built from the first full scan: every filter below
     // except the two position tests is nudge-invariant, so they are harvested once and the
@@ -3630,18 +3659,31 @@ export class Sg02DynamicBodyOwner {
         // a later nudge approaches; every filter above the position tests is also evaluated
         // once, exactly as the per-attempt rescan did.
         const ladderEnd = posX + COINCIDENT_SPAWN_NUDGE * COINCIDENT_SPAWN_MAX_NUDGES;
-        for (const other of this.records.values()) {
+        const scan = candidateDynamic ? this.records.values() : this.dynamicRecords;
+        for (const other of scan) {
           if (!other || other === exclude) continue;
           if (!candidateDynamic && !(other.spec && other.spec.dynamic)) continue;
           if (!other.entity || other.entity.alive === false) continue;
           const partnerX = finite(other._bodyPoseX, NaN);
           const partnerZ = finite(other._bodyPoseZ, NaN);
           if (!Number.isFinite(partnerX) || !Number.isFinite(partnerZ)) continue;
-          const reach = coincidentPartnerReach(other);
+          let reach;
+          if (other.ceresWorkfleetEntity || other._coincidentReachSpines !== other.coincidentSpines) {
+            reach = coincidentPartnerReach(other);
+            if (!other.ceresWorkfleetEntity) {
+              other._coincidentReachSpines = other.coincidentSpines;
+              other._coincidentReach = reach;
+            }
+          } else {
+            reach = other._coincidentReach;
+          }
           if (Math.abs(posZ - partnerZ) > reach) continue;
           if (partnerX + reach < posX || partnerX - reach > ladderEnd) continue;
-          if (contactMaterialFor(other.entity, other.spec).ghost) continue;
-          if (!collisionPairsForm(candidateEntity, candidateSpec, other.entity, other.spec)) continue;
+          const otherMaterial = contactMaterialFor(other.entity, other.spec);
+          if (otherMaterial.ghost) continue;
+          const otherGroups = computeCollisionGroups(other.entity, other.spec, otherMaterial);
+          const otherMember = (otherGroups >>> 16) & 0xffff;
+          if ((candidateMember & (otherGroups & 0xffff)) === 0 || (otherMember & candidateFilter) === 0) continue;
           partners.push({ rec: other, x: partnerX, z: partnerZ, reach });
           if (!coincident && pointHitsCoincidentWindow(other, partnerX, partnerZ, posX, posZ)) {
             coincident = true;
@@ -3705,6 +3747,7 @@ export class Sg02DynamicBodyOwner {
     if(orchardRetirement)return orchardRetirement.run();
     detachOrchardFrame(this,rec);
     this.dynamicRecords.delete(rec);
+    this.staticRecords.delete(rec);
     this.ceresWorkfleetRecords.delete(rec);
     const colliders = Array.isArray(rec.colliders) && rec.colliders.length ? rec.colliders : [rec.collider];
     if (this._poolRetirable(rec) && this.world.getRigidBody(rec.body.handle) === rec.body && typeof rec.body.setEnabled === 'function') {
@@ -3878,6 +3921,7 @@ export class Sg02DynamicBodyOwner {
         this._deferredMintEntities.delete(id);
         this.records.set(id,next);
         if(next.spec.dynamic)this.dynamicRecords.add(next);
+        else this.staticRecords.add(next);
         this._applyCcdGate(next,entity);
         clearPhysicsBodyNativeFailure(entity,this,pending.failureReceipt);
         this._pendingNativeRebuilds.delete(id);
@@ -4108,6 +4152,7 @@ export class Sg02DynamicBodyOwner {
           this._deferredMintEntities.delete(entity.id);
           this.records.set(entity.id, next);
           if (next.spec.dynamic) this.dynamicRecords.add(next);
+          else this.staticRecords.add(next);
           for (const attachment of held) {
             if (attachment.owner === rec) attachment.owner = next;
             if (attachment.target === rec) attachment.target = next;
@@ -4152,6 +4197,7 @@ export class Sg02DynamicBodyOwner {
       this._deferredMintEntities.delete(entity.id);
       this.records.set(entity.id, next);
       if (next.spec.dynamic) this.dynamicRecords.add(next);
+      else this.staticRecords.add(next);
       this._applyCcdGate(next, entity);
       retainOrchardResidentPod(this, next);
       retainRecordBodyBinding(next, entity, authoredBody);
@@ -4674,10 +4720,24 @@ export class Sg02DynamicBodyOwner {
     const p = post && post.pDirty !== true && rec._postStepReadTick === this.tick
       ? post.p : rec.body.translation();
     const v = post && post.vDirty !== true ? post.v : rec.body.linvel();
-    const q = post && post.qRead === true && post.qDirty !== true ? post.q : rec.body.rotation();
-    const yaw = wrapAngle(yawFromQuat(q));
-    let rotationRewritten = false;
     const w = post && post.wDirty !== true ? post.w : rec.body.angvel();
+    // Non-craft planar bodies with a trusted yaw mirror, zero pre/post angular velocity, no torque
+    // and no contact this step did not rotate inside world.step(); skip the WASM quaternion wrap.
+    const entType = rec.entity ? rec.entity.type : null;
+    const skipQuatRead = rec._preStepYawTrusted === true
+      && rec._preStepYawDirty !== true
+      && rec._hadContactTick !== this.tick
+      && rec._postStepReadTick === this.tick
+      && post != null && post.qRead !== true && post.qDirty !== true && post.wDirty !== true
+      && w.x === 0 && w.y === 0 && w.z === 0
+      && rec.expected != null && rec.expected.wy === 0
+      && rec.controlTorque.y === 0 && rec.appliedTorque.y === 0
+      && entType !== 'ship' && entType !== 'drone'
+      && rec.kinematics != null && rec.entity.rot === rec.kinematics.yaw
+      && !this._sleepReeled.has(rec);
+    const q = skipQuatRead ? null : (post && post.qRead === true && post.qDirty !== true ? post.q : rec.body.rotation());
+    const yaw = skipQuatRead ? rec._preStepYaw : wrapAngle(yawFromQuat(q));
+    let rotationRewritten = false;
     const x = finite(p.x);
     const z = finite(p.z);
     const vx = finite(v.x);
@@ -4703,7 +4763,7 @@ export class Sg02DynamicBodyOwner {
       _vecWriteScratch.z = vz;
       rec.body.setLinvel(_vecWriteScratch, true);
     }
-    if (Math.abs(finite(q.x)) > 1e-9 || Math.abs(finite(q.z)) > 1e-9 || !Number.isFinite(q.y) || !Number.isFinite(q.w)) {
+    if (!skipQuatRead && (Math.abs(finite(q.x)) > 1e-9 || Math.abs(finite(q.z)) > 1e-9 || !Number.isFinite(q.y) || !Number.isFinite(q.w))) {
       rec.body.setRotation(quatFromYawInto(yaw, _quatWriteScratch), true);
       invalidatePreStepYaw(rec);
       rotationRewritten = true;
@@ -4828,32 +4888,18 @@ export class Sg02DynamicBodyOwner {
   _publishTelemetry(rec) {
     if (!this.publishTelemetry) return;
     if (!rec.spec.dynamic) return;
-    // E2: only bodies a gameplay owner declared it inspects. Two readers exist (Crucible room
-    // shutters, Kilnback capital completion); publishing for every dynamic body was ~one frozen
-    // object + one thruster-authority read per body per tick that nothing read.
+    // E2: only bodies a gameplay owner declared it inspects when telemetryDemand is enabled.
     const demand = LEAN_STEP ? this._stepTelemetryDemand : simCoreFlag('telemetryDemand');
     if (demand && rec.entity && rec.entity.physicsTelemetryRequested !== true) return;
-    // Capture reads every value synchronously, so this scratch can serve every body.
-    const input = this._telemetryInput || (this._telemetryInput = {
-      linearAcceleration: { x: 0, y: 0, z: 0 },
-    });
-    input.tick = this.tick;
-    input.bodyHandle = rec.body.handle;
-    input.dynamic = !!rec.spec.dynamic;
-    input.ccd = rec.ccdEnabled;
-    input.mass = positive(rec.effectiveMass, rec.spec.mass);
-    input.inertiaY = positive(rec.effectiveInertiaY, rec.spec.inertiaY);
-    input.force = rec.appliedForce;
-    input.torque = rec.appliedTorque;
-    const linear = input.linearAcceleration;
-    linear.x = rec.appliedForce.x / positive(rec.effectiveMass, rec.spec.mass);
-    linear.y = 0;
-    linear.z = rec.appliedForce.z / positive(rec.effectiveMass, rec.spec.mass);
-    input.angularAccelerationY = rec.appliedTorque.y / positive(rec.effectiveInertiaY, rec.spec.inertiaY);
-    input.lateralAcceleration = 0;
-    input.authority = measureThrusterAuthority(rec.entity);
-    input.mode = this.mode;
-    capturePhysicsTelemetry(rec.entity, input);
+    // Store raw post-solve scalars lazily; frozen vectors and thruster authority materialize only on read.
+    const mass = positive(rec.effectiveMass, rec.spec.mass);
+    const inertiaY = positive(rec.effectiveInertiaY, rec.spec.inertiaY);
+    const af = rec.appliedForce;
+    const at = rec.appliedTorque;
+    capturePhysicsTelemetryLazy(
+      rec.entity, this.tick, rec.body.handle, true, rec.ccdEnabled, mass, inertiaY,
+      af.x, af.y, af.z, at.x, at.y, at.z, this.mode,
+    );
   }
 
   _findAttachment(input = {}) {
