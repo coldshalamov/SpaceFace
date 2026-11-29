@@ -1764,7 +1764,7 @@ export const input = {
   cancelWorldObjectGesture(reason = 'lifecycle') {
     const inp = this.state && this.state.input;
     const hadField = !!(inp && Object.prototype.hasOwnProperty.call(inp, 'worldObjectTargetId'));
-    if ((this._m2 === true || hadField) && this.bus && typeof this.bus.emit === 'function') {
+    if (hadField && this.bus && typeof this.bus.emit === 'function') {
       try { this.bus.emit('input:worldGestureCancelled', { reason }); } catch (_) {}
     }
     this._m2 = false;
@@ -1776,6 +1776,7 @@ export const input = {
     this._keyReelLine = undefined;
     this._keyLatchIssued = false;
     this._linePressSource = null;
+    this._lineMouseDown = null;
     this._padLineSample = undefined;
     this._padLineAtPress = undefined;
     this._padReelLine = undefined;
