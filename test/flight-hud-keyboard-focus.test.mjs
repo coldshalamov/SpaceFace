@@ -66,6 +66,20 @@ test('F10 does not conflict with a shipped flight scheme',()=>{
   }
 });
 
+test('mouse activation of a flight HUD control does not claim keyboard focus',()=>{
+  const f=setup();try {
+    const summary=f.control();
+    const mouse=f.doc.dispatch('mousedown',{button:0,target:summary,prevented:false,
+      preventDefault(){this.prevented=true;}});
+    assert.equal(mouse.prevented,true,'the HUD mouse press is focusless while click behavior continues');
+    assert.equal(f.doc.activeElement,f.doc.body);
+    const text=f.control('input');
+    const type=f.doc.dispatch('mousedown',{button:0,target:text,prevented:false,
+      preventDefault(){this.prevented=true;}});
+    assert.equal(type.prevented,false,'text entry keeps normal mouse focus');
+  } finally {f.close();}
+});
+
 test('holding HUD focus does not trigger layout reads each frame',()=>{
   const f=setup();try {
     f.control(); f.key('F10'); const before={...f.reads};

@@ -802,7 +802,7 @@ export function applyFlightKeyEvent(host, event = {}) {
   // A held movement key can resume after blur. Discrete actions need a new press to
   // sample the current input context and displayed target or attachment.
   const repeatRearmsHeldKey = pressed && event.repeat === true && !blocked
-    && !swallowed[code] && !keys[code] && !SAMPLED_EDGE_ACTIONS.has(actionForCode(host.state, code));
+    && !keys[code] && !SAMPLED_EDGE_ACTIONS.has(actionForCode(host.state, code));
   if (pressed && event.repeat === true && !repeatRearmsHeldKey) {
     if (!blocked && !swallowed[code]) host._kbmActivityPending = true;
     return false;
@@ -817,6 +817,7 @@ export function applyFlightKeyEvent(host, event = {}) {
     keys[code] = false;
     return false;
   }
+  if (repeatRearmsHeldKey) delete swallowed[code];
   const wasDown = !!keys[code];
   applyFlightKeyTransition(keys, transitionFlightKeyState(host.state, keys, {
     code, pressed, blocked: false,

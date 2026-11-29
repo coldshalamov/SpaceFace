@@ -1329,6 +1329,18 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   };
   document.addEventListener('pointerdown', clearGamepadFocus, true);
 
+  // Mouse activation of a flight-HUD widget must not move keyboard focus onto it. Once it does,
+  // held W repeats target that widget and the sim input gate reads them as UI commands, so the
+  // ship silently falls to zero thrust while the key is still physically down. Keyboard users
+  // still enter the same controls deliberately with the HUD-focus shortcut; click activation is
+  // unaffected because preventing mouse default only suppresses focus/text selection.
+  const preventFlightHudMouseFocus = (ev) => {
+    if (state.mode !== 'flight' || screenManager.isOpen() || ev.button !== 0) return;
+    const control = flightHudControl(ev.target);
+    if (control && !isTextEntryTarget(control)) ev.preventDefault();
+  };
+  document.addEventListener('mousedown', preventFlightHudMouseFocus, true);
+
   // let other modules (uiRoot Undock button) trigger an undock
   unsubscribers.push(bus.on('ui:undock', undock));
   unsubscribers.push(bus.on('touch:uiAction', ({ action } = {}) => { routeTouchUiAction(action); }));
@@ -1810,6 +1822,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('wheel', onWheel);
       document.removeEventListener('pointerdown', clearGamepadFocus, true);
+      document.removeEventListener('mousedown', preventFlightHudMouseFocus, true);
       for (const unsubscribe of unsubscribers.splice(0)) {
         try { unsubscribe(); } catch (_) {}
       }

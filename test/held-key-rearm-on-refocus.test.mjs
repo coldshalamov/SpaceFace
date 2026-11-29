@@ -35,11 +35,21 @@ test('an ordinary repeat for a key already down is still not an edge', () => {
   assert.equal(host._kbmActivityPending, true, 'the hold still marks the keyboard live');
 });
 
-test('a repeat for a key swallowed by a modal never re-arms it', () => {
+test('a repeat re-arms continuous movement swallowed by a modal', () => {
   const host = freshHost();
   applyFlightKeyEvent(host, { code: 'KeyW', pressed: true, blocked: true });
-  assert.equal(host._keys.KeyW, false, 'a press under a modal never arms the key');
+  assert.equal(host._keys.KeyW, false, 'a press under a modal does not arm while flight is blocked');
   const edge = applyFlightKeyEvent(host, { code: 'KeyW', pressed: true, repeat: true });
+  assert.equal(edge, true, 'the next OS repeat is the physical hold still being down');
+  assert.equal(host._keys.KeyW, true, 'continuous thrust resumes without making the player re-press');
+  assert.equal(host._swallowedFlightKeys.KeyW, undefined, 'the swallow lease ends when the hold is accepted');
+});
+
+test('a repeat never re-arms a discrete action swallowed by a modal', () => {
+  const host = freshHost();
+  applyFlightKeyEvent(host, { code: 'KeyF', pressed: true, blocked: true });
+  assert.equal(host._keys.KeyF, false, 'a press under a modal never arms the key');
+  const edge = applyFlightKeyEvent(host, { code: 'KeyF', pressed: true, repeat: true });
   assert.equal(edge, false, 'its repeats stay swallowed');
-  assert.equal(host._keys.KeyW, false);
+  assert.equal(host._keys.KeyF, false);
 });
