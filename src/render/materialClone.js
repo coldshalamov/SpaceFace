@@ -3,6 +3,8 @@
 // userData receipt survived — leaving a flag that lies and a cache key that no
 // longer matches the source it was compiled from.
 // Exported for the regression test that pins the clone contract.
+import { canonicalizeInstalledSurfaceProgramKey } from './illustratedSurface.js';
+
 function projectTextureUserData(value, path, textureRefs, visiting) {
   if (!value || typeof value !== 'object') return value;
   if (value.isTexture === true) {
@@ -77,6 +79,11 @@ export function cloneMaterialPreservingShaderHooks(base) {
   if (textureRefs.length > 0) clone.userData = restoreTextureUserData(clone.userData, textureRefs);
   if (Object.hasOwn(base, 'onBeforeCompile')) clone.onBeforeCompile = base.onBeforeCompile;
   if (Object.hasOwn(base, 'customProgramCacheKey')) clone.customProgramCacheKey = base.customProgramCacheKey;
+  // A cloned shader material is already a finished live material even if the owner canonicalizes
+  // its whole subtree later. Settle the stable family key here so late weapon/place batches do not
+  // carry Three's raw onBeforeCompile source spelling for a program the warm compiled under the
+  // canonical spelling.
+  canonicalizeInstalledSurfaceProgramKey(clone);
   clone.needsUpdate = true;
   return clone;
 }
