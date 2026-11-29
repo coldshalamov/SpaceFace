@@ -166,9 +166,13 @@ test('round 3 Spitter: one arrives alone beyond a real throwable; its cohort is 
   const seat = debutPos(h);
   assert.ok(distance(seat, rock.pos) <= 90,
     `the mark lands beside its ammunition (${distance(seat, rock.pos).toFixed(1)} wu)`);
-  // Other families are not held — the whole mite share floods at the open.
-  assert.equal(aliveOf(h, 'mite'), planCount(SEED, 3, 'mite'),
-    'the mite flood is untouched by the spitter\'s debut');
+  // SWARM-TRUTH-1: R3 mites arrive as staged composed packs rather than dumped on tick 1;
+  // the opening pack lands cleanly alongside the spitter debut, with the rest queued on cadence.
+  const plannedMites = planCount(SEED, 3, 'mite');
+  assert.ok(aliveOf(h, 'mite') > 0 && aliveOf(h, 'mite') <= plannedMites,
+    'the opening mite pack arrives alongside the spitter debut');
+  assert.equal(aliveOf(h, 'mite') + engine(h).view.pendingCount - d.held, plannedMites,
+    'the mite budget (live + staged packs) is untouched by the spitter\'s debut');
 });
 
 test('round 9 Lantern Cyst: one arrives alone with a lane out; its cohort is owed', () => {

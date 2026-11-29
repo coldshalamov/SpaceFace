@@ -62,6 +62,7 @@ import { gateBearing } from './waveMaterialization.js';
 import { swarmRamTakenScale } from './playerModifiers.js';
 import { findSwarmArrival, findSwarmDebutArrival, fortifiedArrivalCentre } from './swarmSafety.js';
 import { SWARM_COURSE } from '../data/swarmCourse.js';
+import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
 import { planSwarmBank, swarmBankEligible } from './swarmBank.js';
 import {
   BROOD_CHARGER_DASH_MAX_S,
@@ -77,10 +78,16 @@ import {
   BROOD_LINK_RADIUS,
   BROOD_LOB_MAX,
   BROOD_MAX_SPEED,
+  BROOD_COMPOSED_MAX_WAVE,
+  BROOD_PACK_CADENCE_S,
+  BROOD_PACK_SIZE,
   BROOD_PLASMA_TYPE,
   BROOD_PLOW_MIN_MASS,
   BROOD_PLOW_MIN_SPEED,
+  BROOD_SPAWN_JITTER_WU,
+  BROOD_SPAWN_RING_WU,
   BROOD_SPAWN_ROCK_CLEARANCE,
+  BROOD_SPECIALIST_PACK_MAX,
   BROOD_TERRAIN_SLAM_FACTOR,
   BROOD_PLAYER_RAM_SPEED,
   BROOD_POOL_MAX,
@@ -330,6 +337,7 @@ export function createBroodEngine(deps = {}) {
   const movMass = new Float32Array(MOVER_CACHE_MAX);
   const movRad = new Float32Array(MOVER_CACHE_MAX);
   const movIsPlayer = new Uint8Array(MOVER_CACHE_MAX);
+  const movIsEnemy = new Uint8Array(MOVER_CACHE_MAX);
   const movIsHead = new Uint8Array(MOVER_CACHE_MAX);
   const movCredited = new Uint8Array(MOVER_CACHE_MAX);
   // W-BLOOM-LOW remains movers: splashRadius/glueS the moving remain carries, and its entity
@@ -341,6 +349,7 @@ export function createBroodEngine(deps = {}) {
   let nextAttackAt = 0;
   let spawnRequested = false;
   let nextSpawnAttemptAt = 0;
+  let gateRingCursor = 0;
   let attackClock = 0;
   let attackSlots = 0;
   let brakeDvBudget = 0;
@@ -742,6 +751,7 @@ export function createBroodEngine(deps = {}) {
     nextAttackAt = 0;
     spawnRequested = false;
     nextSpawnAttemptAt = 0;
+    gateRingCursor = 0;
     attackSlots = 0;
     brakeDvBudget = 0;
     pendingPlan = null;
@@ -936,18 +946,34 @@ export function createBroodEngine(deps = {}) {
     publish();
   }
 
-  /** Fill the planned cohort around the player anchor, in clumps on the wave's gate ring. */
+  function liveBroodReserved() {
+    const reserved = [];
+    for (let j = 0; j < CAP; j++) {
+      if (!alive[j]) continue;
+      reserved.push({
+        alive: true,
+        pos: { x: px[j], z: pz[j] },
+        radius: liveFamilyRadius[family[j]],
+        vel: { x: vx[j], z: vz[j] },
+      });
+    }
+    return reserved;
+  }
+
+  /** Fill the planned cohort around the player anchor in small composed packs outside the ship arrival floor. */
   function spawnWave(state) {
     if (!pendingPlan || pendingPlan.length === 0) return 0;
+    const now = finite(state?.simTime);
+    if (spawnRequested && now < nextSpawnAttemptAt) return 0;
     cacheRocks(state);
     spawnRequested = true; // the arena owns the initial lesson release; retries cannot bypass it
-    const now = finite(state?.simTime);
-    nextSpawnAttemptAt = now + 0.5;
     const player = state?.entities?.get?.(state.playerId);
     const ax = finite(player?.pos?.x), az = finite(player?.pos?.z);
     const familyIndex = buildFamilyIndex();
+    const reserved = liveBroodReserved();
+    const minArrivalFloor = (pos) => Math.hypot(pos.x - ax, pos.z - az) >= SWARM_MIN_ARRIVAL_WU;
     const deferred = [];
-    let spawned = 0, groupIndex = 0;
+    let spawned = 0;
     // A paid field is met, not walked past: while the thirty-round course runs, packs arrive on
     // the far side of a standing defence (placement only; the draw order below is unchanged).
     const fortify = fortifyArrival && liveWave >= 1 && liveWave <= SWARM_COURSE.length ? fortifyArrival() : null;
@@ -963,6 +989,11 @@ export function createBroodEngine(deps = {}) {
         spawnAt(free[0], charger, layout.first.x, layout.first.z);
         spawnAt(free[1], spitter, layout.spitter.x, layout.spitter.z);
         spawnAt(free[2], charger, layout.second.x, layout.second.z);
+        reserved.push(
+          { alive: true, pos: { x: layout.first.x, z: layout.first.z }, radius: liveFamilyRadius[charger], vel: { x: 0, z: 0 } },
+          { alive: true, pos: { x: layout.spitter.x, z: layout.spitter.z }, radius: liveFamilyRadius[spitter], vel: { x: 0, z: 0 } },
+          { alive: true, pos: { x: layout.second.x, z: layout.second.z }, radius: liveFamilyRadius[charger], vel: { x: 0, z: 0 } },
+        );
         pendingPlan.find(part => part.id === 'charger').count -= 2;
         pendingPlan.find(part => part.id === 'spitter').count -= 1;
         bank = { first: free[0], spit: free[1], second: free[2],
@@ -993,6 +1024,7 @@ export function createBroodEngine(deps = {}) {
           const slot = findFreeSlot();
           if (slot >= 0) {
             spawnAt(slot, famIdx, seat.x, seat.z);
+            reserved.push({ alive: true, pos: { x: seat.x, z: seat.z }, radius: liveFamilyRadius[famIdx], vel: { x: 0, z: 0 } });
             debut = { familyId: recipe.familyId, slot, serial: serial[slot],
               held: row.count - 1,
               until: now + Math.max(1, finite(recipe.ceilingS, 8)) };
@@ -1002,32 +1034,60 @@ export function createBroodEngine(deps = {}) {
         }
       }
     }
+    // SWARM-TRUTH-1: early waves (R1-R6, <= BROOD_COMPOSED_MAX_WAVE) arrive as small composed
+    // packs on a cadence rather than dumping all mites onto tick 1: each specialist family lands
+    // as its coherent job pack on its own gate, while mites arrive in BROOD_PACK_SIZE packs across
+    // beats. Deep waves (> BROOD_COMPOSED_MAX_WAVE) spread around the ring in spaced gate clumps.
+    // Every body on every wave lands outside SWARM_MIN_ARRIVAL_WU and registers in `reserved` so
+    // bodies never overlap each other or ships.
+    // Hive rooms already split the wave into an immediate share and a sac-birthed reserve,
+    // so never double-defer a Hive room's immediate share behind pack cadence.
+    const stagedPacks = liveWave <= BROOD_COMPOSED_MAX_WAVE && sacBudget <= 0;
     for (const part of pendingPlan) {
       const famIdx = familyIndex.get(part.id);
       if (famIdx == null) continue;
-      let owed = 0;
-      for (let start = 0; start < part.count; start += 18) {
-        const bearing = gateBearing(GATE_RING[groupIndex % GATE_RING.length]);
-        const meet = fortify ? fortifiedArrivalCentre(fortify, groupIndex) : null;
-        groupIndex++;
-        const cx = meet ? meet.x : ax + bearing.x * 165, cz = meet ? meet.z : az + bearing.z * 165;
-        const n = Math.min(18, part.count - start);
-        for (let i = 0; i < n; i++) {
-          const slot = findFreeSlot();
-          if (slot < 0) { owed++; continue; }
-          const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * 30;
-          const open = findSwarmArrival(state, { x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r },
-            liveFamilyRadius[famIdx], { clearance: BROOD_SPAWN_ROCK_CLEARANCE });
-          if (!open) { owed++; continue; }
-          spawnAt(slot, famIdx, open.x, open.z);
-          if (liveFamilyDef[famIdx] && liveFamilyDef[famIdx].burrows) parkBurrower(slot);
-          if (liveFamilyDef[famIdx] && liveFamilyDef[famIdx].rooted) parkRooted(slot);
-          spawned++;
+      if (!(part.count > 0)) continue;
+      let batch = part.count;
+      if (stagedPacks) {
+        if (part.id === 'mite') {
+          batch = Math.min(part.count, BROOD_PACK_SIZE);
+        } else {
+          batch = Math.min(part.count, BROOD_SPECIALIST_PACK_MAX);
         }
+      }
+      let owed = part.count - batch;
+      const rad = liveFamilyRadius[famIdx];
+      const gateChunk = stagedPacks ? batch : Math.max(1, Math.ceil(batch / GATE_RING.length));
+      const jitter = stagedPacks ? BROOD_SPAWN_JITTER_WU : 22;
+      let cx = ax, cz = az, useMeet = false;
+      for (let i = 0; i < batch; i++) {
+        if (i % gateChunk === 0) {
+          const bearing = gateBearing(GATE_RING[gateRingCursor % GATE_RING.length]);
+          const meet = fortify ? fortifiedArrivalCentre(fortify, gateRingCursor) : null;
+          gateRingCursor++;
+          useMeet = !!meet;
+          cx = meet ? meet.x : ax + bearing.x * BROOD_SPAWN_RING_WU;
+          cz = meet ? meet.z : az + bearing.z * BROOD_SPAWN_RING_WU;
+        }
+        const arrivalOpts = useMeet
+          ? { clearance: BROOD_SPAWN_ROCK_CLEARANCE, reserved }
+          : { clearance: BROOD_SPAWN_ROCK_CLEARANCE, reserved, require: minArrivalFloor };
+        const slot = findFreeSlot();
+        if (slot < 0) { owed++; continue; }
+        const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * jitter;
+        const open = findSwarmArrival(state, { x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r },
+          rad, arrivalOpts);
+        if (!open) { owed++; continue; }
+        spawnAt(slot, famIdx, open.x, open.z);
+        reserved.push({ alive: true, pos: { x: open.x, z: open.z }, radius: rad, vel: { x: 0, z: 0 } });
+        if (liveFamilyDef[famIdx] && liveFamilyDef[famIdx].burrows) parkBurrower(slot);
+        if (liveFamilyDef[famIdx] && liveFamilyDef[famIdx].rooted) parkRooted(slot);
+        spawned++;
       }
       if (owed > 0) deferred.push({ ...part, count: owed });
     }
     pendingPlan = deferred.length ? deferred : null;
+    nextSpawnAttemptAt = now + (stagedPacks && spawned > 0 ? BROOD_PACK_CADENCE_S : 0.5);
     // B5 — the reserve drops on the wave's own clock: first spawn starts the timer,
     // so a held-back group always lands mid-wave rather than at the open.
     if (reserveBudget > 0 && !Number.isFinite(reserveReleaseAt)) {
@@ -1360,6 +1420,7 @@ export function createBroodEngine(deps = {}) {
     headFound = false;
     const list = indexedShipLikeScan(state);
     const playerId = state.playerId;
+    const playerTeam = playerRef && playerRef.team != null ? playerRef.team : 0;
     for (let i = 0; i < list.length && movCount < MOVER_CACHE_MAX; i++) {
       const e = list[i];
       if (!e || e.alive === false || !e.pos || !e.vel) continue;
@@ -1374,13 +1435,16 @@ export function createBroodEngine(deps = {}) {
         headVZ = finite(e.vel.z);
         headFound = true;
       }
+      const isPlayer = e.id === playerId;
+      const isEnemy = !isPlayer && ((e.team != null && e.team !== playerTeam) || e.data?.runCohort === 'survival');
       movX[movCount] = finite(e.pos.x);
       movZ[movCount] = finite(e.pos.z);
       movVX[movCount] = finite(e.vel.x);
       movVZ[movCount] = finite(e.vel.z);
       movMass[movCount] = finite(e.mass, 1);
       movRad[movCount] = finite(e.radius, 6);
-      movIsPlayer[movCount] = e.id === playerId ? 1 : 0;
+      movIsPlayer[movCount] = isPlayer ? 1 : 0;
+      movIsEnemy[movCount] = isEnemy ? 1 : 0;
       movCredited[movCount] = playerOwnsBody(state, e) ? 1 : 0;
       movIsHead[movCount] = isHead ? 1 : 0;
       movRemainId[movCount] = -1;
@@ -1404,6 +1468,7 @@ export function createBroodEngine(deps = {}) {
       movMass[movCount] = finite(e.mass, 1);
       movRad[movCount] = finite(e.radius, 6);
       movIsPlayer[movCount] = 0;
+      movIsEnemy[movCount] = 0;
       movCredited[movCount] = playerOwnsBody(state, e) ? 1 : 0;
       movIsHead[movCount] = 0;
       movRemainId[movCount] = e.id;
@@ -1929,7 +1994,10 @@ export function createBroodEngine(deps = {}) {
 
       // -- deaths by plow: a heavy body moving fast through the pack. The throw, the swing,
       //    the ship itself — whatever the massline latches and releases is exactly such a body.
+      //    SWARM-TRUTH-1: enemy ships under their own power never plow Brood into piles of
+      //    remains; only a player-thrown/flung enemy ship (movCredited) plows its own Brood.
       for (let m = 0; m < movCount; m++) {
+        if (movIsEnemy[m] && !movCredited[m]) continue;
         const dx = px[i] - movX[m];
         const dz = pz[i] - movZ[m];
         const rr = movRad[m] + rad;
@@ -2172,14 +2240,8 @@ export function createBroodEngine(deps = {}) {
         routePlayerDamage(BROOD_SPITTER_SPLASH_DAMAGE, x, z, 'brood_acid');
       }
     }
-    // The acid does not spare the swarm: bodies in the splash die by it.
-    const r2 = BROOD_SPITTER_SPLASH_RADIUS * BROOD_SPITTER_SPLASH_RADIUS;
-    for (let i = 0; i < CAP; i++) {
-      if (!alive[i]) continue;
-      const dx = px[i] - x;
-      const dz = pz[i] - z;
-      if (dx * dx + dz * dz <= r2) kill(i, 'explosive', x, z, creditUntil[i] > finite(state.simTime));
-    }
+    // SWARM-TRUTH-1: spitter acid is the Brood's own weapon against the player and no longer
+    // kills its own Brood. (Player-thrown acid_sac remains still splash via splashKillAround.)
     // The pool that stays a beat.
     const slot = poolCursor % BROOD_POOL_MAX;
     poolCursor += 1;
@@ -2217,32 +2279,18 @@ export function createBroodEngine(deps = {}) {
     } else {
       acidTickAcc = 0;
     }
-    // S9 — the pool is the splash's own law standing: the acid does not spare the swarm.
-    // Brood bodies burn down on the same DPS reading the player takes; ships in the field
-    // (escorts, call-ins) take it on a half-second stamp, so standing in acid is a choice
-    // with a price for everything alive in the room.
+    // SWARM-TRUTH-1: Brood acid pools burn the player and friendly (team 0) ships/allies,
+    // never friendly-fire killing their own Brood or enemy Swarm ships.
     if (live > 0) {
-      const burn = BROOD_SPITTER_POOL_DPS * dt;
       const pr2 = BROOD_SPITTER_POOL_RADIUS * BROOD_SPITTER_POOL_RADIUS;
-      for (let i = 0; i < CAP; i++) {
-        if (!alive[i]) continue;
-        let inPool = false;
-        for (let p = 0; p < BROOD_POOL_MAX; p++) {
-          if (poolAge[p] >= poolTtl[p]) continue;
-          const dx = px[i] - poolX[p];
-          const dz = pz[i] - poolZ[p];
-          if (dx * dx + dz * dz <= pr2) { inPool = true; break; }
-        }
-        if (!inPool) continue;
-        hp[i] -= burn;
-        if (hp[i] <= 0) kill(i, 'explosive', px[i], pz[i], creditUntil[i] > finite(state.simTime));
-      }
       const tick = Number.isInteger(state.tick) ? state.tick : 0;
+      const playerTeam = playerRef && playerRef.team != null ? playerRef.team : 0;
       const bodies = state.entityIndex && Array.isArray(state.entityIndex.shipLike)
         ? state.entityIndex.shipLike : (state.entityList || []);
       for (const body of bodies) {
         if (!body || body.alive === false || body.id === state.playerId || !body.pos) continue;
         if (body.type && body.type !== 'ship' && body.type !== 'drone') continue;
+        if ((body.team != null && body.team !== playerTeam) || body.data?.runCohort === 'survival') continue;
         let inPool = false;
         for (let p = 0; p < BROOD_POOL_MAX; p++) {
           if (poolAge[p] >= poolTtl[p]) continue;
@@ -2264,7 +2312,7 @@ export function createBroodEngine(deps = {}) {
               pos: { x: body.pos.x, z: body.pos.z },
               source: { kind: 'swarm_brood', id: 'brood_acid_pool' },
             }),
-            origin: { kind: 'swarm_brood', id: 'brood_acid_pool' },
+            origin: { kind: 'swarm_brood', id: 'brood_acid_pool', team: 1 },
           });
         }
       }
@@ -3192,6 +3240,7 @@ export function createBroodEngine(deps = {}) {
       // eat itself mid-weave; the head sweeping its own chain is the weave, not a throw).
       for (let m = 0; m < movCount; m++) {
         if (movIsHead[m]) continue;
+        if (movIsEnemy[m] && !movCredited[m]) continue;
         const dx = segX[i] - movX[m];
         const dz = segZ[i] - movZ[m];
         const rr = movRad[m] + TENDRIL_SEG_RADIUS;
@@ -3610,6 +3659,7 @@ export function createBroodEngine(deps = {}) {
     if (!run || run.phase !== 'active' || state.mode !== 'flight') return;
     const actor = payload?.ownerId ?? payload?.killerId ?? payload?.provenance?.actorId;
     const credited = state.playerId != null && actor === state.playerId;
+    if (!credited && payload && payload.trigger === 'detonator_dart') return;
     if (!payload || (aliveCount <= 0 && segAliveCount <= 0)) return;
     const ex = finite(payload.pos && payload.pos.x, NaN);
     const ez = finite(payload.pos && payload.pos.z, NaN);
@@ -4084,17 +4134,25 @@ export function createBroodEngine(deps = {}) {
     const player = state?.entities?.get?.(state.playerId);
     const ax = finite(player?.pos?.x), az = finite(player?.pos?.z);
     const bearing = gateBearing(GATE_RING[Math.floor(rng() * GATE_RING.length)]);
-    const cx = ax + bearing.x * 165, cz = az + bearing.z * 165;
+    const cx = ax + bearing.x * BROOD_SPAWN_RING_WU, cz = az + bearing.z * BROOD_SPAWN_RING_WU;
+    const rad = liveFamilyRadius[famIdx];
+    const reserved = liveBroodReserved();
+    const arrivalOpts = {
+      clearance: BROOD_SPAWN_ROCK_CLEARANCE,
+      reserved,
+      require: (pos) => Math.hypot(pos.x - ax, pos.z - az) >= SWARM_MIN_ARRIVAL_WU,
+    };
     let born = 0;
     let firstSlot = -1;
     while (reserveBudget > 0) {
       const slot = findFreeSlot();
       if (slot < 0) break;
-      const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * 30;
+      const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * BROOD_SPAWN_JITTER_WU;
       const open = findSwarmArrival(state, { x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r },
-        liveFamilyRadius[famIdx], { clearance: BROOD_SPAWN_ROCK_CLEARANCE });
+        rad, arrivalOpts);
       if (!open) break;
       spawnAt(slot, famIdx, open.x, open.z);
+      reserved.push({ alive: true, pos: { x: open.x, z: open.z }, radius: rad, vel: { x: 0, z: 0 } });
       if (liveFamilyDef[famIdx] && liveFamilyDef[famIdx].burrows) parkBurrower(slot);
       if (firstSlot < 0) firstSlot = slot;
       reserveBudget -= 1;

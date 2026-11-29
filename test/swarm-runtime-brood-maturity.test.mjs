@@ -9,7 +9,7 @@ import { normalizeField } from '../src/core/fields/fieldKernel.js';
 import { createBroodEngine, broodAttackLimit, BROOD_ATTACK_GAP_S, BROOD_ATTACK_ARRIVAL_S,
   BROOD_LEECHER_STACK_MAX, BROOD_PHASE_FLOCK, BROOD_PHASE_WINDUP,
   BROOD_PHASE_DASH, BROOD_PHASE_LATCHED } from '../src/systems/swarmBrood.js';
-import { BROOD_LEECHER_BRAKE_ACCEL, SWARM_BROOD_FAMILIES, BROOD_MAX_SPEED } from '../src/data/swarmBrood.js';
+import { BROOD_LEECHER_BRAKE_ACCEL, SWARM_BROOD_FAMILIES, BROOD_MAX_SPEED, BROOD_PACK_CADENCE_S, swarmBroodPopulation } from '../src/data/swarmBrood.js';
 import { swarmChain } from '../src/systems/swarmChain.js';
 const DT = 1 / 60;
 function boot(wave = 1) {
@@ -134,16 +134,25 @@ test('explosion ownership matters; unowned explosions are not implicitly player 
 });
 test('blocked brood arrivals stay owed and retry safely without minting dead-on-arrival kills', () => {
   const h = boot(); const rock = rockAt(h, 0, 0, { radius: 2000, speed: 0 });
-  assert.equal(h.engine.spawnWave(h.state), 0); assert.ok(h.engine.view.pendingCount > 0);
+  const planned = swarmBroodPopulation(1);
+  assert.equal(h.engine.spawnWave(h.state), 0); assert.equal(h.engine.view.pendingCount, planned);
   h.step(29); assert.equal(h.engine.census().alive, 0); assert.equal(h.events.length, 0);
   rock.alive = false; h.state.entities.delete(rock.id); h.step(2);
-  assert.equal(h.engine.census().alive, 100); assert.equal(h.engine.view.pendingCount, 0);
+  // SWARM-TRUTH-1: R1 arrives in composed packs on cadence rather than dumping all bodies at once.
+  const firstPack = h.engine.census().alive;
+  assert.ok(firstPack > 0 && firstPack < planned, 'first composed pack lands once unblocked');
+  assert.equal(firstPack + h.engine.view.pendingCount, planned, 'unspawned packs stay owed');
+  h.step(Math.ceil((BROOD_PACK_CADENCE_S + 0.2) * 60));
+  assert.equal(h.engine.census().alive, planned); assert.equal(h.engine.view.pendingCount, 0);
   assert.equal(h.events.filter(e => e.event === 'swarm:broodKills').length, 0);
 });
 test('a pending brood plan never bypasses the arena-owned opening lesson hold', () => {
   const h = boot(); h.step(300);
+  const planned = swarmBroodPopulation(1);
   assert.equal(h.engine.census().alive, 0);
-  assert.equal(h.engine.spawnWave(h.state), 100);
+  const opened = h.engine.spawnWave(h.state);
+  assert.ok(opened > 0 && opened + h.engine.view.pendingCount === planned,
+    'arena release opens the first composed pack and stages the remainder');
   h.engine.clear(); h.step(90); assert.equal(h.engine.census().alive, 0);
 });
 test('late blast receipts cannot mutate or reward a paused armory wave', () => {
@@ -153,7 +162,7 @@ test('late blast receipts cannot mutate or reward a paused armory wave', () => {
   assert.equal(h.engine.census().alive, before); assert.equal(h.events.length, 0);
 });
 
-test('an enemy spitter killing its own flock does not mint player rewards', () => {
+test('an enemy spitter acid splash and pool no longer kill its own flock or mint rewards (SWARM-TRUTH-1)', () => {
   const h = boot(3); h.engine.spawnWave(h.state); isolateFamily(h, 'spitter', 2);
   const b = h.engine._bodies;
   const ids = Array.from(b.alive).flatMap((live, i) => live ? [i] : []);
@@ -163,15 +172,14 @@ test('an enemy spitter killing its own flock does not mint player rewards', () =
   for (let t = 0; t < 360 && h.engine.view.lobCount === 0; t++) h.step();
   assert.ok(h.engine.view.lobCount > 0, 'real spitter launched its projectile');
   const lob = h.engine._lobs, slot = lob.alive.findIndex(v => v === 1);
+  const tx = lob.tx[slot], tz = lob.tz[slot];
   h.events.length = 0;
-  for (let t = 0; t < 180 && b.alive[victim]; t++) {
-    b.px[victim] = lob.tx[slot]; b.pz[victim] = lob.tz[slot];
+  for (let t = 0; t < 180; t++) {
+    b.px[victim] = tx; b.pz[victim] = tz;
     b.vx[victim] = 0; b.vz[victim] = 0;
     h.step();
   }
-  assert.equal(b.alive[victim], 0, 'friendly acid remains lethal');
-  const kills = h.events.filter(e => e.event === 'swarm:broodKills' && e.payload.cause === 'explosive');
-  assert.ok(kills.some(e => e.payload.removedCount > 0));
-  assert.ok(kills.every(e => e.payload.count === 0));
+  assert.equal(b.alive[victim], 1, 'SWARM-TRUTH-1: spitter acid splash and pool spare friendly Brood');
+  assert.equal(h.events.filter(e => e.event === 'swarm:broodKills').length, 0);
   assert.equal(h.events.filter(e => e.event === 'run:awardRequested').length, 0);
 });

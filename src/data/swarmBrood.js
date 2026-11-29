@@ -49,12 +49,20 @@ import {
 export const SWARM_BROOD_SCHEMA_VERSION = 1;
 
 /** Population law. Every active population holds inside this band — the cap never moves. */
-export const SWARM_BROOD_MIN = 100;
+export const SWARM_BROOD_MIN = 12;
 export const SWARM_BROOD_MAX = 400;
 /** Wave the population ceiling is reached at (then it stays there). */
 export const SWARM_BROOD_FULL_WAVE = 21;
 /** Boss waves field this fraction of the wave's population — the champion stays legible. */
 export const SWARM_BROOD_BOSS_FRACTION = 0.4;
+/** Composed pack arrival sizing & ring (SWARM-TRUTH-1): early waves arrive as small groups
+ *  with a job on a cadence, outside the ship arrival floor (SWARM_MIN_ARRIVAL_WU = 215 WU). */
+export const BROOD_PACK_SIZE = 6;
+export const BROOD_SPECIALIST_PACK_MAX = 12;
+export const BROOD_COMPOSED_MAX_WAVE = 6;
+export const BROOD_PACK_CADENCE_S = 3.0;
+export const BROOD_SPAWN_RING_WU = 228;
+export const BROOD_SPAWN_JITTER_WU = 10;
 
 /** The champion ids whose waves bend the brood cohort's size or composition. */
 export const SWARM_BROOD_QUEEN_ID = 'brood_queen';
@@ -74,15 +82,18 @@ export function swarmBroodBossFor(wave) {
 }
 
 /**
- * The population this wave fields. 100 at wave one, the 400 ceiling by SWARM_BROOD_FULL_WAVE,
- * boss waves pulled down toward the minimum but never under it — with ONE exception: the
- * Brood Queen's wave fields the FULL curve, because her flood IS the fight (the spec's
- * "she floods the room with mites" is the population law, not a flag). Pure; the engine and
- * the tests both read this — there is no second population formula anywhere.
+ * The population this wave fields. 12 at wave one, easing gently across R1–R6 (12–28 composed
+ * packs per R19) up to the SWARM_BROOD_MAX ceiling by SWARM_BROOD_FULL_WAVE, boss waves pulled
+ * down toward the minimum but never under it — with ONE exception: the Brood Queen's wave fields
+ * the FULL curve, because her flood IS the fight. Pure; the engine and the tests both read this —
+ * there is no second population formula anywhere.
  */
 export function swarmBroodPopulation(wave) {
   const w = Math.max(1, Math.trunc(Number(wave) || 1));
-  const raw = SWARM_BROOD_MIN + Math.round((w - 1) * ((SWARM_BROOD_MAX - SWARM_BROOD_MIN) / (SWARM_BROOD_FULL_WAVE - 1)));
+  const t = Math.min(1, Math.max(0, (w - 1) / (SWARM_BROOD_FULL_WAVE - 1)));
+  // Cubic ease-in keeps R1–R6 in 12–26 composed packs while scaling to 400 by wave 21.
+  const eased = 0.09 * t + 0.91 * t * t * t;
+  const raw = SWARM_BROOD_MIN + Math.round((SWARM_BROOD_MAX - SWARM_BROOD_MIN) * eased);
   const target = Math.min(SWARM_BROOD_MAX, Math.max(SWARM_BROOD_MIN, raw));
   if (!isSwarmBossWave(w)) return target;
   const boss = swarmBossFor(w);
@@ -406,7 +417,7 @@ export function swarmBroodPlan(wave, rng) {
   for (let i = 1; i < roster.length; i++) weightSum += Math.max(0.001, roster[i].weight);
   for (let i = 1; i < roster.length && budget > 0; i++) {
     const entry = roster[i];
-    const take = Math.min(budget, Math.max(4, Math.round(budget * Math.max(0.001, entry.weight) / weightSum)));
+    const take = Math.min(budget, Math.max(1, Math.round(budget * Math.max(0.001, entry.weight) / weightSum)));
     if (take > 0) {
       out.push({ id: entry.id, count: take });
       budget -= take;

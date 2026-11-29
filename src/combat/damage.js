@@ -157,7 +157,16 @@ export function npcGrudgeAdmits(state, attacker, target, origin) {
  */
 export function friendlyFireRefuses(state, attacker, target, origin, flags) {
   if (flags && flags.ignoreFriendlyFire) return false;
-  if (!attacker || !target || attacker.id === target.id) return false;
+  if (!target) return false;
+  if (!attacker) {
+    // SWARM-TRUTH-1: attackerless enemy hazards (e.g. brood acid pools with attackerId:null)
+    // must still honor team IFF so hostile hazards never friendly-fire same-team enemy ships.
+    const originTeam = origin && origin.team != null ? origin.team
+      : (origin && origin.kind === 'swarm_brood' ? 1 : null);
+    if (originTeam != null && target.team != null && target.team === originTeam) return true;
+    return false;
+  }
+  if (attacker.id === target.id) return false;
   if (attacker.team == null || target.team == null || attacker.team !== target.team) return false;
   const attackerIsPlayer = state != null && attacker.id === state.playerId;
   const targetIsOwnDevice = (target.ownerId != null && target.ownerId === attacker.id)

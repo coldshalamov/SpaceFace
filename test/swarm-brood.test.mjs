@@ -159,9 +159,10 @@ test('the Brood feel the field kernel: a well pulls the flock toward its centre'
     createdAt: 0, expireAt: Infinity,
   };
   const mk = (fields) => {
-    const h = boot({ wave: 2 });
+    // Wave 7 fields the full multi-gate ring around the well at (400, 0).
+    const h = boot({ wave: 7 });
     const engine = makeEngine(h, { fieldList: () => fields });
-    engine.prepareWave(h.state.run, 2);
+    engine.prepareWave(h.state.run, 7);
     engine.spawnWave(h.state);
     return { h, engine };
   };
@@ -191,7 +192,8 @@ test('the Brood feel the field kernel: a well pulls the flock toward its centre'
     compared += 1;
     if (dWith < dWithout) closer += 1;
   }
-  assert.ok(compared > 8, 'the comparison saw a real population');
+  // SWARM-TRUTH-1: R2 arrives in composed packs (6 mites in the opening pack), not a 115-body flood.
+  assert.ok(compared >= 4, 'the comparison saw a real composed pack');
   assert.ok(closer > compared * 0.5, `well pulled bodies toward it (${closer}/${compared})`);
 });
 
@@ -201,7 +203,7 @@ test('ambient terrain kills still remove brood but cannot mint player score or c
   engine.prepareWave(h.state.run, 1);
   engine.spawnWave(h.state);
   const bodyCount = engine.census().alive;
-  assert.ok(bodyCount >= SWARM_BROOD_MIN);
+  assert.ok(bodyCount > 0 && bodyCount + engine.view.pendingCount >= SWARM_BROOD_MIN);
   // Park a rock on the first live body.
   let slot = -1;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine._bodies.alive[i]) { slot = i; break; }
@@ -236,13 +238,25 @@ test('brood die in explosions: the shared blast receipts reach the tier', () => 
   const engine = makeEngine(h);
   engine.prepareWave(h.state.run, 1);
   engine.spawnWave(h.state);
-  // Detonate on the flock centroid.
-  let cx = 0; let cz = 0; let n = 0;
+  // Step past pack cadence so the second composed pack is also live on the next gate,
+  // giving the blast both inner kills and outer shoved survivors.
+  stepSeconds(engine, h.state, 3.2);
+  // Detonate on the first live body with a radius that kills its pack and shoves survivors.
+  let cx = 0; let cz = 0;
+  const liveSlots = [];
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
     if (!engine._bodies.alive[i]) continue;
-    cx += engine._bodies.px[i]; cz += engine._bodies.pz[i]; n += 1;
+    liveSlots.push(i);
   }
-  cx /= n; cz /= n;
+  cx = engine._bodies.px[liveSlots[0]];
+  cz = engine._bodies.pz[liveSlots[0]];
+  // Place one survivor squarely in the shove annulus (between killR and shoveR) so both
+  // kill receipts and impulse shove are deterministically exercised under composed packs.
+  const farSlot = liveSlots[liveSlots.length - 1];
+  engine._bodies.px[farSlot] = cx + 115;
+  engine._bodies.pz[farSlot] = cz;
+  engine._bodies.vx[farSlot] = 0;
+  engine._bodies.vz[farSlot] = 0;
   const before = engine.census().alive;
   h.bus.emit('charge:detonated', { ownerId: h.player.id, pos: { x: cx, z: cz }, radius: 90, trigger: 'test', hits: [], shoves: [] });
   const after = engine.census().alive;
@@ -410,7 +424,9 @@ test('the swarmArena host plans, spawns, steps and clears the tier', () => {
     h.bus.emit('run:wavePlanned', { wave: 2 });
     h.bus.emit('run:waveStarted', { wave: 2 });
     assert.ok(h.state.swarmBrood, 'the engine published its view on the state');
-    assert.ok(h.state.swarmBrood.aliveCount >= SWARM_BROOD_MIN);
+    assert.ok(h.state.swarmBrood.aliveCount > 0, 'opening composed pack spawned');
+    assert.ok(h.state.swarmBrood.aliveCount + h.state.swarmBrood.pendingCount >= SWARM_BROOD_MIN,
+      'alive plus staged pending packs honor the wave population floor');
     assert.equal(h.state.swarmBrood.schema, 'spaceface.swarmBrood.v4');
     h.state.simTime += DT;
     swarmArena.update();
