@@ -54,6 +54,7 @@ import { IS_DEV } from './devMode.js';
 import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
 import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration } from './timeEffects.js';
 import { createSimLaneJournal, createLaneSabJournalArena } from './simLaneJournal.js';
+import { createGameplayFactReader, createSharedGameplayFactChannel } from './simGameplayFactChannel.js';
 import {
   createSharedPoseTable,
   createPoseTableReader,
@@ -1327,6 +1328,8 @@ export function createSimLaneRuntime({
   // once, refreshes the facade rows, and hands the same coherent copy to the renderer.
   const laneLegacy = resolved.legacy === true;
   const poseShared = !laneLegacy && workerClockMode === 'worker-local' ? createSharedPoseTable() : null;
+  const gameplayFactShared = !laneLegacy && workerClockMode === 'worker-local' ? createSharedGameplayFactChannel() : null;
+  const gameplayFactReader = gameplayFactShared ? createGameplayFactReader(gameplayFactShared) : null;
   // The independent port carries outcomes on both transports and draw packets
   // when shared memory is unavailable. Compatibility replies use another lane.
   const poseChannel = !laneLegacy && workerClockMode === 'worker-local'
@@ -1445,12 +1448,16 @@ export function createSimLaneRuntime({
   let flightActionSequence = 0;
   let invalidFlightActionBatches = 0;
   let requiredOutcomeAdmissionRefusals = 0;
+  let requiredGameplayFactsReceived = 0;
+  let earlyKillFactsEmitted = 0;
+  let earlyKillFactDuplicates = 0;
   if (poseShared) poseReader.bindShared(poseShared);
   if (poseChannel) {
     poseChannel.port1.onmessage = ({ data }) => {
       if (data?.kind === 'poseTable') receivePoseTransfer(data);
       if (data?.kind === 'combatDrawPacket') receiveCombatDrawTransfer(data);
       if (data?.kind === 'requiredCombatOutcomes') receiveRequiredCombatOutcomes(data);
+      if (data?.kind === 'requiredGameplayFact') receiveRequiredGameplayFact(data);
       if (data?.kind === 'flightActionReceipts') receiveFlightActionReceipts(data);
       if (data?.kind === 'continuePictureStaged') receiveContinuePicture(data);
     };
@@ -1517,6 +1524,55 @@ export function createSimLaneRuntime({
       && receipt.lifecycleGeneration === lifecycleGeneration ? receipt : null;
   }
 
+  // entity:killed is a normal gameplay fact as well as a committed visual cue. The fast outcome
+  // lane and the reliable FIFO both carry it; whichever arrives first claims this bounded key so
+  // kill feed, XP and mission listeners run once at the earliest lane instead of once late plus once early.
+  const earlyKillFactKeys = new Map();
+  // Entity ids are allocated once per lifecycle and never reused, so a victim dies once per
+  // lifecycle. The key deliberately carries no time: the fast copy knows the tick and the reliable
+  // copy the sim time, and frozen steps advance the tick alone, so a time key double-fires kills.
+  function killFactKey(payload) {
+    if (!payload || typeof payload !== 'object') return null;
+    const victim = payload.id ?? payload.targetId ?? payload.entityId ?? payload.entity?.id ?? null;
+    if (victim == null) return null;
+    return [lifecycleGeneration, victim, payload.occupantGeneration ?? ''].join('|');
+  }
+  function claimKillFact(payload) {
+    const key = killFactKey(payload);
+    if (!key) return true;
+    if (earlyKillFactKeys.has(key)) return false;
+    earlyKillFactKeys.set(key, true);
+    if (earlyKillFactKeys.size > 512) earlyKillFactKeys.delete(earlyKillFactKeys.keys().next().value);
+    return true;
+  }
+
+  function emitEarlyKillFact(record) {
+    if ((record?.factKind || record?.kind) !== 'entity:killed') return;
+    const decoded = record.nativeImpact ? record.payload : remapEventPayload(record.payload);
+    if (!claimKillFact(decoded)) {
+      earlyKillFactDuplicates++;
+      return;
+    }
+    const previousMode = state.mode;
+    const world = state.world;
+    const previousEnter = world?.enterSerial;
+    if (record.mode) state.mode = record.mode;
+    if (world && Number.isSafeInteger(record.enterSerial)) world.enterSerial = record.enterSerial;
+    try {
+      earlyKillFactsEmitted++;
+      const factPayload = {
+        ...decoded,
+        reliableGameplayFact: true,
+        earlyGameplayFact: true,
+      };
+      if (typeof bus.emitGameplayFact === 'function') bus.emitGameplayFact('entity:killed', factPayload);
+      else bus.emit('entity:killed', factPayload);
+    } finally {
+      state.mode = previousMode;
+      if (world) world.enterSerial = previousEnter;
+    }
+  }
+
   function dispatchRequiredCombatOutcome(outcome, coverage) {
     const render = state.render;
     const recovery = render?.contextRecovery;
@@ -1539,13 +1595,14 @@ export function createSimLaneRuntime({
       // A target that already left the presented roster must not gain a stale hit
       // flash. Dropping here still acknowledges the outcome: the picture is complete.
       if (prepared == null) return true;
-      bus.emitCommittedPresentation(type, {
+      const committedPayload = {
         ...prepared,
         presentationCommitted: true,
         presentationCoverageTick: coverage.coverageTick,
         presentationEpoch: coverage.epoch,
         presentationTick: coverage.presentedTick,
-      });
+      };
+      bus.emitCommittedPresentation(type, committedPayload);
       return true;
     }
     const payload = type === 'tether:attached' || type === 'combat:fire' || type === 'combat:beamStop'
@@ -1575,6 +1632,18 @@ export function createSimLaneRuntime({
     if (poseChannel) poseChannel.port1.postMessage(message);
     else channel.post(message);
     lastOutcomeAck = credit;
+  }
+
+  function receiveRequiredGameplayFact(message) {
+    if (laneClosed || message?.factKind !== 'entity:killed') return;
+    syncCombatDrawAdmission();
+    if (!Number.isSafeInteger(message.lifecycleGeneration) || message.lifecycleGeneration !== lifecycleGeneration
+        || message.epoch <= combatDrawRetiredEpoch) {
+      requiredOutcomeAdmissionRefusals++;
+      return;
+    }
+    requiredGameplayFactsReceived++;
+    emitEarlyKillFact(message);
   }
 
   function receiveRequiredCombatOutcomes(message) {
@@ -1940,6 +2009,9 @@ export function createSimLaneRuntime({
   }
 
   function readPoseFeed(deferPoseProjection = false, beforeProjection = null) {
+    if (gameplayFactReader) {
+      for (const fact of gameplayFactReader.read()) receiveRequiredGameplayFact(fact);
+    }
     poseFeed.advanced = false;
     if (laneClosed || !ready || laneLegacy) {
       poseFeed.active = false;
@@ -2148,6 +2220,10 @@ export function createSimLaneRuntime({
       receiveRequiredCombatOutcomes(msg);
       return;
     }
+    if (msg.kind === 'requiredGameplayFact') {
+      receiveRequiredGameplayFact(msg);
+      return;
+    }
     if (msg.kind === 'flightActionReceipts') {
       receiveFlightActionReceipts(msg);
       return;
@@ -2235,7 +2311,10 @@ export function createSimLaneRuntime({
             dispatch: dispatchRequiredCombatOutcome,
             ridesLeadClock: (record) => combatCueRidesLeadClock(record.kind, record.payload,
               combatDrawObservation?.playerId ?? state.playerId),
-            onAccept: (record) => combatFrameView.noteOutcome(record),
+            onAccept: (record) => {
+              combatFrameView.noteOutcome(record);
+              emitEarlyKillFact(record);
+            },
           });
           combatLine = {
             get managed() { return currentDrawAdmission() && combatLineView.managed; },
@@ -2405,7 +2484,27 @@ export function createSimLaneRuntime({
   ]);
   function shedStaleCosmetics(msg, now) {
     if (!Array.isArray(msg.events) || !msg.events.length) return;
-    if (now - (msg.__laneArrivedAtMs || now) < REPLY_COSMETIC_STALE_MS) return;
+    const replyStale = now - (msg.__laneArrivedAtMs || now) >= REPLY_COSMETIC_STALE_MS;
+    // A merged reply is published when the ACK pipeline frees it, not when its events were
+    // emitted. Arrival age alone therefore calls seconds-old impact sparks "fresh" and pays
+    // their replay cost ahead of the gameplay facts queued behind them. The worker stamps each
+    // envelope with authoritative sim time; compare it with the freshest pose-table sim time
+    // (falling back to this reply's end, and to arrival age for older fixtures).
+    const authoritativeSim = poseFeed.active && poseFeed.snapshot && Number.isFinite(poseFeed.snapshot.simTime)
+      ? poseFeed.snapshot.simTime
+      : (Number.isFinite(msg.simTime) ? msg.simTime : null);
+    const staleEvent = (ev) => {
+      if (!ev) return false;
+      if (Number.isFinite(ev.s) && authoritativeSim != null) {
+        return Math.max(0, authoritativeSim - ev.s) * 1000 >= REPLY_COSMETIC_STALE_MS;
+      }
+      return replyStale;
+    };
+    let anyStale = false;
+    for (const ev of msg.events) {
+      if (staleEvent(ev)) { anyStale = true; break; }
+    }
+    if (!anyStale) return;
     const widen = frameCostFixOn('shedCosmetics');
     // Backward scan: the LAST copy of each (type, entity) key is the freshest;
     // every earlier copy is superseded and never needs dispatch. Keys resolve the
@@ -2417,7 +2516,7 @@ export function createSimLaneRuntime({
       const seen = new Set();
       for (let i = msg.events.length - 1; i >= 0; i--) {
         const ev = msg.events[i];
-        if (!ev || !REPLY_SUPERSEDED_COSMETIC_EVENTS.has(ev.t)) continue;
+        if (!ev || !REPLY_SUPERSEDED_COSMETIC_EVENTS.has(ev.t) || !staleEvent(ev)) continue;
         const p = ev.p;
         if (p && (p.playerInvolved === true || p.playerId != null)) continue;
         const id = p && (p.shipId ?? p.id ?? p.entityId);
@@ -2429,6 +2528,7 @@ export function createSimLaneRuntime({
     }
     const kept = msg.events.filter((ev, i) => {
       if (!ev) return true;
+      if (!staleEvent(ev)) return true;
       if (superseded && superseded.has(i)) return false;
       if (ev.t === 'physics:impact') return ev.p?.playerInvolved === true;
       return !(widen && REPLY_STALE_COSMETIC_EVENTS.has(ev.t));
@@ -3207,7 +3307,15 @@ export function createSimLaneRuntime({
             const previousSuppression = suppressedForwardTypes.get(ev.t) | 0;
             suppressedForwardTypes.set(ev.t, previousSuppression + 1);
             try {
-              bus.emit(ev.t, p);
+              if (ev.t !== 'entity:killed') bus.emit(ev.t, p);
+              else if (claimKillFact(p)) {
+                if (ev.pictureCaptured === true && typeof bus.emitGameplayFact === 'function') {
+                  bus.emitGameplayFact(ev.t, p);
+                } else bus.emit(ev.t, p);
+              } else if (ev.pictureCaptured !== true && typeof bus.emitPresentationOnly === 'function') {
+                // The early fact already ran XP/feed/score; this copy still owes the explosion.
+                bus.emitPresentationOnly(ev.t, p);
+              }
             } finally {
               suppressedForwardTypes.set(ev.t, previousSuppression);
               if (stampMode && state.mode !== prevMode) state.mode = prevMode;
@@ -4724,6 +4832,20 @@ export function createSimLaneRuntime({
     },
     getDiagnostics() {
       const combatWireStats = combatFrameReceiver?.getStats();
+      const posePlayer = (() => {
+        const snap = poseFeed.snapshot;
+        if (!snap || !snap.rows || !Number.isSafeInteger(snap.playerId)) return null;
+        for (let i = 0, o = 0; i < snap.count; i++, o += POSE_ROW_STRIDE) {
+          if (snap.rows[o] !== snap.playerId) continue;
+          return {
+            x: snap.rows[o + 3], z: snap.rows[o + 5],
+            vx: snap.rows[o + 9], vz: snap.rows[o + 10],
+            speed: Math.hypot(snap.rows[o + 9], snap.rows[o + 10]),
+            occupantGeneration: snap.rows[o + 2],
+          };
+        }
+        return null;
+      })();
       return {
         closed: laneClosed,
         closeComplete: laneClosedComplete,
@@ -4784,6 +4906,10 @@ export function createSimLaneRuntime({
           outcomeSequence: combatDrawObservation?.outcomeSequence ?? null,
           requiredOutcomes: requiredOutcomes?.getStats() ?? null,
           requiredOutcomeAdmissionRefusals,
+          requiredGameplayFactsReceived,
+          earlyKillFactsEmitted,
+          earlyKillFactDuplicates,
+          gameplayFactRing: gameplayFactReader?.stats() ?? null,
           ageMs: combatDrawObservation && Number.isFinite(globalThis.performance?.timeOrigin)
             ? globalThis.performance.timeOrigin + nowMs() - combatDrawObservation.timeOrigin - combatDrawObservation.monotonicMs
             : null,
@@ -4799,6 +4925,7 @@ export function createSimLaneRuntime({
           // The worker's own clock at that write (its performance.now): world speed measured on the
           // worker, independent of when the main thread looks.
           workerWallMs: poseFeed.snapshot ? poseFeed.snapshot.wallMs : null,
+          playerPose: posePlayer,
           ageMs: poseFeedLastAdvanceAtMs >= 0 ? Math.max(0, nowMs() - poseFeedLastAdvanceAtMs) : null,
           transferArrivals: poseTransferArrivals,
           generationMismatchFrames: poseGenerationMismatchFrames,
@@ -4908,6 +5035,7 @@ export function createSimLaneRuntime({
     simStall: Array.isArray(resolved.simStall) ? resolved.simStall : null,
     // Shared table, or a dedicated transferable latest-state port without shared memory.
     poseTable: poseShared,
+    gameplayFactChannel: gameplayFactShared,
     combatDrawTransport: !laneLegacy && workerClockMode === 'worker-local'
       ? (poseShared && resolved.sab !== false ? 'shared' : 'transfer') : null,
     ...(poseChannel ? { posePort: poseChannel.port2 } : {}),

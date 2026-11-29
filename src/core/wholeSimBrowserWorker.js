@@ -32,6 +32,7 @@ import { loadModelTruthCensus } from '../data/modelTruth.js';
 import { rehearseSimWorkload } from '../../scripts/lib/simRehearsal.mjs';
 import { resetCrucibleMetaForTests as resetCrucibleRuntime } from '../systems/survivalRecords.js';
 import { createPoseTableWriter } from './simPoseTable.js';
+import { createGameplayFactWriter } from './simGameplayFactChannel.js';
 import {
   COMBAT_DRAW_PACKET_SCHEMA,
   createCombatDrawPacketWriter,
@@ -74,6 +75,7 @@ import {
 // publishes the poses latest-wins so the picture never waits on the reply journal or its ACKs.
 let poseWriter = null;
 let posePort = null;
+let gameplayFactWriter = null;
 let poseTransferSequence = 0;
 let poseTransferInFlight = 0;
 let poseTransferRetry = null;
@@ -420,6 +422,20 @@ function captureRequiredCombatOutcome(state, event, receipt) {
   const p = event.p;
   if (!isRequiredCombatOutcome(event.t, p, state.playerId)) return false;
   ensureCombatDrawWorld(state);
+  if (event.t === 'entity:killed') {
+    // The kill fact is not paint and must not wait for either the outcome ring or a presented
+    // coverage watermark. Send one tiny fire-and-forget copy beside the visual outcome; first-wins
+    // dedupe on main keeps the later reliable FIFO copy from replaying it.
+    try {
+      const fact = {
+        kind: 'requiredGameplayFact', factKind: event.t, epoch: combatDrawEpoch,
+        lifecycleGeneration: localClock.lifecycleGeneration,
+        admissionGeneration: combatDrawAdmission, tick: state.tick,
+        mode: event.m, enterSerial: event.es, payload: p,
+      };
+      if (!gameplayFactWriter?.write(fact)) self.postMessage(fact);
+    } catch { /* the reliable FIFO copy remains as the lossless fallback */ }
+  }
   // A newly fired beam and its damage sweep share one endpoint. Retain that one
   // fresh vector until the native commit so the start and packet agree on cover.
   const payload = event.t === 'combat:fire' && p.continuous === true && receipt?.to
@@ -719,7 +735,7 @@ const LOCAL_DURABLE_LIMIT = 4096;
 // multi-second main-lane apply that stops the world. Keep the newest bounded
 // tail of expendable impact effects. Some events also carry correctness
 // receipts, including save settlement and run lifecycle, so those stay queued.
-const LOCAL_EVENT_RETAIN_LIMIT = 512;
+const LOCAL_EVENT_RETAIN_LIMIT = 64;
 // Optional input observer rows use a bounded recent history. Live play keeps
 // only scalar input attribution and a count, even across merged replies.
 const LOCAL_INPUT_PUBLISH_RETAIN_LIMIT = 64;
@@ -1317,8 +1333,18 @@ function localMergeReply(previous, next) {
   const nextRebuildGeneration = Number.isSafeInteger(next?.journalRebuildGeneration)
     ? next.journalRebuildGeneration : 0;
   for (const key of LOCAL_DURABLE_KEYS) {
-    const incoming = next && Array.isArray(next[key]) ? next[key] : null;
+    let incoming = next && Array.isArray(next[key]) ? next[key] : null;
     if (!incoming || incoming.length === 0) continue;
+    if (key === 'events') {
+      // Ambient contact sparks are presentation-only on the main lane and are already
+      // dropped there after 250 ms. When ACK pressure folds several seconds into one
+      // retained reply, keeping them anyway only spends encode/decode/scan time ahead of
+      // the kills and receipts behind them. Worker-side gameplay consumed the emit already.
+      incoming = incoming.filter((event) => event?.t !== 'physics:impact'
+        || event.p?.playerInvolved === true || !Number.isFinite(event?.s) || !Number.isFinite(next?.simTime)
+        || (next.simTime - event.s) * 1000 < 250);
+      if (!incoming.length) continue;
+    }
     if (!Array.isArray(previous[key])) previous[key] = [];
     previous[key].push(...incoming);
   }
@@ -1328,6 +1354,19 @@ function localMergeReply(previous, next) {
   localMergeAuxRows(previous, next);
   // Drop the oldest background impact effects first. The sim already consumed
   // them, but the main bus still needs save/run lifecycle events and player hits.
+  if (Array.isArray(previous.events) && previous.events.length) {
+    const events = previous.events;
+    const nowSim = Number.isFinite(next?.simTime) ? next.simTime : previous.simTime;
+    let write = 0;
+    for (const event of events) {
+      const staleAmbientImpact = event?.t === 'physics:impact'
+        && event.p?.playerInvolved !== true && Number.isFinite(event?.s) && Number.isFinite(nowSim)
+        && (nowSim - event.s) * 1000 >= 250;
+      if (!staleAmbientImpact) events[write++] = event;
+    }
+    localClock.shedEventCount += events.length - write;
+    events.length = write;
+  }
   if (Array.isArray(previous.events) && previous.events.length > LOCAL_EVENT_RETAIN_LIMIT) {
     const events = previous.events;
     let remaining = events.length - LOCAL_EVENT_RETAIN_LIMIT;
@@ -2591,6 +2630,7 @@ async function dispatchDirective(msg) {
           else if (event?.data) releasePoseTableTransfer(event.data);
         };
       }
+      gameplayFactWriter = createGameplayFactWriter(msg.gameplayFactChannel);
       localClock.stopped = false;
       // E1 stall harness (?simStall=): the main lane ships the requested cycle on init.
       localClock.stallCycle = Array.isArray(msg.simStall) && msg.simStall.length

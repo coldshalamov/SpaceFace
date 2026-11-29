@@ -703,6 +703,31 @@ test('shedCosmetics: a stale reply drops fire-and-forget cues, keeps state event
     'the flag-off path must keep cosmetic cues (only stale impacts shed)');
 });
 
+test('shedCosmetics: coalesced events age by authoritative emit time, not reply arrival', (t) => {
+  globalThis.__sfRfx = { shedCosmetics: true };
+  const { bus, pump, receive } = makeLane(t);
+  const seen = [];
+  for (const type of ['audio:cue', 'physics:impact', 'probe:keep', 'entity:killed']) {
+    bus.on(type, (p) => seen.push([type, p && p.id]));
+  }
+  pump();
+  receive(clockReply(1, {
+    simTime: 10,
+    events: [
+      { t: 'physics:impact', p: { id: 'old-impact' }, s: 9.7 },
+      { t: 'physics:impact', p: { id: 'fresh-impact' }, s: 9.9 },
+      { t: 'audio:cue', p: { id: 'old-cue' }, s: 9.7 },
+      { t: 'probe:keep', p: { id: 'state-fact' }, s: 9.7 },
+      { t: 'entity:killed', p: { id: 'kill-fact' }, s: 9.7 },
+    ],
+  }));
+  assert.deepEqual(seen, [
+    ['physics:impact', 'fresh-impact'],
+    ['probe:keep', 'state-fact'],
+    ['entity:killed', 'kill-fact'],
+  ], 'a freshly published merge replayed seconds-old cosmetics before the facts behind them');
+});
+
 test('shedCosmetics: a stale reply drops superseded same-entity events, keeps newest', async (t) => {
   globalThis.__sfRfx = { shedCosmetics: true };
   const { bus, state, pump, receive, diag } = makeLane(t);
@@ -904,4 +929,27 @@ test('shutdown post failure still drains published SAB storage', (t) => {
   assert.deepEqual(writes, ['shared']);
   assert.equal(h.diag().closeComplete, true);
   assert.equal(h.state.entities.size, 0);
+});
+
+test('a kill reaches ordinary listeners once whichever lane brings it first, even when the tick and sim time disagree', (t) => {
+  const { bus, pump, receive } = makeLane(t);
+  const kills = [];
+  const paints = [];
+  bus.on('entity:killed', (p) => kills.push(p && p.id));
+  bus.on('entity:killed', (p) => paints.push(p && p.id), { presentation: true });
+  pump();
+  // Fast copy: stamped with a tick whose tick/60 is NOT the event's sim time (frozen steps
+  // advance the tick alone), then the reliable copy of the same death arrives later.
+  receive({ kind: 'requiredGameplayFact', factKind: 'entity:killed', epoch: 1,
+    lifecycleGeneration: 0, tick: 900, payload: { id: 77, killerId: 1 } });
+  receive(clockReply(1, {
+    simTime: 12.5,
+    events: [
+      { t: 'entity:killed', p: { id: 77, killerId: 1 }, s: 12.4 },
+      { t: 'entity:killed', p: { id: 78, killerId: 1 }, s: 12.4 },
+    ],
+  }));
+  assert.deepEqual(kills, [77, 78], 'a kill must not double-count XP, score or the kill feed');
+  if (typeof bus.drainPresentationTail === 'function') bus.drainPresentationTail(Infinity);
+  assert.deepEqual(paints.sort(), [77, 78], 'an uncaptured kill still paints once from its reliable copy');
 });

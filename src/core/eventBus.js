@@ -486,6 +486,20 @@ export function createBus() {
     if (fns) dispatchImpactRange(fns, payload, event, 'committed');
   }
 
+  // A cross-lane fact whose frame-timed paint is carried separately. This reaches ordinary
+  // gameplay/receipt listeners without also firing presentation-tier tails early.
+  function emitGameplayFact(event, payload) {
+    const fns = snapshotListeners(listeners, listenerSnapshots, event);
+    if (fns) dispatchImpactRange(fns, payload, event, 'listener');
+  }
+
+  // The paint half of an emit, for a fact whose gameplay half already ran from an earlier lane.
+  function emitPresentationOnly(event, payload) {
+    const committed = listenersForUncapturedPresentation(event, payload);
+    dispatchPresentation(event, payload);
+    if (committed) dispatchImpactRange(committed, payload, event, 'committed');
+  }
+
   function installCommittedPresentationCapture(capture) {
     // The in-process gameplay step can stage visible cues without delaying simulation listeners.
     capturePresentation = capture;
@@ -1017,7 +1031,7 @@ export function createBus() {
 
   return {
     on, off, once, emit, emitProfiledImpact, queue, flush, clear,
-    installCommittedPresentationCapture, emitCommittedPresentation,
+    installCommittedPresentationCapture, emitCommittedPresentation, emitGameplayFact, emitPresentationOnly,
     setEmitSliceBudget, drainEmitSlice, pendingEmitSliceCount, cancelSlicedEmits,
     setEmitSliceSuspended, flushSlicedEmits,
     claimPresentationDrain, drainPresentationTail, pendingPresentationCount,

@@ -633,3 +633,14 @@ test('a sustained priority burst cannot starve the cosmetic lane — bounded int
   const spawns = seen.filter((s) => s.startsWith('s:'));
   assert.deepEqual(spawns, ['s:100', 's:101', 's:102', 's:103', 's:104']);
 });
+
+test('gameplay facts reach ordinary listeners without releasing presentation tails early', () => {
+  const bus = createBus();
+  bus.claimPresentationDrain();
+  const seen = [];
+  bus.on('entity:killed', (p) => seen.push(`fact:${p.id}`));
+  bus.on('entity:killed', (p) => seen.push(`paint:${p.id}`), { presentation: true });
+  bus.emitGameplayFact('entity:killed', { id: 44 });
+  assert.deepEqual(seen, ['fact:44']);
+  assert.equal(bus.pendingPresentationCount(), 0, 'the gameplay-fact lane does not enqueue paint at all');
+});

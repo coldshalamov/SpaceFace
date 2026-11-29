@@ -143,14 +143,112 @@ function installRecorder(invulnOn) {
   const renderOwner = window.SF.registry?.get('render');
   const helpers = window.SF.ctx?.helpers;
   const B = { rows: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], ships: {}, standIns: {}, censusMax: { onScreenStandIns: 0, solidUndrawn600: 0 },
+    kills: [], zeroHolds: [], zeroOpen: null, keys: Object.create(null),
     on: true, seenPrograms: -1, sample: {}, last: {}, invuln: invulnOn, hullMin: null };
   window.__bl = B;
+  window.addEventListener('keydown', (e) => { if (e && e.code) B.keys[e.code] = true; }, true);
+  window.addEventListener('keyup', (e) => { if (e && e.code) B.keys[e.code] = false; }, true);
+  window.addEventListener('blur', () => { B.keys = Object.create(null); });
   const live = () => S.mode === 'flight' && S.timeScale > 0 && !(S.ui && S.ui.docked === true)
     && !(S.render && S.render.flightVeilHoldsSim === true);
   const playable = () => Number.isFinite(S.render && S.render.firstPlayableFrameAt);
   const wave = () => (S.run && Number.isInteger(S.run.wave) ? S.run.wave : null);
   const phase = () => (S.run ? S.run.phase || null : null);
   const ev = (kind, data) => { if (B.events.length < 20000) B.events.push({ t: +performance.now().toFixed(1), kind, wave: wave(), phase: phase(), ...data }); };
+  const laneNow = () => { try { return window.SF.simLaneDiag() || null; } catch (_) { return null; } };
+  window.SF.bus.on('entity:killed', (p) => {
+    if (!p || p.id === S.playerId || B.kills.length >= 4096) return;
+    const g = laneNow(); const c = g?.workerClockLastDiagnostics || {};
+    const mirrorSim = Number.isFinite(S.simTime) ? S.simTime : null;
+    const poseSim = Number.isFinite(g?.poseTable?.simTime) ? g.poseTable.simTime : null;
+    const emitSim = Number.isFinite(p.simTime) ? p.simTime : null;
+    // Events replay before the reliable mirror's simTime is advanced to this reply's end. The
+    // latest-wins pose table carries the worker's freshest completed sim time independently, so
+    // it is the closer authoritative clock at the instant the main thread can show the fact.
+    const clockSim = poseSim ?? mirrorSim;
+    const wallNow = Date.now();
+    B.kills.push({ t: +performance.now().toFixed(1), id: p.id, killer: p.killerId ?? null, type: p.type ?? null,
+      wave: wave(), phase: phase(), emitSim, mirrorSim, poseSim,
+      latencyMs: emitSim != null && clockSim != null ? +Math.max(0, (clockSim - emitSim) * 1000).toFixed(1) : null,
+      emitWallMs: Number.isFinite(p.emitWallMs) ? p.emitWallMs : null,
+      wallLatencyMs: Number.isFinite(p.emitWallMs) ? Math.max(0, wallNow - p.emitWallMs) : null,
+      reliableGameplayFact: p.reliableGameplayFact === true, earlyGameplayFact: p.earlyGameplayFact === true,
+      pictureCaptured: p.pictureCaptured === true,
+      gap: g?.msSinceLastAppliedReply ?? null, replyQueue: g?.replyQueue?.pending ?? null,
+      unacked: c.unacked ?? null, awaitingAck: c.awaitingAck === true, backpressured: c.backpressured === true,
+      retainedRows: c.retainedRows ?? null, shedEvents: c.shedEvents ?? null });
+  });
+  const shallowKeys = (o, keys) => { const out = {}; for (const k of keys) if (o && o[k] !== undefined) out[k] = o[k]; return out; };
+  const attachmentRows = () => {
+    const rows = []; const byId = S.combat && S.combat.attachments && S.combat.attachments.byId;
+    try {
+      const entries = byId instanceof Map ? byId.entries() : Object.entries(byId || {});
+      for (const [id, a] of entries) {
+        if (rows.length >= 12) break;
+        rows.push({ id, ownerId: a?.ownerId ?? a?.actorId ?? null, targetId: a?.targetId ?? a?.entityId ?? null,
+          kind: a?.kind ?? a?.type ?? null, state: a?.state ?? a?.phase ?? null, mass: a?.mass ?? null,
+          attached: a?.attached !== false });
+      }
+    } catch (_) { /* diagnostic only */ }
+    return rows;
+  };
+  const refreshWorkerTruth = () => {
+    const now = performance.now();
+    if (now - (B.workerTruthRequestedAt || 0) < 400 || B.workerTruthInFlight) return;
+    if (typeof window.SF.laneRpc !== 'function') return;
+    B.workerTruthRequestedAt = now; B.workerTruthInFlight = true;
+    Promise.resolve(window.SF.laneRpc('probeState', { entityId: S.playerId })).then((r) => {
+      if (r && r.ok !== false && r.result) B.workerTruth = r.result;
+    }).catch(() => {}).finally(() => { B.workerTruthInFlight = false; });
+  };
+  const truthSlice = () => {
+    const wt = B.workerTruth;
+    if (!wt) return null;
+    const pl = wt.player || {};
+    return { tick: wt.tick ?? null, simTime: wt.simTime ?? null,
+      input: wt.input ? { ...wt.input } : null,
+      ui: wt.ui ? { ...wt.ui } : null,
+      player: { vx: pl.vx ?? null, vz: pl.vz ?? null, sleeping: pl.physicsSleeping === true,
+        control: pl.control ? { ...pl.control } : null,
+        native: pl.native ? { velocity: pl.native.velocity ? { ...pl.native.velocity } : null,
+          sleeping: pl.native.sleeping === true, mass: pl.native.mass ?? null } : null },
+      flight: wt.flight ? { name: wt.flight.name ?? null, diag: wt.flight.diag ? { ...wt.flight.diag } : null } : null };
+  };
+  const domSlice = () => {
+    const body = document.body;
+    const ae = document.activeElement;
+    const visibleButtons = [...document.querySelectorAll('#screens button, #screens [role="button"], #ui-root button, #ui-root [role="button"]')]
+      .filter((x) => x.offsetParent && !x.disabled).slice(0, 6)
+      .map((x) => String(x.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40));
+    return { bodyClass: body ? body.className : null,
+      activeElement: ae ? { tag: ae.tagName, role: ae.getAttribute?.('role') || null,
+        id: ae.id || null, cls: String(ae.className || '').slice(0, 100), tabIndex: ae.getAttribute?.('tabindex') ?? null,
+        text: String(ae.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40) } : null,
+      visibleButtons };
+  };
+  const zeroDiag = (me, speed) => {
+    const g = laneNow(); const c = g?.workerClockLastDiagnostics || {}; const inp = S.input || {};
+    return { input: shallowKeys(inp, ['moveX', 'moveZ', 'turnIntent', 'fire', 'boost', 'brake', 'blocked', 'aimIntentActive']),
+      workerTruth: truthSlice(), dom: domSlice(),
+      physicalW: B.keys.KeyW === true, physicalArrowUp: B.keys.ArrowUp === true,
+      controlScheme: S.settings?.gameplay?.controlScheme ?? null,
+      mode: S.mode, timeScale: S.timeScale, docked: S.ui?.docked === true, dockInRange: S.ui?.dockInRange === true,
+      screenDepth: Array.isArray(S.ui?.screenStack) ? S.ui.screenStack.length : null,
+      speed: +speed.toFixed(3), vel: me?.vel ? { x: +((me.vel.x || 0).toFixed(3)), z: +((me.vel.z || 0).toFixed(3)) } : null,
+      workerVel: g?.poseTable?.playerPose ? { x: +(g.poseTable.playerPose.vx || 0).toFixed(3), z: +(g.poseTable.playerPose.vz || 0).toFixed(3),
+        speed: +(g.poseTable.playerPose.speed || 0).toFixed(3) } : null,
+      poseTick: g?.poseTable?.tick ?? null, poseSim: g?.poseTable?.simTime ?? null, poseAgeMs: g?.poseTable?.ageMs ?? null,
+      tick: S.tick ?? null, sim: S.simTime ?? null,
+      tether: shallowKeys(S.player?.tether, ['active', 'phase', 'mode', 'targetId', 'count', 'latched', 'attached', 'reeling']),
+      attachments: attachmentRows(),
+      drill: shallowKeys(S.drill || S.mining || {}, ['active', 'state', 'phase', 'asteroidId', 'engaged']),
+      flightMode: shallowKeys(me?.flight || me?.data?.flight || {}, ['mode', 'state', 'capture', 'captured', 'disabled']),
+      flightV3: (() => { try { return window.__SF_FLIGHT_V3__?.getReport?.() ?? null; } catch (_) { return null; } })(),
+      autopilot: shallowKeys(S.input?.autopilot === true ? {} : (S.input?.autopilot || {}), ['active', 'state', 'phase', 'targetId', 'arrived']),
+      replyGap: g?.msSinceLastAppliedReply ?? null, replyQueue: g?.replyQueue?.pending ?? null,
+      unacked: c.unacked ?? null, appliedCommandSequence: c.appliedCommandSequence ?? null,
+      pendingCommands: c.pendingCommands ?? null, backpressured: c.backpressured === true };
+  };
   const ownersOf = (wrappers) => {
     const set = new Set(wrappers); const rows = [];
     const scene = S.render.scene; const r = S.render.renderer;
@@ -227,8 +325,31 @@ function installRecorder(invulnOn) {
     const row = { t: +performance.now().toFixed(1), live: live(), sim: pt && pt.active ? pt.simTime : S.simTime, cap: (S.render && S.render.frameCap) || 0,
       pw: pw ? pw.index : null, stepP50: pw ? pw.stepMsP50 : null, stepP95: pw ? pw.stepMsP95 : null, workP95: pw ? pw.workMsP95 : null,
       cP50: pw ? pw.completeStepMsP50 ?? null : null, cP95: pw ? pw.completeStepMsP95 ?? null : null, cP99: pw ? pw.completeStepMsP99 ?? null : null, cMax: pw ? pw.completeStepMsMax ?? null : null,
-      cN: pw ? pw.completeStepSamples ?? null : null, gap: g ? g.msSinceLastAppliedReply ?? null : null };
+      cN: pw ? pw.completeStepSamples ?? null : null, gap: g ? g.msSinceLastAppliedReply ?? null : null,
+      applyMs: g ? g.workerApplyMs ?? null : null,
+      replyEvents: g?.workerLastReplyWork?.events ?? null, replyDomain: g?.workerLastReplyWork?.domainUpdates ?? null,
+      replyVitals: g?.workerLastReplyWork?.entityVitals ?? null, replyJournal: g?.workerLastReplyWork?.journalRecords ?? null,
+      replySteps: g?.workerLastReplyWork?.stepsExecuted ?? null,
+      queue: g?.replyQueue?.pending ?? null, workerUnacked: c.unacked ?? null, workerRetained: g?.poseTable?.workerRetained ?? null,
+      batchedReplies: c.batchedEmptyReplies ?? null, shedEvents: c.shedEvents ?? null,
+      fastFacts: g?.combatDrawPackets?.requiredGameplayFactsReceived ?? null,
+      earlyKills: g?.combatDrawPackets?.earlyKillFactsEmitted ?? null,
+      factRefusals: g?.combatDrawPackets?.requiredOutcomeAdmissionRefusals ?? null };
     if (me && Number.isFinite(me.hull)) { if (B.hullMin == null || me.hull < B.hullMin) B.hullMin = me.hull; }
+    if (live() && me && me.vel) {
+      const spd = Math.hypot(me.vel.x || 0, me.vel.z || 0);
+      const wHeld = B.keys.KeyW === true || B.keys.ArrowUp === true;
+      if (wHeld && spd < 0.5) {
+        refreshWorkerTruth();
+        const d = zeroDiag(me, spd);
+        if (!B.zeroOpen) B.zeroOpen = { openedAt: row.t, first: d, last: d, ms: 0 };
+        else { B.zeroOpen.last = d; B.zeroOpen.ms = row.t - B.zeroOpen.openedAt; }
+      } else if (B.zeroOpen) {
+        B.zeroOpen.ms = row.t - B.zeroOpen.openedAt;
+        if (B.zeroOpen.ms >= 150 && B.zeroHolds.length < 128) B.zeroHolds.push(B.zeroOpen);
+        B.zeroOpen = null;
+      }
+    }
     if (k % 10 === 0) {
       let ships = 0; try { for (const e of S.entities.values()) if (e && e.type === 'ship' && e.id !== S.playerId && e.alive !== false) ships++; } catch (_) { /* read model busy */ }
       const d = window.__THREE_GAME_DIAGNOSTICS__;
@@ -315,12 +436,13 @@ function installRecorder(invulnOn) {
   let drained = { rows: 0, loaf: 0, tasks: 0, samples: 0, events: 0, programs: 0, obs: 0 };
   B.drain = () => {
     const out = { rows: B.rows.splice(0), loaf: B.loaf.splice(0), tasks: B.tasks.splice(0), samples: B.samples.splice(0), events: B.events.splice(0),
-      programs: B.programs.splice(0), obs: B.obs.splice(0), hullMin: B.hullMin };
+      programs: B.programs.splice(0), obs: B.obs.splice(0), kills: B.kills.splice(0), zeroHolds: B.zeroHolds.splice(0), hullMin: B.hullMin };
     drained = null;
     return out;
   };
   B.final = () => {
-    const out = { ships: Object.values(B.ships), standIns: Object.values(B.standIns), censusMax: B.censusMax, loafOk: B.loafOk, hullMin: B.hullMin };
+    const out = { ships: Object.values(B.ships), standIns: Object.values(B.standIns), censusMax: B.censusMax, loafOk: B.loafOk, hullMin: B.hullMin,
+      zeroOpen: B.zeroOpen };
     try { out.freezeLog = JSON.parse(JSON.stringify(window.__SF_FREEZE_LOG__ || [])); } catch (_) { out.freezeLog = null; }
     try { out.poseAge = window.__SF_POSE_AGE__ ? window.__SF_POSE_AGE__.read() : null; } catch (_) { out.poseAge = null; }
     try { out.onGlass = globalThis.__SF_LIVE_PROGRAMS__ ? globalThis.__SF_LIVE_PROGRAMS__() : null; } catch (_) { out.onGlass = null; }
@@ -755,13 +877,13 @@ console.log(summaryText(report));
 
 // ------------------------------------------------------------------ analysis (raw.ndjson -> report.analysis)
 function analyze(rep) {
-  const raw = { rows: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [] };
+  const raw = { rows: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], kills: [], zeroHolds: [] };
   for (const line of readFileSync(RAW, 'utf8').split('\n')) {
     if (!line.trim()) continue;
     const d = JSON.parse(line);
     for (const k of Object.keys(raw)) if (Array.isArray(d[k])) for (const x of d[k]) raw[k].push(x);
   }
-  if (UNTIL_S != null) { const lim = UNTIL_S * 1000; rep.analysisUntilS = UNTIL_S; const keep = []; for (let i = 0; i < raw.rows.length; i += 7) { if (raw.rows[i] > lim) break; for (let j = 0; j < 7; j++) keep.push(raw.rows[i + j]); } raw.rows = keep; raw.loaf = raw.loaf.filter((x) => x.at <= lim); raw.tasks = raw.tasks.filter((x) => x[0] <= lim); raw.samples = raw.samples.filter((x) => x.t <= lim); raw.events = raw.events.filter((x) => x.t <= lim); raw.programs = raw.programs.filter((x) => x.t <= lim); }
+  if (UNTIL_S != null) { const lim = UNTIL_S * 1000; rep.analysisUntilS = UNTIL_S; const keep = []; for (let i = 0; i < raw.rows.length; i += 7) { if (raw.rows[i] > lim) break; for (let j = 0; j < 7; j++) keep.push(raw.rows[i + j]); } raw.rows = keep; raw.loaf = raw.loaf.filter((x) => x.at <= lim); raw.tasks = raw.tasks.filter((x) => x[0] <= lim); raw.samples = raw.samples.filter((x) => x.t <= lim); raw.events = raw.events.filter((x) => x.t <= lim); raw.programs = raw.programs.filter((x) => x.t <= lim); raw.kills = raw.kills.filter((x) => x.t <= lim); }
   const obs = [...raw.obs, ...(rep.obs || [])].filter((o) => o.to > o.from).sort((a, b) => a.from - b.from);
   const inObs = (a, b) => obs.some((o) => o.from < b + 30 && o.to > a - 30);
   const n = raw.rows.length / 7;
@@ -882,6 +1004,16 @@ function analyze(rep) {
   { const f = rep.final || {};
     A.freeze = { logEntries: f.freezeLog ? f.freezeLog.length : null, episodes: (f.freezeLog || []).slice(-12).map((e) => ({ ms: Math.round(e.durationMs || 0), gapAtOpenMs: Math.round(e.gapAtOpenMs || 0) })),
       poseAge: f.poseAge ? { worstPoseAgeMs: f.poseAge.worstPoseAgeMs, worstNetPoseAgeMs: f.poseAge.worstNetPoseAgeMs, worstDataAgeMs: f.poseAge.worstDataAgeMs, worstSilentHoldMs: f.poseAge.worstSilentHoldMs, worstFrameGapMs: f.poseAge.worstFrameGapMs, poseAgeOver100Frames: f.poseAge.poseAgeOver100Frames, frameGapOver100: f.poseAge.frameGapOver100, episodes: (f.poseAge.episodes || []).slice(0, 10) } : null }; }
+  { const lat = raw.kills.map((k) => k.latencyMs).filter(Number.isFinite);
+    const wallLat = raw.kills.map((k) => k.wallLatencyMs).filter(Number.isFinite);
+    A.killFacts = { count: raw.kills.length, latencyMs: { p50: pct(lat, 0.5), p95: pct(lat, 0.95), max: lat.length ? +Math.max(...lat).toFixed(1) : null },
+      wallLatencyMs: { p50: pct(wallLat, 0.5), p95: pct(wallLat, 0.95), max: wallLat.length ? +Math.max(...wallLat).toFixed(1) : null },
+      over250ms: lat.filter((v) => v > 250).length, wallOver250ms: wallLat.filter((v) => v > 250).length,
+      worst: raw.kills.slice().sort((a, b) => (b.latencyMs ?? -1) - (a.latencyMs ?? -1)).slice(0, 12),
+      first: raw.kills.slice(0, 4) };
+    const zh = raw.zeroHolds.slice().sort((a, b) => b.ms - a.ms);
+    A.zeroSpeedHeldThrust = { episodes: zh.length, longestMs: zh.length ? Math.round(zh[0].ms) : 0,
+      rows: zh.slice(0, 12).map((z) => ({ atS: +(z.openedAt / 1000).toFixed(1), ms: Math.round(z.ms), first: z.first, last: z.last })) }; }
   { const arenas = {}; const waves = [];
     for (const e of raw.events) { if (e.kind === 'arena' && e.to) arenas[e.to] = (arenas[e.to] || 0) + 1; if (e.kind === 'wave') waves.push({ atS: +(e.t / 1000).toFixed(1), from: e.from, to: e.to, arena: e.arena ?? null }); }
     const arenaByWave = {};
@@ -917,6 +1049,8 @@ function summaryText(rep) {
   L.push(`worst 10 s by frame time: ${JSON.stringify(A.frames.worst10s)}`);
   L.push(`world: ${JSON.stringify({ pace: A.world.pace, liveSeconds: A.world.liveSeconds, worst10s: A.world.worst10s, holds250: A.world.holdsCount, holds1000: A.world.holdsOver1000ms })}`);
   L.push(`worker: ${JSON.stringify({ ...A.worker, byWave: undefined })}`);
+  L.push(`kill facts: ${JSON.stringify(A.killFacts ? { ...A.killFacts, worst: undefined, first: undefined } : null)}`);
+  L.push(`zero-speed held thrust: ${JSON.stringify(A.zeroSpeedHeldThrust ? { episodes: A.zeroSpeedHeldThrust.episodes, longestMs: A.zeroSpeedHeldThrust.longestMs } : null)}`);
   L.push(`long frames: ${JSON.stringify({ over50: A.longTasks.loafOver50Live, over100: A.longTasks.loafOver100Live, duringObserver: A.longTasks.loafDuringObserverWindows, longestTask: A.longTasks.longestTaskMs })}`);
   for (const o of A.longTasks.byOwner.slice(0, 10)) L.push(`   x${o.n} total ${o.totalMs} ms worst ${o.worstMs} ms  ${o.owner}`);
   L.push(`programs: ${JSON.stringify({ created: A.programs.totalCreated, afterVeil: A.programs.afterVeil, afterVeilLive: A.programs.afterVeilWhileLive, onGlass: A.programs.onGlass && A.programs.onGlass.programs })}`);

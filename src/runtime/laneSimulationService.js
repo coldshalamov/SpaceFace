@@ -1878,6 +1878,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
         occupantGeneration: Number.isSafeInteger(payload.occupantGeneration)
           ? payload.occupantGeneration : (victim?.occupantGeneration ?? null),
         simTime: host.state.simTime,
+        emitWallMs: Date.now(),
         ...(killer ? { killerOccupantGeneration: killer.occupantGeneration ?? null } : {}),
       };
     }
@@ -1922,11 +1923,56 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       // event minted mid-batch (a boot sector:enter replayed under 'flight').
       m: host.state ? host.state.mode : undefined,
       es: host.state && host.state.world ? host.state.world.enterSerial : undefined,
+      // Emit time on the authoritative sim clock. Replies can be coalesced for seconds while
+      // the main lane is busy; without this outer stamp a newly published merge makes ancient
+      // cosmetic cues look freshly arrived there.
+      s: host.state && Number.isFinite(host.state.simTime) ? host.state.simTime : undefined,
     };
     // Native impact snapshots contain scalar fields and two numeric vectors.
     // Authored/synthetic impacts still use normal entity-reference projection.
     if (nativeImpact !== undefined) event.nativeImpact = true;
     if (host.liveStep && event.m === 'flight' && onFlightOutcome?.(host.state, event, receipt)) return;
+    // The worker-local bus has already delivered every contact to gameplay. The copy crossing to
+    // main is presentation-only, and a contact storm otherwise fills the same FIFO as kills/XP:
+    // round-6 Swarm emitted hundreds of ambient contacts per tick. Keep player contacts and
+    // player-caused consequences lossless; for the ambient rest, keep the strongest few per
+    // 100 ms sim window. Reservoir replacement happens before publication, so cosmetic ordering
+    // is approximate but the reliable lane stays bounded without dropping gameplay receipts.
+    if (event.t === 'physics:impact') {
+      const ep = event.p || {};
+      const playerId = host.state?.playerId;
+      const playerRelevant = ep.playerInvolved === true || ep.playerCaused === true
+        || (playerId != null && ep.causalActorId === playerId);
+      if (!playerRelevant) {
+        const simNow = Number.isFinite(host.state?.simTime) ? host.state.simTime : 0;
+        const windowIndex = Math.floor(simNow * 10);
+        const capacity = 4;
+        let impactQos = host.ambientImpactQos;
+        if (!impactQos || impactQos.windowIndex !== windowIndex) {
+          impactQos = host.ambientImpactQos = { windowIndex, entries: [], dropped: 0 };
+        }
+        const dp = Number.isFinite(ep.dp) ? ep.dp : (Number.isFinite(ep.impulse) ? ep.impulse : 0);
+        if (impactQos.entries.length < capacity) {
+          impactQos.entries.push({ event, dp });
+        } else {
+          let weakest = 0;
+          for (let i = 1; i < impactQos.entries.length; i++) {
+            if (impactQos.entries[i].dp < impactQos.entries[weakest].dp) weakest = i;
+          }
+          if (dp <= impactQos.entries[weakest].dp) {
+            impactQos.dropped++;
+            host.ambientImpactBridgeDropped = (host.ambientImpactBridgeDropped || 0) + 1;
+            return;
+          }
+          const victim = impactQos.entries[weakest].event;
+          for (const key of Object.keys(victim)) delete victim[key];
+          Object.assign(victim, event);
+          impactQos.entries[weakest].dp = dp;
+          host.ambientImpactBridgeReplaced = (host.ambientImpactBridgeReplaced || 0) + 1;
+          return;
+        }
+      }
+    }
     host.pendingEvents.push(event);
     // Paused saves and restores finish on later task turns, after the command's tick reply.
     // Their real bytes and terminal events need a transport wake even when no sim timer is running.
@@ -2674,6 +2720,10 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
           pendingGameStarted: host.pendingGameStarted !== null,
           droppedEventTypes: host.droppedEventTypes,
           dropSamples: host.dropSamples,
+          ambientImpactBridge: {
+            dropped: host.ambientImpactBridgeDropped || 0,
+            reservoirReplaced: host.ambientImpactBridgeReplaced || 0,
+          },
           saveDiag: (() => {
             const s = registry.get('save');
             return s && s._diag ? { loads: s._diag.loads, errors: s._diag.errors } : null;

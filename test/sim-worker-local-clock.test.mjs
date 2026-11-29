@@ -781,10 +781,10 @@ test('retained replies shed stale presentation events instead of marching to the
     second.commandAcks = [{ seq: 'b' }];
 
     const merged = worker.localMergeReply(first, second);
-    assert.equal(merged.events.length, 512, 'the retained event tail is capped at the shed limit');
+    assert.equal(merged.events.length, 64, 'the retained event tail is capped at the shed limit');
     assert.deepEqual(merged.events.slice(0, 2), [saveReceipt, playerImpact],
       'the save waiter and player feedback retain their original order');
-    assert.equal(merged.events[2].p.seq, 190, 'the oldest ambient impact triggers are shed first');
+    assert.equal(merged.events[2].p.seq, 638, 'the oldest ambient impact triggers are shed first');
     assert.equal(merged.events.at(-1).p.seq, 699, 'the newest triggers are kept for the next publish');
     assert.equal(merged.inputPublishes.length, 64, 'input snapshots are bounded to the newest tail');
     assert.equal(merged.inputPublishCount, 100, 'shedding observer rows leaves the underlying count intact');
@@ -795,9 +795,9 @@ test('retained replies shed stale presentation events instead of marching to the
     // Sustained retention under a stalled consumer stays bounded instead of
     // accumulating event volume until the durable tripwire stops the clock.
     const mergedAgain = worker.localMergeReply(merged, reply(3, 700, 1200));
-    assert.equal(mergedAgain.events.length, 512);
+    assert.equal(mergedAgain.events.length, 64);
     assert.deepEqual(mergedAgain.events.slice(0, 2), [saveReceipt, playerImpact]);
-    assert.equal(mergedAgain.events[2].p.seq, 690);
+    assert.equal(mergedAgain.events[2].p.seq, 1138);
     assert.equal(mergedAgain.events.at(-1).p.seq, 1199);
 
     // Merges below the cap lose nothing — ordinary congestion keeps every trigger.

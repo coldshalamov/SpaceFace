@@ -256,7 +256,7 @@ export function createKillFeed({ bus, state, root } = {}) {
     ? bus.on('entity:killed', (payload) => {
         const entry = formatKillFeedEntry(payload, state);
         if (entry) push(entry);
-      }, { presentation: true })
+      })
     : null;
 
   function destroy() {
