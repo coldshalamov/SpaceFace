@@ -187,7 +187,15 @@ export function createDevSimWorkerBundleProvider({
       platform: 'browser',
       target: ['es2022'],
       treeShaking: true,
+      // The page keeps a worker's whole source text alive for as long as the worker runs. One
+      // character outside ASCII makes the browser hold all of it at two bytes per character, so
+      // the bundle is ASCII-only, without comments or indentation. Names are kept: stacks still
+      // read as function names, and lineLimit keeps positions and devtools usable.
       minify: false,
+      minifyWhitespace: true,
+      charset: 'ascii',
+      legalComments: 'none',
+      lineLimit: 400,
       sourcemap: false,
       write: false,
       metafile: true,
@@ -236,14 +244,19 @@ export function createDevSimWorkerBundleProvider({
       throw inputChangedDuringBuild(`Dev sim worker import map changed during build: ${rel}`, rel);
     }
     const importMapFingerprint = `${currentImportMapBytes.length}:${importMapHash}`;
+    // esbuild escapes everything outside ASCII except inside regular-expression literals, where
+    // the same \uXXXX escape means the same character. Escaping those too is what lets the
+    // browser hold the worker's source at one byte per character.
+    const code = output.text.replace(/[^\x00-\x7f]/g,
+      (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`);
     const digest = sha256(JSON.stringify({
-      code: output.text,
+      code,
       importMap: importMapFingerprint,
       inputs: [...fingerprints].sort(([a], [b]) => a.localeCompare(b)),
     }));
     return {
-      code: output.text,
-      bytes: Buffer.from(output.contents),
+      code,
+      bytes: Buffer.from(code, 'utf8'),
       digest,
       inputs: [...fingerprints.keys()],
       fingerprints,
