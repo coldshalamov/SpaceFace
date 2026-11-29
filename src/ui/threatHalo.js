@@ -31,8 +31,18 @@ export {
 export function applyWardScreenMark(host, state) {
   const id = publishedWardTarget(state);
   if (host && typeof host.setAttribute === 'function') {
-    if (id == null) host.removeAttribute('data-warded-id');
-    else host.setAttribute('data-warded-id', String(id));
+    // HUD-RATE-1: only write when the mark actually changed. This runs on the HUD's slow tick and
+    // used to remove+set the attribute every pass even when nothing had been warded for minutes,
+    // which dirtied the halo layer's attributes (and its style recalc) for no picture change.
+    const want = id == null ? null : String(id);
+    const had = host.__sfWardedId === undefined
+      ? (typeof host.getAttribute === 'function' ? host.getAttribute('data-warded-id') : null)
+      : host.__sfWardedId;
+    if (had !== want) {
+      if (want == null) host.removeAttribute('data-warded-id');
+      else host.setAttribute('data-warded-id', want);
+      host.__sfWardedId = want;
+    }
   }
   return id == null ? null : id;
 }

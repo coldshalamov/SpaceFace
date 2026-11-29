@@ -213,6 +213,8 @@ function readRectRows(doc, query, exclude, keep = null, rectMemo = null) {
 
 const sharedHudSnapshots = new WeakMap();
 const docSnapshots = new WeakMap();
+// Documents whose webfont-load hook is already installed (one listener each, not one per snapshot).
+const fontsWatched = new WeakSet();
 
 // Layout-change invalidations arrive in bursts in a busy fight (every receipt card, caption and
 // alert re-announces). Each one used to force a fresh querySelectorAll + getBoundingClientRect
@@ -328,6 +330,18 @@ function createRectSnapshot(doc, query, ttl, exclude, perFrameWhenOff = false, c
   // A viewport resize moves every panel at once: re-read on the very next get().
   const invalidateNow = () => { at = -Infinity; keptNodes.els = null; };
   doc?.defaultView?.addEventListener?.('resize', invalidateNow, { passive: true });
+  // A webfont arriving after the first paint changes every label's box without a resize or a
+  // panel opening, so the cached rects would keep steering labels into text that has since grown
+  // (HUD-RATE-1: cache on "resize, panel open/close or font change" — this is the font change).
+  // One listener per document: the snapshots share it through a WeakSet.
+  const fonts = doc && doc.fonts;
+  if (fonts && typeof fonts.addEventListener === 'function' && !fontsWatched.has(doc)) {
+    fontsWatched.add(doc);
+    fonts.addEventListener('loadingdone', () => {
+      const live = docSnapshots.get(doc);
+      if (live) for (const poke of live) poke();
+    });
+  }
   const keptNodes = { els: null, at: -Infinity };
   const readAfterLayout = () => {
     asked = false;

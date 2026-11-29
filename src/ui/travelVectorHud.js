@@ -31,16 +31,31 @@ export function mountTravelVectorHud(root, state, helpers) {
   const a = { x: 0, y: 0, z: 0 }, b = { x: 0, y: 0, z: 0 };
   const pa = {}, pb = {};
   const reading = {};
+  // Last written values, so a settled instrument (hidden for most of a flight) costs nothing.
+  let lineDisplay = '';
+  let arcDisplay = '';
+  let linePath = '';
+  let arcPathD = '';
+  let arcDash = '';
   return {
     update(player) {
       const read = travelVectorReadout(state, player, reading);
-      line.style.display = read.drift ? '' : 'none';
-      arc.style.display = read.wrestle || read.interdiction ? '' : 'none';
+      // Compare before writing: this instrument is mounted for the whole session and is hidden for
+      // most of it, and it used to restyle both paths on every frame whether or not they were even
+      // visible (HUD-RATE-1: a settled frame writes nothing).
+      const lineShown = read.drift ? '' : 'none';
+      const arcShown = read.wrestle || read.interdiction ? '' : 'none';
+      if (lineDisplay !== lineShown) { lineDisplay = lineShown; line.style.display = lineShown; }
+      if (arcDisplay !== arcShown) { arcDisplay = arcShown; arc.style.display = arcShown; }
       if ((!read.drift && !read.wrestle && !read.interdiction) || !player?.pos || !helpers?.worldToScreen) return;
       a.x = player.pos.x; a.z = player.pos.z;
       b.x = a.x + (player.vel.x || 0) * 0.5; b.z = a.z + (player.vel.z || 0) * 0.5;
       const A = helpers.worldToScreen(a, pa), B = helpers.worldToScreen(b, pb);
-      if (!A?.onScreen || !Number.isFinite(B?.x)) { line.style.display = arc.style.display = 'none'; return; }
+      if (!A?.onScreen || !Number.isFinite(B?.x)) {
+        if (lineDisplay !== 'none') { lineDisplay = 'none'; line.style.display = 'none'; }
+        if (arcDisplay !== 'none') { arcDisplay = 'none'; arc.style.display = 'none'; }
+        return;
+      }
       let dx = B.x - A.x, dy = B.y - A.y;
       const length = Math.hypot(dx, dy), scale = length > 180 ? 180 / length : 1;
       dx *= scale; dy *= scale;
@@ -48,7 +63,7 @@ export function mountTravelVectorHud(root, state, helpers) {
       const ny = length > 0 ? dx / (length * scale) * 3 : 0;
       let d = `M${A.x},${A.y}l${dx},${dy}`;
       for (let t = 0.25; t <= 1; t += 0.25) d += `M${A.x + dx * t - nx},${A.y + dy * t - ny}l${2 * nx},${2 * ny}`;
-      line.setAttribute('d', d);
+      if (linePath !== d) { linePath = d; line.setAttribute('d', d); }
       if (read.wrestle || read.interdiction) {
         const w = read.wrestle, r = w ? 64 : 84;
         // Project the escape bearing into the same world-to-screen basis as the flight tick.
@@ -58,8 +73,9 @@ export function mountTravelVectorHud(root, state, helpers) {
         const angle = Math.atan2(C.y - A.y, C.x - A.x), half = Math.PI / 9;
         const x1 = A.x + Math.cos(angle - half) * r, y1 = A.y + Math.sin(angle - half) * r;
         const x2 = A.x + Math.cos(angle + half) * r, y2 = A.y + Math.sin(angle + half) * r;
-        arc.setAttribute('d', `M${x1},${y1}A${r},${r} 0 0 1 ${x2},${y2}`);
-        arc.setAttribute('stroke-dasharray', '4 3');
+        const arcPath = `M${x1},${y1}A${r},${r} 0 0 1 ${x2},${y2}`;
+        if (arcPathD !== arcPath) { arcPathD = arcPath; arc.setAttribute('d', arcPath); }
+        if (arcDash !== '4 3') { arcDash = '4 3'; arc.setAttribute('stroke-dasharray', '4 3'); }
       }
     },
     destroy() { svg.remove(); },

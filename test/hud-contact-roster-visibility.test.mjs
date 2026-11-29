@@ -94,7 +94,11 @@ test('the live HUD mounts only its active ORRERY instruments and retains flight 
     assert.equal(fixture.document.getElementById('hud').dataset.threat, 'near', 'approaching hostiles still raise the threat channel');
     assert.ok(fixture.document.querySelector('.sf-threat-ring__arc').getAttribute('d'), 'the visible threat ring still points at the hostile');
     fixture.state.player.tether.active = false;
-    fixture.hud.frame(0.1);
+    // HUD-RATE-1: the tether block is one of the packet's 4-5 Hz readout families, not a 10 Hz
+    // one, so a release shows on the next readout tick rather than the very next frame. Half a
+    // second is well inside what a pilot reads as immediate (the owner's band is 5 updates a
+    // second), and it is the price of the HUD costing a fraction of what it did.
+    fixture.hud.frame(1 / 5);
     assert.equal(fixture.document.getElementById('hud').dataset.tether, 'idle', 'release clears tether feedback');
   } finally {
     fixture.restore();
