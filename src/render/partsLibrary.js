@@ -12154,6 +12154,19 @@ function flightStockScope(state) {
   return null;
 }
 
+// A freight stowaway is drawn through its packet row like every Swarm ship, and a packet row
+// carries picture fields only: its data is the Wasp recipe's, with the stowaway's own radius and
+// team. The stowaway flag lives on the mirrored entity of the same life (the riding link is read
+// the same way), so ask it there; otherwise the claim sees an off-size neutral Wasp, takes no
+// prepared hull and composes one mid-fight.
+function isFoundryStowaway(entity, state) {
+  if (entity?.type !== 'ship') return false;
+  if (entity.data?.pl61Stowaway === true) return true;
+  const mirrored = state?.entities?.get?.(entity.id);
+  return !!mirrored && mirrored !== entity && mirrored.type === 'ship'
+    && mirrored.occupantGeneration === entity.occupantGeneration && mirrored.data?.pl61Stowaway === true;
+}
+
 function foundryStowawayStockRecipe(entity, scope) {
   if (scope !== 'foundry' || entity?.type !== 'ship' || entity.data?.pl61Stowaway !== true) return null;
   const spec = makeSwarmStockVisualSpec('wasp_swarmer');
@@ -12180,8 +12193,8 @@ function flightStockKey(entity, state) {
       && stock.data.material === recipe.data.material && stock.data.tint === recipe.data.tint ? stock.key : null;
   }
   if (entity.type !== 'ship') return null;
-  if (scope === 'foundry' && entity.data?.pl61Stowaway === true
-      && recipe.data?.lootTableId === 'wasp_swarmer') return recipe.key;
+  if (scope === 'foundry' && recipe.data?.lootTableId === 'wasp_swarmer'
+      && isFoundryStowaway(entity, state)) return recipe.key;
   if (recipe.radius !== entity.radius || recipe.team !== entity.team
       || recipe.factionId !== entity.factionId) return null;
   if (scope === 'foundry' && entity.team === 1 && recipe.data.runCohort === 'survival'
@@ -12205,8 +12218,8 @@ function captureFlightStockGeology(authored, spec) {
   };
 }
 
-function flightStockAppearanceMatches(row, entity) {
-  if (entity?.data?.pl61Stowaway === true && row?.prototype?.data?.lootTableId === 'wasp_swarmer') return true;
+function flightStockAppearanceMatches(row, entity, state = null) {
+  if (row?.prototype?.data?.lootTableId === 'wasp_swarmer' && isFoundryStowaway(entity, state)) return true;
   if (!row.geology) {
     return authoredCompositionFingerprintForEntity({ ...row.spec, id: entity.id })
       === authoredCompositionFingerprintForEntity(entity);
@@ -12383,7 +12396,7 @@ export function describeFoundryFlightStock(entity, renderer, scene, state) {
   let matching = 0;
   let reusable = 0;
   for (const row of rows ?? []) {
-    if (!flightStockAppearanceMatches(row, entity)) continue;
+    if (!flightStockAppearanceMatches(row, entity, state)) continue;
     matching++;
     if (row.reusableAfterFrame < 0 || state.render.worldSubmittedFrames > row.reusableAfterFrame) reusable++;
   }
@@ -12805,7 +12818,7 @@ export function takeFoundryFlightBoundary(entity, renderer, scene, state = autho
   const rows = reserve.byKey.get(key);
   const row = rows?.find((entry) => (entry.reusableAfterFrame < 0
       || state.render.worldSubmittedFrames > entry.reusableAfterFrame)
-    && flightStockAppearanceMatches(entry, entity));
+    && flightStockAppearanceMatches(entry, entity, state));
   if (!row) return allowGeologyTemplate ? takeReadyFlightStockGeology(reserve, key, entity, renderer) : null;
   rows.splice(rows.indexOf(row), 1);
   const { boundary, spec, receipt, motion } = row;

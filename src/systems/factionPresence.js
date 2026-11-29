@@ -700,6 +700,13 @@ export const factionPresence = {
   *_onSectorEnterSteps(payload) {
     const state = this.state;
     if (isRacingCorridorSession(state)) return;
+    // Faction presence is Adventure content. A Swarm arena borrows an Adventure sector's id, so
+    // without this the sector's patrols and convoys are planned into the fight: on entry, from
+    // the cook provider, and again on every loss recorded there (_onLossRecorded re-plans). The
+    // run clears Adventure combatants at loadout (world._clearAdventureCombatantsForRun) and this
+    // system's update is flight-only, so such a ship is neither driven nor in the run's prepared
+    // hulls: it composes mid-fight and appears late. Same door rule as traffic.
+    if (state.run?.kind === 'survival' && state.run.phase !== 'inactive') return;
     this._wakePresenceQuiet();
     // A tail-drained emit carries the epoch of the enter that minted it: a replayed
     // payload whose enterEpoch no longer matches the world's serial is stale — presence

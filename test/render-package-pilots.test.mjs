@@ -23,6 +23,7 @@ import {
   buildAuthoredPlaceProp,
   createFoundryFlightPreparationEntity,
   disposePreparedAuthoredBoundary,
+  describeFoundryFlightStock,
   disposeRejectedFoundryFlightBoundary,
   dumpAuthoredInstancePoolState,
   endAuthoredInstanceMeshDisposeRegistrationProbe,
@@ -2927,6 +2928,27 @@ test('Foundry reserve transfers promoted slots and rejected roots release held t
     await disposeRejectedFoundryFlightBoundary(rejected.root, state);
     assert.equal(templateRefs(), beforeRejected, 'rejected clone releases its template pin');
     assert(slots() >= 2, 'rejection preserves both staged siblings');
+    // A freight stowaway reaches the claim as its packet row: the Wasp recipe's own data (no
+    // stowaway flag), at the stowaway's radius and team. The flag is on the mirrored entity of the
+    // same life. Reading it there is what lets the stowaway take a prepared hull instead of
+    // composing one mid-fight and appearing late (reference capture: 'late ship_wasp never').
+    const waspRecipe = representativeCombatRecipeForEntity(first.spec);
+    const stowawayRow = { id: 1900, type: 'ship', alive: true, isPlayer: false, team: 2, radius: 6,
+      factionId: waspRecipe.factionId, occupantGeneration: 7, visualRecipe: waspRecipe, data: { ...waspRecipe.data },
+      pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, rot: 0 };
+    assert.equal(describeFoundryFlightStock(stowawayRow, renderer, scene, state).key, null,
+      'an off-size neutral Wasp row with no stowaway behind it is not stock');
+    state.entities.set(1900, { id: 1900, type: 'ship', alive: true, team: 2, radius: 6, occupantGeneration: 6,
+      data: { defId: 'ship_wasp', pl61Stowaway: true, ridingContainerId: 44 } });
+    assert.equal(describeFoundryFlightStock(stowawayRow, renderer, scene, state).key, null,
+      'an earlier life in the same id does not lend its stowaway flag');
+    state.entities.get(1900).occupantGeneration = 7;
+    const stowawayStock = describeFoundryFlightStock(stowawayRow, renderer, scene, state);
+    assert.equal(stowawayStock.key, key, 'a stowaway packet row claims the prepared Wasp family');
+    assert.equal(stowawayStock.reusable, 2, 'both prepared Wasp hulls fit the stowaway packet row');
+    assert.equal(describeFoundryFlightStock(state.entities.get(1900), renderer, scene, state).key, key,
+      'the mirrored stowaway itself names the same family');
+    state.entities.delete(1900);
     const live = { ...makeSwarmStockVisualSpec('wasp_swarmer'), id: 2001, occupantGeneration: 8 };
     const claimed = takeFoundryFlightBoundary(live, renderer, scene, state);
     assert(claimed === first.root, 'the first live ship claims its prepared root');
