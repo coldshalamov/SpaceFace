@@ -691,7 +691,9 @@ export function sustainPinAnchor(fx, pin) {
 }
 
 // -----------------------------------------------------------------------------------------------
-// 4. BOMB — armed blinking lamp lighting the host surface + room-lighting shockwave & carbon scorch
+// 4. BOMB — armed blinking warning beacon + REAL detonation: white-hot core, short volumetric
+//    boiling fireball lighting nearby hulls & deck, shrapnel streaks & tumbling debris, dark
+//    rolling smoke, charred magma-veined deck scorch, distortion. ZERO rings or circles.
 // -----------------------------------------------------------------------------------------------
 
 export function sustainLiveCharges(fx, state) {
@@ -717,37 +719,37 @@ export function sustainLiveCharges(fx, state) {
     const vx = Number.isFinite(e.vel && e.vel.x) ? e.vel.x : 0;
     const vz = Number.isFinite(e.vel && e.vel.z) ? e.vel.z : 0;
     const spd = Math.hypot(vx, vz);
-    // Worker-safe armed read: charge arms instantly on stick (velocity drops to host velocity) or after 0.22 s.
+    // Worker-safe armed read: charge arms instantly on stick (velocity drops to host velocity) or after 0.18 s.
     const armed = d.armed === true || (t - firstSeen >= 0.18) || spd < 140;
     if (armed) {
-      // BEAT 1 — ANTICIPATION: unmistakable blinking industrial warning lamp lighting the host surface!
-      const period = 0.42;
+      // BEAT 1 — ANTICIPATION: unmistakable blinking industrial amber-red warning beacon lighting the host!
+      const period = 0.38;
       const phase = ((t + (e.id % 7) * 0.09) % period) / period;
-      const blink = phase < 0.34 ? Math.sin((phase / 0.34) * Math.PI) : 0;
-      const hotAmp = 0.38 + 0.62 * blink;
-      fx._spark(lx, 2.5, lz, 0, 0, 0, t, 0.055, 5.5 + blink * 5.5, 5.5 + blink * 3.0, 0, 0,
-        5.0 + blink * 5.2, 2.1 + blink * 2.5, 0.45 + blink * 0.55, 3.2, 1.3, 0.25, SPARK_SHAPE.GLOW, SPARK_ADD);
+      const blink = phase < 0.42 ? Math.sin((phase / 0.42) * Math.PI) : 0;
+      const hotAmp = 0.46 + 0.54 * blink;
+      fx._spark(lx, 2.5, lz, 0, 0, 0, t, 0.055, 7.0 + blink * 6.5, 7.0 + blink * 3.5, 0, 0,
+        5.8 + blink * 5.4, 2.2 + blink * 2.6, 0.42 + blink * 0.55, 3.6, 1.3, 0.22, SPARK_SHAPE.GLOW, SPARK_ADD);
       const rot = (e.rot || 0) + 0.4;
-      // Sharp machined 4-blade warning lamp glint (ZERO rings!).
+      // Sharp dark-backed industrial warning beacon glint (ZERO rings!).
       emitSustainedSheet(fx, lx, 2.6, lz, rot, 0, 0,
-        16 + blink * 16, 16 + blink * 16, 3.0, 2.2,
-        7.5, 3.4, 0.85, SHEET_KIND.CLAMP_VANE, 5.0, 2.0, 0.4, 0, 0.96 * hotAmp, (e.id % 13) * 0.07, 1.0, 1.0);
+        22 + blink * 18, 22 + blink * 18, 4.4, 2.2,
+        7.8, 3.2, 0.72, SHEET_KIND.CLAMP_VANE, 5.2, 1.8, 0.35, 0.35, 0.96 * hotAmp, (e.id % 13) * 0.07, 1.0, 1.0);
       emitSustainedSheet(fx, lx, 2.6, lz, rot + Math.PI * 0.5, 0, 0,
-        11 + blink * 12, 11 + blink * 12, 2.6, 2.0,
-        7.5, 3.4, 0.85, SHEET_KIND.CLAMP_VANE, 5.0, 2.0, 0.4, 0, 0.90 * hotAmp, (e.id % 13) * 0.07 + 0.5, 1.0, 1.0);
+        16 + blink * 14, 16 + blink * 14, 3.8, 2.0,
+        7.8, 3.2, 0.72, SHEET_KIND.CLAMP_VANE, 5.2, 1.8, 0.35, 0.35, 0.92 * hotAmp, (e.id % 13) * 0.07 + 0.5, 1.0, 1.0);
       // Real pooled orange light pulse lighting up the host asteroid / ship plating!
-      if (blink > 0.20) {
+      if (blink > 0.18) {
         const nextBlinkAt = fx._chargeBlinkNext?.get(e.id) || 0;
         if (t >= nextBlinkAt) {
           if (!fx._chargeBlinkNext) fx._chargeBlinkNext = new Map();
           if (fx._chargeBlinkNext.size > 16) fx._chargeBlinkNext.clear();
           fx._chargeBlinkNext.set(e.id, t + period * 0.85);
-          if (fx.host.flashLight) fx.host.flashLight(e.pos, '#ff8e38', 9.0, 8.0, 125, 0.62);
+          if (fx.host.flashLight) fx.host.flashLight(e.pos, '#ff8630', 11.5, 7.5, 145, 0.68);
         }
       }
     } else if (!reduced && spd > 10) {
-      fx._spark(lx, 1.9, lz, -vx * 0.18, 0, -vz * 0.18, t, 0.16, 2.2, 0.5, 3.5, 0.045,
-        5.5, 3.4, 1.2, 1.8, 0.55, 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
+      fx._spark(lx, 1.9, lz, -vx * 0.18, 0, -vz * 0.18, t, 0.16, 2.4, 0.6, 3.5, 0.048,
+        5.8, 3.6, 1.2, 1.8, 0.55, 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
   }
 }
@@ -758,84 +760,112 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   const kill = !!(opts && opts.cast === false);
   const R = kill
     ? Math.max(22, Math.min(64, (Number(radius) || 12) * 1.45))
-    : Math.max(48, Math.min(120, (Number(radius) || 30) * 1.75));
+    : Math.max(52, Math.min(128, (Number(radius) || 30) * 1.85));
   const reduced = fx.reduced.motion;
   const low = fx.budgetActive;
   const scale = (reduced ? 0.5 : 1) * (kill ? 0.45 : 1) * (low ? 0.72 : 1);
   if (!kill) fx.stats.casts++;
 
-  // BEAT 3 (scheduled early in buffer order so scorch/soot sits BELOW ship hulls & fire — contract!).
-  // Dark charred carbon scorch + razor-thin cooling magma cracks (never a bright yellow puddle!).
+  // LAYER 0 (buffer-ordered FIRST so scorch & smoke sit BELOW fire and ship hulls — kit contract!):
+  // Dark charred carbon deck scorch + fine cooling magma fracture veins.
   if (!kill) {
-    fx._spark(x, -1.8, z, 0, 0, 0, t0 + 0.05, 3.2, Math.min(34, R * 0.34), Math.min(43, R * 0.40), 0, 0, 0.02, 0.015, 0.012, 0.0, 0.0, 0.0, SPARK_SHAPE.PUFF, 1.0);
+    fx._spark(x, -1.8, z, 0, 0, 0, t0 + 0.04, 3.4, Math.min(34, R * 0.36), Math.min(43, R * 0.42), 0, 0,
+      0.02, 0.015, 0.012, 0.0, 0.0, 0.0, SPARK_SHAPE.PUFF, 1.0);
     const scorchA = unit(seed, 5) * TAU;
-    emitSheet(fx, x, -1.65, z, t0 + 0.04, scorchA, 0, R * 0.62, 3.4,
-      R * 0.72, R * 0.84, R * 0.70, 0,
-      3.4, 1.1, 0.22, SHEET_KIND.HEAT_SHIMMER, 0.35, 0.08, 0.02, 0.96, 0.92, unit(seed, 6), 1.15, 0.1);
+    emitSheet(fx, x, -1.65, z, t0 + 0.03, scorchA, 0, R * 0.72, 3.6,
+      R * 0.86, R * 1.00, R * 0.84, 0,
+      3.8, 1.25, 0.24, SHEET_KIND.HEAT_SHIMMER, 0.32, 0.07, 0.02, 0.98, 0.96, unit(seed, 6), 1.2, 0.1);
   }
-  // Billowing soot (emitted BEFORE fire puffs, strictly y < 0 and endSize < 45!).
-  const nSmoke = Math.max(kill ? 4 : 8, Math.round(9 * scale));
+  // Billowing dark detonation smoke puffs (emitted BEFORE fire puffs, strictly y < 0 and size1 < 45).
+  const nSmoke = Math.max(kill ? 5 : 10, Math.round(13 * scale));
   for (let i = 0; i < nSmoke; i++) {
     const a = unit(seed, 200 + i) * TAU;
-    const v = R * (0.28 + 0.52 * unit(seed, 230 + i));
-    const size = Math.min(26, R * (0.14 + 0.08 * unit(seed, 260 + i)));
-    const endSize = Math.min(42, size * 1.48);
-    fx._spark(x, -1.2, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0 + 0.08, 0.78 + 0.42 * unit(seed, 290 + i), size, endSize, 1.8, 0,
-      0.14, 0.11, 0.095, 0.075, 0.07, 0.065, SPARK_SHAPE.PUFF, 0.84);
+    const v = R * (0.34 + 0.68 * unit(seed, 230 + i));
+    const size = Math.min(26, R * (0.16 + 0.10 * unit(seed, 260 + i)));
+    const endSize = Math.min(42, size * 1.56);
+    fx._spark(x, -1.2, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0 + 0.06, 0.95 + 0.65 * unit(seed, 290 + i),
+      size, endSize, 1.6, 0, 0.13, 0.105, 0.09, 0.055, 0.052, 0.05, SPARK_SHAPE.PUFF, 0.86);
+  }
+  // Volumetric dark rolling smoke clouds erupting asymmetrically and lingering into afterglow.
+  const nSmokePlumes = kill ? 2 : (reduced ? 3 : (low ? 4 : 6));
+  const smokeBaseA = unit(seed, 16) * TAU;
+  for (let i = 0; i < nSmokePlumes; i++) {
+    const a = smokeBaseA + (i / nSmokePlumes) * TAU + (unit(seed, 250 + i) - 0.5) * 0.62;
+    const reach = R * (0.42 + 0.52 * unit(seed, 270 + i));
+    emitSheet(fx, x, -0.75 + (i % 2) * 0.25, z, t0 + 0.07 + (i % 3) * 0.028,
+      a, R * 0.08, reach, (kill ? 0.85 : 1.35) + 0.45 * unit(seed, 280 + i),
+      R * 0.34, R * (0.64 + 0.26 * unit(seed, 285 + i)), R * 0.36, R * (0.72 + 0.28 * unit(seed, 295 + i)),
+      0.20, 0.16, 0.13, SHEET_KIND.PLUME_SHEET,
+      0.065, 0.060, 0.058, 0.90, 0.86, unit(seed, 305 + i), 0.95 + 0.35 * unit(seed, 315 + i), 2.1);
   }
 
-  // BEAT 1 / FRAME-0 CORE FLASH: fractured white-gold ignition nucleus.
-  fx._spark(x, -0.3, z, 0, 0, 0, t0, 0.075, R * 0.22, R * 0.30, 0, 0, 13.5, 9.8, 5.6, 3.6, 1.4, 0.35, SPARK_SHAPE.GLOW, SPARK_ADD);
-  emitSheet(fx, x, 0.6, z, t0, unit(seed, 12) * TAU, R * 0.16, R * 0.50, 0.13,
-    1.25, 1.8, 0, 0, 9.8, 7.0, 3.4, SHEET_KIND.LENS_THROAT, 2.6, 0.9, 0.2, 0, 0.98, unit(seed, 13), 1.0, 2.6);
+  // LAYER 1 (0..260 ms): BLINDING WHITE-HOT DETONATION CORE + JAGGED IGNITION FLASH (ZERO rings!).
+  fx._spark(x, -0.3, z, 0, 0, 0, t0, 0.115, R * 0.32, R * 0.44, 0, 0,
+    16.0, 13.6, 9.8, 4.6, 2.0, 0.48, SPARK_SHAPE.GLOW, SPARK_ADD);
+  emitSheet(fx, x, 0.65, z, t0, unit(seed, 12) * TAU, R * 0.22, R * 0.66, 0.18,
+    1.28, 1.9, 0, 0, 11.5, 9.2, 5.6, SHEET_KIND.LENS_THROAT, 2.8, 1.0, 0.22, 0, 0.98, unit(seed, 13), 1.0, 2.6);
+  // Incandescent white-gold boiling fireball core heart (solid blazing center — zero hollow middle!).
+  emitSheet(fx, x, 0.45, z, t0, unit(seed, 14) * TAU, 0, R * 0.10, kill ? 0.22 : 0.36,
+    R * 0.68, R * 0.96, R * 0.70, R * 0.98,
+    12.5, 9.8, 5.8, SHEET_KIND.PLUME_SHEET,
+    3.8, 1.2, 0.20, 0.44, 0.99, unit(seed, 15), -2.4, 2.5);
 
-  // BEAT 2 — RELEASE: 5 broken, jagged directional blast-wave pressure crests tearing out to R (NO ring!).
-  const nWaves = kill ? 3 : 5;
+  // LAYER 2 (0..660 ms): VOLUMETRIC MULTI-LOBED BOILING FIREBALL (asymmetric irregular rolling
+  // flames overlapping cleanly through the center — NEVER a circle or segmented ring!).
+  const nLobes = kill ? 4 : (reduced ? 4 : (low ? 6 : 8));
   const baseA = unit(seed, 18) * TAU;
-  for (let i = 0; i < nWaves; i++) {
-    const a = baseA + (i / nWaves) * TAU + (unit(seed, 22 + i) - 0.5) * 0.30;
-    const halfSpan = 0.30 + 0.14 * unit(seed, 28 + i);
-    emitSheet(fx, x, 0.65, z, t0 + (i % 2) * 0.014,
-      a, R * 0.15, R * (0.98 + 0.14 * unit(seed, 34 + i)), kill ? 0.24 : 0.44,
-      R * 0.22, R * 0.34, kill ? 3.8 : 7.8, halfSpan,
-      7.6, 4.5, 1.5, SHEET_KIND.BOW_WALL, 2.0, 0.58, 0.12, 0.44, 0.98, unit(seed, 38 + i), 2.3, 2.6);
+  for (let i = 0; i < nLobes; i++) {
+    const a = baseA + (i / nLobes) * TAU + (unit(seed, 22 + i) - 0.5) * 0.68;
+    const reach = R * (0.14 + 0.36 * unit(seed, 34 + i));
+    const w0 = R * (0.44 + 0.18 * unit(seed, 42 + i));
+    const w1 = R * (0.64 + 0.32 * unit(seed, 52 + i));
+    const len0 = R * (0.48 + 0.18 * unit(seed, 62 + i));
+    const len1 = R * (0.68 + 0.36 * unit(seed, 72 + i));
+    const life = (kill ? 0.28 : 0.46) + (kill ? 0.16 : 0.26) * unit(seed, 82 + i);
+    emitSheet(fx, x, -0.25 + (i % 3) * 0.26, z, t0 + (i % 3) * 0.014,
+      a, R * 0.03, reach, life,
+      w0, w1, len0, len1,
+      8.8, 4.8, 1.45, SHEET_KIND.PLUME_SHEET,
+      2.6, 0.55, 0.09, 0.86, 0.98, unit(seed, 92 + i), -(1.7 + 0.60 * unit(seed, 98 + i)), 2.5);
   }
 
-  // Compact hot rolling fireball lobes (below ship hulls, capped size < 44 so zero white-out).
+  // Compact hot core fire puffs below ship hulls (capped size < 42 so zero white-out).
   const nFire = Math.round(10 * scale);
   for (let i = 0; i < nFire; i++) {
     const a = unit(seed, 10 + i) * TAU;
-    const v = R * (0.45 + 0.85 * unit(seed, 40 + i));
-    const size = Math.min(24, R * (0.13 + 0.08 * unit(seed, 70 + i)));
-    const endSize = Math.min(40, size * 1.48);
-    fx._spark(x, -0.5, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.24 + 0.16 * unit(seed, 100 + i), size, endSize, 3.8, 0,
-      4.5, 2.6, 0.85, 0.75, 0.18, 0.04, SPARK_SHAPE.PUFF, 0.18);
+    const v = R * (0.38 + 0.84 * unit(seed, 40 + i));
+    const size = Math.min(24, R * (0.16 + 0.08 * unit(seed, 70 + i)));
+    const endSize = Math.min(41, size * 1.54);
+    fx._spark(x, -0.5, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.32 + 0.22 * unit(seed, 100 + i),
+      size, endSize, 3.4, 0, 6.2, 3.4, 1.1, 1.1, 0.24, 0.05, SPARK_SHAPE.PUFF, 0.18);
   }
 
-  // Radial hot spark streaks + flung metal shrapnel chips + lingering rising embers.
-  const nSparks = Math.max(kill ? 18 : 36, Math.round(52 * scale));
+  // LAYER 3 (SHOCK FELT THROUGH DEBRIS & SHRAPNEL): high-velocity shrapnel needles, heavy flung
+  // debris chunks, and drifting glowing embers.
+  const nSparks = Math.max(kill ? 22 : 44, Math.round(64 * scale));
   for (let i = 0; i < nSparks; i++) {
-    const a = unit(seed, 400 + i) * TAU;
-    const v = R * (3.0 + 4.2 * unit(seed, 500 + i));
-    fx._spark(x, 1.4, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.30 + 0.38 * unit(seed, 600 + i), 2.1, 0.6, 3.0, 0.042,
-      6.8, 4.9, 2.5, 2.1, 0.55, 0.10, SPARK_SHAPE.STREAK, SPARK_ADD);
+    const cluster = Math.floor(i / 5);
+    const a = unit(seed, 380 + cluster) * TAU + (unit(seed, 400 + i) - 0.5) * 0.85;
+    const v = R * (2.8 + 5.2 * unit(seed, 500 + i));
+    fx._spark(x, 1.5, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.36 + 0.44 * unit(seed, 600 + i),
+      2.4, 0.6, 2.5, 0.052, 8.8, 6.6, 3.4, 2.4, 0.60, 0.10, SPARK_SHAPE.STREAK, SPARK_ADD);
   }
-  const nChips = Math.round(16 * scale);
+  const nChips = Math.max(kill ? 8 : 16, Math.round(26 * scale));
   for (let i = 0; i < nChips; i++) {
     const a = unit(seed, 700 + i) * TAU;
-    const v = R * (2.5 + 2.5 * unit(seed, 720 + i));
-    fx._spark(x, 1.4, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.88 + 0.55 * unit(seed, 740 + i), 3.4, 2.4, 1.2, 0.006,
-      4.8, 2.5, 0.8, 0.4, 0.34, 0.3, SPARK_SHAPE.CHIP, 0.58);
+    const v = R * (2.2 + 3.4 * unit(seed, 720 + i));
+    fx._spark(x, 1.4, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.85 + 0.65 * unit(seed, 740 + i),
+      4.4, 2.4, 1.15, 0.008, 5.2, 2.6, 0.82, 0.38, 0.33, 0.30, SPARK_SHAPE.CHIP, 0.70);
   }
-  const nEmbers = Math.max(kill ? 8 : 16, Math.round(24 * scale));
+  const nEmbers = Math.max(kill ? 10 : 20, Math.round(30 * scale));
   for (let i = 0; i < nEmbers; i++) {
     const a = unit(seed, 800 + i) * TAU;
-    const v = R * (0.45 + 0.9 * unit(seed, 830 + i));
-    fx._spark(x, 1.5, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0 + 0.08, 0.85 + 0.7 * unit(seed, 860 + i), 1.0, 0.45, 1.1, 0.012,
-      3.8, 1.7, 0.45, 1.1, 0.25, 0.05, SPARK_SHAPE.GRAIN, SPARK_ADD);
+    const v = R * (0.45 + 1.15 * unit(seed, 830 + i));
+    fx._spark(x, 1.5, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0 + 0.07, 0.95 + 0.85 * unit(seed, 860 + i),
+      1.15, 0.45, 1.05, 0.014, 4.4, 1.9, 0.48, 1.2, 0.28, 0.05, SPARK_SHAPE.GRAIN, SPARK_ADD);
   }
 
-  // Causal shove axes: focused directional spark jets + shock crest aimed along every real pushed body!
+  // Causal shove axes: focused shrapnel & soot jets aimed along every real pushed body (ZERO arcs/rings!).
   const shoves = opts && Array.isArray(opts.shoves) ? opts.shoves : null;
   if (shoves) {
     for (let k = 0; k < Math.min(8, shoves.length); k++) {
@@ -843,33 +873,45 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
       const len = Math.hypot(sh && sh.dx, sh && sh.dz);
       if (!(len > 1e-6)) continue;
       const base = Math.atan2(sh.dz / len, sh.dx / len);
-      emitSheet(fx, x, 0.7, z, t0, base, R * 0.16, R * 1.10, 0.28,
-        R * 0.15, R * 0.24, 5.6, 0.24, 8.4, 5.6, 2.4, SHEET_KIND.BOW_WALL, 2.2, 0.7, 0.15, 0.22, 0.96, unit(seed, 880 + k), 2.5, 2.8);
-      for (let i = 0; i < 8; i++) {
-        const a = base + (unit(seed, 900 + k * 16 + i) - 0.5) * 0.4;
-        const v = R * (4.0 + 3.2 * unit(seed, 1000 + k * 16 + i));
-        fx._spark(x, 1.4, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.28 + 0.22 * unit(seed, 1100 + k * 16 + i), 1.9, 0.5, 3.2, 0.038,
-          7.2, 5.4, 3.0, 2.2, 0.65, 0.12, SPARK_SHAPE.STREAK, SPARK_ADD);
+      emitSheet(fx, x, -0.3, z, t0 + 0.02, base, R * 0.14, R * 0.96, 0.44,
+        R * 0.22, R * 0.44, R * 0.30, R * 0.68,
+        5.8, 2.6, 0.65, SHEET_KIND.PLUME_SHEET,
+        0.16, 0.12, 0.10, 0.82, 0.88, unit(seed, 880 + k), -1.8, 2.6);
+      for (let i = 0; i < 10; i++) {
+        const a = base + (unit(seed, 900 + k * 16 + i) - 0.5) * 0.34;
+        const v = R * (4.2 + 3.6 * unit(seed, 1000 + k * 16 + i));
+        fx._spark(x, 1.5, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.30 + 0.22 * unit(seed, 1100 + k * 16 + i),
+          2.0, 0.5, 3.0, 0.044, 8.0, 5.8, 3.2, 2.2, 0.65, 0.12, SPARK_SHAPE.STREAK, SPARK_ADD);
+      }
+      for (let i = 0; i < 3; i++) {
+        const a = base + (unit(seed, 1140 + k * 8 + i) - 0.5) * 0.42;
+        const v = R * (2.6 + 2.2 * unit(seed, 1160 + k * 8 + i));
+        fx._spark(x, 1.4, z, Math.cos(a) * v, 0, Math.sin(a) * v, t0, 0.85 + 0.45 * unit(seed, 1180 + k * 8 + i),
+          4.2, 2.4, 1.15, 0.008, 4.8, 2.2, 0.68, 0.36, 0.32, 0.29, SPARK_SHAPE.CHIP, 0.72);
       }
     }
   }
 
-  // Subtle afterglow rising heat-shimmer mist drifting from the blast center.
-  if (!kill && !reduced) {
-    for (let i = 0; i < 2; i++) {
-      const a = baseA + i * 2.1 + 0.4;
-      emitSheet(fx, x, -0.5, z, t0 + 0.22, a, R * 0.30, R * 0.24, 1.20,
-        R * 0.34, R * 0.52, R * 0.30, 2.2,
-        1.8, 0.75, 0.20, SHEET_KIND.HEAT_SHIMMER, 0.30, 0.10, 0.04, 0.55, 0.46, unit(seed, 1220 + i), 0.6, 1.0);
-    }
-  }
-
-  // Room-lighting flash from the fixed event-light pool.
+  // Room-lighting detonation flash from the existing fixed event-light pool bathing nearby hulls & deck!
   if ((!opts || opts.light !== false) && fx.host.flashLight
-    && fx.host.flashLight({ x: gx, z: gz }, '#ffc682', kill ? 13 : 22, kill ? 6.0 : 4.4, Math.max(130, R * 3.0), 0.97)) {
+    && fx.host.flashLight({ x: gx, z: gz }, '#ffd08a', kill ? 14 : 26, kill ? 5.8 : 4.2, Math.max(155, R * 3.4), 0.98)) {
     fx.stats.lights++;
   }
-  if (fx.host.distortion && !reduced) fx.host.distortion({ x, y: 1, z, radius: R * 0.85, strength: 1.05, life: 0.24 });
+  // Overpressure shockwave felt purely through air distortion (ZERO drawn circle!).
+  if (fx.host.distortion && !reduced) {
+    fx.host.distortion({ x, y: 1, z, radius: R * 0.95, strength: 1.35, life: 0.26 });
+    if (!kill) {
+      const nRip = low ? 2 : 3;
+      for (let i = 0; i < nRip; i++) {
+        const a = baseA + (i / nRip) * TAU + unit(seed, 1250 + i) * 0.55;
+        fx.sched.push({
+          at: t0 + 0.055 + i * 0.018,
+          x: x + Math.cos(a) * R * 0.52, y: 1, z: z + Math.sin(a) * R * 0.52,
+          radius: R * 0.45, strength: 0.92, life: 0.15,
+        });
+      }
+    }
+  }
 }
 
 // -----------------------------------------------------------------------------------------------

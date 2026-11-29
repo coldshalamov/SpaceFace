@@ -526,9 +526,11 @@ try {
       await approachTarget(page, 'rock', 2200);
       await dismissModals(page);
       const snap = await readSceneSnapshot(page);
-      const aimObj = snap.rocks.find((r) => r.scr?.onScreen && r.r >= 10 && r.d > 45 && r.d < 185)
-        || snap.rocks.find((r) => r.scr?.onScreen && r.d > 45 && r.d < 200)
-        || snap.hostiles.find((h) => h.scr?.onScreen && h.d > 55 && h.d < 200)
+      const inCenterB = (o) => o.scr?.onScreen && o.scr.x > 280 && o.scr.x < WIDTH - 380 && o.scr.y > 150 && o.scr.y < HEIGHT - 280;
+      const aimObj = snap.rocks.find((r) => inCenterB(r) && r.r >= 10 && r.d > 45 && r.d < 195)
+        || snap.rocks.find((r) => inCenterB(r) && r.d > 45 && r.d < 210)
+        || snap.rocks.find((r) => r.scr?.onScreen && r.r >= 10 && r.d > 45 && r.d < 195)
+        || snap.hostiles.find((h) => inCenterB(h) && h.d > 55 && h.d < 200)
         || snap.rocks[0];
       if (aimObj?.scr) await moveCursor(page, aimObj.scr.x, aimObj.scr.y, 1);
       else await moveCursor(page, WIDTH * 0.62, HEIGHT * 0.48, 1);
@@ -557,9 +559,8 @@ try {
         });
         detEv = { name: 'charge:detonated(fallback)' };
       }
-      await waitSimMs(page, 35);
       await captureFrame(page, report, 'bomb', 'release', { event: detEv?.name || null });
-      await waitSimMs(page, 540);
+      await waitSimMs(page, 620);
       await captureFrame(page, report, 'bomb', 'afterglow');
       await waitSimMs(page, 250);
     } else if (power === 'plow') {

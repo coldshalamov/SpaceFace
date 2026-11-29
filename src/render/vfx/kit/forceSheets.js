@@ -435,26 +435,27 @@ void main() {
     alphaCap = 0.84;
     vec2 p = vec2(u * 2.0 - 1.0, v);
     if (speed < 0.0) {
-      // Volumetric boiling fireball lobe: incandescent white-yellow heart -> orange flame -> dark soot curls.
+      // Volumetric boiling fireball lobe: incandescent white-yellow heart -> fierce orange flame -> dark soot curls.
+      alphaCap = 0.88;
       float bSpd = abs(speed);
-      float r = length(vec2(p.x * 0.92, p.y * 1.02));
-      float adv = clock * bSpd * 1.8 * uMotion;
-      float n1 = fbm2(vec2(u * 4.8 - adv + seed * 11.7, v * 3.6 + seed * 7.3));
-      float n2 = fbm2(vec2(u * 9.5 + seed * 5.3, v * 8.2 - adv * 1.4 - seed * 9.1));
-      float n3 = noise2(vec2(u * 18.0 - adv * 2.0 + seed * 3.1, v * 15.0 + seed * 13.7));
-      float turb = n1 * 0.55 + n2 * 0.32 + n3 * 0.13;
-      float warpR = r + (turb - 0.5) * 0.56;
-      float bodyMask = smoothstep(0.98, 0.24, warpR)
-        * smoothstep(lifeT * 0.88 - 0.18, lifeT * 0.88 + 0.34, turb * 0.76 + (1.0 - r) * 0.44);
-      float heatCurve = pow(max(0.0, 1.0 - lifeT * 1.18), 1.45);
-      float coreZone = smoothstep(0.86, 0.06, warpR);
-      float flameCells = pow(clamp(turb * 1.22, 1e-4, 1.0), 1.85);
-      float hotSeams = pow(clamp(1.0 - abs(n2 * 2.0 - 1.0), 1e-4, 1.0), 3.2) * coreZone;
-      hot = (coreZone * flameCells * 1.35 + hotSeams * 0.85) * bodyMask * heatCurve * (0.65 + 0.45 * bSpd);
-      float sootMask = bodyMask * clamp(0.45 + lifeT * 0.65 + (1.0 - coreZone) * 0.45 - hot * 0.28, 0.15, 1.0);
-      darkBody = sootMask * matter * 0.90;
-      pigmentCol = mix(vec3(0.10, 0.06, 0.045), vec3(0.055, 0.05, 0.048), clamp(lifeT * 1.3, 0.0, 1.0));
-      hdrCap = 3.8;
+      float r = length(vec2(p.x * 0.90, p.y * 1.00));
+      float adv = clock * bSpd * 1.6 * uMotion;
+      float n1 = fbm2(vec2(u * 4.2 - adv + seed * 11.7, v * 3.4 + seed * 7.3));
+      float n2 = fbm2(vec2(u * 8.6 + n1 * 1.4 + seed * 5.3, v * 7.4 - adv * 1.3 + n1 * 1.1 - seed * 9.1));
+      float n3 = noise2(vec2(u * 16.0 - adv * 2.0 + seed * 3.1, v * 14.0 + seed * 13.7));
+      float turb = n1 * 0.50 + n2 * 0.36 + n3 * 0.14;
+      float warpR = r + (turb - 0.5) * 0.52;
+      float bodyMask = smoothstep(0.98, 0.22, warpR)
+        * smoothstep(lifeT * 0.88 - 0.22, lifeT * 0.88 + 0.32, turb * 0.78 + (1.0 - r) * 0.46);
+      float heatCurve = pow(max(0.0, 1.0 - lifeT * 1.04), 1.12);
+      float coreZone = smoothstep(0.92, 0.08, warpR);
+      float flameCells = pow(clamp(turb * 1.32, 1e-4, 1.0), 1.55);
+      float hotSeams = pow(clamp(1.0 - abs(n2 * 2.0 - 1.0), 1e-4, 1.0), 2.6) * coreZone;
+      hot = (coreZone * (0.42 + flameCells * 1.45) + hotSeams * 0.95) * bodyMask * heatCurve * (0.72 + 0.42 * bSpd);
+      float sootMask = bodyMask * clamp(0.42 + lifeT * 0.72 + (1.0 - coreZone) * 0.52 - hot * 0.24, 0.16, 1.0);
+      darkBody = sootMask * matter * 0.92;
+      pigmentCol = mix(vec3(0.11, 0.06, 0.042), vec3(0.05, 0.046, 0.044), clamp(lifeT * 1.25, 0.0, 1.0));
+      hdrCap = 4.4;
     } else {
       // Wind-ripped deck dust / rock grit / billowing detonation smoke sheet.
       // Domain-warped fluid fbm turbulence + fine grit flecks (NO combed hair stripes, NO solid opaque rugs!).

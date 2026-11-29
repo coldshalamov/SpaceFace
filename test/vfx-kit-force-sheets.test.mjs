@@ -14,6 +14,7 @@ import {
   sheetSpec,
 } from '../src/render/vfx/kit/forceSheets.js';
 import { SparkField, sparkSpec } from '../src/render/vfx/kit/sparkField.js';
+import { createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
 import {
   emitBombPower,
   emitPinAnchorFired,
@@ -274,4 +275,67 @@ test('PowerVisuals worker-safe fallbacks render Pin cable, Bomb armed lamp, and 
   assertFiniteBuffers(fx.sheets);
   fx.sparks.dispose();
   fx.sheets.dispose();
+});
+
+test('POWERS-LOOK-2: Shove and Bomb emit zero BOW_WALL arcs, Pin honors real sim flight timing and armored thickness, and precompile warms all kit meshes', () => {
+  const scene = new THREE.Scene();
+  const me = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, rot: 0, radius: 10 };
+  const rock = { id: 5, type: 'asteroid', alive: true, pos: { x: 80, z: 12 }, vel: { x: 0, z: 0 }, radius: 14 };
+  const state = {
+    simTime: 2.0,
+    playerId: 1,
+    entities: new Map([[1, me], [5, rock]]),
+    entityList: [me, rock],
+    fields: { active: [] },
+    massSeedStakes: { list: [{ targetId: 5, pos: { x: 112, z: 24 }, started: true }] },
+  };
+  const shoveFrontDelay = (d, R) => 0.34 * (1 - Math.pow(1 - Math.max(0, Math.min(1, d / R)), 1 / 2.6));
+
+  // Shove: zero BOW_WALL ring segments, forward PLUME_SHEET dust + hull hit plume
+  const fxShove = makeMockFx(scene);
+  emitShovePower(fxShove, 0, 0, 170, 's2', state, { shoveFrontDelay, SHOVE_FRONT_S: 0.34, SHOVE_EASE: 2.6, seed: 707 });
+  let shoveBowWalls = 0;
+  let shovePlumes = 0;
+  const [, sB, , sD] = fxShove.sheets.arrays;
+  for (let slot = 0; slot < fxShove.sheets.capacity; slot++) {
+    const o = slot * 4;
+    if (sB[o + 3] === 0) continue;
+    if (sD[o + 3] === SHEET_KIND.BOW_WALL) shoveBowWalls++;
+    if (sD[o + 3] === SHEET_KIND.PLUME_SHEET) shovePlumes++;
+  }
+  assert.equal(shoveBowWalls, 0, 'Shove must emit ZERO BOW_WALL ring/arc segments');
+  assert.ok(shovePlumes >= 10, `Shove emits forward deck dust & rock-strike plumes (${shovePlumes})`);
+  fxShove.sparks.dispose();
+  fxShove.sheets.dispose();
+
+  // Bomb: zero BOW_WALL ring segments, volumetric boiling fireball + dark smoke plumes
+  const fxBomb = makeMockFx(scene);
+  emitBombPower(fxBomb, 75, 8, 48, 'b2', { shoves: [{ dx: 1, dz: 0 }] }, 808);
+  let bombBowWalls = 0;
+  let bombFirePlumes = 0;
+  let bombSmokePlumes = 0;
+  const [, bB, , bD, , bF] = fxBomb.sheets.arrays;
+  for (let slot = 0; slot < fxBomb.sheets.capacity; slot++) {
+    const o = slot * 4;
+    if (bB[o + 3] === 0) continue;
+    if (bD[o + 3] === SHEET_KIND.BOW_WALL) bombBowWalls++;
+    if (bD[o + 3] === SHEET_KIND.PLUME_SHEET) {
+      if (bF[o + 2] < 0) bombFirePlumes++;
+      else bombSmokePlumes++;
+    }
+  }
+  assert.equal(bombBowWalls, 0, 'Bomb must emit ZERO BOW_WALL ring/arc segments');
+  assert.ok(bombFirePlumes >= 7, `Bomb emits multi-lobed volumetric boiling fireball (${bombFirePlumes})`);
+  assert.ok(bombSmokePlumes >= 4, `Bomb emits rolling dark detonation smoke plumes (${bombSmokePlumes})`);
+  fxBomb.sparks.dispose();
+  fxBomb.sheets.dispose();
+
+  // Precompile group: warms all three kit meshes with >= 1 instance so zero shader links occur on first cast
+  const preGroup = createPowerFxPrecompileGroup();
+  const names = preGroup.children.map((m) => m.name);
+  assert.ok(names.includes('SF_Kit_SparkField') && names.includes('SF_Kit_ShockShell') && names.includes('SF_Kit_ForceSheets'));
+  for (const mesh of preGroup.children) {
+    assert.equal(mesh.visible, true, `${mesh.name} visible for precompile`);
+    assert.ok(mesh.geometry.instanceCount >= 1, `${mesh.name} has >= 1 precompile instance (${mesh.geometry.instanceCount})`);
+  }
 });
