@@ -61,8 +61,7 @@ function nextPending(lines) {
 }
 function setLine(index, fn) {
   const lines = readQueue();
-  if (lines[index] !== undefined) { lines[index] = fn(lines[index]); writeFileSync(QFILE, lines.join('
-')); }
+  if (lines[index] !== undefined) { lines[index] = fn(lines[index]); writeFileSync(QFILE, lines.join('\n')); }
 }
 function markLine(index, prefix) {
   const lines = readQueue();
@@ -79,7 +78,8 @@ function latestRun(id) {
 }
 function runPacket(id, timeout) {
   return new Promise((res) => {
-    const child = spawn(process.execPath, [join(REPO, 'scripts', 'fleet', 'run.mjs'), id, backend, `--timeout-min=${timeout}`], { cwd: REPO, stdio: 'ignore', windowsHide: true });
+    // detached: restarting or stopping this queue runner must never kill the packet it launched.
+    const child = spawn(process.execPath, [join(REPO, 'scripts', 'fleet', 'run.mjs'), id, backend, `--timeout-min=${timeout}`], { cwd: REPO, stdio: 'ignore', windowsHide: true, detached: true });
     child.on('exit', (code) => res(code));
     child.on('error', () => res(-1));
   });
