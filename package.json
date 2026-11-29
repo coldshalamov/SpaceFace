@@ -119,6 +119,7 @@
     "check:47a:physical-branches": "node scripts/check-47a-physical-branches.mjs",
     "check:slice-scope": "node scripts/check-slice-scope.mjs",
     "check:balance": "node scripts/balance-sim.mjs",
+    "check:backend": "node scripts/check-backend.mjs",
     "check:commodity-flavor": "node scripts/check-commodity-flavor.mjs",
     "check:scan-reveal": "node scripts/check-scan-reveal.mjs",
     "check:silhouette-roles": "node scripts/check-silhouette-roles.mjs",

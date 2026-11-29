@@ -1,0 +1,142 @@
+{
+  "schema": "spaceface.backendBudgets.v1",
+  "about": "Budgets for the reference scene (doc 23 rows R2 + R21). npm run check:backend fails when a line is worse than its budget plus its noise allowance (the larger of tolerancePct of the budget and toleranceAbs). Budgets only tighten through --ratchet; loosening one is a hand edit with the reason in the commit message.",
+  "scene": {
+    "capture": "swarm",
+    "startRound": 6,
+    "minLiveSeconds": 120,
+    "probeArgs": [
+      "--capture=swarm",
+      "--start-round=6",
+      "--max-min=3"
+    ],
+    "command": "node scripts/fleet/game-lock.mjs run -- node scripts/probe-owner-baseline.mjs --capture=swarm --start-round=6 --max-min=3 --out=<dir>"
+  },
+  "machine": {
+    "maxOtherLoadFraction": 0.25,
+    "note": "Owner's laptop: Intel Core Ultra 7 155U, integrated graphics, Auto preset (fixed 30 fps). A capture taken while other programs use more than this share of the machine is not scored."
+  },
+  "setFrom": [
+    ".devshots/perf/r1-lead2-1313 (2026-11-29 13:13, commit 17ec3893aa, other load 0.17)",
+    ".devshots/perf/check-backend-20261129-140111 (2026-11-29 14:01, commit ec0da7303e, other load 0.06)"
+  ],
+  "lines": {
+    "fps": {
+      "direction": "higher",
+      "budget": 28.5,
+      "tolerancePct": 10,
+      "toleranceAbs": 0,
+      "setFrom": ".devshots/perf/check-backend-20261129-140111"
+    },
+    "frameP95Ms": {
+      "direction": "lower",
+      "budget": 50,
+      "tolerancePct": 10,
+      "toleranceAbs": 0,
+      "setFrom": ".devshots/perf/r1-lead2-1313"
+    },
+    "over100PerMin": {
+      "direction": "lower",
+      "budget": 0.9,
+      "tolerancePct": 50,
+      "toleranceAbs": 1,
+      "setFrom": ".devshots/perf/check-backend-20261129-140111"
+    },
+    "cbP50Ms": {
+      "direction": "lower",
+      "budget": 13.3,
+      "tolerancePct": 15,
+      "toleranceAbs": 0,
+      "setFrom": ".devshots/perf/r1-lead2-1313"
+    },
+    "worldClockSpreadMaxMs": {
+      "direction": "exact",
+      "budget": 0,
+      "rule": "one world clock"
+    },
+    "worldPace": {
+      "direction": "higher",
+      "budget": 0.997,
+      "tolerancePct": 2,
+      "toleranceAbs": 0,
+      "setFrom": ".devshots/perf/check-backend-20261129-140111"
+    },
+    "mirrorAgeP95Ms": {
+      "direction": "lower",
+      "budget": -39.7,
+      "tolerancePct": 0,
+      "toleranceAbs": 30,
+      "setFrom": ".devshots/perf/r1-lead2-1313"
+    },
+    "workerCompleteStepP99WorstMs": {
+      "direction": "lower",
+      "budget": 26.4,
+      "tolerancePct": 25,
+      "toleranceAbs": 0,
+      "setFrom": ".devshots/perf/check-backend-20261129-140111"
+    },
+    "memoryPeakTotalMb": {
+      "direction": "lower",
+      "budget": 5815,
+      "tolerancePct": 8,
+      "toleranceAbs": 0,
+      "setFrom": ".devshots/perf/r1-lead2-1313"
+    },
+    "programsAfterVeil": {
+      "direction": "lower",
+      "budget": 4,
+      "tolerancePct": 0,
+      "toleranceAbs": 2,
+      "setFrom": ".devshots/perf/r1-lead2-1313"
+    },
+    "programsOnGlass": {
+      "direction": "exact",
+      "budget": 0,
+      "rule": "nothing compiles on screen"
+    },
+    "bodiesLate": {
+      "direction": "lower",
+      "budget": 11,
+      "tolerancePct": 25,
+      "toleranceAbs": 3,
+      "setFrom": ".devshots/perf/r1-lead2-1313"
+    },
+    "standIns": {
+      "direction": "lower",
+      "budget": 1,
+      "tolerancePct": 0,
+      "toleranceAbs": 1,
+      "setFrom": ".devshots/perf/r1-lead2-1313"
+    },
+    "frameCapSeen": {
+      "direction": "single",
+      "budget": null,
+      "rule": "the frame cap never changes during play"
+    },
+    "dynResMin": {
+      "direction": "exact",
+      "budget": 1,
+      "rule": "the picture is never drawn at reduced resolution on the owner's preset"
+    },
+    "errors": {
+      "direction": "exact",
+      "budget": 0,
+      "rule": "no page errors"
+    },
+    "killFactLatencyP95Ms": {
+      "direction": "lower",
+      "budget": 0,
+      "tolerancePct": 0,
+      "toleranceAbs": 17,
+      "setFrom": ".devshots/perf/r1-lead2-1313"
+    },
+    "killFactWallLatencyP95Ms": {
+      "direction": "lower",
+      "budget": 53,
+      "tolerancePct": 50,
+      "toleranceAbs": 20,
+      "setFrom": ".devshots/perf/r1-lead2-1313"
+    }
+  },
+  "setRule": "Initial budgets: for each measured line, the looser of the two captures above. Rule lines (exact, single) come from the owner rulings, not from a capture."
+}
