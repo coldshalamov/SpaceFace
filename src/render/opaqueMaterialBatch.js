@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { SHADOW_CAST_RADIUS_SQ } from './shadowCasterPolicy.js';
 import { isOpaqueInstancePoolMaterial } from './instanceChunkSubmitPolicy.js';
 import { materialBatchProgramKey } from './materialBatchKey.js';
+import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 
 export const OPAQUE_BATCH_MAX_INSTANCES = 512;
 export const OPAQUE_BATCH_MAX_VERTS = 200000;
@@ -390,13 +391,10 @@ function reserveBatchInstance(state, chunk, lane, scene) {
 
 function createBatch(material, lane, scene) {
   let mesh;
-  const batchMaterial = material && typeof material.clone === 'function' ? material.clone() : material;
-  // clone() drops own-property shader patches — the batch would key the unpatched variant and
-  // link it cold on first consolidation instead of matching the pre-warmed batched program.
-  if (batchMaterial && batchMaterial !== material) {
-    batchMaterial.onBeforeCompile = material.onBeforeCompile;
-    batchMaterial.customProgramCacheKey = material.customProgramCacheKey;
-  }
+  const batchMaterial = material && typeof material.clone === 'function'
+    ? cloneMaterialPreservingShaderHooks(material) : material;
+  // cloneMaterialPreservingShaderHooks keeps own-property shader patches and canonicalizes the
+  // family key; copying the source key afterward would restore Three's raw empty-hook spelling.
   if (batchMaterial && batchMaterial.color && typeof batchMaterial.color.setRGB === 'function') {
     batchMaterial.color.setRGB(1, 1, 1);
   }
