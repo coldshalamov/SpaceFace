@@ -22,7 +22,11 @@
 import { frameCostFixOn } from '../render/frameCostSwitches.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
-import { createRequiredCombatOutcomeConsumer } from '../runtime/requiredCombatOutcomes.js';
+import {
+  COMMITTED_IMPACT_CUE_EVENTS,
+  createRequiredCombatOutcomeConsumer,
+  presentedCombatCuePayload,
+} from '../runtime/requiredCombatOutcomes.js';
 import {
   createReadModel,
   applySpawnInfos,
@@ -1527,6 +1531,20 @@ export function createSimLaneRuntime({
         || (recovery?.generation > 0 && render.presentedContextGeneration !== recovery.generation)) return false;
     const type = outcome.kind;
     const decoded = outcome.nativeImpact ? outcome.payload : remapEventPayload(outcome.payload);
+    if (COMMITTED_IMPACT_CUE_EVENTS.has(type)) {
+      const prepared = presentedCombatCuePayload(type, decoded, render?.combatActors, outcome.tick);
+      // A target that already left the presented roster must not gain a stale hit
+      // flash. Dropping here still acknowledges the outcome: the picture is complete.
+      if (prepared == null) return true;
+      bus.emitCommittedPresentation(type, {
+        ...prepared,
+        presentationCommitted: true,
+        presentationCoverageTick: coverage.coverageTick,
+        presentationEpoch: coverage.epoch,
+        presentationTick: coverage.presentedTick,
+      });
+      return true;
+    }
     const payload = type === 'tether:attached' || type === 'combat:fire' || type === 'combat:beamStop'
       ? { ...decoded, presentationCommitted: true, presentationEpoch: coverage.epoch }
       : type === 'ai:telegraph' || type === 'ai:doctrinePhase'
@@ -1873,6 +1891,12 @@ export function createSimLaneRuntime({
       row.pos.z = b.z + row.vel.z * age;
     }
   }
+  function outcomeCoverageWithPresentedClock(coverage) {
+    if (!coverage || Number.isFinite(coverage.presentedTimeS)) return coverage;
+    const presentedTimeS = combatFrameView?.presentedTimeS;
+    return Number.isFinite(presentedTimeS) ? { ...coverage, presentedTimeS } : coverage;
+  }
+
   function projectPoseFeed(now) {
     poseProjectionDeferred = false;
     if (combatFrameView) {
@@ -1882,7 +1906,7 @@ export function createSimLaneRuntime({
     }
     if (combatDrawObservation && !workerOwnsOutcomePicture(state.render)
         && state.render?.contextRecovery?.pending !== true) {
-      if (requiredOutcomes.cover(combatDrawObservation)) acknowledgeRequiredOutcomes();
+      if (requiredOutcomes.cover(outcomeCoverageWithPresentedClock(combatDrawObservation))) acknowledgeRequiredOutcomes();
     }
     newerLegacyPoseIds.clear();
     poseFacadeRows = 0;
@@ -2173,6 +2197,7 @@ export function createSimLaneRuntime({
             get active() { return currentDrawAdmission() && combatActorView.active; },
             owns: combatActorView.owns,
             handedBack: combatActorView.handedBack,
+            removedAt: combatActorView.removedAt,
             coversStructuralHandback,
             noteFacadeAnglesChanged,
           };
@@ -3107,8 +3132,11 @@ export function createSimLaneRuntime({
         if (ev && typeof ev.t === 'string') {
           const eventStartedAtMs = nowMs();
           try {
-            const p = ev.t === 'physics:impact' && ev.nativeImpact === true
+            let p = ev.t === 'physics:impact' && ev.nativeImpact === true
               ? ev.p : remapEventPayload(ev.p);
+            if (COMMITTED_IMPACT_CUE_EVENTS.has(ev.t) && p && typeof p === 'object') {
+              p = { ...p, reliableGameplayFact: true };
+            }
             if (ev.t === 'save:store-synced') {
               // Main-owned achievement mirrors must honor the worker's definitive boot probe
               // before synchronous store-synced listeners can schedule another mirror.
@@ -4501,7 +4529,7 @@ export function createSimLaneRuntime({
     onPictureSubmitted(receipt) {
       if (laneClosed || !ready || laneLegacy || !requiredOutcomes || !currentDrawAdmission()
           || !receipt || mountedWorkerOutcomeReceipt(state.render) !== receipt) return;
-      if (requiredOutcomes.cover(receipt)) acknowledgeRequiredOutcomes();
+      if (requiredOutcomes.cover(outcomeCoverageWithPresentedClock(receipt))) acknowledgeRequiredOutcomes();
     },
     interpolationAlpha() {
       assertLaneOpen();

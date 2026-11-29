@@ -6,6 +6,96 @@ import { canRepresentCombatBeam } from './combatBeamFrames.js';
 
 const validInteger = (value, min = 0) => Number.isSafeInteger(value) && value >= min;
 
+// Damage, projectile-contact and kill receipts carry gameplay facts on the reliable
+// lane as well. The committed copy below is only their frame-timed picture: hit flash,
+// sparks, hull flash, contact audio and the kill burst.
+export const COMMITTED_IMPACT_CUE_EVENTS = new Set(['projectile:hit', 'combat:damage', 'entity:killed']);
+export function combatImpactCueKeepsReliableFact(kind) {
+  return COMMITTED_IMPACT_CUE_EVENTS.has(kind);
+}
+
+function copyVector(value) {
+  return value && typeof value === 'object' ? { ...value } : value;
+}
+
+/**
+ * Freeze the volatile parts of a combat contact receipt and remember where the
+ * contact sat relative to the victim at the sim tick. Damage uses one pooled
+ * top-level record; its nested packet/result objects are fresh per hit. Kill
+ * presentation records are immutable and intentionally retain their identity
+ * for render-side receipt bookkeeping.
+ */
+export function snapshotCombatImpactCue(state, kind, payload) {
+  if (!payload || typeof payload !== 'object') return payload;
+  const snapshot = {
+    ...payload,
+    pos: copyVector(payload.pos),
+    approach: copyVector(payload.approach),
+    normal: copyVector(payload.normal),
+    projectileVelocity: copyVector(payload.projectileVelocity),
+    targetVelocity: copyVector(payload.targetVelocity),
+  };
+  const targetId = payload.targetId ?? payload.id ?? payload.entityId ?? payload.victimId ?? null;
+  const target = typeof targetId === 'number' ? state?.entities?.get?.(targetId) : null;
+  const generation = payload.targetGeneration ?? payload.occupantGeneration ?? target?.occupantGeneration ?? null;
+  if (targetId != null) {
+    snapshot.cueTargetId = targetId;
+    snapshot.cueTargetGeneration = generation;
+  }
+  if (target?.pos && Number.isFinite(target.pos.x) && Number.isFinite(target.pos.z)) {
+    snapshot.cueTargetX = target.pos.x;
+    snapshot.cueTargetZ = target.pos.z;
+    snapshot.cueTargetRot = Number.isFinite(target.rot) ? target.rot : 0;
+    snapshot.cueTargetRadius = Number.isFinite(target.radius) ? target.radius : null;
+    if (snapshot.pos && Number.isFinite(snapshot.pos.x) && Number.isFinite(snapshot.pos.z)) {
+      snapshot.cueOffsetX = snapshot.pos.x - target.pos.x;
+      snapshot.cueOffsetZ = snapshot.pos.z - target.pos.z;
+    }
+  }
+  return snapshot;
+}
+
+function cueTargetId(payload) {
+  return payload?.cueTargetId ?? payload?.targetId ?? payload?.id ?? payload?.entityId ?? payload?.victimId ?? null;
+}
+
+/**
+ * Resolve a due impact cue against the pose the player can see this frame.
+ * A represented victim contributes its already-interpolated centre and rotation;
+ * the captured contact offset rotates with the hull. A victim known to have left
+ * the presented roster suppresses only stale hit/damage paint — the kill cue is
+ * itself the death picture and must remain drawable.
+ */
+export function presentedCombatCuePayload(kind, payload, actors, tick = null) {
+  if (!COMMITTED_IMPACT_CUE_EVENTS.has(kind) || !payload || kind === 'entity:killed') return payload;
+  const id = cueTargetId(payload);
+  if (id == null) return payload;
+  const generation = payload.cueTargetGeneration ?? payload.targetGeneration ?? payload.occupantGeneration ?? null;
+  const actor = actors?.byId?.get?.(id) ?? null;
+  if (actor) {
+    if (validInteger(generation, 1) && actor.occupantGeneration !== generation) return null;
+    if (actor.pos && Number.isFinite(actor.pos.x) && Number.isFinite(actor.pos.z)
+        && Number.isFinite(payload.cueOffsetX) && Number.isFinite(payload.cueOffsetZ)) {
+      const rot = (Number.isFinite(actor.rot) ? actor.rot : 0) - (Number.isFinite(payload.cueTargetRot) ? payload.cueTargetRot : 0);
+      const cos = Math.cos(rot);
+      const sin = Math.sin(rot);
+      const ox = payload.cueOffsetX * cos - payload.cueOffsetZ * sin;
+      const oz = payload.cueOffsetX * sin + payload.cueOffsetZ * cos;
+      return {
+        ...payload,
+        pos: { ...(payload.pos || {}), x: actor.pos.x + ox, z: actor.pos.z + oz },
+        presentedTargetX: actor.pos.x,
+        presentedTargetZ: actor.pos.z,
+        presentedTargetRot: Number.isFinite(actor.rot) ? actor.rot : null,
+        presentedCueTick: tick,
+      };
+    }
+    return payload;
+  }
+  if (actors?.removedAt?.(id, generation)) return null;
+  return payload;
+}
+
 export function snapshotDoctrineTell(state, receipt) {
   if (!receipt || typeof receipt !== 'object') return receipt;
   const source = state.entities?.get(receipt.entityId);
@@ -89,6 +179,15 @@ export function resolveDoctrineDangerTellSource(state, payload, represented) {
 
 export function isRequiredCombatOutcome(kind, payload, playerId) {
   if (playerId == null || !payload) return false;
+  if (COMMITTED_IMPACT_CUE_EVENTS.has(kind)) {
+    if (kind === 'entity:killed') return payload.id != null || payload.targetId != null || payload.entityId != null;
+    if (kind === 'combat:damage') {
+      return (payload.targetId != null || payload.id != null)
+        && (payload.applied > 0 || payload.shieldDamage > 0 || payload.armorDamage > 0
+          || payload.hullDamage > 0 || payload.brokeShield === true);
+    }
+    return payload.targetId != null || payload.id != null;
+  }
   if (kind === 'ai:telegraph') return isRequiredDoctrineDangerTell(payload, playerId);
   if (kind === 'ai:doctrinePhase') return isDoctrineDangerTellEnd(payload, playerId);
   if (kind === 'combat:fire' || kind === 'combat:beamStop') {
@@ -102,11 +201,6 @@ export function isRequiredCombatOutcome(kind, payload, playerId) {
   if (kind === 'tether:latched' || kind === 'tether:latchDenied' || kind === 'tether:cut'
       || kind === 'tether:cutDenied' || kind === 'massline:releaseCancelled') {
     return validInteger(payload.lineActionReceipt?.sequence, 1);
-  }
-  if (kind === 'combat:damage' && payload.origin?.kind === 'massline_whip') {
-    return payload.attackerId === playerId && payload.applied > 0
-      && validInteger(payload.targetGeneration, 1) && validInteger(payload.impactorGeneration, 1)
-      && payload.impactorId != null && payload.impactorId === payload.origin.id;
   }
   // Consequences have passed the authored pair admission and damage owner. A raw
   // contact can carry player provenance while a pile is at rest for many ticks.
@@ -127,6 +221,60 @@ function checkedCapacity(capacity) {
 function validEvent(event) {
   return validInteger(event?.tick) && typeof event.kind === 'string' && event.kind.length > 0
     && event.payload != null;
+}
+
+function coalescibleImpact(record) {
+  return (record?.kind === 'combat:damage' || record?.kind === 'projectile:hit')
+    && cueTargetId(record.payload) != null && record.coalescedInto == null;
+}
+
+function sameImpactTarget(a, b) {
+  return a.kind === b.kind && cueTargetId(a.payload) === cueTargetId(b.payload)
+    && (a.payload.cueTargetGeneration ?? a.payload.targetGeneration ?? null)
+      === (b.payload.cueTargetGeneration ?? b.payload.targetGeneration ?? null);
+}
+
+function weightedPair(a, b, aWeight, bWeight) {
+  return Number.isFinite(a) && Number.isFinite(b)
+    ? (a * aWeight + b * bWeight) / (aWeight + bWeight)
+    : (Number.isFinite(a) ? a : b);
+}
+
+function mergeImpactPayload(base, extra) {
+  const target = base.payload;
+  const addition = extra.payload;
+  const baseCount = validInteger(target.coalescedCount, 1) ? target.coalescedCount : 1;
+  const additionCount = validInteger(addition.coalescedCount, 1) ? addition.coalescedCount : 1;
+  const total = baseCount + additionCount;
+  for (const key of ['amount', 'rawTotal', 'applied', 'shieldDamage', 'armorDamage', 'hullDamage', 'subsystemDamage', 'damage']) {
+    if (Number.isFinite(target[key]) || Number.isFinite(addition[key])) {
+      target[key] = (Number.isFinite(target[key]) ? target[key] : 0) + (Number.isFinite(addition[key]) ? addition[key] : 0);
+    }
+  }
+  for (const key of ['pos', 'cueOffset']) {
+    if (key === 'pos' && target.pos && addition.pos) {
+      target.pos = {
+        ...(target.pos || {}),
+        x: weightedPair(target.pos.x, addition.pos.x, baseCount, additionCount),
+        z: weightedPair(target.pos.z, addition.pos.z, baseCount, additionCount),
+      };
+    } else if (key === 'cueOffset' && Number.isFinite(target.cueOffsetX) && Number.isFinite(addition.cueOffsetX)) {
+      target.cueOffsetX = weightedPair(target.cueOffsetX, addition.cueOffsetX, baseCount, additionCount);
+      target.cueOffsetZ = weightedPair(target.cueOffsetZ, addition.cueOffsetZ, baseCount, additionCount);
+    }
+  }
+  target.shieldHit = target.shieldHit === true || addition.shieldHit === true;
+  target.armorHit = target.armorHit === true || addition.armorHit === true;
+  target.hullHit = target.hullHit === true || addition.hullHit === true;
+  target.brokeShield = target.brokeShield === true || addition.brokeShield === true;
+  target.coalescedCount = total;
+  if (addition.after) target.after = addition.after;
+}
+
+function presentedTickFromCoverage(coverage) {
+  if (Number.isFinite(coverage?.presentedTick)) return Math.floor(coverage.presentedTick + 1e-6);
+  if (Number.isFinite(coverage?.presentedTimeS)) return Math.floor(coverage.presentedTimeS * 60 + 1e-5);
+  return coverage?.coverageTick;
 }
 
 export function createRequiredCombatOutcomeProducer({ capacity = 256 } = {}) {
@@ -210,6 +358,8 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch }
   let coverageTick = -1;
   let gameplayCommit = 0;
   let coveredSequence = 0;
+  let presentedTick = -1;
+  let presentedTimeS = NaN;
   let draining = false;
   const waiting = new Map();
   const stats = { overflow: 0, invalid: 0, stale: 0, superseded: 0, dispatchDeferrals: 0, dispatchFailures: 0 };
@@ -224,6 +374,8 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch }
     coverageTick = -1;
     gameplayCommit = 0;
     coveredSequence = 0;
+    presentedTick = -1;
+    presentedTimeS = NaN;
     return true;
   }
 
@@ -231,10 +383,27 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch }
     if (draining) return;
     draining = true;
     try {
+      const releaseTick = Math.min(coverageTick, presentedTick);
       while (true) {
         const record = waiting.get(sequence + 1);
-        if (!record || record.tick > coverageTick || record.gameplayCommit > gameplayCommit
+        if (!record || record.tick > releaseTick || record.gameplayCommit > gameplayCommit
           || record.sequence > coveredSequence) break;
+        if (record.coalescedInto != null) {
+          sequence = record.sequence;
+          waiting.delete(sequence);
+          continue;
+        }
+        if (coalescibleImpact(record)) {
+          const lookAhead = Math.min(coveredSequence, record.sequence + capacity);
+          for (let nextSequence = record.sequence + 1; nextSequence <= lookAhead; nextSequence++) {
+            const later = waiting.get(nextSequence);
+            if (!later || later.coalescedInto != null || later.tick > releaseTick
+              || later.gameplayCommit > gameplayCommit || !coalescibleImpact(later)
+              || !sameImpactTarget(record, later)) continue;
+            mergeImpactPayload(record, later);
+            later.coalescedInto = record.sequence;
+          }
+        }
         const dispatchEpoch = epoch;
         const start = record.kind === 'ai:telegraph' && isRequiredDoctrineDangerTell(record.payload, record.payload.targetId);
         let superseded = start && coverageTick > record.payload.tick + record.payload.durationTicks;
@@ -259,7 +428,7 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch }
         try {
           // A scene can temporarily be unable to show a covered outcome during recovery.
           // Keep the record and the rest of its prefix queued until dispatch completes.
-          if (!superseded && dispatch(record, { epoch, coverageTick }) === false) {
+          if (!superseded && dispatch(record, { epoch, coverageTick, presentedTick, presentedTimeS }) === false) {
             stats.dispatchDeferrals++;
             break;
           }
@@ -323,6 +492,8 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch }
     coverageTick = coverage.coverageTick;
     gameplayCommit = coverage.gameplayCommit;
     coveredSequence = outcomeSequence;
+    presentedTick = Math.min(coverageTick, presentedTickFromCoverage(coverage));
+    presentedTimeS = Number.isFinite(coverage.presentedTimeS) ? coverage.presentedTimeS : NaN;
     drain();
     return true;
   }

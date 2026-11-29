@@ -599,6 +599,7 @@ export function createRepresentativeCombatActorView() {
   const poseEntities = [];
   const byId = new Map();
   const incoming = new Map();
+  const removals = new Map();
   let handbacks = new Map();
   let nextHandbacks = new Map();
   let epoch = 0;
@@ -610,6 +611,7 @@ export function createRepresentativeCombatActorView() {
     poseEntities.length = 0;
     byId.clear();
     incoming.clear();
+    removals.clear();
     handbacks.clear();
     nextHandbacks.clear();
     epoch = sequence = coverageTick = 0;
@@ -649,6 +651,7 @@ export function createRepresentativeCombatActorView() {
       && (frame.sequence <= sequence || frame.coverageTick < coverageTick))) return false;
     const { rows } = frame;
     if (epoch !== frame.epoch) clear();
+    const previousActors = [...byId.values()];
     poseEntities.length = 0;
     const adjacent = sequence > 0 && coverageTick + 1 === frame.coverageTick;
     for (let i = 0; i < frame.rowCount; i++) {
@@ -704,6 +707,12 @@ export function createRepresentativeCombatActorView() {
       byId.set(id, actor);
       entities.push(actor);
     }
+    for (const old of previousActors) {
+      if (!incoming.has(old.id) && !nextHandbacks.has(old.id)) {
+        removals.set(old.id, { generation: old.occupantGeneration, tick: frame.coverageTick });
+      }
+    }
+    while (removals.size > 512) removals.delete(removals.keys().next().value);
     incoming.clear();
     [handbacks, nextHandbacks] = [nextHandbacks, handbacks];
     nextHandbacks.clear();
@@ -739,6 +748,10 @@ export function createRepresentativeCombatActorView() {
       const actor = handbacks.get(id);
       return actor !== undefined && actor.occupantGeneration === generation
         && (birthTick === undefined || actor.birthTick === birthTick);
+    },
+    removedAt(id, generation) {
+      const row = removals.get(id);
+      return row && (generation == null || row.generation === generation) ? row : null;
     },
     get handbackPoses() { return handbacks; },
     get epoch() { return epoch; },

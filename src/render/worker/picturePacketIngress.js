@@ -289,7 +289,10 @@ export function createPicturePacketIngress(port, admissionGeneration, lifecycleG
       if (!waitingForDescriptor && (frame.epoch !== shown?.epoch || frame.sequence !== shown.sequence)
         && !view.applyAccepted(frame, admissionGeneration)) return null;
       view.present(wallNowMs(), timeScale);
-      const observation = picture.begin(view.observation, sequence, lifecycleGeneration);
+      const presentedObservation = view.observation
+        ? { ...view.observation, presentedTimeS: view.presentedTimeS }
+        : view.observation;
+      const observation = picture.begin(presentedObservation, sequence, lifecycleGeneration);
       if (!observation) return null;
       // Recipes borrow the worker-local layers only for synchronous submission.
       const { projectiles, actors, beams, line, acquisition } = view;

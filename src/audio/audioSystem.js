@@ -2952,7 +2952,11 @@ export const audio = {
             && beam.beamBurst !== p.beamBurst)) return;
       this._stopBeam(p?.ownerId, p?.ownerGeneration);
     }, { committedPresentation: true });
-    bus.on('projectile:hit', (p) => this._onHit(p, false));
+    const committedImpact = (fn) => (p) => {
+      if (p?.reliableGameplayFact === true) return;
+      fn(p);
+    };
+    bus.on('projectile:hit', committedImpact((p) => this._onHit(p, false)), { committedPresentation: true });
     // A hostile round crossed the player's near-miss tube without hitting — physics already
     // dedupes per projectile; audio owns the supersonic crack that makes "inches" felt.
     bus.on('projectile:nearMiss', (p) => this._onNearMissAudio(p));
@@ -2964,7 +2968,7 @@ export const audio = {
       if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
       this.play('sfx_cm_chaff', { position: { x: pos.x, z: pos.z }, gain: 0.45 });
     });
-    bus.on('combat:damage', (p) => this._onDamage(p), { presentation: true });
+    bus.on('combat:damage', committedImpact((p) => this._onDamage(p)), { committedPresentation: true });
     // Contact sound rides the physics authority's receipt: `physics:impact` is the single
     // emit per contact on every backend (the legacy `collision` twin was retired — its
     // fields were a strict subset of the pooled payload's, and the pair+tick dedupe window
@@ -3014,11 +3018,11 @@ export const audio = {
       const position = pos || (target ? { x: target.pos.x, z: target.pos.z } : null);
       this.play('sfx_shield_restore', { position, gain: isPlayer ? 0.8 : 0.4 });
     });
-    bus.on('entity:killed', (p) => this._onKilled(p), { presentation: true });
+    bus.on('entity:killed', committedImpact((p) => this._onKilled(p)), { committedPresentation: true });
     // WS5: the room answers — one massive resonant punctuation when the player kills with a
     // thrown rock, a wall or a hazard. The 0.35 s cooldown collapses a bowling multi-kill into
     // a single hit instead of clipped stacking.
-    bus.on('entity:killed', (p) => {
+    bus.on('entity:killed', committedImpact((p) => {
       if (!isEnvironmentalKillPayload(p, this.state && this.state.playerId)) return;
       const rtK = this.rt;
       if (!rtK) return;
@@ -3026,7 +3030,7 @@ export const audio = {
       if (Number.isFinite(rtK._roomKillLastS) && nowK - rtK._roomKillLastS < 0.35) return;
       rtK._roomKillLastS = nowK;
       this.play('sfx_room_kill_punch', { position: p && p.pos, gain: 0.85 });
-    }, { presentation: true });
+    }), { committedPresentation: true });
     bus.on('entity:destroyed', (p) => this._onDestroyed(p), { presentation: true });
     // X4 boss read: a boss body's spawn/end is the music's own event, not a per-frame scan.
     // A capital boss or an arena boss (bossDressing) enters the boss stem; its death releases it.
@@ -3052,7 +3056,7 @@ export const audio = {
       }
     };
     bus.on('entity:spawned', noteBossSpawn, { presentation: true });
-    bus.on('entity:killed', noteBossEnd, { presentation: true });
+    bus.on('entity:killed', committedImpact(noteBossEnd), { committedPresentation: true });
     bus.on('entity:destroyed', noteBossEnd, { presentation: true });
     // A capital fight ends by its own event, not always by the boss body's death packet.
     bus.on('capitalBoss:ended', () => {

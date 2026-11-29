@@ -3037,14 +3037,18 @@ export const vfx = {
     add('tether:released', (p) => this._onTetherRelease(p));
     add('tether:releaseRated', (p) => this._onTetherReleaseRated(p));
     add('tether:broken', (p) => { this._onTetherSnap(p); this._onArcadeCausalReceipt('tether:broken', p); });
+    const committedImpact = (fn) => (p) => {
+      if (p?.reliableGameplayFact === true) return;
+      fn(p);
+    };
     add('combat:fire', (p) => this._onFire(p), { committedPresentation: true });
     add('combat:beamStop', (p) => this._onBeamStop(p), { committedPresentation: true });
-    add('projectile:hit', (p) => this._onProjectileHit(p));
+    add('projectile:hit', committedImpact((p) => this._onProjectileHit(p)), { committedPresentation: true });
     add('projectile:bank', (p) => this._onArcadeBankShot(p, 'projectile:bank'));
     add('projectile:ricochet', (p) => this._onArcadeBankShot(p, 'projectile:ricochet'));
     add('combat:bankShot', (p) => this._onArcadeBankShot(p, 'combat:bankShot'));
     add('combat:bounceContinued', (p) => this._onArcadeBankShot(p, 'combat:bounceContinued'));
-    add('combat:damage', (p) => this._onDamage(p));
+    add('combat:damage', committedImpact((p) => this._onDamage(p)), { committedPresentation: true });
     add('combat:weakPointHit', (p) => this._onWeakPointHit(p));
     add('physics:impact', (p) => { this._onPhysicsImpact(p); this._onChainPhysicsImpact(p); });
     // A01-02 — the Foundry freight lane publishes its endpoints on warning; the lane lights
@@ -3094,7 +3098,7 @@ export const vfx = {
       records.set(p, record);
       if (presentation) records.set(presentation, record);
     });
-    add('entity:killed', (p) => { clearTumbleCadenceFor(p); this._forgetMomentumSinkEntity(p); this._markEntityCacheDirty(); this._onKilled(p); this._onChainEntityKilled(p); }, { presentation: true });
+    add('entity:killed', committedImpact((p) => { clearTumbleCadenceFor(p); this._forgetMomentumSinkEntity(p); this._markEntityCacheDirty(); this._onKilled(p); this._onChainEntityKilled(p); }), { committedPresentation: true });
     // Packet 08: the kill's successor hull fails for a window, then ruptures once. The sim owns
     // the schedule; presentation only holds the already-queued death explosion for it.
     add('dyingHull:begin', (p) => this._onDyingHullBegin(p), { presentation: true });

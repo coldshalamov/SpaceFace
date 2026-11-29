@@ -1585,9 +1585,13 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       this.isDeathBellFrameHeld(state); // reject an old occurrence on a different route
     });
 
+    const committedImpact = (fn) => (p) => {
+      if (p?.reliableGameplayFact === true) return;
+      fn(p);
+    };
     // Spec2/02 §3 exact feel rules: shield-break 40 ms hit-stop + 0.3 trauma if player involved;
     // armor/hull hits get NO hit-stop (only trauma for player-as-target); big damage gets a micro dip.
-    bus.on('combat:damage', (p) => {
+    bus.on('combat:damage', committedImpact((p) => {
       if (!p) return;
       this._onPlayerBlow(p);
       if (p.origin && p.origin.kind === 'collision') return;
@@ -1655,11 +1659,11 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       const dur = isPlayer ? HS_HEAVY * 1.3 : HS_HEAVY * 0.6;
       const fov = isPlayer ? FOV_PUNCH_HEAVY : FOV_PUNCH_HEAVY * 0.4;
       this._trigger(dur, fov, isPlayer ? VIG_HEAVY : 0, isPlayer ? 'hit' : null, 'hitFov');
-    }, { presentation: true });
+    }), { committedPresentation: true });
 
     // Spec2/02 §3: small kill = 60 ms hit-stop + kill-cam kiss; capital kill = 0.5 trauma scaled
     // 1/d² (max 0.5 at ≤ 400 wu) + 800 ms hit-stop window. Player involvement required for the kiss.
-    bus.on('entity:killed', (p) => {
+    bus.on('entity:killed', committedImpact((p) => {
       if (!p) return;
       const playerInvolved = (p.killerId === state.playerId) || (p.id === state.playerId);
       const ctrl = this.state.render && this.state.render.cameraCtrl;
@@ -1716,7 +1720,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
           hold: !swarm,
         });
       }
-    }, { presentation: true });
+    }), { committedPresentation: true });
 
     // Player death is the single biggest beat in the game — long dip, big FOV punch, red wash,
     // and a death cam (PQ-159.02) so the wreck is a picture, not a cut.

@@ -48,7 +48,11 @@ import { createAdventurePlacePictureCollector } from '../runtime/adventurePlaceP
 import { createAdventureFieldPictureCollector } from '../runtime/adventureFieldPicture.js';
 import { createAdventureFarPictureCollector } from '../runtime/adventureFarPicture.js';
 import { createCombatLineAcquisitionWriter } from '../runtime/combatLineFrames.js';
-import { createRequiredCombatOutcomeProducer, isRequiredCombatOutcome } from '../runtime/requiredCombatOutcomes.js';
+import {
+  combatImpactCueKeepsReliableFact,
+  createRequiredCombatOutcomeProducer,
+  isRequiredCombatOutcome,
+} from '../runtime/requiredCombatOutcomes.js';
 import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
 import { writeCommittedCombatFrame } from '../runtime/committedCombatFrame.js';
 import {
@@ -422,12 +426,15 @@ function captureRequiredCombatOutcome(state, event, receipt) {
     ? { ...p, to: receipt.to } : p;
   // A exhausted presentation queue cannot interrupt the simulation's own bus delivery.
   // A refused record stays on the existing reliable reply and the capacity failure is counted.
-  return requiredOutcomes.capture({
+  const captured = requiredOutcomes.capture({
     kind: event.t, tick: state.tick, world: combatDrawSector, run: state.run?.seed ?? state.meta?.seed ?? null,
     actionSequence: p.lineActionReceipt?.sequence ?? null,
     admissionGeneration: combatDrawAdmission, mode: event.m, enterSerial: event.es,
     payload, nativeImpact: event.nativeImpact === true,
   });
+  // Impact receipts are gameplay facts as well as paint. Credits, XP, contracts and
+  // UI receipts keep their reliable copy; only their render/audio layer moves here.
+  return captured && !combatImpactCueKeepsReliableFact(event.t);
 }
 
 function retryRequiredOutcomeCredit() {

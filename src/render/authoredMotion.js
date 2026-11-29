@@ -1249,6 +1249,10 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
     if (indexedGateId == null) return;
     dispatch('gate:reset', indexedGateId, payload, indexing);
   };
+  const committedImpact = (fn) => (p) => {
+    if (p?.reliableGameplayFact === true) return;
+    fn(p);
+  };
   const unsubs = [
     bus.on('scan:pulse', onScanPulse),
     bus.on('mining:start', onMiningStart),
@@ -1270,7 +1274,7 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
     bus.on('service:started', onServiceStarted),
     bus.on('service:completed', onServiceDone),
     bus.on('service:aborted', onServiceAborted),
-    bus.on('combat:damage', onCombatDamage, { presentation: true }),
+    bus.on('combat:damage', committedImpact(onCombatDamage), { committedPresentation: true }),
     bus.on('hullBurst:hit', onHullBurstHit),
     bus.on('service:completed', onRepairCompleted),
     bus.on('hull:fractured', onHullFractured),

@@ -1742,14 +1742,18 @@ export function createShipMicroMotionTracker() {
   function bindEvents(bus) {
     if (!bus || typeof bus.on !== 'function') return;
     busRef = bus;
-    busSubscribers.push(bus.on('entity:killed', onKilled, { presentation: true }));
+    const committedImpact = (fn) => (p) => {
+      if (p?.reliableGameplayFact === true) return;
+      fn(p);
+    };
+    busSubscribers.push(bus.on('entity:killed', committedImpact(onKilled), { committedPresentation: true }));
     busSubscribers.push(bus.on('entity:spawned', onSpawned, { presentation: true }));
     busSubscribers.push(bus.on('sector:enter', clearSpiralMemory));
     busSubscribers.push(bus.on('save:loaded', clearRunScopedPresentationState));
     busSubscribers.push(bus.on('game:newGame', clearRunScopedPresentationState));
     busSubscribers.push(bus.on('combat:fire', onFire));
     busSubscribers.push(bus.on('weapons:vent', onVent));
-    busSubscribers.push(bus.on('combat:damage', onDamage, { presentation: true }));
+    busSubscribers.push(bus.on('combat:damage', committedImpact(onDamage), { committedPresentation: true }));
     busSubscribers.push(bus.on('combat:tumbled', onTumbled, { presentation: true }));
     busSubscribers.push(bus.on('massline:tumbleEnd', onTumbleEnd, { presentation: true }));
     busSubscribers.push(bus.on('physics:impact', onImpact, { presentation: true }));

@@ -2,9 +2,12 @@ import { createCombatDrawPacketWriter } from './combatDrawPacket.js';
 import { createCombatLineAcquisitionWriter } from './combatLineFrames.js';
 import { createProjectileDrawWriter } from './projectileDrawFrames.js';
 import {
+  COMMITTED_IMPACT_CUE_EVENTS,
   createRequiredCombatOutcomeConsumer,
   createRequiredCombatOutcomeProducer,
   isRequiredCombatOutcome,
+  presentedCombatCuePayload,
+  snapshotCombatImpactCue,
   snapshotDoctrineTell,
 } from './requiredCombatOutcomes.js';
 import { snapshotWeaponOutcome } from './requiredWeaponOutcomes.js';
@@ -26,6 +29,7 @@ export function createLocalCombatPublication(state, physics, bus, fixedDt, prese
     get active() { return currentWorld() && actorView.active; },
     owns: actorView.owns,
     handedBack: actorView.handedBack,
+    removedAt: actorView.removedAt,
     coversStructuralHandback: () => true,
     get handbackPoses() { return actorView.handbackPoses; },
   };
@@ -59,10 +63,15 @@ export function createLocalCombatPublication(state, physics, bus, fixedDt, prese
   const outcomes = createRequiredCombatOutcomeProducer({ capacity: OUTCOME_CAPACITY });
   const presentation = createRequiredCombatOutcomeConsumer({
     capacity: OUTCOME_CAPACITY,
-    dispatch: ({ kind, payload }, coverage) => bus.emitCommittedPresentation(kind, {
-      ...payload, presentationCommitted: true,
-      presentationCoverageTick: coverage.coverageTick, presentationEpoch: coverage.epoch,
-    }),
+    dispatch: ({ kind, payload }, coverage) => {
+      const prepared = presentedCombatCuePayload(kind, payload, actorView, coverage.presentedTick);
+      if (prepared == null) return true;
+      bus.emitCommittedPresentation(kind, {
+        ...prepared, presentationCommitted: true,
+        presentationCoverageTick: coverage.coverageTick, presentationEpoch: coverage.epoch,
+      });
+      return true;
+    },
   });
 
   function currentWorld() {
@@ -133,6 +142,8 @@ export function createLocalCombatPublication(state, physics, bus, fixedDt, prese
     } else if ((kind === 'combat:fire' || kind === 'combat:beamStop')
         && isRequiredCombatOutcome(kind, payload, state.playerId)) {
       snapshot = snapshotWeaponOutcome(payload);
+    } else if (COMMITTED_IMPACT_CUE_EVENTS.has(kind) && isRequiredCombatOutcome(kind, payload, state.playerId)) {
+      snapshot = snapshotCombatImpactCue(state, kind, payload);
     } else return false;
     ensureWorld();
     const { staged, retained } = outcomes.getStats();
@@ -247,12 +258,7 @@ export function createLocalCombatPublication(state, physics, bus, fixedDt, prese
           state.weaponVfxProjectiles = projectileView.entities;
         }
         const batch = outcomes.pending();
-        if (batch) {
-          presentation.accept(batch);
-          presentation.cover(frameView.observation);
-          const credit = presentation.acknowledgement();
-          if (credit) outcomes.ack(credit);
-        }
+        if (batch) presentation.accept(batch);
       }
     }
     const shown = frameView.observation;
@@ -262,6 +268,11 @@ export function createLocalCombatPublication(state, physics, bus, fixedDt, prese
     const displayTime = shown.timeOrigin + shown.monotonicMs + phase * 1000;
     frameView.present(displayTime, state.timeScale, true,
       typeof presentedClock === 'function' ? presentedClock() : NaN);
+    if (Number.isFinite(frameView.presentedTimeS)
+        && presentation.cover({ ...shown, presentedTimeS: frameView.presentedTimeS })) {
+      const credit = presentation.acknowledgement();
+      if (credit) outcomes.ack(credit);
+    }
   }
 
   return {

@@ -78,7 +78,11 @@ import {
 } from '../../scripts/lib/simScenarioDriver.mjs';
 import { drainSimCommandEnvelopes } from '../../scripts/lib/simCommandChannel.mjs';
 import { reconcileLaneComponentSelection } from '../core/simLaneCommands.js';
-import { snapshotDoctrineTell } from './requiredCombatOutcomes.js';
+import {
+  COMMITTED_IMPACT_CUE_EVENTS,
+  snapshotCombatImpactCue,
+  snapshotDoctrineTell,
+} from './requiredCombatOutcomes.js';
 import { projectBridgeEvent, resolveEventEntityRef } from '../../scripts/lib/simEventBridge.mjs';
 import { createAuthoritativeRuntime } from './createAuthoritativeRuntime.js';
 import { createLiveFlightStep } from './liveFlightStep.js';
@@ -1876,6 +1880,9 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
         simTime: host.state.simTime,
         ...(killer ? { killerOccupantGeneration: killer.occupantGeneration ?? null } : {}),
       };
+    }
+    if (COMMITTED_IMPACT_CUE_EVENTS.has(type)) {
+      receipt = snapshotCombatImpactCue(host.state, type, receipt);
     }
     if (type === 'ai:telegraph' || (type === 'ai:doctrinePhase'
         && receipt?.doctrineId === 'detonator_run' && receipt?.phase === 'breakaway')) {

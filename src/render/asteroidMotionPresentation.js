@@ -514,7 +514,11 @@ export function createAsteroidMotionTracker() {
 
   function bindEvents(bus) {
     if (!bus || typeof bus.on !== 'function') return;
-    busSubscribers.push(bus.on('combat:damage', onDamage, { presentation: true }));
+    const committedImpact = (fn) => (p) => {
+      if (p?.reliableGameplayFact === true) return;
+      fn(p);
+    };
+    busSubscribers.push(bus.on('combat:damage', committedImpact(onDamage), { committedPresentation: true }));
     busSubscribers.push(bus.on('physics:impact', onImpact, { presentation: true }));
     busSubscribers.push(bus.on('combat:shockwavePass', onShockwavePass, { presentation: true }));
     // `mining:beamContact` is never emitted by the sim — the live beam lifecycle pair is

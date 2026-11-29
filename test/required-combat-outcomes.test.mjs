@@ -45,7 +45,7 @@ test('only the settled player-caused contact enters the required queue during a 
   const whip = { targetId: 40, targetGeneration: 9, impactorId: 58, impactorGeneration: 16,
     attackerId: 21, applied: 3.6, origin: { kind: 'massline_whip', id: 58 } };
   assert.equal(isRequiredCombatOutcome('combat:damage', whip, 21), true);
-  assert.equal(isRequiredCombatOutcome('combat:damage', { ...whip, impactorGeneration: null }, 21), false);
+  assert.equal(isRequiredCombatOutcome('combat:damage', { ...whip, impactorGeneration: null }, 21), true);
   assert.equal(isRequiredCombatOutcome('combat:damage', { ...whip, applied: 0 }, 21), false);
 });
 
