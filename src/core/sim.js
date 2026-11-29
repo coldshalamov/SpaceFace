@@ -16,6 +16,7 @@ import { createGameState } from './gameState.js';
 import { core as coreDefinition } from './coreSystem.js';
 import { partitionUpdateSystems } from './catchupPolicy.js';
 import { createAuthoritativeStepper } from './authoritativeSimStep.js';
+import { getSystemEventModeScope } from '../runtime/authoritativeSystemManifest.js';
 
 export const SIM_DT = 1 / 60;
 
@@ -189,7 +190,13 @@ export function createSimulation(options = {}) {
     init() {
       if (initialized) return registry;
       initialized = true;
-      for (const system of instances) if (system.init) system.init(ctx);
+      const scopeInit = typeof bus?.withInitModeScope === 'function';
+      for (const system of instances) {
+        if (!system.init) continue;
+        const modes = scopeInit ? getSystemEventModeScope(system.name) : null;
+        if (modes) bus.withInitModeScope(modes, () => system.init(ctx));
+        else system.init(ctx);
+      }
       return registry;
     },
     step(dt = SIM_DT) {

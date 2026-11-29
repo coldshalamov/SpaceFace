@@ -33,6 +33,7 @@ export const pl65LooseContainer = {
     this._unsubs = [];
     this._loose = new Map(); // containerId -> true once a loose container is marked
     this._popped = new Set();
+    this._lastIndexVersion = -1;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = (event, fn) => {
       const off = this.bus.on(event, fn);
@@ -41,12 +42,16 @@ export const pl65LooseContainer = {
     on('physics:impact', (p) => this._onImpact(p));
     on('tether:releaseRated', (p) => this._onYank(p));
     on('tether:whipImpact', (p) => this._onYank(p));
-    on('run:ended', () => { this._loose.clear(); this._popped.clear(); });
+    on('run:ended', () => { this._loose.clear(); this._popped.clear(); this._lastIndexVersion = -1; });
   },
 
   update(dt, state) {
     if (!state || !state.run || state.run.kind !== 'survival') return;
     if (state.run.phase !== 'active') return;
+    const indexVersion = state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1
+      ? state.entityIndex.version : -1;
+    if (indexVersion >= 0 && indexVersion === this._lastIndexVersion) return;
+    if (indexVersion >= 0) this._lastIndexVersion = indexVersion;
     const list = Array.isArray(state.entityList) ? state.entityList : [];
     for (const e of list) {
       if (!e || e.alive === false || !e.data) continue;

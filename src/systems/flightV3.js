@@ -335,7 +335,8 @@ export const flightV3 = {
       if (entity.type !== 'ship' && entity.type !== 'drone') continue;
       // A wake-handoff hauler keeps an authored cruise. Flight drag would change the
       // speed the pilot has to match, so this hull is not a flight craft.
-      if (entity.data && entity.data.wakeHaulerOf) continue;
+      // Riding stowaways shadow their container and have no independent drive.
+      if (entity.data && (entity.data.wakeHaulerOf || entity.data.ridingContainerId != null)) continue;
       // Abstract/dormant/aggregate stay under catch-up unless a wake carries intent.
       if (!entityNeedsFlightStep(entity)) continue;
       const ceresControl=consumeCeresBreakerControl(entity,state);

@@ -19,6 +19,7 @@ const finite = (n) => Number.isFinite(n) ? n : 0;
 const point = (v) => ({ x: finite(v?.x), z: finite(v?.z) });
 const idKey = (id) => `${typeof id}:${String(id)}`;
 const REFERENCE_HULL = SHIPS.find(s=>s.id==='ship_kestrel');
+const SHIP_MASS_BY_ID = new Map(SHIPS.map(s => [s.id, s.mass]));
 // THE WORLD ANSWERS (toy chest): who a body was, as the journal saw it at first observation. A live
 // hull carries its faction; a wreck remembers the hull it was (aftermathWrecks hulkFactionId); a
 // jettisoned cargo pod remembers what is inside. Unknown stays null - never guessed.
@@ -43,7 +44,7 @@ export function bindStuntEvidence(state) {
   activeState = state;
   let journal = JOURNALS.get(state);
   if (!journal) {
-    journal = { revision: EVIDENCE_REVISION, sequence: 0, lives: new Map(), roots: new Map(), bodies: new Map(), contacts: new Map(), constraints: new Map(), bridles: new Map(), withheld: 0,
+    journal = { revision: EVIDENCE_REVISION, sequence: 0, lives: new Map(), livesByEntity: new WeakMap(), roots: new Map(), bodies: new Map(), contacts: new Map(), constraints: new Map(), bridles: new Map(), withheld: 0,
       referenceMass: REFERENCE_HULL.mass, referenceCruise: getPropulsionProfile(REFERENCE_HULL.driveId).combatSpeed };
     JOURNALS.set(state, journal);
   }
@@ -55,21 +56,30 @@ export function resetStuntEvidence(state) { const sequence=JOURNALS.get(state)?.
 export function bodyLife(entity, state = activeState) {
   const j = journalFor(state);
   if (!entity || entity.id == null || !j) return null;
+  const cachedByEntity = j.livesByEntity && j.livesByEntity.get(entity);
+  if (cachedByEntity && cachedByEntity.entity === entity) return cachedByEntity;
   const key = idKey(entity.id);
   let life = j.lives.get(key);
-  if (life && life.entity === entity) return life;
+  if (life && life.entity === entity) {
+    if (j.livesByEntity) j.livesByEntity.set(entity, life);
+    return life;
+  }
   // A restored life is rebound only through restoreStuntEvidence, never by a reused numeric ID.
   const id = `life:${key}:${++j.sequence}`;
-  const cruise = ['ship','drone'].includes(entity.type) ? resolveGovernedCombatSpeed(entity, state) : j.referenceCruise;
+  const isCraft = entity.type === 'ship' || entity.type === 'drone';
+  const cruise = isCraft ? resolveGovernedCombatSpeed(entity, state) : j.referenceCruise;
+  const hullId = entity.data ? (entity.data.shipId ?? entity.data.defId) : undefined;
+  const shipMass = hullId !== undefined ? SHIP_MASS_BY_ID.get(hullId) : undefined;
   life = { id, entity, name: entity.name ?? entity.data?.name ?? String(entity.id), type: entity.type,
     mass: finite(entity.physicsBody?.mass ?? entity.mass), hull: finite(entity.hullMax ?? entity.hull),
-    dryMass: finite(SHIPS.find(s=>s.id===(entity.data?.shipId??entity.data?.defId))?.mass ?? entity.physicsBody?.mass ?? entity.mass),
+    dryMass: finite(shipMass ?? entity.physicsBody?.mass ?? entity.mass),
     encounterId: entity.data?.encounter?.id ?? entity.data?.encounterId ?? (entity.data?.runCohort==='survival'?`${state.run?.seed}:${entity.data.runWave}`:null),
     cruise, radius: Math.max(0.01, finite(entity.radius ?? entity.r ?? entity.size)),
     length: Math.max(0.02, finite(entity.hullLength ?? entity.length ?? (entity.radius ?? entity.r ?? entity.size) * 2)),
     factionId: lifeFactionId(entity), cargo: lifeCargo(entity),
     deathTick: entity.alive === false || entity.type === 'wreck' ? finite(state.tick) : null };
   j.lives.set(key, life);
+  if (j.livesByEntity) j.livesByEntity.set(entity, life);
   return life;
 }
 export function noteBodyDeath(entity, state = activeState) {
@@ -90,9 +100,11 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
   const j = journalFor(state);
   if (!j || !entity || state.entities?.get(entity.id)!==entity || !before || !after || !Number.isFinite(tick)) return null;
   if(tick>state.tick || tick<state.tick-480)return null;
+  const dvx = after.x - before.x;
+  const dvz = after.z - before.z;
+  if (!Number.isFinite(dvx) || !Number.isFinite(dvz) || (dvx * dvx + dvz * dvz) < 1e-16) return null;
   const life = bodyLife(entity, state);
-  const dv = { x: after.x - before.x, z: after.z - before.z };
-  if (!Number.isFinite(dv.x) || !Number.isFinite(dv.z) || Math.hypot(dv.x, dv.z) < 1e-8) return null;
+  const dv = { x: dvx, z: dvz };
   const delivered=root=>{
     for(const fn of IMPULSE_OBSERVERS.get(state)??[])fn({entity,before,after,provenance,tick,kind,root});
     return root;
@@ -400,7 +412,12 @@ export function pruneEvidence(state, tick, livesSweepEvery = 1) {
   // invisible to every read (bodyLife rebinds through its identity check), and the serialize
   // path prunes with the default cadence 1 before it reads, so saves are byte-identical.
   if (livesSweepEvery <= 1 || tick % livesSweepEvery === 0) {
-    for (const [id,l] of j.lives) if (state.entities?.get?.(l.entity.id)!==l.entity && !j.bodies.has(l.id)) j.lives.delete(id);
+    for (const [id,l] of j.lives) {
+      if (state.entities?.get?.(l.entity.id)!==l.entity && !j.bodies.has(l.id)) {
+        j.lives.delete(id);
+        if (j.livesByEntity) j.livesByEntity.delete(l.entity);
+      }
+    }
   }
 }
 export function closeFieldIntervals(state,tick) {
@@ -421,7 +438,10 @@ export function closeFieldIntervals(state,tick) {
   }
 }
 export function fieldEvidenceInput(entity,fields,state,profile=null) {
-  const j=journalFor(state),life=j?.lives.get(idKey(entity.id));
+  const j=journalFor(state);
+  if (!j || !entity) return null;
+  const cached = j.livesByEntity && j.livesByEntity.get(entity);
+  const life = (cached && cached.entity === entity) ? cached : j.lives.get(idKey(entity.id));
   if(!life||(!j.bodies.has(life.id)&&entity.type!=='projectile'))return null;
   let match=null;
   for(const f of fields){
@@ -461,7 +481,9 @@ export function restoreStuntEvidence(state,raw,remap=null,{append=false}={}) {
     // that body must never be replaced by a late callback from its earlier saved lifetime.
     if(append&&prior&&prior.id!==saved.id&&(j.bodies.has(prior.id)
       ||Object.values(j.projectiles?.shots||{}).some(shot=>shot.lifeId===prior.id)))continue;
-    j.lives.set(idKey(e.id),{...saved,entity:e});
+    const restored = {...saved,entity:e};
+    j.lives.set(idKey(e.id),restored);
+    if (j.livesByEntity) j.livesByEntity.set(e, restored);
   }
   const validLives=new Set([...j.lives.values()].map(l=>l.id));
   for(const [id,r] of (raw.roots??[]).slice(0,32))if((!append||!j.roots.has(id)&&j.roots.size<32)

@@ -215,10 +215,27 @@ function dispatchRange(fns, payload, event, start, end) {
 
 const PROFILED_IMPACT_EVENTS = new Set(['physics:impact', 'projectile:hit', 'combat:damage', 'entity:killed', 'entity:destroyed']);
 const IMPACT_PROFILE_LISTENER_LIMIT = 192;
+// Hot gameplay events eligible for mode-scoped dispatch partitioning. Lifecycle, reset, save,
+// sector, and UI events are deliberately excluded so mode transitions always reach every owner.
+const HOT_MODE_SCOPED_EVENTS = new Set([
+  'physics:impact',
+  'projectile:hit',
+  'combat:damage',
+  'entity:killed',
+  'entity:destroyed',
+  'entity:destroyedBatch',
+  'entity:spawned',
+  'entity:spawnedBatch',
+  'combat:fire',
+]);
 
 export function createBus() {
   const listeners = new Map(); // event -> Set<fn>
   const listenerSnapshots = new Map(); // event -> { dirty, fns }
+  const listenerModes = new Map(); // event -> Map<fn, Set<mode>> (hot events only)
+  const modeSnapshots = new Map(); // event -> Map<mode, { dirty, fns }>
+  let activeInitModes = null;
+  let dispatchMode = null;
   const presentationSets = new Map(); // event -> Set<fn> (presentation-tier listeners)
   const presentationSnaps = new Map();
   const committedPresentationSets = new Map();
@@ -312,6 +329,32 @@ export function createBus() {
   function invalidateSnapshot(snaps, event) {
     const snap = snaps.get(event);
     if (snap) snap.dirty = true;
+    if (snaps === listenerSnapshots) {
+      const mSnaps = modeSnapshots.get(event);
+      if (mSnaps) {
+        for (const ms of mSnaps.values()) ms.dirty = true;
+      }
+    }
+  }
+
+  function withInitModeScope(modes, fn) {
+    const prev = activeInitModes;
+    activeInitModes = modes instanceof Set ? modes : (Array.isArray(modes) ? new Set(modes) : null);
+    try {
+      return fn();
+    } finally {
+      activeInitModes = prev;
+    }
+  }
+
+  function setDispatchMode(mode) {
+    const prev = dispatchMode;
+    dispatchMode = typeof mode === 'string' && mode ? mode : null;
+    return prev;
+  }
+
+  function getDispatchMode() {
+    return dispatchMode;
   }
 
   function on(event, fn, opts = null) {
@@ -322,6 +365,19 @@ export function createBus() {
     let set = table.get(event);
     if (!set) { set = new Set(); table.set(event, set); }
     set.add(fn);
+    if (!committed && !presentation && HOT_MODE_SCOPED_EVENTS.has(event)) {
+      const scopedModes = opts?.modes
+        ? (opts.modes instanceof Set ? opts.modes : new Set(opts.modes))
+        : activeInitModes;
+      if (scopedModes) {
+        let evModes = listenerModes.get(event);
+        if (!evModes) { evModes = new Map(); listenerModes.set(event, evModes); }
+        evModes.set(fn, scopedModes);
+      } else {
+        const evModes = listenerModes.get(event);
+        if (evModes) evModes.delete(fn);
+      }
+    }
     invalidateSnapshot(snaps, event);
     return () => off(event, fn);
   }
@@ -331,7 +387,16 @@ export function createBus() {
       [committedPresentationSets, committedPresentationSnaps]]) {
       const set = table.get(event);
       if (!set) continue;
-      if (set.delete(fn)) invalidateSnapshot(snaps, event);
+      if (set.delete(fn)) {
+        if (table === listeners) {
+          const evModes = listenerModes.get(event);
+          if (evModes) {
+            evModes.delete(fn);
+            if (evModes.size === 0) listenerModes.delete(event);
+          }
+        }
+        invalidateSnapshot(snaps, event);
+      }
       if (set.size === 0) table.delete(event);
     }
   }
@@ -354,6 +419,29 @@ export function createBus() {
   function snapshotListeners(table, snaps, event) {
     const set = table.get(event);
     if (!set || set.size === 0) return null;
+    if (table === listeners && dispatchMode !== null) {
+      const evModes = listenerModes.get(event);
+      if (evModes && evModes.size > 0) {
+        let mSnaps = modeSnapshots.get(event);
+        if (!mSnaps) { mSnaps = new Map(); modeSnapshots.set(event, mSnaps); }
+        let mSnap = mSnaps.get(dispatchMode);
+        if (!mSnap) {
+          mSnap = { dirty: true, fns: null };
+          mSnaps.set(dispatchMode, mSnap);
+        }
+        if (mSnap.dirty) {
+          const fns = [];
+          const mode = dispatchMode;
+          set.forEach((fn) => {
+            const allowed = evModes.get(fn);
+            if (!allowed || allowed.has(mode)) fns.push(fn);
+          });
+          mSnap.fns = fns.length ? fns : null;
+          mSnap.dirty = false;
+        }
+        return mSnap.fns;
+      }
+    }
     let snap = snaps.get(event);
     if (!snap) {
       snap = { dirty: true, fns: null };
@@ -987,6 +1075,10 @@ export function createBus() {
   function clear() {
     listeners.clear();
     listenerSnapshots.clear();
+    listenerModes.clear();
+    modeSnapshots.clear();
+    activeInitModes = null;
+    dispatchMode = null;
     presentationSets.clear();
     presentationSnaps.clear();
     committedPresentationSets.clear();
@@ -1038,6 +1130,7 @@ export function createBus() {
     setPayloadSnapshot, setPayloadRelease,
     beginStep, drainStepDeferred, endStep, pendingStepDeferredCount,
     beginSpawnedBatchWindow, endSpawnedBatchWindow,
+    withInitModeScope, setDispatchMode, getDispatchMode,
     _listeners: listeners,
   };
 }

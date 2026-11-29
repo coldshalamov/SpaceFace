@@ -1,4 +1,5 @@
 import { runBootInitializers } from '../core/bootSystemInit.js';
+import { getSystemEventModeScope } from './authoritativeSystemManifest.js';
 
 /** Dependents release their scene/GPU references before the owner providing them. */
 export const TEARDOWN_DEPENDENCIES = Object.freeze([
@@ -132,12 +133,16 @@ export function createSystemLifecycle({
     phase = 'initializing';
     const attempted = [];
     try {
+      const bus = context && context.bus;
+      const scopeInit = typeof bus?.withInitModeScope === 'function';
       for (const system of initSystems) {
         if (!system || typeof system.init !== 'function') continue;
         // Record before invoking init: a hook can install listeners and then throw, so its destroy
         // hook is part of the partial-init rollback boundary too.
         attempted.push(system);
-        system.init(context);
+        const modes = scopeInit ? getSystemEventModeScope(system.name) : null;
+        if (modes) bus.withInitModeScope(modes, () => system.init(context));
+        else system.init(context);
       }
       phase = 'active';
     } catch (error) {

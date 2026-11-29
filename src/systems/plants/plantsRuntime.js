@@ -637,7 +637,23 @@ const PLANTS = Object.freeze([
 
 const CHILD_OWNERS = new WeakMap();
 const ownsContext = (runtime) => Object.hasOwn(runtime, '_ctx') && runtime._ctx != null;
-const RESET_EVENTS = new Set(['game:new', 'game:newGame', 'save:loaded', 'sector:exit']);
+const RESET_EVENTS = new Set(['game:new', 'game:newGame', 'save:loaded', 'save:restoring', 'sector:exit', 'run:ended']);
+
+function plantDoorOf(plant) {
+  const modes = plant && plant.modes;
+  if (Array.isArray(modes)) {
+    const hasSwarm = modes.includes('swarm');
+    const hasFlight = modes.includes('flight');
+    if (hasSwarm && !hasFlight) return 'swarm';
+    if (hasSwarm && hasFlight) return 'all';
+  }
+  return 'flight';
+}
+
+function liveDoorFor(state) {
+  return state && state.run && state.run.kind === 'survival' && isSwarmRuleset(state.run.ruleset)
+    ? 'swarm' : 'flight';
+}
 
 // Returns true when the plant came up clean. Init failures are logged and the child is
 // simply not owned; one bad plant never takes the boot down.
@@ -661,16 +677,73 @@ export const plantsRuntime = {
     if (ownsContext(this)) return;
     this._ctx = ctx;
     this._boundPlants = [];
-    // Campaign plants subscribe to sector entry and gameplay directly. Suppress their
-    // handlers in standalone Circuits while still delivering run and sector cleanup.
-    const plantBus = Object.create(ctx.bus);
-    plantBus.on = (event, listener, options) => ctx.bus.on(event, RESET_EVENTS.has(event) ? listener : (payload) => {
-      if (!isRacingCorridorSession(ctx.state)) return listener(payload);
-      return undefined;
-    }, options);
-    const plantContext = { ...ctx, bus: plantBus };
+    // Multiplexed door-aware event hub: all 300+ plants share ONE ctx.bus subscription per
+    // event name instead of ~90 individual closures on physics:impact and ~60 on entity:killed.
+    // On emit, the racing-corridor check and active door ('swarm' vs 'flight') run once, and
+    // only plants belonging to the active door (plus RESET_EVENTS / dual-door plants) run.
+    const eventHub = new Map(); // event -> { all: [], swarm: [], flight: [], off: fn }
+    this._eventHub = eventHub;
+
+    const invokeList = (list, payload, event) => {
+      if (!list || list.length === 0) return;
+      for (let i = 0; i < list.length; i++) {
+        const entry = list[i];
+        try {
+          entry.fn(payload, event);
+        } catch (err) {
+          reportPlantFailure(entry.name, err);
+        }
+      }
+    };
+
+    const ensureChannel = (event) => {
+      let channel = eventHub.get(event);
+      if (channel) return channel;
+      channel = { all: [], swarm: [], flight: [], off: null };
+      const dispatcher = (payload, evName) => {
+        if (channel.all.length > 0) invokeList(channel.all, payload, evName);
+        if (isRacingCorridorSession(ctx.state)) return;
+        const doorList = liveDoorFor(ctx.state) === 'swarm' ? channel.swarm : channel.flight;
+        if (doorList.length > 0) invokeList(doorList, payload, evName);
+      };
+      channel.off = ctx.bus.on(event, dispatcher);
+      eventHub.set(event, channel);
+      return channel;
+    };
+
+    const removeFromBucket = (event, channel, bucket, record) => {
+      const idx = bucket.indexOf(record);
+      if (idx >= 0) bucket.splice(idx, 1);
+      if (channel.all.length === 0 && channel.swarm.length === 0 && channel.flight.length === 0) {
+        if (typeof channel.off === 'function') channel.off();
+        eventHub.delete(event);
+      }
+    };
+
+    const makePlantBus = (door, plantName) => {
+      const plantBus = Object.create(ctx.bus);
+      plantBus.on = (event, listener, options) => {
+        if (options != null) {
+          return ctx.bus.on(event, RESET_EVENTS.has(event) ? listener : (payload) => {
+            if (!isRacingCorridorSession(ctx.state)) return listener(payload);
+            return undefined;
+          }, options);
+        }
+        const channel = ensureChannel(event);
+        const bucket = RESET_EVENTS.has(event) || door === 'all'
+          ? channel.all
+          : (door === 'swarm' ? channel.swarm : channel.flight);
+        const record = { fn: listener, name: plantName };
+        bucket.push(record);
+        return () => removeFromBucket(event, channel, bucket, record);
+      };
+      return plantBus;
+    };
+
     for (const plant of PLANTS) {
       if (typeof plant.init !== 'function' || CHILD_OWNERS.has(plant)) continue;
+      const door = plantDoorOf(plant);
+      const plantContext = { ...ctx, bus: makePlantBus(door, plant.name || 'plant') };
       if (safeRun(plant.name, () => plant.init(plantContext))) {
         CHILD_OWNERS.set(plant, this);
         this._boundPlants.push(plant);
@@ -685,9 +758,12 @@ export const plantsRuntime = {
     // walked during a Swarm run, so campaign vignettes cost nothing there.
     this._plantsByDoor = { flight: [], swarm: [] };
     for (const p of this._updatablePlants) {
-      const modes = p.modes;
-      if (Array.isArray(modes) && modes.includes('swarm') && !modes.includes('flight')) {
+      const door = plantDoorOf(p);
+      if (door === 'swarm') {
         this._plantsByDoor.swarm.push(p);
+      } else if (door === 'all') {
+        this._plantsByDoor.swarm.push(p);
+        this._plantsByDoor.flight.push(p);
       } else {
         this._plantsByDoor.flight.push(p);
       }
@@ -698,8 +774,7 @@ export const plantsRuntime = {
     if (isRacingCorridorSession(state)) return;
     // Only plants that have an update are walked (most are event-only), and only the list
     // for the live door: a survival-ruleset run walks 'swarm', everything else 'flight'.
-    const door = state.run && state.run.kind === 'survival' && isSwarmRuleset(state.run.ruleset)
-      ? 'swarm' : 'flight';
+    const door = liveDoorFor(state);
     const plants = this._boundPlants === this._initBoundPlants
       ? this._plantsByDoor[door]
       : this._boundPlants;
@@ -726,6 +801,13 @@ export const plantsRuntime = {
       if (CHILD_OWNERS.get(plant) !== this) continue;
       if (typeof plant.destroy === 'function') safeRun(plant.name, () => plant.destroy());
       CHILD_OWNERS.delete(plant);
+    }
+    if (this._eventHub) {
+      for (const channel of this._eventHub.values()) {
+        if (typeof channel.off === 'function') channel.off();
+      }
+      this._eventHub.clear();
+      this._eventHub = null;
     }
     this._boundPlants = [];
     this._initBoundPlants = null;

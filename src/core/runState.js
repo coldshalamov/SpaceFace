@@ -189,10 +189,84 @@ export function createRunState({ kind = 'adventure', ruleset = null, seed = 0 } 
 // caller's run and its nested history still need to be validated in full.
 const REQUIRED_RUN_KEYS = Object.keys(createRunState());
 const REQUIRED_RUN_KEY_SET = new Set(REQUIRED_RUN_KEYS);
+const REQUIRED_MANDATORY_COUNT = REQUIRED_RUN_KEYS.length - (REQUIRED_RUN_KEY_SET.has('retireToken') ? 1 : 0);
 // OVH-01a: the pilot record is optional (absent on adventure/inactive envelopes and on runs
 // begun before the tree existed) but never unknown.
 const OPTIONAL_RUN_KEY_SET = new Set(['pilot']);
 const PILOT_KEY_SET = new Set(['points', 'nodes', 'banked', 'offer']);
+const VALID_RUN_RESULT = Object.freeze({ ok: true, issues: Object.freeze([]) });
+
+function isRunStateShallowValid(run) {
+  if (!run || typeof run !== 'object' || Array.isArray(run)) return false;
+  if (run.schemaVersion !== RUN_STATE_SCHEMA_VERSION) return false;
+  if (!KIND_SET.has(run.kind)) return false;
+  if (!PHASE_SET.has(run.phase)) return false;
+  if (!Number.isInteger(run.seed)) return false;
+  const rt = run.retireToken;
+  if (rt !== undefined && rt !== null && (!Number.isSafeInteger(rt) || rt < 1)) return false;
+  if (!Number.isInteger(run.wave) || !Number.isInteger(run.block) || !Number.isInteger(run.act)
+    || !Number.isInteger(run.xp) || !Number.isInteger(run.level) || !Number.isInteger(run.score)
+    || !Number.isInteger(run.credits) || !Number.isInteger(run.threatBudget)
+    || !Number.isInteger(run.spawnedThreat) || !Number.isInteger(run.resolvedThreat)) return false;
+  if (!Array.isArray(run.modifiers) || !Array.isArray(run.draftHistory)
+    || !Array.isArray(run.shopHistory) || !Array.isArray(run.arenaMutators)) return false;
+  if ((run.arenaId !== null && typeof run.arenaId !== 'string')
+    || (run.ruleset !== null && typeof run.ruleset !== 'string')
+    || (run.wavePlanId !== null && typeof run.wavePlanId !== 'string')
+    || (run.buildCode !== null && typeof run.buildCode !== 'string')) return false;
+  if (typeof run.practice !== 'boolean') return false;
+  const result = run.result;
+  if (result !== null && (typeof result !== 'object' || Array.isArray(result))) return false;
+  const style = run.style;
+  if (!style || typeof style !== 'object' || Array.isArray(style)
+    || typeof style.multiplier !== 'number' || !Number.isFinite(style.multiplier)
+    || !Array.isArray(style.recentCauses)) return false;
+  const telemetry = run.telemetry;
+  if (!telemetry || typeof telemetry !== 'object' || Array.isArray(telemetry)) return false;
+
+  let mandatorySeen = 0;
+  for (const key in run) {
+    if (!Object.prototype.hasOwnProperty.call(run, key)) continue;
+    if (REQUIRED_RUN_KEY_SET.has(key)) {
+      if (key !== 'retireToken') mandatorySeen++;
+    } else if (!OPTIONAL_RUN_KEY_SET.has(key)) {
+      return false;
+    }
+  }
+  if (mandatorySeen !== REQUIRED_MANDATORY_COUNT) return false;
+
+  if (Object.prototype.hasOwnProperty.call(run, 'pilot')) {
+    const pilot = run.pilot;
+    if (!pilot || typeof pilot !== 'object' || Array.isArray(pilot)) return false;
+    for (const key in pilot) {
+      if (!Object.prototype.hasOwnProperty.call(pilot, key)) continue;
+      if (!PILOT_KEY_SET.has(key)) return false;
+    }
+    const pts = pilot.points;
+    if (!pts || typeof pts !== 'object' || Array.isArray(pts)) return false;
+    for (const branch in pts) {
+      if (!Object.prototype.hasOwnProperty.call(pts, branch)) continue;
+      const val = pts[branch];
+      if (!branch || !Number.isInteger(val) || val < 0) return false;
+    }
+    const nodes = pilot.nodes;
+    if (!Array.isArray(nodes)) return false;
+    for (let i = 0; i < nodes.length; i++) {
+      if (typeof nodes[i] !== 'string' || !nodes[i]) return false;
+    }
+    if (!Number.isInteger(pilot.banked) || pilot.banked < 0) return false;
+    const offer = pilot.offer;
+    if (offer !== null) {
+      if (typeof offer !== 'object' || Array.isArray(offer)) return false;
+      if (!Array.isArray(offer.cards) || offer.cards.length > 3) return false;
+      for (let i = 0; i < offer.cards.length; i++) {
+        if (typeof offer.cards[i] !== 'string' || !offer.cards[i]) return false;
+      }
+      if (!Number.isInteger(offer.rerolls) || offer.rerolls < 0) return false;
+    }
+  }
+  return true;
+}
 
 export function validateRunState(run) {
   try {
@@ -205,7 +279,7 @@ export function validateRunState(run) {
 // Per-tick read-path validation. The live-run gates (liveSwarmRun on projectile,
 // propulsion and attrition paths) paid the full schema + non-JSON walk every
 // query — dozens of times per tick over the same run object. The schema/type
-// pass is cheap and runs on every call, so a write that corrupts the run inside
+// pass runs zero-allocation on every call, so a write that corrupts the run inside
 // a tick is seen by the next reader; only the deep non-JSON walk is memoized
 // per (run object, tick). The cache keys on object identity, so a freshly
 // committed run never sees a predecessor's verdict, and writer-side calls (a
@@ -215,8 +289,19 @@ const RUN_STATE_TICK_CACHE = new WeakMap();
 export function validateRunStateForTick(run, tick) {
   if (!run || typeof run !== 'object' || !Number.isFinite(tick)) return validateRunState(run);
   const t = tick | 0;
-  const shallow = validateRunStateInner(run, { skipNonJson: true });
-  if (!shallow.ok) return shallow;
+  let shallowOk = false;
+  try {
+    shallowOk = isRunStateShallowValid(run);
+  } catch {
+    shallowOk = false;
+  }
+  if (!shallowOk) {
+    try {
+      return validateRunStateInner(run, { skipNonJson: true });
+    } catch {
+      return { ok: false, issues: ['(root): invalid'] };
+    }
+  }
   const cached = RUN_STATE_TICK_CACHE.get(run);
   let deepIssues;
   if (cached && cached.tick === t) {
@@ -226,7 +311,7 @@ export function validateRunStateForTick(run, tick) {
     collectNonJsonIssues(run, deepIssues, [], []);
     RUN_STATE_TICK_CACHE.set(run, { tick: t, deepIssues });
   }
-  return deepIssues.length ? { ok: false, issues: deepIssues.slice() } : shallow;
+  return deepIssues.length ? { ok: false, issues: deepIssues.slice() } : VALID_RUN_RESULT;
 }
 
 function validateRunStateInner(run, opts = {}) {

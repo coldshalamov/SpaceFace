@@ -72,7 +72,17 @@ export function killCauseFromPayload(payload) {
   return KillCause.GENERIC;
 }
 
+const COMPACT_CAUSALITY_CACHE = new WeakMap();
+
 export function compactKillCausality(payload, playerId = null) {
+  const cacheable = payload && typeof payload === 'object';
+  if (cacheable) {
+    const cached = COMPACT_CAUSALITY_CACHE.get(payload);
+    if (cached && cached.playerId === playerId && cached.presentation === payload.presentation
+      && cached.cause === payload.cause && cached.killerId === payload.killerId) {
+      return cached.result;
+    }
+  }
   const presentation = payload && payload.presentation;
   const cause = killCauseFromPayload(payload);
   const playerCaused = presentation && typeof presentation.playerCaused === 'boolean'
@@ -87,12 +97,22 @@ export function compactKillCausality(payload, playerId = null) {
       ? KillSurface.TERRAIN
       : cause === KillCause.SHIP_COLLISION ? KillSurface.CRAFT : null;
 
-  return Object.freeze({
+  const result = Object.freeze({
     version: 1,
     cause,
     playerCaused,
     surface,
   });
+  if (cacheable) {
+    COMPACT_CAUSALITY_CACHE.set(payload, {
+      playerId,
+      presentation,
+      cause: payload.cause,
+      killerId: payload.killerId,
+      result,
+    });
+  }
+  return result;
 }
 
 export function killCauseFamily(cause) {

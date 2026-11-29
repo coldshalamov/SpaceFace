@@ -1,4 +1,5 @@
 import { createBootScheduler } from './bootScheduler.js';
+import { getSystemEventModeScope } from '../runtime/authoritativeSystemManifest.js';
 
 /** Ordered, cooperative counterpart to the existing synchronous init loop. Deliberately do NOT
  * await promises returned by init hooks: the original hook contract starts asynchronous resources
@@ -8,6 +9,8 @@ import { createBootScheduler } from './bootScheduler.js';
 export async function runBootInitializers(systems, context, options = {}, attempted = []) {
   const ordered = systems.filter((system) => system && typeof system.init === 'function');
   const scheduler = createBootScheduler(options);
+  const bus = context && context.bus;
+  const scopeInit = typeof bus?.withInitModeScope === 'function';
   const report = (completed, name) => {
     try { options.onProgress?.({ completed, total: ordered.length, name }); }
     catch { /* progress must not change initialization or rollback */ }
@@ -17,7 +20,10 @@ export async function runBootInitializers(systems, context, options = {}, attemp
   for (let index = 0; index < ordered.length; index++) {
     const system = ordered[index];
     attempted.push(system);
-    scheduler.measure(system.name || `system-${index + 1}`, () => system.init(context));
+    const modes = scopeInit ? getSystemEventModeScope(system.name) : null;
+    scheduler.measure(system.name || `system-${index + 1}`, () => (
+      modes ? bus.withInitModeScope(modes, () => system.init(context)) : system.init(context)
+    ));
     report(index + 1, system.name || '');
     const pending = scheduler.checkpoint();
     if (pending) await pending;
