@@ -941,15 +941,17 @@ test('a kill reaches ordinary listeners once whichever lane brings it first, eve
   // Fast copy: stamped with a tick whose tick/60 is NOT the event's sim time (frozen steps
   // advance the tick alone), then the reliable copy of the same death arrives later.
   receive({ kind: 'requiredGameplayFact', factKind: 'entity:killed', epoch: 1,
-    lifecycleGeneration: 0, tick: 900, payload: { id: 77, killerId: 1 } });
+    lifecycleGeneration: 0, tick: 900, payload: { id: 77, killerId: 1, occupantGeneration: 3, simTime: 12.4 } });
   receive(clockReply(1, {
     simTime: 12.5,
     events: [
-      { t: 'entity:killed', p: { id: 77, killerId: 1 }, s: 12.4 },
-      { t: 'entity:killed', p: { id: 78, killerId: 1 }, s: 12.4 },
+      { t: 'entity:killed', p: { id: 77, killerId: 1, occupantGeneration: 3, simTime: 12.4 }, s: 12.4 },
+      { t: 'entity:killed', p: { id: 78, killerId: 1, occupantGeneration: 1, simTime: 12.4 }, s: 12.4 },
+      // The same id recycled for a new body and killed later is a NEW kill.
+      { t: 'entity:killed', p: { id: 77, killerId: 1, occupantGeneration: 4, simTime: 14.0 }, s: 14.0 },
     ],
   }));
-  assert.deepEqual(kills, [77, 78], 'a kill must not double-count XP, score or the kill feed');
+  assert.deepEqual(kills, [77, 78, 77], 'a kill must count once, and a recycled id killed again must count again');
   if (typeof bus.drainPresentationTail === 'function') bus.drainPresentationTail(Infinity);
-  assert.deepEqual(paints.sort(), [77, 78], 'an uncaptured kill still paints once from its reliable copy');
+  assert.deepEqual(paints.sort(), [77, 77, 78], 'an uncaptured kill still paints once from its reliable copy');
 });

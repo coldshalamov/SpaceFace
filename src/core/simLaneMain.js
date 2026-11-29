@@ -1524,14 +1524,18 @@ export function createSimLaneRuntime({
   // lane and the reliable FIFO both carry it; whichever arrives first claims this bounded key so
   // kill feed, XP and mission listeners run once at the earliest lane instead of once late plus once early.
   const earlyKillFactKeys = new Map();
-  // Entity ids are allocated once per lifecycle and never reused, so a victim dies once per
-  // lifecycle. The key deliberately carries no time: the fast copy knows the tick and the reliable
-  // copy the sim time, and frozen steps advance the tick alone, so a time key double-fires kills.
+  // Entity ids are RECYCLED (core/entity.js allocateEntityId), so a victim id alone can die many
+  // times in one lifecycle. Both copies of one kill carry the same payload stamped at emit time by
+  // the lane (occupantGeneration and simTime, laneSimulationService receipt), so key on those —
+  // never on the lane's own tick/60 or the envelope time, which disagree after frozen steps.
   function killFactKey(payload) {
     if (!payload || typeof payload !== 'object') return null;
     const victim = payload.id ?? payload.targetId ?? payload.entityId ?? payload.entity?.id ?? null;
     if (victim == null) return null;
-    return [lifecycleGeneration, victim, payload.occupantGeneration ?? ''].join('|');
+    const emitted = Number.isFinite(payload.simTime) ? payload.simTime.toFixed(4) : null;
+    // Without an emit stamp there is no safe identity: never suppress such a kill.
+    if (emitted == null && payload.occupantGeneration == null) return null;
+    return [lifecycleGeneration, victim, payload.occupantGeneration ?? '', emitted ?? ''].join('|');
   }
   function claimKillFact(payload) {
     const key = killFactKey(payload);
