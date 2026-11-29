@@ -442,10 +442,30 @@ async function threeCensus() {
               }
             } catch (_) {}
             desc.set.call(this, v);
+            // After a re-version, watch this texture's mip chain: emptying it before the new version
+            // reached the GPU is what leaves a draw nothing to upload.
+            try {
+              if (v === true && this.userData && this.userData.spacefaceCpuDetach && !this.__mipWatch) {
+                this.__mipWatch = true; let held = this.mipmaps; const tex = this; const emptied = window.__texEmptied || (window.__texEmptied = new Map());
+                Object.defineProperty(this, 'mipmaps', { configurable: true, enumerable: true, get() { return held; }, set(next) {
+                  try {
+                    if (Array.isArray(next) && next.length === 0 && Array.isArray(held) && held.length > 0) {
+                      const rec = renderer.properties.get(tex); const ahead = !rec || rec.__version !== tex.version;
+                      const st = String(new Error().stack || '').split('\n').slice(2, 10).map((l) => l.trim().replace(/^at /, '').replace(/https?:\/\/[^/]+/, '').replace(/\?[^:)]*/, '')).join(' < ');
+                      const key = (ahead ? 'NOT-UPLOADED ' : 'uploaded ') + '|' + st; const r = emptied.get(key) || { n: 0, ahead, names: {}, stack: st, firstAt: Math.round(performance.now()), lastAt: 0 };
+                      r.n++; r.lastAt = Math.round(performance.now()); const nm = String(tex.name || '?').slice(0, 48); r.names[nm] = (r.names[nm] || 0) + 1; if (emptied.size < 200 || emptied.has(key)) emptied.set(key, r);
+                    }
+                  } catch (_) {}
+                  held = next;
+                } });
+              }
+            } catch (_) {}
           } });
         }
       }
       out.textureReversions = window.__texBumps ? [...window.__texBumps.values()].sort((x, y) => (y.released - x.released) || (y.n - x.n)).slice(0, 40) : 'no hook';
+      out.textureMipsEmptied = window.__texEmptied ? [...window.__texEmptied.values()].sort((x, y) => (y.ahead - x.ahead) || (y.n - x.n)).slice(0, 30) : [];
+      { const rows = []; for (const [t] of found.tex) { if (!(t.userData && t.userData.spacefaceCpuDetach)) continue; const rec = renderer.properties.get(t); if (rec && rec.__version !== undefined && rec.__version !== t.version) rows.push({ name: t.name, version: t.version, gpuVersion: rec.__version, mips: t.mipmaps ? t.mipmaps.length : null, compressed: !!t.isCompressedTexture, sourceData: !!(t.source && t.source.data), mark: JSON.stringify(t.userData.spacefaceCpuDetach).slice(0, 160) }); } out.texturesVersionAhead = { n: rows.length, rows: rows.slice(0, 30) }; }
       out.detachDiagnostics = typeof globalThis.__sfPackageDetachDiagnostics === 'function' ? (() => { const d = globalThis.__sfPackageDetachDiagnostics(); return { presentedBlocks: d.presentedBlocks, byCause: (d.presentedBlocksByCause || []).slice(0, 20) }; })() : null;
     } catch (e) { out.textureReversions = String(e); }
     // ---- 3) the game's own residency ledger and authored (GLB) cache

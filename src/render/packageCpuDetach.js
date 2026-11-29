@@ -106,8 +106,22 @@ function sharedTextureReleased(entry) {
     if (shared) entry.sharedEntry = shared;
   }
   if (!shared) return false;
-  if (shared.sourceReleased === true) return true;
+  // `sourceReleased` is one flag for the whole dedupe entry: every user that was resident at
+  // that moment gave up its bytes. A texture refilled since then (a package re-decode restores
+  // every released entry and re-versions it) holds a real chain again while the flag, raised
+  // by its siblings, still stands. Calling that texture released refused every draw of it as
+  // 'version-ahead' and re-decoded its package in a loop; only missing bytes are released.
+  if (shared.sourceReleased === true) return textureCpuPayloadMissing(entry.texture);
   return !!(shared.releasedUsers && shared.releasedUsers.has(entry.texture));
+}
+
+/** True when a bind that uploads this texture would find no CPU bytes to read. */
+function textureCpuPayloadMissing(texture) {
+  if (!texture) return true;
+  if (texture.isCompressedTexture === true && texture.isCompressedArrayTexture !== true) {
+    return compressedMipsMissing(texture);
+  }
+  return !(texture.source && texture.source.data);
 }
 
 function textureEntryReleased(entry) {
@@ -1458,8 +1472,12 @@ function presentedTextureSlotBlocked(texture, hold, properties) {
     detached = isPackageTextureDetached(texture);
   }
   if (hold && detached) return 2;
+  // A released texture is refused only while its bytes are actually gone. One that holds a
+  // chain again (refilled, or handed a sibling's chain just above) uploads on this bind like
+  // any other texture; refusing it waits on a re-decode that has nothing left to restore.
   const detachedUpload = detached
-    && texture.isRenderTargetTexture !== true && texture.isExternalTexture !== true;
+    && texture.isRenderTargetTexture !== true && texture.isExternalTexture !== true
+    && textureCpuPayloadMissing(texture);
   if ((!missing && !detachedUpload) || !(texture.version > 0)) return 0;
   const props = properties && typeof properties.get === 'function'
     ? properties.get(texture)
