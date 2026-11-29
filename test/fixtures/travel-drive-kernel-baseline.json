@@ -1308,7 +1308,7 @@
       "driveId": "drive_torch_l",
       "family": "torch",
       "force": {
-        "x": 0,
+        "x": 738.0952380952386,
         "y": 0,
         "z": 0
       },
@@ -1324,7 +1324,7 @@
         "family": "torch",
         "heat": 0,
         "energySpent": 0.013333333333333327,
-        "fuelSpent": 0.013333333333333327,
+        "fuelSpent": 0.362692261904762,
         "boosting": true,
         "chargeS": 0,
         "pulseCooldownS": 0,
@@ -1334,8 +1334,8 @@
       },
       "resourceDelta": {
         "energy": -0.0003333333333333333,
-        "heat": 0,
-        "fuel": -0.0003333333333333333
+        "heat": 0.0215277777777778,
+        "fuel": -0.01140476190476191
       },
       "events": [],
       "telemetry": {
@@ -1343,12 +1343,12 @@
         "driveId": "drive_torch_l",
         "assistMode": "assisted",
         "acceleration": {
-          "x": 0,
+          "x": 36.90476190476193,
           "z": 0
         },
         "angularAcceleration": 0,
         "force": {
-          "x": 0,
+          "x": 738.0952380952386,
           "y": 0,
           "z": 0
         },
@@ -1357,8 +1357,8 @@
           "y": 0,
           "z": 0
         },
-        "speed": 600,
-        "forwardSpeed": 600,
+        "speed": 300,
+        "forwardSpeed": 300,
         "lateralSpeed": 0,
         "driveState": "spooling",
         "spool": 0.23809523809523828,
@@ -1372,8 +1372,8 @@
         "governor": {
           "cap": 400,
           "baseCap": 400,
-          "engaged": true,
-          "overspeed": true,
+          "engaged": false,
+          "overspeed": false,
           "physicsEarned": false
         }
       }
@@ -1435,8 +1435,8 @@
           "y": 0,
           "z": 0
         },
-        "speed": 600,
-        "forwardSpeed": 600,
+        "speed": 300,
+        "forwardSpeed": 300,
         "lateralSpeed": 0,
         "driveState": "spooling",
         "spool": 0.23809523809523828,

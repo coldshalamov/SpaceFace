@@ -53,9 +53,11 @@ export const SWEEP = Object.freeze([
 
   // --- TORCH: the other governed family, and the one with a spool runtime ------------------
   { name: 'torch/spool-up', driveId: 'drive_torch_l', input: { throttle: 1 }, ticks: 40 },
-  // combatSpeed 320 × boostSpeedMult 1.4 = 448.
-  { name: 'torch/boost-above-cap', driveId: 'drive_torch_l', input: { throttle: 1, boost: true }, body: { vel: forwardVel(600) }, ticks: 40 },
-  { name: 'torch/unboosted-above-cap', driveId: 'drive_torch_l', input: { throttle: 1 }, body: { vel: forwardVel(600) }, ticks: 40 },
+  // Between the governed caps: combatSpeed 200 (cruise) < 300 < 200 × boostSpeedMult 2.0 = 400
+  // (boost), so the pair proves boost still thrusts where the unboosted governor coasts. At 600
+  // both caps were exceeded after SWARM-TUNE-1 and the two cases recorded the same zero force.
+  { name: 'torch/boost-above-cap', driveId: 'drive_torch_l', input: { throttle: 1, boost: true }, body: { vel: forwardVel(300) }, ticks: 40 },
+  { name: 'torch/unboosted-above-cap', driveId: 'drive_torch_l', input: { throttle: 1 }, body: { vel: forwardVel(300) }, ticks: 40 },
 
   // --- Ungoverned families: shape guards --------------------------------------------------
   { name: 'gravimetric/throttle', driveId: 'drive_gravimetric_m', input: { throttle: 1, boost: true }, body: { vel: forwardVel(140) } },
