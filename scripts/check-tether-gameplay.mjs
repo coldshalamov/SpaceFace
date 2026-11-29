@@ -621,6 +621,9 @@ async function assertLoadedTetherDoesNotSteerWithoutTurn() {
   await ensureSg02Ready(runtime, state);
   state.input.aimWorld = { x: asteroid.pos.x, z: asteroid.pos.z };
   state.input.aimAngle = 0;
+  // Player faces rot=Math.PI (away from the asteroid); activate pointer aim so the aimed
+  // latch behind the ship's nose tests nose-inward radial tow rather than a blind rear grab.
+  state.input.pointerScreen.active = true;
   fireTetherOnce(harness);
   assert.equal(events.latched.length, 1, 'nose-inward fixture should latch the aimed asteroid');
 

@@ -113,7 +113,7 @@ function step(h, mutate) {
   h.state.simTime += DT;
 }
 
-test('dynamic weighting: flying past a close rock beats a far rock under an idling cursor, while hovering the far rock flips cleanly to it', () => {
+test('intent model: flying fast past a close rock beats a far rock under an idling cursor, while dead-centre on the far rock flips cleanly to it', () => {
   const player = mkPlayer({ vel: { x: 120, z: 0 } });
   const nearRock = mkBody('near', 'asteroid', 75, 25);
   const farRock = mkBody('far', 'asteroid', 310, -25);
@@ -126,26 +126,28 @@ test('dynamic weighting: flying past a close rock beats a far rock under an idli
   });
   assert.equal(flyby[0].id, 'near', 'flying past a close rock with cursor idling ahead prefers the close rock');
 
-  // Now deliberately move the cursor near the far rock (~17 wu outside its surface).
+  // Now deliberately place the cursor dead-centre on the far rock (within its radius).
   const aimed = rankMasslineIntent(player, [nearRock, farRock], {
     maxRange: 390,
-    aim: { active: true, point: { x: 280, z: -20 }, heading: { x: 1, z: 0 } },
+    aim: { active: true, point: { x: 310, z: -25 }, heading: { x: 1, z: 0 } },
     reachAllowanceOf: (e) => e.radius,
   });
-  assert.equal(aimed[0].id, 'far', 'moving the cursor near the far rock flips smoothly to the far rock');
-  assert.ok(aimed[0].reasons.kappa > flyby[0].reasons.kappa,
-    'aim decisiveness kappa rises continuously when the cursor commits to one body');
+  assert.equal(aimed[0].id, 'far', 'putting the cursor dead-centre on the far rock flips decisively to it');
+  assert.ok(aimed[0].reasons.deadCentre > 0.9,
+    'dead-centre cursor hit on the far rock records strong dead-centre precision');
 });
 
-test('imminent flyby vs stationary aim: moving fast past a close rock picks it, while standing still and pointing toward a far rock picks the far rock', () => {
+test('imminent flyby vs stationary aim: moving fast widens acceptance for a close pass on the aim side, while stationary aim keeps the strict cone', () => {
+  // Close rock sits ~41 deg off-edge from the aim ray (just outside the stationary 38 deg cone,
+  // still strictly on the aim side); far rock is off-ray enough that fast fly-by grabs the close pass.
   const passRock = mkBody('pass', 'asteroid', 70, 50);
   const farRock = mkBody('far', 'asteroid', 260, -70);
-  const aim = { active: true, point: { x: 170, z: -45 }, heading: { x: 1, z: 0 } };
+  const aim = { active: true, point: { x: 170, z: -20 }, heading: { x: 1, z: 0 } };
 
-  const flying = rankMasslineIntent(mkPlayer({ vel: { x: 140, z: 0 } }), [passRock, farRock], {
+  const flying = rankMasslineIntent(mkPlayer({ vel: { x: 170, z: 0 } }), [passRock, farRock], {
     maxRange: 390, aim, reachAllowanceOf: (e) => e.radius,
   });
-  assert.equal(flying[0].id, 'pass', 'fast flyby past a nearby rock favors the imminent pass');
+  assert.equal(flying[0].id, 'pass', 'fast flyby past a close rock on the aim side grabs the close pass');
 
   const stationary = rankMasslineIntent(mkPlayer({ vel: { x: 0, z: 0 } }), [passRock, farRock], {
     maxRange: 390, aim, reachAllowanceOf: (e) => e.radius,
@@ -153,7 +155,7 @@ test('imminent flyby vs stationary aim: moving fast past a close rock picks it, 
   assert.equal(stationary[0].id, 'far', 'stationary aim toward the far rock picks the far rock');
 });
 
-test('stations and giant asteroids remain cleanly paintable anywhere on their hull while a small ship inside still wins', () => {
+test('stations and giant asteroids remain cleanly paintable anywhere on their hull while a fast close pass beats a far station', () => {
   const player = mkPlayer({ vel: { x: 60, z: 0 } });
   const nearRock = mkBody('rock', 'asteroid', 70, 50);
   const station = mkBody('station', 'station', 260, -20, { radius: 130, mass: 80000 });
@@ -167,20 +169,20 @@ test('stations and giant asteroids remain cleanly paintable anywhere on their hu
   assert.equal(rim[0].id, 'station', 'clicking the rim of a giant station paints the station');
   assert.equal(rim[0].reasons.context.source, 'cursor-paint');
 
-  // Flying past a close hostile ship with cursor idling ahead in empty space short of a far station:
+  // Flying fast past a close hostile ship with cursor idling ahead in empty space short of a far station:
   // the close ship wins (no accidental far-station hijack).
-  const closeShip = mkBody('ship', 'ship', 85, 35, { radius: 12, mass: 300, team: 1 });
+  const closeShip = mkBody('ship', 'ship', 75, 25, { radius: 12, mass: 300, team: 1 });
   const farStation = mkBody('farStn', 'station', 330, 0, { radius: 80, mass: 50000 });
-  const shipFlyby = rankMasslineIntent(mkPlayer({ vel: { x: 110, z: 0 } }), [closeShip, farStation], {
+  const shipFlyby = rankMasslineIntent(mkPlayer({ vel: { x: 150, z: 0 } }), [closeShip, farStation], {
     maxRange: 390,
     aim: { active: true, point: { x: 190, z: 0 }, heading: { x: 1, z: 0 } },
     isHostile: (e) => e.team === 1,
     reachAllowanceOf: (e) => e.radius,
   });
-  assert.equal(shipFlyby[0].id, 'ship', 'a close ship you fly past beats a far station under an idling cursor');
+  assert.equal(shipFlyby[0].id, 'ship', 'a close ship you fly fast past beats a far station under an idling cursor');
 });
 
-test('collinear bodies and radial monotonicity: cursor depth selects near vs far along a shared ray and fades strictly monotonically', () => {
+test('collinear bodies and radial monotonicity: nearer wins along a shared ray unless cursor is dead-centre on the farther body', () => {
   const player = mkPlayer({ vel: { x: 40, z: 0 } });
   const near = mkBody('near', 'asteroid', 110, 0);
   const far = mkBody('far', 'asteroid', 280, 0);
@@ -191,9 +193,9 @@ test('collinear bodies and radial monotonicity: cursor depth selects near vs far
   })[0].id;
 
   assert.equal(pickAt(70), 'near', 'cursor short of both collinear bodies takes the nearer one');
-  assert.equal(pickAt(160), 'near', 'cursor between them closer to near takes the nearer one');
-  assert.equal(pickAt(240), 'far', 'cursor past near and approaching far takes the farther one');
-  assert.equal(pickAt(280), 'far', 'cursor on far takes the farther one');
+  assert.equal(pickAt(160), 'near', 'cursor between them takes the nearer one');
+  assert.equal(pickAt(240), 'near', 'cursor still in open space (outside far radius) keeps the nearer one');
+  assert.equal(pickAt(280), 'far', 'cursor dead-centre on far (within its radius) takes the farther one');
 
   // Monotonic radial decay (no ray-undamping inversion as cursor moves outward past a rock).
   const single = mkBody('rock', 'asteroid', 150, 0, { radius: 14 });
@@ -209,8 +211,8 @@ test('collinear bodies and radial monotonicity: cursor depth selects near vs far
   }
 });
 
-test('hemisphere awareness and gamepad twin-stick depth scaling', () => {
-  // Stationary player pointing straight at a far rock ahead: a closer rock behind their back must not steal it.
+test('hemisphere hard gate and gamepad stick ray preference', () => {
+  // Stationary player pointing straight at a far rock ahead: a closer rock behind their back is hard-gated out.
   const behind = mkBody('behind', 'asteroid', -90, 20);
   const ahead = mkBody('ahead', 'asteroid', 280, 0);
   const fwd = rankMasslineIntent(mkPlayer(), [behind, ahead], {
@@ -219,8 +221,9 @@ test('hemisphere awareness and gamepad twin-stick depth scaling', () => {
     reachAllowanceOf: (e) => e.radius,
   });
   assert.equal(fwd[0].id, 'ahead', 'pointing straight at a solitary rock ahead beats a closer rock behind you');
+  assert.equal(fwd.find((r) => r.id === 'behind').score, 0, 'the rock behind the ship is hard-gated to 0');
 
-  // Gamepad twin-stick: half-throw chooses near collinear body, full-throw reaches the far body.
+  // Gamepad stick defines an aim ray direction (not a world depth click): along the same ray the nearer body wins.
   const near = mkBody('near', 'asteroid', 110, 0);
   const far = mkBody('far', 'asteroid', 290, 0);
   const halfStick = rankMasslineIntent(mkPlayer({ vel: { x: 40, z: 0 } }), [near, far], {
@@ -234,7 +237,7 @@ test('hemisphere awareness and gamepad twin-stick depth scaling', () => {
     reachAllowanceOf: (e) => e.radius,
   });
   assert.equal(halfStick[0].id, 'near');
-  assert.equal(fullStick[0].id, 'far');
+  assert.equal(fullStick[0].id, 'near');
 });
 
 test('ally rescue: damped during vague flight, latchable when directly painted', () => {

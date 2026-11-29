@@ -271,6 +271,14 @@ export const tetherGameplay = {
     this._obstructionScratch = [];
     this._obstructionBounds = { minX: 0, minZ: 0, maxX: 0, maxZ: 0 };
     this._candidateSeen = new Set();
+    this._eligibleScratch = [];
+    this._deniedScratch = [];
+    this._denialById = new Map();
+    this._byId = new Map();
+    this._eligibleIdSet = new Set();
+    this._aimFieldScratch = {};
+    this._aimAffScratch = {};
+    this._swarmThrowableScratch = [];
     this._active = null;
     this._tensionEstimate = 0;
     this._lastStrainT = -Infinity;
@@ -1418,6 +1426,10 @@ export const tetherGameplay = {
       },
     );
     this._acquisitionMemory = stable.memory;
+    if (!stable.selected) {
+      state.masslineAcquisition = emptyAcquisitionReceipt(this, state, now, snapshot.denial || 'no-target');
+      return state.masslineAcquisition;
+    }
     state.masslineAcquisition = buildAcquisitionReceipt(
       this,
       state,
@@ -1541,7 +1553,11 @@ export const tetherGameplay = {
       forceSwitch: true,
     });
     const selected = stable.selected;
-    const target = selected && snapshot.byId.get(selected.id);
+    if (!selected) {
+      this._lastLatchDenial = { reason: snapshot.denial || 'no-target' };
+      return null;
+    }
+    const target = snapshot.byId.get(selected.id);
     const denial = validateAcquisitionTarget(this, player, target, def, state);
     if (denial) {
       this._lastLatchDenial = { reason: denial, targetId: selected && selected.id };
@@ -3367,17 +3383,27 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   // are the remote A→candidate pairs the bridle will actually span.
   const obstacles = collectAcquisitionObstacles(host, state, player, candidates, maxLength, admissionSource);
 
-  const physicallyEligible = [];
-  const deniedCandidates = [];
-  const denialById = new Map();
-  const byId = new Map();
-  for (const entity of candidates) {
+  const physicallyEligible = host._eligibleScratch || (host._eligibleScratch = []);
+  const deniedCandidates = host._deniedScratch || (host._deniedScratch = []);
+  const denialById = host._denialById || (host._denialById = new Map());
+  const byId = host._byId || (host._byId = new Map());
+  const physicallyEligibleIds = host._eligibleIdSet || (host._eligibleIdSet = new Set());
+  physicallyEligible.length = 0;
+  deniedCandidates.length = 0;
+  denialById.clear();
+  byId.clear();
+  physicallyEligibleIds.clear();
+  for (let i = 0; i < candidates.length; i++) {
+    const entity = candidates[i];
     if (!isAttachable(entity, player.id) || byId.has(entity.id)) continue;
     byId.set(entity.id, entity);
     const denial = validateAcquisitionTarget(host, player, entity, def, state, obstacles, admissionSource);
     denialById.set(entity.id, denial);
     if (denial) deniedCandidates.push(entity);
-    else physicallyEligible.push(entity);
+    else {
+      physicallyEligible.push(entity);
+      physicallyEligibleIds.add(entity.id);
+    }
   }
   physicallyEligible.sort(compareEntityIds);
   deniedCandidates.sort(compareEntityIds);
@@ -3386,7 +3412,6 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   let rankingCandidates = physicallyEligible.length ? physicallyEligible : deniedCandidates;
   if (!rankingCandidates.length) return emptyAcquisitionSnapshot('no-target', intent);
 
-  const physicallyEligibleIds = new Set(physicallyEligible.map((entity) => entity.id));
   const focusId = focusTarget
     && physicallyEligibleIds.has(focusTarget.id)
     && isAuthorizedFocusTarget(state, player, focusTarget)
@@ -3415,13 +3440,13 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
     fromStick: state.input?.aimFromStick === true,
     scale: latchGraceScale(state),
     heading: intent.dir,
-  });
+  }, host._aimFieldScratch || (host._aimFieldScratch = {}));
   const hostileOf = (entity) => isHostileToPlayer(entity, player.team, state);
   // The scanner's explicit choice (and the Swarm gun lock) is a command, not a guess: it leases the
   // pick. Everything else — cursor, nose, closeness, focus, route — is weighed, never forced.
   const forceId = eligibleSelectedPayloadId;
   if (cursorActive && physicallyEligible.length > 0 && forceId == null) {
-    const aimed = swarmCursorCandidates(physicallyEligible, player, state, aimField);
+    const aimed = swarmCursorCandidates(host, physicallyEligible, player, state, aimField);
     if (aimed.length) rankingCandidates = aimed;
   }
   const ranked = rankMasslineIntent(player, rankingCandidates, {
@@ -3431,6 +3456,7 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
     focusId,
     routeId: eligibleRouteId,
     selectedId: eligibleSelectedPayloadId,
+    omitOutOfCone: true,
     isHostile: hostileOf,
     isObstructed: (entity) => denialById.get(entity.id) === 'blocked',
     ownershipOf: (entity) => masslineScoringOwnership(entity, player, state),
@@ -3472,15 +3498,20 @@ function recordAcquisitionAim(host, state, aimPoint, capturedAim) {
  * bodies with the normal cursor affinity. If that group includes throwable hostiles, let them win
  * ambiguous paints on nearby scenery. Away from that group, ordinary contextual aim still works.
  */
-function swarmCursorCandidates(eligible, player, state, aimField) {
+function swarmCursorCandidates(host, eligible, player, state, aimField) {
+  const throwable = host._swarmThrowableScratch || (host._swarmThrowableScratch = []);
+  throwable.length = 0;
   const run = state && state.run;
-  if (!(run && run.kind === 'survival' && run.ruleset === 'swarm')) return [];
+  if (!(run && run.kind === 'survival' && run.ruleset === 'swarm')) return throwable;
   const team = player && player.team;
+  const affScratch = host._aimAffScratch || (host._aimAffScratch = {});
   let bestThrowable = 0;
   let bestOther = 0;
-  const throwable = [];
-  for (const entity of eligible) {
-    const aim = aimAffinity(aimField, player, entity).cursor;
+  for (let i = 0; i < eligible.length; i++) {
+    const entity = eligible[i];
+    const aff = aimAffinity(aimField, player, entity, affScratch);
+    if (!aff.inCone) continue;
+    const aim = aff.cursor;
     if (isThrowableSwarmHostile(entity, team, state)) {
       if (aim >= SWARM_AIM_FLOOR) throwable.push(entity);
       if (aim > bestThrowable) bestThrowable = aim;
@@ -3488,7 +3519,10 @@ function swarmCursorCandidates(eligible, player, state, aimField) {
   }
   // A deliberate paint on a room solid, pickup or anchor stands: the preference only fires when the
   // cursor is about as near a throwable hostile as it is to whatever else it covers.
-  return throwable.length && bestThrowable >= bestOther - SWARM_PAINT_MARGIN ? throwable : [];
+  if (!(throwable.length && bestThrowable >= bestOther - SWARM_PAINT_MARGIN)) {
+    throwable.length = 0;
+  }
+  return throwable;
 }
 
 function isThrowableSwarmHostile(entity, team, state) {

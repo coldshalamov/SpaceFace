@@ -1,5 +1,5 @@
 // Pure massline target-scoring helpers (massline rung 07; extended by packet T03 and the
-// continuous telepathic latch ranker).
+// POLISH-LATCH-1 intent model).
 //
 // Single owner of "which target is the best massline (tether/slingshot) candidate?" — PURE
 // scoring functions over (player, target, options) with NO state, NO bus, NO side effects. The
@@ -11,17 +11,18 @@
 //   1. scoreMasslineTarget / rankMasslineTargets — the T03 swing-potential scorer. Legacy path
 //      stays byte-identical when no T03 axis is supplied (pinned by check:massline:target-scoring
 //      and test/massline-target-scoring-contract.test.mjs).
-//   2. createAimField / aimAffinity / rankMasslineIntent / stabilizeMasslineSelection — the live
-//      telepathic latch acquisition ranker consumed by tetherGameplay.js. It blends cursor point
-//      precision, pointing-cone alignment (with depth compatibility), surface proximity, flyby
-//      approach, and gentle designations (Focus, route, manual turn-pivot, hostile) with a
-//      continuous aim-decisiveness weight (kappa) instead of brittle discrete profile switches:
-//        - Decisive cursor aim (one body cleanly under or near the cursor) dominates even over a
-//          closer body off to the side.
-//        - Vague or open-space aim (flying past targets with the cursor idling ahead) hands weight
-//          continuously to proximity and flyby trajectory so the nearby body you are passing wins.
-//        - With no cursor (keyboard/idle stick), the steering heading stands in at lower
-//          confidence so proximity, approach, and deliberate turns lead naturally.
+//   2. createAimField / aimAffinity / rankMasslineIntent / selectBestMasslineIntent /
+//      stabilizeMasslineSelection — the live intent model consumed by tetherGameplay.js:
+//        - Aim ray from the ship toward the cursor (mouse), stick direction (pad), or touch point
+//          (falling back to steering/ship nose when no pointer or stick is active).
+//        - Hard cone gate: candidates more than ~38 deg off the aim ray (edge angle from the ship)
+//          are never chosen, unless the direct cursor sits inside the candidate's silhouette/radius
+//          or a fast fly-by widens acceptance for a close pass strictly on the aim side.
+//        - Inside the cone: angular error normalised by apparent angular radius (big rocks are
+//          easier to point at) plus a small distance-from-ship preference so nearer wins between
+//          two close targets; a direct dead-centre cursor hit (within its radius) beats a nearer
+//          body that is only near the ray.
+//        - Single pass over pre-culled candidates with zero intermediate allocations.
 //
 // NO WEAPON-AIM COUPLING: this module reads no weapon or reticle state of any kind. A locked gun
 // must never steer massline target choice — pinned by the contract suite.
@@ -69,45 +70,138 @@ const OWNERSHIP_GATED = Object.freeze(new Set(['own', 'station']));
 export const MASSIVE_ANCHOR_MIN_MASS = 1800;
 const TOW_TYPES = Object.freeze(new Set(['wreck', 'payload', 'pickup']));
 
-// --- Telepathic acquisition constants -----------------------------------------------------------
-// Cursor miss (world units from the body's surface) at which point-affinity falls to 0.5. Larger
-// bodies are easier to point at, so tolerance widens slightly with radius.
+// --- Intent model constants ---------------------------------------------------------------------
+// Base half-angle of the acceptance cone measured from the ship to the candidate's silhouette edge.
+// For a typical ship (apparent angular radius ~3-5 deg at combat range), 38 deg edge clearance
+// puts the center cutoff right around ~41-43 deg — squarely inside the 35-45 deg band.
+export const AIM_CONE_MAX_RAD = (38 * Math.PI) / 180;
+// Hard center-angle ceiling for normal cone admission (prevents a giant body behind the ship whose
+// huge radius grazes forward from slipping through the edge-angle check).
+const AIM_CONE_CENTER_CAP_RAD = (75 * Math.PI) / 180;
+// Keyboard-only (no cursor/stick) forward cone: slightly wider because steering yaw and ship nose
+// are coarser than a pointer ray, while strictly forbidding anything behind the ship's beam.
+const NO_CURSOR_CONE_MAX_RAD = (45 * Math.PI) / 180;
+const NO_CURSOR_FORWARD_MIN_DOT = 0.05;
+// Minimum apparent angular radius floor (~3.15 deg) so small hulls at long range stay pointable
+// while larger rocks genuinely widen the denominator.
+const MIN_APPARENT_RAD = 0.055;
+// Normalised angular error at which rayScore falls to 0.5 (ray vs coarse keyboard heading).
+export const RAY_NORM_SIGMA = 1.6;
+const HEADING_NORM_SIGMA = 2.6;
+const RAY_INSIDE_WEIGHT = 0.35;
+
+// Dead-centre cursor precision (direct mouse/touch point only; never synthetic stick projection).
+// A cursor within a candidate's radius beats a nearer candidate that is only near the ray.
+// Giant bodies (stations, huge asteroids) taper dead-centre strength outside their inner core so
+// a small ship inside a giant station's disc still wins cleanly.
+const DEAD_CENTRE_CORE_CAP = 45;
+const DEAD_CENTRE_FRINGE_SPAN = 20;
+const DEAD_CENTRE_MIN_RADIUS = 4;
+
+// Speed-aware close pass (the fly-by grab): when the ship is moving fast and a candidate is within
+// a short range of the ship and strictly on the aim side (never behind the aim), widen acceptance
+// and add a close-pass score lift.
+export const FLYBY_SPEED_MIN = 75;
+export const FLYBY_SPEED_FULL = 155;
+export const FLYBY_CLOSE_RANGE = 125;
+export const FLYBY_CONE_EXTRA_RAD = (34 * Math.PI) / 180;
+const FLYBY_CENTER_CAP_RAD = (89.5 * Math.PI) / 180;
+const FLYBY_MIN_AIM_DOT = 0;
+const FLYBY_SIGMA_WIDEN = 1.15;
+
+// Intent weights inside the cone (clamped to [0, 1]).
+const W_RAY = 0.46;
+const W_NEAR = 0.16;
+const W_RAY_HEADING = 0.36;
+const W_NEAR_HEADING = 0.28;
+const W_DEAD_CENTRE = 0.36;
+const W_FLYBY = 0.34;
+
+// Compatibility affinity constants (used by aimAffinity(), H4 monotonic cursor read, and Swarm).
 export const AIM_POINT_SIGMA = 38;
 const AIM_POINT_SIGMA_PER_RADIUS = 0.14;
 const AIM_POINT_SIGMA_RADIUS_CAP = 150;
-// Angular miss (radians beyond the body's own angular radius) at which cone-affinity falls to 0.5.
 export const AIM_RAY_SIGMA_RAD = 0.18;
-export const HEADING_SIGMA_RAD = 0.45;
-// Radial gap (between cursor depth and target depth) at which cone depth-compatibility halves.
 const MOUSE_DEPTH_SIGMA = 190;
 const STICK_DEPTH_SIGMA = 320;
 // Fraction of the Line's reach (surface distance) at which proximity falls to 0.5.
 export const NEAR_SCALE = 0.28;
-// Without a cursor the ship's nose is only a coarse direction cue, never a laser pointer: cap both
-// its aim amplitude and its decisiveness so a body at the edge of range cannot beat a close rock.
+// Without a cursor the ship's nose is only a coarse direction cue, never a laser pointer.
 const HEADING_AS_AIM_CONFIDENCE = 0.44;
-const NO_CURSOR_KAPPA_SCALE = 0.45;
-// A mouse cursor parked right on top of your own ship gives a noisy bearing; fade the cone in.
-const RAY_MIN_CURSOR_DIST = 18;
-const RAY_FULL_CURSOR_DIST = 75;
+// A mouse cursor parked right on top of the ship center gives a noisy bearing; fall back below 6 wu.
+const RAY_MIN_CURSOR_DIST = 6;
+const RAY_FULL_CURSOR_DIST = 40;
 const RAY_BLEND_MOUSE = 0.34;
 const RAY_BLEND_STICK = 0.88;
-const RAY_MAX_ANGLE = 1.35;
 // Direct point affinity >= this (or stick cursor affinity >= this) reads as 'cursor-paint'.
 export const CURSOR_PAINT_AIM = 0.48;
-// Substance discounts only passive proximity/closing on tiny non-ship, non-towable debris below
+// Substance discounts only passive proximity/flyby on tiny non-ship, non-towable debris below
 // the real-rock band (e.g. a 12-mass pebble), never ships, towables, real rocks, or cursor aim.
 const SUBSTANCE_FLOOR = 0.18;
 const SUBSTANCE_FULL_MASS = 48;
-// Soft designations: worth more than a minor geometric edge, never enough to beat a direct cursor
-// paint on another body.
-const PRIOR_FOCUS = 0.28;
-const PRIOR_ROUTE = 0.22;
+// Soft designations: worth more than a minor geometric edge, never enough to beat a direct
+// dead-centre cursor hit on another body.
+const PRIOR_FOCUS = 0.24;
+const PRIOR_ROUTE = 0.20;
 const PRIOR_HOSTILE = 0.04;
-const PRIOR_TURN_PIVOT = 0.28;
+const PRIOR_TURN_PIVOT = 0.24;
 const TURN_PIVOT_MIN_TURN = 0.20;
 const TURN_PIVOT_MIN_ALIGNMENT = 0.62;
 const ALLY_PAINTED_FACTOR = 0.82;
+
+const OUTSIDE_AIM_GATE = 'outside aim cone';
+
+// Private synchronous scratch records — overwritten before every read, never returned to callers.
+const _gateScratch = { blocked: false, rating: null, reason: null, dx: 0, dz: 0, distance: 0 };
+const _metricsScratch = {
+  inCone: false,
+  onSilhouette: false,
+  angleRad: 0,
+  apparentRad: 0,
+  edgeAngle: 0,
+  normAngErr: 0,
+  rayScore: 0,
+  deadCentre: 0,
+  flyby: 0,
+  near: 0,
+  point: 0,
+  ray: 0,
+  cursor: 0,
+  heading: 0,
+  aim: 0,
+};
+const _scoreScratch = {
+  score: 0,
+  substance: 1,
+  rayContrib: 0,
+  nearContrib: 0,
+  deadCentreContrib: 0,
+  flybyContrib: 0,
+  prior: 0,
+  turnPivot: false,
+};
+const _defaultFieldScratch = makeEmptyAimField();
+
+function makeEmptyAimField() {
+  return {
+    cursor: false,
+    directCursor: false,
+    point: null,
+    fromStick: false,
+    bearing: null,
+    cursorDistance: 0,
+    reliability: 0,
+    heading: null,
+    shipForward: null,
+    rayDir: null,
+    shipSpeed: 0,
+    scale: 1,
+    _point: { x: 0, z: 0 },
+    _bearing: { x: 0, z: 0 },
+    _heading: { x: 0, z: 0 },
+    _shipForward: { x: 0, z: 0 },
+  };
+}
 
 const CONTEXT_LABELS = Object.freeze({
   'precision-pick': 'PICK',
@@ -251,66 +345,112 @@ export function isTowCandidate(target) {
     || target.data?.bulkHaul === true;
 }
 
-// --- Telepathic latch acquisition ---------------------------------------------------------------
+// --- Intent model: aim field, hard cone gate, single-pass ranking -------------------------------
 
 /**
- * Normalise the player's pointing into one pure field that per-target affinities read.
+ * Normalise the player's pointing into one pure field that per-target evaluators read.
+ * Pass `out` to reuse a caller-owned scratch field with zero per-frame allocations.
  *
- * @param {object} player            - { pos:{x,z} }
+ * @param {object} player            - { pos:{x,z}, vel?:{x,z}, rot?:number }
  * @param {object} [aim]
  * @param {boolean} [aim.active]     - genuine pointer/stick aim (never a gun-synthesised lead)
- * @param {{x:number,z:number}} [aim.point] - world point under the cursor
+ * @param {{x:number,z:number}} [aim.point] - world point under the cursor or along a stick ray
  * @param {boolean} [aim.fromStick]  - synthetic point along a gamepad/touch stick bearing
  * @param {number} [aim.scale=1]     - tolerance scale (e.g. Flyby Focus latchScale)
  * @param {{x:number,z:number}} [aim.heading] - steering/flight heading; fallback without cursor
+ * @param {object} [out]             - optional reusable scratch field
  */
-export function createAimField(player, aim) {
-  const src = aim || {};
-  const scale = Number.isFinite(src.scale) && src.scale > 0 ? src.scale : 1;
+export function createAimField(player, aim, out = null) {
+  const field = out || makeEmptyAimField();
+  if (!field._point) field._point = { x: 0, z: 0 };
+  if (!field._bearing) field._bearing = { x: 0, z: 0 };
+  if (!field._heading) field._heading = { x: 0, z: 0 };
+  if (!field._shipForward) field._shipForward = { x: 0, z: 0 };
+
+  const src = aim || null;
+  const scale = src && Number.isFinite(src.scale) && src.scale > 0 ? src.scale : 1;
   const px = finite(player && player.pos && player.pos.x, 0);
   const pz = finite(player && player.pos && player.pos.z, 0);
-  const hasPoint = src.point && Number.isFinite(src.point.x) && Number.isFinite(src.point.z);
-  const cursor = !!(src.active && hasPoint);
+  const pvx = finite(player && player.vel && player.vel.x, 0);
+  const pvz = finite(player && player.vel && player.vel.z, 0);
+  const shipSpeed = Math.hypot(pvx, pvz);
+
+  const hasPoint = !!(src && src.point && Number.isFinite(src.point.x) && Number.isFinite(src.point.z));
+  const cursor = !!(src && src.active && hasPoint);
+  const fromStick = !!(src && src.fromStick);
+  const directCursor = cursor && !fromStick;
+
   let bearing = null;
   let cursorDistance = 0;
   let reliability = 0;
   if (cursor) {
+    field._point.x = src.point.x;
+    field._point.z = src.point.z;
     const bx = src.point.x - px;
     const bz = src.point.z - pz;
     const len = Math.hypot(bx, bz);
     cursorDistance = len;
     if (len > 1e-6) {
-      bearing = { x: bx / len, z: bz / len };
-      reliability = src.fromStick
+      field._bearing.x = bx / len;
+      field._bearing.z = bz / len;
+      bearing = field._bearing;
+      reliability = fromStick
         ? 1
         : clamp01((len - RAY_MIN_CURSOR_DIST) / (RAY_FULL_CURSOR_DIST - RAY_MIN_CURSOR_DIST));
     }
   }
-  const heading = unitOrNull(src.heading);
-  return {
-    cursor,
-    point: cursor ? { x: src.point.x, z: src.point.z } : null,
-    fromStick: !!src.fromStick,
-    bearing,
-    cursorDistance,
-    reliability,
-    heading,
-    scale,
-  };
+
+  let shipForward = null;
+  if (player && Number.isFinite(player.rot)) {
+    field._shipForward.x = Math.cos(player.rot);
+    field._shipForward.z = Math.sin(player.rot);
+    shipForward = field._shipForward;
+  } else if (shipSpeed > 1e-6) {
+    field._shipForward.x = pvx / shipSpeed;
+    field._shipForward.z = pvz / shipSpeed;
+    shipForward = field._shipForward;
+  }
+
+  let heading = null;
+  const rawHeading = src && src.heading;
+  if (rawHeading && Number.isFinite(rawHeading.x) && Number.isFinite(rawHeading.z)) {
+    const hLen = Math.hypot(rawHeading.x, rawHeading.z);
+    if (hLen > 1e-9) {
+      field._heading.x = rawHeading.x / hLen;
+      field._heading.z = rawHeading.z / hLen;
+      heading = field._heading;
+    }
+  }
+  if (!heading && shipForward) {
+    field._heading.x = shipForward.x;
+    field._heading.z = shipForward.z;
+    heading = field._heading;
+  }
+
+  const rayDir = (cursor && bearing && (fromStick || cursorDistance >= RAY_MIN_CURSOR_DIST))
+    ? bearing
+    : heading;
+
+  field.cursor = cursor;
+  field.directCursor = directCursor;
+  field.point = cursor ? field._point : null;
+  field.fromStick = fromStick;
+  field.bearing = bearing;
+  field.cursorDistance = cursorDistance;
+  field.reliability = reliability;
+  field.heading = heading;
+  field.shipForward = shipForward;
+  field.rayDir = rayDir;
+  field.shipSpeed = shipSpeed;
+  field.scale = scale;
+  return field;
 }
 
 /**
- * Aim affinities of one body against an aim field. Pure and strictly per-target: moving the cursor
- * farther away from a body always reduces its affinity monotonically.
- *
- * @returns {{point:number, ray:number, cursor:number, heading:number, aim:number}}
- *   `point`   - direct cursor proximity to the body's surface/center (0..1)
- *   `ray`     - pointing-cone alignment along ship->cursor modulated by depth match (0..1)
- *   `cursor`  - combined cursor affinity (0..1)
- *   `heading` - alignment along the steering heading (0..1)
- *   `aim`     - active aim axis: `cursor` when pointing, else `heading * HEADING_AS_AIM_CONFIDENCE`
+ * Zero-allocation evaluator for a single candidate's intent geometry and affinities.
+ * Writes directly into `out` and returns `out`.
  */
-export function aimAffinity(field, player, target) {
+function evaluateAimMetrics(field, player, target, maxRange, out) {
   const px = finite(player && player.pos && player.pos.x, 0);
   const pz = finite(player && player.pos && player.pos.z, 0);
   const tx = finite(target && target.pos && target.pos.x, 0);
@@ -319,37 +459,162 @@ export function aimAffinity(field, player, target) {
   const dx = tx - px;
   const dz = tz - pz;
   const distance = Math.hypot(dx, dz);
+  const surfaceDist = Math.max(0, distance - radius);
+  const scale = field.scale > 0 ? field.scale : 1;
 
+  // 1. Direct cursor point & dead-centre silhouette check (mouse / direct touch only; not stick).
   let point = 0;
-  let ray = 0;
-  if (field.cursor) {
-    point = cursorPointAffinity(field, tx, tz, radius);
-    if (field.bearing && field.reliability > 0 && distance > 1e-6) {
-      const ang = angularAffinity(dx, dz, distance, radius, field.bearing, AIM_RAY_SIGMA_RAD * field.scale);
-      const radialGap = Math.max(0, Math.abs(distance - field.cursorDistance) - radius);
-      const depthSigma = (field.fromStick ? STICK_DEPTH_SIGMA : MOUSE_DEPTH_SIGMA) * field.scale;
-      const depthFactor = 1 / (1 + (radialGap / depthSigma) * (radialGap / depthSigma));
-      ray = ang * depthFactor * field.reliability;
+  let onSilhouette = false;
+  let deadCentre = 0;
+  if (field.cursor && field.point) {
+    const dc = Math.hypot(field.point.x - tx, field.point.z - tz);
+    point = cursorPointAffinityFromDist(dc, radius, scale);
+    if (field.directCursor) {
+      const silRadius = radius > 0 ? radius : DEAD_CENTRE_MIN_RADIUS;
+      if (dc <= silRadius) {
+        onSilhouette = true;
+        if (radius <= DEAD_CENTRE_CORE_CAP) {
+          deadCentre = 1 - 0.28 * clamp01(dc / Math.max(silRadius, 1));
+        } else {
+          // Giant bodies (stations, massive asteroids) keep full dead-centre inside their inner
+          // core and taper quickly across their outer fringe so a compact ship sitting inside a
+          // giant station's disc beats the station cleanly.
+          const compact = 1 - 0.30 * clamp01((radius - DEAD_CENTRE_CORE_CAP) / 120);
+          if (dc <= DEAD_CENTRE_CORE_CAP) {
+            deadCentre = (1 - 0.25 * (dc / DEAD_CENTRE_CORE_CAP)) * compact;
+          } else {
+            const fringeT = clamp01(1 - (dc - DEAD_CENTRE_CORE_CAP) / DEAD_CENTRE_FRINGE_SPAN);
+            deadCentre = 0.55 * compact * fringeT * fringeT;
+          }
+        }
+      }
     }
   }
+
+  // 2. Angular error relative to the aim ray, normalised by apparent angular radius.
+  const apparentRad = distance > 1e-6 ? Math.asin(Math.min(1, radius / distance)) : Math.PI * 0.5;
+  const effApparentRad = Math.max(MIN_APPARENT_RAD, apparentRad) * scale;
+  let aimDot = 1;
+  let angleRad = 0;
+  let edgeAngle = 0;
+  if (field.rayDir && distance > 1e-6) {
+    aimDot = clamp((dx * field.rayDir.x + dz * field.rayDir.z) / distance, -1, 1);
+    angleRad = Math.acos(aimDot);
+    edgeAngle = Math.max(0, angleRad - apparentRad);
+  }
+
+  // 3. Speed-aware close pass: moving fast past a close body strictly on the aim side widens
+  //    acceptance a little and lifts score so fly-by grabs feel natural.
+  const fastFactor = clamp01((field.shipSpeed - FLYBY_SPEED_MIN) / (FLYBY_SPEED_FULL - FLYBY_SPEED_MIN));
+  const closeFactor = clamp01(1 - surfaceDist / FLYBY_CLOSE_RANGE);
+  const onAimSide = aimDot > FLYBY_MIN_AIM_DOT && angleRad <= FLYBY_CENTER_CAP_RAD;
+  const flyby = (fastFactor > 0 && closeFactor > 0 && onAimSide)
+    ? fastFactor * Math.sqrt(closeFactor) * (0.5 + 0.5 * aimDot)
+    : 0;
+  const flybyConeExtra = FLYBY_CONE_EXTRA_RAD * flyby;
+
+  // 4. Hard cone gate: never pick candidates outside the aim cone (or behind the ship) unless the
+  //    direct cursor sits on the candidate's silhouette/radius or a fast close pass admits it.
+  let inCone;
+  if (!field.rayDir || distance <= 1e-6) {
+    inCone = true;
+  } else if (onSilhouette) {
+    inCone = true;
+  } else if (field.cursor) {
+    const coneLimit = AIM_CONE_MAX_RAD * scale + flybyConeExtra;
+    const centerCap = flyby > 0 ? FLYBY_CENTER_CAP_RAD : AIM_CONE_CENTER_CAP_RAD;
+    inCone = edgeAngle <= coneLimit && angleRad <= centerCap && aimDot > 0;
+  } else {
+    // Keyboard-only (no active cursor/stick): accept inside the forward cone (relative to steering
+    // heading or ship nose), and NEVER anything behind the ship's beam.
+    const fwdDir = field.shipForward || field.heading;
+    const fwdDot = clamp((dx * fwdDir.x + dz * fwdDir.z) / distance, -1, 1);
+    const fwdAngle = Math.acos(fwdDot);
+    const fwdEdge = Math.max(0, fwdAngle - apparentRad);
+    const bestEdge = edgeAngle < fwdEdge ? edgeAngle : fwdEdge;
+    const coneLimit = NO_CURSOR_CONE_MAX_RAD * scale + flybyConeExtra;
+    const minFwdDot = flyby > 0 ? 0 : NO_CURSOR_FORWARD_MIN_DOT;
+    inCone = fwdDot > minFwdDot && bestEdge <= coneLimit;
+  }
+
+  // 5. Normalised angular error & ray score inside the cone.
+  const normAngErr = (edgeAngle + RAY_INSIDE_WEIGHT * Math.min(angleRad, apparentRad)) / effApparentRad;
+  const baseSigma = field.cursor ? RAY_NORM_SIGMA : HEADING_NORM_SIGMA;
+  const effSigma = baseSigma * (1 + FLYBY_SIGMA_WIDEN * flyby);
+  const rayScore = inCone ? 1 / (1 + (normAngErr / effSigma) * (normAngErr / effSigma)) : 0;
+
+  // 6. Compatibility cursor/heading affinities (for aimAffinity callers, Swarm, and H4 readouts).
+  let ray = 0;
+  if (field.cursor && field.bearing && field.reliability > 0 && distance > 1e-6 && inCone) {
+    const radialGap = Math.max(0, Math.abs(distance - field.cursorDistance) - radius);
+    const depthSigma = (field.fromStick ? STICK_DEPTH_SIGMA : MOUSE_DEPTH_SIGMA) * scale;
+    const depthFactor = 1 / (1 + (radialGap / depthSigma) * (radialGap / depthSigma));
+    ray = rayScore * depthFactor * field.reliability;
+  }
   const rayBlend = field.fromStick ? RAY_BLEND_STICK : RAY_BLEND_MOUSE;
-  // Monotonic probabilistic-OR: both partial derivatives (d/d point and d/d ray) are >= 0, so
-  // moving the cursor away from a body can never make its affinity climb.
-  const cursor = field.cursor
+  const cursorAff = field.cursor && inCone
     ? clamp01(point + (1 - point) * rayBlend * ray)
     : 0;
-  const heading = field.heading && distance > 1e-6
-    ? angularAffinity(dx, dz, distance, radius, field.heading, HEADING_SIGMA_RAD)
-    : 0;
-  const aim = field.cursor ? cursor : heading * HEADING_AS_AIM_CONFIDENCE;
-  return { point, ray, cursor, heading, aim };
+
+  let headingAff = 0;
+  if (field.heading && distance > 1e-6 && inCone) {
+    const hDot = clamp((dx * field.heading.x + dz * field.heading.z) / distance, -1, 1);
+    const hAngle = Math.acos(hDot);
+    const hEdge = Math.max(0, hAngle - apparentRad);
+    const hNormErr = (hEdge + RAY_INSIDE_WEIGHT * Math.min(hAngle, apparentRad)) / effApparentRad;
+    headingAff = 1 / (1 + (hNormErr / HEADING_NORM_SIGMA) * (hNormErr / HEADING_NORM_SIGMA));
+  }
+  const aim = field.cursor ? cursorAff : headingAff * HEADING_AS_AIM_CONFIDENCE;
+
+  out.inCone = inCone;
+  out.onSilhouette = onSilhouette;
+  out.angleRad = angleRad;
+  out.apparentRad = apparentRad;
+  out.edgeAngle = edgeAngle;
+  out.normAngErr = normAngErr;
+  out.rayScore = rayScore;
+  out.deadCentre = deadCentre;
+  out.flyby = flyby;
+  out.near = proximityAffinity(distance, radius, maxRange);
+  out.point = point;
+  out.ray = ray;
+  out.cursor = cursorAff;
+  out.heading = headingAff;
+  out.aim = aim;
+  return out;
 }
 
-function cursorPointAffinity(field, tx, tz, radius) {
-  const dc = Math.hypot(field.point.x - tx, field.point.z - tz);
+/**
+ * Aim affinities and intent metrics of one body against an aim field. Pure and strictly per-target.
+ * Pass `out` to reuse a scratch record with zero allocations.
+ */
+export function aimAffinity(field, player, target, out = null) {
+  const dest = out || {
+    point: 0, ray: 0, cursor: 0, heading: 0, aim: 0,
+    inCone: false, onSilhouette: false, deadCentre: 0, rayScore: 0,
+    flyby: 0, angleRad: 0, apparentRad: 0, normAngErr: 0,
+  };
+  evaluateAimMetrics(field, player, target, DEFAULT_MAX_RANGE, _metricsScratch);
+  dest.point = _metricsScratch.point;
+  dest.ray = _metricsScratch.ray;
+  dest.cursor = _metricsScratch.cursor;
+  dest.heading = _metricsScratch.heading;
+  dest.aim = _metricsScratch.aim;
+  dest.inCone = _metricsScratch.inCone;
+  dest.onSilhouette = _metricsScratch.onSilhouette;
+  dest.deadCentre = _metricsScratch.deadCentre;
+  dest.rayScore = _metricsScratch.rayScore;
+  dest.flyby = _metricsScratch.flyby;
+  dest.angleRad = _metricsScratch.angleRad;
+  dest.apparentRad = _metricsScratch.apparentRad;
+  dest.normAngErr = _metricsScratch.normAngErr;
+  return dest;
+}
+
+function cursorPointAffinityFromDist(dc, radius, scale) {
   const miss = Math.max(0, dc - radius);
   const sigma = (AIM_POINT_SIGMA + AIM_POINT_SIGMA_PER_RADIUS * Math.min(radius, AIM_POINT_SIGMA_RADIUS_CAP))
-    * field.scale;
+    * scale;
   const lorentz = 1 / (1 + (miss / sigma) * (miss / sigma));
   // Among bodies whose discs both cover the cursor, the one whose center is nearer wins cleanly.
   const centre = 1 - 0.30 * clamp01(dc / (radius + sigma));
@@ -360,16 +625,63 @@ function cursorPointAffinity(field, tx, tz, radius) {
   return clamp01(lorentz * centre * compact);
 }
 
-function angularAffinity(dx, dz, distance, radius, dir, sigmaRad) {
-  const cos = clamp((dx * dir.x + dz * dir.z) / distance, -1, 1);
-  const angle = Math.acos(cos);
-  if (angle > RAY_MAX_ANGLE) return 0;
-  const half = Math.asin(Math.min(1, radius / distance));
-  const miss = Math.max(0, angle - half);
-  const lorentz = 1 / (1 + (miss / sigmaRad) * (miss / sigmaRad));
-  // A body spanning a huge angular wedge is a less specific ray hit than a compact body.
-  const specificity = 1 - 0.28 * clamp01(half / 0.35);
-  return lorentz * specificity;
+/** Zero-allocation physical gate check writing into `out`. Mirrors gateMasslineTarget exactly. */
+function checkPhysicalGate(player, target, maxRange, reachAllowance, ownership, obstructed, lineTier, throwTierOf, out) {
+  out.blocked = false;
+  out.rating = null;
+  out.reason = null;
+  if (!player || !player.pos || !target || !target.pos) {
+    out.blocked = true;
+    out.rating = 'out';
+    out.reason = 'missing geometry';
+    out.dx = 0;
+    out.dz = 0;
+    out.distance = 0;
+    return out;
+  }
+  if (ownership && OWNERSHIP_GATED.has(ownership)) {
+    out.blocked = true;
+    out.rating = 'protected';
+    out.reason = `ownership ${ownership}`;
+    out.dx = 0;
+    out.dz = 0;
+    out.distance = 0;
+    return out;
+  }
+  if (obstructed) {
+    out.blocked = true;
+    out.rating = 'blocked';
+    out.reason = 'line of sight obstructed';
+    out.dx = 0;
+    out.dz = 0;
+    out.distance = 0;
+    return out;
+  }
+  if (lineTier != null && throwTierOf) {
+    const need = target.data && target.data.onboarding === true ? NaN : Number(throwTierOf(target));
+    if (Number.isFinite(need) && need > lineTier) {
+      out.blocked = true;
+      out.rating = 'immovable';
+      out.reason = `line tier ${need} required`;
+      out.dx = 0;
+      out.dz = 0;
+      out.distance = 0;
+      return out;
+    }
+  }
+  const dx = finite(target.pos.x, 0) - finite(player.pos.x, 0);
+  const dz = finite(target.pos.z, 0) - finite(player.pos.z, 0);
+  const distance = Math.hypot(dx, dz);
+  const reachLimit = maxRange + reachAllowance;
+  out.dx = dx;
+  out.dz = dz;
+  out.distance = distance;
+  if (!(distance <= reachLimit) || !(distance > 1e-6)) {
+    out.blocked = true;
+    out.rating = 'out';
+    out.reason = distance > reachLimit ? 'out of range' : 'degenerate distance';
+  }
+  return out;
 }
 
 /** Surface-distance affinity: 1 touching, 0.5 at NEAR_SCALE of reach, smooth long tail. */
@@ -381,8 +693,7 @@ export function proximityAffinity(distance, radius, maxRange) {
 
 /**
  * Flyby / approach affinity: closing speed gated by how imminent the pass is (time to closest
- * approach). A body you are passing in 0.5 s is urgent; a body 2+ seconds ahead can wait until
- * you get closer or point right at it.
+ * approach). Retained as a pure helper for callers/tests.
  */
 export function closingAffinity(player, target, distance) {
   const px = finite(player && player.pos && player.pos.x, 0);
@@ -403,7 +714,7 @@ export function closingAffinity(player, target, distance) {
 }
 
 /**
- * Substance discount on passive proximity/closing only: a tiny pebble asteroid is still latchable
+ * Substance discount on passive proximity/flyby only: a tiny pebble asteroid is still latchable
  * if you point at it, but during blind flyby flight a 12-mass pebble loses to a real anchor or
  * freighter. Ships, drones, stations, and towable salvage are never treated as pebbles.
  */
@@ -417,15 +728,135 @@ function substanceOf(target) {
   return SUBSTANCE_FLOOR + (1 - SUBSTANCE_FLOOR) * clamp01(mass / SUBSTANCE_FULL_MASS);
 }
 
+/** Compute the scalar intent score (0..1) from already-evaluated metrics in `_metricsScratch`. */
+function scoreCandidateFromMetrics(field, target, m, dx, dz, distance, opts, hostile, ownership, turnIntent, out) {
+  const id = target.id != null ? target.id : null;
+  const substance = substanceOf(target);
+  const wRay = field.cursor ? W_RAY : W_RAY_HEADING;
+  const wNear = field.cursor ? W_NEAR : W_NEAR_HEADING;
+  const rayContrib = wRay * m.rayScore;
+  const nearContrib = wNear * m.near * substance;
+  const deadCentreContrib = W_DEAD_CENTRE * m.deadCentre;
+  const flybyContrib = W_FLYBY * m.flyby * substance;
+  let prior = 0;
+  if (opts.focusId != null && id === opts.focusId) prior += PRIOR_FOCUS;
+  if (opts.routeId != null && id === opts.routeId) prior += PRIOR_ROUTE;
+  if (hostile) prior += PRIOR_HOSTILE;
+  const turnPivot = Math.abs(turnIntent) >= TURN_PIVOT_MIN_TURN
+    && isMassiveAnchor(target)
+    && headingAlignmentScalar(field, dx, dz, distance) >= TURN_PIVOT_MIN_ALIGNMENT;
+  if (turnPivot) {
+    // Manual yaw onto a massive anchor; damped when active pointer aim is in play so a direct
+    // cursor paint on another body always wins cleanly.
+    prior += PRIOR_TURN_PIVOT * (field.cursor ? 0.35 : 1);
+  }
+  let score = rayContrib + nearContrib + deadCentreContrib + flybyContrib + prior;
+  if (ownership === 'ally') {
+    const paintStrength = m.deadCentre > 0 ? m.deadCentre : m.point * m.point;
+    const allyFactor = field.directCursor
+      ? lerp(ALLY_FACTOR, ALLY_PAINTED_FACTOR, paintStrength)
+      : ALLY_FACTOR;
+    score *= allyFactor;
+  }
+  out.score = clamp01(score);
+  out.substance = substance;
+  out.rayContrib = rayContrib;
+  out.nearContrib = nearContrib;
+  out.deadCentreContrib = deadCentreContrib;
+  out.flybyContrib = flybyContrib;
+  out.prior = prior;
+  out.turnPivot = turnPivot;
+  return out;
+}
+
 /**
- * Rank candidate bodies by how likely each is the one the pilot means. Best first. Pure.
+ * Zero-allocation single-pass best-candidate selector. Walks `candidates` once and writes the best
+ * eligible candidate (and runner-up) into `out`. Pure and deterministic.
+ */
+export function selectBestMasslineIntent(player, candidates, opts = {}, out = null) {
+  const res = out || { best: null, bestId: null, bestScore: 0, secondScore: 0, countInCone: 0 };
+  res.best = null;
+  res.bestId = null;
+  res.bestScore = 0;
+  res.secondScore = 0;
+  res.countInCone = 0;
+  if (!Array.isArray(candidates) || !candidates.length) return res;
+
+  const maxRange = positiveFinite(opts.maxRange, DEFAULT_MAX_RANGE);
+  const field = opts.aimField || createAimField(player, opts.aim, _defaultFieldScratch);
+  const isHostile = typeof opts.isHostile === 'function' ? opts.isHostile : null;
+  const isObstructed = typeof opts.isObstructed === 'function' ? opts.isObstructed : null;
+  const ownershipOf = typeof opts.ownershipOf === 'function' ? opts.ownershipOf : null;
+  const reachAllowanceOf = typeof opts.reachAllowanceOf === 'function' ? opts.reachAllowanceOf : null;
+  const lineTier = Number.isFinite(opts.lineTier) ? opts.lineTier : null;
+  const throwTierOf = typeof opts.throwTierOf === 'function' ? opts.throwTierOf : null;
+  const turnIntent = finite(opts.turnIntent, 0);
+
+  for (let i = 0; i < candidates.length; i++) {
+    const target = candidates[i];
+    if (!target || !target.pos) continue;
+    const ownership = ownershipOf ? ownershipOf(target) : null;
+    const ownStr = typeof ownership === 'string' ? ownership : null;
+    const obstructed = isObstructed ? !!isObstructed(target) : false;
+    const reachAllowance = reachAllowanceOf ? nonNegativeFinite(reachAllowanceOf(target), 0) : 0;
+    const g = checkPhysicalGate(
+      player, target, maxRange, reachAllowance, ownStr, obstructed, lineTier, throwTierOf, _gateScratch,
+    );
+    if (g.blocked) continue;
+    const m = evaluateAimMetrics(field, player, target, maxRange, _metricsScratch);
+    if (!m.inCone) continue;
+    res.countInCone += 1;
+
+    const hostile = isHostile ? !!isHostile(target) : false;
+    const id = target.id != null ? target.id : null;
+    const substance = substanceOf(target);
+    const wRay = field.cursor ? W_RAY : W_RAY_HEADING;
+    const wNear = field.cursor ? W_NEAR : W_NEAR_HEADING;
+    let prior = 0;
+    if (opts.focusId != null && id === opts.focusId) prior += PRIOR_FOCUS;
+    if (opts.routeId != null && id === opts.routeId) prior += PRIOR_ROUTE;
+    if (hostile) prior += PRIOR_HOSTILE;
+    if (Math.abs(turnIntent) >= TURN_PIVOT_MIN_TURN
+        && isMassiveAnchor(target)
+        && headingAlignmentScalar(field, g.dx, g.dz, g.distance) >= TURN_PIVOT_MIN_ALIGNMENT) {
+      prior += PRIOR_TURN_PIVOT * (field.cursor ? 0.35 : 1);
+    }
+    let score = wRay * m.rayScore + wNear * m.near * substance
+      + W_DEAD_CENTRE * m.deadCentre + W_FLYBY * m.flyby * substance + prior;
+    if (ownStr === 'ally') {
+      const paintStrength = m.deadCentre > 0 ? m.deadCentre : m.point * m.point;
+      const allyFactor = field.directCursor
+        ? lerp(ALLY_FACTOR, ALLY_PAINTED_FACTOR, paintStrength)
+        : ALLY_FACTOR;
+      score *= allyFactor;
+    }
+    score = clamp01(score);
+    if (score > res.bestScore || (score === res.bestScore && res.best != null && compareId(id, res.bestId) < 0)) {
+      res.secondScore = res.bestScore;
+      res.best = target;
+      res.bestId = id;
+      res.bestScore = score;
+    } else if (score > res.secondScore) {
+      res.secondScore = score;
+    }
+  }
+  return res;
+}
+
+/**
+ * Rank candidate bodies in a SINGLE PASS by pilot intent. Best first. Pure.
  *
- * Uses continuous dynamic weighting driven by aim decisiveness `kappa = clamp01(a1 - 0.55 * a2)`:
- *   - High kappa (one body clearly aimed at): aim weight climbs to ~0.80, proximity drops to ~0.12.
- *   - Low kappa (cursor idling in empty space, split between rivals, or no cursor): proximity and
- *     flyby trajectory dominate so the close body you are flying past wins naturally.
+ * Intent model:
+ *   1. Aim ray from ship toward cursor (mouse), stick direction (pad), or touch point (falling
+ *      back to steering/ship nose when no cursor/stick is active).
+ *   2. Hard gate: candidates outside the ~38 deg cone (edge angle from ship) or behind the ship
+ *      score 0 (gate: 'outside aim cone'), unless the direct cursor sits inside the candidate's
+ *      radius or a fast fly-by widens acceptance for a close pass strictly on the aim side.
+ *   3. Inside the cone: score combines normalised angular error (by apparent angular radius), a
+ *      small distance-from-ship preference (nearer wins between two close targets), a dead-centre
+ *      cursor bonus (within radius beats a nearer near-ray target), and fast close-pass lift.
  *
- * @param {object} player       - { pos, vel? }
+ * @param {object} player       - { pos, vel?, rot? }
  * @param {Array<object>} candidates
  * @param {object} [opts]
  * @param {number} [opts.maxRange=390]
@@ -433,6 +864,7 @@ function substanceOf(target) {
  * @param {object} [opts.aimField]      - pre-built field from createAimField
  * @param {number} [opts.turnIntent]    - genuine manual yaw (NOT helm-assist cursor slew)
  * @param {*} [opts.focusId] [opts.routeId] [opts.selectedId]
+ * @param {boolean} [opts.omitOutOfCone=false] - skip emitting score-0 out-of-cone records (hot path)
  * @param {Function} [opts.isHostile] [opts.isObstructed] [opts.ownershipOf] [opts.reachAllowanceOf]
  * @param {number} [opts.lineTier] [opts.throwTierOf]
  * @returns {Array<{id, score, rating, reasons}>}
@@ -440,154 +872,114 @@ function substanceOf(target) {
 export function rankMasslineIntent(player, candidates, opts = {}) {
   if (!Array.isArray(candidates) || !candidates.length) return [];
   const maxRange = positiveFinite(opts.maxRange, DEFAULT_MAX_RANGE);
-  const field = opts.aimField || createAimField(player, opts.aim);
+  const field = opts.aimField || createAimField(player, opts.aim, _defaultFieldScratch);
   const isHostile = typeof opts.isHostile === 'function' ? opts.isHostile : null;
   const isObstructed = typeof opts.isObstructed === 'function' ? opts.isObstructed : null;
   const ownershipOf = typeof opts.ownershipOf === 'function' ? opts.ownershipOf : null;
   const reachAllowanceOf = typeof opts.reachAllowanceOf === 'function' ? opts.reachAllowanceOf : null;
-
-  const refDir = field.cursor && field.bearing && field.reliability > 0.3
-    ? field.bearing
-    : field.heading;
-
-  const rows = [];
-  for (const target of candidates) {
-    if (!target || !target.pos) continue;
-    const gateOpts = { maxRange };
-    if (isObstructed) gateOpts.obstructed = !!isObstructed(target);
-    if (ownershipOf) {
-      const o = ownershipOf(target);
-      if (typeof o === 'string') gateOpts.ownership = o;
-    }
-    if (reachAllowanceOf) {
-      const a = reachAllowanceOf(target);
-      if (Number.isFinite(a) && a >= 0) gateOpts.reachAllowance = a;
-    }
-    if (Number.isFinite(opts.lineTier) && typeof opts.throwTierOf === 'function') {
-      gateOpts.lineTier = opts.lineTier;
-      gateOpts.throwTierOf = opts.throwTierOf;
-    }
-    const { gate } = gateMasslineTarget(player, target, gateOpts);
-    const dx = finite(target.pos.x, 0) - finite(player.pos && player.pos.x, 0);
-    const dz = finite(target.pos.z, 0) - finite(player.pos && player.pos.z, 0);
-    const distance = Math.hypot(dx, dz);
-    const radius = Math.max(0, finite(target.radius, 0));
-    // Gentle hemisphere modulation on passive proximity: ahead/abeam keeps 79-100%, directly
-    // behind drops to 58%, so a rock behind your back does not steal from a target ahead along
-    // your aim line while still remaining grab-able when nothing lies ahead.
-    let hemisphere = 1;
-    if (refDir && distance > 1e-6) {
-      const forwardDot = (dx * refDir.x + dz * refDir.z) / distance;
-      hemisphere = 0.58 + 0.42 * clamp01((forwardDot + 1) / 2);
-    }
-    rows.push({
-      target,
-      gate,
-      ownership: gateOpts.ownership || null,
-      hostile: isHostile ? !!isHostile(target) : false,
-      distance,
-      aff: aimAffinity(field, player, target),
-      near: proximityAffinity(distance, radius, maxRange) * hemisphere,
-      closing: closingAffinity(player, target, distance),
-    });
-  }
-
-  // Aim decisiveness over the reachable pool (falls back to all rows when everything is gated so
-  // refusal receipts still identify the body the player was pointing at). A direct cursor-on-body
-  // hit (p1 >= 0.72) keeps decisiveness high even when a giant overlapping body shares the cursor,
-  // preventing the huge body's smaller surface distance from stealing an explicit click.
-  let a1 = 0;
-  let a2 = 0;
-  let p1 = 0;
-  const live = rows.some((row) => !row.gate) ? rows.filter((row) => !row.gate) : rows;
-  for (const row of live) {
-    const a = row.aff.aim;
-    if (a > a1) { a2 = a1; a1 = a; } else if (a > a2) a2 = a;
-    if (field.cursor && row.aff.point > p1) p1 = row.aff.point;
-  }
-  const directPaintFloor = field.cursor ? clamp01((p1 - 0.72) / 0.28) * 0.85 : 0;
-  const rawKappa = clamp01(Math.max(a1 - 0.55 * a2, directPaintFloor));
-  const kappa = field.cursor ? rawKappa : rawKappa * NO_CURSOR_KAPPA_SCALE;
-  const wAim = 0.20 + 0.62 * kappa;
-  const wNear = 0.44 - 0.34 * kappa;
-  const wHead = field.cursor ? 0.06 * (1 - kappa) : 0;
-  const wClose = 0.14 * (1 - 0.6 * kappa);
-  const wSum = wAim + wNear + wHead + wClose;
-
+  const lineTier = Number.isFinite(opts.lineTier) ? opts.lineTier : null;
+  const throwTierOf = typeof opts.throwTierOf === 'function' ? opts.throwTierOf : null;
   const turnIntent = finite(opts.turnIntent, 0);
+  const omitOutOfCone = opts.omitOutOfCone === true;
+
   const out = [];
-  for (const row of rows) {
-    const { target, aff } = row;
+  for (let i = 0; i < candidates.length; i++) {
+    const target = candidates[i];
+    if (!target || !target.pos) continue;
     const id = target.id != null ? target.id : null;
-    const substance = substanceOf(target);
-    const axes = {
-      aim: aff.aim,
-      proximity: row.near * substance,
-      heading: field.cursor ? aff.heading : 0,
-      closing: row.closing * substance,
-    };
-    const contributions = {
-      aim: (wAim / wSum) * axes.aim,
-      proximity: (wNear / wSum) * axes.proximity,
-      heading: (wHead / wSum) * axes.heading,
-      closing: (wClose / wSum) * axes.closing,
-    };
-    let prior = 0;
-    if (opts.focusId != null && id === opts.focusId) prior += PRIOR_FOCUS;
-    if (opts.routeId != null && id === opts.routeId) prior += PRIOR_ROUTE;
-    if (row.hostile) prior += PRIOR_HOSTILE;
-    const turnPivot = Math.abs(turnIntent) >= TURN_PIVOT_MIN_TURN
-      && isMassiveAnchor(target)
-      && headingAlignment(field, row, player) >= TURN_PIVOT_MIN_ALIGNMENT;
-    if (turnPivot) {
-      // A decisive cursor on another body dims the broad manual turn-pivot bias.
-      prior += PRIOR_TURN_PIVOT * (field.cursor ? (1 - 0.55 * kappa) : 1);
-    }
-    contributions.prior = prior;
-    let score = contributions.aim + contributions.proximity + contributions.heading
-      + contributions.closing + prior;
-    if (row.ownership === 'ally') {
-      // Allies stay damped during vague/flyby flight so they never steal dogfight latches, but a
-      // direct cursor paint on a wingman/ally softens the damping so rescue towing works cleanly.
-      const allyFactor = field.cursor
-        ? lerp(ALLY_FACTOR, ALLY_PAINTED_FACTOR, aff.point * aff.point)
-        : ALLY_FACTOR;
-      score *= allyFactor;
-    }
-    score = clamp01(score);
+    const rawOwn = ownershipOf ? ownershipOf(target) : null;
+    const ownership = typeof rawOwn === 'string' ? rawOwn : null;
+    const obstructed = isObstructed ? !!isObstructed(target) : false;
+    const reachAllowance = reachAllowanceOf ? nonNegativeFinite(reachAllowanceOf(target), 0) : 0;
+
+    const g = checkPhysicalGate(
+      player, target, maxRange, reachAllowance, ownership, obstructed, lineTier, throwTierOf, _gateScratch,
+    );
+    const m = evaluateAimMetrics(field, player, target, maxRange, _metricsScratch);
 
     const explicit = opts.selectedId != null && id === opts.selectedId;
-    const context = describeContext(row, field, aff, a1, explicit, opts, turnPivot);
-    context.axes = axes;
-    context.contributions = contributions;
-    context.leadingSignals = Object.entries(contributions)
-      .sort((x, y) => (y[1] - x[1]) || (x[0] < y[0] ? -1 : 1))
-      .slice(0, 3)
-      .map(([name]) => name);
-    context.explicit = explicit;
-    context.hostile = row.hostile;
-
-    if (row.gate) {
-      const reasons = {
-        ...row.gate.reasons,
-        shadowScore: score,
-        distance: row.distance,
-        ...(row.ownership ? { ownership: row.ownership } : {}),
-        context,
+    if (!m.inCone && !explicit) {
+      if (omitOutOfCone) continue;
+      const hostile = isHostile ? !!isHostile(target) : false;
+      const context = describeContext(target, field, m, explicit, opts, hostile, false);
+      context.axes = {
+        aim: m.aim,
+        ray: 0,
+        proximity: 0,
+        deadCentre: 0,
+        flyby: 0,
+        heading: field.cursor ? m.heading : 0,
       };
-      out.push({ id, score: 0, rating: row.gate.rating, reasons });
+      context.explicit = explicit;
+      context.hostile = hostile;
+      out.push({
+        id,
+        score: 0,
+        rating: 'out',
+        reasons: {
+          gate: OUTSIDE_AIM_GATE,
+          angleRad: m.angleRad,
+          distance: g.distance,
+          ...(ownership ? { ownership } : {}),
+          context,
+        },
+      });
+      continue;
+    }
+
+    const hostile = isHostile ? !!isHostile(target) : false;
+    const evaluated = scoreCandidateFromMetrics(
+      field, target, m, g.dx, g.dz, g.distance, opts, hostile, ownership, turnIntent, _scoreScratch,
+    );
+    const context = describeContext(target, field, m, explicit, opts, hostile, evaluated.turnPivot);
+    context.axes = {
+      aim: m.aim,
+      ray: m.rayScore,
+      proximity: m.near * evaluated.substance,
+      deadCentre: m.deadCentre,
+      flyby: m.flyby * evaluated.substance,
+      heading: field.cursor ? m.heading : 0,
+    };
+    context.contributions = {
+      ray: evaluated.rayContrib,
+      proximity: evaluated.nearContrib,
+      deadCentre: evaluated.deadCentreContrib,
+      flyby: evaluated.flybyContrib,
+      prior: evaluated.prior,
+    };
+    context.explicit = explicit;
+    context.hostile = hostile;
+
+    if (g.blocked) {
+      out.push({
+        id,
+        score: 0,
+        rating: g.rating,
+        reasons: {
+          gate: g.reason,
+          shadowScore: evaluated.score,
+          angleRad: m.angleRad,
+          distance: g.distance,
+          ...(ownership ? { ownership } : {}),
+          context,
+        },
+      });
     } else {
       out.push({
         id,
-        score,
-        rating: ratingFor(score),
+        score: evaluated.score,
+        rating: ratingFor(evaluated.score),
         reasons: {
-          aim: aff.aim,
-          proximity: axes.proximity,
-          kappa,
-          distance: row.distance,
-          hostile: row.hostile ? 1 : 0,
-          ...(row.ownership ? { ownership: row.ownership } : {}),
+          aim: m.aim,
+          ray: m.rayScore,
+          proximity: m.near * evaluated.substance,
+          deadCentre: m.deadCentre,
+          flyby: m.flyby * evaluated.substance,
+          angleRad: m.angleRad,
+          normAngErr: m.normAngErr,
+          distance: g.distance,
+          hostile: hostile ? 1 : 0,
+          ...(ownership ? { ownership } : {}),
           context,
         },
       });
@@ -604,8 +996,7 @@ export function rankMasslineIntent(player, candidates, opts = {}) {
  * Name the intent a pick represents, in the receipt's long-standing vocabulary (id, label, source).
  * Pure description: it never changes the ranking.
  */
-function describeContext(row, field, aff, aimBest, explicit, opts, turnPivot) {
-  const target = row.target;
+function describeContext(target, field, m, explicit, opts, hostile, turnPivot) {
   const id = target.id != null ? target.id : null;
   const tow = isTowCandidate(target);
   let source;
@@ -613,8 +1004,7 @@ function describeContext(row, field, aff, aimBest, explicit, opts, turnPivot) {
   if (explicit) {
     source = 'scanner-selection';
     contextId = tow ? 'tow/salvage' : 'precision-pick';
-  } else if (field.cursor && (field.fromStick ? aff.cursor : aff.point) >= CURSOR_PAINT_AIM
-      && aff.cursor >= aimBest - 1e-9) {
+  } else if (field.cursor && (m.onSilhouette || (field.fromStick ? m.cursor : m.point) >= CURSOR_PAINT_AIM)) {
     source = 'cursor-paint';
     contextId = tow ? 'tow/salvage' : 'precision-pick';
   } else if (opts.focusId != null && id === opts.focusId) {
@@ -626,7 +1016,7 @@ function describeContext(row, field, aff, aimBest, explicit, opts, turnPivot) {
   } else if (turnPivot) {
     source = 'turn-side-anchor';
     contextId = 'massive-anchor-sling';
-  } else if (row.hostile) {
+  } else if (hostile) {
     source = 'closing-hostile';
     contextId = 'hostile-flyby';
   } else if (tow) {
@@ -640,11 +1030,9 @@ function describeContext(row, field, aff, aimBest, explicit, opts, turnPivot) {
 }
 
 /** Loose "which side is it on" read of the heading: 1 dead ahead, 0.5 abeam, 0 astern. */
-function headingAlignment(field, row, player) {
-  if (!field.heading || !(row.distance > 1e-6)) return 0.5;
-  const dx = finite(row.target.pos.x, 0) - finite(player.pos && player.pos.x, 0);
-  const dz = finite(row.target.pos.z, 0) - finite(player.pos && player.pos.z, 0);
-  return clamp01(((dx * field.heading.x + dz * field.heading.z) / row.distance + 1) / 2);
+function headingAlignmentScalar(field, dx, dz, distance) {
+  if (!field.heading || !(distance > 1e-6)) return 0.5;
+  return clamp01(((dx * field.heading.x + dz * field.heading.z) / distance + 1) / 2);
 }
 
 function selectNow(record, time) {
@@ -667,16 +1055,27 @@ function selectNow(record, time) {
  * introducing near-tie flicker.
  */
 export function stabilizeMasslineSelection(ranked, previousMemory, now, opts = {}) {
-  const list = Array.isArray(ranked) ? ranked.filter(Boolean) : [];
-  if (!list.length) return { selected: null, memory: null };
+  if (!Array.isArray(ranked) || !ranked.length) return { selected: null, memory: null };
   const time = finite(now, 0);
   const forceId = opts.forceId;
-  const eligible = list.filter((record) => record.score > 0);
-  const forced = forceId != null ? eligible.find((record) => record.id === forceId) : null;
-  const best = forced || eligible[0] || list[0];
-  const previous = previousMemory && previousMemory.selectedId != null
-    ? list.find((record) => record.id === previousMemory.selectedId)
-    : null;
+  let firstEligible = null;
+  let forced = null;
+  let denialFallback = null;
+  let previous = null;
+  const prevId = previousMemory && previousMemory.selectedId != null ? previousMemory.selectedId : null;
+  for (let i = 0; i < ranked.length; i++) {
+    const record = ranked[i];
+    if (!record) continue;
+    if (record.score > 0) {
+      if (!firstEligible) firstEligible = record;
+      if (forceId != null && !forced && record.id === forceId) forced = record;
+    } else if (!denialFallback && (!record.reasons || record.reasons.gate !== OUTSIDE_AIM_GATE)) {
+      denialFallback = record;
+    }
+    if (prevId != null && !previous && record.id === prevId) previous = record;
+  }
+  const best = forced || firstEligible || denialFallback;
+  if (!best) return { selected: null, memory: null };
 
   if (!previous || previous.score <= 0 || opts.forceSwitch === true || forced) {
     return selectNow(best, time);
@@ -856,12 +1255,6 @@ function zero(id, reason) {
 // ('protected') without parsing prose.
 function gated(id, rating, reason) {
   return { id, score: 0, rating, reasons: { gate: reason } };
-}
-
-function unitOrNull(v) {
-  if (!v || !Number.isFinite(v.x) || !Number.isFinite(v.z)) return null;
-  const len = Math.hypot(v.x, v.z);
-  return len > 1e-9 ? { x: v.x / len, z: v.z / len } : null;
 }
 
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
