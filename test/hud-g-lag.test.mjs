@@ -818,3 +818,105 @@ test('G-LOC vignette stays dark on a scout cruising through ordinary turns', () 
     fx.restore();
   }
 });
+
+// ---------------------------------------------------------------------------
+// HUD-RATE-1: a settled frame writes nothing to the DOM
+// ---------------------------------------------------------------------------
+
+/**
+ * Count DOM writes under the HUD root for one frame, by instrumenting the element API the HUD
+ * really uses. HUD-RATE-1's contract is that a frame whose inputs did not change performs no
+ * style, class or attribute write at all — that is what keeps the browser's style/layout/paint
+ * pass off the frame (the FRAME-COST profile measured ~4 ms/frame of browser-native time).
+ */
+function caller() {
+  const stack = (new Error().stack || '').split('\n');
+  const line = stack[2] || '';
+  return line.trim().replace(/^at /, '').replace(/^.*?\(/, '').replace(/\)$/, '');
+}
+
+function describe(el) {
+  const cls = String(el._className || el.className || '').split(/\s+/).filter(Boolean).slice(0, 3).join('.');
+  return `${String(el.tagName || '?').toLowerCase()}${el.id ? `#${el.id}` : ''}${cls ? `.${cls}` : ''}`;
+}
+
+function countDomWrites(doc, action) {
+  const writes = [];
+  const seen = new WeakSet();
+  const wrapped = new WeakSet();
+  const watch = (el) => {
+    if (!el || seen.has(el) || el.nodeType !== 1) return;
+    seen.add(el);
+    const style = el.style;
+    if (style && !wrapped.has(el)) {
+      wrapped.add(el);
+      const proxied = new Proxy(style, {
+        set(target, prop, value) {
+          // `setProperty` routes here too; the HUD's own caches already filter unchanged values,
+          // so anything that lands here is a real write the browser must service.
+          writes.push(`style.${String(prop)}=${JSON.stringify(String(value)).slice(0, 30)} on ${describe(el)}`);
+          target[prop] = value;
+          return true;
+        },
+      });
+      Object.defineProperty(el, 'style', { configurable: true, get: () => proxied, set: (v) => { proxied.cssText = v; } });
+    }
+    if (el.setAttribute) {
+      const original = el.setAttribute.bind(el);
+      el.setAttribute = (name, value) => { writes.push(`attr:${name} on ${describe(el)}`); return original(name, value); };
+    }
+    if (el.removeAttribute) {
+      const original = el.removeAttribute.bind(el);
+      el.removeAttribute = (name) => { writes.push(`rmattr:${name} on ${describe(el)}`); return original(name); };
+    }
+    if (el.classList) {
+      for (const method of ['add', 'remove', 'toggle']) {
+        const original = el.classList[method].bind(el.classList);
+        el.classList[method] = (...args) => { writes.push(`class:${method} on ${describe(el)}`); return original(...args); };
+      }
+    }
+    for (const child of el.children || []) watch(child);
+  };
+  watch(doc.body);
+  action();
+  return writes;
+}
+
+test('a settled flight frame writes nothing outside the custody witness (HUD-RATE-1)', () => {
+  const fx = mountTestFixture();
+  try {
+    // Settle: give the HUD enough frames that every clock has painted at least once and the
+    // spring, the recoil bloom and the glance pass are all at rest.
+    for (let i = 0; i < 90; i++) fx.step(1 / 60);
+    const writes = countDomWrites(fx.doc, () => {
+      for (let i = 0; i < 3; i++) fx.step(1 / 60);
+    });
+    // The one write a settled frame still owes is the threat halo's custody witness: it stamps
+    // `data-placement-frame` on the layer every publication and the observer reads that number to
+    // prove which frame placed a chip. That is a counter the witness itself consumes, not a paint.
+    // Everything else — styles, classes, every text and attribute — must be silent.
+    const real = writes.filter((line) => !line.startsWith('attr:data-placement-frame on div.sf-threat-halo'));
+    assert.deepEqual(real, [],
+      `a settled HUD frame must not repaint; it wrote ${real.length}: ${real.slice(0, 12).join(', ')}`);
+    // And the witness is bounded: one stamp per publication, not one per chip.
+    const stamps = writes.length - real.length;
+    assert.ok(stamps <= 3, `three frames must stamp at most three times, stamped ${stamps}`);
+  } finally {
+    fx.restore();
+  }
+});
+
+test('a changed value still paints on the frame it changes (immediacy survives the rates)', () => {
+  const fx = mountTestFixture();
+  try {
+    for (let i = 0; i < 30; i++) fx.step(1 / 60);
+    // A target acquired is an immediate fact: the lock ring must paint without waiting a clock.
+    fx.player.data.combat.lockProgress = 0.5;
+    const writes = countDomWrites(fx.doc, () => fx.step(1 / 60));
+    assert.ok(writes.length > 0, 'a new lock must paint on the frame it arrives');
+    const lockRing = fx.hudRoot.querySelector('.sf-lockring');
+    assert.equal(lockRing.classList.contains('active'), true);
+  } finally {
+    fx.restore();
+  }
+});

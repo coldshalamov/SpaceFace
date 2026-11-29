@@ -24,6 +24,7 @@ import { mountTravelVectorHud } from './travelVectorHud.js';
 import { createTargetPanel, targetDisplayName, authoredSiteRosterDetail, isWorldSiteWorkTarget as isWorldSiteWorkTargetEntity } from './targetPanel.js';
 import { createFloatingText } from './floatingText.js';
 import { afterLayout, createAvoidRects, invalidateAvoidRects } from './hudAvoidRects.js';
+import { HUD_RATES } from './hudRates.js';
 import { frameCostFixOn } from '../render/frameCostSwitches.js';
 import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
 import { seatPhoneTell } from './phoneTellSeat.js';
@@ -2081,8 +2082,45 @@ function setHudScreenTransform(el, x, y, opts = null) {
   el._sfHudTransform = next;
   el.style.transform = next;
 }
+// Class writes are the HUD's most frequent DOM call (the lock ring, every contact mark, the
+// objective chevron, the doctrine tells all toggle classes on their own cadence). The old form
+// read `classList.contains` — a live DOM read — before every write, dozens of times a frame even
+// when nothing had changed. Keep the last applied value in JS instead: a settled frame does no
+// DOM work at all, and a value that flips back and forth still writes exactly once per change.
+//
+// Only classes this helper is the SOLE writer of go through the cache. A class some other code also
+// turns on and off keeps the live read, because a cached "on" would survive the other writer
+// turning it off, and the next setClass(…, true) would then skip a write the picture needs. The
+// list is deliberately short and each entry is checked against the rest of this file; anything not
+// named here behaves exactly as before.
+const HUD_CACHED_CLASSES = new Set([
+  'visible',            // marks, pips, the bracket, the arcs: written only through setClass
+  'autofire',           // the reticle
+  'sf-mt-urgent',       // the tracker's urgency pill
+  'sf-nav--lock',       // the nav lock chip
+  'sf-objarrow--onscreen', 'sf-objarrow--edge', 'sf-objarrow--compact',  // the objective chevron
+  'sf-vtape--on', 'sf-vtape--brake', 'sf-vtape--approach', 'sf-vtape--stopping',
+  'sf-vtape--overshoot',  // the retired travel tape's mode flags
+]);
 function setClass(el, cls, active) {
-  if (el && el.classList.contains(cls) !== !!active) el.classList.toggle(cls, !!active);
+  if (!el) return;
+  const want = !!active;
+  if (!HUD_CACHED_CLASSES.has(cls)) {
+    if (el.classList.contains(cls) !== want) el.classList.toggle(cls, want);
+    return;
+  }
+  const cache = el._sfClass || (el._sfClass = Object.create(null));
+  const seen = cache[cls];
+  if (seen === want) return;
+  // First call for this class on this node: mirror reality rather than assume the class is off,
+  // so a class the markup applied is not blindly re-added.
+  if (seen === undefined && typeof el.classList.contains === 'function'
+    && el.classList.contains(cls) === want) {
+    cache[cls] = want;
+    return;
+  }
+  cache[cls] = want;
+  el.classList.toggle(cls, want);
 }
 // World-anchored marks: a one-frame off-screen flicker (edge crossing, a late mesh admission)
 // hard-blinks the mark. Writers stamp `el._sfOkAt` on every good projection; consumers keep the
@@ -3388,13 +3426,22 @@ export function createHud(ctx, alerts) {
     pip.className = 'sf-sensepip';
     pip.style.cssText = 'position:absolute;display:none;pointer-events:none;z-index:10;'
       + 'min-width:18px;padding:1px 4px;border-radius:3px;text-align:center;'
-      + 'font:700 12px/1.2 monospace;transform:translate(-50%,-100%);';
+      + 'font:700 12px/1.2 monospace;transform:translate(-50%,-100%);background:rgba(8,10,14,0.72);';
     pip.setAttribute('aria-hidden', 'true');
+    // The mount cssText above already painted these three; seed the compare-and-write cache so the
+    // first tick does not rewrite them (and so `background` is never written again).
+    pip._sfStyle = Object.assign(Object.create(null), {
+      position: 'absolute', display: 'none', pointerEvents: 'none', zIndex: '10',
+      minWidth: '18px', padding: '1px 4px', borderRadius: '3px', textAlign: 'center',
+      font: '700 12px/1.2 monospace', transform: 'translate(-50%,-100%)',
+      background: 'rgba(8,10,14,0.72)',
+    });
+    pip._sfDisplay = 'none';
     root.appendChild(pip);
     sensePips.push(pip);
   }
   function hideSensePips() {
-    for (const pip of sensePips) pip.style.display = 'none';
+    for (const pip of sensePips) setDisplay(pip, false);
   }
   function updateSensePips(state, projectCenter) {
     // HUD is always-mounted and keeps ticking outside flight — hide on menu/dock/map too.
@@ -3426,17 +3473,22 @@ export function createHud(ctx, alerts) {
     for (let i = 0; i < sensePips.length; i++) {
       const pip = sensePips[i];
       const row = rows[i];
-      if (!row) { pip.style.display = 'none'; continue; }
+      if (!row) { setDisplay(pip, false); continue; }
       const proj = projectCenter(row.e.pos);
-      if (!proj || proj.onScreen === false) { pip.style.display = 'none'; continue; }
+      if (!proj || proj.onScreen === false) { setDisplay(pip, false); continue; }
       const pct = Math.round((row.sense.suspiciousProgress || 0) * 100);
-      pip.textContent = row.badge === '?' ? `? ${pct}%` : row.badge;
-      pip.style.color = row.badge === '?' ? '#ffb84d' : row.badge === '!' ? '#ff5252' : '#9fb4c8';
-      pip.style.border = `1px solid ${row.badge === '?' ? '#ffb84d' : row.badge === '!' ? '#ff5252' : '#9fb4c8'}`;
-      pip.style.background = 'rgba(8,10,14,0.72)';
-      pip.style.left = `${Math.round(proj.x)}px`;
-      pip.style.top = `${Math.round(proj.y) - 28}px`;
-      pip.style.display = 'block';
+      // Every write below is compared against the last value this node was given: a pip whose
+      // badge, colour and seat all held still through a tick costs nothing (HUD-RATE-1). The seat
+      // rides `transform` so a moving pip never dirties layout for the text around it.
+      setText(pip, row.badge === '?' ? `? ${pct}%` : row.badge);
+      const tint = row.badge === '?' ? '#ffb84d' : row.badge === '!' ? '#ff5252' : '#9fb4c8';
+      setStyle(pip, 'color', tint);
+      setStyle(pip, 'border', `1px solid ${tint}`);
+      // The seat rides `transform` (the mount already carries the -50%/-100% centring), so a moving
+      // pip never dirties layout for the text around it.
+      setStyle(pip, 'transform',
+        `translate(-50%,-100%) translate3d(${Math.round(proj.x)}px,${Math.round(proj.y) - 28}px,0)`);
+      setDisplay(pip, true, 'block');
     }
   }
   const leadPipArc = leadPip.querySelector('.sf-leadpip__arc');
@@ -6150,10 +6202,10 @@ export function createHud(ctx, alerts) {
   let _objarrowOnscreen = null;
   let _objarrowModeStreak = 0;
   let _objarrowModeWanted = null;
-  const numericClock = createHudClock(10);
-  const targetClock = createHudClock(20);
-  const overlayClock = createHudClock(30);
-  const radarClock = createHudClock(8);
+  const numericClock = createHudClock(HUD_RATES.readouts);
+  const targetClock = createHudClock(HUD_RATES.targetCard);
+  const overlayClock = createHudClock(HUD_RATES.overlayGeometry);
+  const radarClock = createHudClock(HUD_RATES.scope);
 
   function syncSafetyAlerts(p, hullFrac, shieldFrac, fuelFrac) {
     if (!alerts || !p) return;
@@ -7114,11 +7166,15 @@ export function createHud(ctx, alerts) {
   // The HUD's budgeted jobs (src/core/frameTaskScheduler.js): each has a wanted rate, the group
   // has 1.5 ms a frame, the most overdue runs first and a starving job still runs. frame() runs
   // them once, after everything that must track the picture frame for frame.
+  //
+  // HUD-RATE-1: the wanted rates are read from src/ui/hudRates.js, the one table that says how
+  // often each part of the HUD may repaint. A scheduler job is only the carrier (it adds the time
+  // budget and starvation protection); the rate itself is written down in exactly one place.
   const hudTasks = createFrameTaskScheduler({ name: 'hud', budgetMs: 1.5 });
   let targetPanelSlowDue = true;
   let lastBudgetedTargetId;
   let targetPanelRuns = 0;
-  const radarTask = hudTasks.register('scope', () => { radar.draw(); }, { hz: 8, priority: 2 });
+  const radarTask = hudTasks.register('scope', () => { radar.draw(); }, { hz: HUD_RATES.scope, priority: 2 });
   const targetPanelTask = hudTasks.register('target-card', () => {
     const tgtId = projectTargetTruth(state, targetTruth).selectedId;
     const target = tgtId != null ? resolveWorldPresentationEntity(state, tgtId) : null;
@@ -7126,8 +7182,8 @@ export function createHud(ctx, alerts) {
     const slow = targetPanelSlowDue || (++targetPanelRuns % 2 === 0);
     targetPanelSlowDue = false;
     paintTargetPanel(tgtId, target, isSurrenderedContact(target), slow);
-  }, { hz: 20, priority: 3 });
-  const overviewTask = hudTasks.register('contact-roster', () => { updateOverview(); }, { hz: 5, priority: 1 });
+  }, { hz: HUD_RATES.targetCard, priority: 3 });
+  const overviewTask = hudTasks.register('contact-roster', () => { updateOverview(); }, { hz: HUD_RATES.contactRoster, priority: 1 });
   // The two remaining DOM families (the `slow` and `overlayTick` gates below) keep their
   // existing call sites but answer to metronome jobs under the budgeted path: a scheduled job
   // can never run more often than its wanted hz, so at low frame rates the elapsed clocks can
@@ -7137,25 +7193,25 @@ export function createHud(ctx, alerts) {
   let slowPassArmed = false;
   let overlayPassArmed = false;
   let overlayPassElapsed = 0;
-  const slowPassTask = hudTasks.register('hud-slow-pass', () => { slowPassArmed = true; }, { hz: 10 });
-  const overlayPassTask = hudTasks.register('hud-overlay-pass', () => { overlayPassArmed = true; }, { hz: 30 });
-  // HUD-FRAME-BREADTH (?rfx=-hudBreadth restores the single slow-flag path): the 10 Hz
-  // numeric block splits into three small jobs — readouts, mission tracker, context row —
-  // so each pays only its own cost inside the shared frame-task budget. Contact marks solve
-  // at 15 Hz while their transforms keep being written every frame.
+  const slowPassTask = hudTasks.register('hud-slow-pass', () => { slowPassArmed = true; }, { hz: HUD_RATES.readouts });
+  const overlayPassTask = hudTasks.register('hud-overlay-pass', () => { overlayPassArmed = true; }, { hz: HUD_RATES.overlayGeometry });
+  // HUD-FRAME-BREADTH (?rfx=-hudBreadth restores the single slow-flag path): the slow numeric
+  // block splits into three small jobs — readouts, mission tracker, context row — so each pays
+  // only its own cost inside the shared frame-task budget. Contact marks solve at their own rate
+  // while their transforms keep being written every frame.
   let hudBreadthArmed = false;
   const readoutsTask = hudTasks.register('hud-readouts', (elapsedS) => {
     if (frameCostFixOn('hudBreadth')) runSlowReadouts(elapsedS);
-  }, { hz: 10 });
+  }, { hz: HUD_RATES.readouts });
   const missionTrackerTask = hudTasks.register('mission-tracker', () => {
     if (frameCostFixOn('hudBreadth')) runMissionTrackerTick();
-  }, { hz: 10 });
+  }, { hz: HUD_RATES.missionTracker });
   const contextRowTask = hudTasks.register('context-row', () => {
     if (frameCostFixOn('hudBreadth')) runContextRowTick();
-  }, { hz: 10 });
+  }, { hz: HUD_RATES.contextRow });
   const contactMarksTask = hudTasks.register('contact-marks', () => {
     if (frameCostFixOn('hudBreadth')) solveContactMarks();
-  }, { hz: 15 });
+  }, { hz: HUD_RATES.contactMarks });
 
   // The bodies below are the exact statements the `slow` gate used to run inline; the jobs
   // call them so the same writes land on the scheduler's cadence inside its budget.
@@ -7234,20 +7290,15 @@ export function createHud(ctx, alerts) {
     updateTetherFeedback(tether, latching, ml);
     const auto = !!(state.input && state.input.autoFire);
     if (elReticle) setClass(elReticle, 'autofire', auto);
-    // Reticle accuracy bloom: decay _recoilBloom toward 0 and scale the inner SVG. Sustained fire
-    // expands the crosshair (1 -> 1.25); it contracts as you stop. Purely cosmetic readability.
+    // Reticle accuracy bloom: decay _recoilBloom toward 0. Sustained fire expands the crosshair
+    // (1 -> 1.25); it contracts as you stop. Purely cosmetic readability.
+    //
+    // HUD-RATE-1: the bloom is computed here but PAINTED by the reticle's own every-frame writer
+    // below, together with the optical G-lag offset. Two writers took turns on the same element's
+    // transform — this tick wrote `scale(1.000)` and the frame wrote `none` — so a settled
+    // crosshair changed its transform twice a frame for no visible difference. One writer, one
+    // transform, one write per actual change.
     _recoilBloom = Math.max(0, _recoilBloom - dtS * 2.2);
-    if (elReticle) {
-      const inner = elReticle._sfInner || (elReticle._sfInner = elReticle.firstElementChild);
-      if (inner) {
-        const bloomQ = Math.round((1 + _recoilBloom * 0.25) * 1000);
-        const bloomScale = (bloomQ / 1000).toFixed(3);
-        setLagTranslate(inner, opticalGLag.x, opticalGLag.y, {
-          suffix: ` scale(${bloomScale})`,
-          plain: `scale(${bloomScale})`,
-        });
-      }
-    }
   }
 
   function runMissionTrackerTick() {
@@ -7437,41 +7488,49 @@ export function createHud(ctx, alerts) {
   // opens the chart, Shift+O still tunes the band, Hail still answers — so the controls stay
   // reachable for the keyboard and a screen reader, and appear again the instant the run ends.
   // A node already hidden by its owner is left alone; only this pass's own writes are undone.
-  const SWARM_GLANCE_SELECTORS = Object.freeze([
-    '.fb-pill-btn',
-    '#sf-comm-backlog-btn',
-    '#sf-contact-hail',
-    '#sf-band-hud',
-    '.sf-flight-chart__footer',
+  //
+  // HUD-RATE-1: this used to run five `document.querySelectorAll` scans on the 10 Hz readout
+  // tick — the one per-frame selector search the FRAME-COST profile named (`syncSwarmGlanceChrome`
+  // 0.46 ms/frame inside `runSlowTreadouts`). Every class here is structural and mounted once, so
+  // the pass now rides the browser's live class collections (`getElementsByClassName`), which cost
+  // no selector matching and cost nothing at all while the run is not a Swarm fight.
+  const SWARM_GLANCE_CLASSES = Object.freeze([
+    'fb-pill-btn',
+    'sf-comm-backlog-btn',
+    'sf-contact-hail',
+    'sf-band-hud',
+    'sf-flight-chart__footer',
+    // Mounted on #ui-root by contactHailPrompt.js, outside #sf-contact-hail, so hiding the host
+    // chip alone left a live hail card painting over the fight from its own seat.
+    'sf-contact-hail__panel',
   ]);
-  // The hail panel is mounted on #ui-root by contactHailPrompt.js, outside #sf-contact-hail, so
-  // hiding the host chip alone left a live hail card painting over the fight from its own seat.
-  const SWARM_GLANCE_PANEL_SELECTOR = '.sf-contact-hail__panel';
-  // The nodes this pass hid. Owners of these five control their own visibility with the `hidden`
-  // attribute, never an inline display, so releasing our write means removing it.
+  const swarmGlanceLists = typeof document !== 'undefined' && typeof document.getElementsByClassName === 'function'
+    ? SWARM_GLANCE_CLASSES.map((cls) => document.getElementsByClassName(cls))
+    : null;
+  // The live class collections above are read with `.item()` rather than spread: iterating a live
+  // HTMLCollection while writing `display` cannot mutate its membership, but `.item(i)` with a bound
+  // length is the cheapest form and never allocates.
+  // The nodes this pass hid. Their owners control visibility with the `hidden` attribute, never an
+  // inline display, so releasing our write means removing it.
   const swarmGlanceHidden = new Set();
   let lastSwarmGlance = null;
   function syncSwarmGlanceChrome(active) {
     const want = !!active;
-    const doc = typeof document !== 'undefined' ? document : null;
-    if (!doc) return;
     if (want) {
-      // Re-applied on every pass, not only on the edge: a hail reply arriving mid-fight shows
-      // its panel late, and it has to be hidden the moment it appears. The per-node display
-      // check makes this idempotent, so a settled fight writes nothing. It runs on the slow
-      // readout tick (10 Hz), beside the other HUD chrome lookups.
+      // Re-applied on every pass, not only on the edge: a hail reply arriving mid-fight shows its
+      // panel late, and it has to be hidden the moment it appears. The per-node display check makes
+      // this idempotent, so a settled fight writes nothing — and the live class collections mean a
+      // pass costs a handful of length/item reads, not five document selector searches.
       lastSwarmGlance = true;
-      for (const selector of SWARM_GLANCE_SELECTORS) {
-        for (const node of doc.querySelectorAll(selector)) {
-          if (!node.style || node.style.display === 'none') continue;
+      if (!swarmGlanceLists) return;
+      for (let l = 0; l < swarmGlanceLists.length; l++) {
+        const live = swarmGlanceLists[l];
+        for (let i = 0, n = live.length; i < n; i++) {
+          const node = live.item(i);
+          if (!node || !node.style || node.style.display === 'none') continue;
           node.style.display = 'none';
           swarmGlanceHidden.add(node);
         }
-      }
-      for (const node of doc.querySelectorAll(SWARM_GLANCE_PANEL_SELECTOR)) {
-        if (!node.style || node.style.display === 'none') continue;
-        node.style.display = 'none';
-        swarmGlanceHidden.add(node);
       }
       return;
     }
@@ -7600,7 +7659,14 @@ export function createHud(ctx, alerts) {
     resolveReticle();
     const reticleInner = elReticle && (elReticle._sfInner || (elReticle._sfInner = elReticle.firstElementChild));
     if (reticleInner) {
-      setLagTranslate(reticleInner, opticalGLag.x, opticalGLag.y);
+      // The one writer of the crosshair transform: the optical lag offset plus the accuracy bloom
+      // the slow tick computed. `plain` is the bloom scale on its own so the settled form is
+      // `scale(1.000)` — a stable string, not a transform that flips between two shapes.
+      const bloomScale = (1 + Math.round(_recoilBloom * 0.25 * 1000) / 1000).toFixed(3);
+      setLagTranslate(reticleInner, opticalGLag.x, opticalGLag.y, {
+        suffix: ` scale(${bloomScale})`,
+        plain: `scale(${bloomScale})`,
+      });
     }
 
     // ORRERY Cluster: ordnance on the slow clock, speed/drift every frame; its own change detection
