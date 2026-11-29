@@ -106,7 +106,6 @@ import { indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion, entityInd
 import { resolveFractureProgress, resolveVeinFracturePattern } from './asteroidMotionPresentation.js';
 import { resolveFunnelMoteStream, spiralMoteWithinDraw } from './pickupMotionPresentation.js';
 import { notePresentationFrame } from './presentationSimClock.js';
-import { frameCostFixOn } from './frameCostSwitches.js';
 import { MOMENTUM_SINK_FRAME_KIND } from '../combat/momentumSink.js';
 import { MOMENTUM_SINK_STATUS_ID } from '../data/combatDefs.js';
 import {
@@ -1515,7 +1514,7 @@ export const vfx = {
     this._socketLocalForward = new THREE.Vector3();
     this._socketForwardQuat = new THREE.Quaternion();
     this._socketReferenceForward = new THREE.Vector3(-1, 0, 0);
-    // rfx socketPoseCache: retained out-struct for _socketWorldPoseCached and the per-update tick
+    // Socket pose cache: retained out-struct for _socketWorldPoseCached and the per-update tick
     // that lets sibling sockets on one view share a single ancestor walk.
     this._socketPoseOut = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
     this._vfxFrameSeq = 0;
@@ -3996,7 +3995,7 @@ export const vfx = {
     }
   },
 
-  // Per-view socket world-pose memo (rfx socketPoseCache). A cached entry stays valid while the
+  // Per-view socket world-pose memo. A cached entry stays valid while the
   // renderer's pose-write stamp (root.userData.sfPoseWriteSeq — the same signal
   // _applyPresentationPose sets on every applied pose) and the socket's composed matrixWorld both
   // hold — so a parked emitter pays zero matrix walks while a reposed hull recomputes that frame.
@@ -4020,7 +4019,7 @@ export const vfx = {
     if (!socket) return null;
     const out = this._socketPoseOut
       || (this._socketPoseOut = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 });
-    const cache = (view && frameCostFixOn('socketPoseCache')) ? this._socketPoseCacheFor(view) : null;
+    const cache = view ? this._socketPoseCacheFor(view) : null;
     const elements = socket.matrixWorld && socket.matrixWorld.elements;
     let entry = cache && cache.poses.get(socket);
     if (entry && entry.poseSeq === cache.poseSeq && elements) {
@@ -16039,7 +16038,7 @@ export const vfx = {
   // Ribbon trails for medium-large ships: maintained per entity, updated each trail tick
   _ribbonTrails: null,
   // NPC wake fleet batch — one BufferGeometry + one program for every batched ribbon lane
-  // (rfx `ribbonBatch`, default ON). Lanes are checked out per entity id in _ribbonTrails;
+  // Lanes are checked out per entity id in _ribbonTrails;
   // the map's dispose() calls are slot checkouts, so joins/leaves never allocate.
   _ribbonBatch: null,
   _initRibbonTrails() {
@@ -16049,7 +16048,7 @@ export const vfx = {
     // released with the exemplar). Minted with the scene, it is one of the VFX owner roots the
     // opening compiles and makes resident behind the veil, and its own material keeps the
     // program alive for the whole run.
-    if (frameCostFixOn('ribbonBatch')) this._ensureRibbonBatch(false);
+    this._ensureRibbonBatch(false);
   },
 
   _ensureRibbonBatch(compile = false) {
@@ -16071,23 +16070,9 @@ export const vfx = {
   },
 
   _mintNpcRibbonTrail(entity, width, { compile = false } = {}) {
-    if (frameCostFixOn('ribbonBatch')) {
-      const batch = this._ensureRibbonBatch(compile);
-      // Full batch → null; the caller's update walk treats it like a skipped mint.
-      return batch ? batch.acquire(this._engineColor(entity), width) : null;
-    }
-    const trail = createRibbonTrail(this._scene, this._engineColor(entity), NPC_RIBBON_SEGMENTS, width);
-    if (trail && compile) {
-      // A lazily-created trail carries a never-compiled material and a never-uploaded geometry;
-      // without the pending latch its first thrust frame pays both inside the presented pass
-      // (diag20 GPU brick: unstamped SF_RibbonTrail + a physical,STANDARD link).
-      const trailRender = this.state && this.state.render;
-      const trailMesh = typeof trail.getMesh === 'function' ? trail.getMesh() : null;
-      if (trailMesh && trailRender && typeof trailRender.compileObjectPipelines === 'function') {
-        Promise.resolve(trailRender.compileObjectPipelines(trailMesh)).catch(() => null);
-      }
-    }
-    return trail;
+    const batch = this._ensureRibbonBatch(compile);
+    // Full batch → null; the caller's update walk treats it like a skipped mint.
+    return batch ? batch.acquire(this._engineColor(entity), width) : null;
   },
 
   _retireRibbonTrail(entityId, dispose = false) {
@@ -16196,7 +16181,7 @@ export const vfx = {
       if (!trail) {
         const w = Math.max(1.45, (e.radius || 14) * 0.095);
         // Player ribbons were retired above; every live mint here is an NPC wake. The batched
-        // lane shares the fleet geometry; the solo trail mints its own (rfx `ribbonBatch`).
+        // lane shares the fleet geometry.
         trail = this._mintNpcRibbonTrail(e, w);
         if (!trail) continue;
         this._ribbonTrails.set(e.id, trail);

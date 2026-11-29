@@ -202,7 +202,7 @@ class GasVolumeField {
     this._motionScale = profile.id && String(profile.id).includes('motion') ? 0.62 : 1;
   }
 
-  /** Live integrated-GPU raymarch + overdraw budget (?rfx=-vfxBudget restores full steps/count). */
+  /** Integrated-GPU / low-preset raymarch + overdraw budget (fixed per preset). */
   setBudgetActive(active) {
     const next = !!active;
     if (this._budgetActive === next) return;

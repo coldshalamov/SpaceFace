@@ -238,7 +238,7 @@ export class WeaponRibbonPool {
     if (scene) scene.add(this.mesh);
   }
 
-  /** Live integrated-GPU wake cap & arc budget (?rfx=-vfxBudget restores full wakes). */
+  /** Integrated-GPU / low-preset wake cap & arc budget (fixed per preset). */
   setBudgetActive(active) {
     this._budgetActive = !!active;
   }

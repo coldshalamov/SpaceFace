@@ -83,7 +83,7 @@ test('a pending ship uses the coarsest resident tier, not the LOD0 primitive pil
   const boundary = factory.build({ ...ENTITY, id: 502 });
   const standIn = substrateOf(boundary).userData.resolvingMarker;
   const names = [];
-  // A ship stand-in merges its leaves per flat material (rfx standInMerge); each merged mesh names
+  // A ship stand-in merges its leaves per flat material (the only stand-in path); each merged mesh names
   // the leaves it carries.
   standIn.traverse((object) => { if (object.isMesh) names.push(...(object.userData.standInLeaves || [object.name])); });
   assert.deepEqual(names.sort(), ['StandIn_LOD2_Beacon', 'StandIn_LOD2_Hull'].sort(),

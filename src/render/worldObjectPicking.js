@@ -3,7 +3,6 @@ import { resolveWorldPresentationEntity } from '../world/presentationSources.js'
 import { entityVisualCullRadius } from './visualCullRadius.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
-import { frameCostFixOn } from './frameCostSwitches.js';
 
 // A root's node list and reach are re-verified at least this often even when the cursor is
 // nowhere near it (see pick()).
@@ -439,8 +438,6 @@ export function createWorldObjectPicker(env) {
     const rd = raycaster.ray.direction;
 
     candCount = 0;
-    // ?rfx=-pickEnvelope restores the per-root verification on every pick.
-    const lazyVerify = frameCostFixOn('pickEnvelope');
     const pickNow = clockNow();
     meshes.forEach((root, id) => {
       if (!root || !rootPresented(root)) return;
@@ -451,10 +448,10 @@ export function createWorldObjectPicker(env) {
       // with the root's measured leaf reach (root-local reach x world scale).
       // A ray that misses the union misses every leaf; the approx path forgives
       // FORGIVE_PX for tiny bodies, and exceeding it proves no leaf can qualify.
-      let nodesEntry = lazyVerify ? recentEntryFor(root, pickNow) : entryFor(root);
+      let nodesEntry = recentEntryFor(root, pickNow);
       const cullR = Math.max(
         entityVisualCullRadius(entity, root),
-        nodesEntry.maxReachLocal * (lazyVerify ? STALE_REACH_PAD : 1)
+        nodesEntry.maxReachLocal * STALE_REACH_PAD
           * (root.matrixWorld.getMaxScaleOnAxis() || 1),
       );
       if (cullR > 0) {
@@ -470,7 +467,7 @@ export function createWorldObjectPicker(env) {
         }
       }
       // The ray reaches this root's envelope: its leaves are tested against the verified list.
-      if (lazyVerify) nodesEntry = entryFor(root);
+      nodesEntry = entryFor(root);
       const nodes = nodesEntry.nodes;
       const batchPresented = presentedStaticBatch(nodes, root);
       for (let i = 0; i < nodes.length; i++) {

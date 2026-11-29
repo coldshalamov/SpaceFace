@@ -43,21 +43,14 @@ test('the runtime world-texture loaders actually race the .ktx2 sibling first', 
   expectKtx2First('src/render/rockSurfaceLibrary.js', 'common-rock maps');
 });
 
-test('the worldKtx2 rfx switch gates the shared transcode path', async () => {
+test('the shared world-texture transcode path is the only path (worldKtx2 switch removed)', async () => {
   const src = readFileSync(resolve(ROOT, 'src/render/assetLoader.js'), 'utf8');
-  assert.match(src, /frameCostFixOn\('worldKtx2'\)/,
-    'acquireSharedKtx2Loader must honor the worldKtx2 kill switch (?rfx=-worldKtx2 / __sfRfx)');
+  assert.doesNotMatch(src, /frameCostFixOn\('worldKtx2'\)/,
+    'acquireSharedKtx2Loader has one path; the worldKtx2 kill switch was removed');
 
   const { acquireSharedKtx2Loader, releaseSharedKtx2Loader } =
     await import('../src/render/assetLoader.js');
-  globalThis.__sfRfx = { worldKtx2: false };
-  try {
-    assert.equal(await acquireSharedKtx2Loader(), null,
-      'worldKtx2=false must resolve null so loaders take their raster path');
-  } finally {
-    delete globalThis.__sfRfx;
-  }
   const loader = await acquireSharedKtx2Loader();
-  assert.ok(loader, 'the shared loader must still resolve with the switch on');
+  assert.ok(loader, 'the shared loader resolves');
   releaseSharedKtx2Loader(loader);
 });

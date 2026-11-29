@@ -11,7 +11,6 @@ import { isCeresShipbreakSection } from './ceresShipbreakVisuals.js';
 // absent and diagnostic, but it must never publish a visually unrelated procedural body first.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { frameCostFixOn } from './frameCostSwitches.js';
 import { buildKestrelHero } from './ships/kestrelHero.js';
 import { buildConcordPatrol } from './ships/concordPatrol.js';
 import { buildReaverPirate } from './ships/reaverPirate.js';
@@ -311,16 +310,15 @@ export function setBoundaryStandInResolver(resolver) {
 // of one flat material can be one mesh, so a record's stand-in leaves are merged once per material
 // (position + normal, the only attributes the flat materials read) and every stand-in of that
 // record shares the merged buffers: ~6 draws a wasp instead of ~20, one upload per hull kind.
-// ?rfx=-standInMerge draws the leaves one by one again.
 const STAND_IN_MERGED = new WeakMap(); // record -> [{ geometry, material }] | null (not mergeable)
 const STAND_IN_MERGE_MAX_VERTICES = 400000;
 // Diagnostics: records merged and records left leaf by leaf (and why), for probes.
 const standInMergeStats = { merged: 0, refused: 0, reasons: {} };
 if (typeof globalThis !== 'undefined') globalThis.__SF_STANDIN_MERGE__ = standInMergeStats;
-function refuseStandInMerge(record, reason, cacheRefusal = true) {
+function refuseStandInMerge(record, reason) {
   standInMergeStats.refused++;
   standInMergeStats.reasons[reason] = (standInMergeStats.reasons[reason] || 0) + 1;
-  if (cacheRefusal) STAND_IN_MERGED.set(record, null);
+  STAND_IN_MERGED.set(record, null);
   return null;
 }
 
@@ -358,7 +356,6 @@ function floatAttributeCopy(attribute, matrix, isNormal) {
 
 function standInMergedParts(record, primitives) {
   if (STAND_IN_MERGED.has(record)) return STAND_IN_MERGED.get(record);
-  const recomputeDetachedNormals = frameCostFixOn('drawBatchOpt');
   let parts = null;
   try {
     const byMaterial = new Map();
@@ -369,15 +366,10 @@ function standInMergedParts(record, primitives) {
       const position = source.getAttribute && source.getAttribute('position');
       // A geometry whose CPU arrays were released after upload (package CPU detach) cannot be
       // merged if position/index is missing. Package CPU detach always keeps position+index and
-      // only releases normals; when drawBatchOpt is on, detached normals are recomputed smoothly
-      // from the kept positions and indices instead of refusing the merge.
+      // only releases normals; detached normals are recomputed smoothly from the kept positions
+      // and indices instead of refusing the merge.
       if (!position || !position.array || position.array.length < position.count * position.itemSize
         || position.itemSize !== 3) return refuseStandInMerge(record, 'position-detached');
-      const normal = source.getAttribute('normal');
-      const normalValid = !!(normal && normal.array && normal.array.length >= normal.count * normal.itemSize && normal.itemSize === 3);
-      if (normal && !normalValid && !recomputeDetachedNormals) {
-        return refuseStandInMerge(record, 'normal-detached', false);
-      }
       const index = source.index;
       if (index && (!index.array || index.array.length < index.count)) return refuseStandInMerge(record, 'index-detached');
       vertices += position.count;
@@ -454,24 +446,12 @@ function standInMergedParts(record, primitives) {
   return parts;
 }
 
-/** Per frame for a drawn stand-in: show its merged or its leaf-by-leaf set (in-run on/off measurement). */
-export function syncStandInMergeSwitch(marker) {
-  const on = frameCostFixOn('standInMerge') && frameCostFixOn('drawBatchOpt');
-  if (!marker || !marker.userData) return on;
-  let sets = marker.userData.standInSets;
-  if (!sets && !on && marker.userData.standInMergedGroup && marker.userData.standInPrimitives) {
-    const direct = new THREE.Group();
-    direct.name = 'StandIn_Leaves';
-    buildStandInDirectLeaves(marker.userData.standInPrimitives, direct);
-    marker.add(direct);
-    sets = { merged: marker.userData.standInMergedGroup, direct };
-    marker.userData.standInSets = sets;
-  }
-  if (sets && sets.merged.visible !== on) {
-    sets.merged.visible = on;
-    sets.direct.visible = !on;
-  }
-  return on;
+/**
+ * Ship stand-ins always draw their merged set; there is no leaf-by-leaf alternate any more.
+ * Kept only because renderer.js still reads its answer; it always returns true.
+ */
+export function syncStandInMergeSwitch() {
+  return true;
 }
 
 function lodStandInFor(entity, record, target = null) {
@@ -501,11 +481,8 @@ function lodStandInFor(entity, record, target = null) {
   }
   const groupScale = entityScale / sourceLength;
   group.scale.setScalar(groupScale);
-  const live = globalThis.__sfRfx;
-  const harness = !!(live && (typeof live.standInMerge === 'boolean' || typeof live.drawBatchOpt === 'boolean'));
-  const mergeOn = frameCostFixOn('standInMerge') && frameCostFixOn('drawBatchOpt');
   // Ships only: a hull stand-in is what a crowded fight draws many of (places keep their leaves).
-  const merged = entity && entity.type === 'ship' && (mergeOn || harness)
+  const merged = entity && entity.type === 'ship'
     ? standInMergedParts(record, primitives) : null;
   let leafParent = group;
   if (merged) {
@@ -523,17 +500,8 @@ function lodStandInFor(entity, record, target = null) {
     }
     group.add(mergedSet);
     group.userData.standInMergedGroup = mergedSet;
-    group.userData.standInPrimitives = primitives;
     group.userData.standInAssetId = record.assetId || record.url || 'Ship';
-    if (harness) {
-      leafParent = new THREE.Group();
-      leafParent.name = 'StandIn_Leaves';
-      group.add(leafParent);
-      mergedSet.visible = mergeOn; leafParent.visible = !mergeOn;
-      group.userData.standInSets = { merged: mergedSet, direct: leafParent };
-    } else {
-      leafParent = null;
-    }
+    leafParent = null;
   }
   if (leafParent) buildStandInDirectLeaves(primitives, leafParent);
   if (!group.children.length) return null;

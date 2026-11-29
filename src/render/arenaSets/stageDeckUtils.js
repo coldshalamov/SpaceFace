@@ -7,7 +7,6 @@ import { getAssetResidency } from '../assetResidency.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
 import { instantiatePackagedPrimitives } from '../visualFactory.js';
 import { recordAtLod } from './foundrySet.js';
-import { frameCostFixOn } from '../frameCostSwitches.js';
 
 export const PROP_ROOT = 'assets/ships/parts/places/';
 export const RELEASE_PROP_ROOT = 'assets/ships/release/parts/places/';
@@ -542,7 +541,7 @@ export function loadArenaAuthoredProps({
       if (!record?.primitives?.length || !placements?.length) continue;
       const model = new THREE.Group();
       model.name = name;
-      const mountedRecord = frameCostFixOn('setLod') ? recordAtLod(record, STATIC_PROP_LOD) : record;
+      const mountedRecord = recordAtLod(record, STATIC_PROP_LOD);
       instantiatePackagedPrimitives(mountedRecord, model);
       const bounds = new THREE.Box3().setFromObject(model);
       if (bounds.isEmpty()) continue;

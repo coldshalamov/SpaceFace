@@ -31,7 +31,6 @@ import {
   dropPackageDetachManifest,
 } from './packageCpuDetach.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
-import { frameCostFixOn } from './frameCostSwitches.js';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 
 function authoredRequestUrl(url) {
@@ -546,9 +545,6 @@ export function trimIdleKtx2Workers() {
  * transcoder could not start; callers fall back to the plain TextureLoader path on null.
  */
 export function acquireSharedKtx2Loader(renderer) {
-  // `worldKtx2` kill switch (?rfx=-worldKtx2 or __sfRfx.worldKtx2=false): callers receive
-  // null and take their ordinary raster path, the same shape as an absent .ktx2.
-  if (!frameCostFixOn('worldKtx2')) return Promise.resolve(null);
   return sharedKtx2LoaderOwner.acquire(renderer).catch(() => null);
 }
 

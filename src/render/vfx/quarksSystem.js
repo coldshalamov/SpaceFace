@@ -28,7 +28,6 @@
 //   - All spawn paths reuse scratch vectors/matrices; bursts only (emissionOverTime: 0).
 
 import * as THREE from 'three';
-import { frameCostFixOn } from '../frameCostSwitches.js';
 import { VFX_BUDGET } from './vfxBudget.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
 import { impactOutwardNormal, impactTangentFraction } from '../combat/impactEventRecord.js';
@@ -597,7 +596,7 @@ export class QuarksVfxSystem {
     batch.setupBuffers();
   }
 
-  /** Live integrated-GPU burst & live-ceiling budget (?rfx=-vfxBudget restores full bursts). */
+  /** Integrated-GPU / low-preset burst & live-ceiling budget (fixed per preset). */
   setBudgetActive(active) {
     this._budgetActive = !!active;
   }
@@ -733,10 +732,10 @@ export class QuarksVfxSystem {
   // particle batches were empty on an ordinary frame (referee census, 2026-11-22). A batch is only
   // withheld after it has really been drawn once, so its first use (uniform map, buffers) still
   // happens on the first frames behind the veil and never on the first burst of a fight; a batch
-  // hidden for any other reason is left alone. ?rfx=-emptyBatches restores the empty draws.
+  // hidden for any other reason is left alone.
   _hideEmptyBatches() {
     const batches = this.renderer.batches;
-    if (!batches || !frameCostFixOn('emptyBatches')) return false;
+    if (!batches) return false;
     let pending = false;
     for (let i = 0; i < batches.length; i++) {
       const batch = batches[i];

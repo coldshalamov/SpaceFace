@@ -1,11 +1,10 @@
-// Integrated-GPU effects & overdraw budget (DEMO-FRAME-1, ?rfx=-vfxBudget = off).
+// Integrated-GPU effects & overdraw budget (DEMO-FRAME-1).
 //
 // Large translucent volumes (raymarched gas boxes, stacked flipbook clouds, unbounded GPU spark
 // rings, long 24-segment weapon wakes, and dense 3D mesh particle bursts) saturate fill rate and
 // dynamic vertex uploads on integrated GPUs during crowded Swarm waves. This policy activates
-// automatically on integrated/software GPUs and low-quality presets, and toggles live per frame
-// via frameCostFixOn('vfxBudget') with zero shader recompiles or pool rebuilds.
-import { frameCostFixOn } from '../frameCostSwitches.js';
+// automatically on integrated/software GPUs and low-quality presets. It is a fixed per-preset cap
+// chosen by GPU tier / quality preset, never a reaction to measured frame time.
 
 export const VFX_BUDGET = Object.freeze({
   // Volumetric gas raymarch: fewer steps (4..11 vs 6..28 = ~60% fewer 3D texture fetches/px)
@@ -73,5 +72,5 @@ export function isLowOrIntegratedVfxTarget(state) {
 }
 
 export function isVfxBudgetActive(state) {
-  return frameCostFixOn('vfxBudget') && isLowOrIntegratedVfxTarget(state);
+  return isLowOrIntegratedVfxTarget(state);
 }

@@ -14,18 +14,7 @@ import {
 } from '../src/render/combat/instancedSpritePool.js';
 import { QuarksVfxSystem } from '../src/render/vfx/quarksSystem.js';
 
-function withRfx(overrides, fn) {
-  const prev = globalThis.__sfRfx;
-  globalThis.__sfRfx = { ...(prev || {}), ...overrides };
-  try {
-    return fn();
-  } finally {
-    if (prev === undefined) delete globalThis.__sfRfx;
-    else globalThis.__sfRfx = prev;
-  }
-}
-
-test('vfxBudget activates only on integrated/software/low targets and respects ?rfx=-vfxBudget live', () => {
+test('vfxBudget is a fixed preset cap: on exactly for integrated/software/low targets (kill switch removed)', () => {
   const discrete = { render: { gpu: { tier: 'discrete' } }, settings: { video: { qualityPreset: 'high' } } };
   const integrated = { render: { gpu: { tier: 'integrated' } }, settings: { video: { qualityPreset: 'medium' } } };
   const lowPreset = { render: { gpu: { tier: 'discrete' } }, settings: { video: { qualityPreset: 'low' } } };
@@ -34,15 +23,9 @@ test('vfxBudget activates only on integrated/software/low targets and respects ?
   assert.equal(isLowOrIntegratedVfxTarget(integrated), true);
   assert.equal(isLowOrIntegratedVfxTarget(lowPreset), true);
 
-  withRfx({ vfxBudget: true }, () => {
-    assert.equal(isVfxBudgetActive(discrete), false);
-    assert.equal(isVfxBudgetActive(integrated), true);
-    assert.equal(isVfxBudgetActive(lowPreset), true);
-  });
-  withRfx({ vfxBudget: false }, () => {
-    assert.equal(isVfxBudgetActive(integrated), false);
-    assert.equal(isVfxBudgetActive(lowPreset), false);
-  });
+  assert.equal(isVfxBudgetActive(discrete), false);
+  assert.equal(isVfxBudgetActive(integrated), true);
+  assert.equal(isVfxBudgetActive(lowPreset), true);
 });
 
 test('GasVolumeField caps raymarch steps and overlapping volumes under vfxBudget and restores live', () => {

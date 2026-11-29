@@ -1,4 +1,4 @@
-// NPC ribbon batch (rfx `ribbonBatch`, default ON): every NPC wake lane writes one vertex
+// NPC ribbon batch (the only NPC wake path; the ribbonBatch switch was removed): every NPC wake lane writes one vertex
 // slice of ONE shared BufferGeometry + ONE shared program instead of minting a mesh per ship.
 //
 // Contracts under test:
@@ -9,7 +9,6 @@
 //   * ships leaving collapse their stale pairs to zero-area; recycled slots never inherit
 //     another hull's wake
 //   * the shared mesh honors the userData.pipelinesPending compile latch
-//   * rfx off restores the prior per-entity mesh path
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -232,7 +231,7 @@ test('the shared mesh honors the pipeline-compile latch', () => {
   batch.dispose();
 });
 
-// ---- vfx wiring: mint/cull paths feed live slots, rfx-off restores per-entity meshes.
+// ---- vfx wiring: mint/cull paths feed live slots, 
 
 function movingNpc(id = 7) {
   return {
@@ -339,28 +338,4 @@ test('batched NPC mint: one shared mesh, live count tracks live ribbon ships', (
   assert.equal(batch.inspect().liveCount, 2);
   assert.equal(ribbonMeshes(system._scene).length, 1,
     'join/leave churn must still submit exactly one ribbon draw object');
-});
-
-test('rfx off restores the prior per-entity mesh path', () => {
-  globalThis.__sfRfx = { ribbonBatch: false };
-  try {
-    const npc = movingNpc(7);
-    const system = ribbonSystem([npc], 10);
-    for (let i = 0; i < 4; i++) {
-      npc.pos.x += 6;
-      system._t += 1 / 60;
-      system._updateRibbonTrails(1 / 60);
-    }
-    assert.equal(system._ribbonBatch, null, 'rfx off must never mint the shared batch');
-    const trail = system._ribbonTrails.get(7);
-    assert.ok(trail, 'rfx off still mints a per-entity ribbon trail');
-    assert.equal(trail.getMesh().name, 'SF_RibbonTrail',
-      'the solo mesh contract is restored behind the switch');
-    const meshes = ribbonMeshes(system._scene);
-    assert.equal(meshes.length, 1);
-    assert.equal(meshes[0], trail.getMesh());
-    assert.ok(trail.inspect().renderedCount >= 2);
-  } finally {
-    delete globalThis.__sfRfx;
-  }
 });

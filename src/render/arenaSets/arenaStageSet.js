@@ -20,7 +20,6 @@ import {
   sharedSimpleBoxGeometry,
   sharedUnitCylinderGeometry,
 } from './stageDeckUtils.js';
-import { frameCostFixOn } from '../frameCostSwitches.js';
 
 export const ARENA_STAGE_DECK_Y = -62;
 
@@ -1219,7 +1218,7 @@ export function createArenaStageSet(scene, arenaId, opts = {}) {
   const renderer = opts.renderer || null;
   const nocturne = opts.nocturne || null;
   const integratedTier = opts.gpu?.tier === 'integrated' || opts.gpu?.tier === 'software';
-  const cheapMat = integratedTier && frameCostFixOn('foundryCheapMat');
+  const cheapMat = integratedTier;
 
   function spin(obj, rate, axis = 'y', reducedRate = rate * 0.25) {
     movers.push({ obj, axis, rate, reducedRate });

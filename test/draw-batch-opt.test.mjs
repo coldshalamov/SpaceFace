@@ -33,22 +33,17 @@ function rendererWith(programs) {
   return { properties: { get: (m) => (programs.has(m) ? { currentProgram: { id: programs.get(m) } } : undefined) } };
 }
 
-test('drawBatchOpt toggles opaque and additive-transparent state sorting live', () => {
+test('opaque and additive-transparent state sorting is the only path (switches removed)', () => {
   let id = 10;
   const opMat = () => ({ id: id++, colorWrite: true, depthTest: true, depthWrite: true, stencilWrite: false, depthFunc: THREE.LessEqualDepth });
   const a = opMat(); const b = opMat();
   const opSort = createOpaqueStateSort(rendererWith(new Map([[a, 9], [b, 2]])));
 
-  withRfx({ sort: true, drawBatchOpt: false }, () => {
+  {
     const list = [{ name: 'a', material: a, z: 5, renderOrder: 0 }, { name: 'b', material: b, z: 1, renderOrder: 0 }];
     opSort(list);
-    assert.deepEqual(list.map((i) => i.name), ['a', 'b'], 'drawBatchOpt=false preserves raw traversal order');
-  });
-  withRfx({ sort: true, drawBatchOpt: true }, () => {
-    const list = [{ name: 'a', material: a, z: 5, renderOrder: 0 }, { name: 'b', material: b, z: 1, renderOrder: 0 }];
-    opSort(list);
-    assert.deepEqual(list.map((i) => i.name), ['b', 'a'], 'drawBatchOpt=true groups opaque draws by program');
-  });
+    assert.deepEqual(list.map((i) => i.name), ['b', 'a'], 'opaque draws group by program');
+  }
 
   const alphaFar = { id: id++, blending: THREE.NormalBlending, depthWrite: false };
   const alphaNear = { id: id++, blending: THREE.NormalBlending, depthWrite: false };
@@ -60,7 +55,7 @@ test('drawBatchOpt toggles opaque and additive-transparent state sorting live', 
   ])));
   const mk = (name, material, z) => ({ id: id++, name, material, z, groupOrder: 0, renderOrder: 0 });
 
-  withRfx({ sort: true, drawBatchOpt: true }, () => {
+  {
     const list = [
       mk('addP2-far', addP2, 90),
       mk('alpha-near', alphaNear, 10),
@@ -71,23 +66,10 @@ test('drawBatchOpt toggles opaque and additive-transparent state sorting live', 
     list.sort(trSort);
     assert.deepEqual(list.map((i) => i.name), ['alpha-far', 'alpha-near', 'addP1a', 'addP1b', 'addP2-far'],
       'alpha stays strictly back-to-front while commutative additive draws coalesce by program');
-  });
-
-  withRfx({ sort: true, drawBatchOpt: false }, () => {
-    const list = [
-      mk('addP2-far', addP2, 90),
-      mk('alpha-near', alphaNear, 10),
-      mk('addP1b', addP1b, 50),
-      mk('alpha-far', alphaFar, 80),
-      mk('addP1a', addP1a, 20),
-    ];
-    list.sort(trSort);
-    assert.deepEqual(list.map((i) => i.name), ['addP2-far', 'alpha-far', 'addP1b', 'addP1a', 'alpha-near'],
-      'drawBatchOpt=false restores plain back-to-front order');
-  });
+  }
 });
 
-test('stand-in merge recomputes normals when CPU normals were detached and toggles live for A/B', () => {
+test('stand-in merge recomputes normals when CPU normals were detached (merged set is the only path)', () => {
   const geo1 = new THREE.BoxGeometry(2, 1, 1);
   const geo2 = new THREE.BoxGeometry(1, 1, 1);
   // Simulate packageCpuDetach: position and index stay resident; normal.array is emptied.
@@ -128,19 +110,9 @@ test('stand-in merge recomputes normals when CPU normals were detached and toggl
     assert.ok(Math.abs(v.length() - 1) < 1e-3, `normal ${i} is unit-length`);
   }
 
-  // Even when built before __sfRfx existed, flipping drawBatchOpt OFF lazily materializes direct leaves.
-  withRfx({ drawBatchOpt: false }, () => {
-    assert.equal(syncStandInMergeSwitch(standIn), false);
-    assert.ok(standIn.userData.standInSets, 'lazy direct leaf set created on OFF toggle');
-    assert.equal(standIn.userData.standInSets.merged.visible, false);
-    assert.equal(standIn.userData.standInSets.direct.visible, true);
-    assert.equal(standIn.userData.standInSets.direct.children.length, 2);
-  });
-  withRfx({ drawBatchOpt: true }, () => {
-    assert.equal(syncStandInMergeSwitch(standIn), true);
-    assert.equal(standIn.userData.standInSets.merged.visible, true);
-    assert.equal(standIn.userData.standInSets.direct.visible, false);
-  });
+  // The standInMerge/drawBatchOpt switches were removed: there is no leaf-by-leaf alternate set.
+  assert.equal(syncStandInMergeSwitch(standIn), true);
+  assert.equal(standIn.userData.standInSets, undefined, 'no direct-leaf alternate is ever built');
 });
 
 test('opening stand-in warm subject warms both direct and instanced stand-in shader variants', () => {

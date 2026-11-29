@@ -2776,7 +2776,7 @@ export function createShipMicroMotionTracker() {
     return craftMotion.get(entityId) || null;
   }
 
-  // Cosmetic-cadence gate (frameCostFixOn('cosmeticCadence')): TRUE while any per-frame channel
+  // Cosmetic-cadence gate: TRUE while any per-frame channel
   // needs integrating — combat-critical flinch/recoil/impact, actuator input, tumble reads, dock
   // clamps, hazard/jump clocks — or before the record exists at all. FALSE only for a craft whose
   // remaining work is the settled ambient enrichment (idle breath, turret settle, drill spin),

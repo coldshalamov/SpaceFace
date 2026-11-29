@@ -7,10 +7,6 @@ import { loadAuthoredPart } from '../assetLoader.js';
 import { getAssetResidency } from '../assetResidency.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
 import { instantiatePackagedPrimitives } from '../visualFactory.js';
-import {
-  admitCompiledProjectionGroup, admitCompiledRigidLayout, invalidateCompiledProjectionGroup,
-} from '../compiledWorldDrawCommands.js';
-import { frameCostFixOn, frameCostFixPending } from '../frameCostSwitches.js';
 
 export const FOUNDRY_DECK_Y = -62;
 const BAY = 84;
@@ -81,12 +77,6 @@ function freezeStaticMatrix(object) {
   object.updateMatrix();
   object.matrixAutoUpdate = false;
   return object;
-}
-
-function admitOwnedRigidGeometry(geometry) {
-  if (!frameCostFixPending('compiledWorldDrawCommands')) return;
-  Object.freeze(geometry.attributes);
-  admitCompiledRigidLayout(geometry);
 }
 
 function buildSimpleBoxGeometry() {
@@ -167,7 +157,7 @@ function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, trimOut
   // The grout plane lies under ~95 % of the screen, beneath the steel plates. Drawn first it shaded
   // every deck pixel twice; drawn after them, early depth rejects all but the visible joints. The
   // opaque state sort (opaqueStateSort.js) orders by renderOrder first, and it is also mounted after
-  // the plates for the raw traversal order (?rfx=-sort).
+  // the plates.
   foundation.renderOrder = 1;
   freezeStaticMatrix(foundation);
 
@@ -526,7 +516,7 @@ function coalesceMaterialBuckets(chunks, own, keepSingleInFallback = false, inte
     }
     return cached;
   };
-  const mergePostDemote = integratedTier && frameCostFixOn('drawBatchOpt');
+  const mergePostDemote = integratedTier;
   for (const chunk of chunks) {
     const mat = mergePostDemote ? demote(chunk.material) : chunk.material;
     const key = staticMaterialKey(mat);
@@ -572,7 +562,6 @@ function coalesceMaterialBuckets(chunks, own, keepSingleInFallback = false, inte
 function mountStaticChunksMerged(root, chunks, own, integratedTier = false) {
   const { merged, fallback } = coalesceMaterialBuckets(chunks, own, false, integratedTier);
   for (const item of merged) {
-    admitOwnedRigidGeometry(item.geometry);
     const mesh = new THREE.Mesh(item.geometry, item.material);
     mesh.name = 'Foundry static props';
     mesh.castShadow = false;
@@ -594,7 +583,7 @@ function mountStaticChunksMerged(root, chunks, own, integratedTier = false) {
 function mountPart(root, record, placements, name, batches, own, staticChunks = null, preferredLod = STATIC_PROP_LOD, integratedTier = false) {
   const model = new THREE.Group();
   model.name = name;
-  const mountedRecord = frameCostFixOn('setLod') ? recordAtPreferredLod(record, preferredLod) : record;
+  const mountedRecord = recordAtPreferredLod(record, preferredLod);
   instantiatePackagedPrimitives(mountedRecord, model);
   const bounds = new THREE.Box3().setFromObject(model);
   if (bounds.isEmpty()) return false;
@@ -653,7 +642,6 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
       batches.push({ batch, poses, primitive });
     } else {
       poses.forEach((poseMatrix, i) => batch.setMatrixAt(i, primitive ? matrix.multiplyMatrices(poseMatrix, primitive) : poseMatrix));
-      if (frameCostFixPending('compiledWorldDrawCommands')) batch.computeBoundingSphere();
     }
     freezeStaticMatrix(batch);
     root.add(batch);
@@ -669,8 +657,8 @@ export function createFoundrySet(scene, {
   const root = new THREE.Group();
   root.name = 'Foundry industrial deck';
   const integratedTier = gpu?.tier === 'integrated' || gpu?.tier === 'software';
-  const cheapMat = integratedTier && frameCostFixOn('foundryCheapMat');
-  const shareDeckProgram = cheapMat && !shadows && frameCostFixOn('drawBatchOpt');
+  const cheapMat = integratedTier;
+  const shareDeckProgram = cheapMat && !shadows;
   const center = { x: 0, z: 0 };
   const local = { x: 0, z: 0 };
   const resources = new Set();
@@ -700,7 +688,6 @@ export function createFoundrySet(scene, {
   const trimRows = [];
   const foundation = buildDeck(root, grout, floor, simpleBox, plateGeometry, trimRows);
   own(foundation.geometry);
-  admitOwnedRigidGeometry(foundation.geometry);
   const deckTexturePath = 'assets/background/foundry-worn-steel-v2.png';
   let deckReady = null;
   if (loadDeckTexture) {
@@ -752,10 +739,6 @@ export function createFoundrySet(scene, {
     root.add(light);
     return light;
   });
-  if (frameCostFixPending('compiledWorldDrawCommands')) {
-    for (const object of root.children) if (object.isInstancedMesh) object.computeBoundingSphere();
-    admitCompiledProjectionGroup(root);
-  }
   scene.add(root);
   const owner = 'foundry-arena-set';
   const active = () => !disposed && !signal?.aborted;
@@ -775,7 +758,6 @@ export function createFoundrySet(scene, {
     return { record, placements, name, preferredLod };
   })).then((loaded) => {
     if (!active()) return;
-    const previousChildCount = root.children.length;
     const staticChunks = [];
     for (const { record, placements, name, preferredLod } of loaded) {
       const mounted = record?.primitives?.length
@@ -783,9 +765,6 @@ export function createFoundrySet(scene, {
       if (requireAuthoredProps && !mounted) throw new Error(`${name} did not mount authored geometry`);
     }
     if (staticChunks.length > 0) mountStaticChunksMerged(root, staticChunks, own, cheapMat);
-    if (root.children.length !== previousChildCount && frameCostFixPending('compiledWorldDrawCommands')) {
-      admitCompiledProjectionGroup(root);
-    }
   }) : Promise.resolve();
   const ready = deckReady ? Promise.all([propsReady, deckReady]).then(([props]) => props) : propsReady;
 
@@ -867,7 +846,6 @@ export function createFoundrySet(scene, {
     dispose() {
       if (disposed) return;
       disposed = true;
-      invalidateCompiledProjectionGroup(root);
       root.removeFromParent();
       root.traverse(object => { if (object.castShadow) object.castShadow = false; });
       if (nocturne) for (const light of lights) light.dispose();

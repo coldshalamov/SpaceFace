@@ -17,7 +17,6 @@
 // then program variant and material, then front-to-back distance (early depth rejection), with the original traversal
 // order as the final tie-break (stable).
 import { AdditiveBlending, LessEqualDepth, LessDepth } from 'three';
-import { frameCostFixOn } from './frameCostSwitches.js';
 
 function isBarrier(material) {
   return material.colorWrite === false
@@ -68,7 +67,6 @@ export function createOpaqueStateSort(renderer) {
     // An unpatched three (node tests resolve node_modules/three) calls this as a comparator:
     // answer "equal", which is exactly the old traversal-order behaviour.
     if (!Array.isArray(list)) return 0;
-    if (!frameCostFixOn('sort') || !frameCostFixOn('drawBatchOpt')) return;
     let start = 0;
     const n = list.length;
     for (let i = 0; i < n; i++) {
@@ -94,9 +92,6 @@ export function createTransparentStateSort(renderer) {
   return function transparentStateSort(a, b) {
     if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
     if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
-    if (!frameCostFixOn('sort') || !frameCostFixOn('drawBatchOpt')) {
-      return (b.z - a.z) || (a.id - b.id);
-    }
     const addA = isCommutativeAdditive(a.material) ? 1 : 0;
     const addB = isCommutativeAdditive(b.material) ? 1 : 0;
     if (addA !== addB) return addA - addB;

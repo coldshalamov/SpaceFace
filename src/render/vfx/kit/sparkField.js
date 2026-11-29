@@ -233,7 +233,7 @@ export class SparkField {
     if (scene && typeof scene.add === 'function') scene.add(this.mesh);
   }
 
-  /** Live integrated-GPU particle/overdraw budget (?rfx=-vfxBudget restores full ring). */
+  /** Integrated-GPU / low-preset particle/overdraw budget (fixed per preset). */
   setBudgetActive(active) {
     this._budgetActive = !!active;
   }

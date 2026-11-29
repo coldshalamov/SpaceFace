@@ -4,9 +4,8 @@ import * as THREE from 'three';
 
 import { vfx } from '../src/render/vfx.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
-import { resetFrameCostSwitchesForTest } from '../src/render/frameCostSwitches.js';
 
-// rfx socketPoseCache — view-owned socket world-pose memoization. Validity keys on the renderer's
+// Socket pose cache — view-owned socket world-pose memoization. Validity keys on the renderer's
 // pose-write stamp (root.userData.sfPoseWriteSeq, the signal _applyPresentationPose sets on every
 // application) plus the socket's own composed matrixWorld, so parked emitters pay no ancestor
 // walks while a reposed hull still recomputes that same frame.
@@ -95,21 +94,16 @@ test('sibling sockets on one view share a single ancestor walk per vfx pass', ()
   assert.equal(ancestorWalks, 1, 'the second socket composes only its own leaf');
 });
 
-test('the rfx off switch restores an unconditional ancestor walk', () => {
+test('the socket pose cache is the only path: a reread of an unchanged view does not walk again', () => {
+  // The socketPoseCache kill switch was removed (one code path); there is no uncached walk any more.
   const ctx = makeCtx();
   const { socket, view } = makeRig();
   let walks = 0;
   const original = socket.updateWorldMatrix.bind(socket);
   socket.updateWorldMatrix = (parents, children) => { walks++; return original(parents, children); };
-  globalThis.__sfRfx = { socketPoseCache: false };
-  try {
-    vfx._trailSocketPoseFromObject.call(ctx, socket, view);
-    vfx._trailSocketPoseFromObject.call(ctx, socket, view);
-    assert.equal(walks, 2, 'cache disabled -> every read walks');
-  } finally {
-    delete globalThis.__sfRfx;
-    resetFrameCostSwitchesForTest();
-  }
+  vfx._trailSocketPoseFromObject.call(ctx, socket, view);
+  vfx._trailSocketPoseFromObject.call(ctx, socket, view);
+  assert.ok(walks <= 1, `cached view must not re-walk on an unchanged reread (walks=${walks})`);
 });
 
 // rfx cosmeticCadence — craftCombatHot gates the staggered enrichment path: combat-live channels

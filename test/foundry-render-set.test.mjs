@@ -6,7 +6,6 @@ import { render } from '../src/render/renderer.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { planFoundryRim } from '../src/systems/survivalArena.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
-import { createCompiledWorldDrawCommands } from '../src/render/compiledWorldDrawCommands.js';
 
 test('the Foundry intro uses its remaining preparation slot for the first scheduled ship', async () => {
   const attempted = [];
@@ -120,25 +119,6 @@ test('bank foundations use the existing contact footprint and follow the render 
   assert.equal(bankLenses.instanceColor, null, 'bank marker lenses omit unused instanceColor to share program');
   set.dispose();
   assert.equal(scene.children.length, 0);
-});
-
-test('the compiled Foundry trial admits the owned deck layout and revokes it on retirement', () => {
-  const previous = globalThis.__sfRfx;
-  globalThis.__sfRfx = { ...previous, compiledWorldDrawCommands: true };
-  const scene = new THREE.Scene();
-  const set = createFoundrySet(scene);
-  try {
-    const commands = createCompiledWorldDrawCommands();
-    const deck = set.root.getObjectByName('Foundry deck foundation').geometry;
-    assert.ok(commands.layoutFor(deck, deck.index));
-    const moving = set.root.getObjectByName('Foundry bank foundations').geometry;
-    assert.equal(commands.layoutFor(moving, moving.index), null);
-    set.dispose();
-    assert.equal(commands.layoutFor(deck, deck.index), null);
-  } finally {
-    set.dispose();
-    globalThis.__sfRfx = previous;
-  }
 });
 
 test('Foundry set pieces mount their authored LOD1 body, once per source record', async () => {
