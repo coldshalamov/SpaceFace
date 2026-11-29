@@ -47,7 +47,7 @@ them. A packet file exists where named; otherwise the row IS the brief.
 | R18 | **Effects system (S6, EFFECTS-1)**: one batched GPU effect system, effects as data, anchored to C1, driven by C2 | ≈ −2 ms; consistent effect timing and look | 2 | high: the look of every effect (P≈0.5 × 0.6) | NET-3 effect sheets (each effect at fixed ages); owner look check | brief after R17 slot |
 | R19 | **Post stack (S7, POST-1)**: one merged pass at native resolution | ≈ −2 ms GPU; prerequisite for 60 fps | 1 | medium: bloom and grade look (P≈0.35 × 0.3) | NET-3 | after R17 |
 | R20 | **One render route (ROUTE-1)**: delete or finish the worker-picture route by evidence | Half the bug surface in the frame path | 1 | medium (P≈0.3 × 0.4) | RENDER-CORE-0 evidence; route tests | after RENDER-CORE-0 |
-| R21 | **Budget gate + ratchet (NET-2)**: `npm run check:backend` fails on regressions in any R2 line; thresholds only tighten | Locks in every win | 0.5 | ~0 | — | after R2 (then run on every landing) |
+| R21 | **Budget gate + ratchet (NET-2)**: `npm run check:backend` fails on regressions in any R2 line; thresholds only tighten | Locks in every win | 0.5 | ~0 | — | after R2 (then run on every landing); landed: npm run check:backend (31e2e90c0c) |
 
 **Later, deliberately (big and clearly better, once the guards exist):**
 - **W1 — WebGPU, in two safe steps.** Step 1: move to three.js `WebGPURenderer` with `forceWebGL: true`. That puts the
