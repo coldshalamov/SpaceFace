@@ -102,7 +102,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       const entity = sameLife ? previous : spare.pop() ?? {
         type: 'projectile', alive: true, pos: {}, prevPos: {}, latestPos: {}, vel: {},
       };
-      const interpolate = sameLife && receivedTick + 1 === frame.coverageTick && rows[at + ROW.FLAGS] === 0;
+      const interpolate = sameLife && receivedTick < frame.coverageTick && rows[at + ROW.FLAGS] === 0;
       const x = rows[at + ROW.X];
       const y = rows[at + ROW.Y];
       const z = rows[at + ROW.Z];
@@ -144,10 +144,11 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
   }
 
   function presentSample(alpha, coastSeconds) {
+    const coast = Math.max(0, Math.min(1 / 60, Number.isFinite(coastSeconds) ? coastSeconds : 0));
     for (const { pos, prevPos, latestPos, vel } of entities) {
-      pos.x = prevPos.x + (latestPos.x - prevPos.x) * alpha + coastSeconds * vel.x;
-      pos.y = prevPos.y + (latestPos.y - prevPos.y) * alpha + coastSeconds * vel.y;
-      pos.z = prevPos.z + (latestPos.z - prevPos.z) * alpha + coastSeconds * vel.z;
+      pos.x = prevPos.x + (latestPos.x - prevPos.x) * alpha + coast * vel.x;
+      pos.y = prevPos.y + (latestPos.y - prevPos.y) * alpha + coast * vel.y;
+      pos.z = prevPos.z + (latestPos.z - prevPos.z) * alpha + coast * vel.z;
     }
   }
 
