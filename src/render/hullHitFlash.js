@@ -31,31 +31,51 @@ function isFlashable(mat) {
     && !(mat.userData && (mat.userData.sfNoHitFlash || mat.userData.shieldShell)));
 }
 
-function buildRecord(group, rec, previous = null) {
+// Scratch for buildRecord. It runs on every flash start (swapIn), so it must not allocate: the
+// carried clones, the mesh index and the traversal visitor are module-level and reused.
+const _carryOrig = [];
+const _carryClone = [];
+const _carryIndex = new Map();
+let _buildRec = null;
+
+function collectFlashMesh(node) {
+  if (!node.isMesh || node.isInstancedMesh || node.isSkinnedMesh) return;
+  const mat = node.material;
+  if (Array.isArray(mat) || !isFlashable(mat)) return;
+  // Parts that already animate their own glow (lamps, plumes, blinkers) keep it.
+  if (node.userData && (node.userData.blink || node.userData.plume)) return;
+  const rec = _buildRec;
+  rec.meshes.push(node);
+  rec.orig.push(mat);
+  const k = _carryIndex.get(node);
+  rec.clones.push(k !== undefined && _carryOrig[k] === mat ? _carryClone[k] : null);
+}
+
+function buildRecord(group, rec) {
   // Re-reading the tree must not throw the warm away: a mesh whose authored material is still the
   // same one we cloned keeps its clone. Only genuinely new or retargeted meshes allocate.
-  // `previous` defaults to the record's own arrays, so they are snapshotted before the clear.
-  const oldMeshes = (previous || rec).meshes.slice();
-  const oldOrig = (previous || rec).orig.slice();
-  const oldClones = (previous || rec).clones.slice();
-  const carried = new Map();
-  for (let i = 0; i < oldMeshes.length; i += 1) {
-    if (oldClones[i]) carried.set(oldMeshes[i], { orig: oldOrig[i], clone: oldClones[i] });
+  _carryIndex.clear();
+  _carryOrig.length = 0;
+  _carryClone.length = 0;
+  for (let i = 0; i < rec.meshes.length; i += 1) {
+    if (!rec.clones[i]) continue;
+    _carryIndex.set(rec.meshes[i], _carryOrig.length);
+    _carryOrig.push(rec.orig[i]);
+    _carryClone.push(rec.clones[i]);
   }
   rec.meshes.length = 0;
   rec.orig.length = 0;
   rec.clones.length = 0;
-  group.traverse((node) => {
-    if (!node.isMesh || node.isInstancedMesh || node.isSkinnedMesh) return;
-    const mat = node.material;
-    if (Array.isArray(mat) || !isFlashable(mat)) return;
-    // Parts that already animate their own glow (lamps, plumes, blinkers) keep it.
-    if (node.userData && (node.userData.blink || node.userData.plume)) return;
-    rec.meshes.push(node);
-    rec.orig.push(mat);
-    const kept = carried.get(node);
-    rec.clones.push(kept && kept.orig === mat ? kept.clone : null);
-  });
+  _buildRec = rec;
+  try {
+    group.traverse(collectFlashMesh);
+  } finally {
+    // Drop the references so the scratch never keeps a dead hull's meshes alive.
+    _buildRec = null;
+    _carryIndex.clear();
+    _carryOrig.length = 0;
+    _carryClone.length = 0;
+  }
 }
 
 function swapIn(group, rec) {
@@ -64,7 +84,7 @@ function swapIn(group, rec) {
   // pooled-hardware seam or a later-attached part can change what is under this group. Reading
   // it here costs a traversal on the two frames a flash is live and keeps the clones already
   // warmed, so the flash never silently stops landing and a first hit still allocates nothing.
-  buildRecord(group, rec, rec);
+  buildRecord(group, rec);
   for (let i = 0; i < rec.meshes.length; i += 1) {
     let clone = rec.clones[i];
     if (!clone) {
@@ -138,7 +158,7 @@ export function warmHullHitFlash(group) {
   // commit, a LOD swap, or a part attached by an upgrade) warms the new hierarchy instead of
   // trusting a stale snapshot. A live flash owns the materials while it is on, so the record is
   // left alone until it swaps back out.
-  if (!rec.active) buildRecord(group, rec, rec);
+  if (!rec.active) buildRecord(group, rec);
   for (let i = 0; i < rec.meshes.length; i += 1) {
     if (!rec.clones[i]) {
       const clone = rec.orig[i].clone();
