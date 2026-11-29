@@ -1,102 +1,85 @@
-# 23 — The backend program: the complete solution set
+# 23 — The backend program, ranked by return
 
-2026-11-29. Plan of record for making SpaceFace run like a shipped game. Read with [21](21_ONE_OWNER_PLAN.md)
-(owners, measured split, the owner's symptom table) and [22](22_UNIFIED_SYSTEMS.md) (contracts and the ten
-systems). This doc is the PROGRAM: every work package, its order, its gate, and the safety net that lets large
-changes land without regressions. Any agent can take the next unblocked package from the table and run it.
+2026-11-29. Plan of record for making SpaceFace run like a shipped game. **Work top to bottom.** Each row is ranked
+by expected return per unit of cost, where cost includes the expected cost of regressions:
+`net return ≈ player value ÷ (build cost + P(regression) × cleanup cost)`. Rows near the top are cheap,
+nearly risk-free and unblock the rest; rows further down are larger and riskier and only start once their guards
+exist. Companions: [21](21_ONE_OWNER_PLAN.md) (owners, measured split, the owner's symptom table) and
+[22](22_UNIFIED_SYSTEMS.md) (contracts C1–C3 and the ten systems S1–S10).
 
-## The end state (one paragraph)
-The sim runs a fixed 60 Hz step in a worker inside an 8 ms budget and publishes one feed: a table of presented
-things and an ordered fact stream. Before a run starts, everything it can show is loaded, compiled and resident;
-after the veil nothing is built. Each frame the main thread builds one presented-world table on one clock; a
-render world turns it into ~60 draws by material family; one effects system and one post pass run on the GPU;
-the HUD writes only what changed. Quality is a preset chosen once. Every system reports its time and its
-"waste counters"; a reference-scene gate fails any change that regresses them. Main-thread game work ~7 ms at
-round-6 density — far inside 33 ms (30 fps) and 16.7 ms (60 fps).
+Units: ms = main-thread milliseconds per frame at the reference scene (Swarm R6 Foundry), from today's
+measured split; "sessions" = one strong agent session. Values marked ≈ are estimates until R2's ladder measures
+them. A packet file exists where named; otherwise the row IS the brief.
 
-## Rules every package obeys
-1. One owner per job (doc 21). Extend the owner; never add a second.
-2. Nothing reacts to measured frame time at runtime (owner rule). Fix the cost.
-3. Nothing is built, decoded, linked or uploaded after the veil. Content is known in advance.
-4. Build beside, cut over, delete: new module next to the old path, proven on the reference scene, then a
-   cutover that deletes the old path in the same change. No flags left behind.
-5. Every package quotes the reference-scene lines before and after, opens the frames, and updates the
-   symptom table in doc 21.
-6. Determinism: `npm run check:sim` holds unless the package intends to move it (then re-record and say so).
-7. One writer at a time in src/render/renderer.js; one game instance at a time (game lock).
+## Rules that prevent going backwards (every row obeys)
+1. **Measure on the pinned reference scene** (R2): same seed, same stop, ship count printed beside every number,
+   quiet machine (check free memory and other load first). Never compare across workloads.
+2. **Build beside → prove → cut over → delete in the same change.** No flags left behind, no two owners.
+3. **One writer in src/render/renderer.js at a time; one game at a time (game lock).**
+4. **Every landing: one live reference capture + open the frames + update doc 21's symptom table.** A unit test
+   is not a look.
+5. **Cheap seats draft, a strong seat reviews before it counts.**
+6. **Stop rule:** a change that does not move its own line, or moves another line the wrong way, is reverted —
+   not tuned.
+7. Determinism (`npm run check:sim`), saves keep loading, controls on every device, text legible.
 
-## P0 — The safety net (first; everything else is judged by it)
+## The ranked list
 
-| Package | What | Gate it creates |
+| # | Do | Player value | Cost | Regression risk × cleanup | Guard (how we don't go backwards) | Status / packet |
+|---|---|---|---|---|---|---|
+| R1 | **One live reference capture of today's build**, plus a three-way kill count (worker emits = gameplay listeners = explosions painted) | Verifies 15 landings, including the blur fix, the kill key and the one clock, before anything builds on them | 10 min | none (measure only) | — | owed now |
+| R2 | **Pin the reference scene and the ladder (NET-1).** Seed + stop time honoured; ship count, time-to-control, peak memory, after-veil work, kill conservation and mirror age in the summary. A held-frame ladder (empty → + backdrop → + arena → + player → + enemies → + effects → + HUD) gives per-system ms | Every later decision is comparable; the budgets become measured, not guessed | 0.5 | ~0 (probe only) | ladder repeated twice must agree within 10% | packet NET-1 |
+| R3 | **Profile veil-lift → first 10 s** with the frame-cost tool | Finds the cause of the 1–2 s freeze every capture shows early in a fight. That's the nearest reproduction of the owner's 1–4 s frames. Decides R11 vs R12 order | 1 capture | none | — | owed |
+| R4 | **Waste detectors (WASTE-1):** per-second build/dispose pairs, uploads after veil, heap growth and GC, scene walks per frame, DOM writes of unchanged values, layout-after-write, `querySelector` per frame, postMessage bytes, program switches per draw, live listeners and timers, per-entity work for unchanged things | Finds the "built and thrown away" craziness by instrument instead of luck; feeds R7–R9 | 0.5–1 | ~0 (measure only) | detector cost ≤ 0.2 ms; values ratchet down only | packet WASTE-1 |
+| R5 | **HUD rates + no-op writes (S8 phase 1)** | ≈ −3 to −4 ms script plus part of ~4 ms browser style/paint. The largest single lever | 1 | medium-low: a readout stops refreshing or a prompt lags (P≈0.3 × 0.2 sessions) | rate table pinned by test; "immediate" list (speed, reticle, lock, Line, hit flash, kill feed); ui-bench `--walk` every control; strong-seat review of the DeepSeek draft | HUD-RATE-1 (in flight) |
+| R6 | **Hitch recorder (NET-4)** | The owner's real 1–4 s frames become data | 1 | low: recorder cost or a save error (P≈0.2 × 0.1) | measured cost < 0.1 ms; rate-limited saves | HITCH-RECORDER-1 (in flight) |
+| R7 | **Bind on change, not per frame (S5 prep).** Stop re-walking each ship for `warmHullHitFlash`, rebinding presentation meshes, and servicing residency and instance pools per entity every frame; act on spawn/LOD/damage/load events | ≈ −3 ms | 1 | medium: a ship misses a visual state change (LOD, damage tier, hit flash) (P≈0.35 × 0.3) | enumerate every state change as an event with a test each; NET-3 visual baselines; R1-style capture | renderer-writer queue |
+| R8 | **One frame loop.** Fold stray per-frame callbacks into the runner (main-menu tick running during flight, orrery motion tick, hudAvoidRects, other rAF/timers) | ≈ −1.8 ms; one place to budget | 0.5 | low-medium: something stops ticking (P≈0.25 × 0.2) | inventory test: no rAF/setInterval outside the runner except allow-listed | packet FRAME-LOOP-1 |
+| R9 | **Stowaway leak + sim step (S1).** Freight stowaways accumulating in Swarm (ship count 21 → 44); staggered AI cohorts; one ordered kill-consequence phase; shared spatial queries | World pace 0.585 → ≥ 0.99 worst 10 s; the felt "battle slowdown" ends; the main thread also gets lighter (fewer entities) | 1–2 | medium: AI behaves differently when staggered; determinism moves (P≈0.4 × 0.5) | check:sim golden (re-record only on purpose); ordered-outcome comparison on the CPU tape; a short gameplay look at R6 | SIM-STEP-1 (in flight) |
+| R10 | **Fixed quality preset (S9).** Cap chosen once at launch, governors deleted (the resolution part landed in bbb6453041) | Consistent look and pace; no whipsaw | 1 | low: the cap or scale is wrong on another tier (P≈0.2 × 0.2) | settings migration test; frameCapSeen one value per run | NO-WHIPSAW-1 |
+| R11 | **Markers never on glass; the cast's programs linked before the veil; Again rebuilds** | Removes the white diamonds and most mid-fight shader stalls | 1 | low-medium: load time grows (P≈0.3 × 0.2) | time-to-control line (≤ +10%); after-veil links = 0 | POPIN-RENDERER-1 (in flight) |
+| R12 | **Contracts C1–C3 as code (CONTRACTS-1)** | Enabler: every system builds against the same types. Coherence for agents | 1 | ~0 (new types + fixtures) | fixtures round-trip; adapters from today's data | packet CONTRACTS-1 |
+| R13 | **World feed (S2, FEED-1)**: everything drawn reads C1 from the fresh feed; the mirror is for UI, saves and inspect only; the reply/ACK path never lags seconds | Ends "positions freeze while effects play, then blip" (if MIRROR-FEED confirms the mechanism) | 1–2 | medium-high: transport, UI reading the mirror, saves (P≈0.5 × 0.6) | migrate one entity type at a time; NET-5 drawn-vs-pose = 0 per type; save round-trip tests; mirror kept for UI | brief after MIRROR-FEED reports |
+| R14 | **Content library (S4, CONTENT-1)**: the run manifest is loaded, compiled and uploaded before the veil, resident for the run, pools sized to the manifest's worst case | Pop-in and post-veil stalls impossible by construction | 2 | medium: load time and memory grow; a missing manifest entry pops (P≈0.4 × 0.5) | time-to-control and peak-memory budgets in R2; manifest completeness test against the wave plan; markers-on-glass = 0 | brief after R3 + R12 |
+| R15 | **Player ship merged by material (render-world spike)** | ≈ −24 draws, ≈ −1 ms; the cleanest first test of the render world (one entity, no content dependency) | 0.5–1 | medium: per-part hit flash, detach and damage visuals (P≈0.35 × 0.3) | pass bar set before building (draws −20, ms −0.8, NET-3 parity); revert if missed | renderer-writer queue |
+| R16 | **Material consolidation offline (ASSET-COOK-1)**: per-family materials, shared texture sets for siblings, KTX2 everywhere, strip dead emissive bindings, unify colour-in-tint vs colour-in-map | Fewer programs and draws (114 distinct materials today); faster uploads; consistent look | 1–2 | medium: look shifts (P≈0.4 × 0.3) | NET-3 visual baselines per family; program count line | Neon (3D taste) |
+| R17 | **Render world (S5, RENDER-WORLD-1)**: C1 → draw lists by material family; static arena merged at load; flat draw list instead of walking ~3,300 objects | ≈ −4 to −6 ms; draws ~157 → ~60 | 2–3 | high: visual parity across ships/props, picking, culling (P≈0.5 × 0.8) | only after R2, R12, R15 pass; category by category with NET-3 per category; delete old path per cutover | brief after R15 + RENDER-CORE-0 + CONVENTIONAL-1 |
+| R18 | **Effects system (S6, EFFECTS-1)**: one batched GPU effect system, effects as data, anchored to C1, driven by C2 | ≈ −2 ms; consistent effect timing and look | 2 | high: the look of every effect (P≈0.5 × 0.6) | NET-3 effect sheets (each effect at fixed ages); owner look check | brief after R17 slot |
+| R19 | **Post stack (S7, POST-1)**: one merged pass at native resolution | ≈ −2 ms GPU; prerequisite for 60 fps | 1 | medium: bloom and grade look (P≈0.35 × 0.3) | NET-3 | after R17 |
+| R20 | **One render route (ROUTE-1)**: delete or finish the worker-picture route by evidence | Half the bug surface in the frame path | 1 | medium (P≈0.3 × 0.4) | RENDER-CORE-0 evidence; route tests | after RENDER-CORE-0 |
+| R21 | **Budget gate + ratchet (NET-2)**: `npm run check:backend` fails on regressions in any R2 line; thresholds only tighten | Locks in every win | 0.5 | ~0 | — | after R2 (then run on every landing) |
+
+**Later, deliberately (big and clearly better, once the guards exist):**
+- **W1 — WebGPU, in two safe steps.** Step 1: move to three.js `WebGPURenderer` with `forceWebGL: true`. That puts the
+  same node/TSL materials on the WebGL2 backend, so the port's visual risk is isolated from the API change. NET-3 must
+  be at parity. Step 2: flip to the WebGPU backend. That gives cheaper draws, compute particles and render bundles.
+  Only after R16–R19 have collapsed today's ~84 onBeforeCompile hooks and ~80 custom shaders into a few material
+  families. First run the written benchmark (scripts/bench/webgpu-draw-cost/) on this laptop to get the real per-draw
+  saving. Today's ~40 µs per draw is measured; the WebGPU figure is not yet. Confirm 0.186's WebGL2 fallback works
+  here.
+- **W2 — 60 fps preset**, once main-thread work is ≤ ~8 ms and the GPU fits. It may need a cheaper post or ~0.55
+  scale on the integrated GPU. Decide once, by measurement.
+- **W3 — Canvas HUD layer**, only if R5 cannot meet its budget in DOM.
+
+## Failure modes we have already hit, and the guard for each
+| Failure mode | Seen | Guard |
 |---|---|---|
-| **NET-1 Reference scenes** | Fixed-seed, fixed-stop scenes: Swarm R6 Foundry (start-round seam), Swarm R12, opening from the door, Adventure flight route, one Again cycle. One command runs them headless or inactive and prints one line per owner. Ship count beside every number. | the comparable "before/after" |
-| **NET-2 Budget gate** | `npm run check:backend`: fails if a reference scene regresses past thresholds. Thresholds: per-system ms, draws, world pace (worst 10 s ≥ 0.99 target), frame p95/p99, clock spread 0, after-veil work 0, drawn-vs-pose 0, markers/stand-ins on glass 0, kill counts conserved (worker = listeners = painted). Ratchet: a threshold may only tighten. | regressions blocked |
-| **NET-3 Visual baselines** | Same scenes held at fixed ticks → screenshots; per-image diff with tolerance and a human-readable diff sheet; an agent must open diffs over tolerance. Protects the look through every port (incl. WebGPU). | "looks the same or better" |
-| **NET-4 Hitch recorder** | HITCH-RECORDER-1 (in flight): the owner's real sessions → 30 s reports on Ctrl+Shift+H and on any frame > 750 ms. | his 1–4 s frames become data |
-| **NET-5 Motion invariants** | Per frame, per on-glass entity: drawn transform vs feed pose → frozen-while-world-moves, blip (> v·dt allowance), wrong-clock; effects whose anchor is frozen. Counted by type. (MIRROR-FEED designs it.) | the owner's visual symptoms are numbers |
+| Comparing different workloads (21 vs 44 ships; load window vs steady fight) | today, all month | R2 pinned scene; ship count beside every number |
+| A busy host corrupts the measurements (Cursor at 36 GB, agents running in parallel) | today | check memory and other load before scored runs; quiet machine for R2 |
+| Unverified landings pile up and are believed | today | Rule 4: one live capture per landing |
+| Two systems for one job; flags left in | all month | Rule 2; deletion ledger in doc 21 |
+| Tests that pin the old rule read as regressions | today | rewrite them with the new rule in the message (AGENTS.md) |
+| Exact-path commits sweep another agent's hunks | today | commit finished piles on their own first (Cursor pile: d3da4017e9) |
+| A fix moves cost elsewhere (e.g. loading moved before the veil doubles load time) | — | R2 time-to-control and peak-memory lines in the gate |
+| A look regression from consolidation or a port | — | NET-3 visual baselines and an owner look at milestones |
+| A cheap seat's work counted without review | earlier | Rule 5 |
+| Agents tune locally instead of fixing the structure | all month | the stop rule; this ranked list |
+| Runtime "adaptive" systems hide costs and whipsaw | all month | owner rule: no runtime adaptation; S9 |
 
-## P1 — The waste hunt (systematic, not by luck)
-The repo keeps yielding "built then thrown away" surprises because nothing counts waste. **WASTE-1** adds
-detectors that must read zero (or a fixed small number) in steady play, reported per system in the reference
-scene:
-- geometry/material/texture/program constructed and disposed per second; Object3D created per second;
-- buffer and texture uploads per second after the veil;
-- JS heap growth per second and GC pauses (Electron `--trace-gc` run, or `performance.memory` sampling);
-- per-frame scene traversals per system (how many times something walks the scene graph);
-- DOM writes whose value did not change; layout reads after a write in the same frame; `querySelector*` per frame;
-- `postMessage`s and structured-clone bytes per frame; JSON stringify/parse in frame paths;
-- program switches and uniform uploads per draw;
-- listeners, timers and intervals alive (leaks);
-- per-entity work that runs every frame for things that did not change (the "re-sync" pattern).
-Then **WASTE-2** runs them all, ranks offenders by ms, and files each as a small package (or folds it into the
-system package that deletes it). Re-run after every system cutover. Gate: NET-2 thresholds include the detectors.
-
-## P2 — The systems (doc 22), in dependency order
-
-| Package | System | Depends | Size | Seat | Gate |
-|---|---|---|---|---|---|
-| **CONTRACTS-1** | C1 presented-world table, C2 fact stream, C3 run content manifest as code types + fixtures + adapters from today's data | — | 1 session | strongest | fixtures round-trip; consumers can read them |
-| **SIM-STEP-1** (in flight) | S1 sim scheduler: staggered AI cohorts, one ordered consequence phase, shared spatial queries; fix the stowaway leak in Swarm | — | 1–2 | Neon/Claude | step ≤ 8 ms p99; pace ≥ 0.99 |
-| **HUD-RATE-1** (in flight) | S8 HUD: per-element rates, no-op writes skipped, no per-frame queries; then reads C1/C2 | CONTRACTS-1 for phase 2 | 1 | Claude/Neon | HUD ≤ 0.7 ms + its layout |
-| **NO-WHIPSAW-1** | S9 quality: preset once, delete governors (resolution part landed: bbb6453041) | renderer writer | 1 | Claude | one cap, constant scale |
-| **POPIN-RENDERER-1** (in flight) | markers never on glass; cast programs linked before the veil; Again rebuilds | renderer writer | 1 | Claude | no marker/stand-in on glass |
-| **FEED-1** | S2 world feed: one transport sim → C1 rows + C2 facts; mirror kept only for UI/saves/inspect; ACK/merge behaviour so nothing lags seconds | CONTRACTS-1, MIRROR-FEED report | 1–2 | strongest | drawn-vs-pose 0; mirror never read in src/render |
-| **CONTENT-1** | S4 content library: C3 manifest → standard loaders (GLTF + KTX2 + meshopt), compileAsync of every program, uploads before the veil, resident for the run; pools sized to the manifest's worst case | CONTRACTS-1 | 2 | strongest | after-veil work 0; late 0; Again from cache |
-| **RENDER-WORLD-1** | S5: C1 → draw lists by material family; shared materials with per-instance params; player ship merged by material; static arena merged at load; flat draw list instead of the scene walk | CONTRACTS-1, CONTENT-1, RENDER-CORE-0 + CONVENTIONAL-1 findings | 2–3 | strongest, one writer | ≤ 60 draws; render world ≤ 4 ms |
-| **EFFECTS-1** | S6: one batched GPU effect system (three.quarks or equivalent), effects as data, anchored to C1, driven by C2 | CONTRACTS-1, RENDER-WORLD-1 slot | 2 | Neon/Claude (taste) | effects ≤ 1 ms; NET-3 parity or better |
-| **POST-1** | S7: one merged pass (bloom, grade, tonemap) at native resolution | RENDER-WORLD-1 | 1 | Neon/Claude | GPU post ≤ 4 ms; NET-3 |
-| **ASSET-COOK-1** | Offline: consolidate materials per family (gltf-transform), shared texture sets for siblings, KTX2 everywhere, strip unused emissive bindings; unify colour-in-tint vs colour-in-map | CONTENT-1 manifest shape | 1–2 | Neon (3D) | materials per family down; program count down; NET-3 |
-| **ROUTE-1** | One render route: keep the window renderer; delete or finish the worker-picture route by evidence | RENDER-CORE-0 | 1 | Claude | one route in launcher and tests |
-| **OBSERVE-1** | S10: named scopes in every system, budgets in one table, NET-2 wiring | each system as it lands | ongoing | any | every package quotes its lines |
-
-Parallel lanes at any time: one renderer-writer lane (POPIN → NO-WHIPSAW → RENDER-WORLD → EFFECTS → POST),
-one sim lane (SIM-STEP → FEED sim side), one content lane (CONTENT-1, ASSET-COOK-1), one UI lane (HUD), one net
-lane (NET/WASTE/OBSERVE). The game lock serialises live checks; each lane proves on fixtures/held frames first.
-
-## P3 — The convergence loop (how inference converges instead of hill-climbing blind)
-1. Run NET-1. Read the symptom table and the per-system budget table.
-2. Take the unblocked package whose system is furthest over its budget (or whose symptom the owner named).
-3. Build beside, prove on fixtures, cut over and delete, run NET-1/2/3, open frames.
-4. Independent review (an Opus/Fable reviewer reads the diff against this doc's rules) before landing.
-5. Update doc 21's symptom table and ledger. Repeat.
-Stop rule: a change that does not move its own budget line, or moves another system's line the wrong way, is
-reverted, not tuned.
-
-## P4 — Future, deliberately later: WebGPU (and other big-but-clear wins)
-**WGPU-1 — three.js WebGPURenderer.** Unambiguously better once the render world is unified: cheaper draws
-(~5–10 µs vs ~40 µs per draw here), compute-shader particles and culling, render bundles. Prerequisites:
-RENDER-WORLD-1, EFFECTS-1, POST-1, ASSET-COOK-1 landed (they collapse ~84 onBeforeCompile hooks and ~80 custom
-ShaderMaterials into a few material families, which is what makes a port tractable), and NET-1..3 green.
-Method: port the few material families to TSL node materials; run both backends against the same contracts on the
-reference scenes until NET-3 (visual) and NET-2 (budgets) say parity or better; then delete the WebGL backend in
-the same change. Regression guard: NET-3 baselines + NET-2 gate + check:sim. Keep a WebGL2 fallback only if a
-supported route lacks WebGPU (decide by evidence then).
-**Also later:** a 60 fps default preset once main-thread work is ≤ ~8 ms and GPU fits at full resolution (it may
-need a lower GPU-cost post or ~0.55 scale on the iGPU — decide once, by measurement); GPU-driven culling; moving
-HUD to a canvas layer if DOM cannot meet its budget.
-
-## Status at writing (2026-11-29)
-Landed: one world clock (ea6cbef2f4, ba1c4c76b9, 14159920d5, 078055e4b8); kill facts on time (3ea2fab50a,
-2a74f9bb11); full-resolution fights (bbb6453041); Brood ≤ 40 (557eda8808); instanced pools no longer blink
-(578d9b47c2). In flight: SIM-STEP-1, RENDER-CORE-0, HUD-RATE-1, HITCH-RECORDER-1, POPIN-RENDERER-1,
-MIRROR-FEED. Next to start: CONTRACTS-1, NET-1/NET-2, WASTE-1, CONVENTIONAL-1.
+## What is not established yet (don't build on these)
+- What causes the 1–2 s early-fight freeze: content building vs feed/worker backlog (the worker had 99 retained
+  replies at that moment). R3 decides.
+- That 0.6 scale "bought nothing": measured on the callback; the live pin's viewport was not read back, and one
+  scene measured 29 ms of GPU at full resolution. R2's ladder and a GPU per-pass line settle it.
+- Whether the kill-key change dropped kills: R1's three-way count settles it.
+- The ~7 ms "end state" total: a target until R2's ladder measures each system.
