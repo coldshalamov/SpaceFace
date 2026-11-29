@@ -69,7 +69,7 @@ test('OVH-08b: resolveDryFireReadiness clacks during per-gun _lockUntil', () => 
 
 test('OVH-08b: flightCluster amber threshold is 0.6 and hud.js names per-gun lock alerts', () => {
   const clusterSrc = readFileSync(new URL('../src/ui/orrery/flightCluster.js', import.meta.url), 'utf8');
-  assert.match(clusterSrc, /heatF >= 0\.6 \? 'hand' : 'hi'/);
+  assert.match(clusterSrc, /heatF >= HEAT_HOT_FRAC \? 'hand' : 'hi'/);
   assert.doesNotMatch(clusterSrc, /heatF > 0\.75/);
 
   const hudSrc = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');

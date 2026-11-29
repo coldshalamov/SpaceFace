@@ -30,9 +30,9 @@ export const SAUCER_WEAPONS = Object.freeze([
     slotType: 'weapon', size: 'L', tier: 5, mass: 0, price: 0, purchasable: false,
     intrinsicHull: SAUCER_ID, mount: 'turret', tracking: 'hitscan', turretArcDeg: 360,
     sentence: 'Built-in alien beam. Tracks all around the disc without steering the ship.',
-    dmg: 360, dps: 360, rof: 0, damageType: 'energy', energyCost: 28,
+    dmg: 220, dps: 220, rof: 0, damageType: 'energy', energyCost: 28,
     continuous: true, projSpeed: Infinity, range: 1000,
-    heatPerSec: 24, heatMax: 240, heatDissip: 40,
+    heatPerSec: 75, heatMax: 240, heatDissip: 40,
     impulsePerHit: 48, tumbleTorque: 0.6, impulseProvenance: 'saucer_death_ray',
   }),
   Object.freeze({
@@ -40,9 +40,9 @@ export const SAUCER_WEAPONS = Object.freeze([
     slotType: 'weapon', size: 'L', tier: 5, mass: 0, price: 0, purchasable: false,
     intrinsicHull: SAUCER_ID, mount: 'turret', tracking: 'auto_turret', turretArcDeg: 360,
     sentence: 'Built-in alien plasma battery: heavy splash rounds, independent of movement.',
-    dmg: 160, rof: 3, dps: 480, damageType: 'thermal', energyCost: 18,
+    dmg: 80, rof: 3, dps: 240, damageType: 'thermal', energyCost: 18,
     projSpeed: 900, range: 1000, splashRadius: 38, splashDmg: 80, spreadDeg: 0,
-    heatPerShot: 12, heatMax: 240, heatDissip: 40,
+    heatPerShot: 28.5, heatMax: 240, heatDissip: 40,
     impulsePerHit: 140, tumbleTorque: 3, impulseProvenance: 'saucer_annihilator',
   }),
 ]);

@@ -88,7 +88,7 @@ export const SHIPPED_WEAPONS = [
     // battery-wide shot per cooldown inside the turret arc, chance per shot, each kill charging
     // energyCost through the same fields the gun spends when it fires. Not perfect: a fast
     // salvo outlasts the cadence and a flank/rear shot sits outside the arc.
-    interceptChance: 0.6, interceptCooldownS: 0.5,
+    heatPerShot: 2.5, heatMax: 100, heatDissip: 18, interceptChance: 0.6, interceptCooldownS: 0.5,
     impulsePerHit: 5, tumbleTorque: 0.6, impulseProvenance: 'flak_fragment',
   },
   {
@@ -124,7 +124,7 @@ export const SHIPPED_WEAPONS = [
     sentence: 'The starter bolt, one size heavier: every hit shoves a light hull visibly.',
     dmg: 12, rof: 6.0, dps: 72, damageType: 'energy', energyCost: 4,
     projSpeed: 340, range: 260, tracking: 'fixed', spreadDeg: 0.9,
-    heatPerShot: 10, heatMax: 100, heatDissip: 18,
+    heatPerShot: 7, heatMax: 100, heatDissip: 24,
     // Impulse is 7.5 % of Wasp cruise (mass 16, governed 105 WU/s) per full hit: 126 momentum —
     // the starter plink scaled up with the damage (S: 84). Every direct upgrade in the kit
     // raises the shove with the DPS; the energy family is no exception.
@@ -172,9 +172,9 @@ export const SHIPPED_WEAPONS = [
     tier: 4, mass: 11, price: 98000, requiresTech: 'tech_capital_weapons', mount: 'spinal',
     sentence: 'Two nose-locked thermal rays carve through plating and leave the hull ablaze.',
     // dmg/dps and resource costs describe the complete two-emitter battery, not each ray.
-    dmg: 180, rof: 0, dps: 180, damageType: 'thermal', energyCost: 24,
+    dmg: 105, rof: 0, dps: 105, damageType: 'thermal', energyCost: 24,
     projSpeed: Infinity, range: 280, tracking: 'hitscan',
-    continuous: true, heatPerSec: 46, heatMax: 100, heatDissip: 23,
+    continuous: true, heatPerSec: 64, heatMax: 100, heatDissip: 23,
     impulsePerHit: 12, tumbleTorque: 0.5, impulseProvenance: 'incinerator_twin_heat',
     statuses: [{ id: 'status_burning', stacks: 3, durationTicks: 240 }],
   },
@@ -197,7 +197,7 @@ export const SHIPPED_WEAPONS = [
     // bats loose rocks now (owner: "free to blast at asteroids to knock them into enemies").
     dmg: 140, rof: 0.6, dps: 84, damageType: 'kinetic', energyCost: 14,
     projSpeed: 700, range: 1100, tracking: 'fixed', armorPierce: 0.5,
-    impulsePerHit: 168, environmentImpulsePerHit: 900, rockKickDv: 70, tumbleTorque: 16, impulseProvenance: 'railgun_penetrator',
+    heatPerShot: 50, heatMax: 100, heatDissip: 22, impulsePerHit: 168, environmentImpulsePerHit: 900, rockKickDv: 70, tumbleTorque: 16, impulseProvenance: 'railgun_penetrator',
     // CW-WPN (INV-22 item 7): the needle answers on the hull (03_COMBAT.md:131-132) - a small
     // backward nudge per shot through the existing physical-impulse path.
     recoilImpulse: 140,
@@ -211,7 +211,7 @@ export const SHIPPED_WEAPONS = [
     sentence: 'Heavy luminous slugs that lean on a hull while they melt it.',
     dmg: 34, rof: 3.0, dps: 102, damageType: 'thermal', energyCost: 9,
     projSpeed: 340, range: 260, tracking: 'fixed', splashRadius: 30,
-    impulsePerHit: 36, tumbleTorque: 5, impulseProvenance: 'plasma_pressure',
+    impulsePerHit: 36, tumbleTorque: 5, impulseProvenance: 'plasma_pressure', heatPerShot: 20, heatMax: 100, heatDissip: 24,
   },
   {
     id: 'wpn_missile_rack_m', name: 'Missile Rack M', slotType: 'weapon', size: 'M', tier: 2, mass: 7, price: 24000,
@@ -219,7 +219,7 @@ export const SHIPPED_WEAPONS = [
     mount: 'launcher',
     dmg: 70, splashDmg: 35, splashRadius: 40, rof: 0.8, dps: 56, damageType: 'explosive', energyCost: 4,
     projSpeed: 320, projSpeedMin: 180, range: 280, tracking: 'homing', turnRate: 1.5, lockTimeS: 1.2,
-    impulsePerHit: 150, rockKickDv: 60, tumbleTorque: 22, impulseProvenance: 'missile_detonation',
+    impulsePerHit: 150, rockKickDv: 60, tumbleTorque: 22, impulseProvenance: 'missile_detonation', heatPerShot: 30, heatMax: 100, heatDissip: 20,
   },
   {
     id: 'unique_nestbreaker_rack', baseId: 'wpn_missile_rack_m', name: 'Nestbreaker Rack', slotType: 'weapon', size: 'M', tier: 2, mass: 7, price: 0,
@@ -230,7 +230,7 @@ export const SHIPPED_WEAPONS = [
     splitCount: 2, submunitions: { count: 2, damageMult: 0.70 },
     purchasable: false, unique: true, salvageOnly: true,
     variantBonuses: { submunitionCount: 2, perMissileDamagePct: -0.30 },
-    impulsePerHit: 92, tumbleTorque: 15, impulseProvenance: 'nestbreaker_submunition',
+    impulsePerHit: 92, tumbleTorque: 15, impulseProvenance: 'nestbreaker_submunition', heatPerShot: 35, heatMax: 100, heatDissip: 20,
   },
 
   // --- LARGE (L slot) ---
@@ -260,7 +260,7 @@ export const SHIPPED_WEAPONS = [
     mount: 'launcher',
     dmg: 320, splashDmg: 120, splashRadius: 70, rof: 0.25, dps: 80, damageType: 'explosive', energyCost: 10,
     projSpeed: 240, projSpeedMin: 140, range: 1400, tracking: 'homing', turnRate: 1.4, lockTimeS: 2.5,
-    impulsePerHit: 320, rockKickDv: 100, tumbleTorque: 48, impulseProvenance: 'torpedo_detonation',
+    impulsePerHit: 320, rockKickDv: 100, tumbleTorque: 48, impulseProvenance: 'torpedo_detonation', heatPerShot: 90, heatMax: 100, heatDissip: 22,
   },
   {
     id: 'wpn_siege_lance_l', name: 'Siege Lance L', slotType: 'weapon', size: 'L', tier: 5, mass: 24, price: 310000, requiresTech: 'tech_flagship_command',
@@ -269,7 +269,7 @@ export const SHIPPED_WEAPONS = [
     projSpeed: 600, range: 1600, tracking: 'fixed', armorPierce: 0.5,
     impulsePerHit: 420, tumbleTorque: 64, impulseProvenance: 'siege_lance_impact',
     // RW-01: one spinal shot, one real shove on the firing hull — braceable through a taut line.
-    recoilImpulse: 340,
+    recoilImpulse: 340, heatPerShot: 80, heatMax: 100, heatDissip: 24,
   },
   {
     // EMP Disruptor (spec §9 weapon-verb variety): a distinct DISABLE verb. Unlike hull weapons, it
@@ -282,7 +282,7 @@ export const SHIPPED_WEAPONS = [
     dmg: 45, rof: 1.5, dps: 68, damageType: 'emp', energyCost: 11,
     projSpeed: 340, range: 260, tracking: 'fixed', spreadDeg: 1.0,
     subsystemShare: 1.0, shieldBypass: 1.0,
-    impulsePerHit: 14, tumbleTorque: 10, impulseProvenance: 'emp_attitude_spike',
+    impulsePerHit: 14, tumbleTorque: 10, impulseProvenance: 'emp_attitude_spike', heatPerShot: 23, heatMax: 100, heatDissip: 22,
   },
   {
     // GRAVITY MARKER — low-damage setup tool for the existing Well/Repulsor/Cone kernel. A landed
@@ -410,7 +410,7 @@ export const SHIPPED_WEAPONS = [
     dmg: 16, rof: 1.4, dps: 22.4, damageType: 'emp', energyCost: 10,
     projSpeed: 340, range: 260, tracking: 'fixed', spreadDeg: 1.0,
     subsystemShare: 0.85, shieldBypass: 1.0, rcsDisruptS: 1.6,
-    impulsePerHit: 10, tumbleTorque: 4, impulseProvenance: 'rcs_disruptor_spike',
+    impulsePerHit: 10, tumbleTorque: 4, impulseProvenance: 'rcs_disruptor_spike', heatPerShot: 15, heatMax: 100, heatDissip: 20,
   },
   {
     // PQ-133.11 — Foundry salvage pulse. Bank Shot + Bank Relay are baked so Hitch (one utility)
@@ -516,9 +516,9 @@ export const SHIPPED_WEAPONS = [
     requiresTech: 'tech_graviton_drives',
     // dmg 1 is a token so every live hit path routes the packet; the impulse is the payload.
     dmg: 1, rof: 0.6, dps: 0.6, damageType: 'kinetic', energyCost: 16, pureImpulse: true,
-    projSpeed: 1400, range: 1300, tracking: 'fixed', spreadDeg: 0.2,
+    projSpeed: 520, range: 1300, tracking: 'fixed', spreadDeg: 0.2,
     heatPerShot: 30, heatMax: 100, heatDissip: 22,
-    impulsePerHit: 1500, environmentImpulsePerHit: 2600, rockKickDv: 110, tumbleTorque: 140, impulseProvenance: 'tumbler_gravity_bolt',
+    impulsePerHit: 900, environmentImpulsePerHit: 1500, rockKickDv: 75, tumbleTorque: 80, impulseProvenance: 'tumbler_gravity_bolt',
     recoilImpulse: 90,
     sentence: 'A long gravity bolt: no damage, it sends them tumbling into whatever is behind them.',
     swarmReason: 'Knock them end over end into the rocks — the room does the killing.',

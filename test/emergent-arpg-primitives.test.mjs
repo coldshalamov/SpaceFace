@@ -116,9 +116,16 @@ test('every primitive compiles to a frozen AttackSpec whose recursion cap is 4',
   const digests = [];
   for (const def of EMERGENT_WEAPON_DEFS) {
     assert.equal(WEAPONS.some((weapon) => weapon.id === def.id), true, def.id);
-    // Powers are free; the Arc Caster (SW-17) is the one authored armory gun whose
-    // heatPerShot 6 is the deliberate fit cost, not a free-power leak.
-    assert.equal(def.heatPerShot, def.id === 'wpn_arc_caster' ? 6 : 0, def.id);
+    // Powers are free; SWARM-TUNE-1 gives the damage/impulse armory guns real heat budgets
+    // while the utility primitives stay starter-safe.
+    if (def.id === 'wpn_thermal_cooker') {
+      assert.equal(def.heatPerSec, 38, def.id);
+      assert.equal(def.heatMax, 100, def.id);
+    } else {
+      const heatCost = { wpn_arc_caster: 6, wpn_mass_driver: 17.5, wpn_sticky_detonator: 11.2 };
+      assert.equal(def.heatPerShot, heatCost[def.id] || 0, def.id);
+      if (heatCost[def.id]) assert.equal(def.heatMax, 100, def.id);
+    }
     assert.equal(def.energyCost, 0, def.id);
     assert.equal(def.starterSafe, true, def.id);
     assert.ok(def.impulsePerHit > 0, def.id);
