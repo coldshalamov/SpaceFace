@@ -37,8 +37,14 @@ const LIMIT_RE = /usage limit|quota|RESOURCE_EXHAUSTED|exhausted|rate.?limit|too
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (m) => { const line = `[${new Date().toISOString()}] ${m}\n`; appendFileSync(LOG, line); process.stdout.write(line); };
 
+const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+// A run killed by force leaves its active file behind: only a live pid counts as busy.
 function seatBusy() {
-  try { return readdirSync(ACTIVE).some((f) => f.endsWith(`.${backend}.json`)); } catch { return false; }
+  try {
+    return readdirSync(ACTIVE).filter((f) => f.endsWith(`.${backend}.json`)).some((f) => {
+      try { return isAlive(JSON.parse(readFileSync(join(ACTIVE, f), 'utf8')).pid); } catch { return false; }
+    });
+  } catch { return false; }
 }
 function readQueue() {
   if (!existsSync(QFILE)) return [];
@@ -52,6 +58,11 @@ function nextPending(lines) {
     return { index: i, id, timeout: Number(tmo) || 120 };
   }
   return null;
+}
+function setLine(index, fn) {
+  const lines = readQueue();
+  if (lines[index] !== undefined) { lines[index] = fn(lines[index]); writeFileSync(QFILE, lines.join('
+')); }
 }
 function markLine(index, prefix) {
   const lines = readQueue();
@@ -134,6 +145,7 @@ for (;;) {
   const item = nextPending(readQueue());
   if (!item) { await sleep(60_000); continue; }
   log(`start ${item.id} (timeout ${item.timeout} min)`);
+  setLine(item.index, (l) => `running: ${l}`);
   const code = await runPacket(item.id, item.timeout);
   const dir = latestRun(item.id);
   const receipt = dir && existsSync(join(dir, 'RECEIPT.md'));
@@ -151,6 +163,7 @@ A previous attempt on this seat was cut by a usage limit before it wrote its rec
 `);
     } catch { /* packet missing */ }
     await waitForReset(tail, item.id, code);
+    setLine(item.index, (l) => l.replace(/^running:\s*/, ''));
     continue;
   }
   log(`${item.id}: ended exit ${code}, receipt ${receipt ? 'yes' : 'no'}`);
