@@ -16035,7 +16035,6 @@ export const render = {
                     const entity = entry.entity;
                     const record = await decodes.get(placeFile);
                     if (!record) {
-                      try { console.log('[render] place-prop warm skip: no record', placeFile); } catch (_) {}
                       continue;
                     }
                     const specimen = new THREE.Group();
@@ -16066,14 +16065,11 @@ export const render = {
                         if (!optionalWarmSettle()) break;
                         await yieldToBrowser();
                       }
-                    } catch (buildError) {
-                      try { console.log('[render] place-prop warm build failed', placeFile, String(buildError && buildError.message || buildError)); } catch (_) {}
-                    }
+                    } catch (_) { /* specimen build failure leaves the family unwarmed */ }
                     finally {
                       try { steps.return?.(); } catch (_) { /* generator teardown is best-effort */ }
                       try { releaseSpecimenCpu(); } catch (_) { /* CPU release is best-effort */ }
                     }
-                    try { console.log('[render] place-prop warm built', placeFile, 'root:', !!root, 'meshes:', root ? (() => { let n = 0; root.traverse(() => { n += 1; }); return n; })() : 0); } catch (_) {}
                     if (root && root.isObject3D !== true) root = null;
                     if (root && root !== specimen && !root.parent) specimen.add(root);
                     const warmRoot = root && root.parent === specimen ? specimen : (root || specimen);
@@ -16088,16 +16084,11 @@ export const render = {
                     // specimen is still at origin so baked transforms stay
                     // root-relative exactly like the live boundary's merge.
                     try { optimizeStaticBatchesForRoot(warmRoot); } catch (_) { /* merge is best-effort for warm purposes */ }
-                    try {
-                      warmRoot.traverse((n) => {
-                        if (n.isMesh && String(n.name || '').includes('COLLISION_HULL')) {
-                          console.log('[render] place-prop warm hull', placeFile,
-                            'attrs:', Object.keys(n.geometry?.attributes || {}).sort().join(','),
-                            'merged:', !!(n.userData && (n.userData.sfStaticMerge || n.userData.spacefaceStaticBatch)),
-                            'matName:', String(n.material && n.material.name || ''));
-                        }
-                      });
-                    } catch (_) {}
+                    // Production boundaries canonicalize their surface keys when the real mesh
+                    // publishes. The specimen is not that mesh, so stamp the same canonical keys
+                    // here; otherwise it diligently compiles a raw-hook program the live boundary
+                    // can never reuse.
+                    try { canonicalizeObjectSurfaceProgramKeys(warmRoot); } catch (_) { /* key canonicalization is best-effort */ }
                     // Place parts can join authored instance chunks after the direct boundary
                     // mount. Warm the count-zero instanced spelling of every exact leaf pair too;
                     // the direct compile below alone leaves USE_INSTANCING cold (LOD0_Stone).
