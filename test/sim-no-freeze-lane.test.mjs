@@ -174,7 +174,6 @@ test('held input is state: pointer motion and key repeats mint no transport post
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { laneDomEvent } = await import('../src/core/simLaneCommands.js');
   const posts = [];
-  const deferredBoundaries = [];
   let receive = null;
   const state = {
     entities: new Map(), entityList: [], settings: { controls: { mouse: {} } }, mode: 'flight',
@@ -187,9 +186,6 @@ test('held input is state: pointer motion and key repeats mint no transport post
     channelFactory: () => ({
       post(msg) { posts.push(msg); },
       onMessage(h) { receive = h; },
-      setDeferral() {},
-      drainDeferred() { deferredBoundaries.push(posts.length); },
-      deferredStats() { return { held: 0 }; },
       terminate() {},
     }),
   });
@@ -217,7 +213,6 @@ test('held input is state: pointer motion and key repeats mint no transport post
   const batch = posts.filter((m) => m.kind === 'clockCommand').at(-1);
   const moves = batch.commands.filter((env) => env.t === 'dom' && /move$/.test(env.p?.d?.type || ''));
   assert.equal(moves.length, 2, 'one latest row per pointer event type reaches the frame batch');
-  assert.ok(posts.indexOf(batch) < deferredBoundaries.at(-1), 'live input posts before deferred read-model delivery');
   assert.equal(moves[0].p.d.movementX, 16, 'relative motion is summed, not lost');
   assert.equal(lane.getDiagnostics().coalescedPointerEvents, 32);
 });

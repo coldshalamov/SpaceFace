@@ -321,7 +321,6 @@ function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites = null,
  *                      request that cannot be honored keeps the warn-and-
  *                      fallback transfer channel; the quiet default just
  *                      declines to the same fallback.
- *   ?simEnvelope=1   — diagnostic opt-in to the fixed-size SAB message rings.
  *   ?simStall=60,60,60,400
  *                    — E1 stall-injection harness: a repeating cycle of worker-side
  *                      stalls (ms, blocking the worker event loop like a heavy step)
@@ -388,7 +387,6 @@ export function resolveSimLaneFlags(search) {
   // ?simSab=0 keeps the transfer channel, unrecognized values decline to it.
   const sab = !sabOptedOut && sabCapable
     && (sabExplicit || (sabParam == null && lane === SIM_LANE.WORKER));
-  const sabEnvelope = sab && params?.get('simEnvelope') === '1';
   if (sabExplicit && !sabCapable) {
     warnings.push('simSab=1 requested but crossOriginIsolated/SharedArrayBuffer unavailable — transfer channel');
   }
@@ -431,7 +429,7 @@ export function resolveSimLaneFlags(search) {
   }
   const legacy = IS_DEV && (legacyRequested === '1' || legacyRequested === 'true');
   return {
-    lane, sab, sabEnvelope, domainProfile, domainProfileRequested: requestedDomainProfile || null,
+    lane, sab, domainProfile, domainProfileRequested: requestedDomainProfile || null,
     simStall, legacy, warnings,
   };
 }
@@ -1302,6 +1300,12 @@ export function createSimLaneRuntime({
   let workerClockLatestCommandFlight = null;
   let sabEnv = null;                    // armed SAB envelope channel (layout v2)
   let drainingSabReplies = false;
+  const combatDrawSpares = new Map();     // spare shared combat packets the worker handed over
+  let sabFrameDrains = 0;
+  let sabRepliesDrained = 0;
+  let sabSideRecords = 0;
+  let sabTaggedReplies = 0;
+  let sabReplyMaxBytes = 0;
   let laneClosed = false;
   let laneClosedComplete = false;
   let laneError = null;
@@ -2157,13 +2161,6 @@ export function createSimLaneRuntime({
   }
 
   channel.onMessage((msg) => { onChannelMessage(msg); });
-  const channelHoldsEvents = typeof channel.setDeferral === 'function' && typeof channel.drainDeferred === 'function';
-  if (channelHoldsEvents) {
-    channel.setDeferral(
-      () => frameOwnsReplyApply(),
-      () => armReplyDrainTimer(REPLY_FRAME_FALLBACK_MS),
-    );
-  }
   if (typeof channel.onError === 'function') {
     channel.onError((error) => {
       failLane(`sim worker error: ${(error && error.message) || error || 'unknown'}`);
@@ -2197,9 +2194,25 @@ export function createSimLaneRuntime({
       }
       return;
     }
+    if (msg.kind === 'combatDrawSpare') {
+      // Setup traffic: a spare shared packet held here so a later epoch can be announced by id
+      // through the reply ring the frame drains.
+      if (Number.isSafeInteger(msg.id) && msg.descriptor) {
+        combatDrawSpares.set(msg.id, msg.descriptor);
+        try { channel.post({ kind: 'combatDrawSpareAck', id: msg.id }); } catch (_) { /* worker gone */ }
+      }
+      return;
+    }
     if (msg.kind === 'combatDrawShared') {
+      let envelope = msg;
+      if (Number.isSafeInteger(msg.spareId)) {
+        const descriptor = combatDrawSpares.get(msg.spareId);
+        combatDrawSpares.delete(msg.spareId);
+        if (!descriptor) return;
+        envelope = { ...msg, descriptor };
+      }
       syncCombatDrawAdmission();
-      combatFrameReceiver?.bindShared(msg);
+      combatFrameReceiver?.bindShared(envelope);
       return;
     }
     if (msg.kind === 'combatDrawPacket') {
@@ -2406,7 +2419,9 @@ export function createSimLaneRuntime({
   // replay now stops once REPLY_APPLY_BUDGET_MS is spent and the rest of that reply's events run
   // on the following frames, in order, before any later reply is applied. ?rfx=-replySlice
   // restores whole-reply application.
-  const REPLY_PARKED_MAX_MS = 400;
+  // A parked reply can hold a spawn or despawn off the mirror; with replies now pulled by the frame
+  // this is the remaining delay before a body appears or leaves, so it finishes whole sooner.
+  const REPLY_PARKED_MAX_MS = 200;
   let parkedReply = null;
   let replySlicesParked = 0;
   let replySlicesResumed = 0;
@@ -2581,7 +2596,6 @@ export function createSimLaneRuntime({
   const REPLY_FRAME_OWNS_WITHIN_MS = 350;
   const REPLY_FRAME_FALLBACK_MS = 120;
   const REPLY_FRAME_QUEUE_ESCAPE = 24;
-  const REPLY_DECODE_BUDGET_MS = 4;
   let animationFrameAtMs = -Infinity;
   let replyDeferredToFrame = 0;
   let replyFallbackDrains = 0;
@@ -2600,14 +2614,14 @@ export function createSimLaneRuntime({
     replyDrainTimer = setTimeout(() => {
       replyDrainTimer = null;
       if (laneClosed) return;
-      const held = channelHoldsEvents ? channel.deferredStats().held : 0;
       if (frameOwnsReplyApply()) {
         // Frames are still arriving: they do the applying. Stay armed only while work waits.
-        if (replyQueue.length || parkedReply || held) armReplyDrainTimer(REPLY_FRAME_FALLBACK_MS);
+        if (replyQueue.length || parkedReply) armReplyDrainTimer(REPLY_FRAME_FALLBACK_MS);
         return;
       }
-      if (replyQueue.length || parkedReply || held) replyFallbackDrains++;
-      if (held) channel.drainDeferred();
+      if (replyQueue.length || parkedReply) replyFallbackDrains++;
+      // Frames stopped (hidden window, menus): this turn stands in for the frame drain.
+      drainSabRepliesNow(true);
       drainClockReplies(true);
     }, delayMs);
   }
@@ -2617,9 +2631,14 @@ export function createSimLaneRuntime({
   function serviceFrameBoundary() {
     const now = nowMs();
     replyFramePumpAtMs = now;
-    // Messages held undecoded since the last boundary are decoded and dispatched here (replies
-    // only join the queue; the budgeted drain that follows applies them).
-    if (channelHoldsEvents && !laneClosed) channel.drainDeferred(REPLY_DECODE_BUDGET_MS);
+    // Pull every reply the worker has published into the shared ring before anything reads
+    // the mirror. This runs inside the animation-frame callback, so delivery never depends
+    // on the task queue. The budgeted drain that follows applies them, and the frame's own
+    // directive flush sends the one cumulative ACK.
+    if (sabEnv && !laneClosed) {
+      sabFrameDrains++;
+      drainSabRepliesNow(true);
+    }
     if (ready && !laneClosed && now - freezeSampledAtMs >= FREEZE_SAMPLE_MS) {
       freezeSampledAtMs = now;
       try { freezeSample(); } catch (_) { /* recorder only */ }
@@ -2666,24 +2685,29 @@ export function createSimLaneRuntime({
   // Atomics.waitAsync so replies land without waiting for the next frame's
   // consume call. Where waitAsync is missing the pump degrades to the
   // per-frame drain inside consumeLatestCompletedTick.
-  function drainSabRepliesNow() {
-    if (!sabEnv || drainingSabReplies) return;
+  function drainSabRepliesNow(callerFlushes = false) {
+    if (!sabEnv || drainingSabReplies) return 0;
     let drained = 0;
     drainingSabReplies = true;
     try {
-      drained = sabEnvelopeDrain(sabEnv, 'reply', (msg, cell, bin) => {
+      drained = sabEnvelopeDrain(sabEnv, 'reply', (msg, cell, bin, _seq, kind) => {
+        const bytes = cell.head[3] + cell.head[4];
+        if (bytes > sabReplyMaxBytes) sabReplyMaxBytes = bytes;
+        if (cell.head[5] === 3) sabTaggedReplies++;
+        if (kind !== SAB_ENV_KIND.TICK_DONE) sabSideRecords++;
         if (laneClosed) applyClosingStorage(msg);
         else onChannelMessage(decodeReplyFromSab(msg, bin, (slot, count) => journal.sabPackViewsFor(slot, count)));
       });
+      sabRepliesDrained += drained;
     } catch (error) {
       failLane(`sim worker envelope reply drain failed: ${(error && error.message) || error}`,
         error && error.stack ? String(error.stack) : null);
     } finally {
       drainingSabReplies = false;
     }
-    // The worker can reuse the reply cells now. Send one cumulative ACK for
-    // the drained replies instead of making it publish into cells we still own.
-    if (drained && !laneClosed && workerClockMode === 'worker-local') flushDirectives();
+    // The worker can reuse the reply cells now. Outside the frame, send one cumulative ACK
+    // for the drained replies; the frame path flushes once after applying them.
+    if (!callerFlushes && drained && !laneClosed && workerClockMode === 'worker-local') flushDirectives();
     return drained;
   }
 
@@ -4843,6 +4867,11 @@ export function createSimLaneRuntime({
         clockOwner: workerClockMode,
         workerClockMode,
         sabEnvelopeActive: sabEnv !== null,
+        sabReplyRing: sabEnv ? {
+          cells: sabEnv.reply.cells.length, cellBytes: sabEnv.layout.replyPayloadBytes,
+          frameDrains: sabFrameDrains, drained: sabRepliesDrained, sideRecords: sabSideRecords,
+          tagged: sabTaggedReplies, maxBytes: sabReplyMaxBytes,
+        } : null,
         workerClockRequested,
         workerClockGeneration,
         workerClockCommandInFlight,
@@ -4938,8 +4967,7 @@ export function createSimLaneRuntime({
         })(),
         replyQueue: { pending: replyQueue.length, max: replyQueueMax, cosmeticShed: replyCosmeticShed },
         replyOnFrame: { deferredToFrame: replyDeferredToFrame, deferredForPicture: compatibilityRepliesDeferred,
-          fallbackDrains: replyFallbackDrains,
-          heldEvents: channelHoldsEvents ? channel.deferredStats() : null },
+          fallbackDrains: replyFallbackDrains },
         replySlices: { parked: replySlicesParked, resumed: replySlicesResumed, open: parkedReply != null, maxOpenMs: replySliceMaxParkedMs },
         msSinceLastAppliedReply: lastAppliedAtMs >= 0
           ? Math.max(0, nowMs() - lastAppliedAtMs) : null,
@@ -5016,10 +5044,11 @@ export function createSimLaneRuntime({
     scenarioContractHash: helpers && helpers.scenarioContractHash ? helpers.scenarioContractHash : null,
     // The worker loads complete measurements in its own realm from the same immutable release.
     modelTruthCensusUrl: helpers?.modelTruthCensusUrl || null,
-    // Keep the large numeric journal in shared slots. Message headers, events
-    // and domain data use structured clone by default, without a fixed byte
-    // ceiling or UTF-8 encode/decode on the simulation and render threads.
-    sabArena: resolved.sab ? createLaneSabJournalArena({ envelope: resolved.sabEnvelope === true }) : null,
+    // A shared realm's one reply path: the journal slots plus the envelope rings. Every
+    // worker reply lands in the reply ring and the presented frame drains it, so a
+    // reply never waits on message-task delivery (which a heavy fight starves for
+    // seconds while animation frames keep running).
+    sabArena: resolved.sab ? createLaneSabJournalArena() : null,
     // E1 stall harness: the worker blocks its event loop for these ms values in cycle
     // (one per local-clock tick) — the faithful emulation of a heavy authoritative step.
     simStall: Array.isArray(resolved.simStall) ? resolved.simStall : null,
@@ -5116,9 +5145,6 @@ export function createSimLaneRuntime({
     parkedReply = null;
     for (const msg of replyQueue.splice(0)) applyClosingStorage(msg);
     for (const msg of heldReplies.splice(0)) applyClosingStorage(msg);
-    if (channelHoldsEvents) {
-      try { channel.drainDeferred(); } catch (_) { /* dead channel */ }
-    }
     poseFeed.active = false;
     closeCombatPictureSource();
     poseChannel?.port1.close();
@@ -5206,46 +5232,9 @@ function createBrowserChannel() {
   const preBootMessages = [];
   let workerBooted = false;
   let workerTerminated = false;
-  // Frame-owned delivery. A message event's payload is only decoded (structured-clone
-  // deserialised) when .data is first read, and a large reply costs milliseconds to decode. While
-  // the lane says the frame owns reply apply, the message task keeps the event undecoded and
-  // returns; the frame boundary decodes and dispatches the held events in arrival order.
-  let deferGate = null;
-  let onDeferred = null;
-  const deferredEvents = [];
-  let deferredHead = 0;
-  let deferredTotal = 0;
-  const drainDeferred = (budgetMs = Infinity) => {
-    if (deferredHead >= deferredEvents.length) return 0;
-    const started = performance.now();
-    let ran = 0;
-    while (deferredHead < deferredEvents.length) {
-      const event = deferredEvents[deferredHead];
-      deferredEvents[deferredHead++] = null;
-      ran++;
-      dispatchWorkerEvent(event);
-      // At least one a call; a deep queue ignores the budget so held messages cannot pile up.
-      if (performance.now() - started >= budgetMs && deferredEvents.length - deferredHead <= 8) break;
-    }
-    if (deferredHead >= deferredEvents.length) { deferredEvents.length = 0; deferredHead = 0; }
-    return ran;
-  };
+  // In a shared realm replies never arrive here (the frame drains the reply ring); this
+  // carries setup traffic, and every reply only where the realm has no SharedArrayBuffer.
   worker.onmessage = (event) => {
-    if (workerBooted && deferGate) {
-      let hold = false;
-      try { hold = deferGate() === true; } catch (_) { hold = false; }
-      if (hold) {
-        deferredEvents.push(event);
-        deferredTotal++;
-        if (onDeferred) { try { onDeferred(); } catch (_) { /* wake is best-effort */ } }
-        return;
-      }
-      // The frame no longer owns delivery: everything held goes first, in order.
-      if (deferredHead < deferredEvents.length) drainDeferred();
-    }
-    dispatchWorkerEvent(event);
-  };
-  function dispatchWorkerEvent(event) {
     const msg = event && event.data;
     // The worker posts `boot` only after its onmessage handler is installed.
     // Hold the first init (and a possible close-before-ready shutdown) until
@@ -5267,7 +5256,7 @@ function createBrowserChannel() {
     for (const h of messageHandlers) {
       try { h(msg); } catch (_) { /* handler faults are caller bugs */ }
     }
-  }
+  };
   worker.onerror = (event) => {
     const error = (event && (event.error || event.message)) || 'worker error';
     for (const h of errorHandlers) {
@@ -5295,13 +5284,6 @@ function createBrowserChannel() {
     },
     onMessage(cb) { messageHandlers.push(cb); },
     onError(cb) { errorHandlers.push(cb); },
-    /** gate(): true while the frame owns delivery. wake(): called when an event is held. */
-    setDeferral(gate, wake) {
-      deferGate = typeof gate === 'function' ? gate : null;
-      onDeferred = typeof wake === 'function' ? wake : null;
-    },
-    drainDeferred,
-    deferredStats() { return { held: deferredEvents.length - deferredHead, total: deferredTotal }; },
     terminate() {
       workerTerminated = true;
       preBootMessages.length = 0;

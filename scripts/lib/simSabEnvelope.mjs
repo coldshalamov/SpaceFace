@@ -22,12 +22,21 @@
 // init handshake) and rare out-of-band kinds (error posts) — never a payload
 // the ring already claimed, so no cross-channel merge exists.
 //
-// Fail-closed: a payload that cannot serialize into its ring budget (oversize,
-// non-JSON) throws at the writer — the lane's existing fail path reports it;
-// there is no silent postMessage fallback because a parked worker cannot see
-// one. A full reply ring parks the writer on the FREE counter with a stall
-// bound; overflow then throws into the same fail path rather than splitting
-// channels mid-stream.
+// Production reply transport (2026-11-29): in a crossOriginIsolated realm this ring
+// is the ONLY worker->main reply path. Under a heavy fight Chromium keeps running
+// animation frames but starves ordinary tasks (worker `message` events, timers)
+// for seconds; the presented frame drains this ring itself, so a reply never waits
+// on task delivery. postMessage remains only for realms without shared memory and
+// for one-off setup traffic.
+//
+// The reply ring is many small cells: a tiny record (an outcome batch, an input
+// receipt) takes one 64 KiB cell, a full rebuild or a restored-campaign boot reply
+// spans consecutive cells. The worker never blocks its step on capacity: a refused
+// try-post leaves the reply retained and folded (latest-wins state rows, ordered
+// journal/lifecycle records) until the next frame frees cells.
+//
+// Fail-closed: a payload that cannot serialize into the whole ring (oversize,
+// non-serializable) throws at the writer and the lane's fail path reports it.
 
 // Layout constants mirror scripts/lib/simWorkerHost.mjs — the envelope module
 // is imported by simWorkerHost for arena sizing, so it must not import back.
@@ -64,11 +73,13 @@ export const SAB_ENV_KIND = Object.freeze({
 
 const ENV_CMD_RING = 4;
 const ENV_CMD_PAYLOAD_BYTES = 1024 * 1024; // boot/scenario directives ship whole domain packets
-const ENV_REPLY_RING = 4;
-// Boot/newGame RPC replies carry the full domain state as JSON — ~0.8 MB for a fresh
-// sector and several MB for a restored campaign — plus the binary tail for a full
-// array-backed pack. Ordinary replies use one cell; a burst can use up to the whole ring.
-const ENV_REPLY_PAYLOAD_BYTES = 4 * 1024 * 1024;
+// Boot/newGame RPC replies carry the full domain state — ~0.8 MB for a fresh sector and
+// several MB for a restored campaign — plus the binary tail for a full array-backed pack
+// (32,768 records = 4.8 MB). The ring holds 32 MiB: the worst of those with >4x headroom,
+// and while main is slow a coalescing worker keeps at most one retained clock reply plus
+// a few credit-gated side records outstanding.
+const ENV_REPLY_RING = 512;
+const ENV_REPLY_PAYLOAD_BYTES = 64 * 1024;
 const ENV_REPLY_RING_BYTES = ENV_REPLY_PAYLOAD_BYTES * ENV_REPLY_RING;
 const ENV_REPLY_STALL_MS = 5000;
 
@@ -135,22 +146,25 @@ const textDecoder = new TextDecoder();
 // encode into a private grow-once scratch, then copy into the shared cell. One
 // memcpy of the payload; the JSON path already allocates the string.
 let encScratch = new Uint8Array(64 * 1024);
+function encodeText(text, budget, scope) {
+  if (text.length > budget) {
+    throw new Error(`sab envelope: payload ${text.length} chars exceeds ${budget}-byte ${scope}`);
+  }
+  const capacity = Math.min(text.length * 3, budget);
+  if (capacity > encScratch.length) encScratch = new Uint8Array(capacity);
+  const scratch = encScratch.length <= budget ? encScratch : encScratch.subarray(0, budget);
+  const { read, written } = textEncoder.encodeInto(text, scratch);
+  if (read < text.length) {
+    throw new Error(`sab envelope: payload ${text.length} chars exceeds ${budget}-byte ${scope}`);
+  }
+  return encScratch.subarray(0, written);
+}
 const JSON_CODEC = {
   code: 0,
   prepare(msg, budget, scope = 'cell') {
     const text = JSON.stringify(msg, (k, v) => (typeof v === 'bigint' ? Number(v) : v));
     if (text === undefined) throw new Error('sab envelope: payload not serializable');
-    if (text.length > budget) {
-      throw new Error(`sab envelope: payload ${text.length} chars exceeds ${budget}-byte ${scope}`);
-    }
-    const capacity = Math.min(text.length * 3, budget);
-    if (capacity > encScratch.length) encScratch = new Uint8Array(capacity);
-    const scratch = encScratch.length <= budget ? encScratch : encScratch.subarray(0, budget);
-    const { read, written } = textEncoder.encodeInto(text, scratch);
-    if (read < text.length) {
-      throw new Error(`sab envelope: payload ${text.length} chars exceeds ${budget}-byte ${scope}`);
-    }
-    return encScratch.subarray(0, written);
+    return encodeText(text, budget, scope);
   },
   into(msg, dest) {
     const bytes = this.prepare(msg, dest.byteLength);
@@ -161,6 +175,111 @@ const JSON_CODEC = {
     return JSON.parse(textDecoder.decode(buf.buffer instanceof ArrayBuffer ? buf : buf.slice()));
   },
 };
+
+// Structured codec — the browser worker's reply codec. Replies were shaped for structured
+// clone, so plain JSON would silently change them (Map/Set/typed arrays, NaN/Infinity,
+// undefined array slots, BigInt). The replacer tags those values; a reply with no tagged
+// value (the common case) stamps code 2 and decodes with one plain JSON.parse, a tagged
+// reply stamps code 3 and takes one revive walk.
+const TAG = ' sf';
+let structuredTagged = false;
+function structuredReplacer(key, value) {
+  const raw = this[key];
+  switch (typeof raw) {
+    case 'number':
+      if (Number.isFinite(raw)) return value;
+      structuredTagged = true;
+      return { [TAG]: 'n', v: String(raw) };
+    case 'bigint':
+      structuredTagged = true;
+      return { [TAG]: 'b', v: raw.toString() };
+    case 'undefined':
+      if (!Array.isArray(this)) return undefined;
+      structuredTagged = true;
+      return { [TAG]: 'u' };
+    case 'object':
+      if (raw === null || Array.isArray(raw)) return value;
+      if (raw instanceof Map) { structuredTagged = true; return { [TAG]: 'M', v: Array.from(raw) }; }
+      if (raw instanceof Set) { structuredTagged = true; return { [TAG]: 'S', v: Array.from(raw) }; }
+      if (ArrayBuffer.isView(raw) && !(raw instanceof DataView)) {
+        structuredTagged = true;
+        return { [TAG]: 'T', c: raw.constructor.name, v: Array.from(raw) };
+      }
+      if (raw instanceof Date) { structuredTagged = true; return { [TAG]: 'D', v: raw.getTime() }; }
+      if (raw instanceof Error) {
+        structuredTagged = true;
+        return { [TAG]: 'E', name: raw.name, message: raw.message, stack: raw.stack ?? null };
+      }
+      if (raw instanceof ArrayBuffer) { structuredTagged = true; return { [TAG]: 'A', v: Array.from(new Uint8Array(raw)) }; }
+      return value;
+    default:
+      return value;
+  }
+}
+function reviveStructured(value) {
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      if (item !== null && typeof item === 'object') value[i] = reviveStructured(item);
+    }
+    return value;
+  }
+  const tag = value[TAG];
+  if (tag !== undefined) {
+    switch (tag) {
+      case 'n': return Number(value.v);
+      case 'b': return BigInt(value.v);
+      case 'u': return undefined;
+      case 'M': return new Map(reviveStructured(value.v));
+      case 'S': return new Set(reviveStructured(value.v));
+      case 'T': {
+        const Ctor = globalThis[value.c];
+        return typeof Ctor === 'function' ? new Ctor(reviveStructured(value.v)) : reviveStructured(value.v);
+      }
+      case 'D': return new Date(value.v);
+      case 'E': {
+        const error = new Error(value.message);
+        error.name = value.name;
+        if (value.stack != null) error.stack = value.stack;
+        return error;
+      }
+      case 'A': return new Uint8Array(value.v).buffer;
+      default: break;
+    }
+  }
+  for (const key in value) {
+    const item = value[key];
+    if (item !== null && typeof item === 'object') value[key] = reviveStructured(item);
+  }
+  return value;
+}
+export const SAB_STRUCTURED_CODEC = {
+  code: 2,
+  preparedCode: 2,
+  prepare(msg, budget, scope = 'cell') {
+    structuredTagged = false;
+    const text = JSON.stringify(msg, structuredReplacer);
+    if (text === undefined) throw new Error('sab envelope: payload not serializable');
+    this.preparedCode = structuredTagged ? 3 : 2;
+    return encodeText(text, budget, scope);
+  },
+  into(msg, dest) {
+    const bytes = this.prepare(msg, dest.byteLength);
+    dest.set(bytes);
+    return bytes.byteLength;
+  },
+  from(buf, code = 2) {
+    const value = JSON.parse(textDecoder.decode(buf.buffer instanceof ArrayBuffer ? buf : buf.slice()));
+    return code === 3 && value !== null && typeof value === 'object' ? reviveStructured(value) : value;
+  },
+};
+
+function decoderFor(channel, code) {
+  if (code === 0) return JSON_CODEC;
+  if (code === 2 || code === 3) return SAB_STRUCTURED_CODEC;
+  return channel.codec && channel.codec.code === code ? channel.codec : null;
+}
+const preparedCodeOf = (codec) => (Number.isSafeInteger(codec.preparedCode) ? codec.preparedCode : codec.code);
 
 function publishCells(channel, which, seqIndex, kindCode, jsonLen, binLen, codecCode, span) {
   const { cells, nextWrite } = which;
@@ -208,7 +327,7 @@ export function sabEnvelopePost(channel, ring, msg, kindCode, binTail = null) {
   if (binLen > 0) {
     cell.payload.set(new Uint8Array(binTail.buffer, binTail.byteOffset, binTail.byteLength), jsonLen);
   }
-  return publishCells(channel, which, seqIndex, kindCode, jsonLen, binLen, codec.code, 1);
+  return publishCells(channel, which, seqIndex, kindCode, jsonLen, binLen, preparedCodeOf(codec), 1);
 }
 
 function prepareReply(channel, msg, binTail) {
@@ -230,7 +349,7 @@ function prepareReply(channel, msg, binTail) {
   }
   if (json.byteLength > jsonBudget) throw new Error(`sab envelope: payload exceeds ${ringBudget}-byte reply ring`);
   const span = Math.max(1, Math.ceil((json.byteLength + binLen) / cellBudget));
-  return { json, parts, binLen, span, codecCode: codec.code };
+  return { json, parts, binLen, span, codecCode: preparedCodeOf(codec) };
 }
 
 export function sabEnvelopeReplyHasCapacity(channel, span) {
@@ -342,11 +461,11 @@ export function sabEnvelopeDrain(channel, ring, cb) {
       }
     }
     const codecCode = cell.head[SAB_ENV_CODEC_IDX];
-    const decoder = codecCode === 0 ? JSON_CODEC : channel.codec;
-    if (!decoder || decoder.code !== codecCode) throw new Error('sab envelope: unknown payload codec');
+    const decoder = decoderFor(channel, codecCode);
+    if (!decoder) throw new Error('sab envelope: unknown payload codec');
     const json = span === 1 ? cell.payload.subarray(0, jsonLen)
       : copyReplyBytes(cells, index, budget, 0, jsonLen);
-    const msg = decoder.from(json);
+    const msg = decoder.from(json, codecCode);
     const bin = binLen === 0 ? null : span === 1 ? cell.payload.subarray(jsonLen, jsonLen + binLen)
       : copyReplyBytes(cells, index, budget, jsonLen, binLen);
     cb(msg, cell, bin, seq, cell.head[SAB_ENV_KIND_IDX]);

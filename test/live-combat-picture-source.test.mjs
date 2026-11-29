@@ -62,6 +62,10 @@ for (const [transport, route, opening, openingWave = 1, routeSeed, arrival, rest
     let lastReply;
     let lastClock;
     let lastClockScale;
+    // A shared realm delivers clock replies through the frame-drained reply ring, never as worker
+    // messages: read the tick and scale main applied. The transfer fallback still posts them.
+    const clock = () => (transport === 'shared' ? state.tick : lastClock);
+    const clockScale = () => (transport === 'shared' ? lane?.getDiagnostics().workerClockLastDiagnostics?.scale : lastClockScale);
     const handbackReplies = new Map();
     let handbackClock;
     let firstAdmissionPacket = false;
@@ -114,7 +118,7 @@ for (const [transport, route, opening, openingWave = 1, routeSeed, arrival, rest
         if (result) return result;
         await delay(5);
       } while (performance.now() < deadline);
-      assert.fail(`Timed out at ${stage} (last reply ${lastReply}, sim tick ${lastClock}, order ${JSON.stringify(chronology)})`);
+      assert.fail(`Timed out at ${stage} (last reply ${lastReply}, sim tick ${clock()}, order ${JSON.stringify(chronology)})`);
     }
     try {
       lane = createSimLaneRuntime({
@@ -284,9 +288,9 @@ for (const [transport, route, opening, openingWave = 1, routeSeed, arrival, rest
         assert.equal(messages[1].epoch, frame.epoch);
         assert.equal(state.timeScale, 0);
         lane.runner.prepareWithoutAdvance();
-        const heldTick = await waitFor(() => Number.isSafeInteger(lastClock) && lastClock >= frame.coverageTick ? lastClock : null);
+        const heldTick = await waitFor(() => Number.isSafeInteger(clock()) && clock() >= frame.coverageTick ? clock() : null);
         await delay(75);
-        assert.equal(lastClock, heldTick, 'the held clock does not move after the exact opening sample');
+        assert.equal(clock(), heldTick, 'the held clock does not move after the exact opening sample');
         return;
       }
       effects.clear('runtime:loading');
@@ -434,8 +438,8 @@ for (const [transport, route, opening, openingWave = 1, routeSeed, arrival, rest
         const minimumTick = await waitFor(() => {
           lane.runner.prepareWithoutAdvance();
           const actors = state.render.combatActors;
-          return lastClockScale === 0 && actors?.coverageTick === lastClock && actors?.epoch === destination.epoch
-            && lastClock;
+          return clockScale() === 0 && actors?.coverageTick === clock() && actors?.epoch === destination.epoch
+            && clock();
         });
         assert.equal(lane.runner.openCombatPictureSource({ opening: true,
           arrival: { sectorId, enterSerial: enterSerial - 1, minimumTick } }), null, 'stale arrival serial is refused');
@@ -464,7 +468,7 @@ for (const [transport, route, opening, openingWave = 1, routeSeed, arrival, rest
         if (gateTo) assert.ok(adventureScene.requiredPlaces.some(({ id, occupantGeneration }) =>
           actors.byId.get(id)?.data.gateTo === gateTo && actors.owns(id, occupantGeneration)),
         `the gate to ${gateTo} is an owned destination life`);
-        assert.equal(lastClock, minimumTick);
+        assert.equal(clock(), minimumTick);
         assert.notEqual(state.render.flightVeilHoldsSim, true);
         return;
       }

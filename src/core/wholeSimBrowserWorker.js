@@ -66,9 +66,9 @@ import {
   sabEnvelopeWaitCommand,
   SAB_CMD_SEQ_INDEX,
   SAB_ENV_KIND,
-  SAB_ENV_STATUS,
   SAB_REPLY_FREE_INDEX,
   SAB_REPLY_SEQ_INDEX,
+  SAB_STRUCTURED_CODEC,
 } from '../../scripts/lib/simSabEnvelope.mjs';
 
 // Shared pose table writer (simPoseTable.js). Bound on a worker-local init; every fixed step
@@ -391,15 +391,25 @@ function ensureCombatDrawWorld(state, stagedAdmission = null) {
     let writer;
     if (combatDrawTransport === 'shared') {
       try {
-        const descriptor = createSharedCombatDrawPacket(undefined, combatPacketOptions);
+        // A spare main already holds lets the epoch announcement ride the reply ring: a new
+        // world's combat picture binds on the next presented frame, not when a starved
+        // message task finally runs. Without one, the descriptor itself must be a message.
+        const spare = takeCombatDrawSpare();
+        const descriptor = spare?.descriptor ?? createSharedCombatDrawPacket(undefined, combatPacketOptions);
         if (descriptor) {
           writer = createCombatDrawPacketWriter(descriptor, combatPacketOptions);
-          self.postMessage({ kind: 'combatDrawShared', epoch, admissionGeneration, descriptor });
+          let announced = false;
+          if (spare) {
+            try { announced = postLaneRecord({ kind: 'combatDrawShared', epoch, admissionGeneration, spareId: spare.id }); }
+            catch { announced = false; }
+          }
+          if (!announced) self.postMessage({ kind: 'combatDrawShared', epoch, admissionGeneration, descriptor });
           combatDrawDescriptor = descriptor;
         }
       } catch {
         writer = null;
       }
+      offerCombatDrawSpare();
     }
     combatDrawWriter = writer ?? createCombatDrawPacketWriter(null, combatPacketOptions);
     combatDrawEpoch = epoch;
@@ -418,6 +428,31 @@ function ensureCombatDrawWorld(state, stagedAdmission = null) {
   if (player) combatDrawPlayer = player;
 }
 
+// Spare shared combat packets, minted here and handed to main ahead of need (setup traffic;
+// main acknowledges each). Only an acknowledged spare can be named from the reply ring.
+const combatDrawSpares = [];
+let combatDrawSpareId = 0;
+function offerCombatDrawSpare() {
+  if (!sabEnv || combatDrawTransport !== 'shared' || localClock.stopped || combatDrawSpares.length) return;
+  let descriptor = null;
+  try { descriptor = createSharedCombatDrawPacket(undefined, combatPacketOptions); } catch { descriptor = null; }
+  if (!descriptor) return;
+  const spare = { id: ++combatDrawSpareId, descriptor, acknowledged: false };
+  try {
+    self.postMessage({ kind: 'combatDrawSpare', id: spare.id, descriptor });
+    combatDrawSpares.push(spare);
+  } catch { /* the epoch falls back to announcing its descriptor by message */ }
+}
+function acknowledgeCombatDrawSpare(msg) {
+  const spare = combatDrawSpares.find(candidate => candidate.id === msg.id);
+  if (spare) spare.acknowledged = true;
+}
+function takeCombatDrawSpare() {
+  if (!sabEnv) return null;
+  const index = combatDrawSpares.findIndex(candidate => candidate.acknowledged);
+  return index < 0 ? null : combatDrawSpares.splice(index, 1)[0];
+}
+
 function captureRequiredCombatOutcome(state, event, receipt) {
   const p = event.p;
   if (!isRequiredCombatOutcome(event.t, p, state.playerId)) return false;
@@ -433,7 +468,7 @@ function captureRequiredCombatOutcome(state, event, receipt) {
         admissionGeneration: combatDrawAdmission, tick: state.tick,
         mode: event.m, enterSerial: event.es, payload: p,
       };
-      if (!gameplayFactWriter?.write(fact)) self.postMessage(fact);
+      if (!gameplayFactWriter?.write(fact) && !postLaneRecord(fact)) self.postMessage(fact);
     } catch { /* the reliable FIFO copy remains as the lossless fallback */ }
   }
   // A newly fired beam and its damage sweep share one endpoint. Retain that one
@@ -472,7 +507,9 @@ function postRequiredCombatOutcomes(retryCredit = false) {
   const batch = requiredOutcomes.pending();
   if (!batch) return;
   try {
-    (posePort || self).postMessage({ kind: 'requiredCombatOutcomes', admissionGeneration: combatDrawAdmission, ...batch });
+    if (!postLaneRecord({ kind: 'requiredCombatOutcomes', admissionGeneration: combatDrawAdmission, ...batch }, posePort || self)) {
+      throw new Error('reply ring full');
+    }
     postedOutcomeSequence = batch.records.at(-1).sequence;
     retryOutcomePost = false;
     retryRequiredOutcomeCredit();
@@ -492,7 +529,7 @@ function postFlightActionReceipts() {
   const records = peekFlightActionReceipts();
   if (!records) { retryInputReceiptPost = false; return; }
   try {
-    (posePort || self).postMessage({ kind: 'flightActionReceipts', records });
+    if (!postLaneRecord({ kind: 'flightActionReceipts', records }, posePort || self)) throw new Error('reply ring full');
     acknowledgeFlightActions(records.at(-1).sequence);
     retryInputReceiptPost = false;
   } catch {
@@ -691,6 +728,27 @@ const { host, tick, init, finalize, shutdown, drainStorageOps, hasPendingDurable
 let chain = Promise.resolve();
 let rehearsed = false;
 let sabEnv = null;
+
+// One reply path. In a shared realm every per-frame record for main (clock replies, outcome
+// batches, input receipts, epoch announcements, errors) rides the reply ring, which the
+// presented frame drains itself; message tasks can starve for seconds in a heavy fight while
+// animation frames keep running. The try-post never blocks this thread: a full ring returns
+// false and the caller keeps its record for its existing retry. Without shared memory the
+// record is posted on `port` as before.
+function postLaneRecord(msg, port = self) {
+  if (!sabEnv) {
+    port.postMessage(msg);
+    return true;
+  }
+  return typeof sabEnvelopeTryPostReply(sabEnv, msg, SAB_ENV_KIND.OTHER) === 'number';
+}
+
+function postErrorToMain(msg) {
+  try {
+    if (sabEnv && typeof sabEnvelopeTryPostReply(sabEnv, msg, SAB_ENV_KIND.ERROR) === 'number') return;
+  } catch { /* an unencodable error still reaches main as a message */ }
+  self.postMessage(msg);
+}
 
 // The browser production lane can keep authoritative time moving while the
 // main thread is inside a long render/driver task. The scheduler deliberately
@@ -1660,7 +1718,7 @@ function localRecoverStaleAck(watchdog) {
     // may hold the very RPC ack main is waiting on (a new game's boot). Publish it now, in order.
     // Measured 2026-11-21: a Swarm "Run it again" sat on "Getting the ship ready" for minutes.
     chain = chain.then(() => runLocalClockTick(true)).catch((error) => {
-      self.postMessage({ kind: 'error', message: error?.message || String(error), stack: error?.stack || null });
+      postErrorToMain({ kind: 'error', message: error?.message || String(error), stack: error?.stack || null });
     });
     return;
   }
@@ -2153,7 +2211,7 @@ function requestAsyncSaveReply() {
     await runLocalClockTick(true);
     published = true;
   }).catch((error) => {
-    self.postMessage({ kind: 'error', message: error?.message || String(error), stack: error?.stack || null });
+    postErrorToMain({ kind: 'error', message: error?.message || String(error), stack: error?.stack || null });
   }).finally(() => {
     localClock.saveReplyQueued = false;
     // Another async save may have settled after tick() drained its payload but before
@@ -2259,7 +2317,7 @@ function scheduleLocalClock() {
       return runLocalClockTick(false);
     }).catch((error) => {
       localClock.active = false;
-      self.postMessage({ kind: 'error', message: error?.message || String(error), stack: error?.stack || null });
+      postErrorToMain({ kind: 'error', message: error?.message || String(error), stack: error?.stack || null });
     }).finally(() => {
       localClock.tickQueued = false;
       scheduleLocalClock();
@@ -2365,15 +2423,11 @@ function releaseLocalClockAckOnReceipt(msg) {
   if (!localClock.enabled || localClock.stopped) return;
   if (Number.isSafeInteger(msg.lifecycleGeneration)
     && msg.lifecycleGeneration !== localClock.lifecycleGeneration) return;
-  if (sabEnv) {
-    // Main may send an ACK from inside its reply callback, before freeing the
-    // cell. Wait for serial dispatch if an early publish would park the worker.
-    const nextCell = sabEnv.reply.cells[sabEnv.reply.nextWrite];
-    if (Atomics.load(nextCell.head, SAB_ENV_STATUS) !== 0) return;
-  }
+  // A clock publish only try-posts into the reply ring: an ACK that lands while the ring is
+  // full frees its credit and the retained reply folds until cells free. Never drop it.
   const sequence = msg.kind === 'clockAck' ? msg.clockSequence : msg.ackClockSequence;
   localReleaseClockAck(sequence, msg.ackJournalEnd).catch((error) => {
-    self.postMessage({
+    postErrorToMain({
       kind: 'error', seq: msg.seq,
       message: error && error.message ? error.message : String(error),
       stack: error && error.stack ? String(error.stack) : null,
@@ -2387,12 +2441,8 @@ function recoverClockCreditFromHeartbeat(msg) {
     || !Number.isSafeInteger(msg.clockSequence)
     || msg.clockSequence > localClock.replySequence
     || !localClock.sentAwaitingAck || msg.clockSequence < localClock.unackedSequences[0]) return;
-  if (sabEnv) {
-    const nextCell = sabEnv.reply.cells[sabEnv.reply.nextWrite];
-    if (Atomics.load(nextCell.head, SAB_ENV_STATUS) !== 0) return;
-  }
   localReleaseClockAck(msg.clockSequence, msg.ackJournalEnd).then(scheduleLocalClock, error => {
-    self.postMessage({
+    postErrorToMain({
       kind: 'error', message: error?.message || String(error), stack: error?.stack || null,
     });
   });
@@ -2653,13 +2703,14 @@ async function dispatchDirective(msg) {
       const arena = bindSabJournalArena(msg.sabArena);
       localClock.sabArena = arena;
       if (arena) {
-        sabEnv = bindSabEnvelopeChannel(arena);
+        sabEnv = bindSabEnvelopeChannel(arena, SAB_STRUCTURED_CODEC);
         if (sabEnv) {
+          offerCombatDrawSpare();
           sabParkLoop().catch((error) => {
             // The post-arm pump owns every queued command; a silent rejection would leave
             // the lane waiting on a dead reader with only the stall watchdog to notice.
             try {
-              self.postMessage({ kind: 'error', message: `sabParkLoop failed: ${error?.message || String(error)}`, stack: error?.stack || null });
+              postErrorToMain({ kind: 'error', message: `sabParkLoop failed: ${error?.message || String(error)}`, stack: error?.stack || null });
             } catch (_) { /* the channel itself may be down */ }
           });
         }
@@ -2709,7 +2760,7 @@ async function dispatchDirective(msg) {
       return true;
     }
   } catch (error) {
-    self.postMessage({
+    postErrorToMain({
       kind: 'error',
       seq: msg && msg.seq,
       message: error && error.message ? error.message : String(error),
@@ -2807,6 +2858,10 @@ self.onmessage = (event) => {
   }
   if (msg.kind === 'requiredOutcomeAck') {
     releaseRequiredCombatOutcomes(msg);
+    return;
+  }
+  if (msg.kind === 'combatDrawSpareAck') {
+    acknowledgeCombatDrawSpare(msg);
     return;
   }
   if (msg.kind === 'laneFlightTiming') {

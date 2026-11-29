@@ -16,14 +16,13 @@ test('an explicit shared-buffer request falls back outside an isolated context',
     else delete globalThis.crossOriginIsolated;
   });
 
-  const flags = resolveSimLaneFlags('?simSab=1&simEnvelope=1');
+  const flags = resolveSimLaneFlags('?simSab=1');
   assert.equal(flags.lane, 'worker');
   assert.equal(flags.sab, false);
-  assert.equal(flags.sabEnvelope, false);
   assert.match(flags.warnings.join('\n'), /transfer channel/);
 });
 
-test('ordinary worker shares numeric journal slots and sends messages without the fixed envelope ring', t => {
+test('an isolated realm makes the shared reply ring the one reply transport, with no opt-in flag', t => {
   const prior = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
   Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: true });
   t.after(() => {
@@ -31,9 +30,10 @@ test('ordinary worker shares numeric journal slots and sends messages without th
     else delete globalThis.crossOriginIsolated;
   });
   const flags = resolveSimLaneFlags('');
-  assert.equal(flags.sab, true);
-  assert.equal(resolveSimLaneFlags('?simSab=0&simEnvelope=1').sabEnvelope, false);
-  assert.equal(resolveSimLaneFlags('?simEnvelope=1').sabEnvelope, true);
+  assert.equal(flags.sab, true, 'an isolated realm arms shared memory by default');
+  assert.equal('sabEnvelope' in flags, false,
+    'the reply ring is no longer an opt-in: shared memory always carries it (the simEnvelope flag is gone)');
+  assert.equal(resolveSimLaneFlags('?simSab=0').sab, false, 'simSab=0 still selects the transfer fallback');
 
   const posts = [];
   const lane = createSimLaneRuntime({
@@ -45,8 +45,10 @@ test('ordinary worker shares numeric journal slots and sends messages without th
   t.after(() => lane.close());
   lane.readyPromise.catch(() => {});
   assert.ok(posts[0].sabArena.sab instanceof SharedArrayBuffer);
-  assert.equal(bindSabEnvelopeChannel(posts[0].sabArena), null);
-  assert.equal(lane.getDiagnostics().sabEnvelopeActive, false);
+  assert.ok(bindSabEnvelopeChannel(posts[0].sabArena),
+    'production arena carries the reply ring: replies are pulled by the frame, never task-delivered');
+  assert.equal(lane.getDiagnostics().sabEnvelopeActive, true,
+    'a shared realm has exactly one reply path, the frame-drained ring');
 });
 test('the in-process lane requires explicit escape-hatch selection', () => {
   assert.equal(resolveSimLaneFlags('?simLane=worker').lane, 'worker');

@@ -23,7 +23,7 @@ import { createSabJournalArena, SAB_JOURNAL_MAGIC } from '../scripts/lib/simWork
 import { createDomainDiffer } from '../scripts/lib/simReadModel.mjs';
 import { bindSabEnvelopeChannel, decodeReplyFromSab, encodeReplyForSab, sabEnvelopeDrain, sabEnvelopePost,
   sabEnvelopePostReply, SAB_ENV_KIND, SAB_ENV_SEQ, SAB_ENV_STATUS, SAB_REPLY_SEQ_INDEX,
-  SAB_REPLY_FREE_INDEX } from '../scripts/lib/simSabEnvelope.mjs';
+  SAB_REPLY_FREE_INDEX, SAB_ENV_JSON_LEN, SAB_ENV_BIN_LEN } from '../scripts/lib/simSabEnvelope.mjs';
 import { SAB_V8_CODEC } from '../scripts/lib/simSabV8Codec.mjs';
 import { getPromptDevice, setPromptDevice, getGamepadCaptureHandler, setGamepadCaptureHandler } from '../src/ui/bindings.js';
 import { queryAsteroidField } from '../src/world/asteroidField.js';
@@ -529,10 +529,11 @@ test('SAB bounds JSON preparation and refuses a tail that cannot fit before seri
   const pack = { scalars: new Float64Array(2), kinds: new Uint8Array(1), typeIndex: new Uint16Array(1) };
   assert.throws(() => encodeReplyForSab({ pack }, 16), /binary tail 19 exceeds 16-byte cell/);
   const oversizedPack = { ...pack, scalars: {
-    byteLength: 16 * 1024 * 1024 + 1,
+    byteLength: 32 * 1024 * 1024 + 1,
     get buffer() { assert.fail('impossible tail must be rejected before reading its columns'); },
   } };
-  assert.throws(() => encodeReplyForSab({ pack: oversizedPack }), /exceeds 16777216-byte reply ring/);
+  // The production reply ring is 512 cells x 64 KiB = 32 MiB (sized from the worst reply with headroom).
+  assert.throws(() => encodeReplyForSab({ pack: oversizedPack }), /exceeds 33554432-byte reply ring/);
 
   const row = { x: '☀☀' };
   assert.throws(() => sabEnvelopePost(envelope, 'reply', row, SAB_ENV_KIND.TICK_DONE, new Uint8Array(3)),
@@ -558,6 +559,8 @@ test('retained reply publication only spends credit after a successful send', as
       } };
       const worker = await import(`../src/core/wholeSimBrowserWorker.js?publish-credit-${shared}-${Date.now()}`);
       const envelope = shared ? bindSabEnvelopeChannel(createSabJournalArena({ slotCount: 1, recordCap: 1 })) : null;
+      // A four-cell fixture ring: the credit rules are independent of the production geometry.
+      if (envelope) envelope.reply.cells.length = 4;
       const send = (data) => globalThis.self.onmessage({ data });
       const credits = () => {
         send({ kind: 'laneHeartbeat', motionSampleId: 1 });
@@ -645,17 +648,20 @@ test('SAB retained reply publishes the legal 32768-record burst as one wrapped e
     let serializations = 0;
     reply.clockDiagnostics = { toJSON() { serializations++; return {}; } };
 
-    // Three preceding single cells leave the primary free at index 3 and the
-    // next cell occupied at index 0. A two-cell publish cannot start yet.
-    for (let i = 0; i < 3; i++) {
+    // Earlier single-cell replies leave only 70 free cells ahead of the writer; the burst
+    // needs more than that (4.8 MB over 64 KiB cells), wrapping onto the still-occupied
+    // cell 0. The publish cannot start yet.
+    const ringCells = envelope.reply.cells.length;
+    const held = ringCells - 70;
+    for (let i = 0; i < held; i++) {
       sabEnvelopePost(envelope, 'reply', { earlier: i }, SAB_ENV_KIND.TICK_DONE);
     }
-    const primary = envelope.reply.cells[3];
+    const primary = envelope.reply.cells[held];
     primary.payload.fill(0xa7, 0, 64);
     const heads = envelope.reply.cells.map(cell => Array.from(cell.head));
     assert.equal(await worker.publishLocalReply(reply, envelope), false);
-    assert.equal(envelope.reply.nextWrite, 3);
-    assert.equal(Atomics.load(arena.header, SAB_REPLY_SEQ_INDEX), 3);
+    assert.equal(envelope.reply.nextWrite, held);
+    assert.equal(Atomics.load(arena.header, SAB_REPLY_SEQ_INDEX), held);
     assert.deepEqual(envelope.reply.cells.map(cell => Array.from(cell.head)), heads);
     assert.equal(primary.payload.subarray(0, 64).every(value => value === 0xa7), true);
     assert.equal(reply.entityVitals, undefined);
@@ -670,17 +676,20 @@ test('SAB retained reply publishes the legal 32768-record burst as one wrapped e
     assert.equal(messages.at(-1).retainedRows, 6, 'new retained events contribute to durable pressure');
 
     const earlier = [];
-    assert.equal(sabEnvelopeDrain(receiver, 'reply', (msg) => earlier.push(msg.earlier)), 3);
-    assert.deepEqual(earlier, [0, 1, 2]);
+    assert.equal(sabEnvelopeDrain(receiver, 'reply', (msg) => earlier.push(msg.earlier)), held);
+    assert.deepEqual(earlier, Array.from({ length: held }, (_, i) => i));
     assert.equal(await worker.publishLocalReply(reply, envelope), true);
     assert.equal(serializations, 2, 'the reply is encoded again after its cells free');
-    assert.equal(envelope.reply.nextWrite, 1);
+    const span = Math.ceil((primary.head[SAB_ENV_JSON_LEN] + primary.head[SAB_ENV_BIN_LEN])
+      / envelope.layout.replyPayloadBytes);
+    assert.ok(span > 70, 'the burst wraps past the ring end onto cell 0');
+    assert.equal(envelope.reply.nextWrite, (held + span) % ringCells);
     const laterReply = { journalStart: right.end, journalEnd: right.end, events: [{ t: 'later' }] };
     assert.equal(await worker.publishLocalReply(laterReply, envelope), true);
     const sequences = [];
     assert.equal(sabEnvelopeDrain(receiver, 'reply', (msg, cell, bin, sequence) => {
       sequences.push([sequence, msg.clockSequence]);
-      if (sequence === 5) {
+      if (sequence === held + 2) {
         assert.deepEqual(msg.events, laterReply.events);
         return;
       }
@@ -702,8 +711,8 @@ test('SAB retained reply publishes the legal 32768-record burst as one wrapped e
         assert.equal(bytes.subarray(split).equals(byteView(right[key])), true, `${key} second segment`);
       }
     }), 2);
-    assert.deepEqual(sequences, [[4, 1], [5, 2]]);
-    assert.equal(Atomics.load(arena.header, SAB_REPLY_FREE_INDEX), 5, 'one release/ACK count per envelope');
+    assert.deepEqual(sequences, [[held + 1, 1], [held + 2, 2]]);
+    assert.equal(Atomics.load(arena.header, SAB_REPLY_FREE_INDEX), held + 2, 'one release/ACK count per envelope');
     assert.equal(envelope.reply.cells.every(cell => cell.head[SAB_ENV_STATUS] === 0), true);
     const shutdown = { kind: 'shutdown', seq: 'sab-burst-shutdown' };
     globalThis.self.onmessage({ data: shutdown });

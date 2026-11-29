@@ -889,14 +889,12 @@ test('shutdown applies parked, queued and unread SAB storage once, before the la
   assert.equal(h.state.tick, 0);
 });
 
-test('shutdown preserves deferred and late transfer storage without reopening the world', (t) => {
+// The channel no longer holds message events for the frame (in a shared realm the frame drains
+// the reply ring; the transfer fallback dispatches on arrival), so queued and late transfer
+// replies are the only storage carriers besides the bye.
+test('shutdown preserves queued and late transfer storage without reopening the world', (t) => {
   const { writes } = spyOnShutdownStorage(t);
-  const deferred = [];
-  const h = makeLane(t, { transport: {
-    setDeferral() {},
-    deferredStats: () => ({ held: deferred.length, total: deferred.length }),
-    drainDeferred() { for (const msg of deferred.splice(0)) h.receive(msg); },
-  } });
+  const h = makeLane(t);
   const events = [];
   h.bus.on('probe:closed', () => events.push('closed'));
   const reply = (seq, value) => clockReply(seq, {
@@ -904,13 +902,12 @@ test('shutdown preserves deferred and late transfer storage without reopening th
   });
   h.lane.runner.noteAnimationFrame();
   h.receive(reply(1, 'queued'));
-  deferred.push(reply(2, 'deferred'));
   h.lane.close();
   h.receive(reply(3, 'late'));
   h.receive({ kind: 'tickDone', seq: 999, storageOps: shutdownWrite('in-flight') });
   h.receive({ kind: 'bye', seq: h.posts.at(-1).seq, storageOps: shutdownWrite('bye') });
 
-  assert.deepEqual(writes, ['queued', 'deferred', 'late', 'in-flight', 'bye']);
+  assert.deepEqual(writes, ['queued', 'late', 'in-flight', 'bye']);
   assert.equal(h.diag().closeComplete, true);
   assert.deepEqual(events, []);
   assert.equal(h.state.entities.size, 0);

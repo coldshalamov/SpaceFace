@@ -3,8 +3,10 @@
 // reader even when ordinary message tasks are starved by continuous presentation work.
 
 export const GAMEPLAY_FACT_MAGIC = 0x47465431; // 'GFT1'
-export const GAMEPLAY_FACT_VERSION = 1;
-export const GAMEPLAY_FACT_SLOT_COUNT = 16;
+export const GAMEPLAY_FACT_VERSION = 2;
+// Sized for a fight: a dense wave can kill dozens of bodies between two slow presented frames,
+// and an overwritten slot would leave that kill to the late reliable copy.
+export const GAMEPLAY_FACT_SLOT_COUNT = 128;
 export const GAMEPLAY_FACT_SLOT_BYTES = 8192;
 const CONTROL_INTS = 4;
 const CONTROL_BYTES = CONTROL_INTS * Int32Array.BYTES_PER_ELEMENT;
