@@ -1,5 +1,5 @@
 import { Group } from 'three';
-import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../../data/swarmArenaLayout.js';
+import { SWARM_DEBRIS_MAX } from '../../data/swarmArenaLayout.js';
 import { SWARM_REINFORCE_SURGE_MAX } from '../../data/swarmMode.js';
 import { foundryGeologyStockRecipe, planFoundryGeologyReserve, planFoundryVisualReserve } from '../../runtime/foundryVisualReservePlan.js';
 import {
@@ -367,7 +367,7 @@ export function createPictureFoundryStock({ renderer, scene, state, signal, buil
       seed, carried, carriedGeology, fieldCandidates, fieldBudget, residentCandidates, carriedSharesWaveBudget,
       terrainStock = [],
     } = {}) {
-      if (disposed || state.run?.arenaId !== FOUNDRY_ARENA_ID || state.run.kind !== 'survival') return null;
+      if (disposed || typeof state.run?.arenaId !== 'string' || !state.run.arenaId || state.run.kind !== 'survival') return null;
       const visual = planFoundryVisualReserve(wavePlan, {
         arenaId: state.run.arenaId, seed, carried, carriedSharesWaveBudget,
       });

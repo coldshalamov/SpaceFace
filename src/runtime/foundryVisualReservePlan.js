@@ -1,6 +1,6 @@
 import { hasExplicitAuthoredGeologyPresentation } from '../core/presentationAdmission.js';
 import { mulberry32 } from '../core/rng.js';
-import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js';
+import { SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js';
 import { authoredRockPlaceId, ROCK_BODIES } from '../data/rockSubstances.js';
 import {
   pickSwarmArchetype, swarmStreamSeed, SWARM_REINFORCE_BATCH, SWARM_REINFORCE_SURGE_MAX,
@@ -129,7 +129,7 @@ export function planFoundryVisualReserve(plan, {
   arenaId, seed, allowKey = allowAll, carried = [], carriedSharesWaveBudget = true, bodyLimit = SWARM_SPAWN_CAP,
 } = {}) {
   const swarm = plan?.swarm;
-  if (arenaId !== FOUNDRY_ARENA_ID || plan?.mode !== SWARM_RULESET || plan.ok === false
+  if (typeof arenaId !== 'string' || !arenaId || plan?.mode !== SWARM_RULESET || plan.ok === false
       || !Array.isArray(plan.schedule) || !count(swarm?.concurrent) || !swarm.concurrent
       || !count(swarm?.spawnCap) || !swarm.spawnCap || !count(bodyLimit)) return null;
   const hardCap = Math.min(SWARM_SPAWN_CAP, swarm.spawnCap);

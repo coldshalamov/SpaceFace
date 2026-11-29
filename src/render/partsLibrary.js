@@ -76,9 +76,8 @@ import { modelTruthMountFractions, modelTruthRow, modelTruthRowForEntity } from 
 import { factionBerthById } from '../data/factionBerths.js';
 import { placeDrawScaleFromRow } from '../data/modelTruthMounts.js';
 import { ENEMY_TYPES } from '../data/enemies.js';
-import { SWARM_ROSTER, SWARM_BOSS_ROTATION, bossPackagesFor } from '../data/swarmMode.js';
+import { SWARM_ROSTER, SWARM_BOSS_ROTATION, SWARM_RULESET, bossPackagesFor } from '../data/swarmMode.js';
 import { makeSwarmStockVisualSpec } from '../runtime/representativeCombatActors.js';
-import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { ARENA_ROOM_OWNER, planFoundryFurniture } from '../data/foundryArenaPlan.js';
 import { currentResidencyContextGeneration } from './residencyManager.js';
 import { representativeActorForId } from './representativeCombatActors.js';
@@ -12167,7 +12166,7 @@ export function releaseParkedFlightStockTextures(boundary) {
 }
 
 function flightStockScope(state) {
-  if (state?.run?.kind === 'survival' && state.run.arenaId === FOUNDRY_ARENA_ID) return 'foundry';
+  if (state?.run?.kind === 'survival' && state.run.ruleset === SWARM_RULESET) return 'foundry';
   if (state?.run?.kind === 'adventure' && state.world?.currentSectorId === HELIOS_ACTIVITY_SECTOR_ID) return 'adventure';
   return null;
 }
@@ -12824,7 +12823,7 @@ export function takeFoundryFlightBoundary(entity, renderer, scene, state = autho
 }
 
 function preparedFoundryFlightRoot(entity, renderer, scene, options, state = authoredRuntimeState(scene)) {
-  if (state?.mode !== 'flight' || state.run?.arenaId !== FOUNDRY_ARENA_ID
+  if (state?.mode !== 'flight' || state.run?.ruleset !== SWARM_RULESET
       || entity.type !== 'ship' || entity.isPlayer
       || entity.data?.runCohort !== 'survival' || !entity.data.swarmCharacter
       || !options.requiredWholeShip || options.deferBoundaryPublication

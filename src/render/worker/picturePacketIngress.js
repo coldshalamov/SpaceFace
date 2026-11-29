@@ -3,7 +3,7 @@ import {
   createCommittedCombatFrameView,
   createCommittedCombatPictureHost,
 } from '../../runtime/committedCombatFrame.js';
-import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../../data/swarmArenaLayout.js';
+import { SWARM_DEBRIS_MAX } from '../../data/swarmArenaLayout.js';
 import { SWARM_REINFORCE_SURGE_MAX, SWARM_RULESET } from '../../data/swarmMode.js';
 import { ADVENTURE_PLACE_PICTURE_LIMIT } from '../../runtime/adventurePlacePicture.js';
 import { ADVENTURE_SPECTRUM_RESERVE_LIMIT, adventureSpectrumRecipe } from '../../runtime/adventureSpectrumRecipes.js';
@@ -94,7 +94,7 @@ export function createPicturePacketIngress(port, admissionGeneration, lifecycleG
       || data.admissionGeneration !== admissionGeneration || data.lifecycleGeneration !== lifecycleGeneration;
     const invalidPlan = !Number.isSafeInteger(coverageTick) || coverageTick < 0
       || !positiveInteger(playerId) || !positiveInteger(playerGeneration) || !positiveInteger(runToken) || !positiveInteger(wave)
-      || arenaId !== FOUNDRY_ARENA_ID || typeof sectorId !== 'string' || !sectorId || !Number.isSafeInteger(seed)
+      || typeof arenaId !== 'string' || !arenaId || typeof sectorId !== 'string' || !sectorId || !Number.isSafeInteger(seed)
       || plan?.mode !== SWARM_RULESET || plan.ok === false || !Array.isArray(plan.schedule)
       || !positiveInteger(plan.swarm?.concurrent) || !positiveInteger(plan.swarm?.spawnCap)
       || !Array.isArray(terrainStock) || terrainStock.length > SWARM_DEBRIS_MAX

@@ -7,6 +7,7 @@ import {
   swarmReinforceDecision, swarmStreamSeed, tickSwarmPressureHold,
 } from '../src/data/swarmMode.js';
 import { planFoundryGeologyReserve, planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
+import { planSwarmTerrainStock } from '../src/systems/swarmArena.js';
 import { foundryGeologyRecipes, representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { SWARM_DEBRIS_MAX } from '../src/systems/swarmArena.js';
@@ -336,5 +337,17 @@ test('later variants only reserve exact stock and the global budget remains boun
   assert.ok(later.rows.length > 4);
   assert.equal(later.reserveCapacity, later.legalCapacity);
   assert.ok(later.reserveCapacity <= resolve(32).swarm.spawnCap);
-  assert.equal(planFoundryVisualReserve(plan, { arenaId: 'not-foundry' }), null);
+  assert.ok(planFoundryVisualReserve(plan, { arenaId: 'cinder_sluice' })?.reserveCapacity > 0,
+    'every Swarm arena uses the same authoritative reserve');
+  assert.equal(planFoundryVisualReserve(plan, { arenaId: '' }), null);
+});
+
+test('every Swarm arena publishes bounded terrain refill stock for the reserve', () => {
+  for (const arena of ['helios_core', 'cinder_sluice', 'asteroid_mill', 'the_hive']) {
+    const rows = planSwarmTerrainStock({ arenaId: arena, wave: 12 });
+    assert.ok(rows.length > 0, `${arena} publishes refill rows`);
+    assert.ok(rows.every(({ placeId, refillLimit }) => placeId.startsWith('place_rock_')
+      && Number.isInteger(refillLimit) && refillLimit > 0 && refillLimit <= 20));
+  }
+  assert.deepEqual(planSwarmTerrainStock({ wave: 12 }), []);
 });

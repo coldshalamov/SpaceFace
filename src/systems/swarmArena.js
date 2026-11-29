@@ -455,7 +455,7 @@ function debrisLadderTier(wave, ratingT) {
  * Per-recipe limits overlap because all recipes share the layout's batch cap.
  */
 export function planSwarmTerrainStock({ arenaId, wave } = {}) {
-  if (arenaId !== FOUNDRY_ARENA_ID) return [];
+  if (typeof arenaId !== 'string' || !arenaId) return [];
   const waveTier = debrisLadderTier(wave, 0);
   const families = environmentFamiliesFor(arenaId);
   const sizeLimits = new Map();

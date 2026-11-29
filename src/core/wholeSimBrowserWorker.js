@@ -42,7 +42,7 @@ import {
 } from '../runtime/combatPicturePublisher.js';
 import { createProjectileDrawWriter } from '../runtime/projectileDrawFrames.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { FOUNDRY_ARENA_ID, planSwarmTerrainStock } from '../systems/swarmArena.js';
+import { planSwarmTerrainStock } from '../systems/swarmArena.js';
 import { createRepresentativeCombatActorWriter } from '../runtime/representativeCombatActors.js';
 import { createAdventurePlacePictureCollector } from '../runtime/adventurePlacePicture.js';
 import { createAdventureFieldPictureCollector } from '../runtime/adventureFieldPicture.js';
@@ -202,7 +202,7 @@ function captureFoundryWave(state, payload) {
   const run = state.run;
   const plan = payload?.plan;
   const wave = payload?.wave;
-  if (!combatDrawTransport || run?.ruleset !== SWARM_RULESET || run.arenaId !== FOUNDRY_ARENA_ID
+  if (!combatDrawTransport || run?.ruleset !== SWARM_RULESET || typeof run.arenaId !== 'string' || !run.arenaId
     || !Number.isSafeInteger(run.retireToken) || plan?.mode !== SWARM_RULESET
     || plan.ok === false || !Array.isArray(plan.schedule) || wave !== run.wave) return;
   const player = state.entities.get(state.playerId);
@@ -323,7 +323,7 @@ function validHandbackDescriptor(handback) {
     && [handback.playerId, handback.playerGeneration, handback.epoch].every(value => Number.isSafeInteger(value) && value > 0)
     && (handback.kind === 'adventure'
       ? handback.arenaId === undefined && handback.runToken === undefined && handback.wave === undefined
-      : handback.kind === 'foundry' && handback.arenaId === FOUNDRY_ARENA_ID
+      : handback.kind === 'foundry' && typeof handback.arenaId === 'string' && handback.arenaId.length > 0
         && Number.isSafeInteger(handback.runToken) && handback.runToken >= 0
         && Number.isSafeInteger(handback.wave) && handback.wave > 0);
 }
@@ -2497,7 +2497,7 @@ async function primeCombatPictureOpening(token) {
     }
     return;
   }
-  const foundry = state?.run?.ruleset === SWARM_RULESET && state.run.arenaId === FOUNDRY_ARENA_ID;
+  const foundry = state?.run?.ruleset === SWARM_RULESET && typeof state.run.arenaId === 'string' && state.run.arenaId.length > 0;
   if (!localClock.enabled || localClock.stopped || localClock.scale !== 0 || continueAdmissionHeld()
     || opening.admissionGeneration !== requestedDrawAdmission || opening.lifecycleGeneration !== localClock.lifecycleGeneration
     || state?.mode !== 'flight' || (!foundry && state.run?.kind !== 'adventure')
