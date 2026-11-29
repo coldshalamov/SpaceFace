@@ -21,9 +21,10 @@
 //      unborn    the pose roster has a body near the player that the mirror does not have yet
 //    Drawn transform = the entity's mesh in S.render.meshes (world = mesh.position + frame origin);
 //    for a body with no visible per-entity mesh, the fence's presented pose stands in (suffix ~f).
-//    Not covered: the player and combat ships (their pose rows are omitted from the table because the
-//    combat draw packet carries them; window.__SF_POSE_AGE__ already watches those), bolts, beams, the
-//    Line, and the Brood (not entities). A ~f blip is a jump of the fence's pose, not of a mesh: treat
+//    The player and combat ships have no table row (the combat draw packet carries them): for those the
+//    facade pose that packet writes (entity.pos) stands in for the row (suffix ~p), and 'feedStill' counts
+//    a body that reports speed while its facade pose does not move (the packet feed itself is stale).
+//    Not covered: bolts, beams, the Line, and the Brood (not entities). A ~f blip is a jump of the fence's pose, not of a mesh: treat
 //    it as a lead until the presenter that draws that type is checked.
 (async () => {
   if (window.__mf) return 'already';
@@ -91,10 +92,11 @@
     const snap = feedNow();
     if (pingSentAt < 0) { pingSentAt = at; mc.port2.postMessage(0); }
     // ---- lane row -----------------------------------------------------------------------------
-    if (n % 3 === 0 && H.lane.length < 22 * 40000) {
+    if (n % 3 === 0 && H.lane.length < 24 * 40000) {
       let g = null; try { g = window.SF.simLaneDiag(); } catch (_) { g = null; }
       const c = (g && g.workerClockLastDiagnostics) || {};
       const ro = (g && g.replyOnFrame) || {};
+      const cd = (g && (g.combatDraw || g.combatDrawPackets || g.combatPicture)) || null;
       H.lane.push(+at.toFixed(1), Number.isFinite(presented) ? +presented.toFixed(4) : -1, +(S.simTime || 0).toFixed(4),
         snap ? +snap.simTime.toFixed(4) : -1, snap ? snap.tick | 0 : -1, S.tick | 0,
         snap ? snap.replySequence | 0 : -1, g ? g.workerClockLastReceivedSequence | 0 : -1, g ? g.workerClockLastAckedSequence | 0 : -1,
@@ -104,7 +106,7 @@
         c.staleAckRecoveries | 0, Math.round(Math.max(0, at - timerAt - TIMER_MS)),
         Math.round(pingSentAt >= 0 && pingSentAt < at ? at - pingSentAt : pingLastWaitMs),
         S.swarmBrood ? (S.swarmBrood.aliveCount | 0) : -1, snap ? snap.count | 0 : -1, ro.deferredForPicture | 0,
-        Math.round(dtMs));
+        Math.round(dtMs), cd && Number.isFinite(cd.ageMs) ? Math.round(cd.ageMs) : -1, cd ? (cd.transport === 'shared' ? 1 : 0) : -1);
     }
     // ---- drawn versus pose ----------------------------------------------------------------------
     const meshes = S.render && S.render.meshes;
@@ -122,7 +124,7 @@
     if (!Number.isFinite(px)) return;
     const doCensus = at - censusAt >= 2000;
     const cen = doCensus ? {} : null;
-    const bump = (ty, key) => { if (!cen) return; const r = cen[ty] || (cen[ty] = { meshRow: 0, meshNoRow: 0, fenceRow: 0, rowNoDraw: 0 }); r[key]++; };
+    const bump = (ty, key) => { if (!cen) return; const r = cen[ty] || (cen[ty] = { meshRow: 0, meshPacket: 0, meshNoRow: 0, fenceRow: 0, rowNoDraw: 0 }); r[key]++; };
     const seen = at;
     const visit = (id, mesh) => {
       const e = S.entities.get(id);
@@ -143,7 +145,7 @@
       if (!t || t.ty !== ty) {
         if (t) closeOpen(id, t, at, 'retyped');
         t = { ty, x: dx, z: dz, changedAt: at, rx: NaN, rz: NaN, poseAccum: 0, speed: 0, orphanAt: -1, orphanKind: 'orphan', orphanSpeed: 0,
-          orphanX: 0, orphanZ: 0, orphanMirrorAge: 0, frozenAt: -1, bornAt: at, everRow: false, seen };
+          orphanX: 0, orphanZ: 0, orphanMirrorAge: 0, frozenAt: -1, feedStillAt: -1, bornAt: at, everRow: false, seen };
         track.set(id, t);
       }
       t.seen = seen;
@@ -151,12 +153,37 @@
       const identity = o !== undefined && e && occ > 0 && Number.isSafeInteger(e.occupantGeneration) && e.occupantGeneration !== occ;
       const moved = Math.hypot(dx - t.x, dz - t.z);
       if (o === undefined || identity) {
-        bump(ty, 'meshNoRow');
+        if (t.everRow || identity || !(e && e.pos)) bump(ty, 'meshNoRow');
         if (t.everRow || identity) {
           if (t.orphanAt < 0) { t.orphanAt = at; t.orphanKind = identity ? 'identity' : 'orphan'; t.orphanSpeed = t.speed; t.orphanX = dx; t.orphanZ = dz; t.orphanMirrorAge = mirrorAge; }
           if (mirrorAge > t.orphanMirrorAge) t.orphanMirrorAge = mirrorAge;
         }
-        if (t.frozenAt >= 0) { closeOpen(id, { ...t, orphanAt: -1 }, at, 'row-lost'); t.frozenAt = -1; }
+        if (t.frozenAt >= 0 && t.everRow) { closeOpen(id, { ...t, orphanAt: -1 }, at, 'row-lost'); t.frozenAt = -1; }
+        if (!t.everRow && !identity && e && e.pos) {
+          // No table row (the combat draw packet carries this body): its facade pose is the fresh source.
+          const fx = e.pos.x; const fz = e.pos.z;
+          const fs = e.vel ? Math.hypot(e.vel.x || 0, e.vel.z || 0) : 0;
+          const fMoved = Number.isFinite(t.rx) ? Math.hypot(fx - t.rx, fz - t.rz) : 0;
+          // The feed itself standing still: the body reports speed and its facade pose does not move.
+          if (Number.isFinite(t.rx) && fMoved <= 0.005 && fs > 5) { if (t.feedStillAt < 0) t.feedStillAt = at; }
+          else if (t.feedStillAt >= 0) {
+            if (at - t.feedStillAt >= 150) pushEp({ k: 'feedStill', ty: ty + '~p', id, t: +t.feedStillAt.toFixed(0), ms: +(at - t.feedStillAt).toFixed(0), speed: +fs.toFixed(1) });
+            t.feedStillAt = -1;
+          }
+          if (moved > 0.02) {
+            const vmax = Math.max(fs, t.speed);
+            const allowed = vmax * (dtMs / 1000) * 1.5 + vmax * 0.15 + 4;
+            if (moved > allowed && at - t.bornAt > 500) pushEp({ k: 'blip', ty: ty + '~p', id, t: +at.toFixed(0), jump: +moved.toFixed(1), allowed: +allowed.toFixed(1), dtMs: Math.round(dtMs), heldMs: Math.round(at - t.changedAt), mirrorAge: Math.round(mirrorAge) });
+            if (t.frozenAt >= 0) { t.ty = ty + '~p'; closeOpen(id, t, at, 'moved'); t.ty = ty; }
+            t.changedAt = at; t.poseAccum = 0;
+          } else if (Number.isFinite(t.rx)) {
+            t.poseAccum += fMoved;
+            if (t.frozenAt < 0 && t.poseAccum >= 1 && at - t.changedAt >= 150) t.frozenAt = t.changedAt;
+          }
+          t.rx = fx; t.rz = fz; t.speed = fs; t.x = dx; t.z = dz;
+          bump(ty, 'meshPacket');
+          return;
+        }
         t.x = dx; t.z = dz;
         return;
       }
@@ -208,7 +235,7 @@
       if (t.orphanAt >= 0 && at - t.orphanAt >= 150) open.push({ k: t.orphanKind, ty: t.ty, id, t: +t.orphanAt.toFixed(0), ms: +(at - t.orphanAt).toFixed(0), open: true });
       if (t.frozenAt >= 0 && at - t.frozenAt >= 150) open.push({ k: 'frozen', ty: t.ty, id, t: +t.frozenAt.toFixed(0), ms: +(at - t.frozenAt).toFixed(0), open: true });
     }
-    return { lane: H.lane.splice(0), ep: H.ep.splice(0), census: H.census.splice(0), openNow: open, frames: H.frames,
+    return { laneW: 24, lane: H.lane.splice(0), ep: H.ep.splice(0), census: H.census.splice(0), openNow: open, frames: H.frames,
       poseModule: !!(poseMod && poseMod.getActivePoseFeed && poseMod.getActivePoseFeed()), notes: H.notes.splice(0) };
   };
   // Ride the baseline recorder's own drain so the rows land in raw.ndjson with everything else.

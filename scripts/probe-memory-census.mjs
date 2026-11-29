@@ -47,6 +47,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t00 = Date.now();
 const log = (s) => console.log(`[memcensus +${((Date.now() - t00) / 1000).toFixed(0)}s] ${s}`);
 
+// --summarize-memdump=<trace.json>: re-read a saved memory-infra trace (no game boot)
+if (argv['summarize-memdump']) { console.log(JSON.stringify(summarizeMemoryDump(path.resolve(String(argv['summarize-memdump']))), null, 1)); process.exit(0); }
 const { requireGameLock } = await import('./lib/gameLockOwnership.mjs');
 requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/probe-memory-census.mjs');
 const { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch } = await import('./lib/electronTestIsolation.mjs');

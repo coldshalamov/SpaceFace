@@ -16,11 +16,12 @@ const lane = []; const eps = []; const census = []; let poseModule = null; let f
 for (const line of lines) {
   let d; try { d = JSON.parse(line); } catch (_) { continue; }
   const m = d.mirrorFeed; if (!m || m.error) continue;
-  for (let i = 0; i + W <= m.lane.length; i += W) {
-    const r = m.lane.slice(i, i + W);
+  const w = m.laneW || W;
+  for (let i = 0; i + w <= m.lane.length; i += w) {
+    const r = m.lane.slice(i, i + w);
     lane.push({ t: r[0], presented: r[1], mirrorSim: r[2], poseSim: r[3], poseTick: r[4], mirrorTick: r[5], pub: r[6], applied: r[7], acked: r[8],
       queue: r[9], held: r[10], parked: r[11], wUnacked: r[12], wRetained: r[13], gapMs: r[14], staleAck: r[15], timerLate: r[16], pingWait: r[17],
-      brood: r[18], rows: r[19], deferred: r[20], dtMs: r[21] });
+      brood: r[18], rows: r[19], deferred: r[20], dtMs: r[21], packetAgeMs: r[22] ?? -1, packetShared: r[23] ?? -1 });
   }
   eps.push(...m.ep); census.push(...m.census); poseModule = m.poseModule; frames = m.frames;
 }
@@ -51,6 +52,7 @@ const side = (rows) => ({ timerLateMs: dist(rows.map((r) => r.timerLate)), pingW
   inTransit: dist(rows.map((r) => r.transit)), workerUnacked: dist(rows.map((r) => r.wUnacked)), workerRetainedRows: dist(rows.map((r) => r.wRetained)),
   queue: dist(rows.map((r) => r.queue)), heldUndecoded: dist(rows.map((r) => r.held)), parked: rows.filter((r) => r.parked).length, frameMs: dist(rows.map((r) => r.dtMs)) });
 out.whenStale = side(stale); out.whenFresh = side(fresh);
+out.combatPacket = { sharedMemory: lane.some((r) => r.packetShared === 1), ageMsWhenStale: dist(stale.map((r) => r.packetAgeMs).filter((x) => x >= 0)), ageMsWhenFresh: dist(fresh.map((r) => r.packetAgeMs).filter((x) => x >= 0)) };
 out.staleAckRecoveries = lane[lane.length - 1].staleAck - lane[0].staleAck;
 out.repliesPublished = lane[lane.length - 1].pub - lane[0].pub;
 out.repliesApplied = lane[lane.length - 1].applied - lane[0].applied;
@@ -90,7 +92,7 @@ const blipsAfterHold = eps.filter((e) => e.k === 'blip' && e.heldMs >= 150);
 out.blipsAfterAHold = { episodes: blipsAfterHold.length, heldMs: dist(blipsAfterHold.map((e) => e.heldMs)), jump: dist(blipsAfterHold.map((e) => e.jump)) };
 // which types are drawn from which source, on glass
 const cen = {};
-for (const c of census) for (const [ty, r] of Object.entries(c.by)) { const t = cen[ty] || (cen[ty] = { meshRow: 0, meshNoRow: 0, fenceRow: 0, rowNoDraw: 0 }); for (const k of Object.keys(t)) t[k] += r[k] || 0; }
+for (const c of census) for (const [ty, r] of Object.entries(c.by)) { const t = cen[ty] || (cen[ty] = { meshRow: 0, meshPacket: 0, meshNoRow: 0, fenceRow: 0, rowNoDraw: 0 }); for (const k of Object.keys(t)) t[k] += r[k] || 0; }
 out.onGlassCensus = { samples: census.length, by: cen };
 writeFileSync(path.join(dir, 'mirror-feed.json'), JSON.stringify(out, null, 1));
 const brief = { ...out, staleEpisodes: out.staleEpisodes.slice(0, 8) };
