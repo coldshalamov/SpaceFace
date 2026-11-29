@@ -2,8 +2,9 @@
 
 Seat: Claude (Fable) or Neon. Read-and-design packet (no src edits). Read AGENTS.md, design/overhaul/21_ONE_OWNER_PLAN.md
 (the measured frame split and symptom table) and the RENDER-CORE-0 receipt when it lands
-(.devshots/fleet/runs/RENDER-CORE-0.neon2.*/RECEIPT.md). Write design/overhaul/22_CONVENTIONAL_ARCHITECTURE.md
-and commit it by exact path. Never `git log -S/-G --all`.
+(.devshots/fleet/runs/RENDER-CORE-0.neon2.*/RECEIPT.md). Fill the "technique / open-source reference" and candidate-choice sections of design/overhaul/22_UNIFIED_SYSTEMS.md
+(the spec of the ten unified systems) and commit it by exact path. Note: instancing by kind buys little in this game
+(only 8 of 157 draws repeat geometry+material; 114 distinct materials) — discount any savings that assume it. Never `git log -S/-G --all`.
 
 ## Owner (2026-11-29)
 "If there is not an obvious solution, it's because much of this game was hacked together with unconventional
