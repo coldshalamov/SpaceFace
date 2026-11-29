@@ -187,6 +187,11 @@ export function createCommittedCombatFrameView() {
       const delayMs = TICK_MS / timeScale;
       const wallSpanMs = sourceWallMs - previousWallMs;
       const simSpan = sourceSimTime - previousSimTime;
+      // An explicit presented time is honoured, but this view holds only the two newest samples.
+      // A caller may pass one only when it lies within a tick of the newest commit. The snapshot
+      // fence's playout clock runs 33-100 ms behind the newest pack, so feeding it here pins every
+      // bolt and combat actor to its previous sample: they hold, then hop once per packet. One
+      // shared clock needs this view to keep a short sample history first.
       let candidate;
       if (Number.isFinite(sharedPresentedTimeS)) {
         candidate = sharedPresentedTimeS;

@@ -72,7 +72,6 @@ import { runtimeWorkerUrl } from '../render/runtimeWorkers.js';
 import {
   PRESENTATION_EXTRAPOLATION_S,
   EXTRAPOLATION_DECAY_TAU_S,
-  getLatestSnapshotFence,
 } from '../render/snapshotFence.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { normalizePadSensitivity, sampleGamepadFrame } from '../systems/gamepad.js';
@@ -1879,8 +1878,7 @@ export function createSimLaneRuntime({
     if (combatFrameView) {
       const displayTime = globalThis.performance?.timeOrigin + now;
       const workerHasParkedWindow = !!state.render?.workerPicture && state.render.windowGpuParked === true;
-      combatFrameView.present(displayTime, state.mode === 'flight' ? state.timeScale : 0, !workerHasParkedWindow,
-        getLatestSnapshotFence()?.presentedTimeS);
+      combatFrameView.present(displayTime, state.mode === 'flight' ? state.timeScale : 0, !workerHasParkedWindow);
     }
     if (combatDrawObservation && !workerOwnsOutcomePicture(state.render)
         && state.render?.contextRecovery?.pending !== true) {

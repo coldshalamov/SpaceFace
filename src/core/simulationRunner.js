@@ -5,7 +5,6 @@ import { registerLaneRpcHandler } from './simLaneCommands.js';
 import { shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { createPlayerTruthImpulseObserver } from '../testing/playerTruth/impulseObserver.js';
 import { createLocalCombatPublication } from '../runtime/localCombatPublication.js';
-import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 
 export const LOOP_FIXED_DT = 1 / 60;
 export const MAX_CATCHUP_STEPS = 4;
@@ -183,8 +182,7 @@ export function createSimulationRunner(state, registry, deps = {}) {
   const localPhysics = registry.ctx?.simLane === 'main' && registry.runtimeManifest?.profileId === 'production'
     ? registry.get?.('physics') : null;
   const localCombat = typeof localPhysics?.hasCompletedAuthoritativeStep === 'function'
-    ? createLocalCombatPublication(state, localPhysics, deps.bus ?? registry.ctx.bus, fixedDt,
-      () => getLatestSnapshotFence()?.presentedTimeS) : null;
+    ? createLocalCombatPublication(state, localPhysics, deps.bus ?? registry.ctx.bus, fixedDt) : null;
   const localInput = localCombat ? registry.get('input') : null;
   const localActionReceipts = [];
   let localBlockedPhysics = 0;

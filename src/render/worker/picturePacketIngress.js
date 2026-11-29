@@ -7,7 +7,6 @@ import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../../data/swarmArenaLayout.
 import { SWARM_REINFORCE_SURGE_MAX, SWARM_RULESET } from '../../data/swarmMode.js';
 import { ADVENTURE_PLACE_PICTURE_LIMIT } from '../../runtime/adventurePlacePicture.js';
 import { ADVENTURE_SPECTRUM_RESERVE_LIMIT, adventureSpectrumRecipe } from '../../runtime/adventureSpectrumRecipes.js';
-import { getLatestSnapshotFence } from '../snapshotFence.js';
 
 const wallNowMs = () => performance.timeOrigin + performance.now();
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
@@ -289,7 +288,7 @@ export function createPicturePacketIngress(port, admissionGeneration, lifecycleG
       if (waitingForDescriptor && (!shown || !adventureDescriptor(shown))) return null;
       if (!waitingForDescriptor && (frame.epoch !== shown?.epoch || frame.sequence !== shown.sequence)
         && !view.applyAccepted(frame, admissionGeneration)) return null;
-      view.present(wallNowMs(), timeScale, true, getLatestSnapshotFence()?.presentedTimeS);
+      view.present(wallNowMs(), timeScale);
       const observation = picture.begin(view.observation, sequence, lifecycleGeneration);
       if (!observation) return null;
       // Recipes borrow the worker-local layers only for synchronous submission.
