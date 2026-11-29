@@ -25554,19 +25554,126 @@ export const render = {
     // their packaged-body attaches are exactly what the roster settle used to time out on.
     const deferFleetDecodes = options.deferFleetDecodes === true;
     warm.deferredDecodes = [];
+    const cruciblePlaceDecodePromises = new Map();
     for (const { file, slot } of explicitFiles) {
       if (deferFleetDecodes && slot === 'hull') {
         warm.deferredDecodes.push({ file, slot });
         continue;
       }
-      warm.decodes.push(track(loadAuthoredPart(`${releaseRoot}${file}`, {
+      const rawDecodePromise = loadAuthoredPart(`${releaseRoot}${file}`, {
         renderer,
         slot,
         optional: true,
         residencyRole: decodeRole,
         sectorId,
         isResidencyOwnerActive: () => warm.building === true,
-      }), `decode:${file}`));
+      });
+      const decodePromise = track(rawDecodePromise, `decode:${file}`);
+      warm.decodes.push(decodePromise);
+      if (slot === 'place') cruciblePlaceDecodePromises.set(file, Promise.resolve(rawDecodePromise).catch(() => null));
+    }
+    // The deferred-mount specimen lane in the first-picture path can still be composing when
+    // the veil becomes ready; until it calls compileObjectPipelines there is no opening-required
+    // work for the veil to wait on. Run the same production root build here, at crucible-begin
+    // time, for the bounded Swarm place set. The compile is then registered as opening work
+    // instead of becoming a +90 s duplicate link (the measured COLLISION_HULL family).
+    if (profile === 'crucible' && swarmScoped === true && cruciblePlaceFiles.length > 0
+        && typeof buildPlacePropRootSteps === 'function') {
+      const placeSpecimenTask = (async () => {
+        const compileFlights = [];
+        for (const placeFile of cruciblePlaceFiles.slice(0, 14)) {
+          if (warm.building !== true) break;
+          const decodePromise = cruciblePlaceDecodePromises.get(placeFile);
+          if (!decodePromise) continue;
+          const record = await decodePromise.catch(() => null);
+          if (!record || warm.building !== true) continue;
+          const placeId = String(placeFile).replace(/^places\//, '').replace(/\.glb$/, '');
+          const sizeMatch = /_((?:pebble)|(?:boulder)|(?:monolith))$/.exec(placeId);
+          const radius = sizeMatch && ROCK_SIZE_CLASSES[sizeMatch[1]]
+            ? ROCK_SIZE_CLASSES[sizeMatch[1]].radius : 24;
+          const entity = {
+            id: `warm:crucible-place:${placeId}`,
+            type: placeId.startsWith('place_rock_') ? 'asteroid' : 'place',
+            team: 0,
+            radius,
+            placeTargetRadius: radius,
+            data: {
+              placeId,
+              placeTargetRadius: radius,
+              authoredGeologySkin: placeId.startsWith('place_rock_'),
+            },
+          };
+          const specimen = new THREE.Group();
+          specimen.name = 'SF_CruciblePlacePropSpecimenWarm';
+          let builtRoot = null;
+          try {
+            const sourceGeometries = [record].flatMap((source) => (source.primitives || [])
+              .map((primitive) => primitive.geometry));
+            const releaseCpu = retainPackageGeometryCpu(sourceGeometries);
+            try {
+              await rehydrateDetachedGeometries(sourceGeometries);
+              const steps = buildPlacePropRootSteps(entity, record, scene, specimen,
+                { layoutEntity: entity });
+              for (;;) {
+                const step = steps.next();
+                if (step.done) { builtRoot = step.value && step.value.root || null; break; }
+                if (warm.building !== true) break;
+                await yieldToBrowser();
+              }
+              try { steps.return?.(); } catch (_) { /* generator teardown is best-effort */ }
+            } finally {
+              try { releaseCpu(); } catch (_) { /* CPU release is best-effort */ }
+            }
+          } catch (_) { /* specimen construction is best-effort */ }
+          if (!builtRoot || builtRoot.isObject3D !== true) continue;
+          if (builtRoot !== specimen && !builtRoot.parent) specimen.add(builtRoot);
+          const warmRoot = builtRoot.parent === specimen ? specimen : builtRoot;
+          try { optimizeStaticBatchesForRoot(warmRoot); } catch (_) { /* static merge is best-effort */ }
+          try { canonicalizeObjectSurfaceProgramKeys(warmRoot); } catch (_) { /* key canonicalization is best-effort */ }
+          const exactPairs = [];
+          const seenPairs = new Set();
+          warmRoot.traverse((object) => {
+            if (!object || !object.isMesh || !object.geometry || !object.material
+                || Array.isArray(object.material)) return;
+            const pairKey = `${object.geometry.uuid}:${object.material.uuid}`;
+            if (seenPairs.has(pairKey)) return;
+            seenPairs.add(pairKey);
+            exactPairs.push({
+              geometry: object.geometry,
+              material: object.material,
+              castShadow: object.castShadow === true,
+              receiveShadow: object.receiveShadow === true,
+            });
+          });
+          if (typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
+            compileFlights.push(Promise.resolve(this._runKeyedAsteroidSpecimenWarm(exactPairs, {
+              isActive: () => warm.building === true,
+              compileActive: () => warm.building === true,
+            })).catch(() => { /* instanced specimen warm is best-effort */ }));
+          }
+          warmRoot.traverse((node) => { if (node && node.visible === false) node.visible = true; });
+          specimen.position.set(0, -1e9, 0);
+          specimen.updateMatrixWorld(true);
+          scene.add(specimen);
+          compileFlights.push(Promise.resolve(state.render.compileObjectPipelines(warmRoot, {
+            explicit: true,
+            joinOutstanding: true,
+            openingRequired: state.mode === 'loading',
+            debugBy: 'crucible-place-prop-specimen',
+            isActive: () => warm.building === true,
+          })).catch(() => { /* specimen compile is best-effort */ })
+            .finally(() => {
+              try { scene.remove(specimen); } catch (_) { /* detach is best-effort */ }
+              try {
+                if (!queuePacedDetachedTeardown(specimen, disposeDetachedObjectSteps(specimen, state))) {
+                  disposeDetachedObject(specimen, state);
+                }
+              } catch (_) { /* specimen teardown is best-effort */ }
+            }));
+        }
+        await Promise.allSettled(compileFlights);
+      })();
+      warm.pendingAttachments.push(track(placeSpecimenTask, 'crucible-place-specimens'));
     }
     } catch (error) {
       stormWarn('crucible-roster-warm-begin-failed', '[render] crucible roster warm begin failed', error);
