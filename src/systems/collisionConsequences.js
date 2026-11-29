@@ -1316,6 +1316,9 @@ function isPassiveLooseBody(state, entity, now) {
   if (readPlayerAssistChain(entity, state, { observeOnly: true }) != null) return false;
   const prov = readRecentImpulseProvenance(entity, state.tick);
   if (prov) {
+    // Outside Swarm a body the player moved by any means — a nudge included — is caused (R11:
+    // "neither the player nor a hazard has moved"). Only Swarm treats cruising bumps as passive.
+    if (!isSwarmRun(state) && prov.actorId === state.playerId) return false;
     if (isPlayerOwnedActor(state, prov.actorId)
       && prov.tag !== 'direct_contact' && prov.tag !== 'environment') return false;
     if (!isSwarmRun(state) && prov.tag && prov.tag !== 'direct_contact' && prov.tag !== 'environment'
@@ -1421,7 +1424,10 @@ function isUncausedContact(state, target, other, provenance, ramPlate, pilotDeal
 }
 
 const ENERGISED_S = 3;
+// Swarm's assist chain carries three hand-offs; outside Swarm the energise hand-off stays at the
+// two hops SWING-01 was measured at (03 §5).
 const ENERGISED_MAX_HOPS = ASSIST_CHAIN_MAX_HOPS;
+const ADVENTURE_ENERGISED_MAX_HOPS = 2;
 function energiseByContact(state, target, other, playerDeliberateRam = false, propagatedChain = null) {
   if (!target || !target.data || target.id === state.playerId) return;
   const now = Number(state.simTime) || 0;
@@ -1445,7 +1451,7 @@ function energiseByContact(state, target, other, playerDeliberateRam = false, pr
   }
   const od = other && other.data;
   const otherHop = od && Number(od.energisedUntil) > now ? (Number(od.energisedHop) || 0) : 0;
-  if (otherHop >= ENERGISED_MAX_HOPS) return; // the chain stops after ENERGISED_MAX_HOPS hand-offs
+  if (otherHop >= ADVENTURE_ENERGISED_MAX_HOPS) return; // the chain stops after two hand-offs
   if (Number(td.energisedUntil) > now && (Number(td.energisedHop) || 0) === 0) return; // keep a direct stamp
   td.energisedUntil = now + ENERGISED_S;
   td.energisedHop = otherHop + 1;
