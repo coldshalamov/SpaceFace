@@ -53,6 +53,7 @@ import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterw
 import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore } from './uiStage.js';
 import { updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
 import { notePresentationBind, presentationBindIsCurrent } from './presentationBindMemo.js';
+import { spawnBatchNeedsMeshReconcile } from './spawnReconcileGate.js';
 import { createOpaqueStateSort, createTransparentStateSort } from './opaqueStateSort.js';
 import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
 // Per-frame budget for render work that only has to be recent (see _ensureFrameTasks).
@@ -22073,7 +22074,11 @@ export const render = {
 
     // Aggregate membership notice only — the reconcile pass reads the live entity
     // set, so one batch dispatch per step/reply window covers a whole spawn burst.
-    onBus('entity:spawnedBatch', () => { this._meshReconcileDirty = true; });
+    // A batch of bodies the reconcile can never build (shot-card bolts: almost every batch in a
+    // fight) does not arm it (spawnReconcileGate.js).
+    onBus('entity:spawnedBatch', (payload) => {
+      if (spawnBatchNeedsMeshReconcile(this.state, payload)) this._meshReconcileDirty = true;
+    });
     onBus('world:residency', ({ sectors } = {}) => {
       this._meshReconcileDirty = true;
       // A sector leaving FULL loses the cohort its warm latches and session cook
