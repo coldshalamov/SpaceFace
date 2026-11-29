@@ -6,6 +6,7 @@ import { FIELD_LIFECYCLES, FIELD_ROLE, sampleFieldLifecycle } from './effectLife
 import { ForceParticleFlow } from '../vfx/forceParticleFlow.js';
 import { FlowEnvironment } from './flowEnvironment.js';
 import { BURST_STYLE, hullBurstFieldRecord, shapeOfFieldKind } from './hullBurstField.js';
+import { worldNowFor } from '../worldFrame.js';
 export { FIELD_RELEASE_SECONDS } from './effectLifecycle.js';
 
 export const FIELD_PRESENTATION_CAPACITY=7; // six simulation fields PLUS the published Seed
@@ -184,7 +185,7 @@ export class FieldForcePresentation {
       if(!this._quietMaybeAwake(state))return this.stats;
       this._quietEmpty=false;
     }
-    const clock=Number.isFinite(state.simTime)?state.simTime:this.time+Math.max(0,finite(dt));
+    const clock=Number.isFinite(worldNowFor(state))?worldNowFor(state):this.time+Math.max(0,finite(dt));
     // A restored/new simulation may rewind the clock. Release old purely cosmetic identities.
     const elapsed=Math.max(0,clock-this.time);
     if(clock<this.time){for(const s of this.slots){s.id=null;s.release=-1;}this.particles.clear();}

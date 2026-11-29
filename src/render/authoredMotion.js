@@ -24,7 +24,6 @@ import { createPalletJackVisualDriver } from './palletJackVisuals.js';
 import { createMothlightVisualDriver } from './mothlightVisuals.js';
 import { createSecondRinseVisualDriver, isSecondRinse } from './secondRinseVisuals.js';
 import { ceresWorkfleetRole, createCeresWorkfleetMotionDriver, createCeresWorkfleetPropulsionDriver } from './ceresWorkfleetVisuals.js';
-import { presentedAdvanceRatio } from './presentedClock.js';
 import { SWARM_SPAWN_CAP } from '../data/swarmMode.js';
 import {
   doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell,
@@ -143,9 +142,9 @@ export function authoredMotionControllersForRig(rigId) {
  */
 export function createAuthoredClock({ simNow, wallNow, frozenByDesign } = {}) {
   const readSim = typeof simNow === 'function' ? simNow : () => 0;
-  // Docked/menu: sim time is pinned on purpose while real work (yard jobs) runs on wall time, so
-  // clips run at wall speed. Only an unintended flight stall slows them with the drawn world.
-  const isFrozenByDesign = typeof frozenByDesign === 'function' ? frozenByDesign : () => false;
+  // Docked/menu: sim time is pinned on purpose while real work (yard jobs) keeps running, so
+  // clips advance on the second clock there. frozenByDesign is accepted for older callers.
+  void frozenByDesign;
   const readWall = typeof wallNow === 'function' ? wallNow : () => 0;
   let clockS = null;
   let lastSim = 0;
@@ -158,11 +157,10 @@ export function createAuthoredClock({ simNow, wallNow, frozenByDesign } = {}) {
     } else {
       const simDelta = sim - lastSim;
       const wallDelta = wall - lastWall;
-      const wallMs = typeof performance !== 'undefined' ? performance.now() : NaN;
-      const ratio = isFrozenByDesign() ? 1 : presentedAdvanceRatio(wallMs);
       // Monotonic forward: a sim reset (new game/sector) never runs clips backwards — the
-      // frozen branch also covers backwards jumps by taking the wall delta scaled by the drawn-world ratio.
-      clockS += simDelta > 0 ? simDelta : Math.min(Math.max(wallDelta * ratio, 0), 0.5);
+      // held branch also covers backwards jumps by taking the second clock's delta. The live
+      // renderer passes the WorldFrame's moment and its phase clock, so no wall time enters here.
+      clockS += simDelta > 0 ? simDelta : Math.min(Math.max(wallDelta, 0), 0.5);
     }
     lastSim = sim;
     lastWall = wall;

@@ -89,6 +89,7 @@ export function ceresWorkfleetCatalogRows(isPublished = () => false) {
 // Independent source throats share opaque bell metal, never mutable radiance.
 import { readCeresWorkfleetActuation } from '../core/ceresWorkfleetActuation.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
+import { worldNowFor } from './worldFrame.js';
 const propulsionBindings = new WeakMap();
 export const CERES_WORKFLEET_NOZZLE_CAPACITY = 16;
 export function isCeresWorkfleetPropulsion(entity) {
@@ -290,7 +291,7 @@ export function createCeresWorkfleetPlumeBatch(plume, Vector3) {
           slot.signals.entityId=entity.id;
           slot.signals.hullFrac=Number.isFinite(entity.hull) && Number.isFinite(entity.hullMax) && entity.hullMax>0
             ? entity.hull/entity.hullMax : 1;
-          slot.signals.sputterPhase=Number.isFinite(state.simTime) ? state.simTime : 0;
+          slot.signals.sputterPhase=Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
           // The receipt is already the final actuator response, so there is no
           // second spring between zero/opposed force and the nozzle's brightness.
           slot.driveState.plumeDrive=sample.level;

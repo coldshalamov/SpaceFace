@@ -1,6 +1,7 @@
 import { hasActiveSpatialHash } from '../../core/spatialQuery.js';
 import { readFrameOrigin } from '../frameCoordinates.js';
 import { presentedAnchorXZ } from '../presentedAnchor.js';
+import { worldNowFor } from '../worldFrame.js';
 
 export const FLOW_ENVIRONMENT_CAPACITY = 3;
 export const FLOW_ENVIRONMENT_MATERIAL = Object.freeze({ armor: 0, rock: 1, ice: 2, structure: 3 });
@@ -70,7 +71,7 @@ export class FlowEnvironment {
     readFrameOrigin(state, this._origin);
     this._x = x; this._z = z; this._radius = radius;
     this._alpha = clamp(finite(alpha, 1), 0, 1);
-    const time = finite(state.simTime);
+    const time = finite(worldNowFor(state));
     const originChanged = this._origin.x !== this._lastOriginX || this._origin.z !== this._lastOriginZ;
     const movement = Math.hypot(x - this._lastX, z - this._lastZ);
     let refresh = state !== this._state || excludeId !== this._excludeId || originChanged

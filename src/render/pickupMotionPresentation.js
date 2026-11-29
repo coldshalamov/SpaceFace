@@ -21,7 +21,6 @@
 
 import { presentationTableDrawWu } from './presentationSimClock.js';
 import { worthReadFor } from './pickupWorthRead.js';
-import { presentedAdvanceRatio } from './presentedClock.js';
 
 function hashId(id) {
   const s = String(id || '');
@@ -273,8 +272,7 @@ export function createPickupMotionTracker() {
   function updatePickupMotion(entity, mesh, simTime, frameDt, playerEntity, options = {}) {
     if (!entity || !mesh) return;
     const dt = Math.min(0.05, Math.max(0.001, frameDt));
-    const ratio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-    const animDt = dt * ratio;
+    const animDt = Math.max(0, frameDt); // the WorldFrame dt: 0 while the world is held
     const rec = getState(entity.id);
     // The renderer passes reducedMotion; retain motionReduce for existing direct callers.
     const reducedMotion = typeof options.reducedMotion === 'boolean'

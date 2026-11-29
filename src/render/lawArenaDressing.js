@@ -46,7 +46,6 @@ import { LAGRANGE_ARENA_ID } from '../systems/lagrangeCrucible.js';
 import { CRYO_ARENA_ID } from '../systems/cryoDriftArena.js';
 import { MILL_ARENA_ID, MILL_GRIND_STRENGTH } from '../systems/asteroidMillArena.js';
 import { HIVE_ARENA_ID } from '../systems/theHiveArena.js';
-import { presentedAdvanceRatio } from './presentedClock.js';
 import {
   STORM_ARENA_ID,
   STORM_CONDUCT_RANGE,
@@ -2113,8 +2112,7 @@ export function createLawArenaDressing() {
     }
     if (!room.root) return;
     placeInRenderFrame(room.root, frameOrigin);
-    const ratio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-    const dt = Math.max(0, frameDt || 0) * ratio;
+    const dt = Math.max(0, frameDt || 0); // the WorldFrame dt
     const reduced = !!(options && options.reducedMotion);
     const calmFlash = !!(options && options.reducedFlash);
     const simNow = Number.isFinite(simTime) ? simTime : 0;
@@ -2397,8 +2395,7 @@ export function createLawArenaDressing() {
 
     const reduced = !!(options && options.motionReduce);
     const calmFlash = !!(options && options.flashReduce);
-    const ratio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-    const dt = Math.max(0, frameDt || 0) * ratio;
+    const dt = Math.max(0, frameDt || 0); // the WorldFrame dt
     rec.clock += dt;
     const alive = entity.alive !== false;
     if (rec.phase !== 'release' && !alive) {

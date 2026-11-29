@@ -15,7 +15,7 @@ import { isBorrowedVoiceRing } from '../data/borrowedVoiceBody.js';
 import { isCeresWorkfleetPlace, ceresWorkfleetPlaceFile } from './ceresWorkfleetVisuals.js';
 import { CERES_SHIPBREAK_FILES, isCeresShipbreakSection } from './ceresShipbreakVisuals.js';
 import { LAST_SHIFT, lastShiftBodyKey } from '../data/lastShift.js';
-import { presentedAdvanceRatio } from './presentedClock.js';
+import { worldPhase } from './worldFrame.js';
 // Builds Three.js meshes for entities from primitives, deterministic procedural maps, and visual
 // libraries that were fully decoded before flight admission. Contract: createVisualFactory() ->
 // { build(entity) }
@@ -323,16 +323,11 @@ function getExternalTexture(path) {
   return tex;
 }
 
-// Cosmetic wall-clock (seconds) for self-animation. Read inside onBeforeRender so spinning gems,
-// blinking nav lights and engine flicker move without touching the render loop / vfx (which this
-// track may not edit). Time-based + non-deterministic is fine: these are pure presentation.
-const _t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-// The live renderer pushes the sim clock each prepareFrame so self-animating details hold still
-// with the world (pause, hit-stop, restore latch) instead of animating over a frozen scene.
-// Null keeps the drawn-world fallback for benches/tests that never drive the render loop.
+// Cosmetic clock (seconds) for self-animation, read inside onBeforeRender by spinning gems,
+// blinking nav lights and engine flicker. The live renderer pushes the WorldFrame's moment each
+// prepareFrame so these hold still with the world (pause, hit-stop, a held frame). Null (benches,
+// tests, stages that never run prepareFrame) reads the world phase clock instead.
 let _presentationNow = null;
-let _accumulatedNow = 0;
-let _lastNowWallMs = NaN;
 
 export function setFactoryPresentationNow(seconds) {
   _presentationNow = Number.isFinite(seconds) ? seconds : null;
@@ -400,15 +395,7 @@ function unstampRuptureClipFired(entity, root) {
 }
 function nowSec() {
   if (_presentationNow != null) return _presentationNow;
-  const n = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-  if (!Number.isFinite(_lastNowWallMs)) {
-    _lastNowWallMs = n;
-  } else {
-    const dt = Math.max(0, (n - _lastNowWallMs) / 1000);
-    _lastNowWallMs = n;
-    _accumulatedNow += dt * presentedAdvanceRatio(n);
-  }
-  return _accumulatedNow;
+  return worldPhase();
 }
 
 // Recipe lookup with safe fallback so a missing/unknown defId never throws.

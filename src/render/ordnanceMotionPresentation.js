@@ -28,7 +28,6 @@
 // determinism-safe, zero per-frame allocation.
 
 import { isLanternWardHardwareEntity } from '../data/lanternWardHardware.js';
-import { presentedAdvanceRatio } from './presentedClock.js';
 import { resolveMaydayLamp, maydayViewportBurn } from './survivorPodVisual.js';
 
 function hashId(id) {
@@ -353,8 +352,7 @@ export function createOrdnanceMotionTracker() {
       return;
     }
     const dt = Math.min(0.05, Math.max(0.001, frameDt));
-    const ratio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-    const animDt = dt * ratio;
+    const animDt = Math.max(0, frameDt); // the WorldFrame dt: 0 while the world is held
     const rec = getState(entity.id, kind);
     rec.animTime = rec.animTime == null ? (Number.isFinite(simTime) ? simTime : 0) : (rec.animTime + animDt);
     let presented = meshMotion.get(mesh);

@@ -35,6 +35,7 @@ import { isVfxBudgetActive } from '../vfxBudget.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../../../runtime/requiredCombatOutcomes.js';
 import { representativeActorForId } from '../../representativeCombatActors.js';
 import { enemyJobFor } from '../../../data/enemyJobs.js';
+import { worldNowFor } from '../../worldFrame.js';
 
 // Tell colours: the job palette (minimap CONTACT_JOB_PALETTE), lifted to HDR.
 const TELL_COLORS = Object.freeze({
@@ -566,7 +567,7 @@ export class PowerFx {
    */
   telegraph(p, state) {
     if (!p || p.entityId == null) return;
-    const now = state && Number.isFinite(state.simTime) ? state.simTime : 0;
+    const now = state && Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const exact = isRequiredDoctrineDangerTell(p, state?.playerId);
     if (exact && doctrineTellPresentationTick(state, p) > p.tick + p.durationTicks) return;
     const e = exact ? resolveDoctrineDangerTellSource(state, p, representativeActorForId(state, p.entityId))
@@ -939,7 +940,7 @@ export class PowerFx {
   }
 
   update(dt, state) {
-    const sim = state && Number.isFinite(state.simTime) ? state.simTime : null;
+    const sim = state && Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : null;
     if (sim != null && this.lastSim != null) {
       const step = sim - this.lastSim;
       if (step < -1e-4) {

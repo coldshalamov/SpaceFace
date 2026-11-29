@@ -1,4 +1,5 @@
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
+import { worldNowFor } from '../worldFrame.js';
 
 // Readability on released station windows and berth lamps. This owner changes only the
 // emissive strength of the station's own named mesh surfaces; it creates no geometry, lamps,
@@ -42,7 +43,7 @@ export class StationNightLightLayer {
   update(stations, state) {
     const sector = state?.world?.currentSectorId ?? null;
     if (sector !== this.sector) { this.clear(); this.sector = sector; }
-    const now = Number.isFinite(state?.simTime) ? state.simTime : 0;
+    const now = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const epoch = ++this.epoch;
     let admitted = 0;
     for (let i = 0; i < stations.length && admitted < STATION_NIGHT_STATION_CAP; i++) {

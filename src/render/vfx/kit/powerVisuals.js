@@ -12,6 +12,7 @@
 // throws real light onto nearby hulls and asteroid faces.
 import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
+import { worldNowFor } from '../../worldFrame.js';
 
 const TAU = Math.PI * 2;
 const BODY_TYPES = new Set(['ship', 'asteroid', 'debris', 'pickup', 'payload', 'cargo', 'drone', 'wreck', 'mine']);
@@ -434,7 +435,7 @@ export function emitPinStakeCast(fx, p, state) {
   const a = fx._toLocal(p.from.x, p.from.z); const ax = a.x; const az = a.z;
   const b = fx._toLocal(p.to.x, p.to.z); const bx = b.x; const bz = b.z;
   const t0 = fx.time;
-  const now = state && Number.isFinite(state.simTime) ? state.simTime : 0;
+  const now = state && Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
   // Real sim publishes startAt = now + flightS and endAt = startAt + holdS;
   // unit tests may pass startAt = now and endAt = now + flightS. Handle both honestly!
   const startAt = Number(p.startAt);
@@ -1328,7 +1329,7 @@ function emitPlowCloseAfterglow(fx, plow, t) {
 export function sustainEnergisedTrails(fx, state) {
   const list = state && state.entityList;
   if (!Array.isArray(list) || fx.reduced.motion) return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+  const now = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
   const t = fx.time;
   const cap = fx.budgetActive ? 10 : 18;
   let n = 0;

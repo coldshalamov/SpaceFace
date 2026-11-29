@@ -37,6 +37,7 @@ import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE } from '../../data/fields.js'
 import { worldSizeForPixels } from './pixelFloor.js';
 import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
 import { combatPaceBoltStreakScale } from '../combatPacePresentation.js';
+import { noteWorldLayer, worldNowFor } from '../worldFrame.js';
 
 const _color = new THREE.Color();
 const _local = { x: 0, z: 0 };
@@ -192,7 +193,7 @@ export class WeaponVfxPresenter {
     // Sustained-fire accounting: hulls under sustained fire keep their last marks (scarHistory.js).
     this._scarHistory = createScarHistory();
     this.quarks = new QuarksVfxSystem({ scene: this.scene });
-    this._quarksSimTime = Number.isFinite(this.state?.simTime) ? this.state.simTime : null;
+    this._quarksSimTime = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : null;
     this._socketScratch = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 };
     this._targetScratch = { x: 0, y: 0, z: 0, nx: 1, ny: 0, nz: 0, attached: false, boundKey: null };
     this._targetWorldScratch = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0, nx: 1, ny: 0, nz: 0 };
@@ -358,7 +359,7 @@ export class WeaponVfxPresenter {
       const body = this.state?.entities?.get?.(payload.targetId);
       const handled = this.heavyImpacts.spawn(recipe.variant, captured, payload,
         Math.max(1, Number(body?.radius) || Number(payload.targetRadius) || 8),
-        Number.isFinite(this.state?.simTime) ? this.state.simTime : this.heavyImpacts.time);
+        Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : this.heavyImpacts.time);
       if (!handled) {
         const impact = this._flashSpec(0.16, 1.9, 3.3, 1.15);
         this._spawnImpactSurface(captured, IMPACT_KIND.HULL, recipe, impact, nx, nz, ax, az, payload.targetId);
@@ -373,7 +374,7 @@ export class WeaponVfxPresenter {
     if (heroRock) {
       for (const s of this.scorches.slots) if (s.alive && s.surfaceSplash) activeSurfaceSplashes++;
     }
-    const now = Number.isFinite(this.state?.simTime) ? this.state.simTime : 0;
+    const now = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : 0;
     const splashPlan = heroRock ? planPlayerSurfaceSplash({
       ownerId: payload.ownerId, playerId: this.state?.playerId,
       targetType: targetEntity?.type, targetAlive: targetEntity?.alive !== false,
@@ -523,7 +524,7 @@ export class WeaponVfxPresenter {
     this.quarks?.reset();
     // Pair particle reset with its clock so the first new-world emission is not erased by a
     // second rewind reset or aged by an old scene's elapsed time.
-    this._quarksSimTime = Number.isFinite(this.state?.simTime) ? this.state.simTime : null;
+    this._quarksSimTime = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : null;
     this._lastPlayerSurfaceSplashAt = -Infinity;
     this._nearMissAcc = 0;
     this._wellDistortionQuietEmpty = false;
@@ -557,7 +558,7 @@ export class WeaponVfxPresenter {
     ageShieldContacts(dt);
     const accessibilityProfile = this._a11y();
     this.discharges.update(dt, this._dischargePoseResolver, accessibilityProfile);
-    this.heavyImpacts.update(Number.isFinite(this.state?.simTime) ? this.state.simTime
+    this.heavyImpacts.update(Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state)
       : this.heavyImpacts.time + Math.max(0, dt), this._dischargePoseResolver, accessibilityProfile);
     this.bolts.setCamera(camera, viewportHeight);
     this.bolts.setDepthTexture(
@@ -577,13 +578,15 @@ export class WeaponVfxPresenter {
     this.ribbons.update(dt, camera && camera.position, accessibilityProfile);
     if (this.quarks) {
       this.quarks.setBudgetActive(vfxBudgetOn);
-      const now=this.state?.simTime;
+      const now=worldNowFor(this.state);
       let particleDt=dt;
       if(Number.isFinite(now)){
         if(this._quarksSimTime!==null&&now<this._quarksSimTime)this.quarks.reset();
-        particleDt=this._quarksSimTime===null?0:Math.max(0,now-this._quarksSimTime);
+        // One world step, never the gap between two absolute moments: a re-seat leaps the moment.
+        particleDt=Math.max(0,dt);
         this._quarksSimTime=now;
       }
+      noteWorldLayer('weapon-particles', particleDt);
       this.quarks.update(particleDt, accessibilityProfile);
     }
     if (this._presenterAllQuiet(entities)) this._presenterQuietLatch();
@@ -891,7 +894,7 @@ export class WeaponVfxPresenter {
     field.live = live;
     // The well lens is re-synced from scratch each frame, so dt is 0; hand it the simulation clock
     // directly or its shader has no time at all. Reduced motion already zeroes every well above.
-    field.update(0, this.state && this.state.simTime);
+    field.update(0, this.state && worldNowFor(this.state));
     if (live === 0 && activeLen === 0) {
       this._wellDistortionQuietEmpty = true;
       this._wellDistortionQuietActiveLen = activeLen;

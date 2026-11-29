@@ -5,6 +5,7 @@ import { isReleaseAssetMode } from './releaseMode.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
 import { readLineVisualProfile } from './lineVisualProfile.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
+import { worldNowFor } from './worldFrame.js';
 
 // Existing authored cable drum and bolted repair plates. No stand-in geometry or second ship builder.
 export const LINE_HARDWARE_PARTS = Object.freeze([
@@ -53,7 +54,7 @@ export function createLineHardware(state, options = {}) {
   // marks the crossing itself on the winch and pads (the rope re-reads its width on its own frame).
   const white = new THREE.Color(0xffffff), pulseColor = new THREE.Color();
   let disposed = false, parent = null, attached = false, lastClass = 0, lastHeadKey = null, pulseStart = -1;
-  const simNow = () => Number.isFinite(state && state.simTime) ? state.simTime
+  const simNow = () => Number.isFinite(state && worldNowFor(state)) ? worldNowFor(state)
     : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0);
   const root = new THREE.Group(); root.name = 'LineClassHardware'; root.visible = false;
   const headMount = new THREE.Group(); headMount.position.set(-.18, .20, 0); root.add(headMount);

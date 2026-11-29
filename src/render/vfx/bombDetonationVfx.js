@@ -6,6 +6,7 @@ import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
 import { ActionPrimitiveComposer, createActionPrimitivePrecompileMesh } from './actionPrimitives.js';
+import { worldNowFor } from '../worldFrame.js';
 
 const TAU=Math.PI*2, CONTACTS=6, PIECES_PER_EVENT=24;
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
@@ -50,7 +51,7 @@ export class BombDetonationVfx {
     if(this.disposed||!BOMB_TRANSIENT_EVENTS.includes(event))return false;
     const payload=p.payloadId,base=RECIPES[payload];
     if(!base||!valid(p.pos))return false;
-    const now=finite(state.simTime,this.time);
+    const now=finite(worldNowFor(state),this.time);
     if(now<this.time){this.clear();this.time=now;}
     // Expiry of a singularity already publishes a separate collapse detonation. Never
     // manufacture a second release from the subsequent fieldEnded receipt.
@@ -261,7 +262,7 @@ export class BombDetonationVfx {
   }
   update(state={}){
     if(this.disposed)return 0;
-    const now=finite(state.simTime,this.time);if(now<this.time)this.clear();
+    const now=finite(worldNowFor(state),this.time);if(now<this.time)this.clear();
     const dt=Math.max(0,now-this.time);this.time=now;
     if(!this.live&&!this.particles.live)return 0;
     const video=state.settings?.video,a11y=state.settings?.accessibility;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { GYRE_SNARE } from '../../data/gyreSnare.js';
+import { worldNowFor } from '../worldFrame.js';
 
 /**
  * Gyre Snare presentation — the held-verb telekinetic katamari lash.
@@ -1157,7 +1158,7 @@ export class GyreSnarePresentation {
     if (!live) { this._quiet = true; }
     else this._quiet = false;
 
-    const clock = Number.isFinite(state.simTime) ? state.simTime : this.time + dt;
+    const clock = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : this.time + dt;
     // Restored sim rewound the clock — the ledger AND every phase accumulator go back
     // to zero, or the first post-restore gulp dedupes against a pre-rewind _absorbSeen
     // and clump/motes snap against their frozen phase.

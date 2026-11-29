@@ -6,6 +6,7 @@ import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ActionPrimitiveComposer } from './actionPrimitives.js';
+import { worldNowFor } from '../worldFrame.js';
 
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
@@ -67,7 +68,7 @@ export class CombatContactVfx {
     const subsystem=kind.startsWith('subsystem.'),id=p.targetId??p.aId??p.surfaceId;
     const body=state.entities?.get?.(id),pos=p.receipt?.point||p.position||p.pos||body?.pos;
     if(!point(pos)||subsystem&&(!body||body.alive===false))return false;
-    const now=finite(state.simTime,this.time);if(now<this.time)this.clear();
+    const now=finite(worldNowFor(state),this.time);if(now<this.time)this.clear();
     const key=`${kind}:${id}:${p.otherId??p.bId??p.projectileId??p.subsystemId??''}:${p.tick??state.tick??now}`;
     for(const s of this.slots)if(s.key===key&&now-s.born<.12)return true;
     let s=null;for(const item of this.slots)if(!item.alive){s=item;break;}if(!s)return true;
@@ -105,7 +106,7 @@ export class CombatContactVfx {
     this.live++;this.dirty=true;return true;
   }
   update(state){
-    if(this.disposed)return;const now=finite(state.simTime,this.time);
+    if(this.disposed)return;const now=finite(worldNowFor(state),this.time);
     if(now<this.time){this.clear();this.time=now;return;}
     if(!this.live&&!this.dirty){this.time=now;return;}
     if(now===this.time&&!this.dirty)return;this.time=now;

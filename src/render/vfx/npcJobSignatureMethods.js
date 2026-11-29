@@ -7,6 +7,7 @@ import {
   resolveNpcJobSignaturePreferCue,
   writeNpcJobSignatureFrame,
 } from '../npcJobSignatureVfx.js';
+import { worldNowFor } from '../worldFrame.js';
 
 // The fallback remains local when the persisted route cannot resolve a live asteroid.
 const NPC_JOB_CUT_BEAM_FALLBACK = 26;
@@ -248,7 +249,7 @@ export function createNpcJobSignatureMethods({
       const waypoint = job.route && job.route[job.routeIndex];
       const ref = waypoint && (waypoint.targetRef || waypoint.id);
       if (!ref || typeof ref !== 'string') return null;
-      const now = this.state.simTime || 0;
+      const now = worldNowFor(this.state) || 0;
       const old = slot.contactTarget;
       if (slot.contactRef === ref && now < slot.contactRefreshAt
         && old && old.alive !== false && this._ent(old.id) === old) return old;
@@ -428,7 +429,7 @@ export function createNpcJobSignatureMethods({
         // Pool slots own their contact scratch from construction (FB-096); only a bare
         // harness-built slot arrives here without it.
         if (!slot.contactVisit) initNpcJobContactScratch(slot);
-        const now = this.state.simTime || 0;
+        const now = worldNowFor(this.state) || 0;
         if (slot.contactSurfaceRoot !== root || now >= (slot.contactSurfaceUntil || 0)) {
           slot.contactFrom.set(x - ox, y, z - oz);
           slot.contactBest = Infinity;
@@ -587,7 +588,7 @@ export function createNpcJobSignatureMethods({
       const scratch = this._pirateInterceptScratch;
       if (!scratch || !this.state) return 0;
       const list = indexedTypeScan(this.state, 'ships');
-      scratch.elapsed = this.state.simTime || 0;
+      scratch.elapsed = worldNowFor(this.state) || 0;
       const job = scratch.job || (scratch.job = { kind: 'pirate', phase: 'hold', routeIndex: 0, route: null });
       const profile = scratch.cadence || (scratch.cadence = { cadenceHz: 3.2, reducedCadenceHz: 1.2 });
       let emitted = 0;

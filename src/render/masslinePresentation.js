@@ -4,6 +4,7 @@
 // Simulation authority for tumble scheduling and player immunity remains in tumbleStates / combat.
 
 import { INACTIVE_TUMBLE_VFX_PLAN } from './inactiveVfxPlan.js';
+import { worldNowFor } from './worldFrame.js';
 
 export const TUMBLE_STATUS_ID = 'status_tumbling';
 const EMPTY_THROWN_TRAIL_INPUT = Object.freeze({});
@@ -25,8 +26,8 @@ export function readControlLossPresentation(state, entity, out = null) {
   const status = runtime && runtime.statuses ? runtime.statuses[TUMBLE_STATUS_ID] : null;
   const tumbling = !!(status && status.id === TUMBLE_STATUS_ID);
   const drifting = !!(runtime && runtime.capabilities && runtime.capabilities.drive === false);
-  const now = Number.isFinite(state.simTime)
-    ? state.simTime
+  const now = Number.isFinite(worldNowFor(state))
+    ? worldNowFor(state)
     : (Number.isFinite(state.tick) ? state.tick / 60 : 0);
   const data = status && status.data ? status.data : null;
   const startedAt = data && Number.isFinite(data.startedAt) ? data.startedAt : null;

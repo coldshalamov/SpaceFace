@@ -80,7 +80,6 @@ import {
   resolveSlipstreamInto,
   sampleBellThermal,
 } from '../presentation/flightOverheadMath.js';
-import { presentedAdvanceRatio } from './presentedClock.js';
 
 // Quiet parked craft still paid full RCS/gimbal/bell/haul springs every closure tick.
 // Settled fast-path keeps zero-G idle breath (Massline UVP) and skips the rest.
@@ -1975,8 +1974,7 @@ export function createShipMicroMotionTracker() {
           const isMining = (entity.data && entity.data.miningBeamActive)
             || (options.playerMiningActive && entity.id === options.playerId);
           if (isMining) {
-            const decorRatio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-            drill.userData.drillBit.rotation.x += dt * decorRatio * 32.0;
+            drill.userData.drillBit.rotation.x += dt * 32.0;
           }
         }
         return;
@@ -2599,8 +2597,7 @@ export function createShipMicroMotionTracker() {
       const isMining = (entity.data && entity.data.miningBeamActive)
         || (options.playerMiningActive && entity.id === options.playerId);
       if (isMining) {
-        const decorRatio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-        drill.userData.drillBit.rotation.x += dt * decorRatio * 32.0;
+        drill.userData.drillBit.rotation.x += dt * 32.0;
       }
     }
   }
@@ -2710,8 +2707,7 @@ export function createShipMicroMotionTracker() {
     const ease = 1 - k * k;
     const rate = (DEATH_SPIN_END + (DEATH_SPIN_START - DEATH_SPIN_END) * ease)
       * rec.spiralDir * (reduced ? 0.3 : 1.0);
-    const decorRatio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-    const dy = rate * dt * decorRatio;
+    const dy = rate * dt;
     rec.spiralY += dy;
     if (!boundHulk && mesh.rotation) {
       // Root yaw is pose-owned (absolute every synced frame): add the running TOTAL so the

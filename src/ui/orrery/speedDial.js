@@ -17,7 +17,7 @@
 import { svg, arcD, polar, circularText } from './svg.js';
 import { arcGauge } from './instruments.js';
 import { createSpring, reducedMotion } from './motion.js';
-import { presentedAdvanceRatio } from '../../render/presentedClock.js';
+import { worldAdvanceRatio } from '../../render/worldFrame.js';
 
 const STYLE_ID = 'sf-orrery-speeddial-style';
 
@@ -435,7 +435,7 @@ export function createSpeedDial({ visor = false } = {}) {
     // EC-G18/G11 one clock: the streak ring turns with the drawn world. During a stall the reading
     // holds, so the spin is re-set every update and scaled by how fast the world is advancing on
     // screen — it slows and stops with the ship instead of spinning over a frozen frame.
-    setSpin(reading === 0 ? 0 : Math.min(18, 0.6 + (sp / r) * 6) * presentedAdvanceRatio(nowMs()));
+    setSpin(reading === 0 ? 0 : Math.min(18, 0.6 + (sp / r) * 6) * worldAdvanceRatio());
     if (changed('reading', reading)) {
       const text = formatSpeedReading(sp);
       const node = numeral.firstChild;

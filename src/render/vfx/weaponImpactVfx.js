@@ -16,6 +16,7 @@ import { recipeUsesSweptMuzzle, resolveWeaponRecipe } from '../weapons/index.js'
 import { gunFamilyOf } from '../../data/gunFamilies.js';
 import { weaponReceiptOwner } from '../../runtime/requiredWeaponOutcomes.js';
 import { canRepresentCombatBeam } from '../../runtime/combatBeamFrames.js';
+import { worldNowFor } from '../worldFrame.js';
 
 // The VFX instance remains the event, beam, and shared-pool owner. These methods render its
 // existing weapon-fire and impact pictures without a second pool or lifecycle.
@@ -64,7 +65,7 @@ export function createWeaponImpactVfxMethods({
         if (accepted && p.weaponId === 'wpn_incinerator_m' && p.thermalContact === 'material') {
           // Each ray has its own hot work face, but emits at a capped presentation cadence.
           const key = String(p.ownerId) + ':thermal-seat:' + p.beamKey;
-          const now = Number.isFinite(this.state?.simTime) ? this.state.simTime : this._t;
+          const now = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : this._t;
           if (now >= (this._beamDamageCueNext.get(key) ?? -Infinity)) {
             this._beamDamageCueNext.set(key, now + 0.09);
             const x = p.to.x, z = p.to.z, back = base + Math.PI;

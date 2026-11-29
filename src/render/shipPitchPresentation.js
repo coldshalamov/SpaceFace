@@ -10,6 +10,7 @@ import {
   resolveTumbleRecoverPose,
 } from './masslinePresentation.js';
 import { readExternalPhysicsFeedback } from '../core/physicsAuthority.js';
+import { noteWorldLayer, worldNowFor, WORLD_DT_MAX_S } from './worldFrame.js';
 
 // Epoch bumped when any craft writes active tumble / thrown-trail / recover
 // body-language. VFX consumers latch quiet walks against this so a tumble that
@@ -180,14 +181,14 @@ function updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,no
  * Update cosmetic pitch/bank. Thrust lean for normal flight; multi-axis thrash for tumble/drift.
  * Attaches entity.presentation.tumble intent for VFX consumers (RCS thrash, dead thruster, ribbons).
  */
-export function updateShipPitchPresentation(state, frameDt) {
-  const dt = Math.min(0.05, Math.max(0, frameDt));
+export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
+  // frameDt is the WorldFrame's dt; worldNowS its t (the renderer passes both).
+  const dt = Math.min(WORLD_DT_MAX_S, Math.max(0, frameDt));
+  noteWorldLayer('ship-tilt', dt);
   const rate = 6.0;
   let updated = 0;
   let anyActiveBodyLanguage = false;
-  const now = Number.isFinite(state && state.simTime)
-    ? state.simTime
-    : (Number.isFinite(state && state.tick) ? state.tick / 60 : 0);
+  const now = Number.isFinite(worldNowS) ? worldNowS : worldNowFor(state);
   const motionReduce = !!(state && state.settings && state.settings.video && state.settings.video.motionReduce);
   const video = state && state.settings && state.settings.video;
   const accessibility = state && state.settings && state.settings.accessibility;

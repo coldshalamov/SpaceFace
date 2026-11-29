@@ -40,14 +40,16 @@ test('the drive-fan closure is a pure function of the clock it is fed', () => {
 
 test('syncEntityViews feeds simNow to the world-anchored closures', () => {
   const src = readFileSync(RENDERER, 'utf8');
-  assert.match(src, /const simNow = Number\.isFinite\(this\.state && this\.state\.simTime\)/);
+  // ONE WORLD CLOCK: the closures read the frame's presented moment, not the state mirror.
+  assert.match(src, /const worldFrame = getWorldFrame\(\);/);
+  assert.match(src, /const simNow = !headless \? worldFrame\.t/);
   assert.match(src, /updateRuntimeState\(entity, simNow\)/);
   assert.match(src, /updateDamageState\(entity, simNow\)/);
   assert.match(src, /updateDriveState\(entity, simNow\)/);
-  // The shield clock moved into the pooled helper; it still feeds state.simTime, so a pause
-  // holds the shell with the rest of the picture.
+  // The shield clock lives in the pooled helper and reads the same world moment, so a pause or a
+  // held world holds the shell with the rest of the picture.
   assert.match(src, /tickShieldShellClock\(this\._shipAuxPool, this\.state\)/);
-  assert.match(src, /setShieldShellClock\(material, state && state\.simTime, motionReduce\)/);
+  assert.match(src, /setShieldShellClock\(material, worldTime\(\), motionReduce\)/);
 });
 
 test('the per-entity motion block and flash decay ride the scaled presentation delta', () => {
@@ -55,7 +57,9 @@ test('the per-entity motion block and flash decay ride the scaled presentation d
   assert.match(src, /const presentElapsedS = presentationFrame && Number\.isFinite\(presentationFrame\.presentElapsedS\)/);
   assert.match(src, /_presentationFrameDt = Math\.max\(0, presentElapsedS \* presentationTs\)/);
   assert.match(src, /if \(entity && !farSpeck && presFrameDt > 0\)/);
-  assert.match(src, /updateShipPitchPresentation\(this\.state, this\._presentationFrameDt\)/);
+  // The motion block and ship tilt take the WorldFrame's delta: what the hulls advanced by.
+  assert.match(src, /const presFrameDt = !headless \? worldFrame\.dt/);
+  assert.match(src, /updateShipPitchPresentation\(this\.state, worldFrame\.dt, worldFrame\.t\)/);
   // No wall-clock dt feeds the micro-motion block: the old fallback would force a
   // motion step during the restore latch that is supposed to publish a held picture.
   assert.doesNotMatch(src, /const frameDt = this\._lastFrameDt \|\| 0\.016667/);
@@ -72,7 +76,7 @@ test('the factory self-animation lane follows the pushed presentation clock', ()
 
 test('prepareFrame publishes sim time to the factory lane the onBeforeRender drivers read', () => {
   const src = readFileSync(RENDERER, 'utf8');
-  assert.match(src, /setFactoryPresentationNow\(Number\(this\.state && this\.state\.simTime\)/);
+  assert.match(src, /setFactoryPresentationNow\(worldFrame\.free \? worldFrame\.phase : worldFrame\.t\)/);
   const factory = readFileSync(FACTORY, 'utf8');
   // The wall-clock consumers (nav blinkers, spinning gems, engine flicker) go through nowSec(),
   // which the presentation lane overrides when the renderer drives it.

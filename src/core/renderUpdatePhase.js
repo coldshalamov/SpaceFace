@@ -11,6 +11,7 @@ import { shouldFreezeFlightSubmit, shouldPresentPausedPhotoFrame } from './prese
 import { publishSceneTruthPlayStep } from '../testing/sceneTruthHook.js';
 import { presentProExperiencesFrame, releaseProExperiencesPresentation } from '../features/proExperiencesBrowser.js';
 import { attachSectorDimmer, applySectorDimmer } from '../render/sectorDimmer.js';
+import { beginWorldFrame } from '../render/worldFrame.js';
 
 installNpcJobLiveSignatureDraw(liveVfx);
 import {
@@ -61,6 +62,7 @@ export function runRenderUpdatePhase({
   if (presentationFrame?.workerPicture || state?.render?.workerOpening || state?.render?.windowGpuParked
       || render?._contextLost === true) {
     const receipt = presentationFrame?.workerPicture?.receipt;
+    beginFreeWorldFrame(state, presentDt);
     if (presentationFrame) presentationFrame.worldSubmitted = !!receipt;
     record('render', 0);
     record('vfx', 0);
@@ -82,6 +84,7 @@ export function runRenderUpdatePhase({
   if (titleCinematic || heldDeathFrame) {
     // Preserve the framebuffer under the opaque title film or a held death frame.
     // The UI and feel still get their clocks. The world journal waits for the next prepare.
+    beginFreeWorldFrame(state, frameDt);
     if (presentationFrame) presentationFrame.worldSubmitted = false;
     record('render', 0);
     record('vfx', 0);
@@ -96,6 +99,7 @@ export function runRenderUpdatePhase({
     // lit world drawn here, in the game's one context, while the simulation stays stopped. A screen
     // that asked for nothing leaves the canvas exactly as it found it (pause keeps the held flight
     // frame), and the stage costs nothing at all.
+    beginFreeWorldFrame(state, frameDt);
     const stageStart = clock();
     let stageMs = 0;
     try {
@@ -240,6 +244,13 @@ function runFeelAndUi({ feel, ui, frameDt, feelFrameDt = frameDt, state, record,
     record('ui', 0);
   }
   return { feelError, uiError };
+}
+
+// ONE WORLD CLOCK: a frame that does not run the flight prepare (docked stage, menus, a held
+// frame, the worker picture) has no presented moment. Its decor free-runs on the wall step, so
+// everything that reads the WorldFrame still shares one delta. prepareFrame builds the flight frame.
+function beginFreeWorldFrame(state, wallDt) {
+  beginWorldFrame({ wallDt, free: true, fallbackS: Number(state && state.simTime) });
 }
 
 function noopPhase() {}

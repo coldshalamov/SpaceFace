@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { arcWireWidthScale, WEB_DEF_ID, WEB_LIMITS } from '../../combat/tetherWebs.js';
 import { resolveMasslineWebStrandProfile } from '../masslinePresentation.js';
+import { worldNowFor } from '../worldFrame.js';
 
 const SEGMENTS = 10;
 const STRANDS = 2;
@@ -94,7 +95,7 @@ export class TetherWebFx {
       const nx = -dz / span, nz = dx / span;
       // A fresh catch briefly gains substance without moving the physical load curve.
       // A charged chord thickens on top of that, peaking where the energizing shot landed.
-      const baseWidth = 0.48 * (1 + 0.3 * tetherWebFormationAccent(link, state.simTime, motionReduce));
+      const baseWidth = 0.48 * (1 + 0.3 * tetherWebFormationAccent(link, worldNowFor(state), motionReduce));
       // Tension shapes the LAY, not the colour and not the gauge. A rope's turn count is fixed by
       // how it was laid; what a pull changes is how far the strands stand off the axis. So the two
       // physical strands collapse toward one taut line as the line is worked and bloom back out as
@@ -107,7 +108,7 @@ export class TetherWebFx {
         for (let i = 1; i <= SEGMENTS; i++) {
           const t = i / SEGMENTS;
           const width = baseWidth * arcWireWidthScale(
-            link, state.simTime, a.pos.x, a.pos.z, b.pos.x, b.pos.z, t,
+            link, worldNowFor(state), a.pos.x, a.pos.z, b.pos.x, b.pos.z, t,
           );
           const envelope = Math.sin(Math.PI * t);
           const braid = Math.sin(t * turn + phase) * lay.braidAmplitude * envelope;

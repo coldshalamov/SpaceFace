@@ -20,6 +20,7 @@ import { FIELD_LIFECYCLES, smooth01 } from './forceLanguage/effectLifecycle.js';
 import { FlowEnvironment } from './forceLanguage/flowEnvironment.js';
 import { BombFlowSurface, createBombFlowPrecompileMesh } from './forceLanguage/bombFlowSurface.js';
 import { ForceParticleFlow } from './vfx/forceParticleFlow.js';
+import { worldNowFor } from './worldFrame.js';
 
 // Connected basins, throats and truthful boundaries share one CPU surface draw.
 // Singularity channels use a smooth static GPU mesh; transported matter has one lazy parcel draw.
@@ -338,7 +339,7 @@ export class BombPresentationBatch {
       camera.updateMatrixWorld();
       this.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     }
-    const now = Number(state.simTime) || 0;
+    const now = Number(worldNowFor(state)) || 0;
     const accessibility = resolveVfxAccessibilityProfile(state.settings);
     const moving = !state.settings?.video?.motionReduce;
     const brightness = accessibility.id === 'full' ? 1 : 0.62;

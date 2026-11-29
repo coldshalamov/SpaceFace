@@ -1,5 +1,5 @@
 import { npcPropulsionVisible } from './npcPropulsionOwnership.js';
-import { presentedAdvanceRatio } from './presentedClock.js';
+import { getWorldFrame, noteWorldLayer, worldNowFor } from './worldFrame.js';
 import { isLatchActor,latchNinePropulsionAwake,createLatchNinePlumeBatch } from './latchNineVisuals.js';
 import { createParticlePriorityIndex } from './particlePriorityIndex.js';
 // VFX system (ARCHITECTURE §2.4, §4.4; design/specs/10). A purely-cosmetic presentation layer.
@@ -1004,15 +1004,13 @@ const DOCTRINE_TELL_MIN_LIFE = 0.5;
 const DOCTRINE_TELL_PULSE = 0.11;
 
 
-// Optional subsystem cadence (Hz) — runs at the stated Hz when active, slept when inactive.
+// Optional subsystem cadence (Hz) for EMISSION and re-plans only; anything that moves runs every frame.
 // The player Hitch continuous plume is intentionally NOT cadence-gated: it is ship-attached
 // nozzle geometry, and lagging pose updates at high speed creates a ghosted double thruster.
-const VFX_SEAM_MARKERS_HZ = 20;
 // Loot magnet comet trails. The magnet itself is real physics (src/systems/mining.js: range 420,
 // accel 900 wu/s², velocity-inheriting homing) and it already works — but a drop flying home looked
 // like a small drifting rock, so the single most repeated reward in the game read as nothing. This
-// draws it as light. Cadence-gated and fully asleep when nothing is homing.
-const VFX_LOOT_MAGNET_HZ = 24;
+// draws it as light. Fully asleep when nothing is homing.
 // Tractor physics still reaches 420–780 WU. Trails only paint on the live table, and never
 // farther than TABLE_LOOT_MAGNET_CAP_WU even on a zoomed-out wide lens. Off-table pull stays
 // real and dim. The tractor cap is player-centered; the glass cull uses the live look-at.
@@ -1176,14 +1174,10 @@ const RIBBON_MIN_SAMPLE_SPACING_WU = 2.0;
 const RIBBON_DISCONTINUITY_FLOOR_WU = 160;
 export const RIBBON_DISCONTINUITY_MAX_WU = 640;
 export const RIBBON_NPC_OWNER_CAP = 8;
-const VFX_PROJECTILE_TRAILS_HZ = 45;
 // Seam and station-side draw range follow the live table (tableVfxDrawWuFromState).
-// Ambient station movers are event-driven, pooled VFX. Twelve pose writes per second is enough for
-// their slow docking/orbit paths and leaves the ordinary frame asleep when no side-event is active.
-const VFX_STATION_SIDE_EVENTS_HZ = 12;
+// Ambient station movers are event-driven, pooled VFX, posed every frame while a side-event is active.
 // Row 493: the held-key preview re-plans this often; between plans its rings follow their bodies.
 const VFX_POWER_PREVIEW_HZ = 15;
-const VFX_FIELD_GEOM_HZ = 30;
 // NPC work signatures ("The Working Light"). Same 12 Hz as the station movers: the underlying job
 // phases change on the order of seconds, so a faster pose write would buy nothing, and the shared
 // cadence keeps the two ambient layers from beating against each other. Slept entirely when no live
@@ -1714,11 +1708,8 @@ export const vfx = {
     // Tier-1 causal counter sink, refreshed per update frame. Null while counters are disabled, so
     // the spawn hot paths pay one null check and nothing else (perfCounters zero-cost contract).
     this._tier1Spawn = null;
-    this._cadenceSeam = 0;
     this._cadenceRibbon = 0;
     this._ribbonTrailsEnabledLast = null;
-    this._cadenceProjectileTrail = 0;
-    this._cadenceLootMagnet = 0;
     this._cadenceMomentumSink = 0;
     this._momentumSinkPlanScratch = createMomentumSinkVfxPlanScratch();
     this._momentumSinkInputScratch = {
@@ -1744,7 +1735,6 @@ export const vfx = {
     this._momentumSinkQuietSeq = -1;
     this._momentumSinkParticleStart = new THREE.Color(MOMENTUM_SINK_VFX_COLORS.particleStart);
     this._momentumSinkParticleEnd = new THREE.Color(MOMENTUM_SINK_VFX_COLORS.particleEnd);
-    this._cadenceStationSideEvent = 0;
     this._lootMagnetLive = 0;
     // Quiet settled flight: empty pickups+payloads buckets still paid player
     // resolve + dual indexedTypeScan every tick. Latch after first empty-bucket
@@ -4421,7 +4411,7 @@ export const vfx = {
     if (tgt && (p.hullHit || p.armorHit) && p.weaponId !== 'wpn_incinerator_m' && bodyHitEnabled()) {
       const maxHull = Number(tgt.hullMax) || 0;
       const power = maxHull > 0 ? Math.min(1, 0.45 + ((Number(p.amount) || 0) / maxHull) * 4) : 0.7;
-      hullHitFlashBook.noteHit(tgt.id, Number(this.state && this.state.simTime) || 0, power);
+      hullHitFlashBook.noteHit(tgt.id, Number(this.state && worldNowFor(this.state)) || 0, power);
     }
     const fid = (tgt && tgt.factionId) || p.factionId || null;
     const impactProfile = resolveImpactPresentationProfile(p && p.weaponId, p);
@@ -4474,7 +4464,7 @@ export const vfx = {
       const cueKey = p.weaponId === 'wpn_incinerator_m' && p.origin?.beamKey
         ? `${String(p.attackerId)}:thermal-hit:${p.origin.beamKey}`
         : `${String(p.attackerId)}:${String(p.targetId)}:${String(p.weaponId)}`;
-      const now = Number(this.state && this.state.simTime) || this._t;
+      const now = Number(this.state && worldNowFor(this.state)) || this._t;
       if (!p.brokeShield && now < (this._beamDamageCueNext.get(cueKey) || 0)) return;
       this._beamDamageCueNext.set(cueKey, now + 0.08);
       if (p.weaponId === 'wpn_incinerator_m' && !p.shieldAbsorbed && !p.brokeShield) {
@@ -4815,7 +4805,7 @@ export const vfx = {
     if (id === 'mining.seam.quality') {
       if (tags.includes('on_seam')) {
         this._miningSeamPulseId = p.targetId;
-        this._miningSeamPulseUntil = (this.state && this.state.simTime || 0) + 0.6;
+        this._miningSeamPulseUntil = (this.state && worldNowFor(this.state) || 0) + 0.6;
       } else if (this._miningSeamPulseId === p.targetId) {
         this._miningSeamPulseId = null;
       }
@@ -5433,7 +5423,7 @@ export const vfx = {
   },
 
   _causeNow() {
-    return Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : (this._t || 0);
+    return Number.isFinite(this.state && worldNowFor(this.state)) ? worldNowFor(this.state) : (this._t || 0);
   },
 
   _ensureCauseMarks() {
@@ -5711,7 +5701,7 @@ export const vfx = {
       severity,
       materialId,
       radiusWU,
-      simTime: Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : (this._t || 0),
+      simTime: Number.isFinite(this.state && worldNowFor(this.state)) ? worldNowFor(this.state) : (this._t || 0),
       vx: options.vx,
       vy: options.vy,
       vz: options.vz,
@@ -5772,7 +5762,7 @@ export const vfx = {
     const options = this._krakenDebrisOptions();
     options.occupantGeneration = receiptRecord ? receiptRecord.generation : occupantGenerationOf(live);
     return this._ironKrakenDebris.spawn(p, live, live?.mesh || live?.view?.root,
-      Number.isFinite(this.state?.simTime) ? this.state.simTime : this._t || 0,
+      Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : this._t || 0,
       options);
   },
 
@@ -5820,8 +5810,8 @@ export const vfx = {
    * light before the shockwave lands.
    */
   _scheduleDetonation(p, classId, scaledRadius, cause) {
-    const now = Number.isFinite(this.state && this.state.simTime)
-      ? this.state.simTime : (this._t || 0);
+    const now = Number.isFinite(this.state && worldNowFor(this.state))
+      ? worldNowFor(this.state) : (this._t || 0);
     const pos = this._posFrom(p, p && p.id);
     if (pos && this._scene) {
       this._emitOverloadFlare(pos, scaledRadius, p);
@@ -5906,8 +5896,8 @@ export const vfx = {
     // empty observe; wake via _scheduleDetonation / _resetPendingDetonations.
     // Soft-GPU fps not claimed.
     if (this._pendingDetonationsQuietEmpty) return;
-    const now = Number.isFinite(this.state && this.state.simTime)
-      ? this.state.simTime : (this._t || 0);
+    const now = Number.isFinite(this.state && worldNowFor(this.state))
+      ? worldNowFor(this.state) : (this._t || 0);
     let anyActive = false;
     for (let i = 0; i < list.length; i++) {
       const rec = list[i];
@@ -5964,7 +5954,7 @@ export const vfx = {
     }
     const list = this._dyingHulls || (this._dyingHulls = []);
     if (list.length >= DYING_TRAIL_CAP) list.shift();
-    const now = Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : (this._t || 0);
+    const now = Number.isFinite(this.state && worldNowFor(this.state)) ? worldNowFor(this.state) : (this._t || 0);
     list.push({
       wreckId: p.wreckId,
       victimId: p.victimId,
@@ -6064,7 +6054,7 @@ export const vfx = {
   _updateDyingHulls(dt) {
     const list = this._dyingHulls;
     if (!list || !list.length || !this._scene) return;
-    const now = Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : (this._t || 0);
+    const now = Number.isFinite(this.state && worldNowFor(this.state)) ? worldNowFor(this.state) : (this._t || 0);
     const reduced = this._isReduced();
     const cadence = reduced ? DYING_TRAIL_CADENCE_REDUCED_S : DYING_TRAIL_CADENCE_S;
     for (let i = list.length - 1; i >= 0; i--) {
@@ -6679,11 +6669,6 @@ export const vfx = {
     this._stationSideEventStarts++;
     this._lastStationSideEventKind = profile.id;
     this._getStationOperationVfx().acceptStation(slot, this.state);
-    // Wake on the next render frame without waiting a whole cadence interval.
-    this._cadenceStationSideEvent = Math.max(
-      this._cadenceStationSideEvent || 0,
-      1 / VFX_STATION_SIDE_EVENTS_HZ,
-    );
     return true;
   },
 
@@ -6706,7 +6691,6 @@ export const vfx = {
       for (let i = 0; i < slots.length; i++) this._retireStationSideEvent(slots[i]);
     }
     this._stationSideEventActive = 0;
-    this._cadenceStationSideEvent = 0;
   },
 
   _stationSideEventsRelevant() {
@@ -6833,7 +6817,7 @@ export const vfx = {
     const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
     return this._beaconLampLife.update(
       indexedTypeScan(this.state, 'radarContacts'),
-      Number.isFinite(this.state.simTime) ? this.state.simTime : this._t,
+      Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : this._t,
       accessibility.id !== 'full',
     );
   },
@@ -6913,7 +6897,7 @@ export const vfx = {
     } else if (p.targetId == null && state && state.playerId != null) {
       p.targetId = state.playerId;
     }
-    const nowS = state && Number.isFinite(state.simTime) ? state.simTime : this._t || 0;
+    const nowS = state && Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : this._t || 0;
     return this._lawHeatTelegraph.acceptScan(p, nowS);
   },
 
@@ -8076,7 +8060,7 @@ export const vfx = {
     const video = settings && settings.video;
     const access = settings && settings.accessibility;
     const reducedMotion = !!(video && video.motionReduce) || !!(access && access.flashReduce);
-    return pres.update(view, dt, { simTime: state.simTime, reducedMotion });
+    return pres.update(view, dt, { simTime: worldNowFor(state), reducedMotion });
   },
 
   _initMasslineSwingTrace() {
@@ -8719,7 +8703,7 @@ export const vfx = {
       if (!shedPlayer || shedPlayer.alive === false || !shedPlayer.pos) return;
       const shedAccess = resolveVfxAccessibilityProfile(state && state.settings);
       const shedReduced = shedAccess.id.includes('motion');
-      const shedSimTime = Number.isFinite(state.simTime) ? state.simTime : 0;
+      const shedSimTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
       const shed = resolveStormDepartureBeat(p, shedSimTime, shedReduced);
       if (!shed) return;
       const shedR = Math.max(4, shedPlayer.radius || 6);
@@ -8750,7 +8734,7 @@ export const vfx = {
     if (!player || player.alive === false || !player.pos) return;
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const reduced = accessibility.id.includes('motion');
-    const simTime = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const beat = resolveStormCrossingBeat(p, simTime, reduced);
     if (!beat) return;
     const r = Math.max(4, player.radius || 6);
@@ -8787,7 +8771,7 @@ export const vfx = {
     }
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const reduced = accessibility.id.includes('motion');
-    const simTime = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const entry = stormStaticTickPlan(
       simTime, types, presence,
       reduced ? STORM_STATIC_REDUCED_CADENCE_HZ : STORM_STATIC_CADENCE_HZ,
@@ -8868,7 +8852,7 @@ export const vfx = {
     const focus = (state.camera && state.camera.focus) || (player && player.pos) || { x: 0, z: 0 };
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const reducedMotion = accessibility.id.includes('motion');
-    const simTime = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const plans = resolveStormZonePlans(hazards, focus, simTime);
     const geometry = writeStormZoneGeometry(sz.scratch, plans, simTime, reducedMotion, 0.22);
     if (!(geometry.indexCount > 0)) {
@@ -8950,7 +8934,7 @@ export const vfx = {
     const hasProjection = !!state && Object.prototype.hasOwnProperty.call(state, 'dockingPresentation');
     const rows = hasProjection ? state.dockingPresentation?.rows : state?.physicsRuntime?.collisionProxies;
     const readout = hasProjection ? state.dockingPresentation?.readout : state?.dockingCorridor;
-    const now = Number.isFinite(state && state.simTime) ? state.simTime : 0;
+    const now = Number.isFinite(state && worldNowFor(state)) ? worldNowFor(state) : 0;
     const reduced = !!(state && state.settings && state.settings.video && state.settings.video.motionReduce);
     const gain = resolveVfxAccessibilityProfile(state && state.settings).flashOpacityScale;
     // Row arrays are rebuilt per sector (the diagnostics publish retains the array object), so an
@@ -9073,7 +9057,7 @@ export const vfx = {
     if (!lane) return false;
     const st = this._freightLaneState;
     const state = this.state;
-    const now = Number.isFinite(state && state.simTime) ? state.simTime : 0;
+    const now = Number.isFinite(state && worldNowFor(state)) ? worldNowFor(state) : 0;
     // Stale-truth guard: a missed clear can never leave a dead lane lit.
     if (st && st.litSince != null && now - st.litSince > 45) this._freightLaneState = null;
     const scratch = lane.scratch;
@@ -9183,7 +9167,7 @@ export const vfx = {
     const hasProjection = !!state && Object.prototype.hasOwnProperty.call(state, 'dockingPresentation');
     const rows = hasProjection ? state.dockingPresentation?.rows : state?.physicsRuntime?.collisionProxies;
     const readout = hasProjection ? state.dockingPresentation?.readout : state?.dockingCorridor;
-    const now = Number.isFinite(state && state.simTime) ? state.simTime : 0;
+    const now = Number.isFinite(state && worldNowFor(state)) ? worldNowFor(state) : 0;
     const reduced = !!(state && state.settings && state.settings.video && state.settings.video.motionReduce);
     const gain = resolveVfxAccessibilityProfile(state && state.settings).flashOpacityScale;
     if (rows !== af.lastRows) { af.layouts.clear(); af.lastRows = rows; }
@@ -9306,7 +9290,7 @@ export const vfx = {
     this._salvageLampIdleCadence += Number.isFinite(dt) ? dt : 0;
     if (sl.idle && this._salvageLampIdleCadence < 0.5) return sl.mesh.visible;
     this._salvageLampIdleCadence = 0;
-    const simTime = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const reduced = !!(state.settings && state.settings.video && state.settings.video.motionReduce);
     const gain = resolveVfxAccessibilityProfile(state.settings).flashOpacityScale;
     const scratch = sl.scratch;
@@ -9377,7 +9361,7 @@ export const vfx = {
     const vx = Number.isFinite(player.vel.x) ? player.vel.x : 0;
     const vz = Number.isFinite(player.vel.z) ? player.vel.z : 0;
     if (vx === 0 && vz === 0) return false;
-    const simTime = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const reduced = accessibility.id.includes('motion');
     const plan = resolveHullDustWakePlan({
@@ -9436,7 +9420,7 @@ export const vfx = {
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const arm = gateEmergenceArm(
       p, gates,
-      Number.isFinite(state.simTime) ? state.simTime : 0,
+      Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0,
     );
     this._gateEmergenceReduced = accessibility.id.includes('motion');
     this._gateEmergenceLastStep = null;
@@ -9460,7 +9444,7 @@ export const vfx = {
     const arm = this._gateEmergence;
     if (!arm) return false;
     const state = this.state;
-    const simTime = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const plan = gateEmergenceTickPlan(
       arm, simTime, this._gateEmergenceReduced === true, this._gateEmergenceLastStep,
     );
@@ -9488,7 +9472,7 @@ export const vfx = {
     const gas = this._suppressBreakupGas ? null : this._gas;
     const state = this.state;
     if (!gas || !state || !state.entities || !state.entities.get) return false;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const now = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const slot = engineWashSlot(now);
     // Candidates: ships whose plume is actually working. `_engineDriveFor` is the same read the
     // nozzles draw with, so the wash can never burn harder than the bell it belongs to.
@@ -9696,8 +9680,8 @@ export const vfx = {
     const mLocal = this._toLocalXZ(mxG, mzG, this._entityLocalXZ);
     const ax = aLocal.x, az = aLocal.z;
     const mx = mLocal.x, mz = mLocal.z;
-    const visualTime = Number.isFinite(this.state && this.state.simTime)
-      ? this.state.simTime
+    const visualTime = Number.isFinite(this.state && worldNowFor(this.state))
+      ? worldNowFor(this.state)
       : (this._t || 0);
     const masslineA11y = resolveMasslineAccessibilityPolicy(this.state && this.state.settings);
     const motionTime = masslineA11y.animateMotion ? visualTime : 0;
@@ -10045,7 +10029,7 @@ export const vfx = {
       return;
     }
     assertDynamicBufferOwnerWritable(sm.dynamicBufferOwner);
-    const simTime = state.simTime || 0;
+    const simTime = worldNowFor(state) || 0;
     const pulse = 0.82 + 0.18 * Math.sin(this._t * 4.2);
     const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
     let n = 0;
@@ -10646,7 +10630,7 @@ export const vfx = {
     // absorbs combat and mining together, oldest first. Each miner's receipt names its own
     // worked body so drone cuts stay attached to that moving rock.
     if (this._weaponPresenter && typeof this._weaponPresenter.stampMiningScar === 'function') {
-      const simTime = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : null;
+      const simTime = this.state && Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : null;
       const now = simTime != null ? simTime : (this._t || 0);
       if (!Number.isFinite(this._miningScarAt)) this._miningScarAt = -10;
       if (now - this._miningScarAt >= 0.6) {
@@ -11490,7 +11474,7 @@ export const vfx = {
       if (typeof this._scene.add !== 'function') return;
       this._shipMarkers = new ShipMarkers(this._scene);
     }
-    const time = Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
+    const time = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : 0;
     // The chevron points where the nose points: the front weapon socket relative to the hull.
     let heading = null;
     const me = this.state.entities && this.state.entities.get ? this.state.entities.get(this.state.playerId) : null;
@@ -11526,12 +11510,8 @@ export const vfx = {
       this._initFieldGeometry();
     }
     if (this._fieldGeom) {
-      // 30 Hz is enough for swept-surface growth; accumulated dt keeps envelopes in time.
-      // Only a steady, already-live field is throttled; wake/retire transitions run every frame.
-      const live = this._fieldGeomLast && this._fieldGeomLast.surfaces > 0 && this._fieldFlowRelevant();
-      const step = live ? this._consumeCadence('_cadenceFieldGeom', dt, VFX_FIELD_GEOM_HZ) : dt;
-      if (!live) this._cadenceFieldGeom = 0;
-      if (!live || step > 0) this._fieldGeomLast = this._fieldGeom.update(step, this.state);
+      // Swept surfaces grow every frame by the frame's own delta (no 30 Hz stepping).
+      this._fieldGeomLast = this._fieldGeom.update(dt, this.state);
       return this._fieldGeomLast;
     }
   },
@@ -11583,7 +11563,7 @@ export const vfx = {
     }
     if (this._kineticCatalystsFx) {
       this._kineticCatalystsFx.update(catalystView, {
-        simTime: state.simTime,
+        simTime: worldNowFor(state),
         reducedMotion: state.settings?.reducedMotion === true,
         reducedFlash: state.settings?.reducedFlash === true,
       });
@@ -11752,10 +11732,8 @@ export const vfx = {
       // Exception: the Massline cable is already in the scene from init and is the taut-line
       // picture. Skipping it here left TWO_BODY swings with a live tether and a dark chord.
       this._syncFrameMembrane();
-      const decorRatio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-      let freezeDt = frameDt * decorRatio;
+      const freezeDt = this._worldStep(frameDt);
       if (freezeDt > 0) {
-        if (freezeDt > 0.1) freezeDt = 0.1;
         this._t += freezeDt;
         if (this._tetherCableActive()) this._updateTetherCable(freezeDt);
         this._npcCableFx?.update(this.state);
@@ -11765,12 +11743,14 @@ export const vfx = {
     // Observe frameOriginSeq even if renderer already reprojected — same-origin is a no-op.
     this._syncFrameMembrane();
     this._ironKrakenDebris?.update(
-      Number.isFinite(this.state?.simTime) ? this.state.simTime : this._t || 0,
+      Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : this._t || 0,
       this._krakenDebrisOptions());
-    const decorRatio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-    let dt = frameDt * decorRatio;
+    // ONE WORLD CLOCK: every particle, trail, plume and presenter below advances by the seconds
+    // the drawn world advanced this frame (worldFrame.js) — the same delta the hulls moved by.
+    // A held world (dt 0) holds all of it; nothing here reads the wall clock or the state mirror.
+    const dt = this._worldStep(frameDt);
+    noteWorldLayer('vfx', dt);
     if (!(dt > 0)) return;
-    if (dt > 0.1) dt = 0.1; // clamp pauses/tab-switches so particles don't teleport
     this._t += dt;
     this._materialFieldLocalizer ||= ((x,z,out)=>this._toLocalXZ(x,z,out));
     publishMaterialFields(this._scene,this.state,this._materialFieldLocalizer);
@@ -11815,19 +11795,12 @@ export const vfx = {
     this._updateEngineFeelPuffs(dt);
     sub.ribbons = this._updateRibbonTrails(dt) ? 1 : 0;
     if (this._projectileTrailsRelevant()) {
-      const projWake = !this._projectileTrailsWereRelevant;
       this._projectileTrailsWereRelevant = true;
-      let projStep = this._consumeCadence('_cadenceProjectileTrail', dt, VFX_PROJECTILE_TRAILS_HZ);
-      if (projWake) {
-        this._cadenceProjectileTrail = 0;
-        projStep = Math.max(projStep, dt);
-      }
-      if (projStep > 0) {
-        this._emitProjectileTrails(projStep);
-        sub.projectileTrails = 1;
-      } else {
-        sub.projectileTrails = 0;
-      }
+      // Every frame, by the frame's own delta. The old 45 Hz whole-step cadence advanced the wakes
+      // 22/44/67 ms against 33/50/67 ms frames: the trails pumped while the bolts moved smoothly.
+      this._emitProjectileTrails(dt);
+      noteWorldLayer('projectile-trails', dt);
+      sub.projectileTrails = 1;
     } else {
       this._projectileTrailsWereRelevant = false;
       // Diag reset owned by `_projectileTrailsRelevant` on first empty observe
@@ -11904,14 +11877,9 @@ export const vfx = {
     sub.masslineLatchRim = this._updateMasslineLatchRim(dt) ? 1 : 0;
     this._updatePowerPreview(dt);
     if (this._stationSideEventsRelevant()) {
-      const stationStep = this._consumeCadence(
-        '_cadenceStationSideEvent',
-        dt,
-        VFX_STATION_SIDE_EVENTS_HZ,
-      );
-      sub.stationSideEvents = stationStep > 0 && this._updateStationSideEvents(stationStep) > 0 ? 1 : 0;
+      // Movers are posed every frame (the old 12 Hz pose writes stepped them along their paths).
+      sub.stationSideEvents = this._updateStationSideEvents(dt) > 0 ? 1 : 0;
     } else {
-      this._cadenceStationSideEvent = 0;
       sub.stationSideEvents = 0;
     }
     sub.ceresJobActions = this._updateCeresJobActionVfx(dt) > 0 ? 1 : 0;
@@ -11930,19 +11898,10 @@ export const vfx = {
       sub.seamMarkers = 0;
     } else if (this._seamMarkersRelevant()) {
       this._seamMarkersQuietHidden = false;
-      const seamWake = !this._seamMarkersWereRelevant;
       this._seamMarkersWereRelevant = true;
-      let seamStep = this._consumeCadence('_cadenceSeam', dt, VFX_SEAM_MARKERS_HZ);
-      if (seamWake) {
-        this._cadenceSeam = 0;
-        seamStep = Math.max(seamStep, dt);
-      }
-      if (seamStep > 0) {
-        this._updateSeamMarkers(seamStep);
-        sub.seamMarkers = 1;
-      } else {
-        sub.seamMarkers = 0;
-      }
+      // Markers ride their rocks every frame.
+      this._updateSeamMarkers(dt);
+      sub.seamMarkers = 1;
     } else {
       this._seamMarkersWereRelevant = false;
       this._sleepSeamMarkers();
@@ -11951,8 +11910,8 @@ export const vfx = {
     }
     // Loot magnet — drops being vacuumed in read as light flying at you.
     if (this._lootMagnetRelevant()) {
-      const lootStep = this._consumeCadence('_cadenceLootMagnet', dt, VFX_LOOT_MAGNET_HZ);
-      sub.lootMagnet = lootStep > 0 ? this._updateLootMagnet(lootStep) : (sub.lootMagnet || 0);
+      // Drops flying at the ship trail every frame.
+      sub.lootMagnet = this._updateLootMagnet(dt);
     } else {
       this._lootMagnetLive = 0;
       sub.lootMagnet = 0;
@@ -12018,7 +11977,7 @@ export const vfx = {
     this._updateDyingHulls(dt);
     this._updateTransitSweep(dt);
     sub.explosions = this._explosions.update(dt, this._explosionEmitter) > 0 ? 1 : 0;
-    this._explosionRupture?.update(Number.isFinite(this.state?.simTime) ? this.state.simTime : this._t, this.state?.settings);
+    this._explosionRupture?.update(Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : this._t, this.state?.settings);
     const cam = this.state && this.state.render && this.state.render.camera;
     const viewportH = this.state && this.state.render && this.state.render.viewport
       && this.state.render.viewport.height || 1000;
@@ -12067,8 +12026,8 @@ export const vfx = {
         this._gasQuietEmpty = false;
         // Phase runs on the SIM clock, never the display clock: a paused sim holds the gas still
         // while frames keep being produced. An empty pool costs one branch and uploads nothing.
-        const gasSimTime = this.state && Number.isFinite(this.state.simTime)
-          ? this.state.simTime
+        const gasSimTime = this.state && Number.isFinite(worldNowFor(this.state))
+          ? worldNowFor(this.state)
           : this._t;
         this._gas.setAccessibility(resolveVfxAccessibilityProfile(this.state && this.state.settings));
         this._gas.update(gasSimTime, cam);
@@ -12236,7 +12195,7 @@ export const vfx = {
         // Gravimetric funnel mote. The spiral sits on the live table disc, not a fixed
         // 200 WU ring that stays up after the glass has shrunk. Phase is still the drop id
         // plus sim time (resolveFunnelMoteStream); velocity aims at the bay.
-        const mote = resolveFunnelMoteStream(e.id, this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0, _funnelMoteScratch);
+        const mote = resolveFunnelMoteStream(e.id, this.state && Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : 0, _funnelMoteScratch);
         const t = mote.cycle;
         const spiralR = (1 - t) * 3.5;
         const mx = e.pos.x - pdx * t + Math.cos(mote.angle) * spiralR;
@@ -12324,7 +12283,7 @@ export const vfx = {
     if (!player || !player.pos) return 0;
     const wrecks = indexedTypeScan(state, 'wrecks');
     const slots = this._wreckWispSlots || (this._wreckWispSlots = new Map());
-    const simTime = Number.isFinite(state.simTime) ? state.simTime : (this._t || 0);
+    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : (this._t || 0);
     const tableWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
     const drawSq = tableWu * tableWu;
     let emitted = 0;
@@ -12464,8 +12423,8 @@ export const vfx = {
    */
   _emitGasAblation(entity, local, rot, heat) {
     if (!this._gas || !entity) return false;
-    const simTime = this.state && Number.isFinite(this.state.simTime)
-      ? this.state.simTime
+    const simTime = this.state && Number.isFinite(worldNowFor(this.state))
+      ? worldNowFor(this.state)
       : this._t;
     if (!this._gasAblationAt) this._gasAblationAt = new Map();
     const last = this._gasAblationAt.get(entity.id);
@@ -12697,6 +12656,20 @@ export const vfx = {
     return emittedTargets;
   },
 
+  // ONE WORLD CLOCK: seconds this frame's world advanced. The live loop begins a WorldFrame before
+  // every update; a headless caller that never begins one (tests, benches) is given its own dt.
+  _worldStep(callerDt) {
+    const frame = getWorldFrame();
+    if (frame.frame > 0 && frame.frame !== this._worldFrameSeen) {
+      this._worldFrameSeen = frame.frame;
+      return frame.dt;
+    }
+    const dt = Number.isFinite(callerDt) ? Math.max(0, callerDt) : 0;
+    return dt > 0.1 ? 0.1 : dt;
+  },
+
+  // EMISSION and re-plan cadence only (how often a lane spawns or re-plans). Anything that MOVES
+  // integrates the frame's dt every frame; never gate motion through this.
   _consumeCadence(field, dt, hz) {
     const stepTarget = 1 / Math.max(1, hz);
     let acc = this[field] || 0;
@@ -12744,7 +12717,7 @@ export const vfx = {
     const pulseId = this._miningSeamPulseId;
     const pulseUntil = this._miningSeamPulseUntil || 0;
     this._seamMarkersQuietPulseKey = pulseId != null ? `${pulseId}|${pulseUntil}` : '';
-    this._seamMarkersQuietAt = state && Number.isFinite(state.simTime) ? state.simTime : 0;
+    this._seamMarkersQuietAt = state && Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     this._seamMarkersQuietHidden = true;
   },
 
@@ -12760,7 +12733,7 @@ export const vfx = {
     const pulseUntil = this._miningSeamPulseUntil || 0;
     const pulseKey = pulseId != null ? `${pulseId}|${pulseUntil}` : '';
     if (pulseKey !== this._seamMarkersQuietPulseKey) return true;
-    const simTime = state && Number.isFinite(state.simTime) ? state.simTime : 0;
+    const simTime = state && Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     // Rock drift / slow approach safety: re-probe a few times per second.
     if (simTime - (this._seamMarkersQuietAt || 0) > 0.35) return true;
     const player = this.helpers && this.helpers.player
@@ -12791,7 +12764,7 @@ export const vfx = {
     // the latch also expires on a sim-time bound so a rock bumped onto a closing drift can't
     // hold a stale "false" while the player sits parked.
     const v = vfxMembershipVersion(state, VFX_SEAM_LANES);
-    const now = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60;
+    const now = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : (state.tick | 0) / 60;
     const last = this._seamRelCache;
     if (last && last.v === v && last.drawWu === drawWu && last.versionMode === (v !== null)) {
       const mdx = px - last.px;
@@ -13787,7 +13760,7 @@ export const vfx = {
           plumeAchievedPicture(driveInfo, this._actuatorsFor(player)),
           a11y,
           player,
-          this.state.simTime,
+          worldNowFor(this.state),
         );
         energy.plumeDrive = driveInfo.drive;
         energy.boostBlend = driveInfo.boost;
@@ -13852,7 +13825,7 @@ export const vfx = {
             plumeAchievedPicture(driveInfo, this._actuatorsFor(player)),
             a11y,
             player,
-            this.state.simTime,
+            worldNowFor(this.state),
           );
           energy.plumeDrive = Math.max(energy.plumeDrive || 0, driveInfo.drive);
           energy.boostBlend = driveInfo.boost;
@@ -13917,7 +13890,7 @@ export const vfx = {
             plumeAchievedPicture(driveInfo, this._actuatorsFor(player)),
             this._productionThrusterA11y || {},
             player,
-            this.state.simTime,
+            worldNowFor(this.state),
           );
         } else {
           fleet.setShipSockets(ship, this._productionPlumeSocketView, socketCount);
@@ -14631,7 +14604,7 @@ export const vfx = {
     out.reverse = pilotHoldsDrive ? 0 : reverse;
     out.retroOnly = retroOnly;
     out.brake = brake;
-    out.simTime = Number.isFinite(this.state?.simTime) ? this.state.simTime : 0;
+    out.simTime = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : 0;
     // The dying tell (inf-dying-drive): the same hull truth the smoke trail reads. A hull
     // without hull fields (set dressing, props) reads intact and never gutters.
     if (Number.isFinite(e.hullMax) && e.hullMax > 0 && Number.isFinite(e.hull)) {
@@ -14656,7 +14629,7 @@ export const vfx = {
 
   _updateEnvironmentMaterialVfx(dt) {
     if (!this._scene || this.state?.mode !== 'flight') return;
-    const now = Number(this.state.simTime) || 0;
+    const now = Number(worldNowFor(this.state)) || 0;
     if (Number.isFinite(this._environmentMaterialSampleAt)
       && now >= this._environmentMaterialSampleAt && now - this._environmentMaterialSampleAt < .12) return;
     this._environmentMaterialSampleAt = now;
@@ -14886,7 +14859,7 @@ export const vfx = {
         const tvx = e.vel.x || 0; const tvz = e.vel.z || 0;
         const tsp = Math.hypot(tvx, tvz);
         if (tsp > 6) {
-          const simT = Number(this.state && this.state.simTime) || 0;
+          const simT = Number(this.state && worldNowFor(this.state)) || 0;
           const off = corkscrewOffset(e.id, simT, tumble && tumble.spin, r);
           const px = -tvz / tsp; const pz = tvx / tsp;
           const cx = e.pos.x + px * off; const cz = e.pos.z + pz * off;
@@ -15698,7 +15671,7 @@ export const vfx = {
       return false;
     }
     const state = this.state;
-    const simTime = Number.isFinite(state.simTime) ? state.simTime : (this._t || 0);
+    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : (this._t || 0);
     const reduced = !!(state.settings && state.settings.video && state.settings.video.motionReduce);
     const flashReduced = !!(state.settings?.accessibility?.flashReduce || state.settings?.video?.flashReduce);
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
@@ -16010,7 +15983,7 @@ export const vfx = {
     const throttle = drive.throttle;
     const prev = this._engineFeelPrevThrottle || 0;
     this._engineFeelPrevThrottle = throttle;
-    const now = Number.isFinite(state.simTime) ? state.simTime : (this._t || 0);
+    const now = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : (this._t || 0);
     const a11y = resolveVfxAccessibilityProfile(state.settings);
     if (a11y.id === 'reduced-motion' || a11y.id === 'reduced-motion-and-flash') {
       this._engineFeelNextTurnPuffS = now;

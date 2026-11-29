@@ -142,7 +142,7 @@ function installRecorder(invulnOn) {
   const S = window.SF.state;
   const renderOwner = window.SF.registry?.get('render');
   const helpers = window.SF.ctx?.helpers;
-  const B = { rows: [], mirror: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], ships: {}, standIns: {}, censusMax: { onScreenStandIns: 0, solidUndrawn600: 0 },
+  const B = { rows: [], mirror: [], clock: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], ships: {}, standIns: {}, censusMax: { onScreenStandIns: 0, solidUndrawn600: 0 },
     kills: [], zeroHolds: [], zeroOpen: null, keys: Object.create(null),
     on: true, seenPrograms: -1, sample: {}, last: {}, invuln: invulnOn, hullMin: null };
   window.__bl = B;
@@ -283,6 +283,18 @@ function installRecorder(invulnOn) {
     // presented clock the ships are drawn at. A layer reading the mirror freezes for this long.
     if (isLive && Number.isFinite(presented) && Number.isFinite(S.simTime) && B.mirror.length < 400000) {
       B.mirror.push(+now.toFixed(1), +((presented - S.simTime) * 1000).toFixed(1));
+    }
+    // ONE WORLD CLOCK: the renderer publishes, per rendered frame, how far apart its world layers
+    // advanced (max − min of the seconds each one integrated). One clock means 0. Sampled with the
+    // fence's re-seat count and the worker's shed steps, so a pace dip can be told from a drift.
+    if (isLive && S.render && Number.isFinite(S.render.worldClockSpreadMs) && B.clock.length < 600000) {
+      B.clockN = (B.clockN | 0) + 1; if (B.clockN % 30 === 1) { try { B.clockShed = (laneNow()?.workerClockLastDiagnostics?.shedSteps) | 0; } catch (_) { /* diagnostic only */ } }
+      const shed = Number.isFinite(B.clockShed) ? B.clockShed : -1;
+      B.clock.push(+now.toFixed(1), +S.render.worldClockSpreadMs.toFixed(3), +(S.render.worldClockLeadDriftMs || 0).toFixed(2),
+        (S.render.worldClockSpreadFrames | 0), (S.render.worldClockJumps | 0), shed);
+      B.clockLast = { maxMs: S.render.worldClockSpreadMaxMs, worstLayer: S.render.worldClockSpreadWorstLayer, layers: S.render.worldClockSpreadLayers,
+        offFrames: S.render.worldClockSpreadOffFrames, frames: S.render.worldClockSpreadFrames, jumps: S.render.worldClockJumps,
+        leadDriftMaxMs: S.render.worldClockLeadDriftMaxMs, gapResets: fence && Number.isFinite(fence.gapResets) ? fence.gapResets : null, shedSteps: shed };
     }
     const r = S.render && S.render.renderer;
     const n = r && r.info && r.info.programs ? r.info.programs.length : -1;
@@ -468,7 +480,7 @@ function installRecorder(invulnOn) {
   };
   let drained = { rows: 0, loaf: 0, tasks: 0, samples: 0, events: 0, programs: 0, obs: 0 };
   B.drain = () => {
-    const out = { rows: B.rows.splice(0), mirror: B.mirror.splice(0), loaf: B.loaf.splice(0), tasks: B.tasks.splice(0), samples: B.samples.splice(0), events: B.events.splice(0),
+    const out = { rows: B.rows.splice(0), mirror: B.mirror.splice(0), clock: B.clock.splice(0), clockLast: B.clockLast || null, loaf: B.loaf.splice(0), tasks: B.tasks.splice(0), samples: B.samples.splice(0), events: B.events.splice(0),
       programs: B.programs.splice(0), obs: B.obs.splice(0), kills: B.kills.splice(0), zeroHolds: B.zeroHolds.splice(0), hullMin: B.hullMin };
     drained = null;
     return out;
@@ -911,11 +923,13 @@ console.log(summaryText(report));
 
 // ------------------------------------------------------------------ analysis (raw.ndjson -> report.analysis)
 function analyze(rep) {
-  const raw = { rows: [], mirror: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], kills: [], zeroHolds: [] };
+  const raw = { rows: [], mirror: [], clock: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], kills: [], zeroHolds: [] };
+  let clockLast = null;
   for (const line of readFileSync(RAW, 'utf8').split('\n')) {
     if (!line.trim()) continue;
     const d = JSON.parse(line);
     for (const k of Object.keys(raw)) if (Array.isArray(d[k])) for (const x of d[k]) raw[k].push(x);
+    if (d.clockLast) clockLast = d.clockLast;
   }
   if (UNTIL_S != null) { const lim = UNTIL_S * 1000; rep.analysisUntilS = UNTIL_S; const keep = []; for (let i = 0; i < raw.rows.length; i += 7) { if (raw.rows[i] > lim) break; for (let j = 0; j < 7; j++) keep.push(raw.rows[i + j]); } raw.rows = keep; raw.loaf = raw.loaf.filter((x) => x.at <= lim); raw.tasks = raw.tasks.filter((x) => x[0] <= lim); raw.samples = raw.samples.filter((x) => x.t <= lim); raw.events = raw.events.filter((x) => x.t <= lim); raw.programs = raw.programs.filter((x) => x.t <= lim); raw.kills = raw.kills.filter((x) => x.t <= lim); }
   const obs = [...raw.obs, ...(rep.obs || [])].filter((o) => o.to > o.from).sort((a, b) => a.from - b.from);
@@ -999,6 +1013,23 @@ function analyze(rep) {
     A.mirror = { frames: ages.length, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: sorted.length ? sorted[sorted.length - 1] : null,
       over100: ages.filter((x) => x > 100).length, over250: ages.filter((x) => x > 250).length,
       episodes250: episodes.length, worstEpisodes: episodes.sort((x, y) => y.maxMs - x.maxMs).slice(0, 8) };
+  }
+  // world clock spread: per rendered frame, max − min of the seconds each world layer integrated.
+  if (raw.clock.length) {
+    const W = 6; const spreads = []; let lastFrame = -1; let shedFirst = null; let shedLast = null;
+    for (let i = 0; i + W - 1 < raw.clock.length; i += W) {
+      const frame = raw.clock[i + 3]; if (frame === lastFrame) continue; lastFrame = frame; // one sample per rendered frame
+      spreads.push(raw.clock[i + 1]);
+      const shed = raw.clock[i + 5]; if (shed >= 0) { if (shedFirst == null) shedFirst = shed; shedLast = shed; }
+    }
+    const sorted = spreads.slice().sort((x, y) => x - y);
+    const q = (f) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))] : null;
+    A.clock = { frames: spreads.length, spreadMs: { p50: q(0.5), p95: q(0.95), p99: q(0.99), max: sorted.length ? sorted[sorted.length - 1] : null },
+      framesOver0: spreads.filter((x) => x > 0.01).length, runningMaxMs: clockLast ? +(+clockLast.maxMs).toFixed(3) : null,
+      worstLayer: clockLast ? clockLast.worstLayer || null : null, layers: clockLast ? clockLast.layers : null,
+      jumps: clockLast ? clockLast.jumps : null, leadDriftMaxMs: clockLast ? +(+clockLast.leadDriftMaxMs || 0).toFixed(2) : null,
+      fenceGapResets: clockLast ? clockLast.gapResets : null,
+      workerShedSteps: shedFirst != null ? shedLast - shedFirst : null };
   }
   // worker step windows
   { const windows = new Map();
@@ -1100,6 +1131,7 @@ function summaryText(rep) {
   L.push(`frames (live, all):   ${JSON.stringify(A.frames.allLive)}`);
   L.push(`worst 10 s by frame time: ${JSON.stringify(A.frames.worst10s)}`);
   if (A.mirror) L.push(`mirror age (presented minus main mirror): ${JSON.stringify(A.mirror)}`);
+  if (A.clock) L.push(`world clock spread (max-min across layers, per frame; one clock = 0): ${JSON.stringify(A.clock)}`);
   L.push(`world: ${JSON.stringify({ pace: A.world.pace, liveSeconds: A.world.liveSeconds, worst10s: A.world.worst10s, holds250: A.world.holdsCount, holds1000: A.world.holdsOver1000ms })}`);
   L.push(`worker: ${JSON.stringify({ ...A.worker, byWave: undefined })}`);
   L.push(`kill facts: ${JSON.stringify(A.killFacts ? { ...A.killFacts, worst: undefined, first: undefined } : null)}`);

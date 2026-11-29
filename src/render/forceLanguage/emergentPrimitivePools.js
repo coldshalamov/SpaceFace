@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { EMERGENT_TUNING } from '../../data/emergentPrimitives.js';
 import { sampleDischargeLifecycle, sampleFieldLifecycle } from './effectLifecycle.js';
 import { ForceParticleFlow } from '../vfx/forceParticleFlow.js';
+import { worldNowFor } from '../worldFrame.js';
 
 const TAU = Math.PI * 2;
 const CAPS = [64, 24, 16, 16];
@@ -489,7 +490,7 @@ export function createEmergentPrimitivePools() {
     group,arcs,rings,gels,prisms,particles,
     update(state,toLocal) {
       if(disposed)return counts;
-      const now=finite(state?.simTime,clock);
+      const now=finite(worldNowFor(state),clock);
       const rewound=now<clock,dt=Math.max(0,now-clock);
       const hadCurrent=arcs.count>0&&!rewound,hadPressure=rings.count>0&&!rewound;
       if(rewound){for(const family of slots)for(const slot of family)slot.key=null;particles.clear();}

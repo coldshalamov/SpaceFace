@@ -9,6 +9,7 @@ import { buildIronKrakenHullGeometry, buildIronKrakenPumpGeometry, IRON_KRAKEN_M
 import { buildIronKrakenArmGeometry } from './ironKrakenArmGeometry.js';
 import { sampleIronKrakenArm, ironKrakenArmRadius, ironKrakenBodyPose } from './ironKrakenMotion.js';
 import { createIronKrakenAttackVfx } from './ironKrakenAttackVfx.js';
+import { worldNowFor } from './worldFrame.js';
 
 export const IRON_KRAKEN_ARM_COUNT = 8;
 export const IRON_KRAKEN_LINKS_PER_ARM = 22;
@@ -217,7 +218,7 @@ export function createIronKrakenVisual(entity) {
       }
     }
     const fight=ironKrakenPresentationFight(state,liveEntity);
-    const time=Number.isFinite(state?.simTime)?state.simTime:simTime;
+    const time=Number.isFinite(worldNowFor(state))?worldNowFor(state):simTime;
     const a11yKey=(a11y.reducedMotion?'m':'')+(a11y.reducedFlash?'f':'');
     ironKrakenAnimationPose(fight,time,a11y,pose);
     let fieldOwner=liveEntity;

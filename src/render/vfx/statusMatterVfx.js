@@ -15,6 +15,7 @@ import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ActionPrimitiveComposer } from './actionPrimitives.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
 import { queryAsteroidField } from '../../world/asteroidField.js';
+import { worldNowFor } from '../worldFrame.js';
 
 const TAU=Math.PI*2, STATUS_CAP=8, SINK_CAP=6;
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
@@ -87,7 +88,7 @@ export class StatusMatterVfx {
   }
   _touch(body,statusId,kind,active,state){
     if(this.disposed||!body||body.alive===false||!valid(body.pos)||!(active?.expiresTick>state.tick))return null;
-    const now=finite(state.simTime,this.time);
+    const now=finite(worldNowFor(state),this.time);
     if(now<this.time){this.clear();this.time=now;}
     const first=kind==='sink'?STATUS_CAP:0,last=kind==='sink'?this.slots.length:STATUS_CAP;
     let slot=null,oldest=null;
@@ -344,7 +345,7 @@ export class StatusMatterVfx {
   }
   update(state={}){
     if(this.disposed)return 0;
-    const now=finite(state.simTime,this.time);if(now<this.time)this.clear();
+    const now=finite(worldNowFor(state),this.time);if(now<this.time)this.clear();
     const dt=Math.max(0,now-this.time);this.time=now;
     if(!this.live&&!this.particles.live)return 0;
     const video=state.settings?.video,a11y=state.settings?.accessibility;

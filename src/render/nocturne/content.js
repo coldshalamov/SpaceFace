@@ -9,6 +9,7 @@ import {
   NOCTURNE_LIGHT_PROFILES, NOCTURNE_PROFILE_ALIASES, NOCTURNE_LUMINOUS_ASTEROID_TYPES,
 } from '../../data/nocturneLighting.js';
 import { NocturneProbes } from './probes.js';
+import { worldNowFor } from '../worldFrame.js';
 
 const LIMIT = NOCTURNE_CONTENT_LIMITS;
 const EMPTY = Object.freeze({});
@@ -406,7 +407,7 @@ export class NocturneContent {
     const player = state?.entities?.get?.(state.playerId);
     const center = player?.pos || options.center || null;
     if (this._clock >= LIMIT.censusSeconds) { this._clock = 0; this._census(state, options.meshes, center); }
-    const time = finite(state?.simTime, this._time);
+    const time = finite(worldNowFor(state), this._time);
     const reduced = options.reducedFlash === true;
     let dominant = state?.run?.phase === 'active' ? NOCTURNE_COMPOSITIONS.combat : NOCTURNE_COMPOSITIONS.vacuum;
     let dominantDistance = Infinity;

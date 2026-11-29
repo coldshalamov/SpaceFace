@@ -18,7 +18,6 @@
 
 import { resolveStationSideEventVfxProfile } from './stationSideEventVfx.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
-import { presentedAdvanceRatio } from './presentedClock.js';
 
 function hashId(id) {
   const s = String(id || '');
@@ -411,8 +410,7 @@ export function createInfrastructureMotionTracker() {
   function updateGateMotion(entity, mesh, simTime, frameDt, playerEntity, options = {}) {
     if (!entity || !mesh) return;
     const dt = Math.min(0.05, Math.max(0.001, frameDt));
-    const ratio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-    const animDt = dt * ratio;
+    const animDt = Math.max(0, frameDt); // the WorldFrame dt: 0 while the world is held
     const rec = getState(entity.id);
     noteBoundaryRoot(rec, mesh);
     const reducedMotion = typeof options.reducedMotion === 'boolean'
@@ -497,8 +495,7 @@ export function createInfrastructureMotionTracker() {
   function updateStationMotion(entity, mesh, simTime, frameDt, options = {}) {
     if (!entity || !mesh) return;
     const dt = Math.min(0.05, Math.max(0.001, frameDt));
-    const ratio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-    const animDt = dt * ratio;
+    const animDt = Math.max(0, frameDt); // the WorldFrame dt: 0 while the world is held
     const rec = getState(entity.id);
     noteBoundaryRoot(rec, mesh);
     const reducedMotion = typeof options.reducedMotion === 'boolean'
@@ -651,8 +648,7 @@ export function createInfrastructureMotionTracker() {
   function updateWreckMotion(entity, mesh, simTime, frameDt, options = {}) {
     if (!entity || !mesh) return;
     const dt = Math.min(0.05, Math.max(0.001, frameDt));
-    const ratio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-    const animDt = dt * ratio;
+    const animDt = Math.max(0, frameDt); // the WorldFrame dt: 0 while the world is held
     const rec = getState(entity.id);
     noteBoundaryRoot(rec, mesh);
     const reducedMotion = typeof options.reducedMotion === 'boolean'

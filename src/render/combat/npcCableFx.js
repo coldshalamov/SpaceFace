@@ -6,6 +6,7 @@ import {
   writeMasslineCenterline, writeMasslineRibbonSurface, writeMasslineCollarSurface,
 } from '../masslineCableSurface.js';
 import { createMasslineRibbonMaterial, updateEnergyMaterial } from '../energy/energyMaterials.js';
+import { worldNowFor } from '../worldFrame.js';
 
 const CAPACITY = 6;
 
@@ -151,7 +152,7 @@ export class NpcCableFx {
     const taut = load > 0.5;
     const slack = Number.isFinite(telemetry?.slack) ? telemetry.slack : Math.max(0, link.restLength - chord);
     const bow = Math.min(24, slack * 0.42) * Math.max(0.15, 1 - load);
-    const time = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const time = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const shiver = load * load * 0.52 * Math.min(1, chord / 40) * accessibility.motionAmplitudeScale;
     const input = this.profileInput;
     input.chord = chord; input.load = load; input.taut = taut;

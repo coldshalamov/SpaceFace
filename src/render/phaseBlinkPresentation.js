@@ -22,6 +22,7 @@ import {
   sampleDrain,
   wantedRange,
 } from './phaseBlinkLifecycle.js';
+import { worldNowFor } from './worldFrame.js';
 
 const SHADOW = new THREE.Color('#24101f');
 const RIFT_POOL = 6;
@@ -871,7 +872,7 @@ export function createPhaseBlinkPresentation() {
     },
     sync(state, playerMesh, toLocal, dt) {
       const flags = accessFlags(state);
-      const clock = integrateClock(clockPrev, state && state.simTime, dt);
+      const clock = integrateClock(clockPrev, state && worldNowFor(state), dt);
       clockPrev = clock.next;
       if (clock.rewind) {
         clearResidue(true);

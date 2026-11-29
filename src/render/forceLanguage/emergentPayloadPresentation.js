@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { EMERGENT_POOL, EMERGENT_TUNING } from '../../data/emergentPrimitives.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
+import { worldNowFor } from '../worldFrame.js';
 
 const TAU = Math.PI * 2;
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
@@ -140,7 +141,7 @@ export class EmergentPayloadPresentation {
 
   update(dt, state = {}) {
     if (this.disposed) return;
-    const now = finite(state.simTime, this.time + Math.max(0, finite(dt)));
+    const now = finite(worldNowFor(state), this.time + Math.max(0, finite(dt)));
     const world = state.emergent;
     if (world !== this.world || now < this.time) { this.clear(); this.world = world; }
     this.time = now;

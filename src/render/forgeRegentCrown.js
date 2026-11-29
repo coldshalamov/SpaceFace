@@ -27,7 +27,6 @@
 import * as THREE from 'three';
 import { recordMountedRootForUnreadyScan } from './bloom.js';
 import { WORKS_FURNACE_HEAT } from './industrialMaterialFamilies.js';
-import { presentedAdvanceRatio } from './presentedClock.js';
 
 const CROWN_KIND = 'forge_crown';
 const PLATE_COUNT = 9;
@@ -229,8 +228,7 @@ export function createForgeCrownTracker() {
 
     const reduced = !!(options && options.motionReduce);
     const calmFlash = !!(options && options.flashReduce);
-    const ratio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-    const dt = Math.max(0, frameDt || 0) * ratio;
+    const dt = Math.max(0, frameDt || 0); // the WorldFrame dt
     rec.clock += dt;
 
     const alive = entity.alive !== false;

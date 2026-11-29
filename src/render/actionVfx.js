@@ -10,6 +10,7 @@ import { readFrameOrigin } from './frameCoordinates.js';
 import { modelTruthNozzleOrigin, modelTruthPlumeSocketName, modelTruthSocketWorld } from '../data/modelTruth.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
 import { chooseActionSlotVictim } from '../presentation/telegraphPriority.js';
+import { worldNowFor } from './worldFrame.js';
 
 const recipe=(verb,color,life=.65,extra={})=>Object.freeze({verb,life,
   primitive:actionPrimitiveForVerb(verb),continuous:verb==='repair'||verb==='transfer',...extra,
@@ -109,8 +110,9 @@ const PLAYER_TOOL_EVENTS=new Set(['beam:repaired','beam:transferred']);
 function validWatchRepair(p, state) {
   if (state.mode !== 'flight' || !p || typeof p.encounterId !== 'string' || !p.encounterId
     || typeof p.sectorId !== 'string' || p.sectorId !== state.world?.currentSectorId
-    || !Number.isFinite(p.simTime) || !Number.isFinite(state.simTime)
-    || state.simTime < p.simTime || state.simTime - p.simTime >= 0.45
+    // one-clock: a receipt-freshness gate, judged on the mirror clock the receipt was stamped by
+    || !Number.isFinite(p.simTime) || !Number.isFinite(state.simTime) // one-clock: receipt freshness gate
+    || state.simTime < p.simTime || state.simTime - p.simTime >= 0.45 // one-clock: receipt freshness gate
     || !Number.isSafeInteger(p.sourceId) || !Number.isSafeInteger(p.targetId)
     || p.sourceId === p.targetId
     || !Number.isSafeInteger(p.sourceGeneration) || !Number.isSafeInteger(p.targetGeneration)) return false;
@@ -167,7 +169,7 @@ export class ActionVfx {
     const contact=valid(p.contactPoint)?p.contactPoint:valid(p.pos)?p.pos:valid(p.position)?p.position:null;
     let pos=contact??target?.pos??well?.center??source?.pos;
     if(!valid(pos))return false;
-    const now=finite(state.simTime);
+    const now=finite(worldNowFor(state));
     let slot=null;
     for(const s of this.slots)if(s.event===name&&s.kind===(p.kind??null)&&s.id===id&&s.alive){slot=s;break;}
     if(slot&&now-slot.last<.14)return false;
@@ -402,7 +404,7 @@ export class ActionVfx {
   }
   update(state={}){
     if(this.disposed)return 0;
-    const now=finite(state.simTime,this.time),elapsed=Math.max(0,now-this.time);
+    const now=finite(worldNowFor(state),this.time),elapsed=Math.max(0,now-this.time);
     if(now<this.time)this.clear();this.time=now;
     if(!this.live&&!this.particles.live)return 0;
     const video=state.settings?.video,a11y=state.settings?.accessibility;

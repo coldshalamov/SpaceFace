@@ -9,6 +9,7 @@ import { CERES_JOB_ACTION_VFX_PROFILES } from '../ceresJobActionVfx.js';
 import { readFrameOrigin } from '../frameCoordinates.js';
 import { shouldDrawTableVfx, tableLookAtDelta, tableVfxDrawWuFromState } from '../tabletopPolicy.js';
 import { machineryPicture } from './effectsCause.js';
+import { worldNowFor } from '../worldFrame.js';
 
 const STATIONS=6,JOBS=8,TAU=Math.PI*2;
 const JOB_PROFILES=[CERES_JOB_ACTION_VFX_PROFILES.oreCut,CERES_JOB_ACTION_VFX_PROFILES.transfer,
@@ -71,7 +72,7 @@ export class StationOperationVfx {
   acceptStation(native,state){
     if(this.disposed||!native?.alive||!native.profile||!Object.hasOwn(COLORS,native.kind))return false;
     const s=this._claim('station',native.eventId??native,native);if(!s)return false;
-    s.profile=native.profile;s.born=finite(state.simTime)-native.age;s.last=s.born;
+    s.profile=native.profile;s.born=finite(worldNowFor(state))-native.age;s.last=s.born;
     s.recipe.life=native.duration;s.recipe.continuous=true;s.recipe.color.setHex(COLORS[native.kind]);
     this._measure(state.entities?.get?.(native.stationId),s.station,state);
     const mover=state.entities?.get?.(native.entityId);this._measure(mover,s.source,state);
@@ -81,7 +82,7 @@ export class StationOperationVfx {
     const profile=JOB_PROFILES[native?.profileIndex];
     if(this.disposed||!native?.alive||!profile||native.receiptId!==receipt?.receiptId)return false;
     const s=this._claim('job',native.receiptId,native);if(!s)return false;
-    s.profile=profile;s.born=finite(state.simTime)-native.age;s.last=s.born;
+    s.profile=profile;s.born=finite(worldNowFor(state))-native.age;s.last=s.born;
     s.recipe.life=profile.durationS;s.recipe.continuous=false;s.recipe.color.set(profile.color);
     const actor=state.entities?.get?.(receipt.actorId),target=state.entities?.get?.(receipt.targetId);
     this._measure(actor,s.source,state);this._measure(target,s.target,state);
@@ -215,7 +216,7 @@ export class StationOperationVfx {
     p._matter(s,age,reduced,s.profile.id==='salvage'||s.profile.id==='ore-cut'?'heat':'transfer',a,s.radius*1.7);
   }
   update(state){
-    if(this.disposed)return 0;const now=finite(state.simTime,this.time),dt=Math.max(0,now-this.time);
+    if(this.disposed)return 0;const now=finite(worldNowFor(state),this.time),dt=Math.max(0,now-this.time);
     if(now<this.time)this.clear();this.time=now;if(!this.live&&!this.particles.live)return 0;
     const video=state.settings?.video,a11y=state.settings?.accessibility;
     const reduced=!!(video?.motionReduce||a11y?.reducedMotion||a11y?.motionReduce||a11y?.motionPreference==='reduce');

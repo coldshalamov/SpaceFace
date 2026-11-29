@@ -1,4 +1,4 @@
-import { presentedAdvanceRatio, beginPresentedFrame } from './presentedClock.js';
+import { beginWorldFrame, getWorldFrame, noteWorldLayer, setWorldClockPublishTarget, worldPhase, worldTime } from './worldFrame.js';
 import { IS_DEV } from '../core/devMode.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
@@ -8065,14 +8065,14 @@ export async function waitForShipAuxPoolGrowth(pool) {
 export function tickShieldShellClock(pool, state) {
   if (pool) {
     pool.state = state;
-    pool.simTime = Number(state && state.simTime) || 0;
+    pool.simTime = worldTime();
   }
   const material = pool && pool.shield && pool.shield.material;
   if (!material) return 0;
   const video = state && state.settings && state.settings.video;
   const a11y = state && state.settings && state.settings.accessibility;
   const motionReduce = !!((video && video.motionReduce) || (a11y && (a11y.reducedMotion || a11y.motionReduce)));
-  return setShieldShellClock(material, state && state.simTime, motionReduce);
+  return setShieldShellClock(material, worldTime(), motionReduce);
 }
 
 // Presentation-owned lamp-flash latches live on state.render.lampFlashes
@@ -8339,7 +8339,7 @@ function shieldAuxAttrs(mesh) {
 
 export function syncShipAuxPools(pool, frameOrEntities, meshes, state = pool && pool.state) {
   if (!pool) return;
-  const now = Number(state && state.simTime) || (pool && Number(pool.simTime)) || 0;
+  const now = (pool && Number(pool.simTime)) || worldTime();
   const reducedFlash = !!(state && state.settings && (
     state.settings.video?.flashReduce
     || state.settings.accessibility?.flashReduce
@@ -10781,7 +10781,7 @@ export const render = {
           this._livingHullPresentation.attach(target);
           this._livingHullPresentation.sync(
             entity.data && entity.data.livingHull,
-            state.simTime,
+            worldTime(),
             entity,
           );
         }
@@ -22145,7 +22145,7 @@ export const render = {
       this._livingHullPresentation.attach(mesh);
       this._livingHullPresentation.sync(
         livingHull || entity.data && entity.data.livingHull,
-        state.simTime,
+        worldTime(),
         entity,
       );
     });
@@ -22196,7 +22196,7 @@ export const render = {
         generation: ent.occupantGeneration ?? null,
         until: Number.isFinite(payload.until)
           ? payload.until
-          : ((Number(state && state.simTime) || 0) + (Number(payload.duration) || 2.0)),
+          : (worldTime() + (Number(payload.duration) || 2.0)),
       });
     });
     onBus('traffic:nearMissFlash', (payload) => {
@@ -22209,7 +22209,7 @@ export const render = {
         generation: ent.occupantGeneration ?? null,
         until: Number.isFinite(payload.until)
           ? payload.until
-          : ((Number(state && state.simTime) || 0) + (Number(payload.duration) || 2.0)),
+          : (worldTime() + (Number(payload.duration) || 2.0)),
       });
     });
     onBus('station:dockLampFlash', (payload) => {
@@ -22223,7 +22223,7 @@ export const render = {
         generation: ent.occupantGeneration ?? null,
         until: Number.isFinite(payload.until)
           ? payload.until
-          : ((Number(state && state.simTime) || 0) + (Number(payload.duration) || 0.45)),
+          : (worldTime() + (Number(payload.duration) || 0.45)),
       });
     });
     onBus('camera:zoom', ({ delta, level }) => { if (level != null) cam.setZoom(level); else cam.setZoom(state.camera.zoom + (delta || 0)); });
@@ -22259,8 +22259,10 @@ export const render = {
     // the authored-motion clock must follow the same convention or a docked service deploy
     // renders its rest key for the whole job. Sim time still governs while it advances.
     this._authoredClockAdvance = createAuthoredClock({
-      simNow: () => Number(state.simTime) || 0,
-      wallNow: () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001,
+      // ONE WORLD CLOCK: the presented moment while flying, the world phase while it is held on
+      // purpose (docked yard work keeps moving).
+      simNow: () => worldTime(),
+      wallNow: () => worldPhase(),
       frozenByDesign: () => !!(state.ui && state.ui.docked) || state.mode !== 'flight',
     });
     this._authoredMotionUnbind = installAuthoredMotionBus(bus, {
@@ -29166,7 +29168,7 @@ export const render = {
       this._nemesisHullPresentations.set(mesh, owned);
     }
     owned.presentation.attach(mesh);
-    owned.presentation.sync(entity.data.livingHull, this.state.simTime, entity);
+    owned.presentation.sync(entity.data.livingHull, worldTime(), entity);
   },
 
   _releaseNemesisHullPresentation(mesh, entityId = null) {
@@ -29544,7 +29546,7 @@ export const render = {
       this._livingHullPresentation.attach(mesh);
       this._livingHullPresentation.sync(
         entity.data && entity.data.livingHull,
-        this.state.simTime,
+        worldTime(),
         entity,
       );
     }
@@ -32658,7 +32660,7 @@ export const render = {
         mesh.position.x + ox,
         mesh.position.z + oz,
         mesh.rotation.y,
-        this._presentationFrameDt,
+        getWorldFrame().dt,
         scratch,
       );
       mesh.position.x = scratch.x - ox;
@@ -32781,12 +32783,22 @@ export const render = {
     // simNow anchors every absolute-phase visual to the sim clock: fan/plume phases, armed-sweeps
     // and damage flicker freeze with the world instead of the wall clock. presFrameDt is the
     // time-effects-scaled frame delta prepareFrame derives — 0 under a hard freeze.
-    const simNow = Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : now;
+    // ONE WORLD CLOCK: every closure below reads this frame's moment and delta (worldFrame.js).
+    // A headless harness that calls this without ever beginning a frame keeps its own clock.
+    const worldFrame = getWorldFrame();
+    const headless = worldFrame.frame === 0;
+    const simNow = !headless ? worldFrame.t
+      : (Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : now); // one-clock: headless harness, no frame begun
+    noteWorldLayer('entity-closures', worldFrame.free || worldFrame.jumped || !Number.isFinite(this._worldPrevSimNow)
+      ? worldFrame.dt : simNow - this._worldPrevSimNow);
+    this._worldPrevSimNow = worldFrame.free ? NaN : simNow;
     // Authored-motion clips evaluate on the same clock the bus dispatches with — sim while it
     // advances, wall while the dock freeze holds simTime. Distinct from simNow on purpose:
     // fan/plume/damage flicker stay frozen with the world, yard work does not.
     const authoredNow = this._authoredClockAdvance ? this._authoredClockAdvance() : simNow;
-    const presFrameDt = Math.max(0, this._presentationFrameDt || 0);
+    const presFrameDt = !headless ? worldFrame.dt
+      : Math.max(0, this._presentationFrameDt || 0); // one-clock: headless harness, no frame begun
+    noteWorldLayer('entity-motion', presFrameDt);
     // rfx cosmeticCadence — settled craft pay ambient enrichment every COSMETIC_SYNC_PERIOD-th
     // frame, staggered by slot; craftCombatHot keeps combat-critical channels per-frame.
     const cosmeticCadenceOn = frameCostFixOn('cosmeticCadence');
@@ -33057,12 +33069,12 @@ export const render = {
         userData.sfHiddenFreezeLastShowSeq = this._viewSyncSeq || 0;
         // A fresh kill's hulk cools on sim time — uniform emissive fade on its own clones only.
         if (userData.hulkEmber) {
-          updateHulkEmber(userData.hulkEmber, this.state.simTime);
+          updateHulkEmber(userData.hulkEmber, simNow);
           // Spent: the hulk joins the cold material set its kind shares (?rfx=-coldHulks keeps
           // every hulk on its own clones), and its leaves join the cross-hulk instance pool
           // (?rfx=-hulkPool keeps them on direct draws). Under an in-run on/off measurement the
           // private clones are kept so the OFF side really draws them again.
-          if (frameCostFixOn('coldHulks') && hulkEmberSpent(userData.hulkEmber, this.state.simTime)) {
+          if (frameCostFixOn('coldHulks') && hulkEmberSpent(userData.hulkEmber, simNow)) {
             const live = globalThis.__sfRfx;
             settleColdHulk(mesh, { keepPrivate: !!(live && typeof live.coldHulks === 'boolean') });
             if (frameCostFixOn('hulkPool')) {
@@ -33166,7 +33178,9 @@ export const render = {
         const viewBand = classifyEntityViewBand(_viewBandOptions);
         // _viewBandOptions already carries forceInner; a middle band can only exist with it
         // false, so the pooled struct answers exactly like the callee's `{}` default.
-        const runClosures = shouldRunEntityClosures(viewBand, this.state.tick, slot, _viewBandOptions);
+        // Off-glass runway closures are throttled on the RENDER frame counter, never the mirror
+        // tick: the mirror stalls with worker replies and froze these in step with it.
+        const runClosures = shouldRunEntityClosures(viewBand, this._viewSyncSeq, slot, _viewBandOptions);
         // cosmeticCadence: settled cosmetic channels stagger by slot; the player and
         // off-switch keep every frame. Combat-live craft override this at the call site.
         const cosmeticDue = !cosmeticCadenceOn || isPlayer
@@ -33231,8 +33245,8 @@ export const render = {
             || entityIsMissionCritical(entity, this.state));
           if (shipTiered && !userData.shipLodSelection) userData.shipLodSelection = createShipLodState(userData.wholeShipLodActiveLevel);
           const desiredLod = shipTiered
-            ? userData.shipLodSelection.resolve(projectedPx, this.state.simTime, protectedShip)
-            : resolvePresentedLodLevel(userData.lod, projectedPx, this.state.simTime, isPlayer, typeName);
+            ? userData.shipLodSelection.resolve(projectedPx, simNow, protectedShip)
+            : resolvePresentedLodLevel(userData.lod, projectedPx, simNow, isPlayer, typeName);
           if (inFileTiers) userData.inFileShipTierLevel = desiredLod;
           // Retain: same hysteresis band ⇒ updateLod is a no-op for picture. Asteroid/station
           // paths otherwise re-traverse detail surfaces every frame; ships already self-retain.
@@ -33418,7 +33432,7 @@ export const render = {
         if (isPlayer && entity && this._livingHullPresentation) {
           this._livingHullPresentation.sync(
             entity.data && entity.data.livingHull,
-            this.state.simTime,
+            simNow,
             entity,
           );
         }
@@ -33437,17 +33451,17 @@ export const render = {
               out.z = pos.z;
               return out;
             },
-            this._presentationFrameDt,
+            presFrameDt,
           );
         }
         if (entity && runClosures && !farSpeck && userData.livingMachineAwake !== false
             && userData.updateWorldSitePresentation) {
-          userData.updateWorldSitePresentation(entity, this.state.simTime, _worldSiteA11y);
+          userData.updateWorldSitePresentation(entity, simNow, _worldSiteA11y);
         }
         // OVH-06b: the two-frame emissive flash on the struck hull (a private material clone swapped
         // in only while the flash is live; one slot scan per body per frame when idle).
         if (entity && !farSpeck) {
-          syncHullHitFlash(entity.id, mesh, this.state.simTime,
+          syncHullHitFlash(entity.id, mesh, simNow,
             resolveHitFlashAccessibility(this.state.settings).flashOpacityScale < 1);
         }
         if (entity && runClosures && userData.updateDamageState) {
@@ -35373,12 +35387,28 @@ export const render = {
     return 0;
   },
 
-  prepareFrame(alpha, frameDt, presentationFrame = null, cameraFrameDt = frameDt) {
-    // One drawn-world clock sample per frame; every decoration reads it (presentedClock.js).
-    const sfState = this.state;
-    beginPresentedFrame(typeof performance !== 'undefined' ? performance.now() : NaN, {
-      frozenByDesign: !!(sfState && ((sfState.ui && sfState.ui.docked) || sfState.mode !== 'flight')),
+  // ONE WORLD CLOCK (worldFrame.js): build this rendered frame's clock from the fence sample just
+  // taken. Docked, menus, loading and the opening hold have no presented moment: they free-run.
+  _beginWorldFrame(wallDt, hold) {
+    const state = this.state;
+    const fence = this._snapshotFence;
+    const flying = !hold && !!state && state.mode === 'flight' && !(state.ui && state.ui.docked);
+    const presentedS = flying && fence && fence.packCount > 0 ? fence.presentedTimeS : NaN;
+    const resets = fence && Number.isFinite(fence.gapResets) ? fence.gapResets : 0;
+    const jumped = resets !== (this._worldFrameGapResets | 0);
+    this._worldFrameGapResets = resets;
+    if (state && state.render) setWorldClockPublishTarget(state.render);
+    return beginWorldFrame({
+      wallDt,
+      presentedS,
+      leadS: Number.isFinite(presentedS) ? fence.leadTimeS : NaN,
+      fallbackS: Number(state && state.simTime), // one-clock: reported as t only while no fence moment exists
+      free: !Number.isFinite(presentedS),
+      jumped,
     });
+  },
+
+  prepareFrame(alpha, frameDt, presentationFrame = null, cameraFrameDt = frameDt) {
     this._racingCourseView?.frame();
     serviceCounterweightGeometryPreparation(this);
     this._notePicturePresent(presentationFrame);
@@ -35410,14 +35440,12 @@ export const render = {
     // live time-effects scale. A 30 Hz cap skips every other callback; per-callback dt made this
     // clock run at 0.9x wall speed (0.45x on 120 Hz), so the fence drifted and pinned to the oldest
     // pack. presentationRunner stamps the accumulated present elapsed.
-    const presentationTs = Number.isFinite(this.state && this.state.timeScale)
-      ? this.state.timeScale : 1;
+    // one-clock: the only reader of state.timeScale in the world path. It scales the wall step fed
+    // to the fence; every world layer then takes the fence's own delta through the WorldFrame.
+    const presentationTs = Number.isFinite(this.state && this.state.timeScale) ? this.state.timeScale : 1;
     const presentElapsedS = presentationFrame && Number.isFinite(presentationFrame.presentElapsedS)
       ? Math.max(0, presentationFrame.presentElapsedS) : this._lastFrameDt;
     this._presentationFrameDt = Math.max(0, presentElapsedS * presentationTs);
-    // Shared presentation clock for visualFactory self-animation (nav blinkers, spinning gems):
-    // sim time holds on pause/freeze and slows with hit-stop, so set pieces freeze with the world.
-    setFactoryPresentationNow(Number(this.state && this.state.simTime) || 0);
     if (this.renderer) {
       const data = this.renderer.userData || (this.renderer.userData = {});
       const firstFlight = this.state && this.state.mode === 'flight'
@@ -35990,10 +36018,9 @@ export const render = {
     } else {
       this._openingPictureHoldSinceMs = null;
     }
+    // ONE WORLD CLOCK: the opening hold draws a prepared still; its decor free-runs on the wall.
+    if (holdOpeningPicture) this._beginWorldFrame(frameDt, true);
     if (!holdOpeningPicture) {
-      tryPresentedCall(this, 'ship-pitch', () => {
-        updateShipPitchPresentation(this.state, this._presentationFrameDt);
-      });
       if (this._snapshotFence) {
         // ENGINE slice 3: the ship the camera rides is drawn at the stream's estimated now.
         if (typeof this._snapshotFence.setLeadEntity === 'function') {
@@ -36011,6 +36038,14 @@ export const render = {
           this._snapshotFence.beginBlendFrame(this._presentationFrameDt);
         }
       }
+      // ONE WORLD CLOCK: the fence has just chosen the moment this frame draws. Everything
+      // world-space below (and vfx.update after this call) advances by this one frame.
+      const worldFrame = this._beginWorldFrame(frameDt, false);
+      // Shared clock for visualFactory self-animation (nav blinkers, spinning gems).
+      setFactoryPresentationNow(worldFrame.free ? worldFrame.phase : worldFrame.t);
+      tryPresentedCall(this, 'ship-pitch', () => {
+        updateShipPitchPresentation(this.state, worldFrame.dt, worldFrame.t);
+      });
       this.syncEntityViews(alpha);
       if (this.state && this.state.render) this.state.render.interpolationAlpha = Number.isFinite(this._snapshotPresentationAlpha)
         ? Math.max(0, Math.min(1, this._snapshotPresentationAlpha)) : alpha;
@@ -36071,20 +36106,21 @@ export const render = {
     });
     tryPresentedCall(this, 'marrow-cone', () => syncMarrowCone(this));
     // The Bolus nose cone owns the player's bow light inside that sector; elsewhere it is ours.
-    tryPresentedCall(this, 'nocturne', () => this._nocturne?.prepare(frameDt, this.cam.obj,
+    // Arena lighting and the hero rim rake are world-space: they advance on the world frame.
+    tryPresentedCall(this, 'nocturne', () => this._nocturne?.prepare(getWorldFrame().dt, this.cam.obj,
       this._frameMembrane, this._meshes, !(this._marrowSpot && this._marrowSpot.intensity > 0),
       !!this._foundrySet));
     // DUST P3b — hero rim rake follows the presented player hull (no-op until flight).
     tryPresentedCall(this, 'hero-rig', () => this._heroRig
-      && this._heroRig.update(this.state, frameDt, this._frameMembrane, this._meshes));
+      && this._heroRig.update(this.state, getWorldFrame().dt, this._frameMembrane, this._meshes));
     tryPresentedCall(this, 'bolus-view', () => syncBolusView(this));
-    // EC-G11 one clock: the backdrop, parallax, far-plane life and post shader time advance with the
-    // drawn world (presentedClock.js), so a sim stall stills them with the ship instead of leaving
-    // live decor over a frozen frame.
-    const worldDt = frameDt * presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-    this._bgTime = (this._bgTime || 0) + worldDt * presentationTs;
+    // ONE WORLD CLOCK: the backdrop, parallax, far-plane life and post shader time advance by the
+    // frame's world delta (worldFrame.js), so they hold and move with the ships.
+    const worldDt = getWorldFrame().dt;
+    this._bgTime = (this._bgTime || 0) + worldDt;
+    noteWorldLayer('backdrop', worldDt);
     tryPresentedCall(this, 'foundry-run-reconcile', () => this._reconcileFoundrySetWithRun());
-    this._advanceFoundrySet(worldDt * presentationTs);
+    this._advanceFoundrySet(worldDt);
     if (!holdOpeningPicture && !holdLoadingGpu) {
       tryPresentedCall(this, 'backdrop', () => {
         if (this.spaceBg && this.spaceBg.update) this.spaceBg.update(frameDt, this._bgTime, this.cam.obj.position); // wall dt paces plate uploads; _bgTime is the drawn-world clock

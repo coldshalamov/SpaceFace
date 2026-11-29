@@ -25,7 +25,6 @@
 
 import * as THREE from 'three';
 import { recordMountedRootForUnreadyScan } from './bloom.js';
-import { presentedAdvanceRatio } from './presentedClock.js';
 
 import { invalidateAsteroidInstancePool, registerAsteroidBaseLeaf, releaseAsteroidInstancesForEntity } from './asteroidInstancePool.js';
 import { syncOpticCellSkin } from './opticCellPresentation.js';
@@ -555,8 +554,7 @@ export function createAsteroidMotionTracker() {
   function updateAsteroidMotion(entity, mesh, simTime, frameDt, options = {}) {
     if (!entity || !mesh) return;
     const dt = Math.min(0.05, Math.max(0.001, frameDt));
-    const ratio = presentedAdvanceRatio(typeof performance !== 'undefined' ? performance.now() : NaN);
-    const animDt = dt * ratio;
+    const animDt = Math.max(0, frameDt); // the WorldFrame dt: 0 while the world is held
     const rec = getState(entity.id);
     if (rec.boundaryRoot !== mesh) {
       dropBoundaryIndex(rec);

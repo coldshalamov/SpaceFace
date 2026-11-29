@@ -44,7 +44,8 @@ test('ship pitch uses the maintained ship-like domain and preserves exact craft 
   assert.equal(shipPitchCandidates(state), state.entityIndex.shipLike);
   assert.equal(updateShipPitchPresentation(state, 1), 2, 'frame dt is clamped while both indexed craft update');
 
-  const easing = 1 - Math.exp(-6 * 0.05);
+  // One world step is at most WORLD_DT_MAX_S (0.25 s); a longer delta is clamped to it.
+  const easing = 1 - Math.exp(-6 * 0.25);
   closeTo(boostingShip.pitch, -0.13 * easing, 'afterburner pitch cue');
   closeTo(cruiseDrone.pitch, -0.025 * easing, 'cruise pitch cue');
   assert.equal(unrelatedIndexedOut.pitch, 0,
