@@ -48,7 +48,7 @@ jobs:
             /test/intro-signal-remix*.test.mjs
             /scripts/build-bundle.mjs
             /scripts/lib/vercelReleaseBase.mjs
-            /assets/ui/generated/emblem/emblem.thumb.webp
+            /assets/ui/emblem/orrery-emblem.svg
             /styles/intro.css
             /styles/ui.css
             /styles/boot-instrument.css
@@ -106,7 +106,7 @@ jobs:
             /tools/cinematic/signal-remix*
             /assets/cinematics/boot-visualizer*
             /assets/cinematics/intro-visualizer.*
-            /assets/ui/generated/emblem/emblem.thumb.webp
+            /assets/ui/emblem/orrery-emblem.svg
             /styles/intro.css
             /styles/boot-instrument.css
             /styles/boot-visualizer.css

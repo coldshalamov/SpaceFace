@@ -27,7 +27,10 @@ const variants = {
   'fire-lance-heavy': ['fire-lance', 'M8.4 7.6H15.6'],
   'grip-heavy': ['grip', 'M1 17 4 21 M23 17 20 21'],
 };
-for (const [id, [base, extra]] of Object.entries(variants)) raw[id] = [...raw[base], P(extra)];
+for (const [id, [base, extra]] of Object.entries(variants)) {
+  let parts = null;
+  Object.defineProperty(raw, id, { enumerable: true, get: () => parts || (parts = [...markParts(base), P(extra)]) });
+}
 
 const equipment = {
   callin_smart_bomb: 'smart-bomb', callin_orbital_lance: 'orbital-lance',

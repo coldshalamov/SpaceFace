@@ -75,9 +75,9 @@ async function localPage(page, query) {
   html = html.replace('sources,timeoutMs:2500', 'sources:window.__localMedia,timeoutMs:2500');
   await page.setContent(html, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.boot-ring__emblem', { state: 'attached' });
-  const emblem = resolve(root, 'assets/ui/generated/emblem/emblem.thumb.webp');
+  const emblem = resolve(root, 'assets/ui/emblem/orrery-emblem.svg');
   if (await exists(emblem)) await page.locator('.boot-ring__emblem').evaluate((el, href) => el.setAttribute('href', href),
-    `data:image/webp;base64,${(await readFile(emblem)).toString('base64')}`);
+    `data:image/svg+xml;base64,${(await readFile(emblem)).toString('base64')}`);
 }
 async function open(page, query = '') {
   if (local) await localPage(page, query); else await page.goto(url + query, { waitUntil: 'domcontentloaded' });

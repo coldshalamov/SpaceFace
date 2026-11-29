@@ -32,7 +32,7 @@ jobs:
             /tools/cinematic/bake-boot-visualizer.mjs
             /assets/cinematics/intro-visualizer.*
             /assets/cinematics/boot-visualizer*
-            /assets/ui/generated/emblem/emblem.thumb.webp
+            /assets/ui/emblem/orrery-emblem.svg
             /styles/intro.css
             /styles/boot-instrument.css
             /styles/boot-visualizer.css
@@ -81,7 +81,7 @@ jobs:
           git rev-parse HEAD > .boot-proof/SOURCE_COMMIT.txt
           python3 - <<'PY'
           import glob, os, zipfile
-          patterns = ['src/ui/loading*.js', 'src/ui/introSignalRemix*.js', 'src/ui/boot*.js', 'src/ui/orrery/boot*.js', 'src/core/boot*.js', 'src/core/eventBus.js', 'styles/intro.css', 'styles/boot-instrument.css', 'styles/boot-visualizer.css', 'assets/ui/generated/emblem/emblem.thumb.webp', 'index.html', 'package.json', 'tools/cinematic/signal-remix*']
+          patterns = ['src/ui/loading*.js', 'src/ui/introSignalRemix*.js', 'src/ui/boot*.js', 'src/ui/orrery/boot*.js', 'src/core/boot*.js', 'src/core/eventBus.js', 'styles/intro.css', 'styles/boot-instrument.css', 'styles/boot-visualizer.css', 'assets/ui/emblem/orrery-emblem.svg', 'index.html', 'package.json', 'tools/cinematic/signal-remix*']
           with zipfile.ZipFile('.boot-proof/runtime-source.zip', 'w', zipfile.ZIP_DEFLATED) as z:
               for path in sorted({p for pattern in patterns for p in glob.glob(pattern) if os.path.isfile(p)}): z.write(path)
           PY

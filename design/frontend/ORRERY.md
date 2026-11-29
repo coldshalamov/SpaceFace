@@ -231,6 +231,20 @@ Real objects are produced art. Nothing below is drawn with CSS.
 Every generated image is kept with its prompt, seed/model and date in a manifest beside it
 (`assets/ui/generated/<set>/manifest.json`), sized for display at 2×, WebP.
 
+### The instrument hand (2026-11-29)
+
+The arsenal marks and the emblem are **generated**, never typed by eye: `src/ui/orrery/insignia.js` draws
+from a centre, so every ring is concentric and every burst a true rotation. The arsenal's first marks were
+hand-typed path strings; they came out off-centre, with guessed curves, and all in one stroke weight.
+
+- **Three weights**, the way an engraved dial is cut: `structure` 1.7, `form` 1.25, `hairline` .85.
+- **Solid tapered pointers** for anything that points, moves or pierces (a leaf, a compass point, an arrow).
+- Square caps and mitred joins. A mark ends where its geometry says it does.
+- The marks are `src/ui/orrery/arsenalMarks.js`. Redraw one there, then
+  `node scripts/export-arsenal-svg.mjs` (the `assets/ui/arsenal/` exports must match byte for byte).
+- The emblem is `assets/ui/emblem/orrery-emblem.svg`, drawn by `node scripts/build-emblem.mjs`.
+- Look at it before it lands: render the sheet at 96, 40 and 22 px. A mark nobody has looked at is not done.
+
 ## 6. Screen ideas
 
 The following compositions record design intent from the original pass. Treat them as options to
