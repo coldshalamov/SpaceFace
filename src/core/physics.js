@@ -44,7 +44,7 @@ import {
   proxyScaleFor,
   resolveCollisionProxyManifest,
 } from '../data/collisionProxyManifests.js';
-import { queuePhysicsImpulse, resolvePhysicsBodySpec, physicsBodyNativeReady } from './physicsAuthority.js';
+import { queuePhysicsImpulse, resolvePhysicsBodySpec, physicsBodyNativeReady, PHYSICS_NATIVE_BODY_FAILED_REASON } from './physicsAuthority.js';
 import { isAnchoredPhysicalBody, anchoredRecoilKey } from './physicalResponse.js';
 import { restoredCatalogStationAnchor } from '../save/catalogStationRestore.js';
 import { rapierRuntimeBlocked, rapierRuntimeBlockedRemainingMs } from './rapierCompatRuntime.js';
@@ -289,6 +289,7 @@ export const physics = {
       activityS2: 0,
       activityS3: 0,
       activityPhysicsBodies: 0,
+      nativeBodyQuarantines: [],
     };
   },
 
@@ -494,6 +495,32 @@ export const physics = {
     return !!receipt && receipt.state === state && receipt.tick === tick
       && usesSg02DynamicAuthority(state)
       && this._nativeStepCurrent(state, receipt.owner, receipt.world, receipt.epoch, receipt.tail, tick);
+  },
+
+  _despawnExhaustedSg02NativeBodies(state) {
+    const rows = this._sg02?.takeExhaustedNativeBodyRebuilds?.();
+    if (!rows?.length) return;
+    const removeEntity = this.helpers?.removeEntity;
+    for (const row of rows) {
+      const entity = row?.entity;
+      if (!entity || state.entities?.get(row.id) !== entity || entity.alive === false
+        || entity.occupantGeneration !== row.life) continue;
+      const diagnostic = {
+        kind: 'native-body-quarantined',
+        id: row.id,
+        type: entity.type,
+        life: row.life,
+        attempts: row.attempts,
+        tick: state.tick,
+        error: String(row.error || 'unknown native body construction failure').slice(0, 240),
+      };
+      const log = this._diag.nativeBodyQuarantines;
+      log.push(diagnostic);
+      if (log.length > 16) log.splice(0, log.length - 16);
+      if (typeof removeEntity === 'function') {
+        removeEntity(row.id, { reason: PHYSICS_NATIVE_BODY_FAILED_REASON });
+      }
+    }
   },
 
   canStepAuthoritativeWorld(state) {
@@ -1081,6 +1108,7 @@ export const physics = {
       return;
     }
     this._diag.sg02NativeSyncRefused = false;
+    this._despawnExhaustedSg02NativeBodies(state);
     if (phPreOn) { phPre.record('physics.sync', nowNs() - phPreT); phPreT = nowNs(); }
     this._reconcileCombatPhysicsBeforeStep();
     if (phPreOn) { phPre.record('physics.attachReconcile', nowNs() - phPreT); phPreT = nowNs(); }

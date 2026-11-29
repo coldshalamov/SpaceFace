@@ -291,6 +291,15 @@ const SG02_BODY_POOL_CAPACITY = 256;
 // Sentinel returned by _createRecord when the per-sync mint budget is exhausted and the
 // caller opted into deferral. The entity stays logically alive and retries next sync.
 const BODY_MINT_DEFERRED = Symbol('sg02.bodyMintDeferred');
+const ISOLATED_NATIVE_ALLOCATION_FAILURES = new WeakSet();
+function markIsolatedNativeAllocationFailure(error) {
+  if ((typeof error === 'object' && error !== null) || typeof error === 'function') {
+    ISOLATED_NATIVE_ALLOCATION_FAILURES.add(error);
+  }
+}
+function isIsolatedNativeAllocationFailure(error) {
+  return ISOLATED_NATIVE_ALLOCATION_FAILURES.has(error);
+}
 
 export const PLAYER_CONTACT_RESPONSE_FRACTION = 0.1;
 export const PLAYER_CONTACT_MAX_CRUISE_FRACTION = 0.10;
@@ -412,6 +421,7 @@ export class Sg02DynamicBodyOwner {
     this.attachments = new Map();
     this._suspendedAttachments = new Map();
     this._pendingNativeRebuilds = new Map();
+    this._exhaustedNativeBodyRebuilds = [];
     this._syncSerial = 0;
     this._stepSerial = 0;
     this._stepTelemetryDemand = false;
@@ -1466,7 +1476,11 @@ export class Sg02DynamicBodyOwner {
 
     this._writeSyncDiagnostics('layered', 0, staticCount, dynamicCount, version);
     publishOrchardPoseReceipts(this,ORCHARD_OWNER_CAPABILITIES.get(this));
-    if (requiredMissing?.some(entity => this.records.get(entity.id)?.entity !== entity)) return false;
+    // A required dynamic body whose isolated allocation failure is already in the rebuild
+    // ladder is quarantined, not a sync refusal: the rest of the roster may step without it.
+    // Only an unexplained missing record remains fatal here; owner/world mutation fences above
+    // still return false because they can corrupt shared native state.
+    if (requiredMissing?.some(entity => this._pendingNativeRebuilds.get(entity.id)?.entity !== entity)) return false;
   }
 
   _syncBoundDynamicRecord(rec, entity, id, body, type) {
@@ -3304,6 +3318,7 @@ export class Sg02DynamicBodyOwner {
     const pooled = poolKey ? this._takePooledBody(poolKey) : null;
     let body;
     let colliders;
+    let allocationFailure = null;
     try {
       if (pooled) {
         body = pooled.body;
@@ -3316,7 +3331,12 @@ export class Sg02DynamicBodyOwner {
         this._conformPooledBody(pooled, spec, poolGeo);
       } else {
         assertConstructionCurrent();
-        body = constructionWorld.createRigidBody(desc);
+        try {
+          body = constructionWorld.createRigidBody(desc);
+        } catch (error) {
+          allocationFailure = error;
+          throw error;
+        }
         if(recovery){recovery.body=body;recovery.bodyHandle=body.handle;}
         assertConstructionCurrent();
         let colliderDescs;
@@ -3330,7 +3350,13 @@ export class Sg02DynamicBodyOwner {
         colliders = [];
         for (const colliderDesc of colliderDescs) {
           assertConstructionCurrent();
-          const collider = constructionWorld.createCollider(colliderDesc, body);
+          let collider;
+          try {
+            collider = constructionWorld.createCollider(colliderDesc, body);
+          } catch (error) {
+            allocationFailure = error;
+            throw error;
+          }
           colliders.push(collider); // Retain allocation custody before the post-call fence.
           if(recovery){recovery.colliders.push(collider);if(recovery.colliderHandles)recovery.colliderHandles.push(collider.handle);}
           assertConstructionCurrent();
@@ -3364,10 +3390,20 @@ export class Sg02DynamicBodyOwner {
       }
       initializeOrchardFrame(this, entity, body, colliders, orchardPreparation);
     } catch (error) {
-      // Failed authored collider construction must not leave an unmanaged native body.
-      if (!recovery && body && this.world === constructionWorld && this._eventQueue === constructionQueue && constructionWorld.getRigidBody(body.handle) === body
+      // Failed authored body construction must not leave an unmanaged native body. A failure is
+      // entity-local only when it happened before native insertion or its partial body was
+      // completely rolled back here. Owner/world continuity, orchard allocation custody,
+      // snapshot adoption, and cleanup failures can corrupt shared native state, so they stay
+      // untagged and fail closed rather than being retried as one bad body.
+      let partialBirthRemoved = false;
+      if (!recovery && body && this.world === constructionWorld && this._eventQueue === constructionQueue
+        && constructionWorld.getRigidBody(body.handle) === body
         && (!orchardPreparation || !orchardAllocationClaimed(this, constructionWorld, constructionQueue, body, colliders))) {
-        if (this.world === constructionWorld && this._eventQueue === constructionQueue) constructionWorld.removeRigidBody(body);
+        constructionWorld.removeRigidBody(body);
+        partialBirthRemoved = true;
+      }
+      if (!recovery && ((error === allocationFailure && !body) || partialBirthRemoved)) {
+        markIsolatedNativeAllocationFailure(error);
       }
       throw error;
     }
@@ -3584,15 +3620,20 @@ export class Sg02DynamicBodyOwner {
     if (this.world.getRigidBody(rec.body.handle) === rec.body) this.world.removeRigidBody(rec.body);
   }
 
-  _queueNativeRebuildFailure(entity, error) {
+  _queueNativeRebuildFailure(entity, error, spec = null) {
     consumePhysicsCommand(entity);
     consumeProjectileContinuation(entity);
     this._pendingNativeRebuilds.set(entity.id, {
-      entity, life:entity.occupantGeneration, error,
+      entity, life:entity.occupantGeneration, error, dynamic: (spec || resolvePhysicsBodySpec(entity))?.dynamic === true,
       body:entity.physicsBody, proxy:entity.physicsBody?.collisionProxyManifest, revision:entity.physicsBody?.revision,
       attempts:1, lastAttemptSerial:this._syncSerial,
       failureReceipt:markPhysicsBodyNativeFailure(entity,this),
     });
+  }
+
+  takeExhaustedNativeBodyRebuilds() {
+    if (!this._exhaustedNativeBodyRebuilds.length) return [];
+    return this._exhaustedNativeBodyRebuilds.splice(0, this._exhaustedNativeBodyRebuilds.length);
   }
 
   _parkRecordAttachments(rec, preserveSpring = false) {
@@ -3626,7 +3667,7 @@ export class Sg02DynamicBodyOwner {
       }
       const body=entity.physicsBody,proxy=body?.collisionProxyManifest,revision=body?.revision;
       if (pending.body!==body || pending.proxy!==proxy || pending.revision!==revision) {
-        Object.assign(pending,{body,proxy,revision,attempts:0, failureReceipt:markPhysicsBodyNativeFailure(entity,this)});
+        Object.assign(pending,{body,proxy,revision,attempts:0,exhausted:false, failureReceipt:markPhysicsBodyNativeFailure(entity,this)});
       }
       const spec=resolvePhysicsBodySpec(entity);
       if (!spec || pending.attempts>=4 || pending.lastAttemptSerial===this._syncSerial) continue;
@@ -3639,7 +3680,20 @@ export class Sg02DynamicBodyOwner {
         this._applyCcdGate(next,entity);
         clearPhysicsBodyNativeFailure(entity,this,pending.failureReceipt);
         this._pendingNativeRebuilds.delete(id);
-      } catch (error) {pending.error=error;}
+      } catch (error) {
+        // See _createRecord: only a native allocation failure with complete partial-birth
+        // rollback is entity-local. Everything else stays fail-closed because retrying or
+        // stepping past it can publish torn shared owner/world state.
+        if (!isIsolatedNativeAllocationFailure(error)) throw error;
+        pending.error=error;
+        if (pending.dynamic === true && pending.attempts >= 4 && pending.exhausted !== true) {
+          pending.exhausted = true;
+          this._exhaustedNativeBodyRebuilds.push({
+            id, entity, life: pending.life, attempts: pending.attempts,
+            error: String(error && error.message ? error.message : error),
+          });
+        }
+      }
     }
     for (const [id, parked] of this._suspendedAttachments) {
       if (parked.owner.alive === false || parked.target.alive === false
@@ -3828,9 +3882,10 @@ export class Sg02DynamicBodyOwner {
           // keep the same line objects and earned spring state throughout the swap.
           let next;
           try {next = this._createRecord(entity, spec, rec);} catch (error) {
+            if (!isIsolatedNativeAllocationFailure(error)) throw error;
             this._parkRecordAttachments(rec,true);
             this._removeRecord(entity.id,rec);
-            this._queueNativeRebuildFailure(entity,error);
+            this._queueNativeRebuildFailure(entity,error,spec);
             return null;
           }
           for (const attachment of held) {
@@ -3871,7 +3926,8 @@ export class Sg02DynamicBodyOwner {
       }
       let next;
       try {next = this._createRecord(entity, spec, null, { budgeted: !requiredMint });} catch (error) {
-        this._queueNativeRebuildFailure(entity,error);
+        if (!isIsolatedNativeAllocationFailure(error)) throw error;
+        this._queueNativeRebuildFailure(entity,error,spec);
         return null;
       }
       if (next === BODY_MINT_DEFERRED) {

@@ -6,7 +6,7 @@ import { physics } from '../src/core/physics.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { createSimulation } from '../src/core/sim.js';
-import { queuePhysicsImpulse, writePhysicsControl } from '../src/core/physicsAuthority.js';
+import { physicsBodyNativeReady, queuePhysicsImpulse, writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
 
@@ -329,11 +329,13 @@ test('the layered roster retains unchanged solid bodies and reconciles hull iden
   }
 });
 
-test('the ordinary solve admits 13 required Wasps and withholds completion when native admission fails', async () => {
+test('the ordinary solve admits 13 required Wasps while one failed native birth is quarantined, retried, and despawned', async () => {
   const sim = createSimulation({ systems: [physics] });
   const owner = await nativeOwner();
   const { state } = sim;
   const facade = sim.registry.get('physics');
+  const destroyed = [];
+  sim.bus.on('entity:destroyed', (payload) => destroyed.push(payload));
   facade._sg02 = owner;
   state.mode = 'flight';
   state.run = { kind: 'survival', phase: 'active' };
@@ -342,31 +344,81 @@ test('the ordinary solve admits 13 required Wasps and withholds completion when 
     for (let i = 1; i <= 13; i++) {
       sim.spawn(makeEnemySpawnSpec('wasp_swarmer', 1, { x: i * 50, z: 0 }));
     }
-    state.tick = 1;
-    facade.update(DT, state);
+    const mover = state.entityList[0];
+    mover.vel.x = 45;
+    sim.step(DT);
     const ids = state.entityList.map(entity => entity.id);
     assert.equal(ids.length, 13);
     assert.deepEqual([...owner.records.keys()], ids);
     assert.equal(facade.hasCompletedAuthoritativeStep(state, 1), true);
 
     const refused = sim.spawn(makeEnemySpawnSpec('wasp_swarmer', 1, { x: 800, z: 0 }));
-    const previous = owner.world.createCollider;
+    const previousCollider = owner.world.createCollider;
+    const previousBody = owner.world.createRigidBody;
     const bodies = owner.world.bodies.len();
     const colliders = owner.world.colliders.len();
-    let creations = 0;
-    owner.world.createCollider = function (...args) {
-      if (++creations === 2) throw new Error('partial required native birth allocation');
-      return previous.apply(this, args);
+    let bodyAttempts = 0;
+    let colliderCalls = 0;
+    let collidersThisBody = 0;
+    owner.world.createRigidBody = function (...args) {
+      bodyAttempts++;
+      collidersThisBody = 0;
+      return previousBody.apply(this, args);
     };
-    state.tick = 2;
-    try { facade.update(DT, state); }
-    finally { owner.world.createCollider = previous; }
-    assert.equal(owner.records.has(refused.id), false);
-    assert.equal(owner.world.bodies.len(), bodies);
-    assert.equal(owner.world.colliders.len(), colliders);
-    assert.equal(owner.tick, 1);
-    assert.equal(facade.hasCompletedAuthoritativeStep(state, 2), false);
-    assert.equal(facade._diag.sg02NativeSyncRefused, true);
+    owner.world.createCollider = function (...args) {
+      colliderCalls++;
+      collidersThisBody++;
+      if (collidersThisBody === 2) throw new Error('partial required native birth allocation');
+      return previousCollider.apply(this, args);
+    };
+    const positions = [mover.pos.x];
+    const ownerTick = owner.tick;
+    try {
+      sim.step(DT);
+      assert.equal(bodyAttempts, 1);
+      assert.equal(colliderCalls, 2);
+      assert.equal(owner.records.has(refused.id), false);
+      assert.equal(owner.world.bodies.len(), bodies);
+      assert.equal(owner.world.colliders.len(), colliders);
+      assert.equal(owner.tick, ownerTick + 1);
+      assert.equal(facade.hasCompletedAuthoritativeStep(state, 2), true);
+      assert.equal(facade._diag.sg02NativeSyncRefused, false);
+      assert.equal(physicsBodyNativeReady(refused), false);
+      assert.ok(facade.serialize({ canonicalize: false }), 'a quarantined body must not block the save snapshot');
+      positions.push(mover.pos.x);
+      assert.ok(positions[1] > positions[0], 'other bodies keep moving while the failed birth is quarantined');
+
+      sim.step(DT);
+      assert.equal(bodyAttempts, 2, 'first later-tick retry');
+      assert.equal(refused.alive, true);
+      sim.step(DT);
+      assert.equal(bodyAttempts, 3, 'second later-tick retry');
+      assert.equal(refused.alive, true);
+      positions.push(mover.pos.x);
+      assert.ok(positions[2] > positions[1], 'the world keeps stepping through the retry ladder');
+
+      sim.step(DT);
+      assert.equal(bodyAttempts, 4, 'the ladder stops at four total attempts');
+      assert.equal(colliderCalls, 8, 'each attempt reaches the same partial second-collider failure');
+      assert.equal(state.entities.has(refused.id), false, 'the exhausted body is removed by the ordinary lifetime route');
+      assert.equal(owner.records.has(refused.id), false);
+      assert.equal(facade.hasCompletedAuthoritativeStep(state, 5), true);
+      positions.push(mover.pos.x);
+      assert.ok(positions[3] > positions[2], 'the world keeps stepping after the despawn');
+
+      const receipt = destroyed.find((payload) => payload?.entity === refused);
+      assert.equal(receipt?.reason, 'physics-native-body-failed');
+      assert.equal(receipt?.occupantGeneration, refused.occupantGeneration);
+      const diagnostic = facade._diag.nativeBodyQuarantines?.at(-1);
+      assert.equal(diagnostic?.id, refused.id);
+      assert.equal(diagnostic?.type, refused.type);
+      assert.equal(diagnostic?.attempts, 4);
+      assert.match(String(diagnostic?.error), /partial required native birth allocation/);
+      assert.ok(facade.serialize({ canonicalize: false }), 'the post-despawn world still exports for save');
+    } finally {
+      owner.world.createCollider = previousCollider;
+      owner.world.createRigidBody = previousBody;
+    }
   } finally {
     sim.dispose();
     owner.dispose();

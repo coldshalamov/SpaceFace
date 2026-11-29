@@ -61,6 +61,7 @@ import { isPlayerSaucer, SAUCER_DRIVE } from '../data/saucer.js';
 export const PHYSICS_COMMAND_SCHEMA_VERSION = 1;
 export const PHYSICS_BODY_SCHEMA_VERSION = 1;
 export const PHYSICS_TELEMETRY_SCHEMA_VERSION = 1;
+export const PHYSICS_NATIVE_BODY_FAILED_REASON = 'physics-native-body-failed';
 export const PHYSICS_BODY_RESPONSE_LIMITS = Object.freeze({ minScale: 0.25, maxScale: 8 });
 
 const COMMANDS = new WeakMap();
