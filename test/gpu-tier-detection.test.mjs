@@ -10,7 +10,6 @@ import { test } from 'node:test';
 import {
   detectGpu,
   dynResFloorForTier,
-  dynamicResolutionAllowedForTier,
   shouldSuggestIntegratedPreset,
 } from '../src/render/adaptiveQuality.js';
 
@@ -146,15 +145,6 @@ test('every ANGLE string classifies the same with the vendor field blank', () =>
     const blankVendor = detectGpu(fakeRenderer(renderer, '')).tier;
     assert.equal(withVendor, blankVendor, renderer);
   }
-});
-
-test('automatic resolution is available on every detected GPU tier', () => {
-  assert.equal(dynamicResolutionAllowedForTier('software'), true);
-  assert.equal(dynamicResolutionAllowedForTier('integrated'), true);
-  assert.equal(dynamicResolutionAllowedForTier('unknown'), true);
-  assert.equal(dynamicResolutionAllowedForTier('discrete'), true);
-  assert.equal(dynamicResolutionAllowedForTier(undefined), false);
-  assert.equal(dynamicResolutionAllowedForTier('mid'), false);
 });
 
 test('the newly integrated machines get the integrated floor and the preset suggestion', () => {

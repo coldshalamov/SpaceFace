@@ -1800,11 +1800,12 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         }
       }
       const displayHz = Number(state.render && state.render.displayHz) || 60;
-      // An integrated GPU on the Auto policy gets a stable 30 Hz presentation cadence. The authored
-      // picture is unchanged (bloom, Nocturne and particles all stay); the cap only stops the loop
-      // from presenting frames it cannot finish. A Manual preset or any explicit frame cap wins.
+      // An integrated GPU on the Auto policy gets a fixed 30 Hz presentation cadence for the whole
+      // session. The authored picture is unchanged (bloom, Nocturne and particles all stay); the cap
+      // only stops the loop from presenting frames it cannot finish. A Manual preset or any explicit
+      // frame cap wins. Nothing changes it from frame time (owner rule 2026-11-29).
       _frameCapArgs.cap = normalizeFrameCap(video.frameCap)
-        || autoPresentationCapFor(state.render && state.render.gpu, video, state.render);
+        || autoPresentationCapFor(state.render && state.render.gpu, video);
       _frameCapArgs.vsync = video.vsync !== false;
       _frameCapArgs.displayHz = displayHz;
       const effectiveCap = restoring

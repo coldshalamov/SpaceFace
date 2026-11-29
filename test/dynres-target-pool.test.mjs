@@ -85,12 +85,9 @@ function rendererHarness() {
   return { renderer, events, binds };
 }
 
-test('static: integrated tier may enable dynRes; bloom exposes setContentScale', () => {
-  assert.match(
-    RENDERER_SRC,
-    /_dynResAllowed\s*=\s*dynamicResolutionAllowedForTier\(\s*gpu\.tier\s*\)/,
-    'software + integrated + unknown must be allowed (adaptiveQuality.dynamicResolutionAllowedForTier)',
-  );
+test('static: no runtime resolution governor; bloom exposes setContentScale for the fixed software floor', () => {
+  assert.doesNotMatch(RENDERER_SRC, /createAdaptiveResolution|createGpuBudgetResolution|createSmoothDrsGovernor/,
+    'owner rule 2026-11-29: nothing rescales the picture from frame time during play');
   assert.match(BLOOM_SRC, /function setContentScale\s*\(/, 'bloom must expose setContentScale');
   assert.match(BLOOM_SRC, /uUvScale/, 'downsample/composite must remap UV for content sub-rects');
   assert.match(

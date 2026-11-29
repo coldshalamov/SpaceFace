@@ -14,7 +14,6 @@ import {
   QUALITY_PRESETS,
   applyQualityPreset,
   applyAutoQualityPreset,
-  adaptiveResolutionEnabledForSettings,
   autoPresentationCapFor,
   detectGpu,
   normalizeFrameCap,
@@ -37,8 +36,6 @@ test('default picture stays Medium — integrated is opt-in only', () => {
   assert.equal(state.settings.video.frameCap, 0);
   assert.equal(state.settings.video.dynamicResolution, false);
   assert.equal(state.settings.video.qualityMode, 'auto');
-  assert.equal(adaptiveResolutionEnabledForSettings({ tier: 'integrated' }, state.settings.video), false,
-    'owner rule 2026-11-29: Auto never rescales the picture to machine load (measured: 0.6 bought nothing at the 30 cap)');
   assert.equal(state.settings.video.particleQuality, 'medium');
   assert.ok(QUALITY_PRESETS.some((p) => p.id === 'integrated'), 'Integrated GPU preset is listed');
   assert.notEqual(DEFAULT_QUALITY_PRESET, 'integrated');
@@ -164,13 +161,11 @@ test('the automatic demo posture keeps Auto so the adaptive controller stays liv
   assert.equal(video.qualityMode, 'auto', 'the auto-applied preset must not persist a Manual choice');
   assert.equal(video.renderScale, 1, 'the auto posture keeps the native integrated scale');
   assert.equal(video.frameCap, 0,
-    'an Auto posture writes no explicit frame cap: the presentation governor picks 30 or 60');
+    'an Auto posture writes no explicit frame cap: the Auto policy applies its fixed 30');
   assert.equal(video.bloomLevels, 2, 'the authored two-level halo is restored');
   assert.equal(video.particleQuality, 'medium', 'the authored sky/particle tier is restored');
   assert.equal(video.sharpen, false, 'no legacy unsharp on a native frame');
   assert.equal(video.nocturne, true, 'authored Nocturne stays on');
-  assert.equal(adaptiveResolutionEnabledForSettings({ tier: 'integrated' }, video), false,
-    'owner rule 2026-11-29: the integrated profile draws at native resolution; only an explicit opt-in rescales');
   assert.equal(autoPresentationCapFor({ tier: 'integrated' }, video), 30,
     'the Auto policy owns the 30 Hz cap');
 });

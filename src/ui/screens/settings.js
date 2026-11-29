@@ -1016,19 +1016,7 @@ export const settingsScreen = {
       if (vd.renderGraph == null) vd.renderGraph = false;
       rowToggle('Render graph (GTAO + bloom)', () => !!vd.renderGraph, (v) => this._set(ctx, 'video', 'renderGraph', v));
       rowSlider('Render scale', () => vd.renderScale, 0.5, 2, 0.05, (x) => x.toFixed(2) + 'x', (v, persist) => this._set(ctx, 'video', 'renderScale', v, persist));
-      if (qualityMode === 'auto') {
-        rowToggle('Adaptive resolution', () => true, (enabled) => {
-          if (enabled) this._set(ctx, 'video', 'qualityMode', 'auto');
-          else {
-            this._set(ctx, 'video', 'qualityMode', 'manual');
-            this._set(ctx, 'video', 'dynamicResolution', false);
-          }
-        });
-      } else {
-        if (vd.dynamicResolution == null) vd.dynamicResolution = false;
-        rowToggle('Adaptive resolution', () => vd.dynamicResolution === true,
-          (enabled) => this._set(ctx, 'video', 'dynamicResolution', enabled));
-      }
+      // No "Adaptive resolution" row: nothing changes resolution during play (owner rule 2026-11-29).
       rowSlider('FOV', () => vd.fov, 35, 90, 1, (x) => Math.round(x) + '°', (v, persist) => this._set(ctx, 'video', 'fov', v, persist));
       rowSelect('Particle quality', () => vd.particleQuality, [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (v) => this._set(ctx, 'video', 'particleQuality', v));
       rowToggle('Engine trails', () => vd.engineTrails !== false, (v) => this._set(ctx, 'video', 'engineTrails', v));

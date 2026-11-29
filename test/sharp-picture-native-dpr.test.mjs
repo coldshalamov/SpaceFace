@@ -43,9 +43,8 @@ test('the parked viewport and live backing use the same pixel-ratio policy', () 
   assert.match(src, /const pixelRatio = rendererPixelRatio\(this\.state\);\s*this\.state\.render\.windowGpuParkedViewport = \{/);
 });
 
-test('automatic relief never softens the raster below the drawing buffer', () => {
-  assert.ok(constValue('INTEGRATED_RELIEF_RASTER_CAP') >= 1,
-    'integrated Auto relief keeps the full drawing buffer (fill relief buys nothing on a submission-bound frame)');
-  const maxLevel = constValue('HITCH_RELIEF_MAX_LEVEL');
-  assert.ok(maxLevel < 3, 'the hitch ladder stops at post-FX: the raster rung (level 3) stays unreachable');
+test('nothing softens the raster below the drawing buffer at runtime', () => {
+  // Owner rule 2026-11-29: the integrated relief and the hitch ladder were deleted; the preset's
+  // scale holds for the whole session.
+  assert.doesNotMatch(src, /INTEGRATED_RELIEF_RASTER_CAP|HITCH_RELIEF_|hitchReliefScale/);
 });

@@ -307,11 +307,14 @@ test('render graph keeps a native presentation buffer and applies configured sca
 
 test('static: applyRendererSize uses one route-owned scale and is used at boot + resize', () => {
   const body = extractFunctionBody(rendererSource, 'applyRendererSize');
-  assert.match(body, /pixelRatioCap/, 'applyRendererSize reads pixelRatioCap');
-  assert.match(body, /renderScale/, 'applyRendererSize reads renderScale');
-  assert.match(body, /graphOwnsScale[\s\S]*?\?\s*1\s*:/,
+  // The pixel-ratio policy (cap, renderScale, the graph's own scale) lives in rendererPixelRatio;
+  // applyRendererSize applies it. One policy function serves boot, resize and the parked viewport.
+  const policy = extractFunctionBody(rendererSource, 'rendererPixelRatio');
+  assert.match(body, /rendererPixelRatio\(state\)/, 'applyRendererSize applies the one pixel-ratio policy');
+  assert.match(policy, /pixelRatioCap/, 'the policy reads pixelRatioCap');
+  assert.match(policy, /renderScale/, 'the policy reads renderScale');
+  assert.match(policy, /graphOwnsScale[\s\S]*?\?\s*1\s*:/,
     'the graph route must not also apply renderScale at the drawing buffer');
-  assert.match(body, /dynResScale/, 'applyRendererSize reads dynResScale');
   assert.match(body, /setPixelRatio/, 'applyRendererSize writes setPixelRatio');
   assert.match(body, /setSize/, 'applyRendererSize writes setSize');
   assert.match(body, /getDrawingBufferSize/, 'applyRendererSize returns drawing buffer size');
@@ -319,9 +322,8 @@ test('static: applyRendererSize uses one route-owned scale and is used at boot +
     'dynResScale must not multiply into the drawing-buffer pixel ratio');
   assert.match(rendererSource, /setContentScale\s*\(\s*dyn\s*\)/,
     '_applySize must forward dynResScale to bloom.setContentScale');
-  assert.match(rendererSource,
-    /_dynResAllowed\s*=\s*dynamicResolutionAllowedForTier\(\s*gpu\.tier\s*\)/,
-    'dynRes allowed for software + integrated + unknown via dynamicResolutionAllowedForTier');
+  assert.doesNotMatch(rendererSource, /createAdaptiveResolution|createGpuBudgetResolution|createSmoothDrsGovernor/,
+    'owner rule 2026-11-29: no runtime resolution governor');
 
   assert.match(
     rendererSource,

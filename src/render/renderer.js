@@ -435,21 +435,10 @@ import {
 } from './precompile.js';
 import {
   detectGpu,
-  createAdaptiveResolution,
-  createGpuBudgetResolution,
-  createSmoothDrsGovernor,
-  SMOOTH_DRS_FLOOR,
-  COMBINED_READABILITY_FLOOR,
-  createAutoPresentationGovernor,
   shouldSuggestIntegratedPreset,
   applyAutoQualityPreset,
   DEFAULT_QUALITY_PRESET,
-  adaptiveFrameBudgetMs,
-  adaptiveFloorForCombinedScale,
-  adaptiveResolutionEligibleForState,
-  adaptiveResolutionEnabledForSettings,
   dynResFloorForTier,
-  dynamicResolutionAllowedForTier,
   qualityModeForVideo,
   softwareRendererEmergencyProfile,
 } from './adaptiveQuality.js';
@@ -8919,11 +8908,7 @@ export const POST_PROCESS_ROUTE = Object.freeze({
 export function selectGpuDrawTimingPolicy(owner, route) {
   if (route === POST_PROCESS_ROUTE.BLOOM) return 'bloom-passes';
   if (route !== POST_PROCESS_ROUTE.GRAPH || !owner._renderGraph) return 'frame-total';
-  const state = owner.state;
-  const governorActive = owner._gpuDrsArmed === true && frameCostFixOn('gpuDrs')
-    && state?.render?.dynResEligible === true && owner._adaptive?.isEnabled?.() === true
-    && adaptiveResolutionEnabledForSettings(state.render.gpu, state.settings?.video);
-  return governorActive ? 'frame-total' : 'graph-passes';
+  return 'graph-passes';
 }
 
 /**
@@ -9478,10 +9463,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
       try { residency.releaseOwner(residencyOwner, 'renderer-destroyed'); } catch (_) { /* best effort */ }
     }
   }
-  if (owner._adaptive?.setEnabled) {
-    try { owner._adaptive.setEnabled(false); } catch (_) { /* best effort */ }
-  }
-
   // Restore temporary diagnostic overrides before disposing the scene they reference.
   try { state?.render?.perfEntityIsolation?.restore?.(); } catch (_) { /* best effort */ }
   try { state?.render?.perfMaterialIsolation?.restore?.(); } catch (_) { /* best effort */ }
@@ -9613,7 +9594,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._envBakeScene = null;
   owner._lostEnvMap = null;
   owner._contextRecovery = null;
-  owner._adaptive = null;
   owner._sectorPaletteRig = null;
   owner._sectorPaletteTarget = null;
   owner._sectorLightingTarget = null;
@@ -11373,8 +11353,6 @@ export const render = {
               const glRestored = this.renderer.getContext && this.renderer.getContext();
               this._gpuTimers = createGpuTimers(glRestored);
               state.render.gpuTimers = this._gpuTimers;
-              // The resolution governor re-arms on the new timer set (it latches per set).
-              this._gpuDrsArmed = undefined;
             } catch (timerErr) {
               if (typeof console !== 'undefined') console.warn('[render] gpu timers recreate failed:', timerErr);
               this._gpuTimers = null;
@@ -12702,65 +12680,17 @@ export const render = {
         parallelCompile ? 'yes' : 'NO', timerCap && timerCap.available ? 'yes' : 'NO');
     } catch (_) { /* logging is best-effort */ }
 
-    // Per-tier floor for how far dynamic resolution may back off. Software rendering will never be
-    // fast, so let it drop much lower (and drop bloom); the real fix is a hardware context, surfaced
-    // to the player below.
+    // Owner rule 2026-11-29: nothing changes resolution, quality or the frame cap from frame time
+    // during play. The scene renders at the preset's scale for the whole session; the only
+    // automatic choice is the software-renderer emergency below, made once at boot. (The four
+    // runtime governors — frame-time resolution, GPU-budget resolution, smooth DRS and the 30/60
+    // presentation governor — were deleted; measured on the owner's iGPU at the 30 cap, 0.6 scale
+    // bought nothing because the frame is main-thread bound, and it blurred fights.)
     const dynFloor = dynResFloorForTier(gpu.tier);
     this._dynFloor = dynFloor;
-    this._adaptive = createAdaptiveResolution({
-      floor: dynFloor,
-      // Small bands (0.05) so a change of scale is not a visible pop; the controller's sustained
-      // miss, trial and back-off windows are the hysteresis.
-      step: 0.05,
-      initialScale: gpu.software === true ? dynFloor : 1,
-      apply: (s) => { this.state.render.dynResScale = s; this._applySize(); },
-    });
-    // GPU frame budget (adaptiveQuality.js createGpuBudgetResolution): where async GPU timer queries
-    // exist, the scene's internal resolution follows measured GPU time directly (about 12 ms a
-    // frame, 0.5-1.0, CAS upscale), whatever the main thread is doing. The frame-time controller
-    // above stays as the fallback for contexts with no timer extension. ?rfx=-gpuBudget turns the
-    // governor off. A scale change only moves the post chain's content sub-rect: no reallocation.
-    this._gpuBudget = createGpuBudgetResolution({
-      floor: dynFloor,
-      apply: (s) => {
-        this.state.render.dynResScale = s;
-        if (this._adaptive) this._adaptive.syncScale(s);
-        if (this.bloom && typeof this.bloom.setContentScale === 'function') this.bloom.setContentScale(s);
-        else this._applySize();
-      },
-    });
-    // Smooth hysteresis dynamic-resolution governor (DEMO-FRAME-1): uses GPU pass totals when
-    // available plus presented frame-time EMA, paired with single-pass composite upscale in
-    // bloom.js. Its 0.6 readability floor is its own (SMOOTH_DRS_FLOOR), not the shared 0.5
-    // tier/combined floor — the software tier keeps its deeper emergency floor instead.
-    // ?rfx=-drsSmooth hands control back to the _gpuBudget governor / frame-time controller.
-    this._smoothDrs = createSmoothDrsGovernor({
-      floor: gpu.software === true ? dynFloor : Math.max(SMOOTH_DRS_FLOOR, dynFloor),
-      initialScale: gpu.software === true ? dynFloor : 1,
-      apply: (s) => {
-        this.state.render.dynResScale = s;
-        if (this._adaptive) this._adaptive.syncScale(s);
-        if (this._gpuBudget) this._gpuBudget.syncScale(s);
-        if (this.bloom && typeof this.bloom.setContentScale === 'function') this.bloom.setContentScale(s);
-        else this._applySize();
-      },
-    });
-    this._gpuBudgetSeq = -1;
-    this._gpuBudgetDriving = false;
-    // Auto presentation cadence for integrated GPUs: 60 while the frame holds it, a steady 30 when
-    // it cannot (adaptiveQuality.js createAutoPresentationGovernor; read by presentationRunner).
-    this._presentGovernor = createAutoPresentationGovernor();
-    this._presentGovernorAt = 0;
-    state.render.autoPresentCap = this._presentGovernor.getCap();
-    this._adaptiveSample = { eligible: false, targetMs: 1000 / 60 };
-    // Auto quality adapts internal resolution on every GPU class; manual settings keep their
-    // explicit dynamicResolution choice. The preallocated bloom pool changes content scale without
-    // render-target reallocations.
-    this._dynResAllowed = dynamicResolutionAllowedForTier(gpu.tier);
-    // Published for renderGraphDynResBlocked (route selection + buffer sizing read it there).
-    state.render.dynResAllowed = this._dynResAllowed;
-    this._adaptive.setEnabled(adaptiveResolutionEnabledForSettings(gpu, state.settings && state.settings.video));
-    this._adaptive.setFloor(this._adaptiveFloorForRelief());
+    // Route selection is unchanged by the governor removal: Auto and the software emergency stay on
+    // the bloom route (renderGraphDynResBlocked). Choosing one post route is doc 23 R19's job.
+    state.render.dynResAllowed = true;
 
     // Hardware acceleration OFF (CPU WebGL: SwiftShader/llvmpipe): no in-game setting makes that
     // fast — apply the software-only emergency profile and tell the player exactly how to fix it.
@@ -22377,13 +22307,6 @@ export const render = {
       // whenever either policy changes, not just the adaptive controller's enabled flag.
       if (p.key === 'renderScale' || p.key === 'pixelRatioCap' || p.key === 'dynamicResolution'
         || p.key === 'qualityMode' || p.key === 'renderGraph' || p.key == null) this.onResize();
-      if ((p.key === 'dynamicResolution' || p.key === 'qualityMode' || p.key == null) && this._adaptive) {
-        const adaptiveEnabled = adaptiveResolutionEnabledForSettings(state.render.gpu, vd);
-        if (adaptiveEnabled) this._adaptive.syncScale(state.render.dynResScale);
-        this._adaptive.setEnabled(adaptiveEnabled);
-        // The integrated relief rides the same Auto predicate — re-resolve the combined floor.
-        if (this._adaptive.setFloor) this._adaptive.setFloor(this._adaptiveFloorForRelief());
-      }
       // FOV: the feel system (feel.js) adds a transient punch on top of this base. We update the
       // camera's base fov here; feel.frame() re-derives its cached base from settings when no punch
       // is active, so the slider and the punch never fight.
@@ -28275,19 +28198,12 @@ export const render = {
 
   _syncPostOptions(force = false) {
     const vd = (this.state && this.state.settings && this.state.settings.video) || {};
-    const level = this._hitchRelief?.level || 0;
-    const hitchReliefLevel = level > 0 && adaptiveResolutionEnabledForSettings(this.state?.render?.gpu, vd)
-      ? level : 0;
-    // Derive the existing video controls before resolving the authored style and cache key.
-    const effectiveVideo = hitchReliefLevel > 0 ? {
-      ...vd, bloomLevels: 1, postFx: hitchReliefLevel >= 2 ? false : vd.postFx,
-    } : vd;
-    const norm = this._applySectorPost(this._normalizePostVideo(effectiveVideo));
+    const norm = this._applySectorPost(this._normalizePostVideo(vd));
     const sceneSamples = this._resolvePostSceneSamples();
     const gpuTier = this.state?.render?.gpu?.tier;
     const integratedTier = gpuTier === 'integrated' || gpuTier === 'software';
     const packedHdr = integratedTier && vd.qualityPreset !== 'high' ? 'all' : 'off';
-    const compactBloom = (!!this._foundrySet && vd.qualityPreset === 'low') || hitchReliefLevel >= 1;
+    const compactBloom = !!this._foundrySet && vd.qualityPreset === 'low';
     const sig = this._postOptionsSignature(norm, vd, sceneSamples)
       + (compactBloom ? '|compact-bloom' : '')
       + `|hdr-${packedHdr}`;
@@ -28359,7 +28275,6 @@ export const render = {
     noteHitchRing(this._hitchRing, present, Number(renderState.lastPresentDtMs), hitchThresholdMs);
     renderState.hitchRing = this._hitchRing;
     this._notePresentInputEdges(renderState, present);
-    this._updateHitchRelief(renderState, present, presentationFrame);
   },
 
   _notePresentInputEdges(renderState, present) {
@@ -28379,115 +28294,6 @@ export const render = {
       if (consumePresentInputEdge(latch, action, down, present)) edges += 1;
     }
     renderState.presentInputEdges = edges;
-  },
-
-  // Presentation hitch governor. When the hitch ring shows sustained blocking the ladder sheds
-  // the cheapest GPU/post costs first (bloom mip depth → post-FX stack), and
-  // restores one rung after a quiet window. Runtime-only — never writes settings.video — and
-  // gated to the Auto/dynamic-resolution quality policy plus active flight so explicit Manual
-  // choices and paused/menu surfaces keep the configured picture. Level lives on renderState
-  // so the witness probe can observe it.
-  _updateHitchRelief(renderState, present, presentationFrame) {
-    const ring = this._hitchRing;
-    if (!ring || !renderState) return;
-    const rel = this._hitchRelief || (this._hitchRelief = { level: 0, lastChangeMs: -Infinity });
-    const gpu = renderState.gpu;
-    const vd = (this.state.settings && this.state.settings.video) || {};
-    const eligible = adaptiveResolutionEnabledForSettings(gpu, vd) === true
-      && adaptiveResolutionEligibleForState(this.state, globalThis.document?.visibilityState)
-      && this._sectorPostTransition?.active !== true
-      // While the GPU budget governor is holding GPU time with resolution, shedding bloom depth
-      // and post effects on frame time would only take picture away: that time is the main thread's.
-      && !(this._gpuBudgetDriving === true && frameCostFixOn('hitchGate'))
-      && !this._contextLost;
-    const sequence = presentationFrame?.sequence ?? present;
-    const lifecycle = presentationFrame?.lifecycleGeneration;
-    const sameSurface = rel.lastEligibleSequence === sequence - 1
-      && rel.lifecycle === lifecycle && rel.cap === renderState.frameCap;
-    rel.lastEligibleSequence = eligible ? sequence : null;
-    rel.lifecycle = lifecycle;
-    rel.cap = renderState.frameCap;
-    if (!eligible || !sameSurface) {
-      // The shared ring also serves pipeline admission. Keep its history intact, but learn
-      // only from consecutive eligible intervals on this surface and presentation cap.
-      rel.firstEligiblePresent = present + 1;
-      if (rel.level !== 0) this._setHitchReliefLevel(renderState, 0, null);
-      return;
-    }
-    const now = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
-    let recent = 0;
-    let extended = 0;
-    const recentFrom = Math.max(rel.firstEligiblePresent, present - HITCH_RELIEF_WINDOW + 1);
-    const extendedFrom = Math.max(rel.firstEligiblePresent, present - HITCH_RELIEF_UP_WINDOW + 1);
-    for (const slot of ring.slots) {
-      if (!slot) continue;
-      if (slot.present >= recentFrom) recent += 1;
-      if (slot.present >= extendedFrom) extended += 1;
-    }
-    if (rel.level < HITCH_RELIEF_MAX_LEVEL && recent >= HITCH_RELIEF_DOWN_COUNT
-        && now - rel.lastChangeMs >= HITCH_RELIEF_DOWN_COOLDOWN_MS) {
-      this._setHitchReliefLevel(renderState, rel.level + 1, true);
-    } else if (rel.level > 0 && extended <= HITCH_RELIEF_UP_COUNT
-        && now - rel.lastChangeMs >= HITCH_RELIEF_UP_COOLDOWN_MS) {
-      this._setHitchReliefLevel(renderState, rel.level - 1, false);
-    }
-  },
-
-  // Effective dyn-res floor for the current automatic raster reliefs. Integrated relief and
-  // hitch-governor rung 3 already shrink the drawing buffer itself, so the content sub-rect
-  // must stay proportionally shallower or the two reliefs compound far below the readability
-  // floor (integrated + hitch + old dyn floor presented ~0.36×). Manual renderScale choices
-  // are the player's own and do not raise the floor. Software keeps its emergency depth.
-  _adaptiveFloorForRelief(readabilityFloor = COMBINED_READABILITY_FLOOR) {
-    const renderState = this.state && this.state.render;
-    const gpu = renderState && renderState.gpu;
-    const tierFloor = this._dynFloor || dynResFloorForTier(gpu?.tier);
-    const vd = this.state?.settings?.video || {};
-    // Only Auto promises native readability. An explicit Manual opt-in can trial a smaller
-    // content scale down to the GPU tier floor. Software keeps its emergency floor.
-    if (!gpu || gpu.tier === 'software' || qualityModeForVideo(vd) !== 'auto') return tierFloor;
-    const hitch = finiteInRange(renderState && renderState.hitchReliefScale, 0.5, 1, 1);
-    // In Auto, the configured renderScale is an automatic posture, not a player Manual choice: it
-    // shrinks the drawing buffer, so it belongs in the same readability product as the reliefs.
-    // Without this, the integrated demo preset (0.75) multiplied by dyn-res and hitch relief
-    // rendered the scene at ~0.45 of display — the blurry zoom-out picture. Manual keeps its own
-    // choices out of the rescue.
-    const autoScale = finiteInRange(vd.renderScale, 0.33, 1, 1);
-    const tierRelief = gpu.tier === 'integrated'
-      ? Math.min(hitch, INTEGRATED_RELIEF_RASTER_CAP) : hitch;
-    const relief = tierRelief * autoScale;
-    return adaptiveFloorForCombinedScale(tierFloor, relief, readabilityFloor);
-  },
-
-  _setHitchReliefLevel(renderState, level, eased) {
-    const rel = this._hitchRelief;
-    const prevLevel = Number(rel.level) || 0;
-    rel.level = level;
-    rel.lastChangeMs = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
-    renderState.hitchReliefLevel = level;
-    const prevScale = renderState.hitchReliefScale || 1;
-    renderState.hitchReliefScale = level >= 3 ? HITCH_RELIEF_SCALE : 1;
-    this._invalidatePostOptionsCache();
-    this._syncPostOptions();
-    // Raster relief just changed — retighten/loosen the dyn-res floor so relief × content
-    // scale holds the combined readability floor (see _adaptiveFloorForRelief).
-    if (this._adaptive && this._adaptive.setFloor) this._adaptive.setFloor(this._adaptiveFloorForRelief());
-    if (prevScale !== renderState.hitchReliefScale) this._applySize();
-    if (eased === null) return;
-    // Only announce a rung that changed the visible picture. On the 1-bloom-level demo preset a
-    // level-1 relief is a no-op, and the old toast made a handled frame look like a quality cut.
-    const vd = (this.state.settings && this.state.settings.video) || {};
-    const baseBloomLevels = Number(vd.bloomLevels);
-    const bloomChanged = ((prevLevel >= 1) !== (level >= 1))
-      && (!Number.isFinite(baseBloomLevels) || baseBloomLevels > 1);
-    const postChanged = ((prevLevel >= 2) !== (level >= 2)) && vd.postFx !== false;
-    const rasterChanged = prevScale !== renderState.hitchReliefScale;
-    if (!bloomChanged && !postChanged && !rasterChanged) return;
-    // Never an in-play notice: auto quality is logged and surfaced in Settings, not drawn over
-    // the fight or a demo. A bus event carries the fact for any settings surface to read.
-    try {
-      this.bus && this.bus.emit('quality:autoEased', { eased: !!eased, scale: renderState.hitchReliefScale });
-    } catch (_) { /* best-effort */ }
   },
 
   _publishArrivalRoster(exactSectorId) {
@@ -35313,158 +35119,12 @@ export const render = {
         if (rebase.changed) this._applyFrameOriginRebase(rebase.dx, rebase.dz);
       });
     }
-    // Dynamic resolution learns from visible flight only. Menus, pause, loading, background tabs,
-    // opening readiness, and long scheduling stalls must not be mistaken for sustained GPU load.
-    if (this._adaptive) {
-      const adaptiveState = this.state;
-      const video = adaptiveState && adaptiveState.settings && adaptiveState.settings.video;
-      const doc = typeof document !== 'undefined' ? document : null;
-      const eligible = adaptiveResolutionEligibleForState(adaptiveState, doc?.visibilityState);
-      const sample = this._adaptiveSample;
-      sample.eligible = eligible;
-      sample.targetMs = adaptiveFrameBudgetMs(adaptiveState.render, video);
-      // Main-thread time of the last completed frame callback: lets the controller tell a
-      // CPU-bound frame (resolution cannot help) from a GPU-bound one before it trials a band.
-      const perfRt = adaptiveState && adaptiveState.perfRuntime;
-      if (perfRt && typeof perfRt.readFrameSample === 'function') {
-        const frameSample = perfRt.readFrameSample(this._adaptivePerfSample || (this._adaptivePerfSample = {}));
-        sample.cpuMs = frameSample.callbackMs;
-      }
-      // GPU-time feedback: where async timer queries exist (EXT_disjoint_timer_query_webgl2 —
-      // available on the owner's Arc iGPU under ANGLE/D3D11), the measured scene + post passes
-      // tell the controller directly whether the GPU is the long pole. Queries are read back a
-      // few frames late and never stall; a counter that stops advancing means stale, unused.
-      sample.gpuMs = undefined;
-      const gpuTimers = this._gpuTimers;
-      if (eligible && gpuTimers && frameCostFixOn('gpuDrs')) {
-        if (this._gpuDrsArmed !== true && this._gpuDrsArmed !== false) {
-          const cap = typeof gpuTimers.getCapability === 'function' ? gpuTimers.getCapability() : null;
-          this._gpuDrsArmed = !!(cap && cap.available && typeof gpuTimers.lastMs === 'function');
-          if (this._gpuDrsArmed && !gpuTimers.enabled) gpuTimers.setEnabled(true);
-        }
-        if (this._gpuDrsArmed) {
-          gpuTimers.poll();
-          const completed = gpuTimers.completedCount();
-          if (completed !== this._gpuDrsCompleted) {
-            this._gpuDrsCompleted = completed;
-            this._gpuDrsStaleFrames = 0;
-          } else {
-            this._gpuDrsStaleFrames = (this._gpuDrsStaleFrames | 0) + 1;
-          }
-          if (this._gpuDrsStaleFrames < 30) {
-            const scene = gpuTimers.lastMs('bloomScene');
-            if (scene != null) {
-              sample.gpuMs = scene + (gpuTimers.lastMs('bloomComposite') || 0)
-                + (gpuTimers.lastMs('bloomDownsample') || 0);
-            }
-          }
-        }
-      }
-      // Dynamic resolution governor: drsSmooth owns the smooth >=0.6 hysteresis governor on
-      // integrated/hardware GPUs; ?rfx=-drsSmooth hands control back to the _gpuBudget
-      // governor (or the frame-time adaptive controller when GPU timers are absent) — the
-      // kill switch restores native through the governor's own apply, then the ordinary
-      // path below drives again; it must not lock resolution at 1.0.
-      const drsSmoothOn = frameCostFixOn('drsSmooth');
-      const budget = this._gpuBudget;
-      const smoothDrs = this._smoothDrs;
-      let budgetDriving = false;
-      let gpuFrameMs = null;
-      if (!drsSmoothOn && smoothDrs && smoothDrs.isEnabled()) smoothDrs.setEnabled(false);
-      if (drsSmoothOn && smoothDrs && frameCostFixOn('gpuBudget')) {
-        const drsOn = this._adaptive.isEnabled?.() === true;
-        if (smoothDrs.isEnabled() !== drsOn) {
-          smoothDrs.syncScale(adaptiveState.render.dynResScale);
-          smoothDrs.setEnabled(drsOn);
-        }
-        if (drsOn && eligible) {
-          budgetDriving = true;
-          let sampleMs = null;
-          let sampleFrameId = 0;
-          if (this._gpuDrsArmed === true && this._gpuDrsStaleFrames < 30
-              && typeof gpuTimers.frameTotalSeq === 'function') {
-            const seq = gpuTimers.frameTotalSeq();
-            if (seq > 0) {
-              gpuFrameMs = gpuTimers.frameTotalMs();
-              const fresh = seq !== this._gpuBudgetSeq;
-              this._gpuBudgetSeq = seq;
-              sampleMs = fresh ? gpuFrameMs : null;
-              sampleFrameId = gpuTimers.frameTotalFrameId();
-            }
-          }
-          const nextFrameId = ((this._perfFrameOrigin && this._perfFrameOrigin.renderFrameId) || 0) + 1;
-          const drsSample = this._smoothDrsSample || (this._smoothDrsSample = {});
-          drsSample.eligible = eligible;
-          drsSample.targetMs = sample.targetMs;
-          drsSample.gpuMs = sampleMs != null ? sampleMs : (sample.gpuMs ?? null);
-          drsSample.sampleFrameId = sampleFrameId;
-          drsSample.currentFrameId = nextFrameId;
-          tryPresentedCall(this, 'smooth-drs', () => {
-            smoothDrs.setFloor(this._adaptiveFloorForRelief(SMOOTH_DRS_FLOOR));
-            smoothDrs.syncScale(adaptiveState.render.dynResScale);
-            smoothDrs.update(frameDt, drsSample);
-          });
-        }
-        this._gpuBudgetDriving = budgetDriving;
-      } else {
-        if (budget && frameCostFixOn('gpuBudget')) {
-          const drsOn = this._adaptive.isEnabled?.() === true;
-          if (budget.isEnabled() !== drsOn) {
-            budget.syncScale(adaptiveState.render.dynResScale);
-            budget.setEnabled(drsOn);
-          }
-          if (drsOn && eligible && this._gpuDrsArmed === true && this._gpuDrsStaleFrames < 30
-              && typeof gpuTimers.frameTotalSeq === 'function') {
-            const seq = gpuTimers.frameTotalSeq();
-            if (seq > 0) {
-              budgetDriving = true;
-              gpuFrameMs = gpuTimers.frameTotalMs();
-              const fresh = seq !== this._gpuBudgetSeq;
-              this._gpuBudgetSeq = seq;
-              const sampleMs = fresh ? gpuFrameMs : null;
-              const sampleFrameId = gpuTimers.frameTotalFrameId();
-              const nextFrameId = ((this._perfFrameOrigin && this._perfFrameOrigin.renderFrameId) || 0) + 1;
-              tryPresentedCall(this, 'gpu-budget', () => {
-                budget.setFloor(this._adaptiveFloorForRelief());
-                budget.syncScale(adaptiveState.render.dynResScale);
-                budget.update(frameDt, sampleMs, sampleFrameId, nextFrameId);
-              });
-            }
-          }
-        }
-        else if (budget && budget.isEnabled()) {
-          // Switched off live (measurement harness): hand native resolution back to the old controller.
-          budget.setEnabled(false);
-        }
-        this._gpuBudgetDriving = budgetDriving;
-        if (!budgetDriving) {
-          tryPresentedCall(this, 'adaptive-quality', () => this._adaptive.update(frameDt, sample));
-        }
-      }
-      // Presentation cadence: one sample per presented live frame (main-thread time of the last
-      // presented callback, GPU time once resolution has nothing left to give).
-      const presentGovernor = this._presentGovernor;
-      if (presentGovernor && adaptiveState.render) {
-        const nowMs = performance.now();
-        const sinceS = this._presentGovernorAt > 0 ? (nowMs - this._presentGovernorAt) / 1000 : 0;
-        this._presentGovernorAt = nowMs;
-        if (eligible) {
-          const activeDrs = drsSmoothOn && smoothDrs && frameCostFixOn('gpuBudget') ? smoothDrs : budget;
-          const atFloor = budgetDriving && activeDrs ? activeDrs.atFloor()
-            : !(Number(adaptiveState.render.dynResScale) > (this._adaptiveFloorForRelief() + 1e-3));
-          presentGovernor.update(sinceS, Number(adaptiveState.render.lastPresentedCallbackMs),
-            gpuFrameMs, atFloor);
-        }
-        adaptiveState.render.autoPresentCap = presentGovernor.getCap();
-      }
-      if (adaptiveState.render) {
-        adaptiveState.render.dynResBound = budgetDriving
-          ? (drsSmoothOn && smoothDrs && frameCostFixOn('gpuBudget') ? 'smooth-drs' : 'gpu-budget')
-          : this._adaptive.getBound?.().bound;
-        adaptiveState.render.dynResEligible = eligible;
-        adaptiveState.render.dynResEnabled = this._adaptive.isEnabled?.() ?? null;
-        adaptiveState.render.gpuFrameMs = gpuFrameMs;
-      }
+    // Measurement only (owner rule 2026-11-29: nothing reacts to frame time at runtime). Probes and
+    // the hitch recorder read these; no resolution, cap or quality decision is taken from them.
+    if (this.state && this.state.render) {
+      const rs = this.state.render;
+      rs.dynResBound = 'fixed';
+      rs.dynResEnabled = false;
     }
     // Existing neighbour-sector entities do not emit a spawn event when the player simply flies
     // toward them. The low-frequency poll keeps the same runway/hysteresis while avoiding the full
@@ -39128,27 +38788,6 @@ function collectOrientationResizeResources(scene, camera, renderer, keyLight) {
   };
 }
 
-// Hitch-governor tuning. The ring holds the last 16 over-threshold presents; "recent" counts
-// hitches inside the latest 16 presents, "extended" inside the latest 48. Step down one rung
-// when ~2/3 of recent presents hitched, step up when the extended window is nearly clean. The
-// up-cooldown is deliberately longer than the down-cooldown so an oscillating scene settles at
-// the deeper rung instead of flapping.
-const HITCH_RELIEF_WINDOW = 16;
-const HITCH_RELIEF_DOWN_COUNT = 10;
-const HITCH_RELIEF_UP_WINDOW = 48;
-const HITCH_RELIEF_UP_COUNT = 2;
-const HITCH_RELIEF_DOWN_COOLDOWN_MS = 2500;
-const HITCH_RELIEF_UP_COOLDOWN_MS = 8000;
-const HITCH_RELIEF_SCALE = 0.8;
-// Raster is the last rung and the one the owner sees as pixelation. Render p95 is flat across
-// 0.60-0.90 on this game's submission-bound frame, so dropping the buffer buys no time; the
-// emergency ladder stops at post-FX and never softens the picture.
-const HITCH_RELIEF_MAX_LEVEL = 2;
-// Automatic raster relief for integrated GPUs on the Auto quality policy — applyRendererSize
-// caps the configured scale here; _adaptiveFloorForRelief folds the same value into the
-// dyn-res floor so the two reductions never compound past the readability floor.
-const INTEGRATED_RELIEF_RASTER_CAP = 1;
-
 function aspectClassFromSize(size) {
   return size.x >= size.y ? 'land' : 'port';
 }
@@ -39167,17 +38806,6 @@ function rendererPixelRatio(state) {
   // at 1x — no measurable cost on this submission-bound frame. Keep HEAD's cap; do not re-add
   // an Auto-only 1x ceiling (test/sharp-picture-native-dpr.test.mjs).
   const tierCap = tier === 'software' ? 1 : tier === 'integrated' ? 1.5 : 4;
-  // Integrated-GPU relief, gated on the same Auto-quality predicate the adaptive
-  // controller uses: dynResScale only shrinks the bloom content sub-rect, so an
-  // iGPU-bound scene needs fill relief at the raster source. Runtime intent only
-  // — never a settings.video write — and any explicit video key flips quality to
-  // Manual and restores the player's own resolution choice in the same publish.
-  // The Auto policy also caps presentation at 30 Hz (presentationRunner) so the loop stops
-  // presenting frames it cannot finish. The combined readability floor is 1.0 relative to
-  // the tier's drawing buffer.
-  const reliefGpu = state.render && state.render.gpu;
-  const relief = reliefGpu && reliefGpu.tier === 'integrated'
-    && adaptiveResolutionEnabledForSettings(reliefGpu, vd) === true;
   const cap = Math.min(finiteInRange(vd.pixelRatioCap, 0.25, 4, 2), tierCap);
   // The default bloom route applies renderScale at the drawing buffer. The optional graph needs a
   // native presentation buffer and owns its clamped internal scene scale, so applying the same
@@ -39186,12 +38814,8 @@ function rendererPixelRatio(state) {
     && state.render?.renderGraphUnavailable !== true
     && !renderGraphDynResBlocked(state);
   const configuredScale = finiteInRange(vd.renderScale, 0.5, 2, 1);
-  // Governor rung 3: a raster FLOOR while the hitch ring reports sustained blocking — a cap,
-  // not a multiplier, so it never compounds the integrated relief below the readability floor
-  // (0.9 × 0.8 = 0.72 stays above the 0.6 combined floor). Effective scale is min(configured,
-  // tier relief, hitch floor): integrated 0.9→0.72 under stress, discrete 1.0→0.8.
-  const hitchCap = finiteInRange(state.render && state.render.hitchReliefScale, 0.5, 1, 1);
-  const scale = graphOwnsScale ? 1 : Math.min(relief ? Math.min(configuredScale, INTEGRATED_RELIEF_RASTER_CAP) : configuredScale, hitchCap);
+  // The preset's scale holds for the whole session (owner rule 2026-11-29: no runtime raster relief).
+  const scale = graphOwnsScale ? 1 : configuredScale;
   // dynResScale is intentionally NOT applied to the drawing buffer. Reading it here keeps the
   // single size entry-point aware of the live multiplier (tests/probes still see the field), but
   // the pixel ratio stays at the max pool size so bloom/post targets are not reallocated on scale

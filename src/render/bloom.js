@@ -41,7 +41,6 @@ import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { postTaskAtBackgroundPriorityBounded, revealSubjectWithAncestors } from './compilePresentSlice.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, casSupportsScaling, createCasUniforms, resolveCasSharpenActive } from './cas.js';
-import { frameCostFixOn } from './frameCostSwitches.js';
 import { LOOK_POST_UNIFORMS } from './look.js';
 import {
   createAtmosphereCompositeUniforms,
@@ -3509,7 +3508,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     // reconstruct those bytes instead of sharpening an already bilinearly enlarged image.
     // Ratios beyond the vendor's 4x-area limit keep the legacy linear + sharpen handoff.
     // Native/supersampled content presents directly, with no CAS draw.
-    const fastUpscale = singlePassUpscale && contentScale < 0.999 && frameCostFixOn('drsSmooth') && !!rtPost;
+    const fastUpscale = singlePassUpscale && contentScale < 0.999 && !!rtPost;
     const sharpen = !fastUpscale && casActive && rtPost;
     const useContentResComposite = (sharpen && casScaling) || fastUpscale;
     const compositeW = useContentResComposite ? contentW : W;
