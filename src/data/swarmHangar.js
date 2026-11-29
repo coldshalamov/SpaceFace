@@ -195,39 +195,33 @@ export function hangarHullRackView(hangar) {
 }
 
 // 04_SWARM.md §5 / B30: nothing makes the next run stronger. The tracks remain as cosmetic
-// service marks on the profile; their stat carryover is retired.
-export const HANGAR_STAT_CARRYOVER_ENABLED = false;
+// service marks on the profile; their stat carryover is retired (the old
+// HANGAR_STAT_CARRYOVER_ENABLED switch and its live branches retired with it).
 
 /**
- * The tracks a pilot may actually buy today. When stat carryover is retired the five stat
- * tracks are legacy service marks only — existing ranks stay on the profile untouched, but
- * no new rank is for sale. `rerolls` (and any future non-stat track) stays live.
+ * The tracks a pilot may actually buy today. The five stat tracks are legacy service marks
+ * only — existing ranks stay on the profile untouched, but no new rank is for sale.
+ * `rerolls` (and any future non-stat track) stays live.
  */
 export function activeHangarTracks() {
-  if (HANGAR_STAT_CARRYOVER_ENABLED) return HANGAR_TRACKS;
   return HANGAR_TRACKS.filter((track) => !RETIRED_STAT_TRACK_IDS.has(track.id));
 }
 
 /** True when the track is a retired stat track (service-mark only, never for sale). */
 export function isRetiredHangarTrack(trackId) {
-  return !HANGAR_STAT_CARRYOVER_ENABLED && RETIRED_STAT_TRACK_IDS.has(trackId);
+  return RETIRED_STAT_TRACK_IDS.has(trackId);
 }
 
-export function purseBonusFor(hangar) {
-  if (!HANGAR_STAT_CARRYOVER_ENABLED) return 0;
-  return hangarRank(hangar, 'war_chest') * 100;
+export function purseBonusFor() {
+  return 0;
 }
 
-export function brokerMultiplier(hangar) {
-  if (!HANGAR_STAT_CARRYOVER_ENABLED) return 1;
-  const rank = hangarRank(hangar, 'broker');
-  return Math.max(0, 1 - rank * 0.04);
+export function brokerMultiplier() {
+  return 1;
 }
 
-export function magnetMultiplier(hangar) {
-  if (!HANGAR_STAT_CARRYOVER_ENABLED) return 1;
-  const rank = hangarRank(hangar, 'magnet');
-  return rank > 0 ? 1 + rank * 0.15 : 1;
+export function magnetMultiplier() {
+  return 1;
 }
 
 export function hangarRerollState(run) {

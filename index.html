@@ -192,7 +192,6 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/render/rubricSkinLibrary.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/rubric.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/screens/mainMenu.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/ui/screens/motionAsk.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/screens/newGame.js" />
   <!-- The rest of the boot-wave screens (BOOT_SCREEN_EXPORTS in uiRoot.js): small modules a
        first-seconds menu click otherwise discovers fetch-by-fetch behind the "is initializing"
@@ -283,6 +282,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./node_modules/quarks.core/dist/quarks.core.esm.js" />
   <link rel="modulepreload" fetchpriority="low" href="./node_modules/three-mesh-bvh/build/index.module.js" />
   <link rel="modulepreload" fetchpriority="low" href="./node_modules/three.quarks/dist/three.quarks.esm.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/ai/adventureSenses.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ai/combatDoctrine.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ai/contracts.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ai/doctrine.js" />
@@ -312,6 +312,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/audio/barkVoice.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/audio/bombAudio.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/audio/combatFeedbackEar.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/audio/combatJuiceCues.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/audio/combatVerbCues.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/audio/commissionCues.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/audio/cuePriorityBus.js" />
@@ -355,6 +356,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/attackTargeting.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/autoTargetMode.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/bombDynamics.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/combat/bossArmorPlates.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/bossSurface.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/capitalBossGeometry.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/capitalPlatePersistence.js" />
@@ -375,6 +377,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/latchRepair.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/leadAngle.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/lifecycle.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/combat/lineHeadBehaviors.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/lineOfSight.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/masslineReleaseGeometry.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/masslineTargetScoring.js" />
@@ -391,12 +394,15 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/pylonShieldPolicy.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/pylonShieldQuery.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/rewardEligibility.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/combat/rockCueLine.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/runtime.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/shockwaveSweep.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/statuses.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/stuntEvidence.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/stuntProjectileEvidence.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/stuntRecognition.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/combat/stuntRunRules.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/combat/stuntScoring.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/stuntWitnesses.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/subsystems.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/combat/surfaceReflection.js" />
@@ -475,20 +481,24 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/core/pickupAcceptance.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/planarProxyGeometry.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/playerCompass.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/core/playerVisualRevision.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/presentationAdmission.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/presentationFreeze.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/receiptPresenter.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/rng.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/runSeal.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/core/runShareCode.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/runState.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/runtimeAssetUrl.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/runtimeWitness.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/sectorEnterDefer.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/sim.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/simCoreFlags.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/core/simGameplayFactChannel.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/simLaneCommands.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/simLaneJournal.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/simLaneMain.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/core/simLaneSharedCommands.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/simPoseTable.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/simStepProfiler.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/simulationRunner.js" />
@@ -507,6 +517,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/data/anvilOrchard.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/anvilOrchardBody.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/anvilOrchardIdentity.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/data/arenaBossIdentities.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/arenaModuleLibrary.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/arsenalIdentity.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/arsenalPresentation.js" />
@@ -544,6 +555,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/data/claimableBodies.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/cleanCylinder.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/collectorKnot.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/data/collisionCue.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/collisionProxyManifests.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/combatDefs.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/combatLabSetups.js" />
@@ -640,6 +652,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/data/flightFeelEnvelopes.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/flightTuning.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/foldAberrant.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/data/foundryArenaPlan.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/foundryFurniture.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/foundryPlate.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/frontierRegions/east.js" />
@@ -796,6 +809,9 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/data/sites.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/slate.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/solstice.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/data/spectrum/liveBodies.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/data/spectrum/placements.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/data/spectrum/scenarios.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/squadChoreography.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/starterJobs.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/stationBubbles.js" />
@@ -809,12 +825,14 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/data/storySpine.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/surveyCartography.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/survivalActs.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/data/survivalArenas.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/survivalCourse.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/survivalDraft.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/survivalMutators.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/survivalUnlocks.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/survivalWaves.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmArenaLadder.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmArenaLayout.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmBrood.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmBroodLate.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmCatalog.js" />
@@ -1019,6 +1037,9 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/render/anvilOrchardVisuals.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/apronFloodlights.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/arenaFinish.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/render/arenaSets/arenaStageSet.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/render/arenaSets/foundrySet.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/render/arenaSets/stageDeckUtils.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/arrivalRead.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/ashlineFactorPalette.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/assetLoader.js" />
@@ -1044,6 +1065,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/render/cameraDirector.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/cameraGlide.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/cameraWitness.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/render/canonicalMaterials.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/canopyMaterialPolicy.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/canvasTextureStore.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/canvasTextures.js" />
@@ -1083,8 +1105,10 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/render/combat/structuredBurstGeometry.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/combat/tetherWebFx.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/combat/transientVfxMaterials.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/render/combatPacePresentation.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/compilePipelinesSafely.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/compilePresentSlice.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/render/compiledWorldDrawCommands.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/contextResourceLifecycle.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/creatureSkinLibrary.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/decodeTaskBudget.js" />
@@ -1209,7 +1233,6 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/render/presentationSimClock.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/presentationSnapshot.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/presentedAnchor.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/render/presentedClock.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/proceduralPbrFallback.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/programCanon.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/projectileBodyProvenance.js" />
@@ -1229,6 +1252,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/render/rigidBatchShadowGate.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/rigidOpaqueBatch.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/rigidOpaqueBatchPolicy.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/render/rockCuePresentation.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/rockFamilyLibrary.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/rockSurfaceLibrary.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/rockTriplanar.js" />
@@ -1283,6 +1307,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/render/swarmSpecialistVisuals.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/tabletopPolicy.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/tallyThreeVisuals.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/render/textureBank.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/thruster/geometry/axialWidthEnvelope.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/thruster/geometry/segmentedPlumeGeometry.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/thruster/materials/flowFlipbookMaterial.js" />
@@ -1342,7 +1367,9 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/render/vfx/fragmentFamilies.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/vfx/ghostResolveRead.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/vfx/hiveSacRead.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/render/vfx/kit/forceSheets.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/vfx/kit/powerFx.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/render/vfx/kit/powerVisuals.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/vfx/kit/shipMarkers.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/vfx/kit/shockShell.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/vfx/kit/sparkField.js" />
@@ -1400,16 +1427,22 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/render/weapons/shieldShell.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/weapons/weaponLights.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/wholeShipLodPolicy.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/render/windowCanvasParking.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/render/worldSitePresentation.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/adventureGateRecipes.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/runtime/adventurePlayerPictureRecipe.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/adventureRockRecipes.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/runtime/adventureSpectrumRecipes.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/runtime/adventureStationRecipes.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/adventureTrafficRecipes.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/authoritativeSystemManifest.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/combatBeamFrames.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/combatCargoRecipes.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/combatDrawPacket.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/combatLineFrames.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/runtime/committedCombatFrame.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/flightActionLedger.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/runtime/foundryVisualReservePlan.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/localCombatPublication.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/projectileDrawFrames.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/representativeCombatActors.js" />
@@ -1417,12 +1450,14 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/requiredWeaponOutcomes.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/runtimeProfiles.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/runtime/survivalRoundPlan.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/runtime/workerContinueTransition.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/save/sharedPlayerStore.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/shipjack/componentProvenance.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/shipjack/fleetPersistence.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/shipjack/market.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/shipjack/model.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/shipjack/ownedOperations.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/sim/blackBoxTape.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/sim/forceTape.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/sim/killcamTape.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/sim/sector/embodiment.js" />
@@ -1457,6 +1492,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/asteroidInteriorPuzzle.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/asteroidMillArena.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/asteroidSiteReadModel.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/attachmentWorlds.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/beltEmpireSystem.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/bombs.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/boreDeadDrop.js" />
@@ -1465,6 +1501,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/cargo.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/cargoCustody.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/cargoReservations.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/catalogStationSpawnSpec.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/cinderSluiceArena.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/cloak.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/coldburnRey.js" />
@@ -1472,6 +1509,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/countermeasures.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/cruise.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/cryoDriftArena.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/cryoWeatherRead.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/dangerModel.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/deedRecord.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/devSectorJump.js" />
@@ -1486,7 +1524,9 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/factions.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/fieldDepletion.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/fields.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/foundryPlateTheft.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/fragileCargo.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/freightLane.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/gamepad.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/heat.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/heistFacilities.js" />
@@ -1496,9 +1536,11 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/impoundGrudge.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/impoundLot.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/input.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/inputEdgeBuffer.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/interactionDescriptors.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/kesslerDeckDamping.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/kesslerScaleWorksite.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/killReplay.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/kilnback.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/lagrangeCrucible.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/latchNinePropulsion.js" />
@@ -1532,6 +1574,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/mothlight.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/npcJobs.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/orbitNodeRuntime.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/orchardSocketProjection.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/outpostOperations.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/planetRuntime.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/plantEntityViews.js" />
@@ -1573,12 +1616,16 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/spawnClearance.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/special500DockLedger.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/stormLatticeArena.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/stuntCombo.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/surveyFix.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/survivalArena.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/survivalCircuit.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/survivalEndless.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/survivalExtraction.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/survivalMutators.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/survivalRecords.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/survivalResults.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/survivalRewards.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/survivalRun.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/survivalStyle.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/survivalSwarm.js" />
@@ -1588,7 +1635,10 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/swarmArena.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/swarmBank.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/swarmBrood.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/swarmCallins.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/swarmChain.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/swarmEvents.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/systems/swarmFloor.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/swarmHangar.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/swarmLegendaries.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/systems/swarmSafety.js" />
@@ -1618,6 +1668,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/crackerRunGuidance.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/deckplate/iconPaths.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/diagnosticsReport.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/ui/focusPausePlate.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/fuelReserveWarning.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/glyphs.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/hudAttention.js" />
@@ -1655,6 +1706,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/sim/stableSelection.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/stage.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/startupReportControl.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/ui/station/marketPresentation.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/station/stationHubModel.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/swarmGlass.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/targetCondition.js" />

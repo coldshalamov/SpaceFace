@@ -184,7 +184,6 @@ import { createAlerts } from './alerts.js';
 import { createComms } from './comms.js';
 import { mountNemesisComms } from './nemesisComms.js';
 import { createWingmanRadial } from './wingmanRadial.js';
-import { firstBootScreenId, shouldAskMotionPreference } from './accessibility.js';
 import { restoredDefeatIntent } from './sim/restoredDefeatIntent.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { createFieldBuildMode } from './fieldBuild/fieldBuildMode.js';
@@ -207,7 +206,6 @@ const SCREEN_MODULES = [
   { path: './screens/automationPanel.js', load: () => import('./screens/automationPanel.js'), name: 'automationScreen' },
   { path: './screens/base.js', load: () => import('./screens/base.js'), name: 'baseScreen' },
   { path: './screens/mainMenu.js', load: () => import('./screens/mainMenu.js'), name: 'mainMenuScreen' },
-  { path: './screens/motionAsk.js', load: () => import('./screens/motionAsk.js'), name: 'motionAskScreen' },
   { path: './screens/newGame.js', load: () => import('./screens/newGame.js'), name: 'newGameScreen' },
   { path: './screens/pause.js', load: () => import('./screens/pause.js'), name: 'pauseScreen' },
   { path: './screens/gameOver.js', load: () => import('./screens/gameOver.js'), name: 'gameOverScreen' },
@@ -266,7 +264,7 @@ const SHIP_SCREEN_MODULE = {
 // starting them in the same microtask as mainMenu freezes the loading terminal. They register in
 // the deferred wave below. The station hub is loaded separately on its first committed dock.
 const BOOT_SCREEN_EXPORTS = new Set([
-  'mainMenuScreen', 'motionAskScreen', 'newGameScreen', 'pauseScreen', 'gameOverScreen',
+  'mainMenuScreen', 'newGameScreen', 'pauseScreen', 'gameOverScreen',
   'settingsScreen', 'saveLoadScreen', 'helpScreen', 'creditsScreen',
   'crucibleScreen', 'crucibleResultsScreen',
 ]);
@@ -1319,13 +1317,14 @@ export const ui = {
         this._pendingMainMenu = false;
         return;
       }
-      const askMotion = shouldAskMotionPreference(this.state.settings);
+      // Ledger A2 (design/overhaul/08_INTERFACE.md §2): the first boot never asks about motion —
+      // the title is the first screen, the choice lives in Settings > Access. The menu waits only
+      // for its own and New Game's registration so no player clicks a half-registered menu.
       const menuReady = this._registeredScreens &&
         this._registeredScreens.has('mainMenu') &&
-        this._registeredScreens.has('newGame') &&
-        (!askMotion || this._registeredScreens.has('motionAsk'));
+        this._registeredScreens.has('newGame');
       if (this.screenManager && menuReady) {
-        if (!this.screenManager.top()) this.screenManager.pushScreen(firstBootScreenId(this.state.settings));
+        if (!this.screenManager.top()) this.screenManager.pushScreen('mainMenu');
         this._pendingMainMenu = false;
       } else {
         this._pendingMainMenu = true;
@@ -1945,7 +1944,7 @@ export const ui = {
         }
         // If we are in menu mode and the title flow just became usable, show it. The title screen
         // waits for its primary New Game target so players never click a half-registered menu.
-        if ((def.id === 'mainMenu' || def.id === 'newGame' || def.id === 'motionAsk') &&
+        if ((def.id === 'mainMenu' || def.id === 'newGame') &&
           this.state.mode === 'menu' && (this._pendingMainMenu || !this.screenManager.isOpen())) {
           try { if (this._showMainMenuWhenReady) this._showMainMenuWhenReady(); }
           catch (e) { console.error(e); }

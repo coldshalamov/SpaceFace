@@ -15,7 +15,6 @@ const checks = [
   ['../src/ui/screens/drill.js', 'drillScreen'],
   ['../src/ui/screens/base.js', 'baseScreen'],
   ['../src/ui/screens/mainMenu.js', 'mainMenuScreen'],
-  ['../src/ui/screens/motionAsk.js', 'motionAskScreen'],
   ['../src/ui/screens/newGame.js', 'newGameScreen'],
   ['../src/ui/screens/pause.js', 'pauseScreen'],
   ['../src/ui/screens/gameOver.js', 'gameOverScreen'],
@@ -156,7 +155,6 @@ const localizedCoreCopySrc = readFileSync(new URL('../src/ui/localizedCoreCopy.j
 // (design/frontend/THE_BAR.md §1); the same thing happens one stylesheet at a time.
 const MIGRATED_SCREENS = Object.freeze([
   ['mainMenu', '../src/ui/screens/mainMenu.js'],
-  ['motionAsk', '../src/ui/screens/motionAsk.js'],
   ['newGame', '../src/ui/screens/newGame.js'],
   ['pause', '../src/ui/screens/pause.js'],
   ['settings', '../src/ui/screens/settings.js'],
@@ -398,9 +396,9 @@ if (!missionLogSrc.includes("const activeMissions = active.filter((m) => m && m.
   console.log('ok   missionLogScreen - completed ledger refreshes on empty active state');
   ok++;
 }
-// Bind labels live in Help / Settings / controlPrompts. The flight windshield does not mount a key laundry.
+// Bind labels live in Help / Settings / controlPrompts; the windshield reads only the labels it
+// still shows (the star map moved to the orrery cluster and alerts, so its label check lives there).
 if (!/import\s*{[^}]*\bBINDINGS\b[^}]*}\s*from\s*'\.\/bindings\.js'/.test(hudSrc)
-  || !hudSrc.includes('BINDINGS.starmap.label')
   || !hudSrc.includes('BINDINGS.missionLog.label')
   || !alertsSrc.includes("import { BINDINGS, promptLabel } from './bindings.js'")
   || !alertsSrc.includes('BINDINGS.starmap.label')
@@ -442,7 +440,7 @@ if (!onboardingHudAttentionImport
   });
   if (!hudSrc.includes('respawnToastText(payload || {})')
     || !hudSrc.includes("kind: payload && payload.cargoLost ? 'warn' : 'good'")
-    || text !== 'Recovered at Helios Station - insurance +18,400 cr - cargo lost 3u - 8s shields online') {
+    || text !== 'Recovered at Helios Station - insurance +18,400 cr - cargo lost 3 units - 8s shields online') {
     console.log('FAIL flight HUD - respawn toast must name station, insurance refund, cargo loss, and shield grace');
     fail++;
   } else {

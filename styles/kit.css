@@ -164,13 +164,7 @@ html[data-k-temp="works"]    { /* Asteroid Works keeps its own law; the kit sets
 .k-world--plate { left: 0; width: 100%; background-position: center; background-size: cover;
   background-repeat: no-repeat; opacity: 1;
   transition: opacity var(--k-d-temp) var(--k-ease); }
-[data-screen="mainMenu"] .k-world--plate,
-[data-screen="motionAsk"] .k-world--plate { background-image: url('../assets/ui/backdrops/backdrop-title.jpg'); }
-/* The borrowed mark's 340px floor must fit the first-boot frame on narrow screens. */
-[data-screen="motionAsk"] .dp-logotype { max-width: 100%; }
-@media (max-width: 960px), (max-height: 540px) and (pointer: coarse) {
-  html[data-sf-mobile="1"] [data-screen="motionAsk"] .dp-logotype { max-width: min(100%, 85vw) !important; }
-}
+[data-screen="mainMenu"] .k-world--plate { background-image: url('../assets/ui/backdrops/backdrop-title.jpg'); }
 [data-screen="crucible"] .k-world--plate { background-image: url('../assets/ui/backdrops/backdrop-crucible-door.jpg'); }
 /* The results screen stands on the kill-cam stage; its authored still is the Crucible's
    own door plate — the picture that holds while the scene assembles, and the one SKIP
@@ -1172,37 +1166,6 @@ html.sf-reduce-motion #sf-sector-postcard, html.sf-reduce-motion #sf-sector-post
 /* Photo mode keeps the picture clean of transient chrome. */
 body.k-photo #sf-sector-arrival { display: none; }
 
-/* ── First-run motion prompt (frontend pass, 2026-11-26) ──────────────────────────────────────────
-   The first thing a new player reads under the mark. It borrowed the frame's metal-ramp logotype (a
-   cream-to-gold gradient) and the light kit's pool, so the chosen word floated in a 34px glow, and the
-   two choices were set in two sizes (48.8px and 40px). It speaks the title's system now: the mark in
-   flat bone, no rule under it (as on the title), the two choices as two flat cards of one width, the
-   chosen one carrying the doors' 2px gold edge. Scoped to this one screen; the frame's own sheets are
-   not touched. */
-html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-logotype {
-  background: rgb(236 230 216); filter: drop-shadow(0 2px 14px rgb(0 0 0 / .45)); }
-html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-title__rule { display: none; }
-html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-frame__col.of-title-actions { width: auto; max-width: 100%; }
-html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-frame__col.of-title-actions::before { display: none; }
-/* both cards as wide as the wider one (the column closes on its own content), never wider than the frame */
-html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit {
-  flex-direction: column; align-items: stretch; gap: 12px;
-  width: max-content; min-width: min(240px, 100%); max-width: 100%; }
-html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit > li {
-  width: 100%; box-sizing: border-box; padding: 14px 18px 13px; background: #141416;
-  border: 1px solid rgb(255 255 255 / .12); border-radius: 10px; transition: border-color .16s ease-out; }
-html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit > li:has(> button:is(:hover, :focus-visible)) {
-  border-color: #f2b950; box-shadow: 0 0 0 1px #f2b950; }
-html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit > li > button.dp-lit__item {
-  display: block; height: auto; min-height: 0; margin: 0; padding: 0; text-align: left; white-space: normal;
-  background: none; border: 0; border-radius: 0; box-shadow: none; outline: none;
-  font: 700 24px/1.2 var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif;
-  letter-spacing: 0; text-transform: none; color: #f4f5f7; text-shadow: none; }
-html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit > li > button.dp-lit__item::before,
-html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit > li > button.dp-lit__item::after { display: none; content: none; }
-html body #screens .of-title.dp-frame[data-screen="motionAsk"] .dp-lit > li > .dp-lit__note {
-  margin: 4px 0 0; padding: 0; font: 400 14px/1.4 var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif;
-  color: #a3a6ad; text-shadow: none; }
 /* No paragraph ends on one orphaned word ("…the run you are flying / now."): the browser moves a word
    down from the line before. Browsers without it wrap as they always did. (frontend pass, 2026-11-26) */
 :where(p, li, dd, dt, figcaption, blockquote) { text-wrap: pretty; }

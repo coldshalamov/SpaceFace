@@ -21,7 +21,7 @@ import {
 import { pilotPowerCooldownScale } from '../src/systems/powerVerbs.js';
 import { shouldAutoDozerPlow } from '../src/systems/plow.js';
 import {
-  HANGAR_STAT_CARRYOVER_ENABLED, purseBonusFor, brokerMultiplier, magnetMultiplier, migrateHangar,
+  purseBonusFor, brokerMultiplier, magnetMultiplier, migrateHangar,
 } from '../src/data/swarmHangar.js';
 import { applyHangarToPlayer } from '../src/systems/swarmHangar.js';
 import { SWARM_TAP_PRICES, SWARM_FORGE_PRICE } from '../src/data/swarmMods.js';
@@ -185,7 +185,8 @@ test('the Plow bends tune capacity, grip, launch and mass — and compose with L
 
 // ── 3: hangar carryover retirement ───────────────────────────────────────────
 test('hangar stat carryover is retired; hull unlocks still apply (04_SWARM.md §5 / B30)', () => {
-  assert.equal(HANGAR_STAT_CARRYOVER_ENABLED, false);
+  // The retirement has no switch any more (DEAD-PATHS-1): the multipliers themselves are the
+  // retired law — no hangar rank can inflate purse, prices, magnet reach or the hull.
   const hangar = migrateHangar({ ranks: { war_chest: 3, broker: 2, magnet: 2, plating: 4, shield: 4 } });
   assert.equal(purseBonusFor(hangar), 0);
   assert.equal(brokerMultiplier(hangar), 1);

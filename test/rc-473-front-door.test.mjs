@@ -49,8 +49,8 @@ test.beforeEach(resetOfferState);
 test.after(() => { resetOfferState(); delete mainMenuScreen._confirmFirstLight; });
 
 // design/overhaul/08_INTERFACE.md §2 (director, 2026-11-18): the title never stops a new player with a
-// modal. The calm preset is still one press away in Settings › Access (applyFirstLightPreset), and the
-// OS reduced-motion question (screens/motionAsk.js) still asks when the system requests reduced motion.
+// modal. The calm preset is still one press away in Settings › Access (applyFirstLightPreset), and boot
+// itself never asks about motion either (ledger A2): the first screen is the main menu.
 test('a fresh profile is never interrupted at the title by the first-light offer', async () => {
   const settings = {};
   const ctx = makeCtx(settings);

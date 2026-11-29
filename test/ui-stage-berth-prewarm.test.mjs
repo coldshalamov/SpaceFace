@@ -170,7 +170,11 @@ test('a title that finishes preparing under New Game defers its warm draw until 
   assert.equal(ops(log, 'render').length, drawsBefore + 1, 'covered title-field does not draw every frame');
 });
 
-test('motion ask keeps presenting title-field after the warm draw', async (t) => {
+test('nothing steps the title-field plate aside — not even a stale screen id', async (t) => {
+  // The motion ask that once shared the title scene and kept the plate off retired with its
+  // screen (DEAD-PATHS-1). The plate logic no longer reads the screen stack at all: the
+  // authored still is always the picture over title-field, so it never draws after its warm
+  // frame — even if a stale 'motionAsk' id (a screen that cannot register) reaches the stack.
   reset(); t.after(reset);
   const log = [];
   setUiStagePartLoaderForTest(stubPartLoader(log));
@@ -182,14 +186,14 @@ test('motion ask keeps presenting title-field after the warm draw', async (t) =>
   state.ui.stageRequest = { scene: 'title-field', hullDefId: 'ship_kestrel' };
   const render = { renderer };
   presentUiStage({ render, state });
-  await settle(() => uiStageReport().hullDrawn === true, 'motion-ask title-field hull');
+  await settle(() => uiStageReport().hullDrawn === true, 'covered title-field hull');
   presentUiStage({ render, state });
   const afterWarm = ops(log, 'render').length;
-  assert.ok(afterWarm >= 1, 'motion ask has drawn the field');
+  assert.equal(afterWarm, 1, 'the warm frame is the only draw a covered title-field ever submits');
   presentUiStage({ render, state });
-  assert.equal(ops(log, 'render').length, afterWarm + 1, 'motion ask presents title-field every frame');
+  assert.equal(ops(log, 'render').length, afterWarm, 'a covered title-field does not draw every frame');
   presentUiStage({ render, state });
-  assert.equal(ops(log, 'render').length, afterWarm + 2, 'motion ask does not freeze on the warm frame');
+  assert.equal(ops(log, 'render').length, afterWarm, 'the plate still covers behind a stale screen id');
 });
 
 test('releasing a stage during prop admission does not start its hull load afterward', async (t) => {

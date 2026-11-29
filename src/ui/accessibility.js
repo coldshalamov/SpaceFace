@@ -60,9 +60,7 @@ export function getForcedColorsActive() { return _forcedColorsActive; }
 // ---------------------------------------------------------------------------------------------------
 export const COLORBLIND_MODES = ['none', 'protanopia', 'deuteranopia', 'tritanopia'];
 export const MOTION_PREFERENCES = ['system', 'reduce', 'full'];
-export const MOTION_ASK_CHOICES = ['full', 'reduce'];
 export const CAPTION_SIZES = ['small', 'medium', 'large'];
-export const FIRST_BOOT_MOTION_ASK_ID = 'motionAsk';
 
 const PALETTES = {
   none: {
@@ -256,20 +254,12 @@ function systemMotionReduced() {
   catch (_) { return false; }
 }
 
-/**
- * Never (design/overhaul/08_INTERFACE.md §2, ledger A2): the first boot does not stop a player with a
- * Full/Reduce question; the choice (Follow system / Reduced / Full) lives in Settings > Access. The
- * shipped default stays Full even on a reduce-OS machine (owner, 2026-09-20: see
- * normalizedMotionPreference). Kept as a function so every caller keeps its shape; the motionAsk
- * screen stays registered for anything that pushes it.
- */
-export function shouldAskMotionPreference(_settings, _osReduced) {
-  return false;
-}
-
-export function firstBootScreenId(settings, osReduced) {
-  return shouldAskMotionPreference(settings, osReduced) ? FIRST_BOOT_MOTION_ASK_ID : 'mainMenu';
-}
+// Never (design/overhaul/08_INTERFACE.md §2, ledger A2): the first boot does not stop a player
+// with a Full/Reduce question. Boot pushes the main menu directly; the choice (Follow system /
+// Reduced / Full) lives in Settings > Access, written through recordMotionChoice. The shipped
+// default stays Full even on a reduce-OS machine (owner, 2026-09-20: see
+// normalizedMotionPreference). The old shouldAskMotionPreference/firstBootScreenId ask path was
+// retired with its screen (DEAD-PATHS-1, 2026-11-29).
 
 function applyMotionPreference(settings, root) {
   const preference = normalizedMotionPreference(settings);
@@ -612,8 +602,8 @@ export const FIRST_LIGHT_PRESET = Object.freeze({
  * Never: the title does not stop a new player with a modal (design/overhaul/08_INTERFACE.md §2,
  * director 2026-11-18 — the captured first frame after boot was a dialog titled "First light" that no
  * stranger could read). The calm preset stays whole in Settings › Access (applyFirstLightPreset), and
- * the OS reduced-motion question (screens/motionAsk.js, shouldAskMotionPreference) still asks once when
- * the system requests reduced motion. Kept as a function so every caller keeps its shape.
+ * the boot itself never asks about motion either — the first screen is the main menu (ledger A2).
+ * Kept as a function so every caller keeps its shape.
  */
 export function shouldOfferFirstLight(_settings) {
   return false;

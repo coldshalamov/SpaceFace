@@ -8,9 +8,7 @@ const { createGameState } = await import('../src/core/gameState.js');
 const {
   ACCESSIBILITY_SETTINGS_SCHEMA,
   applyAccessibility,
-  shouldAskMotionPreference,
   recordMotionChoice,
-  firstBootScreenId,
 } = await import('../src/ui/accessibility.js');
 
 const state = createGameState(606);
@@ -40,13 +38,11 @@ assert.equal(applied.motionReduced, false, 'the OS hint must never strip combat 
 assert.equal(state.settings.video.motionReduce, false);
 assert.equal(root.classList.contains('sf-reduce-motion'), false);
 // 08_INTERFACE §2 (ledger A2): no first-boot motion question, not even with the OS hint on — the
-// title is the first screen; Follow system / Reduced / Full live in Settings > Access.
-assert.equal(shouldAskMotionPreference(state.settings, true), false,
-  'first boot never stops a player with a motion question');
-assert.equal(firstBootScreenId(state.settings, true), 'mainMenu');
-assert.equal(shouldAskMotionPreference(state.settings, false), false,
-  'without the OS hint, Full is the answer and there is nothing to ask');
-assert.equal(firstBootScreenId(state.settings, false), 'mainMenu');
+// title is the first screen; Follow system / Reduced / Full live in Settings > Access. The ask
+// itself is retired (DEAD-PATHS-1): uiRoot pushes 'mainMenu' directly and the accessibility
+// module exports no ask gate at all.
+assert.equal(state.settings.accessibility.motionAsked, false,
+  'first boot never stops a player with a motion question — nothing has been asked yet');
 
 media.setMatches(false);
 state.settings.accessibility.motionPreference = 'system';
@@ -108,10 +104,17 @@ assert.equal(profile.settings.accessibility.captions, false);
 assert.equal(profile.settings.accessibility.captionSize, 'large');
 assert.equal(profile.settings.accessibility.captionBackground, false);
 
+// The retired ask path stays retired (DEAD-PATHS-1): boot pushes the menu by name and no
+// ask gate may come back through the accessibility module.
 const uiRootSource = readFileSync(new URL('../src/ui/uiRoot.js', import.meta.url), 'utf8');
-assert.match(uiRootSource, /shouldAskMotionPreference/);
-assert.match(uiRootSource, /motionAskScreen/);
-assert.match(uiRootSource, /pushScreen\(firstBootScreenId\(/);
+assert.doesNotMatch(uiRootSource, /motionAsk|shouldAskMotionPreference|firstBootScreenId/,
+  'the boot path must simply not ask');
+assert.match(uiRootSource, /pushScreen\('mainMenu'\)/,
+  'the first screen is the main menu, pushed directly');
+const accessSource = readFileSync(new URL('../src/ui/accessibility.js', import.meta.url), 'utf8');
+assert.doesNotMatch(accessSource,
+  /export\s+(?:async\s+)?(?:function|const|let|var)\s+(?:shouldAskMotionPreference|firstBootScreenId|FIRST_BOOT_MOTION_ASK_ID|MOTION_ASK_CHOICES)\b/,
+  'no ask gate is exported from the accessibility module');
 
 console.log('Accessibility settings parity OK - system motion, captions, labels, scale and gamepad focus are wired.');
 

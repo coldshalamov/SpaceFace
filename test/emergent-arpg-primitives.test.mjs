@@ -236,7 +236,7 @@ test('fitting a primitive does not heat-lock or drain the baseline pulse', () =>
   const pulse = player.data.weapons[0];
   const driver = player.data.weapons[1];
   assert.equal(driver._heat || 0, 0);
-  assert.equal(player.data.weaponVentUntil || 0, 0);
+  assert.ok(!(player.data.weapons || []).some((w) => (w._lockUntil || 0) > 0));
   assert.ok(player.cap >= 78);
   assert.ok((pulse._heat || 0) > 0);
   assert.equal(ensureEmergent(state).projectileLive, 1);
@@ -383,7 +383,8 @@ async function exercise(state, owner, seed) {
   assert.ok(victim.data.reactorLockoutUntil > 0, `${seed} reactor lockout is on the target`);
   assert.equal(victim.data.magazineCooked, true, `${seed} unspent magazine cooks`);
   assert.equal(victim.data.weapons[0].ammo, 0);
-  assert.equal(cooker3.data.weaponVentUntil || 0, 0, `${seed} the cooker's own guns stay unlocked`);
+  assert.ok(!(cooker3.data.weapons || []).some((w) => (w._lockUntil || 0) > 0),
+    `${seed} the cooker's own guns stay unlocked`);
 
   clear(state);
   const tagger = spawn(state, { type: 'ship', pos: { x: 18, z: -40 }, radius: 2, mass: 40, rot: 0 });

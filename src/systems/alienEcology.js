@@ -2339,8 +2339,15 @@ function tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, se
       // A burning hull, a venting gun, or a hot plate kills the leech in place.
       // status_burning is the live burn id; status_burn is accepted beside it.
       const statuses = state.combat?.entities?.[target.id]?.statuses;
+      const mounts = target.data?.weapons;
+      let gunLocked = false;
+      if (Array.isArray(mounts)) {
+        for (let i = 0; i < mounts.length; i++) {
+          if (mounts[i] && now < (mounts[i]._lockUntil || 0)) { gunLocked = true; break; }
+        }
+      }
       const hostBurn = !!(statuses?.status_burn || statuses?.status_burning)
-        || (Number(target.data?.weaponVentUntil) || 0) > now
+        || gunLocked
         || (Number(target.heat) || 0) >= 36;
       if (hostBurn && !eco.calcified) {
         eco.calcified = true;

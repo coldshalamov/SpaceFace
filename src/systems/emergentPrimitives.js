@@ -275,7 +275,11 @@ function addHeat(state, entity, amount, sys) {
   if (profile.reactor && entity.alive !== false && entity.type !== 'asteroid' && entity.type !== 'wreck'
     && entity.heat >= T.reactorHeat && !(num(data.reactorLockoutUntil) > num(state.simTime))) {
     data.reactorLockoutUntil = num(state.simTime) + T.reactorLockS;
-    data.weaponVentUntil = num(state.simTime) + T.reactorLockS;
+    const lockUntil = data.reactorLockoutUntil;
+    const weapons = data.weapons || [];
+    for (let i = 0; i < weapons.length; i++) {
+      if (weapons[i]) weapons[i]._lockUntil = lockUntil;
+    }
     cue(state, 'sfx_emergent_cook', entity.pos.x, entity.pos.z, 80);
   }
   if (profile.magazine > 0 && entity.heat >= T.magazineHeat && data.magazineCooked !== true) {

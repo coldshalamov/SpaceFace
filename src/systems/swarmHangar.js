@@ -1,6 +1,6 @@
 // SWARM-01 runtime. The Hangar writes the Crucible profile and the run wallet. Adventure credits stay put.
 
-import { HANGAR_STAT_CARRYOVER_ENABLED, hangarRank, migrateHangar } from '../data/swarmHangar.js';
+import { migrateHangar } from '../data/swarmHangar.js';
 import { swarmEarnedHullDefIds } from '../data/swarmCrossover.js';
 
 export function applyHangarToPlayer(state, hangar) {
@@ -28,20 +28,7 @@ export function applyHangarToPlayer(state, hangar) {
   entity.data = entity.data || {};
   if (entity.data.hangarApplied === true) return true;
   // 04_SWARM.md §5 / B30: carryover retired — plating and shield ranks are cosmetic service
-  // marks; the hull flies exactly as the shipyard sold it.
-  const hullMul = HANGAR_STAT_CARRYOVER_ENABLED ? 1 + hangarRank(bag, 'plating') * 0.05 : 1;
-  const shieldMul = HANGAR_STAT_CARRYOVER_ENABLED ? 1 + hangarRank(bag, 'shield') * 0.05 : 1;
-  if (Number.isFinite(entity.hullMax) && hullMul > 1) {
-    entity.hullMax = Math.round(entity.hullMax * hullMul);
-    if (Number.isFinite(entity.hull)) entity.hull = Math.min(entity.hullMax, Math.round(entity.hull * hullMul));
-  }
-  const shieldMax = Number.isFinite(entity.shieldMax) ? entity.shieldMax : entity.shieldsMax;
-  if (Number.isFinite(shieldMax) && shieldMul > 1) {
-    const next = Math.round(shieldMax * shieldMul);
-    if (Number.isFinite(entity.shieldMax)) entity.shieldMax = next;
-    if (Number.isFinite(entity.shieldsMax)) entity.shieldsMax = next;
-    if (Number.isFinite(entity.shield)) entity.shield = Math.min(next, Math.round(entity.shield * shieldMul));
-  }
+  // marks; the hull flies exactly as the shipyard sold it. Only bought hulls unlock here.
   // The magnet rank is deliberately NOT stamped on the entity — the pickup path reads it live
   // from run telemetry through magnetMultiplier(hangar) (mining.js), so no second copy exists.
   entity.data.hangarApplied = true;

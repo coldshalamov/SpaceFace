@@ -671,7 +671,14 @@ async function runPulseArm(seed, { fire, tag, eventTrace }) {
             finite(victim.pos && victim.pos.x) - finite(player.pos && player.pos.x),
             finite(victim.pos && victim.pos.z) - finite(player.pos && player.pos.z),
           );
-          const venting = (state.simTime || 0) < ((player.data && player.data.weaponVentUntil) || 0);
+          const mounts = player.data && player.data.weapons;
+          let venting = false;
+          if (Array.isArray(mounts)) {
+            const now = state.simTime || 0;
+            for (let mi = 0; mi < mounts.length; mi++) {
+              if (mounts[mi] && now < (mounts[mi]._lockUntil || 0)) { venting = true; break; }
+            }
+          }
           const cap = typeof player.cap === 'number' ? player.cap : 0;
           if (!victim.alive || dist > pulseRange || venting || cap < energyCost) {
             firingSolutionViable = false;

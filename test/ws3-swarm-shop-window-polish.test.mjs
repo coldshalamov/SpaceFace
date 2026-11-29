@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import {
   activeHangarTracks, buyTrack, emptyHangar, isRetiredHangarTrack,
-  HANGAR_STAT_CARRYOVER_ENABLED, HANGAR_TRACKS,
+  HANGAR_TRACKS,
 } from '../src/data/swarmHangar.js';
 import { swarmShopWindowEntries, adventureSourceClueForWeapon } from '../src/data/swarmCrossover.js';
 import { formatWeaponShopFigures } from '../src/data/gunFamilies.js';
@@ -17,7 +17,6 @@ import { pilotBendGroupFor, pilotNodeStanding, PILOT_BEND_GROUPS, PILOT_NODES } 
 import { wrapCanvasLines } from '../src/localization/layout.js';
 
 test('activeHangarTracks hides retired stat tracks; rerolls stays live', () => {
-  if (HANGAR_STAT_CARRYOVER_ENABLED) return; // law only bites while carryover is retired
   const live = activeHangarTracks().map((t) => t.id);
   assert.ok(live.includes('rerolls'), 'rerolls still sells');
   for (const id of ['plating', 'shield', 'war_chest', 'broker', 'magnet']) {
@@ -29,7 +28,6 @@ test('activeHangarTracks hides retired stat tracks; rerolls stays live', () => {
 });
 
 test('buying a retired stat track is refused cleanly; rerolls still buys', () => {
-  if (HANGAR_STAT_CARRYOVER_ENABLED) return;
   const hangar = { ...emptyHangar(), bounty: 1000 };
   const refused = buyTrack(hangar, 'plating');
   assert.equal(refused.ok, false);

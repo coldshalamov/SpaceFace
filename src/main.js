@@ -467,10 +467,9 @@ async function boot() {
     // regardless of dock history; stationStyles positions it after the Deckplate sheet, matching
     // the order dock-time injection produced.
     ensureStationStylesheet();
-    // PQ-210.07: the one-time motion ask lives on the boot route as the motionAsk screen
-    // (uiRoot routes the first screen through firstBootScreenId). Reconciled over INF-007's
-    // boot-time DOM prompt so the ask is a real screen, not an unstyled overlay — exactly one
-    // ask surface, settled by the same motionAsked/motionPrompted markers.
+    // PQ-210.07 → ledger A2: the boot route never asks about motion. The old motionAsk screen
+    // and firstBootScreenId ask are gone; uiRoot pushes the main menu directly, and the choice
+    // (Follow system / Reduced / Full) lives in Settings > Access via recordMotionChoice.
 
     // If the save system implements newGame(), let it own world setup; else use the skeleton bootstrap.
     // Boot to the MAIN MENU. uiRoot shows it automatically because state.mode === 'menu' (the

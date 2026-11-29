@@ -41,7 +41,7 @@ test/player-counts.test.mjs
 test/player-money-format.test.mjs
 test/player-raw-ids.test.mjs
 test/ui-stage-popups.test.mjs
-test/render-clock-hygiene.test.mjs
+test/one-world-clock-check.test.mjs
 test/defined-content-census.test.mjs
 test/ovh-07-line-heads-and-orbit-fire.test.mjs
 test/ovh-02-all-arena-floor-shops.test.mjs

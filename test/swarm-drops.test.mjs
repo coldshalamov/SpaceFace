@@ -86,11 +86,10 @@ function boot({ seed = SEED, registryStub = {} } = {}) {
     data: {
       weapons: [
         // The real mount shape: it names its def by defId, and has no impulsePerHit of its own.
-        { defId: 'wpn_autocannon_s', dmg: 10, _heat: 45, _cooldown: 1.2 },
+        { defId: 'wpn_autocannon_s', dmg: 10, _heat: 45, _cooldown: 1.2, _lockUntil: 105 },
         // A mount that carries its own knockback override (ships.js: mount-margin hulls).
-        { defId: 'wpn_autocannon_s', dmg: 10, _heat: 80, _cooldown: 2, impulsePerHit: 21 },
+        { defId: 'wpn_autocannon_s', dmg: 10, _heat: 80, _cooldown: 2, impulsePerHit: 21, _lockUntil: 105 },
       ],
-      weaponVentUntil: 105,
       _weaponVenting: true,
     },
   };
@@ -321,7 +320,7 @@ test('Full Rack refills guns and every power through their owners', () => {
     assert.equal(w._cooldown, 0);
     assert.equal(w._heat, 0);
   }
-  assert.ok(!(h.player.data.weaponVentUntil > h.state.simTime), 'vent lockout cleared');
+  assert.ok(!(h.player.data.weapons || []).some((w) => (w._lockUntil || 0) > h.state.simTime), 'vent lockout cleared');
   assert.deepEqual(h.state.fields.cooldowns, { well: 0, repulsor: 0 });
   assert.equal(h.state.player.massSeed.cooldownUntil, 0);
   assert.equal(h.state.bombs.cooldownUntil, 0);

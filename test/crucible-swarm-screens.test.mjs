@@ -332,31 +332,41 @@ test('SWARM-05: a Hangar track buy banks the rank and persists the bounty', () =
   const storage = fakeStorage();
   const profile = { hangar: emptyHangar() };
   // Rank 0 costs 100 and rank 1 250 — the purse has to stand both buys this test makes.
+  // `rerolls` is the live track: the five stat tracks are retired service marks (04_SWARM §5 /
+  // B30), so a buy that must succeed uses one that still sells.
   profile.hangar.bounty = 500;
   saveCrucibleMeta(profile, storage);
 
-  const buy = buyCrucibleHangarTrack('plating', storage);
+  const buy = buyCrucibleHangarTrack('rerolls', storage);
   assert.equal(buy.ok, true);
   assert.equal(buy.rank, 1);
-  assert.equal(buy.price, trackPrice('plating', 0));
-  assert.equal(buy.hangar.bounty, 500 - trackPrice('plating', 0));
-  const again = buyCrucibleHangarTrack('plating', storage);
+  assert.equal(buy.price, trackPrice('rerolls', 0));
+  assert.equal(buy.hangar.bounty, 500 - trackPrice('rerolls', 0));
+  const again = buyCrucibleHangarTrack('rerolls', storage);
   assert.equal(again.ok, true);
   assert.equal(again.rank, 2);
-  assert.equal(hangarRank(again.hangar, 'plating'), 2);
+  assert.equal(hangarRank(again.hangar, 'rerolls'), 2);
 });
 
-test('SWARM-05: a Hangar buy the bounty cannot stand refuses with the owner\'s reason', () => {
+test('SWARM-05: a retired stat track refuses with the owner\'s reason; a short buy too', () => {
   resetCrucibleMetaForTests();
   const storage = fakeStorage();
   const profile = { hangar: emptyHangar() };
   profile.hangar.bounty = 10;
   saveCrucibleMeta(profile, storage);
-  const buy = buyCrucibleHangarTrack('plating', storage);
-  assert.equal(buy.ok, false);
-  // The wrapper hands back the swarmHangar owner's own reason verbatim — the surface maps it.
-  assert.equal(buy.reason, 'short');
-  assert.equal(hangarRank(buy.hangar, 'plating'), 0);
+  // The stat-carryover shop is retired: plating sells nothing at any bounty, and the wrapper
+  // hands back the swarmHangar owner's own reason verbatim — the surface maps it.
+  const retired = buyCrucibleHangarTrack('plating', storage);
+  assert.equal(retired.ok, false);
+  assert.equal(retired.reason, 'retired');
+  assert.equal(hangarRank(retired.hangar, 'plating'), 0);
+  assert.equal(retired.hangar.bounty, 10, 'no bounty leaves the bank for a retired track');
+
+  // A live track the bounty cannot stand refuses as short.
+  const short = buyCrucibleHangarTrack('rerolls', storage);
+  assert.equal(short.ok, false);
+  assert.equal(short.reason, 'short');
+  assert.equal(hangarRank(short.hangar, 'rerolls'), 0);
 });
 
 /* ---- the take on the results plate ----------------------------------------- */

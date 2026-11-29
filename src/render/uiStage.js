@@ -373,14 +373,6 @@ function hasContinueFade() {
   return !!document.querySelector?.('.sf-continue-fade');
 }
 
-/** True when the title's authored still is the picture, so title-field draws are wasted.
- *  Motion ask stands on the same scene and lets the plate step aside when live. */
-function titleFieldPlateCovers(state) {
-  const stack = state && state.ui && state.ui.screenStack;
-  const top = Array.isArray(stack) && stack.length ? stack[stack.length - 1] : null;
-  return top !== 'motionAsk';
-}
-
 export function uiStageRequestFor(state) {
   if (!state || !state.ui) return null;
   if (canvasIsProtectedDuringFreeze(state)) return null;
@@ -494,9 +486,10 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
     if (stage.warmupPending === true && stage.id !== BERTH_SCENE) warmupStage(stage, renderer);
     // title-field sits under the authored still on the title (titleDoorsLayouts keeps that
     // plate opaque). Warm-up still compiles and draws once; later frames are GPU spent on a
-    // picture nobody sees. Motion ask shares the scene and lets the plate step aside, so it
-    // keeps presenting. The lab replay is title-attract, not this skip.
-    if (stage.id === 'title-field' && titleFieldPlateCovers(state)) {
+    // picture nobody sees. Nothing steps this plate aside: boot lands on the menu and no
+    // screen shares the scene (the old motion-ask aside retired with its screen). The lab
+    // replay is title-attract, not this skip.
+    if (stage.id === 'title-field') {
       if (!stage.hullDrawn) publishStatus(request, stage.liveFailed ? 'unavailable' : 'loading');
       else publishStatus(request, canvasIsVisible(renderer, stage) ? 'live' : 'plate');
       return true;

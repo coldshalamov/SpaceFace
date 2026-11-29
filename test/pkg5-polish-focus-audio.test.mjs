@@ -11,7 +11,6 @@ import { installDom } from './helpers/mini-dom.mjs';
 import {
   FOCUSABLE_SELECTOR, focusableIn, focusFirstControl, trapOverlayTab,
 } from '../src/ui/overlayFocusTrap.js';
-import { shouldAskMotionPreference, firstBootScreenId } from '../src/ui/accessibility.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
 import { hasCueVariants } from '../src/audio/cueVariants.js';
 
@@ -124,11 +123,16 @@ test('photo mode, replay and clips wire the trap, first focus and dialog ARIA', 
 });
 
 test('quiet boot: no motion-preference modal even when the OS asks for reduced motion', () => {
-  assert.equal(shouldAskMotionPreference({}, true), false, 'OS reduce-motion must not interrupt boot');
-  assert.equal(shouldAskMotionPreference({}, false), false);
-  assert.equal(shouldAskMotionPreference(null, true), false);
-  assert.equal(firstBootScreenId({}, true), 'mainMenu', 'first boot lands on the main menu directly');
-  assert.equal(firstBootScreenId({}, false), 'mainMenu');
+  // The ask is retired outright (DEAD-PATHS-1): the boot path must simply not ask, and the
+  // first screen is the main menu pushed by name. No ask gate may exist to call.
+  const uiRootSource = readFileSync(new URL('../src/ui/uiRoot.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(uiRootSource, /shouldAskMotionPreference|firstBootScreenId|motionAsk/,
+    'OS reduce-motion must not interrupt boot — no ask gate is wired anywhere');
+  assert.match(uiRootSource, /pushScreen\('mainMenu'\)/, 'first boot lands on the main menu directly');
+  const accessSource = readFileSync(new URL('../src/ui/accessibility.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(accessSource,
+    /export\s+(?:async\s+)?(?:function|const|let|var)\s+(?:shouldAskMotionPreference|firstBootScreenId|FIRST_BOOT_MOTION_ASK_ID|MOTION_ASK_CHOICES)\b/,
+    'the ask helpers are deleted, not merely switched off — nothing is exported to call');
 });
 
 test('sfx_wpn_bank_stream recipe: the ricochet-stream ping, variant-eligible', () => {
