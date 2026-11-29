@@ -1,5 +1,8 @@
 # 12 — The studio: who builds, how work lands, and the live board
 
+> **2026-11-29:** the latest state, measured numbers and next steps are in [20_POLISH_PASS_HANDOFF.md](20_POLISH_PASS_HANDOFF.md); read it before this board.
+
+
 **Director, 2026-11-20.** The owner put one session in charge of a multi-day, full-coverage facelift:
 *"orchestrate agents broadly across the game to polish and improve it… you're in charge and
 responsible for the overall quality of the output at the end."* This page retains that campaign's

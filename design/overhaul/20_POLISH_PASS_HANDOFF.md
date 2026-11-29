@@ -10,7 +10,9 @@ and what agents should do next. Live working notes: `.devshots/director/polish/R
 
 **Landed and verified by tests + the replay check (`npm run check:sim` unchanged all session):**
 - The week of uncommitted Codex/ZCode/other work the owner was playing is now committed (7 "Snapshot
-  (unreviewed)" commits) and reviewed in the areas that matter; everything is pushed to origin.
+  (unreviewed)" commits, 7f1e544f38..1c3310fe34) and pushed. Reviewed so far: the vendored three.js
+  patch (sound; patch index added) and a sim determinism scan. NOT reviewed: the engine/render/runtime
+  snapshot (0ac86b41a7, 171 files), the interface snapshot (655c37f331), scripts and tests.
 - **Swarm truth:** nothing dies, explodes or pays unless the player started it. Before: cruising with
   zero shots cleared round 1 in 7.6 s and levelled 1 → 10. After: 0 XP, 0 Scrap, no self-clearing; Brood
   cut from 100-175 per round to 12-26 composed packs outside the arrival ring; player-started chains
@@ -28,8 +30,8 @@ and what agents should do next. Live working notes: `.devshots/director/polish/R
 - **Physics fail-safe:** one failed physics body no longer freezes the whole run; the player's ship is
   never silently removed.
 - **Popups and level-up cards** rebuilt (branch colour, schematic art, pressed state, focus fixes).
-- **Powers:** Pull and Plow rebuilt as force made visible; Shove reworked away from rings; Bomb and Pin
-  rework in progress.
+- **Powers:** Pull and Plow rebuilt as force made visible (frames seen). Shove reworked away from rings
+  (05759ff114: committed, NOT yet seen in a frame); Bomb and Pin rework in progress.
 - **Pre-loading:** Swarm visual reserves extended beyond the Foundry; exact shader specimens warmed
   behind the loading veil.
 - **Adaptive "adrenaline" pace** built (floor 0.88, engaged trigger, subtle audio, unnamed accessibility
@@ -50,7 +52,37 @@ the machine busy with other agents) — `.devshots/director/polish/baseline/READ
 
 **Not verified yet:** nothing from this pass has been seen at real frame rate except the r1-2 smoke.
 The referee capture (warm Swarm r1-8 + Adventure 8 min) was launched at 03:20 and writes to
-`.devshots/director/polish/referee-1/` — read it first.
+`.devshots/director/polish/referee-1/` — read it first, but it is NOT a clean "before": it runs beside
+three other agents' captures on a tree with uncommitted edits. Its `summary.txt` records the commit,
+the dirty-file count and the machine load; compare later runs only at similar load. A clean referee
+(nothing else running, committed tree, warm Swarm r1-10 + Adventure 30 min) is still owed.
+
+### 1a. Against the advisor's pass bar — NOT passed, not launch-ready
+The producer's bar for "launch-ready" (stated 2026-11-28): frames the director opened from a 30-minute
+capture of each door in the owner's configuration; zero post-veil links and zero late-ready bodies in
+Foundry rounds 1-10; no multi-second holds under dense input; nothing dies or pays without a player
+cause; the owner's latch scenarios green on the real pick path; every first-hour popup looked at.
+- Met on tests only: causality (nothing dies or pays without a cause) and the latch scenarios.
+- Not met: post-fix frames of both doors (only a 2-round smoke), zero links and late bodies through
+  round 10 (3 links and 1.9 s stand-ins in r1-2), the two freeze-like readings (section 3.5), popups with
+  no bench shot (section 3.10). The owner must confirm anything only he can feel (freeze, latch feel).
+
+### 1b. Landed but NOT reviewed by an Opus batch review
+READY-RESERVE-1 (Devin, ~20 commits in the renderer and warm path, 3746b997c8..91ff0039a2; self-measured
+on round 1 only), POWERS-LOOK-1 (47e90972bc) and POWERS-LOOK-2 (05759ff114 onward), and everything that
+lands after 03:30: ARENA-LOOK-1, INVEST-REPLY-GAP-1, TUNE-3, SWARM-RAMP-1, DEAD-PATHS-1. Review these first
+(W1) before building on them.
+
+### 1c. Uncommitted work sitting in the tree the owner plays
+- The Cursor asset agent's pile: ~1,600 entries under assets/, design/program/fleet/graphics-asset-review/,
+  tools/blender/ and the material-pass scripts — local only, never pushed. Cursor's to land; nobody else
+  should commit it.
+- Ownerless source edits (agents stopped or cut mid-work): ZCode's popup fixes from 11-28
+  (src/ui/commsRadial.js, src/ui/orrery/commsLayouts.js, src/ui/orrery/typeGovernor.js,
+  src/ui/screens/codex.js, missionLog.js, sandbox.js, src/ui/uiRoot.js) and a stopped run's leftovers
+  (src/systems/emergentPrimitives.js, src/systems/alienEcology.js and their tests). Each needs a read,
+  then commit or drop. The Brood cap (src/data/swarmBrood*.js, swarmMachine.js) and the motion-ask /
+  hangar-flag cleanup are being finished by DeepSeek (section 2).
 
 ## 2. Still running and queued (stopped from starting anything new at 03:30)
 
@@ -60,8 +92,10 @@ INVEST-REPLY-GAP-1, dsx TUNE-3, zcode DEAD-PATHS-1 (cut by its usage limit mid-e
 leave 3 tests pinning old code — `pkg3`, `ws3`, `pkg5`; the game itself parses and resolves).
 Queued, not started (packets in `design/program/fleet/packets/`):
 - neon1: FOUNDRY-READ-1 · neon2: IMPACT-LOOK-1 · devin3: ADV-ROUTE-1
-- dsx: SWARM-RAMP-1 (continuation: keep the good uncommitted 40-body cap in src/data/swarmBrood.js),
-  SNAPSHOT-REDS-3, PACE-PREP-1, CLOCK-KILL-1 · zcode: SNAPSHOT-REDS-1, SNAPSHOT-REDS-2
+- dsx (its queue is still live so it can finish the two stranded edits): SWARM-RAMP-1 (keep the good
+  uncommitted 40-body cap in src/data/swarmBrood.js), then DEAD-PATHS-1 (finish ZCode's motion-ask /
+  hangar-flag cleanup so test:fast is 79/79 again). Held for the next session (commented out in its
+  queue): SNAPSHOT-REDS-3, PACE-PREP-1, CLOCK-KILL-1 · zcode: SNAPSHOT-REDS-1, SNAPSHOT-REDS-2
 
 To resume: review what landed (section 6, workflow W1), then delete the `.stop` files and start one
 runner per seat: `node scripts/fleet/seat-queue.mjs <seat>` (in the background). Use ONLY the seats the
@@ -104,8 +138,14 @@ owner names in the current brief (memory: owner-rule-seats-2026-11-28).
    feel in both doors"); mites the player cruises through without boosting die but pay nothing; Swarm
    rounds 1-6 may now feel thin after the Brood cut (look at the referee frames); the round-5/10 bosses
    (the probe pilot got stuck on both; "real bosses at rounds 10 and 25" is unbuilt, build_map C.6).
-10. **Small:** cargo bag's third slot row is half cut at 1280x720; the 720p/phone pass of every first-hour
-    screen has not been redone since the popup rebuild.
+10. **Popups and small overlays nobody has looked at** (no UI-bench shot exists, so no agent has ever
+    photographed them — this was the owner's original complaint): the Swarm teaching card, chain /
+    round-clear / boss words, stunt callout column, kill feed, alert pill (shields, taking fire, dock),
+    jettison confirm, sector postcard, tutorial flight card, verb chip / aim tag, prompt-deck adapters
+    (lawful inspection, stuck tow), stunt names, trade-cleared strip, berth arrival card, focus-loss plate,
+    and the other copies of the confirm shell. Add bench shots for each, then judge them (D5).
+    Also small: the cargo bag's third slot row is half cut at 1280x720; the 720p/phone pass of every
+    first-hour screen has not been redone since the popup rebuild.
 
 ## 4. What to do next, in order
 
@@ -204,3 +244,39 @@ owner names in the current brief (memory: owner-rule-seats-2026-11-28).
 - Encounter-driven residency: a round's roster is known in advance, so its visuals can be resident before
   the first arrival; nothing spawns until it can be drawn.
 - A loading screen that shows the live arena warming behind it rather than a bar.
+
+## 9. How the work system is set up, in plain words (the owner asked)
+
+- **"Director"** is just the lead agent session the owner appoints (AGENTS.md, since 2026-11-20). It
+  reads the plans, writes work orders for other agents, checks what they hand back, and commits/pushes.
+  It is not a separate program; it is a role.
+- **The build map** (`build_map.md`) is what the owner intended: big chunks for strong agents (A engine
+  … O). It is long and was stale against the 11-27/28 landings; this pass marked 13 landed rows
+  (810def24ec). Strike rows as they land; a strong agent should check the code before rebuilding a row.
+- **The INFERENCE board** (`design/program/INFERENCE_LANES.md` + `design/inference-workflows/`) was meant
+  to be reusable polish workflows the owner can throw spare usage at, refilled now and then with good
+  ideas by a strong agent. In truth it is a long rulebook with an EMPTY shelf (0 open plants, 1 open idea,
+  all defect classes closed; no refill since 10-22). It needs refilling with exact first-hour cards from
+  real frames (D7), and its contract should shrink to "pick a card, do it, verify by looking, commit".
+- **Fleet packets** (`design/program/fleet/packets/<ID>.md`) are work orders for outside agents, run by
+  `scripts/fleet/run.mjs <ID> <seat>` or queued per seat with `scripts/fleet/seat-queue.mjs <seat>`
+  (`.devshots/fleet/queues/<seat>.txt`). Receipts land in `.devshots/fleet/runs/`.
+
+## 10. Seats (owner's rule, 2026-11-28 — for every agent, not only Claude)
+
+Use ONLY the outside agents the owner names in the current brief. For this pass: Gemini Neon via agy
+(two accounts: `neon1`, `neon2`) for taste, look and hard audits; Devin SWE-2.1 Max (`devin3`, the only
+working account; one Devin session at a time) for sequential engineering; cursor-agent DeepSeek V4.1
+Flash (`dsx`) for tightly scoped jobs with clear done-criteria; ZCode GLM 5.3 Flash (`zcode`) for scoped
+jobs when its 5-hour window allows; Claude subagents (Opus for batch reviews, Fable for scouts and the
+hardest engineering, at most two at once on the Pro plan). Do NOT use cursor Grok (it spends the Cursor
+usage the owner's own Cursor agent needs) or any seat named only in older notes. agy and ZCode have
+5-hour windows; plan work across several windows. Open-ended taste or 3D work goes only to Neon or
+Claude; cheaper seats get exact jobs or they return shoddy work.
+
+## 11. Closing gate
+
+Pending at writing: the in-flight packets (neon1 POWERS-LOOK-2, neon2 ARENA-LOOK-1, devin3
+INVEST-REPLY-GAP-1, dsx TUNE-3 → SWARM-RAMP-1 → DEAD-PATHS-1). When all have ended: `npm run
+check:src-syntax`, `npm run check:src-imports`, `npm run test:fast`, `npm run check:sim`,
+`node --test test/swarm-causality.test.mjs`, push, and record the results here.
