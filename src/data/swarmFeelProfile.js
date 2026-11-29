@@ -89,13 +89,29 @@ export const SWARM_FEEL_PROFILE = Object.freeze({
     shockwaveMaxDv: 70,
   }),
 
-  // AUDIT C1/C2 + SWARM-TRUTH-1 — fodder dies crisply to every starter primary (<=0.5 s TTK)
-  // while holding enough hull (~25 HP Wasp/Zealot, ~20 HP Dart) that one light cook-off (max
-  // 14 dmg) never one-shots an adjacent pack into an autonomous chain wipe.
+  // AUDIT C1/C2 + SWARM-TRUTH-1 + TUNE-3 — TWO sides in tension, both owner's words.
+  //
+  // SWARM-TRUTH-1: an autonomous chain must never wipe a pack, so a fodder hull has to survive ONE
+  // light cook-off (LIGHT_COOKOFF.damage 14 at the blast centre, and the cook-off rolls its 14
+  // through the ordinary shield -> armor -> hull ladder as `explosive`, so the hull-side number a
+  // 0/0/0 fodder body actually eats is ~14).
+  //
+  // TUNE-3: Swarm is Crimsonland-fast and the starter guns must still POP fodder. At hull ~25 a
+  // stray cook-off is survivable but the autocannon needed two rounds, the pulse laser three and
+  // the bank stream five — the review measured shots-to-kill doubling and kills per heat bar
+  // roughly halving.
+  //
+  // The band that satisfies both is 15-17: strictly above the 14-damage cook-off (a cook-off never
+  // starts a chain) and inside ONE autocannon round (the S slug is 16 hull damage after
+  // SWARM-TUNE-1, the M slug 18). hullMult 0.29 gives Wasp/Zealot round(55 * 0.29) = 16 and Dart
+  // round(34 * 0.29) = 10 -> lifted to the floor 15, so every fodder id lands in 15-16 and the
+  // Dart stays the lightest body while still sitting above 14.
   fodder: Object.freeze({
     ids: Object.freeze(['wasp_swarmer', 'choir_zealot', 'detonator_dart']),
-    hullMult: 0.45,
-    minHull: 20,
+    hullMult: 0.29,
+    // The floor is the cook-off rule with one point of margin, NOT a second tuning knob: any fodder
+    // hull whose scaled hull falls below it is a hull a stray 14-damage cook-off can one-shot.
+    minHull: 15,
     shield: 0,
     armor: 0,
     killSAtMidRange: 0.5,

@@ -16,6 +16,9 @@ import {
 } from '../src/combat/impulseKernel.js';
 import { TUMBLE_STATUS_ID } from '../src/combat/tumbleStatus.js';
 import { LIGHT_COOKOFF } from '../src/combat/lightCookoff.js';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { DAMAGE_MODEL } from '../src/data/combatDefs.js';
+import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_FEEL_PROFILE } from '../src/data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
@@ -91,15 +94,65 @@ test('assist-chain stamps only deliberate verbs, propagates up to 3 hops, and ho
   assert.equal(readAssistChain(d, state), null, 'expires past 6.0 s even while tumbling');
 });
 
-test('Swarm fodder HP is raised (~25 Wasp/Zealot, ~20 Dart) so one light cook-off never one-shots them', () => {
+// TUNE-3 — the two rules a fodder hull has to satisfy at once, measured through the runtime.
+//
+//   * a stray 14-damage light cook-off never one-shots a pack (SWARM-TRUTH-1), and
+//   * the starter guns POP fodder (TUNE-3, the owner's Crimsonland-fast Swarm).
+//
+// SWARM-TRUTH-1 bought the first with hull ~25, which cost the second: the review measured
+// shots-to-kill doubling (autocannon 1 -> 2, pulse 2 -> 3, bank stream 3 -> 5) and kills per heat
+// bar roughly halving. The band that holds both is 15-17 — above the cook-off, inside one
+// autocannon round (the S slug is 16 damage after SWARM-TUNE-1; the M slug is 18).
+test('Swarm fodder hull sits in the 15-17 band: survives one light cook-off, dies to one autocannon round', () => {
   const byId = new Map(ENEMY_TYPES.map((e) => [e.id, e]));
-  for (const [id, minExpected] of [['wasp_swarmer', 24], ['choir_zealot', 24], ['detonator_dart', 20]]) {
+  const pulse = WEAPONS.find((w) => w.id === 'wpn_pulse_laser_s');
+  const auto = WEAPONS.find((w) => w.id === 'wpn_autocannon_s');
+  assert.ok(pulse && auto, 'the starter guns resolve from the real weapon table');
+  // One round's hull-side damage, the same shield -> armor -> hull ladder routeDamage walks; fodder
+  // spawns shieldless and armourless, so this is exactly what it eats.
+  const hullPerShot = (weapon) => {
+    const packet = scalarHitToDamagePacket({ damage: weapon.dmg, damageType: weapon.damageType });
+    let total = 0;
+    for (const channel of DAMAGE_MODEL.channelOrder) total += (packet.channels[channel] || 0) * DAMAGE_MODEL.hullMultipliers[channel];
+    return total;
+  };
+  const autoShot = hullPerShot(auto);
+  const pulseShot = hullPerShot(pulse);
+  assert.ok(autoShot >= 16, `the autocannon S round is the band's upper edge (${autoShot.toFixed(2)} hull damage)`);
+
+  assert.ok(SWARM_FEEL_PROFILE.fodder.minHull > LIGHT_COOKOFF.damage,
+    `the fodder hull floor ${SWARM_FEEL_PROFILE.fodder.minHull} stays above the ${LIGHT_COOKOFF.damage}-damage light_cookoff`);
+  for (const id of SWARM_FEEL_PROFILE.fodder.ids) {
     const def = byId.get(id);
+    // The live runtime rule (waveMaterialization.applySwarmFeelSpec): floor, then scaled hull.
     const spec = { hull: def.hull, hullMax: def.hull, shield: 20, shieldMax: 20, armorHp: 10, armorMax: 10, data: {} };
     applySwarmFeelSpec(spec, id, SWARM_FEEL_PROFILE);
-    assert.ok(spec.hull >= minExpected, `${id} hull ${spec.hull} >= ${minExpected}`);
-    assert.ok(spec.hull > LIGHT_COOKOFF.damage, `${id} hull ${spec.hull} survives max single light_cookoff (${LIGHT_COOKOFF.damage})`);
+    assert.ok(spec.hull >= 15 && spec.hull <= 17,
+      `${id} hull ${spec.hull} lands in the 15-17 fodder band (above the ${LIGHT_COOKOFF.damage} cook-off, inside one ${autoShot.toFixed(0)}-damage autocannon round)`);
+    assert.ok(spec.hull > LIGHT_COOKOFF.damage,
+      `${id} hull ${spec.hull} survives one light_cookoff (${LIGHT_COOKOFF.damage}): a cook-off never starts a pack wipe`);
+    if (id !== 'detonator_dart') {
+      // Wasp and Zealot: the heavy slugs and the starter autocannon each pop in ONE round.
+      assert.ok(spec.hull <= autoShot, `${id} hull ${spec.hull} dies to ONE autocannon round (${autoShot.toFixed(2)} hull damage)`);
+    } else {
+      // Dart may sit a point lower — it is the lightest body — but never at or under the cook-off.
+      assert.ok(spec.hull > LIGHT_COOKOFF.damage, `dart hull ${spec.hull} is still above the cook-off`);
+      assert.ok(spec.hull <= autoShot, `dart hull ${spec.hull} dies to ONE autocannon round`);
+    }
+    // The pulse laser is the starter pistol: at most two bolts, so a heat bar still clears a pack.
+    const pulseShots = Math.ceil(spec.hull / pulseShot);
+    assert.ok(pulseShots <= 2, `${id} dies to <= 2 pulse bolts (hull ${spec.hull} / ${pulseShot.toFixed(2)} per bolt = ${pulseShots})`);
   }
+
+  // The named consequences, stated as the review measured them.
+  const hullOf = (id) => {
+    const def = byId.get(id);
+    const spec = { hull: def.hull, hullMax: def.hull, data: {} };
+    applySwarmFeelSpec(spec, id, SWARM_FEEL_PROFILE);
+    return spec.hull;
+  };
+  assert.ok(hullOf('wasp_swarmer') <= autoShot, 'Wasp dies to a single autocannon round');
+  assert.ok(hullOf('wasp_swarmer') > LIGHT_COOKOFF.damage, 'Wasp survives a single light cook-off');
 });
 
 test('Swarm furnace and arena mines spare unplaced enemies and kill/credit player-placed enemies', () => {

@@ -22,6 +22,8 @@ import { COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
 import { DOOR_PUBLIC_STARTERS } from '../src/data/survivalUnlocks.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { DAMAGE_MODEL } from '../src/data/combatDefs.js';
 
 const DT = 1 / 60;
 const ARENA = 'helios_core';
@@ -338,6 +340,29 @@ test('every public starter kit kills fodder inside the profile budget', () => {
   }
   // TTK table for the commit record � printed so the tuning note ships with the numbers.
   console.table(table);
+  // TUNE-3 � the named consequences, measured through the real weapon table: one round's
+  // hull-side payload after the shield -> armor -> hull ladder, which is exactly what a shieldless,
+  // armourless fodder body eats.
+  const hullPerShot = (weaponId) => {
+    const weapon = byWeapon.get(weaponId);
+    assert.ok(weapon, `${weaponId} resolves from the weapon table`);
+    const packet = scalarHitToDamagePacket({ damage: weapon.dmg, damageType: weapon.damageType });
+    let total = 0;
+    for (const channel of DAMAGE_MODEL.channelOrder) total += (packet.channels[channel] || 0) * DAMAGE_MODEL.hullMultipliers[channel];
+    return total;
+  };
+  const fodderHull = (enemyId) => Math.max(SWARM_FEEL_PROFILE.fodder.minHull || 1,
+    Math.round(byEnemy.get(enemyId).hull * SWARM_FEEL_PROFILE.fodder.hullMult));
+  const autoShot = hullPerShot('wpn_autocannon_s');
+  const pulseShot = hullPerShot('wpn_pulse_laser_s');
+  const waspHull = fodderHull('wasp_swarmer');
+  assert.ok(waspHull <= autoShot,
+    `autocannon_s one-shots a Wasp: hull ${waspHull} <= ${autoShot.toFixed(2)} hull damage per round`);
+  for (const enemyId of SWARM_FEEL_PROFILE.fodder.ids) {
+    const shots = Math.ceil(fodderHull(enemyId) / pulseShot);
+    assert.ok(shots <= 2,
+      `pulse laser kills ${enemyId} in <= 2 bolts (${shots}; hull ${fodderHull(enemyId)} / ${pulseShot.toFixed(2)} per bolt)`);
+  }
 });
 
 test('full run: wave-one hostiles materialize stamped through the real pipeline', () => {
