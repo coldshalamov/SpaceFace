@@ -52,6 +52,7 @@ import * as THREE from 'three';
 import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterweightCircuit/definition.js';
 import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore } from './uiStage.js';
 import { updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
+import { notePresentationBind, presentationBindIsCurrent } from './presentationBindMemo.js';
 import { createOpaqueStateSort, createTransparentStateSort } from './opaqueStateSort.js';
 import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
 // Per-frame budget for render work that only has to be recent (see _ensureFrameTasks).
@@ -28926,6 +28927,13 @@ export const render = {
       mesh.userData.rebindOrchardPhysicalState?.(entity, this.state);
     }
     if (entity.type === 'ship' || entity.type === 'drone') warmHullHitFlash(mesh);
+    // Bind on change (presentationBindMemo.js): remember what this bind was made from so the
+    // reconcile pass does not repeat it for an unchanged body. Kinds whose bind reads state no
+    // stamp covers (living hulls, machinery, cargo restore keys, field rocks) are never remembered.
+    notePresentationBind(this, entity, mesh, !(entity.id === this.state.playerId || entity.isPlayer === true
+      || entity.data?.nemesis || entity.data?.livingHull || entity.fieldResident === true
+      || mesh.userData.fieldRockOrigin || isCargoPresentation(entity) || isPhysicalMachinery(entity)
+      || ceresWorkfleetRole(entity) || isOrchardFrame(entity)));
     return true;
   },
 
@@ -30057,7 +30065,8 @@ export const render = {
         const homeSectorId = entity.homeSectorId || (entity.data && entity.data.homeSectorId);
         if (homeSectorId && homeSectorId !== (state.world && state.world.currentSectorId)) continue;
       }
-      this._bindPresentationMesh(entity, mesh);
+      // One bind per identity: a body whose bind inputs are unchanged is not bound again.
+      if (!presentationBindIsCurrent(this, entity, mesh)) this._bindPresentationMesh(entity, mesh);
       queueOrRequestAuthoredUpgrade(this, entity, mesh, state, reconcileScanOpts.scan);
     }
     // Reissued or destroyed ids leave orphaned motion-tracker records holding mesh
