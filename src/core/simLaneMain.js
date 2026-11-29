@@ -76,11 +76,7 @@ import {
 import { flattenEventPayload, resolveEventEntityRef } from '../../scripts/lib/simEventBridge.mjs';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
 import { runtimeWorkerUrl } from '../render/runtimeWorkers.js';
-import {
-  PRESENTATION_EXTRAPOLATION_S,
-  EXTRAPOLATION_DECAY_TAU_S,
-  getLatestSnapshotFence,
-} from '../render/snapshotFence.js';
+import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { normalizePadSensitivity, sampleGamepadFrame } from '../systems/gamepad.js';
 import { getPromptDevice, getGamepadCaptureHandler } from '../ui/bindings.js';
@@ -1692,22 +1688,16 @@ export function createSimLaneRuntime({
     if (poseShared) return poseReader.peekWrites();
     return poseTransferArrivals;
   }
-  // Fresh path stays bit-identical: coasting only begins past one write interval plus a
-  // half-tick of slack, so a healthy table (a write every ~16.7 ms) never extrapolates.
-  const POSE_COAST_START_S = (1 / 60) * 1.5;
-  function poseTableCoastFactor(now) {
+  // ONE WORLD CLOCK: the facade holds exactly what the pose table says. It used to coast each
+  // row along its velocity on the WALL clock for up to a second of table silence — a second
+  // extrapolation, on a different clock, beside the snapshot fence's. The fence is the one
+  // extrapolation owner now (PRESENTATION_EXTRAPOLATION_S); this only stamps when the table moved.
+  function notePoseTableWrite(now) {
     const writes = peekPoseWrites();
     if (writes !== poseTableWriteCount) {
       poseTableWriteCount = writes;
       poseTableWriteAtMs = now;
     }
-    if (poseTableWriteAtMs < 0) return 0;
-    const ageS = Math.max(0, now - poseTableWriteAtMs) / 1000;
-    if (ageS <= POSE_COAST_START_S) return 0;
-    // Integral of v0·e^(−t/tau): v0·tau·(1−e^(−age/tau)), age clamped to the same window
-    // the fence extrapolates over. Multiplies each row's velocity once per frame.
-    const e = Math.min(ageS, PRESENTATION_EXTRAPOLATION_S);
-    return EXTRAPOLATION_DECAY_TAU_S * (1 - Math.exp(-e / EXTRAPOLATION_DECAY_TAU_S));
   }
   const dirtyActorPoseIds = new Set();
   const dirtyActorAngleIds = new Set();
@@ -1831,7 +1821,7 @@ export function createSimLaneRuntime({
     return pose;
   }
 
-  function applyPoseFeedToFacade(snap, coastK = 0) {
+  function applyPoseFeedToFacade(snap) {
     const rows = snap.rows;
     const entities = readModel.entities;
     let touched = 0;
@@ -1846,18 +1836,13 @@ export function createSimLaneRuntime({
         if (occupant !== actor.occupantGeneration || combatActorView.coverageTick >= snap.tick
           || (retained && retained.tick > snap.tick)) continue;
       }
-      let x = rows[o + 3]; const y = rows[o + 4]; let z = rows[o + 5];
-      if (coastK > 0) {
-        x += rows[o + 9] * coastK;
-        z += rows[o + 10] * coastK;
-      }
+      const x = rows[o + 3]; const y = rows[o + 4]; const z = rows[o + 5];
       if (!row.prevPos) row.prevPos = { x: row.pos.x, y: row.pos.y, z: row.pos.z };
       if (row.pos.x !== x || row.pos.y !== y || row.pos.z !== z) {
         row.prevPos.x = row.pos.x; row.prevPos.y = row.pos.y; row.prevPos.z = row.pos.z;
         row.pos.x = x; row.pos.y = y; row.pos.z = z;
       }
       if (row.rot !== rows[o + 6]) { row.prevRot = row.rot; row.rot = rows[o + 6]; }
-      if (coastK > 0) row.rot += rows[o + 11] * coastK;
       row.bank = rows[o + 7];
       row.pitch = rows[o + 8];
       if (row.vel && typeof row.vel === 'object') { row.vel.x = rows[o + 9]; row.vel.z = rows[o + 10]; }
@@ -2001,7 +1986,8 @@ export function createSimLaneRuntime({
     newerLegacyPoseIds.clear();
     poseFacadeRows = 0;
     if (poseFeed.active) {
-      applyPoseFeedToFacade(poseFeed.snapshot, poseTableCoastFactor(now));
+      notePoseTableWrite(now);
+      applyPoseFeedToFacade(poseFeed.snapshot);
       if (!combatDrawEnabled) flyProjectilesTo(poseFeed.snapshot.simTime);
     }
     poseFacadeRows += publishCombatActorFacadePoses(combatActorProjectionPending, true);

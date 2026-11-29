@@ -246,7 +246,10 @@ function rebuildFlightFixture() {
   }
   let before;
   for (let frame = 0; frame < 60; frame++) before = draw();
-  assert.ok(before.drawn > player.pos.x + 45, 'stall must reach real forward extrapolation');
+  // ONE WORLD CLOCK: the fence coasts at most PRESENTATION_EXTRAPOLATION_S (100 ms) past the newest
+  // pack, then the whole world holds. At 390 wu/s that is a real but bounded lead.
+  assert.ok(before.drawn > player.pos.x + 15, 'stall must reach real forward extrapolation');
+  assert.ok(before.drawn < player.pos.x + 390 * 0.1 + 1, 'the coast is bounded near 100 ms of travel');
   return { owner, state, player, npc, world, fence, publish, draw, before };
 }
 

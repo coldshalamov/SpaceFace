@@ -11,19 +11,24 @@ import { createPresentationSnapshot, SNAPSHOT_COLUMNS } from './presentationSnap
 // burst always has recorded history to play instead of re-seating past it.
 export const SNAPSHOT_FENCE_BUFFERS = 48;
 /**
- * Longest the presented moment may run past the latest completed pack (worker silence). Past the
- * newest sample every body COASTS: its pair velocity decays with EXTRAPOLATION_DECAY_TAU_S, so a
- * silence reads as bodies easing to a glide, never as a dead stop at a hard wall (ENGINE slice 1).
+ * Longest the presented moment may run past the latest completed pack (worker silence). This is the
+ * game's ONE extrapolation owner (ONE WORLD CLOCK): bodies coast along their pair velocity for at
+ * most this long, easing off with EXTRAPOLATION_DECAY_TAU_S, and then the presented clock holds.
+ * Every world layer takes its delta from that clock (worldFrame.js), so past this bound the whole
+ * world holds together and resumes together. A second of invented motion per layer is what let
+ * layers drift apart during a stall.
  */
-export const PRESENTATION_EXTRAPOLATION_S = 1.0;
+export const PRESENTATION_EXTRAPOLATION_S = 0.1;
 /** Coast decay horizon: total coast travel is at most tau × the pair velocity. */
 export const EXTRAPOLATION_DECAY_TAU_S = 0.35;
 /**
- * A forward gap re-seats only when it is larger than this (a true teleport-sized backlog or a hidden
- * tab). Anything smaller is caught up by the rate servo at up to PLAYOUT_CATCHUP_RATE_MAX —
- * a visible fast-forward of recorded history, never a one-frame leap.
+ * A forward gap larger than this re-seats (the correction blend heals each body over a few frames).
+ * Smaller gaps are closed by the rate servo, which is capped close to 1x: the world never
+ * fast-forwards to repay lost time, it loses the time.
  */
-export const PLAYOUT_RESEAT_GAP_S = 2.0;
+export const PLAYOUT_RESEAT_GAP_S = 0.5;
+/** A backlog behind the wall-paced target larger than this re-seats instead of trailing for seconds. */
+export const PLAYOUT_BACKLOG_RESEAT_S = 0.5;
 /** A raw (unclamped) frame longer than this is a re-entered tab: re-seat instead of catching up. */
 export const PLAYOUT_RESEAT_FRAME_S = 1.0;
 /** Correction blending: discontinuities above JUMP heal over DECAY; above TELEPORT they snap. */
@@ -39,8 +44,11 @@ function wrapPi(angle) {
   if (a < 0) a += Math.PI * 2;
   return a - Math.PI;
 }
-/** Fastest the presented clock may run while catching up a backlog. */
-export const PLAYOUT_CATCHUP_RATE_MAX = 2.0;
+/**
+ * Fastest the presented clock may run while closing a backlog. Close to 1x on purpose: a 2x replay
+ * is the "blip" — the whole picture lurching forward after a stall.
+ */
+export const PLAYOUT_CATCHUP_RATE_MAX = 1.25;
 /** Phase error at which catch-up starts to exceed the ordinary +20 % servo, and where it saturates. */
 const PLAYOUT_CATCHUP_START_S = 0.08;
 const PLAYOUT_CATCHUP_FULL_S = 0.4;
@@ -49,7 +57,7 @@ const PLAYER_LEAD_RESERVE_S = 1 / 60;
 /** How fast the widened catch-up/settle share may change (rate units per second). */
 const PLAYOUT_CATCHUP_SLEW_PER_S = 1.5;
 /** Ahead of target (after a coast), the clock may slow to this rate as the error grows to FULL. */
-const PLAYOUT_SETTLE_RATE_MIN = 0.5;
+const PLAYOUT_SETTLE_RATE_MIN = 0.8;
 /** A dry commit counts only when the clock overran the newest sample by less than this. */
 const PLAYOUT_DRY_DEPTH_S = 0.05;
 /**
@@ -96,9 +104,14 @@ const PLAYOUT_MAX_FRAME_GAP_S = 0.5;
  * the gap in one frame (the old τ = 30 ms was ~3× too fast and read as a jump).
  */
 export const PLAYOUT_CORRECTION_TAU_S = 0.1;
-/** Total presented-rate correction bounds: never faster than 1.2× or slower than 0.8×. */
-const PLAYOUT_RATE_FAST = 1.2;
-const PLAYOUT_RATE_SLOW = 0.8;
+/** Ordinary presented-rate correction bounds: a few percent either side of the stream's own rate. */
+const PLAYOUT_RATE_FAST = 1.08;
+const PLAYOUT_RATE_SLOW = 0.92;
+/** A measured stream rate below this is a slow stream (it re-seeds the rate quickly on recovery). */
+const PLAYOUT_SLOW_STREAM_RATE = 0.8;
+/** The player-lead clock's servo bounds around the same stream rate (it shares the world's pace). */
+const PLAYER_LEAD_RATE_SLOW = 0.85;
+const PLAYER_LEAD_RATE_FAST = 1.25;
 /** Applied-delay easing horizon (the target itself is bounded and moves in small steps). */
 const PLAYOUT_DELAY_TAU_S = 0.08;
 /**
@@ -134,7 +147,7 @@ const COAST_CLOCK_RATE_MIN = 0.05;
  * presented wall second over a full second before it can move the playback rate far.
  */
 const PRESENTATION_RATE_WINDOW_S = 1.0;
-const PRESENTATION_RATE_MAX = 1.5;
+const PRESENTATION_RATE_MAX = 1.1; // the worker never repays more than a few ticks of debt, so the stream itself stays near 1x
 const PRESENTATION_RATE_IDLE_S = 0.3;
 const PRESENTATION_SLOW_RATE_INTERVALS = 3;
 const PRESENTATION_FAST_RESEED_S = 0.2;
@@ -1022,7 +1035,7 @@ export function createSnapshotFence(options = {}) {
           slowRateIntervals++;
           if (slowRateIntervals >= PRESENTATION_SLOW_RATE_INTERVALS) {
             presentationRate = Math.min(PRESENTATION_RATE_MAX, slowRateSimS / slowRateWallS);
-            reseedFastRate = presentationRate < PLAYOUT_RATE_SLOW;
+            reseedFastRate = presentationRate < PLAYOUT_SLOW_STREAM_RATE;
             rateSeeded = !reseedFastRate;
             resetSlowRateWindow();
           }
@@ -1076,12 +1089,15 @@ export function createSnapshotFence(options = {}) {
       // true silence is the 12–14 s recovery the reviewer measured; re-seat in one frame instead.
       // ENGINE slice 1: only a teleport-sized backlog (> 2 s of sim) or a re-entered tab (> 1 s raw
       // frame) re-seats. Smaller bursts stay inside the 48-pack history and the rate servo plays
-      // them out at up to 2x — the world fast-forwards for a moment instead of leaping in one frame.
+      // them out at a capped rate close to 1x; a larger backlog re-seats through the correction blend.
       const silenceThresholdS = Math.max(
         PLAYOUT_RESEAT_GAP_S, recentCadenceS * PLAYOUT_SILENCE_INTERVAL_FACTOR,
       );
+      // A backlog the capped servo would trail for seconds re-seats too (one blended correction).
+      const backlogS = presentedValid ? (current.simTime - playoutDelayS) - presentedTime : 0;
       const gapReset = !reset && presentedValid && (
         (Number.isFinite(simDeltaS) && simDeltaS > silenceThresholdS)
+        || (Number.isFinite(backlogS) && backlogS > PLAYOUT_BACKLOG_RESEAT_S)
         || rawFrameElapsed > PLAYOUT_RESEAT_FRAME_S);
       if (reset || gapReset) {
         if (gapReset) {
@@ -1182,7 +1198,7 @@ export function createSnapshotFence(options = {}) {
           : 1;
         // Symmetric bounded rate servo around the wall-paced target. Positive phase error
         // (behind) speeds the clock up; negative error (ahead) slows it down. It never
-        // rewinds and never exceeds 1.2x / 0.8x of the measured sim rate, so the reserve
+        // rewinds and stays within a few percent of the measured sim rate, so the reserve
         // cannot collapse to a chase-the-newest clock, and a catch-up burst cannot jump.
         // Never lag further behind recorded history than one playout delay: a clock that fell past
         // the oldest same-epoch pack would serve that pack frozen at alpha 0 (a hold). With 48
@@ -1191,7 +1207,7 @@ export function createSnapshotFence(options = {}) {
           presentedTime = oldestSameEpoch - playoutDelayS;
         }
         const phaseErrorS = boundedTarget - presentedTime;
-        // Bounded catch-up: the ordinary +20 % ceiling widens smoothly to 2x as the clock falls
+        // Bounded catch-up: the ordinary ceiling widens smoothly to PLAYOUT_CATCHUP_RATE_MAX as the clock falls
         // further behind, so a burst plays out as a short fast-forward, never a one-frame leap.
         const catchupShare = Number.isFinite(phaseErrorS)
           ? Math.max(0, Math.min(1, (phaseErrorS - PLAYOUT_CATCHUP_START_S)
@@ -1250,9 +1266,9 @@ export function createSnapshotFence(options = {}) {
         if (target < presentedTime) target = presentedTime;
         const prevLead = Number.isFinite(leadTimeS) ? leadTimeS : target;
         // Its own wall-paced clock: the measured stream rate with a bounded servo toward the target
-        // (0.5x..2x), so a reply landing early or late bends its speed instead of holding it.
+        // (PLAYER_LEAD_RATE_SLOW..FAST), so a reply landing early or late bends its speed instead of holding it.
         const err = target - prevLead;
-        const corr = Math.max(-0.5, Math.min(1, err / PLAYOUT_CORRECTION_TAU_S));
+        const corr = Math.max(PLAYER_LEAD_RATE_SLOW - 1, Math.min(PLAYER_LEAD_RATE_FAST - 1, err / PLAYOUT_CORRECTION_TAU_S));
         // Past the newest pack the lead eases off exactly like the presented clock, so a long
         // silence glides the ship to rest instead of running it into the coast cap and holding.
         const leadCoastS = prevLead - current.simTime;
@@ -1391,7 +1407,9 @@ export function createSnapshotFence(options = {}) {
       return sequence;
     },
     get packCount() { return packCount; },
-    /** The presented sim time the meshes are drawn at (NaN before the first presented sample). One clock for decor: src/render/presentedClock.js. */
+    /** Times the presented moment re-seated (new stream, backlog, re-entered tab). The WorldFrame marks those frames as jumps. */
+    get gapResets() { return gapResets; },
+    /** The presented sim time the meshes are drawn at (NaN before the first presented sample). The WorldFrame's t: src/render/worldFrame.js. */
     get presentedTimeS() { return presentedValid ? presentedTime : NaN; },
     /**
      * The sim time the lead body (the player's ship) is drawn at: the stream's estimated now.

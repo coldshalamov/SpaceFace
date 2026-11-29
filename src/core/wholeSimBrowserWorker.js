@@ -720,8 +720,12 @@ const LOCAL_MAX_STEPS = 4;
 // (tape/replay/verification) carry no budget and always run exactly.
 const LOCAL_WORK_BUDGET_MS = 14;
 const LOCAL_DETAIL_INTERVAL_MS = 100;
-// The ordinary clock keeps real time and reports debt beyond this recovery bound.
-const LOCAL_MAX_DEBT_SECONDS = 1.0;
+// ONE WORLD CLOCK: the ordinary clock carries at most a few ticks of debt. When the simulation
+// cannot keep up, the world LOSES the time (it runs slow, all layers together) instead of banking
+// up to a second of it and replaying that at two steps a wake — the fast-forward after a slow patch.
+// Pacing only: which steps run, and their order, is unchanged, so the replay golden is untouched.
+const LOCAL_MAX_DEBT_TICKS = 3;
+const LOCAL_MAX_DEBT_SECONDS = LOCAL_MAX_DEBT_TICKS / 60;
 // Old stop-and-wait measurements retain their original dilation policy.
 const LOCAL_DILATION_MIN = 0.5;
 const LOCAL_DILATION_DOWN_PER_S = 0.6;

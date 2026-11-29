@@ -1,9 +1,13 @@
-// ENGINE slice 1 — the picture never holds dead and never leaps. A body cruising and turning at
-// 195 wu/s through a worker silence of 300 / 700 / 1500 ms (the worker blocked: no sim time
-// passes, the stream resumes where it stopped) and through a 400 ms delivery burst (the sim kept
-// running, the backlog lands at once) is drawn the way the renderer draws it: fence pose plus the
-// fence's correction blend. Contract: no held run >= 100 ms, no per-frame jump beyond the body's
-// own continuation by more than a few wu, and no re-seat.
+// ONE WORLD CLOCK — the picture coasts briefly, holds TOGETHER, and never leaps. A body cruising
+// and turning at 195 wu/s through a worker silence of 100 / 300 / 700 / 1500 ms (the worker
+// blocked: no sim time passes, the stream resumes where it stopped) and through a 400 ms delivery
+// burst (the sim kept running, the backlog lands at once) is drawn the way the renderer draws it:
+// fence pose plus the fence's correction blend.
+// Contract (replaces ENGINE slice 1's one-second coast): the fence is the one extrapolation owner
+// and coasts about 100 ms; a longer silence then HOLDS the presented clock, which every world layer
+// takes its delta from, so ships, bolts, particles and trails stop and resume as one picture. The
+// hold ends the frame the stream resumes, there is no per-frame jump beyond the body's own
+// continuation by more than a few wu, and no re-seat.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applySnapshotPoseToMesh, createSnapshotFence } from '../src/render/snapshotFence.js';
@@ -68,27 +72,37 @@ function run({ silenceMs = 0, burstMs = 0 }) {
   return { maxStillMs, maxShock, gapResets: fence.getPlayoutDiagnostics().gapResets };
 }
 
+test('a 100 ms worker silence is covered by the coast: nothing visibly holds', () => {
+  const r = run({ silenceMs: 100 });
+  assert.ok(r.maxStillMs < 70, `held ${r.maxStillMs} ms`);
+  assert.ok(r.maxShock < 3, `worst per-frame jump beyond continuation ${r.maxShock.toFixed(2)} wu`);
+  assert.equal(r.gapResets, 0);
+});
+
 for (const silenceMs of [300, 700, 1500]) {
-  test(`a ${silenceMs} ms worker silence glides: never held, never a leap`, () => {
+  test(`a ${silenceMs} ms worker silence coasts ~100 ms, holds, and resumes at once: never a leap`, () => {
     const r = run({ silenceMs });
-    assert.ok(r.maxStillMs < 100, `held ${r.maxStillMs} ms`);
+    // The hold is the silence minus the coast and the playout reserve, never longer than the silence.
+    assert.ok(r.maxStillMs <= silenceMs - 150, `held ${r.maxStillMs} ms of a ${silenceMs} ms silence`);
+    assert.ok(r.maxStillMs >= silenceMs - 320, `the world really held (${r.maxStillMs} ms), it did not invent a second of motion`);
     // One frame of cruise is 6.5 wu; a turning body's own frame-to-frame change is ~1.3 wu.
     assert.ok(r.maxShock < 3, `worst per-frame jump beyond continuation ${r.maxShock.toFixed(2)} wu`);
     assert.equal(r.gapResets, 0);
   });
 }
 
-test('a 400 ms delivery burst is caught up, not re-seated or leapt', () => {
+test('a 400 ms delivery burst is caught up near 1x, not re-seated or leapt', () => {
   const r = run({ burstMs: 400 });
-  assert.ok(r.maxStillMs < 100, `held ${r.maxStillMs} ms`);
+  assert.ok(r.maxStillMs <= 250, `held ${r.maxStillMs} ms`);
   // The burst's coast-to-truth offset heals exponentially (first heal frame is the largest);
-  // bound it well under the old one-frame re-seat (~60+ wu at this speed).
-  assert.ok(r.maxShock < 4, `worst per-frame jump beyond continuation ${r.maxShock.toFixed(2)} wu`);
+  // bound it well under a one-frame re-seat (~60+ wu at this speed).
+  assert.ok(r.maxShock < 4.5, `worst per-frame jump beyond continuation ${r.maxShock.toFixed(2)} wu`);
   assert.equal(r.gapResets, 0);
 });
 
 // ENGINE slice 3 — the player's ship (the lead body) is drawn at the stream's estimated now, a
-// whole playout delay ahead of the interpolated world, and still never holds or leaps.
+// whole playout delay ahead of the interpolated world. Through a silence it holds with the world
+// (same coast bound) and never steps back or leaps.
 test('the lead body plays ahead of the delayed world by about the playout delay, smoothly', () => {
   const fence = createSnapshotFence({ capacity: 4 });
   fence.setLeadEntity(ID);
@@ -125,5 +139,5 @@ test('the lead body plays ahead of the delayed world by about the playout delay,
   const p50 = lead[lead.length >> 1];
   const delayMs = fence.getPlayoutDiagnostics().playoutDelayMs;
   assert.ok(p50 > SPEED * 0.02, `the lead body plays ahead of the world (${p50.toFixed(1)} wu, delay ${delayMs.toFixed(0)} ms)`);
-  assert.ok(maxStillMs < 100, `held ${maxStillMs} ms`);
+  assert.ok(maxStillMs <= 1500 - 150, `the lead body held ${maxStillMs} ms of a 1500 ms silence`);
 });

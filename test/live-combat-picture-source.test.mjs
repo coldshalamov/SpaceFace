@@ -627,6 +627,10 @@ for (const [transport, route, opening, openingWave = 1, routeSeed, arrival, rest
         assert.notEqual(replacement.plan.id, replayedPlan.plan.id);
         assert.ok(replacement.plan.schedule.some(row => row.enemyId && row.count > 0));
         await waitFor(() => reopenedReceiver.read()?.coverageTick >= replacement.coverageTick);
+        // The handback below is built from the main mirror. Wait until the mirror has the round the
+        // worker installed: the worker no longer banks a second of steps, so the reply carrying it
+        // is not guaranteed to have landed by now.
+        await waitFor(() => { ordinaryPicture(); return state.run?.wave === replacement.wave && state.run?.wavePlanId === replacement.plan.id; });
       }
 
       // Exercise the authority directly. A main-lane guard masking a malformed
