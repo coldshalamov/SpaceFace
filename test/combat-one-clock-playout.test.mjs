@@ -98,7 +98,7 @@ function createFight({ tickOrigin = 0, simOrigin = 0 } = {}) {
 }
 
 /** Wall time each step's commit reaches the main thread: jitter plus a stall every ~0.6 s. */
-function arrivalSchedule(steps, seed, silence = null) {
+function arrivalSchedule(steps, seed, silence = null, block = null) {
   const random = mulberry32(seed);
   const arrivals = new Float64Array(steps + 1);
   let stalledUntil = 0;
@@ -108,17 +108,20 @@ function arrivalSchedule(steps, seed, silence = null) {
     if (at < stalledUntil) at = stalledUntil;
     // A long delivery silence: the sim kept running and the whole backlog lands at once.
     if (silence && at >= silence[0] && at < silence[1]) at = silence[1];
+    // A blocked worker: no sim time passes, and the stream resumes where it stopped.
+    if (block && step * DT >= block[0]) at += block[1];
     arrivals[step] = Math.max(arrivals[step - 1], at);
   }
   return arrivals;
 }
 
 function measure(hz, {
-  seconds = 8, seed = 7, tickOrigin = 0, simOrigin = 0, pauseAt = null, silence = null, measureFrom = 1.5,
+  seconds = 8, seed = 7, tickOrigin = 0, simOrigin = 0, pauseAt = null, silence = null, block = null,
+  measureFrom = 1.5,
 } = {}) {
   const fight = createFight({ tickOrigin, simOrigin });
   const steps = Math.ceil(seconds * 60) + 30;
-  const arrivals = arrivalSchedule(steps, seed, silence);
+  const arrivals = arrivalSchedule(steps, seed, silence, block);
   const fence = createSnapshotFence({ capacity: 4 });
   fence.setLeadEntity(PLAYER);
   const writer = createCombatDrawPacketWriter(null, { capacity: 256 });
@@ -153,7 +156,7 @@ function measure(hz, {
   const warmup = Math.ceil(hz * measureFrom);
   const stats = {
     pairs: 0, holds: 0, rate: [], playerGapMs: [], otherGapMs: [],
-    clockBackwards: 0, pausedMoves: 0,
+    clockBackwards: 0, pausedMoves: 0, frozen: 0,
   };
   let lastPresented = -Infinity;
   let lastLead = -Infinity;
@@ -205,6 +208,8 @@ function measure(hz, {
     const presented = fence.presentedTimeS;
     const lead = Number.isFinite(fence.leadTimeS) ? fence.leadTimeS : presented;
     if (presented < lastPresented - 1e-12 || lead < lastLead - 1e-12) stats.clockBackwards++;
+    const presentedMoved = presented > lastPresented + 1e-9;
+    const leadMoved = lead > lastLead + 1e-9;
     lastPresented = presented;
     lastLead = lead;
     const shipMoment = (id) => {
@@ -227,6 +232,8 @@ function measure(hz, {
             if (moved > 1e-6) stats.pausedMoves++;
           } else {
             if (moved < 1e-6) stats.holds++;
+            // The fence may slow or hold through a stall; a bolt may only stop when its clock does.
+            if (moved < 1e-6 && (shot.ownerId === PLAYER ? leadMoved : presentedMoved)) stats.frozen++;
             stats.rate.push(moved / (BOLT_SPEED + (shot.ownerId === PLAYER ? SHIP_VX : -SHIP_VX)) / frameDt);
           }
         }
@@ -275,6 +282,7 @@ function measure(hz, {
   return {
     hz,
     holdPct: stats.pairs ? 100 * stats.holds / stats.pairs : NaN,
+    frozen: stats.frozen,
     stepCv: rate.sd / rate.mean,
     playerGap: spread(stats.playerGapMs),
     otherGap: spread(stats.otherGapMs),
@@ -336,6 +344,23 @@ test('a delivery silence long enough to re-seat the fence leaves the fight on it
   assert.equal(result.hitsOffFrame, 0);
   assert.ok(result.undispatched <= 4, `cues are not left waiting (${result.undispatched})`);
 });
+
+for (const [label, options] of [
+  ['a 300 ms worker block', { block: [3, 0.3] }],
+  ['a 700 ms worker block', { block: [3, 0.7] }],
+  ['a 1500 ms worker block', { block: [3, 1.5] }],
+  ['a 400 ms delivery burst', { silence: [3, 3.4] }],
+  ['a 1200 ms delivery burst', { silence: [3, 4.2] }],
+]) {
+  test(`through ${label} no bolt hangs still while its clock is moving`, () => {
+    for (const hz of [60, 144]) {
+      const result = measure(hz, options);
+      assert.equal(result.frozen, 0, `${hz} Hz: ${result.frozen} bolt frames stood still on a moving clock`);
+      assert.equal(result.clockBackwards, 0);
+      assert.ok(result.undispatched <= 4, `${hz} Hz: cues are not left waiting (${result.undispatched})`);
+    }
+  });
+}
 
 test('a pause holds the fight still and resume carries on without a hold or a rewind', () => {
   const result = measure(90, { pauseAt: [3, 3.6] });

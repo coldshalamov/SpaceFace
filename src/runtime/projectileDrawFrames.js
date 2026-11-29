@@ -65,7 +65,7 @@ export function createProjectileDrawWriter() {
 // on. The snapshot fence draws ships 33-100 ms behind the newest commit (and the player's ship at
 // the stream's estimated now), so a view that only knew its two newest samples could not follow
 // either clock: it pinned bolts to a stale sample and hopped them once per packet.
-const TRACK_SAMPLES = 16;
+const TRACK_SAMPLES = 32;
 const SAMPLE = 8; // t, x, y, z, vx, vy, vz, snap
 const CLOCK_SAMPLES = 32;
 const TICK_S = 1 / 60;
@@ -74,16 +74,19 @@ const TICK_S = 1 / 60;
 // extrapolation window and eased the same way, so a silent stream glides bolts to rest beside
 // the ships instead of flinging them across the arena. On the view's own clock it is one step.
 const COAST_MAX_S = 1;
+// A bolt that has left the newest commit flies on to its last tick, but never further than this.
+const ENDED_COAST_MAX_S = 0.25;
 // A bolt first seen mid-flight (first packet of a run, or a coalesced birth) is drawn back along
 // its path only this far.
 const BACKTRACK_MAX_TICKS = 15;
+const BACKTRACK_MAX_S = BACKTRACK_MAX_TICKS * TICK_S;
 
 function createTrack() {
   return {
     entity: { type: 'projectile', alive: true, pos: {}, prevPos: {}, latestPos: {}, vel: {} },
     samples: new Float64Array(TRACK_SAMPLES * SAMPLE),
-    start: 0, count: 0, truncated: false,
-    generation: 0, ownerId: 0, fromTick: 0, lastTick: 0, endTick: -1, impactTick: -1,
+    start: 0, count: 0,
+    generation: 0, ownerId: 0, fromTick: 0, firstTimeS: 0, lastTick: 0, lastTimeS: 0, endTick: -1, impactTick: -1,
     originX: 0, originY: 0, originZ: 0, seen: 0,
   };
 }
@@ -184,7 +187,6 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       if (track.count === TRACK_SAMPLES) {
         track.start = (track.start + 1) % TRACK_SAMPLES;
         track.count--;
-        track.truncated = true;
       }
       slot = (track.start + track.count++) % TRACK_SAMPLES;
     }
@@ -227,18 +229,19 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
         else track = spare.pop() ?? createTrack();
         tracks.set(id, track);
         track.start = track.count = 0;
-        track.truncated = false;
         track.generation = generation;
         track.endTick = track.impactTick = -1;
         const birthTick = Math.min(tick, Math.max(rows[at + ROW.BIRTH_TICK], tick - BACKTRACK_MAX_TICKS));
         const sinceBirth = Math.max(0, time - timeAtTick(birthTick));
         track.fromTick = birthTick;
+        track.firstTimeS = time;
         track.originX = rows[at + ROW.X] - rows[at + ROW.VX] * sinceBirth;
         track.originY = rows[at + ROW.Y] - rows[at + ROW.VY] * sinceBirth;
         track.originZ = rows[at + ROW.Z] - rows[at + ROW.VZ] * sinceBirth;
       }
       pushSample(track, time, rows, at, sameLife && (rows[at + ROW.FLAGS] !== 0 || receivedTick >= tick));
       track.lastTick = tick;
+      track.lastTimeS = time;
       track.seen = applied;
       track.ownerId = rows[at + ROW.OWNER_ID];
       const { entity } = track;
@@ -282,7 +285,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       // commit coasts; on the fence's clocks it uses the fence's own easing, so it stays with the
       // ship coasting beside it.
       dt = timeS - samples[newest];
-      if (track.endTick >= 0) dt = Math.min(dt, 0.25);
+      if (track.endTick >= 0) dt = Math.min(dt, ENDED_COAST_MAX_S);
       else if (easedCoast) dt = coastAlpha(Math.min(dt, COAST_MAX_S), 1) - 1;
       else dt = Math.min(dt, TICK_S);
     } else {
@@ -295,10 +298,9 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
         break;
       }
       if (from < 0) {
-        // Before the oldest sample: fly back along the path to the muzzle, unless older samples
-        // were dropped, in which case the oldest known position is the best picture.
+        // Before the oldest kept sample: fly back along the path (bolts fly straight), bounded.
         from = track.start * SAMPLE;
-        dt = track.truncated ? 0 : Math.max(samples[from] - 0.25, timeS) - samples[from];
+        dt = Math.max(samples[from] - BACKTRACK_MAX_S, timeS) - samples[from];
       } else if (samples[to + 7] === 1) {
         dt = timeS - samples[from];
         to = -1;
@@ -333,13 +335,17 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     for (const [id, track] of tracks) {
       const lead = leadOwnerId != null && track.ownerId === leadOwnerId;
       const tick = lead ? leadTick : othersTick;
-      if (track.endTick >= 0 && tick >= track.endTick) {
+      const timeS = lead ? leadTimeS : othersTimeS;
+      // An ended bolt leaves when its clock reaches its last tick, or once it has flown as far
+      // past its last sample as it may be drawn: it is never left hanging still in the air.
+      if (track.endTick >= 0 && (tick >= track.endTick || timeS - track.lastTimeS > ENDED_COAST_MAX_S)) {
         tracks.delete(id);
         spare.push(track);
         continue;
       }
-      if (tick < track.fromTick) continue;
-      place(track, lead ? leadTimeS : othersTimeS);
+      // Not reached yet: before its birth tick, or further back than its path may be drawn.
+      if (tick < track.fromTick || timeS < track.firstTimeS - BACKTRACK_MAX_S) continue;
+      place(track, timeS);
       entities[count++] = track.entity;
     }
     entities.length = count;

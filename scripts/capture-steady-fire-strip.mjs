@@ -94,7 +94,8 @@ try {
           leadTimeS: fence ? fence.leadTimeS : null,
           playerId: state.playerId,
           bolts: (state.weaponVfxProjectiles || []).map((b) => ({
-            id: b.id, ownerId: b.ownerId, x: b.pos.x, z: b.pos.z, vx: b.vel.x, vz: b.vel.z,
+            id: b.id, generation: b.occupantGeneration, ownerId: b.ownerId,
+            x: b.pos.x, z: b.pos.z, vx: b.vel.x, vz: b.vel.z,
           })),
         });
         if (rows.length < frames) requestAnimationFrame(tick);
@@ -127,6 +128,10 @@ try {
 
   // Per bolt and frame pair: sim time the bolt advanced along its own velocity, against the sim
   // time its clock advanced (the lead clock for the player's bolts, the presented clock otherwise).
+  // Only the same bolt life across a real-rate frame pair says anything about smoothness: a
+  // software-rendered host that takes seconds per frame is reported as such, not scored.
+  const REAL_RATE_FRAME_MS = 50;
+  let slowPairs = 0;
   let pairs = 0;
   let holds = 0;
   let worstMs = 0;
@@ -135,10 +140,11 @@ try {
     const before = new Map(captured.rows[i - 1].bolts.map((b) => [b.id, b]));
     const row = captured.rows[i];
     const prev = captured.rows[i - 1];
+    if (row.wallMs - prev.wallMs > REAL_RATE_FRAME_MS) { slowPairs++; continue; }
     for (const bolt of row.bolts) {
       const was = before.get(bolt.id);
       const speed = Math.hypot(bolt.vx, bolt.vz);
-      if (!was || speed < 1) continue;
+      if (!was || was.generation !== bolt.generation || speed < 1) continue;
       const moved = ((bolt.x - was.x) * bolt.vx + (bolt.z - was.z) * bolt.vz) / (speed * speed);
       const own = bolt.ownerId === row.playerId;
       const clock = own ? row.leadTimeS - prev.leadTimeS : row.presentedTimeS - prev.presentedTimeS;
@@ -152,12 +158,15 @@ try {
   }
   report.summary = {
     canvas: captured.size, frames: captured.rows.length, boltFramePairs: pairs, heldPairs: holds,
+    framePairsTooSlowToScore: slowPairs,
     worstBoltVsClockMs: worstMs,
     frameMs: captured.rows.slice(1).map((row, i) => Math.round(row.wallMs - captured.rows[i].wallMs)),
     boltsPerFrame: captured.rows.map((row) => row.bolts.length),
   };
-  step('strip captured', pairs > 0, `${captured.rows.length} consecutive frames, ${pairs} bolt-frame pairs, `
-    + `${holds} held, worst bolt-vs-clock ${worstMs.toFixed(3)} ms`);
+  step('strip captured', captured.rows.length === FRAMES, `${captured.rows.length} consecutive frames; `
+    + (pairs > 0 ? `${pairs} real-rate bolt-frame pairs, ${holds} held, worst bolt-vs-clock ${worstMs.toFixed(3)} ms`
+      : `this host drew ${slowPairs} of ${captured.rows.length - 1} frame pairs slower than ${REAL_RATE_FRAME_MS} ms, `
+        + 'so smoothness is not scored here'));
 } catch (err) {
   step('route error', false, String(err && err.message || err).slice(0, 400));
   report.error = String(err && err.stack || err);

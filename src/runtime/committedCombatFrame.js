@@ -10,8 +10,10 @@ import {
 const CONTENT_VERSION = 1;
 const TICK_SECONDS = 1 / 60;
 const TICK_MS = TICK_SECONDS * 1000;
-// A drawn clock is only adopted while it is plausibly about this stream's newest commit.
-const DRAWN_CLOCK_WINDOW_S = 1;
+// A drawn clock is only adopted while it is plausibly about this stream's newest commit. The
+// fence may trail a delivery burst by its whole re-seat gap (2 s) and lead a silence by its
+// extrapolation window (1 s); anything further is another stream's clock.
+const DRAWN_CLOCK_WINDOW_S = 3.5;
 // Live (unpaused) time tolerated after the last drawn-clock present before the view assumes the
 // drawing surface stopped supplying one (context loss, a worker-owned picture) and plays itself.
 // Counted per present and capped, so a pause, a hidden tab or several pose reads in one frame
@@ -225,7 +227,14 @@ export function createCommittedCombatFrameView() {
      */
     presentOnClock(presentedTimeS, leadTimeS = presentedTimeS) {
       if (!shown || !Number.isFinite(presentedTimeS)
-          || Math.abs(presentedTimeS - sourceSimTime) > DRAWN_CLOCK_WINDOW_S) return false;
+          || Math.abs(presentedTimeS - sourceSimTime) > DRAWN_CLOCK_WINDOW_S) {
+        // A refused clock must not leave the fight parked on the last accepted one.
+        if (drawnClock) {
+          drawnClock = false;
+          suspendedSequence = 0;
+        }
+        return false;
+      }
       drawnClock = true;
       drawnClockIdleMs = 0;
       presentedSimTime = presentedTimeS;

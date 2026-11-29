@@ -505,7 +505,7 @@ export function createRepresentativeCombatActorWriter() {
 // Each actor keeps a short pose record so it can be read at the sim moment the picture is on
 // (the snapshot fence's presented time, or the lead time for the player's own ship), not only
 // between its two newest commits.
-const POSE_SAMPLES = 16;
+const POSE_SAMPLES = 32;
 const POSE = 7; // t, x, y, z, rot, bank, pitch
 const POSE_COAST_MAX_S = 1 / 60;
 
