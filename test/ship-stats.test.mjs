@@ -131,10 +131,42 @@ test('Firepower ignores the phantom starter gun and counts every damaging mount'
   assert.equal(stat(mine, 'firepower').raw, 0, 'a Vector Mine alone is not a phantom Pulse Laser');
   assert.match(stat(mine, 'firepower').meaning, /No damaging gun fitted/);
 
+  // SWARM-TUNE-1 (be1431f0c2) gave every real gun an honest heat budget, so the old ">= 60 dps"
+  // threshold (the pre-tune 64 dps figure) no longer describes the Thermal Cooker. The rule the
+  // sheet actually applies: each mount reads its own burst (dmg x rof, or dmg for a continuous
+  // mount) times the duty its OWN heat clock allows — 0.55 at no trigger time, 1.0 once the gun
+  // can hold the trigger. Derived here from the gun's data, so a retune moves the test with it.
+  const gunById = (id) => WEAPONS.find((def) => def.id === id);
+  const burstReading = (def) => (Number(def.dmg) || 0) * ((Number(def.rof) || 0) > 0 ? Number(def.rof) : 1);
+  const heatDuty = (def) => {
+    const heatPerS = def.continuous
+      ? (Number(def.heatPerSec) || 0)
+      : (Number(def.heatPerShot) || 0) * (Number(def.rof) || 0);
+    const max = Number(def.heatMax) || 0;
+    const dissip = Number(def.heatDissip) || 0;
+    const net = heatPerS - dissip;
+    const seconds = net > 0 && max > 0 ? max / net : Infinity;
+    return 0.55 + 0.45 * Math.min(seconds / 6, 1);
+  };
+  const expectedReading = (def) => burstReading(def) * heatDuty(def);
+
+  const cooker = gunById('wpn_thermal_cooker');
+  const arcGun = gunById('wpn_arc_caster');
+  assert.ok(cooker && cooker.dmg > 0 && cooker.continuous, 'fixture: the Thermal Cooker is a continuous damaging gun');
+  assert.ok(arcGun && arcGun.dmg > 0, 'fixture: the Arc Caster is a damaging gun');
+
   const thermal = shipStatSheet({ shipId: 'ship_kestrel', fittings: ['wpn_thermal_cooker'] });
+  const thermalRaw = stat(thermal, 'firepower').raw;
+  const thermalExpected = expectedReading(cooker);
+  assert.ok(Math.abs(thermalRaw - thermalExpected) < 1e-6,
+    `Thermal Cooker reads its burst under its own heat duty (got ${thermalRaw}, expected ${thermalExpected} = ${burstReading(cooker)} dps x ${heatDuty(cooker).toFixed(3)} duty)`);
+
   const arc = shipStatSheet({ shipId: 'ship_kestrel', fittings: ['wpn_arc_caster'] });
-  assert.ok(stat(thermal, 'firepower').raw >= 60, `Thermal Cooker adds damage (got ${stat(thermal, 'firepower').raw})`);
-  assert.ok(stat(arc, 'firepower').raw >= 18, `Arc Caster adds damage (got ${stat(arc, 'firepower').raw})`);
+  const arcRaw = stat(arc, 'firepower').raw;
+  const arcExpected = expectedReading(arcGun);
+  assert.ok(Math.abs(arcRaw - arcExpected) < 1e-6,
+    `Arc Caster adds damage under its own heat duty (got ${arcRaw}, expected ${arcExpected})`);
+  assert.ok(thermalRaw > arcRaw, `the cooker out-reads the arc caster (${thermalRaw} vs ${arcRaw})`);
   assert.ok(stat(thermal, 'firepower').tenths > stat(empty, 'firepower').tenths, 'an ARC weapon never paints a loss');
 
   const saucer = shipStatSheet({ shipId: 'ship_saucer' });

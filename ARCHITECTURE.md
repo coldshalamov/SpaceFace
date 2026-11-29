@@ -831,7 +831,7 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 ### vendor/
 | File | Responsibility | Exports | Deps |
 |---|---|---|---|
-| `vendor/three.module.js` | Three.js r0.160 ESM | `THREE.*` | — |
+| `vendor/three.module.js` | Three.js r184 ESM with the SpaceFace patch set (**vendored patches**: the patch index at the top of `vendor/three.module.js` lists every hunk; r184 is `REVISION` in `vendor/three.core.js`) | `THREE.*` | — |
 | `vendor/BufferGeometryUtils.js` | mergeGeometries helper | `mergeGeometries` | three |
 
 ### root

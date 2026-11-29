@@ -128,10 +128,16 @@ test('PERF-138 transform-signature memo: unchanged nodes skip compose, world out
 
 test('PERF-138 F1 captured render-list replay pair exists and gates projectObject', () => {
   assert.match(SRC, /this\.render = function \( scene, camera, capturedList \)/);
-  assert.match(SRC, /this\.renderAndCaptureList = function \( scene, camera \)/);
-  assert.match(SRC, /this\.renderCapturedList = function \( scene, camera, capturedList \)/);
-  // Replay injects finished sorted arrays (zero-count instanced dropped); the live
-  // path still projects + finishes + sorts + adds background.
+  // Capture and replay are per-call requests on the same renderer (patch index: _sfCaptureRequest
+  // / _sfReplayRequest), and both carry the optional compiled-world `commands` argument.
+  assert.match(SRC, /this\.renderAndCaptureList = function \( scene, camera, commands \)/);
+  assert.match(SRC, /this\.renderCapturedList = function \( scene, camera, capturedList, commands \)/);
+  assert.match(SRC, /_sfCaptureRequest = capture;/);
+  assert.match(SRC, /_sfReplayRequest = replay;/);
+  // Replay injects finished sorted arrays (zero-count instanced dropped) and skips the scene walk
+  // the frozen-subtree prune rides on; the live path still projects + finishes + sorts + adds
+  // background.
+  assert.match(SRC, /if \( !capturedList && scene\.matrixWorldAutoUpdate === true \) scene\.updateMatrixWorld\(\);/);
   assert.match(SRC, /if \( capturedList \)/);
   assert.match(SRC, /object\.isInstancedMesh === true && object\.count <= 0 \) continue/);
   assert.match(SRC, /if \( !capturedList \) this\.info\.render\.frame \+\+/);
