@@ -228,7 +228,7 @@ test('S9: the crusher bites a Swarm pilot drifting into the surge, and still spa
   assert.equal(wasp.hull, 0, 'a fodder hull in the surge crumples outright');
 });
 
-test('S9: the Hive pool burns Brood bodies and ships standing in it — friend and foe', () => {
+test('S9 / SWARM-TRUTH-1: the Hive pool burns player-side ships standing in it while sparing its own Brood and enemy Swarm ships', () => {
   const h = boot({ ruleset: 'swarm' });
   const damage = [];
   const engine = createBroodEngine({
@@ -239,10 +239,14 @@ test('S9: the Hive pool burns Brood bodies and ships standing in it — friend a
   });
 
   const escort = h.helpers.spawnEntity({
-    type: 'ship', pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 },
+    type: 'ship', team: 0, pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 },
     radius: 5, mass: 30, hull: 100, hullMax: 100, data: {},
   });
-  h.state.entityIndex.shipLike.push(escort); // the index owner maintains this on the real route
+  const enemy = h.helpers.spawnEntity({
+    type: 'ship', team: 1, pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 },
+    radius: 5, mass: 30, hull: 100, hullMax: 100, data: { runCohort: 'survival' },
+  });
+  h.state.entityIndex.shipLike.push(escort, enemy); // the index owner maintains this on the real route
 
   // Wave prep clears the room's pool buffers, so the pool lands after it — the same order
   // the Hive's splash leaves standing acid during a live wave.
@@ -253,7 +257,7 @@ test('S9: the Hive pool burns Brood bodies and ships standing in it — friend a
   const b = engine._bodies;
   let slot = -1;
   for (let i = 0; i < b.alive.length; i++) if (b.alive[i]) { slot = i; break; }
-  assert.ok(slot >= 0, 'a Brood body exists to burn');
+  assert.ok(slot >= 0, 'a Brood body exists');
   const hpBefore = b.hp[slot];
 
   // Pin the body on the pool while the engine steps — its own AI would otherwise walk it out.
@@ -262,11 +266,14 @@ test('S9: the Hive pool burns Brood bodies and ships standing in it — friend a
     h.state.simTime += DT; h.state.tick += 1; engine.step(h.state);
   }
 
-  // The pool either burned the body down or is still burning it — never spares it.
-  const burned = !b.alive[slot] || b.hp[slot] < hpBefore;
-  assert.ok(burned, 'a Brood body standing in its own acid burns');
+  // SWARM-TRUTH-1: Brood acid no longer kills its own Brood or enemy Swarm ships.
+  assert.equal(b.alive[slot], 1, 'a Brood body standing in its own acid is spared');
+  assert.equal(b.hp[slot], hpBefore, 'a Brood body takes no acid burn from its own pool');
+  assert.equal(damage.filter((d) => d.targetId === enemy.id).length, 0,
+    'enemy Swarm ship standing in Brood acid pool is spared');
 
   const shipHits = damage.filter((d) => d.targetId === escort.id);
-  assert.ok(shipHits.length >= 1, 'a ship standing in the pool is routed damage');
+  assert.ok(shipHits.length >= 1, 'a friendly ship standing in the pool is routed damage');
   assert.equal(shipHits[0].origin.id, 'brood_acid_pool');
+  assert.equal(shipHits[0].origin.team, 1);
 });
