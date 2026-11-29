@@ -181,10 +181,9 @@ function copyMaterialForBatch(source) {
   let material = source;
   if (typeof source.clone === 'function') {
     material = cloneMaterialPreservingShaderHooks(source);
-    // Material.clone() does not promise to copy own-property shader patches. Keep the exact
-    // authored Look hook and cache-key identity on the retained program.
-    material.onBeforeCompile = source.onBeforeCompile;
-    material.customProgramCacheKey = source.customProgramCacheKey;
+    // cloneMaterialPreservingShaderHooks keeps own-property shader patches and settles the
+    // canonical family key. Re-copying the source key here would restore Three's default raw
+    // onBeforeCompile spelling for materials that never owned a custom key.
   }
   if (material && material.color && typeof material.color.setRGB === 'function'
       && source.vertexColors === true) {
