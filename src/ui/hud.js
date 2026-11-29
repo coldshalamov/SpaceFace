@@ -5731,11 +5731,14 @@ export function createHud(ctx, alerts) {
     if (!contactCrunList && typeof document.getElementsByClassName === 'function') {
       contactCrunList = document.getElementsByClassName('sf-crun');
     }
-    if (contactCrunList) return (contactCrunEl = contactCrunList[0] || null);
+    // While the panel is absent the look-up is paced at a fixed 4 Hz. A live class collection is
+    // not free to read: the browser drops its cache on every DOM change, and a fight changes the
+    // DOM every frame, so each read of an empty list re-walked the whole document (bind-on-change
+    // profile: 0.57 ms of every fight frame from the four call sites).
     const now = performance.now();
     if (now - contactCrunQueriedAt < 250) return null;
     contactCrunQueriedAt = now;
-    contactCrunEl = document.querySelector?.('.sf-crun') || null;
+    contactCrunEl = (contactCrunList ? contactCrunList[0] : document.querySelector?.('.sf-crun')) || null;
     return contactCrunEl;
   }
 
@@ -7490,13 +7493,6 @@ export function createHud(ctx, alerts) {
   // HIDDEN, never removed. `display:none` keeps every node, listener and key alive — M still
   // opens the chart, Shift+O still tunes the band, Hail still answers — so the controls stay
   // reachable for the keyboard and a screen reader, and appear again the instant the run ends.
-  // A node already hidden by its owner is left alone; only this pass's own writes are undone.
-  //
-  // HUD-RATE-1: this used to run five `document.querySelectorAll` scans on the 10 Hz readout
-  // tick — the one per-frame selector search the FRAME-COST profile named (`syncSwarmGlanceChrome`
-  // 0.46 ms/frame inside `runSlowTreadouts`). Every class here is structural and mounted once, so
-  // the pass now rides the browser's live class collections (`getElementsByClassName`), which cost
-  // no selector matching and cost nothing at all while the run is not a Swarm fight.
   const SWARM_GLANCE_CLASSES = Object.freeze([
     'fb-pill-btn',
     'sf-comm-backlog-btn',
@@ -7507,47 +7503,24 @@ export function createHud(ctx, alerts) {
     // chip alone left a live hail card painting over the fight from its own seat.
     'sf-contact-hail__panel',
   ]);
-  const swarmGlanceLists = typeof document !== 'undefined' && typeof document.getElementsByClassName === 'function'
-    ? SWARM_GLANCE_CLASSES.map((cls) => document.getElementsByClassName(cls))
-    : null;
-  // The live class collections above are read with `.item()` rather than spread: iterating a live
-  // HTMLCollection while writing `display` cannot mutate its membership, but `.item(i)` with a bound
-  // length is the cheapest form and never allocates.
-  // The nodes this pass hid. Their owners control visibility with the `hidden` attribute, never an
-  // inline display, so releasing our write means removing it.
-  const swarmGlanceHidden = new Set();
+  // The hiding itself is one stylesheet rule keyed on body.sf-swarm-glance (styles/crucible.css,
+  // one selector per class above — test/swarm-glance-chrome.test.mjs keeps the two lists equal).
+  // This pass only moves the class when the answer changes. It used to walk the six live class
+  // collections on every tick and write inline display:none; the browser re-collects a live list
+  // after any DOM change and a fight changes the DOM every frame, so that was six whole-document
+  // walks per tick (0.45 ms of every fight frame). The rule also covers a panel that mounts
+  // mid-fight in the same frame it appears, which the polling pass could miss by a tick.
   let lastSwarmGlance = null;
   function syncSwarmGlanceChrome(active) {
     const want = !!active;
-    if (want) {
-      // Re-applied on every pass, not only on the edge: a hail reply arriving mid-fight shows its
-      // panel late, and it has to be hidden the moment it appears. The per-node display check makes
-      // this idempotent, so a settled fight writes nothing — and the live class collections mean a
-      // pass costs a handful of length/item reads, not five document selector searches.
-      lastSwarmGlance = true;
-      if (!swarmGlanceLists) return;
-      for (let l = 0; l < swarmGlanceLists.length; l++) {
-        const live = swarmGlanceLists[l];
-        for (let i = 0, n = live.length; i < n; i++) {
-          const node = live.item(i);
-          if (!node || !node.style || node.style.display === 'none') continue;
-          node.style.display = 'none';
-          swarmGlanceHidden.add(node);
-        }
-      }
-      return;
-    }
-    if (lastSwarmGlance === false) return;
-    lastSwarmGlance = false;
-    for (const node of swarmGlanceHidden) {
-      if (node.style) node.style.removeProperty('display');
-    }
-    swarmGlanceHidden.clear();
+    if (lastSwarmGlance === want) return;
+    lastSwarmGlance = want;
+    if (typeof document !== 'undefined') document.body?.classList?.toggle('sf-swarm-glance', want);
   }
   if (ctx.bus && typeof ctx.bus.on === 'function') {
     const clearSwarmHud = () => {
       syncSwarmHudClass(false);
-      // The glance pass writes inline display:none on nodes other modules own; a run that ends
+      // The glance class hides nodes other modules own; a run that ends
       // (or a save restore, or a return to the menu) has to hand those nodes back painted, or
       // the next Adventure flight would inherit a HUD with no chart keys and no pill.
       syncSwarmGlanceChrome(false);

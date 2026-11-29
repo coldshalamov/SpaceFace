@@ -148,6 +148,15 @@ html body #screens .sf-crucible-door .sf-crd-hulls .fh-tile {
 .sf-swarm-hud .sf-nav-label,
 .sf-swarm-hud #sf-wpnstat,
 .sf-swarm-hud #sf-rolestat { display: none !important; }
+/* SWARM-GLANCE: in a Swarm fight the open-world chrome leaves the glass (src/ui/hud.js
+   SWARM_GLANCE_CLASSES, same list). Hidden, never removed: every node, listener and key stays
+   alive and the controls return the instant the run ends. */
+.sf-swarm-glance .fb-pill-btn,
+.sf-swarm-glance .sf-comm-backlog-btn,
+.sf-swarm-glance .sf-contact-hail,
+.sf-swarm-glance .sf-band-hud,
+.sf-swarm-glance .sf-flight-chart__footer,
+.sf-swarm-glance .sf-contact-hail__panel { display: none !important; }
 .sf-swarm-flight #hud .sf-stat[data-chip],
 .sf-swarm-hud #hud .sf-stat[data-chip] { display: none !important; }
 .sf-swarm-flight #hud .sf-pslot[data-slot="9"],
