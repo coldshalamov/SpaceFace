@@ -25486,8 +25486,12 @@ export const render = {
     const cruciblePlaceFiles = [];
     const seenCruciblePlaceFiles = new Set();
     if (profile === 'crucible' && swarmScoped === true) {
+      const normalizeCruciblePlaceFile = (file) => {
+        const path = String(file || '').replaceAll(String.fromCharCode(92), '/');
+        return path.startsWith('./') ? path.slice(2) : path;
+      };
       const addCruciblePlaceFile = (file) => {
-        const normalized = normalizeFile(file);
+        const normalized = normalizeCruciblePlaceFile(file);
         if (!normalized || seenCruciblePlaceFiles.has(normalized)) return;
         seenCruciblePlaceFiles.add(normalized);
         cruciblePlaceFiles.push(normalized);
