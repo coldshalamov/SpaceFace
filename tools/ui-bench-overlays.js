@@ -174,9 +174,11 @@ KINDS.set('jettison', async (B) => {
 KINDS.set('postcard', async (B) => {
   await stage(B);
   flownBefore(B);
+  quietVoice(B);
   const { sectorPostcard } = await import('../src/ui/sectorPostcard.js');
   const { sectorArrivalPlate } = await import('../src/ui/sectorArrivalPlate.js');
-  sectorPostcard.init({ state: B.state, bus: B.bus });
+  // The game's postcard rides the Stage banner (the ui ctx carries the stage); the bench does too.
+  sectorPostcard.init({ state: B.state, bus: B.bus, stage: B.ctx.stage, helpers: B.ctx.helpers });
   sectorArrivalPlate.init({ state: B.state, bus: B.bus });
   B.bus.emit('sector:enter', { sectorId: 'sector_helios_prime' });
   await raf();
@@ -190,6 +192,7 @@ KINDS.set('postcard', async (B) => {
 
 KINDS.set('tutorial-card', async (B) => {
   await stage(B);
+  quietVoice(B);
   // The first free flight of a new game: the opening's one-instruction window has closed.
   B.state.simTime = 400;
   B.state.onboarding = { ...(B.state.onboarding || {}), active: true, finished: false, pace: {} };

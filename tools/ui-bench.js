@@ -1253,6 +1253,11 @@ function clearOverlayHost() {
   // Screens and HUD now live inside this host, as they do in the game. Preserve
   // their connected nodes; only transient overlay children belong to this cleanup.
   if (host) for (const child of [...host.children]) {
+    // The banner slot is page furniture (index.html): keep it, empty it, and keep its #alerts lane.
+    if (child.id === 'sf-stage-banner') {
+      for (const kid of [...child.children]) if (kid.id !== 'alerts') kid.remove();
+      continue;
+    }
     if (child !== screensEl && child !== hudEl) child.remove();
   }
 }
@@ -2366,7 +2371,9 @@ async function mountFlightHud(opts = {}) {
   document.getElementById('alerts')?.remove();
   const alertsRoot = document.createElement('div');
   alertsRoot.id = 'alerts';
-  (hudRoot.parentElement || hudRoot).appendChild(alertsRoot);
+  // index.html seats it inside the Stage banner slot, so banner cards (postcard, tutorial card)
+  // join the same lane the HUD places; the bench page carries the same slot.
+  (document.getElementById('sf-stage-banner') || hudRoot.parentElement || hudRoot).appendChild(alertsRoot);
   const alerts = createAlerts(ctx);
   hudRoot.dataset.threat = hudRoot.dataset.threat || 'contact';
   document.body.classList.remove('sf-swarm-flight');

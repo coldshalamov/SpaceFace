@@ -220,10 +220,6 @@ html.sf-reduce-motion #modal-backdrop { transition: none; }
 /* banner and feed items join their host's own lane (#alerts, #toasts — see stage.js `lane`), so the
    flow is an ordinary column child there; only the dialog and prompt slots place their own flow. */
 #sf-stage-banner .sf-stage__flow, #sf-stage-feed .sf-stage__flow { position: static; align-items: center; }
-/* A host page without the authored #alerts lane (the Stage builds the slot on demand) seats the
-   banner flow where #alerts sits, top-centre, instead of in the slot's top-left corner over the
-   objective card. */
-#sf-stage-banner > .sf-stage__flow { position: absolute; left: var(--sf-safe-inset-x, 0px); right: var(--sf-safe-inset-x, 0px); top: 13%; }
 /* The prompt flow seats items in the decision lane: above the HUD, under the screens — the same
    z 20 the prompt deck holds (src/ui/AGENTS.md DOM layering). */
 /* G16-03: the prompt slot seats where the deck actually sits — upper-right of the HUD on
