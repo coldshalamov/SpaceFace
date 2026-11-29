@@ -92,3 +92,35 @@ test('a rider inside another body is not in the census until it emerges; a recyc
   assert.equal(reused.spawnS, 55);
   assert.equal(reused.spawnToRealS, null);
 });
+
+test('a ship outside the picture with its finished hull mounted is not late; one still cooking is', () => {
+  const camera = new OrthographicCamera(-10, 10, 10, -10, 0.1, 100);
+  camera.position.set(0, 10, 0);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const ready = { id: 11, type: 'ship', occupantGeneration: 1, pos: { x: 400, z: 0 }, data: { defId: 'ship_wasp' } };
+  const cooking = { id: 12, type: 'ship', occupantGeneration: 1, pos: { x: 400, z: 40 }, data: { defId: 'ship_bastion' } };
+  const body = (userData) => { const root = new Group(); root.add(new Mesh()); root.visible = false; Object.assign(root.userData, userData); return root; };
+  // Culled roots: the submit pass hides anything outside the picture.
+  const readyRoot = body({ authoredAssetState: 'authored', sfAdmittedOnce: true });
+  const cookingRoot = body({ authoredAssetState: 'compiling-pipelines', sfAdmittedOnce: false });
+  const state = { simTime: 20, entities: new Map([[11, ready], [12, cooking]]),
+    render: { camera, meshes: new Map([[11, readyRoot], [12, cookingRoot]]) } };
+  const owner = { state };
+  updateStreamingCensus(owner, 1);
+  state.simTime = 23;
+  const ships = new Map(updateStreamingCensus(owner, 4).ships.map((ship) => [ship.id, ship]));
+  assert.equal(ships.get(11).spawnToRealS, 0, 'a prepared hull waiting outside the picture owes nothing');
+  assert.equal(ships.get(12).spawnToRealS, null, 'a hull that is still compiling is late wherever it is');
+
+  // Inside the picture a hidden hull is always late: that is the pop the census exists to catch.
+  const held = { id: 13, type: 'ship', occupantGeneration: 1, pos: { x: 0, z: 0 }, data: { defId: 'ship_wasp' } };
+  state.entities.set(13, held);
+  state.render.meshes.set(13, body({ authoredAssetState: 'authored', sfAdmittedOnce: true }));
+  state.simTime = 30;
+  updateStreamingCensus(owner, 11);
+  state.simTime = 31;
+  const onGlass = updateStreamingCensus(owner, 12).ships.find((ship) => ship.id === 13);
+  assert.equal(onGlass.spawnToRealS, null, 'a finished hull hidden inside the picture is still late');
+});

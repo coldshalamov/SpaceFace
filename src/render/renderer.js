@@ -3149,6 +3149,15 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
       rec.d = d;
       rec.goneS = null;
       if (rec.realS == null && draws.real > 0) rec.realS = simTime;
+      // A ship outside the picture is culled, so it has no draws to count. If its finished hull
+      // is already mounted and admitted (a prepared stock body), nothing is owed and nothing can
+      // pop: it draws on the first frame it enters the picture. Only a hull that is still
+      // loading, compiling or held is late while off the glass.
+      if (rec.realS == null && draws.real === 0 && mesh && mesh.userData
+          && mesh.userData.authoredAssetState === 'authored' && mesh.userData.sfAdmittedOnce === true
+          && mesh.userData.geometryPending !== true && mesh.userData.pipelinesPending !== true
+          && mesh.userData.authoredPending !== true && mesh.userData.presentationConcealed !== true
+          && onScreen(entity) === false) rec.realS = simTime;
     }
     if (isStandIn && solid && onScreen(entity) === true) {
       const previous = standInTrack.get(entity.id);
