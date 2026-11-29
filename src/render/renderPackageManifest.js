@@ -594,32 +594,32 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.bastion-production-v1",
-    "expectedContentHash": "24357c4e42d22bbd3cdb8718edcb43eb1fefb2f764d61916c43c5fc3afff24a1",
+    "expectedContentHash": "be1329798be71b20d8f99e2d7c61b8ca1fa0432748c9d875b83d57e9bd533286",
     "key": "bastion-production-v1",
     "metadataUrl": "assets/ships/release/render-packages/bastion-production-v1/render-package.json",
     "runtimeAssetId": "SF_BASTION_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "41a5342c1ed98929c2e886a6eca6fc6f9eb54dd500914bfaa2d53ad5e1a7819b",
+    "sourceSha256": "08104753cbf8902b002d419dd2ce6f47b3867db387b8b17796f289159c166cb3",
     "sourceUrl": "assets/ships/release/parts/wholeships/bastion_production_v1.glb"
   },
   {
     "assetId": "sf.render.bastion-production-v1-lod1",
-    "expectedContentHash": "2d3d845cb3539238333f13d8e6975d80965aeefb5a8a0fa0ac271d26df11b237",
+    "expectedContentHash": "0bb6781b8ac3ce1a81affc2e264a709177dc615d6ea5b8244d438e915b55f865",
     "key": "bastion-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/bastion-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_BASTION_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "adc6b9a6807626d8730b0d1ff0441b68496ac5bb24ed0d021e08bb0ad029e36a",
+    "sourceSha256": "ba160fa0f3808fa252c08bfee7814ff1aa6ba81be192202b5fb04d116c7c10e4",
     "sourceUrl": "assets/ships/release/parts/wholeships/bastion_production_v1_lod1.glb"
   },
   {
     "assetId": "sf.render.bastion-production-v1-lod2",
-    "expectedContentHash": "92a14298e61b85d5fabeeb1bbf5033df8b2de2b99b583fac0c42da81303f4a70",
+    "expectedContentHash": "5c59537bde4f1b0b9a20010e78ff2ba36c3cfee64b12a3cbeeae28cc6e903e8f",
     "key": "bastion-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/bastion-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_BASTION_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "58095c5f7f023bd65e012b8916454bd21f15c02a3f87b5edf84f596f92b11273",
+    "sourceSha256": "9326b13967169ce6c82b4c52056f6f15f563d69074fa89470cc9a7bc97330cd4",
     "sourceUrl": "assets/ships/release/parts/wholeships/bastion_production_v1_lod2.glb"
   },
   {

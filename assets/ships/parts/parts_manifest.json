@@ -8336,7 +8336,7 @@
       "status": "integration_candidate",
       "wiringStatus": "live_player_bastion",
       "tris": 34806,
-      "bytes": 2134004,
+      "bytes": 2531052,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
