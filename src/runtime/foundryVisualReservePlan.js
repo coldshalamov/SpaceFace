@@ -138,7 +138,7 @@ export function planFoundryVisualReserve(plan, {
   const stockById = new Map();
   function stock(enemyId) {
     if (!stockById.has(enemyId)) {
-      const exemplar = rosterById.has(enemyId) ? makeSwarmStockVisualSpec(enemyId) : null;
+      const exemplar = makeSwarmStockVisualSpec(enemyId);
       const recipe = exemplar && representativeCombatRecipeForEntity(exemplar);
       stockById.set(enemyId, recipe && allowKey(recipe.key) ? {
         enemyId, key: recipe.key, exemplar, scheduled: 0, openingCount: 0,
@@ -176,7 +176,7 @@ export function planFoundryVisualReserve(plan, {
     // Debut/wall/character/champion batches can bypass the normal wave target.
     // Their actual admission, like any batch, still belongs to the hard budget.
     if (special || entry.debut === true || entry.wall === true) overTargetDemand += entry.count;
-    const row = special ? null : stock(entry.enemyId);
+    const row = stock(entry.enemyId);
     if (!row) unrepresentedScheduled += entry.count;
     else {
       row.scheduled += entry.count;
@@ -310,9 +310,10 @@ export function planFoundryVisualReserve(plan, {
   return {
     concurrent, legalCapacity, carriedCount, unrepresentedCarried, scheduled, uncoveredScheduled,
     unrepresentedScheduled, unrepresentedStream,
-    // Bodies this plan cannot stock at all: champion and character entries have no stock recipe.
+    // Bodies this plan cannot stock at all. Champion and character entries use their roster
+    // archetype's stock recipe; only a special whose archetype itself has no recipe belongs here.
     unstockedSpecial: plan.schedule.filter((entry) => count(entry?.count) && entry.count > 0
-      && (entry.champion === true || Boolean(entry.characterScoreId)))
+      && (entry.champion === true || Boolean(entry.characterScoreId)) && !stock(entry.enemyId))
       .map((entry) => ({ enemyId: entry.enemyId ?? null, count: entry.count, champion: entry.champion === true,
         characterScoreId: entry.characterScoreId ?? null })),
     worstStreamBatch: Math.max(0, surge),

@@ -3123,6 +3123,9 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
   const standIns = [];
   for (const entity of entities.values()) {
     if (!entity || entity.alive === false || entity.id === state.playerId) continue;
+    // A body riding inside another one has no picture yet: it is neither late nor a stand-in.
+    // Its record starts when it comes out, which is when a hull is first owed to the glass.
+    if (entityRidesConcealed(entity)) continue;
     const ex = Number(entity.pos && entity.pos.x);
     const ez = Number(entity.pos && entity.pos.z);
     const d = Number.isFinite(ex) && Number.isFinite(ez) ? Math.hypot(ex - px, ez - pz) : null;
@@ -3136,8 +3139,11 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
     if (solid && d !== null && d < STREAM_CENSUS_CONTACT_WU && undrawn) solidUndrawn600++;
     if (entity.type === 'ship') {
       let rec = shipTrack.get(entity.id);
-      if (!rec) {
-        rec = { id: entity.id, def: (entity.data && (entity.data.defId || entity.data.typeId)) || null,
+      // Ids are recycled: a new life in an old id is a new record, or its first hull would be
+      // credited to (or blamed on) the ship that used the id before it.
+      const life = entity.occupantGeneration ?? null;
+      if (!rec || rec.life !== life) {
+        rec = { id: entity.id, life, def: (entity.data && (entity.data.defId || entity.data.typeId)) || null,
           spawnS: simTime, realS: null, goneS: null, d: null };
         shipTrack.set(entity.id, rec);
       }
@@ -4700,6 +4706,21 @@ export function enqueueSpawnedEntityMesh(owner, entity, state = owner && owner.s
  * builds, compiles and geometry residency all treat it as deadline work so its visible
  * mesh can never lag the physics that already touches the player.
  */
+/**
+ * A body the simulation carries inside another one (a stowaway riding a freight container) has no
+ * picture of its own until it comes out. It still owns a mesh, so its hull can be built and made
+ * resident while it rides; the submit pass just never shows it, and never shows a marker for it.
+ */
+function entityRidesConcealed(entity, state = null) {
+  const data = entity && entity.data;
+  if (data && data.ridingContainerId != null) return true;
+  // The presentation row for a ship can be a packet view that carries only picture fields; the
+  // riding link lives on the mirrored entity itself.
+  if (!state || !entity || entity.type !== 'ship' || !state.entities) return false;
+  const live = state.entities.get(entity.id);
+  return !!(live && live !== entity && live.data && live.data.ridingContainerId != null);
+}
+
 function entityInsideContactHorizon(entity, state, root) {
   return !!(entity && entity.alive !== false && entity.collides !== false
     && (playerPlanarDistance(entity, state)
@@ -5246,6 +5267,13 @@ export function syncResolvingMarker(mesh, state) {
       unpoolStandInLeaves(standInScene, mesh, marker);
     }
   };
+  if (mesh.userData.presentationConcealed === true) {
+    // Riding inside another body: no silhouette of any kind, pooled or direct. The pending
+    // admission keeps running behind this; the hull is simply not shown until the body emerges.
+    marker.visible = false;
+    syncStandInPool();
+    return;
+  }
   if (isAuthoredPendingStatus(mesh.userData.authoredAssetState)) {
     // The hull child carries the live bank/pitch — a stand-in that stays level
     // while the seat banks reads as a flat decal mid-turn, not the ship.
@@ -14628,6 +14656,7 @@ export const render = {
       this.prepareOpeningFirstPicture(timeoutMs, options)
     );
     state.render.prepareFoundryNextWave = () => this._warmFoundryNextWave();
+    state.render.foundryFlightStockClaimed = (entity, key) => this._noteFoundryFlightStockClaim(entity, key);
     const warmOpeningShadowPipelines = (subjects) => driveCompileShadowDepthPipelines({
       state: this.state,
       renderer,
@@ -15362,6 +15391,17 @@ export const render = {
           await yieldToBrowser();
           if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         }
+        if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
+        // Again lands here: the sector is cooked, but the run is new and its flight stock was
+        // cleared with the old run. Without this the new run's ships all built on glass.
+        let recookLaneFlush = null;
+        await this._buildRunFlightReserve(recookStale, () => {
+          if (recookLaneFlush || recookStale()) return;
+          let drained;
+          try { drained = state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }); }
+          catch (error) { drained = Promise.reject(error); }
+          recookLaneFlush = Promise.resolve(drained).catch(() => null).finally(() => { recookLaneFlush = null; });
+        });
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         const recookCamera = (state.camera && state.camera.obj) || (this.cam && this.cam.obj);
         const recookRoute = typeof this._selectPostRoute === 'function' ? this._selectPostRoute() : null;
@@ -17174,6 +17214,13 @@ export const render = {
         })),
       });
       if (cookStale()) return cookSuperseded;
+      // Flight stock is part of the first picture's contract even when the exact-picture
+      // lift shortens the rest of the arena cook. Build it before that early return;
+      // the deferred tail is already in flight and cannot hide a wave's hull builds.
+      if (!recook) {
+        await this._buildRunFlightReserve(cookStale, flushPipelinesBehindShell);
+        if (cookStale()) return cookSuperseded;
+      }
       // LOAD-02 — with the lift armed, the veil-blocking barrier ends here: admit only
       // what the arena's first frame can show (player hull incl. living-hull depth,
       // the round-1 on-glass roster, the room's pads/debris, the promoted in-view
@@ -17626,33 +17673,7 @@ export const render = {
           error: materialSettle ? materialSettle.error : undefined,
         });
       if (!recook) {
-        const run = state.run;
-        const actual = this._foundryFlightWavePlan;
-        const wavePlan = actual?.swarm?.wave === run?.wave && actual ? actual
-          : run?.phase === 'draft' ? planOrdinarySwarmRound(run, run.wave + 1) : null;
-        const foundryPlan = wavePlan && planFoundryVisualReserve(wavePlan, { arenaId: run?.arenaId, seed: run?.seed });
-        if (run?.arenaId === FOUNDRY_ARENA_ID && run.ruleset === SWARM_RULESET && state.mode === 'loading') {
-          const rows = [
-            ...planFoundryGeologyReserve(undefined, foundryGeologyReserveOptions(this)),
-            ...(foundryPlan?.rows ?? []),
-          ];
-          const wave = wavePlan?.swarm?.wave ?? Math.max(1, run.wave || 0);
-          const reserveStarted = prepareNow();
-          let done = false;
-          const deadline = reserveStarted + openingGateBudgetMs(40000);
-          const active = () => !cookStale() && prepareNow() < deadline && state.mode === 'loading';
-          const reserve = this._prepareFlightStockReserve(rows, active, wave)
-            .finally(() => { done = true; });
-          while (!done && active()) {
-            flushPipelinesBehindShell();
-            await Promise.race([reserve, new Promise((resolve) => setTimeout(resolve, 80))]);
-          }
-          if (cookStale()) return cookSuperseded;
-          const result = done ? await reserve : null;
-          recordOpeningCookStep(state.render, 'live.foundryFlightReserve', reserveStarted,
-            done ? (result?.missing ? 'incomplete' : 'resolved') : 'timeout',
-            result ? { target: result.target, staged: result.staged, missing: result.missing } : null);
-        }
+        if (cookStale()) return cookSuperseded;
         // On KHR hardware waitForCurrentRenderPipelines is never scheduled, so its
         // prepareOpeningFirstPicture -> submission drain -> preparePostOpeningPipelines chain
         // never runs. Without the barrier, the first measured frame's prepareFrame attaches the
@@ -23212,12 +23233,10 @@ export const render = {
         }
       } catch (_) { /* scene warm speculation is best-effort */ }
     });
-    // Between-round roster warm: every swarm wave ends in the armory, and the next wave's
-    // newcomer set is fixed by its number, so the eligible-minus-covered cohort builds and
-    // compiles during the shop dwell rather than inside the launch cook or the next round.
-    // cleanup fires first (the short post-clear breath) so the batch starts as early as the
-    // run lets it; wavePlanned is the fallback for a draft that resolved before the warm
-    // began (its links then land in the round's first seconds, not missing coverage).
+    // Between-wave stock refill: every swarm wave ends in the armory, and the next wave's
+    // reserve plan is fixed by its number. cleanup fires first (the short post-clear breath)
+    // so the batch starts as early as the run lets it; the wavePlanned owner above is the
+    // fallback for a draft that resolved before the warm began.
     onBus('run:transitioned', (p) => {
       if (state.render.workerOpening || state.render.workerPicture) return;
       const phase = p && p.phase;
@@ -23225,15 +23244,6 @@ export const render = {
       const run = this.state && this.state.run;
       if (!run || run.kind !== 'survival' || run.ruleset !== SWARM_RULESET) return;
       this._warmFoundryNextWave();
-      try { this._warmSwarmDeferredRoster(run.wave + 1); }
-      catch (error) { stormWarn('deferred-swarm-warm-trigger-failed', '[render] deferred swarm warm trigger failed', error); }
-    });
-    onBus('run:wavePlanned', (p) => {
-      if (state.render.workerOpening || state.render.workerPicture) return;
-      const wave = p && Number.isInteger(p.wave) ? p.wave : null;
-      if (wave == null || wave < 2) return;
-      try { this._warmSwarmDeferredRoster(wave, p && p.plan); }
-      catch (error) { stormWarn('deferred-swarm-warm-fallback-failed', '[render] deferred swarm warm fallback failed', error); }
     });
     onBus('run:ended', () => {
       globalLawArenaDressing.handleReleased();
@@ -23245,7 +23255,6 @@ export const render = {
       this._swarmWarmCoveredEnemyIds = null;
       this._swarmWarmReKickClaims = null;
       if (this._claimDefenseRosters) this._claimDefenseRosters.clear();
-      if (this.state && this.state.render) this.state.render.swarmDeferredWarm = null;
       clearWaveHullRunwayKeys(this.state);
       if (this._waveHullDecodePending) this._waveHullDecodePending.clear();
     });
@@ -25049,8 +25058,7 @@ export const render = {
     // Launch warms only what the current wave can field (swarmEligibleEnemyIds). The whole-roster
     // cohort — eleven archetypes plus every boss package, ~3000 palette subjects — was the
     // dominant cook cost, and a wave cannot spawn a hull before its eligibility wave, so each
-    // newcomer rides the armory dwell ahead of it instead (_warmSwarmDeferredRoster). The
-    // covered ledger records what this warm owns so the deferred lane never rebuilds it.
+    // newcomer rides the reserve-path armory dwell ahead of it instead.
     // waveBase is the live run's wave, not a literal 1: a mid-run save load re-cooks and must
     // cover every archetype already unlocked, while a fresh launch pays only wave 1.
     // Non-swarm survival cooks share this profile but have no eligibility ladder — a
@@ -25082,11 +25090,10 @@ export const render = {
       }
       for (const enemyId of markedIds) covered.set(enemyId, (covered.get(enemyId) || 0) + 1);
       // Keep the stamped list on the warm so a throwing begin can unmark exactly
-      // the rows it counted — the deferred lane skips whatever the ledger names.
+      // the rows it counted.
       warm.coveredEnemyIds = markedIds;
       // The marks landed on THIS Map instance — late async settles decrement it,
-      // not whatever map a later run mints (the deferred lane carries the same
-      // captured-map contract).
+      // not whatever map a later run mints.
       warm.coveredMap = covered;
     }
     const unmarkWarmCoverage = (enemyId) => {
@@ -27175,7 +27182,44 @@ export const render = {
       result ? { target: result.target, staged: result.staged, missing: result.missing } : null);
   },
 
-  async _prepareFlightStockReserve(rows, isActive, wave = null, canFinishRetained = null) {
+  /**
+   * The run's flight stock, built behind the loading shell: one prepared root per body the
+   * opening wave can field. It belongs to the run, not to the sector cook - a first launch and
+   * Again (new run, sector already cooked) both build it before the veil lifts.
+   */
+  async _buildRunFlightReserve(isStale, flushLane) {
+    const { state } = this;
+    const run = state.run;
+    if (!(run?.ruleset === SWARM_RULESET && state.mode === 'loading')) return null;
+    const actual = this._foundryFlightWavePlan;
+    const launchWave = run?.phase === 'draft' || run?.wave === 0 ? run.wave + 1 : run.wave;
+    const wavePlan = actual?.swarm?.wave === launchWave && actual ? actual
+      : planOrdinarySwarmRound(run, launchWave);
+    const foundryPlan = wavePlan && planFoundryVisualReserve(wavePlan, { arenaId: run?.arenaId, seed: run?.seed, oneFamilyRootBudget: 64 });
+    const rows = [
+      ...planFoundryGeologyReserve(undefined, foundryGeologyReserveOptions(this)),
+      ...(foundryPlan?.rows ?? []),
+    ];
+    const wave = wavePlan?.swarm?.wave ?? Math.max(1, run.wave || 0);
+    const reserveStarted = performance.now();
+    let done = false;
+    const deadline = reserveStarted + openingGateBudgetMs(40000);
+    const active = () => !isStale() && performance.now() < deadline && state.mode === 'loading';
+    const reserve = this._prepareFlightStockReserve(rows, active, wave)
+      .finally(() => { done = true; });
+    while (!done && active()) {
+      flushLane();
+      await Promise.race([reserve, new Promise((resolve) => setTimeout(resolve, 80))]);
+    }
+    if (isStale()) return null;
+    const result = done ? await reserve : null;
+    recordOpeningCookStep(state.render, 'live.foundryFlightReserve', reserveStarted,
+      done ? (result?.missing ? 'incomplete' : 'resolved') : 'timeout',
+      result ? { target: result.target, staged: result.staged, missing: result.missing } : null);
+    return result;
+  },
+
+  async _prepareFlightStockReserve(rows, isActive, wave = null, canFinishRetained = null, targetDepthForRow = null) {
     const { state, renderer, scene } = this;
     if (!rows.length || !isActive()) return null;
     const foundry = wave !== null;
@@ -27191,8 +27235,8 @@ export const render = {
       const staged = retained.get(row.key) ?? 0;
       return { key: row.key, enemyId: row.enemyId, slotId: row.slotId, placeId: row.exemplar.data?.placeId,
         fieldCount: row.fieldCount, residentCount: row.residentCount, carried: row.carried,
-        capacity: row.capacity, target: row.warmCount,
-        retained: staged, staged, lastStatus: staged === row.warmCount ? 'ready' : null };
+        capacity: row.capacity, target: targetDepthForRow?.(row) ?? row.warmCount,
+        retained: staged, staged, lastStatus: staged === (targetDepthForRow?.(row) ?? row.warmCount) ? 'ready' : null };
     });
     const target = countsByRow.reduce((sum, row) => sum + row.target, 0);
     const staged = countsByRow.reduce((sum, row) => sum + row.staged, 0);
@@ -27213,48 +27257,60 @@ export const render = {
         };
         work.sort((a, b) => priority(a) - priority(b));
       }
-      for (const { row, counts } of work) {
-        if (!isActive()) break;
-        // A pending copy of resident geology can finish through activation of its
-        // own wave. The loop still requires the prep window to start another copy.
-        const mayFinish = foundry && canFinishRetained && retainedGeology(row, counts)
-          ? () => isActive() || canFinishRetained() : isActive;
-        for (let index = counts.staged; index < row.warmCount && isActive(); index++) {
-          const spec = createFoundryFlightPreparationEntity({
-            ...row.exemplar, id: `${role}:${group.id}:${row.key}:${index}`,
-          });
-          let boundary;
-          try {
-            counts.lastStatus = 'preparing';
-            boundary = this.vf.build(spec);
-            if (!boundary) { counts.lastStatus = 'build-unavailable'; break; }
-            boundary.visible = false;
-            group.add(boundary);
-            const request = await requestAuthoredUpgrade(boundary, renderer, scene, {
-              residencyRole: role,
-              sectorId: state.world?.currentSectorId,
-              admissionVisible: true,
-              foundryRosterWitness: foundry,
-              deferBoundaryPublication: true,
-              deferPackagePoolActivation: true,
-              isResidencyOwnerActive: mayFinish,
+      // Scheduled depth is the opening contract: every family reaches it before any
+      // family deepens toward its warm target. Only then does the expensive one-family
+      // room depth fill, so a timeout can never leave a later archetype at zero while an
+      // earlier one hoards the whole budget.
+      const fillPasses = foundry ? ['scheduled', 'warm'] : ['warm'];
+      for (const pass of fillPasses) {
+        for (const { row, counts } of work) {
+          if (!isActive()) break;
+          // A pending copy of resident geology can finish through activation of its
+          // own wave. The loop still requires the prep window to start another copy.
+          const mayFinish = foundry && canFinishRetained && retainedGeology(row, counts)
+            ? () => isActive() || canFinishRetained() : isActive;
+          const rowTarget = targetDepthForRow?.(row) ?? row.warmCount;
+          const depth = Math.min(rowTarget, pass === 'scheduled' ? (row.scheduled ?? 0) : rowTarget);
+          for (let index = counts.staged; index < depth && isActive(); index++) {
+            const spec = createFoundryFlightPreparationEntity({
+              ...row.exemplar, id: `${role}:${group.id}:${row.key}:${index}`,
             });
-            const ready = mayFinish()
-              && await stageFoundryFlightBoundary(spec, boundary, renderer, scene, { capacity: row.capacity, state });
-            counts.lastStatus = ready ? 'ready' : boundary.userData.authoredAssetState;
-            if (!ready) counts.requestStatus = request?.status ?? null;
-            if (!ready) break;
-            boundary = null;
-            counts.staged++;
-            report.staged++;
-            report.missing--;
-          } catch (error) {
-            counts.lastStatus = String(error?.message || error);
-            break;
-          } finally {
-            if (boundary) await disposeRejectedFoundryFlightBoundary(boundary, state);
+            let boundary;
+            try {
+              counts.lastStatus = 'preparing';
+              boundary = this.vf.build(spec);
+              if (!boundary) { counts.lastStatus = 'build-unavailable'; break; }
+              boundary.visible = false;
+              group.add(boundary);
+              const request = await requestAuthoredUpgrade(boundary, renderer, scene, {
+                residencyRole: role,
+                sectorId: state.world?.currentSectorId,
+                admissionVisible: true,
+                foundryRosterWitness: foundry,
+                deferBoundaryPublication: true,
+                deferPackagePoolActivation: true,
+                isResidencyOwnerActive: mayFinish,
+              });
+              const ready = mayFinish()
+                && await stageFoundryFlightBoundary(spec, boundary, renderer, scene, { capacity: row.capacity, state });
+              counts.lastStatus = ready ? 'ready' : boundary.userData.authoredAssetState;
+              if (!ready) counts.requestStatus = request?.status ?? null;
+              if (!ready) counts.stageRefusal = boundary.userData.foundryStageRefusal ?? (mayFinish() ? null : 'window-closed');
+              if (!ready) break;
+              boundary = null;
+              counts.staged++;
+              report.staged++;
+              report.missing--;
+            } catch (error) {
+              counts.lastStatus = String(error?.message || error);
+              break;
+            } finally {
+              if (boundary) await disposeRejectedFoundryFlightBoundary(boundary, state);
+            }
+            // Fixed slice: at most one stock body enters the admission lane per browser
+            // frame. The slice never shrinks with a slow frame; slow frames simply carry it.
+            await yieldToBrowser();
           }
-          await yieldToBrowser();
         }
       }
       if (foundry && this._asteroidInstancePool
@@ -27277,9 +27333,9 @@ export const render = {
   _warmFoundryNextWave(wavePlan = null, outgoingPlan = this._foundryFlightWavePlan) {
     const { state, renderer, scene } = this;
     const run = state.run;
-    if (state.mode !== 'flight' || !['cleanup', 'draft', 'refit', 'wave_intro'].includes(run?.phase)
+    if (state.mode !== 'flight' || !['cleanup', 'draft', 'refit', 'wave_intro', 'active'].includes(run?.phase)
         || run.ruleset !== SWARM_RULESET || this._contextLost) return null;
-    wavePlan ??= planOrdinarySwarmRound(run, run.wave + 1);
+    wavePlan ??= planOrdinarySwarmRound(run, run.phase === 'active' ? run.wave : run.wave + 1);
     if (!wavePlan) return null;
     const carried = [];
     const carriedGeology = new Map();
@@ -27302,7 +27358,7 @@ export const render = {
       : !circuit || (circuit.status === 'overtime' && Number.isInteger(circuit.wonAtWave) && wave - 1 > circuit.wonAtWave);
     const carriedSharesWaveBudget = !hasOutgoingQuota || !(wavePlan.swarm?.killTarget > 0);
     const plan = planFoundryVisualReserve(wavePlan, {
-      arenaId: run.arenaId, seed: run.seed, carried, carriedSharesWaveBudget,
+      arenaId: run.arenaId, seed: run.seed, carried, carriedSharesWaveBudget, oneFamilyRootBudget: 64,
     });
     if (!plan) return null;
     const rows = [...planFoundryGeologyReserve(carriedGeology, foundryGeologyReserveOptions(this)), ...plan.rows];
@@ -27318,12 +27374,11 @@ export const render = {
       return previous.promise;
     }
     const work = { retireToken, admission, context, enterSerial, wave, signature, pending: true };
-    const deadline = performance.now() + 10000;
     const current = () => this._foundryDeferredReserve === work && this.renderer === renderer && this.scene === scene
       && state.mode === 'flight' && state.run?.retireToken === retireToken
       && state.run?.wave <= wave && state.contextRestoreSeq === context && state.world?.enterSerial === enterSerial
-      && state.render.admissionRunGeneration === admission && !this._contextLost && performance.now() < deadline;
-    const active = () => current() && ['cleanup', 'draft', 'refit', 'wave_intro'].includes(state.run.phase);
+      && state.render.admissionRunGeneration === admission && !this._contextLost;
+    const active = () => current() && ['cleanup', 'draft', 'refit', 'wave_intro', 'active'].includes(state.run.phase);
     const canFinishRetained = () => current() && state.run.phase === 'active' && state.run.wave === wave;
     this._foundryDeferredReserve = work;
     work.promise = this._prepareFlightStockReserve(rows, active, wave, canFinishRetained).then((result) => {
@@ -27333,641 +27388,82 @@ export const render = {
     return observePipelineAdmission(work.promise);
   },
 
-  /**
-   * Between-round roster warm for swarm runs. The launch warm only covers wave 1's
-   * eligibility — every later archetype would otherwise mint its authored compose, its
-   * dead-hulk attach, and its (file × palette) program families on first spawn inside a
-   * measured round. Each wave's newcomer set is known from data (swarmEligibleEnemyIds),
-   * and every wave ends in the player-paced armory, so the whole per-archetype recipe the
-   * launch warm used to pay runs here instead: exemplar builds + authored boundary kicks
-   * + palette subjects, then the same compile→residency→exact-target admission chain any
-   * mid-flight root takes. The draft's exit gate (crucibleDraft's launch control) reads
-   * state.render.swarmDeferredWarm and holds launch until this settles; a skipped draft
-   * still gets the batch through the run:wavePlanned call — its links just land inside
-   * the round's first seconds rather than behind the shop.
-   */
-  _warmSwarmDeferredRoster(nextWave, plan = null) {
-    const { renderer, scene, state } = this;
-    if (!renderer || !scene || !this.vf || !state || !state.render) return null;
-    const run = state.run;
-    if (!run || run.kind !== 'survival' || run.ruleset !== SWARM_RULESET) return null;
-    if (run.phase === 'ended' || run.phase === 'victory' || run.phase === 'inactive') return null;
-    if (!Number.isInteger(nextWave) || nextWave < 2) return null;
-    if (!(this._swarmWarmCoveredEnemyIds instanceof Map)) {
-      // No launch warm ran this session (mid-run restore off the cook path): claim coverage
-      // only for archetypes with residency evidence — a hull file carrying a settled authored
-      // record already linked in the rounds played. Weighted-rare non-picks, atTick>saved-tick
-      // packages and never-linked hulls mint no record, so seeding them covered would skip
-      // their warm for the whole run.
-      this._swarmWarmCoveredEnemyIds = new Map();
-      let residentFiles = null;
-      try {
-        residentFiles = new Set();
-        for (const { cacheKey } of peekSettledAuthoredEntries(renderer)) {
-          const parts = String(cacheKey || '').split('::');
-          if (parts[1] === 'hull' && parts[0]) residentFiles.add(normalizeWarmHullFile(parts[0]));
-        }
-      } catch (_) { residentFiles = null; }
-      if (residentFiles) {
-        for (const spec of swarmRosterShipExemplarSpecs(
-          'deferred-warm:seed:',
-          { enemyIds: swarmEligibleEnemyIds(run.wave || 1) },
-        )) {
-          const enemyId = spec && spec.data && spec.data.lootTableId;
-          if (!enemyId) continue;
-          // Coverage is archetype-level but residency is file-level: seed on the
-          // resolved PRIMARY file only — the one its exemplar kick decodes. A family
-          // sibling hit (a demoted spawn's lod1 resident while lod0 never linked)
-          // would seed covered on a warm never delivered, skipping its warm for the
-          // run so the primary decode lands at the live spawn instead.
-          let visual = null;
-          try { visual = wholeShipVisualForEntity(spec); }
-          catch (_) { visual = null; }
-          const primaryFile = visual && visual.file && normalizeWarmHullFile(visual.file);
-          if (primaryFile && residentFiles.has(primaryFile)) {
-            this._swarmWarmCoveredEnemyIds.set(enemyId, 1);
-          }
-        }
-      }
-    }
-    // The plan the wave actually fields outranks the static unlock table: mutators
-    // rewrite swarm.roster (heavies_only stamps heavies fromWave 1), and the wave's
-    // own schedule/packages declare hulls the ruleset never lists. Union the plan's
-    // declared surface so a rewritten archetype gets the same exemplar warm.
-    const eligible = new Set(swarmEligibleEnemyIds(nextWave));
-    if (plan) {
-      const takeEnemyId = (value) => {
-        if (typeof value === 'string' && value.length > 0) eligible.add(value);
-      };
-      const planRoster = plan.swarm && Array.isArray(plan.swarm.roster) ? plan.swarm.roster : [];
-      for (const entry of planRoster) takeEnemyId(entry && entry.enemyId);
-      const planSchedule = Array.isArray(plan.schedule) ? plan.schedule : [];
-      for (const entry of planSchedule) takeEnemyId(entry && entry.enemyId);
-      const planPackages = Array.isArray(plan.packages) ? plan.packages : [];
-      for (const pkg of planPackages) takeEnemyId(pkg && pkg.enemyId);
-      if (plan.swarm && plan.swarm.newcomer) takeEnemyId(plan.swarm.newcomer.enemyId);
-      // A bound champion mints its wing through capitalBoss:start's spawnWing — rows the
-      // static eligibility table never lists, so a wave-Boss dwell would otherwise skip them.
-      if (plan.swarm && typeof plan.swarm.bossScoreId === 'string') {
-        for (const row of capitalBossWingRosterRows(plan.swarm.bossScoreId)) {
-          takeEnemyId(row && row.archetype);
-        }
-      }
-    }
-    // A row held only by a launch re-kick's in-flight mint is already warming for
-    // one bounded strike — but a second-strike release would leave the archetype
-    // uncovered for a whole dwell. Taking such a row risks one duplicated
-    // exemplar behind the armory; skipping it guarantees the round-N+1 pop-in on
-    // strike-2 failure — the class this warm exists to kill.
-    const reKickClaims = this._swarmWarmReKickClaims instanceof Map
-      ? this._swarmWarmReKickClaims : null;
-    const fresh = [...eligible]
-      .filter((enemyId) => (this._swarmWarmCoveredEnemyIds.get(enemyId) || 0)
-        <= ((reKickClaims && reKickClaims.get(enemyId)) || 0));
-    if (fresh.length === 0) return null;
-    const freshSet = new Set(fresh);
-    // Resolve before marking: eligibility unions plan-declared rows, a domain wider than
-    // the roster/boss-package union the exemplar resolver reads. A declared id with no
-    // spec would mint a covered mark, get no kick and no settle — a coverage lie that
-    // blocks every later dwell's retry for the rest of the run.
-    const shipSpecs = swarmRosterShipExemplarSpecs('deferred-warm:ship:', { enemyIds: freshSet });
-    const markedEnemyIds = new Set();
-    for (const spec of shipSpecs) {
-      const shipId = spec && spec.data && spec.data.lootTableId;
-      if (shipId != null && freshSet.has(shipId)) markedEnemyIds.add(shipId);
-      const hulkId = spec && spec.data && spec.data.hulkVisual && spec.data.hulkVisual.lootTableId;
-      if (hulkId != null && freshSet.has(hulkId)) markedEnemyIds.add(hulkId);
-    }
-    const unresolvable = fresh.filter((enemyId) => !markedEnemyIds.has(enemyId));
-    if (unresolvable.length > 0) {
-      stormWarn('deferred-swarm-warm-unresolvable', '[render] deferred swarm warm skipped unresolvable enemyIds', unresolvable);
-    }
-    if (markedEnemyIds.size === 0) return null;
-    // Mark before building: a second trigger (cleanup -> draft -> wavePlanned) must not
-    // double-queue the same exemplars. A build that throws unmarks so the next dwell retries.
-    for (const enemyId of markedEnemyIds) {
-      this._swarmWarmCoveredEnemyIds.set(enemyId, (this._swarmWarmCoveredEnemyIds.get(enemyId) || 0) + 1);
-    }
-    // The marks below landed on THIS Map instance — unmark must decrement it, not
-    // whatever map a later run mints (a stale settle after run:ended otherwise throws
-    // on the nulled field, and after a new run's re-mint it would drop the new run's
-    // rows).
-    const coveredMap = this._swarmWarmCoveredEnemyIds;
 
-    const warm = { root: new THREE.Group(), pendingAttachments: [], building: true };
-    // Index-aligned with pendingAttachments: the enemyId each exemplar kick's
-    // coverage row belongs to, so a settle that resolved retriable can release
-    // exactly the row it stamped (null entries cover non-kick attachments).
-    const pendingAttachmentEnemyIds = [];
-    // Same alignment: the closure that re-runs THAT kick's own boundary through the
-    // same request for the single bounded same-dwell retry below.
-    const pendingAttachmentRetries = [];
-    // Per-kick settle records keyed by the tracked promise — the deadline race
-    // hides per-kick outcomes inside allSettled, so each kick notes its own result
-    // for the timed-out release path (a settle already 'completed' keeps coverage;
-    // only retriable-or-missing outcomes release).
-    const pendingAttachmentResults = new Map();
-    // Per-id tally of retry-minted coverage claims so the catch-unmark below
-    // releases exactly what this warm stamped (one per fresh mark + one per retry).
-    const retryMintCounts = new Map();
-    const retryReleasedCounts = new Map();
-    const root = warm.root;
-    root.name = `SF_SwarmDeferredWarm_w${nextWave}`;
-    root.visible = false;
-    // The cohort tag parks/releases this root with the launch warm's — compiled programs and
-    // uploaded buffers survive the detach, and run end still disposes the whole subtree.
-    root.userData.rosterPrewarm = 'deferred-warm';
-    // Still building (see the bounded-warm tag above): parked boundaries reject queued jobs.
-    root.userData.warmBuilding = true;
-    if (root.parent !== scene) {
-      scene.add(root);
-      this._noteShadowMeshAdded?.(root);
-    }
-    this._rosterPrewarmRoots.push(root);
-    const sectorId = (state.world && state.world.currentSectorId) || null;
-    const track = (promise, label = 'deferred-warm') => {
-      const settled = Promise.resolve(promise).catch(() => null);
-      if (this._rosterPrewarmPending) {
-        this._rosterPrewarmPending.add(settled);
-        if (this._rosterPrewarmPendingLabels) this._rosterPrewarmPendingLabels.set(settled, label);
-        observePipelineAdmission(settled.finally(() => {
-          if (this._rosterPrewarmPending) this._rosterPrewarmPending.delete(settled);
-        }));
-      }
-      return settled;
-    };
-    const unmarked = new Set();
-    const unmarkEnemy = (enemyId) => {
-      // Idempotent per warm: this warm stamped each enemyId at most once, so a ship
-      // failure plus its derived hulk's failure decrement the row only once.
-      if (enemyId == null || unmarked.has(enemyId)) return;
-      unmarked.add(enemyId);
-      const count = coveredMap.get(enemyId) || 0;
-      if (count > 1) coveredMap.set(enemyId, count - 1);
-      else coveredMap.delete(enemyId);
-    };
-    const unmark = () => {
-      for (const enemyId of markedEnemyIds) {
-        // Release only this warm's still-outstanding contributions: a sync-failure
-        // unmarkEnemy already returned the initial mark, and a retriable retry
-        // settle already returned its retry mint — releasing them again eats a
-        // foreign claim on the shared row.
-        const mine = (unmarked.has(enemyId) ? 0 : 1)
-          + (retryMintCounts.get(enemyId) || 0)
-          - (retryReleasedCounts.get(enemyId) || 0);
-        unmarked.add(enemyId);
-        // Consume the retry mints this wholesale release covered: a late settle's
-        // own release must find nothing outstanding or it decrements the shared
-        // row a second time.
-        retryReleasedCounts.set(enemyId, retryMintCounts.get(enemyId) || 0);
-        if (mine <= 0) continue;
-        const count = coveredMap.get(enemyId) || 0;
-        if (count > mine) coveredMap.set(enemyId, count - mine);
-        else coveredMap.delete(enemyId);
-      }
-    };
-    // A kick that released its row gets one same-dwell retry: re-arm its exemplar
-    // boundary (a readmission state, or the bounded transient-failure retry mark)
-    // and re-run the same request under the same track() bookkeeping. The re-mark
-    // lands at dispatch; a second retriable settle decrements exactly that claim —
-    // each retry carries its own allowance, so exemplars sharing an enemyId can't
-    // double-release the shared row. The provisional claim rides
-    // _swarmWarmReKickClaims (launch-lane parity) so the next wave's fresh filter
-    // reads an in-flight retry as in-flight, not covered — a hung retry would
-    // otherwise read covered for the rest of the run.
-    const makeDeferredWarmKickRetry = (boundary, enemyId, kick) => () => {
-      if (!warm.building || !root.parent || !boundary || !boundary.parent) return null;
-      if (!authoredReadmissionStatus(boundary.userData && boundary.userData.authoredAssetState)) {
-        retryFailedAuthoredAdmission(boundary);
-      }
-      if (!authoredReadmissionStatus(boundary.userData && boundary.userData.authoredAssetState)) {
-        return null;
-      }
-      const reKick = kick(1);
-      if (!reKick || typeof reKick.then !== 'function') return null;
-      let kickClaims = null;
-      if (enemyId != null) {
-        coveredMap.set(enemyId, (coveredMap.get(enemyId) || 0) + 1);
-        retryMintCounts.set(enemyId, (retryMintCounts.get(enemyId) || 0) + 1);
-        kickClaims = this._swarmWarmReKickClaims
-          || (this._swarmWarmReKickClaims = new Map());
-        kickClaims.set(enemyId, (kickClaims.get(enemyId) || 0) + 1);
-      }
-      // Same bound the launch lane's re-kick carries: a retry whose promise
-      // never settles would pin its kickClaims + coverage row for the run and
-      // re-warm the archetype at every later dwell. Shares the chain's settle
-      // deadline (resolved at retry call time); the timeout outcome is
-      // unclaimed, so the release errs toward a re-warm.
-      const reKickDeadlineMs = Number.isFinite(settleDeadlineAt)
-        ? Math.max(0, settleDeadlineAt - Date.now())
-        : WARM_BUILDING_SETTLE_DEADLINE_MS;
-      const boundedReKick = Promise.race([
-        reKick,
-        new Promise((resolve) => setTimeout(
-          () => resolve({ status: 'warm-kick-timeout' }), reKickDeadlineMs)),
-      ]);
-      let settled = false;
-      boundedReKick.then((result) => {
-        const status = result && typeof result === 'object' ? result.status : result;
-        if (settled) return;
-        settled = true;
-        if (kickClaims) {
-          const left = (kickClaims.get(enemyId) || 0) - 1;
-          if (left > 0) kickClaims.set(enemyId, left);
-          else kickClaims.delete(enemyId);
-        }
-        if (enemyId != null && !swarmWarmOutcomeClaims(status)) {
-          // Release only while this mint is still outstanding — unmark() consumes
-          // whatever remains at chain teardown, so a settle landing after that
-          // must not decrement the shared row twice.
-          const outstanding = (retryMintCounts.get(enemyId) || 0)
-            - (retryReleasedCounts.get(enemyId) || 0);
-          if (outstanding > 0) {
-            retryReleasedCounts.set(enemyId, (retryReleasedCounts.get(enemyId) || 0) + 1);
-            const count = coveredMap.get(enemyId) || 0;
-            if (count > 1) coveredMap.set(enemyId, count - 1);
-            else coveredMap.delete(enemyId);
-          }
-        }
-      });
-      return reKick;
-    };
-    // Sync and async failure share one teardown: a stranded mounted root with
-    // warmBuilding stuck is skipped by every park sweep forever, its decode leases stay
-    // pinned live for the run, and the same-named retry keeps stacking subtrees.
-    const teardown = () => {
-      warm.building = false;
-      root.userData.warmBuilding = false;
-      const prewarmRoots = this._rosterPrewarmRoots;
-      const prewarmIndex = Array.isArray(prewarmRoots) ? prewarmRoots.indexOf(root) : -1;
-      if (prewarmIndex >= 0) prewarmRoots.splice(prewarmIndex, 1);
-      if (root.parent) {
-        root.parent.remove(root);
-        this._noteShadowMeshRemoved?.(root);
-      }
-    };
-
-    // The exemplar builds are the in-flight heavy half of this emit: 1-4
-    // archetypes x 2 ship witnesses + hulk exemplars of vf.build plus the kick
-    // dispatches used to mint one unbounded synchronous block inside a presented
-    // frame (the wavePlanned fallback can land in the round's first frames).
-    // Drive them as an async continuation that yields between exemplars and
-    // debit the paced ledger so sibling slicers see the spend. The marks above
-    // already landed — a failed build still unmarks + tears down exactly once.
-    const buildNow = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-      ? () => performance.now() : () => Date.now();
-    const buildReady = (async () => {
-      const buildStartedAt = buildNow();
-      let sliceStartedAt = buildStartedAt;
-      let lastDebitAt = buildStartedAt;
-      try {
-        for (const spec of shipSpecs) {
-          const buildTick = buildNow();
-          if (buildTick - sliceStartedAt > 4 || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) {
-            notePacedFrameSpend(buildTick - lastDebitAt);
-            await yieldToBrowser();
-            sliceStartedAt = buildNow();
-            lastDebitAt = sliceStartedAt;
-          }
-          // Twin witnesses: a packaged hull promotes its direct-mesh candidate into a
-          // GLTFKit_InstancePool chunk on the SECOND same-key owner — one exemplar leaves the
-          // promotion (chunk program link + bufferData) for the first live twin spawn.
-          for (let witness = 0; witness < 2; witness += 1) {
-            let ship = null;
-            try { ship = this.vf.build(spec); } catch (error) {
-              stormWarn('deferred-swarm-warm-ship-build-failed', '[render] deferred swarm warm ship build failed', spec && spec.id, error);
-              unmarkEnemy(spec && spec.data && spec.data.lootTableId);
-              break;
-            }
-            if (!ship) {
-              unmarkEnemy(spec && spec.data && spec.data.lootTableId);
-              break;
-            }
-            ship.visible = false;
-            root.add(ship);
-            if (typeof ship.userData?.requestAuthoredUpgrade === 'function') {
-              const kickShip = (attempt) => {
-                const kicked = track(requestAuthoredUpgrade(ship, renderer, scene, {
-                  residencyRole: 'crucible-roster-warm',
-                  foundryRosterWitness: spec.data?.swarmCharacter != null,
-                  sectorId,
-                  deferPackagePoolActivation: false,
-                  deferBoundaryPublication: true,
-                  overlapAuthoredPipelineCompile: true,
-                  upgradeJobKey: `deferred-warm:job:${spec.id}:w${witness}${attempt > 0 ? `:r${attempt}` : ''}`,
-                }), `ship:${spec.id}:w${witness}${attempt > 0 ? `:r${attempt}` : ''}`);
-                kicked.then((value) => { pendingAttachmentResults.set(kicked, value); });
-                return kicked;
-              };
-              const shipEnemyId = spec.data && spec.data.lootTableId;
-              // A synchronous dispatch throw must not escalate to the warm-level
-              // catch — it forfeits the cohort. Same per-spec containment the
-              // hulk lane runs: unmark this archetype and move on.
-              let kickedShip = null;
-              try {
-                kickedShip = kickShip(0);
-              } catch (error) {
-                stormWarn('deferred-swarm-warm-ship-kick-failed', '[render] deferred swarm warm ship kick failed', spec && spec.id, error);
-                unmarkEnemy(shipEnemyId);
-              }
-              if (kickedShip) {
-                warm.pendingAttachments.push(kickedShip);
-                pendingAttachmentEnemyIds.push(shipEnemyId);
-                pendingAttachmentRetries.push(makeDeferredWarmKickRetry(ship, shipEnemyId, kickShip));
-              }
-            } else {
-              // No upgrade hook on the built boundary → no kick dispatched → the
-              // coverage mint would pin for the run with no settle to release it.
-              unmarkEnemy(spec && spec.data && spec.data.lootTableId);
-            }
-          }
-        }
-        // The first kill of a newcomer draws its dead hulk — the 'place'-slot packaged attach
-        // the live hull's 'hull' decode never produces. Same exemplar the launch warm builds.
-        for (const spec of hulkExemplarSpecsForShips(shipSpecs, 'deferred-warm:hulk:')) {
-          const buildTick = buildNow();
-          if (buildTick - sliceStartedAt > 4 || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) {
-            notePacedFrameSpend(buildTick - lastDebitAt);
-            await yieldToBrowser();
-            sliceStartedAt = buildNow();
-            lastDebitAt = sliceStartedAt;
-          }
-          try {
-            const hulk = this.vf.build(spec);
-            if (!hulk) {
-              unmarkEnemy(spec && spec.data
-                && spec.data.hulkVisual && spec.data.hulkVisual.lootTableId);
-              continue;
-            }
-            hulk.visible = false;
-            root.add(hulk);
-            if (typeof hulk.userData?.requestAuthoredUpgrade === 'function') {
-              const kickHulk = (attempt) => {
-                const kicked = track(
-                  hulk.userData.requestAuthoredUpgrade(renderer, scene, {
-                    residencyRole: 'crucible-roster-warm',
-                    sectorId,
-                  }),
-                  `hulk:${spec.id}${attempt > 0 ? `:r${attempt}` : ''}`,
-                );
-                kicked.then((value) => { pendingAttachmentResults.set(kicked, value); });
-                return kicked;
-              };
-              warm.pendingAttachments.push(kickHulk(0));
-              const hulkEnemyId = spec && spec.data
-                && spec.data.hulkVisual && spec.data.hulkVisual.lootTableId;
-              pendingAttachmentEnemyIds.push(hulkEnemyId);
-              pendingAttachmentRetries.push(makeDeferredWarmKickRetry(hulk, hulkEnemyId, kickHulk));
-            } else {
-              unmarkEnemy(spec && spec.data
-                && spec.data.hulkVisual && spec.data.hulkVisual.lootTableId);
-            }
-          } catch (error) {
-            stormWarn('deferred-swarm-warm-hulk-build-failed', '[render] deferred swarm warm hulk build failed', spec && spec.id, error);
-            unmarkEnemy(spec && spec.data && spec.data.hulkVisual && spec.data.hulkVisual.lootTableId);
-          }
-        }
-      } catch (error) {
-        stormWarn('deferred-swarm-warm-build-failed', '[render] deferred swarm warm build failed', error);
-        unmark();
-        // A thrown build skips the settle chain below: detach the half-built root so it
-        // doesn't sit mounted+invisible+unparkable until run end (and leave the prewarm
-        // census — a dead subtree kept in the list is re-collected by every rescan).
-        teardown();
-        return false;
-      } finally {
-        notePacedFrameSpend(buildNow() - lastDebitAt);
-      }
-      return true;
-    })();
-
-    // Settle: authored attaches land first (they decode the records the palette pass reads),
-    // then the (file x palette) subjects mint exactly like finish() does, then the whole root
-    // runs the mid-flight admission chain — compile, residency upload, exact-target touch.
-    // The wait is deadline-bounded: one never-settling attach (hung decode/lease) wedges the
-    // whole chain — warmBuilding stays true so the root can never park, and
-    // swarmDeferredWarm.pending stays true so every "Keep current loadout" click pays the
-    // draft-gate stall. On expiry the never-settled rows release coverage like retriable
-    // settles (but earn no same-dwell re-kick — their kicks may still be in flight) and the
-    // chain proceeds on what did land; late attaches drop silently via boundaryBelongsToScene.
-    const settleDeadlineAt = Date.now() + WARM_BUILDING_SETTLE_DEADLINE_MS;
-    const done = buildReady
-      .then((built) => (built === true ? Promise.race([
-        Promise.allSettled(warm.pendingAttachments),
-        new Promise((resolve) => setTimeout(
-          () => resolve(false),
-          Math.max(0, settleDeadlineAt - Date.now()),
-        )),
-      ]) : Promise.resolve(null)))
-      .then((outcomes) => {
-        // A failed build already unmarked + tore down — skip the work legs below.
-        if (outcomes === null) return false;
-        const timedOut = outcomes === false;
-        const results = timedOut ? null : outcomes;
-        const bound = timedOut ? warm.pendingAttachments.length : results.length;
-        // Coverage only counts what the kick actually warmed: release rows whose
-        // exemplar attach settled a retriable outcome so the next dwell retries
-        // them (same contract as the launch warm's per-kick unmark). unmarkEnemy
-        // is per-warm idempotent, so the ship kick and its derived hulk kick
-        // release one shared row once.
-        const releasedRetries = [];
-        for (let i = 0; i < bound; i += 1) {
-          const settled = results && results[i];
-          // On deadline the aggregate hides per-kick outcomes — read each kick's
-          // own recorded result instead, so a settle that already landed
-          // 'completed' keeps its coverage rather than re-marking into a
-          // duplicate build next dwell.
-          const result = timedOut
-            ? pendingAttachmentResults.get(warm.pendingAttachments[i])
-            : (settled && settled.status === 'fulfilled' ? settled.value : null);
-          const status = result && typeof result === 'object' ? result.status : result;
-          if (!swarmWarmOutcomeClaims(status)) {
-            unmarkEnemy(pendingAttachmentEnemyIds[i]);
-            if (!timedOut && pendingAttachmentEnemyIds[i] != null
-                && pendingAttachmentRetries[i]) {
-              releasedRetries.push(pendingAttachmentRetries[i]);
-            }
-          }
-        }
-        // One bounded same-dwell pass: a released row otherwise re-warms only at the
-        // NEXT wave's dwell, so the current wave's first spawn still pays the pop-in
-        // the warm exists to kill. Re-mark the row before re-kicking (a concurrent
-        // trigger must not double-queue it); a second retriable settle releases it
-        // again and stops — two strikes is the next dwell's signal.
-        if (!releasedRetries.length || !warm.building) return null;
-        const reKicks = [];
-        for (const retry of releasedRetries) {
-          // A synchronous throw (raw hulk request, readmission mark) must not
-          // abort the pass into the chain's catch — the whole wave's warm would
-          // forfeit to one bad exemplar.
-          let reKick = null;
-          try { reKick = retry(); }
-          catch (error) { stormWarn('deferred-swarm-warm-rekick', '[render] deferred swarm warm re-kick threw', error); }
-          if (reKick) reKicks.push(reKick);
-        }
-        // The re-kicks share the settle deadline — a hung retry must not
-        // re-wedge the chain it was bounded to protect. A late-settling
-        // re-kick still runs its own coverage release at dispatch.
-        return reKicks.length ? Promise.race([
-          Promise.allSettled(reKicks),
-          new Promise((resolve) => setTimeout(
-            resolve,
-            Math.max(0, settleDeadlineAt - Date.now()),
-          )),
-        ]) : null;
-      })
-      .then((ok) => (ok === false ? false : this._mintDeferredPaletteSubjects(root, freshSet, sectorId)))
-      .then((ok) => (ok === false ? false : (
-        state.render && typeof state.render.compileObjectPipelines === 'function'
-          ? state.render.compileObjectPipelines(root, { explicit: true })
-          : null
-      )))
-      // The compile admission already ends every non-skipped subject in a residency
-      // prepare on this same lane (admitSubjectPipelines → preparePipelineSubjectResidency),
-      // and nothing attaches to the warm root after that walk — so a second whole-tree
-      // pass here only re-pays the sliced traverse + version checks. Keep it solely as
-      // the residency source when compile skipped its own admission (opening/loading
-      // lanes) or never ran, which is the exact 'minted post-admission' delta left.
-      .then((ok) => (ok === false || (ok && ok.skipped !== true && ok !== null) ? (
-        ok === false ? false : null
-      ) : (
-        state.render && typeof state.render.prepareAuthoredGpuResidency === 'function'
-          ? state.render.prepareAuthoredGpuResidency(root, { isActive: false })
-          : null
-      )))
-      .catch((error) => {
-        stormWarn('deferred-swarm-warm-compile-failed', '[render] deferred swarm warm compile failed', error);
-        // Coverage only counts what actually compiled: unmark so the next dwell (or the
-        // wavePlanned fallback) retries the batch instead of leaving its links in-round.
-        // The half-built root detaches too — otherwise the next dwell rebuilds the same
-        // name on top of it, stacking hidden subtrees + duplicate warm work per retry.
-        unmark();
-        teardown();
-      })
-      .then(() => {
-        warm.building = false;
-        root.userData.warmBuilding = false;
-        // A settle landing inside a later loading window (death -> reload while the chain
-        // was in flight) must not detach roots the live cook's sweeps expect mounted —
-        // the cook's own parks run it. Park only outside loading.
-        if (state.mode !== 'loading') {
-          try { this._parkBoundedWarmRoots(); } catch (_) { /* parking is best-effort */ }
-        }
-        const record = state.render && state.render.swarmDeferredWarm;
-        if (record && record.wave === nextWave) {
-          state.render.swarmDeferredWarm = { wave: nextWave, pending: false, promise: record.promise };
-        }
-      });
-    state.render.swarmDeferredWarm = { wave: nextWave, pending: true, promise: done };
-    // The draft gate's bound is the attach settle deadline, not the compile +
-    // residency legs: paced drains can hold those legs seconds past it under an
-    // ambient backlog, parking the gate open while the warm's coverage is already
-    // as settled as it gets. On expiry the gate reads settled while the legs keep
-    // running detached — the chain's tail still parks and clears building when
-    // they land. A later wave's record supersedes the stamp.
-    const gateTimer = setTimeout(() => {
-      const record = state.render && state.render.swarmDeferredWarm;
-      if (record && record.wave === nextWave && record.pending === true) {
-        state.render.swarmDeferredWarm = { wave: nextWave, pending: false, promise: record.promise };
-      }
-      // The settle deadline covers the mint/compile/residency legs too: a never-settling
-      // one would pin warmBuilding forever, and a warmBuilding-stuck root is skipped by
-      // every park sweep while its decode leases stay held. Force the flags — the legs
-      // keep running detached and the chain tail re-clears them when they land.
-      warm.building = false;
-      if (root.userData) root.userData.warmBuilding = false;
-      if (state.mode !== 'loading') {
-        try { this._parkBoundedWarmRoots(); } catch (_) { /* parking is best-effort */ }
-      }
-    }, Math.max(0, settleDeadlineAt - Date.now()));
-    done.then(() => clearTimeout(gateTimer), () => clearTimeout(gateTimer));
-    return done;
+  _noteFoundryFlightStockClaim(entity, key) {
+    const { state } = this;
+    const run = state?.run;
+    const enemyId = entity?.data?.lootTableId;
+    if (!enemyId || state?.mode !== 'flight' || run?.ruleset !== SWARM_RULESET
+        || !['wave_intro', 'active'].includes(run.phase)) return;
+    const pending = this._foundryStreamRefillPending || (this._foundryStreamRefillPending = new Map());
+    pending.set(enemyId, (pending.get(enemyId) ?? 0) + 1);
+    if (this._foundryStreamRefillQueued) return;
+    this._foundryStreamRefillQueued = true;
+    Promise.resolve().then(() => {
+      this._foundryStreamRefillQueued = false;
+      const claims = [...pending];
+      pending.clear();
+      for (const [id] of claims) this._queueFoundryStreamRefill(id);
+    }).catch(() => {
+      this._foundryStreamRefillQueued = false;
+      pending.clear();
+    });
   },
 
-  /**
-   * The deferred half of finish()'s palette pass: sharedMaterialFor(material, tags, palette)
-   * families a live spawn's poolable surfaces draw, which no exemplar composition links.
-   * One direct mesh + one count-0 instanced twin per (poolable key x palette), exactly the
-   * launch recipe, scoped to this wave's fresh archetypes.
-   */
-  async _mintDeferredPaletteSubjects(root, freshSet, sectorId) {
-    const { renderer, state } = this;
-    if (!root || !renderer) return;
-    let records = [];
-    try {
-      // Synchronous settled peek — same rows/order as the settledOnly census,
-      // without a Promise.race pair per registry entry inside this task.
-      records = peekSettledAuthoredEntries(renderer);
-    } catch (error) {
-      stormWarn('deferred-swarm-warm-census-failed', '[render] deferred swarm warm census failed', error);
-      return;
-    }
-    const rosterFilePalettes = rosterPoolWitnessFilePalettes([], { rosterEnemyIds: freshSet });
-    if (rosterFilePalettes.size === 0) return;
-    const normalizeFile = (url) => String(url || '')
-      .replace(/\\/g, '/').split(/[?#]/, 1)[0].replace(/^.*\/parts\//, '');
-    const playerSpec = state ? cruciblePlayerShipExemplarSpec(state) : null;
-    const playerHullFiles = playerSpec ? warmHullFilesForSpecs([playerSpec]) : new Set();
-    const seenPairs = new Set();
-    let minted = 0;
-    // The registry walk runs inside a flight microtask — slice it so a large
-    // authored library can't mint one unbounded presented-frame block, and
-    // debit the paced ledger so sibling slicers see the spend.
-    const scanNow = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-      ? () => performance.now() : () => Date.now();
-    const scanStartedAt = scanNow();
-    let sliceStartedAt = scanStartedAt;
-    let lastDebitAt = scanStartedAt;
-    for (const { cacheKey, record } of records) {
-      if (!record) continue;
-      const scanTick = scanNow();
-      if (scanTick - sliceStartedAt > 4 || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) {
-        notePacedFrameSpend(scanTick - lastDebitAt);
-        await yieldToBrowser();
-        sliceStartedAt = scanNow();
-        lastDebitAt = sliceStartedAt;
-      }
-      const parts = String(cacheKey || '').split('::');
-      if (parts[1] !== 'hull') continue;
-      const palettes = rosterFilePalettes.get(normalizeFile(parts[0]));
-      if (!palettes) continue;
-      for (const palette of palettes.values()) {
-        let subjects = [];
-        try { subjects = paletteWarmSubjectsForRecord(record, palette); }
-        catch (error) {
-          stormWarn('deferred-swarm-warm-palette-subjects-failed', '[render] deferred swarm warm palette subjects failed', record.assetId || parts[0], error);
-        }
-        for (const subject of subjects) {
-          if (!subject || !subject.geometry || !subject.material) continue;
-          const key = `${subject.geometry.uuid}:${subject.material.uuid}`;
-          if (seenPairs.has(key)) continue;
-          seenPairs.add(key);
-          const playerHullFile = playerHullFiles.has(normalizeFile(parts[0]));
-          // Later waves are enemy hulls. A plain opaque family is already drawn instanced,
-          // so the extra direct mesh is the program row 31 refused. The player's file keeps it.
-          if (playerHullFile || !redundantDirectSpecimen(subject.material)) {
-            const direct = new THREE.Mesh(subject.geometry, subject.material);
-            direct.visible = true;
-            direct.frustumCulled = false;
-            // Caster flags on both forms: the shadow pass only compiles casters — a live hull
-            // draws this palette share's depth variant as a caster.
-            direct.castShadow = true;
-            direct.name = 'SF_DeferredWarm_PaletteMesh';
-            root.add(direct);
-          }
-          const twin = new THREE.InstancedMesh(subject.geometry, subject.material, 1);
-          twin.count = 0;
-          twin.visible = true;
-          twin.frustumCulled = false;
-          twin.castShadow = true;
-          twin.name = 'SF_DeferredWarm_PaletteTwin';
-          root.add(twin);
-          minted += 1;
-        }
+  _queueFoundryStreamRefill(enemyId) {
+    const tail = this._foundryStreamRefillTail || Promise.resolve();
+    const next = tail.catch(() => null).then(() => this._refillFoundryStreamStock(enemyId));
+    this._foundryStreamRefillTail = next.catch(() => null);
+    return observePipelineAdmission(next);
+  },
+
+  async _refillFoundryStreamStock(claimedEnemyId) {
+    const { state } = this;
+    const run = state?.run;
+    if (!claimedEnemyId || state?.mode !== 'flight' || run?.ruleset !== SWARM_RULESET
+        || !['wave_intro', 'active'].includes(run.phase) || this._contextLost) return null;
+    // The worker advertises the stream's next committed pick as foundryStreamHint. Main-renderer
+    // candidates do not carry that sideband yet, so the claimed family is the compatibility
+    // fallback; when the hint is present it is authoritative.
+    const hint = state.render?.foundryStreamHint;
+    const useHint = hint && hint.runToken === run.retireToken && hint.wave === run.wave
+      && typeof hint.enemyId === 'string' && Number.isInteger(hint.batchLimit) && hint.batchLimit > 0;
+    const enemyId = useHint ? hint.enemyId : claimedEnemyId;
+    const wavePlan = this._foundryFlightWavePlan?.swarm?.wave === run.wave ? this._foundryFlightWavePlan : null;
+    if (!wavePlan) return null;
+    const inFlight = this._foundryDeferredReserve?.pending ? this._foundryDeferredReserve.promise : null;
+    if (inFlight) await inFlight.catch(() => null);
+    if (state.run?.retireToken !== run.retireToken || state.run?.wave !== run.wave
+        || state.mode !== 'flight' || !['wave_intro', 'active'].includes(state.run.phase)) return null;
+    const carried = [];
+    const carriedGeology = new Map();
+    for (const [id, mesh] of this._meshes) {
+      if (!mesh.userData?.foundryPreparedRecipeKey || mesh.userData.flightStockTemplateCopy === true) continue;
+      const actor = resolveWorldPresentationEntity(state, id);
+      if (actor && actor.alive !== false && actor.occupantGeneration === mesh.userData.presentationOccupantGeneration) {
+        const key = mesh.userData.foundryPreparedRecipeKey;
+        if (actor.type === 'asteroid') carriedGeology.set(key, (carriedGeology.get(key) ?? 0) + 1);
+        else carried.push({ key, count: 1 });
       }
     }
-    if (minted > 0) canonicalizeObjectSurfaceProgramKeys(root);
-    notePacedFrameSpend(scanNow() - lastDebitAt);
+    const plan = planFoundryVisualReserve(wavePlan, {
+      arenaId: run.arenaId, seed: run.seed, carried, carriedSharesWaveBudget: true, oneFamilyRootBudget: 64,
+    });
+    const plannedRow = plan?.rows.find((row) => row.enemyId === enemyId);
+    const batchDepth = useHint ? Math.min(hint.batchLimit, plannedRow?.batchDepth ?? hint.batchLimit) : plannedRow?.batchDepth;
+    if (!plannedRow || !(batchDepth > 0)) return null;
+    const rows = [...planFoundryGeologyReserve(carriedGeology, foundryGeologyReserveOptions(this)), ...plan.rows];
+    const admission = state.render.admissionRunGeneration;
+    const context = state.contextRestoreSeq;
+    const enterSerial = state.world?.enterSerial;
+    const retireToken = run.retireToken;
+    const active = () => this.renderer && this.scene && state.mode === 'flight'
+      && state.run?.retireToken === retireToken && state.run.wave === wavePlan.swarm.wave
+      && ['wave_intro', 'active'].includes(state.run.phase)
+      && state.contextRestoreSeq === context && state.world?.enterSerial === enterSerial
+      && state.render.admissionRunGeneration === admission && !this._contextLost;
+    return this._prepareFlightStockReserve(rows, active, wavePlan.swarm.wave, null,
+      (row) => (row.key === plannedRow.key ? batchDepth : 0));
   },
 
   /**
@@ -28493,6 +27989,8 @@ export const render = {
     this._touchDrawableCensus = null;
     this._foundryFlightWavePlan = null;
     this._foundryDeferredReserve = null;
+    this._foundryStreamRefillPending = null;
+    this._foundryStreamRefillTail = null;
     clearFoundryFlightBoundaries(this.renderer, this.state);
     const roots = Array.isArray(this._rosterPrewarmRoots) ? this._rosterPrewarmRoots : [];
     this._rosterPrewarmRoots = [];
@@ -29430,6 +28928,10 @@ export const render = {
         this._detachDestroyedEntityMesh(entity.id, previous);
       }
       applyRepresentativeActorPose(mesh, entity, this._frameMembrane.origin);
+      if (entityRidesConcealed(entity, state)) {
+        mesh.userData.presentationConcealed = true;
+        mesh.visible = false;
+      }
       attachContactShadow(mesh, entity);
       this._syncShadowCasterPolicyChecked(mesh, mesh.userData.lod?.level ?? null, entity);
       this.scene.add(mesh);
@@ -32954,6 +32456,10 @@ export const render = {
         if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
         // A protected root keeps its prior visibility when the latest fence has no pose for it.
         // Ordinary stale identities still fail closed and leave the submit list immediately.
+        const concealed = !isPlayer && entityRidesConcealed(entity, this.state);
+        if (mesh.userData && (mesh.userData.presentationConcealed === true) !== concealed) {
+          mesh.userData.presentationConcealed = concealed;
+        }
         syncResolvingMarker(mesh, this.state);
         _submitVisibilityOptions.isPlayer = isPlayer;
         _submitVisibilityOptions.forceRender = forceRender;
@@ -32965,6 +32471,7 @@ export const render = {
         // contact clause still hide genuinely unready roots.
         const contactSolid = entityInsideContactHorizon(entity, this.state, mesh);
         _submitVisibilityOptions.hidden = contactSolid !== true;
+        if (concealed) _submitVisibilityOptions.hidden = true;
         _submitVisibilityOptions.snapshotMissing = !posed;
         _submitVisibilityOptions.pipelinesPending = !!(mesh.userData && mesh.userData.pipelinesPending);
         _submitVisibilityOptions.sfAdmittedOnce = !!(mesh.userData && mesh.userData.sfAdmittedOnce);
@@ -32992,7 +32499,7 @@ export const render = {
         // reveal a root that has not been shown, and it does not keep a root
         // whose pose is missing. Off the frustum the ordinary rule releases it.
         const retainShown = this.state.mode === 'flight' && retainShownCameraGlass({
-          alreadyVisible: mesh.visible !== false,
+          alreadyVisible: mesh.visible !== false && !concealed,
           onFrustum: isOnLiveCameraView(liveViewFrustum, mesh.position, cullRadius),
           snapshotMissing: !posed,
           alive: !entity || entity.alive !== false,
@@ -33341,11 +32848,15 @@ export const render = {
         } else if (userData.onGlassPendingSince != null) {
           userData.onGlassPendingSince = null;
         }
+        const concealed = !isPlayer && entityRidesConcealed(entity, this.state);
+        if ((userData.presentationConcealed === true) !== concealed) userData.presentationConcealed = concealed;
         syncResolvingMarker(mesh, this.state);
         _submitVisibilityOptions.isPlayer = isPlayer;
         _submitVisibilityOptions.forceRender = forceRender;
         _submitVisibilityOptions.neverCull = neverCull;
         _submitVisibilityOptions.hidden = false;
+        // A rider inside another body is never submitted (an ordinary, unprotected root).
+        if (concealed) _submitVisibilityOptions.hidden = true;
         _submitVisibilityOptions.middleBand = viewBand === 'middle';
         _submitVisibilityOptions.type = typeName;
         _submitVisibilityOptions.projectedPx = projectedPx;
@@ -33372,7 +32883,7 @@ export const render = {
         // in-view pop. The hold is not a first-show skip: a root that is not
         // already visible still waits on shouldSubmitEntityMesh.
         const retainShown = this.state.mode === 'flight' && retainShownCameraGlass({
-          alreadyVisible: mesh.visible !== false,
+          alreadyVisible: mesh.visible !== false && !concealed,
           onFrustum: onLiveGlass === true,
           snapshotMissing: !posed,
           alive: !entity || entity.alive !== false,

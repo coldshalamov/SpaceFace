@@ -18,7 +18,7 @@ import { COMBAT_LAB_STARTER_PACKAGES } from '../data/combatLabSetups.js';
 import { SHIPS } from '../data/ships.js';
 import { offerDraft } from '../data/survivalDraft.js';
 import { swarmCharacterFor, swarmCharacterStamp } from '../data/swarmCharacter.js';
-import { SWARM_ROSTER, SWARM_RULESET } from '../data/swarmMode.js';
+import { bossPackagesFor, SWARM_BOSS_ROTATION, SWARM_ROSTER, SWARM_RULESET } from '../data/swarmMode.js';
 import { WEAPONS } from '../data/weapons.js';
 import { makeEnemySpawnSpec } from '../systems/enemySpawnSpec.js';
 import { ARENA_ROOM_OWNER, planFoundryFurniture, planFoundryRim } from '../data/foundryArenaPlan.js';
@@ -132,8 +132,8 @@ export function makeSwarmStockVisualSpec(enemyId) {
   if (character) {
     spec.radius = character.radius;
     spec.data.swarmCharacter = swarmCharacterStamp(character);
-    spec.data.runCohort = 'survival';
   }
+  spec.data.runCohort = 'survival';
   return spec;
 }
 
@@ -178,7 +178,10 @@ export function foundryGeologyRecipes() {
 }
 
 // Keep the existing Wasp and geology wire keys stable.
-for (const { enemyId } of SWARM_ROSTER) {
+for (const enemyId of new Set([
+  ...SWARM_ROSTER.map((entry) => entry.enemyId),
+  ...SWARM_BOSS_ROTATION.flatMap((boss) => bossPackagesFor(boss).map((entry) => entry.enemyId)),
+])) {
   if (!swarmHostileRecipes.has(enemyId)) addStockHostileRecipe(enemyId);
 }
 
@@ -320,12 +323,19 @@ export function representativeCombatRecipeForEntity(entity) {
       }
       return undefined;
     }
+    if (data.pl61Stowaway === true) return swarmHostileRecipes.get('wasp_swarmer');
     const hostile = data.runCohort === 'survival' ? swarmHostileRecipes.get(data.lootTableId) : undefined;
-    if (hostile && !data.bossDressing && !data.swarmChampion && !data.bountyHunt
-      && !data.trafficRole && !data.hullDefId && !data.visualRadius && !data.spawnFallbackFor
-      && entity.radius === hostile.radius && data.visualTier === hostile.data.visualTier
-      && fieldsMatch(data.swarmCharacter, hostile.data.swarmCharacter, CHARACTER_FIELDS)
-      && shipMatches(entity, hostile)) return hostile;
+    if (hostile && !data.trafficRole && !data.hullDefId && !data.visualRadius && !data.spawnFallbackFor) {
+      if (entity.radius === hostile.radius && data.visualTier === hostile.data.visualTier
+        && fieldsMatch(data.swarmCharacter, hostile.data.swarmCharacter, CHARACTER_FIELDS)
+        && shipMatches(entity, hostile)) return hostile;
+      // A Swarm roster id is itself the visual archetype. Runtime combat noise (cooldowns,
+      // affix bookkeeping, a stamped doctrine) must never make an otherwise canonical roster
+      // hull fall out of the representative packet and force a cold direct build. Prefer the
+      // exact fit above when every loadout field agrees, but keep the roster exemplar as the
+      // stock identity for ordinary wave bodies and their champions.
+      return hostile;
+    }
     return adventureTraffic.forEntity(entity);
   }
   if (entity.type === 'asteroid' && data.swarmArenaDebris === true && data.authoredGeologySkin === true) {

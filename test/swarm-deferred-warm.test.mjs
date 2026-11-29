@@ -26,6 +26,8 @@ const DRAFT_SOURCE = readFileSync(
   new URL('../src/ui/screens/crucibleDraft.js', import.meta.url), 'utf8',
 );
 const { warmHullFilesForSpecs } = await import('../src/render/renderer.js');
+const { WHOLE_SHIP_LOD_RUNTIME_DEMOTION } = await import('../src/render/wholeShipLodPolicy.js');
+const { representativeCombatRecipeForEntity } = await import('../src/runtime/representativeCombatActors.js');
 
 const ALL_ROSTER_IDS = [
   ...new Set([
@@ -90,6 +92,25 @@ test('a live Wasp resolves the same authored records and template key after firi
   live.data.swarmCharacter.scale = prepared.data.swarmCharacter.scale;
   weapon.facing = 'turret';
   assert.notEqual(resolve(live).templateKey, warm.templateKey);
+});
+
+
+test('a champion and a freight stowaway keep stock visual recipes', () => {
+  const enemyId = 'wasp_swarmer';
+  const champion = applySwarmFeelSpec(makeEnemySpawnSpec(enemyId, 1, { x: 0, z: 0 }), enemyId, SWARM_FEEL_PROFILE);
+  champion.id = 610;
+  champion.occupantGeneration = 1;
+  champion.data.runCohort = 'survival';
+  champion.data.swarmChampion = true;
+  assert.equal(representativeCombatRecipeForEntity(champion)?.data?.lootTableId, enemyId,
+    'a Swarm champion keeps its roster hulls stock visual identity');
+
+  const stowaway = {
+    id: 611, occupantGeneration: 1, type: 'ship', alive: true, team: 2, radius: 6,
+    data: { defId: 'ship_wasp', pl61Stowaway: true, ridingContainerId: null, nonHostile: false },
+  };
+  assert.equal(representativeCombatRecipeForEntity(stowaway)?.data?.lootTableId, enemyId,
+    'a waking freight stowaway uses the Wasp stock hull instead of a cold direct build');
 });
 
 test('palette witness pairs scope to the same wave set', () => {
@@ -183,7 +204,7 @@ test('a swarm launch decodes and instantiates only the hulls wave 1 can field', 
     'live entities\' resolved hulls always stay in the keep set');
 });
 
-test('scoped swarm hull selection is exact: selected primary, LOD2 fallback, no LOD1', () => {
+test('scoped swarm hull selection is exact: selected primary and the policy-reachable LOD fallback', () => {
   const waveOne = swarmRosterShipExemplarSpecs('test:ship:', {
     enemyIds: swarmEligibleEnemyIds(1),
   });
@@ -191,32 +212,37 @@ test('scoped swarm hull selection is exact: selected primary, LOD2 fallback, no 
     id: 'scoped:player', type: 'ship', alive: true,
     data: { defId: 'ship_mule' },
   }))].sort();
-  assert.deepEqual(files, [
+  const expected = [
     'wholeships/ashline_dart.glb',
-    // 74c9aa750695 packaged the dart's authored LOD2 — it warms beside the primary.
     'wholeships/ashline_dart_lod2.glb',
     'wholeships/mule_production_v1.glb',
     'wholeships/mule_production_v1_lod2.glb',
-  ], 'the scoped warm retains the selected wave body and the player stand-in family');
-  assert.equal(files.some((file) => file.includes('_lod1.')), false,
-    'disabled runtime demotion excludes LOD1 from scoped warm decodes');
+  ];
+  if (WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true) {
+    expected.push('wholeships/ashline_dart_lod1.glb', 'wholeships/mule_production_v1_lod1.glb');
+  }
+  assert.deepEqual(files, expected.sort(),
+    'the scoped warm retains the selected wave body, the player stand-in family, and only the LOD siblings the runtime policy can select');
+  assert.equal(files.some((file) => file.includes('_lod1.')), WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true,
+    'LOD1 warms exactly when runtime demotion can select it');
 });
 
-test('the deferred warm fires on the armory dwell and publishes its readiness', () => {
+test('the reserve warm fires on the armory dwell and covers a draft that never opened', () => {
   assert.match(RENDERER_SOURCE, /phase !== 'cleanup' && phase !== 'draft'/,
     'the dwell trigger gates on the between-round phases');
-  assert.match(RENDERER_SOURCE, /run:wavePlanned'.*_warmSwarmDeferredRoster|_warmSwarmDeferredRoster\(wave\)/s,
-    'the wavePlanned fallback covers a draft that never opened');
-  assert.match(RENDERER_SOURCE, /state\.render\.swarmDeferredWarm = \{ wave: nextWave, pending: true, promise: done \}/,
-    'the readiness record the draft gate awaits is published');
-  assert.match(RENDERER_SOURCE, /_swarmWarmCoveredEnemyIds\.set\(enemyId, \(this\._swarmWarmCoveredEnemyIds\.get\(enemyId\) \|\| 0\) \+ 1\)/,
-    'coverage is marked before building so re-triggers dedupe');
+  assert.match(RENDERER_SOURCE, /run:transitioned'[\s\S]*?_warmFoundryNextWave\(\)/,
+    'cleanup and draft both start the next wave reserve');
+  assert.match(RENDERER_SOURCE, /run:wavePlanned'[\s\S]*?_warmFoundryNextWave\(p\?\.plan, outgoingPlan\)/,
+    'the wavePlanned fallback is the same idempotent reserve owner, with the outgoing plan carried forward');
+  assert.doesNotMatch(RENDERER_SOURCE, /_warmSwarmDeferredRoster/,
+    'the old deferred roster owner is folded into the flight reserve');
 });
 
-test('the draft exit holds launch until the deferred batch settles', () => {
-  assert.match(DRAFT_SOURCE, /state\.render\.swarmDeferredWarm/);
-  assert.match(DRAFT_SOURCE, /warm\.pending === true[\s\S]*?warm\.promise\.then|warm\.promise[\s\S]*?run:draftPickRequested/s,
-    'the launch click awaits the warm promise before emitting the pick');
-  assert.match(DRAFT_SOURCE, /run\.phase === 'draft'/,
+test('the draft exit holds launch until the next-wave reserve settles', () => {
+  assert.match(DRAFT_SOURCE, /render\.prepareFoundryNextWave\?\.\(\)/,
+    'the launch gate awaits the flight-stock reserve promise');
+  assert.match(DRAFT_SOURCE, /Promise\.allSettled\(pending\)/,
+    'the launch click waits for the reserve promise before emitting the pick');
+  assert.match(DRAFT_SOURCE, /current\?\.phase === phase/,
     'a stale resolve cannot answer a draft that already moved on');
 });

@@ -168,6 +168,10 @@ function standard(name, params) {
   if (cached) return cached;
   const material = stamp(new THREE.MeshStandardMaterial(params));
   material.name = `sf-arena-${name}`;
+  // canonicalizeInstalledSurfaceProgramKey settles an unpatched physical material on the empty
+  // family key. Mint the shared arena materials already settled: compiling one before that sweep
+  // must reuse the same program afterward, not mint a second cache-key spelling in flight.
+  material.customProgramCacheKey = () => '';
   _materials.set(name, material);
   return material;
 }

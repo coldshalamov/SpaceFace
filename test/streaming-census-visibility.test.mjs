@@ -39,3 +39,46 @@ test('stand-in age starts in view and resets on exit, authored arrival and ID re
   visual.remove(hull);
   assert.equal(observe(10)[0].ageS, 0);
 });
+
+test('a rider inside another body is not in the census until it emerges; a recycled id is a new ship', () => {
+  const camera = new OrthographicCamera(-10, 10, 10, -10, 0.1, 100);
+  camera.position.set(0, 10, 0);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const stowaway = { id: 7, type: 'ship', occupantGeneration: 1, collides: false, pos: { x: 0, z: 0 },
+    data: { defId: 'ship_wasp', ridingContainerId: 3 } };
+  const visual = new Group();
+  const marker = new Mesh();
+  marker.name = 'AuthoredResolvingMarker';
+  visual.add(marker);
+  const state = { simTime: 10, entities: new Map([[7, stowaway]]), render: { camera, meshes: new Map([[7, visual]]) } };
+  const owner = { state };
+
+  // Riding: no ship row and no stand-in row, however long it rides.
+  let census = updateStreamingCensus(owner, 1);
+  assert.deepEqual(census.ships, []);
+  assert.deepEqual(census.standIns, []);
+  state.simTime = 40;
+  assert.deepEqual(updateStreamingCensus(owner, 31).ships, []);
+
+  // Out: the record starts now, not when the rider was spawned.
+  stowaway.data.ridingContainerId = null;
+  stowaway.collides = true;
+  census = updateStreamingCensus(owner, 32);
+  assert.equal(census.ships.length, 1);
+  assert.equal(census.ships[0].spawnS, 40);
+  assert.equal(census.ships[0].spawnToRealS, null);
+  const hull = new Mesh();
+  visual.add(hull);
+  state.simTime = 40.1;
+  assert.equal(updateStreamingCensus(owner, 32.1).ships[0].spawnToRealS, 0.1);
+
+  // The id is reused by a new life: its hull is owed again from its own spawn.
+  stowaway.occupantGeneration = 2;
+  visual.remove(hull);
+  state.simTime = 55;
+  const reused = updateStreamingCensus(owner, 47).ships[0];
+  assert.equal(reused.spawnS, 55);
+  assert.equal(reused.spawnToRealS, null);
+});

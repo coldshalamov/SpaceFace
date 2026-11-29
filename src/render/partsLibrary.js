@@ -12153,16 +12153,24 @@ export function releaseParkedFlightStockTextures(boundary) {
 }
 
 function flightStockScope(state) {
-  if (state?.run?.kind === 'survival' && state.run.ruleset === SWARM_RULESET) return 'foundry';
+  if (state?.run?.kind === 'survival' && (state.run.ruleset === SWARM_RULESET || state.run.ruleset == null)) return 'foundry';
   if (state?.run?.kind === 'adventure' && state.world?.currentSectorId === HELIOS_ACTIVITY_SECTOR_ID) return 'adventure';
   return null;
+}
+
+function foundryStowawayStockRecipe(entity, scope) {
+  if (scope !== 'foundry' || entity?.type !== 'ship' || entity.data?.pl61Stowaway !== true) return null;
+  const spec = makeSwarmStockVisualSpec('wasp_swarmer');
+  const recipe = spec && representativeCombatRecipeForEntity(spec);
+  return recipe && representativeCombatActorRecipe(recipe.key) === recipe ? recipe : null;
 }
 
 function flightStockKey(entity, state) {
   const scope = flightStockScope(state);
   if (!scope || !entity || entity.isPlayer || (entity.type !== 'ship' && entity.type !== 'asteroid')) return null;
-  const recipe = representativeActorForId(state, entity.id) === entity
-    ? entity.visualRecipe : representativeCombatRecipeForEntity(entity);
+  const recipe = (representativeActorForId(state, entity.id) === entity
+    ? entity.visualRecipe : representativeCombatRecipeForEntity(entity))
+    ?? foundryStowawayStockRecipe(entity, scope);
   if (!recipe || representativeCombatActorRecipe(recipe.key) !== recipe) return null;
   if (entity.type === 'asteroid') {
     if (scope !== 'foundry' || recipe.type !== 'asteroid' || !hasExplicitAuthoredGeologyPresentation(entity)) return null;
@@ -12175,7 +12183,10 @@ function flightStockKey(entity, state) {
     return stock.data.typeId === recipe.data.typeId && stock.data.substance === recipe.data.substance
       && stock.data.material === recipe.data.material && stock.data.tint === recipe.data.tint ? stock.key : null;
   }
-  if (entity.type !== 'ship' || recipe.radius !== entity.radius || recipe.team !== entity.team
+  if (entity.type !== 'ship') return null;
+  if (scope === 'foundry' && entity.data?.pl61Stowaway === true
+      && recipe.data?.lootTableId === 'wasp_swarmer') return recipe.key;
+  if (recipe.radius !== entity.radius || recipe.team !== entity.team
       || recipe.factionId !== entity.factionId) return null;
   if (scope === 'foundry' && entity.team === 1 && recipe.data.runCohort === 'survival'
       && recipe.data.swarmCharacter && recipe.data.lootTableId === entity.data.lootTableId) return recipe.key;
@@ -12199,6 +12210,7 @@ function captureFlightStockGeology(authored, spec) {
 }
 
 function flightStockAppearanceMatches(row, entity) {
+  if (entity?.data?.pl61Stowaway === true && row?.prototype?.data?.lootTableId === 'wasp_swarmer') return true;
   if (!row.geology) {
     return authoredCompositionFingerprintForEntity({ ...row.spec, id: entity.id })
       === authoredCompositionFingerprintForEntity(entity);
@@ -12454,16 +12466,33 @@ export function createFoundryFlightPreparationEntity(entity) {
 }
 
 function foundryReserveIsCurrent(reserve, renderer, scene, state) {
-  return reserve.scene === scene && reserve.state === state && reserve.world === state?.world
-    && reserve.run === state?.run && reserve.scope === flightStockScope(state)
-    && reserve.sectorId === state?.world?.currentSectorId && reserve.enterSerial === state?.world?.enterSerial
-    && reserve.admission === state?.render?.admissionRunGeneration
+  // Run and admission generations own the asynchronous preparation that created a
+  // boundary, not the proven GPU boundary after staging. Exact stock is a visual
+  // pool: carrying idle roots across an Again restart is what keeps the new run's
+  // veil short without making its first wave rebuild on glass. The enter serial is a
+  // logical visit epoch like the run token; sector identity, context, renderer settings
+  // and residency generation still invalidate it.
+  // A null scope/sector is the transition doorway (run or world object already swapped,
+  // destination not published yet), not proof of a different physical home. Idle stock may
+  // park through that doorway; no entity can claim it until a real scope and sector return.
+  const scope = flightStockScope(state);
+  const sectorId = state?.world?.currentSectorId;
+  const current = reserve.scene === scene && reserve.state === state
+    && (scope == null || reserve.scope === scope)
+    && (sectorId == null || reserve.sectorId === sectorId)
     && reserve.context === state?.contextRestoreSeq
     && reserve.generation === currentResidencyContextGeneration()
     && reserve.gl === renderer.getContext?.() && reserve.environment === scene.environment
     && reserve.signature === authoredBoundaryPreparationSignature(renderer, state, reserve.generation)
     && state?.render?.contextRecovery?.pending !== true
     && renderer.getContext?.()?.isContextLost?.() !== true;
+  if (current) {
+    reserve.world = state?.world;
+    reserve.run = state?.run;
+    reserve.admission = state?.render?.admissionRunGeneration;
+    reserve.enterSerial = state?.world?.enterSerial;
+  }
+  return current;
 }
 
 /** Clear only unused prepared owners. Consumed roots retire through the ordinary mesh owner. */
@@ -12558,16 +12587,24 @@ export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene
 } = {}) {
   const key = flightStockKey(spec, state);
   const receipt = preparedFoundryInstanceReceipts.get(boundary);
-  if (!key || !foundryPreparationEntities.has(spec) || !Number.isSafeInteger(capacity) || capacity < 1
-      || !receipt || typeof receipt.touch !== 'function' || receipt.renderer !== renderer || receipt.scene !== scene
+  // Every refusal names itself on the boundary (`foundryStageRefusal`): a reserve that stages
+  // nothing used to report only "not ready", which hid why Again's stock never built.
+  const refuse = (reason) => {
+    if (boundary && boundary.userData) boundary.userData.foundryStageRefusal = reason;
+    return false;
+  };
+  if (!key) return refuse('no-stock-key');
+  if (!foundryPreparationEntities.has(spec) || !Number.isSafeInteger(capacity) || capacity < 1) return refuse('bad-request');
+  if (!receipt || typeof receipt.touch !== 'function') return refuse('no-prepared-receipt');
+  if (receipt.renderer !== renderer || receipt.scene !== scene
       || receipt.generation !== currentResidencyContextGeneration()
-      || receipt.gl !== renderer.getContext?.() || receipt.environment !== scene.environment
-      || receipt.signature !== authoredBoundaryPreparationSignature(renderer, state, receipt.generation)
-      || receipt.epoch !== boundary.userData.admissionEpoch || boundary.visible !== false
+      || receipt.gl !== renderer.getContext?.() || receipt.environment !== scene.environment) return refuse('receipt-other-context');
+  if (receipt.signature !== authoredBoundaryPreparationSignature(renderer, state, receipt.generation)) return refuse('receipt-signature');
+  if (receipt.epoch !== boundary.userData.admissionEpoch || boundary.visible !== false
       || boundary.userData.authoredAssetState !== 'authored-prepared'
-      || receipt.authored.root.parent !== boundary || !boundaryBelongsToScene(boundary, scene)) return false;
+      || receipt.authored.root.parent !== boundary || !boundaryBelongsToScene(boundary, scene)) return refuse('boundary-state');
   const geology = spec.type === 'asteroid' ? captureFlightStockGeology(receipt.authored, spec) : null;
-  if (spec.type === 'asteroid' && !geology) return false;
+  if (spec.type === 'asteroid' && !geology) return refuse('geology-capture');
   let reserve = foundryInstanceReserves.get(renderer);
   if (reserve && !foundryReserveIsCurrent(reserve, renderer, scene, state)) {
     clearFoundryFlightBoundaries(renderer, state);
@@ -12579,13 +12616,13 @@ export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene
       admission: state.render?.admissionRunGeneration, context: state.contextRestoreSeq,
       generation: receipt.generation, gl: receipt.gl, environment: receipt.environment,
       signature: receipt.signature, byKey: new Map(), capacities: new Map(), claimed: new Map(), geologyTemplates: new Map() };
-    if (!foundryReserveIsCurrent(reserve, renderer, scene, state)) return false;
+    if (!foundryReserveIsCurrent(reserve, renderer, scene, state)) return refuse('new-reserve-not-current');
     foundryInstanceReserves.set(renderer, reserve);
   }
   const knownCapacity = reserve.capacities.get(key);
-  if (knownCapacity !== undefined && knownCapacity !== capacity) return false;
+  if (knownCapacity !== undefined && knownCapacity !== capacity) return refuse('capacity-changed');
   reserve.capacities.set(key, capacity);
-  if ((reserve.byKey.get(key)?.length ?? 0) + (reserve.claimed.get(key) ?? 0) >= capacity) return false;
+  if ((reserve.byKey.get(key)?.length ?? 0) + (reserve.claimed.get(key) ?? 0) >= capacity) return refuse('row-full');
   const motion = [];
   boundary.traverse((node) => {
     if (typeof node.userData?.activateAuthoredMotionRegistration === 'function') motion.push(node);
@@ -12601,20 +12638,25 @@ export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene
     const currentKeys = registry.visibilityKeysForOwners([boundary]);
     return leaseKeys.every(key => currentKeys.includes(key));
   };
-  if (registry && (!leaseKeys.length || !finalOwnerActive())) return false;
-  if (!publishPreparedAuthoredBoundary(boundary)) return false;
+  if (registry && !leaseKeys.length) return refuse('no-residency-lease');
+  if (registry && !finalOwnerActive()) return refuse('owner-inactive-before-touch');
+  if (!publishPreparedAuthoredBoundary(boundary)) return refuse('publish-refused');
   // The final attached hull can select a different program than its detached
   // preparation. Prove the actual publish state before the reserve may claim it.
   const touched = receipt.touchDeferredColor
     ? await receipt.touchDeferredColor(finalOwnerActive)
     : await receipt.touch(root, { isActive: receipt.isActive });
-  if (!touched || touched.skipped || touched.incomplete || touched.contextLost || touched.ok === false
-      || receipt.isActive?.() === false || !foundryReserveIsCurrent(reserve, renderer, scene, state)
+  if (!touched || touched.skipped || touched.incomplete || touched.contextLost || touched.ok === false) {
+    return refuse(`touch-${!touched ? 'none' : touched.skipped ? `skipped:${touched.reason || '?'}`
+      : touched.incomplete ? 'incomplete' : touched.contextLost ? 'context-lost' : 'failed'}`);
+  }
+  if (receipt.isActive?.() === false || !foundryReserveIsCurrent(reserve, renderer, scene, state)
       || foundryInstanceReserves.get(renderer) !== reserve
-      || receipt.epoch !== boundary.userData.admissionEpoch || !boundaryBelongsToScene(boundary, scene)) return false;
-  if (registry && (touched.nativeDrawObserved !== true || !finalOwnerActive())) return false;
+      || receipt.epoch !== boundary.userData.admissionEpoch || !boundaryBelongsToScene(boundary, scene)) return refuse('stale-after-touch');
+  if (registry && touched.nativeDrawObserved !== true) return refuse('touch-no-native-draw');
+  if (registry && !finalOwnerActive()) return refuse('owner-inactive-after-touch');
   const rows = reserve.byKey.get(key) || [];
-  if (reserve.capacities.get(key) !== capacity || rows.length + (reserve.claimed.get(key) ?? 0) >= capacity) return false;
+  if (reserve.capacities.get(key) !== capacity || rows.length + (reserve.claimed.get(key) ?? 0) >= capacity) return refuse('row-full-after-touch');
   if (registry) {
     root.userData.sfAdmittedOnce = true;
     carryAdmittedOnceStamp(root, boundary);
@@ -12638,7 +12680,7 @@ export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene
   reserve.byKey.set(key, rows);
   if (allowGeologyTemplate) rememberReadyFlightStockGeology(reserve, key, spec, boundary, receipt, geology, motion);
   if (foundryInstanceReserves.get(renderer) !== reserve
-      || !foundryReserveIsCurrent(reserve, renderer, scene, state)) return false;
+      || !foundryReserveIsCurrent(reserve, renderer, scene, state)) return refuse('stale-after-stage');
   return true;
 }
 
@@ -12806,6 +12848,8 @@ export function takeFoundryFlightBoundary(entity, renderer, scene, state = autho
   claimedFoundryFlightRows.set(boundary, row);
   reserve.claimed.set(key, (reserve.claimed.get(key) ?? 0) + 1);
   row.unregisterClaim = registerOwnerRelease(boundary, () => releaseClaimedFlightStockRow(row));
+  try { state?.render?.foundryFlightStockClaimed?.(entity, key); }
+  catch { /* refill telemetry must never veto a live bind */ }
   return boundary;
 }
 

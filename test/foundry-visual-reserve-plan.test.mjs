@@ -329,11 +329,13 @@ test('Standard seed 73311 R32 can admit two Quiet Ghosts on its fourth stream pi
   assert.equal(receipts[3].admitted - ghost.warmCount, 1);
 });
 
-test('later variants only reserve exact stock and the global budget remains bounded', () => {
+test('later variants reserve exact stock for champions and bosses within the global budget', () => {
   const plan = resolve(15);
   const reserve = planFoundryVisualReserve(plan, options);
-  assert.equal(reserve.unrepresentedScheduled, plan.schedule.find((entry) => entry.champion).count);
-  assert.equal(reserve.rows.some((row) => row.enemyId === plan.swarm.bossEnemyId), false);
+  assert.equal(reserve.unrepresentedScheduled, 0,
+    'champions use their roster archetype stock instead of falling out of the reserve');
+  assert.equal(reserve.rows.some((row) => row.enemyId === plan.swarm.bossEnemyId), true,
+    'a boss package uses its exact stock recipe instead of a cold direct build');
   const later = planFoundryVisualReserve(resolve(32), options);
   assert.ok(later.rows.length > 4);
   assert.equal(later.reserveCapacity, later.legalCapacity);
@@ -392,13 +394,15 @@ test('every unlocked family holds one whole legal stream batch, so no stream pic
   assert.ok(checkedPicks > 1000);
 });
 
-test('the plan names the bodies it cannot stock instead of counting them covered', () => {
+test('the plan stocks ordinary special bodies and names only specials with no recipe', () => {
   const plan = resolve(10);
   const reserve = planFoundryVisualReserve(plan, { arenaId, seed: 73311 });
   const special = plan.schedule.filter((entry) => entry.champion === true || entry.characterScoreId);
   assert.ok(special.length > 0, 'round 10 fields a champion');
-  assert.equal(reserve.unstockedSpecial.reduce((sum, entry) => sum + entry.count, 0), reserve.unrepresentedScheduled);
-  assert.ok(reserve.unstockedSpecial.every((entry) => entry.champion || entry.characterScoreId));
+  assert.equal(reserve.unrepresentedScheduled, 0,
+    'a champion of a roster archetype is covered by that archetype stock');
+  assert.deepEqual(reserve.unstockedSpecial, [],
+    'only a special whose archetype has no stock recipe may remain unstocked');
 });
 
 test('a root budget closes the one-family room where it fits and leaves wide rosters on the batch floor', () => {

@@ -317,6 +317,9 @@ export function createResidencyManager(options = {}) {
     },
     /** Holds caused by a grown/replaced instance buffer. */
     instancedGrowthHolds: 0,
+    /** Capacity growth that reached a presented draw unproven. This is a reserve-sizing defect:
+     * the draw fails open rather than blanking a visible hull while the defect is counted. */
+    instancedCapacityDefects: 0,
     /** Presented instance draws that rewrote already-proven matrices (content, not admission). */
     instanceVersionUploads: 0,
     /** Ambient queued roots promoted to the urgent chain before their drain turn. */
@@ -416,6 +419,12 @@ export function createResidencyManager(options = {}) {
       // have no pending instance upload, so only walk their ancestors when a hold is possible.
       const instanceReason = instanceDrawHoldReason(object);
       if (instanceReason && !isResidencyProtected(object)) {
+        if (instanceReason === 'instanced-capacity') {
+          counters.instancedCapacityDefects += 1;
+          object.__sfResidencyPendingGeometry = geometry;
+          counters.admittedFailOpen += 1;
+          return true;
+        }
         object.__sfResidencyRefusalReason = instanceReason;
         counters.instancedGrowthHolds += 1;
         counters.heldDraws += 1;
@@ -1190,6 +1199,7 @@ export function createResidencyManager(options = {}) {
       /** Worst holders first: which drawables waited, why, and whether proof or fail-open ended it. */
       holdsByHolder: [...holdLedger.values()].sort((a, b) => b.holds - a.holds).slice(0, 16).map((row) => ({ ...row })),
       instancedGrowthHolds: counters.instancedGrowthHolds,
+      instancedCapacityDefects: counters.instancedCapacityDefects,
       instanceVersionUploads: counters.instanceVersionUploads,
       urgentUpgrades: counters.urgentUpgrades,
       failOpenReleases: counters.failOpenReleases,

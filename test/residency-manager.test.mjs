@@ -670,15 +670,15 @@ test('resident instance growth respects protection added to an ancestor and rele
   parent.add(mesh);
   const manager = createResidencyManager({ requestRoots: () => {} });
   try {
-    assert.equal(manager.admitGeometry(mesh, geometry), false, 'unproven instance capacity waits');
-    assert.equal(manager.isHeld(mesh), true);
+    assert.equal(manager.admitGeometry(mesh, geometry), true, 'instance capacity growth never holds a draw');
+    assert.equal(manager.isHeld(mesh), false);
     parent.userData.sfResidencyProtected = true;
     assert.equal(manager.admitGeometry(mesh, geometry), true, 'ancestor protection admits the same buffer');
     assert.equal(manager.isHeld(mesh), false, 'the old hold is cleared');
     assert.equal(mesh.visible, true);
     assert.equal(manager.pendingCount(), 0);
     parent.userData.sfResidencyProtected = false;
-    assert.equal(manager.admitGeometry(mesh, geometry), false, 'unprotected growth still waits');
+    assert.equal(manager.admitGeometry(mesh, geometry), true, 'unprotected growth is counted, not hidden');
   } finally {
     manager.dispose();
     geometry.dispose();
@@ -793,15 +793,13 @@ test('the instance proof keys on capacity, not live count churn', () => {
     mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(16 * 16), 16);
     mesh.count = 3;
     assert.equal(instanceResidencyReason(mesh), 'instanced-capacity');
-    assert.equal(manager.admitGeometry(mesh, geometry), false,
-      'a new instance buffer is unready even though the geometry is stamped');
-    assert.equal(mesh.visible, false);
-    assert.equal(manager.snapshot().instancedGrowthHolds, 1);
-    assert.equal(manager.drainUploads(), 1);
-    assert.equal(batches.length, 1);
-    assert.equal(mesh.visible, true, 'the driver proof releases the activated pool');
+    assert.equal(manager.admitGeometry(mesh, geometry), true,
+      'a new instance buffer is a defect counter, never a visible hold');
+    assert.equal(mesh.visible, true);
+    assert.equal(manager.snapshot().instancedCapacityDefects, 1);
+    assert.equal(manager.drainUploads(), 0, 'no residency hold is queued for capacity growth');
+    assert.equal(batches.length, 0);
     assert.equal(manager.isHeld(mesh), false);
-    assert.equal(mesh.__sfInstanceResidentCapacity, 16);
     // A content rewrite on an already-presented pool is not an admission hold.
     mesh.instanceMatrix.version += 1;
     assert.equal(manager.admitGeometry(mesh, geometry), true);

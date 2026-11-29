@@ -36,6 +36,7 @@
 import * as THREE from 'three';
 import { recordPostRenderTargetAllocation } from './postTelemetry.js';
 import { touchSubjectOnExactTarget } from './openingGpuAdmission.js';
+import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { postTaskAtBackgroundPriorityBounded, revealSubjectWithAncestors } from './compilePresentSlice.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
@@ -1063,6 +1064,10 @@ export function compilePipelinesContextSafe(renderer, subject, camera, lightingS
     let materials;
     const programs = new Set();
     try {
+      // Program keys must use the material's settled family spelling before the first compile.
+      // Canonicalization otherwise happens after some warm passes and renames the cache key for
+      // the identical shader, so the live draw pays a second link for a program already resident.
+      canonicalizeObjectSurfaceProgramKeys(subject);
       materials = compileWithProgramCapture(renderer, subject, camera, lightingScene, programs);
     } catch (error) {
       fail(error);

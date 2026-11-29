@@ -252,7 +252,7 @@ test('a packet promotion keeps its resident authored field rock ahead of the str
       assert.equal(mayStart(), true);
       assert.equal(mayFinish(), false);
       Object.assign(state.run, { phase: 'active', wave: plannedWave });
-      assert.equal(mayStart(), false);
+      assert.equal(mayStart(), true, 'active-wave refill keeps building in fixed slices');
       assert.equal(mayFinish(), true);
       state.run.wave++;
       assert.equal(mayFinish(), false, 'a late root from the previous wave is no longer admitted');

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as THREE from 'three';
+import { CompressedTexture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -31,6 +32,7 @@ import {
 } from '../src/render/partsLibrary.js';
 import { getAssetResidency } from '../src/render/assetResidency.js';
 import { releaseStaticBatchGeometryTree } from '../src/render/staticBatchGeometryCache.js';
+import { registerEmbeddedKtx2Textures } from '../src/render/embeddedKtx2Textures.js';
 import { assembleRenderPackageRecord, prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import { ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
 import { disposeObjectNode, render } from '../src/render/renderer.js';
@@ -394,6 +396,14 @@ async function loadFoundryGeologyPackage(name, renderer) {
   const metadata = JSON.parse(text);
   const pilot = renderPackagePilotForAssetId(metadata.assetId);
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const texture = () => new CompressedTexture([], 4, 4);
+  gltf.setKTX2Loader({
+    parse(_bytes, onLoad) { onLoad(texture()); },
+    load(uri, onLoad, _onProgress, onError) {
+      void readFile(new URL(uri, directory)).then(() => onLoad(texture()), onError);
+    },
+  });
+  gltf.register(registerEmbeddedKtx2Textures);
   const packageLoader = createRenderPackageLoader({
     renderer,
     loadGlb: () => gltf.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), ''),

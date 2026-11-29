@@ -638,8 +638,10 @@ test('new stream families reclaim obsolete idle depth and withdrawal fences a pe
     assert.equal(stock.prepareStreamHint(withdrawal), false);
     assert.equal(stock.prepareStreamHint({ ...hint, runToken: runToken + 1, batchLimit: 2 }), true);
     await again;
-    assert.equal(inventory(ghost).reusable, 2);
-    assert.equal(inventory(ghost).claimed, 0);
+    assert.equal(inventory(ghost).reusable, 2,
+      'exact idle stock carries across Again when its GPU and sector context are unchanged');
+    assert.equal(inventory(ghost).claimed, 2,
+      'carrying idle stock does not detach lives that are still claimed by their presentation owner');
     assert(claimed.every(root => root.parent === scene));
   } finally {
     release.resolve();

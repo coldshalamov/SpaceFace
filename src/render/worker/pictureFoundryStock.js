@@ -321,6 +321,7 @@ export function createPictureFoundryStock({ renderer, scene, state, signal, buil
       terrainPrimedAt: new Map(), terrainClaims: new Map(), terrainClaimedLives: new Set(), terrainRepairs: 0,
       streamExtra, streamUnit: 0,
       run: state.run, world: state.world, enterSerial: state.world?.enterSerial,
+      sectorId: state.world?.currentSectorId,
       admission: state.render.admissionRunGeneration, gl: renderer.getContext(), environment: scene.environment,
       signature: authoredBoundaryPreparationSignature(renderer, state, state.contextRestoreSeq), generation: ++generation,
       controller: new AbortController() };
@@ -377,6 +378,13 @@ export function createPictureFoundryStock({ renderer, scene, state, signal, buil
       const wave = wavePlan.swarm.wave;
       const withResidents = (residentCandidates?.length ?? 0) > 0;
       const sameOwner = work && ownerIsCurrent(work);
+      // Idle stock is a visual pool once staged. A new run token starts a new logical
+      // stream job, but physically compatible inventory still carries forward; the
+      // hint ledger below decides how much of that depth the new stream may keep.
+      const physicalOwner = work && work.sectorId === state.world?.currentSectorId
+        && renderer.getContext() === work.gl && work.gl?.isContextLost?.() !== true
+        && scene.environment === work.environment
+        && authoredBoundaryPreparationSignature(renderer, state, state.contextRestoreSeq) === work.signature;
       if (sameOwner && (wave < work.wave
           || (wave === work.wave && (work.withResidents || !withResidents)))) return work.promise;
       const geology = planFoundryGeologyReserve(carriedGeology, { fieldCandidates, fieldBudget, residentCandidates })
@@ -395,11 +403,11 @@ export function createPictureFoundryStock({ renderer, scene, state, signal, buil
       const rows = [...openers, ...geology, ...visual.rows.filter(row => !row.opensWave)];
       return startJob(rows, { wave, withResidents, opening: state.mode === 'loading',
         role: 'foundry-flight-reserve', specPrefix: 'picture-foundry-stock',
-        streamExtra: sameOwner && wave === work.wave ? work.streamExtra : undefined,
-        preserveStreamIdle: sameOwner && wave === work.wave && work.streamExtra.size > 0,
-        burstLimits, liveCopies: sameOwner ? work.liveCopies : new Map(),
+        streamExtra: physicalOwner && wave === work.wave ? work.streamExtra : undefined,
+        preserveStreamIdle: physicalOwner && wave === work.wave && work.streamExtra.size > 0,
+        burstLimits, liveCopies: physicalOwner ? work.liveCopies : new Map(),
         // One refill batch across all families, including roots transferred to live actors.
-        physicalRefill: sameOwner ? work.physicalRefill : { count: 0 },
+        physicalRefill: physicalOwner ? work.physicalRefill : { count: 0 },
       }).promise;
     },
     prepareStreamHint(hint) {
