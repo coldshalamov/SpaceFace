@@ -20040,6 +20040,25 @@ export const render = {
           // stamped detail children — sized by the same field census.
           warmAsteroidInstanceKeys(this._asteroidInstancePool,
             asteroidPoolWarmResources(), requiredByKey);
+          // The chunks above prove USE_INSTANCING, but an admission-latched bucket first draws
+          // the same pair as a plain Mesh. Compile both spellings here, in the cook itself:
+          // the post-opening pass never runs before the veil on the KHR path, so doing this
+          // there only reproduced the link after first-playable on the hardware that matters.
+          if (!cookOverBudget() && typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
+            await this._runKeyedAsteroidSpecimenWarm(
+              [0, 1, 2, 3, 4].map((variant) => asteroidLeafResources('ast_common_rock', variant))
+                .concat(asteroidPoolWarmResources()),
+              { isActive: () => !cookStale(), compileActive: () => !cookStale() },
+            );
+          }
+          // Brood remains spawn only after kills, but their exemplar table is closed and small.
+          // Compile the real remain silhouettes in the same load-time window rather than paying
+          // a fresh program family at the first corpse.
+          if (!cookOverBudget() && typeof this._runBroodRemainSpecimenWarm === 'function') {
+            await this._runBroodRemainSpecimenWarm(
+              { isActive: () => !cookStale(), compileActive: () => !cookStale() },
+            );
+          }
           // Authored geology leaves and held live builds carry (geometry, material) pairs the
           // procedural resource table cannot name — but minting real pool chunks for them here
           // attaches ~80 fresh roots ahead of the exact-picture census and serializes their links
@@ -21325,21 +21344,6 @@ export const render = {
         // bare-epoch keyed bucket would otherwise rebind on its first live registration.
         const keyedWarmResources = asteroidPoolWarmResources();
         warmAsteroidInstanceKeys(this._asteroidInstancePool, keyedWarmResources);
-        // The chunks prove USE_INSTANCING, but a registration whose bucket is still behind the
-        // admission latch first draws the same leaf as a plain Mesh. Warm both draw classes for
-        // the canonical and optic/keyed pairs here, behind the shell, instead of letting the
-        // direct fallback link inside the round (the Asteroid_35/36 post-veil cluster).
-        if (typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
-          await this._runKeyedAsteroidSpecimenWarm(
-            commonRockResources.concat(keyedWarmResources),
-            { isActive: () => !postSuperseded(), compileActive: () => !postSuperseded() },
-          );
-        }
-        if (typeof this._runBroodRemainSpecimenWarm === 'function') {
-          await this._runBroodRemainSpecimenWarm(
-            { isActive: () => !postSuperseded(), compileActive: () => !postSuperseded() },
-          );
-        }
       } catch (error) {
         stormWarn('post-opening-asteroid-pool-warm-failed', '[render] post-opening asteroid pool warm failed', error);
       }
