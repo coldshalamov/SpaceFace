@@ -1,14 +1,30 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import {
+  ADAPTIVE_PACE_ACCESSIBILITY_KEY,
+  ADAPTIVE_PACE_DEFAULT,
+  createGameState,
+} from '../src/core/gameState.js';
+import {
+  COMBAT_PACE_MIN_SCALE,
   COMBAT_PACE_TIME_SOURCE,
   createTimeEffects,
   readLocalTimeEffectsSnapshot,
 } from '../src/core/timeEffects.js';
 import { bulletTime } from '../src/systems/bulletTime.js';
-import { createCombatPaceController, sampleCombatPacePressure } from '../src/systems/combatPace.js';
+import {
+  adaptiveCombatPaceEnabled,
+  countCombatPaceHostiles,
+  createCombatPaceController,
+} from '../src/systems/combatPace.js';
 import { feel } from '../src/render/feel.js';
+import { adaptivePaceAudioMix, ADAPTIVE_PACE_AUDIO, audio } from '../src/audio/audioSystem.js';
+import {
+  combatPaceBoltStreakScale,
+  combatPaceThrusterStretch,
+} from '../src/render/combatPacePresentation.js';
 
 const STEP = 1 / 60;
 
@@ -16,13 +32,9 @@ function hostile(id, x = 0, z = 0) {
   return { id, type: 'ship', team: 1, alive: true, pos: { x, z }, data: { ai: { hostileTeams: [0] } } };
 }
 
-function shot(x = 0, z = 0) {
-  return { type: 'projectile', alive: true, collides: true, pos: { x, z }, ttl: 1 };
-}
-
-function fixture() {
+function fixture(hostileCount = 3) {
   const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 } };
-  const ships = [player, ...Array.from({ length: 8 }, (_, i) => hostile(i + 2))];
+  const ships = [player, ...Array.from({ length: hostileCount }, (_, i) => hostile(i + 2))];
   const state = {
     mode: 'flight',
     world: { currentSectorId: 'helios', enterSerial: 1 },
@@ -30,23 +42,23 @@ function fixture() {
     playerId: player.id,
     entities: new Map(ships.map((ship) => [ship.id, ship])),
     entityIndex: { __spacefaceEntityIndexV1: true, ready: true, laneEpoch: 1, shipLike: ships, projectiles: [] },
-    settings: { gameplay: { adaptiveCombatPace: true } },
+    settings: { accessibility: { [ADAPTIVE_PACE_ACCESSIBILITY_KEY]: true }, gameplay: {}, video: {} },
   };
   const bus = createBus();
   const timeEffects = createTimeEffects(state);
   const lease = () => readLocalTimeEffectsSnapshot(state).requests[COMBAT_PACE_TIME_SOURCE]?.scale ?? 1;
-  return { player, ships, state, bus, timeEffects, lease };
+  const owner = createCombatPaceController(timeEffects, { enabled: (nextState) => adaptiveCombatPaceEnabled(nextState, true) });
+  owner.update(STEP, state);
+  return { player, ships, state, bus, timeEffects, lease, owner };
 }
 
 function advance(owner, state, ticks) {
   for (let i = 0; i < ticks; i++) owner.update(STEP, state);
 }
 
-test('nearby hostile ship and drone density gates live ordnance pressure', () => {
-  const { state, player, ships } = fixture();
-  ships.length = 5;
-  state.entityIndex.projectiles = Array.from({ length: 80 }, () => shot());
-  state.entities.values = () => assert.fail('sampling must use the maintained lanes');
+test('the trigger counts hostile hulls inside the existing radius, not live ordnance or neutrals', () => {
+  const { state, player, ships } = fixture(3);
+  assert.equal(countCombatPaceHostiles(state, player), 3);
   ships.push(
     hostile(20, 721),
     { ...hostile(21), alive: false },
@@ -55,163 +67,147 @@ test('nearby hostile ship and drone density gates live ordnance pressure', () =>
     { ...hostile(24), data: { ai: { passive: true, hostileTeams: [0] } } },
     { ...hostile(25), data: { ai: { lawful: true } } },
   );
-  assert.equal(sampleCombatPacePressure(state, player), 0);
-
-  const drone = { ...hostile(26), type: 'drone' };
-  ships.push(drone);
-  const closeWithShots = sampleCombatPacePressure(state, player);
-  drone.pos.x = 665;
-  const edgeWithShots = sampleCombatPacePressure(state, player);
-  assert.ok(closeWithShots > edgeWithShots && edgeWithShots > 0);
-  drone.pos.x = 0;
-  state.entityIndex.projectiles = [
-    shot(740),
-    { ...shot(), alive: false },
-    { ...shot(), ttl: 0 },
-    { ...shot(), collides: false },
-  ];
-  assert.equal(sampleCombatPacePressure(state, player), 1 / 8);
-  assert.ok(closeWithShots > 1 / 8);
+  assert.equal(countCombatPaceHostiles(state, player), 3);
+  ships[1].pos.x = 719;
+  ships[2].pos.z = 639;
+  assert.equal(countCombatPaceHostiles(state, player), 3);
+  ships[1].pos.x = 721;
+  assert.equal(countCombatPaceHostiles(state, player), 2);
 });
 
-test('sustained pressure eases deterministically between variable pace and full speed', () => {
-  const runTrace = () => {
-    const fixtureState = fixture();
-    const { state, ships, timeEffects, lease } = fixtureState;
-    const owner = createCombatPaceController(timeEffects);
-    const trace = [];
-    for (let tick = 0; tick < 360; tick++) {
-      // A one-sample crowd burst must not trigger even at maximum pressure.
-      if (tick === 0 || tick === 66) ships.push(...Array.from({ length: 6 }, (_, i) => hostile(i + 50)));
-      if (tick === 1) ships.length = 1;
-      if (tick === 12) ships.push(...Array.from({ length: 8 }, (_, i) => hostile(i + 2)));
-      if (tick === 210) ships.length = 1;
-      owner.update(STEP, state);
-      trace.push(lease());
-    }
-    return trace;
-  };
-  const trace = runTrace();
-  assert.deepEqual(runTrace(), trace);
-  assert.ok(trace.slice(0, 18).every((scale) => scale === 1));
-  assert.ok(trace[40] < 1 && trace[40] > 0.7);
-  assert.ok(trace[60] < trace[40] && trace[60] > 0.7);
-  assert.equal(trace[190], 0.7);
-  assert.ok(trace[216] > trace[210] && trace[216] < 1);
-  assert.equal(trace.at(-1), 1);
-  assert.ok(trace.every((scale) => scale >= 0.7 && scale <= 1 && Math.round(scale * 100) / 100 === scale));
+test('engagement is required: a crowd alone never slows the fight', () => {
+  const { owner, state, lease } = fixture(8);
+  advance(owner, state, 180);
+  assert.equal(lease(), 1);
 });
 
-test('adaptive pacing composes with existing leases and clears at lifecycle boundaries without ticks', () => {
-  const { state, bus, timeEffects, lease } = fixture();
+test('firing engagement ramps smoothly to the 0.88 floor and releases smoothly', () => {
+  const { owner, state, lease } = fixture(3);
+  const trace = [];
+  owner.noteEngagement();
+  for (let tick = 0; tick < 420; tick++) {
+    owner.update(STEP, state);
+    trace.push(lease());
+    if (tick < 240 && tick % 30 === 0) owner.noteEngagement();
+  }
+  const deltas = trace.slice(1).map((scale, i) => Math.abs(scale - trace[i]));
+  assert.ok(Math.max(...deltas) <= 0.01, `largest per-tick step ${Math.max(...deltas)}`);
+  assert.ok(trace.some((scale) => scale === COMBAT_PACE_MIN_SCALE), 'reaches the exact 0.88 floor');
+  assert.ok(trace.every((scale) => scale >= COMBAT_PACE_MIN_SCALE && scale <= 1));
+  assert.equal(trace.at(-1), 1, 'the lease fully releases after engagement ends');
+  assert.ok(trace.slice(130, 220).every((scale) => scale > 1 - 0.120001), 'never dips below the floor');
+});
+
+test('fewer than three engaged hostiles or an expired engagement window leaves full speed', () => {
+  const sparse = fixture(2);
+  sparse.owner.noteEngagement();
+  advance(sparse.owner, sparse.state, 180);
+  assert.equal(sparse.lease(), 1);
+
+  const expired = fixture(3);
+  expired.owner.noteEngagement();
+  advance(expired.owner, expired.state, 90);
+  assert.ok(expired.lease() < 1);
+  advance(expired.owner, expired.state, 420);
+  assert.equal(expired.lease(), 1);
+});
+
+test('player combat events feed engagement through the bullet-time owner and the accessibility toggle clears it', () => {
+  const { state, bus, timeEffects, lease, player } = fixture(3);
   const system = Object.create(bulletTime);
   system.init({ state, bus, timeEffects });
-  const deck = 'ui:pausing-screen';
-  const manual = 'player:bullet-time';
-  timeEffects.set(manual, { scale: 0.35 });
-  advance(system, state, 200);
-  assert.equal(lease(), 0.85);
-  assert.equal(timeEffects.getEffectiveScale(), 0.35);
-
-  const settledRevision = readLocalTimeEffectsSnapshot(state).revision;
-  advance(system, state, 60);
-  assert.equal(readLocalTimeEffectsSnapshot(state).revision, settledRevision);
-
-  timeEffects.set(deck, { scale: 0 });
-  state.settings.gameplay.adaptiveCombatPace = false;
-  bus.emit('settings:changed', { section: 'gameplay', key: 'adaptiveCombatPace', value: false });
+  system._combatPace = createCombatPaceController(timeEffects, { enabled: (nextState) => adaptiveCombatPaceEnabled(nextState, true) });
+  advance(system, state, 90);
   assert.equal(lease(), 1);
-  assert.equal(timeEffects.getEffectiveScale(), 0);
-  timeEffects.clear(deck);
-  assert.equal(timeEffects.getEffectiveScale(), 0.35);
-  timeEffects.clear(manual);
 
-  state.settings.gameplay.adaptiveCombatPace = true;
-  for (const event of ['sector:exit', 'jump:chargeStart', 'run:transitioned', 'game:exitToMenu',
-    'dock:docked', 'player:death', 'save:restoring', 'save:loaded', 'run:started', 'game:newGame']) {
-    advance(system, state, 48);
-    assert.ok(lease() < 1, event);
-    bus.emit(event);
-    assert.equal(lease(), 1, event);
-  }
-  advance(system, state, 48);
-  assert.ok(lease() < 1);
-  bus.emit('mode:changed', { mode: 'menu' });
+  bus.emit('combat:fire', { ownerId: player.id });
+  advance(system, state, 120);
+  assert.ok(lease() < 1, 'a player shot engages the pace trigger');
+
+  state.settings.accessibility[ADAPTIVE_PACE_ACCESSIBILITY_KEY] = false;
+  bus.emit('settings:changed', { section: 'accessibility', key: ADAPTIVE_PACE_ACCESSIBILITY_KEY, value: false });
   assert.equal(lease(), 1);
   system.destroy();
 });
 
-test('only live Adventure and active Swarm flight build an envelope across world and run lifetimes', () => {
-  const { state, timeEffects, lease, player } = fixture();
-  const owner = createCombatPaceController(timeEffects);
-  const expectNoPace = () => {
-    advance(owner, state, 48);
-    assert.equal(lease(), 1);
-  };
-  const expectPace = () => {
-    advance(owner, state, 48);
-    assert.ok(lease() < 1);
-  };
-  expectPace();
-  state.world.enterSerial++;
-  owner.update(STEP, state);
-  assert.equal(lease(), 1);
-  expectPace();
-  state.entityIndex.laneEpoch++;
-  owner.update(STEP, state);
-  assert.equal(lease(), 1);
-  state.ui = { dockedStationId: 9 };
-  expectNoPace();
-  state.ui.dockedStationId = null;
-  state.jump = { state: 'JUMPING' };
-  expectNoPace();
-  state.jump.state = 'IDLE';
-  player.alive = false;
-  expectNoPace();
-  player.alive = true;
-  state.run = { kind: 'lab', phase: 'active' };
-  expectNoPace();
-  state.run = { kind: 'survival', ruleset: 'boss_circuit', phase: 'active' };
-  expectNoPace();
-  state.run.ruleset = 'swarm';
-  state.run.phase = 'wave_intro';
-  expectNoPace();
-  state.run.phase = 'active';
-  expectPace();
-  state.run = { ...state.run };
-  owner.update(STEP, state);
-  assert.equal(lease(), 1);
+test('damage and latch events also count as engagement, while enemy-only actions do not', () => {
+  for (const [event, payload] of [
+    ['combat:damage', { targetId: 1, attackerId: 8 }],
+    ['tether:attached', { actorId: 1 }],
+  ]) {
+    const { state, bus, timeEffects, lease } = fixture(3);
+    const system = Object.create(bulletTime);
+    system.init({ state, bus, timeEffects });
+    system._combatPace = createCombatPaceController(timeEffects, { enabled: (nextState) => adaptiveCombatPaceEnabled(nextState, true) });
+    system.update(STEP, state);
+    bus.emit(event, { ...payload, ownerId: 99 });
+    advance(system, state, 120);
+    assert.ok(lease() < 1, `${event} engages`);
+    system.destroy();
+  }
+
+  const enemyOnly = fixture(3);
+  const system = Object.create(bulletTime);
+  system.init({ state: enemyOnly.state, bus: enemyOnly.bus, timeEffects: enemyOnly.timeEffects });
+  system._combatPace = createCombatPaceController(enemyOnly.timeEffects, { enabled: (nextState) => adaptiveCombatPaceEnabled(nextState, true) });
+  system.update(STEP, enemyOnly.state);
+  enemyOnly.bus.emit('combat:fire', { ownerId: 8 });
+  advance(system, enemyOnly.state, 120);
+  assert.equal(enemyOnly.lease(), 1);
+  system.destroy();
 });
 
-test('the cue follows the additional slowdown and honors Reduced Motion', () => {
-  const { state, timeEffects } = fixture();
+test('the pace cue is faint, follows the smooth depth, and never kicks camera trauma', () => {
+  const { state, timeEffects } = fixture(3);
   const shake = [];
   state.render = { cameraCtrl: { addTrauma: (amount, cause) => shake.push({ amount, cause }) } };
-  state.settings.video = {};
   const presentation = Object.assign(Object.create(feel), { state });
   const frame = () => presentation._updateCombatPaceCue(0.25, { active: false });
   frame();
-  timeEffects.set(COMBAT_PACE_TIME_SOURCE, { scale: 0.85 });
+  assert.equal(state.render.combatPaceVignette || 0, 0);
+
+  timeEffects.set(COMBAT_PACE_TIME_SOURCE, { scale: COMBAT_PACE_MIN_SCALE });
   frame();
-  const firstCue = state.render.combatPaceVignette;
-  assert.ok(firstCue > 0);
-  assert.deepEqual(shake, [{ amount: 0.18, cause: 'combatPace' }]);
-  timeEffects.set(COMBAT_PACE_TIME_SOURCE, { scale: 0.8 });
-  frame();
-  assert.ok(state.render.combatPaceVignette > firstCue);
-  assert.equal(shake.length, 1);
-  timeEffects.set('feel:manual', { scale: 0.35 });
-  frame();
-  assert.ok(state.render.combatPaceVignette < firstCue);
-  timeEffects.clear('feel:manual');
-  timeEffects.clear(COMBAT_PACE_TIME_SOURCE);
-  frame();
+  const fullCue = state.render.combatPaceVignette;
+  assert.ok(fullCue > 0.06 && fullCue <= 0.08, `faint vignette ${fullCue}`);
+  assert.deepEqual(shake, [], 'no screen shake is part of the cue');
+  assert.ok(combatPaceThrusterStretch(state) > 1.1 && combatPaceThrusterStretch(state) < 1.2);
+  assert.ok(combatPaceBoltStreakScale(state) > 1.08 && combatPaceBoltStreakScale(state) < 1.15);
 
   state.settings.video.motionReduce = true;
-  timeEffects.set(COMBAT_PACE_TIME_SOURCE, { scale: 0.85 });
   frame();
-  assert.ok(state.render.combatPaceVignette > 0 && state.render.combatPaceVignette < firstCue);
-  assert.equal(shake.length, 1);
+  assert.ok(state.render.combatPaceVignette < fullCue, 'reduced motion softens the wash');
+  const beforePhoto = state.render.combatPaceVignette;
   presentation._updateCombatPaceCue(0.25, { active: true });
-  assert.equal(state.render.combatPaceVignette, 0);
+  assert.ok(state.render.combatPaceVignette < beforePhoto, 'a photo mode fades rather than hard-cuts the cue');
+});
+
+test('the audio treatment is low depth and limited to music/ambience rates', () => {
+  const open = adaptivePaceAudioMix(0);
+  const half = adaptivePaceAudioMix(0.5);
+  const full = adaptivePaceAudioMix(1);
+  assert.equal(open.cutoffHz, ADAPTIVE_PACE_AUDIO.openHz);
+  assert.equal(open.rate, 1);
+  assert.ok(full.cutoffHz >= 8500 && full.cutoffHz <= 9500, `slight low-pass ${full.cutoffHz}`);
+  assert.ok(full.rate <= 0.944 && full.rate >= 0.891, `one-to-two semitone rate ${full.rate}`);
+  assert.ok(half.cutoffHz > full.cutoffHz && half.rate > full.rate);
+  assert.ok(ADAPTIVE_PACE_AUDIO.semitoneDrop >= 1 && ADAPTIVE_PACE_AUDIO.semitoneDrop <= 2);
+  const audioOwner = Object.assign(Object.create(audio), { rt: { _adaptivePacePitch: 0.92, _scoreIdentity: null } });
+  assert.equal(audioOwner._noteFreq('A', 4), 440, 'cue and weapon-adjacent note math is not pitch-shifted');
+  assert.ok(Math.abs(audioOwner._musicNoteFreq('A', 4) - 440 * 0.92) < 1e-9, 'only the music bed is pitch-shifted');
+});
+
+test('the feature ships off behind one constant and the player control is the plain accessibility preference', () => {
+  assert.equal(ADAPTIVE_PACE_DEFAULT, false);
+  const settings = createGameState(1).settings;
+  assert.equal(settings.gameplay.adaptiveCombatPace, undefined);
+  assert.equal(settings.accessibility[ADAPTIVE_PACE_ACCESSIBILITY_KEY], true);
+  assert.equal(adaptiveCombatPaceEnabled({ settings }, true), true);
+  settings.accessibility[ADAPTIVE_PACE_ACCESSIBILITY_KEY] = false;
+  assert.equal(adaptiveCombatPaceEnabled({ settings }, true), false);
+  assert.equal(adaptiveCombatPaceEnabled({ settings }, false), false);
+
+  const source = readFileSync(new URL('../src/ui/screens/settings.js', import.meta.url), 'utf8');
+  assert.ok(source.includes("'Slow-motion in heavy fights'"));
+  assert.equal(source.includes("'Adaptive combat pace'"), false);
 });

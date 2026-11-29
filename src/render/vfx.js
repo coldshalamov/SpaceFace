@@ -248,6 +248,7 @@ import {
   FLEET_SOCKETS_PER_SHIP,
 } from './thruster/systems/familyFleet.js';
 import { PlasmaStreamSystem } from './thruster/systems/plasmaStream.js';
+import { combatPaceThrusterStretch } from './combatPacePresentation.js';
 import { VolumetricPlumeSystem } from './thruster/systems/volumetricPlume.js';
 import {
   PLAYER_PLASMA_STREAM_RECIPE,
@@ -14526,13 +14527,14 @@ export const vfx = {
       out = this._driveScratch = {
         drive: 0, throttle: 0, speed: 0, speedDrive: 0, boost: 0,
         cruise: 0, reverse: 0, retroOnly: false, brake: 0,
-        hullFrac: 1,
+        hullFrac: 1, paceStretch: 1,
       };
     }
     if (!e || isCeresWorkfleetPropulsion(e)) {
       out.drive = 0; out.throttle = 0; out.speed = 0; out.speedDrive = 0; out.boost = 0;
       out.cruise = 0; out.reverse = 0; out.retroOnly = false; out.brake = 0;
       out.dashFired = false;
+      out.paceStretch = 1;
       return out;
     }
     const frame = e._flightFrame || {};
@@ -14639,6 +14641,7 @@ export const vfx = {
     }
     out.dashFired = !!this._plumeDashPending;
     this._plumeDashPending = false;
+    out.paceStretch = e.id === this.state.playerId ? combatPaceThrusterStretch(this.state) : 1;
     return out;
   },
 

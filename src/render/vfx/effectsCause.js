@@ -33,6 +33,7 @@ export function plumeAchievedPicture(driveInfo, actuators) {
     retroOnly: !!src.retroOnly,
     brake: num(src.brake),
     dashFired: !!src.dashFired,
+    paceStretch: Number.isFinite(src.paceStretch) ? src.paceStretch : 1,
     picture: 'jet',
   };
   if (!actuators) return out;

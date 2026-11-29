@@ -28,7 +28,7 @@ import { listUserMods, userContentDirLabel } from '../../data/userContent.js';
 import { MASSLINE_BINDING_PROFILE_SPACE } from '../../core/graphicsProfileBootstrap.js';
 import { POWER_LEGACY_ACTIONS } from '../../systems/powerVerbs.js';
 import { DEFAULT_BLOOM_STRENGTH } from '../../render/bloom.js';
-import { createGameState } from '../../core/gameState.js';
+import { ADAPTIVE_PACE_ACCESSIBILITY_KEY, ADAPTIVE_PACE_DEFAULT, createGameState } from '../../core/gameState.js';
 import {
   CANONICAL_QUALITY_PRESET_IDS,
   DEFAULT_QUALITY_PRESET,
@@ -1097,9 +1097,6 @@ export const settingsScreen = {
       rowToggle('Pause when the window loses focus', () => g.pauseOnFocusLoss !== false, (v) => this._set(ctx, 'gameplay', 'pauseOnFocusLoss', v));
       rowSelect('Stunt moments', () => g.stuntMoments || 'cinematic', [['cinematic', 'Cinematic · brief slowdown'], ['flow', 'Flow · continuous play']], (v) => this._set(ctx, 'gameplay', 'stuntMoments', v));
       rowSelect('Game speed', () => String(g.gameSpeed ?? 1), [['1', '100% · full speed'], ['0.9', '90%'], ['0.8', '80%'], ['0.7', '70% · assisted']], (v) => this._set(ctx, 'gameplay', 'gameSpeed', Number(v)));
-      rowToggle('Adaptive combat pace', () => g.adaptiveCombatPace === true,
-        (v) => this._set(ctx, 'gameplay', 'adaptiveCombatPace', v === true));
-      build.note('Dense fights in Swarm and Adventure can ease down to 70% speed and return to your selected speed as the fight clears.');
       // OVH-01b: when a level-up's cards appear. Absent = at the round's end (the shipped default).
       rowToggle('Pick level-ups at once', () => g.pilotPickAtOnce === true, (v) => this._set(ctx, 'gameplay', 'pilotPickAtOnce', v === true));
       build.note('Off: level-up cards wait for the end of the round. On: the cards appear the moment you level up and the fight slows to 15 % until you choose.');
@@ -1261,6 +1258,10 @@ export const settingsScreen = {
       rowToggle('Reduce flashing', () => !!ac.flashReduce, (v) => this._set(ctx, 'accessibility', 'flashReduce', v));
       rowToggle('Readable font', () => !!ac.dyslexiaFont, (v) => this._set(ctx, 'accessibility', 'dyslexiaFont', v));
       motionEffectsRow(build, s, true);
+      if (ADAPTIVE_PACE_DEFAULT) {
+        rowToggle('Slow-motion in heavy fights', () => ac[ADAPTIVE_PACE_ACCESSIBILITY_KEY] !== false,
+          (v) => this._set(ctx, 'accessibility', ADAPTIVE_PACE_ACCESSIBILITY_KEY, v));
+      }
       build.slider('Text scale', () => (Number(ac.textScale) > 0 ? Number(ac.textScale) : 1), 0.85, 1.5, 0.05,
         (value) => Math.round(value * 100) + '%',
         (value, persist) => {

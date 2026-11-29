@@ -8,6 +8,11 @@ import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
 import { AUDIO_DEFAULT_MUTE_VERSION, AUTO_FRAME_CAP_VERSION, GAME_MOTION_DEFAULT_VERSION, SHADOWS_DEFAULT_VERSION } from './graphicsProfileBootstrap.js';
 import { createRunState } from './runState.js';
 
+// Director gate for the unnamed heavy-fight slow-motion feature. Shipping builds keep it off;
+// flipping this one constant enables it, with the Accessibility preference defaulting on.
+export const ADAPTIVE_PACE_DEFAULT = false;
+export const ADAPTIVE_PACE_ACCESSIBILITY_KEY = 'slowMotionInHeavyFights';
+
 function defaultSettings() {
   return {
     uiScale: 1,
@@ -79,7 +84,6 @@ function defaultSettings() {
       masslineReleaseAssist: 'snap',
       stuntMoments: 'cinematic',
       gameSpeed: 1,
-      adaptiveCombatPace: false,
       // FB-019: three-state hit pips (shield ring / armor chevron / hull cross) at the impact
       // point. A control receipt independent of damage numbers — they stay on when numbers are
       // off; this key turns the pips themselves.
@@ -116,6 +120,7 @@ function defaultSettings() {
       // Full by default: the OS reduced-motion hint is an explicit opt-in (System), never a silent
       // one — Windows "Animation effects: off" is a desktop tweak, not a request to strip combat feel.
       motionPreference: 'full', motionAsked: false, motionPrompted: false, motionDefaultVersion: GAME_MOTION_DEFAULT_VERSION, captions: false, audioCues: true, captionSize: 'medium', captionBackground: true,
+      slowMotionInHeavyFights: true,
       // FB-005: rumble is its own accessibility axis — 'off' | 'low' | 'full'. Reduce-motion is
       // vestibular and deliberately does NOT silence it; a calmer screen often wants more haptic
       // feedback, not less. Profile-scoped (never inside a save slot).

@@ -19,8 +19,9 @@
 // All event subscriptions are registered in init; frame() integrates the timers.
 import { damp } from '../core/math.js';
 import {
-  COMBAT_PACE_MIN_SCALE, COMBAT_PACE_TIME_SOURCE, createTimeEffects, normalizeGameSpeed, readTimeEffectScale,
+  createTimeEffects,
 } from '../core/timeEffects.js';
+import { COMBAT_PACE_PRESENTATION, combatPaceSourceIntensity } from './combatPacePresentation.js';
 import { resolveGovernedCombatSpeed, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { WEAPONS } from '../data/weapons.js';
 import { arcadeEffectsLevel } from '../data/swarmJuice.js';
@@ -983,7 +984,6 @@ export const feel = {
     this._regionCrossfadeScratch = {};
     this._fovPunch = 0;       // envelope: authored punch amplitude (deg), may stack
     this._fovPunchApplied = 0; // what the PerspectiveCamera actually carries (rise-rate limited)
-    this._combatPaceEntryArmed = true;
     this._vig = 0;            // current vignette opacity (0..1)
     this._vigTarget = 0;      // pending swell peak under a stretched (reduced) vignette profile
     this._vigHoldS = 0;       // seconds the stretched wash stays at peak after the latest hit
@@ -1004,7 +1004,10 @@ export const feel = {
   // are reset so an old session cannot leak feedback into the next one.
   destroy() {
     this._deathBellFrameHoldS = 0;
-    if (this.state?.render) this.state.render.combatPaceVignette = 0;
+    if (this.state?.render) {
+      this.state.render.combatPaceVignette = 0;
+      this.state.render.combatPaceEffect = 0;
+    }
     if (this._chainBeats) {
       this._resetHitStop();
     } else {
@@ -2379,31 +2382,21 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     const state = this.state;
     const render = state.render;
     const settings = state.settings;
-    if (!render || (settings?.gameplay?.adaptiveCombatPace !== true && !render.combatPaceVignette)) return;
-    const scale = settings?.gameplay?.adaptiveCombatPace === true
-      ? readTimeEffectScale(state, COMBAT_PACE_TIME_SOURCE) : 1;
-    if (scale >= 0.99) this._combatPaceEntryArmed = true;
-    if (state.mode !== 'flight' || !this._modalClear() || photoFeel.active
-      || render.sectorShellAdmission || !(state.timeScale > 0)) {
-      render.combatPaceVignette = 0;
-      return;
-    }
+    if (!render) return;
+    const inactive = state.mode !== 'flight' || !this._modalClear() || photoFeel.active
+      || render.sectorShellAdmission || !(state.timeScale > 0);
+    const targetIntensity = inactive ? 0 : combatPaceSourceIntensity(state);
+    if (targetIntensity === 0 && !render.combatPaceVignette && !render.combatPaceEffect) return;
 
     const reducedMotion = settings?.video?.motionReduce || settings?.accessibility?.motionPreference === 'reduce';
     const softCue = reducedMotion || resolveVfxAccessibilityProfile(settings).id !== 'full';
-    const baseline = normalizeGameSpeed(settings?.gameplay?.gameSpeed);
-    const reduction = state.timeScale === scale ? Math.max(0, baseline - scale) : 0;
-    const intensity = reduction / (1 - COMBAT_PACE_MIN_SCALE);
-    const target = Math.min(1, intensity) * (softCue ? 0.08 : 0.2);
-    const amount = damp(render.combatPaceVignette || 0, target, softCue ? 3 : 6, Math.max(0, frameDt));
-    render.combatPaceVignette = amount < 0.001 ? 0 : amount;
-
-    if (reduction >= 0.1 && this._combatPaceEntryArmed) {
-      this._combatPaceEntryArmed = false;
-      if (!reducedMotion && screenShakeScale(settings) > 0) {
-        render.cameraCtrl?.addTrauma?.(0.18, 'combatPace');
-      }
-    }
+    // The time source already ramps smoothly; this light smoothing only keeps presentation
+    // continuous across lifecycle clears. There is deliberately no trauma, flash, colour wash,
+    // or written label - the cue is a faint edge shadow plus longer motion streaks.
+    const effect = damp(render.combatPaceEffect || 0, targetIntensity, 8, Math.max(0, frameDt));
+    render.combatPaceEffect = effect < 0.001 ? 0 : effect;
+    render.combatPaceVignette = render.combatPaceEffect
+      * (softCue ? COMBAT_PACE_PRESENTATION.vignetteSoft : COMBAT_PACE_PRESENTATION.vignette);
   },
 
   _resetHitStop() {

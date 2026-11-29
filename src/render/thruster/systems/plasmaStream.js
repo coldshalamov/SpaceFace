@@ -518,7 +518,11 @@ export class PlasmaStreamSystem {
     // The reach the CURRENT drive supports. It goes to exactly zero at the dark threshold (the
     // `born` ramp) instead of being floored at 1.5 WU, so there is no stub to snap out of existence;
     // the plume slug (below) decides how much of that reach is actually drawn and where it starts.
+    const paceStretch = Number.isFinite(driveInfo && driveInfo.paceStretch)
+      ? Math.max(1, Math.min(1.3, driveInfo.paceStretch))
+      : 1;
     const reachTarget = baseLen * driveLen * boostLenMul * plumeBornRamp(activeDrive)
+      * paceStretch
       * (1 + ignition * (ignCfg.lengthOvershoot != null ? ignCfg.lengthOvershoot : 0.24));
     const exitR = (jetCfg.exitRadiusWU != null ? jetCfg.exitRadiusWU : 1.32) * rootMul * boostW;
     const collimate = jetCfg.boostCollimate != null ? jetCfg.boostCollimate : 0.28;

@@ -33,7 +33,14 @@ export function normalizeGameSpeed(value) {
 }
 export const GAME_SPEED_TIME_SOURCE = 'settings:game-speed';
 export const COMBAT_PACE_TIME_SOURCE = 'combat:adaptive-pace';
-export const COMBAT_PACE_MIN_SCALE = 0.7;
+export const COMBAT_PACE_MIN_SCALE = 0.88;
+
+export function combatPaceEffectiveIntensity(state) {
+  const scale = readTimeEffectScale(state, COMBAT_PACE_TIME_SOURCE);
+  if (scale >= 1 || !Number.isFinite(state?.timeScale) || Math.abs(state.timeScale - scale) > 1e-9) return 0;
+  const baseline = normalizeGameSpeed(state?.settings?.gameplay?.gameSpeed);
+  return Math.min(1, Math.max(0, (baseline - scale) / (1 - COMBAT_PACE_MIN_SCALE)));
+}
 
 export function readTimeEffectScale(state, source) {
   return BRIDGE_BY_STATE.get(state)?.readScale(source) ?? 1;

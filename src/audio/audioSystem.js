@@ -55,6 +55,7 @@ import { bindCommissionCues } from './commissionCues.js';
 import { resolveMasslineInstrument, resolveTetherTone } from './masslineInstrument.js';
 import { tetherBreakCueForReason } from '../systems/presentationOrchestrator.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
+import { combatPaceEffectiveIntensity } from '../core/timeEffects.js';
 import { entityIndexLaneVersion, indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { ceresActivityActorWorldRecordId } from '../data/trafficPresentationReads.js';
 import { isRunSealed } from '../core/runSeal.js';
@@ -238,6 +239,24 @@ export const BULLET_TIME_AUDIO = Object.freeze({
   loopRate: 0.85,
   musicMult: 0.630957, // -4 dB
 });
+export const ADAPTIVE_PACE_AUDIO = Object.freeze({
+  openHz: 20000,
+  cutoffHz: 9000,
+  semitoneDrop: 1.5,
+  attackS: 0.45,
+  releaseS: 0.75,
+});
+
+/** Low-depth heavy-fight pace treatment: music/ambience only, never weapon or UI buses. */
+export function adaptivePaceAudioMix(depth) {
+  const d = Math.min(1, Math.max(0, Number(depth) || 0));
+  return {
+    depth: d,
+    cutoffHz: ADAPTIVE_PACE_AUDIO.openHz
+      * Math.pow(ADAPTIVE_PACE_AUDIO.cutoffHz / ADAPTIVE_PACE_AUDIO.openHz, d),
+    rate: Math.pow(2, -ADAPTIVE_PACE_AUDIO.semitoneDrop * d / 12),
+  };
+}
 // Combat choreography: the mix builds with threat instead of sitting flat. `rt.threat`
 // (recomputed at MUSIC_RECOMPUTE_S) leans the combat fader in and the music fader out, and a
 // continuous pressure bed rides the combat bus so escalation is audible between shots.
@@ -535,7 +554,13 @@ export function applyBulletTimeAudioTreatment(rt, requestedActive, muted = false
   for (const key in rt.loops || {}) {
     const voice = rt.loops[key];
     if (!voice || !isPhysicalAudioBus(voice.busName)) continue;
-    for (const source of voice && voice.sources || []) setRate(source);
+    for (const source of voice && voice.sources || []) {
+      if (voice.busName === 'ambient') {
+        const rate = (voice._baseLoopRate || 1) * rt._bulletTimePitch * (rt._adaptivePacePitch || 1);
+        try { source.playbackRate?.setTargetAtTime(rate, now, duration / 3); }
+        catch (_) { if (source.playbackRate) try { source.playbackRate.value = rate; } catch (__) {} }
+      } else setRate(source);
+    }
   }
   if (rt.musicBus && rt.musicBus.gain) {
     const target = Math.max(0.0001, (rt._musicBase || 0.0001) * rt._bulletTimeMusicMult);
@@ -2908,6 +2933,9 @@ export const audio = {
     rt._bulletTimePitch = 1;
     rt._bulletTimeMusicMult = 1;
     rt._bulletTimeFilters = [];
+    rt._adaptivePaceDepth = 0;
+    rt._adaptivePacePitch = 1;
+    rt._adaptivePaceFilters = [];
     // --- psychoacoustic drama layer ---
     rt._hush = null;               // active breathless-moment envelope (see HUSH / hushGainAt)
     rt._lastWhipMs = -1e9;         // wallclock of last near-miss whip-crack (min-gap collapse)
@@ -4072,6 +4100,18 @@ export const audio = {
       filter.frequency.value = HULL_BREACH_MIX.openHz;
       filter.Q.value = 0.5;
     }
+    // Adaptive pace has its own shallow low-pass stage for music and ambience. It is not the
+    // bullet-time bus treatment: weapon/combat and engine voices bypass it entirely.
+    const musicPaceFilter = ctx.createBiquadFilter();
+    const ambientPaceFilter = ctx.createBiquadFilter();
+    for (const filter of [musicPaceFilter, ambientPaceFilter]) {
+      filter.type = 'lowpass';
+      filter.frequency.value = ADAPTIVE_PACE_AUDIO.openHz;
+      filter.Q.value = 0.45;
+    }
+    musicPaceFilter.connect(musicBreach);
+    ambientPaceFilter.connect(ambientBreach);
+    rt._adaptivePaceFilters = [musicPaceFilter, ambientPaceFilter];
     engineBreach.connect(engineSlowFilter);
     ambientBreach.connect(ambientSlowFilter);
     combatBreach.connect(combatSlowFilter);
@@ -4080,7 +4120,7 @@ export const audio = {
     rt._breachCutHz = HULL_BREACH_MIX.openHz;
     rt._breachBed = null;
     engineBus.connect(engineBreach);
-    ambientBus.connect(ambientBreach);
+    ambientBus.connect(ambientPaceFilter);
     combatBus.connect(combatBreach);
     // Occlusion stubs: positional voices on the physical buses route through one shared
     // lowpass per bus while the listener sits inside a pressurized space — the world outside
@@ -4097,13 +4137,13 @@ export const audio = {
     uiBus.connect(sfxBus);
     commsBus.connect(sfxBus);
     sfxBus.connect(master);
-    musicBus.connect(musicBreach);
+    musicBus.connect(musicPaceFilter);
     // PQ-158.05: one convolver per environment class, wet-tapped from the two mix buses.
     if (rt._environmentMix && typeof rt._environmentMix.destroy === 'function') rt._environmentMix.destroy();
     rt._environmentMix = createEnvironmentMixRuntime(ctx, master);
     try {
       sfxBus.connect(rt._environmentMix.send);
-      musicBus.connect(rt._environmentMix.send);
+      musicPaceFilter.connect(rt._environmentMix.send);
     } catch (_) {}
     master.connect(limiter);
     limiter.connect(ctx.destination);
@@ -7043,7 +7083,10 @@ export const audio = {
     const sampleBinding = rt._samples ? resolveSampleBinding(recipeId) : null;
     const sampleBuffer = sampleBinding ? rt._samples.acquire(sampleBinding.sampleId) : null;
     const loopSynthPeak = Math.max(0.02, sampleBuffer ? peak * (1 - sampleBinding.share) : peak);
-    const loopRate = (options.rate || 1) * (isPhysicalAudioBus(busName) ? (rt._bulletTimePitch || 1) : 1);
+    const baseLoopRate = options.rate || 1;
+    const loopRate = baseLoopRate
+      * (isPhysicalAudioBus(busName) ? (rt._bulletTimePitch || 1) : 1)
+      * (busName === 'ambient' ? (rt._adaptivePacePitch || 1) : 1);
     const v = playRecipe(ctx, recipe, dest, {
       peakGain: loopSynthPeak,
       rate: loopRate,
@@ -7056,6 +7099,7 @@ export const audio = {
     v.busName = busName;
     v.recipeId = recipeId;
     v.loop = true;
+    v._baseLoopRate = baseLoopRate;
     if (entity) v._trackEntity = entity;
     if (position) v.dist = Math.hypot(position.x - this._playerPos().x, position.z - this._playerPos().z);
     if (options.trackId != null) v.trackId = options.trackId;
@@ -8470,6 +8514,10 @@ export const audio = {
     return identity ? scoreNoteHz(note, octave, identity) : noteToHz(note, octave);
   },
 
+  _musicNoteFreq(note, octave) {
+    return this._noteFreq(note, octave) * (this.rt && this.rt._adaptivePacePitch || 1);
+  },
+
   _playThemeMotif(motif, ctx, t, bar, beat, sixteenth, busNode, delayNode, vel, wave) {
     if (!motif || !Array.isArray(motif.steps)) return false;
     // X4 final review — `bar` is a bar COUNTER and `beat` is the sixteenth inside the current bar.
@@ -8481,7 +8529,7 @@ export const audio = {
     const stepInPhrase = ((bar % phraseBars) * MOTIF_STEPS_PER_BAR) + beat;
     const stepRow = motif.steps.find((row) => ((Number(row.bar) || 0) * MOTIF_STEPS_PER_BAR + (Number(row.beat) || 0)) === stepInPhrase);
     if (!stepRow) return false;
-    this._playNote(ctx, this._noteFreq(stepRow.note, stepRow.oct), stepRow.dur * sixteenth, vel, wave, busNode, delayNode, t, {
+    this._playNote(ctx, this._musicNoteFreq(stepRow.note, stepRow.oct), stepRow.dur * sixteenth, vel, wave, busNode, delayNode, t, {
       detune: 7,
       pluckFilter: true,
       delayGain: 0.35,
@@ -8806,7 +8854,7 @@ export const audio = {
   // Slowly evolving 8-bar extended chords in Am9/Cmaj9, 4-on-the-floor kick with sidechain pumping,
   // rolling 16th pluck arpeggio through space delay, and 4-phase macro evolution.
   _seqCalm(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    const N = (n, o) => this._noteFreq(n, o);
+    const N = (n, o) => this._musicNoteFreq(n, o);
 
     // 8-bar extended progression in A minor / C major
     const chords = [
@@ -8933,7 +8981,7 @@ export const audio = {
   // Minor key urgency, dark Phrygian chord substitutions, driving syncopated 16th bass,
   // ticking percussive clock, and the Wanted motif (A Bb A E).
   _seqTense(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    const N = (n, o) => this._noteFreq(n, o);
+    const N = (n, o) => this._musicNoteFreq(n, o);
 
     // Dark Phrygian progression: Am9 -> Dm9 -> Bbmaj7 -> E7(b9)
     const chords = [
@@ -8991,7 +9039,7 @@ export const audio = {
   // Driving 4-on-the-floor kick, heavy sidechain pump, chunky octave electro-saw bass,
   // off-beat supersaw stabs, crisp backbeat clap, and aggressive Combat motif (A E A C).
   _seqCombat(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    const N = (n, o) => this._noteFreq(n, o);
+    const N = (n, o) => this._musicNoteFreq(n, o);
 
     // High-energy progression: Am -> F -> Dm -> E
     const chords = [
@@ -9045,7 +9093,7 @@ export const audio = {
   // Safe harbor after space: warm Rhodes-like electric piano chords, gentle shaker,
   // soft muted kick, space delay bell chimes, and the Station motif (C E G B).
   _seqDocked(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    const N = (n, o) => this._noteFreq(n, o);
+    const N = (n, o) => this._musicNoteFreq(n, o);
 
     // Warm, lush jazz-house progression: Cmaj9 -> Am9 -> Fmaj7 -> G13
     const chords = [
@@ -9106,7 +9154,7 @@ export const audio = {
   // weight `stem_e.layers` advertises. The boss fader fed a silent gain node before this method
   // existed, so a boss fight got quieter and lost the combat lead.
   _seqBoss(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    const N = (n, o) => this._noteFreq(n, o);
+    const N = (n, o) => this._musicNoteFreq(n, o);
 
     // Two-bar harmonic floor: Am, then Dm. Slow enough that one chord is a place, not a bar.
     const chords = [
@@ -9497,6 +9545,30 @@ export const audio = {
     }
   },
 
+  _updateAdaptivePaceAudio(dt) {
+    const rt = this.rt;
+    if (!rt || !rt.ctx) return;
+    const target = this._isMuted() ? 0 : combatPaceEffectiveIntensity(this.state);
+    const current = rt._adaptivePaceDepth || 0;
+    const tau = target > current ? ADAPTIVE_PACE_AUDIO.attackS : ADAPTIVE_PACE_AUDIO.releaseS;
+    const depth = target === current ? current
+      : current + (target - current) * (1 - Math.exp(-Math.max(0, dt) / tau));
+    rt._adaptivePaceDepth = Math.abs(depth - target) < 0.001 ? target : depth;
+    const mix = adaptivePaceAudioMix(rt._adaptivePaceDepth);
+    rt._adaptivePacePitch = mix.rate;
+    const now = rt.ctx.currentTime;
+    for (const filter of rt._adaptivePaceFilters || []) {
+      this._setParam(filter && filter.frequency, mix.cutoffHz, now, 0.08);
+    }
+    for (const voice of rt.voices || []) {
+      if (!voice || voice.loop !== true || voice.busName !== 'ambient') continue;
+      const rate = (voice._baseLoopRate || 1) * (rt._bulletTimePitch || 1) * mix.rate;
+      for (const source of voice.sources || []) {
+        this._setParam(source && source.playbackRate, rate, now, 0.08);
+      }
+    }
+  },
+
   _frame() {
     const rt = this.rt, ctx = rt && rt.ctx;
     if (!ctx || rt._lifecycleSuspended || ctx.state !== 'running') return;
@@ -9541,6 +9613,7 @@ export const audio = {
 
     // Apply setting gains with current sidechain factor
     this._applySettings();
+    this._updateAdaptivePaceAudio(dt);
 
     // Priority duck continuous loops before engine/weapon gain writes
     this._updatePriorityDuckGains();

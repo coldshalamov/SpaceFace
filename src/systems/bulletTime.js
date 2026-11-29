@@ -16,6 +16,7 @@ import { massline2Flag } from '../data/featureFlags.js';
 import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '../core/timeEffects.js';
 import { stuntAssistProfile } from '../combat/stuntRunRules.js';
 import { createCombatPaceController } from './combatPace.js';
+import { ADAPTIVE_PACE_ACCESSIBILITY_KEY } from '../core/gameState.js';
 
 const TIME_SOURCE = 'player:bullet-time';
 // --- Dials (design doc §12) -----------------------------------------------------------------
@@ -136,7 +137,7 @@ export const bulletTime = {
     clearOn('dock:docked', false);
     clearOn('player:death', false);
     if (this.bus && typeof this.bus.on === 'function') {
-      const resetCombatPace = this._combatPace.reset;
+      const resetCombatPace = () => this._combatPace?.reset();
       for (const event of ['sector:exit', 'jump:chargeStart', 'run:transitioned', 'run:ended', 'game:exitToMenu']) {
         this._unsubs.push(this.bus.on(event, resetCombatPace));
       }
@@ -144,9 +145,18 @@ export const bulletTime = {
         if (mode !== 'flight') resetCombatPace();
       }));
       this._unsubs.push(this.bus.on('settings:changed', ({ section, key, value } = {}) => {
-        if ((section === 'gameplay' && key === 'adaptiveCombatPace' && value !== true)
-          || this.state.settings?.gameplay?.adaptiveCombatPace !== true) resetCombatPace();
+        if (section === 'accessibility' && key === ADAPTIVE_PACE_ACCESSIBILITY_KEY && value === false) resetCombatPace();
       }));
+      const playerEngaged = (payload = {}) => {
+        const playerId = this.state?.playerId;
+        if (payload.ownerId === playerId || payload.actorId === playerId || payload.controllerId === playerId
+          || payload.targetId === playerId || payload.isPlayer === true) {
+          this._combatPace?.noteEngagement();
+        }
+      };
+      this._unsubs.push(this.bus.on('combat:fire', playerEngaged));
+      this._unsubs.push(this.bus.on('combat:damage', playerEngaged));
+      this._unsubs.push(this.bus.on('tether:attached', playerEngaged));
       // The moment detector consumes physics receipts, never button presses.
       this._onTrickBound = (trick) => this._onTrickDetected(trick);
       this._unsubs.push(this.bus.on('stunt:trickDetected', this._onTrickBound));
