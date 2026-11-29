@@ -7527,6 +7527,7 @@ function remainShellMaterial(kind, family) {
     () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
       color: col, emissive: emi, emissiveIntensity: 0.55,
       roughness: 0.74, metalness: 0.12,
+      userData: { spacefaceBakedFacets: true },
     }), SHARED_MATERIAL_ROLE.HULL));
 }
 
@@ -7549,6 +7550,7 @@ function remainGlassMaterial(kind, family) {
     () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
       color: col, emissive: emi, emissiveIntensity: 0.6,
       roughness: 0.14, metalness: 0.05, transparent: true, opacity: 0.5,
+      userData: { spacefaceBakedFacets: true },
     }), SHARED_MATERIAL_ROLE.HULL));
 }
 
@@ -7564,7 +7566,8 @@ function bakeFacetedGeometry(geometry) {
 }
 
 function remainMesh(parent, geoKey, geoBuild, material, name, pos, rotY, extra = null) {
-  const facetedBuild = () => bakeFacetedGeometry(geoBuild());
+  const baked = material && material.userData && material.userData.spacefaceBakedFacets === true;
+  const facetedBuild = () => (baked ? bakeFacetedGeometry(geoBuild()) : geoBuild());
   const m = new THREE.Mesh(getGeometry(geoKey, facetedBuild), material);
   m.name = name;
   if (pos) m.position.set(pos[0], pos[1], pos[2]);
