@@ -1,0 +1,67 @@
+<!doctype html><meta charset="utf-8"><title>draw cost bench</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style>
+<script type="importmap">{"imports":{"three":"/three/three.module.js","three/webgpu":"/three/three.webgpu.js"}}</script>
+<script type="module">
+// 200 (or n) moving MeshStandardMaterial meshes, 4 geometries x 4 materials, 1920x1080 buffer.
+// Reports main-thread ms inside renderer.render() per frame. mode: webgl | webgl-instanced |
+// webgl-batched | webgpu | webgpu-instanced | webgpu-batched | webgpu-forcewebgl
+const P = new URLSearchParams(location.search); const mode = P.get('mode') || 'webgl'; const N = Number(P.get('n') || 200); const FRAMES = Number(P.get('frames') || 300);
+const out = { mode, n: N };
+try {
+  if (mode === 'none') throw new Error('idle page');
+  const gpuMode = mode.startsWith('webgpu');
+  const THREE = gpuMode ? await import('three/webgpu') : await import('three');
+  out.revision = THREE.REVISION;
+  const canvas = document.createElement('canvas'); document.body.appendChild(canvas);
+  let renderer;
+  if (gpuMode) {
+    renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL: mode === 'webgpu-forcewebgl' }); await renderer.init();
+    out.backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2 (fallback backend)';
+  } else {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); out.backend = 'WebGL2';
+    const g = renderer.getContext(); const e = g.getExtension('WEBGL_debug_renderer_info'); out.glRenderer = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : null;
+  }
+  renderer.setPixelRatio(1); renderer.setSize(1920, 1080, false);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x05070c);
+  const camera = new THREE.PerspectiveCamera(50, 1920 / 1080, 1, 2000); camera.position.set(0, 260, 0.01); camera.lookAt(0, 0, 0);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.4)); const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(60, 140, 40); scene.add(sun);
+  const geos = [new THREE.BoxGeometry(6, 3, 9, 8, 8, 8), new THREE.SphereGeometry(4, 28, 20), new THREE.TorusGeometry(4, 1.4, 16, 36), new THREE.CylinderGeometry(2.5, 3.5, 9, 32, 8)];
+  out.trisPerMesh = geos.map((g) => g.index.count / 3);
+  const mats = [0x9fb4c8, 0xc8743a, 0x3a8fc8, 0x55606e].map((c, i) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.2 + 0.2 * i, roughness: 0.75 - 0.15 * i }));
+  const dummy = new THREE.Object3D();
+  const spread = Math.sqrt(200 / Math.max(200, N));
+  const pose = (i, t) => { const a = i * 2.399963 + t * 0.2; const rr = 12 + 7.5 * Math.sqrt(i) * spread; dummy.position.set(Math.cos(a) * rr, Math.sin(i + t) * 3, Math.sin(a) * rr * 0.56); dummy.rotation.set(t + i, t * 0.7 + i, 0); dummy.updateMatrix(); return dummy.matrix; };
+  let update;
+  const kind = mode.replace(/^web(gl|gpu)-?/, '') || 'plain';
+  if (kind === 'instanced') {
+    // one InstancedMesh per geometry x material pair: 16 draws
+    const per = []; for (let i = 0; i < N; i++) { const k = (i % 4) * 4 + ((i >> 2) % 4); (per[k] || (per[k] = [])).push(i); }
+    const ims = per.map((ids, k) => { const im = new THREE.InstancedMesh(geos[k >> 2], mats[k & 3], ids.length); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; scene.add(im); return [im, ids]; });
+    update = (t) => { for (const [im, ids] of ims) { for (let j = 0; j < ids.length; j++) im.setMatrixAt(j, pose(ids[j], t)); im.instanceMatrix.needsUpdate = true; } };
+    out.expectedDraws = ims.length;
+  } else if (kind === 'batched') {
+    // one BatchedMesh per material: 4 draws (multi-draw), any geometry mix
+    const vtx = geos.reduce((s, g) => s + g.attributes.position.count, 0); const idx = geos.reduce((s, g) => s + g.index.count, 0);
+    const bms = mats.map((m) => { const bm = new THREE.BatchedMesh(Math.ceil(N / 4) + 4, vtx, idx, m); bm.frustumCulled = false; bm.perObjectFrustumCulled = false; bm.sortObjects = false; bm.gids = geos.map((g) => bm.addGeometry(g)); bm.ids = []; scene.add(bm); return bm; });
+    for (let i = 0; i < N; i++) { const bm = bms[(i >> 2) % 4]; bm.ids.push([bm.addInstance(bm.gids[i % 4]), i]); }
+    update = (t) => { for (const bm of bms) for (const [id, i] of bm.ids) bm.setMatrixAt(id, pose(i, t)); };
+    out.expectedDraws = bms.length;
+  } else {
+    const meshes = []; for (let i = 0; i < N; i++) { const m = new THREE.Mesh(geos[i % 4], mats[(i >> 2) % 4]); m.matrixAutoUpdate = false; scene.add(m); meshes.push(m); }
+    update = (t) => { for (let i = 0; i < N; i++) { meshes[i].matrix.copy(pose(i, t)); meshes[i].matrixWorldNeedsUpdate = true; } };
+    out.expectedDraws = N;
+  }
+  const render = []; const upd = []; const gaps = []; let f = 0; let last = 0; const WARM = 90;
+  const q = (arr, x) => { const s = [...arr].sort((u, v) => u - v); return +s[Math.min(s.length - 1, Math.floor(x * s.length))].toFixed(3); };
+  const mean = (arr) => +(arr.reduce((s, v) => s + v, 0) / arr.length).toFixed(3);
+  const finish = () => { out.renderMs = { mean: mean(render), p50: q(render, 0.5), p90: q(render, 0.9), min: q(render, 0) }; out.updateMs = { mean: mean(upd), p50: q(upd, 0.5) }; out.frameGapMs = { p50: q(gaps, 0.5), p90: q(gaps, 0.9) }; out.triangles = renderer.info.render.triangles; window.__result = out; };
+  const tick = (now) => {
+    const t = now / 1000; const a = performance.now(); update(t); const b = performance.now(); renderer.render(scene, camera); const c = performance.now();
+    if (f >= WARM) { upd.push(b - a); render.push(c - b); if (last) gaps.push(now - last); }
+    last = now; f++;
+    if (f === WARM + 10) out.calls = renderer.info.render.calls ?? renderer.info.render.drawCalls;
+    if (f < WARM + FRAMES) requestAnimationFrame(tick); else finish();
+  };
+  requestAnimationFrame(tick);
+} catch (e) { out.error = String(e && e.stack || e).slice(0, 500); window.__result = out; }
+</script>

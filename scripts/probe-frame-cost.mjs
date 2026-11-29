@@ -1,431 +1,1164 @@
-// Frame-cost probe (render lead, 2026-11-20). Boots the real game on a FIXED seed through the dev
-// launch routes, flies a scripted path, and records per presented frame: main-thread time by phase,
-// draw calls, triangles, programs, scene-graph census, GL call counts and a sampled CPU profile.
+// FRAME-COST probe: scripts/probe-owner-baseline.mjs (copied so the shared baseline probe stays untouched) plus the
+// diagnosis phases in scripts/lib/frameCostDiag.mjs and scripts/lib/frameCostOwnerAB.mjs. Measurement only.
+//   node scripts/fleet/game-lock.mjs run -- node scripts/probe-frame-cost.mjs --capture=swarm --start-round=6 --out=<dir> <phases>
+//   --frame-cost     CPU profile of steady fight, draw census, held-frame resolution experiment
+//   --perf-counters  boots with Tier-1 counters on; per-frame counter deltas + wasted-work ledger (timings distorted)
+//   --drs-ab         pins the dynamic-resolution scale in alternating blocks of the live fight
+//   --owner-ab       Chrome trace of the main thread, one owner class hidden per block, GPU ms per pass
+// The run ends when the requested phases are done.
+// OWNER BASELINE probe (measurement engineer, 2026-11-28). One honest capture of the desktop game as
+// the owner plays it: Electron, the default window renderer, a 1920x1080 drawing buffer (1536x864 CSS
+// px at 1.25), his saved video settings (copied read-only), a window that never takes focus, the
+// player's one-file sim worker, and a focused player's scheduling applied by hand (an unfocused
+// window never gets it from the shell).
 //
-// Measurement discipline: this machine's load swings 2-3x minute to minute. Never compare two
-// separate invocations. Give the variants to ONE invocation; it runs them interleaved
-// (A B A B ...), each in a fresh browser on the same seed, and reports per-variant medians and the
-// B/A ratio of each adjacent pair.
+//   node scripts/fleet/game-lock.mjs run -- node scripts/probe-owner-baseline.mjs \
+//     --capture=swarm|adventure|arena --out=<dir> [--profile=<name>] [--rounds=10] [--max-min=30]
+//     [--minutes=8] [--arenas=helios_core,asteroid_mill,...] [--no-invuln] [--analyze-only]
 //
-//   node scripts/fleet/game-lock.mjs run -- node scripts/probe-frame-cost.mjs \
-//     --route=adventure|swarm [--seed=4242] [--sector=sector_helios_prime] [--round=6] \
-//     [--variants="base:rfx=off;fix:"] [--reps=2] [--secs=20] [--profile=1] [--shots=1] [--tag=x]
+// swarm     title -> Swarm door -> Launch round 1 -> rounds 1..N through the ordinary screens. The
+//           pilot is invulnerable (bus event debug:invulnerable {probe:true}, re-sent every second)
+//           so the run measures flight. After round N the switch goes off, the ship dies, Run Over
+//           is captured, Again is pressed and Again -> control is timed.
+// adventure title -> New Game -> Launch -> the taught opening for --minutes.
+// arena     the Swarm launch seam, one arena after another in one boot; programs linked at each entry.
 //
-// A variant is `name:query` — the query is appended to the launch URL (e.g. rfx=off turns the
-// render-lead fixes off; see src/render/frameCostSwitches.js).
-import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { createServer as createNetServer } from 'node:net';
+// It never changes the frame cap, never pauses, never reads GPU timers. Everything is sampled in
+// the page and drained to <out>/raw.ndjson every 20 s, so a killed run still reports. Screenshots
+// and owner scans are stamped; the frame statistics are given with and without those windows.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, '..');
-// Queue plans: the game lock is first-come-first-served and the line can be long. A queued
-// invocation runs whatever .devshots/frame-cost/plan-<tag>.json holds when the lock is finally
-// granted (an array of argument arrays, run in order inside the same lock), so the measurement can
-// be refined while waiting without giving up the place in line.
-{
-  const tagArg = process.argv.find((x) => x.startsWith('--tag='));
-  const planFile = tagArg && !process.env.SF_FRAME_COST_IN_PLAN
-    ? path.join(ROOT, '.devshots', 'frame-cost', `plan-${tagArg.slice(6)}.json`) : null;
-  const { existsSync, readFileSync, renameSync } = await import('node:fs');
-  if (planFile && existsSync(planFile)) {
-    const plan = JSON.parse(readFileSync(planFile, 'utf8'));
-    renameSync(planFile, `${planFile}.ran`);
-    const { spawnSync } = await import('node:child_process');
-    for (const args of plan) {
-      console.log(`[frame-cost] plan step: ${args.join(' ')}`);
-      spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...args], { cwd: ROOT, stdio: 'inherit', env: { ...process.env, SF_FRAME_COST_IN_PLAN: '1' } });
-    }
-    process.exit(0);
-  }
-}
-const { loadPlaywright } = await import(pathToFileURL(path.join(ROOT, 'scripts/lib/load-playwright.mjs')).href);
-const arg =(n, d) => { const a = process.argv.find((x) => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : d; };
-const ROUTE = arg('route', 'adventure');
-const SEED = Number(arg('seed', 4242));
-const SECTOR = arg('sector', 'sector_helios_prime');
-const ROUND = arg('round', '6');
-const ARENA = arg('arena', '');
-const SECS = Number(arg('secs', 20));
-const SETTLE = Number(arg('settle', 6));
-const REPS = Number(arg('reps', 1));
-const PROFILE = arg('profile', '1') !== '0';
-const SHOTS = arg('shots', '1') !== '0';
-const GLCOUNT = arg('glcount', '1') !== '0';
-const TAG = arg('tag', ROUTE);
-// Per-pass CPU timers also switch on probe-only census work inside the renderer; off by default.
-const RENDERWORK = arg('renderwork', '0') === '1';
-// Integrated GPUs on Auto present at a 30 fps cap; an explicit cap (default 120 = display-limited)
-// shows the real headroom. --cap=0 keeps the game's own choice.
-const CAP = Number(arg('cap', 120));
-const VARIANTS = String(arg('variants', 'cur:')).split(';').filter(Boolean).map((v) => {
-  const i = v.indexOf(':');
-  return i < 0 ? { name: v, query: '' } : { name: v.slice(0, i), query: v.slice(i + 1) };
-});
-const OUT = path.join(ROOT, '.devshots', 'frame-cost', TAG);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
+  const m = a.match(/^--([^=]+)(?:=(.*))?$/);
+  return m ? [m[1], m[2] ?? true] : [a, true];
+}));
+const CAPTURE = String(argv.capture || 'swarm');
+const OUT = path.resolve(ROOT, String(argv.out || `.devshots/director/polish/baseline/${CAPTURE}`));
+const ROUNDS = Number(argv.rounds || 10);
+const MAX_MIN = Number(argv['max-min'] || 30);
+const MINUTES = Number(argv.minutes || 8);
+const INVULN = argv['no-invuln'] !== true;
+const START_ROUND = Number(argv['start-round'] || 1);
+const BOSS_CAP_S = Number(argv['boss-cap-s'] || 480);
+const UNTIL_S = argv['until-s'] ? Number(argv['until-s']) : null;
+const PROFILE = argv.profile ? String(argv.profile) : '';
+const FRAME_COST = argv['frame-cost'] === true;
+const PERF_COUNTERS = argv['perf-counters'] === true;
+const DRS_AB = argv['drs-ab'] === true;
+const OWNER_AB = argv['owner-ab'] === true;
+const FC_PROFILE_S = Number(argv['profile-s'] || 45);
+const ARENAS = String(argv.arenas || 'helios_core,asteroid_mill,cinder_sluice,the_hive,helios_core').split(',').filter(Boolean);
+const WANT = { w: 1536, h: 864, dpr: 1.25 };
+const FIXED_PORT = 41793; // a fixed origin so a named profile keeps its storage between boots
 mkdirSync(OUT, { recursive: true });
+const RAW = path.join(OUT, 'raw.ndjson');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((res, rej) => { const p = createNetServer(); p.once('error', rej); p.listen(0, '127.0.0.1', () => { const { port } = p.address(); p.close(() => res(port)); }); });
-
-function pct(values, p) {
+const log = (s) => console.log(`[baseline:${CAPTURE}] ${s}`);
+const pct = (values, p) => {
   const a = values.filter(Number.isFinite).sort((x, y) => x - y);
-  if (!a.length) return null;
-  return +a[Math.min(a.length - 1, Math.floor(p * (a.length - 1)))].toFixed(2);
-}
-const mean = (values) => { const a = values.filter(Number.isFinite); return a.length ? +(a.reduce((s, v) => s + v, 0) / a.length).toFixed(2) : null; };
+  return a.length ? +a[Math.min(a.length - 1, Math.floor(p * (a.length - 1)))].toFixed(1) : null;
+};
 
-// ---- CPU profile aggregation ---------------------------------------------------------------
-function summarizeProfile(profile, wallMs) {
-  const byId = new Map();
-  for (const n of profile.nodes) byId.set(n.id, n);
-  const parent = new Map();
-  for (const n of profile.nodes) for (const c of (n.children || [])) parent.set(c, n.id);
-  const keyOf = (n) => {
-    const f = n.callFrame;
-    const file = (f.url || '').replace(/^.*\/(src|node_modules|vendor)\//, '$1/').replace(/\?.*$/, '');
-    return `${f.functionName || '(anon)'} ${file}:${f.lineNumber + 1}`;
-  };
-  const self = new Map();
-  const incl = new Map();
-  const samples = profile.samples || [];
-  const deltas = profile.timeDeltas || [];
-  let total = 0;
-  for (let i = 0; i < samples.length; i++) {
-    const dt = (deltas[i + 1] ?? deltas[i] ?? 0) / 1000; // ms
-    total += dt;
-    const leaf = byId.get(samples[i]);
-    if (!leaf) continue;
-    const lk = keyOf(leaf);
-    self.set(lk, (self.get(lk) || 0) + dt);
-    const seen = new Set();
-    for (let id = samples[i]; id != null; id = parent.get(id)) {
-      const k = keyOf(byId.get(id));
-      if (seen.has(k)) continue;
-      seen.add(k);
-      incl.set(k, (incl.get(k) || 0) + dt);
-    }
-  }
-  const per = (ms) => +(ms / Math.max(1, wallMs) * 1000).toFixed(2); // ms per wall second
-  const top = (m, n) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => ({ fn: k, msPerSec: per(v) }));
-  return { totalMsPerSec: per(total), self: top(self, 60), inclusive: top(incl, 120) };
+if (argv['analyze-only'] === true) {
+  const report = JSON.parse(readFileSync(path.join(OUT, 'report.json'), 'utf8'));
+  analyze(report);
+  writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
+  console.log(summaryText(report));
+  process.exit(0);
 }
 
-async function runOnce(chromium, variant, rep) {
-  const port = await freePort();
-  const server = spawn(process.execPath, ['server.js', String(port)], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, SPACEFACE_PLAYER_STORE_DIR: '', SPACEFACE_USER_CONTENT_DIR: '' } });
-  const label = `${variant.name}-r${rep}`;
-  const result = { variant: variant.name, rep, query: variant.query, errors: [] };
-  let browser;
+const { requireGameLock } = await import('./lib/gameLockOwnership.mjs');
+requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/probe-frame-cost.mjs');
+const { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch, buildIsolatedElectronEnv } = await import('./lib/electronTestIsolation.mjs');
+const launchProtocol = (await import('./lib/electronLaunchProtocol.cjs')).default;
+const { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker, createElectronProcessMonitor } = await import('./lib/alphaLiveBaselineElectronContracts.mjs');
+const { loadPlaywright } = await import('./lib/load-playwright.mjs');
+const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
+const { installFirstLightPromptHandler, answerFirstRunPrompt, dismissCinematicIntro } = await import('./player-truth/routes.mjs');
+const { createHand, HAND_KEYS } = await import('./lib/playHand.mjs');
+const processScheduling = createRequire(import.meta.url)('./lib/processScheduling.cjs');
+Object.assign(HAND_KEYS, { KeyF: { key: 'f', vk: 70 }, KeyE: { key: 'e', vk: 69 }, KeyX: { key: 'x', vk: 88 }, Enter: { key: 'Enter', vk: 13 } });
+
+function readOwnerSettings() {
   try {
-    const q = new URLSearchParams();
-    if (ROUTE === 'swarm') { q.set('swarmRound', ROUND); if (ARENA) q.set('swarmArena', ARENA); } else { q.set('sector', SECTOR); q.set('seed', String(SEED)); }
-    for (const [k, v] of new URLSearchParams(variant.query)) q.set(k, v);
-    const url = `http://127.0.0.1:${port}/?${q}`;
-    for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/`)).ok) break; } catch {} await sleep(150); }
-    browser = await chromium.launch({ headless: false, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'] });
-    const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, deviceScaleFactor: 1.25 });
-    const page = await ctx.newPage();
-    page.on('pageerror', (e) => { if (result.errors.length < 20) result.errors.push(String(e.message || e).slice(0, 300)); });
-    await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch {} });
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 180000 });
-    const t0 = Date.now();
-    for (;;) {
-      const st = await page.evaluate(() => { const s = window.SF.state; return { flight: s.mode === 'flight' && Number.isFinite(s.render && s.render.firstPlayableFrameAt), mode: s.mode }; }).catch(() => ({}));
-      if (st.flight) break;
-      if (ROUTE === 'swarm') {
-        // The checkpoint start opens the armory; press its launch button like a player.
-        await page.evaluate(() => {
-          const n = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-          const b = [...document.querySelectorAll('#screens button')].find((x) => x.offsetParent && !x.disabled && /^(Launch round \d+|Launch|Keep current loadout|Continue)/.test(n(x.textContent)));
-          if (b) b.click();
-        }).catch(() => {});
-      }
-      if (Date.now() - t0 > 400000) throw new Error(`no flight (mode ${st.mode})`);
-      await sleep(1000);
-    }
-    // Early Swarm rounds open the armory over flight: the scene draws nothing until the round is
-    // launched. Keep pressing the launch button until frames actually draw (or give up after 90 s).
-    if (ROUTE === 'swarm') {
-      const drawT0 = Date.now();
-      for (;;) {
-        const calls = await page.evaluate(() => { const d = window.__THREE_GAME_DIAGNOSTICS__; return d && d.info ? d.info.calls : 0; }).catch(() => 0);
-        if (calls > 0) break;
-        await page.evaluate(() => {
-          const n = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-          const b = [...document.querySelectorAll('#screens button, button')].find((x) => x.offsetParent && !x.disabled && /^(Launch round \d+|Launch|Keep current loadout|Continue|Start round|Begin|Fight)/i.test(n(x.textContent)));
-          if (b) b.click();
-        }).catch(() => {});
-        if (Date.now() - drawT0 > 90000) { result.errors.push('no draws after launch'); break; }
-        await sleep(1000);
-      }
-    }
-    result.loadS = +((Date.now() - t0) / 1000).toFixed(1);
-    // What state is this? A round that is still in its armory, paused on a pick, or between waves is
-    // flight mode with the clock stopped and nothing drawn: its 1.5 ms 'frame' is not a fight.
-    const fightState = () => page.evaluate(() => {
-      const S = window.SF.state; const d = window.__THREE_GAME_DIAGNOSTICS__;
-      let ships = 0; try { for (const e of S.entities.values()) if (e && e.type === 'ship' && e.id !== S.playerId && e.alive !== false) ships++; } catch {}
-      return { mode: S.mode, timeScale: S.timeScale, screens: (S.ui && S.ui.screenStack ? S.ui.screenStack.map((x) => (x && x.id) || String(x)) : []), docked: !!(S.ui && S.ui.docked),
-        veil: !!(S.render && S.render.flightVeilHoldsSim), drawCalls: d && d.info ? d.info.calls : null, ships, wave: S.run ? S.run.wave : null, arena: S.run ? S.run.arenaId : null, simTime: S.simTime };
-    }).catch((e) => ({ err: String(e) }));
-    const liveFight = (s) => s && s.mode === 'flight' && s.timeScale > 0 && s.drawCalls > 0 && !s.veil && (ROUTE !== 'swarm' || s.ships > 0);
-    result.stateAtStart = await fightState();
-    for (let i = 0; i < 60 && !liveFight(result.stateAtStart); i++) {
-      await page.evaluate(() => {
-        const n = (s) => String(s || '').replace(/s+/g, ' ').trim();
-        const all = [...document.querySelectorAll('#screens button, #screens [role="button"]')].filter((x) => x.offsetParent && !x.disabled);
-        const b = all.find((x) => /TAKE$/i.test(n(x.textContent))) || all.find((x) => /^(Launch round d+|Launch|Keep current loadout|Continue|Resume|Start round|Begin|Fight)/i.test(n(x.textContent)));
-        if (b) b.click();
-      }).catch(() => {});
-      await sleep(1000);
-      result.stateAtStart = await fightState();
-    }
-    console.log(`[frame-cost] ${label} state at start: ${JSON.stringify(result.stateAtStart)}`);
-    if (!liveFight(result.stateAtStart)) throw new Error(`not a live fight, nothing measured: ${JSON.stringify(result.stateAtStart)}`);
-    await page.mouse.move(1000, 380);
-    result.setup = await page.evaluate((cap) => {
-      const S = window.SF.state;
-      const v = S.settings && S.settings.video;
-      if (cap > 0 && v) { v.frameCap = cap; try { window.SF.bus.emit('settings:changed', { section: 'video', key: 'frameCap' }); } catch {} }
-      return { gpu: S.render.gpu || null, preset: v && v.qualityPreset, qualityMode: v && v.qualityMode, frameCap: v && v.frameCap,
-        shadows: v && v.shadows, dynamicResolution: v && v.dynamicResolution, pixelRatioCap: v && v.pixelRatioCap, renderScale: v && v.renderScale };
-    }, CAP).catch((e) => ({ err: String(e) }));
-    await sleep(SETTLE * 1000);
+    const { resolvePlayerSaveDir } = createRequire(import.meta.url)('./lib/playerSaveStore.cjs');
+    const text = readFileSync(path.join(resolvePlayerSaveDir(process.env), 'sf.settings.profile.v1.json'), 'utf8');
+    return { text, parsed: JSON.parse(text) };
+  } catch (_) { return null; }
+}
+const ownerSettings = readOwnerSettings();
+function cpuTimes() {
+  let idle = 0; let total = 0;
+  for (const c of os.cpus()) { for (const v of Object.values(c.times)) total += v; idle += c.times.idle; }
+  return { idle, total };
+}
+const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (_) { return ''; } };
 
-    // ---- in-page recorder ----
-    await page.evaluate((renderWork) => {
-      const S = window.SF.state;
-      const perf = S.perfRuntime;
-      try { if (renderWork && perf && perf.setRenderWorkEnabled) perf.setRenderWorkEnabled(true); } catch {}
-      try { perf && perf.resetStats && perf.resetStats(); } catch {}
-      // Async GPU timer queries (no CPU stall); unavailable on some Chrome builds.
-      try { const g = S.render.gpuTimers; if (g && g.setEnabled) { g.reset && g.reset(); g.setEnabled(true); } } catch {}
-      const diag = window.__THREE_GAME_DIAGNOSTICS__ || null;
-      const R = { frames: [], last: performance.now(), on: true, sample: {}, gl: null };
-      window.__fc = R;
-      const loop = () => {
-        if (!R.on) return;
-        const now = performance.now();
-        const f = { dt: +(now - R.last).toFixed(2) };
-        R.last = now;
-        try {
-          if (perf && perf.readFrameSample) {
-            const s = perf.readFrameSample(R.sample);
-            f.cb = s.callbackMs; f.untracked = s.untrackedMs; f.render = s.renderMs; f.pres = s.presentationMs;
-            f.vfx = s.vfxMs; f.ui = s.uiMs; f.sim = s.simMs; f.feel = s.feelMs;
-          }
-          if (diag && diag.info) { f.calls = diag.info.calls; f.tris = diag.info.triangles; }
-          const r = S.render && S.render.renderer;
-          if (r && r.info) f.programs = Array.isArray(r.info.programs) ? r.info.programs.length : null;
-          if (R.gl) { f.gl = R.gl.counts; R.gl.counts = {}; }
-        } catch (e) { f.err = String(e.message || e); }
-        R.frames.push(f);
-        requestAnimationFrame(loop);
-      };
-      requestAnimationFrame(loop);
-    }, RENDERWORK);
+const baseEnv = {
+  ...process.env,
+  SPACEFACE_EVIDENCE_SHOW_INACTIVE: '1',
+  SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: '1',
+  SPACEFACE_EVIDENCE_PLAYER_WORKER_BUNDLE: '1',
+  SPACEFACE_EVIDENCE_CONTENT_SIZE: `${WANT.w}x${WANT.h}`,
+};
+let iso;
+if (PROFILE) {
+  const root = launchProtocol.electronEvidenceProfileRoot(os.tmpdir());
+  mkdirSync(root, { recursive: true });
+  const safe = PROFILE.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'baseline';
+  let h = 2166136261;
+  for (const c of `owner-baseline-${safe}`) { h = (h ^ c.charCodeAt(0)) * 16777619; h >>>= 0; }
+  const userDataDir = path.resolve(path.join(root, `probe-owner-baseline-${safe}-${h.toString(36).padStart(6, '0').slice(-6)}`));
+  const existed = existsSync(userDataDir);
+  mkdirSync(userDataDir, { recursive: true });
+  iso = { options: { args: ['.'], cwd: ROOT, timeout: 180_000, env: buildIsolatedElectronEnv({ baseEnv, userDataDir, port: FIXED_PORT }) },
+    persistent: true, userDataDir, existed, cleanup() { return true; } };
+} else {
+  iso = createIsolatedElectronLaunch({ root: ROOT, taskId: `owner-baseline-${CAPTURE}`, timeout: 180_000, baseEnv });
+}
 
-    // ---- scripted flight: the same key schedule every run ----
-    const keyLeg = async (key, ms) => { await page.keyboard.down(key); await sleep(ms); await page.keyboard.up(key); };
-    const flightStart = Date.now();
-    let profile = null;
-    let cdp = null;
-    const shots = [];
-    const flying = (async () => {
-      await page.keyboard.down('KeyW');
-      if (ROUTE === 'swarm') await page.mouse.down();
-      let i = 0;
-      while (Date.now() - flightStart < SECS * 1000) {
-        await sleep(1800);
-        await keyLeg(i % 4 === 3 ? 'KeyA' : 'KeyD', 500);
-        i += 1;
+const report = { schema: 'spaceface.ownerBaseline.v1', capture: CAPTURE, startedAt: new Date().toISOString(),
+  commit: git('rev-parse', '--short=10', 'HEAD'), dirtyTrackedFiles: git('status', '--porcelain', '--untracked-files=no').split(/\r?\n/).filter(Boolean).length,
+  profile: PROFILE ? { name: PROFILE, dir: path.basename(iso.userDataDir), existedBeforeThisBoot: iso.existed } : { name: null, cold: true },
+  invulnerable: CAPTURE !== 'adventure' && INVULN, times: {}, notes: [], errors: [], frames: [], obs: [], marks: [], scheduling: [] };
+writeFileSync(RAW, '');
+let app = null; let page = null; let cdp = null; let hand = null; let ownedRuntime = null;
+let pageClockOffset = 0; // page performance.now() = Date.now() + offset
+const toPage = (dateMs) => dateMs + pageClockOffset;
+const mark = (name, extra = {}) => { const m = { name, at: Date.now(), ...extra }; report.marks.push(m); log(`mark ${name} ${JSON.stringify(extra)}`); return m.at; };
+let shotN = 0; let shotFailures = 0; const statusLag = [];
+async function shot(label, extra = {}) {
+  const file = `${String(shotN++).padStart(3, '0')}-${label.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)}.png`;
+  const a = Date.now();
+  // The browser process copies the last composited frame: the page's own thread is not asked to draw.
+  // (page.screenshot took 12-60 s in live flight and stalled every other call behind it.)
+  const png = await Promise.race([
+    app.evaluate(async ({ BrowserWindow }) => { const img = await BrowserWindow.getAllWindows()[0].webContents.capturePage(); return img.toPNG().toString('base64'); }),
+    sleep(8000).then(() => null),
+  ]).catch(() => null);
+  const b = Date.now();
+  if (png) writeFileSync(path.join(OUT, 'frames', file), Buffer.from(png, 'base64'));
+  else { shotFailures++; if (shotFailures <= 5) report.notes.push(`screenshot ${label} failed or took over 8 s`); return; }
+  report.obs.push({ kind: 'screenshot', from: toPage(a), to: toPage(b) });
+  report.frames.push({ file, label, at: a, ms: b - a, ...extra });
+}
+mkdirSync(path.join(OUT, 'frames'), { recursive: true });
+
+// ------------------------------------------------------------------ in-page recorder
+function installRecorder(invulnOn) {
+  const S = window.SF.state;
+  const renderOwner = window.SF.registry?.get('render');
+  const helpers = window.SF.ctx?.helpers;
+  const B = { rows: [], mirror: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], ships: {}, standIns: {}, censusMax: { onScreenStandIns: 0, solidUndrawn600: 0 },
+    kills: [], zeroHolds: [], zeroOpen: null, keys: Object.create(null),
+    on: true, seenPrograms: -1, sample: {}, last: {}, invuln: invulnOn, hullMin: null };
+  window.__bl = B;
+  window.addEventListener('keydown', (e) => { if (e && e.code) B.keys[e.code] = true; }, true);
+  window.addEventListener('keyup', (e) => { if (e && e.code) B.keys[e.code] = false; }, true);
+  window.addEventListener('blur', () => { B.keys = Object.create(null); });
+  const live = () => S.mode === 'flight' && S.timeScale > 0 && !(S.ui && S.ui.docked === true)
+    && !(S.render && S.render.flightVeilHoldsSim === true);
+  const playable = () => Number.isFinite(S.render && S.render.firstPlayableFrameAt);
+  const wave = () => (S.run && Number.isInteger(S.run.wave) ? S.run.wave : null);
+  const phase = () => (S.run ? S.run.phase || null : null);
+  const ev = (kind, data) => { if (B.events.length < 20000) B.events.push({ t: +performance.now().toFixed(1), kind, wave: wave(), phase: phase(), ...data }); };
+  const laneNow = () => { try { return window.SF.simLaneDiag() || null; } catch (_) { return null; } };
+  window.SF.bus.on('entity:killed', (p) => {
+    if (!p || p.id === S.playerId || B.kills.length >= 4096) return;
+    const g = laneNow(); const c = g?.workerClockLastDiagnostics || {};
+    const mirrorSim = Number.isFinite(S.simTime) ? S.simTime : null;
+    const poseSim = Number.isFinite(g?.poseTable?.simTime) ? g.poseTable.simTime : null;
+    const emitSim = Number.isFinite(p.simTime) ? p.simTime : null;
+    // Events replay before the reliable mirror's simTime is advanced to this reply's end. The
+    // latest-wins pose table carries the worker's freshest completed sim time independently, so
+    // it is the closer authoritative clock at the instant the main thread can show the fact.
+    const clockSim = poseSim ?? mirrorSim;
+    const wallNow = Date.now();
+    B.kills.push({ t: +performance.now().toFixed(1), id: p.id, killer: p.killerId ?? null, type: p.type ?? null,
+      wave: wave(), phase: phase(), emitSim, mirrorSim, poseSim,
+      latencyMs: emitSim != null && clockSim != null ? +Math.max(0, (clockSim - emitSim) * 1000).toFixed(1) : null,
+      emitWallMs: Number.isFinite(p.emitWallMs) ? p.emitWallMs : null,
+      wallLatencyMs: Number.isFinite(p.emitWallMs) ? Math.max(0, wallNow - p.emitWallMs) : null,
+      reliableGameplayFact: p.reliableGameplayFact === true, earlyGameplayFact: p.earlyGameplayFact === true,
+      pictureCaptured: p.pictureCaptured === true,
+      gap: g?.msSinceLastAppliedReply ?? null, replyQueue: g?.replyQueue?.pending ?? null,
+      unacked: c.unacked ?? null, awaitingAck: c.awaitingAck === true, backpressured: c.backpressured === true,
+      retainedRows: c.retainedRows ?? null, shedEvents: c.shedEvents ?? null });
+  });
+  const shallowKeys = (o, keys) => { const out = {}; for (const k of keys) if (o && o[k] !== undefined) out[k] = o[k]; return out; };
+  const attachmentRows = () => {
+    const rows = []; const byId = S.combat && S.combat.attachments && S.combat.attachments.byId;
+    try {
+      const entries = byId instanceof Map ? byId.entries() : Object.entries(byId || {});
+      for (const [id, a] of entries) {
+        if (rows.length >= 12) break;
+        rows.push({ id, ownerId: a?.ownerId ?? a?.actorId ?? null, targetId: a?.targetId ?? a?.entityId ?? null,
+          kind: a?.kind ?? a?.type ?? null, state: a?.state ?? a?.phase ?? null, mass: a?.mass ?? null,
+          attached: a?.attached !== false });
       }
-      if (ROUTE === 'swarm') await page.mouse.up().catch(() => {});
-      await page.keyboard.up('KeyW');
-    })();
-    if (SHOTS) {
-      for (const at of [3, Math.round(SECS * 0.6)]) {
-        const wait = flightStart + at * 1000 - Date.now();
-        if (wait > 0) await sleep(wait);
-        const file = `${TAG}-${label}-t${at}.png`;
-        await page.screenshot({ path: path.join(OUT, file) }).catch(() => {});
-        shots.push(file);
+    } catch (_) { /* diagnostic only */ }
+    return rows;
+  };
+  const refreshWorkerTruth = () => {
+    const now = performance.now();
+    if (now - (B.workerTruthRequestedAt || 0) < 400 || B.workerTruthInFlight) return;
+    if (typeof window.SF.laneRpc !== 'function') return;
+    B.workerTruthRequestedAt = now; B.workerTruthInFlight = true;
+    Promise.resolve(window.SF.laneRpc('probeState', { entityId: S.playerId })).then((r) => {
+      if (r && r.ok !== false && r.result) B.workerTruth = r.result;
+    }).catch(() => {}).finally(() => { B.workerTruthInFlight = false; });
+  };
+  const truthSlice = () => {
+    const wt = B.workerTruth;
+    if (!wt) return null;
+    const pl = wt.player || {};
+    return { tick: wt.tick ?? null, simTime: wt.simTime ?? null,
+      input: wt.input ? { ...wt.input } : null,
+      ui: wt.ui ? { ...wt.ui } : null,
+      player: { vx: pl.vx ?? null, vz: pl.vz ?? null, sleeping: pl.physicsSleeping === true,
+        control: pl.control ? { ...pl.control } : null,
+        native: pl.native ? { velocity: pl.native.velocity ? { ...pl.native.velocity } : null,
+          sleeping: pl.native.sleeping === true, mass: pl.native.mass ?? null } : null },
+      flight: wt.flight ? { name: wt.flight.name ?? null, diag: wt.flight.diag ? { ...wt.flight.diag } : null } : null };
+  };
+  const domSlice = () => {
+    const body = document.body;
+    const ae = document.activeElement;
+    const visibleButtons = [...document.querySelectorAll('#screens button, #screens [role="button"], #ui-root button, #ui-root [role="button"]')]
+      .filter((x) => x.offsetParent && !x.disabled).slice(0, 6)
+      .map((x) => String(x.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40));
+    return { bodyClass: body ? body.className : null,
+      activeElement: ae ? { tag: ae.tagName, role: ae.getAttribute?.('role') || null,
+        id: ae.id || null, cls: String(ae.className || '').slice(0, 100), tabIndex: ae.getAttribute?.('tabindex') ?? null,
+        text: String(ae.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40) } : null,
+      visibleButtons };
+  };
+  const zeroDiag = (me, speed) => {
+    const g = laneNow(); const c = g?.workerClockLastDiagnostics || {}; const inp = S.input || {};
+    return { input: shallowKeys(inp, ['moveX', 'moveZ', 'turnIntent', 'fire', 'boost', 'brake', 'blocked', 'aimIntentActive']),
+      workerTruth: truthSlice(), dom: domSlice(),
+      physicalW: B.keys.KeyW === true, physicalArrowUp: B.keys.ArrowUp === true,
+      controlScheme: S.settings?.gameplay?.controlScheme ?? null,
+      mode: S.mode, timeScale: S.timeScale, docked: S.ui?.docked === true, dockInRange: S.ui?.dockInRange === true,
+      screenDepth: Array.isArray(S.ui?.screenStack) ? S.ui.screenStack.length : null,
+      speed: +speed.toFixed(3), vel: me?.vel ? { x: +((me.vel.x || 0).toFixed(3)), z: +((me.vel.z || 0).toFixed(3)) } : null,
+      workerVel: g?.poseTable?.playerPose ? { x: +(g.poseTable.playerPose.vx || 0).toFixed(3), z: +(g.poseTable.playerPose.vz || 0).toFixed(3),
+        speed: +(g.poseTable.playerPose.speed || 0).toFixed(3) } : null,
+      poseTick: g?.poseTable?.tick ?? null, poseSim: g?.poseTable?.simTime ?? null, poseAgeMs: g?.poseTable?.ageMs ?? null,
+      tick: S.tick ?? null, sim: S.simTime ?? null,
+      tether: shallowKeys(S.player?.tether, ['active', 'phase', 'mode', 'targetId', 'count', 'latched', 'attached', 'reeling']),
+      attachments: attachmentRows(),
+      drill: shallowKeys(S.drill || S.mining || {}, ['active', 'state', 'phase', 'asteroidId', 'engaged']),
+      flightMode: shallowKeys(me?.flight || me?.data?.flight || {}, ['mode', 'state', 'capture', 'captured', 'disabled']),
+      flightV3: (() => { try { return window.__SF_FLIGHT_V3__?.getReport?.() ?? null; } catch (_) { return null; } })(),
+      autopilot: shallowKeys(S.input?.autopilot === true ? {} : (S.input?.autopilot || {}), ['active', 'state', 'phase', 'targetId', 'arrived']),
+      replyGap: g?.msSinceLastAppliedReply ?? null, replyQueue: g?.replyQueue?.pending ?? null,
+      unacked: c.unacked ?? null, appliedCommandSequence: c.appliedCommandSequence ?? null,
+      pendingCommands: c.pendingCommands ?? null, backpressured: c.backpressured === true };
+  };
+  const ownersOf = (wrappers) => {
+    const set = new Set(wrappers); const rows = [];
+    const scene = S.render.scene; const r = S.render.renderer;
+    if (!scene) return rows;
+    scene.traverse((o) => {
+      if (rows.length >= 60 || !o.material) return;
+      for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+        let rec = null;
+        try { rec = r.properties.get(m); } catch (_) { continue; }
+        if (!rec) continue;
+        let hit = rec.currentProgram && set.has(rec.currentProgram) ? rec.currentProgram : null;
+        if (!hit && rec.programs && rec.programs.values) for (const v of rec.programs.values()) if (set.has(v)) { hit = v; break; }
+        if (!hit) continue;
+        let root = o; while (root.parent && root.parent !== scene) root = root.parent;
+        rows.push({ program: hit.id, object: String(o.name || o.type).slice(0, 48), root: String(root.name || root.type).slice(0, 60),
+          material: String(m.name || m.type).slice(0, 40), type: m.type, inst: !!o.isInstancedMesh });
+        break;
+      }
+    });
+    return rows;
+  };
+  const loop = (now) => {
+    if (!B.on) return;
+    const isLive = live();
+    const perf = S.perfRuntime; let cb = 0; let rnd = 0; let ui = 0;
+    if (perf && perf.readFrameSample) { const s = perf.readFrameSample(B.sample); cb = s.callbackMs || 0; rnd = s.renderMs || 0; ui = s.uiMs || 0; }
+    const fence = renderOwner?._snapshotFence;
+    const presented = fence?.packCount > 0 ? fence.presentedTimeS : NaN;
+    B.rows.push(+now.toFixed(2), (S.render && S.render.worldSubmittedFrames) | 0, (isLive ? 1 : 0) | (playable() ? 2 : 0),
+      +(Number.isFinite(presented) ? presented : (S.simTime || 0)).toFixed(4), +cb.toFixed(2), +rnd.toFixed(2), +ui.toFixed(2));
+    // Mirror age: how far the main-thread state mirror (what reply-paced layers read) trails the
+    // presented clock the ships are drawn at. A layer reading the mirror freezes for this long.
+    if (isLive && Number.isFinite(presented) && Number.isFinite(S.simTime) && B.mirror.length < 400000) {
+      B.mirror.push(+now.toFixed(1), +((presented - S.simTime) * 1000).toFixed(1));
+    }
+    const r = S.render && S.render.renderer;
+    const n = r && r.info && r.info.programs ? r.info.programs.length : -1;
+    if (n >= 0) {
+      if (B.seenPrograms < 0) B.seenPrograms = n;
+      else if (n > B.seenPrograms) {
+        const fresh = r.info.programs.slice(B.seenPrograms);
+        B.seenPrograms = n;
+        const t0 = performance.now();
+        let owners = [];
+        try { owners = ownersOf(fresh); } catch (_) { /* diagnostic only */ }
+        const t1 = performance.now();
+        B.obs.push({ kind: 'owner-scan', from: t0, to: t1 });
+        B.programs.push({ t: +now.toFixed(1), live: isLive, playable: playable(), veil: S.render.flightVeilHoldsSim === true, mode: S.mode,
+          wave: wave(), phase: phase(), arena: (S.run && S.run.arenaId) || null, total: n, count: fresh.length, scanMs: +(t1 - t0).toFixed(1),
+          names: fresh.map((p) => `${String(p.name || '')}|${String(p.cacheKey || '').split(',').slice(0, 2).join(',')}`.slice(0, 90)).slice(0, 24), owners });
+      } else if (n < B.seenPrograms) B.seenPrograms = n;
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        const end = e.startTime + e.duration;
+        B.loaf.push({ at: +e.startTime.toFixed(1), ms: +e.duration.toFixed(1), blocking: Math.round(e.blockingDuration || 0),
+          layoutMs: e.styleAndLayoutStart ? +(end - e.styleAndLayoutStart).toFixed(1) : 0, live: live(), wave: wave(),
+          scripts: (e.scripts || []).map((x) => ({ ms: +x.duration.toFixed(1), invoker: String(x.invoker || '').slice(0, 80), type: x.invokerType,
+            fn: x.sourceFunctionName || '', url: String(x.sourceURL || '').replace(/^.*\/(src|scripts|vendor)\//, '$1/').replace(/^https?:\/\/[^/]+\//, '').replace(/\?.*$/, ''),
+            forcedLayoutMs: +(x.forcedStyleAndLayoutDuration || 0).toFixed(1) })).sort((a, b) => b.ms - a.ms).slice(0, 4) });
+      }
+    }).observe({ type: 'long-animation-frame', buffered: false });
+    B.loafOk = true;
+  } catch (err) { B.loafOk = String(err); }
+  try {
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) B.tasks.push([+e.startTime.toFixed(1), +e.duration.toFixed(1), live() ? 1 : 0]); })
+      .observe({ type: 'longtask', buffered: false });
+  } catch (_) { /* optional */ }
+  let k = 0;
+  const shallow = (o) => { const out = {}; if (!o || typeof o !== 'object') return out; for (const [key, v] of Object.entries(o)) { if (v == null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') out[key] = v; else if (typeof v === 'object' && !Array.isArray(v)) { const ks = Object.keys(v); if (ks.length <= 16) out[key] = ks.filter((x) => v[x] != null && v[x] !== false).join(','); } } return out; };
+  B.timer = setInterval(() => {
+    let g = null; try { g = window.SF.simLaneDiag(); } catch (_) { /* no lane yet */ }
+    const pt = g && g.poseTable; const c = (g && g.workerClockLastDiagnostics) || {}; const pw = c.perfWindow || null;
+    const me = S.entities && S.entities.get ? S.entities.get(S.playerId) : null;
+    const row = { t: +performance.now().toFixed(1), live: live(), sim: pt && pt.active ? pt.simTime : S.simTime, cap: (S.render && S.render.frameCap) || 0,
+      pw: pw ? pw.index : null, stepP50: pw ? pw.stepMsP50 : null, stepP95: pw ? pw.stepMsP95 : null, workP95: pw ? pw.workMsP95 : null,
+      cP50: pw ? pw.completeStepMsP50 ?? null : null, cP95: pw ? pw.completeStepMsP95 ?? null : null, cP99: pw ? pw.completeStepMsP99 ?? null : null, cMax: pw ? pw.completeStepMsMax ?? null : null,
+      cN: pw ? pw.completeStepSamples ?? null : null, gap: g ? g.msSinceLastAppliedReply ?? null : null,
+      applyMs: g ? g.workerApplyMs ?? null : null,
+      replyEvents: g?.workerLastReplyWork?.events ?? null, replyDomain: g?.workerLastReplyWork?.domainUpdates ?? null,
+      replyVitals: g?.workerLastReplyWork?.entityVitals ?? null, replyJournal: g?.workerLastReplyWork?.journalRecords ?? null,
+      replySteps: g?.workerLastReplyWork?.stepsExecuted ?? null,
+      queue: g?.replyQueue?.pending ?? null, workerUnacked: c.unacked ?? null, workerRetained: g?.poseTable?.workerRetained ?? null,
+      batchedReplies: c.batchedEmptyReplies ?? null, shedEvents: c.shedEvents ?? null,
+      fastFacts: g?.combatDrawPackets?.requiredGameplayFactsReceived ?? null,
+      earlyKills: g?.combatDrawPackets?.earlyKillFactsEmitted ?? null,
+      factRefusals: g?.combatDrawPackets?.requiredOutcomeAdmissionRefusals ?? null };
+    if (me && Number.isFinite(me.hull)) { if (B.hullMin == null || me.hull < B.hullMin) B.hullMin = me.hull; }
+    if (live() && me && me.vel) {
+      const spd = Math.hypot(me.vel.x || 0, me.vel.z || 0);
+      const wHeld = B.keys.KeyW === true || B.keys.ArrowUp === true;
+      if (wHeld && spd < 0.5) {
+        refreshWorkerTruth();
+        const d = zeroDiag(me, spd);
+        if (!B.zeroOpen) B.zeroOpen = { openedAt: row.t, first: d, last: d, ms: 0 };
+        else { B.zeroOpen.last = d; B.zeroOpen.ms = row.t - B.zeroOpen.openedAt; }
+      } else if (B.zeroOpen) {
+        B.zeroOpen.ms = row.t - B.zeroOpen.openedAt;
+        if (B.zeroOpen.ms >= 150 && B.zeroHolds.length < 128) B.zeroHolds.push(B.zeroOpen);
+        B.zeroOpen = null;
       }
     }
-    // CPU profile over the middle of the flight, clear of the screenshots' own cost.
-    if (PROFILE) {
-      const wait = flightStart + Math.round(SECS * 0.6 + 1) * 1000 - Date.now();
-      if (wait > 0) await sleep(wait);
-      cdp = await ctx.newCDPSession(page);
-      await cdp.send('Profiler.enable');
-      await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
-      const pt0 = Date.now();
-      await cdp.send('Profiler.start');
-      await page.evaluate(() => { window.__fc.profFrom = window.__fc.frames.length; });
-      await sleep(Math.min(6000, Math.max(2000, SECS * 1000 * 0.25)));
-      await page.evaluate(() => { window.__fc.profTo = window.__fc.frames.length; });
-      const r = await cdp.send('Profiler.stop');
-      const wallMs = Date.now() - pt0;
-      profile = summarizeProfile(r.profile, wallMs);
-      // Raw profile for drill-down (scripts/probe-frame-cost-tree.mjs) or DevTools.
-      writeFileSync(path.join(OUT, `${label}.cpuprofile`), JSON.stringify({ ...r.profile, wallMs }));
-    }
-    await flying;
-    // Short GL-count window after the timed flight (wrapping distorts timing; counts only).
-    let glFrames = [];
-    if (GLCOUNT) {
-      await page.evaluate(() => {
-        const r = window.SF.state.render.renderer;
-        const gl = r.getContext();
-        const names = ['useProgram', 'bindTexture', 'activeTexture', 'bindVertexArray', 'bindBuffer', 'bindFramebuffer', 'bufferSubData', 'bufferData', 'texImage2D', 'texSubImage2D',
-          'uniform1f', 'uniform1i', 'uniform2f', 'uniform3f', 'uniform4f', 'uniform1fv', 'uniform2fv', 'uniform3fv', 'uniform4fv', 'uniformMatrix3fv', 'uniformMatrix4fv', 'uniform1iv',
-          'drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements', 'enable', 'disable', 'blendFunc', 'blendFuncSeparate', 'depthMask', 'depthFunc', 'cullFace', 'frontFace', 'colorMask', 'viewport', 'scissor', 'clear',
-          'getParameter', 'getError', 'getProgramParameter', 'getShaderParameter', 'getUniformLocation', 'getAttribLocation', 'getExtension', 'readPixels', 'getQueryParameter', 'getSyncParameter', 'clientWaitSync', 'fenceSync', 'finish', 'flush', 'isContextLost', 'getBufferSubData', 'checkFramebufferStatus'];
-        const counts = {};
-        const orig = {};
-        for (const n of names) {
-          const fn = gl[n];
-          if (typeof fn !== 'function') continue;
-          orig[n] = Object.prototype.hasOwnProperty.call(gl, n) ? fn : null;
-          gl[n] = function () { window.__fc.gl.counts[n] = (window.__fc.gl.counts[n] || 0) + 1; return fn.apply(this, arguments); };
+    if (k % 10 === 0) {
+      let ships = 0; try { for (const e of S.entities.values()) if (e && e.type === 'ship' && e.id !== S.playerId && e.alive !== false) ships++; } catch (_) { /* read model busy */ }
+      const d = window.__THREE_GAME_DIAGNOSTICS__;
+      Object.assign(row, { ships, ents: S.entities && S.entities.size, wave: wave(), phase: phase(), arena: (S.run && S.run.arenaId) || null, sector: (S.world && S.world.currentSectorId) || null,
+        calls: d && d.info ? d.info.calls : null, tris: d && d.info ? d.info.triangles : null, hull: me && Number.isFinite(me.hull) ? Math.round(me.hull) : null,
+        speed: me && me.vel ? +Math.hypot(me.vel.x || 0, me.vel.z || 0).toFixed(1) : null, dyn: S.render && Number.isFinite(S.render.dynResScale) ? S.render.dynResScale : null,
+        focus: document.hasFocus(), vis: document.visibilityState, laneError: g?.error ?? null });
+      // transitions worth a line
+      const top = window.SF.ctx?.screenManager?.top?.() ?? null;
+      const cur = { mode: S.mode, wave: wave(), phase: phase(), arena: (S.run && S.run.arenaId) || null, top, veil: S.render?.flightVeilHoldsSim === true,
+        docked: !!(S.ui && S.ui.docked), waypoint: S.nav?.waypoint?.label || null, sector: (S.world && S.world.currentSectorId) || null,
+        freeze: (window.__SF_FREEZE_LOG__ || []).length, onboarding: JSON.stringify(shallow(S.onboarding)).slice(0, 600) };
+      for (const key of Object.keys(cur)) if (cur[key] !== B.last[key]) { ev(key, { from: B.last[key] ?? null, to: cur[key] }); B.last[key] = cur[key]; }
+      // the game's own streaming census (it runs in the shipped frame; this only reads it)
+      const census = S.render && S.render.streamingCensus;
+      if (census && live()) {
+        if ((census.onScreenStandIns | 0) > B.censusMax.onScreenStandIns) B.censusMax.onScreenStandIns = census.onScreenStandIns | 0;
+        if ((census.solidUndrawn600 | 0) > B.censusMax.solidUndrawn600) B.censusMax.solidUndrawn600 = census.solidUndrawn600 | 0;
+        for (const s of census.ships || []) {
+          const key = `${s.id}:${s.spawnS}`;
+          const rec = B.ships[key] || (B.ships[key] = { id: s.id, def: s.def, spawnS: s.spawnS, wave: wave(), firstT: row.t, spawnToRealS: null, lastAgeS: 0, minD: null });
+          rec.spawnToRealS = s.spawnToRealS; rec.lastAgeS = s.ageS; if (s.d != null && (rec.minD == null || s.d < rec.minD)) rec.minD = s.d;
+          // who a late ship is: identity at first sight, and the pool/queue state the first time it is seen late
+          if (!rec.who) { try { rec.who = B.shipWho(s.id); } catch (_) { rec.who = { err: 1 }; } }
+          // the census tracks by id alone: a new life in a recycled id inherits the old record
+          else if (!rec.reusedId && rec.who.gen != null) { try { const now = S.entities.get(s.id); if (now && now.occupantGeneration != null && now.occupantGeneration !== rec.who.gen) rec.reusedId = true; } catch (_) { /* read model busy */ } }
+          if (!rec.lateAt && s.spawnToRealS == null && s.ageS > 0.5 && !s.gone) { try { rec.lateAt = B.shipLate(s.id, census); } catch (_) { rec.lateAt = { err: 1 }; } }
         }
-        window.__fc.gl = { counts, orig, gl };
-        window.__fc.glFrom = window.__fc.frames.length;
-      });
-      await sleep(2500);
-      glFrames = await page.evaluate(() => {
-        const G = window.__fc.gl;
-        for (const [n, f] of Object.entries(G.orig)) { if (f) G.gl[n] = f; else delete G.gl[n]; }
-        window.__fc.gl = null;
-        return window.__fc.frames.slice(window.__fc.glFrom).map((f) => f.gl).filter(Boolean);
-      });
+        for (const s of census.standIns || []) {
+          const key = `${s.id}:${s.occupantGeneration ?? 0}`;
+          const rec = B.standIns[key] || (B.standIns[key] = { id: s.id, type: s.type, def: s.def, wave: wave(), firstT: row.t, maxAgeS: 0, minD: null });
+          if (s.ageS > rec.maxAgeS) rec.maxAgeS = s.ageS; if (s.d != null && (rec.minD == null || s.d < rec.minD)) rec.minD = s.d;
+        }
+      }
+      if (B.invuln) { try { window.SF.bus.emit('debug:invulnerable', { on: true, probe: true }); } catch (_) { /* dev switch */ } }
     }
-    // Scene census (one walk, outside the timed window).
-    result.census = await page.evaluate(() => {
-      const S = window.SF.state;
-      const scene = S.render && S.render.scene;
-      const c = { nodes: 0, visibleNodes: 0, meshes: 0, visibleMeshes: 0, instanced: 0, batched: 0, autoMatrix: 0, autoWorld: 0, frustumCulledOff: 0, castShadow: 0, transparent: 0, onBeforeRender: 0, lights: 0, materials: 0, sprites: 0, points: 0, lines: 0 };
-      if (!scene) return c;
-      const mats = new Set();
-      const noop = Object.getPrototypeOf(scene).onBeforeRender;
-      scene.traverse((o) => {
-        c.nodes++;
-        if (o.matrixAutoUpdate) c.autoMatrix++;
-        if (o.matrixWorldAutoUpdate !== false) c.autoWorld++;
-        if (o.isLight) c.lights++;
-      });
-      scene.traverseVisible((o) => {
-        c.visibleNodes++;
-        const draw = o.isMesh || o.isPoints || o.isLine || o.isSprite;
-        if (!draw) return;
-        if (o.isMesh) c.visibleMeshes++;
-        if (o.isInstancedMesh) c.instanced++;
-        if (o.isBatchedMesh) c.batched++;
-        if (o.isSprite) c.sprites++;
-        if (o.isPoints) c.points++;
-        if (o.isLine) c.lines++;
-        if (o.frustumCulled === false) c.frustumCulledOff++;
-        if (o.castShadow) c.castShadow++;
-        if (o.onBeforeRender !== noop) c.onBeforeRender++;
-        const ms = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of ms) { if (m) { mats.add(m); if (m.transparent) c.transparent++; } }
-      });
-      scene.traverse((o) => { if (o.isMesh) c.meshes++; });
-      c.materials = mats.size;
-      const r = S.render.renderer;
-      c.shadowMapEnabled = !!(r.shadowMap && r.shadowMap.enabled);
-      c.shadowAutoUpdate = !!(r.shadowMap && r.shadowMap.autoUpdate);
-      c.pixelRatio = r.getPixelRatio ? r.getPixelRatio() : null;
-      c.canvas = r.domElement ? [r.domElement.width, r.domElement.height] : null;
-      c.sceneAutoUpdate = scene.matrixWorldAutoUpdate;
-      return c;
-    }).catch((e) => ({ err: String(e) }));
-    result.renderInfo = await page.evaluate(() => {
-      const S = window.SF.state;
-      const dr = S.render && (S.render.dynamicResolution || S.render.dynRes);
-      const out = { viewport: S.render && S.render.viewport ? { w: S.render.viewport.width, h: S.render.viewport.height } : null };
-      try { out.renderWork = S.perfRuntime.getReport().renderWork; } catch (e) { out.err = String(e); }
-      try { const g = S.render.gpuTimers; if (g) { const rep = g.getReport(); out.gpu = { status: rep.status, passes: rep.passes }; } } catch (e) { out.gpuErr = String(e); }
-      try { out.dynResScale = S.render.dynResScale; out.liveFrameCap = S.render.frameCap; } catch {}
-      try { out.dynRes = dr ? JSON.parse(JSON.stringify(dr, (k, v) => (typeof v === 'object' && v && v.isObject3D ? undefined : v))) : null; } catch { out.dynRes = 'unserializable'; }
-      return out;
-    }).catch((e) => ({ err: String(e) }));
-    result.stateAtEnd = await fightState();
-    const frames = await page.evaluate(() => { window.__fc.on = false; return { frames: window.__fc.frames, profFrom: window.__fc.profFrom, profTo: window.__fc.profTo, glFrom: window.__fc.glFrom }; });
-    const timed = frames.frames.slice(0, frames.glFrom ?? frames.frames.length).slice(10);
-    const clean = timed.filter((f, i) => !(frames.profFrom != null && i + 10 >= frames.profFrom && i + 10 < frames.profTo));
-    const col = (k, src = clean) => src.map((f) => f[k]);
-    const fpsWindow = clean.reduce((s, f) => s + f.dt, 0);
-    result.frames = {
-      n: clean.length,
-      fps: +(clean.length / (fpsWindow / 1000)).toFixed(1),
-      dt: { p50: pct(col('dt'), 0.5), p95: pct(col('dt'), 0.95), p99: pct(col('dt'), 0.99), over33: clean.filter((f) => f.dt > 33.4).length, over50: clean.filter((f) => f.dt > 50).length },
-      callback: { p50: pct(col('cb'), 0.5), p95: pct(col('cb'), 0.95), mean: mean(col('cb')) },
-      render: { p50: pct(col('render'), 0.5), p95: pct(col('render'), 0.95), mean: mean(col('render')) },
-      presentation: { p50: pct(col('pres'), 0.5), p95: pct(col('pres'), 0.95), mean: mean(col('pres')) },
-      vfx: { p50: pct(col('vfx'), 0.5), mean: mean(col('vfx')) },
-      ui: { p50: pct(col('ui'), 0.5), mean: mean(col('ui')) },
-      untracked: { p50: pct(col('untracked'), 0.5), mean: mean(col('untracked')) },
-      calls: { p50: pct(col('calls'), 0.5), max: Math.max(...col('calls').filter(Number.isFinite)) },
-      tris: { p50: pct(col('tris'), 0.5), max: Math.max(...col('tris').filter(Number.isFinite)) },
-      programs: { last: clean.length ? clean[clean.length - 1].programs : null },
+    k++;
+    B.samples.push(row);
+  }, 50);
+  // bodies: identity of a census ship (which spawner made it, which picture it wears)
+  const meshOf = (id) => { try { const m = S.render && S.render.meshes; return m && m.get ? m.get(id) : null; } catch (_) { return null; } };
+  const meshWho = (mesh) => mesh ? { name: String(mesh.name || '').slice(0, 40), visible: mesh.visible !== false, kids: mesh.children ? mesh.children.length : 0,
+    asset: mesh.userData && mesh.userData.authoredAssetState || null, root: mesh.userData && mesh.userData.authoredVisualRoot || null,
+    stockKey: mesh.userData && mesh.userData.foundryPreparedRecipeKey != null ? mesh.userData.foundryPreparedRecipeKey : null,
+    reused: !!(mesh.userData && mesh.userData.flightStockReused), admitted: !!(mesh.userData && mesh.userData.sfAdmittedOnce), held: !!(mesh.userData && mesh.userData.sfResidencyHeld) } : null;
+  B.shipWho = (id) => {
+    const e = S.entities && S.entities.get ? S.entities.get(id) : null;
+    if (!e) return { missing: true };
+    const d = e.data || {};
+    return { type: e.type, team: e.team ?? null, faction: e.factionId ?? null, radius: e.radius ?? null, gen: e.occupantGeneration ?? null,
+      keys: Object.keys(e).slice(0, 40), dataKeys: Object.keys(d).slice(0, 40), defId: d.defId ?? null, typeId: d.typeId ?? null, loot: d.lootTableId ?? null,
+      enemyId: d.enemyId ?? null, cohort: d.runCohort ?? null, role: d.runRole ?? null, runWave: d.runWave ?? null, champion: d.champion ?? d.swarmChampion ?? null,
+      elite: d.swarmElite ?? d.eliteId ?? null, callin: d.swarmCallin ?? null, split: d.swarmSplit ?? null, kind: d.kind ?? null,
+      recipe: e.visualRecipe ? e.visualRecipe.key : null, admission: e.presentationAdmission ?? null, mesh: meshWho(meshOf(id)) };
+  };
+  B.shipLate = (id, census) => {
+    const res = S.render && S.render.foundryFlightReserve;
+    return { t: +performance.now().toFixed(0), phase: phase(), mesh: meshWho(meshOf(id)), queue: census && census.queue || null,
+      reserve: res ? { wave: res.wave, target: res.target, staged: res.staged, missing: res.missing, bound: res.bound, parked: res.parked, reused: res.reused,
+        startedPhase: res.startedPhase, finishedPhase: res.finishedPhase ?? null,
+        rows: (res.rows || []).map((r) => ({ key: r.key, enemyId: r.enemyId || r.placeId || null, capacity: r.capacity, target: r.target, staged: r.staged, status: r.lastStatus })) } : null };
+  };
+  const visible = (el) => !!(el && el.offsetParent !== null && !el.disabled);
+  const project = (pos) => { try { const p = helpers && helpers.worldToScreen ? helpers.worldToScreen({ x: pos.x, y: 0, z: pos.z }) : null; return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null; } catch (_) { return null; } };
+  B.status = () => {
+    const me = S.entities && S.entities.get ? S.entities.get(S.playerId) : null;
+    const out = { t: performance.now(), mode: S.mode, live: live(), playable: playable(), wave: wave(), phase: phase(), arena: (S.run && S.run.arenaId) || null,
+      top: window.SF.ctx?.screenManager?.top?.() ?? null, card: visible(document.querySelector('[data-pilot-cards]')),
+      runOver: visible(document.querySelector('.sf-runover__again')), docked: !!(S.ui && S.ui.docked), dockInRange: !!(S.ui && S.ui.dockInRange),
+      hull: me && Number.isFinite(me.hull) ? me.hull : null, hullMax: me ? me.hullMax ?? null : null, alive: me ? me.alive !== false : false,
+      speed: me && me.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : 0, sim: S.simTime, programs: B.seenPrograms,
+      tether: (() => { const t = S.player && S.player.tether; const byId = S.combat && S.combat.attachments && S.combat.attachments.byId; const n = byId ? (byId.size ?? Object.keys(byId).length) : 0; return (t && (t.count > 0 || t.phase === 'latched' || t.phase === 'carry')) || n > 0; })(),
+      buttons: [...document.querySelectorAll('#screens button, #screens [role="button"]')].filter(visible).slice(0, 14).map((b) => String(b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40)),
+      hostile: null, rock: null, nav: null, hostiles: 0 };
+    if (!me || !me.pos) return out;
+    const W = innerWidth; const H = innerHeight;
+    const clampPoint = (p, pos) => {
+      if (p && p.onScreen !== false && p.behind !== true && p.x > 30 && p.x < W - 30 && p.y > 30 && p.y < H - 30) return { x: p.x, y: p.y, on: true };
+      const a = Math.atan2(pos.z - me.pos.z, pos.x - me.pos.x);
+      const q = project({ x: me.pos.x + Math.cos(a) * 240, z: me.pos.z + Math.sin(a) * 240 });
+      if (q) return { x: Math.max(40, Math.min(W - 40, q.x)), y: Math.max(40, Math.min(H - 40, q.y)), on: false };
+      return { x: W / 2 + Math.cos(a) * 300, y: H / 2 + Math.sin(a) * 300, on: false };
     };
-    if (frames.profFrom != null) {
-      const pf = frames.frames.slice(frames.profFrom, frames.profTo);
-      result.profiledFrames = pf.length;
+    let bestH = null; let bdH = Infinity; let bestHd = null; let bestR = null; let bdR = Infinity; const bossWave = S.run && S.run.kind === 'survival' && Number.isInteger(S.run.wave) && S.run.wave % 5 === 0;
+    try {
+      for (const e of S.entities.values()) {
+        if (!e || e.id === S.playerId || e.alive === false || !e.pos) continue;
+        const d = Math.hypot(e.pos.x - me.pos.x, e.pos.z - me.pos.z);
+        if (e.type === 'ship' || e.type === 'drone') {
+          const data = e.data || {};
+          const hostile = S.run && S.run.kind === 'survival' ? true : (data.runRole === 'enemy' || data.runRole === 'hostile' || !!(data.ai && (data.ai.huntPlayer || data.ai.forcePlayerTarget)) || (e.team !== me.team && e.team !== 0 && e.team !== 2));
+          if (!hostile) continue;
+          out.hostiles++;
+          const mesh = S.render && S.render.meshes && S.render.meshes.get ? S.render.meshes.get(e.id) : null;
+          if (!mesh) { out.undrawnShips = (out.undrawnShips || 0) + 1; continue; }
+          const score = bossWave ? -(Number(e.radius) || 0) * 1000 + d : d;
+          if (score < bdH) { bdH = score; bestH = e; bestHd = d; }
+        } else if ((e.type === 'asteroid' || e.type === 'wreck' || e.type === 'payload') && d < bdR && d < 520) { bdR = d; bestR = e; }
+      }
+    } catch (_) { /* read model busy */ }
+    if (bestH) out.hostile = { ...clampPoint(project(bestH.pos), bestH.pos), d: bestHd };
+    if (bestR) out.rock = { ...clampPoint(project(bestR.pos), bestR.pos), d: bdR, type: bestR.type };
+    const w = S.nav && S.nav.waypoint;
+    if (w) {
+      let pos = null;
+      try { pos = w.pos || w.position || (w.entityId != null && S.entities.get(w.entityId)?.pos) || (Number.isFinite(w.x) && Number.isFinite(w.z) ? { x: w.x, z: w.z } : null); } catch (_) { pos = null; }
+      if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)) out.nav = { ...clampPoint(project(pos), pos), d: Math.hypot(pos.x - me.pos.x, pos.z - me.pos.z), label: w.label || null };
+      else out.nav = { label: w.label || null, d: null };
     }
-    if (glFrames.length) {
-      const sum = {};
-      for (const g of glFrames) for (const [k, v] of Object.entries(g)) sum[k] = (sum[k] || 0) + v;
-      result.glPerFrame = Object.fromEntries(Object.entries(sum).map(([k, v]) => [k, +(v / glFrames.length).toFixed(1)]).sort((a, b) => b[1] - a[1]));
-    }
-    result.profile = profile;
-    result.shots = shots;
-    if (cdp) await cdp.detach().catch(() => {});
-  } catch (e) {
-    result.errors.push(`probe: ${e && (e.stack || e.message)}`);
-  } finally {
-    try { await browser?.close(); } catch {}
-    try { server.kill(); } catch {}
-  }
-  writeFileSync(path.join(OUT, `${label}.json`), JSON.stringify(result, null, 1));
-  const fr = result.frames || {};
-  console.log(`[frame-cost] ${label}: fps ${fr.fps} dt p50 ${fr.dt?.p50} p95 ${fr.dt?.p95} | cb p50 ${fr.callback?.p50} render p50 ${fr.render?.p50} pres p50 ${fr.presentation?.p50} | calls ${fr.calls?.p50} tris ${fr.tris?.p50} | errors ${result.errors.length}`);
-  return result;
+    return out;
+  };
+  let drained = { rows: 0, loaf: 0, tasks: 0, samples: 0, events: 0, programs: 0, obs: 0 };
+  B.drain = () => {
+    const out = { rows: B.rows.splice(0), mirror: B.mirror.splice(0), loaf: B.loaf.splice(0), tasks: B.tasks.splice(0), samples: B.samples.splice(0), events: B.events.splice(0),
+      programs: B.programs.splice(0), obs: B.obs.splice(0), kills: B.kills.splice(0), zeroHolds: B.zeroHolds.splice(0), hullMin: B.hullMin };
+    drained = null;
+    return out;
+  };
+  B.final = () => {
+    const out = { ships: Object.values(B.ships), standIns: Object.values(B.standIns), censusMax: B.censusMax, loafOk: B.loafOk, hullMin: B.hullMin,
+      zeroOpen: B.zeroOpen };
+    try { out.freezeLog = JSON.parse(JSON.stringify(window.__SF_FREEZE_LOG__ || [])); } catch (_) { out.freezeLog = null; }
+    try { out.poseAge = window.__SF_POSE_AGE__ ? window.__SF_POSE_AGE__.read() : null; } catch (_) { out.poseAge = null; }
+    try { out.onGlass = globalThis.__SF_LIVE_PROGRAMS__ ? globalThis.__SF_LIVE_PROGRAMS__() : null; } catch (_) { out.onGlass = null; }
+    try { const m = S.render.renderer.__sfResidencyManager || renderOwner?._residencyManager; out.residency = m && m.snapshot ? m.snapshot() : null; } catch (_) { out.residency = null; }
+    try { const d = typeof globalThis.__sfPackageDetachDiagnostics === 'function' ? globalThis.__sfPackageDetachDiagnostics() : null; out.detachBlocks = d ? { total: d.presentedBlocks, byCause: d.presentedBlocksByCause } : null; } catch (_) { out.detachBlocks = null; }
+    try { const r = S.render.renderer; out.compile = { refusals: r.__sfCompileRefusalCount | 0, fallbacks: r.__sfCompileFallbacks | 0, failOpen: r.__sfCompileFailOpen | 0, programs: r.info.programs.length, geometries: r.info.memory.geometries, textures: r.info.memory.textures }; } catch (_) { out.compile = null; }
+    try { const g = window.SF.simLaneDiag(); out.lane = { profile: g.workerSystemProfile || null, slowApplies: g.workerSlowApplies || null, clock: g.workerClockLastDiagnostics || null, error: g.error || null }; } catch (_) { out.lane = null; }
+    try { const ghosts = []; let n = 0; for (const e of S.entities.values()) { if (!e || e.type !== 'ship' || e.id === S.playerId || e.alive === false) continue; if (S.render.meshes.get(e.id)) continue; n++; if (ghosts.length < 8) ghosts.push({ id: e.id, keys: Object.keys(e).slice(0, 30), data: e.data ? Object.keys(e.data).slice(0, 20) : null, defId: e.data ? (e.data.defId || e.data.typeId || null) : null, name: e.name || (e.data && e.data.name) || null, team: e.team ?? null, hull: e.hull ?? null, radius: e.radius ?? null, pos: e.pos ? [Math.round(e.pos.x), Math.round(e.pos.z)] : null }); } out.undrawnShipEntities = { count: n, sample: ghosts }; } catch (_) { out.undrawnShipEntities = null; }
+    try { let lights = 0; const stages = []; S.render.scene.traverse((o) => { if (o.isPointLight && o.visible !== false) lights++; if (/^arena-stage-/.test(o.name || '')) stages.push(o.name); }); out.scene = { pointLights: lights, arenaStages: stages }; } catch (_) { out.scene = null; }
+    return out;
+  };
+  return true;
 }
 
-const { chromium } = await loadPlaywright();
-const all = [];
-for (let rep = 0; rep < REPS; rep++) {
-  for (const v of VARIANTS) all.push(await runOnce(chromium, v, rep));
+// ------------------------------------------------------------------ node helpers
+async function drain() {
+  const a = Date.now();
+  const d = await page.evaluate(() => window.__bl.drain()).catch(() => null);
+  const b = Date.now();
+  if (!d) return;
+  report.obs.push({ kind: 'drain', from: toPage(a), to: toPage(b) });
+  appendFileSync(RAW, `${JSON.stringify(d)}\n`);
 }
-// Per-variant medians and adjacent-pair ratios against the first variant.
-const summary = { route: ROUTE, seed: ROUTE === 'swarm' ? `arena default, round ${ROUND}` : SEED, sector: SECTOR, variants: {} };
-for (const v of VARIANTS) {
-  const runs = all.filter((r) => r.variant === v.name && r.frames);
-  const med = (sel) => pct(runs.map(sel), 0.5);
-  summary.variants[v.name] = {
-    runs: runs.length,
-    fps: med((r) => r.frames.fps), dtP50: med((r) => r.frames.dt.p50), dtP95: med((r) => r.frames.dt.p95),
-    cbP50: med((r) => r.frames.callback.p50), renderP50: med((r) => r.frames.render.p50), presP50: med((r) => r.frames.presentation.p50),
-    calls: med((r) => r.frames.calls.p50), tris: med((r) => r.frames.tris.p50),
+const status = async () => { const a = Date.now(); const st = await page.evaluate(() => window.__bl.status()).catch(() => null); statusLag.push(Date.now() - a); return st; };
+const clickButton = (source) => page.evaluate((src) => {
+  const re = new RegExp(src, 'i');
+  const b = [...document.querySelectorAll('#screens button, #screens [role="button"]')].filter((x) => x.offsetParent !== null && !x.disabled)
+    .find((x) => re.test(String(x.textContent || '').replace(/\s+/g, ' ').trim()));
+  if (!b) return null;
+  b.click();
+  return String(b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+}, source).catch(() => null);
+const gamePids = async () => app.evaluate(({ app: a }) => [{ pid: process.pid, type: 'Browser' }, ...a.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, cpu: m.cpu && m.cpu.percentCPUUsage }))]).catch(() => []);
+async function schedule(tag) {
+  const procs = (await gamePids()).filter((x, i, all) => Number.isInteger(x.pid) && all.findIndex((y) => y.pid === x.pid) === i);
+  const pids = procs.map((x) => x.pid);
+  const renderer = procs.find((x) => x.type === 'Tab');
+  const before = renderer ? processScheduling.readPriorityClass(renderer.pid) : null;
+  const priorityApplied = processScheduling.setPriorityClass(pids, os.constants.priority.PRIORITY_ABOVE_NORMAL);
+  const throttling = await processScheduling.setPowerThrottlingOptOut(pids, true);
+  const row = { tag, at: Date.now(), processes: pids.length, priorityApplied, throttlingOptOut: throttling.applied, ok: throttling.ok && priorityApplied === pids.length,
+    rendererPriorityBefore: before, rendererPriorityAfter: renderer ? processScheduling.readPriorityClass(renderer.pid) : null, detail: String(throttling.detail || '').slice(0, 160) };
+  report.scheduling.push(row);
+  log(`scheduling ${JSON.stringify(row)}`);
+}
+async function waitTitle(label) {
+  await page.waitForLoadState('domcontentloaded', { timeout: 180_000 });
+  await page.waitForFunction(() => !!(window.SF && window.SF.state && window.SF.bus), null, { timeout: 240_000 });
+  const deadline = Date.now() + 240_000;
+  for (;;) {
+    const failure = await page.evaluate(() => document.querySelector('.sf-state[data-failure-message]')?.dataset.failureMessage || null).catch(() => null);
+    if (failure) throw new Error(`boot failure: ${failure}`);
+    const ready = await page.evaluate(() => { const el = document.querySelector('[data-screen="mainMenu"]'); if (!el) return false; const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && el.getClientRects().length > 0; }).catch(() => false);
+    if (ready) break;
+    if (Date.now() > deadline) throw new Error('main menu did not appear within 240 s');
+    await sleep(250);
+  }
+  mark(`${label}-menu-in-dom`);
+  const intro = await dismissCinematicIntro(page, () => {}, { timeout: 30_000 }).catch((e) => ({ error: String(e).slice(0, 120) }));
+  await answerFirstRunPrompt(page, () => {}).catch(() => {});
+  await page.waitForFunction(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="swarm"], [data-screen="mainMenu"] [data-action="newGame"]'); return !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && b.getClientRects().length > 0; }, null, { timeout: 90_000 });
+  mark(`${label}-title-usable`, { intro });
+}
+const controlProbe = () => page.evaluate(() => { const S = window.SF.state; const me = S.entities?.get?.(S.playerId); return { live: S.mode === 'flight' && S.timeScale > 0 && S.render?.flightVeilHoldsSim !== true, playable: Number.isFinite(S.render?.firstPlayableFrameAt), phase: S.run?.phase ?? null, speed: me?.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : 0, wave: S.run?.wave ?? null, mode: S.mode }; }).catch(() => null);
+/** From a press to control: first live+playable frame, and the first time held W actually moves the ship. */
+async function timeToControl(label, pressedAt, { timeoutMs = 400_000, onPoll = null } = {}) {
+  const out = { pressedAt, liveS: null, movedS: null };
+  hand.down('KeyW');
+  const end = Date.now() + timeoutMs;
+  let speed0 = null;
+  while (Date.now() < end) {
+    const c = await controlProbe();
+    if (c && c.live && c.playable) {
+      if (out.liveS == null) { out.liveS = +((Date.now() - pressedAt) / 1000).toFixed(2); out.phaseAtLive = c.phase; speed0 = c.speed; mark(`${label}-live`, { s: out.liveS, phase: c.phase }); }
+      if (speed0 > 8 || Math.abs(c.speed - speed0) > 6) { out.movedS = +((Date.now() - pressedAt) / 1000).toFixed(2); mark(`${label}-control`, { s: out.movedS, speed: +c.speed.toFixed(1) }); break; }
+      if (out.liveS != null && (Date.now() - pressedAt) / 1000 - out.liveS > 25) { report.notes.push(`${label}: live for 25 s with W held and the ship's speed never changed`); break; }
+    }
+    if (onPoll) await onPoll(c);
+    await sleep(100);
+  }
+  report.times[label] = out;
+  return out;
+}
+
+// ------------------------------------------------------------------ the pilot
+function createPilot(vp) {
+  let aim = { x: vp.w * 0.7, y: vp.h * 0.45 };
+  let aimGoal = { ...aim };
+  hand.setAim(() => { // the cursor chases its goal like a wrist, not a teleport
+    aim.x += (aimGoal.x - aim.x) * 0.12; aim.y += (aimGoal.y - aim.y) * 0.12;
+    return aim;
+  });
+  let turnUntil = 0; let turnKey = 'KeyD'; let nextPower = Date.now() + 3000; let powerI = 0; let nextLine = Date.now() + 5000; let lineState = 0; let lineAt = 0;
+  let fireOffUntil = 0; let nextFireBreak = Date.now() + 2600;
+  return {
+    counts: { powers: 0, lineTaps: 0, latched: 0 },
+    fly(st, { thrust = true, fire = true } = {}) {
+      const now = Date.now();
+      if (thrust) hand.down('KeyW'); else hand.up('KeyW');
+      if (now > turnUntil) { // W held, A and D alternate in uneven holds with short gaps
+        hand.up(turnKey);
+        turnKey = turnKey === 'KeyD' ? 'KeyA' : 'KeyD';
+        if ((now / 1000 | 0) % 5 !== 0) hand.down(turnKey);
+        turnUntil = now + 700 + ((now * 7919) % 1500);
+      }
+      let goal = st.hostile || st.nav || null;
+      if (lineState === 1 && st.rock) goal = st.rock;
+      if (goal && Number.isFinite(goal.x)) aimGoal = { x: goal.x, y: goal.y };
+      else { const a = now / 1000 * 1.3; aimGoal = { x: vp.w / 2 + Math.cos(a) * vp.w * 0.25, y: vp.h / 2 + Math.sin(a) * vp.h * 0.25 }; }
+      if (fire && st.hostile) {
+        if (now > nextFireBreak) { fireOffUntil = now + 260; nextFireBreak = now + 2200 + ((now * 31) % 1600); }
+        hand.trigger(now > fireOffUntil);
+      } else hand.trigger(false);
+      if (fire && now > nextPower) { hand.tap(`Digit${1 + (powerI++ % 5)}`); this.counts.powers++; nextPower = now + 2600; }
+      // the Line: aim at a loose body, F to latch, carry it a beat, aim at the pack, F to let go
+      if (lineState === 0 && now > nextLine && st.rock && st.rock.on && st.rock.d < 420) { lineState = 1; lineAt = now; }
+      else if (lineState === 1 && now - lineAt > 450) { hand.tap('KeyF'); this.counts.lineTaps++; lineState = 2; lineAt = now; }
+      else if (lineState === 2 && now - lineAt > 1800) { if (st.tether) { this.counts.latched++; hand.tap('KeyF'); this.counts.lineTaps++; } lineState = 0; nextLine = now + 6500; }
+    },
+    rest() { hand.releaseAll(); lineState = 0; },
   };
 }
-if (VARIANTS.length > 1) {
-  const a = VARIANTS[0].name;
-  summary.pairRatios = [];
-  for (let rep = 0; rep < REPS; rep++) {
-    const ra = all.find((r) => r.variant === a && r.rep === rep && r.frames);
-    for (const v of VARIANTS.slice(1)) {
-      const rb = all.find((r) => r.variant === v.name && r.rep === rep && r.frames);
-      if (!ra || !rb) continue;
-      const ratio = (f) => { const x = f(ra); const y = f(rb); return Number.isFinite(x) && x > 0 && Number.isFinite(y) ? +(y / x).toFixed(3) : null; };
-      summary.pairRatios.push({ rep, b: v.name, cb: ratio((r) => r.frames.callback.p50), render: ratio((r) => r.frames.render.p50), pres: ratio((r) => r.frames.presentation.p50), dt: ratio((r) => r.frames.dt.p50) });
+
+// ------------------------------------------------------------------ run
+let cpu0 = null; let appCpuSamples = [];
+try {
+  const { _electron: electron } = await loadPlaywright({ disposableScratch: !PROFILE });
+  const launchedAt = Date.now();
+  report.times.launchedAt = launchedAt;
+  app = await electron.launch(iso.options);
+  ownedRuntime = { electronApp: app, childProcess: app.process() };
+  ownedRuntime.processMonitor = createElectronProcessMonitor(ownedRuntime);
+  page = await app.firstWindow({ timeout: 180_000 });
+  if (PERF_COUNTERS) await page.addInitScript(() => { window.__SPACEFACE_PERF_COUNTERS__ = true; });
+  ownedRuntime.page = page;
+  mark('first-window', { s: +((Date.now() - launchedAt) / 1000).toFixed(2) });
+  const tracker = createElectronCanonicalUrlTracker(page, { bootstrapTimeoutMs: 90_000, allowAnyLoopbackPort: true });
+  ownedRuntime.canonicalUrlTracker = tracker;
+  ownedRuntime.rootUrl = assertIsolatedElectronRootUrl(await tracker.waitForCanonicalRoot(90_000));
+  installCspSafePlaywrightPolling(page);
+  await installFirstLightPromptHandler(page, () => {});
+  page.on('pageerror', (e) => { if (report.errors.length < 40) report.errors.push({ at: Date.now(), text: String(e.message || e).slice(0, 300) }); });
+  page.on('console', (m) => { const t = m.text(); if (/GPU brick/.test(t) && (report.bricks ||= []).length < 80) report.bricks.push({ at: Date.now(), text: t.slice(0, 600) }); });
+  await waitTitle('boot1');
+  report.times.launchToTitleS = +((Date.now() - launchedAt) / 1000).toFixed(2);
+  // his settings: seeded into this profile's storage; a boot that already has them is not reloaded
+  const have = await page.evaluate(() => { try { return localStorage.getItem('sf.settings.profile.v1'); } catch (_) { return null; } });
+  if (ownerSettings && have !== ownerSettings.text) {
+    await page.evaluate((text) => { try { localStorage.setItem('sf.settings.profile.v1', text); } catch (_) { /* storage gated */ } }, ownerSettings.text);
+    const reloadAt = mark('settings-reload');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitTitle('boot2');
+    report.times.reloadToTitleS = +((Date.now() - reloadAt) / 1000).toFixed(2);
+    report.times.settingsReload = true;
+    report.notes.push('his settings were not in this profile: they were seeded and the page reloaded once, so launch -> title is split into a first boot on game defaults and a reload on his settings');
+  } else if (PERF_COUNTERS) { await page.reload({ waitUntil: 'domcontentloaded' }); await waitTitle('boot2'); report.times.settingsReload = false; }
+  else report.times.settingsReload = false;
+  if (!ownerSettings) report.notes.push('his settings file was not found: game defaults were used');
+  if (!await page.evaluate(() => typeof window.SF.simLaneDiag === 'function')) {
+    await page.waitForFunction(() => typeof window.SF.simLaneDiag === 'function', null, { timeout: 120_000 }).catch(() => { report.notes.push('no sim worker lane (simLaneDiag missing): the game fell back to the main-thread simulation'); });
+  }
+  cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+  let realm = await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio, coi: globalThis.crossOriginIsolated === true, search: location.search }));
+  if (!(realm.w === WANT.w && realm.h === WANT.h && Math.abs(realm.dpr - WANT.dpr) < 0.01)) {
+    report.notes.push(`window opened at ${realm.w}x${realm.h}@${realm.dpr}; forced to ${WANT.w}x${WANT.h}@${WANT.dpr} through a device-metrics override`);
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: WANT.w, height: WANT.h, deviceScaleFactor: WANT.dpr, mobile: false });
+    await sleep(800);
+    realm = { ...(await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio, coi: globalThis.crossOriginIsolated === true, search: location.search }))), sizedBy: 'device-metrics override' };
+  }
+  report.realm = realm;
+  report.realm.workerBundleDigest = await page.evaluate(async () => { try { const res = await fetch('/src/core/wholeSimBrowserWorker.js', { method: 'HEAD', cache: 'no-store' }); return res.headers.get('X-SpaceFace-Dev-Sim-Worker-Digest') || null; } catch (_) { return null; } }).catch(() => null);
+  const t1 = Date.now(); const pageNow = await page.evaluate(() => performance.now()); const t2 = Date.now();
+  pageClockOffset = pageNow - (t1 + t2) / 2;
+  await page.evaluate(installRecorder, report.invulnerable);
+  await page.evaluate(() => { try { window.__SF_POSE_AGE__ && window.__SF_POSE_AGE__.reset(); } catch (_) { /* optional */ } });
+  report.bootTimeline = await page.evaluate(() => { try { return window.__SF_BOOT_TIMELINE__ && window.__SF_BOOT_TIMELINE__.table ? window.__SF_BOOT_TIMELINE__.table() : null; } catch (_) { return null; } }).catch(() => null);
+  await schedule('title');
+  cpu0 = cpuTimes();
+  const vp = { w: WANT.w, h: WANT.h };
+  hand = createHand(cdp, vp);
+  hand.start();
+  const pilot = createPilot(vp);
+  await shot('title');
+  const drainTimer = setInterval(() => { drain().catch(() => {}); }, 60_000);
+  const schedTimer = setInterval(() => { schedule('recheck').catch(() => {}); gamePids().then((p) => appCpuSamples.push({ at: Date.now(), cpu: p.reduce((s, m) => s + (Number(m.cpu) || 0), 0) })).catch(() => {}); }, 60_000);
+  const readConfig = () => page.evaluate(() => {
+    const S = window.SF.state; const v = (S.settings && S.settings.video) || {}; const r = S.render && S.render.renderer;
+    return { gpu: S.render.gpu || null, canvas: r && r.domElement ? [r.domElement.width, r.domElement.height] : null, pixelRatio: r && r.getPixelRatio ? r.getPixelRatio() : null,
+      frameCap: S.render.frameCap, displayHz: S.render.displayHz || null, focused: document.hasFocus(), visibility: document.visibilityState,
+      pictureHost: new URLSearchParams(location.search).get('pictureHost'), workerPicture: !!(S.render.workerPicture || S.render.pictureWorker), simLane: window.SF.ctx?.simLane ?? null,
+      renderGraphUnavailable: S.render.renderGraphUnavailable === true,
+      video: { qualityMode: v.qualityMode, qualityPreset: v.qualityPreset, frameCap: v.frameCap, renderScale: v.renderScale, dynamicResolution: v.dynamicResolution, bloom: v.bloom, shadows: v.shadows,
+        pixelRatioCap: v.pixelRatioCap, vsync: v.vsync, renderGraph: v.renderGraph, particleQuality: v.particleQuality, postFx: v.postFx, nocturne: v.nocturne },
+      controlScheme: S.settings?.gameplay?.controlScheme ?? null };
+  }).catch(() => null);
+  report.configAtTitle = await readConfig();
+  const t0 = Date.now();
+  const wallCap = t0 + MAX_MIN * 60_000;
+  let lastPeriodic = Date.now();
+  const periodic = async (st) => { if (Date.now() - lastPeriodic >= 10_000) { lastPeriodic = Date.now(); await shot(`t${String(Math.round((Date.now() - t0) / 1000)).padStart(4, '0')}`, { wave: st?.wave ?? null, phase: st?.phase ?? null }); } };
+
+  if (CAPTURE === 'swarm') {
+    let launchAt;
+    if (START_ROUND > 1) {
+      // Rounds past the first are entered on the game's own launch seam (the door only opens round 1).
+      report.notes.push(`this capture starts at round ${START_ROUND} on the launch seam (crucibleLaunch.requestCrucibleRun), not through the door`);
+      await page.waitForFunction(() => { const ui = window.SF.registry && window.SF.registry.get && window.SF.registry.get('ui'); const m = ui && (ui.screenManager || ui.manager); return !!(m && typeof m.hasScreen === 'function' && m.hasScreen('crucibleDraft')); }, null, { timeout: 120_000 }).catch(() => {});
+      launchAt = mark('seam-launch', { round: START_ROUND });
+      const res = await page.evaluate(async (round) => {
+        const { swarmStartAtRound, swarmArcadeSeedFor } = await import('/src/data/swarmLadder.js');
+        const L = await import('/src/ui/crucibleLaunch.js');
+        const { SWARM_RULESET } = await import('/src/data/swarmMode.js');
+        const start = swarmStartAtRound(String(round));
+        const arenaId = L.CRUCIBLE_ARENA_ID;
+        const setup = L.crucibleSetupFor({ starterId: L.CRUCIBLE_DEFAULT_STARTER_ID, seed: swarmArcadeSeedFor(arenaId) || L.freshSeed(), arenaId, ruleset: SWARM_RULESET, startWave: start.startWave });
+        if (!setup.ok) return { ok: false, issues: (setup.issues || []).map((x) => x.message) };
+        const access = window.SF.state.settings && window.SF.state.settings.accessibility; if (access) access.firstLightOffered = true;
+        L.requestCrucibleRun(window.SF.bus, setup, SWARM_RULESET);
+        return { ok: true, arenaId, wave: start.startWave, hull: setup.value.hullId };
+      }, START_ROUND).catch((e) => ({ ok: false, error: String(e).slice(0, 200) }));
+      report.seamLaunch = res;
+      if (!res.ok) throw new Error(`seam launch failed: ${JSON.stringify(res)}`);
+    } else {
+      const pressAt = mark('swarm-door-press');
+      await page.evaluate(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="swarm"]'); if (b) b.click(); });
+      const launchBtn = page.getByRole('button', { name: 'Launch round 1', exact: true });
+      await launchBtn.waitFor({ state: 'visible', timeout: 60_000 });
+      report.times.doorToSetupS = +((Date.now() - pressAt) / 1000).toFixed(2);
+      await shot('swarm-setup');
+      launchAt = mark('launch-round-1');
+      await launchBtn.click({ timeout: 15_000 });
+    }
+    await timeToControl('playToControl', launchAt, { onPoll: async () => { if (START_ROUND > 1) await clickButton('^(Launch round \\d+|Launch|Keep current loadout|Continue|Start run)'); if (Date.now() - lastPeriodic > 4000) { lastPeriodic = Date.now(); await shot('loading'); } } });
+    report.times.launchToFirstControlS = +(((report.times.playToControl.movedS ?? report.times.playToControl.liveS ?? NaN) * 1000 + (launchAt - report.times.launchedAt)) / 1000).toFixed(2);
+    report.configInFlight = await readConfig();
+    await shot(`round-${START_ROUND}-start`, { wave: START_ROUND });
+    let waveSince = Date.now(); let lastWave = null; let lastPhase = null; let cards = 0; let ended = 'wall cap'; let runOvers = 0; let lastCardShot = 0; let lastDraftShot = 0;
+    let fcState = (FRAME_COST || PERF_COUNTERS || DRS_AB || OWNER_AB) ? 'wait' : 'off'; let fcLiveSince = 0; const fcDyn = [];
+    while (Date.now() < wallCap) {
+      const st = await status();
+      if (!st) { await sleep(200); continue; }
+      if (st.wave !== lastWave) {
+        mark('wave', { wave: st.wave, phase: st.phase, arena: st.arena });
+        lastWave = st.wave; waveSince = Date.now();
+        if (st.live) await shot(`round-${st.wave}-start${st.wave % 5 === 0 ? '-boss' : ''}`, { wave: st.wave });
+      }
+      if (st.phase !== lastPhase) { mark('phase', { wave: st.wave, phase: st.phase }); lastPhase = st.phase; }
+      if (st.wave != null && st.wave > ROUNDS && st.live) { ended = `round ${ROUNDS} cleared`; break; }
+      if (st.wave != null && st.wave % 5 === 0 && Date.now() - waveSince > BOSS_CAP_S * 1000) { ended = `boss round ${st.wave} not cleared in ${BOSS_CAP_S} s`; await shot(`boss-${st.wave}-cap`, { wave: st.wave }); break; }
+      if (st.runOver) {
+        runOvers++;
+        pilot.rest();
+        await shot(`run-over-unplanned-${runOvers}`, { wave: st.wave });
+        report.notes.push(`unplanned Run Over in round ${st.wave} at ${Math.round((Date.now() - t0) / 1000)} s (hull min ${st.hull}); Again pressed`);
+        if (runOvers > 4) { ended = 'died five times'; break; }
+        hand.tap('Enter'); await sleep(1500);
+        if ((await status())?.runOver) await clickButton('^(Again|Retry|Run it again|Run again|Play again)');
+        await sleep(3000);
+        continue;
+      }
+      if (st.card) {
+        pilot.rest();
+        if (Date.now() - lastCardShot > 1500) { lastCardShot = Date.now(); cards++; await shot(`levelup-${cards}`, { wave: st.wave }); }
+        hand.tap('Digit1');
+        await sleep(350);
+        continue;
+      }
+      if (!st.live) {
+        pilot.rest();
+        if (st.buttons.length && Date.now() - lastDraftShot > 4000) { lastDraftShot = Date.now(); await shot(`between-rounds-${st.wave}`, { wave: st.wave, buttons: st.buttons.slice(0, 6) }); }
+        const clicked = await clickButton('^(Launch round \\d+|Launch|Keep going|Continue|Next|Keep current loadout|Start run|Resume)');
+        if (clicked) mark('screen-button', { clicked, wave: st.wave });
+        await sleep(400);
+        continue;
+      }
+      pilot.fly(st);
+      if (fcState !== 'off') {
+        if (!(st.phase === 'active' && st.wave >= START_ROUND)) fcLiveSince = 0; else if (!fcLiveSince) fcLiveSince = Date.now();
+        if (fcState === 'run') fcDyn.push([Date.now(), st.dyn ?? null, st.wave ?? null, st.phase ?? null]);
+        if (fcState === 'wait' && fcLiveSince && Date.now() - fcLiveSince > 12_000) {
+          fcState = 'run'; mark('frame-cost-start', { wave: st.wave });
+          const D = await import('./lib/frameCostDiag.mjs'); const O = await import('./lib/frameCostOwnerAB.mjs'); const flog = (m) => log(`frame-cost: ${m}`);
+          report.frameCost = { dyn: fcDyn };
+          (async () => {
+            if (PERF_COUNTERS) { await D.wasteStart({ page, log: flog }); report.frameCost.counters = await D.runCounters({ page, out: OUT, seconds: FC_PROFILE_S, log: flog }); report.frameCost.waste = await D.wasteStop({ page, out: OUT, log: flog }); }
+            if (OWNER_AB) report.frameCost.trace = await O.runTrace({ cdp, out: OUT, log: flog });
+            if (DRS_AB) report.frameCost.drsAB = await D.runDrsAB({ page, out: OUT, log: flog });
+            if (OWNER_AB) report.frameCost.ownerHide = await O.runOwnerHide({ page, cdp, out: OUT, log: flog });
+            if (FRAME_COST) {
+              report.frameCost.profile = await D.runProfile({ cdp, out: OUT, seconds: FC_PROFILE_S, log: flog }); mark('frame-cost-profile-done');
+              report.frameCost.census = await D.runCensus({ page, out: OUT, log: flog }); mark('frame-cost-census-done');
+              report.frameCost.hold = await D.runHold({ page, out: OUT, log: flog }); mark('frame-cost-hold-done');
+            }
+            if (OWNER_AB) report.frameCost.gpuPasses = await O.runGpuPasses({ page, out: OUT, log: flog });
+          })().catch((e) => { report.frameCost.error = String(e && e.stack || e).slice(0, 600); log(`frame-cost: FAILED ${report.frameCost.error}`); }).finally(() => { fcState = 'done'; });
+        }
+        if (fcState === 'done') { ended = 'frame-cost diagnosis done'; break; }
+      }
+      if (fcState !== 'run') await periodic(st);
+      await sleep(150);
+    }
+    report.swarm = { ended, cards, runOversUnplanned: runOvers, reachedWave: lastWave, pilot: pilot.counts, playedS: Math.round((Date.now() - t0) / 1000) };
+    mark('swarm-main-ended', report.swarm);
+    await drain();
+    if (fcState === 'off') {
+    // ---- the planned death: switch off, stop fighting, Run Over, Again -> control
+    await page.evaluate(() => { window.__bl.invuln = false; try { window.SF.bus.emit('debug:invulnerable', { on: false, probe: true }); } catch (_) { /* dev switch */ } });
+    mark('invulnerability-off');
+    const dieBy = Date.now() + 300_000; let over = false;
+    while (Date.now() < dieBy) {
+      const st = await status();
+      if (st?.runOver) { over = true; break; }
+      if (st?.card) { hand.tap('Digit1'); await sleep(350); continue; }
+      if (st && !st.live) { await clickButton('^(Launch round \\d+|Launch|Keep going|Continue|Next|Keep current loadout)'); await sleep(400); continue; }
+      pilot.rest();
+      await periodic(st);
+      await sleep(300);
+    }
+    pilot.rest();
+    if (over) {
+      mark('run-over');
+      await sleep(1200);
+      await shot('run-over');
+      const againAt = mark('again-press');
+      hand.tap('Enter');
+      await sleep(600);
+      if ((await status())?.runOver) { const c = await clickButton('^(Again|Retry|Run it again|Run again|Play again)'); mark('again-click-fallback', { c }); }
+      await timeToControl('againToControl', againAt, { timeoutMs: 240_000 });
+      await shot('again-round-1');
+      const until = Date.now() + 12_000;
+      await page.evaluate(() => { window.__bl.invuln = true; });
+      while (Date.now() < until) { const st = await status(); if (st?.live) pilot.fly(st); await sleep(150); }
+      await shot('again-round-1-12s');
+    } else report.notes.push('the ship did not die within 300 s of switching invulnerability off: Run Over and Again -> control were not measured');
+    }
+    pilot.rest();
+  } else if (CAPTURE === 'adventure') {
+    const pressAt = mark('new-game-door-press');
+    await page.evaluate(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="newGame"]'); if (b) b.click(); });
+    // A profile with a save asks "Start a new game?" first (src/ui/confirm.js): answer it.
+    await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame' || !!document.querySelector('#sf-confirm-root .sf-confirm__ok'), null, { timeout: 30_000 }).catch(() => {});
+    await page.evaluate(() => { const ok = document.querySelector('#sf-confirm-root .sf-confirm__ok'); if (ok && ok.getClientRects().length) ok.click(); });
+    await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame', null, { timeout: 60_000 }).catch(async () => { await answerFirstRunPrompt(page, () => {}).catch(() => {}); await page.evaluate(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="newGame"]'); if (b) b.click(); }); await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame', null, { timeout: 60_000 }); });
+    report.times.doorToSetupS = +((Date.now() - pressAt) / 1000).toFixed(2);
+    await shot('new-game-setup');
+    const launchAt = mark('new-game-launch');
+    const clicked = await clickButton('^Launch$');
+    if (!clicked) throw new Error('New Game screen has no Launch button');
+    await timeToControl('playToControl', launchAt, { onPoll: async () => { if (Date.now() - lastPeriodic > 4000) { lastPeriodic = Date.now(); await shot('loading'); } } });
+    report.times.launchToFirstControlS = +(((report.times.playToControl.movedS ?? report.times.playToControl.liveS ?? NaN) * 1000 + (launchAt - report.times.launchedAt)) / 1000).toFixed(2);
+    report.configInFlight = await readConfig();
+    await shot('first-flight');
+    const flightT0 = Date.now(); const end = Math.min(wallCap, flightT0 + MINUTES * 60_000);
+    let lastWaypoint = null; let lastOnboarding = null; let dockShots = 0; let dockedAt = 0; let ropeShots = 0; let wasTether = false; let lastTop = null; const beats = [];
+    while (Date.now() < end) {
+      const st = await status();
+      if (!st) { await sleep(250); continue; }
+      const label = st.nav ? st.nav.label : null;
+      if (label !== lastWaypoint) { beats.push({ s: Math.round((Date.now() - flightT0) / 1000), waypoint: label }); mark('waypoint', { label }); lastWaypoint = label; await shot(`beat-waypoint-${label || 'none'}`); }
+      const ob = await page.evaluate(() => { const o = window.SF.state.onboarding; if (!o) return null; const done = o.beatDoneAt ? Object.keys(o.beatDoneAt).filter((k) => o.beatDoneAt[k] != null) : []; return JSON.stringify({ beat: o.beat ?? o.current ?? o.currentBeat ?? null, done, finished: o.finished === true, rescue: o.rescue ? (o.rescue.beat ?? o.rescue.current ?? null) : null }); }).catch(() => null);
+      if (ob !== lastOnboarding) { beats.push({ s: Math.round((Date.now() - flightT0) / 1000), onboarding: ob }); mark('onboarding', { ob }); lastOnboarding = ob; await shot('beat-onboarding'); }
+      if (st.top !== lastTop) { mark('screen', { top: st.top }); lastTop = st.top; }
+      if (st.tether && !wasTether && ropeShots < 4) { ropeShots++; beats.push({ s: Math.round((Date.now() - flightT0) / 1000), roped: st.rock ? st.rock.type : true }); await shot(`beat-roped-${ropeShots}`); }
+      wasTether = st.tether;
+      if (st.docked || st.top === 'station') {
+        pilot.rest();
+        if (!dockedAt) { dockedAt = Date.now(); dockShots++; beats.push({ s: Math.round((Date.now() - flightT0) / 1000), docked: true }); mark('docked'); await sleep(1500); await shot(`beat-docked-${dockShots}`); }
+        if (Date.now() - dockedAt > 8000) { const c = await clickButton('^(Undock|Launch|Depart)'); mark('undock', { c }); dockedAt = 0; await sleep(2500); }
+        await sleep(400);
+        continue;
+      }
+      dockedAt = 0;
+      if (!st.live) {
+        pilot.rest();
+        const c = await clickButton('^(Continue|Resume|Skip|Begin|Launch|Close|OK|Got it)');
+        if (c) mark('screen-button', { c });
+        await periodic(st);
+        await sleep(500);
+        continue;
+      }
+      if (st.dockInRange) { pilot.rest(); hand.tap('KeyE'); await sleep(1200); continue; }
+      const arriving = st.nav && st.nav.d != null && st.nav.d < 160;
+      pilot.fly(st, { thrust: !arriving || st.speed < 25, fire: !!st.hostile && st.hostile.d < 700 });
+      if (arriving && st.speed > 60) hand.tap('KeyX');
+      await periodic(st);
+      await sleep(200);
+    }
+    pilot.rest();
+    report.adventure = { beats, pilot: pilot.counts, flightS: Math.round((Date.now() - flightT0) / 1000), dockShots, ropeShots };
+    await shot('end');
+  } else if (CAPTURE === 'arena') {
+    await page.waitForFunction(() => { const ui = window.SF.registry && window.SF.registry.get && window.SF.registry.get('ui'); const m = ui && (ui.screenManager || ui.manager); return !!(m && typeof m.hasScreen === 'function' && m.hasScreen('crucibleDraft')); }, null, { timeout: 120_000 }).catch(() => {});
+    report.arenas = [];
+    for (const [i, arena] of ARENAS.entries()) {
+      const before = await status();
+      const launchAt = mark('arena-launch', { arena, programsBefore: before?.programs ?? null });
+      const res = await page.evaluate(async (name) => {
+        const { swarmStartAtRound, swarmArcadeSeedFor } = await import('/src/data/swarmLadder.js');
+        const L = await import('/src/ui/crucibleLaunch.js');
+        const { SWARM_RULESET } = await import('/src/data/swarmMode.js');
+        const start = swarmStartAtRound('1');
+        const arenaId = L.crucibleArenaIdForName(name);
+        if (!arenaId) return { ok: false, why: `no arena named ${name}` };
+        const setup = L.crucibleSetupFor({ starterId: L.CRUCIBLE_DEFAULT_STARTER_ID, seed: swarmArcadeSeedFor(arenaId) || L.freshSeed(), arenaId, ruleset: SWARM_RULESET, startWave: start.startWave });
+        if (!setup.ok) return { ok: false, issues: (setup.issues || []).map((x) => x.message) };
+        const access = window.SF.state.settings && window.SF.state.settings.accessibility; if (access) access.firstLightOffered = true;
+        L.requestCrucibleRun(window.SF.bus, setup, SWARM_RULESET);
+        return { ok: true, arenaId };
+      }, arena).catch((e) => ({ ok: false, error: String(e).slice(0, 200) }));
+      if (!res.ok) { report.notes.push(`arena ${arena} did not launch: ${JSON.stringify(res)}`); continue; }
+      await sleep(1500);
+      const tc = await timeToControl(`arena-${i}-${arena}`, launchAt, { timeoutMs: 300_000, onPoll: async () => { await clickButton('^(Launch round \\d+|Launch|Keep current loadout|Continue|Start run)'); } });
+      const atControl = await status();
+      await shot(`arena-${arena}-entry`);
+      const until = Date.now() + 25_000;
+      while (Date.now() < until) { const st = await status(); if (st?.card) { hand.tap('Digit1'); await sleep(300); continue; } if (st?.live) pilot.fly(st); await sleep(150); }
+      pilot.rest();
+      const after = await status();
+      const scene = await page.evaluate(() => { let lights = 0; const stages = []; const names = []; window.SF.state.render.scene.traverse((o) => { if (o.isPointLight && o.visible !== false) { lights++; if (names.length < 12) names.push(String(o.name || o.parent?.name || 'PointLight')); } if (/^arena-stage-/.test(o.name || '')) stages.push(o.name); }); return { pointLights: lights, lightNames: names, arenaStages: stages, arena: window.SF.state.run?.arenaId ?? null }; }).catch(() => null);
+      await shot(`arena-${arena}-25s`);
+      report.arenas.push({ arena, arenaId: res.arenaId, launchAtPage: toPage(launchAt), toControl: tc, programsBefore: before?.programs ?? null, programsAtControl: atControl?.programs ?? null, programsAfter25s: after?.programs ?? null, scene });
+      mark('arena-done', { arena, programsBefore: before?.programs, atControl: atControl?.programs, after: after?.programs, scene });
+      await drain();
+    }
+  }
+  clearInterval(drainTimer); clearInterval(schedTimer);
+  report.statusLagMs = { n: statusLag.length, p50: pct(statusLag, 0.5), p95: pct(statusLag, 0.95), max: statusLag.length ? Math.max(...statusLag) : null };
+  report.shotFailures = shotFailures;
+  hand.releaseAll(); hand.stop();
+  await drain();
+  report.final = await page.evaluate(() => window.__bl.final()).catch((e) => ({ error: String(e).slice(0, 200) }));
+  report.configAtEnd = await readConfig();
+  const cpu1 = cpuTimes();
+  const procs = await gamePids();
+  appCpuSamples.push({ at: Date.now(), cpu: procs.reduce((s, m) => s + (Number(m.cpu) || 0), 0) });
+  const total = cpu1.total - cpu0.total; const idle = cpu1.idle - cpu0.idle;
+  const gameAvg = appCpuSamples.length ? appCpuSamples.reduce((s, x) => s + x.cpu, 0) / appCpuSamples.length : 0;
+  report.machine = { cores: os.cpus().length, cpu: os.cpus()[0]?.model, busyFraction: total > 0 ? +(1 - idle / total).toFixed(3) : null,
+    gameShareOfMachine: +(gameAvg / 100).toFixed(3), otherLoadFraction: total > 0 ? +Math.max(0, (1 - idle / total) - gameAvg / 100).toFixed(3) : null, gameCpuSamples: appCpuSamples.length };
+  report.ok = true;
+} catch (e) {
+  report.ok = false;
+  report.failed = String(e && e.stack || e).slice(0, 900);
+  log(`FAILED ${report.failed}`);
+  try { if (page) await page.screenshot({ path: path.join(OUT, 'frames', 'failure.png') }); } catch (_) { /* evidence only */ }
+  try { if (page) { await drain(); report.final = await page.evaluate(() => window.__bl && window.__bl.final()).catch(() => null); } } catch (_) { /* evidence only */ }
+  process.exitCode = 1;
+} finally {
+  try { hand && hand.stop(); } catch (_) { /* already stopped */ }
+  try { if (ownedRuntime) report.cleanup = await closeOwnedElectronRuntime(ownedRuntime); else if (app) await app.close(); } catch (e) { report.cleanup = { pass: false, error: String(e).slice(0, 200) }; try { await app.close(); } catch (_) { /* gone */ } }
+  try { iso.cleanup({ runtimeClosed: true }); } catch (_) { /* evidence profile left for the OS */ }
+}
+report.endedAt = new Date().toISOString();
+report.pageClockOffset = pageClockOffset;
+try { analyze(report); } catch (e) { report.analysisError = String(e && e.stack || e).slice(0, 600); }
+writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
+writeFileSync(path.join(OUT, 'summary.txt'), summaryText(report));
+console.log(summaryText(report));
+
+// ------------------------------------------------------------------ analysis (raw.ndjson -> report.analysis)
+function analyze(rep) {
+  const raw = { rows: [], mirror: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], kills: [], zeroHolds: [] };
+  for (const line of readFileSync(RAW, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    const d = JSON.parse(line);
+    for (const k of Object.keys(raw)) if (Array.isArray(d[k])) for (const x of d[k]) raw[k].push(x);
+  }
+  if (UNTIL_S != null) { const lim = UNTIL_S * 1000; rep.analysisUntilS = UNTIL_S; const keep = []; for (let i = 0; i < raw.rows.length; i += 7) { if (raw.rows[i] > lim) break; for (let j = 0; j < 7; j++) keep.push(raw.rows[i + j]); } raw.rows = keep; raw.loaf = raw.loaf.filter((x) => x.at <= lim); raw.tasks = raw.tasks.filter((x) => x[0] <= lim); raw.samples = raw.samples.filter((x) => x.t <= lim); raw.events = raw.events.filter((x) => x.t <= lim); raw.programs = raw.programs.filter((x) => x.t <= lim); raw.kills = raw.kills.filter((x) => x.t <= lim); }
+  const obs = [...raw.obs, ...(rep.obs || [])].filter((o) => o.to > o.from).sort((a, b) => a.from - b.from);
+  const inObs = (a, b) => obs.some((o) => o.from < b + 30 && o.to > a - 30);
+  const n = raw.rows.length / 7;
+  const R = (i, f) => raw.rows[i * 7 + f];
+  // wave timeline from the 2 Hz sample rows
+  const waveRows = raw.samples.filter((s) => s.wave !== undefined);
+  const waveAt = (t) => { let w = null; for (const s of waveRows) { if (s.t > t) break; w = s.wave; } return w; };
+  // submission intervals: consecutive callbacks at which the world submission counter moved, both live
+  const sub = []; let prev = -1;
+  for (let i = 0; i < n; i++) {
+    if (i > 0 && R(i, 1) === R(i - 1, 1)) continue;
+    if (prev >= 0) {
+      const liveBoth = (R(i, 2) & 1) && (R(prev, 2) & 1) && (R(i, 2) & 2);
+      if (liveBoth) sub.push({ t: R(i, 0), ms: R(i, 0) - R(prev, 0), obs: inObs(R(prev, 0), R(i, 0)), cb: R(i, 4), rnd: R(i, 5), ui: R(i, 6) });
+    }
+    prev = i;
+  }
+  const stats = (list) => {
+    const ms = list.map((x) => x.ms); const secs = ms.reduce((s, v) => s + v, 0) / 1000;
+    return { frames: ms.length, seconds: +secs.toFixed(1), fps: secs > 0 ? +(ms.length / secs).toFixed(1) : null, p50: pct(ms, 0.5), p95: pct(ms, 0.95), p99: pct(ms, 0.99), max: ms.length ? +Math.max(...ms).toFixed(1) : null,
+      over50: ms.filter((v) => v > 50).length, over100: ms.filter((v) => v > 100).length, over250: ms.filter((v) => v > 250).length,
+      cbP50: pct(list.map((x) => x.cb), 0.5), cbP95: pct(list.map((x) => x.cb), 0.95), renderP50: pct(list.map((x) => x.rnd), 0.5), uiP50: pct(list.map((x) => x.ui), 0.5) };
+  };
+  const clean = sub.filter((x) => !x.obs);
+  const A = rep.analysis = { rafCallbacks: n, observerWindows: { count: obs.length, seconds: +(obs.reduce((s, o) => s + (o.to - o.from), 0) / 1000).toFixed(1), byKind: {} } };
+  for (const o of obs) { const b = A.observerWindows.byKind[o.kind] || (A.observerWindows.byKind[o.kind] = { n: 0, ms: 0 }); b.n++; b.ms = Math.round(b.ms + o.to - o.from); }
+  A.frames = { allLive: stats(sub), cleanLive: stats(clean) };
+  // worst 10 s window by frame time (clean intervals only)
+  { let worst = null; let j = 0;
+    for (let i = 0; i < clean.length; i += 20) {
+      while (j < clean.length && clean[j].t - clean[i].t < 10_000) j++;
+      if (j >= clean.length) break;
+      const win = clean.slice(i, j); const span = (clean[j - 1].t - clean[i].t) / 1000;
+      const sum = win.reduce((s, x) => s + x.ms, 0) / 1000;
+      if (sum < 8) continue; // a window that is mostly menus is not a flight window
+      const p95 = pct(win.map((x) => x.ms), 0.95);
+      if (!worst || p95 > worst.p95) worst = { atS: +(clean[i].t / 1000).toFixed(1), wave: waveAt(clean[i].t), fps: +(win.length / span).toFixed(1), p50: pct(win.map((x) => x.ms), 0.5), p95, p99: pct(win.map((x) => x.ms), 0.99), max: +Math.max(...win.map((x) => x.ms)).toFixed(1) };
+    }
+    A.frames.worst10s = worst; }
+  // per round
+  { const by = new Map();
+    for (const x of clean) { const w = waveAt(x.t); const key = w == null ? 'none' : w; (by.get(key) || by.set(key, []).get(key)).push(x); }
+    A.frames.byWave = [...by.entries()].map(([w, list]) => ({ wave: w, ...stats(list) })); }
+  // world pace from the presented clock on live callbacks
+  { const acc = [{ w: 0, sim: 0, t: 0 }]; let w = 0; let sim = 0; let holds = [];
+    for (let i = 1; i < n; i++) {
+      if (!(R(i, 2) & 1) || !(R(i - 1, 2) & 1) || !(R(i, 2) & 2)) continue;
+      const dt = (R(i, 0) - R(i - 1, 0)) / 1000; const ds = R(i, 3) - R(i - 1, 3);
+      if (!(dt > 0) || ds < 0 || ds > 8) continue;
+      w += dt; sim += ds; acc.push({ w, sim, t: R(i, 0) });
+    }
+    // longest stretch of live callbacks over which the presented clock did not move
+    { let start = -1;
+      for (let i = 1; i < n; i++) {
+        const liveBoth = (R(i, 2) & 1) && (R(i - 1, 2) & 1) && (R(i, 2) & 2);
+        if (liveBoth && R(i, 3) === R(i - 1, 3)) { if (start < 0) start = i - 1; }
+        else { if (start >= 0) { const ms = R(i - 1, 0) - R(start, 0); if (ms >= 250) holds.push({ atS: +(R(start, 0) / 1000).toFixed(1), ms: Math.round(ms), wave: waveAt(R(start, 0)), duringObserver: inObs(R(start, 0), R(i - 1, 0)) }); } start = -1; }
+      } }
+    let worst = null;
+    for (let i = 0, j = 0; i < acc.length; i += 10) {
+      while (j < acc.length && acc[j].w - acc[i].w < 10) j++;
+      if (j >= acc.length) break;
+      const v = (acc[j].sim - acc[i].sim) / (acc[j].w - acc[i].w);
+      if (!worst || v < worst.pace) worst = { pace: +v.toFixed(3), atS: +(acc[i].t / 1000).toFixed(1), wave: waveAt(acc[i].t) };
+    }
+    A.world = { pace: w > 0 ? +(sim / w).toFixed(3) : null, liveSeconds: +w.toFixed(1), worst10s: worst, presentedClockHoldsOver250ms: holds.sort((a, b) => b.ms - a.ms).slice(0, 20), holdsCount: holds.length, holdsOver1000ms: holds.filter((h) => h.ms >= 1000).length }; }
+  // mirror age: per live frame, presented clock minus the main mirror's simTime (ms). Episodes are
+  // runs of consecutive frames over 250 ms: a mirror-paced layer is frozen for that long.
+  if (raw.mirror.length) {
+    const ages = []; const episodes = []; let open = null;
+    for (let i = 0; i + 1 < raw.mirror.length; i += 2) {
+      const t = raw.mirror[i]; const age = raw.mirror[i + 1]; ages.push(age);
+      if (age > 250) { if (!open) open = { atS: +(t / 1000).toFixed(1), maxMs: age, frames: 0 }; open.frames++; open.maxMs = Math.max(open.maxMs, age); }
+      else if (open) { episodes.push(open); open = null; }
+    }
+    if (open) episodes.push(open);
+    const sorted = ages.slice().sort((x, y) => x - y);
+    const q = (f) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))] : null;
+    A.mirror = { frames: ages.length, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: sorted.length ? sorted[sorted.length - 1] : null,
+      over100: ages.filter((x) => x > 100).length, over250: ages.filter((x) => x > 250).length,
+      episodes250: episodes.length, worstEpisodes: episodes.sort((x, y) => y.maxMs - x.maxMs).slice(0, 8) };
+  }
+  // worker step windows
+  { const windows = new Map();
+    for (const s of raw.samples) if (s.live && s.pw != null && s.stepP50 != null) windows.set(s.pw, s);
+    const ws = [...windows.values()];
+    A.worker = { windows: ws.length, stepP50: pct(ws.map((s) => s.stepP50), 0.5), stepP95MedianWindow: pct(ws.map((s) => s.stepP95), 0.5), stepP95WorstWindow: ws.length ? +Math.max(...ws.map((s) => s.stepP95 || 0)).toFixed(1) : null,
+      completeStepP50: pct(ws.map((s) => s.cP50), 0.5), completeStepP95MedianWindow: pct(ws.map((s) => s.cP95), 0.5), completeStepP99WorstWindow: ws.some((s) => Number.isFinite(s.cP99)) ? +Math.max(...ws.filter((s) => Number.isFinite(s.cP99)).map((s) => s.cP99)).toFixed(1) : null,
+      completeStepMax: ws.some((s) => Number.isFinite(s.cMax)) ? +Math.max(...ws.filter((s) => Number.isFinite(s.cMax)).map((s) => s.cMax)).toFixed(1) : null,
+      replyGapP99Ms: pct(raw.samples.filter((s) => s.live && Number.isFinite(s.gap)).map((s) => s.gap), 0.99),
+      replyGapWorst: raw.samples.filter((s) => s.live && Number.isFinite(s.gap)).sort((a, b) => b.gap - a.gap).slice(0, 1).map((s) => ({ ms: Math.round(s.gap), atS: +(s.t / 1000).toFixed(1), wave: waveAt(s.t) }))[0] || null };
+    const by = new Map();
+    for (const s of ws) { const wv = waveAt(s.t); (by.get(wv) || by.set(wv, []).get(wv)).push(s); }
+    A.worker.byWave = [...by.entries()].map(([wv, list]) => ({ wave: wv, windows: list.length, stepP50: pct(list.map((s) => s.stepP50), 0.5), stepP95Worst: +Math.max(...list.map((s) => s.stepP95 || 0)).toFixed(1), completeMax: list.some((s) => Number.isFinite(s.cMax)) ? +Math.max(...list.filter((s) => Number.isFinite(s.cMax)).map((s) => s.cMax)).toFixed(1) : null })); }
+  // long animation frames by owner (live, outside observer windows)
+  { const liveLoaf = raw.loaf.filter((f) => f.live && f.ms >= 50);
+    const mine = liveLoaf.filter((f) => !inObs(f.at, f.at + f.ms));
+    const by = new Map();
+    for (const f of mine) {
+      const s = f.scripts && f.scripts[0];
+      const key = s ? `${s.url || '(inline)'} ${s.fn || s.invoker || s.type || ''}`.trim().slice(0, 110) : (f.layoutMs > f.ms * 0.5 ? '(style and layout, no script)' : '(no script: browser, GPU or compositor work)');
+      const o = by.get(key) || { owner: key, n: 0, totalMs: 0, worstMs: 0, over100: 0, waves: {} };
+      o.n++; o.totalMs = Math.round(o.totalMs + f.ms); o.worstMs = Math.max(o.worstMs, f.ms); if (f.ms > 100) o.over100++; o.waves[f.wave ?? 'none'] = (o.waves[f.wave ?? 'none'] || 0) + 1;
+      by.set(key, o);
+    }
+    const liveTasks = raw.tasks.filter((t) => t[2] === 1 && !inObs(t[0], t[0] + t[1]));
+    A.longTasks = { loafOver50Live: mine.length, loafOver100Live: mine.filter((f) => f.ms > 100).length, loafDuringObserverWindows: liveLoaf.length - mine.length,
+      longtaskEntriesLive: liveTasks.length, longestTaskMs: liveTasks.length ? Math.max(...liveTasks.map((t) => t[1])) : 0,
+      byOwner: [...by.values()].sort((a, b) => b.totalMs - a.totalMs).slice(0, 25), worst: mine.slice().sort((a, b) => b.ms - a.ms).slice(0, 15).map((f) => ({ atS: +(f.at / 1000).toFixed(1), ms: f.ms, wave: f.wave, scripts: f.scripts })) }; }
+  // programs linked after the veil lifted
+  { const post = raw.programs.filter((p) => p.playable && !p.veil && p.mode === 'flight');
+    const by = new Map();
+    for (const p of post) { const key = p.wave ?? 'none'; const o = by.get(key) || { wave: key, events: 0, programs: 0, live: 0, names: {}, owners: {} };
+      o.events++; o.programs += p.count; if (p.live) o.live += p.count;
+      for (const nm of p.names) { const short = nm.split('|')[0] || nm; o.names[short] = (o.names[short] || 0) + 1; }
+      for (const ow of p.owners || []) { const k = `${ow.root} / ${ow.object} / ${ow.material}${ow.inst ? ' (instanced)' : ''}`; o.owners[k] = (o.owners[k] || 0) + 1; }
+      by.set(key, o); }
+    A.programs = { totalEvents: raw.programs.length, totalCreated: raw.programs.reduce((s, p) => s + p.count, 0), afterVeil: post.reduce((s, p) => s + p.count, 0), afterVeilWhileLive: post.filter((p) => p.live).reduce((s, p) => s + p.count, 0),
+      beforeOrBehindVeil: raw.programs.filter((p) => !(p.playable && !p.veil && p.mode === 'flight')).reduce((s, p) => s + p.count, 0),
+      onGlass: rep.final && rep.final.onGlass ? { programs: rep.final.onGlass.programs, passes: rep.final.onGlass.passes, rows: rep.final.onGlass.rows } : null,
+      byWave: [...by.values()], scanMsTotal: Math.round(raw.programs.reduce((s, p) => s + (p.scanMs || 0), 0)),
+      timeline: post.map((p) => ({ atS: +(p.t / 1000).toFixed(1), wave: p.wave, phase: p.phase, arena: p.arena, live: p.live, count: p.count, names: p.names.slice(0, 6), owners: (p.owners || []).slice(0, 4).map((o) => `${o.root}/${o.object}/${o.material}`) })) }; }
+  // bodies: the game's own streaming census
+  { const f = rep.final || {};
+    const ships = (f.ships || []);
+    const late = ships.filter((s) => s.spawnToRealS == null ? s.lastAgeS > 0.5 : s.spawnToRealS > 0.25);
+    const by = new Map();
+    for (const s of late) { const key = `${s.def || '?'}|${s.wave ?? 'none'}`; const o = by.get(key) || { def: s.def, wave: s.wave, n: 0, neverReal: 0, worstS: 0 }; o.n++; if (s.spawnToRealS == null) { o.neverReal++; o.worstS = Math.max(o.worstS, s.lastAgeS); } else o.worstS = Math.max(o.worstS, s.spawnToRealS); by.set(key, o); }
+    const standBy = new Map();
+    for (const s of f.standIns || []) { const key = `${s.type}:${s.def || '?'}|${s.wave ?? 'none'}`; const o = standBy.get(key) || { type: s.type, def: s.def, wave: s.wave, n: 0, worstS: 0 }; o.n++; o.worstS = Math.max(o.worstS, s.maxAgeS); standBy.set(key, o); }
+    const lateWho = late.slice().sort((x, y) => (y.spawnToRealS ?? y.lastAgeS) - (x.spawnToRealS ?? x.lastAgeS)).slice(0, 40).map((x) => ({ id: x.id, def: x.def, wave: x.wave, spawnS: +(+x.spawnS).toFixed(1), toRealS: x.spawnToRealS, ageS: x.lastAgeS, minD: x.minD, reusedId: !!x.reusedId, who: x.who || null, lateAt: x.lateAt || null }));
+    A.bodies = { lateWho, censusIdsReused: ships.filter((x) => x.reusedId).length, shipsSeen: ships.length, shipsLateReal: late.length, lateByDefAndWave: [...by.values()].sort((a, b) => b.worstS - a.worstS).slice(0, 40),
+      standInsOnScreen: (f.standIns || []).length, standInsByDefAndWave: [...standBy.values()].sort((a, b) => b.worstS - a.worstS).slice(0, 40),
+      censusMax: f.censusMax || null, residency: f.residency ? { visibleUnready: f.residency.visibleUnready, visibleUnreadyDraws: f.residency.visibleUnreadyDraws, preAdmittedHolds: f.residency.preAdmittedHolds, heldRoots: f.residency.heldRoots, failOpenReleases: f.residency.failOpenReleases, refusedDraws: f.residency.refusedDraws, refusedByReason: f.residency.refusedByReason, uploadMsMax: f.residency.uploadMsMax } : null,
+      holdsByHolder: f.residency ? f.residency.holdsByHolder || null : null, detachBlocks: f.detachBlocks || null }; }
+  { const f = rep.final || {};
+    A.freeze = { logEntries: f.freezeLog ? f.freezeLog.length : null, episodes: (f.freezeLog || []).slice(-12).map((e) => ({ ms: Math.round(e.durationMs || 0), gapAtOpenMs: Math.round(e.gapAtOpenMs || 0) })),
+      poseAge: f.poseAge ? { worstPoseAgeMs: f.poseAge.worstPoseAgeMs, worstNetPoseAgeMs: f.poseAge.worstNetPoseAgeMs, worstDataAgeMs: f.poseAge.worstDataAgeMs, worstSilentHoldMs: f.poseAge.worstSilentHoldMs, worstFrameGapMs: f.poseAge.worstFrameGapMs, poseAgeOver100Frames: f.poseAge.poseAgeOver100Frames, frameGapOver100: f.poseAge.frameGapOver100, episodes: (f.poseAge.episodes || []).slice(0, 10) } : null }; }
+  { const lat = raw.kills.map((k) => k.latencyMs).filter(Number.isFinite);
+    const wallLat = raw.kills.map((k) => k.wallLatencyMs).filter(Number.isFinite);
+    A.killFacts = { count: raw.kills.length, latencyMs: { p50: pct(lat, 0.5), p95: pct(lat, 0.95), max: lat.length ? +Math.max(...lat).toFixed(1) : null },
+      wallLatencyMs: { p50: pct(wallLat, 0.5), p95: pct(wallLat, 0.95), max: wallLat.length ? +Math.max(...wallLat).toFixed(1) : null },
+      over250ms: lat.filter((v) => v > 250).length, wallOver250ms: wallLat.filter((v) => v > 250).length,
+      worst: raw.kills.slice().sort((a, b) => (b.latencyMs ?? -1) - (a.latencyMs ?? -1)).slice(0, 12),
+      first: raw.kills.slice(0, 4) };
+    const zh = raw.zeroHolds.slice().sort((a, b) => b.ms - a.ms);
+    A.zeroSpeedHeldThrust = { episodes: zh.length, longestMs: zh.length ? Math.round(zh[0].ms) : 0,
+      rows: zh.slice(0, 12).map((z) => ({ atS: +(z.openedAt / 1000).toFixed(1), ms: Math.round(z.ms), first: z.first, last: z.last })) }; }
+  { const arenas = {}; const waves = [];
+    for (const e of raw.events) { if (e.kind === 'arena' && e.to) arenas[e.to] = (arenas[e.to] || 0) + 1; if (e.kind === 'wave') waves.push({ atS: +(e.t / 1000).toFixed(1), from: e.from, to: e.to, arena: e.arena ?? null }); }
+    const arenaByWave = {};
+    for (const s of waveRows) if (s.wave != null && s.arena) (arenaByWave[s.wave] ||= new Set()).add(s.arena);
+    A.rounds = { arenasSeen: arenas, arenaByWave: Object.fromEntries(Object.entries(arenaByWave).map(([w, set]) => [w, [...set]])), waves,
+      fight: { shipsMedian: pct(waveRows.filter((s) => s.live).map((s) => s.ships), 0.5), shipsMax: Math.max(0, ...waveRows.map((s) => s.ships || 0)), entsMax: Math.max(0, ...waveRows.map((s) => s.ents || 0)), drawCallsMedian: pct(waveRows.filter((s) => s.live).map((s) => s.calls), 0.5), hullMin: rep.final ? rep.final.hullMin : null,
+        frameCapSeen: [...new Set(raw.samples.map((s) => s.cap))], dynResMin: Math.min(1, ...waveRows.filter((s) => Number.isFinite(s.dyn)).map((s) => s.dyn)) } };
+    A.events = raw.events.filter((e) => ['mode', 'top', 'veil', 'docked', 'waypoint', 'sector', 'freeze', 'phase', 'onboarding'].includes(e.kind)).slice(0, 400).map((e) => ({ atS: +(e.t / 1000).toFixed(1), kind: e.kind, from: e.from, to: e.to, wave: e.wave })); }
+  if (rep.arenas) {
+    for (const a of rep.arenas) {
+      const from = a.launchAtPage; const to = from + ((a.toControl.movedS ?? a.toControl.liveS ?? 60) + 25) * 1000;
+      const mine = raw.programs.filter((p) => p.t >= from && p.t <= to);
+      a.programsLinked = mine.reduce((s, p) => s + p.count, 0);
+      a.programsLinkedAfterVeil = mine.filter((p) => p.playable && !p.veil && p.mode === 'flight').reduce((s, p) => s + p.count, 0);
+      const names = {}; const owners = {};
+      for (const p of mine) { for (const nm of p.names) { const short = nm.split('|')[0] || nm; names[short] = (names[short] || 0) + 1; } for (const ow of p.owners || []) { const k = `${ow.root} / ${ow.object} / ${ow.material}`; owners[k] = (owners[k] || 0) + 1; } }
+      a.names = names; a.owners = Object.entries(owners).sort((x, y) => y[1] - x[1]).slice(0, 30);
     }
   }
 }
-writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify(summary, null, 1));
-console.log(JSON.stringify(summary, null, 1));
+
+function summaryText(rep) {
+  const A = rep.analysis; const L = [];
+  L.push(`OWNER BASELINE (${rep.capture})  commit ${rep.commit} (+${rep.dirtyTrackedFiles} tracked files modified)  ${rep.startedAt}  ok=${rep.ok}${rep.failed ? `  FAILED: ${rep.failed.split('\n')[0]}` : ''}`);
+  L.push(`profile: ${rep.profile.name ? `${rep.profile.name} (${rep.profile.existedBeforeThisBoot ? 'WARM: used before' : 'COLD: first boot'})` : 'ephemeral (COLD)'}; realm ${JSON.stringify(rep.realm || {})}`);
+  L.push(`times: ${JSON.stringify(rep.times)}`);
+  L.push(`config in flight: ${JSON.stringify(rep.configInFlight || rep.configAtTitle || {})}`);
+  L.push(`scheduling: ${JSON.stringify((rep.scheduling || []).map((s) => ({ tag: s.tag, ok: s.ok, before: s.rendererPriorityBefore, after: s.rendererPriorityAfter })))}`);
+  L.push(`machine: ${JSON.stringify(rep.machine || {})}; probe status round trip ${JSON.stringify(rep.statusLagMs || {})}; screenshots ${(rep.frames || []).length} (median ${pct((rep.frames || []).map((f) => f.ms), 0.5)} ms), failed ${rep.shotFailures || 0}`);
+  if (!A) { L.push(`no analysis: ${rep.analysisError || ''}`); return L.join('\n'); }
+  L.push(`frames (live, clean): ${JSON.stringify(A.frames.cleanLive)}`);
+  L.push(`frames (live, all):   ${JSON.stringify(A.frames.allLive)}`);
+  L.push(`worst 10 s by frame time: ${JSON.stringify(A.frames.worst10s)}`);
+  if (A.mirror) L.push(`mirror age (presented minus main mirror): ${JSON.stringify(A.mirror)}`);
+  L.push(`world: ${JSON.stringify({ pace: A.world.pace, liveSeconds: A.world.liveSeconds, worst10s: A.world.worst10s, holds250: A.world.holdsCount, holds1000: A.world.holdsOver1000ms })}`);
+  L.push(`worker: ${JSON.stringify({ ...A.worker, byWave: undefined })}`);
+  L.push(`kill facts: ${JSON.stringify(A.killFacts ? { ...A.killFacts, worst: undefined, first: undefined } : null)}`);
+  L.push(`zero-speed held thrust: ${JSON.stringify(A.zeroSpeedHeldThrust ? { episodes: A.zeroSpeedHeldThrust.episodes, longestMs: A.zeroSpeedHeldThrust.longestMs } : null)}`);
+  L.push(`long frames: ${JSON.stringify({ over50: A.longTasks.loafOver50Live, over100: A.longTasks.loafOver100Live, duringObserver: A.longTasks.loafDuringObserverWindows, longestTask: A.longTasks.longestTaskMs })}`);
+  for (const o of A.longTasks.byOwner.slice(0, 10)) L.push(`   x${o.n} total ${o.totalMs} ms worst ${o.worstMs} ms  ${o.owner}`);
+  L.push(`programs: ${JSON.stringify({ created: A.programs.totalCreated, afterVeil: A.programs.afterVeil, afterVeilLive: A.programs.afterVeilWhileLive, onGlass: A.programs.onGlass && A.programs.onGlass.programs })}`);
+  for (const w of A.programs.byWave) L.push(`   wave ${w.wave}: ${w.programs} programs in ${w.events} events; ${Object.entries(w.names).map(([k, v]) => `${k} x${v}`).join(', ').slice(0, 300)}`);
+  L.push(`bodies: ${JSON.stringify({ shipsSeen: A.bodies.shipsSeen, late: A.bodies.shipsLateReal, standIns: A.bodies.standInsOnScreen, censusMax: A.bodies.censusMax, residency: A.bodies.residency })}`);
+  for (const h of (A.bodies.holdsByHolder || []).slice(0, 8)) L.push(`   held ${h.holder} (${h.reason}${h.instanced ? ', instanced' : ''}): x${h.holds} released ${h.released} fail-open ${h.failOpen} worst ${h.maxMs} ms`);
+  for (const d of ((A.bodies.detachBlocks && A.bodies.detachBlocks.byCause) || []).slice(0, 8)) L.push(`   detach ${d.kind} ${d.cause} ${d.asset}: x${d.draws}`);
+  for (const w of (A.bodies.lateWho || []).slice(0, 8)) L.push(`   late id ${w.id} ${w.def} ${w.toRealS ?? 'never'} s: ${w.who ? `${w.who.type} loot=${w.who.loot} role=${w.who.role} recipe=${w.who.recipe} name=${(w.who.mesh && w.who.mesh.name) || '-'} keys=${(w.who.dataKeys || []).slice(0, 8).join(',')}` : 'unknown'}${w.lateAt && w.lateAt.reserve ? ` reserve ${w.lateAt.reserve.staged}/${w.lateAt.reserve.target} (${w.lateAt.reserve.startedPhase}->${w.lateAt.reserve.finishedPhase})` : ''}`);
+  for (const b of A.bodies.lateByDefAndWave.slice(0, 12)) L.push(`   late ${b.def} wave ${b.wave}: x${b.n} worst ${b.worstS} s${b.neverReal ? ` (${b.neverReal} never drew real)` : ''}`);
+  L.push(`freeze: ${JSON.stringify(A.freeze)}`);
+  L.push(`rounds: ${JSON.stringify({ arenaByWave: A.rounds.arenaByWave, fight: A.rounds.fight })}`);
+  if (rep.swarm) L.push(`swarm: ${JSON.stringify(rep.swarm)}`);
+  if (rep.adventure) L.push(`adventure: ${JSON.stringify(rep.adventure)}`);
+  if (rep.arenas) for (const a of rep.arenas) L.push(`arena ${a.arena}: programs ${a.programsBefore} -> ${a.programsAtControl} at control -> ${a.programsAfter25s} after 25 s; linked ${a.programsLinked} (${a.programsLinkedAfterVeil} after veil); scene ${JSON.stringify(a.scene)}; ${Object.entries(a.names || {}).map(([k, v]) => `${k} x${v}`).join(', ').slice(0, 400)}`);
+  for (const note of rep.notes || []) L.push(`note: ${note}`);
+  L.push(`errors: ${(rep.errors || []).length}${(rep.errors || []).length ? ` first: ${rep.errors[0].text}` : ''}`);
+  return L.join('\n');
+}

@@ -1,0 +1,359 @@
+// FRAME-COST diagnosis phases for probe-owner-baseline.mjs (--frame-cost / --perf-counters).
+// Measurement only: nothing here changes game source or game settings that outlive the run.
+//
+//   profile   a V8 CPU profile (CDP Profiler) of steady fighting seconds -> <out>/fight.cpuprofile
+//   census    renderer.renderBufferDirect wrapped for N frames: every draw by pass and owner
+//   hold      the game's rAF is parked, then the real post route is drawn repeatedly on one held
+//             frame: dynamic-resolution scale A/B (gl.finish-bounded + GPU timer query when the
+//             browser exposes it), and one owner class hidden at a time (draw calls + ms each)
+//   counters  (a separate run, --perf-counters) per-frame Tier-1 counter deltas beside frame time
+//
+// The census and hold wrappers distort timings, so they run after the profile has stopped.
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function runProfile({ cdp, out, seconds = 45, intervalUs = 250, log = () => {} }) {
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: intervalUs });
+  await cdp.send('Profiler.start');
+  log(`profile started (${seconds} s)`);
+  await sleep(seconds * 1000);
+  const { profile } = await cdp.send('Profiler.stop');
+  await cdp.send('Profiler.disable').catch(() => {});
+  const file = path.join(out, 'fight.cpuprofile');
+  writeFileSync(file, JSON.stringify(profile));
+  log(`profile saved: ${profile.samples.length} samples`);
+  return { file, samples: profile.samples.length, seconds, intervalUs };
+}
+
+// ---- in-page: draw census over live frames -------------------------------------------------
+function pageCensus(frames) {
+  return new Promise((resolve) => {
+    const owner = window.SF.registry.get('render');
+    const r = owner.renderer; const scene = owner.scene;
+    const orig = r.renderBufferDirect;
+    const agg = new Map(); const detail = []; let frameNo = 0; let cur = null; const passSeen = new Map();
+    const norm = (s) => String(s || '').replace(/[0-9a-f]{8}-[0-9a-f-]{20,}/gi, '#').replace(/\d+/g, '#').slice(0, 70);
+    const passOf = (sc) => {
+      const rt = r.getRenderTarget();
+      const key = (rt ? `rt:${rt.texture?.name || rt.name || ''}:${rt.width}x${rt.height}` : 'screen') + (sc === scene ? '|world' : `|${norm(sc && (sc.name || sc.type))}`);
+      return key;
+    };
+    r.renderBufferDirect = function (camera, sc, geometry, material, object, group) {
+      try {
+        const pass = passOf(sc);
+        let root = object; const chain = [];
+        while (root && root.parent && root.parent !== sc) { root = root.parent; if (chain.length < 5) chain.push(norm(root.name || root.type)); }
+        const rootName = norm(root && (root.name || root.type));
+        const inst = object.isInstancedMesh ? (object.count | 0) : 0;
+        const range = group ? group.count : (geometry.index ? geometry.index.count : (geometry.attributes.position ? geometry.attributes.position.count : 0));
+        const dr = geometry.drawRange; const cnt = Math.min(range, Number.isFinite(dr.count) ? dr.count : range);
+        const tris = (object.isMesh ? cnt / 3 : 0) * (inst || 1);
+        const k = `${pass}||${rootName}||${object.isInstancedMesh ? 'I' : object.isPoints ? 'P' : object.isLine ? 'L' : object.isSprite ? 'S' : 'M'}||${material.transparent ? 'T' : 'O'}`;
+        let a = agg.get(k); if (!a) { a = { draws: 0, tris: 0, inst: 0, pairs: new Map(), objs: new Set(), mats: new Set() }; agg.set(k, a); }
+        a.draws++; a.tris += tris; a.inst += inst;
+        if (a.objs.size < 6) a.objs.add(norm(object.name || object.type));
+        if (a.mats.size < 6) a.mats.add(norm(material.name || material.type));
+        const pk = geometry.uuid.slice(0, 8) + '/' + material.uuid.slice(0, 8);
+        if (a.pairs.size < 4000) a.pairs.set(pk, (a.pairs.get(pk) || 0) + 1);
+        passSeen.set(pass, (passSeen.get(pass) || 0) + 1);
+        if (cur && !cur.vp.has(pass)) { const v = r.getContext().getParameter(0x0BA2); cur.vp.set(pass, [v[0], v[1], v[2], v[3]]); }
+        if (cur && cur.length < 1200) cur.push([pass, rootName, chain.join('<'), norm(object.name || object.type), geometry.uuid.slice(0, 8), norm(material.name || material.type), material.uuid.slice(0, 8), inst, Math.round(tris), material.transparent ? 1 : 0, material.blending]);
+      } catch (_) { /* census only */ }
+      return orig.apply(this, arguments);
+    };
+    const infoRows = [];
+    const tick = () => {
+      frameNo++;
+      infoRows.push([r.info.render.calls, r.info.render.triangles, r.info.render.points, r.info.render.lines]);
+      if (cur) detail.push({ draws: cur, viewports: Object.fromEntries(cur.vp), dyn: window.SF.state.render.dynResScale });
+      cur = (frameNo === 5 || frameNo === Math.floor(frames / 2) || frameNo === frames - 2) ? Object.assign([], { vp: new Map() }) : null;
+      if (frameNo >= frames) {
+        delete r.renderBufferDirect;
+        if (r.renderBufferDirect !== orig) r.renderBufferDirect = orig;
+        const rows = [...agg.entries()].map(([k, a]) => {
+          const [pass, root, kind, alpha] = k.split('||');
+          let repeatDraws = 0; let distinctPairs = 0;
+          for (const n of a.pairs.values()) { distinctPairs++; repeatDraws += n; }
+          return { pass, root, kind, alpha, drawsPerFrame: +(a.draws / frames).toFixed(2), trisPerFrame: Math.round(a.tris / frames), instancesPerFrame: +(a.inst / frames).toFixed(1),
+            distinctGeomMat: distinctPairs, objs: [...a.objs], mats: [...a.mats] };
+        }).sort((x, y) => y.drawsPerFrame - x.drawsPerFrame);
+        const S = window.SF.state;
+        resolve({ frames, rows, passes: Object.fromEntries([...passSeen.entries()].map(([k, v]) => [k, +(v / frames).toFixed(2)])), detail, infoRows,
+          ships: (() => { let n = 0; try { for (const e of S.entities.values()) if (e && e.type === 'ship') n++; } catch (_) { /* census only */ } return n; })(),
+          entities: S.entities ? S.entities.size : null, dyn: S.render.dynResScale, wave: S.run?.wave ?? null, phase: S.run?.phase ?? null,
+          programs: r.info.programs.length, geometries: r.info.memory.geometries, textures: r.info.memory.textures });
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+export async function runCensus({ page, out, frames = 90, log = () => {} }) {
+  const res = await page.evaluate(pageCensus, frames);
+  writeFileSync(path.join(out, 'draw-census.json'), JSON.stringify(res));
+  log(`census: ${res.rows.length} owner rows over ${frames} rAF ticks`);
+  return { file: 'draw-census.json', rows: res.rows.length };
+}
+
+// ---- in-page: held frame ---------------------------------------------------------------------
+async function pageHold(opts) {
+  const owner = window.SF.registry.get('render');
+  const S = window.SF.state; const r = owner.renderer; const scene = owner.scene; const cam = owner.cam.obj;
+  const gl = r.getContext();
+  const out = { notes: [], scale: [], hide: [], native: null };
+  // Park the game's own frames: callbacks requested during the hold are queued and replayed after.
+  const realRaf = window.requestAnimationFrame.bind(window); const parked = [];
+  await new Promise((res) => realRaf(() => realRaf(res)));
+  window.requestAnimationFrame = (cb) => { parked.push(cb); return 0; };
+  await new Promise((res) => realRaf(() => realRaf(res)));
+  const route = owner._selectPostRoute();
+  out.route = String(route); out.dynAtStart = S.render.dynResScale;
+  out.canvas = [r.domElement.width, r.domElement.height];
+  const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  out.timerQuery = !!ext;
+  const queries = [];
+  const draw = () => owner._renderPostRoute(route, scene, cam, owner._bgTime || 0, null, null);
+  const drawNative = () => { r.setRenderTarget(null); return r.render(scene, cam); };
+  const px = new Uint8Array(4);
+  const sync = () => { gl.finish(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+  const prevAuto = r.info.autoReset; r.info.autoReset = false;
+  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+  const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+  const measure = (label, fn, n, warm, withQuery) => {
+    for (let i = 0; i < warm; i++) { fn(); sync(); }
+    const cpu = []; const wall = []; let calls = 0; let tris = 0; const qs = [];
+    for (let i = 0; i < n; i++) {
+      r.info.reset();
+      let qy = null;
+      if (withQuery && ext) { qy = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, qy); }
+      const t0 = performance.now();
+      fn();
+      const t1 = performance.now();
+      if (qy) { gl.endQuery(ext.TIME_ELAPSED_EXT); qs.push(qy); }
+      sync();
+      const t2 = performance.now();
+      cpu.push(t1 - t0); wall.push(t2 - t0);
+      calls = r.info.render.calls; tris = r.info.render.triangles;
+    }
+    const row = { label, n, cpuP50: +med(cpu).toFixed(2), cpuMin: +Math.min(...cpu).toFixed(2), cpuP90: +q(cpu, 0.9).toFixed(2), wallP50: +med(wall).toFixed(2), wallMin: +Math.min(...wall).toFixed(2), wallP90: +q(wall, 0.9).toFixed(2), calls, tris };
+    if (qs.length) queries.push({ row, qs });
+    return row;
+  };
+  try {
+    // ---- 1. dynamic-resolution A/B on the held frame (interleaved so drift cancels)
+    const setScale = (s) => { S.render.dynResScale = s; owner._applySize(); };
+    for (const s of opts.scales) {
+      setScale(s);
+      const vps = {}; const ob = r.renderBufferDirect;
+      r.renderBufferDirect = function () { const rt = r.getRenderTarget(); const k = rt ? `rt:${rt.texture?.name || ''}:${rt.width}x${rt.height}` : 'screen'; if (!vps[k]) { const v = gl.getParameter(gl.VIEWPORT); vps[k] = [v[2], v[3]]; } return ob.apply(this, arguments); };
+      try { draw(); } finally { delete r.renderBufferDirect; if (r.renderBufferDirect !== ob) r.renderBufferDirect = ob; }
+      const row = measure(`scale ${s}`, draw, opts.n, opts.warm, true);
+      row.viewports = vps;
+      row.scale = s;
+      out.scale.push(row);
+    }
+    // ---- 2. passes: the world drawn straight to the screen (no bloom / post chain)
+    setScale(1);
+    out.full1 = measure('full route @1.0', draw, opts.n, opts.warm, true);
+    out.native = measure('world only, straight to screen @1.0', drawNative, opts.n, opts.warm, true);
+    // ---- 3. one owner class hidden at a time
+    const norm = (s) => String(s || '').replace(/[0-9a-f]{8}-[0-9a-f-]{20,}/gi, '#').replace(/\d+/g, '#');
+    const cls = (o) => { const t = norm(o.name || o.type).split(/[_\-:. ]/).filter(Boolean); return t.slice(0, 2).join('_').slice(0, 40) || o.type; };
+    const groups = new Map();
+    for (const c of scene.children) { if (c.visible === false) continue; const k = cls(c); (groups.get(k) || groups.set(k, []).get(k)).push(c); }
+    out.topLevel = [...groups.entries()].map(([k, v]) => ({ cls: k, roots: v.length, sample: String(v[0].name || v[0].type).slice(0, 80), childCount: v.reduce((s, o) => s + o.children.length, 0) }));
+    out.baseline = measure('all visible', draw, opts.n, opts.warm, false);
+    const hideSet = (label, objs) => {
+      for (const o of objs) o.visible = false;
+      let row;
+      try { row = measure(label, draw, opts.nHide, 2, false); } finally { for (const o of objs) o.visible = true; }
+      row.roots = objs.length;
+      out.hide.push(row);
+    };
+    for (const [k, objs] of groups) hideSet(k, objs);
+    // one level down for container roots that own most of the draws
+    const big = [...groups.entries()].filter(([, v]) => v.length === 1 && v[0].children.length >= 3 && v[0].children.length <= 400);
+    for (const [k, v] of big) {
+      const sub = new Map();
+      for (const c of v[0].children) { if (c.visible === false) continue; const kk = cls(c); (sub.get(kk) || sub.set(kk, []).get(kk)).push(c); }
+      if (sub.size < 2 || sub.size > 40) continue;
+      for (const [kk, objs] of sub) hideSet(`${k} > ${kk}`, objs);
+    }
+    const all = scene.children.filter((c) => c.visible !== false);
+    hideSet('EVERYTHING (empty world, post chain only)', all);
+    out.baselineAgain = measure('all visible (again)', draw, opts.n, 2, false);
+    setScale(0.5);
+    out.emptyHalf = (() => { for (const o of all) o.visible = false; try { return measure('empty world @0.5', draw, opts.nHide, 2, false); } finally { for (const o of all) o.visible = true; } })();
+  } catch (e) { out.error = String(e && e.stack || e).slice(0, 600); }
+  // ---- timer queries need a trip through the event loop before they resolve
+  await new Promise((res) => setTimeout(res, 250));
+  if (ext) {
+    out.disjoint = !!gl.getParameter(ext.GPU_DISJOINT_EXT);
+    for (const { row, qs } of queries) {
+      const ns = [];
+      for (const qy of qs) { if (gl.getQueryParameter(qy, gl.QUERY_RESULT_AVAILABLE)) ns.push(gl.getQueryParameter(qy, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(qy); }
+      row.gpuQueryN = ns.length; if (ns.length) { row.gpuP50 = +med(ns).toFixed(2); row.gpuMin = +Math.min(...ns).toFixed(2); }
+    }
+  }
+  r.info.autoReset = prevAuto;
+  S.render.dynResScale = out.dynAtStart; owner._applySize();
+  window.requestAnimationFrame = realRaf;
+  for (const cb of parked.splice(0)) realRaf(cb);
+  out.ships = (() => { let n = 0; try { for (const e of S.entities.values()) if (e && e.type === 'ship') n++; } catch (_) { /* census only */ } return n; })();
+  out.entities = S.entities ? S.entities.size : null;
+  return out;
+}
+
+export async function runHold({ page, out, log = () => {}, scales = [1, 0.5, 1, 0.5, 0.75, 0.6, 1, 0.5], n = 14, warm = 4, nHide = 9 }) {
+  const res = await page.evaluate(pageHold, { scales, n, warm, nHide });
+  writeFileSync(path.join(out, 'held-frame.json'), JSON.stringify(res, null, 1));
+  log(`hold: route ${res.route}, timerQuery ${res.timerQuery}, ${res.hide.length} hide rows${res.error ? `, ERROR ${res.error}` : ''}`);
+  return { file: 'held-frame.json', error: res.error || null };
+}
+
+// ---- in-page: Tier-1 counters per frame (only meaningful when the page booted with them on) ----
+function pageCountersStart(fields) {
+  const S = window.SF.state; const perf = S.perfRuntime;
+  if (!perf || !perf.tier1 || !perf.tier1.isEnabled()) return { ok: false, why: 'tier1 counters are not enabled in this page' };
+  const C = { on: true, fields, rows: [], last: null, lastT: 0, events: [] };
+  window.__fcCounters = C;
+  const sample = {};
+  const loop = (now) => {
+    if (!C.on) return;
+    const snap = perf.tier1.snapshot(); const t = snap.totals;
+    let cb = 0; let rnd = 0;
+    if (perf.readFrameSample) { const s = perf.readFrameSample(sample); cb = s.callbackMs || 0; rnd = s.renderMs || 0; }
+    const row = [+now.toFixed(1), +(C.lastT ? now - C.lastT : 0).toFixed(1), +cb.toFixed(1), +rnd.toFixed(1)];
+    for (const f of fields) row.push(C.last ? (t[f] || 0) - (C.last[f] || 0) : 0);
+    C.last = { ...t }; C.lastT = now;
+    if (C.rows.length < 20000) C.rows.push(row);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  return { ok: true };
+}
+function pageCountersStop() {
+  const C = window.__fcCounters; if (!C) return null; C.on = false;
+  const S = window.SF.state; const snap = S.perfRuntime.tier1.snapshot();
+  return { fields: C.fields, rows: C.rows, causes: snap.causes, totals: snap.totals, postBoot: snap.postBoot, peakPerFrame: snap.peakPerFrame, events: (snap.events || snap.nondeterministic?.events || []).slice(-400),
+    live: { wave: S.run?.wave ?? null, dyn: S.render.dynResScale } };
+}
+export const COUNTER_FIELDS = ['shaderLinks', 'shaderCompiles', 'textureUploads', 'textureSubUploads', 'mipmapGenerations', 'bufferFullUploads', 'bufferPartialUploads', 'bufferUploadBytes',
+  'drawCalls', 'drawInstancedCalls', 'programSwitches', 'textureBinds', 'renderTargetAllocations', 'renderTargetResizes', 'packageDecodes', 'runtimeSemanticCompiles', 'graphCloneOperations', 'graphNodesCloned',
+  'planInstantiations', 'geometryTransforms', 'geometryMerges', 'geometryConstructed', 'materialsConstructed', 'object3dConstructed', 'resourcesDisposed', 'vfxEmissions', 'vfxPoolGrowth', 'domMutations', 'layoutReads', 'authoredAdmissionJobs'];
+
+export async function runCounters({ page, out, seconds = 60, log = () => {} }) {
+  const started = await page.evaluate(pageCountersStart, COUNTER_FIELDS);
+  if (!started.ok) { log(`counters: ${started.why}`); return { ok: false, why: started.why }; }
+  await sleep(seconds * 1000);
+  const res = await page.evaluate(pageCountersStop);
+  writeFileSync(path.join(out, 'counters.json'), JSON.stringify(res));
+  log(`counters: ${res.rows.length} frames`);
+  return { ok: true, file: 'counters.json', frames: res.rows.length };
+}
+
+// ---- in-page: wasted-work ledger (built then thrown away, and was it rebuilt?) ------------------
+// three.js registers a 'dispose' listener on a geometry / texture the first time it reaches the GPU,
+// so that registration is the upload and dispose() is the throw-away. A signature that is uploaded
+// again after its dispose was rebuilt. Programs are read from renderer.info.programs by cacheKey.
+function pageWasteStart() {
+  const owner = window.SF.registry.get('render'); const r = owner.renderer; const scene = owner.scene; const S = window.SF.state;
+  let geoProto = null; let texProto = null;
+  scene.traverse((o) => {
+    if (!geoProto && o.geometry && o.geometry.isBufferGeometry) { let p = Object.getPrototypeOf(o.geometry); while (p && !Object.prototype.hasOwnProperty.call(p, 'computeBoundingSphere')) p = Object.getPrototypeOf(p); geoProto = p; }
+    const m = o.material && (Array.isArray(o.material) ? o.material[0] : o.material);
+    if (!texProto && m && m.map && m.map.isTexture) { let p = Object.getPrototypeOf(m.map); while (p && !Object.prototype.hasOwnProperty.call(p, 'transformUv')) p = Object.getPrototypeOf(p); texProto = p; }
+  });
+  if (!geoProto) return { ok: false, why: 'no BufferGeometry prototype found' };
+  const W = { on: true, ev: [], resid: [], progs: [], seenProg: new Map(), geoProto, texProto, t0: performance.now() };
+  window.__fcWaste = W;
+  const gsig = (g) => { const a = g.attributes || {}; const pos = a.position; return `${pos ? pos.count : 0}v/${g.index ? g.index.count : 0}i/${Object.keys(a).sort().join(',')}/${String(g.name || '').replace(/\d+/g, '#').slice(0, 40)}/${g.boundingSphere ? g.boundingSphere.radius.toFixed(2) : '-'}`; };
+  const gbytes = (g) => { let b = 0; const a = g.attributes || {}; for (const k in a) { const arr = a[k] && a[k].array; if (arr) b += arr.byteLength; } if (g.index && g.index.array) b += g.index.array.byteLength; return b; };
+  const tsig = (t) => { const im = t.image || {}; return `${t.source ? t.source.uuid.slice(0, 8) : '-'}/${im.width || 0}x${im.height || 0}/${String(t.name || '').slice(0, 40)}`; };
+  const push = (k, kind, sig, extra) => { if (W.on && W.ev.length < 60000) W.ev.push([+performance.now().toFixed(1), k, kind, sig, extra | 0]); };
+  const gAdd = geoProto.addEventListener; const gDisp = geoProto.dispose;
+  geoProto.addEventListener = function (type, fn) { if (type === 'dispose') { try { push('up', 'geo', gsig(this), gbytes(this)); } catch (_) { /* ledger only */ } } return gAdd.call(this, type, fn); };
+  geoProto.dispose = function () { try { push('dis', 'geo', gsig(this), this._listeners && this._listeners.dispose && this._listeners.dispose.length ? 1 : 0); } catch (_) { /* ledger only */ } return gDisp.call(this); };
+  W.restore = () => { delete geoProto.addEventListener; geoProto.dispose = gDisp; };
+  if (texProto) {
+    const tDisp = texProto.dispose; const tAdd = texProto.addEventListener || Object.getPrototypeOf(texProto).addEventListener;
+    texProto.addEventListener = function (type, fn) { if (type === 'dispose') { try { push('up', 'tex', tsig(this), ((this.image && this.image.width) | 0) * ((this.image && this.image.height) | 0) * 4); } catch (_) { /* ledger only */ } } return tAdd.call(this, type, fn); };
+    texProto.dispose = function () { try { push('dis', 'tex', tsig(this), this._listeners && this._listeners.dispose && this._listeners.dispose.length ? 1 : 0); } catch (_) { /* ledger only */ } return tDisp.call(this); };
+    const prev = W.restore; W.restore = () => { prev(); delete texProto.addEventListener; texProto.dispose = tDisp; };
+  }
+  for (const p of r.info.programs) W.seenProg.set(p.id, p.cacheKey);
+  W.cache = []; let cacheSize = null;
+  import('/src/render/staticBatchGeometryCache.js').then((m) => { cacheSize = m.staticBatchGeometryCacheSize; }).catch(() => {});
+  let lastSec = 0;
+  const loop = (now) => {
+    if (!W.on) return;
+    const list = r.info.programs;
+    if (list.length !== W.lastProgLen || true) {
+      for (let i = list.length - 1; i >= 0; i--) { const p = list[i]; if (W.seenProg.has(p.id)) continue; W.seenProg.set(p.id, p.cacheKey); let h = 0; const ck = String(p.cacheKey); for (let j = 0; j < ck.length; j++) h = (h * 31 + ck.charCodeAt(j)) | 0; W.progs.push([+now.toFixed(1), p.id, h, String(p.name || '').slice(0, 60), ck.length]); }
+    }
+    if (now - lastSec >= 1000) {
+      lastSec = now;
+      try { if (cacheSize) W.cache.push([+now.toFixed(0), cacheSize()]); } catch (_) { /* ledger only */ }
+      try { const m = r.__sfResidencyManager || owner._residencyManager; const sn = m && m.snapshot ? m.snapshot() : null;
+        W.resid.push([+now.toFixed(0), sn ? JSON.parse(JSON.stringify(sn, (k, v) => (typeof v === 'object' && v && !Array.isArray(v) && k && Object.keys(v).length > 24 ? undefined : v))) : null,
+          r.info.memory.geometries, r.info.memory.textures, list.length, S.entities ? S.entities.size : 0]); } catch (_) { /* ledger only */ }
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  return { ok: true, tex: !!texProto };
+}
+function pageWasteStop() {
+  const W = window.__fcWaste; if (!W) return null; W.on = false; try { W.restore(); } catch (_) { /* ledger only */ }
+  const r = window.SF.registry.get('render').renderer;
+  const live = new Map(); for (const p of r.info.programs) { const ck = String(p.cacheKey); live.set(ck, (live.get(ck) || 0) + 1); }
+  return { t0: W.t0, ev: W.ev, resid: W.resid, progs: W.progs, cache: W.cache, liveProgramDuplicateKeys: [...live.values()].filter((n) => n > 1).length, livePrograms: r.info.programs.length };
+}
+export async function wasteStart({ page, log = () => {} }) { const res = await page.evaluate(pageWasteStart); log(`waste ledger: ${JSON.stringify(res)}`); return res; }
+export async function wasteStop({ page, out, log = () => {} }) {
+  const res = await page.evaluate(pageWasteStop); if (!res) return { ok: false };
+  writeFileSync(path.join(out, 'waste.json'), JSON.stringify(res));
+  log(`waste ledger: ${res.ev.length} events, ${res.progs.length} new programs`);
+  return { ok: true, file: 'waste.json', events: res.ev.length };
+}
+
+// ---- in-page: live dynamic-resolution A/B. The governor's scale is pinned for alternating blocks of
+// the real fight and the frame callback / frame interval are read for each, so the question "does
+// lower resolution make this machine's frames arrive sooner" is answered on the live route.
+async function pageDrsAB(opts) {
+  const owner = window.SF.registry.get('render'); const S = window.SF.state; const perf = S.perfRuntime; const R = S.render;
+  const original = R.dynResScale; let pinned = original; const rows = []; const sample = {};
+  Object.defineProperty(R, 'dynResScale', { configurable: true, enumerable: true, get() { return pinned; }, set() { /* pinned for the A/B */ } });
+  let block = -1; let blockStart = 0; let last = 0; let on = true;
+  const loop = (now) => {
+    if (!on) return;
+    let cb = 0; let rnd = 0; if (perf && perf.readFrameSample) { const sm = perf.readFrameSample(sample); cb = sm.callbackMs || 0; rnd = sm.renderMs || 0; }
+    if (block >= 0 && now - blockStart > opts.settleMs) rows.push([block, pinned, +(now - last).toFixed(1), +cb.toFixed(2), +rnd.toFixed(2), (R.worldSubmittedFrames | 0)]);
+    last = now; requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  for (let i = 0; i < opts.scales.length; i++) { pinned = opts.scales[i]; try { owner._applySize(); } catch (_) { /* A/B only */ } block = i; blockStart = performance.now(); await new Promise((res) => setTimeout(res, opts.blockMs)); }
+  on = false;
+  delete R.dynResScale; R.dynResScale = original; try { owner._applySize(); } catch (_) { /* A/B only */ }
+  let ships = 0; try { for (const e of S.entities.values()) if (e && e.type === 'ship') ships++; } catch (_) { /* A/B only */ }
+  return { rows, ships, frameCap: R.frameCap, original };
+}
+export async function runDrsAB({ page, out, log = () => {}, scales = [1, 0.6, 1, 0.6, 1, 0.6, 1, 0.6, 1, 0.6], blockMs = 6000, settleMs = 1200 }) {
+  const res = await page.evaluate(pageDrsAB, { scales, blockMs, settleMs });
+  writeFileSync(path.join(out, 'drs-ab.json'), JSON.stringify(res));
+  const q = (a, x) => { const s2 = [...a].sort((u, v) => u - v); return s2.length ? s2[Math.min(s2.length - 1, Math.floor(x * s2.length))] : NaN; };
+  const summary = {};
+  for (const sc of [...new Set(scales)]) {
+    // one row per drawn frame
+    const sel = []; let lastF = -1; let acc = 0;
+    for (const r of res.rows) { if (r[1] !== sc) { lastF = -1; acc = 0; continue; } acc += r[2]; if (r[5] !== lastF) { if (lastF !== -1) sel.push([acc, r[3], r[4]]); lastF = r[5]; acc = 0; } }
+    summary[sc] = { frames: sel.length, dtP50: q(sel.map((r) => r[0]), 0.5), dtP95: q(sel.map((r) => r[0]), 0.95), late45: +(sel.filter((r) => r[0] >= 45).length / Math.max(1, sel.length)).toFixed(3), cbP50: q(sel.map((r) => r[1]), 0.5), cbP95: q(sel.map((r) => r[1]), 0.95), renderP50: q(sel.map((r) => r[2]), 0.5) };
+  }
+  log(`drs A/B: ${JSON.stringify(summary)}`);
+  return { file: 'drs-ab.json', summary };
+}
