@@ -26760,6 +26760,7 @@ export const render = {
       // shell ahead of the depth pass.
       const finishExtras = [this.rockSurfaceLibraryReady];
       if (this._foundrySet && this._foundrySet.ready) finishExtras.push(this._foundrySet.ready);
+      if (this._arenaStageSet && this._arenaStageSet.ready) finishExtras.push(this._arenaStageSet.ready);
       await Promise.race([
         Promise.allSettled(
           warm.decodes.concat(warm.pendingAttachments, finishExtras),
@@ -33507,6 +33508,7 @@ export const render = {
               _craftMicroMotionOptions.tetherLoad = tetherView && Number.isFinite(tetherView.load) ? tetherView.load : 0;
               _craftMicroMotionOptions.tetherPhase = tetherView && tetherView.phase ? tetherView.phase : '';
               _craftMicroMotionOptions.flashReduce = _worldSiteA11y.reducedFlash;
+              _craftMicroMotionOptions.arenaId = this.state?.run?.arenaId || null;
               // cosmeticCadence: a settled craft's ambient enrichment (breath, turret settle,
               // drill, gimbal) re-runs on its stagger frame; the accumulated dt keeps those
               // channels at real rate. craftCombatHot returns TRUE whenever any per-frame
@@ -33800,12 +33802,26 @@ export const render = {
       previous.dispose();
     }
     if (active) {
-      const set = createArenaStageSet(this.scene, run.arenaId);
+      const set = createArenaStageSet(this.scene, run.arenaId, {
+        renderer: this.renderer,
+        nocturne: this._nocturne,
+        gpu: this.state?.render?.gpu || null,
+        shadows: this.state?.settings?.video?.shadows !== false,
+      });
       this._arenaStageSet = set;
       const pos = this.state.entities.get(this.state.playerId)?.pos;
       if (pos) { set.center.x = pos.x; set.center.z = pos.z; }
-      set.frame(0, this._frameMembrane);
+      set.frame(0, { membrane: this._frameMembrane });
+      set.ready.then(() => {
+        if (this._arenaStageSet === set) {
+          this._markShadowReceiversDirty?.();
+          if (this.state?.render && typeof this.state.render.compileObjectPipelines === 'function') {
+            void this.state.render.compileObjectPipelines(set.root, { debugBy: 'arena-stage-ready' });
+          }
+        }
+      }).catch(error => stormWarn('arena-stage-assets', '[render] Arena stage scenery asset admission failed', error));
     }
+    this._markShadowReceiversDirty?.();
     return true;
   },
 
@@ -33824,6 +33840,7 @@ export const render = {
     this._arenaStageSet?.frame(dt, {
       motionReduce: !!this.state?.settings?.video?.motionReduce || !!this.state?.settings?.accessibility?.motionReduce,
       flashReduce: !!this.state?.settings?.accessibility?.flashReduce,
+      membrane: this._frameMembrane,
     });
     const set = this._foundrySet;
     if (!set) return;

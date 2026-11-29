@@ -8,7 +8,10 @@ import {
   STAGE_ARENA_IDS,
   isArenaStageEntry,
   createArenaStageSet,
+  createArenaStagePrecompileGroup,
 } from '../src/render/arenaSets/arenaStageSet.js';
+import { createLawArenaDressing } from '../src/render/lawArenaDressing.js';
+import * as THREE from 'three';
 import { arenaBossIdentityFor, ARENA_BOSS_IDS } from '../src/data/arenaBossIdentities.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 
@@ -182,4 +185,148 @@ test('boss dressing kinds match lawArenaDressing BOSS_DRESSING_KINDS where prese
     if (dressing == null) continue;
     assert.ok(source.includes(`'${dressing}'`), `${id}: dressing '${dressing}' is a known kind`);
   }
+});
+
+// ── ARENA-LOOK-1 invariants: light signature, membrane origin, zero rings, precompile, all 8 bosses ──
+
+test('arena stages never add raw THREE.Light objects to the scene and route practicals through Nocturne', () => {
+  for (const id of NON_FOUNDRY_ARENAS) {
+    const registered = [];
+    const disposed = [];
+    const fakeNocturne = {
+      createLight(lightId, kind, opts) {
+        const entry = {
+          id: lightId, kind, opts,
+          position: new THREE.Vector3(),
+          dispose() { disposed.push(lightId); },
+        };
+        registered.push(entry);
+        return entry;
+      },
+    };
+    const scene = new THREE.Scene();
+    const set = createArenaStageSet(scene, id, { nocturne: fakeNocturne });
+    let rawLights = 0;
+    let torusCount = 0;
+    scene.traverse((obj) => {
+      if (obj.isLight) rawLights += 1;
+      if (obj.isMesh && obj.geometry && obj.geometry.type === 'TorusGeometry') torusCount += 1;
+    });
+    assert.equal(rawLights, 0, `${id}: zero raw THREE.Light nodes added to scene`);
+    assert.equal(torusCount, 0, `${id}: zero TorusGeometry rings in arena stage`);
+    assert.ok(registered.length >= 2, `${id}: registers practical local light pools via Nocturne`);
+
+    // Floating-origin membrane shifts root and Nocturne lights into local render space.
+    set.center.x = -12588;
+    set.center.z = 8392;
+    const membrane = {
+      toLocal(pos, out) {
+        out.x = pos.x - (-12288);
+        out.z = pos.z - 8192;
+        return out;
+      },
+    };
+    set.frame(0.016, { membrane });
+    assert.equal(set.root.position.x, -300, `${id}: root.x translated through floating-origin membrane`);
+    assert.equal(set.root.position.z, 200, `${id}: root.z translated through floating-origin membrane`);
+    set.dispose();
+    assert.equal(disposed.length, registered.length, `${id}: all Nocturne practical lights disposed`);
+  }
+});
+
+test('createArenaStagePrecompileGroup warms all stage material families with zero raw lights', () => {
+  const group = createArenaStagePrecompileGroup();
+  assert.ok(group && group.isGroup);
+  let meshes = 0;
+  let lights = 0;
+  group.traverse((obj) => {
+    if (obj.isMesh) meshes += 1;
+    if (obj.isLight) lights += 1;
+  });
+  assert.ok(meshes >= 8, `precompile warmup group covers stage material families (${meshes})`);
+  assert.equal(lights, 0, 'precompile group adds no lights');
+});
+
+test('all eight non-Foundry arena bosses wear ring-free hardware including Quarry Overseer and Exchange Enforcer', () => {
+  const dressing = createLawArenaDressing();
+  const cases = [
+    ['ceres_belt', null, 'quarry_overseer_dressing'],
+    ['tethys_hub', null, 'exchange_enforcer_dressing'],
+    ['lagrange_crucible', 'tidal_engine', 'tidal_engine_dressing'],
+    ['cinder_sluice', 'chain_tug', 'chain_tug_dressing'],
+    ['cryo_drift', 'manifold_warden', 'manifold_warden_dressing'],
+    ['storm_lattice', 'grid_tyrant', 'grid_tyrant_dressing'],
+    ['asteroid_mill', 'seam_crusher', 'seam_crusher_dressing'],
+    ['the_hive', 'queen_warden', 'queen_warden_dressing'],
+  ];
+  for (const [arenaId, stampedKind, expectedGroup] of cases) {
+    const mesh = new THREE.Group();
+    const hull = new THREE.Group();
+    mesh.add(hull);
+    mesh.userData.hull = hull;
+    const entity = {
+      id: `boss-${arenaId}`,
+      type: 'ship',
+      alive: true,
+      radius: 60,
+      data: stampedKind
+        ? { swarmChampion: true, bossDressing: { kind: stampedKind, law: arenaId } }
+        : { swarmChampion: true },
+    };
+    dressing.updateBossDressing(entity, mesh, 0, 1 / 60, { arenaId });
+    dressing.updateBossDressing(entity, mesh, 1.0, 1 / 60, { arenaId });
+    const group = hull.children.find((c) => c.name === expectedGroup);
+    assert.ok(group, `${arenaId}: ${expectedGroup} attached`);
+    let torusCount = 0;
+    group.traverse((n) => {
+      if (n.isMesh && n.geometry && n.geometry.type === 'TorusGeometry') torusCount += 1;
+    });
+    assert.equal(torusCount, 0, `${arenaId}: zero TorusGeometry rings on boss dressing`);
+  }
+  dressing.prune(new Set());
+});
+
+test('boss dressing re-seats across authored hull swap with scale normalization and rebuilds on reused entity id', () => {
+  const dressing = createLawArenaDressing();
+  const boundary = new THREE.Group();
+  const fallbackHull = new THREE.Group();
+  fallbackHull.name = 'fallback_hull';
+  boundary.add(fallbackHull);
+  boundary.userData.hull = fallbackHull;
+
+  const millBoss = {
+    id: 34, type: 'ship', alive: true, radius: 60,
+    data: { swarmChampion: true, bossDressing: { kind: 'seam_crusher', law: 'asteroid_mill' } },
+  };
+  dressing.updateBossDressing(millBoss, boundary, 0, 1 / 60, { arenaId: 'asteroid_mill' });
+  assert.ok(fallbackHull.getObjectByName('seam_crusher_dressing'), 'initial bind lands on fallback hull');
+
+  // Authored ship admission hides fallbackHull and repoints boundary.userData.hull to a unit-normalized
+  // authored hull scaled by entity.radius (shipKit finalizeShip) while keeping boundary identical.
+  fallbackHull.visible = false;
+  const authoredHull = new THREE.Group();
+  authoredHull.name = 'authored_hull';
+  authoredHull.scale.setScalar(60);
+  boundary.add(authoredHull);
+  boundary.userData.hull = authoredHull;
+
+  for (let i = 1; i <= 60; i++) {
+    dressing.updateBossDressing(millBoss, boundary, i / 60, 1 / 60, { arenaId: 'asteroid_mill' });
+  }
+  assert.equal(fallbackHull.getObjectByName('seam_crusher_dressing'), undefined,
+    'detached from hidden fallback hull after authored swap');
+  const mounted = authoredHull.getObjectByName('seam_crusher_dressing');
+  assert.ok(mounted, 're-seated onto visible authored hull');
+  assert.ok(Math.abs(mounted.scale.x * authoredHull.scale.x - 1) < 0.05,
+    `world-unit dressing normalized against hull.scale (${mounted.scale.x} * ${authoredHull.scale.x})`);
+
+  // Reusing entity.id = 34 in a subsequent arena run switches dressing role cleanly.
+  const hiveBoss = {
+    id: 34, type: 'ship', alive: true, radius: 60,
+    data: { swarmChampion: true, bossDressing: { kind: 'queen_warden', law: 'the_hive' } },
+  };
+  dressing.updateBossDressing(hiveBoss, boundary, 2.0, 1 / 60, { arenaId: 'the_hive' });
+  assert.equal(authoredHull.getObjectByName('seam_crusher_dressing'), undefined, 'previous boss dressing disposed');
+  assert.ok(authoredHull.getObjectByName('queen_warden_dressing'), 'new arena boss dressing mounted on reused id');
+  dressing.prune(new Set());
 });

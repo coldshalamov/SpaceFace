@@ -62,7 +62,12 @@ import { freezeStaticChildMatrices } from './staticChildMatrices.js';
 const LAW_ARENA_IDS = new Set([LAGRANGE_ARENA_ID, CINDER_ARENA_ID, CRYO_ARENA_ID, STORM_ARENA_ID, MILL_ARENA_ID, HIVE_ARENA_ID]);
 const BOSS_DRESSING_KINDS = new Set([
   'tidal_engine', 'chain_tug', 'manifold_warden', 'grid_tyrant', 'seam_crusher', 'queen_warden',
+  'quarry_overseer', 'exchange_enforcer',
 ]);
+const ARENA_CHAMPION_DRESSING = Object.freeze({
+  ceres_belt: 'quarry_overseer',
+  tethys_hub: 'exchange_enforcer',
+});
 
 // Cold polarity for pull machinery (wells, tide vanes); furnace ember for push/heat (repulsor,
 // sluice throat, crusher faces). Two hues keep the room readable: cyan drags, orange shoves.
@@ -129,6 +134,51 @@ function markAnimated(...nodes) {
   }
 }
 
+function buildRadialFinGeometry(boxGeo) {
+  // Four cantilevered industrial emitter/arc-horn fins in XY (zero closed ring).
+  const pieces = [];
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const arm = boxGeo.clone().scale(0.56, 0.16, 0.14).translate(0.76, 0, 0).rotateZ(a);
+    const tip = boxGeo.clone().scale(0.18, 0.28, 0.20).translate(1.02, 0, 0).rotateZ(a);
+    pieces.push(arm, tip);
+  }
+  const merged = mergeGeometries(pieces);
+  for (const p of pieces) p.dispose();
+  merged.name = 'sf-law-radial-fins';
+  return merged;
+}
+
+function buildVeinRootGeometry(boxGeo) {
+  // Six splayed organic chitinous root veins radiating outward in XY (zero closed ring).
+  const pieces = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + (i % 2) * 0.16;
+    const len = i % 2 === 0 ? 0.68 : 0.52;
+    const root = boxGeo.clone().scale(len, 0.11, 0.08).translate(0.56 + len * 0.42, 0, 0).rotateZ(a);
+    const fork = boxGeo.clone().scale(0.28, 0.07, 0.06).translate(0.92, 0.10, 0).rotateZ(a + 0.22);
+    pieces.push(root, fork);
+  }
+  const merged = mergeGeometries(pieces);
+  for (const p of pieces) p.dispose();
+  merged.name = 'sf-law-vein-roots';
+  return merged;
+}
+
+function buildCurbPadGeometry(boxGeo) {
+  // Eight discrete perimeter armored curb bumpers with open gaps (never a closed ring).
+  const pieces = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const pad = boxGeo.clone().scale(0.14, 0.34, 0.11).translate(0.98, 0, 0).rotateZ(a);
+    pieces.push(pad);
+  }
+  const merged = mergeGeometries(pieces);
+  for (const p of pieces) p.dispose();
+  merged.name = 'sf-law-curb-pads';
+  return merged;
+}
+
 function sharedAssets() {
   if (_shared) return _shared;
   // X1 style bible §3: arena machinery wears the same three-value, chamfered, manufactured
@@ -136,7 +186,9 @@ function sharedAssets() {
   // existing `scale.set(w, h, d)` keeps its datum and the silhouette gains a chamfer for free.
   const boxGeo = machinedBoxGeometry();
   const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 20);
-  const torusGeo = new THREE.TorusGeometry(1, 0.09, 8, 28);
+  const radialFinGeo = buildRadialFinGeometry(boxGeo);
+  const veinRootGeo = buildVeinRootGeometry(boxGeo);
+  const curbPadGeo = buildCurbPadGeometry(boxGeo);
   const finish = arenaMaterials();
   const darkMat = finish.dark;
   const metalMat = finish.mid;
@@ -144,6 +196,11 @@ function sharedAssets() {
   const paintMat = finish.paint;
   const hazardMat = finish.hazard;
   const lampMat = finish.lamp;
+  const chitinMat = new THREE.MeshStandardMaterial({
+    color: 0x1e2618,
+    metalness: 0.22,
+    roughness: 0.78,
+  });
   const emberMat = new THREE.MeshStandardMaterial({
     color: 0x1d1008,
     emissive: new THREE.Color(WORKS_FURNACE_HEAT.emberHex),
@@ -168,10 +225,17 @@ function sharedAssets() {
     emissiveIntensity: 0.08,
     metalness: 0.25, roughness: 0.62,
   });
-  for (const res of [cylGeo, torusGeo, emberMat, tideMat, amberMat, broodMat]) {
+  for (const m of [chitinMat, emberMat, tideMat, amberMat, broodMat]) {
+    m.customProgramCacheKey = () => '';
+  }
+  for (const res of [cylGeo, radialFinGeo, veinRootGeo, curbPadGeo, chitinMat, emberMat, tideMat, amberMat, broodMat]) {
     res.userData.spacefaceSharedAsset = true;
   }
-  _shared = { boxGeo, cylGeo, torusGeo, darkMat, metalMat, plateMat, paintMat, hazardMat, lampMat, emberMat, tideMat, amberMat, broodMat };
+  _shared = {
+    boxGeo, cylGeo, radialFinGeo, veinRootGeo, curbPadGeo,
+    darkMat, metalMat, plateMat, paintMat, hazardMat, lampMat, chitinMat,
+    emberMat, tideMat, amberMat, broodMat,
+  };
   return _shared;
 }
 
@@ -245,10 +309,10 @@ function buildFieldAnchor(field, sink) {
     collar.add(drum);
   }
   root.add(collar);
-  const ring = mesh(shared.torusGeo, seam, 'law_pylon_seam');
-  ring.rotation.x = Math.PI / 2; // torus plane -> XZ
-  ring.scale.setScalar(21);
-  ring.position.y = 40;
+  const ring = mesh(shared.radialFinGeo, seam, 'law_pylon_seam');
+  ring.rotation.x = Math.PI / 2; // emitter vanes -> XZ (zero closed ring)
+  ring.scale.setScalar(18);
+  ring.position.y = 36;
   root.add(ring);
   const vane = mesh(shared.boxGeo, seam, 'law_pylon_vane');
   vane.scale.set(46, 2.4, 4);
@@ -535,19 +599,19 @@ function buildHiveHeart(field, sink) {
     root.rotation.y = -Math.atan2(dir.z, dir.x); // local +X runs with the current
   }
 
-  // Flesh mound: stacked squashed drums — a growth off the floor, not terrain.
+  // Flesh mound: dark organic chitinous base drums — never shiny chrome metal.
   for (let i = 0; i < 3; i++) {
-    const drum = mesh(shared.cylGeo, i === 1 ? shared.metalMat : shared.darkMat, 'hive_heart_flesh');
-    const r = (26 - i * 7) * scale;
-    drum.scale.set(r, 5 * scale, r);
-    drum.position.y = (3 + i * 4.5) * scale;
+    const drum = mesh(shared.cylGeo, i === 1 ? shared.chitinMat : shared.darkMat, 'hive_heart_flesh');
+    const r = (24 - i * 6.5) * scale;
+    drum.scale.set(r, 4.5 * scale, r);
+    drum.position.y = (2.6 + i * 4.2) * scale;
     root.add(drum);
   }
 
   // The pod clutch: organ pods on a slow collar — the room's heart, breathing.
   const collar = new THREE.Group();
   collar.name = 'hive_heart_collar';
-  collar.position.y = 15 * scale;
+  collar.position.y = 14 * scale;
   const pods = [];
   for (let i = 0; i < 3; i++) {
     const pod = mesh(shared.cylGeo, seam, 'hive_heart_pod');
@@ -561,9 +625,9 @@ function buildHiveHeart(field, sink) {
   }
   root.add(collar);
 
-  // Vein ring on the floor: the breath's reach, drawn once and pulsed with it.
-  const vein = mesh(shared.torusGeo, seam, 'hive_heart_vein');
-  vein.rotation.x = Math.PI / 2; // torus plane -> XZ
+  // Splayed chitinous root veins on the floor: radiating organic reach, zero closed ring.
+  const vein = mesh(shared.veinRootGeo, seam, 'hive_heart_vein');
+  vein.rotation.x = Math.PI / 2; // splayed roots -> XZ
   vein.scale.setScalar(20 * scale);
   vein.position.y = 1.5 * scale;
   root.add(vein);
@@ -636,8 +700,8 @@ function buildCryoProp(pos, isHeat, sink) {
     cap.position.set(side * 18, 13, 0);
     root.add(cap);
   }
-  const collar = mesh(shared.torusGeo, seam, 'cryo_tank_collar');
-  collar.rotation.y = Math.PI / 2; // ring in the YZ plane
+  const collar = mesh(shared.radialFinGeo, seam, 'cryo_tank_collar');
+  collar.rotation.y = Math.PI / 2; // radial pressure fins in YZ (zero closed ring)
   collar.scale.setScalar(13);
   collar.position.set(0, 13, 0);
   root.add(collar);
@@ -751,16 +815,16 @@ function buildCryoRoomFrame(roomSpec, sink) {
     root.add(rail);
   }
 
-  // Insulated island skirt: the safe center the freeze never reaches.
+  // Insulated island pad: dark gunmetal thermal hub with discrete armored perimeter curb blocks (zero ring!).
   const islandR = Number.isFinite(roomSpec.islandRadius) ? roomSpec.islandRadius : 48;
-  const island = mesh(shared.cylGeo, shared.metalMat, 'cryo_island');
-  island.scale.set(islandR, 5, islandR);
-  island.position.y = 2.5;
+  const island = mesh(shared.cylGeo, shared.darkMat, 'cryo_island');
+  island.scale.set(islandR, 4, islandR);
+  island.position.y = 2;
   root.add(island);
-  const islandRim = mesh(shared.torusGeo, shared.plateMat, 'cryo_island_rim');
+  const islandRim = mesh(shared.curbPadGeo, shared.metalMat, 'cryo_island_rim');
   islandRim.rotation.x = Math.PI / 2;
   islandRim.scale.setScalar(islandR);
-  islandRim.position.y = 5;
+  islandRim.position.y = 4.4;
   root.add(islandRim);
 
   // One corner post per quadrant, emissive-tinted by the authored thermal map.
@@ -816,7 +880,7 @@ function buildStormPylon(node, index, sink) {
   mast.scale.set(4.5, 44, 4.5);
   mast.position.y = 24;
   root.add(mast);
-  const coil = mesh(shared.torusGeo, seam, 'storm_pylon_coil');
+  const coil = mesh(shared.radialFinGeo, seam, 'storm_pylon_coil');
   coil.rotation.x = Math.PI / 2;
   coil.scale.setScalar(11);
   coil.position.y = 46;
@@ -852,7 +916,7 @@ function buildStormRelay(at, index, sink) {
   body.scale.set(7, 8, 7);
   body.position.y = 8;
   root.add(body);
-  const coil = mesh(shared.torusGeo, seam, 'storm_relay_coil');
+  const coil = mesh(shared.radialFinGeo, seam, 'storm_relay_coil');
   coil.rotation.x = Math.PI / 2;
   coil.scale.setScalar(8.5);
   coil.position.y = 14;
@@ -912,12 +976,18 @@ function buildConductorWire(aPos, bPos, sink) {
 // Boss dressing — role assemblies over the shared dreadnought hull (+X local is the nose).
 // ---------------------------------------------------------------------------
 
-function bossDressingKindFor(entity) {
-  const kind = entity && entity.data && entity.data.bossDressing && entity.data.bossDressing.kind;
-  return BOSS_DRESSING_KINDS.has(kind) ? kind : null;
+function bossDressingKindFor(entity, arenaId = null) {
+  const data = entity && entity.data;
+  const kind = data && data.bossDressing && data.bossDressing.kind;
+  if (BOSS_DRESSING_KINDS.has(kind)) return kind;
+  if (data && (data.swarmChampion === true || data.isBoss === true) && arenaId) {
+    const fallback = ARENA_CHAMPION_DRESSING[arenaId];
+    if (fallback && BOSS_DRESSING_KINDS.has(fallback)) return fallback;
+  }
+  return null;
 }
 
-/** Tidal Engine: two counter-rotating vane drums riding the spine — the room's law on the hull. */
+/** Tidal Engine: sleek counter-rotating cyan-edged vane drums astride a low-profile armored spine + outboard intake cowls. */
 function buildTidalVanes(radiusWu, sink) {
   const shared = sharedAssets();
   const seamMat = cloneEmissive(shared.tideMat, sink);
@@ -925,40 +995,54 @@ function buildTidalVanes(radiusWu, sink) {
   group.name = 'tidal_engine_dressing';
   const drums = [];
   const drumGeo = shared.cylGeo;
-  for (const xOff of [0.34, -0.18]) {
+  // Low-profile dark armored dorsal saddle rail hugging the dreadnought spine.
+  const spine = mesh(shared.boxGeo, shared.darkMat, 'tidal_engine_spine');
+  spine.scale.set(radiusWu * 0.72, radiusWu * 0.11, radiusWu * 0.22);
+  spine.position.set(radiusWu * 0.04, radiusWu * 0.28, 0);
+  group.add(spine);
+  for (const side of [-1, 1]) {
+    const cowl = mesh(shared.boxGeo, shared.darkMat, 'tidal_engine_cowl');
+    cowl.scale.set(radiusWu * 0.52, radiusWu * 0.10, radiusWu * 0.15);
+    cowl.position.set(radiusWu * 0.04, radiusWu * 0.22, side * radiusWu * 0.48);
+    group.add(cowl);
+    const vent = mesh(shared.boxGeo, seamMat, 'tidal_engine_vent');
+    vent.scale.set(radiusWu * 0.42, radiusWu * 0.035, radiusWu * 0.045);
+    vent.position.set(radiusWu * 0.04, radiusWu * 0.28, side * radiusWu * 0.48);
+    group.add(vent);
+  }
+  for (const xOff of [0.26, -0.18]) {
     const drum = new THREE.Group();
     drum.name = 'tidal_vane_drum';
-    drum.position.set(radiusWu * xOff, radiusWu * 0.52, 0);
+    drum.position.set(radiusWu * xOff, radiusWu * 0.36, 0);
     const core = mesh(drumGeo, shared.darkMat, 'tidal_vane_core');
     core.rotation.z = Math.PI / 2; // axis -> X (nose axis)
-    const r = radiusWu * 0.30;
-    core.scale.set(0.10 * radiusWu, r, r);
+    const r = radiusWu * 0.22;
+    core.scale.set(0.11 * radiusWu, r, r);
     drum.add(core);
     for (let i = 0; i < 6; i++) {
-      const paddle = mesh(shared.boxGeo, shared.plateMat, 'tidal_vane_paddle');
+      const paddle = mesh(shared.boxGeo, shared.metalMat, 'tidal_vane_paddle');
       const a = (i / 6) * Math.PI * 2;
-      paddle.position.set(0, Math.cos(a) * r * 1.02, Math.sin(a) * r * 1.02);
+      paddle.position.set(0, Math.cos(a) * r * 1.04, Math.sin(a) * r * 1.04);
       paddle.rotation.x = a;
-      paddle.scale.set(radiusWu * 0.07, radiusWu * 0.16, radiusWu * 0.05);
+      paddle.scale.set(radiusWu * 0.075, radiusWu * 0.14, radiusWu * 0.042);
       drum.add(paddle);
       const tip = mesh(shared.boxGeo, seamMat, 'tidal_vane_tip');
-      tip.scale.set(1.1, 0.14, 0.9);
-      tip.position.y = 0.55;
+      tip.scale.set(1.08, 0.18, 0.9);
+      tip.position.y = 0.54;
       paddle.add(tip);
     }
     group.add(drum);
     drums.push({ drum, dir: drums.length === 0 ? 1 : -1 });
   }
-  const seam = mesh(shared.torusGeo, seamMat, 'tidal_engine_seam');
-  seam.rotation.y = Math.PI / 2;
-  seam.position.set(radiusWu * 0.06, radiusWu * 0.1, 0);
-  seam.scale.setScalar(radiusWu * 0.42);
+  const seam = mesh(shared.boxGeo, seamMat, 'tidal_engine_seam');
+  seam.position.set(radiusWu * 0.04, radiusWu * 0.34, 0);
+  seam.scale.set(radiusWu * 0.64, radiusWu * 0.032, radiusWu * 0.06);
   group.add(seam);
   markAnimated(...drums.map((d) => d.drum)); // driveBossDrums turns both vane drums
   return { group, drums, seamMat };
 }
 
-/** Chain Tug: twin aft winch drums + a hoist beam — the room's drag made hardware. */
+/** Chain Tug: dark forged-iron aft winch gantry + flanked steel spools + swinging stern hoist & armored bow ram. */
 function buildChainTug(radiusWu, sink) {
   const shared = sharedAssets();
   const seamMat = cloneEmissive(shared.amberMat, sink);
@@ -968,39 +1052,51 @@ function buildChainTug(radiusWu, sink) {
   for (const side of [-1, 1]) {
     const drum = new THREE.Group();
     drum.name = 'chain_winch_drum';
-    drum.position.set(radiusWu * -0.34, radiusWu * 0.30, side * radiusWu * 0.34);
-    const spool = mesh(shared.cylGeo, shared.metalMat, 'chain_winch_spool');
+    drum.position.set(radiusWu * -0.28, radiusWu * 0.26, side * radiusWu * 0.46);
+    const spool = mesh(shared.cylGeo, shared.darkMat, 'chain_winch_spool');
     spool.rotation.x = Math.PI / 2; // axis -> Z (lateral)
-    const r = radiusWu * 0.13;
-    spool.scale.set(r, radiusWu * 0.16, r);
+    const r = radiusWu * 0.14;
+    spool.scale.set(r, radiusWu * 0.18, r);
     drum.add(spool);
-    // Chain wrap on the spool: a torus + a row of links running aft off it.
-    const wrap = mesh(shared.torusGeo, shared.darkMat, 'chain_winch_wrap');
-    wrap.scale.set(r * 1.12, r * 1.12, radiusWu * 0.05);
-    drum.add(wrap);
+    // Dark forged steel drum cheeks with thin machined rim accents (never loud yellow slabs).
+    for (const fl of [-0.085, 0.085]) {
+      const flange = mesh(shared.cylGeo, shared.metalMat, 'chain_winch_wrap');
+      flange.rotation.x = Math.PI / 2;
+      flange.scale.set(r * 1.24, radiusWu * 0.028, r * 1.24);
+      flange.position.z = fl * radiusWu;
+      drum.add(flange);
+    }
     group.add(drum);
     drums.push({ drum, dir: side });
   }
   const beam = mesh(shared.boxGeo, shared.darkMat, 'chain_tug_beam');
-  beam.scale.set(radiusWu * 0.10, radiusWu * 0.08, radiusWu * 0.78);
-  beam.position.set(radiusWu * -0.34, radiusWu * 0.44, 0);
+  beam.scale.set(radiusWu * 0.14, radiusWu * 0.10, radiusWu * 0.98);
+  beam.position.set(radiusWu * -0.28, radiusWu * 0.36, 0);
   group.add(beam);
-  const hook = mesh(shared.boxGeo, shared.plateMat, 'chain_tug_hook');
-  hook.scale.set(radiusWu * 0.09, radiusWu * 0.22, radiusWu * 0.09);
-  hook.position.set(radiusWu * -0.42, radiusWu * 0.12, 0);
+  // Dark armored furnace slag-plow across the bow with a thin recessed hazard stripe.
+  const prow = mesh(shared.boxGeo, shared.darkMat, 'chain_tug_prow');
+  prow.scale.set(radiusWu * 0.13, radiusWu * 0.10, radiusWu * 0.62);
+  prow.position.set(radiusWu * 0.56, radiusWu * 0.22, 0);
+  group.add(prow);
+  const prowEdge = mesh(shared.boxGeo, shared.hazardMat, 'chain_tug_prow_edge');
+  prowEdge.scale.set(radiusWu * 0.03, radiusWu * 0.04, radiusWu * 0.56);
+  prowEdge.position.set(radiusWu * 0.63, radiusWu * 0.25, 0);
+  group.add(prowEdge);
+  const hook = mesh(shared.boxGeo, shared.metalMat, 'chain_tug_hook');
+  hook.scale.set(radiusWu * 0.12, radiusWu * 0.22, radiusWu * 0.12);
+  hook.position.set(radiusWu * -0.48, radiusWu * 0.18, 0);
   group.add(hook);
   const seam = mesh(shared.boxGeo, seamMat, 'chain_tug_seam');
-  seam.scale.set(radiusWu * 0.05, radiusWu * 0.03, radiusWu * 0.6);
-  seam.position.set(radiusWu * -0.34, radiusWu * 0.49, 0);
+  seam.scale.set(radiusWu * 0.055, radiusWu * 0.035, radiusWu * 0.84);
+  seam.position.set(radiusWu * -0.28, radiusWu * 0.42, 0);
   group.add(seam);
   markAnimated(hook, ...drums.map((d) => d.drum)); // updateBossDressing swings the hook; drums winch
   return { group, drums, seamMesh: seam, seamMat, hook };
 }
 
 /**
- * Manifold Warden (Cryo): four coolant-arm assemblies on a collar ring around the spine —
- * `arms: 4`, `method: 'tumbling_subsystems'`. Each arm carries a tank pod and gimbals on its
- * own phase while the collar rolls; the cold/hot split seam reads the room's two zones.
+ * Manifold Warden (Cryo): four sleek articulated frost/heat radiator booms on a compact dark
+ * dorsal rotor hub — `arms: 4`, `method: 'tumbling_subsystems'`.
  */
 function buildManifoldWarden(radiusWu, sink) {
   const shared = sharedAssets();
@@ -1010,12 +1106,13 @@ function buildManifoldWarden(radiusWu, sink) {
   group.name = 'manifold_warden_dressing';
   const collar = new THREE.Group();
   collar.name = 'manifold_collar';
-  collar.position.set(radiusWu * 0.08, radiusWu * 0.5, 0);
+  collar.position.set(radiusWu * 0.04, radiusWu * 0.34, 0);
   group.add(collar);
-  const ring = mesh(shared.torusGeo, shared.darkMat, 'manifold_collar_ring');
-  ring.rotation.y = Math.PI / 2; // ring faces the nose axis
-  ring.scale.setScalar(radiusWu * 0.5);
-  collar.add(ring);
+  // Compact dark gunmetal spine rotor hub (low profile, zero toy-hat silhouette).
+  const hub = mesh(shared.cylGeo, shared.darkMat, 'manifold_collar_ring');
+  hub.rotation.z = Math.PI / 2;
+  hub.scale.set(radiusWu * 0.16, radiusWu * 0.20, radiusWu * 0.16);
+  collar.add(hub);
   const arms = [];
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
@@ -1024,23 +1121,22 @@ function buildManifoldWarden(radiusWu, sink) {
     arm.rotation.x = a;
     collar.add(arm);
     const boom = mesh(shared.boxGeo, shared.metalMat, 'manifold_boom');
-    boom.scale.set(radiusWu * 0.05, radiusWu * 0.30, radiusWu * 0.05);
-    boom.position.y = radiusWu * 0.62;
+    boom.scale.set(radiusWu * 0.065, radiusWu * 0.38, radiusWu * 0.065);
+    boom.position.y = radiusWu * 0.34;
     arm.add(boom);
     const pod = mesh(shared.cylGeo, shared.darkMat, 'manifold_pod');
-    pod.scale.set(radiusWu * 0.075, radiusWu * 0.16, radiusWu * 0.075);
-    pod.position.y = radiusWu * 0.80;
+    pod.scale.set(radiusWu * 0.085, radiusWu * 0.18, radiusWu * 0.085);
+    pod.position.y = radiusWu * 0.54;
     arm.add(pod);
     const tip = mesh(shared.boxGeo, i % 2 ? hotSeam : coldSeam, 'manifold_tip');
-    tip.scale.set(radiusWu * 0.06, radiusWu * 0.05, radiusWu * 0.06);
-    tip.position.y = radiusWu * 0.92;
+    tip.scale.set(radiusWu * 0.075, radiusWu * 0.055, radiusWu * 0.075);
+    tip.position.y = radiusWu * 0.65;
     arm.add(tip);
     arms.push({ arm, phase: a });
   }
-  const seam = mesh(shared.torusGeo, coldSeam, 'manifold_seam');
-  seam.rotation.y = Math.PI / 2;
-  seam.position.set(radiusWu * -0.3, radiusWu * 0.1, 0);
-  seam.scale.setScalar(radiusWu * 0.34);
+  const seam = mesh(shared.boxGeo, coldSeam, 'manifold_seam');
+  seam.position.set(radiusWu * -0.26, radiusWu * 0.30, 0);
+  seam.scale.set(radiusWu * 0.34, radiusWu * 0.045, radiusWu * 0.12);
   group.add(seam);
   const drums = [{ drum: collar, dir: 1 }];
   markAnimated(collar, ...arms.map((a) => a.arm)); // drums roll the collar; tick gimbals the arms
@@ -1061,27 +1157,30 @@ function buildManifoldWarden(radiusWu, sink) {
 }
 
 /**
- * Grid Tyrant (Storm): a conductor mast on the spine plus a ring of four relay drones
- * orbiting the hull — `drones: 4`, `method: 'thrown_mass'`. The ring is the room's lattice
- * carried as a body.
+ * Grid Tyrant (Storm): armored high-voltage substation mast with crossed arc-horn arms plus
+ * four compact armored relay drones orbiting cleanly on cantilevered trusses.
  */
 function buildGridTyrant(radiusWu, sink) {
   const shared = sharedAssets();
   const seamMat = cloneEmissive(shared.amberMat, sink);
   const group = new THREE.Group();
   group.name = 'grid_tyrant_dressing';
-  const mast = mesh(shared.cylGeo, shared.metalMat, 'tyrant_mast');
-  mast.scale.set(radiusWu * 0.05, radiusWu * 0.5, radiusWu * 0.05);
-  mast.position.set(radiusWu * 0.12, radiusWu * 0.6, 0);
+  const mast = mesh(shared.cylGeo, shared.darkMat, 'tyrant_mast');
+  mast.scale.set(radiusWu * 0.07, radiusWu * 0.44, radiusWu * 0.07);
+  mast.position.set(radiusWu * 0.06, radiusWu * 0.44, 0);
   group.add(mast);
-  const crown = mesh(shared.torusGeo, seamMat, 'tyrant_crown');
-  crown.rotation.x = Math.PI / 2;
-  crown.scale.setScalar(radiusWu * 0.16);
-  crown.position.set(radiusWu * 0.12, radiusWu * 0.88, 0);
+  // Crossed high-voltage substation transformer arms & crisp amber arc cap (zero torus ring).
+  const crossBar = mesh(shared.boxGeo, shared.metalMat, 'tyrant_crossbar');
+  crossBar.scale.set(radiusWu * 0.09, radiusWu * 0.06, radiusWu * 0.78);
+  crossBar.position.set(radiusWu * 0.06, radiusWu * 0.52, 0);
+  group.add(crossBar);
+  const crown = mesh(shared.boxGeo, seamMat, 'tyrant_crown');
+  crown.scale.set(radiusWu * 0.14, radiusWu * 0.055, radiusWu * 0.14);
+  crown.position.set(radiusWu * 0.06, radiusWu * 0.68, 0);
   group.add(crown);
   const ringGroup = new THREE.Group();
   ringGroup.name = 'tyrant_drone_ring';
-  ringGroup.position.set(radiusWu * -0.05, radiusWu * 0.4, 0);
+  ringGroup.position.set(radiusWu * -0.06, radiusWu * 0.30, 0);
   group.add(ringGroup);
   const drones = [];
   for (let i = 0; i < 4; i++) {
@@ -1089,14 +1188,18 @@ function buildGridTyrant(radiusWu, sink) {
     const holder = new THREE.Group();
     holder.rotation.x = a;
     ringGroup.add(holder);
-    const drone = mesh(shared.boxGeo, shared.darkMat, 'tyrant_drone');
-    const r = radiusWu * 0.55;
-    drone.scale.set(radiusWu * 0.09, radiusWu * 0.09, radiusWu * 0.09);
+    const strut = mesh(shared.boxGeo, shared.darkMat, 'tyrant_drone_strut');
+    const r = radiusWu * 0.56;
+    strut.scale.set(radiusWu * 0.036, r * 0.76, radiusWu * 0.036);
+    strut.position.y = r * 0.42;
+    holder.add(strut);
+    const drone = mesh(shared.boxGeo, shared.metalMat, 'tyrant_drone');
+    drone.scale.set(radiusWu * 0.10, radiusWu * 0.10, radiusWu * 0.10);
     drone.position.y = r;
     holder.add(drone);
     const lamp = mesh(shared.boxGeo, seamMat, 'tyrant_drone_lamp');
-    lamp.scale.set(0.35, 0.35, 0.35);
-    lamp.position.y = r * 1.15;
+    lamp.scale.set(radiusWu * 0.055, radiusWu * 0.055, radiusWu * 0.055);
+    lamp.position.y = r * 1.12;
     holder.add(lamp);
     drones.push({ holder, drone, phase: a });
   }
@@ -1115,10 +1218,8 @@ function buildGridTyrant(radiusWu, sink) {
 }
 
 /**
- * Seam Crusher (Asteroid Mill): the grind pair worn as hardware — two opposed mill wheels
- * riding the flanks, teeth on the rims, an ore train marching the trough between them into
- * the grind. `method: 'thrown_mass'` — the room hurls the mass; the boss carries the mill
- * that fed it.
+ * Seam Crusher (Asteroid Mill): opposed forged-iron outboard mill wheels with hardened teeth +
+ * low-profile dorsal ore-conveyor trough and recessed furnace discharge vent.
  */
 function buildSeamCrusher(radiusWu, sink) {
   const shared = sharedAssets();
@@ -1129,33 +1230,31 @@ function buildSeamCrusher(radiusWu, sink) {
   for (const side of [-1, 1]) {
     const wheel = new THREE.Group();
     wheel.name = 'seam_grind_wheel';
-    wheel.position.set(radiusWu * -0.06, radiusWu * 0.4, side * radiusWu * 0.5);
-    const cone = mesh(shared.cylGeo, shared.metalMat, 'seam_grind_cone');
+    wheel.position.set(radiusWu * -0.04, radiusWu * 0.26, side * radiusWu * 0.52);
+    const cone = mesh(shared.cylGeo, shared.darkMat, 'seam_grind_cone');
     cone.rotation.x = Math.PI / 2; // cylinder axis -> Z: the wheel face stands outboard
-    cone.scale.set(radiusWu * 0.24, radiusWu * 0.09, radiusWu * 0.24);
+    cone.scale.set(radiusWu * 0.24, radiusWu * 0.10, radiusWu * 0.24);
     wheel.add(cone);
-    const face = mesh(shared.cylGeo, shared.darkMat, 'seam_grind_face');
+    const face = mesh(shared.cylGeo, shared.metalMat, 'seam_grind_face');
     face.rotation.x = Math.PI / 2;
-    face.scale.set(radiusWu * 0.15, radiusWu * 0.12, radiusWu * 0.15);
-    face.position.z = side * radiusWu * 0.04;
+    face.scale.set(radiusWu * 0.14, radiusWu * 0.13, radiusWu * 0.14);
+    face.position.z = side * radiusWu * 0.03;
     wheel.add(face);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      const tooth = mesh(shared.boxGeo, shared.plateMat, 'seam_grind_tooth');
-      tooth.position.set(Math.cos(a) * radiusWu * 0.2, Math.sin(a) * radiusWu * 0.2, 0);
+      const tooth = mesh(shared.boxGeo, i % 2 ? shared.metalMat : shared.darkMat, 'seam_grind_tooth');
+      tooth.position.set(Math.cos(a) * radiusWu * 0.23, Math.sin(a) * radiusWu * 0.23, 0);
       tooth.rotation.z = a;
-      tooth.scale.set(radiusWu * 0.07, radiusWu * 0.05, radiusWu * 0.1);
+      tooth.scale.set(radiusWu * 0.085, radiusWu * 0.055, radiusWu * 0.11);
       wheel.add(tooth);
     }
     group.add(wheel);
-    // Opposed turn — the room's two grind cones are written as counter-pushing currents,
-    // so the wheels the boss carries counter-rotate too.
     drums.push({ drum: wheel, axis: 'z', dir: side });
   }
-  // The ore train: a trough of broken rock riding the spine — the seam feeding itself.
+  // Low-profile dark iron ore trough hugging the spine.
   const trough = mesh(shared.boxGeo, shared.darkMat, 'seam_ore_trough');
-  trough.scale.set(radiusWu * 0.86, radiusWu * 0.05, radiusWu * 0.18);
-  trough.position.set(radiusWu * 0.02, radiusWu * 0.14, 0);
+  trough.scale.set(radiusWu * 0.78, radiusWu * 0.06, radiusWu * 0.22);
+  trough.position.set(radiusWu * 0.02, radiusWu * 0.28, 0);
   group.add(trough);
   const oreTrain = new THREE.Group();
   oreTrain.name = 'seam_ore_train';
@@ -1163,16 +1262,20 @@ function buildSeamCrusher(radiusWu, sink) {
   group.add(oreTrain);
   const ore = [];
   for (let i = 0; i < 5; i++) {
-    const lump = mesh(shared.boxGeo, i % 2 ? shared.plateMat : shared.darkMat, 'seam_ore_lump');
-    lump.scale.set(radiusWu * 0.05, radiusWu * 0.045, radiusWu * 0.05);
-    lump.position.y = radiusWu * 0.05;
+    const lump = mesh(shared.boxGeo, i % 2 ? shared.metalMat : shared.darkMat, 'seam_ore_lump');
+    lump.scale.set(radiusWu * 0.06, radiusWu * 0.055, radiusWu * 0.06);
+    lump.position.y = radiusWu * 0.055;
     oreTrain.add(lump);
     ore.push({ lump, u: i / 5 });
   }
-  const seam = mesh(shared.torusGeo, seamMat, 'seam_crusher_seam');
-  seam.rotation.y = Math.PI / 2;
-  seam.position.set(radiusWu * -0.3, radiusWu * 0.12, 0);
-  seam.scale.setScalar(radiusWu * 0.32);
+  // Recessed furnace exhaust slit aft of the trough (sleek bar, never a chunky orange brick).
+  const chuteLip = mesh(shared.boxGeo, shared.darkMat, 'seam_crusher_lip');
+  chuteLip.position.set(radiusWu * -0.40, radiusWu * 0.30, 0);
+  chuteLip.scale.set(radiusWu * 0.09, radiusWu * 0.07, radiusWu * 0.44);
+  group.add(chuteLip);
+  const seam = mesh(shared.boxGeo, seamMat, 'seam_crusher_seam');
+  seam.position.set(radiusWu * -0.44, radiusWu * 0.31, 0);
+  seam.scale.set(radiusWu * 0.035, radiusWu * 0.04, radiusWu * 0.36);
   group.add(seam);
   markAnimated(...drums.map((d) => d.drum), ...ore.map((o) => o.lump)); // wheels grind; lumps march
   return {
@@ -1182,7 +1285,7 @@ function buildSeamCrusher(radiusWu, sink) {
       const rate = reduced ? 0.05 : 0.18;
       for (const o of ore) {
         o.u = (o.u + rate * dt) % 1;
-        o.lump.position.x = radiusWu * (-0.42 + o.u * 0.84);
+        o.lump.position.x = radiusWu * (-0.36 + o.u * 0.72);
         o.lump.rotation.x += dt * (reduced ? 0.4 : 1.3);
         o.lump.rotation.y += dt * (reduced ? 0.25 : 0.8);
       }
@@ -1191,10 +1294,8 @@ function buildSeamCrusher(radiusWu, sink) {
 }
 
 /**
- * Queen Warden (the Hive): the brood heart riding the hull — a clutch of sacs amidships
- * swelling off-phase (the room's breath worn as organs), a ring of attendant pods orbiting
- * the spine, and the green seam the walls bleed. `method: 'machinery'` — the living room
- * is the machine; the warden carries its working set.
+ * Queen Warden (the Hive): dark-chitin brood sacs nestled along the dorsal spine with recessed
+ * bio-green gill vents + four compact orbiting chitin attendant spore pods. Zero rings.
  */
 function buildQueenWarden(radiusWu, sink) {
   const shared = sharedAssets();
@@ -1202,36 +1303,35 @@ function buildQueenWarden(radiusWu, sink) {
   const group = new THREE.Group();
   group.name = 'queen_warden_dressing';
 
-  // The sac clutch amidships: three organ pods bulging off a collar — the brood heart.
+  // Compact organic brood sac clutch seated cleanly on the dreadnought's upper carapace.
   const clutch = new THREE.Group();
   clutch.name = 'queen_sac_clutch';
-  clutch.position.set(radiusWu * 0.04, radiusWu * 0.46, 0);
+  clutch.position.set(radiusWu * 0.02, radiusWu * 0.34, 0);
   group.add(clutch);
-  const collar = mesh(shared.torusGeo, shared.darkMat, 'queen_clutch_collar');
-  collar.rotation.y = Math.PI / 2;
-  collar.scale.setScalar(radiusWu * 0.34);
+  const collar = mesh(shared.cylGeo, shared.chitinMat, 'queen_clutch_collar');
+  collar.rotation.z = Math.PI / 2;
+  collar.scale.set(radiusWu * 0.18, radiusWu * 0.22, radiusWu * 0.18);
   clutch.add(collar);
   const sacs = [];
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
-    const sac = mesh(shared.cylGeo, shared.darkMat, 'queen_sac');
-    const r = radiusWu * (0.13 + (i === 0 ? 0.03 : 0));
-    sac.scale.set(r, radiusWu * 0.2, r);
-    sac.position.set(0, Math.cos(a) * radiusWu * 0.3, Math.sin(a) * radiusWu * 0.3);
-    sac.rotation.x = a; // pod axis points radially out of the collar ring
+    const sac = mesh(shared.cylGeo, shared.chitinMat, 'queen_sac');
+    const r = radiusWu * (0.13 + (i === 0 ? 0.02 : 0));
+    sac.scale.set(r, radiusWu * 0.22, r);
+    sac.position.set(0, Math.cos(a) * radiusWu * 0.24, Math.sin(a) * radiusWu * 0.24);
+    sac.rotation.x = a; // pod axis points radially out of the hub
     clutch.add(sac);
     const glow = mesh(shared.cylGeo, seamMat, 'queen_sac_glow');
-    // Child of the scaled sac: unit-local coords, a cap just past the pod's outer face.
-    glow.scale.set(0.4, 0.14, 0.4);
-    glow.position.y = 0.55;
+    glow.scale.set(0.36, 0.14, 0.36);
+    glow.position.y = 0.54;
     sac.add(glow);
     sacs.push({ sac, phase: i * 2.1, baseY: sac.scale.y });
   }
 
-  // Attendant pods on a slow ring — the warden's honour brood riding the hull.
+  // Compact chitin attendant pods orbiting cleanly outside the flanks.
   const ringGroup = new THREE.Group();
   ringGroup.name = 'queen_attendant_ring';
-  ringGroup.position.set(radiusWu * -0.1, radiusWu * 0.38, 0);
+  ringGroup.position.set(radiusWu * -0.08, radiusWu * 0.28, 0);
   group.add(ringGroup);
   const attendants = [];
   for (let i = 0; i < 4; i++) {
@@ -1239,41 +1339,142 @@ function buildQueenWarden(radiusWu, sink) {
     const holder = new THREE.Group();
     holder.rotation.x = a;
     ringGroup.add(holder);
-    const pod = mesh(shared.cylGeo, shared.darkMat, 'queen_attendant');
-    const r = radiusWu * 0.55;
-    pod.scale.set(radiusWu * 0.07, radiusWu * 0.11, radiusWu * 0.07);
+    const pod = mesh(shared.cylGeo, shared.chitinMat, 'queen_attendant');
+    const r = radiusWu * 0.54;
+    pod.scale.set(radiusWu * 0.085, radiusWu * 0.13, radiusWu * 0.085);
     pod.position.y = r;
     holder.add(pod);
     const tip = mesh(shared.cylGeo, seamMat, 'queen_attendant_glow');
-    tip.scale.set(radiusWu * 0.028, radiusWu * 0.03, radiusWu * 0.028);
+    tip.scale.set(radiusWu * 0.042, radiusWu * 0.045, radiusWu * 0.042);
     tip.position.y = r * 1.12;
     holder.add(tip);
     attendants.push({ pod, phase: a });
   }
   const drums = [{ drum: ringGroup, dir: 1 }];
-  const seam = mesh(shared.torusGeo, seamMat, 'queen_warden_seam');
-  seam.rotation.y = Math.PI / 2;
-  seam.position.set(radiusWu * -0.34, radiusWu * 0.12, 0);
-  seam.scale.setScalar(radiusWu * 0.36);
+  const seam = mesh(shared.boxGeo, seamMat, 'queen_warden_seam');
+  seam.position.set(radiusWu * -0.32, radiusWu * 0.30, 0);
+  seam.scale.set(radiusWu * 0.22, radiusWu * 0.05, radiusWu * 0.14);
   group.add(seam);
   markAnimated(
     ringGroup, ...sacs.map((s) => s.sac), ...attendants.map((a) => a.pod),
-  ); // drums roll the ring; tick swells sacs and bobs attendants
+  );
   return {
     group, drums, seamMat,
     tick(rec, simTime, dt, reduced, calmFlash) {
-      // Seething: every sac breathes off-phase; attendants bob on their berths.
       const rate = reduced ? 0.5 : SAC_PULSE_RATE;
       for (const s of sacs) {
         const swell = 1 + (reduced ? 0.04 : 0.16) * Math.sin(simTime * rate + s.phase);
         s.sac.scale.y = s.baseY * swell;
       }
       for (const a of attendants) {
-        a.pod.position.y = radiusWu * (0.55 + 0.035 * Math.sin(simTime * rate * 0.8 + a.phase));
+        a.pod.position.y = radiusWu * (0.54 + 0.035 * Math.sin(simTime * rate * 0.8 + a.phase));
       }
       void calmFlash;
     },
   };
+}
+
+/**
+ * Quarry Overseer (Ceres Belt): heavy industrial mining dreadnought — sleek dark-iron quarry bridge
+ * with crisp amber floodlight bar + twin forward-reaching outboard rotary rock-cutter drums.
+ */
+function buildQuarryOverseer(radiusWu, sink) {
+  const shared = sharedAssets();
+  const seamMat = cloneEmissive(shared.amberMat, sink);
+  const group = new THREE.Group();
+  group.name = 'quarry_overseer_dressing';
+  const drums = [];
+  // Sleek armored dark-iron quarry command deck with thin hazard trim strip (never a flat yellow block).
+  const bridge = mesh(shared.boxGeo, shared.darkMat, 'quarry_bridge');
+  bridge.scale.set(radiusWu * 0.46, radiusWu * 0.12, radiusWu * 0.38);
+  bridge.position.set(radiusWu * -0.06, radiusWu * 0.30, 0);
+  group.add(bridge);
+  const roofHazard = mesh(shared.boxGeo, shared.hazardMat, 'quarry_bridge_trim');
+  roofHazard.scale.set(radiusWu * 0.05, radiusWu * 0.025, radiusWu * 0.36);
+  roofHazard.position.set(radiusWu * -0.22, radiusWu * 0.37, 0);
+  group.add(roofHazard);
+  const floodBar = mesh(shared.boxGeo, seamMat, 'quarry_flood_bar');
+  floodBar.scale.set(radiusWu * 0.06, radiusWu * 0.05, radiusWu * 0.34);
+  floodBar.position.set(radiusWu * 0.18, radiusWu * 0.35, 0);
+  group.add(floodBar);
+  // Twin outboard quarry cutter drums mounted on forward armored excavator booms.
+  for (const side of [-1, 1]) {
+    const boom = mesh(shared.boxGeo, shared.darkMat, 'quarry_cutter_boom');
+    boom.scale.set(radiusWu * 0.62, radiusWu * 0.09, radiusWu * 0.11);
+    boom.position.set(radiusWu * 0.24, radiusWu * 0.22, side * radiusWu * 0.50);
+    group.add(boom);
+    const cutter = new THREE.Group();
+    cutter.name = 'quarry_cutter_drum';
+    cutter.position.set(radiusWu * 0.56, radiusWu * 0.22, side * radiusWu * 0.52);
+    const core = mesh(shared.cylGeo, shared.darkMat, 'quarry_cutter_core');
+    core.rotation.x = Math.PI / 2;
+    core.scale.set(radiusWu * 0.15, radiusWu * 0.16, radiusWu * 0.15);
+    cutter.add(core);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const bit = mesh(shared.boxGeo, i % 2 === 0 ? shared.hazardMat : shared.metalMat, 'quarry_cutter_bit');
+      bit.position.set(Math.cos(a) * radiusWu * 0.16, Math.sin(a) * radiusWu * 0.16, 0);
+      bit.rotation.z = a;
+      bit.scale.set(radiusWu * 0.08, radiusWu * 0.045, radiusWu * 0.11);
+      cutter.add(bit);
+    }
+    group.add(cutter);
+    drums.push({ drum: cutter, axis: 'z', dir: side });
+  }
+  markAnimated(...drums.map((d) => d.drum));
+  return { group, drums, seamMat };
+}
+
+/**
+ * Exchange Enforcer (Tethys Hub): corporate customs flagship — dark-slate bridge with thin brass
+ * insignia rail, slim outboard cargo lockdown clamp jaws, and crisp rotating dorsal searchlight bar.
+ */
+function buildExchangeEnforcer(radiusWu, sink) {
+  const shared = sharedAssets();
+  const seamMat = cloneEmissive(shared.tideMat, sink);
+  const group = new THREE.Group();
+  group.name = 'exchange_enforcer_dressing';
+  const drums = [];
+  // Sleek dark-slate customs inspection deck with narrow ochre-brass pinstripe.
+  const deck = mesh(shared.boxGeo, shared.darkMat, 'enforcer_deck');
+  deck.scale.set(radiusWu * 0.52, radiusWu * 0.12, radiusWu * 0.34);
+  deck.position.set(radiusWu * 0.02, radiusWu * 0.30, 0);
+  group.add(deck);
+  const brassTrim = mesh(shared.boxGeo, shared.hazardMat, 'enforcer_brass_trim');
+  brassTrim.scale.set(radiusWu * 0.44, radiusWu * 0.025, radiusWu * 0.05);
+  brassTrim.position.set(radiusWu * 0.02, radiusWu * 0.37, 0);
+  group.add(brassTrim);
+  // Twin slim steel outboard cargo lockdown clamp jaws with crisp cyan sensor tips.
+  for (const side of [-1, 1]) {
+    const clamp = mesh(shared.boxGeo, shared.darkMat, 'enforcer_clamp');
+    clamp.scale.set(radiusWu * 0.54, radiusWu * 0.085, radiusWu * 0.11);
+    clamp.position.set(radiusWu * 0.16, radiusWu * 0.22, side * radiusWu * 0.50);
+    group.add(clamp);
+    const tip = mesh(shared.boxGeo, seamMat, 'enforcer_clamp_lamp');
+    tip.scale.set(radiusWu * 0.08, radiusWu * 0.06, radiusWu * 0.07);
+    tip.position.set(radiusWu * 0.44, radiusWu * 0.24, side * radiusWu * 0.50);
+    group.add(tip);
+  }
+  // Sleek dorsal rotating customs searchlight turret bar (sweeps on Y).
+  const scanner = new THREE.Group();
+  scanner.name = 'enforcer_scanner_boom';
+  scanner.position.set(radiusWu * -0.04, radiusWu * 0.44, 0);
+  const hub = mesh(shared.cylGeo, shared.darkMat, 'enforcer_scanner_hub');
+  hub.scale.set(radiusWu * 0.10, radiusWu * 0.10, radiusWu * 0.10);
+  scanner.add(hub);
+  const bar = mesh(shared.boxGeo, shared.metalMat, 'enforcer_scanner_bar');
+  bar.scale.set(radiusWu * 0.06, radiusWu * 0.045, radiusWu * 0.78);
+  scanner.add(bar);
+  for (const end of [-1, 1]) {
+    const lens = mesh(shared.boxGeo, seamMat, 'enforcer_scanner_lens');
+    lens.scale.set(radiusWu * 0.08, radiusWu * 0.055, radiusWu * 0.08);
+    lens.position.set(0, 0, end * radiusWu * 0.39);
+    scanner.add(lens);
+  }
+  group.add(scanner);
+  drums.push({ drum: scanner, axis: 'y', dir: 1 });
+  markAnimated(scanner);
+  return { group, drums, seamMat };
 }
 
 const BOSS_BUILDERS = {
@@ -1283,6 +1484,8 @@ const BOSS_BUILDERS = {
   grid_tyrant: buildGridTyrant,
   seam_crusher: buildSeamCrusher,
   queen_warden: buildQueenWarden,
+  quarry_overseer: buildQuarryOverseer,
+  exchange_enforcer: buildExchangeEnforcer,
 };
 
 // Per-kind [normal, reduced] drum rates — the kind's own motion signature. Kinds absent
@@ -1293,6 +1496,8 @@ const BOSS_SPIN_RATES = Object.freeze({
   grid_tyrant: Object.freeze([ORBIT_RATE, ORBIT_RATE * 0.3]),
   seam_crusher: Object.freeze([GRIND_RATE, GRIND_RATE_REDUCED]),
   queen_warden: Object.freeze([BROOD_ORBIT_RATE, BROOD_ORBIT_RATE_REDUCED]),
+  quarry_overseer: Object.freeze([GRIND_RATE * 1.15, GRIND_RATE_REDUCED]),
+  exchange_enforcer: Object.freeze([0.52, 0.14]),
 });
 
 function driveBossDrums(rec) {
@@ -1346,8 +1551,8 @@ function buildAffixShielded(r, sink) {
   const seam = cloneEmissive(shared.tideMat, sink);
   const group = new THREE.Group();
   group.name = 'sf-swarm-threat-affix-shielded';
-  const rim = mesh(shared.torusGeo, seam, 'sf-swarm-threat-affix-shielded-rim');
-  rim.rotation.x = Math.PI / 2; // ring lies flat — the wall's foundation
+  const rim = mesh(shared.curbPadGeo, seam, 'sf-swarm-threat-affix-shielded-rim');
+  rim.rotation.x = Math.PI / 2; // bumper blocks lie flat — zero closed ring
   rim.scale.setScalar(r * 0.2);
   rim.position.y = -r * 0.05;
   group.add(rim);
@@ -1405,7 +1610,7 @@ function buildAffixVolatile(r, sink) {
   const drum = mesh(shared.cylGeo, shared.metalMat, 'sf-swarm-threat-affix-volatile-drum');
   drum.scale.set(r * 0.1, r * 0.24, r * 0.1);
   group.add(drum);
-  const collar = mesh(shared.torusGeo, seam, 'sf-swarm-threat-affix-volatile-collar');
+  const collar = mesh(shared.radialFinGeo, seam, 'sf-swarm-threat-affix-volatile-collar');
   collar.rotation.x = Math.PI / 2;
   collar.scale.setScalar(r * 0.12);
   group.add(collar);
@@ -1691,7 +1896,7 @@ export function createLawArenaDressing() {
       wires.push(wire);
     }
     for (const node of payload.nodes) {
-      const ring = mesh(shared.torusGeo, warning, 'storm_discharge_warning_node');
+      const ring = mesh(shared.curbPadGeo, warning, 'storm_discharge_warning_node');
       ring.rotation.x = Math.PI / 2;
       ring.position.set(node.x, 43, node.z);
       ring.scale.setScalar(node.radius);
@@ -1953,6 +2158,7 @@ export function createLawArenaDressing() {
       affixBoundIndex.delete(rec.boundMesh);
     }
     rec.boundMesh = null;
+    rec.boundParent = null;
   }
 
   function disposeAffix(rec) {
@@ -1999,7 +2205,7 @@ export function createLawArenaDressing() {
     }
     if (ids.length > 1) {
       const shared = sharedAssets();
-      const band = mesh(shared.torusGeo, shared.darkMat, AFFIX_VETERAN_BAND_NAME);
+      const band = mesh(shared.curbPadGeo, shared.darkMat, AFFIX_VETERAN_BAND_NAME);
       band.rotation.x = Math.PI / 2;
       band.scale.setScalar(r * 0.52);
       band.position.y = r * 0.28;
@@ -2028,7 +2234,7 @@ export function createLawArenaDressing() {
     if (!rec) {
       rec = {
         affix1: null, affix2: null,
-        boundMesh: null, group: null, marks: [],
+        boundMesh: null, boundParent: null, group: null, marks: [],
         phase: 'build', clock: 0, releaseClock: 0,
       };
       affixRecords.set(entity.id, rec);
@@ -2039,20 +2245,27 @@ export function createLawArenaDressing() {
       rebuildAffixMarks(rec, entity);
     }
     if (rec.phase === 'done' || !rec.group) return;
-    if (rec.boundMesh !== mesh_) {
+    const parent = (mesh_.userData && mesh_.userData.hull) || mesh_;
+    if (rec.boundMesh !== mesh_ || rec.boundParent !== parent) {
       detachAffix(rec);
-      const parent = (mesh_.userData && mesh_.userData.hull) || mesh_;
       parent.add(rec.group);
       recordMountedRootForUnreadyScan(rec.group);
       // R4 — same re-freeze as the boss bind: the pass re-composes and re-dirties every
       // frozen child, so an explicit world read right after the re-seat reads fresh.
       freezeStaticChildMatrices(rec.group);
       rec.boundMesh = mesh_;
+      rec.boundParent = parent;
       const displaced = affixBoundIndex.get(mesh_);
       // A mesh re-seat steals the index entry — clear the displaced owner's bound field.
-      if (displaced && displaced !== rec) displaced.boundMesh = null;
+      if (displaced && displaced !== rec) {
+        displaced.boundMesh = null;
+        displaced.boundParent = null;
+      }
       affixBoundIndex.set(mesh_, rec);
     }
+    // Authored ships scale `hull` by entity.radius (shipKit finalizeShip); divide back so
+    // world-unit dressing matches the hull 1:1 on both procedural (scale=1) and authored hulls.
+    const invParentScale = 1 / Math.max(0.01, Math.abs(parent.scale?.x || 1));
 
     const reduced = !!(options && options.motionReduce);
     const calmFlash = !!(options && options.flashReduce);
@@ -2074,7 +2287,7 @@ export function createLawArenaDressing() {
 
     if (rec.phase === 'build' || rec.phase === 'spin') {
       const buildT = Math.min(1, rec.clock / BUILD_S);
-      rec.group.scale.setScalar(Math.max(0.0001, easeOutCubic(buildT)));
+      rec.group.scale.setScalar(Math.max(0.0001, easeOutCubic(buildT)) * invParentScale);
       for (let i = 0; i < rec.marks.length; i++) {
         const mark = rec.marks[i];
         if (mark.tick) mark.tick(mark, simNow, dt, reduced,
@@ -2094,8 +2307,8 @@ export function createLawArenaDressing() {
         if (mark.tick) mark.tick(mark, simNow, dt, reduced);
         for (const mat of mark.mats) mat.emissiveIntensity = Math.max(0.08, 1.1 * (1 - rt));
       }
-      rec.group.scale.setScalar(Math.max(0.0001, 1 - rt));
-      rec.group.position.y += RELEASE_FLING_WU * dt * rt;
+      rec.group.scale.setScalar(Math.max(0.0001, 1 - rt) * invParentScale);
+      rec.group.position.y += RELEASE_FLING_WU * dt * rt * invParentScale;
       if (rt >= 1) {
         detachAffix(rec);
         rec.phase = 'done';
@@ -2112,6 +2325,7 @@ export function createLawArenaDressing() {
     // live mapping must survive this detach.
     if (rec.boundMesh && boundIndex.get(rec.boundMesh) === rec) boundIndex.delete(rec.boundMesh);
     rec.boundMesh = null;
+    rec.boundParent = null;
   }
 
   function disposeBoss(rec) {
@@ -2125,23 +2339,31 @@ export function createLawArenaDressing() {
     if (!entity || entity.id == null || !mesh_) return;
     // The elite's affix marks ride this same visit — a champion boss can carry both layers.
     updateAffixMarks(entity, mesh_, simTime, frameDt, options);
-    const kind = bossDressingKindFor(entity);
+    const kind = bossDressingKindFor(entity, options && options.arenaId);
     let rec = bossRecords.get(entity.id);
     if (!kind) {
       if (rec) { disposeBoss(rec); bossRecords.delete(entity.id); }
       return;
     }
+    // Reused entity IDs across in-session runs can switch arena boss role — rebuild cleanly.
+    if (rec && rec.kind !== kind) {
+      disposeBoss(rec);
+      bossRecords.delete(entity.id);
+      rec = null;
+    }
     if (!rec) {
       rec = {
-        boundMesh: null, group: null, drums: null, seamMat: null, hook: null, clones: [],
-        tick: null, phase: 'build', clock: 0, spinAngle: 0, releaseClock: 0,
+        kind, boundMesh: null, boundParent: null, group: null, drums: null, seamMat: null,
+        hook: null, clones: [], tick: null, phase: 'build', clock: 0, spinAngle: 0, releaseClock: 0,
       };
       bossRecords.set(entity.id, rec);
     }
     if (rec.phase === 'done') return;
-    if (rec.boundMesh !== mesh_) {
+    const parent = (mesh_.userData && mesh_.userData.hull) || mesh_;
+    // Authored-ship admission repoints mesh_.userData.hull from the hidden fallback to the live
+    // authored hull while keeping mesh_ identical — re-seat on parent change as well as mesh change.
+    if (rec.boundMesh !== mesh_ || rec.boundParent !== parent) {
       detachBoss(rec);
-      const parent = (mesh_.userData && mesh_.userData.hull) || mesh_;
       if (!rec.group) {
         const built = BOSS_BUILDERS[kind](
           Math.max(8, entity.radius || entity.collisionRadius || 40), rec.clones);
@@ -2159,12 +2381,19 @@ export function createLawArenaDressing() {
       // re-seat reads fresh.
       freezeStaticChildMatrices(rec.group);
       rec.boundMesh = mesh_;
+      rec.boundParent = parent;
       const displaced = boundIndex.get(mesh_);
       // A mesh re-seat steals the index entry — clear the displaced owner's
       // bound field so its later detach can't delete our live mapping.
-      if (displaced && displaced !== rec) displaced.boundMesh = null;
+      if (displaced && displaced !== rec) {
+        displaced.boundMesh = null;
+        displaced.boundParent = null;
+      }
       boundIndex.set(mesh_, rec);
     }
+    // Authored ship hulls carry scale = entity.radius (shipKit finalizeShip); normalize so
+    // radiusWu-sized boss superstructures render at exact world scale on both authored & test hulls.
+    const invParentScale = 1 / Math.max(0.01, Math.abs(parent.scale?.x || 1));
 
     const reduced = !!(options && options.motionReduce);
     const calmFlash = !!(options && options.flashReduce);
@@ -2182,7 +2411,7 @@ export function createLawArenaDressing() {
     if (rec.phase === 'build' || rec.phase === 'spin') {
       const buildT = Math.min(1, rec.clock / BUILD_S);
       const s = easeOutCubic(buildT);
-      rec.group.scale.setScalar(Math.max(0.0001, s));
+      rec.group.scale.setScalar(Math.max(0.0001, s) * invParentScale);
       rec.spinAngle += spinRate * Math.min(1, buildT * 1.5) * dt;
       driveBossDrums(rec);
       if (rec.tick) rec.tick(rec, simTime, dt, reduced, calmFlash);
@@ -2201,8 +2430,8 @@ export function createLawArenaDressing() {
       rec.spinAngle += spinRate * (1 - rt) * dt;
       driveBossDrums(rec);
       if (rec.tick) rec.tick(rec, simTime, dt, reduced, calmFlash);
-      rec.group.scale.setScalar(Math.max(0.0001, 1 - rt));
-      rec.group.position.y += RELEASE_FLING_WU * dt * rt;
+      rec.group.scale.setScalar(Math.max(0.0001, 1 - rt) * invParentScale);
+      rec.group.position.y += RELEASE_FLING_WU * dt * rt * invParentScale;
       if (rec.seamMat) rec.seamMat.emissiveIntensity = Math.max(0.08, 1.1 * (1 - rt));
       if (rt >= 1) {
         detachBoss(rec);

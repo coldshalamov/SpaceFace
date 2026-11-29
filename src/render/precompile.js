@@ -36,6 +36,7 @@ import { beginRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { nocturneForScene } from './nocturne/bridge.js';
 import { createBeaconLampPrecompileMesh } from './beaconLampLife.js';
 import { arenaMaterials } from './arenaFinish.js';
+import { createArenaStagePrecompileGroup } from './arenaSets/arenaStageSet.js';
 import { createCanonicalShaderWarmupGroup } from './canonicalMaterials.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
@@ -1376,6 +1377,8 @@ export function createLateCombatPipelineWarmupGroup() {
   addRetainedMesh('SF_Precompile_ArenaThreeValue', vcGeo, arenaMats.threeValue,
     { borrowed: true, castShadow: true, receiveShadow: true });
   addRetainedMesh('SF_Precompile_ArenaLamp', tinyBox.clone(), arenaMats.lamp, { borrowed: true });
+  // Non-Foundry Swarm arena stage materials (deck shadow filter, instanced steel, HDR cores).
+  group.add(createArenaStagePrecompileGroup());
   // Counterweight circuit transparent line marks.
   const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 0, 0)]);
   const cwLine = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({
