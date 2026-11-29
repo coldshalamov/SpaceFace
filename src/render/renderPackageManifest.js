@@ -3120,12 +3120,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.wasp",
-    "expectedContentHash": "ebe6a3526bf74886e65e64994b0277fec2445509f68aa7a8c2ac6c2d47217122",
+    "expectedContentHash": "f8fb6b12707b2fe67e28d4e768c2eaa8e0e2e7c9b14d768dfefa499773ff547e",
     "key": "wasp",
     "metadataUrl": "assets/ships/release/render-packages/wasp/render-package.json",
     "runtimeAssetId": "SF_WASP_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "3577ef7532ee916f488b23c8ee6187f168e9803f27afb377f3467e5e7ce4c2b8",
+    "sourceSha256": "a993b30cea91975086ef663a8569a4e66147478d4c27e32f9ff57fa5127dd263",
     "sourceUrl": "assets/ships/release/parts/wholeships/wasp_production_v1.glb"
   },
   {
@@ -3150,62 +3150,62 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.wasp-free-militia",
-    "expectedContentHash": "294c18ded2ef1ca1010e2c323db9bf616cc431a912de9476d53e5e723dc75f30",
+    "expectedContentHash": "62f15d73f6d0aea457a9f2e72bef962de0bf94d5a7a8eec859d165ee1dfb9799",
     "key": "wasp-free-militia",
     "metadataUrl": "assets/ships/release/render-packages/wasp-free-militia/render-package.json",
     "runtimeAssetId": "SF_WASP_FREE_MILITIA",
     "slot": "hull",
-    "sourceSha256": "8617b2965412fb0d8a4166f8671c3104330b79795e1829153dedaa2de9cdf50a",
+    "sourceSha256": "f490fc44249b5ae86f3295094b57b71bba2c4aa4749e9c59aa4e402811b82e74",
     "sourceUrl": "assets/ships/release/parts/wholeships/wasp_free_militia.glb"
   },
   {
     "assetId": "sf.render.wasp-mts-escort",
-    "expectedContentHash": "189dae6592f4e0379dbc169bae2e55b682da59412febcea7679e590bf3f6f4cc",
+    "expectedContentHash": "e5a9087c6eca177950a0d195942d1a809103109757e03dcc21323af3278b36e5",
     "key": "wasp-mts-escort",
     "metadataUrl": "assets/ships/release/render-packages/wasp-mts-escort/render-package.json",
     "runtimeAssetId": "SF_WASP_MTS_ESCORT",
     "slot": "hull",
-    "sourceSha256": "621ab264d93f593047b1521908d592eafee8ded01acf2bf749c4026caa277dc0",
+    "sourceSha256": "61307fc5303bb8781bf7c9fe4015cee78aad422b380bc65948c14e3f3facad6f",
     "sourceUrl": "assets/ships/release/parts/wholeships/wasp_mts_escort.glb"
   },
   {
     "assetId": "sf.render.wasp-production-v1-lod1",
-    "expectedContentHash": "2a135611fb5b8912d98b1490c207498d70e10e9fa2a1c4f5bfa3cdae193c9085",
+    "expectedContentHash": "92e092714132f32c6533fc748b7b48f80b6b11838e222f794142657691e314c4",
     "key": "wasp-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/wasp-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_WASP_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "64266d44a58493d36d7b6a8326d12de5babc12df5a80543a4beef8654050bbdd",
+    "sourceSha256": "fc98bdc94c456ca481b49723ff2fc31d0cf838bbcd41ec8751c91e2537042825",
     "sourceUrl": "assets/ships/release/parts/wholeships/wasp_production_v1_lod1.glb"
   },
   {
     "assetId": "sf.render.wasp-production-v1-lod2",
-    "expectedContentHash": "302732ea75c36c00862b4acfbd92390ec7192b148a9819e3af66c0bb31d7d9d5",
+    "expectedContentHash": "23421f60085c73fa0b89d31f6debe630b1c833dc1cac0150043e884637c9d969",
     "key": "wasp-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/wasp-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_WASP_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "aa8f60447ed41ed43f2b5fffb5539092377fe16964352737921e945f92764fe1",
+    "sourceSha256": "32d3fd8c745408703ee9df4dcf8306281366e9d86b4e03678891d4011c7b2d99",
     "sourceUrl": "assets/ships/release/parts/wholeships/wasp_production_v1_lod2.glb"
   },
   {
     "assetId": "sf.render.wasp-quiet-ghost",
-    "expectedContentHash": "15b60c2b336ced879451d1ce491c56f1fb3e7b08d9e333f28c6f6403b95e9841",
+    "expectedContentHash": "ba8fafd0fe0092b320e39985a4d3fdb469ab47c774755bbaf64afb3f18936737",
     "key": "wasp-quiet-ghost",
     "metadataUrl": "assets/ships/release/render-packages/wasp-quiet-ghost/render-package.json",
     "runtimeAssetId": "SF_WASP_QUIET_GHOST",
     "slot": "hull",
-    "sourceSha256": "ffa04c324f8a64d2a4b116d54c34641c5a9a8e1b80d2f2274f7d6b71cfb3510e",
+    "sourceSha256": "cb7e10badd1b79af532ef304fac0cfb94f576c09f14ce6fcd8e71f03d0cb003d",
     "sourceUrl": "assets/ships/release/parts/wholeships/wasp_quiet_ghost.glb"
   },
   {
     "assetId": "sf.render.wasp-scn-patrol",
-    "expectedContentHash": "6431fcc44fe977eea934a152500f974103686ed7d8ca4af1123af3da5a8e4155",
+    "expectedContentHash": "af8b081366f3f4624c5619d83fd203ba499d2457f9f328c72528b80e59f3a051",
     "key": "wasp-scn-patrol",
     "metadataUrl": "assets/ships/release/render-packages/wasp-scn-patrol/render-package.json",
     "runtimeAssetId": "SF_WASP_SCN_PATROL",
     "slot": "hull",
-    "sourceSha256": "1cb3365b800e1094e05d11fc9f9cc098e55deb89dc3f976893478f8c730629d1",
+    "sourceSha256": "f57a6398ecb2b7226505f33d24ffff3fda07e932c0f787904bdceb4ae5b0a73a",
     "sourceUrl": "assets/ships/release/parts/wholeships/wasp_scn_patrol.glb"
   },
   {

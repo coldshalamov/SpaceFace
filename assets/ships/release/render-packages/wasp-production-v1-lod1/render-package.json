@@ -24,7 +24,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        18
+        4
       ],
       "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "worldTransform": [
@@ -70,7 +70,7 @@
       "nodeName": "SOCKET_Cargo_Ventral",
       "nodePath": [
         0,
-        19
+        5
       ],
       "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "worldTransform": [
@@ -116,7 +116,7 @@
       "nodeName": "SOCKET_Engine_Main",
       "nodePath": [
         0,
-        20
+        6
       ],
       "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "worldTransform": [
@@ -162,7 +162,7 @@
       "nodeName": "SOCKET_Mining_Front",
       "nodePath": [
         0,
-        21
+        7
       ],
       "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "worldTransform": [
@@ -208,7 +208,7 @@
       "nodeName": "SOCKET_RCS_Port",
       "nodePath": [
         0,
-        22
+        8
       ],
       "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "worldTransform": [
@@ -254,7 +254,7 @@
       "nodeName": "SOCKET_RCS_Starboard",
       "nodePath": [
         0,
-        23
+        9
       ],
       "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "worldTransform": [
@@ -300,7 +300,7 @@
       "nodeName": "SOCKET_Tether_Massline",
       "nodePath": [
         0,
-        24
+        10
       ],
       "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "worldTransform": [
@@ -346,7 +346,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        25
+        11
       ],
       "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "worldTransform": [
@@ -392,7 +392,7 @@
       "nodeName": "SOCKET_Trail_Port",
       "nodePath": [
         0,
-        26
+        12
       ],
       "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "worldTransform": [
@@ -438,7 +438,7 @@
       "nodeName": "SOCKET_Trail_Starboard",
       "nodePath": [
         0,
-        27
+        13
       ],
       "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "worldTransform": [
@@ -484,7 +484,7 @@
       "nodeName": "SOCKET_Utility_Dorsal",
       "nodePath": [
         0,
-        28
+        14
       ],
       "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "worldTransform": [
@@ -530,7 +530,7 @@
       "nodeName": "SOCKET_Weapon_Front",
       "nodePath": [
         0,
-        29
+        15
       ],
       "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "worldTransform": [
@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2a135611fb5b8912d98b1490c207498d70e10e9fa2a1c4f5bfa3cdae193c9085",
+  "contentHash": "92e092714132f32c6533fc748b7b48f80b6b11838e222f794142657691e314c4",
   "dynamicGroups": [
     {
       "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-armor-flap-armor.dynamic",
@@ -596,16 +596,6 @@
       "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-lights-cyan.dynamic",
       "kind": "dynamic-surface",
       "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-lights-cyan"
-    },
-    {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-mechanical.dynamic",
-      "kind": "dynamic-surface",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-mechanical"
-    },
-    {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-hook-secondary-fin-armor.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-hook-secondary-fin-armor"
     }
   ],
   "geometry": [
@@ -637,56 +627,6 @@
     {
       "bounds": {
         "max": [
-          3.950066566467285,
-          1.174421732487792,
-          5.189491698589623
-        ],
-        "min": [
-          -9.092623710632324,
-          -0.7966895151759328,
-          -5.189491698589623
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "00fd54ec7c911fdb79389ac42cbe1af8521c8161096b0ebe6c401d462db33a7c",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-armor.primitive.0",
-      "indexCount": 3438,
-      "indexed": true,
-      "materialHash": "4ede357bea8862fa7354ffc283a4801da9757e71dc0df66a0543288342b38a59",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Armor.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-armor",
-      "primitiveIndex": 0,
-      "vertexCount": 1142
-    },
-    {
-      "bounds": {
-        "max": [
-          -1.4400000013411045,
-          1.202001979904206,
-          0.05999999865889549
-        ],
-        "min": [
-          -1.5599999986588955,
-          1.1179979533385918,
-          -0.05999999865889549
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "3ca289664af409b3a04b4da0172e315e74d5f886545643d3663e7070ab4d78ff",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-beacon-amber-beacon.primitive.0",
-      "indexCount": 36,
-      "indexed": true,
-      "materialHash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Beacon_Amber_beacon.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-beacon-amber-beacon",
-      "primitiveIndex": 0,
-      "vertexCount": 24
-    },
-    {
-      "bounds": {
-        "max": [
           6.900001049041748,
           1.2861621046685123,
           0.6179084520109748
@@ -704,7 +644,7 @@
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
-      "meshName": "LOD0_CANOPY.001",
+      "meshName": "LOD0_CANOPY",
       "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-canopy",
       "primitiveIndex": 0,
       "vertexCount": 285
@@ -723,13 +663,13 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dcca3c3502d061037f103ef4af3f1f352daca962120e46e41a312a8f982f88ad",
+      "geometryHash": "38c2451903f7bfb1a26bd6af8bfdc39285a6b9188240a7d27cf3563cf489ac0b",
       "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-armor-flap-armor.primitive.0",
       "indexCount": 378,
       "indexed": true,
-      "materialHash": "4ede357bea8862fa7354ffc283a4801da9757e71dc0df66a0543288342b38a59",
+      "materialHash": "97bd5783dfac3a25acb87c9570ed25e5e6f1ae17d2e9dda2a9e0b706f0354f3c",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_HOOK_ARMOR_FLAP_Armor.001",
+      "meshName": "LOD0_HOOK_ARMOR_FLAP_Armor",
       "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-armor-flap-armor",
       "primitiveIndex": 0,
       "vertexCount": 124
@@ -754,7 +694,7 @@
       "indexed": true,
       "materialHash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_HOOK_DRIVE_CORE.001",
+      "meshName": "LOD0_HOOK_DRIVE_CORE",
       "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-drive-core",
       "primitiveIndex": 0,
       "vertexCount": 96
@@ -779,7 +719,7 @@
       "indexed": true,
       "materialHash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_HOOK_NAV_PORT.001",
+      "meshName": "LOD0_HOOK_NAV_PORT",
       "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-port",
       "primitiveIndex": 0,
       "vertexCount": 24
@@ -804,7 +744,7 @@
       "indexed": true,
       "materialHash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_HOOK_NAV_STARBOARD.001",
+      "meshName": "LOD0_HOOK_NAV_STARBOARD",
       "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-starboard",
       "primitiveIndex": 0,
       "vertexCount": 24
@@ -823,13 +763,13 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e5c41aa8f67b7d49ca10e5a6dd42751341c2fc6a1a872a88386598fdeb4213b8",
+      "geometryHash": "c24bf74af5a947ec59899a80b8c129e735c420461db398f8056c167ba1926d0a",
       "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-secondary-fin-mechanical.primitive.0",
       "indexCount": 264,
       "indexed": true,
-      "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
+      "materialHash": "75ea8a5d4fceb1efeebcf9ba5cc6b378c2057346164173b961df97f162b2078e",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_HOOK_SECONDARY_FIN_Mechanical.001",
+      "meshName": "LOD0_HOOK_SECONDARY_FIN_Mechanical",
       "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-secondary-fin-mechanical",
       "primitiveIndex": 0,
       "vertexCount": 104
@@ -854,7 +794,7 @@
       "indexed": true,
       "materialHash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan.001",
+      "meshName": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan",
       "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-lights-cyan",
       "primitiveIndex": 0,
       "vertexCount": 24
@@ -862,52 +802,52 @@
     {
       "bounds": {
         "max": [
-          8.120092391967773,
-          0.608410593326318,
-          0.21848336811905816
+          10.899928092956543,
+          1.7486113486789634,
+          7.899753528587637
         ],
         "min": [
-          7.67990779876709,
-          0.44020626301027566,
-          -0.218692058881578
+          -9.99996280670166,
+          -0.8996734200023582,
+          -7.900020557396231
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6d4d687e444f02ca6ba77a45b08664ae262f1f457c2dcd1a7f2a89bec767c167",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-mechanical.primitive.0",
-      "indexCount": 258,
+      "geometryHash": "914dae6ed35a8e8d7ecc0a9a983b783f6235b0d9d7cd817783ddc3db1ff8754b",
+      "id": "sf.render.wasp-production-v1-lod1.node.lod0-hull.primitive.0",
+      "indexCount": 11349,
       "indexed": true,
-      "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
+      "materialHash": "97bd5783dfac3a25acb87c9570ed25e5e6f1ae17d2e9dda2a9e0b706f0354f3c",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_HOOK_SENSOR_DOME_Mechanical.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-mechanical",
+      "meshName": "LOD0_Hull",
+      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 79
+      "vertexCount": 3491
     },
     {
       "bounds": {
         "max": [
-          10.899928092956543,
-          1.1492912508539348,
-          5.299758704954986
+          -1.4400000013411045,
+          1.202001979904206,
+          0.05999999865889549
         ],
         "min": [
-          -9.99996280670166,
-          -0.8994300104669719,
-          -5.299758704954986
+          -1.5599999986588955,
+          1.1179979533385918,
+          -0.05999999865889549
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2529334b8f571683f17fb660f3338dca5ade66aeab7e22d1a532aec2c40399d4",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-hull.primitive.0",
-      "indexCount": 6663,
+      "geometryHash": "3ca289664af409b3a04b4da0172e315e74d5f886545643d3663e7070ab4d78ff",
+      "id": "sf.render.wasp-production-v1-lod1.node.lod0-lights-amber-beacon.primitive.0",
+      "indexCount": 36,
       "indexed": true,
-      "materialHash": "c43c0bcc424b2620718c9f3fd6bb2ae3bf3fe92c6c577efb497fd6dd29275b27",
+      "materialHash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Hull.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hull",
+      "meshName": "LOD0_Lights_Amber_beacon",
+      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-lights-amber-beacon",
       "primitiveIndex": 0,
-      "vertexCount": 1926
+      "vertexCount": 24
     },
     {
       "bounds": {
@@ -929,7 +869,7 @@
       "indexed": true,
       "materialHash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Lights_Cyan.001",
+      "meshName": "LOD0_Lights_Cyan",
       "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-lights-cyan",
       "primitiveIndex": 0,
       "vertexCount": 869
@@ -938,251 +878,26 @@
       "bounds": {
         "max": [
           10.898975372314453,
-          0.9356846853762808,
-          5.361693335768395
+          1.070014173658664,
+          8.078992788590906
         ],
         "min": [
           -10.720000267028809,
-          -0.8747486516505423,
-          -5.361693335768395
+          -0.8750140616019316,
+          -8.078992788590906
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9b822e9a42a894fe178f73549d638ec620847679e9f41bd2eea915e0a22bfa12",
+      "geometryHash": "89030da04c524bac84afecadd177005e9a71c74cd5f485898cb6e547d1bc75d9",
       "id": "sf.render.wasp-production-v1-lod1.node.lod0-mechanical.primitive.0",
-      "indexCount": 7842,
+      "indexCount": 17169,
       "indexed": true,
-      "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
+      "materialHash": "75ea8a5d4fceb1efeebcf9ba5cc6b378c2057346164173b961df97f162b2078e",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Mechanical.001",
+      "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2657
-    },
-    {
-      "bounds": {
-        "max": [
-          6.848999977111816,
-          1.0699833844671187,
-          5.388069809667322
-        ],
-        "min": [
-          -10.720000267028809,
-          -0.8559740994939742,
-          -5.388069809667322
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "32ff2201c561f009373e3eb4bf580221a9986af053d957c30155775365319f31",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 7443,
-      "indexed": true,
-      "materialHash": "8214949ffc1c28fa4a3d3fdbbf0329870ff799e2738678a6d06faf31e01c844b",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MechanicalDark.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-mechanicaldark",
-      "primitiveIndex": 0,
-      "vertexCount": 2584
-    },
-    {
-      "bounds": {
-        "max": [
-          4.891746893736587,
-          0.7191536236790519,
-          3.986781120300293
-        ],
-        "min": [
-          1.5080870238812103,
-          0.322020728489985,
-          -3.986781120300293
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "513ef093fa3dcc865fa52bac020f059cb67889b7fd75035e2d9b86bf6d0ac1b3",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-guns-armor.primitive.0",
-      "indexCount": 270,
-      "indexed": true,
-      "materialHash": "4ede357bea8862fa7354ffc283a4801da9757e71dc0df66a0543288342b38a59",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_WASP_GUNS_Armor.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-guns-armor",
-      "primitiveIndex": 0,
-      "vertexCount": 97
-    },
-    {
-      "bounds": {
-        "max": [
-          8.896108776966704,
-          0.699169026543184,
-          3.9291162490844727
-        ],
-        "min": [
-          4.80043646629654,
-          0.4008310271009962,
-          -3.9291162490844727
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "56d85a23396d2b96215f0df5de6f62191be5855d270c2250575afb54db9edf8f",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-guns-mechanical.primitive.0",
-      "indexCount": 684,
-      "indexed": true,
-      "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_WASP_GUNS_Mechanical.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-guns-mechanical",
-      "primitiveIndex": 0,
-      "vertexCount": 222
-    },
-    {
-      "bounds": {
-        "max": [
-          8.899396293705447,
-          0.699169026543184,
-          3.9291162490844727
-        ],
-        "min": [
-          8.000545150691526,
-          0.4008310271009962,
-          -3.9291162490844727
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "769b0eaf66d1604ec5133184735d85ae5372bdd344978633086798fead8828af",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-guns-mechanicaldark.primitive.0",
-      "indexCount": 396,
-      "indexed": true,
-      "materialHash": "8214949ffc1c28fa4a3d3fdbbf0329870ff799e2738678a6d06faf31e01c844b",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_WASP_GUNS_MechanicalDark.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-guns-mechanicaldark",
-      "primitiveIndex": 0,
-      "vertexCount": 94
-    },
-    {
-      "bounds": {
-        "max": [
-          -5.313105583190918,
-          0.07862753529324103,
-          -5.000911020194182
-        ],
-        "min": [
-          -9.99589729309082,
-          -0.11859078068508673,
-          -7.899448617782908
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "74c31f696c801114f08add8b113c420739b20e82e252ad6e7f5680deebbd4dd7",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-armor.primitive.0",
-      "indexCount": 306,
-      "indexed": true,
-      "materialHash": "4ede357bea8862fa7354ffc283a4801da9757e71dc0df66a0543288342b38a59",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_WASP_WINGLET_P_Armor.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-armor",
-      "primitiveIndex": 0,
-      "vertexCount": 95
-    },
-    {
-      "bounds": {
-        "max": [
-          -6.412055969238281,
-          1.7489492364340782,
-          -4.331406982110862
-        ],
-        "min": [
-          -9.793584823608398,
-          0.7007547549790384,
-          -4.468868343664284
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "b0c5a76fa389651790c840d3145b87b968e40313c6d8e8d338f727ebb402f575",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-hook-secondary-fin-armor.primitive.0",
-      "indexCount": 186,
-      "indexed": true,
-      "materialHash": "4ede357bea8862fa7354ffc283a4801da9757e71dc0df66a0543288342b38a59",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_WASP_WINGLET_P_HOOK_SECONDARY_FIN_Armor.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-hook-secondary-fin-armor",
-      "primitiveIndex": 0,
-      "vertexCount": 68
-    },
-    {
-      "bounds": {
-        "max": [
-          -8.10063362121582,
-          0.10898364884399983,
-          -7.821122722797159
-        ],
-        "min": [
-          -10.299361228942871,
-          -0.14895601374649617,
-          -8.079062385387655
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "7290f93f3cd2620b3a7e639621ec69727790a0df1efd0b286e54ed2643aa9943",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-mechanical.primitive.0",
-      "indexCount": 270,
-      "indexed": true,
-      "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_WASP_WINGLET_P_Mechanical.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-mechanical",
-      "primitiveIndex": 0,
-      "vertexCount": 79
-    },
-    {
-      "bounds": {
-        "max": [
-          -5.313167572021484,
-          1.7489681100264698,
-          7.8991329394030565
-        ],
-        "min": [
-          -9.995589256286621,
-          -0.1185989236251026,
-          4.33133539336443
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "ac8322421cd17c03f37a688e72c5a30f73b87d5039b466a668893143b6073a6a",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-s-armor.primitive.0",
-      "indexCount": 486,
-      "indexed": true,
-      "materialHash": "4ede357bea8862fa7354ffc283a4801da9757e71dc0df66a0543288342b38a59",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_WASP_WINGLET_S_Armor.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-s-armor",
-      "primitiveIndex": 0,
-      "vertexCount": 163
-    },
-    {
-      "bounds": {
-        "max": [
-          -8.100525856018066,
-          0.10878987458086059,
-          8.079064308074475
-        ],
-        "min": [
-          -10.299497604370117,
-          -0.1491784289155011,
-          7.821096004578113
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "4908915a280f5385e9a3d45674f51aa700189b3f3a50ea3887626325194a5f21",
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-s-mechanical.primitive.0",
-      "indexCount": 276,
-      "indexed": true,
-      "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_WASP_WINGLET_S_Mechanical.001",
-      "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-s-mechanical",
-      "primitiveIndex": 0,
-      "vertexCount": 80
+      "vertexCount": 5795
     }
   ],
   "hlods": [],
@@ -1204,38 +919,6 @@
       "textures": []
     },
     {
-      "hash": "4ede357bea8862fa7354ffc283a4801da9757e71dc0df66a0543288342b38a59",
-      "id": "material:4ede357bea8862fa7354ffc2",
-      "name": "Material_Armor",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
       "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
       "id": "material:6a5417b004bdbc8e05e1f1ee",
       "name": "Material_Emissive_NavRed",
@@ -1243,41 +926,9 @@
       "textures": []
     },
     {
-      "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-      "id": "material:7dbce0f058ce69aeee64664b",
+      "hash": "75ea8a5d4fceb1efeebcf9ba5cc6b378c2057346164173b961df97f162b2078e",
+      "id": "material:75ea8a5d4fceb1efeebcf9ba",
       "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "8214949ffc1c28fa4a3d3fdbbf0329870ff799e2738678a6d06faf31e01c844b",
-      "id": "material:8214949ffc1c28fa4a3d3fdb",
-      "name": "Material_MechanicalDark",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -1314,8 +965,8 @@
       "textures": []
     },
     {
-      "hash": "c43c0bcc424b2620718c9f3fd6bb2ae3bf3fe92c6c577efb497fd6dd29275b27",
-      "id": "material:c43c0bcc424b2620718c9f3f",
+      "hash": "97bd5783dfac3a25acb87c9570ed25e5e6f1ae17d2e9dda2a9e0b706f0354f3c",
+      "id": "material:97bd5783dfac3a25acb87c95",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -1411,104 +1062,6 @@
       ]
     },
     {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-armor",
-      "localTransform": [
-        6.521345138549805,
-        0,
-        0,
-        0,
-        0,
-        6.521345138549805,
-        0,
-        0,
-        0,
-        0,
-        6.521345138549805,
-        0,
-        -2.5712785720825195,
-        0.18886610865592957,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Armor",
-      "nodeName": "LOD0_Armor",
-      "nodePath": [
-        0,
-        1
-      ],
-      "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
-      "worldTransform": [
-        6.521345138549805,
-        0,
-        0,
-        0,
-        0,
-        6.521345138549805,
-        0,
-        0,
-        0,
-        0,
-        6.521345138549805,
-        0,
-        -2.5712785720825195,
-        0.18886610865592957,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-beacon-amber-beacon",
-      "localTransform": [
-        0.05999999865889549,
-        0,
-        0,
-        0,
-        0,
-        0.05999999865889549,
-        0,
-        0,
-        0,
-        0,
-        0.05999999865889549,
-        0,
-        -1.5,
-        1.159999966621399,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Beacon_Amber_beacon",
-      "nodeName": "LOD0_Beacon_Amber_beacon",
-      "nodePath": [
-        0,
-        2
-      ],
-      "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
-      "worldTransform": [
-        0.05999999865889549,
-        0,
-        0,
-        0,
-        0,
-        0.05999999865889549,
-        0,
-        0,
-        0,
-        0,
-        0.05999999865889549,
-        0,
-        -1.5,
-        1.159999966621399,
-        0,
-        1
-      ]
-    },
-    {
       "id": "sf.render.wasp-production-v1-lod1.node.lod0-canopy",
       "localTransform": [
         2.550000786781311,
@@ -1533,7 +1086,7 @@
       "nodeName": "LOD0_CANOPY",
       "nodePath": [
         0,
-        3
+        18
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -1582,7 +1135,7 @@
       "nodeName": "LOD0_HOOK_ARMOR_FLAP_Armor",
       "nodePath": [
         0,
-        4
+        19
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "dynamic",
@@ -1631,7 +1184,7 @@
       "nodeName": "LOD0_HOOK_DRIVE_CORE",
       "nodePath": [
         0,
-        5
+        20
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "dynamic",
@@ -1680,7 +1233,7 @@
       "nodeName": "LOD0_HOOK_NAV_PORT",
       "nodePath": [
         0,
-        6
+        21
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "dynamic",
@@ -1729,7 +1282,7 @@
       "nodeName": "LOD0_HOOK_NAV_STARBOARD",
       "nodePath": [
         0,
-        7
+        22
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "dynamic",
@@ -1778,7 +1331,7 @@
       "nodeName": "LOD0_HOOK_SECONDARY_FIN_Mechanical",
       "nodePath": [
         0,
-        8
+        23
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "dynamic",
@@ -1827,7 +1380,7 @@
       "nodeName": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan",
       "nodePath": [
         0,
-        9
+        24
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "dynamic",
@@ -1852,55 +1405,6 @@
       ]
     },
     {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-mechanical",
-      "localTransform": [
-        0.2200922966003418,
-        0,
-        0,
-        0,
-        0,
-        0.2200922966003418,
-        0,
-        0,
-        0,
-        0,
-        0.2200922966003418,
-        0,
-        7.900000095367432,
-        0.5243084281682968,
-        -0.00010434538125991821,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_HOOK_SENSOR_DOME_Mechanical",
-      "nodeName": "LOD0_HOOK_SENSOR_DOME_Mechanical",
-      "nodePath": [
-        0,
-        10
-      ],
-      "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
-      "role": "dynamic",
-      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
-      "worldTransform": [
-        0.2200922966003418,
-        0,
-        0,
-        0,
-        0,
-        0.2200922966003418,
-        0,
-        0,
-        0,
-        0,
-        0.2200922966003418,
-        0,
-        7.900000095367432,
-        0.5243084281682968,
-        -0.00010434538125991821,
-        1
-      ]
-    },
-    {
       "id": "sf.render.wasp-production-v1-lod1.node.lod0-hull",
       "localTransform": [
         10.449945449829102,
@@ -1916,8 +1420,8 @@
         10.449945449829102,
         0,
         0.4499826431274414,
-        0.12493062019348145,
-        0,
+        0.4244689643383026,
+        -0.000133514404296875,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1925,7 +1429,7 @@
       "nodeName": "LOD0_Hull",
       "nodePath": [
         0,
-        11
+        16
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -1944,7 +1448,56 @@
         10.449945449829102,
         0,
         0.4499826431274414,
-        0.12493062019348145,
+        0.4244689643383026,
+        -0.000133514404296875,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.wasp-production-v1-lod1.node.lod0-lights-amber-beacon",
+      "localTransform": [
+        0.05999999865889549,
+        0,
+        0,
+        0,
+        0,
+        0.05999999865889549,
+        0,
+        0,
+        0,
+        0,
+        0.05999999865889549,
+        0,
+        -1.5,
+        1.159999966621399,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Lights_Amber_beacon",
+      "nodeName": "LOD0_Lights_Amber_beacon",
+      "nodePath": [
+        0,
+        17
+      ],
+      "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+      "worldTransform": [
+        0.05999999865889549,
+        0,
+        0,
+        0,
+        0,
+        0.05999999865889549,
+        0,
+        0,
+        0,
+        0,
+        0.05999999865889549,
+        0,
+        -1.5,
+        1.159999966621399,
         0,
         1
       ]
@@ -1974,7 +1527,7 @@
       "nodeName": "LOD0_Lights_Cyan",
       "nodePath": [
         0,
-        12
+        26
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -2014,7 +1567,7 @@
         10.80948781967163,
         0,
         0.08948755264282227,
-        0.030468016862869263,
+        0.09750005602836609,
         0,
         1
       ],
@@ -2023,7 +1576,7 @@
       "nodeName": "LOD0_Mechanical",
       "nodePath": [
         0,
-        13
+        25
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -2042,457 +1595,8 @@
         10.80948781967163,
         0,
         0.08948755264282227,
-        0.030468016862869263,
+        0.09750005602836609,
         0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-mechanicaldark",
-      "localTransform": [
-        8.784500122070312,
-        0,
-        0,
-        0,
-        0,
-        8.784500122070312,
-        0,
-        0,
-        0,
-        0,
-        8.784500122070312,
-        0,
-        -1.935500144958496,
-        0.10700464248657227,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MechanicalDark",
-      "nodeName": "LOD0_MechanicalDark",
-      "nodePath": [
-        0,
-        14
-      ],
-      "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
-      "worldTransform": [
-        8.784500122070312,
-        0,
-        0,
-        0,
-        0,
-        8.784500122070312,
-        0,
-        0,
-        0,
-        0,
-        8.784500122070312,
-        0,
-        -1.935500144958496,
-        0.10700464248657227,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-guns-armor",
-      "localTransform": [
-        3.986781120300293,
-        0,
-        0,
-        0,
-        0,
-        3.986781120300293,
-        0,
-        0,
-        0,
-        0,
-        3.986781120300293,
-        0,
-        -0.00008308887481689453,
-        -0.029412835836410522,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_WASP_GUNS_Armor",
-      "nodeName": "LOD0_MOTION_WASP_GUNS_Armor",
-      "nodePath": [
-        0,
-        15,
-        0
-      ],
-      "parentId": "sf.render.wasp-production-v1-lod1.node.motion-wasp-guns",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
-      "worldTransform": [
-        3.986781120300293,
-        0,
-        0,
-        0,
-        0,
-        3.986781120300293,
-        0,
-        0,
-        0,
-        0,
-        3.986781120300293,
-        0,
-        3.199916958808899,
-        0.5205871760845184,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-guns-mechanical",
-      "localTransform": [
-        3.9291162490844727,
-        0,
-        0,
-        0,
-        0,
-        3.9291162490844727,
-        0,
-        0,
-        0,
-        0,
-        3.9291162490844727,
-        0,
-        3.6482725739479065,
-        1.4901161193847656e-8,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_WASP_GUNS_Mechanical",
-      "nodeName": "LOD0_MOTION_WASP_GUNS_Mechanical",
-      "nodePath": [
-        0,
-        15,
-        1
-      ],
-      "parentId": "sf.render.wasp-production-v1-lod1.node.motion-wasp-guns",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
-      "worldTransform": [
-        3.9291162490844727,
-        0,
-        0,
-        0,
-        0,
-        3.9291162490844727,
-        0,
-        0,
-        0,
-        0,
-        3.9291162490844727,
-        0,
-        6.848272621631622,
-        0.5500000268220901,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-guns-mechanicaldark",
-      "localTransform": [
-        3.9291162490844727,
-        0,
-        0,
-        0,
-        0,
-        3.9291162490844727,
-        0,
-        0,
-        0,
-        0,
-        3.9291162490844727,
-        0,
-        5.2499706745147705,
-        1.4901161193847656e-8,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_WASP_GUNS_MechanicalDark",
-      "nodeName": "LOD0_MOTION_WASP_GUNS_MechanicalDark",
-      "nodePath": [
-        0,
-        15,
-        2
-      ],
-      "parentId": "sf.render.wasp-production-v1-lod1.node.motion-wasp-guns",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
-      "worldTransform": [
-        3.9291162490844727,
-        0,
-        0,
-        0,
-        0,
-        3.9291162490844727,
-        0,
-        0,
-        0,
-        0,
-        3.9291162490844727,
-        0,
-        8.449970722198486,
-        0.5500000268220901,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-armor",
-      "localTransform": [
-        2.341395854949951,
-        0,
-        0,
-        0,
-        0,
-        2.341395854949951,
-        0,
-        0,
-        0,
-        0,
-        2.341395854949951,
-        0,
-        0.34549856185913086,
-        -0.2199816256761551,
-        -1.4501798189885449,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_WASP_WINGLET_P_Armor",
-      "nodeName": "LOD0_MOTION_WASP_WINGLET_P_Armor",
-      "nodePath": [
-        0,
-        16,
-        0
-      ],
-      "parentId": "sf.render.wasp-production-v1-lod1.node.motion-wasp-winglet-p",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
-      "worldTransform": [
-        2.341395854949951,
-        0,
-        0,
-        0,
-        0,
-        2.341395854949951,
-        0,
-        0,
-        0,
-        0,
-        2.341395854949951,
-        0,
-        -7.654501438140869,
-        -0.01998162269592285,
-        -6.450179818988545,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-hook-secondary-fin-armor",
-      "localTransform": [
-        1.6907644271850586,
-        0,
-        0,
-        0,
-        0,
-        1.6907644271850586,
-        0,
-        0,
-        0,
-        0,
-        1.6907644271850586,
-        0,
-        -0.10282039642333984,
-        1.024851992726326,
-        0.5998623371124268,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_WASP_WINGLET_P_HOOK_SECONDARY_FIN_Armor",
-      "nodeName": "LOD0_MOTION_WASP_WINGLET_P_HOOK_SECONDARY_FIN_Armor",
-      "nodePath": [
-        0,
-        16,
-        1
-      ],
-      "parentId": "sf.render.wasp-production-v1-lod1.node.motion-wasp-winglet-p",
-      "role": "dynamic",
-      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
-      "worldTransform": [
-        1.6907644271850586,
-        0,
-        0,
-        0,
-        0,
-        1.6907644271850586,
-        0,
-        0,
-        0,
-        0,
-        1.6907644271850586,
-        0,
-        -8.10282039642334,
-        1.2248519957065582,
-        -4.400137662887573,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-mechanical",
-      "localTransform": [
-        1.0993638038635254,
-        0,
-        0,
-        0,
-        0,
-        1.0993638038635254,
-        0,
-        0,
-        0,
-        0,
-        1.0993638038635254,
-        0,
-        -1.1999974250793457,
-        -0.2199861854314804,
-        -2.9500925540924072,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_WASP_WINGLET_P_Mechanical",
-      "nodeName": "LOD0_MOTION_WASP_WINGLET_P_Mechanical",
-      "nodePath": [
-        0,
-        16,
-        2
-      ],
-      "parentId": "sf.render.wasp-production-v1-lod1.node.motion-wasp-winglet-p",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
-      "worldTransform": [
-        1.0993638038635254,
-        0,
-        0,
-        0,
-        0,
-        1.0993638038635254,
-        0,
-        0,
-        0,
-        0,
-        1.0993638038635254,
-        0,
-        -9.199997425079346,
-        -0.01998618245124817,
-        -7.950092554092407,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-s-armor",
-      "localTransform": [
-        2.3412108421325684,
-        0,
-        0,
-        0,
-        0,
-        2.3412108421325684,
-        0,
-        0,
-        0,
-        0,
-        2.3412108421325684,
-        0,
-        0.34562158584594727,
-        0.6151845902204514,
-        1.1152341663837433,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_WASP_WINGLET_S_Armor",
-      "nodeName": "LOD0_MOTION_WASP_WINGLET_S_Armor",
-      "nodePath": [
-        0,
-        17,
-        0
-      ],
-      "parentId": "sf.render.wasp-production-v1-lod1.node.motion-wasp-winglet-s",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
-      "worldTransform": [
-        2.3412108421325684,
-        0,
-        0,
-        0,
-        0,
-        2.3412108421325684,
-        0,
-        0,
-        0,
-        0,
-        2.3412108421325684,
-        0,
-        -7.654378414154053,
-        0.8151845932006836,
-        6.115234166383743,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-s-mechanical",
-      "localTransform": [
-        1.0994858741760254,
-        0,
-        0,
-        0,
-        0,
-        1.0994858741760254,
-        0,
-        0,
-        0,
-        0,
-        1.0994858741760254,
-        0,
-        -1.2000117301940918,
-        -0.2201942801475525,
-        2.950080156326294,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_WASP_WINGLET_S_Mechanical",
-      "nodeName": "LOD0_MOTION_WASP_WINGLET_S_Mechanical",
-      "nodePath": [
-        0,
-        17,
-        1
-      ],
-      "parentId": "sf.render.wasp-production-v1-lod1.node.motion-wasp-winglet-s",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
-      "worldTransform": [
-        1.0994858741760254,
-        0,
-        0,
-        0,
-        0,
-        1.0994858741760254,
-        0,
-        0,
-        0,
-        0,
-        1.0994858741760254,
-        0,
-        -9.200011730194092,
-        -0.02019427716732025,
-        7.950080156326294,
         1
       ]
     },
@@ -2521,7 +1625,7 @@
       "nodeName": "MOTION_WASP_GUNS",
       "nodePath": [
         0,
-        15
+        1
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -2570,7 +1674,7 @@
       "nodeName": "MOTION_WASP_WINGLET_P",
       "nodePath": [
         0,
-        16
+        2
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -2619,7 +1723,7 @@
       "nodeName": "MOTION_WASP_WINGLET_S",
       "nodePath": [
         0,
-        17
+        3
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -2668,7 +1772,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        18
+        4
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -2717,7 +1821,7 @@
       "nodeName": "SOCKET_Cargo_Ventral",
       "nodePath": [
         0,
-        19
+        5
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -2766,7 +1870,7 @@
       "nodeName": "SOCKET_Engine_Main",
       "nodePath": [
         0,
-        20
+        6
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -2815,7 +1919,7 @@
       "nodeName": "SOCKET_Mining_Front",
       "nodePath": [
         0,
-        21
+        7
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -2864,7 +1968,7 @@
       "nodeName": "SOCKET_RCS_Port",
       "nodePath": [
         0,
-        22
+        8
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -2913,7 +2017,7 @@
       "nodeName": "SOCKET_RCS_Starboard",
       "nodePath": [
         0,
-        23
+        9
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -2962,7 +2066,7 @@
       "nodeName": "SOCKET_Tether_Massline",
       "nodePath": [
         0,
-        24
+        10
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -3011,7 +2115,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        25
+        11
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -3060,7 +2164,7 @@
       "nodeName": "SOCKET_Trail_Port",
       "nodePath": [
         0,
-        26
+        12
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -3109,7 +2213,7 @@
       "nodeName": "SOCKET_Trail_Starboard",
       "nodePath": [
         0,
-        27
+        13
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -3158,7 +2262,7 @@
       "nodeName": "SOCKET_Utility_Dorsal",
       "nodePath": [
         0,
-        28
+        14
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -3207,7 +2311,7 @@
       "nodeName": "SOCKET_Weapon_Front",
       "nodePath": [
         0,
-        29
+        15
       ],
       "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
       "role": "immutable",
@@ -3282,29 +2386,29 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "7b94c019068af5c6a767888055f75a3f6fa61e074b84cd10e63918206c56a09b"
+      "sha256": "2dcb3320fb85d64fd663e93144167bf6ede8f4c2c640c72cb00cd738b2ab29b8"
     },
     "sourceGlb": {
-      "bytes": 515452,
-      "sha256": "64266d44a58493d36d7b6a8326d12de5babc12df5a80543a4beef8654050bbdd",
+      "bytes": 493732,
+      "sha256": "fc98bdc94c456ca481b49723ff2fc31d0cf838bbcd41ec8751c91e2537042825",
       "uri": "wasp_production_v1_lod1.glb"
     },
     "sourceManifest": {
       "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
+      "sha256": "6abf228924fbba36edd27eddb85a4276f41f08ebde19331febaba8f0692fcebd",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 524636,
-    "sha256": "2c81d0674235b8609ae5b2512e23401f61008e8034d4dda1c995c85b1a93f78c",
+    "bytes": 500516,
+    "sha256": "0950d83b864e355df9e5615e3930773ae264f07b3d42828c2acc5ac7a048ea53",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0.08995819091796875,
-        0.42500077567558703,
+        0.4248790709078939,
         0
       ],
       "max": [
@@ -3314,12 +2418,12 @@
       ],
       "min": [
         -10.72028636932373,
-        -0.8994300104669719,
+        -0.8996734200023582,
         -8.079558375204297
       ],
       "size": [
         21.6204891204834,
-        2.648861572285118,
+        2.6491049818205044,
         16.159116750408593
       ]
     },
@@ -3328,261 +2432,6 @@
     ],
     "legacyPart": false,
     "markers": [
-      {
-        "matrix": [
-          1.1745293736457825,
-          0,
-          0,
-          0,
-          0,
-          1.1745293736457825,
-          0,
-          0,
-          0,
-          0,
-          1.1745293736457825,
-          0,
-          -8.230127811431885,
-          -0.05033830553293228,
-          -2.6750044226646423,
-          1
-        ],
-        "name": "LOD0_HOOK_ARMOR_FLAP_Armor",
-        "planIndex": 6,
-        "tags": {
-          "damageRole": "armor",
-          "lod": "lod0"
-        },
-        "userData": {
-          "name": "LOD0_HOOK_ARMOR_FLAP_Armor",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_HOOK_ARMOR_FLAP_Armor",
-            "recordIds": [
-              "sf.render.wasp-production-v1-lod1.node.lod0-hook-armor-flap-armor"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
-          4.734000205993652,
-          0,
-          0,
-          0,
-          0,
-          4.734000205993652,
-          0,
-          0,
-          0,
-          0,
-          4.734000205993652,
-          0,
-          -9.767499923706055,
-          -9.313225746154785e-9,
-          0,
-          1
-        ],
-        "name": "LOD0_HOOK_DRIVE_CORE",
-        "planIndex": 8,
-        "tags": {
-          "drive": "core",
-          "lod": "lod0"
-        },
-        "userData": {
-          "name": "LOD0_HOOK_DRIVE_CORE",
-          "spaceface": {
-            "drive": "core"
-          },
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_HOOK_DRIVE_CORE",
-            "recordIds": [
-              "sf.render.wasp-production-v1-lod1.node.lod0-hook-drive-core"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
-          0.06000041961669922,
-          0,
-          0,
-          0,
-          0,
-          0.06000041961669922,
-          0,
-          0,
-          0,
-          0,
-          0.06000041961669922,
-          0,
-          -10.399999618530273,
-          -0.019999999552965164,
-          -7.980000019073486,
-          1
-        ],
-        "name": "LOD0_HOOK_NAV_PORT",
-        "planIndex": 10,
-        "tags": {
-          "damageRole": "navLight",
-          "lod": "lod0"
-        },
-        "userData": {
-          "name": "LOD0_HOOK_NAV_PORT",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_HOOK_NAV_PORT",
-            "recordIds": [
-              "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-port"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
-          0.06000041961669922,
-          0,
-          0,
-          0,
-          0,
-          0.06000041961669922,
-          0,
-          0,
-          0,
-          0,
-          0.06000041961669922,
-          0,
-          -10.399999618530273,
-          -0.019999999552965164,
-          7.980000019073486,
-          1
-        ],
-        "name": "LOD0_HOOK_NAV_STARBOARD",
-        "planIndex": 12,
-        "tags": {
-          "damageRole": "navLight",
-          "lod": "lod0"
-        },
-        "userData": {
-          "name": "LOD0_HOOK_NAV_STARBOARD",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_HOOK_NAV_STARBOARD",
-            "recordIds": [
-              "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-starboard"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
-          0.34999996423721313,
-          0,
-          0,
-          0,
-          0,
-          0.34999996423721313,
-          0,
-          0,
-          0,
-          0,
-          0.34999996423721313,
-          0,
-          -7.199820041656494,
-          1.199999988079071,
-          -0.0000016354024410247803,
-          1
-        ],
-        "name": "LOD0_HOOK_SECONDARY_FIN_Mechanical",
-        "planIndex": 14,
-        "tags": {
-          "damageRole": "secondary",
-          "lod": "lod0"
-        },
-        "userData": {
-          "name": "LOD0_HOOK_SECONDARY_FIN_Mechanical",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_HOOK_SECONDARY_FIN_Mechanical",
-            "recordIds": [
-              "sf.render.wasp-production-v1-lod1.node.lod0-hook-secondary-fin-mechanical"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
-          0.03849999979138374,
-          0,
-          0,
-          0,
-          0,
-          0.03849999979138374,
-          0,
-          0,
-          0,
-          0,
-          0.03849999979138374,
-          0,
-          8.020999908447266,
-          0.5490000247955322,
-          0,
-          1
-        ],
-        "name": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan",
-        "planIndex": 16,
-        "tags": {
-          "damageRole": "sensor",
-          "lod": "lod0"
-        },
-        "userData": {
-          "name": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan",
-            "recordIds": [
-              "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-lights-cyan"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
-          0.2200922966003418,
-          0,
-          0,
-          0,
-          0,
-          0.2200922966003418,
-          0,
-          0,
-          0,
-          0,
-          0.2200922966003418,
-          0,
-          7.900000095367432,
-          0.5243084281682968,
-          -0.00010434538125991821,
-          1
-        ],
-        "name": "LOD0_HOOK_SENSOR_DOME_Mechanical",
-        "planIndex": 18,
-        "tags": {
-          "damageRole": "sensor",
-          "lod": "lod0"
-        },
-        "userData": {
-          "name": "LOD0_HOOK_SENSOR_DOME_Mechanical",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_HOOK_SENSOR_DOME_Mechanical",
-            "recordIds": [
-              "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-mechanical"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
       {
         "matrix": [
           1,
@@ -3603,7 +2452,7 @@
           1
         ],
         "name": "MOTION_WASP_GUNS",
-        "planIndex": 24,
+        "planIndex": 3,
         "tags": {
           "motionGroup": true
         },
@@ -3668,7 +2517,7 @@
           1
         ],
         "name": "MOTION_WASP_WINGLET_P",
-        "planIndex": 28,
+        "planIndex": 4,
         "tags": {
           "motionGroup": true
         },
@@ -3715,43 +2564,6 @@
       },
       {
         "matrix": [
-          1.6907644271850586,
-          0,
-          0,
-          0,
-          0,
-          1.6907644271850586,
-          0,
-          0,
-          0,
-          0,
-          1.6907644271850586,
-          0,
-          -8.10282039642334,
-          1.2248519957065582,
-          -4.400137662887573,
-          1
-        ],
-        "name": "LOD0_MOTION_WASP_WINGLET_P_HOOK_SECONDARY_FIN_Armor",
-        "planIndex": 30,
-        "tags": {
-          "damageRole": "secondary",
-          "lod": "lod0",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD0_MOTION_WASP_WINGLET_P_HOOK_SECONDARY_FIN_Armor",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_WASP_WINGLET_P_HOOK_SECONDARY_FIN_Armor",
-            "recordIds": [
-              "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-hook-secondary-fin-armor"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
           1,
           0,
           0,
@@ -3770,7 +2582,7 @@
           1
         ],
         "name": "MOTION_WASP_WINGLET_S",
-        "planIndex": 33,
+        "planIndex": 5,
         "tags": {
           "motionGroup": true
         },
@@ -3835,7 +2647,7 @@
           1
         ],
         "name": "SOCKET_Camera_Focus",
-        "planIndex": 36,
+        "planIndex": 6,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3887,7 +2699,7 @@
           1
         ],
         "name": "SOCKET_Cargo_Ventral",
-        "planIndex": 37,
+        "planIndex": 7,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3939,7 +2751,7 @@
           1
         ],
         "name": "SOCKET_Engine_Main",
-        "planIndex": 38,
+        "planIndex": 8,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3991,7 +2803,7 @@
           1
         ],
         "name": "SOCKET_Mining_Front",
-        "planIndex": 39,
+        "planIndex": 9,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -4043,7 +2855,7 @@
           1
         ],
         "name": "SOCKET_RCS_Port",
-        "planIndex": 40,
+        "planIndex": 10,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -4095,7 +2907,7 @@
           1
         ],
         "name": "SOCKET_RCS_Starboard",
-        "planIndex": 41,
+        "planIndex": 11,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -4147,7 +2959,7 @@
           1
         ],
         "name": "SOCKET_Tether_Massline",
-        "planIndex": 42,
+        "planIndex": 12,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -4199,7 +3011,7 @@
           1
         ],
         "name": "SOCKET_Trail_Main",
-        "planIndex": 43,
+        "planIndex": 13,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -4251,7 +3063,7 @@
           1
         ],
         "name": "SOCKET_Trail_Port",
-        "planIndex": 44,
+        "planIndex": 14,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -4303,7 +3115,7 @@
           1
         ],
         "name": "SOCKET_Trail_Starboard",
-        "planIndex": 45,
+        "planIndex": 15,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -4355,7 +3167,7 @@
           1
         ],
         "name": "SOCKET_Utility_Dorsal",
-        "planIndex": 46,
+        "planIndex": 16,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -4407,7 +3219,7 @@
           1
         ],
         "name": "SOCKET_Weapon_Front",
-        "planIndex": 47,
+        "planIndex": 17,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -4438,13 +3250,229 @@
             "schema": "spaceface.renderPackageSemantic.v1"
           }
         }
+      },
+      {
+        "matrix": [
+          1.1745293736457825,
+          0,
+          0,
+          0,
+          0,
+          1.1745293736457825,
+          0,
+          0,
+          0,
+          0,
+          1.1745293736457825,
+          0,
+          -8.230127811431885,
+          -0.05033830553293228,
+          -2.6750044226646423,
+          1
+        ],
+        "name": "LOD0_HOOK_ARMOR_FLAP_Armor",
+        "planIndex": 21,
+        "tags": {
+          "damageRole": "armor",
+          "lod": "lod0"
+        },
+        "userData": {
+          "name": "LOD0_HOOK_ARMOR_FLAP_Armor",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_HOOK_ARMOR_FLAP_Armor",
+            "recordIds": [
+              "sf.render.wasp-production-v1-lod1.node.lod0-hook-armor-flap-armor"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          4.734000205993652,
+          0,
+          0,
+          0,
+          0,
+          4.734000205993652,
+          0,
+          0,
+          0,
+          0,
+          4.734000205993652,
+          0,
+          -9.767499923706055,
+          -9.313225746154785e-9,
+          0,
+          1
+        ],
+        "name": "LOD0_HOOK_DRIVE_CORE",
+        "planIndex": 23,
+        "tags": {
+          "drive": "core",
+          "lod": "lod0"
+        },
+        "userData": {
+          "name": "LOD0_HOOK_DRIVE_CORE",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_HOOK_DRIVE_CORE",
+            "recordIds": [
+              "sf.render.wasp-production-v1-lod1.node.lod0-hook-drive-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.06000041961669922,
+          0,
+          0,
+          0,
+          0,
+          0.06000041961669922,
+          0,
+          0,
+          0,
+          0,
+          0.06000041961669922,
+          0,
+          -10.399999618530273,
+          -0.019999999552965164,
+          -7.980000019073486,
+          1
+        ],
+        "name": "LOD0_HOOK_NAV_PORT",
+        "planIndex": 25,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod0"
+        },
+        "userData": {
+          "name": "LOD0_HOOK_NAV_PORT",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_HOOK_NAV_PORT",
+            "recordIds": [
+              "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.06000041961669922,
+          0,
+          0,
+          0,
+          0,
+          0.06000041961669922,
+          0,
+          0,
+          0,
+          0,
+          0.06000041961669922,
+          0,
+          -10.399999618530273,
+          -0.019999999552965164,
+          7.980000019073486,
+          1
+        ],
+        "name": "LOD0_HOOK_NAV_STARBOARD",
+        "planIndex": 27,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod0"
+        },
+        "userData": {
+          "name": "LOD0_HOOK_NAV_STARBOARD",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_HOOK_NAV_STARBOARD",
+            "recordIds": [
+              "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.34999996423721313,
+          0,
+          0,
+          0,
+          0,
+          0.34999996423721313,
+          0,
+          0,
+          0,
+          0,
+          0.34999996423721313,
+          0,
+          -7.199820041656494,
+          1.199999988079071,
+          -0.0000016354024410247803,
+          1
+        ],
+        "name": "LOD0_HOOK_SECONDARY_FIN_Mechanical",
+        "planIndex": 29,
+        "tags": {
+          "damageRole": "secondary",
+          "lod": "lod0"
+        },
+        "userData": {
+          "name": "LOD0_HOOK_SECONDARY_FIN_Mechanical",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_HOOK_SECONDARY_FIN_Mechanical",
+            "recordIds": [
+              "sf.render.wasp-production-v1-lod1.node.lod0-hook-secondary-fin-mechanical"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.03849999979138374,
+          0,
+          0,
+          0,
+          0,
+          0.03849999979138374,
+          0,
+          0,
+          0,
+          0,
+          0.03849999979138374,
+          0,
+          8.020999908447266,
+          0.5490000247955322,
+          0,
+          1
+        ],
+        "name": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan",
+        "planIndex": 31,
+        "tags": {
+          "damageRole": "sensor",
+          "lod": "lod0"
+        },
+        "userData": {
+          "name": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan",
+            "recordIds": [
+              "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-lights-cyan"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
       }
     ],
     "materialProfileRoles": {
       "drive": 1,
       "glass": 1,
-      "hull": 8,
-      "mechanical": 8,
+      "hull": 3,
+      "mechanical": 2,
       "signal": 5
     },
     "materialProfiles": [
@@ -4455,113 +3483,58 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 3,
+        "planIndex": 18,
         "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 4,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 5,
-        "role": "glass"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 7,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 9,
-        "role": "drive"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 11,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 13,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 15,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 17,
-        "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 19,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 20,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 21,
         "role": "signal"
       },
       {
         "allowTextures": true,
+        "planIndex": 20,
+        "role": "glass"
+      },
+      {
+        "allowTextures": true,
         "planIndex": 22,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 23,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 25,
         "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 24,
+        "role": "drive"
       },
       {
         "allowTextures": true,
         "planIndex": 26,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 28,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 30,
         "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 27,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 29,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 31,
-        "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 32,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 33,
         "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 34,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 35,
-        "role": "mechanical"
+        "role": "signal"
       }
     ],
     "motionBank": {
@@ -4570,30 +3543,30 @@
       "sha256": "b62538c381d24be3de52e639cc774a80cfd65d6f59ea79f3e0a7eeca08d36621",
       "uri": "assets/ships/motions/wasp-production-v1.motion.json"
     },
-    "nodeCount": 48,
+    "nodeCount": 35,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          6.521345138549805,
+          10.449945449829102,
           0,
           0,
           0,
           0,
-          6.521345138549805,
+          10.449945449829102,
           0,
           0,
           0,
           0,
-          6.521345138549805,
+          10.449945449829102,
           0,
-          -2.5712785720825195,
-          0.18886610865592957,
-          0,
+          0.4499826431274414,
+          0.4244689643383026,
+          -0.000133514404296875,
           1
         ],
-        "name": "LOD0_Armor",
-        "planIndex": 3,
+        "name": "LOD0_Hull",
+        "planIndex": 18,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -4619,8 +3592,8 @@
           0,
           1
         ],
-        "name": "LOD0_Beacon_Amber_beacon",
-        "planIndex": 4,
+        "name": "LOD0_Lights_Amber_beacon",
+        "planIndex": 19,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -4647,7 +3620,7 @@
           1
         ],
         "name": "LOD0_CANOPY",
-        "planIndex": 5,
+        "planIndex": 20,
         "tags": {
           "canopy": true,
           "lod": "lod0"
@@ -4673,8 +3646,8 @@
           -2.6750044226646423,
           1
         ],
-        "name": "LOD0_HOOK_ARMOR_FLAP_Armor001",
-        "planIndex": 7,
+        "name": "LOD0_HOOK_ARMOR_FLAP_Armor_1",
+        "planIndex": 22,
         "tags": {
           "canopy": false,
           "damageRole": "armor",
@@ -4701,8 +3674,8 @@
           0,
           1
         ],
-        "name": "LOD0_HOOK_DRIVE_CORE001",
-        "planIndex": 9,
+        "name": "LOD0_HOOK_DRIVE_CORE_1",
+        "planIndex": 24,
         "tags": {
           "canopy": false,
           "drive": "core",
@@ -4747,8 +3720,8 @@
           -7.980000019073486,
           1
         ],
-        "name": "LOD0_HOOK_NAV_PORT001",
-        "planIndex": 11,
+        "name": "LOD0_HOOK_NAV_PORT_1",
+        "planIndex": 26,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
@@ -4775,8 +3748,8 @@
           7.980000019073486,
           1
         ],
-        "name": "LOD0_HOOK_NAV_STARBOARD001",
-        "planIndex": 13,
+        "name": "LOD0_HOOK_NAV_STARBOARD_1",
+        "planIndex": 28,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
@@ -4803,8 +3776,8 @@
           -0.0000016354024410247803,
           1
         ],
-        "name": "LOD0_HOOK_SECONDARY_FIN_Mechanical001",
-        "planIndex": 15,
+        "name": "LOD0_HOOK_SECONDARY_FIN_Mechanical_1",
+        "planIndex": 30,
         "tags": {
           "canopy": false,
           "damageRole": "secondary",
@@ -4831,8 +3804,8 @@
           0,
           1
         ],
-        "name": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan001",
-        "planIndex": 17,
+        "name": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan_1",
+        "planIndex": 32,
         "tags": {
           "canopy": false,
           "damageRole": "sensor",
@@ -4842,53 +3815,25 @@
       {
         "canopy": false,
         "matrix": [
-          0.2200922966003418,
+          10.80948781967163,
           0,
           0,
           0,
           0,
-          0.2200922966003418,
+          10.80948781967163,
           0,
           0,
           0,
           0,
-          0.2200922966003418,
+          10.80948781967163,
           0,
-          7.900000095367432,
-          0.5243084281682968,
-          -0.00010434538125991821,
-          1
-        ],
-        "name": "LOD0_HOOK_SENSOR_DOME_Mechanical001",
-        "planIndex": 19,
-        "tags": {
-          "canopy": false,
-          "damageRole": "sensor",
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          10.449945449829102,
-          0,
-          0,
-          0,
-          0,
-          10.449945449829102,
-          0,
-          0,
-          0,
-          0,
-          10.449945449829102,
-          0,
-          0.4499826431274414,
-          0.12493062019348145,
+          0.08948755264282227,
+          0.09750005602836609,
           0,
           1
         ],
-        "name": "LOD0_Hull",
-        "planIndex": 20,
+        "name": "LOD0_Mechanical",
+        "planIndex": 33,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -4915,289 +3860,10 @@
           1
         ],
         "name": "LOD0_Lights_Cyan",
-        "planIndex": 21,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          10.80948781967163,
-          0,
-          0,
-          0,
-          0,
-          10.80948781967163,
-          0,
-          0,
-          0,
-          0,
-          10.80948781967163,
-          0,
-          0.08948755264282227,
-          0.030468016862869263,
-          0,
-          1
-        ],
-        "name": "LOD0_Mechanical",
-        "planIndex": 22,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          8.784500122070312,
-          0,
-          0,
-          0,
-          0,
-          8.784500122070312,
-          0,
-          0,
-          0,
-          0,
-          8.784500122070312,
-          0,
-          -1.935500144958496,
-          0.10700464248657227,
-          0,
-          1
-        ],
-        "name": "LOD0_MechanicalDark",
-        "planIndex": 23,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          3.986781120300293,
-          0,
-          0,
-          0,
-          0,
-          3.986781120300293,
-          0,
-          0,
-          0,
-          0,
-          3.986781120300293,
-          0,
-          3.199916958808899,
-          0.5205871760845184,
-          0,
-          1
-        ],
-        "name": "LOD0_MOTION_WASP_GUNS_Armor",
-        "planIndex": 25,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          3.9291162490844727,
-          0,
-          0,
-          0,
-          0,
-          3.9291162490844727,
-          0,
-          0,
-          0,
-          0,
-          3.9291162490844727,
-          0,
-          6.848272621631622,
-          0.5500000268220901,
-          0,
-          1
-        ],
-        "name": "LOD0_MOTION_WASP_GUNS_Mechanical",
-        "planIndex": 26,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          3.9291162490844727,
-          0,
-          0,
-          0,
-          0,
-          3.9291162490844727,
-          0,
-          0,
-          0,
-          0,
-          3.9291162490844727,
-          0,
-          8.449970722198486,
-          0.5500000268220901,
-          0,
-          1
-        ],
-        "name": "LOD0_MOTION_WASP_GUNS_MechanicalDark",
-        "planIndex": 27,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          2.341395854949951,
-          0,
-          0,
-          0,
-          0,
-          2.341395854949951,
-          0,
-          0,
-          0,
-          0,
-          2.341395854949951,
-          0,
-          -7.654501438140869,
-          -0.01998162269592285,
-          -6.450179818988545,
-          1
-        ],
-        "name": "LOD0_MOTION_WASP_WINGLET_P_Armor",
-        "planIndex": 29,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          1.6907644271850586,
-          0,
-          0,
-          0,
-          0,
-          1.6907644271850586,
-          0,
-          0,
-          0,
-          0,
-          1.6907644271850586,
-          0,
-          -8.10282039642334,
-          1.2248519957065582,
-          -4.400137662887573,
-          1
-        ],
-        "name": "LOD0_MOTION_WASP_WINGLET_P_HOOK_SECONDARY_FIN_Armor001",
-        "planIndex": 31,
-        "tags": {
-          "canopy": false,
-          "damageRole": "secondary",
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          1.0993638038635254,
-          0,
-          0,
-          0,
-          0,
-          1.0993638038635254,
-          0,
-          0,
-          0,
-          0,
-          1.0993638038635254,
-          0,
-          -9.199997425079346,
-          -0.01998618245124817,
-          -7.950092554092407,
-          1
-        ],
-        "name": "LOD0_MOTION_WASP_WINGLET_P_Mechanical",
-        "planIndex": 32,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          2.3412108421325684,
-          0,
-          0,
-          0,
-          0,
-          2.3412108421325684,
-          0,
-          0,
-          0,
-          0,
-          2.3412108421325684,
-          0,
-          -7.654378414154053,
-          0.8151845932006836,
-          6.115234166383743,
-          1
-        ],
-        "name": "LOD0_MOTION_WASP_WINGLET_S_Armor",
         "planIndex": 34,
         "tags": {
           "canopy": false,
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          1.0994858741760254,
-          0,
-          0,
-          0,
-          0,
-          1.0994858741760254,
-          0,
-          0,
-          0,
-          0,
-          1.0994858741760254,
-          0,
-          -9.200011730194092,
-          -0.02019427716732025,
-          7.950080156326294,
-          1
-        ],
-        "name": "LOD0_MOTION_WASP_WINGLET_S_Mechanical",
-        "planIndex": 35,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0",
-          "motionGroup": true
+          "lod": "lod0"
         }
       }
     ],
@@ -5205,7 +3871,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/wasp_production_v1_lod1.glb"
   },
-  "runtimeHash": "bb450297197cbe1ba9ee3f40bb16d2fd1ccf7dfccaf199bf0e9b16aef17be517",
+  "runtimeHash": "e598b05240fb69a4d8f5245df7746ccd57ba30b324458be997fb29700e017f17",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -5217,15 +3883,13 @@
         ],
         "min": [
           -10.72028636932373,
-          -0.8994300104669719,
+          -0.8996734200023582,
           -8.079558375204297
         ]
       },
       "id": "sf.render.wasp-production-v1-lod1.body",
       "nodeIds": [
         "sf.render.wasp-production-v1-lod1.node.collision-hull",
-        "sf.render.wasp-production-v1-lod1.node.lod0-armor",
-        "sf.render.wasp-production-v1-lod1.node.lod0-beacon-amber-beacon",
         "sf.render.wasp-production-v1-lod1.node.lod0-canopy",
         "sf.render.wasp-production-v1-lod1.node.lod0-hook-armor-flap-armor",
         "sf.render.wasp-production-v1-lod1.node.lod0-hook-drive-core",
@@ -5233,19 +3897,10 @@
         "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-starboard",
         "sf.render.wasp-production-v1-lod1.node.lod0-hook-secondary-fin-mechanical",
         "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-lights-cyan",
-        "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-mechanical",
         "sf.render.wasp-production-v1-lod1.node.lod0-hull",
+        "sf.render.wasp-production-v1-lod1.node.lod0-lights-amber-beacon",
         "sf.render.wasp-production-v1-lod1.node.lod0-lights-cyan",
         "sf.render.wasp-production-v1-lod1.node.lod0-mechanical",
-        "sf.render.wasp-production-v1-lod1.node.lod0-mechanicaldark",
-        "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-guns-armor",
-        "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-guns-mechanical",
-        "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-guns-mechanicaldark",
-        "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-armor",
-        "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-hook-secondary-fin-armor",
-        "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-p-mechanical",
-        "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-s-armor",
-        "sf.render.wasp-production-v1-lod1.node.lod0-motion-wasp-winglet-s-mechanical",
         "sf.render.wasp-production-v1-lod1.node.motion-wasp-guns",
         "sf.render.wasp-production-v1-lod1.node.motion-wasp-winglet-p",
         "sf.render.wasp-production-v1-lod1.node.motion-wasp-winglet-s",
