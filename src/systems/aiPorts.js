@@ -109,6 +109,7 @@ export const aiPorts = {
     this._subsystemFractionCache = new Map();
     this._contactBaseCacheTick = -1;
     this._contactBaseCache = new Map();
+    this._contactBasePersistent = new WeakMap();
     this._attachmentCacheTick = -1;
     this._attachmentIndexCache = { all: EMPTY_ATTACHMENTS, byEntity: new Map() };
     this._recentEventCacheTick = -1;
@@ -779,7 +780,86 @@ export const aiPorts = {
     }
     let base = this._contactBaseCache.get(entity);
     if (!base) {
-      base = buildContactBase(state, entity, combatRuntimeFor(state, entity.id),
+      const runtime = combatRuntimeFor(state, entity.id);
+      if (kind !== ContactKind.SHIP && !runtime && entity.id !== state.playerId
+        && (!attachmentIndex || !attachmentIndex.byEntity || !attachmentIndex.byEntity.has(entity.id))) {
+        const persistMap = this._contactBasePersistent || (this._contactBasePersistent = new WeakMap());
+        const rec = persistMap.get(entity);
+        const data = entity.data || null;
+        const pb = entity.physicsBody || null;
+        const pbMass = pb ? pb.mass : undefined;
+        const pbDynamic = pb ? pb.dynamic : undefined;
+        const dockRadius = data ? data.dockRadius : undefined;
+        const fortifyVer = data && data.swarmFortify ? data.swarmFortify.schemaVersion : undefined;
+        const objectiveValueRaw = data ? data.objectiveValue : undefined;
+        const cargoMassRaw = data ? data.cargoMass : undefined;
+        const derivedCargoMass = data && data.derived ? data.derived.cargoMass : undefined;
+        const combatTargetId = data && data.combat ? data.combat.targetId : null;
+        const weaponsLen = data && Array.isArray(data.weapons) ? data.weapons.length : 0;
+        const roleTag = data ? (data.scenarioRole || data.role || data.archetype || null) : null;
+        if (rec
+          && rec.kind === kind
+          && rec.team === entity.team
+          && rec.ownerId === entity.ownerId
+          && rec.radius === entity.radius
+          && rec.mass === entity.mass
+          && rec.pbMass === pbMass
+          && rec.pbDynamic === pbDynamic
+          && rec.collides === entity.collides
+          && rec.factionId === entity.factionId
+          && rec.dataRef === data
+          && rec.dockRadius === dockRadius
+          && rec.fortifyVer === fortifyVer
+          && rec.objectiveValueRaw === objectiveValueRaw
+          && rec.cargoMassRaw === cargoMassRaw
+          && rec.derivedCargoMass === derivedCargoMass
+          && rec.combatTargetId === combatTargetId
+          && rec.weaponsLen === weaponsLen
+          && rec.roleTag === roleTag
+          && rec.maxSpeed === entity.maxSpeed
+          && rec.turnRate === entity.turnRate) {
+          const px = finite(entity.pos && entity.pos.x);
+          const pz = finite(entity.pos && entity.pos.z);
+          if (px !== rec.pos.x || pz !== rec.pos.z) rec.pos = { x: px, z: pz };
+          const vx = finite(entity.vel && entity.vel.x);
+          const vz = finite(entity.vel && entity.vel.z);
+          if (vx !== rec.vel.x || vz !== rec.vel.z) rec.vel = { x: vx, z: vz };
+          base = rec.base;
+          base.pos = rec.pos;
+          base.vel = rec.vel;
+          this._contactBaseCache.set(entity, base);
+          return base;
+        }
+        base = buildContactBase(state, entity, null, attachmentIndex, kind, identity, this);
+        persistMap.set(entity, {
+          kind,
+          team: entity.team,
+          ownerId: entity.ownerId,
+          radius: entity.radius,
+          mass: entity.mass,
+          pbMass,
+          pbDynamic,
+          collides: entity.collides,
+          factionId: entity.factionId,
+          dataRef: data,
+          dockRadius,
+          fortifyVer,
+          objectiveValueRaw,
+          cargoMassRaw,
+          derivedCargoMass,
+          combatTargetId,
+          weaponsLen,
+          roleTag,
+          maxSpeed: entity.maxSpeed,
+          turnRate: entity.turnRate,
+          pos: base.pos,
+          vel: base.vel,
+          base,
+        });
+        this._contactBaseCache.set(entity, base);
+        return base;
+      }
+      base = buildContactBase(state, entity, runtime,
         attachmentIndex, kind, identity, this);
       this._contactBaseCache.set(entity, base);
     }
@@ -1453,12 +1533,17 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
   // (state.massline2.cloak) and any cloaked NPC (entity.data.cloak) via the shared gate.
   const cloakLive = massline2Flag('cloak', state.runtime && state.runtime.features);
   const cloakNow = cloakLive ? cloakTimeS(state) : 0;
-  for (const other of candidates) {
+  const selfX = finite(self.pos && self.pos.x);
+  const selfZ = finite(self.pos && self.pos.z);
+  const hasContactBaseCache = !!(cacheOwner && typeof cacheOwner._contactBaseFor === 'function');
+  for (let ci = 0; ci < candidates.length; ci++) {
+    const other = candidates[ci];
     if (!other || other === self || !other.alive) continue;
     const kind = contactKindFor(other);
     if (!kind) continue;
-    const dx = finite(self.pos && self.pos.x) - finite(other.pos && other.pos.x);
-    const dz = finite(self.pos && self.pos.z) - finite(other.pos && other.pos.z);
+    const op = other.pos;
+    const dx = selfX - (op ? finite(op.x) : 0);
+    const dz = selfZ - (op ? finite(op.z) : 0);
     const distanceSq = dx * dx + dz * dz;
     const outOfRange = distanceSq > rangeSq;
     // Shared spatial supersets include distant bodies. Only an active cloak can
@@ -1471,11 +1556,11 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
     if (outOfRange) continue;
     const distance = Math.sqrt(distanceSq);
     const hostile = isHostileForAI(state, self, other);
-    const base = cacheOwner && typeof cacheOwner._contactBaseFor === 'function'
+    const base = hasContactBaseCache
       ? cacheOwner._contactBaseFor(other, attachmentIndex, kind)
       : buildContactBase(state, other, combatRuntimeFor(state, other.id), attachmentIndex, kind, freeze, cacheOwner);
     const confidence = confidenceFor(distance, range, confidenceScale);
-    const threat = threatFor(state, self, other, hostile);
+    const threat = hostile ? threatFor(state, self, other, true) : 0;
     if (records) {
       out.push(fillSensorContact(ensureSensorContactRecord(records, out.length), base, confidence, threat, hostile));
     } else {
@@ -1650,17 +1735,49 @@ function appendWellObstacles(state, observer, range, contacts, freeze) {
   }
 }
 
+const COLD_DRESSING_CONTACT_CACHE = new WeakMap();
+
 // Cold fixed dressing is not a combat target or entity-index member. Add only its
 // physical footprint to navigation, keeping threat, cloak and target selection unchanged.
 function appendDressingObstacles(state, observer, range, contacts, attachmentIndex, freeze) {
-  for (const row of currentSolidDressingRows(state)) {
-    if (!row || row.id === observer.id) continue;
+  const rows = currentSolidDressingRows(state);
+  if (!rows || rows.length === 0) return;
+  const obsX = observer.pos.x;
+  const obsZ = observer.pos.z;
+  const obsId = observer.id;
+  const hasAttachments = !!(attachmentIndex && attachmentIndex.byEntity && attachmentIndex.byEntity.size > 0);
+  for (let ri = 0; ri < rows.length; ri++) {
+    const row = rows[ri];
+    if (!row || row.id === obsId) continue;
     const radius = physicalObstacleRadius(row);
     if (!(radius > 0)) continue;
-    const dx = row.pos.x - observer.pos.x, dz = row.pos.z - observer.pos.z;
-    if (dx * dx + dz * dz > (range + radius) ** 2) continue;
+    const dx = row.pos.x - obsX, dz = row.pos.z - obsZ;
+    const maxD = range + radius;
+    if (dx * dx + dz * dz > maxD * maxD) continue;
     // Range gate first: the duplicate scan only runs for the few rows actually in reach.
-    if (contacts.some(contact => contact.id === row.id)) continue;
+    let dup = false;
+    for (let ci = 0; ci < contacts.length; ci++) {
+      if (contacts[ci].id === row.id) { dup = true; break; }
+    }
+    if (dup) continue;
+    if (freeze === identity && (!hasAttachments || !attachmentIndex.byEntity.has(row.id))) {
+      const cached = COLD_DRESSING_CONTACT_CACHE.get(row);
+      const px = finite(row.pos && row.pos.x);
+      const pz = finite(row.pos && row.pos.z);
+      if (cached && cached.radius === radius && cached.mass === row.mass && cached.dataRef === row.data
+        && cached.x === px && cached.z === pz) {
+        contacts.push(cached.contact);
+        continue;
+      }
+      const base = buildContactBase(state, row, null, attachmentIndex, ContactKind.HAZARD, freeze, null);
+      const contact = {
+        ...base, radius, planarRadius: radius, team: null, targetId: null,
+        objectiveValue: 0, fortifyTarget: false, tags: COLD_DRESSING_TAGS, confidence: 1, threat: 0, hostile: false,
+      };
+      COLD_DRESSING_CONTACT_CACHE.set(row, { radius, mass: row.mass, dataRef: row.data, x: px, z: pz, contact });
+      contacts.push(contact);
+      continue;
+    }
     const base = buildContactBase(state, row, null, attachmentIndex, ContactKind.HAZARD, freeze, null);
     contacts.push({ ...base, radius, planarRadius: radius, team: null, targetId: null,
       objectiveValue: 0, fortifyTarget: false, tags: COLD_DRESSING_TAGS, confidence: 1, threat: 0, hostile: false });
@@ -1688,7 +1805,7 @@ function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, 
     targetId: other.data && other.data.combat ? other.data.combat.targetId : null,
     ownerId: other.ownerId == null ? null : other.ownerId,
     disabled,
-    tumbling: isTumbling(state, other),
+    tumbling: runtime ? isTumbling(state, other) : false,
     tethered,
     exposed: false,
     ownedBySelf: false,
@@ -2221,7 +2338,7 @@ function cargoMassFor(state, entity) {
 }
 
 function combatRuntimeFor(state, entityId) {
-  return state.combat && state.combat.entities && state.combat.entities[String(entityId)] || null;
+  return state.combat && state.combat.entities && state.combat.entities[entityId] || null;
 }
 
 function sensorRangeFor(entity, runtime, sensorFraction = subsystemFraction(runtime, 'subsystem_sensor')) {

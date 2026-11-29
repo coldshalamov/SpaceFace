@@ -2374,7 +2374,7 @@ export const fields = {
     // One bounded spatial-hash query per active field, then union cargo/debris/wrecks that the
     // hash never stored because they spawn with collides:false (jettisoned cargo). A well that
     // only tugs colliding hulls is a toy for ships, not a pile-maker.
-    const maxUnionSpanWu = 2000;
+    const maxUnionSpanWu = 4000;
     let useBatch = false;
     let minFx = Infinity, maxFx = -Infinity, minFz = Infinity, maxFz = -Infinity;
     const forceFields = this._forceFieldsScratch || (this._forceFieldsScratch = []);
@@ -2554,6 +2554,19 @@ export const fields = {
     impulseOpts.dt = dt;
     const leanDelivery = simCoreFlag('fieldLeanDelivery');
     const deliveredScratch = this._deliveredScratch || (this._deliveredScratch = { accepted: false, x: 0, y: 0, z: 0 });
+    let hasAnyWell = false;
+    let hasClusterWell = false;
+    let hasTumbleField = false;
+    for (let fi = 0; fi < fieldsList.length; fi++) {
+      const f = fieldsList[fi];
+      if (!f) continue;
+      if (f.kind === FIELD_KINDS.WELL) {
+        hasAnyWell = true;
+        if (f.tag == null && f.strength > 0) hasClusterWell = true;
+      } else if (f.kind === FIELD_KINDS.CONE || f.kind === FIELD_KINDS.REPULSOR) {
+        hasTumbleField = true;
+      }
+    }
     let affectedCount = 0, accelSum = 0;
     for (const [e, mf] of affected) {
       const massStateField = this._massStateFields.get(e);
@@ -2611,7 +2624,7 @@ export const fields = {
       impulse.x = accel.ax * mass * dt;
       impulse.y = 0;
       impulse.z = accel.az * mass * dt;
-      const evidence = this._fieldEvidence(e, mf, state, profile);
+      const evidence = this._fieldEvidenceFromMembership(mf, state);
       let deliveredX, deliveredZ;
       if (leanDelivery) {
         const delivered = deliverContinuousImpulseInto(state, e, impulse, evidence, dt, deliveredScratch);
@@ -2646,14 +2659,14 @@ export const fields = {
         feedback.fields.length = 0;
         if (mf) for (let fi = 0; fi < mf.length; fi++) feedback.fields.push(mf[fi]);
       } else {
-        feedback.fields = affected.get(e).slice();
+        feedback.fields = mf.slice();
       }
       if (evidence?.provenance?.actorId != null) recordImpulseProvenance(e, {
         ...evidence.provenance, magnitude: Math.hypot(impulse.x, impulse.z), appliedTick: state.tick,
       });
-      this._applyFieldTumble(e, affected.get(e), profile, accel, dt, state, this._wellContributions);
-      this._accumulateWellDelta(e, fieldsList, profile, accel, dt, state);
-      this._noteWellClusterBody(e, fieldsList, profile, accel, state);
+      if (hasTumbleField) this._applyFieldTumble(e, mf, profile, accel, dt, state, this._wellContributions);
+      if (hasAnyWell) this._accumulateWellDelta(e, mf, profile, accel, dt, state);
+      if (hasClusterWell || rt.cluster) this._noteWellClusterBody(e, hasClusterWell ? fieldsList : null, profile, accel, state);
       affectedCount++;
       accelSum += Math.hypot(accel.ax, accel.az);
     }
@@ -2794,6 +2807,33 @@ export const fields = {
   // Same computation as stuntEvidence.fieldEvidenceInput — first containing field wins,
   // a second match collapses to provenance:null — but returns retained per-field records
   // instead of a fresh evidence object per affected body. See init for the lifetime argument.
+  // Fast path for _applyForces: `mf` already contains only fields that passed
+  // radius > 0 && center && fieldContainsPoint && fieldAffectsBody for this entity.
+  _fieldEvidenceFromMembership(mf, state) {
+    if (!mf || mf.length === 0) return null;
+    if (mf.length > 1) {
+      const ambiguous = this._evidenceAmbiguous;
+      ambiguous.tick = state.tick;
+      return ambiguous;
+    }
+    const match = mf[0];
+    let row = this._evidenceRows.get(match);
+    if (!row) {
+      row = {
+        kind: 'field',
+        tick: 0,
+        provenance: { actorId: null, tag: `field_${match.kind}`, field: { id: null, ownerId: null, x: 0, z: 0, radius: 0 } },
+      };
+      this._evidenceRows.set(match, row);
+    }
+    const p = row.provenance, pf = p.field;
+    row.tick = state.tick;
+    p.actorId = match.ownerId;
+    pf.id = match.id; pf.ownerId = match.ownerId;
+    pf.x = match.center.x; pf.z = match.center.z; pf.radius = match.radius;
+    return row;
+  },
+
   _fieldEvidence(entity, fields, state, profile) {
     let match = null;
     for (const f of fields) {
@@ -2834,9 +2874,15 @@ export const fields = {
     // Only active combat/player fields (ownerId != null or non-environmental) break ship helms
     // via sustained hitstun; passive ambient room fields still gently roll loose rubble.
     const loose = FIELD_LOOSE_TYPES.has(entity.type);
-    const field = fieldsList.find(f => (f.kind === FIELD_KINDS.CONE || f.kind === FIELD_KINDS.REPULSOR)
-      && (loose || fieldEnergisesBody(f, entity, state.playerId))
-      && fieldAffectsBody(f, profile) && fieldContainsPoint(f, entity.pos.x, entity.pos.z));
+    const playerId = state.playerId;
+    let field = null;
+    for (let i = 0; i < fieldsList.length; i++) {
+      const f = fieldsList[i];
+      if (!f || (f.kind !== FIELD_KINDS.CONE && f.kind !== FIELD_KINDS.REPULSOR)) continue;
+      if (!loose && !fieldEnergisesBody(f, entity, playerId)) continue;
+      field = f;
+      break;
+    }
     if (!field) return;
     const magnitude = Math.hypot(accel.ax, accel.az);
     if (!(magnitude > 0)) return;
@@ -3085,6 +3131,7 @@ export const fields = {
     if (entity.type === 'asteroid' || entity.type === 'station') {
       this._clusterTerrain.add(entity.id);
     }
+    if (!fieldsList) return;
     let well = null;
     for (let i = 0; i < fieldsList.length; i++) {
       const field = fieldsList[i];

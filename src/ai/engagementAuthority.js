@@ -516,11 +516,13 @@ export function isHostileForAI(state, self, other) {
 
 function hasFactionFirstFireAuthority(actor, ai, target) {
   if (!actor || !target || !ai || ai.passive) return false;
+  const targetFaction = target.factionId;
+  if (typeof targetFaction !== 'string' || !targetFaction) return false;
   const doctrine = ai.factionPresenceDoctrine;
-  if (!doctrine) return false;
+  if (!doctrine || doctrine.firstFire !== true) return false;
   const profile = normalizeFactionBehaviorProfile(doctrine);
   return !!profile && profile.firstFire === true
-    && profile.firstFireAgainst.includes(target.factionId);
+    && profile.firstFireAgainst.includes(targetFaction);
 }
 
 function targetIsDisabled(state, target) {

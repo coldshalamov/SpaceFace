@@ -167,7 +167,7 @@ export function resolvePins(entity, context = {}) {
   if (context.hailOrConversation === true) pins.push(PIN_REASON.HAIL_OR_SCRIPTED_CONVERSATION);
   if (context.hostileAggro === true) pins.push(PIN_REASON.HOSTILE_AGGRO);
   if (context.imminentCollision === true) pins.push(PIN_REASON.IMMINENT_COLLISION);
-  if (context.missionCritical === true || flags?.missionPinned || (d && (
+  if (context.missionCritical === true || (context.missionCriticalResolved !== true && (flags?.missionPinned || (d && (
     d.missionPinned || d.missionId || d.missionTag || d.jobId
     // A live convoy's transit cast is mission-critical from data alone — the run must
     // physically complete regardless of the owner's context fill (check §J).
@@ -178,7 +178,7 @@ export function resolvePins(entity, context = {}) {
     || d.freightCustodyPersistence || d.freightCustody
     || (typeof ai?.spawnContext === 'string' && ai.spawnContext.includes('zone_hostile'))
     // A law response must remain exact while pursuing an aggressor or holding a wreck.
-    || (ai && (ai.securityTargetId != null || ai.witnessRole != null))))) {
+    || (ai && (ai.securityTargetId != null || ai.witnessRole != null))))))) {
     pins.push(PIN_REASON.MISSION_CRITICAL);
   }
   if (context.physicalInterest === true) pins.push(PIN_REASON.PHYSICAL_INTEREST);

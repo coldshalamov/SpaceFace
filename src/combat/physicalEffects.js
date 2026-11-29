@@ -139,7 +139,7 @@ function gatherPhysicalCandidates(state, center, radius, options) {
     queryAsteroidField(state, center, radius, records);
     for (let i = 0; i < live.length; i++) admitCandidate(live[i], cx, cz, radius, options, seen, out);
     for (let i = 0; i < records.length; i++) admitCandidate(records[i], cx, cz, radius, options, seen, out);
-    out.sort((a, b) => ordered(a, b, center));
+    if (options.sort !== false) out.sort((a, b) => ordered(a, b, center));
   } catch (err) {
     releaseGather(scratch);
     throw err;
@@ -238,13 +238,11 @@ export function deliverContinuousImpulseInto(state, entity, impulse, evidence, d
   out.accepted = false; out.x = 0; out.y = 0; out.z = 0;
   if (!eligible(entity) || entity.flags?.docked || (entity.id === state?.playerId && state?.ui?.docked)) return out;
   let deliveredImpulse = impulse;
-  const recoilTag = String(evidence?.tag ?? evidence?.provenance?.tag ?? '');
-  if (WINCH_BRACE_RECOIL_TAGS.has(recoilTag)) {
+  const tagCandidate = evidence ? (evidence.tag ?? evidence.provenance?.tag) : undefined;
+  if (tagCandidate !== undefined && WINCH_BRACE_RECOIL_TAGS.has(String(tagCandidate))) {
     const braced = routeRecoilThroughWinchBrace(state, entity.id, impulse);
     if (braced) deliveredImpulse = { x: braced.appliedX, z: braced.appliedZ };
   }
-  // resolvePhysicalImpulse's spec read fills a missing physicsBody before anything else does.
-  resolvePhysicsBodySpec(entity);
   const resolved = CONTINUOUS_RESOLVED;
   resolved.x = finite(deliveredImpulse?.x); resolved.y = 0; resolved.z = finite(deliveredImpulse?.z);
   const meta = CONTINUOUS_META;

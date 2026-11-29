@@ -221,24 +221,33 @@ export function fieldContainsPoint(field, x, z) {
   if (!field || !(field.radius > 0)) return false;
   const dx = x - field.center.x;
   const dz = z - field.center.z;
-  if (field.kind === FIELD_KINDS.SHEET || field.kind === FIELD_KINDS.LANE) {
+  const kind = field.kind;
+  if (kind === FIELD_KINDS.SHEET || kind === FIELD_KINDS.LANE) {
     const along = dx * field.dir.x + dz * field.dir.z;
     if (along < 0 || along >= field.radius) return false;
     const latX = dx - field.dir.x * along;
     const latZ = dz - field.dir.z * along;
-    return Math.hypot(latX, latZ) <= positive(field.halfWidth, 48);
+    const hw = positive(field.halfWidth, 48);
+    return latX * latX + latZ * latZ <= hw * hw;
   }
-  const r = Math.hypot(dx, dz);
-  if (r >= field.radius) return false;
-  if (field.innerRadius > 0 && r <= field.innerRadius) return false;
-  if (field.kind === FIELD_KINDS.CONE) {
-    let angle = 0;
-    if (r > 1e-4) {
-      const bearing = Math.atan2(dz, dx);
-      const axis = Math.atan2(field.dir.z, field.dir.x);
-      angle = Math.atan2(Math.sin(bearing - axis), Math.cos(bearing - axis));
+  const r2 = dx * dx + dz * dz;
+  const R = field.radius;
+  if (r2 >= R * R) return false;
+  const innerR = field.innerRadius;
+  if (innerR > 0 && r2 <= innerR * innerR) return false;
+  if (kind === FIELD_KINDS.CONE) {
+    if (r2 > 1e-8) {
+      const limit = field.halfAngleRad + field.edgeSoftRad;
+      if (limit < Math.PI) {
+        const r = Math.sqrt(r2);
+        const cosA = (dx * field.dir.x + dz * field.dir.z) / r;
+        // Exact match with coneAngularGate(field, angle) > 0: strictly inside halfAngle + edgeSoft
+        // when edgeSoft > 0, or <= halfAngle when edgeSoft <= 0.
+        const cosLim = Math.cos(limit);
+        if (field.edgeSoftRad > 0 ? cosA <= cosLim : cosA < cosLim) return false;
+      }
     }
-    return coneAngularGate(field, angle) > 0;
+    return true;
   }
   return true;
 }

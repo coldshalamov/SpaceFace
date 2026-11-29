@@ -133,6 +133,8 @@ function fracturePositions(state, registry, parent, pose, child, parentInertia) 
 
 const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));
 const num = value => Number.isFinite(Number(value)) ? Number(value) : 0;
+const REACTABLE_ENTITY_TYPES = new Set(['asteroid', 'wreck', 'prop', 'payload', 'cargo_pod', 'pickup']);
+const IMPACT_MATERIALS = new Set(['rock', 'crystal', 'volatile', 'calcite']);
 export function environmentBodyRef(entity) {
   const d = entity.data || {};
   return { id: entity.id, sector: entity.homeSectorId || d.homeSectorId || d.sectorId || null,
@@ -165,7 +167,7 @@ function queueReaction(state, entity, material, origin) {
 
 // Heat and impact queue durable material work; the environment owner drains it.
 export function addEnvironmentHeat(state, entity, amount, origin = {}) {
-  if (!['asteroid', 'wreck', 'prop', 'payload', 'cargo_pod', 'pickup'].includes(entity?.type)) return false;
+  if (!entity || !REACTABLE_ENTITY_TYPES.has(entity.type)) return false;
   if (isAnchoredPhysicalBody(entity)) return false;
   // Site structural anatomy and Ceres workfleet machinery answer to their site owner;
   // they are never cook-off/fracture bodies (mirrors farActorTable's residency exemption).
@@ -187,7 +189,7 @@ export function queueEnvironmentImpact(state, entity, closingSpeed, origin = {})
   // discriminators run first and the expensive material classify (tag join + regex scans for
   // unstamped bodies) runs only for pairs that can still react. The admit set is identical —
   // same predicates, same truth table — only evaluation order moved.
-  if (!['asteroid', 'wreck', 'prop', 'payload', 'cargo_pod', 'pickup'].includes(entity?.type)) return false;
+  if (!entity || !REACTABLE_ENTITY_TYPES.has(entity.type)) return false;
   if (entity.alive === false) return false;
   // A stamped substance's breakSpeed IS the impact threshold; absent it, the lowest family
   // default is 60 (volatile) so closingSpeed below this floor can never qualify.
@@ -221,11 +223,18 @@ export function queueEnvironmentImpact(state, entity, closingSpeed, origin = {})
   // kill (PQ-138.03: the wreck keeps the victim's momentum; wrecks are terrain and ammunition
   // to ricochet off, not ordnance that pops on the first bump). Heat weapons and blasts still
   // cook residual fuel off.
-  if (!(closingSpeed >= impactThreshold) || !['rock', 'crystal', 'volatile', 'calcite'].includes(material)) return false;
+  if (!(closingSpeed >= impactThreshold) || !IMPACT_MATERIALS.has(material)) return false;
   stampEnvironmentMaterial(entity, material);
   if (material !== 'rock' && threshold(entity, material) === Infinity) return false;
   queueReaction(state, entity, material, origin);
   return true;
+}
+
+function provMatchesSwarmCause(prov, playerId) {
+  if (!prov) return false;
+  if (prov.actorId === playerId) return true;
+  const tag = prov.tag;
+  return !!(tag && tag !== 'direct_contact' && tag !== 'environment' && tag !== 'starter_pulse_plink');
 }
 
 function swarmImpactHasCause(state, a, b, p, provA, provB) {
@@ -243,13 +252,7 @@ function swarmImpactHasCause(state, a, b, p, provA, provB) {
   const impactId = impacts && impacts.tracking ? impacts.massId : null;
   if ((lineId != null && ((a && a.id === lineId) || (b && b.id === lineId)))
     || (impactId != null && ((a && a.id === impactId) || (b && b.id === impactId)))) return true;
-  for (const prov of [provA, provB]) {
-    if (!prov) continue;
-    if (prov.actorId === playerId) return true;
-    if (prov.tag && prov.tag !== 'direct_contact' && prov.tag !== 'environment'
-      && prov.tag !== 'starter_pulse_plink') return true;
-  }
-  return false;
+  return provMatchesSwarmCause(provA, playerId) || provMatchesSwarmCause(provB, playerId);
 }
 
 export const environmentMaterials = {
@@ -462,7 +465,10 @@ export const environmentMaterials = {
     this._cue(body, 'detonated');
   },
   _drainBlasts() {
-    for (const blast of this.state.materialBlasts || []) {
+    const blasts = this.state.materialBlasts;
+    if (!blasts || blasts.length === 0) return;
+    for (let bi = 0; bi < blasts.length; bi++) {
+      const blast = blasts[bi];
       const waiting = [];
       for (const p of blast.pending) {
         const body = this._resolve(p.ref, true);
@@ -480,7 +486,7 @@ export const environmentMaterials = {
       }
       blast.pending = waiting;
     }
-    this.state.materialBlasts = (this.state.materialBlasts || []).filter(b => b.pending.length);
+    this.state.materialBlasts = blasts.filter(b => b.pending.length);
   },
   update(dt, state = this.state) {
     this.state = state;
@@ -490,6 +496,8 @@ export const environmentMaterials = {
     if (((this._substanceTick = (this._substanceTick || 0) + 1) % 90) === 0) this._tickRockSubstance(state);
     if ((num(state.tick) % FRAGMENT_BUDGET_PERIOD_TICKS) === 0 && simCoreFlag('fragmentBudget')) this._enforceFragmentBudget(state);
     this._drainBlasts();
+    const queue = state.materialReactions;
+    if (!queue || queue.length === 0) return;
     // Scratch `waiting` + in-place drain: the old shape allocated a fresh live queue and a
     // spill array every flight tick. Reactions queued mid-drain (queueMaterialReaction inside
     // _fracture/_detonate) appended to the replacement array before — now they append past
@@ -497,7 +505,6 @@ export const environmentMaterials = {
     const waiting = this._reactionWaiting || (this._reactionWaiting = []);
     waiting.length = 0;
     let jobs = 0;
-    const queue = state.materialReactions || (state.materialReactions = []);
     const drained = queue.length;
     for (let i = 0; i < drained; i++) {
       const job = queue[i];

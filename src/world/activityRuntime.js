@@ -15,6 +15,7 @@ import {
 import {
   COLLISION_LOOKAHEAD_S,
   DEFAULT_GRACE_S,
+  NEAR_ENTER_PAD_WU,
   NEAR_EXIT_PAD_WU,
   PHYSICS_SAFETY_PAD_WU,
   PRESENTATION_TIER,
@@ -366,23 +367,25 @@ function imminentCollisionFor(player, entity, ids) {
   if (ids && (typeof ids.has === 'function' ? ids.has(entity.id) : Array.isArray(ids) && ids.includes(entity.id))) {
     return true;
   }
-  const rvx = finite(entity.vel && entity.vel.x) - finite(player.vel && player.vel.x);
-  const rvz = finite(entity.vel && entity.vel.z) - finite(player.vel && player.vel.z);
   const rpx = finite(entity.pos.x) - finite(player.pos.x);
   const rpz = finite(entity.pos.z) - finite(player.pos.z);
   const radius = Math.max(0, finite(entity.radius)) + Math.max(0, finite(player.radius));
   const d2 = rpx * rpx + rpz * rpz;
   const c = d2 - radius * radius;
   if (c <= 0) return true;
+  const rvx = finite(entity.vel && entity.vel.x) - finite(player.vel && player.vel.x);
+  const rvz = finite(entity.vel && entity.vel.z) - finite(player.vel && player.vel.z);
   const a = rvx * rvx + rvz * rvz;
   if (!(a > 1e-8)) return false;
+  // Reject receding/orthogonal relative motion BEFORE paying Math.sqrt(a).
+  const halfB = rpx * rvx + rpz * rvz;
+  if (halfB >= 0) return false;
   // Coarse reach: even a head-on close at full relative speed cannot arrive inside the
   // combined radius within the lookahead window. Skips the discriminant/sqrt for the
   // far majority of the classify near-disc (quiet rocks / parked traffic).
   const reach = radius + Math.sqrt(a) * COLLISION_LOOKAHEAD_S;
   if (d2 > reach * reach) return false;
-  const b = 2 * (rpx * rvx + rpz * rvz);
-  if (b >= 0) return false;
+  const b = 2 * halfB;
   const discriminant = b * b - 4 * a * c;
   if (discriminant < 0) return false;
   const t = (-b - Math.sqrt(discriminant)) / (2 * a);
@@ -1604,15 +1607,23 @@ function tryRetainFlyingClassifyFrame(runtime, visit, collisionIds, player, orig
 }
 
 // A moving player changes relative visibility, pins and physics reach even for stationary rocks.
-function flyingRockRetainEligible(runtime, entity, stamp, collisionIds, player, origin, glass, submit, prefetchR, facts, reach, simTime) {
+function flyingRockRetainEligible(
+  runtime, entity, stamp, collisionIds, player, origin, glass, submit, prefetchR, facts, reach, simTime,
+  requireStablePose = true, passWorldRecordBag = null,
+) {
   if (!stamp || !stamp.simTier || !stamp.presentationTier) return false;
-  const retain = runtime._rockVisitRetain;
-  if (!retain || !retain.poseKeys) return false;
-  if (retain.poseKeys.get(entity.id) !== rockPoseRetainKey(entity)) return false;
-  const data = entity.data || {};
-  if (dueAt(stamp.nextEventAtT, simTime) != null || dueAt(data.nextEventAtT, simTime) != null) return false;
   if (stamp.graceUntilT >= 0) return false;
+  if (requireStablePose) {
+    const retain = runtime._rockVisitRetain;
+    if (!retain || !retain.poseKeys) return false;
+    if (retain.poseKeys.get(entity.id) !== rockPoseRetainKey(entity)) return false;
+  }
+  const data = entity.data || EMPTY_FACT_BAG;
+  if (data.worldRecordId && passWorldRecordBag && passWorldRecordBag[data.worldRecordId]) return false;
+  if (dueAt(stamp.nextEventAtT, simTime) != null || dueAt(data.nextEventAtT, simTime) != null) return false;
+  if (data.trafficRole || data.persistenceOwner) return false;
 
+  const eid = entity.id;
   const px = finite(entity.pos && entity.pos.x);
   const pz = finite(entity.pos && entity.pos.z);
   const dx = px - origin.x;
@@ -1629,24 +1640,46 @@ function flyingRockRetainEligible(runtime, entity, stamp, collisionIds, player, 
   if (stamp.presentationTier !== expectedPres) return false;
 
   let bits = 0;
-  if (facts.physicalInterest.has(entity.id)) bits |= PIN_REASON_BIT[PIN_REASON.PHYSICAL_INTEREST];
+  if (facts.targetId != null && eid === facts.targetId) bits |= PIN_REASON_BIT[PIN_REASON.CURRENT_TARGET];
+  if (facts.dockId != null && eid === facts.dockId) bits |= PIN_REASON_BIT[PIN_REASON.DOCKING_OR_LANDING];
+  if (data.escort) bits |= PIN_REASON_BIT[PIN_REASON.ESCORT_OR_FOLLOW_RELATION];
+  if (facts.fieldDriven.size > 0 && facts.fieldDriven.has(eid)) bits |= PIN_REASON_BIT[PIN_REASON.FIELD_DRIVEN];
+  if (facts.hailId != null && eid === facts.hailId) bits |= PIN_REASON_BIT[PIN_REASON.HAIL_OR_SCRIPTED_CONVERSATION];
+  if (facts.aggro.size > 0 && facts.aggro.has(eid)) bits |= PIN_REASON_BIT[PIN_REASON.HOSTILE_AGGRO];
+  if (facts.physicalInterest.size > 0 && facts.physicalInterest.has(eid)) {
+    bits |= PIN_REASON_BIT[PIN_REASON.PHYSICAL_INTEREST];
+  }
   if (onGlass) bits |= PIN_REASON_BIT[PIN_REASON.VISIBLE_ON_GLASS];
-  const tether = facts.tether.has(entity.id)
-    || !!(entity.flags && entity.flags.tethered)
+  const flags = entity.flags;
+  const tether = (facts.tether.size > 0 && facts.tether.has(eid))
+    || !!(flags && flags.tethered)
     || data.tethered === true;
   if (tether) bits |= PIN_REASON_BIT[PIN_REASON.TETHER_OR_ATTACHMENT_COMPONENT];
-  if (facts.miningId != null && entity.id === facts.miningId) {
+  if (facts.miningId != null && eid === facts.miningId) {
     bits |= PIN_REASON_BIT[PIN_REASON.PLAYER_MINING_TARGET];
   }
-  if (facts.tracked.has(entity.id)) bits |= PIN_REASON_BIT[PIN_REASON.PLAYER_SCANNED_AND_TRACKED];
-  const mission = !!(entity.flags && entity.flags.missionPinned)
-    || !!(data.missionPinned || data.missionId || data.missionTag || data.jobId);
+  if (facts.tracked.size > 0 && facts.tracked.has(eid)) bits |= PIN_REASON_BIT[PIN_REASON.PLAYER_SCANNED_AND_TRACKED];
+  if (facts.projectileThreat.size > 0 && facts.projectileThreat.has(eid)) {
+    bits |= PIN_REASON_BIT[PIN_REASON.PROJECTILE_THREAT];
+  }
+  const mission = entity === runtime.tallyClearanceBody
+    || !!(flags && flags.missionPinned)
+    || !!(data.missionPinned || data.missionId || data.missionTag || data.jobId
+      || data.transitCritical === true || data.activityActorSlotId
+      || (typeof data.activityObjectSlotId === 'string' && /[a-z]/i.test(data.activityObjectSlotId))
+      || data.predationRole || data.freightCustodyPersistence || data.freightCustody);
   if (mission) bits |= PIN_REASON_BIT[PIN_REASON.MISSION_CRITICAL];
-  const damagedUntil = facts.damagedByPlayerUntil.has(entity.id)
-    ? facts.damagedByPlayerUntil.get(entity.id)
-    : -1;
-  if (damagedUntil >= 0 && simTime <= damagedUntil) {
-    bits |= PIN_REASON_BIT[PIN_REASON.RECENTLY_DAMAGED_BY_PLAYER];
+  if (facts.damagedByPlayerUntil.size > 0) {
+    const damagedUntil = facts.damagedByPlayerUntil.get(eid);
+    if (damagedUntil !== undefined && damagedUntil >= 0 && simTime <= damagedUntil) {
+      bits |= PIN_REASON_BIT[PIN_REASON.RECENTLY_DAMAGED_BY_PLAYER];
+    }
+  }
+  if (facts.damagedPlayerUntil.size > 0) {
+    const dmgPlayerUntil = facts.damagedPlayerUntil.get(eid);
+    if (dmgPlayerUntil !== undefined && dmgPlayerUntil >= 0 && simTime <= dmgPlayerUntil) {
+      bits |= PIN_REASON_BIT[PIN_REASON.RECENTLY_DAMAGED_PLAYER];
+    }
   }
   const stampBits = pinBitsOf(stamp.pins);
   const hadImminent = (stampBits & PIN_REASON_BIT[PIN_REASON.IMMINENT_COLLISION]) !== 0;
@@ -1657,28 +1690,33 @@ function flyingRockRetainEligible(runtime, entity, stamp, collisionIds, player, 
   if (bits !== 0) {
     expectedSim = SIM_TIER.S0_EXACT;
   } else {
-    expectedSim = resolveSimTier(entity, EMPTY_PIN_REASONS, {
-      pinsNormalized: true,
-      origin,
-      physicsReachWu: reach,
-      priorSimTier: stamp.simTier,
-      hasItinerary: !!data.itinerary,
-    });
+    const enter = reach + NEAR_ENTER_PAD_WU;
+    const exit = reach + NEAR_EXIT_PAD_WU;
+    const prior = stamp.simTier;
+    if ((prior === SIM_TIER.S0_EXACT || prior === SIM_TIER.S1_NEAR) && dist2 <= exit * exit) {
+      expectedSim = SIM_TIER.S1_NEAR;
+    } else if (dist2 <= enter * enter) {
+      expectedSim = SIM_TIER.S1_NEAR;
+    } else if (data.itinerary) {
+      expectedSim = SIM_TIER.S2_ABSTRACT;
+    } else {
+      expectedSim = SIM_TIER.S3_DORMANT;
+    }
   }
   return stamp.simTier === expectedSim;
 }
 
-function tryFlyingRockRetain(runtime, entity, stamp, collisionIds, player, origin, glass, submit, prefetchR, facts, reach, simTime, statics, dynamics, counts, currentEntityIds) {
+function tryFlyingRockRetain(
+  runtime, entity, stamp, collisionIds, player, origin, glass, submit, prefetchR, facts, reach, simTime,
+  statics, dynamics, counts, currentEntityIds, passWorldRecordBag,
+) {
   if (CLASSIFY_FLYING_ROCK_RETAIN === false) return false;
-  const retain = runtime._rockVisitRetain;
-  if (!retain) return false;
-  if ((retain.factsRevision | 0) !== (facts._revision | 0)) return false;
-  if (retain.glassHalfX !== glass.halfX || retain.glassHalfZ !== glass.halfZ) return false;
-  if (retain.runwayHalfX !== submit.halfX || retain.runwayHalfZ !== submit.halfZ) return false;
-  if (retain.prefetchR !== prefetchR) return false;
   if (!flyingRockRetainEligible(
     runtime, entity, stamp, collisionIds, player, origin, glass, submit, prefetchR, facts, reach, simTime,
+    false, passWorldRecordBag,
   )) return false;
+  stamp.lastObservedT = simTime;
+  if (isExactTier(stamp.simTier)) stamp.lastExactT = simTime;
   publishRetainedRockVisit(runtime, entity, stamp, statics, dynamics, counts, currentEntityIds);
   return true;
 }
@@ -1853,11 +1891,13 @@ function classifyWorld(state, runtime) {
     const entity = visit[i];
     if (!entity || entity.alive === false) continue;
     runtime.classifyVisits++;
-    const data = entity.data || {};
+    const data = entity.data || EMPTY_FACT_BAG;
     const entityType = entity.type;
-    // Quiet near-disc is rock-dominated. Asteroids/payloads never need ship AI / ace / authored
-    // combat / escort / hail / dock / aggro context — fill the pin-relevant subset only.
+    // Quiet near-disc is rock-dominated. Asteroids/payloads/wrecks/pickups/debris never need ship AI /
+    // ace / authored combat / aggregate checks — retain directly whenever live pins & tiers match.
     const rockBody = entityType === 'asteroid' || entityType === 'payload';
+    const simpleBody = rockBody || entityType === 'wreck' || entityType === 'pickup' || entityType === 'debris';
+    const isCraft = entityType === 'ship' || entityType === 'drone';
     // Quiet rock retain: parked player + stable extents/facts + stable pose → republish stamp
     // before glass/runway math, ctx fill, classifyActivity, applyStamp, or signature work.
     if (rockBody && rockRetain) {
@@ -1880,12 +1920,13 @@ function classifyWorld(state, runtime) {
         continue;
       }
     }
-    // Flying / rescan residual: parked globals missed, but this rock may still be stable.
-    if (rockBody && !rockRetain && runtime.seenEntityIds.has(entity.id)) {
+    // Flying / combat retain: evaluate live visibility, pins and tier directly for non-craft bodies
+    // without allocating ctx/pins/signatures or scanning ship/mission predicates.
+    if (simpleBody && !rockRetain && runtime.seenEntityIds.has(entity.id)) {
       const stamp = entity.activity;
       if (tryFlyingRockRetain(
         runtime, entity, stamp, collisionIds, player, origin, glass, submit, prefetchR,
-        facts, reach, simTime, statics, dynamics, counts, currentEntityIds,
+        facts, reach, simTime, statics, dynamics, counts, currentEntityIds, passWorldRecordBag,
       )) {
         continue;
       }
@@ -1901,14 +1942,14 @@ function classifyWorld(state, runtime) {
     const submitRunway = Math.abs(dx) <= submit.halfX + visual && Math.abs(dz) <= submit.halfZ + visual;
     const prefetchKeep = dist2 <= (prefetchR + visual) * (prefetchR + visual);
     const onRunway = submitRunway || prefetchKeep;
-    const ai = rockBody ? null : ownerAiRecord(entity);
+    const ai = isCraft ? ownerAiRecord(entity) : null;
     currentEntityIds?.add(eid);
     const firstActivityObservation = !runtime.seenEntityIds.has(eid);
     runtime.seenEntityIds.add(eid);
     ctx.visibleOnGlass = onGlass;
     ctx.onGlass = onGlass;
     ctx.onRunway = onRunway;
-    ctx.mapOrRadar = entityType === 'ship' || entityType === 'station' || entityType === 'drone';
+    ctx.mapOrRadar = isCraft || entityType === 'station';
     ctx.hostileAggro = hasAggro && facts.aggro.has(eid);
     ctx.projectileThreat = hasProjThreat && facts.projectileThreat.has(eid);
     ctx.fieldDriven = hasFieldDriven && facts.fieldDriven.has(eid);
@@ -1927,39 +1968,35 @@ function classifyWorld(state, runtime) {
     ctx.damagedPlayerUntilT = hasDmgPlayer && facts.damagedPlayerUntil.has(eid)
       ? facts.damagedPlayerUntil.get(eid)
       : -1;
-    const recId = data.worldRecordId;
-    const worldRec = recId && passWorldRecordBag ? passWorldRecordBag[recId] : null;
+    const recId = passWorldRecordBag ? data.worldRecordId : null;
+    const worldRec = recId ? passWorldRecordBag[recId] : null;
     const scheduledWakeDue = (worldRec ? durableWakeDue(worldRec, simTime) : false)
       || liveWakeDue(entity, simTime) != null;
     if (scheduledWakeDue) runtime.wakeCandidates.push(entity);
     ctx.hasItinerary = !!data.itinerary || scheduledWakeDue;
     ctx.priorSimTier = entity.activity && entity.activity.simTier;
     ctx.graceUntilT = entity.activity && entity.activity.graceUntilT;
-    const authoredPresence = data.factionPresence
-      && data.factionPresence.source === 'depth-program-k1';
-    // Combat-postured hull — carries an authored reason to fight: an explicit combatant flag,
-    // an escalation trigger, or an attack_run activity. Such ships are never "ordinary
-    // traffic": they keep the ordinary distance tiers (live to the physics rim, dormant past
-    // it) instead of aggregating into anonymous population.
-    const combatPostured = !!(ai && (ai.combatant === true || ai.engagementTrigger != null
-      || ai.huntPlayer === true || ai.forcePlayerTarget === true
-      || (ai.activity && ai.activity.kind === 'attack_run')
-      // A squadded hull is SG-06-commanded, not ambient population: shelving it into
-      // S4_AGGREGATE leaves the tactical layer ordering maneuvers on a body that can
-      // never move (the SG-06 formation fixture ships carry only squad records).
-      || ai.squadId != null));
-    const authoredActiveCombat = authoredPresence && ai && ai.passive === false
-      && combatPostured;
-    const namedAceActor = !!(
-      data.namedAceId
-      || (data.aceMemory && data.aceMemory.aceId)
-      || (ai && ai.namedAceId)
-    );
+    let combatPostured = false;
+    let authoredActiveCombat = false;
+    let namedAceActor = false;
+    if (isCraft) {
+      const authoredPresence = data.factionPresence
+        && data.factionPresence.source === 'depth-program-k1';
+      combatPostured = !!(ai && (ai.combatant === true || ai.engagementTrigger != null
+        || ai.huntPlayer === true || ai.forcePlayerTarget === true
+        || (ai.activity && ai.activity.kind === 'attack_run')
+        || ai.squadId != null));
+      authoredActiveCombat = authoredPresence && ai && ai.passive === false
+        && combatPostured;
+      namedAceActor = !!(
+        data.namedAceId
+        || (data.aceMemory && data.aceMemory.aceId)
+        || (ai && ai.namedAceId)
+      );
+    }
     ctx.missionCritical = !!(data.jobId || data.missionId || data.missionTag || data.missionPinned
       || entity === runtime.tallyClearanceBody
-      // One budgeted named courier must physically finish/return across the whole
-      // surveyed course, including corners beyond the player's local physics reach.
-      || (currentSectorId !== undefined && (
+      || (isCraft && currentSectorId !== undefined && (
         (isRedKiteEntity(entity) && data.homeSectorId === currentSectorId)
         || (data.persistenceOwner === 'palletJack' && data.homeSectorId === currentSectorId)
         || (data.persistenceOwner === 'mothlight' && data.homeSectorId === currentSectorId)
@@ -1969,31 +2006,17 @@ function classifyWorld(state, runtime) {
       || (typeof data.activityObjectSlotId === 'string' && /[a-z]/i.test(data.activityObjectSlotId))
       || namedAceActor
       || (entity.flags && entity.flags.missionPinned)
-      // A convoy/trader transit cast must physically finish its route — arrival is endpoint
-      // geometry, so shelving the cast past the player's reach would freeze the encounter
-      // mid-lane (check-living-universe-events §J). Same class as the courier above.
       || data.transitCritical === true
-      // A lawful ship answering a law-security incident — chasing an aggressor or holding a
-      // witnessed wreck — is mission-critical even when it began as far ambient traffic; without
-      // this the aggregate gate below shelved the enlisted patrol in S4_AGGREGATE where it could
-      // never think or move (seed 8008 witnessed-kill chaser frozen at 250 WU with pins:[]).
-      // Mirrors the pin rule in activityClassification.classifyEntityPins.
       || (ai && (ai.securityTargetId != null || ai.witnessRole != null))
-      // K1 authored active presence is a named, durable combat actor even when its global sector
-      // coordinates place it beyond the current player's ordinary activity bubble. Preserve it in
-      // the exact owner view; generic far passive traffic remains wake-gated below.
-      || authoredActiveCombat);
+      || authoredActiveCombat
+      || data.predationRole || data.freightCustodyPersistence || data.freightCustody
+      || (ai && (ai.predationRole || ai.predationStatus
+        || (typeof ai.spawnContext === 'string' && ai.spawnContext.includes('zone_hostile')))));
+    ctx.missionCriticalResolved = true;
     // With no collision authority the lookahead is computed from the two bodies, so this is
     // never skipped on an empty id set.
     ctx.imminentCollision = imminentCollisionFor(player, entity, collisionIds);
-    // Distant-sleep gate: a generic ship off the submit (draw) runway is aggregate population.
-    // Test against `submitRunway` alone — `onRunway` also includes `prefetchKeep`, the mesh
-    // residency decode-ahead band (TABLE_RESIDENCY_PREFETCH_SECONDS past the glass). That band
-    // is a render-resource horizon, not a sim-liveness boundary: when the prefetch window grew
-    // 2.0 s → 3.5 s the keep rim reached ~1070 WU and ordinary traffic ~900 WU out re-entered
-    // S1_NEAR and the SG-06 roster instead of sleeping on the far ledger (D133). Combat-postured
-    // hulls are exempt: an inbound attacker lives to the physics rim regardless of the runway.
-    ctx.aggregateOnly = entity.type === 'ship'
+    ctx.aggregateOnly = entityType === 'ship'
       && !onGlass
       && !submitRunway
       && !data.itinerary

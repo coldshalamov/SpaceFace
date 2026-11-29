@@ -1326,15 +1326,21 @@ function nearestTether(contacts, self, counters, counterMode = 'legacy') {
 
 function applyFriendlySeparation(desired, self, contacts, config, counters, counterMode = 'legacy') {
   let x = desired.x, z = desired.z;
-  for (const contact of contacts) {
-    countContactVisit(counters, counterMode);
-    if (contact.kind !== ContactKind.SHIP || contact.team !== self.team || contact.id === self.id) continue;
-    const dx = self.pos.x - contact.pos.x;
-    const dz = self.pos.z - contact.pos.z;
-    const dist = Math.hypot(dx, dz) || 1;
-    const clearance = config.friendlySeparationRadius + bodyRadius(self) + bodyRadius(contact);
-    if (dist >= clearance) continue;
-    const strength = saturate(1 - dist / clearance) * config.friendlySeparationWeight;
+  const selfX = self.pos.x, selfZ = self.pos.z;
+  const selfTeam = self.team, selfId = self.id;
+  const baseClearance = config.friendlySeparationRadius + bodyRadius(self);
+  const weight = config.friendlySeparationWeight;
+  for (let i = 0; i < contacts.length; i++) {
+    const contact = contacts[i];
+    if (counters) countContactVisit(counters, counterMode);
+    if (contact.kind !== ContactKind.SHIP || contact.team !== selfTeam || contact.id === selfId) continue;
+    const dx = selfX - contact.pos.x;
+    const dz = selfZ - contact.pos.z;
+    const clearance = baseClearance + bodyRadius(contact);
+    const distSq = dx * dx + dz * dz;
+    if (distSq >= clearance * clearance) continue;
+    const dist = Math.sqrt(distSq) || 1;
+    const strength = saturate(1 - dist / clearance) * weight;
     x += dx / dist * strength;
     z += dz / dist * strength;
   }
@@ -1348,9 +1354,14 @@ function applyShipCollisionAvoidance(desired, self, contacts, intent, seed, enti
   // scrapes against bystanders resolve physically; rocks still own the obstacle cone.
   if (intent && intent.contactRun === true && intent.committedRun === true) return desired;
   const dir = unit2(desired.x, desired.z, Math.cos(self.rot), Math.sin(self.rot));
-  let x = dir.x, z = dir.z;
-  const rightX = -dir.z;
-  const rightZ = dir.x;
+  const dirX = dir.x, dirZ = dir.z;
+  let x = dirX, z = dirZ;
+  const rightX = -dirZ;
+  const rightZ = dirX;
+  const selfX = self.pos.x, selfZ = self.pos.z;
+  const selfId = self.id;
+  const selfRadius = bodyRadius(self);
+  const lookahead = config.shipCollisionLookahead;
   const tracked = desired.control === 'track';
   let crossingTime = Infinity;
   let crossingOffset = 0;
@@ -1361,30 +1372,34 @@ function applyShipCollisionAvoidance(desired, self, contacts, intent, seed, enti
   // the solver resolves the scrape physically.
   const seekDest = target && intent && intent.breakFormation === true && maneuverSeeksContact(intent.kind)
     ? target.pos : null;
-  for (const contact of contacts) {
-    countContactVisit(counters, counterMode);
-    if (!contact || contact.kind !== ContactKind.SHIP || contact.id === self.id || contact.alive === false) continue;
-    if (contact.id === intent.targetId && seeksHullContact(intent, self)) continue;
+  const seeksContact = seeksHullContact(intent, self);
+  for (let i = 0; i < contacts.length; i++) {
+    const contact = contacts[i];
+    if (counters) countContactVisit(counters, counterMode);
+    if (!contact || contact.kind !== ContactKind.SHIP || contact.id === selfId || contact.alive === false) continue;
+    if (contact.id === intent.targetId && seeksContact) continue;
     // Fodder (bodyDodge false) takes the thrown hull it exists for: no pass-around for a tumbling ship.
     if (self.bodyDodge === false && contact.tumbling === true) continue;
-    const dx = contact.pos.x - self.pos.x;
-    const dz = contact.pos.z - self.pos.z;
-    const distance = Math.hypot(dx, dz);
-    const ahead = dx * dir.x + dz * dir.z;
+    const dx = contact.pos.x - selfX;
+    const dz = contact.pos.z - selfZ;
+    const ahead = dx * dirX + dz * dirZ;
+    let pass = passes.size > 0 ? (passes.get(contact.id) || null) : null;
+    if (!pass && (ahead <= 0 || ahead > lookahead)) continue;
     const lateral = dx * rightX + dz * rightZ;
-    const hullClearance = bodyRadius(self) + bodyRadius(contact);
+    const hullClearance = selfRadius + bodyRadius(contact);
     const clearance = config.shipCollisionClearance + hullClearance
       + massClearanceFor(contact, intent, self, config);
+    if (!pass && Math.abs(lateral) >= clearance) continue;
     if (seekDest && contact.id !== target.id
       && distance2(contact.pos, seekDest) < clearance) continue;
-    let pass = passes.get(contact.id) || null;
-    const passed = pass && ((self.pos.x - contact.pos.x) * pass.forwardX +
-      (self.pos.z - contact.pos.z) * pass.forwardZ > clearance * 1.5);
-    if (pass && (passed || tick > pass.untilTick || distance > config.shipCollisionLookahead * 2.4)) {
+    const distance = Math.hypot(dx, dz);
+    const passed = pass && ((selfX - contact.pos.x) * pass.forwardX +
+      (selfZ - contact.pos.z) * pass.forwardZ > clearance * 1.5);
+    if (pass && (passed || tick > pass.untilTick || distance > lookahead * 2.4)) {
       passes.delete(contact.id);
       pass = null;
     }
-    if (!pass && ahead > 0 && ahead <= config.shipCollisionLookahead && Math.abs(lateral) < clearance) {
+    if (!pass && ahead > 0 && ahead <= lookahead && Math.abs(lateral) < clearance) {
       // Symmetric head-on: both hulls must mint the same local side (each keeps its own right —
       // port-to-port). Hashing (observer, contact) gives each a private coin flip, and a split
       // decision puts both on the same shoulder. The unordered pair key is shared by both.
@@ -1392,11 +1407,11 @@ function applyShipCollisionAvoidance(desired, self, contacts, intent, seed, enti
       const deterministicSide = hashUnit(seed, lo, hi, 'ship_collision_pass') < 0.5 ? -1 : 1;
       const side = Math.abs(lateral) <= clearance * 0.15 ? deterministicSide : (lateral < 0 ? 1 : -1);
       pass = {
-        forwardX: dir.x,
-        forwardZ: dir.z,
+        forwardX: dirX,
+        forwardZ: dirZ,
         side,
-        pointX: contact.pos.x + dir.x * clearance * 3 + rightX * side * clearance * 1.85,
-        pointZ: contact.pos.z + dir.z * clearance * 3 + rightZ * side * clearance * 1.85,
+        pointX: contact.pos.x + dirX * clearance * 3 + rightX * side * clearance * 1.85,
+        pointZ: contact.pos.z + dirZ * clearance * 3 + rightZ * side * clearance * 1.85,
         untilTick: tick + 240,
       };
       passes.set(contact.id, pass);
@@ -1437,8 +1452,8 @@ function applyShipCollisionAvoidance(desired, self, contacts, intent, seed, enti
         }
       }
     }
-    const passDirection = unit2(pass.pointX - self.pos.x, pass.pointZ - self.pos.z, dir.x, dir.z);
-    const proximity = saturate(1 - distance / (config.shipCollisionLookahead * 1.5));
+    const passDirection = unit2(pass.pointX - selfX, pass.pointZ - selfZ, dirX, dirZ);
+    const proximity = saturate(1 - distance / (lookahead * 1.5));
     const blend = clamp(0.65 + proximity * config.shipCollisionWeight, 0, 1);
     x = x * (1 - blend) + passDirection.x * blend;
     z = z * (1 - blend) + passDirection.z * blend;
@@ -1505,36 +1520,46 @@ function maneuverSeeksContact(kind) {
 
 function applyObstacleAvoidance(desired, self, contacts, intent, config, counters, counterMode = 'legacy') {
   const dir = unit2(desired.x, desired.z, Math.cos(self.rot), Math.sin(self.rot));
+  const dirX = dir.x, dirZ = dir.z;
+  const selfX = self.pos.x, selfZ = self.pos.z;
   const speed = Math.hypot(self.vel.x, self.vel.z);
   const lookahead = Math.max(config.obstacleLookahead, speed * 1.25);
   // Self hull radius is loop-invariant; it was re-derived twice per contact inside the margin.
   const selfRadius = bodyRadius(self);
   const selfMarginBase = Math.min(config.obstacleClearance, Math.max(6, selfRadius * 0.6)) + selfRadius;
+  const movingMinSpeedSq = MOVING_BODY_MIN_SPEED * MOVING_BODY_MIN_SPEED;
+  const seekTargetId = maneuverSeeksContact(intent.kind) ? intent.targetId : null;
   let obstacle = null, nearest = Infinity, clearance = 0, lateral = 0, along = 0;
-  for (const contact of contacts) {
-    countContactVisit(counters, counterMode);
-    if (contact.kind !== ContactKind.HAZARD && !contact.tags.includes('solid')) continue;
+  for (let i = 0; i < contacts.length; i++) {
+    const contact = contacts[i];
+    if (counters) countContactVisit(counters, counterMode);
+    const kind = contact.kind;
+    if (kind !== ContactKind.HAZARD && !contact.tags.includes('solid')) continue;
     // A live ship is a moving contact, not cover: applyShipCollisionAvoidance already plans the
     // pass-around with memory, and it never vetoes faceTarget. Letting the obstacle sweep claim
     // ships too made a packed orbit ring read as an obstacle every tick — the firing face was
     // stolen ~9 out of 10 plans, the nose chased a whipping dodge route, and fixed mounts sprayed
     // past the target (D38). Dead hulks still count as cover.
-    if (contact.kind === ContactKind.SHIP && contact.alive !== false) continue;
+    if (kind === ContactKind.SHIP && contact.alive !== false) continue;
+    // Reject contacts behind the ship before checking velocity/radius (~50% culled in 4 flops).
+    const dx = contact.pos.x - selfX, dz = contact.pos.z - selfZ;
+    const ahead = dx * dirX + dz * dirZ;
+    if (ahead < 0) continue;
     // A thrown body is not cover: a hazard moving at the thrown-body floor is dodged, not steered around.
     // Deliberate: a pilot who did not notice it (reflex gate) gets hit rather than detouring for it.
-    if (contact.kind === ContactKind.HAZARD && contact.vel
-      && Math.hypot(contact.vel.x, contact.vel.z) >= MOVING_BODY_MIN_SPEED) continue;
+    if (kind === ContactKind.HAZARD && contact.vel) {
+      const vx = contact.vel.x, vz = contact.vel.z;
+      if (vx * vx + vz * vz >= movingMinSpeedSq) continue;
+    }
     // The maneuver's own objective is never its obstacle: a contact-seeking intent (transit to a
     // pod, tether approach) exists to reach that body, so steering to its shoulder would hold the
     // ship ~1.25 clearances off the target forever (measured: the custody raider parked 49 WU out
     // and never touched the drifting freight pod).
-    if (contact.id === intent.targetId && maneuverSeeksContact(intent.kind)) continue;
-    const dx = contact.pos.x - self.pos.x, dz = contact.pos.z - self.pos.z;
-    const ahead = dx * dir.x + dz * dir.z;
-    const across = -dx * dir.z + dz * dir.x;
+    if (seekTargetId != null && contact.id === seekTargetId) continue;
+    const across = -dx * dirZ + dz * dirX;
     // Leave real hull clearance without sealing every authored choke with a 55-WU halo.
     const margin = selfMarginBase + bodyRadius(contact);
-    if (ahead < 0 || ahead > lookahead + margin || Math.abs(across) >= margin) continue;
+    if (ahead > lookahead + margin || Math.abs(across) >= margin) continue;
     const entry = ahead - Math.sqrt(Math.max(0, margin * margin - across * across));
     if (entry >= nearest) continue;
     obstacle = contact; nearest = entry; clearance = margin; lateral = across; along = ahead;

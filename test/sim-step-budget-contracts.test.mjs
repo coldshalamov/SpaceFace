@@ -5,6 +5,15 @@ import { pl61Stowaway } from '../src/systems/plants/pl61Stowaway.js';
 import { plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 import { createRunState, validateRunStateForTick } from '../src/core/runState.js';
 import { compactKillCausality } from '../src/combat/killCausality.js';
+import {
+  capturePhysicsTelemetryLazy,
+  ensurePhysicsBodySpec,
+  readPhysicsTelemetry,
+  setThrusterHealth,
+} from '../src/core/physicsAuthority.js';
+import { fieldContainsPoint } from '../src/core/fields/fieldKernel.js';
+import { lineHeads } from '../src/systems/lineHeads.js';
+import { aiPorts } from '../src/systems/aiPorts.js';
 
 function makePlantCtx({ mode = 'swarm', seed = 42 } = {}) {
   let nextId = 100;
@@ -213,4 +222,113 @@ test('compactKillCausality memoizes safely per (payload, playerId)', () => {
   assert.notEqual(a, c, 'different playerId computes distinct causality');
   assert.equal(a.playerCaused, true);
   assert.equal(c.playerCaused, false);
+});
+
+test('lazy physics telemetry materializes identically on read and before thruster damage', () => {
+  const e = { id: 7, type: 'ship', alive: true, pos: { x: 1, z: 2 }, vel: { x: 3, z: 4 } };
+  capturePhysicsTelemetryLazy(e, 10, 101, true, false, 42, 84, 120, 0, -60, 0, 15, 0, 'assisted');
+  const first = readPhysicsTelemetry(e);
+  assert.equal(first.tick, 10);
+  assert.equal(first.bodyHandle, 101);
+  assert.equal(first.mass, 42);
+  assert.equal(first.force.x, 120);
+  assert.equal(first.force.z, -60);
+  assert.equal(first.torque.y, 15);
+  assert.equal(first.mode, 'assisted');
+  assert.equal(first.authority.forward, 1);
+
+  // Damage all forward thrusters while telemetry is still lazy — setThrusterHealth materializes the pre-damage sample first
+  const body = ensurePhysicsBodySpec(e);
+  const forwardThrusters = body.thrusters.filter((t) => t.forward > 0);
+  assert.ok(forwardThrusters.length > 0, 'ship has authored forward thrusters');
+  capturePhysicsTelemetryLazy(e, 11, 101, true, false, 42, 84, 200, 0, 0, 0, 0, 0, 'assisted');
+  for (const t of forwardThrusters) setThrusterHealth(e, t.id, 0.25);
+  const preDamageSnapshot = readPhysicsTelemetry(e);
+  assert.equal(preDamageSnapshot.tick, 11);
+  assert.equal(preDamageSnapshot.force.x, 200);
+  assert.equal(preDamageSnapshot.authority.forward, 1, 'pre-damage lazy telemetry preserved pre-damage authority');
+
+  // Next lazy capture reflects the damaged thruster authority when read
+  capturePhysicsTelemetryLazy(e, 12, 101, true, false, 42, 84, 50, 0, 0, 0, 0, 0, 'assisted');
+  const postDamageSnapshot = readPhysicsTelemetry(e);
+  assert.equal(postDamageSnapshot.tick, 12);
+  assert.equal(postDamageSnapshot.authority.forward, 0.25);
+});
+
+test('fieldContainsPoint matches exact circle, annulus, cone, and lane boundaries', () => {
+  const well = { kind: 'well', center: { x: 0, z: 0 }, radius: 100 };
+  assert.equal(fieldContainsPoint(well, 99.9, 0), true);
+  assert.equal(fieldContainsPoint(well, 100, 0), false);
+
+  const annulus = { kind: 'well', center: { x: 0, z: 0 }, radius: 100, innerRadius: 20 };
+  assert.equal(fieldContainsPoint(annulus, 19.9, 0), false);
+  assert.equal(fieldContainsPoint(annulus, 20, 0), false);
+  assert.equal(fieldContainsPoint(annulus, 20.1, 0), true);
+
+  const cone = { kind: 'cone', center: { x: 0, z: 0 }, radius: 100, dir: { x: 1, z: 0 }, halfAngleRad: Math.PI / 4, edgeSoftRad: 0 };
+  assert.equal(fieldContainsPoint(cone, 50, 0), true);
+  assert.equal(fieldContainsPoint(cone, 50, 49), true);
+  assert.equal(fieldContainsPoint(cone, 50, 51), false);
+  assert.equal(fieldContainsPoint(cone, -10, 0), false);
+  assert.equal(fieldContainsPoint(cone, 0, 0), true);
+
+  const lane = { kind: 'lane', center: { x: 0, z: 0 }, radius: 100, halfWidth: 30, dir: { x: 1, z: 0 } };
+  assert.equal(fieldContainsPoint(lane, 80, 29), true);
+  assert.equal(fieldContainsPoint(lane, 80, 31), false);
+  assert.equal(fieldContainsPoint(lane, -5, 0), false);
+});
+
+test('lineHeads single-pass update stays idle cleanly and still clears orphan stamps', () => {
+  const rock = { id: 10, type: 'asteroid', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: { trainOf: 99, trainSlot: 1 } };
+  const ship = { id: 11, type: 'ship', alive: true, pos: { x: 50, z: 0 }, vel: { x: 0, z: 0 }, data: { barbed: 99, hushHeldBy: 99, signatureHidden: true } };
+  const state = {
+    mode: 'flight',
+    tick: 1,
+    simTime: 1,
+    entities: new Map([[10, rock], [11, ship]]),
+    entityList: [rock, ship],
+  };
+  lineHeads.update(1 / 60, state);
+  assert.equal(rock.data.trainOf, undefined, 'orphan trainOf cleared without a live holder');
+  assert.equal(ship.data.barbed, undefined, 'orphan barbed cleared without a live holder');
+  assert.equal(ship.data.hushHeldBy, undefined, 'orphan hushHeldBy cleared without a live holder');
+  assert.equal(ship.data.signatureHidden, undefined, 'orphan signatureHidden cleared without a live holder');
+});
+
+test('aiPorts persistent contactBase reuses stationary pos and never mutates prior pos on movement', () => {
+  const rock = {
+    id: 50,
+    type: 'asteroid',
+    alive: true,
+    team: null,
+    pos: { x: 100, z: 200 },
+    vel: { x: 0, z: 0 },
+    radius: 14,
+    mass: 80,
+    collides: true,
+    data: { typeId: 'ast_common_rock' },
+  };
+  const state = {
+    tick: 1,
+    simTime: 1,
+    playerId: 1,
+    entities: new Map([[50, rock]]),
+    entityList: [rock],
+  };
+  const ports = Object.create(aiPorts);
+  ports.init({ state, bus: createBus(), helpers: {} });
+  const attIdx = ports._attachmentIndex();
+
+  const b1 = ports._contactBaseFor(rock, attIdx, 'hazard');
+  const pos1 = b1.pos;
+  state.tick = 2;
+  const b2 = ports._contactBaseFor(rock, attIdx, 'hazard');
+  assert.strictEqual(b2.pos, pos1, 'stationary rock reuses identical pos reference');
+
+  rock.pos.x = 125;
+  state.tick = 3;
+  const b3 = ports._contactBaseFor(rock, attIdx, 'hazard');
+  assert.notStrictEqual(b3.pos, pos1, 'moving rock allocates fresh pos object');
+  assert.equal(pos1.x, 100, 'prior snapshot pos is never mutated in place');
+  assert.equal(b3.pos.x, 125);
 });

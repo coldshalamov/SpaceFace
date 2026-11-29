@@ -218,8 +218,10 @@ function liveSnapshot(memory, now, memoryTicks, confidenceFloor) {
   const contacts = memory.snapshotContacts || (memory.snapshotContacts = []);
   contacts.length = 0;
   for (const contact of memory.contacts.values()) {
-    const ageTicks = Math.max(0, now - contact.lastSeenTick);
-    const confidence = saturate(contact.observedConfidence * Math.max(0, 1 - ageTicks / memoryTicks));
+    const ageTicks = now > contact.lastSeenTick ? now - contact.lastSeenTick : 0;
+    const confidence = ageTicks === 0
+      ? saturate(contact.observedConfidence)
+      : saturate(contact.observedConfidence * Math.max(0, 1 - ageTicks / memoryTicks));
     if (confidence < confidenceFloor) continue;
     contact.confidence = confidence;
     contact.ageTicks = ageTicks;
@@ -316,7 +318,9 @@ export function aggregatePerceivedTelemetry(perceptions, freeze = Object.freeze)
 // the same Map row, without two string builds and a fresh hash per contact per think. Bounded:
 // entity ids recycle below a few thousand, and the table is dropped if it ever grows past that.
 const CONTACT_KEY_CACHE_LIMIT = 8192;
+const CONTACT_KEY_DENSE_LIMIT = 4096;
 const contactKeysByKind = new Map();
+const contactKeysDenseByKind = new Map();
 let contactKeyCount = 0;
 
 function contactKey(contact, cached = false) {
@@ -326,12 +330,34 @@ function contactKey(contact, cached = false) {
   if (!cached || (idType !== 'number' && idType !== 'string') || typeof kind !== 'string') {
     return `${kind}|${stableId(id)}`;
   }
+  if (idType === 'number' && id >= 0 && id < CONTACT_KEY_DENSE_LIMIT && (id | 0) === id) {
+    let dense = contactKeysDenseByKind.get(kind);
+    if (dense) {
+      const key = dense[id];
+      if (key !== undefined) return key;
+    } else {
+      dense = new Array(CONTACT_KEY_DENSE_LIMIT);
+      contactKeysDenseByKind.set(kind, dense);
+    }
+    if (contactKeyCount >= CONTACT_KEY_CACHE_LIMIT) {
+      contactKeysByKind.clear();
+      contactKeysDenseByKind.clear();
+      contactKeyCount = 0;
+      dense = new Array(CONTACT_KEY_DENSE_LIMIT);
+      contactKeysDenseByKind.set(kind, dense);
+    }
+    const key = `${kind}|${id}`;
+    dense[id] = key;
+    contactKeyCount++;
+    return key;
+  }
   let byId = contactKeysByKind.get(kind);
   if (!byId) { byId = new Map(); contactKeysByKind.set(kind, byId); }
   let key = byId.get(id);
   if (key === undefined) {
     if (contactKeyCount >= CONTACT_KEY_CACHE_LIMIT) {
       contactKeysByKind.clear();
+      contactKeysDenseByKind.clear();
       contactKeyCount = 0;
       byId = new Map();
       contactKeysByKind.set(kind, byId);

@@ -15,11 +15,20 @@ export function setStuntFlightHistoryQuietSkipForBench(enabled) {
   _quietHistorySkipEnabled = enabled !== false;
 }
 
+function interceptSecondsScalar(dx, dz, rvx, rvz, radius) {
+  const c = dx * dx + dz * dz - radius * radius;
+  if (c <= 0) return 0;
+  const b = 2 * (dx * rvx + dz * rvz);
+  if (b >= 0) return Infinity;
+  const a = rvx * rvx + rvz * rvz;
+  const d = b * b - 4 * a * c;
+  if (!(a > 0) || d < 0) return Infinity;
+  const t = (-b - Math.sqrt(d)) / (2 * a);
+  return t >= 0 ? t : Infinity;
+}
+
 export function interceptSeconds(relative,velocity,radius) {
-  const a=velocity.x**2+velocity.z**2,b=2*(relative.x*velocity.x+relative.z*velocity.z),c=relative.x**2+relative.z**2-radius**2;
-  if(c<=0)return 0;
-  const d=b*b-4*a*c;if(!(a>0)||d<0)return Infinity;
-  const t=(-b-Math.sqrt(d))/(2*a);return t>=0?t:Infinity;
+  return interceptSecondsScalar(relative.x, relative.z, velocity.x, velocity.z, radius);
 }
 // Threat scan only needs bodies that can close in the 2s intercept window. Far rocks/pickups
 // and opposite-hemisphere traffic were paying isHostileForAI on every entity every tick.
@@ -96,17 +105,19 @@ export class StuntFlightObserver {
     // is the cheap "empty projectile lane" test the exported package took from its
     // threat-index lanes (#40). No open tracks + no live projectiles → history is
     // only needle-gap input, which needs open tracks.
-    const projectileLane=(state.entityIndex&&state.entityIndex.__spacefaceEntityIndexV1===true)
-      ?state.entityIndex.projectiles:null;
+    const index = state.entityIndex;
+    const hasIndex = !!(index && index.__spacefaceEntityIndexV1 === true);
+    const projectileLane = hasIndex ? index.projectiles : null;
     const quietNoAmmo=this.tracks.size===0&&Array.isArray(projectileLane)&&projectileLane.length===0;
-    for(const e of threatCandidatesFor(state)) {
-      if(!e?.pos||!e.vel||e.alive===false||e.id===player.id)continue;
-      if(!isThreatCandidateType(e.type))continue;
-      const dx=e.pos.x-player.pos.x,dz=e.pos.z-player.pos.z;
-      if(dx*dx+dz*dz>THREAT_SCAN_RANGE_SQ)continue;
-      if(!hostileThreat(state,e,player))continue;
-      const radius=pr+(e.radius??0),rv={x:e.vel.x-player.vel.x,z:e.vel.z-player.vel.z};
-      const t=interceptSeconds({x:dx,z:dz},rv,radius);
+    const px = player.pos.x, pz = player.pos.z, pvx = player.vel.x, pvz = player.vel.z, playerId = player.id;
+    const scanThreat = (e) => {
+      if(!e?.pos||!e.vel||e.alive===false||e.id===playerId||e.ownerId===playerId)return;
+      if(!isThreatCandidateType(e.type))return;
+      const dx=e.pos.x-px,dz=e.pos.z-pz;
+      if(dx*dx+dz*dz>THREAT_SCAN_RANGE_SQ)return;
+      if(!hostileThreat(state,e,player))return;
+      const radius=pr+(e.radius??0),rvx=e.vel.x-pvx,rvz=e.vel.z-pvz;
+      const t=interceptSecondsScalar(dx,dz,rvx,rvz,radius);
       if(t<=2)incoming=true;
       const tl=bodyLife(e,state);let track=this.tracks.get(tl.id);
       if(!track&&t>=.2&&t<=1.2&&this.tracks.size<12) {
@@ -115,16 +126,25 @@ export class StuntFlightObserver {
           initialSeparation:Math.hypot(dx,dz),maxSeparation:0,minClearance:Infinity,relativeSpeed:0,rootId:null,completed:false};
         this.tracks.set(tl.id,track);
       }
-      if(!track)continue;
+      if(!track)return;
       // Minimum over the actual swept relative segment, not distance at a single frame.
       if(track.lastRelative) {
         const ax=track.lastRelative.x,az=track.lastRelative.z,vx=dx-ax,vz=dz-az;
         const d=vx*vx+vz*vz,tau=d>0?Math.max(0,Math.min(1,-(ax*vx+az*vz)/d)):0;
         const clearance=Math.hypot(ax+tau*vx,az+tau*vz)-radius;
-        if(clearance<track.minClearance){track.minClearance=clearance;track.relativeSpeed=Math.hypot(rv.x,rv.z);}
+        if(clearance<track.minClearance){track.minClearance=clearance;track.relativeSpeed=Math.hypot(rvx,rvz);}
       }
       track.lastRelative={x:dx,z:dz};track.lastSeen=tick;
       track.maxSeparation=Math.max(track.maxSeparation,Math.hypot(dx,dz));
+    };
+    if (hasIndex && index.ready === true && Array.isArray(index.shipLike) && Array.isArray(index.projectiles)) {
+      const ships = index.shipLike;
+      for (let i = 0; i < ships.length; i++) scanThreat(ships[i]);
+      const projs = index.projectiles;
+      for (let i = 0; i < projs.length; i++) scanThreat(projs[i]);
+    } else {
+      const list = threatCandidatesFor(state);
+      for (let i = 0; i < list.length; i++) scanThreat(list[i]);
     }
     j.pressure={incomingInterception:incoming,tick};
     const controlled=Math.abs(state.input?.turn??0)+Math.abs(state.input?.throttle??0)+Math.abs(state.input?.strafe??0)>0.01
@@ -175,7 +195,7 @@ export class StuntFlightObserver {
     // ~8 hull lengths, so nearly every entity in a 500-body fight fails it, and the old form paid
     // a Math.hypot per entity per tick to learn that (PQ-210.01 Crucible CPU profile). Same
     // selection, same entity order, same 32-body cap.
-    const nearR=L*8,nearSq=nearR*nearR,px=player.pos.x,pz=player.pos.z;
+    const nearR=L*8,nearSq=nearR*nearR;
     for(const e of nearBodyCandidatesFor(state)){
       if(frame.bodies.length>=32)break;
       if(!e?.pos||!e.vel||e.collides===false||e.id===player.id)continue;

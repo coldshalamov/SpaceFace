@@ -298,7 +298,8 @@ export const lineHeads = {
 
   // ── COUPLER: loose bodies near the held mass chain into a train ────────────
   _tickCouplerTrains(state) {
-    const liveHolders = new Set();
+    const liveHolders = this._liveHoldersSet || (this._liveHoldersSet = new Set());
+    liveHolders.clear();
     for (const holder of state.entityList) {
       const held = this._heldFor(state, holder, COUPLER_HEAD_ID);
       if (!held) continue;
@@ -351,7 +352,8 @@ export const lineHeads = {
 
   // ── BARB: a latched light hull is dragged behind the holder ────────────────
   _tickBarbDrags(state) {
-    const hooked = new Set();
+    const hooked = this._hookedSet || (this._hookedSet = new Set());
+    hooked.clear();
     for (const holder of state.entityList) {
       const held = this._heldFor(state, holder, BARB_HEAD_ID);
       if (!held || (held.type !== 'ship' && held.type !== 'drone')
@@ -394,7 +396,8 @@ export const lineHeads = {
 
   // ── HUSH: the held mass is hidden from scales ─────────────────────────────
   _tickHushVeils(state) {
-    const veiled = new Set();
+    const veiled = this._veiledSet || (this._veiledSet = new Set());
+    veiled.clear();
     for (const holder of state.entityList) {
       const held = this._heldFor(state, holder, HUSH_HEAD_ID);
       if (!held) continue;
@@ -489,10 +492,36 @@ export const lineHeads = {
 
   update(dt, state) {
     if (!state || state.mode !== 'flight' || !state.entities || !state.entityList) return;
-    this._tickCouplerTrains(state);
-    this._tickBarbDrags(state);
-    this._tickHushVeils(state);
-    this._tickStaples(state, dt);
-    this._tickSympathy(state);
+    const list = state.entityList;
+    const n = list.length;
+    if (n === 0) return;
+    let runCoupler = false;
+    let runBarb = false;
+    let runHush = false;
+    let runStaple = false;
+    let runSympathy = false;
+    for (let i = 0; i < n; i++) {
+      const e = list[i];
+      if (!e) continue;
+      const d = e.data;
+      if (!d) continue;
+      const headId = d.lineHeadId;
+      if (headId !== undefined && e.alive !== false) {
+        if (headId === COUPLER_HEAD_ID) runCoupler = true;
+        else if (headId === BARB_HEAD_ID) runBarb = true;
+        else if (headId === HUSH_HEAD_ID) runHush = true;
+        else if (headId === EVIDENCE_CLAMP_HEAD_ID) runStaple = true;
+        else if (headId === SYMPATHY_HEAD_ID) runSympathy = true;
+      }
+      if (d.trainOf != null) runCoupler = true;
+      if (d.barbed != null) runBarb = true;
+      if (d.hushHeldBy != null) runHush = true;
+      if (d.stapledTo != null) runStaple = true;
+    }
+    if (runCoupler) this._tickCouplerTrains(state);
+    if (runBarb) this._tickBarbDrags(state);
+    if (runHush) this._tickHushVeils(state);
+    if (runStaple) this._tickStaples(state, dt);
+    if (runSympathy) this._tickSympathy(state);
   },
 };

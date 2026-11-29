@@ -269,7 +269,14 @@ export function fieldBodyProfile(entity, state, out = null, skipMembership = fal
   profile.mass = hullMass + hitchMass;
   profile.radius = entity?.radius;
   if (!skipMembership) fieldBodyMembershipProfile(entity, profile);
-  profile.coated = state?.combat?.statuses ? gooStatus(state, entity) != null : false;
+  let coated = false;
+  if (state && state.combat && state.combat.statuses && runtime && runtime.statuses) {
+    const goo = runtime.statuses.status_goo;
+    if (goo && goo.stacks > 0 && (goo.expiresTick == null || goo.expiresTick > (state.tick | 0))) {
+      coated = true;
+    }
+  }
+  profile.coated = coated;
   const authoredResponse = entity && entity.physicsBody && Number.isFinite(entity.physicsBody.fieldResponseMult)
     ? Math.max(0, entity.physicsBody.fieldResponseMult)
     : 1;
