@@ -16098,6 +16098,30 @@ export const render = {
                         }
                       });
                     } catch (_) {}
+                    // Place parts can join authored instance chunks after the direct boundary
+                    // mount. Warm the count-zero instanced spelling of every exact leaf pair too;
+                    // the direct compile below alone leaves USE_INSTANCING cold (LOD0_Stone).
+                    if (typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
+                      const placePairs = [];
+                      const seenPlacePairs = new Set();
+                      warmRoot.traverse((object) => {
+                        if (!object || !object.isMesh || !object.geometry || !object.material
+                            || Array.isArray(object.material)) return;
+                        const pairKey = `${object.geometry.uuid}:${object.material.uuid}`;
+                        if (seenPlacePairs.has(pairKey)) return;
+                        seenPlacePairs.add(pairKey);
+                        placePairs.push({
+                          geometry: object.geometry,
+                          material: object.material,
+                          castShadow: object.castShadow === true,
+                          receiveShadow: object.receiveShadow === true,
+                        });
+                      });
+                      compileFlights.push(Promise.resolve(this._runKeyedAsteroidSpecimenWarm(placePairs, {
+                        isActive: optionalWarmActive,
+                        compileActive: optionalWarmSettle,
+                      })).catch(() => { /* instanced specimen warm is best-effort */ }));
+                    }
                     // Two compile-time state catches a detached twin cannot fake:
                     // renderer.compile walks traverseVisible, so authored COLLISION_HULLs
                     // and dormant LOD alternates (visible:false) stay cold; and a root
@@ -21295,11 +21319,27 @@ export const render = {
       // decoded still binds the bare leaf material, and re-skinning makes live registrations
       // mismatch it. The empty-bucket rebind lands the real chunk here, still behind the shell.
       try {
-        warmAsteroidInstanceVariants(this._asteroidInstancePool,
-          [0, 1, 2, 3, 4].map((variant) => asteroidLeafResources('ast_common_rock', variant)));
+        const commonRockResources = [0, 1, 2, 3, 4].map((variant) => asteroidLeafResources('ast_common_rock', variant));
+        warmAsteroidInstanceVariants(this._asteroidInstancePool, commonRockResources);
         // Keyed chunks too: a decoded stone body lands the mapped material pair, and a
         // bare-epoch keyed bucket would otherwise rebind on its first live registration.
-        warmAsteroidInstanceKeys(this._asteroidInstancePool, asteroidPoolWarmResources());
+        const keyedWarmResources = asteroidPoolWarmResources();
+        warmAsteroidInstanceKeys(this._asteroidInstancePool, keyedWarmResources);
+        // The chunks prove USE_INSTANCING, but a registration whose bucket is still behind the
+        // admission latch first draws the same leaf as a plain Mesh. Warm both draw classes for
+        // the canonical and optic/keyed pairs here, behind the shell, instead of letting the
+        // direct fallback link inside the round (the Asteroid_35/36 post-veil cluster).
+        if (typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
+          await this._runKeyedAsteroidSpecimenWarm(
+            commonRockResources.concat(keyedWarmResources),
+            { isActive: () => !postSuperseded(), compileActive: () => !postSuperseded() },
+          );
+        }
+        if (typeof this._runBroodRemainSpecimenWarm === 'function') {
+          await this._runBroodRemainSpecimenWarm(
+            { isActive: () => !postSuperseded(), compileActive: () => !postSuperseded() },
+          );
+        }
       } catch (error) {
         stormWarn('post-opening-asteroid-pool-warm-failed', '[render] post-opening asteroid pool warm failed', error);
       }
@@ -25455,6 +25495,10 @@ export const render = {
       { file: 'places/place_lane_beacon.glb', slot: 'place' },
       // Swarm's arena gates are room toys; the world transit ring belongs to campaign scenes.
       ...(profile === 'crucible' && swarmScoped ? [] : [{ file: PQ_193_05_GATE_PACKAGED_FILE, slot: 'place' }]),
+      // Gun bodies mount when a fitted ship first appears, not when its hull package decodes.
+      // The closed weapon kit is six bounded files; instantiate them in the same warm census so
+      // railgun/pulse/turret material families never wait for the first trigger pull or spawn.
+      ...(PART_LIBRARY_CONTRACT.slots.weapon || []).map((file) => ({ file, slot: 'weapon' })),
       // authoredPayloadSlotForEntity: 'pod' for the custody capsule, 'place' for the spindle.
       { file: 'pods/pod_cargo_container.glb', slot: 'pod' },
       { file: 'places/place_breakaway_sp07.glb', slot: 'place' },
@@ -26510,6 +26554,39 @@ export const render = {
       // and both latches cleared; the census below would only fill a dead root.
       if (warm.building !== true) return null;
     }
+    // Brood remains are procedural payloads outside the package-record census. Live bodies are
+    // promoted into the same instanced chunks as other repeated payloads, so a direct-mesh exemplar
+    // alone cannot cover their real draw class. Add count-zero twins keyed by exact geometry+material;
+    // they compile behind the veil and never draw.
+    try {
+      const broodTwinKeys = new Set();
+      const broodTwinMeshes = [];
+      root.traverse((object) => {
+        if (!object || !object.isMesh || !object.geometry || !object.material) return;
+        let owner = object;
+        let brood = false;
+        while (owner && owner !== root) {
+          if (String(owner.name || '').startsWith('SF_BroodRemain_')) { brood = true; break; }
+          owner = owner.parent;
+        }
+        if (!brood) return;
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) {
+          const key = `${object.geometry.uuid}:${material && material.uuid}`;
+          if (!material || broodTwinKeys.has(key)) continue;
+          broodTwinKeys.add(key);
+          const twin = new THREE.InstancedMesh(object.geometry, material, 1);
+          twin.count = 0;
+          twin.visible = true;
+          twin.frustumCulled = false;
+          twin.castShadow = object.castShadow === true;
+          twin.receiveShadow = object.receiveShadow === true;
+          twin.name = 'SF_BroodRemain_InstancedCompileTwin';
+          broodTwinMeshes.push(twin);
+        }
+      });
+      for (const twin of broodTwinMeshes.slice(0, 96)) root.add(twin);
+    } catch (_) { /* compile twins are a warm-up aid only */ }
     // The explicit decodes and packaged-body attaches get the share of the cook budget that is
     // actually left — never an unbounded wait: an unbounded one once held the shell for the
     // whole 360 s gate and drained the warm's own compiles into flight (the
@@ -34140,6 +34217,43 @@ export const render = {
           }
         }
       } catch (_) { /* best effort */ }
+    }
+  },
+
+  // Brood remains are procedural payloads, not package records. Build the production exemplars
+  // detached, then warm their exact leaf pairs as both plain meshes and count-zero instanced
+  // twins — the live corpse can draw either class while its chunk admission settles.
+  async _runBroodRemainSpecimenWarm(options = null) {
+    if (!this.vf || typeof combatSpawnableExemplarSpecs !== 'function') return;
+    const specs = combatSpawnableExemplarSpecs('post-opening-brood-warm:')
+      .filter((spec) => spec && spec.data && spec.data.broodRemain);
+    const resources = [];
+    const seen = new Set();
+    const roots = [];
+    try {
+      for (const spec of specs) {
+        const root = this.vf.build(spec);
+        if (!root) continue;
+        roots.push(root);
+        root.traverse((object) => {
+          if (!object || !object.isMesh || !object.geometry || !object.material
+              || Array.isArray(object.material)) return;
+          const key = `${object.geometry.uuid}:${object.material.uuid}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+          resources.push({
+            geometry: object.geometry,
+            material: object.material,
+            castShadow: object.castShadow === true,
+            receiveShadow: object.receiveShadow === true,
+          });
+        });
+      }
+      if (resources.length > 0) await this._runKeyedAsteroidSpecimenWarm(resources, options);
+    } finally {
+      for (const root of roots) {
+        try { disposeDetachedObject(root, this.state); } catch (_) { /* specimen teardown is best-effort */ }
+      }
     }
   },
 

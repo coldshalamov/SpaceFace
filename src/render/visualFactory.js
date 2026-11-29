@@ -7517,14 +7517,16 @@ function remainChannel(family, slot, fallback) {
   return new THREE.Color(c[0], c[1], c[2]);
 }
 
-// Carapace/skin paint for the remain's main mass — the family's own colors, flatted facets.
+// Carapace/skin paint for the remain's main mass — the family's own colors. Facets are
+// baked into the low-poly geometry below rather than minting a second FLAT_SHADED program
+// permutation at the first corpse: baked normals read the same once the shard is on field.
 function remainShellMaterial(kind, family) {
   const col = remainChannel(family, 'bodyColor', [0.42, 0.38, 0.3]);
   const emi = remainChannel(family, 'bodyEmissive', [0, 0, 0]);
   return getMaterial(`remain:${kind}:shell:${col.getHexString()}:${emi.getHexString()}`,
     () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
       color: col, emissive: emi, emissiveIntensity: 0.55,
-      roughness: 0.74, metalness: 0.12, flatShading: true,
+      roughness: 0.74, metalness: 0.12,
     }), SHARED_MATERIAL_ROLE.HULL));
 }
 
@@ -7546,12 +7548,24 @@ function remainGlassMaterial(kind, family) {
   return getMaterial(`remain:${kind}:glass:${col.getHexString()}:${emi.getHexString()}`,
     () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
       color: col, emissive: emi, emissiveIntensity: 0.6,
-      roughness: 0.14, metalness: 0.05, transparent: true, opacity: 0.5, flatShading: true,
+      roughness: 0.14, metalness: 0.05, transparent: true, opacity: 0.5,
     }), SHARED_MATERIAL_ROLE.HULL));
 }
 
+function bakeFacetedGeometry(geometry) {
+  if (!geometry || !geometry.isBufferGeometry) return geometry;
+  const nonIndexed = geometry.index && typeof geometry.toNonIndexed === 'function'
+    ? geometry.toNonIndexed()
+    : geometry;
+  if (nonIndexed !== geometry && typeof geometry.dispose === 'function') geometry.dispose();
+  if (typeof nonIndexed.deleteAttribute === 'function') nonIndexed.deleteAttribute('normal');
+  if (typeof nonIndexed.computeVertexNormals === 'function') nonIndexed.computeVertexNormals();
+  return nonIndexed;
+}
+
 function remainMesh(parent, geoKey, geoBuild, material, name, pos, rotY, extra = null) {
-  const m = new THREE.Mesh(getGeometry(geoKey, geoBuild), material);
+  const facetedBuild = () => bakeFacetedGeometry(geoBuild());
+  const m = new THREE.Mesh(getGeometry(geoKey, facetedBuild), material);
   m.name = name;
   if (pos) m.position.set(pos[0], pos[1], pos[2]);
   if (extra && extra.rotation) m.rotation.set(extra.rotation[0], extra.rotation[1], extra.rotation[2]);

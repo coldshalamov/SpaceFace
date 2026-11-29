@@ -225,6 +225,11 @@ export function canonicalizeSurfaceProgramFamilyKey(previousKey, extraToken) {
   };
   for (const piece of String(previousKey || '').split('|')) push(piece);
   push(extraToken);
+  // Family membership is a set, not a sequence. Compose order used to leak into the cache key
+  // (packed-ORM before illustration on one clone, after it on another), minting a second program
+  // for byte-identical shader features. Sort the surviving tokens so every installation order
+  // settles on one spelling.
+  parts.sort();
   return parts.join('|');
 }
 

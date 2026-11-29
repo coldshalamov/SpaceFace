@@ -19608,6 +19608,9 @@ function sharedMaterialFor(base, tags, palette) {
       spacefaceHullTint: role === 'hull' ? tintToken : undefined,
     };
     stampSharedMaterialRole(material, sharedMaterialRoleFromAuthored(tags, base));
+    // The first bind of a live spawn must use the same cache-key spelling a warm compile
+    // canonicalized; waiting for a later presentation sweep renames the key after warm-up.
+    canonicalizeObjectSurfaceProgramKeys(material);
     material.dispose = () => {};
     sharedMaterialVariants.set(key, material);
   }
@@ -19646,6 +19649,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
       spacefacePaletteTint: hullMaterialSuffix(tint),
     };
     stampSharedMaterialRole(material, sharedMaterialRoleFromAuthored(tags, base));
+    canonicalizeObjectSurfaceProgramKeys(material);
     cache.set(key, material);
   }
   return material;

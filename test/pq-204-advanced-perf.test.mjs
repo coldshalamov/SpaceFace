@@ -399,6 +399,11 @@ test('packed-ORM family keys drop compile-source concatenation', () => {
     canonicalizeSurfaceProgramFamilyKey(noisy, 'spaceface-packed-orm-single-sample-v1'),
     'spaceface-packed-orm-single-sample-v1',
   );
+  assert.equal(
+    canonicalizeSurfaceProgramFamilyKey('spaceface-packed-orm-single-sample-v1|spaceface-illustrated-surface-v20-nocturne'),
+    canonicalizeSurfaceProgramFamilyKey('spaceface-illustrated-surface-v20-nocturne|spaceface-packed-orm-single-sample-v1'),
+    'family membership is order-insensitive: compose order must not mint a second program key',
+  );
   // bad06a4b250a moved the packed-ORM install (and its canonicalized family key) out of
   // partsLibrary into packedOrmShader.js; pin the key where it actually lives now.
   const packedOrmShader = fs.readFileSync(path.join(ROOT, 'src/render/packedOrmShader.js'), 'utf8');
