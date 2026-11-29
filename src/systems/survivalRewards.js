@@ -103,7 +103,7 @@ function liveRun(state) {
 function freshRewards() {
   return { version: 2, wave: 0, deaths: {}, entitlements: {}, chips: {}, lastBankId: 0,
     baseCash: 0, roundStyle: 0, stipendPaid: 0, clearedWaves: {}, admissionCounter: 0,
-    waveTotalKills: 0, waveCreditedKills: 0 };
+    waveTotalKills: 0, waveCreditedKills: 0, waveSelfKills: 0 };
 }
 export const survivalRewards = {
   name: 'survivalRewards',
@@ -162,7 +162,7 @@ export const survivalRewards = {
     if (r.wave !== this._planWave) {
       r.wave = this._planWave; r.baseCash = 0; r.roundStyle = 0; r.stipendPaid = 0;
       r.plateKeptWave = 0;
-      r.waveTotalKills = 0; r.waveCreditedKills = 0;
+      r.waveTotalKills = 0; r.waveCreditedKills = 0; r.waveSelfKills = 0;
       // Old pickups are rendered harmless at clear before these bounded per-round ledgers reset.
       r.deaths = {}; r.entitlements = {}; r.chips = {};
     }
@@ -199,7 +199,12 @@ export const survivalRewards = {
     const playerOwned = isPlayerAttributedKill(this.state, payload, victim);
     const causePhrase = rewardCausePhrase(payload, victim, this.state && this.state.tick);
     const swarm = isSwarmRuleset(run.ruleset);
-    r.waveTotalKills = (r.waveTotalKills || 0) + 1;
+    // A kamikaze that spent itself on its own fuse (a proximity dart pop names itself as killer)
+    // was the wave's attack, not a kill anyone else earned: it stays out of the wave-clear share,
+    // so surviving a dart run does not cut the clear purse. A dart the player primed is credited.
+    const selfKill = !playerOwned && payload?.killerId != null && payload.killerId === id;
+    if (selfKill) r.waveSelfKills = (r.waveSelfKills || 0) + 1;
+    else r.waveTotalKills = (r.waveTotalKills || 0) + 1;
     if (playerOwned) r.waveCreditedKills = (r.waveCreditedKills || 0) + 1;
     // SWARM-TRUTH-1: in Swarm, pay XP, Scrap, chips, drops and chain ONLY when the root is the
     // player (deliberate verb or assist chain within 3 hops / 4 s + 2 s tumbling).
@@ -414,7 +419,7 @@ export const survivalRewards = {
         || payload.completionKind === 'collect' || payload.completionKind === 'reach')
         && Number(payload.found) > 0;
       if (!objectiveClear) {
-        const totalKills = Math.max(r.waveTotalKills || 0, Number(payload?.killed) || 0);
+        const totalKills = Math.max(r.waveTotalKills || 0, (Number(payload?.killed) || 0) - (r.waveSelfKills || 0));
         const creditedKills = Math.min(totalKills, r.waveCreditedKills || 0);
         const creditShare = totalKills > 0 ? creditedKills / totalKills : 0;
         xp = Math.round(baseXp * creditShare);

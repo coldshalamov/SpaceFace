@@ -469,8 +469,19 @@ test('Swarm rewards & power-up drops pay zero XP/Scrap/chips/drops on unowned de
     assert.equal(thrownChipCredits, Math.round(baseChipCredits * SWARM_ROOM_KILL_PAY), 'player-thrown hazard kill earns 2.5x Swarm room pay');
     assert.equal(swarmDrops.killsSinceDrop(), 2, 'player-thrown hazard kill advances power-up drop counter');
 
-    // 4) wave_cleared XP scales by credited kill share (2 credited of 3 total -> 60 of 90 XP).
-    bus.emit('run:waveCleared', { wave: 1, runWave: 1, completionKind: 'cohort', admitted: 3, killed: 3, starved: false });
+    // 4) A kamikaze dart that spent itself on its own fuse names itself as killer: it pays nothing
+    //    and stays out of the clear share, so surviving a dart run does not cut the clear purse.
+    const kamikaze = helpers.spawnEntity({
+      type: 'ship', team: 1, pos: { x: 160, z: 0 },
+      data: { runCohort: SURVIVAL_COHORT_TAG, runWave: 1, lootTableId: 'detonator_dart' },
+    });
+    kamikaze.alive = false;
+    const awardsBeforeKamikaze = awards.length;
+    bus.emit('entity:killed', { id: kamikaze.id, killerId: kamikaze.id, cause: 'explosive' });
+    assert.equal(awards.length, awardsBeforeKamikaze, 'a self-popped kamikaze pays no kill XP');
+
+    // 5) wave_cleared XP scales by credited kill share (2 credited of 3 counted -> 60 of 90 XP).
+    bus.emit('run:waveCleared', { wave: 1, runWave: 1, completionKind: 'cohort', admitted: 4, killed: 4, starved: false });
     const clearAward = awards.find((a) => a.reason === 'wave_cleared');
     assert.ok(clearAward, 'wave clear with credited kills emits scaled wave_cleared XP');
     assert.equal(clearAward.xp, 60, 'SWARM-TRUTH-1: wave_cleared XP scales by credited share (2/3 of 90)');
