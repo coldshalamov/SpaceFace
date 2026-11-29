@@ -1643,8 +1643,6 @@ export function resolveDryFireReadiness(player, state) {
     : (player.data && player.data.derived && Number.isFinite(player.data.derived.cap)
       ? player.data.derived.cap : null));
   const simT = state && Number.isFinite(state.simTime) ? state.simTime : 0;
-  const ventUntil = player.data && Number.isFinite(player.data.weaponVentUntil) ? player.data.weaponVentUntil : -Infinity;
-  const venting = simT < ventUntil;
   const combat = player.data && player.data.combat;
   const locked = !!(combat && combat.lockTarget != null && Number(combat.lockProgress) >= 1);
   let soonestReadyS = Infinity;
@@ -1660,7 +1658,7 @@ export function resolveDryFireReadiness(player, state) {
     // Homing tubes only release with a lock; an unlocked tube counts as blocked-by-lock.
     const lockBlocked = w.tracking === 'homing' && !locked;
     const mountLocked = Number.isFinite(w._lockUntil) && simT < w._lockUntil;
-    const blocked = venting || mountLocked || lockBlocked
+    const blocked = mountLocked || lockBlocked
       || (cap != null && cap < costNow)
       || heat >= heatMax;
     if (blocked) { anyBlocked = true; continue; }

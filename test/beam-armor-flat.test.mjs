@@ -137,7 +137,7 @@ test('a held beam pegs, vents every mount, then comes back (production profile)'
   let firedTicks = 0, firstVentTick = null, firedDuringVent = 0;
   const ticks = Math.round(10 / SIM_DT);
   for (let i = 0; i < ticks; i++) {
-    const venting = env.state.simTime < (ship.data.weaponVentUntil || 0);
+    const venting = env.state.simTime < ((ship.data.weapons[0] && ship.data.weapons[0]._lockUntil) || 0);
     tick(env);
     const fired = env.state.combat.beams.length > 0;
     if (fired) firedTicks++;
@@ -159,6 +159,6 @@ test('legacy 47-A profile keeps the vent off for beams too', () => {
   plated(env, 0);
   let firedTicks = 0;
   for (let i = 0; i < 300; i++) { tick(env); if (env.state.combat.beams.length) firedTicks++; }
-  assert.equal(ship.data.weaponVentUntil || 0, 0);
+  assert.equal((ship.data.weapons[0] && ship.data.weapons[0]._lockUntil) || 0, 0);
   assert.equal(firedTicks, 300);
 });

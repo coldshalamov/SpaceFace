@@ -197,8 +197,9 @@ test('releasing the starter trigger produces predictable cooling and reliable re
 test('live NPC starter pulse obeys the same thermal lockout without claiming player presentation', () => {
   const h = starterHarness({ withNpc: true });
   // The NPC keeps the pre-R5 heat (npcWeaponDef), so its lockout opens before the player's R5 vent does.
-  while (!(h.npc.data.weaponVentUntil > h.state.simTime) && h.state.simTime < 12) h.tick();
-  assert.ok(h.npc.data.weaponVentUntil > h.state.simTime,
+  const npcLocked = () => (h.npc.data.weapons || []).some((w) => (w._lockUntil || 0) > h.state.simTime);
+  while (!npcLocked() && h.state.simTime < 12) h.tick();
+  assert.ok(npcLocked(),
     'NPC pulse enters the same live thermal lockout as the player');
   assert.equal(h.vents.filter((event) => event.ownerId === h.npc.id).length, 0,
     'NPC thermal timer does not emit player HUD/audio vent receipts');

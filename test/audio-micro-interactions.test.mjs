@@ -390,11 +390,12 @@ test('dry-fire resolver: unarmed, blocked, cycling, armed', () => {
   };
   assert.equal(resolveDryFireReadiness(dry, { simTime: 0 }).reason, 'blocked');
 
-  const venting = {
+  const staleShipVent = {
     ...armed,
     data: { ...armed.data, weaponVentUntil: 100 },
   };
-  assert.equal(resolveDryFireReadiness(venting, { simTime: 50 }).clack, true, 'a venting trigger is dead');
+  assert.equal(resolveDryFireReadiness(staleShipVent, { simTime: 50 }).clack, false,
+    'retired ship-wide weaponVentUntil is not a lock — per-gun _lockUntil is the one law');
 
   const perGunLocked = {
     ...base,

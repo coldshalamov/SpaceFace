@@ -219,6 +219,25 @@ export const PLAYER_GUN_LOCK_S = 1.2;
 export const FEATHER_BAND = 0.6;
 const FEATHER_DUMP_S = 0.35;
 
+function isMountLocked(w, now) {
+  return !!w && now < (w._lockUntil || 0);
+}
+
+function anyMountLocked(ws, now) {
+  if (!ws) return false;
+  for (let i = 0; i < ws.length; i++) {
+    if (isMountLocked(ws[i], now)) return true;
+  }
+  return false;
+}
+
+function lockAllMounts(ws, until) {
+  if (!ws) return;
+  for (let i = 0; i < ws.length; i++) {
+    if (ws[i]) ws[i]._lockUntil = until;
+  }
+}
+
 // RW-04 slag quench (build_map §30.1): while a Frame Coupler line holds onto cryo ice, the
 // rock is a heat sink. Every mount sheds at the authored rate, the rock's cold reserve pays
 // for it, and the heat lands on the rock through the ordinary environment material owner —
@@ -1103,8 +1122,8 @@ export const weapons = {
           }
         }
         applyCryoQuench(state, e, dt, quenchHooks);
-        // Forced-vent lockout (player only) — see WEAPON_VENT_S. Runs after the normal cooldown so a
-        // freshly-pegged gun trips the vent this tick.
+        // Forced-vent lockout — see WEAPON_VENT_S / PLAYER_GUN_LOCK_S. Runs after the normal
+        // cooldown so a freshly-pegged gun trips the vent this tick.
         this._tickVent(e, dt, state);
         // Missile lock build/decay lives on the ship's combat block.
         this._tickLock(e, dt, state);
@@ -1154,7 +1173,8 @@ export const weapons = {
 
   // Forced heat vent: the instant any weapon pegs heatMax, lock every weapon out for
   // WEAPON_VENT_S seconds and dump heat fast so the guns visibly cool, then come back online. This
-  // is the "2-second vent" rhythm beat. Live NPCs obey the same timer; player-only receipts drive HUD.
+  // is the "2-second vent" rhythm beat. Live NPCs obey the same per-gun `_lockUntil` clock the HUD
+  // reads; player-only receipts drive HUD. The retired ship-wide `weaponVentUntil` is not a law.
   _tickVent(e, dt, state) {
     if (!isWeaponVentEnabled(state || this.state)) return;
     const ws = e.data && e.data.weapons;
@@ -1162,7 +1182,7 @@ export const weapons = {
     const data = e.data;
     const now = state.simTime || 0;
     if (e.id === this.state.playerId) { this._tickPlayerGunHeat(e, ws, data, dt, now); return; }
-    const wasVenting = now < (data.weaponVentUntil || 0);
+    const wasVenting = anyMountLocked(ws, now);
     if (!wasVenting) {
       let pegged = null;
       for (const w of ws) {
@@ -1174,7 +1194,7 @@ export const weapons = {
         this._beginVent(e, state, pegged);
       }
     }
-    const venting = now < (data.weaponVentUntil || 0);
+    const venting = anyMountLocked(ws, now);
     if (venting) {
       for (const w of ws) {
         const def = this._byId.get(w.defId) || {};
@@ -1183,12 +1203,6 @@ export const weapons = {
           w._heat = Math.max(0, w._heat - (heatMax / WEAPON_VENT_S) * WEAPON_VENT_DUMP * dt);
         }
       }
-    } else if (data._weaponVenting && e.id === this.state.playerId) {
-      this.bus.emit('weapons:vent', {
-        ownerId: e.id,
-        phase: 'end',
-        endedAt: now,
-      });
     }
     data._weaponVenting = venting;
   },
@@ -1240,12 +1254,15 @@ export const weapons = {
       });
       return true;
     }
-    if (now < (e.data.weaponVentUntil || 0)) return false;
+    // NPC bank (and a player call with no specific mount): the same `_lockUntil` slot the HUD
+    // reads. Lock every mount so the ship-wide dump still has one law, not a hidden clock.
+    if (anyMountLocked(e.data && e.data.weapons, now)) return false;
     const def = weapon && this._byId.get(weapon.defId) || {};
     const heatMax = weapon
       ? (weapon.heatMax != null ? weapon.heatMax : def.heatMax)
       : null;
-    e.data.weaponVentUntil = now + WEAPON_VENT_S;
+    const until = now + WEAPON_VENT_S;
+    lockAllMounts(e.data && e.data.weapons, until);
     e.data._weaponVenting = true;
     if (e.id === this.state.playerId) {
       this.bus.emit('weapons:vent', {
@@ -1253,7 +1270,7 @@ export const weapons = {
         weaponId: weapon && weapon.defId || null,
         phase: 'start',
         startedAt: now,
-        until: e.data.weaponVentUntil,
+        until,
         heat: weapon && Number(weapon._heat) || 0,
         heatMax: Number.isFinite(heatMax) ? heatMax : null,
       });
@@ -1568,9 +1585,6 @@ export const weapons = {
       const bag = e.data;
       bag.gunnerSpinHeldS = firing ? (bag.gunnerSpinHeldS || 0) + dt : 0;
     }
-    // Forced heat vent (player): while venting, all weapons are locked out — projectiles gate on
-    // `firing`, and beams see canFire=false and cool. weaponVentUntil is only ever set for the player.
-    if (firing && (state.simTime || 0) < (e.data.weaponVentUntil || 0)) firing = false;
     if (isPlayer) e.data._triggerHeld = !!firing;
     const cap = typeof e.cap === 'number' ? e.cap : (e.data.derived && e.data.derived.cap) || 0;
     let capLeft = cap;
@@ -1598,8 +1612,9 @@ export const weapons = {
         capLeft = this._serviceEmergent(e, w, def, firing, capLeft, state, aimAngle);
         continue;
       }
-      // R5: the overheated gun alone is locked (player); the rest of the bank keeps firing.
-      if (isPlayer && (state.simTime || 0) < (w._lockUntil || 0)) continue;
+      // One law: a mount whose `_lockUntil` is in the future does not fire. Player R5 locks
+      // only the pegged gun; NPC vent stamps every mount.
+      if ((state.simTime || 0) < (w._lockUntil || 0)) continue;
       const continuous = w.continuous != null ? w.continuous : def.continuous;
       // DEPLOY verb (SF-10 vector mine): a third fire path alongside projectile + beam. It lobs a
       // deployable that later detonates into a radial impulse; the weapon spends cap/heat here.
@@ -3364,7 +3379,7 @@ function npcWeaponsNeedTick(e, state) {
   const data = e && e.data;
   const plant = data && data.momentumSinkPlant;
   if (plant && plant.active) return true;
-  if (data && data.weaponVentUntil && (state && state.simTime || 0) < data.weaponVentUntil) return true;
+  if (anyMountLocked(data && data.weapons, (state && state.simTime) || 0)) return true;
   // A live missile lock is mid-bleed business: a darkened target's lock decays on the cloak
   // window inside _tickLock, so the ship cannot sleep through it — and _publishIncomingLock
   // must see the drop or the player's MISSILE LOCK warning stays lit for good.

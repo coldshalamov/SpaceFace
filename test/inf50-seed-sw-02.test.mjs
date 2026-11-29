@@ -156,7 +156,12 @@ function tape(h) {
   h.gun._heat = 0;
   h.gun.heatMax = 1e6;
   h.player.cap = 100000;
-  if (h.player.data) h.player.data.weaponVentUntil = 0;
+  if (h.player.data) {
+    h.player.data.weaponVentUntil = 0;
+    if (Array.isArray(h.player.data.weapons)) {
+      for (const w of h.player.data.weapons) w._lockUntil = 0;
+    }
+  }
   const startCap = h.player.cap;
   let shots = 0;
   const onFire = (payload) => {
