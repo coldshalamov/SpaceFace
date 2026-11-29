@@ -334,7 +334,12 @@ test('authored travelCeiling keeps cross-map travel unchanged after the nimble-r
     drive_gravimetric_m: 225,
     drive_pulse_plate_m: 715,
     drive_torch_l: 1120,
-    drive_field_sail_m: 190,
+    // TUNE-3 — the sail's fixture entry is the ONE deliberate move: 190 was the pre-TUNE-REDS-1
+    // number and it sat barely above the drive's own 165 combat cruise, which reads as "no travel
+    // drive at all" on the one hull (the Ranger surveyor) built for long-range cruise. 300 is
+    // authored (1.82x its own cruise, 1.43x the fastest fight speed in the catalogue) while every
+    // other drive keeps its cross-map number untouched.
+    drive_field_sail_m: 300,
   };
   for (const [id, ceiling] of Object.entries(beforeRescale)) {
     assert.equal(
@@ -343,6 +348,29 @@ test('authored travelCeiling keeps cross-map travel unchanged after the nimble-r
       `${id}: travelCeiling must stay ${ceiling} so cross-map travel is unchanged`,
     );
   }
+});
+
+test('TUNE-3: the sail out-travels every drive\'s combat cruise, and the ladder above it is intact', () => {
+  // The sail's "long-range cruise" identity in one assertion: its travel ceiling clears the FASTEST
+  // fight speed in the catalogue, so a sail hull crossing a map is never overtaken by any ship at
+  // full fight throttle — while still sitting where a sail belongs on the ladder: above the
+  // gravimetric pair, below the plate and the torches.
+  const sail = resolveTravelCeiling(PROPULSION_PROFILES.drive_field_sail_m);
+  const fastestCombat = Math.max(...Object.values(PROPULSION_PROFILES)
+    .filter((p) => p.id !== PROPULSION_PROFILES.drive_field_sail_m.id)
+    .map((p) => p.combatSpeed || p.maxSpeed || 0));
+  assert.ok(sail >= 300, `the sail travel ceiling ${sail} restores the ~300 long-range number`);
+  assert.ok(sail > fastestCombat,
+    `sail travel ${sail} must clear the fastest fight speed in the catalogue (${fastestCombat}) — long-range identity`);
+  assert.ok(sail > resolveTravelCeiling(PROPULSION_PROFILES.drive_gravimetric_s),
+    'the sail out-travels the short-leg gravimetric field drive');
+  assert.ok(sail < resolveTravelCeiling(PROPULSION_PROFILES.drive_pulse_plate_m),
+    'the pulse plate still out-travels the sail (D5 ladder: plate > sail > gravimetric)');
+  assert.ok(sail < resolveTravelCeiling(PROPULSION_PROFILES.drive_torch_l),
+    'the torch still out-travels everything, sail included');
+  // And it stays a TRAVEL axis, not a fight axis: combat cruise is untouched by this change.
+  assert.equal(PROPULSION_PROFILES.drive_field_sail_m.combatSpeed, 165,
+    'the sail still fights at 165 — travel and combat are separate axes (D5)');
 });
 
 test('every resolved ceiling stays inside the engineering bound', () => {

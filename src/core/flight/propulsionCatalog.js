@@ -379,8 +379,14 @@ export const PROPULSION_PROFILES = Object.freeze({
     solverSpeedLimit: INF,
     precisionSpeed: 87,
     combatSpeed: 165,
-    // Travel is its own axis; the sail's authored cross-map ceiling stays where it was.
-    travelCeiling: 190,
+    // TUNE-3 — travel is its own authored axis (D5), and the sail's identity is LONG-RANGE CRUISE:
+    // it is the slowest hull in a knife fight and one of the fastest to cross a map. 300 is
+    // authored here, not derived: 1.82x this drive's own 165 combat cruise and 1.43x the fastest
+    // combat cruise in the catalogue (reaction S, 210), so a sail ship out-travels every drive's
+    // fight speed while a torch still out-travels it by miles (D5 ship identity). Do not rescale it
+    // with combatSpeed — that is exactly what put the sail at 190 next to a 165 fight and took the
+    // long-range identity away from the one hull (the Ranger surveyor) that exists for it.
+    travelCeiling: 300,
     resources: {
       idleEnergyPerS: 0.08,
       heatPerAccel: 0.004,
