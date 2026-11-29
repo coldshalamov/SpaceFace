@@ -327,7 +327,9 @@ test('every public starter kit kills fodder inside the profile budget', () => {
     assert.ok(weapon && weapon.dps > 0, `kit ${kitId} mounts a real gun`);
     for (const enemyId of SWARM_FEEL_PROFILE.fodder.ids) {
       const def = byEnemy.get(enemyId);
-      const hull = Math.max(1, Math.round(def.hull * SWARM_FEEL_PROFILE.fodder.hullMult));
+      // The runtime rule (waveMaterialization.applySwarmFeelSpec): the minHull floor applies too.
+      const hull = Math.max(SWARM_FEEL_PROFILE.fodder.minHull || 1,
+        Math.round(def.hull * SWARM_FEEL_PROFILE.fodder.hullMult));
       const ttk = hull / weapon.dps;
       table.push({ kit: kitId, weapon: weapon.id, enemy: enemyId, ttk: +ttk.toFixed(3) });
       assert.ok(ttk <= SWARM_FEEL_PROFILE.fodder.killSAtMidRange,
