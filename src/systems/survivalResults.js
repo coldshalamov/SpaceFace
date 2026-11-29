@@ -755,10 +755,6 @@ export const survivalResults = {
     const run = liveSurvivalRun(this.state);
     if (!run) return;
     if (payload.key === 'gameSpeed') this._latchSpeedAssist(normalizeGameSpeed(payload.value));
-    if (payload.key === 'adaptiveCombatPace'
-      && this._stuntRules.simulationAssistProfile !== recordSimulationAssistProfile(this.state, run.ruleset, payload.value)) {
-      this._stuntRules.simulationAssistProfile = 'mixed';
-    }
   },
 
   _onTelegraph(payload) {
