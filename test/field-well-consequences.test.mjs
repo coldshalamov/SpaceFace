@@ -111,7 +111,7 @@ test('passive annulus cannot grind-prime or release exit stun for player, NPC, d
 });
 
 for (const author of ['player-deploy', 'enemy-snare', 'machinery', 'external-default']) {
-  test(`${author} retains positive grind and aggregate exit`, () => {
+  test(`${author} retains aggregate exit; only player-deploy grind-primes (SWARM-TRUTH-1)`, () => {
     const t = fixture(); try {
       let field;
       if (author === 'player-deploy') {
@@ -126,7 +126,9 @@ for (const author of ['player-deploy', 'enemy-snare', 'machinery', 'external-def
       }
       assert(field); assert.notEqual(field.wellConsequences?.exitHitstun, false);
       const a = t.spawn('ship', { x: field.center.x + 80, z: 0 }), b = t.spawn('drone', { x: field.center.x + 80, z: 15 });
-      for (let i = 0; i < WELL_GRIND.ticks; i++) t.tick([a, b]); assert.equal(t.grinds().length, 1);
+      for (let i = 0; i < WELL_GRIND.ticks; i++) t.tick([a, b]);
+      // SWARM-TRUTH-1: well:grind priming only from player-owned fields.
+      assert.equal(t.grinds().length, author === 'player-deploy' ? 1 : 0);
       a.pos.x = b.pos.x = 10000; t.tick([a, b]); assert.equal(t.hits().length, 2);
       assert(t.hits().every(e => e.p.deltaV > 0));
     } finally { t.close(); }
@@ -157,11 +159,12 @@ export function ordinaryOverlap(owner = fields) {
     a.pos.x = b.pos.x = 10000; t.tick([a, b]); return { values, events: t.events };
   } finally { t.close(); }
 }
-test('multiple default-on Wells retain one aggregate through expiry and last-effective attribution', () => {
+test('multiple default-on Wells retain one aggregate through expiry and last-effective attribution (enemy well does not grind-prime)', () => {
   const result = ordinaryOverlap(); assert(result.values.every(row => row.hits === 0));
   const grinds = result.events.filter(e => e.name === 'well:grind'), hits = result.events.filter(e => e.name === 'combat:hitstunImpulse');
-  assert.equal(grinds.length, 1); assert.equal(grinds[0].p.tick, 24); assert.equal(hits.length, 2);
-  assert(hits.every(e => e.p.tick === 36 && e.p.attackerId === grinds[0].p.bId));
+  // Well 'a' (player-owned) expires at 0.2s (12 ticks < 24); well 'b' is enemy-owned so it never grind-primes (SWARM-TRUTH-1).
+  assert.equal(grinds.length, 0); assert.equal(hits.length, 2);
+  assert(hits.every(e => e.p.tick === 36));
 });
 
 test('mixed passive/active debt excludes only passive jointly-clamped contribution, independent of registration order', () => {

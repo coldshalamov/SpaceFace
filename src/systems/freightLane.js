@@ -31,8 +31,9 @@ import {
 } from '../core/physicsAuthority.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { readPlayerAssistChain, readRecentImpulseProvenance, UNCAUSED_HULL_SHARE } from '../combat/impulseKernel.js';
 import { SWARM_FEEL_PROFILE } from '../data/swarmFeelProfile.js';
+import { SWARM_RULESET } from '../data/swarmMode.js';
 import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_FIGHT_RADIUS } from './swarmArena.js';
 
 // ---- authored constants (packet A01-02 / Lane 2) ----------------------------
@@ -312,42 +313,56 @@ export function createFreightLaneDirector(ctx) {
     const isShip = target.type === 'ship' || target.type === 'drone';
 
     // Credit: a thrown/shoved body inside the provenance window belongs to the actor.
+    const swarmRun = !!(state.run && state.run.kind === 'survival' && state.run.ruleset === SWARM_RULESET);
+    const playerChain = !isPlayer ? readPlayerAssistChain(target, state, { observeOnly: true }) : null;
     const provenance = readRecentImpulseProvenance(target, tick, FREIGHT_THROW_PROVENANCE_TICKS);
-    const attackerId = provenance && provenance.actorId != null
-      ? provenance.actorId
-      : (armed && armed.arenaId) || FOUNDRY_ARENA_ID;
+    const attackerId = playerChain != null
+      ? state.playerId
+      : (provenance && provenance.actorId != null
+        ? provenance.actorId
+        : (armed && armed.arenaId) || FOUNDRY_ARENA_ID);
+    // SWARM-TRUTH-1: in Swarm, the freight lane is lethal to enemies ONLY when the player
+    // put the body there (thrown, rammed, roped, fielded, shot within the assist-chain window).
+    // Unplaced enemies are still shoved aside with capped non-lethal bump damage.
+    const unplacedSwarmEnemy = swarmRun && !isPlayer && !playerChain;
 
     const k = kernel();
     if (isShip && k && typeof k.routeDamage === 'function') {
       const mass = positiveMass(target);
       const hullMax = Math.max(1, finite(target.hullMax, finite(target.hull, 1)));
-      const damage = isPlayer
+      const hullNow = Math.max(0, finite(target.hull, hullMax));
+      let damage = isPlayer
         ? hullMax * FREIGHT_PLAYER_HULL_FRACTION
         : (mass <= FREIGHT_LIGHT_KILL_MASS_T
-          ? Math.max(1, finite(target.hull) + 1)
+          ? Math.max(1, hullNow + 1)
           : hullMax * FREIGHT_HEAVY_HULL_FRACTION);
-      const packet = scalarHitToDamagePacket({
-        damage,
-        damageType: 'kinetic',
-        pos: { x: finite(target.pos && target.pos.x), z: finite(target.pos && target.pos.z) },
-        // A container is a wall, not a warhead: the authored hull fraction lands on the hull,
-        // nothing is diverted into a subsystem share.
-        subsystemShare: 0,
-        source: {
-          kind: 'collision_freight',
-          weaponId: null,
-          impulseProvenance: provenance ? provenance.tag : null,
-          freightString: rec.id,
-        },
-      });
-      packet.shieldBypass = 1;
-      packet.flags = { allowAnyTarget: true, ignoreFriendlyFire: true, structuralHull: true };
-      k.routeDamage({
-        attackerId,
-        targetId: target.id,
-        packet,
-        origin: { kind: 'collision', id: rec.id },
-      });
+      if (unplacedSwarmEnemy) {
+        damage = Math.min(damage, hullMax * UNCAUSED_HULL_SHARE, Math.max(0, hullNow - 1));
+      }
+      if (damage > 0) {
+        const packet = scalarHitToDamagePacket({
+          damage,
+          damageType: 'kinetic',
+          pos: { x: finite(target.pos && target.pos.x), z: finite(target.pos && target.pos.z) },
+          // A container is a wall, not a warhead: the authored hull fraction lands on the hull,
+          // nothing is diverted into a subsystem share.
+          subsystemShare: 0,
+          source: {
+            kind: 'collision_freight',
+            weaponId: null,
+            impulseProvenance: playerChain ? playerChain.rootVerb : (provenance ? provenance.tag : null),
+            freightString: rec.id,
+          },
+        });
+        packet.shieldBypass = 1;
+        packet.flags = { allowAnyTarget: true, ignoreFriendlyFire: true, structuralHull: true };
+        k.routeDamage({
+          attackerId,
+          targetId: target.id,
+          packet,
+          origin: { kind: 'collision', id: rec.id },
+        });
+      }
     }
     if (isShip || (target.type && FREIGHT_LOOSE_TYPES.has(target.type))) {
       const sdir = rec && rec.dir === -1 ? -1 : 1;
@@ -357,7 +372,7 @@ export function createFreightLaneDirector(ctx) {
         containerId: member.id,
         targetId: target.id,
         targetType: target.type,
-        killed: isShip && !isPlayer && positiveMass(target) <= FREIGHT_LIGHT_KILL_MASS_T,
+        killed: isShip && !isPlayer && !unplacedSwarmEnemy && positiveMass(target) <= FREIGHT_LIGHT_KILL_MASS_T,
         player: isPlayer,
         creditActorId: attackerId,
         t: simTimeOf(state),

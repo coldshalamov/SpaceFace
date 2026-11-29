@@ -4,6 +4,11 @@
 // Primed sympathetic chains stay on the impulse-charge owner.
 
 import { THROW_CLASS_MAX_MASS } from '../data/survivalWaves.js';
+import {
+  ASSIST_CHAIN_MAX_HOPS,
+  isPlayerOwnedActor,
+  readPlayerAssistChain,
+} from './impulseKernel.js';
 
 const HEAVY_CLASSES = new Set(['capital', 'heavy', 'station']);
 
@@ -14,7 +19,31 @@ export const LIGHT_COOKOFF = Object.freeze({
   impulse: 160,
 });
 
-export function lightCookoffEligible(state, victim) {
+/**
+ * Resolve the player-rooted assist chain that authorises a light cook-off, or null if the
+ * death was not rooted in a deliberate player verb (or already reached the hop ceiling).
+ */
+export function resolveLightCookoffChain(state, victim, killerId = null) {
+  if (!state || state.playerId == null) return null;
+  const existing = victim ? readPlayerAssistChain(victim, state, { observeOnly: true }) : null;
+  if (existing) {
+    return existing.hops < ASSIST_CHAIN_MAX_HOPS ? existing : null;
+  }
+  if (isPlayerOwnedActor(state, killerId)) {
+    const now = Number.isFinite(state.simTime) ? state.simTime : ((state.tick | 0) / 60);
+    return Object.freeze({
+      rootActorId: state.playerId,
+      rootVerb: killerId === state.playerId ? 'weapon_hit' : 'player_charge',
+      startedAt: now,
+      startedTick: state.tick | 0,
+      hasSimTime: Number.isFinite(state.simTime),
+      hops: 0,
+    });
+  }
+  return null;
+}
+
+export function lightCookoffEligible(state, victim, opts = null) {
   const run = state && state.run;
   if (!run || run.kind !== 'survival') return false;
   if (!victim || (victim.type !== 'ship' && victim.type !== 'drone')) return false;
@@ -27,6 +56,9 @@ export function lightCookoffEligible(state, victim) {
   if (data.shipClass && HEAVY_CLASSES.has(data.shipClass)) return false;
   const mass = Number(victim.mass);
   if (!Number.isFinite(mass) || mass <= 0 || mass > LIGHT_COOKOFF.massAtMost) return false;
+  if (opts && opts.requirePlayerRoot === true) {
+    return resolveLightCookoffChain(state, victim, opts.killerId) !== null;
+  }
   return true;
 }
 

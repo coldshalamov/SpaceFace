@@ -23,10 +23,11 @@
 //
 // Determinism: arm/trigger timers use state.simTime only; no Math.random / wall clock.
 import { scalarHitToDamagePacket, npcCrossfireAdmits } from '../combat/damage.js';
-import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { currentChainWreckWitness, isThrownMassTag } from '../combat/killCausality.js';
 import { Masks } from '../core/entity.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isSwarmSpecialistRun } from '../data/swarmSpecialists.js';
 import { swarmMineMagnetRange } from './playerModifiers.js';
 
@@ -399,6 +400,8 @@ export const mines = {
     const grace = playerOrdnance
       && (now - (Number(data.playerThrown === true ? data.thrownAt : data.pushedAt) || 0)) < MINE_THROW_GRACE_S;
     const playerId = state.playerId;
+    const swarmArenaMine = !playerOrdnance && ownerId === 'survival-arena'
+      && state.run && state.run.kind === 'survival' && state.run.ruleset === SWARM_RULESET;
     let best = null;
     let bestDistance = Infinity;
     const source = (state.entityIndex && state.entityIndex.shipLike) || state.entityList || [];
@@ -409,6 +412,12 @@ export const mines = {
         if (grace && e.id === playerId) continue;
       } else {
         if (e.id === ownerId) continue;
+        // SWARM-TRUTH-1: Swarm arena mines (ownerId 'survival-arena') are lethal to enemy ships
+        // ONLY when the player put the body there (thrown, rammed, roped, fielded, shot within
+        // the assist-chain window), or threw/pushed/struck the mine itself.
+        if (swarmArenaMine && e.id !== playerId && !readPlayerAssistChain(e, state, { observeOnly: true })) {
+          continue;
+        }
         // Pirate ordnance has IFF only as honest as its owner: a reckless owner's mine trips on a
         // same-team hull (the crossfire admission owns the lawful/civilian/player exclusions); a
         // disciplined owner's mine still ignores teammates.
@@ -521,12 +530,13 @@ export const mines = {
       source: { kind: 'mine', id: mine.id, weaponId: 'mine_layer' },
     });
     // allowAnyTarget not required for ships; mines themselves use hull via projectile:hit path.
+    const arenaPlayerAssisted = data.ownerId === 'survival-arena' && victim && victim.id !== state.playerId
+      && state.playerId != null && readPlayerAssistChain(victim, state, { observeOnly: true }) != null;
     const request = {
-      // A mine in the player's custody (thrown or field-turned) pays the player's credit;
-      // a loyal one stays its layer's ordnance. A strike names its own attacker: the pilot
-      // whose hurled mass set the charge off.
+      // A mine in the player's custody (thrown or field-turned) or an arena mine tripped by a
+      // body the player put there pays the player's credit; a loyal one stays its layer's ordnance.
       attackerId: opts && opts.attackerId != null ? opts.attackerId
-        : (data.playerThrown === true || data.playerPushed === true) ? state.playerId
+        : (data.playerThrown === true || data.playerPushed === true || arenaPlayerAssisted) ? state.playerId
           : data.ownerId != null ? data.ownerId : mine.id,
       targetId: victim.id,
       packet,

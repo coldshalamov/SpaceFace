@@ -89,13 +89,13 @@ export const SWARM_FEEL_PROFILE = Object.freeze({
     shockwaveMaxDv: 70,
   }),
 
-  // AUDIT C1/C2 — the screen fills with fodder, not HP. Fodder hulls spawn killable in
-  // ≤0.5 s for every Swarm starter kit's primary at mid range; shields and armor are zeroed
-  // so nothing on a fodder frame gates a bullet. Non-fodder hulls keep authored stats —
-  // formidable is never HP.
+  // AUDIT C1/C2 + SWARM-TRUTH-1 — fodder dies crisply to every starter primary (<=0.5 s TTK)
+  // while holding enough hull (~25 HP Wasp/Zealot, ~20 HP Dart) that one light cook-off (max
+  // 14 dmg) never one-shots an adjacent pack into an autonomous chain wipe.
   fodder: Object.freeze({
     ids: Object.freeze(['wasp_swarmer', 'choir_zealot', 'detonator_dart']),
-    hullMult: 0.2,
+    hullMult: 0.45,
+    minHull: 20,
     shield: 0,
     armor: 0,
     killSAtMidRange: 0.5,

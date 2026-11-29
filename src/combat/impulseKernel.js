@@ -3,15 +3,187 @@
 // This module computes identity and receipts only. It never mutates entity motion, health, combat
 // state, or presentation. Runtime consumers must route its outputs through the physics/combat
 // owners. Recent impulse attribution is held in WeakMaps so save/replay entity graphs stay clean.
+import { isTumbling } from './tumbleStatus.js';
 
 const RECENT_IMPULSES = new WeakMap();
 const RECENT_IMPULSE_HISTORY = new WeakMap();
+const ASSIST_CHAINS = new WeakMap();
 const EMPTY_IMPULSE_HISTORY = Object.freeze([]);
 const IMPULSE_PROVENANCE_HISTORY_LIMIT = 16;
 /** Bumped on every recordImpulseProvenance so quiet consumers can wake without WeakMap.size. */
 let IMPULSE_PROVENANCE_GENERATION = 0;
 
 export const IMPULSE_PROVENANCE_MAX_AGE_TICKS = 180;
+
+// SWARM-TRUTH-1: one assist-chain credit law. Deliberate player verbs stamp
+// { rootActorId, rootVerb, startedAt, hops: 0 }; caused collisions, energise-by-contact,
+// thrown rocks, and cook-offs propagate hops + 1 while hops <= 3 and age <= 4 s (+2 s tumbling).
+export const ASSIST_CHAIN_MAX_HOPS = 3;
+export const ASSIST_CHAIN_WINDOW_S = 4;
+export const ASSIST_CHAIN_TUMBLE_BONUS_S = 2;
+
+const PASSIVE_PROVENANCE_TAGS = Object.freeze(new Set([
+  'direct_contact',
+  'environment',
+  'light_cookoff',
+  'sympathetic',
+  'detonator_dart',
+  'material_impact',
+  'npc_body_launch',
+]));
+
+const TETHER_VERB_RE = /^(line_throw|tether_release|massline|rope_throw|thrown|plow_launch|sling|whip|bridle|twin_bridle|monofilament|snarl)/;
+const FIELD_VERB_RE = /^(field_|well_grind|kinetic_catalyst)/;
+const BOOST_RAM_VERB_RE = /^(boost_ram|ram_plate|tow_flail|pilot_kick)/;
+const CHARGE_VERB_RE = /^(impulse_charge|bomb_|hull_burst|player_charge|player_mine|dead_weight)/;
+
+export function classifyDeliberateVerb(tag, _weaponId = null) {
+  const clean = stableTag(tag);
+  if (!clean || PASSIVE_PROVENANCE_TAGS.has(clean)) return null;
+  if (TETHER_VERB_RE.test(clean)) return 'tether_throw';
+  if (FIELD_VERB_RE.test(clean)) return 'power_field';
+  if (BOOST_RAM_VERB_RE.test(clean)) return 'boost_ram';
+  if (CHARGE_VERB_RE.test(clean)) return 'player_charge';
+  return 'weapon_hit';
+}
+
+export function stampAssistChain(entity, input = {}) {
+  if (!entity || typeof entity !== 'object') return null;
+  const rootActorId = input.rootActorId;
+  const rootVerb = stableTag(input.rootVerb);
+  if (rootActorId == null || !rootVerb) return null;
+  const hops = nonNegativeInteger(input.hops);
+  if (hops > ASSIST_CHAIN_MAX_HOPS) return null;
+  const startedAt = Number.isFinite(input.startedAt) ? input.startedAt : null;
+  const startedTick = Number.isFinite(input.startedTick) ? nonNegativeInteger(input.startedTick) : null;
+  if (startedAt == null && startedTick == null) return null;
+
+  const existing = ASSIST_CHAINS.get(entity) || null;
+  if (existing && existing.rootActorId === rootActorId && hops > 0 && existing.hops <= hops) {
+    // Keep a fresher or lower-hop chain from the same root instead of degrading hop 0 to hop 2.
+    const existingFresh = (startedAt != null && existing.startedAt != null
+      && startedAt - existing.startedAt <= ASSIST_CHAIN_WINDOW_S)
+      || (startedTick != null && existing.startedTick != null
+        && (startedTick - existing.startedTick) / 60 <= ASSIST_CHAIN_WINDOW_S);
+    if (existingFresh && existing.hops < hops) return existing;
+  }
+
+  const record = Object.freeze({
+    rootActorId,
+    rootVerb,
+    startedAt: startedAt != null ? startedAt : (startedTick / 60),
+    startedTick: startedTick != null ? startedTick : Math.round(startedAt * 60),
+    hasSimTime: startedAt != null,
+    hops,
+  });
+  ASSIST_CHAINS.set(entity, record);
+  return record;
+}
+
+export function propagateAssistChain(sourceChain, target) {
+  if (!sourceChain || !target || typeof target !== 'object') return null;
+  const nextHops = nonNegativeInteger(sourceChain.hops) + 1;
+  if (nextHops > ASSIST_CHAIN_MAX_HOPS) return null;
+  return stampAssistChain(target, {
+    rootActorId: sourceChain.rootActorId,
+    rootVerb: sourceChain.rootVerb,
+    startedAt: sourceChain.hasSimTime === false ? null : sourceChain.startedAt,
+    startedTick: sourceChain.startedTick,
+    hops: nextHops,
+  });
+}
+
+export function readAssistChain(entity, state, opts = {}) {
+  if (!entity || typeof entity !== 'object') return null;
+  const rec = ASSIST_CHAINS.get(entity) || null;
+  if (!rec) return null;
+  if (rec.hops > ASSIST_CHAIN_MAX_HOPS) {
+    if (!opts.observeOnly) ASSIST_CHAINS.delete(entity);
+    return null;
+  }
+  const tumbling = opts.tumbling === true || (state ? isTumbling(state, entity) : false);
+  const maxAgeS = ASSIST_CHAIN_WINDOW_S + (tumbling ? ASSIST_CHAIN_TUMBLE_BONUS_S : 0);
+  let ageS = 0;
+  if (rec.hasSimTime && Number.isFinite(state && state.simTime)) {
+    ageS = state.simTime - rec.startedAt;
+  } else if (Number.isFinite(state && state.tick)) {
+    ageS = ((state.tick | 0) - rec.startedTick) / 60;
+  } else if (Number.isFinite(state && state.simTime)) {
+    ageS = state.simTime - rec.startedAt;
+  }
+  if (!(ageS >= -1e-6 && ageS <= maxAgeS + 1e-6)) {
+    if (!opts.observeOnly) ASSIST_CHAINS.delete(entity);
+    return null;
+  }
+  return rec;
+}
+
+export function isPlayerOwnedActor(state, actorId) {
+  if (!state || actorId == null || state.playerId == null) return false;
+  if (actorId === state.playerId) return true;
+  if (state.entities && typeof state.entities.get === 'function') {
+    const actor = state.entities.get(actorId);
+    if (actor && (actor.ownerId === state.playerId || actor.data?.ownerId === state.playerId
+      || actor.data?.playerOwned === true || actor.data?.swarmDropTurret === true
+      || actor.data?.swarmFortify != null || actor.data?.looseCannon === true)) return true;
+  }
+  return false;
+}
+
+export function readPlayerAssistChain(entity, state, opts = {}) {
+  if (!entity || !state || state.playerId == null) return null;
+  const playerId = state.playerId;
+  const live = readAssistChain(entity, state, opts);
+  if (live && isPlayerOwnedActor(state, live.rootActorId)) return live;
+  // A body currently latched on or actively tracked by the player's tether is hop-0 player work.
+  const tether = state.player && state.player.tether;
+  const impacts = state.player && state.player.masslineImpacts;
+  if ((tether && tether.active && tether.targetId === entity.id)
+    || (impacts && impacts.tracking && impacts.massId === entity.id)) {
+    const now = Number.isFinite(state.simTime) ? state.simTime : ((state.tick | 0) / 60);
+    return Object.freeze({
+      rootActorId: playerId,
+      rootVerb: 'tether_throw',
+      startedAt: now,
+      startedTick: state.tick | 0,
+      hasSimTime: Number.isFinite(state.simTime),
+      hops: 0,
+    });
+  }
+  return null;
+}
+
+export function clearAssistChain(entity) {
+  if (entity && typeof entity === 'object') ASSIST_CHAINS.delete(entity);
+}
+
+/**
+ * Single Swarm/credit verdict: did a deliberate player verb (or a player-rooted chain within
+ * hops <= 3 and age <= 4 s, +2 s while tumbling) cause this kill?
+ */
+export function isPlayerCreditedKill(state, payload, victim) {
+  const playerId = state && state.playerId;
+  if (playerId == null) return false;
+  if (victim && readPlayerAssistChain(victim, state, { observeOnly: true })) return true;
+  const payloadChain = payload && payload.assistChain;
+  if (payloadChain && isPlayerOwnedActor(state, payloadChain.rootActorId)
+    && nonNegativeInteger(payloadChain.hops) <= ASSIST_CHAIN_MAX_HOPS) {
+    return true;
+  }
+  const killerId = payload && (payload.killerId ?? payload.provenance?.actorId);
+  if (!isPlayerOwnedActor(state, killerId)) return false;
+  const tag = (payload && (payload.provenance?.tag || payload.tag || payload.cause)) || '';
+  if (tag === 'direct_contact' && state.run && state.run.kind === 'survival' && state.run.ruleset === 'swarm') {
+    const player = state.entities && typeof state.entities.get === 'function' ? state.entities.get(playerId) : null;
+    const derived = player && player.data && player.data.derived;
+    const deliberateRam = !!(player && (
+      (player.flags && player.flags.boosting)
+      || (derived && (derived.towFlail || (Number(derived.ramDamageDealtMult) || 0) > 0))
+    ));
+    if (!deliberateRam) return false;
+  }
+  return true;
+}
 
 /** Monotonic generation for quiet-latch wake (tumbleStates RCS discovery). */
 export function impulseProvenanceGeneration() {
@@ -381,6 +553,24 @@ export function recordImpulseProvenance(entity, input = {}) {
   const next = history.slice(Math.max(0, history.length - IMPULSE_PROVENANCE_HISTORY_LIMIT + 1));
   next.push(record);
   RECENT_IMPULSE_HISTORY.set(entity, Object.freeze(next));
+  // SWARM-TRUTH-1: automatically stamp assist-chain root on deliberate verbs, or propagate
+  // an explicit assistChain passed by chain producers (collisions, cook-offs, blasts).
+  // Passive bumps ('direct_contact', 'environment') never open a root chain.
+  if (input.assistChain) {
+    stampAssistChain(entity, input.assistChain);
+  } else if (actorId != null) {
+    const rootVerb = classifyDeliberateVerb(tag, input.weaponId);
+    if (rootVerb) {
+      const hops = Number.isInteger(input.assistHops) ? input.assistHops : 0;
+      stampAssistChain(entity, {
+        rootActorId: actorId,
+        rootVerb,
+        startedAt: Number.isFinite(input.at) ? input.at : null,
+        startedTick: appliedTick,
+        hops,
+      });
+    }
+  }
   return record;
 }
 

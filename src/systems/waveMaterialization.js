@@ -211,7 +211,8 @@ export function applySwarmFeelSpec(spec, enemyId, feel) {
   };
   if (feel.fodder.ids.includes(enemyId)) {
     const baseHull = Number.isFinite(spec.hull) && spec.hull > 0 ? spec.hull : 1;
-    const hull = Math.max(1, Math.round(baseHull * feel.fodder.hullMult));
+    const minHull = Number.isFinite(feel.fodder.minHull) && feel.fodder.minHull > 0 ? feel.fodder.minHull : 1;
+    const hull = Math.max(minHull, Math.round(baseHull * feel.fodder.hullMult));
     spec.hull = hull;
     spec.hullMax = hull;
     spec.shield = feel.fodder.shield;

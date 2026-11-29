@@ -18,16 +18,21 @@ import { queryPhysicalBodies, deliverPhysicalImpulse, schedulePhysicalBlast } fr
 // cooks off at a reduced yield when IT slams. Wells prime on grind through `well:grind`.
 // This system is the SINGLE WRITER of primed state; fields.js only reports the grind.
 import { CHAIN_REACTION, IMPULSE_CHARGES, MASSLINE_COMBOS } from '../data/impulseCharges.js';
-import { LIGHT_COOKOFF, lightCookoffEligible, lightCookoffHits } from '../combat/lightCookoff.js';
+import { LIGHT_COOKOFF, lightCookoffEligible, lightCookoffHits, resolveLightCookoffChain } from '../combat/lightCookoff.js';
 import { addCargo, removeCargo } from './cargo.js';
 import { redirectLiveBomb } from './bombs.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import {
+  ASSIST_CHAIN_MAX_HOPS,
   COLLISION_CONSEQUENCE_LIMITS,
+  isPlayerOwnedActor,
+  propagateAssistChain,
   publishHitstunImpulse,
+  readPlayerAssistChain,
   recordImpulseProvenance,
   resolveHitstunLaw,
   signedHitSide,
+  stampAssistChain,
 } from '../combat/impulseKernel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
@@ -483,6 +488,7 @@ export const impulseCharges = {
       aId: payload.aId,
       bId: payload.bId,
       fieldId: payload.fieldId == null ? null : payload.fieldId,
+      ownerId: payload.ownerId == null ? null : payload.ownerId,
     });
   },
 
@@ -524,12 +530,15 @@ export const impulseCharges = {
     // Snapshot the corpse's position AND object — the id may be dealt to a new hull before
     // update() runs; the object identity cannot be.
     const pos = { x: Number(victim.pos && victim.pos.x) || 0, z: Number(victim.pos && victim.pos.z) || 0 };
+    const killerId = payload.killerId == null ? null : payload.killerId;
+    const assistChain = resolveLightCookoffChain(state, victim, killerId);
     this._pendingDetonations.push({
       id: victim.id,
       ent: victim,
       pos,
       spec,
-      killerId: payload.killerId == null ? null : payload.killerId,
+      killerId,
+      assistChain,
       trigger: 'death',
     });
     // The commit beat fires here, at queue time — not at blast time. The blast resolves on the
@@ -643,7 +652,24 @@ export const impulseCharges = {
       x: Number(rec.pos && rec.pos.x) || 0,
       z: Number(rec.pos && rec.pos.z) || 0,
     };
-    const creditId = killerId === state.playerId ? state.playerId : rec.id;
+    const now = simNow(state);
+    let assistChain = rec.assistChain || null;
+    if (!assistChain && trigger !== 'proximity') {
+      if (ent) assistChain = readPlayerAssistChain(ent, state, { observeOnly: true });
+      if (!assistChain && isPlayerOwnedActor(state, killerId)) {
+        assistChain = Object.freeze({
+          rootActorId: state.playerId,
+          rootVerb: trigger === 'iron_maw_mouth' ? 'tether_throw' : 'weapon_hit',
+          startedAt: now,
+          startedTick: state.tick | 0,
+          hasSimTime: Number.isFinite(state.simTime),
+          hops: 0,
+        });
+      }
+    }
+    const playerRooted = trigger !== 'proximity' && assistChain != null
+      && isPlayerOwnedActor(state, assistChain.rootActorId);
+    const creditId = playerRooted ? state.playerId : rec.id;
     // The doctrine's commit beat precedes the victims' damage receipts: _blastVictims routes
     // combat:damage that completes the cycle into aftermath, so the action cue must already be
     // queued or the four-beat order inverts. Death-triggered blasts already committed when the
@@ -652,6 +678,15 @@ export const impulseCharges = {
       && ent.data.ai.combatDoctrineId === 'detonator_run') {
       this._emitDetonatorCommit(rec.id, pos, trigger);
     }
+    // SWARM-TRUTH-1: detonator_dart chains only propagate from a player-rooted chain.
+    // An unrooted proximity pop or NPC death still hurts hostile targets (e.g. the player)
+    // and kills the dart itself, without friendly-firing or priming its own enemy pack.
+    const dartTeam = ent && ent.team != null ? ent.team : null;
+    const canChain = playerRooted && assistChain.hops < ASSIST_CHAIN_MAX_HOPS;
+    const nextChain = canChain ? Object.freeze({
+      ...assistChain,
+      hops: assistChain.hops + 1,
+    }) : null;
     const result = this._blastVictims(state, {
       pos,
       ownerId: creditId,
@@ -662,6 +697,10 @@ export const impulseCharges = {
       damageMult: 1,
       chargeId: 'detonator_dart',
       excludeId: rec.id,
+      excludeTeam: playerRooted ? null : dartTeam,
+      ignoreFriendlyFire: playerRooted,
+      allowPrime: canChain,
+      assistChain: nextChain,
       originId: rec.id,
       // The dart's own light hull is the mass the hitstun law weighs victims against — a shove
       // that launches a 20-ton warhead into you reads differently than a thrown plate.
@@ -744,12 +783,17 @@ export const impulseCharges = {
       ? state.entities.get(payload && payload.id)
       : null;
     if (!lightCookoffEligible(state, victim)) return;
+    // SWARM-TRUTH-1: light_cookoff only propagates from a player-rooted chain within the hop ceiling.
+    const killerId = payload && (payload.killerId ?? payload.provenance?.actorId);
+    const assistChain = resolveLightCookoffChain(state, victim, killerId);
+    if (!assistChain) return;
     if (!this._pendingCookoffs) this._pendingCookoffs = [];
     if (this._pendingCookoffs.length >= 8) return;
     this._pendingCookoffs.push({
       id: victim.id,
       pos: { x: victim.pos.x, z: victim.pos.z },
-      killerId: payload && payload.killerId,
+      killerId: state.playerId,
+      assistChain,
     });
   },
 
@@ -763,7 +807,9 @@ export const impulseCharges = {
         const neighbors = stickCandidatesNear(state, origin.pos, LIGHT_COOKOFF.radius, this._blastScratch);
         const hits = lightCookoffHits(origin, neighbors, { playerId: state.playerId });
         if (!hits.length) continue;
-        const creditId = origin.killerId === state.playerId ? state.playerId : origin.id;
+        const creditId = state.playerId != null && origin.assistChain
+          && isPlayerOwnedActor(state, origin.assistChain.rootActorId)
+          ? state.playerId : origin.id;
         const hitIds = [];
         const shoves = [];
         for (const hit of hits) {
@@ -771,6 +817,7 @@ export const impulseCharges = {
             ? state.entities.get(hit.id)
             : null;
           if (ent) {
+            if (origin.assistChain) propagateAssistChain(origin.assistChain, ent);
             this._applyBlastImpulse(ent, hit.dirX * hit.impulse, hit.dirZ * hit.impulse, state, creditId, 'light_cookoff');
           }
           const packet = scalarHitToDamagePacket({
@@ -794,6 +841,7 @@ export const impulseCharges = {
           hits: hitIds,
           radius: LIGHT_COOKOFF.radius,
           shoves: freezeImpulseShoves(shoves),
+          ownerId: creditId,
           trigger: 'light_cookoff',
           hostId: origin.id,
         });
@@ -840,14 +888,32 @@ export const impulseCharges = {
   _resolveGrinds(state) {
     const pending = this._pendingGrinds;
     if (!pending || pending.length === 0) return;
+    const now = simNow(state);
     for (let i = 0; i < pending.length; i++) {
       const grind = pending[i];
+      let ownerId = grind.ownerId;
+      if (ownerId == null && grind.fieldId != null && state.fields && state.fields.deployed) {
+        const dep = state.fields.deployed[grind.fieldId];
+        if (dep && dep.ownerId != null) ownerId = dep.ownerId;
+      }
+      // SWARM-TRUTH-1: well:grind priming only from player-owned fields.
+      if (!isPlayerOwnedActor(state, ownerId)) continue;
       const a = state.entities.get(grind.aId);
       const b = state.entities.get(grind.bId);
+      const chain = Object.freeze({
+        rootActorId: state.playerId,
+        rootVerb: 'power_field',
+        startedAt: now,
+        startedTick: state.tick | 0,
+        hasSimTime: Number.isFinite(state.simTime),
+        hops: 0,
+      });
+      if (a && a.id !== state.playerId) stampAssistChain(a, chain);
+      if (b && b.id !== state.playerId) stampAssistChain(b, chain);
       // Both ends, because a grind is a thing two hulls do to each other. `_prime` refuses the
       // player and anything that is not craft, so this cannot cook the player's hull.
-      this._prime(a, state, { byId: grind.bId, reason: 'well_grind' });
-      this._prime(b, state, { byId: grind.aId, reason: 'well_grind' });
+      this._prime(a, state, { byId: state.playerId, reason: 'well_grind', assistChain: chain });
+      this._prime(b, state, { byId: state.playerId, reason: 'well_grind', assistChain: chain });
     }
     pending.length = 0;
   },
@@ -918,11 +984,26 @@ export const impulseCharges = {
     return null;
   },
 
-  _prime(entity, state, { byId = null, reason = 'blast', deltaV = 0, durationS = 0, link = 1 } = {}) {
+  _prime(entity, state, { byId = null, reason = 'blast', deltaV = 0, durationS = 0, link = 1, assistChain = null } = {}) {
     if (!entity || entity.alive === false) return false;
     // The player is never a bomb. B13: "the player is never knocked around" — and never cooked.
     if (entity.id === state.playerId) return false;
     if (entity.type !== 'ship' && entity.type !== 'drone') return false;
+    // SWARM-TRUTH-1: sympathetic primes only propagate from a player-rooted chain within the hop cap.
+    const chain = assistChain || readPlayerAssistChain(entity, state, { observeOnly: true });
+    const playerRooted = (chain && isPlayerOwnedActor(state, chain.rootActorId))
+      || isPlayerOwnedActor(state, byId);
+    if (state.playerId != null && !playerRooted) return false;
+    const hops = chain ? chain.hops : 0;
+    if (hops >= ASSIST_CHAIN_MAX_HOPS) return false;
+    const effectiveChain = chain || (state.playerId != null ? Object.freeze({
+      rootActorId: state.playerId,
+      rootVerb: reason === 'well_grind' ? 'power_field' : 'player_charge',
+      startedAt: simNow(state),
+      startedTick: state.tick | 0,
+      hasSimTime: Number.isFinite(state.simTime),
+      hops: 0,
+    }) : null);
     const existing = this._primed.get(entity);
     if (!existing && this._primedBodies.size >= CHAIN_REACTION.maxPrimedBodies) return false;
     // Tick-quantized so a prime never straddles a frame and two replays of a seed agree exactly.
@@ -933,15 +1014,18 @@ export const impulseCharges = {
       return false; // already cooked; extending is not a second consequence
     }
     this._primed.set(entity, {
-      until, byId, reason,
+      until,
+      byId: state.playerId != null && playerRooted ? state.playerId : byId,
+      reason,
       link: Math.max(1, Math.trunc(link) || 1),
       primedTick: state.tick | 0,
+      assistChain: effectiveChain,
     });
     this._primedBodies.add(entity);
     this.bus.emit('chain:primed', {
       schemaVersion: 1,
       victimId: entity.id,
-      byId,
+      byId: state.playerId != null && playerRooted ? state.playerId : byId,
       reason,
       deltaV,
       durationS,
@@ -979,13 +1063,30 @@ export const impulseCharges = {
   _sympatheticDetonation(entity, rec, state) {
     const link = Math.max(1, Math.trunc(Number(rec && rec.link) || 1));
     if (link > CHAIN_REACTION.maxLinks) return null;
+    // SWARM-TRUTH-1: sympathetic detonation only propagates from a player-rooted chain within hops <= 3.
+    const recChain = (rec && rec.assistChain) || readPlayerAssistChain(entity, state, { observeOnly: true });
+    const playerRooted = (recChain && isPlayerOwnedActor(state, recChain.rootActorId))
+      || isPlayerOwnedActor(state, rec && rec.byId);
+    if (state.playerId != null && !playerRooted) return null;
+    const baseChain = recChain || (state.playerId != null ? Object.freeze({
+      rootActorId: state.playerId,
+      rootVerb: 'player_charge',
+      startedAt: simNow(state),
+      startedTick: state.tick | 0,
+      hasSimTime: Number.isFinite(state.simTime),
+      hops: Math.max(0, link - 1),
+    }) : null);
+    if (baseChain && baseChain.hops >= ASSIST_CHAIN_MAX_HOPS) return null;
+    const nextChain = baseChain ? Object.freeze({ ...baseChain, hops: baseChain.hops + 1 }) : null;
     const def = chargeDef('charge_standard');
     const yieldSpec = CHAIN_REACTION.sympatheticYield;
     const decay = Math.pow(yieldSpec.impulse, link);
     const damageDecay = Math.pow(yieldSpec.damage, link);
     const radius = def.radius * yieldSpec.radius;
     const pos = { x: entity.pos.x, z: entity.pos.z };
-    const ownerId = rec && rec.byId != null ? rec.byId : entity.id;
+    const ownerId = playerRooted && state.playerId != null
+      ? state.playerId
+      : (rec && rec.byId != null ? rec.byId : entity.id);
     const result = this._blastVictims(state, {
       pos,
       ownerId,
@@ -995,6 +1096,8 @@ export const impulseCharges = {
       chargeId: null,
       excludeId: entity.id,
       sourceId: entity.id,
+      assistChain: nextChain,
+      allowPrime: !nextChain || nextChain.hops < ASSIST_CHAIN_MAX_HOPS,
       trigger: 'sympathetic',
       link: link + 1,
     });
@@ -1015,6 +1118,7 @@ export const impulseCharges = {
       hits: result.hits,
       radius,
       shoves: result.shoves,
+      ownerId,
       trigger: 'sympathetic',
       hostId: entity.id,
     });
@@ -1032,6 +1136,14 @@ export const impulseCharges = {
     if (!state || !pos || playerId == null) return null;
     const def = chargeDef('charge_standard');
     const blastPos = { x: pos.x, z: pos.z };
+    const assistChain = isPlayerOwnedActor(state, playerId) ? Object.freeze({
+      rootActorId: state.playerId,
+      rootVerb: 'power_field',
+      startedAt: simNow(state),
+      startedTick: state.tick | 0,
+      hasSimTime: Number.isFinite(state.simTime),
+      hops: 0,
+    }) : null;
     const result = this._blastVictims(state, {
       pos: blastPos,
       ownerId: playerId,
@@ -1043,6 +1155,8 @@ export const impulseCharges = {
       // close range used to self-launch and self-damage through the excludeId hole.
       excludeId: playerId,
       sourceId: null,
+      assistChain,
+      allowPrime: !!assistChain,
       trigger: opts.trigger || 'pilot_combo',
       link: 1,
     });
@@ -1399,6 +1513,14 @@ export const impulseCharges = {
     // channels the anchor's share of it along the tether line instead of the radial direction.
     const combo = this._detectCombo(d, ownerId, state);
     const blastRadius = def.radius * (Number(d.radiusScale) > 0 ? Number(d.radiusScale) : 1);
+    const assistChain = isPlayerOwnedActor(state, ownerId) ? Object.freeze({
+      rootActorId: state.playerId,
+      rootVerb: 'player_charge',
+      startedAt: simNow(state),
+      startedTick: state.tick | 0,
+      hasSimTime: Number.isFinite(state.simTime),
+      hops: 0,
+    }) : null;
     const result = this._blastVictims(state, {
       pos,
       ownerId,
@@ -1418,6 +1540,8 @@ export const impulseCharges = {
       // The plate's host hull is the body that "carried" the bomb: it is the attacker the one
       // hitstun law weighs against each victim's mass, and it is never primed by its own plate.
       sourceId: d.hostId != null ? d.hostId : null,
+      assistChain,
+      allowPrime: !!assistChain,
       aftDrop: !!d.aftDrop,
       propulsionImpulseMult: d.propulsionImpulseMult,
       combo,
@@ -1486,6 +1610,8 @@ export const impulseCharges = {
     const applyBody = ent => {
       if (!ent.alive) return;
       if (opts.excludeId != null && ent.id === opts.excludeId) return;
+      if (opts.excludeTeam != null && ent.team != null && ent.team === opts.excludeTeam
+        && (ent.type === 'ship' || ent.type === 'drone')) return;
       const dx = ent.pos.x - pos.x, dz = ent.pos.z - pos.z;
       const dist = Math.hypot(dx, dz);
       const propulsionOwner = !!(opts.aftDrop && ent.id === ownerId);
@@ -1550,20 +1676,28 @@ export const impulseCharges = {
       if (accepted) {
         hits.push(ent.id);
         considerImpulseShove(shoves, ent.id, dirX, dirZ, magnitude);
+        if (opts.assistChain && ent.id !== state.playerId) {
+          stampAssistChain(ent, opts.assistChain);
+        }
         this._publishBlastHitstun(state, ent, {
           dirX, dirZ, magnitude, ownerId, attackerMass, chargeId: opts.chargeId,
           sourceId: opts.sourceId, trigger: opts.trigger, link, hitPos,
+          assistChain: opts.assistChain || null,
+          allowPrime: opts.allowPrime !== false,
         });
       }
 
       if (BLAST_DAMAGE_TYPES.has(ent.type) && damage > 0) {
+        if (opts.assistChain && ent.id !== state.playerId) {
+          stampAssistChain(ent, opts.assistChain);
+        }
         const packet = scalarHitToDamagePacket({
           damage: damage * falloff * damageMult,
           damageType: 'explosive',
           pos,
           source: { kind: 'impulse_charge', chargeId: opts.chargeId },
         });
-        packet.flags = { ignoreFriendlyFire: true, allowAnyTarget: true };
+        packet.flags = { ignoreFriendlyFire: opts.ignoreFriendlyFire !== false, allowAnyTarget: true };
         this._routeDamage({
           attackerId: ownerId,
           targetId: ent.id,
@@ -1613,6 +1747,7 @@ export const impulseCharges = {
       tag: 'impulse_charge_blast',
       appliedTick: state.tick | 0,
       magnitude: input.magnitude,
+      ...(input.assistChain ? { assistChain: input.assistChain } : {}),
     });
     publishHitstunImpulse(this.bus, {
       source: 'impulse_charge',
@@ -1637,13 +1772,17 @@ export const impulseCharges = {
     // never primed by it — a bomb does not cook the ship it was already stuck to. Past the link
     // ceiling nothing is primed either: a prime that can never answer is a receipt for an event
     // that will not happen.
-    if (law.durationS > 0 && victim.id !== input.sourceId && input.link <= CHAIN_REACTION.maxLinks) {
+    // SWARM-TRUTH-1: only player-rooted chains prime hulls.
+    const primeAllowed = input.allowPrime !== false
+      && (input.assistChain != null || isPlayerOwnedActor(state, input.ownerId));
+    if (primeAllowed && law.durationS > 0 && victim.id !== input.sourceId && input.link <= CHAIN_REACTION.maxLinks) {
       this._prime(victim, state, {
         byId: input.ownerId != null ? input.ownerId : input.sourceId,
         reason: 'blast',
         deltaV,
         durationS: law.durationS,
         link: input.link,
+        assistChain: input.assistChain || null,
       });
     }
     return true;

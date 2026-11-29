@@ -55,7 +55,7 @@ import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { ensureCombatant } from '../combat/runtime.js';
-import { publishHitstunImpulse, readRecentImpulseProvenance, recordImpulseProvenance, signedHitSide } from '../combat/impulseKernel.js';
+import { publishHitstunImpulse, readRecentImpulseProvenance, recordImpulseProvenance, signedHitSide, stampAssistChain } from '../combat/impulseKernel.js';
 import { GRAVITY_MARK_STATUS_ID, PINNED_STATUS_ID, STATUS_DEFS, UNMOORED_STATUS_ID } from '../data/combatDefs.js';
 import { bombDef, resolvedBombDef } from '../data/bombs.js';
 import { bombFieldEnvelope, bombSurfaceFalloff, fillBombViscosityImpulse } from '../combat/bombDynamics.js';
@@ -111,12 +111,14 @@ const AMBIENT_TERRAIN_CONE_DRIFT_CAP_WU_S = 24;
 
 function fieldEnergisesBody(field, targetEntity = null, playerId = null) {
   if (!field) return false;
+  // SWARM-TRUTH-1: only player-owned fields energise ships (or rocks/loose bodies).
+  // Enemy anchor snares and ambient environmental room fields never energise ships
+  // or loose cover into autonomous lethal collision cascades.
   if (field.ownerId != null) {
-    if (playerId != null && field.ownerId === playerId) return true;
-    // An enemy's own anchor/snare well must not energise loose cover rocks into lethal
-    // self-destruct missiles that shatter its own hull and teammates.
-    if (targetEntity && AMBIENT_TERRAIN_TYPES.has(targetEntity.type)) return false;
-    return true;
+    return playerId != null && field.ownerId === playerId;
+  }
+  if (targetEntity && (targetEntity.type === 'ship' || targetEntity.type === 'drone')) {
+    return false;
   }
   return field.tag !== 'environmental' && field.tag !== 'external';
 }
@@ -2625,6 +2627,16 @@ export const fields = {
           if (fieldEnergisesBody(mf[fi], e, playerId)) {
             e.data.energisedUntil = energisedUntil;
             e.data.energisedHop = 0;
+            e.data.energisedBy = mf[fi].ownerId != null ? mf[fi].ownerId : null;
+            if (playerId != null && mf[fi].ownerId === playerId) {
+              stampAssistChain(e, {
+                rootActorId: playerId,
+                rootVerb: 'power_field',
+                startedAt: nowOf(state),
+                startedTick: state.tick | 0,
+                hops: 0,
+              });
+            }
             break;
           }
         }
@@ -2768,6 +2780,7 @@ export const fields = {
               aId: a.id,
               bId: b.id,
               fieldId: pair.fieldId,
+              ownerId: pair.field && pair.field.ownerId != null ? pair.field.ownerId : null,
               ticks: pair.ticks,
               pos: { x: (a.pos.x + b.pos.x) * 0.5, z: (a.pos.z + b.pos.z) * 0.5 },
               tick,
@@ -2870,13 +2883,17 @@ export const fields = {
   _accumulateWellDelta(entity, fieldsList, profile, appliedAccel, dt, state, contributions) {
     if (!entity || entity.id === state.playerId) return;
     if (entity.type !== 'ship' && entity.type !== 'drone') return;
+    const swarmRun = !!(state.run && state.run.kind === 'survival' && state.run.ruleset === 'swarm');
     let exitWell = null, grindWell = null;
     for (const field of fieldsList) {
       if (!field || field.kind !== FIELD_KINDS.WELL || !fieldAffectsBody(field, profile)) continue;
       fieldRawAcceleration(field, entity.pos.x, entity.pos.z, this._wellScratch, entity.vel);
       if (this._wellScratch.ax === 0 && this._wellScratch.az === 0) continue;
-      if (!exitWell && field.wellConsequences?.exitHitstun !== false) exitWell = field;
-      if (!grindWell && field.wellConsequences?.grindPriming !== false) grindWell = field;
+      const playerOwned = state.playerId != null && field.ownerId != null && field.ownerId === state.playerId;
+      // SWARM-TRUTH-1: well:grind priming only from player-owned fields (never enemy anchor snares
+      // or ambient room wells); in Swarm, enemy wells also never exit-tumble enemy ships.
+      if (!exitWell && (playerOwned || !swarmRun) && field.wellConsequences?.exitHitstun !== false) exitWell = field;
+      if (!grindWell && playerOwned && field.wellConsequences?.grindPriming !== false) grindWell = field;
     }
     if (!exitWell && !grindWell) return;
     let rec = this._wellAccum.get(entity);

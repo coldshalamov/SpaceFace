@@ -90,11 +90,10 @@ test('a player kill hop credits the player and publishes a visible blast', () =>
   assert.ok(h.events.some((e) => e.name === 'audio:cue' && e.payload.id === 'sfx_explosion_small'));
 });
 
-test('an NPC kill hop does not steal the player chain', () => {
+test('an unrooted NPC kill does not trigger a light cook-off (SWARM-TRUTH-1)', () => {
   const h = harness({ killerId: 99 });
-  assert.equal(h.damage.length, 1);
-  assert.equal(h.damage[0].attackerId, 2);
-  assert.notEqual(h.damage[0].attackerId, 1);
+  assert.equal(h.damage.length, 0, 'SWARM-TRUTH-1: light_cookoff only propagates from a player-rooted chain');
+  assert.equal(h.events.filter((e) => e.name === 'charge:detonated').length, 0);
 });
 
 test('an isolated death does not fake a blast', () => {

@@ -25,7 +25,7 @@ function ship(id, x, z, { mass = 16, radius = 14, type = 'ship' } = {}) {
   };
 }
 
-function charge(id, x, z, hostId, ownerId = 99) {
+function charge(id, x, z, hostId, ownerId = 1) {
   const e = {
     id, type: 'charge', alive: true, rot: 0,
     pos: { x, z }, prevPos: { x, z }, vel: { x: 0, z: 0 }, radius: 1.2, mass: 0.5,
@@ -144,7 +144,7 @@ test('a primed hull cooks off on ITS next slam, and only inside the prime window
   const b = ship(3, 0, 28);
   const h = harness([a, b]);
 
-  h.system._prime(a, h.state, { byId: b.id, reason: 'blast' });
+  h.system._prime(a, h.state, { byId: 1, reason: 'blast' });
   assert.equal(h.system.isPrimed(a, h.state), true);
 
   // Past the authored window, the prime is gone and the slam is just a slam.
@@ -162,7 +162,7 @@ test('a primed hull cooks off on ITS next slam, and only inside the prime window
     'an expired prime must not cook off');
 
   // Inside the window, the same slam is a cook-off.
-  h.system._prime(a, h.state, { byId: b.id, reason: 'blast' });
+  h.system._prime(a, h.state, { byId: 1, reason: 'blast' });
   h.bus.emit('physics:impact', {
     aId: a.id, bId: b.id, tick: h.state.tick, impulse: 900, dp: 900,
     preSolveClosingSpeed: COLLISION_CONSEQUENCE_LIMITS.tumbleDeltaV + 30,
@@ -180,18 +180,18 @@ test('the chain is finite: yield decays with link depth and stops at the authore
   const b = ship(3, 0, 28);
   const h = harness([a, b]);
 
-  const first = h.system._sympatheticDetonation(a, { byId: b.id, link: 1 }, h.state);
+  const first = h.system._sympatheticDetonation(a, { byId: 1, link: 1 }, h.state);
   const firstImpulse = h.impulses.length ? Math.hypot(h.impulses[0].impulse.x, h.impulses[0].impulse.z) : 0;
   assert.ok(first && firstImpulse > 0, 'fixture sanity: link 1 produces a blast');
 
   h.impulses.length = 0;
-  h.system._sympatheticDetonation(a, { byId: b.id, link: 2 }, h.state);
+  h.system._sympatheticDetonation(a, { byId: 1, link: 2 }, h.state);
   const secondImpulse = h.impulses.length ? Math.hypot(h.impulses[0].impulse.x, h.impulses[0].impulse.z) : 0;
   assert.ok(secondImpulse > 0 && secondImpulse < firstImpulse,
     `${PHYSICAL} — each link answers with less than the one before it, so a chain ends on its own arithmetic and not on a clamp`);
 
   h.impulses.length = 0;
-  const beyond = h.system._sympatheticDetonation(a, { byId: b.id, link: CHAIN_REACTION.maxLinks + 1 }, h.state);
+  const beyond = h.system._sympatheticDetonation(a, { byId: 1, link: CHAIN_REACTION.maxLinks + 1 }, h.state);
   assert.equal(beyond, null, 'past the authored ceiling a chain stops');
   assert.equal(h.impulses.length, 0, 'and produces no blast at all');
 });
@@ -206,16 +206,26 @@ test('the player is never primed and never cooks off', () => {
   assert.equal(h.system.isPrimed(player, h.state), false);
 });
 
-test('a well grind primes both hulls it ground together', () => {
+test('a player-owned well grind primes both hulls it ground together; enemy/unowned grinds do not (SWARM-TRUTH-1)', () => {
   const a = ship(2, 0, 0);
   const b = ship(3, 0, 26);
   const h = harness([a, b]);
 
-  h.bus.emit('well:grind', { schemaVersion: 1, aId: a.id, bId: b.id, fieldId: 'field_well_test', ticks: 24 });
+  // Enemy or unowned well:grind must not prime hulls.
+  h.bus.emit('well:grind', { schemaVersion: 1, aId: a.id, bId: b.id, fieldId: 'enemy_snare', ownerId: 99, ticks: 24 });
+  step(h);
+  assert.equal(h.events.filter((e) => e.name === 'chain:primed').length, 0,
+    'SWARM-TRUTH-1: non-player well:grind does not prime hulls');
+  assert.equal(h.system._sympatheticDetonation(a, { byId: 99, link: 1 }, h.state), null,
+    'SWARM-TRUTH-1: unrooted sympathetic detonation does not propagate');
+
+  // Player-owned well:grind primes both hulls with player credit.
+  h.bus.emit('well:grind', { schemaVersion: 1, aId: a.id, bId: b.id, fieldId: 'field_well_test', ownerId: 1, ticks: 24 });
   step(h);
 
   const primed = h.events.filter((e) => e.name === 'chain:primed');
   assert.equal(primed.length, 2,
-    `${CONSEQUENCES} — two hulls a well has been grinding together are one cooked clump, not two bystanders`);
+    `${CONSEQUENCES} — two hulls a player well has been grinding together are one cooked clump, not two bystanders`);
   assert.deepEqual(primed.map((e) => e.payload.reason), ['well_grind', 'well_grind']);
+  assert.deepEqual(primed.map((e) => e.payload.byId), [1, 1]);
 });

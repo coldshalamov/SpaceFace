@@ -11,21 +11,26 @@ import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isRecovering, readTumbleStatus } from '../combat/tumbleStatus.js';
 import { bodyLife, evidenceForConsequenceLive } from '../combat/stuntEvidence.js';
 import {
+  ASSIST_CHAIN_MAX_HOPS,
   COLLISION_CONSEQUENCE_LIMITS,
   HEAVY_AS_TERRAIN_MASS,
   hitstunAttackerMassForCollision,
+  isPlayerOwnedActor,
   isWorldHitstunBody,
   holdImpulseProvenance,
   IMPULSE_PROVENANCE_MAX_AGE_TICKS,
   isKickStampSpent,
   markKickStampSpent,
+  propagateAssistChain,
   publishHitstunImpulse,
   readKickStamp,
+  readPlayerAssistChain,
   readRecentImpulseProvenance,
   readRecentImpulseProvenanceHistory,
   recordImpulseProvenance,
   resolveCollisionConsequence,
   signedHitSide,
+  stampAssistChain,
 } from '../combat/impulseKernel.js';
 import { appendCombatTrace } from '../combat/trace.js';
 import { combatFlag, massline2Flag } from '../data/featureFlags.js';
@@ -500,10 +505,29 @@ export const collisionConsequences = {
     _consequenceArgs.preSolveClosingSpeed = payload.preSolveClosingSpeed;
     // R11 / D19: no cause on either body and no active player strike → a bump, not a kill.
     _consequenceArgs.uncaused = isUncausedContact(state, target, other, provenance, ramPlate, pilotDealtMult);
-    // Hand-off (03 §5, measured at two hops so SWING-01 holds): a body struck by a caused contact is
-    // energised in turn for 3 s, so the pack
-    // a thrown body bowls into keeps colliding with consequence; the chain stops after two hand-offs.
-    if (!_consequenceArgs.uncaused) energiseByContact(state, target, other);
+    // SWARM-TRUTH-1: stamp boost_ram hop 0 on deliberate player rams and propagate player-rooted
+    // assist chains across caused collisions and energise-by-contact while hops <= 3.
+    let propagatedChain = null;
+    if (!_consequenceArgs.uncaused) {
+      const now = Number(state.simTime) || 0;
+      const deliberatePlayerRam = other.id === state.playerId
+        && !isPassivePlayerBump(state, target, other, provenance, ramPlate);
+      if (deliberatePlayerRam) {
+        propagatedChain = stampAssistChain(target, {
+          rootActorId: state.playerId,
+          rootVerb: ramPlate ? 'boost_ram' : 'boost_ram',
+          startedAt: now,
+          startedTick: tick,
+          hops: 0,
+        });
+      } else {
+        const otherChain = readPlayerAssistChain(other, state, { observeOnly: true });
+        if (otherChain) {
+          propagatedChain = propagateAssistChain(otherChain, target);
+        }
+      }
+      energiseByContact(state, target, other, deliberatePlayerRam, propagatedChain);
+    }
     if (strikerLoose) {
       _strikeArgs.strikerMass = positiveMass(other);
       _strikeArgs.closingSpeed = payload.preSolveClosingSpeed;
@@ -529,6 +553,7 @@ export const collisionConsequences = {
           tag,
           appliedTick: tick,
           magnitude: receipt.exchangedMomentum,
+          ...(propagatedChain ? { assistChain: propagatedChain } : {}),
         });
         hitProvenance = Object.freeze({ ...receipt.provenance, appliedTick: tick });
       }
@@ -1250,13 +1275,33 @@ function causalProvenanceShadowsOnlyRope(causalProvenance) {
 const UNCAUSED_DRIFT_SPEED_WU_S = 28;
 const PLAYER_PASSIVE_RAM_SPEED_WU_S = 18;
 
+function isSwarmRun(state) {
+  const run = state && state.run;
+  return !!(run && run.kind === 'survival' && run.ruleset === 'swarm');
+}
+
+function hasPlayerAssistOnBody(state, entity, provenance = null) {
+  if (!state || !entity || state.playerId == null) return false;
+  if (readPlayerAssistChain(entity, state, { observeOnly: true }) != null) return true;
+  if (provenance && isPlayerOwnedActor(state, provenance.actorId)
+    && provenance.tag && provenance.tag !== 'direct_contact' && provenance.tag !== 'environment') {
+    return true;
+  }
+  return false;
+}
+
 function isPassiveLooseBody(state, entity, now) {
   if (!entity) return true;
   const type = entity.type;
   if (type !== 'asteroid' && type !== 'wreck' && type !== 'debris'
     && type !== 'payload' && type !== 'cargo_pod') return false;
   const d = entity.data;
-  if (d && Number(d.energisedUntil) > now) return false;
+  if (d && Number(d.energisedUntil) > now) {
+    if (!isSwarmRun(state) || d.energisedBy === state.playerId
+      || readPlayerAssistChain(entity, state, { observeOnly: true }) != null) {
+      return false;
+    }
+  }
   if (d && (d.killMachineAnvilId != null || d.killMachineId != null || d.hazard === true
     || d.machinery === true || d.hazardKind != null || d.hazardType != null
     || d.freightString != null)) return false;
@@ -1268,10 +1313,12 @@ function isPassiveLooseBody(state, entity, now) {
   // bounce, so an AI ship colliding with a resting rock or 6t brood-remain payload kicks that
   // body to 50-100 WU/s post-solve. Any truly thrown, kicked, fielded, or blasted loose body
   // already carries energisedUntil, player tether custody, or non-contact impulse provenance.
+  if (readPlayerAssistChain(entity, state, { observeOnly: true }) != null) return false;
   const prov = readRecentImpulseProvenance(entity, state.tick);
   if (prov) {
-    if (prov.actorId === state.playerId) return false;
-    if (prov.tag && prov.tag !== 'direct_contact' && prov.tag !== 'environment'
+    if (isPlayerOwnedActor(state, prov.actorId)
+      && prov.tag !== 'direct_contact' && prov.tag !== 'environment') return false;
+    if (!isSwarmRun(state) && prov.tag && prov.tag !== 'direct_contact' && prov.tag !== 'environment'
       && prov.tag !== 'starter_pulse_plink') return false;
   }
   return true;
@@ -1285,11 +1332,15 @@ function isPassivePlayerBump(state, target, player, provenance, ramPlate) {
   if (derived && (derived.towFlail || (Number(derived.ramDamageDealtMult) || 0) > 0)) return false;
   if (pilotHas(state, 'juggernaut_ram_plate') || pilotHas(state, 'juggernaut_snowplough')
     || pilotHas(state, 'juggernaut_iron_hull')) return false;
+  if (readPlayerAssistChain(target, state, { observeOnly: true }) != null) return false;
+  if (provenance && isPlayerOwnedActor(state, provenance.actorId)
+    && provenance.tag !== 'direct_contact' && provenance.tag !== 'environment') return false;
+  // SWARM-TRUTH-1: in Swarm, non-boost cruising bumps without Ram Plate / Tow Flail / Juggernaut
+  // are passive cruising bumps — never lethal rams and never assist-chain roots.
+  if (isSwarmRun(state)) return true;
   const pv = player.vel;
   const playerSpeed = pv ? Math.hypot(Number(pv.x) || 0, Number(pv.z) || 0) : 0;
   if (playerSpeed >= PLAYER_PASSIVE_RAM_SPEED_WU_S) return false;
-  if (provenance && provenance.actorId === state.playerId
-    && provenance.tag !== 'direct_contact' && provenance.tag !== 'environment') return false;
   return true;
 }
 
@@ -1312,23 +1363,37 @@ function isContactHazardBody(entity) {
   return false;
 }
 
-// R11 / 03 §5 / ledger D19 — the calm world's safety net. A contact is a mere bump (no kill, no
-// tumble, <= 15 % hull) only when nothing the player or a hazard did is behind it:
-//  - the player is not actively ramming (speed/boost/Ram Plate/Juggernaut);
-//  - the struck body is not touching a hazard (a kill machine's anvil, a crusher, a furnace...);
-//  - static walls/plates/gates, gently drifting rocks/wrecks/payloads, and enemy weak plinks
-//    do not turn incidental navigation bumps into kills (player throws into them stay lethal);
-//  - a charging heavy (boosting mass >= HEAVY_AS_TERRAIN_MASS) bowling a lighter hull IS caused.
+// R11 / 03 §5 / ledger D19 / SWARM-TRUTH-1 — the calm world's safety net. A contact is a mere
+// bump (no kill, no tumble, <= 15 % hull) when nothing deliberate caused it:
+//  - in Swarm, nothing kills an enemy on collision or arena hazard contact unless the player put
+//    one of the bodies there (weapon hit, tether throw, power field, boost ram, player charge, or
+//    a player-rooted chain within 3 hops / 4 s + 2 s tumbling);
+//  - outside Swarm, Adventure contact hazards, loose hulls and charging heavies keep authored law.
 function isUncausedContact(state, target, other, provenance, ramPlate, pilotDealtMult = 1) {
   if (ramPlate || pilotDealtMult !== 1 || !state || target.id === state.playerId) return false;
-  // A hull that lost its helm is a projectile (it was knocked loose by something), and a body on
-  // or just off the player's Line is the player's throw: both are causes.
-  if (isLooseHull(state, target) || isLooseHull(state, other)) return false;
+  const swarm = isSwarmRun(state);
   const line = state.player && state.player.tether;
   const impacts = state.player && state.player.masslineImpacts;
   const lineIds = [line && line.active ? line.targetId : null, impacts && impacts.tracking ? impacts.massId : null];
   if (lineIds.some((id) => id != null && (id === target.id || id === other.id))) return false;
   const now = Number(state.simTime) || 0;
+  if (swarm) {
+    if (other.id === state.playerId) {
+      return isPassivePlayerBump(state, target, other, provenance, ramPlate);
+    }
+    const targetPlayerRooted = hasPlayerAssistOnBody(state, target, provenance)
+      || (target.data && Number(target.data.energisedUntil) > now
+        && target.data.energisedBy === state.playerId);
+    const otherPlayerRooted = hasPlayerAssistOnBody(state, other)
+      || (other.data && Number(other.data.energisedUntil) > now
+        && other.data.energisedBy === state.playerId);
+    if (isContactHazardBody(other)) {
+      return !targetPlayerRooted;
+    }
+    return !(targetPlayerRooted || otherPlayerRooted);
+  }
+  // Non-Swarm (Adventure / authored arena): keep full authored contact physics.
+  if (isLooseHull(state, target) || isLooseHull(state, other)) return false;
   const energisedUntil = Math.max(Number(target.data && target.data.energisedUntil) || 0, Number(other.data && other.data.energisedUntil) || 0);
   if (energisedUntil > now) return false;
   if (isContactHazardBody(other)) return false;
@@ -1356,17 +1421,35 @@ function isUncausedContact(state, target, other, provenance, ramPlate, pilotDeal
 }
 
 const ENERGISED_S = 3;
-const ENERGISED_MAX_HOPS = 2;
-function energiseByContact(state, target, other) {
+const ENERGISED_MAX_HOPS = ASSIST_CHAIN_MAX_HOPS;
+function energiseByContact(state, target, other, playerDeliberateRam = false, propagatedChain = null) {
   if (!target || !target.data || target.id === state.playerId) return;
   const now = Number(state.simTime) || 0;
+  const td = target.data;
+  if (isSwarmRun(state)) {
+    // SWARM-TRUTH-1: in Swarm, energise-by-contact only propagates a player-rooted chain within
+    // hops <= 3 (or stamps hop 0 on a deliberate player boost/ram-plate strike).
+    if (playerDeliberateRam) {
+      td.energisedUntil = now + ENERGISED_S;
+      td.energisedHop = 0;
+      td.energisedBy = state.playerId;
+      return;
+    }
+    if (!propagatedChain || propagatedChain.hops > ENERGISED_MAX_HOPS) return;
+    if (Number(td.energisedUntil) > now && td.energisedBy === state.playerId
+      && (Number(td.energisedHop) || 0) <= propagatedChain.hops) return;
+    td.energisedUntil = now + ENERGISED_S;
+    td.energisedHop = propagatedChain.hops;
+    td.energisedBy = state.playerId;
+    return;
+  }
   const od = other && other.data;
   const otherHop = od && Number(od.energisedUntil) > now ? (Number(od.energisedHop) || 0) : 0;
   if (otherHop >= ENERGISED_MAX_HOPS) return; // the chain stops after ENERGISED_MAX_HOPS hand-offs
-  const td = target.data;
   if (Number(td.energisedUntil) > now && (Number(td.energisedHop) || 0) === 0) return; // keep a direct stamp
   td.energisedUntil = now + ENERGISED_S;
   td.energisedHop = otherHop + 1;
+  if (od && od.energisedBy != null) td.energisedBy = od.energisedBy;
 }
 
 function isRestingBody(entity) {
