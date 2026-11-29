@@ -114,10 +114,11 @@ test('active ORRERY line controls name only the actual bound keys and omit unbou
     yawLeft: ['KeyJ'], yawRight: [], boost: [] });
   state.player = { cargo: { items: {} }, tether: { active: true } };
   state.entities = new Map();
-  // R17: The Line is on right mouse and its keyboard seat — one button with one grammar.
+  // The Line's remappable seat is tether (KeyF in swarmControls / inputContexts; here remapped
+  // to P). RMB is not a binding — `_m2` is a leftover world-gesture flag, not a Line key.
   const line = readOrdnanceModel(state, null)[String(POWER_SLOT.line)];
-  assert.equal(line.key, 'RMB / P');
-  assert.match(line.tip, /Hold P.*I REEL.*J ORBIT/);
+  assert.equal(line.key, 'P');
+  assert.match(line.tip, /Hold P to reel in · J ORBIT/);
   assert.doesNotMatch(line.tip, /PAY OUT|PUMP|Space|SHIFT|KeyI/);
   const host = Object.create(input);
   host._keys = { KeyI: true };

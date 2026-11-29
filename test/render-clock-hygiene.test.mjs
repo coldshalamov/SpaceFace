@@ -35,6 +35,7 @@ const INVENTORY = new Map(Object.entries({
   'lineHardware.js': 'prefers state.simTime; wall fallback only for headless tools with no sim',
   'liveGeometryAdmission.js': 'geometry admission timing, not animation',
   'nocturne/director.js': 'CPU profile telemetry, not animation',
+  'ordinaryFlightPicture.js': 'host-side worker-picture staging budgets, receipt-age, and first-playable telemetry — not world animation',
   'ordnanceMotionPresentation.js': 'decor scaled by presentedAdvanceRatio',
   'partsLibrary.js': 'admission escalation throttles and load-cost measurement, not animation',
   'pickupMotionPresentation.js': 'decor scaled by presentedAdvanceRatio',
