@@ -755,7 +755,7 @@ export const missionSpawningOps = {
       && m.type === 'bounty_hunt' && m.storyTarget?.id === 'npc_elroy'
       && m.storyTarget?.role === 'register_mark' && seq === 0
       && ent.type === 'ship' && ent.alive !== false
-      && ent.data.missionId === m.id && ent.data.missionTag === m.id
+      && ent.data.missionId === m.id
       && missionTargetSlotOf(ent, m.id) === 0 && ent.data.identityKey === b2Key
       && ent.data.worldRecordId === stableRecordId((this.state.meta && this.state.meta.seed) || 1,
         m.destSectorId, RECORD_KIND.MISSION_TARGET, b2Key)
@@ -768,7 +768,11 @@ export const missionSpawningOps = {
       && m.storyTarget?.id === 'npc_elroy' && m.storyTarget?.role === 'register_mark';
     const registryHold = registryContract && m.status === 'active' && seq === 0
       && ent.type === 'ship' && ent.alive !== false
-      && (ent.data.missionTag == null || ent.data.missionTag === m.id)
+      // `missionTag` is the v1 mirror of the canonical `missionId`: worldRecords canonicalizes
+      // `missionTag = missionId` on capture and restore. Once the canonical `missionId` and the
+      // durable slot authenticate this record, a divergent tag is stale bookkeeping that the
+      // identity writer below repairs; only a later pass adds the optional story dressing.
+      // A foreign `missionId` or slot still refuses the record outright.
       && (ent.data.missionId == null || ent.data.missionId === m.id)
       && (ent.data.missionTargetSlot == null || ent.data.missionTargetSlot === 0)
       && (ent.data.identityKey == null || ent.data.identityKey === b2Key)

@@ -16,6 +16,7 @@ import { resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoin
 import { applyMapOpenIntentToView, resolveMapOpenTarget } from '../src/ui/galaxyMap.js';
 import { MAP_FOCUS, openGalaxyMap, takeMapOpenIntent } from '../src/ui/mapAuthority.js';
 import { ensurePadWalkDocument } from '../scripts/lib/pq16400-gamepad-screens.mjs';
+import { FIRST_TRADE_CONTRACT_SOURCE } from '../src/data/economyContractTemplates.js';
 
 const CHARON = 'sector_charon_expanse';
 const TETHYS = 'sector_tethys_junction';
@@ -28,17 +29,23 @@ const ELROY_ROLE = 'register_mark';
 // approximation. The test also calls the production station resolver and waypoint presenter.
 const hudSource = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
 const arrowAt = hudSource.indexOf('  function updateObjectiveArrow(p, slow) {');
+// The waypoint block reads `m` (the tracked/active mission) and `FIRST_TRADE_CONTRACT_SOURCE`,
+// both resolved a few lines above it in the real function. Slice those production lines too
+// instead of retyping them, so the harness cannot drift out of sync with the owner again.
+const missionAt = hudSource.indexOf('    const tracked = state.ui.trackedMissionId;', arrowAt);
 const hudStart = hudSource.indexOf('    if (state.nav && state.nav.waypoint) {', arrowAt);
 const hudEnd = hudSource.indexOf('    if (!wp && m)', hudStart);
-assert.ok(arrowAt >= 0 && hudStart > arrowAt && hudEnd > hudStart, 'HUD waypoint consumer seam exists');
-const consumeHudWaypoint = Function('objectiveIsOffSector', 'resolveHudNavStation', 'resolveWaypointPresentationPosition',
+assert.ok(arrowAt >= 0 && missionAt > arrowAt && hudStart > missionAt && hudEnd > hudStart,
+  'HUD waypoint consumer seam exists');
+const consumeHudWaypoint = Function(
+  'objectiveIsOffSector', 'resolveHudNavStation', 'resolveWaypointPresentationPosition',
+  'FIRST_TRADE_CONTRACT_SOURCE',
   'return function(state) {'
     + ' const arrow=null,elNavReadout=null,setDisplay=()=>{},setClass=()=>{}; const resolveNavStation = (nw) => resolveHudNavStation(state, nw.stationId);'
-    + ' let wp = null, wpLabel = null, navMeta = null;'
-    + hudSource.slice(hudStart, hudEnd)
+    + hudSource.slice(missionAt, hudEnd)
     + ' return { pos: wp, label: wpLabel };'
     + '};'
-)(objectiveIsOffSector, resolveHudNavStation, resolveWaypointPresentationPosition);
+)(objectiveIsOffSector, resolveHudNavStation, resolveWaypointPresentationPosition, FIRST_TRADE_CONTRACT_SOURCE);
 const decodeMissionLogMapButton = mapOpenIntentFromButton;
 
 function addStation(state, id, x, z, name) {
@@ -63,6 +70,9 @@ function setup({ completedBookSteps = ['cinder_board', 'compost', 'nest'] } = {}
   }
   state.onboarding = { active: false, finished: true };
   state.settings.gameplay.tutorialHints = false;
+  // The Registry Writ gates (registryWritContact and friends) only fire in live flight; a state
+  // left in the createGameState default of 'menu' silently refuses every scan and tether receipt.
+  state.mode = 'flight';
 
   const player = {
     id: state.playerId, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
@@ -390,15 +400,16 @@ test('B2 restore does not overwrite conflicting story identity or dress a foreig
     }
   }
 
-  // A canonical record with one stale owner tag is not a foreign record. The existing
-  // writer first repairs that tag; only a subsequent authenticated pass restores dressing.
+  // A canonical record with one stale owner tag is not a foreign record. The tag is the v1
+  // mirror of the canonical missionId, so repairing it authenticates the slot on this same
+  // pass: the identity writer restores the owner tag and the story dressing together.
   const h = openElroyWrit(), restored = rematerializeElroy(h);
   restored.data.missionTag = 'stale-owner';
   h.owner._adoptLiveMissionTargets(h.mission);
-  assert.equal(restored.data.missionTag, h.mission.id);
-  assert.equal(restored.data.storyTargetId, undefined);
-  h.owner._adoptLiveMissionTargets(h.mission);
-  assert.equal(restored.data.storyTargetId, 'npc_elroy');
+  assert.equal(restored.data.missionTag, h.mission.id,
+    'a stale mirror tag is repaired, not treated as foreign provenance');
+  assert.equal(restored.data.storyTargetId, 'npc_elroy',
+    'the repaired slot authenticates dressing in the same pass');
   assert.equal(restored.data.storyTargetRole, 'register_mark');
   h.owner._refreshTrackedMissionNav(h.mission);
   assert.equal(h.state.nav.waypoint.targetEntityId, restored.id);
@@ -455,6 +466,11 @@ test('Mission Log map anchors retain explicit destination/return stations when n
   const scaleActions = recommendedActions(scaleState, [], null);
   assert.match(scaleActions[0].meta, /Scale 4$/,
     'the beat name survives its W1 act prefix');
-  assert.match(scaleActions[0].body, /Scale 4.*8 WU\/s/,
-    'the current Scale 4 guidance keeps its actual cargo and speed requirements');
+  // The Scale 4 approach prompt no longer carries the speed requirement: the live on-pad read
+  // ("load moving at N m/s. Reading waits at M m/s or below") reports it once the hull is inside
+  // the ring. The guidance pins the place and the verb.
+  assert.match(scaleActions[0].body, /Scale 4/,
+    'the current Scale 4 guidance names the beat it belongs to');
+  assert.match(scaleActions[0].body, /delivered alloy crate being weighed/,
+    'the guidance still points at the actual weigh, not a generic objective');
 });

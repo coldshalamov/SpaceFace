@@ -59,7 +59,10 @@ function harness() {
 }
 
 function departForElroy(h) {
-  h.bus.emit('dock:undocked', {});
+  // The authored writ only dispatches when the pilot actually leaves the station that owns the
+  // offer, so name it: missions._activateBookContractOnDeparture refuses a dock:undocked with no
+  // station (and no remembered dock) rather than posting the writ from anywhere.
+  h.bus.emit('dock:undocked', { stationId: 'station_tethys' });
   const mission = h.state.missions.active.find((row) => row.storyTag === CONTRACT_47A_B2_TAG);
   assert.ok(mission, 'departing Tethys dispatches the register writ');
   assert.equal(mission.type, 'bounty_hunt');
@@ -83,6 +86,10 @@ test('47-A B2 posts the register writ — scan identifies Elroy, fire resolves f
   assert.equal(mission.params.investigationStage, 'identified');
   assert.equal(mission.params.identifiedBy, 'scanner');
 
+  // Registry force requires an actual dead victim killed by the player (registryWritForce checks
+  // `target.alive === false`), which is the order combat itself uses: the victim is marked dead,
+  // then the synchronous entity:killed event is emitted.
+  elroy.alive = false;
   h.bus.emit('entity:killed', { id: elroy.id, killerId: h.state.playerId });
   assert.equal(h.resolved.length, 1);
   assert.equal(h.resolved[0].outcome, 'force');
@@ -98,7 +105,26 @@ test('47-A B2 register writ — the custody reel resolves without a kill', () =>
   const { mission, elroy } = departForElroy(h);
   elroy.pos = { x: 5, z: 0 };
   h.bus.emit('scan:completed', { targetId: elroy.id });
-  h.bus.emit('tether:reel', { actorId: h.state.playerId, targetId: elroy.id, after: 50 });
+  // Custody is physical (PRI-10g R15, src/missions/registryWrit.js registryWritCustody): an
+  // ID-only reel report no longer resolves the writ. The reel must come from the player's live
+  // tether attachment on this living vessel, reeled this tick to the reported rest length.
+  const player = h.state.entities.get(h.state.playerId);
+  player.occupantGeneration = 11;
+  elroy.occupantGeneration = 22;
+  h.state.tick = 900;
+  const attachment = {
+    id: 'att_custody', state: 'active', defId: 'tether_standard',
+    ownerId: h.state.playerId, targetId: elroy.id, physicsHandle: 7,
+    ownerGeneration: 11, targetGeneration: 22,
+    lastReelTick: 900, reelRevision: 1, restLength: 50,
+  };
+  h.state.combat = h.state.combat || {};
+  h.state.combat.attachments = h.state.combat.attachments || {};
+  h.state.combat.attachments.byId = { ...(h.state.combat.attachments.byId || {}), [attachment.id]: attachment };
+  h.state.player.tether = { active: true, targetId: elroy.id, attachmentId: attachment.id };
+  h.bus.emit('tether:reel', {
+    actorId: h.state.playerId, targetId: elroy.id, attachmentId: attachment.id, before: 51, after: 50,
+  });
   assert.equal(h.resolved.length, 1);
   assert.equal(h.resolved[0].outcome, 'custody');
   assert.equal(h.state.story.flags.elroy_outcome, 'custody');
