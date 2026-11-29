@@ -26,6 +26,7 @@ import {
   COMMITTED_IMPACT_CUE_EVENTS,
   combatCueRidesLeadClock,
   createRequiredCombatOutcomeConsumer,
+  reliableImpactCuePayload,
   presentedCombatCuePayload,
 } from '../runtime/requiredCombatOutcomes.js';
 import {
@@ -3159,9 +3160,9 @@ export function createSimLaneRuntime({
           try {
             let p = ev.t === 'physics:impact' && ev.nativeImpact === true
               ? ev.p : remapEventPayload(ev.p);
-            if (COMMITTED_IMPACT_CUE_EVENTS.has(ev.t) && p && typeof p === 'object') {
-              p = { ...p, reliableGameplayFact: true };
-            }
+            // Gameplay-only when the worker captured its frame-timed picture copy. An
+            // uncaptured receipt paints from this reliable copy: late beats never.
+            p = reliableImpactCuePayload(ev, p);
             if (ev.t === 'save:store-synced') {
               // Main-owned achievement mirrors must honor the worker's definitive boot probe
               // before synchronous store-synced listeners can schedule another mirror.

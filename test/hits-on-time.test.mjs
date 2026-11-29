@@ -3,6 +3,9 @@ import test from 'node:test';
 import {
   combatCueRidesLeadClock,
   createRequiredCombatOutcomeConsumer,
+  createRequiredCombatOutcomeProducer,
+  reliableImpactCuePayload,
+  stampCapturedImpactCue,
   isRequiredCombatOutcome,
   presentedCombatCuePayload,
   snapshotCombatImpactCue,
@@ -100,6 +103,29 @@ test("the player's own shot cues ride the lead clock past an earlier cue still w
   consumer.cover({ epoch: 3, coverageTick: 14, gameplayCommit: 20, outcomeSequence: 4, presentedTick: 10, leadTick: 13 });
   assert.deepEqual(dispatched, ['combat:fire@11', 'projectile:hit@12', 'entity:killed@12', 'projectile:hit@10']);
   assert.deepEqual(consumer.acknowledgement(), { epoch: 3, sequence: 4 }, 'played cues are not replayed');
+});
+
+test('a hit the full outcome ring refused still paints from its reliable copy', () => {
+  const producer = createRequiredCombatOutcomeProducer({ capacity: 2 });
+  producer.reset(1);
+  const reliable = [];
+  for (let n = 0; n < 3; n++) {
+    const event = { t: 'entity:killed', p: { id: 40 + n, killerId: 21 } };
+    const captured = producer.capture({ kind: event.t, tick: 10, payload: event.p });
+    assert.equal(stampCapturedImpactCue(event, captured), false, 'the reliable copy is always sent');
+    reliable.push(event);
+  }
+  assert.equal(producer.getStats().overflow, 1);
+  const painted = reliable.map(event => reliableImpactCuePayload(event, event.p).reliableGameplayFact !== true);
+  assert.deepEqual(painted, [false, false, true],
+    'captured cues wait for the picture lane; the refused one presents late instead of never');
+
+  // A receipt that never had a picture copy (lane off, outside flight) is untouched.
+  const plain = { t: 'combat:damage', p: { targetId: 9, applied: 2 } };
+  assert.equal(reliableImpactCuePayload(plain, plain.p), plain.p);
+  // Non-impact outcomes keep the old rule: a captured one leaves the reliable lane.
+  assert.equal(stampCapturedImpactCue({ t: 'combat:fire', p: {} }, true), true);
+  assert.equal(stampCapturedImpactCue({ t: 'combat:fire', p: {} }, false), false);
 });
 
 test('same-target damage hits released in one frame coalesce instead of stacking spawn cost', () => {

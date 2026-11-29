@@ -155,7 +155,8 @@ export function createLocalCombatPublication(state, physics, bus, fixedDt) {
       outcomeOverflow++;
       // Keep the failed admission on this lane. Dispatching it inline would expose
       // an event from a step whose native completion has not been established.
-      return true;
+      // An impact cue is paint and cleanup only: it plays now rather than being lost.
+      return !COMMITTED_IMPACT_CUE_EVENTS.has(kind);
     }
     stepOutcomes.push({ kind, tick: state.tick, payload: snapshot,
       beamEndpoint: kind === 'combat:fire' && snapshot.continuous === true ? payload.to : null });

@@ -49,7 +49,7 @@ import { createAdventureFieldPictureCollector } from '../runtime/adventureFieldP
 import { createAdventureFarPictureCollector } from '../runtime/adventureFarPicture.js';
 import { createCombatLineAcquisitionWriter } from '../runtime/combatLineFrames.js';
 import {
-  combatImpactCueKeepsReliableFact,
+  stampCapturedImpactCue,
   createRequiredCombatOutcomeProducer,
   isRequiredCombatOutcome,
 } from '../runtime/requiredCombatOutcomes.js';
@@ -433,8 +433,9 @@ function captureRequiredCombatOutcome(state, event, receipt) {
     payload, nativeImpact: event.nativeImpact === true,
   });
   // Impact receipts are gameplay facts as well as paint. Credits, XP, contracts and
-  // UI receipts keep their reliable copy; only their render/audio layer moves here.
-  return captured && !combatImpactCueKeepsReliableFact(event.t);
+  // UI receipts keep their reliable copy; only their render/audio layer moves here, and only
+  // when this capture succeeded. A refused capture leaves the reliable copy to paint itself.
+  return stampCapturedImpactCue(event, captured);
 }
 
 function retryRequiredOutcomeCredit() {

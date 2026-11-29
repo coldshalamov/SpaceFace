@@ -14,6 +14,26 @@ export function combatImpactCueKeepsReliableFact(kind) {
   return COMMITTED_IMPACT_CUE_EVENTS.has(kind);
 }
 
+/**
+ * Worker side. An impact receipt always keeps its reliable copy (credits, XP, contracts). When its
+ * frame-timed picture copy was captured, stamp the reliable copy so the main thread paints it once,
+ * from the picture lane. When capture failed (the outcome ring is full, the draw lane is off, the
+ * receipt is not a required one) the reliable copy stays unstamped and paints as it always did:
+ * a late cue beats a lost one, and kill cleanup and music release still run.
+ * Returns true only when the reliable copy should be withheld entirely.
+ */
+export function stampCapturedImpactCue(event, captured) {
+  if (!COMMITTED_IMPACT_CUE_EVENTS.has(event?.t)) return captured === true;
+  if (captured === true) event.pictureCaptured = true;
+  return false;
+}
+
+/** Main side: only a reliable copy whose picture copy exists is gameplay-only. */
+export function reliableImpactCuePayload(event, payload) {
+  return COMMITTED_IMPACT_CUE_EVENTS.has(event?.t) && event.pictureCaptured === true
+    && payload && typeof payload === 'object' ? { ...payload, reliableGameplayFact: true } : payload;
+}
+
 function copyVector(value) {
   return value && typeof value === 'object' ? { ...value } : value;
 }
