@@ -27,6 +27,7 @@ import {
   SWARM_BROOD_FAMILIES,
   SWARM_BROOD_QUEEN_ID,
   swarmBroodBossFor,
+  swarmBroodCohortCount,
 } from './swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES } from './swarmBroodLate.js';
 import { isSwarmBossWave } from './swarmMode.js';
@@ -63,6 +64,9 @@ export const SWARM_MACHINE_FAMILIES = Object.freeze([
     // dodge law as the charger's: sidestep and the rock gets the body).
     formation: true,
     squadSize: 6,
+    // The squad is the encounter: the peel rotation needs enough members to read as a wing.
+    // A room too small to seat it leaves the family home (swarmBroodCohortCount).
+    minGroup: 6,
     peelEveryS: 2.4,
     dashRange: 130,
     dashWindupS: 0.7,
@@ -205,6 +209,9 @@ export const SWARM_MACHINE_FAMILIES = Object.freeze([
     linkShield: true,
     linkRange: 90,
     linkReformS: 7,
+    // Two linkers shield each other's charges in turn — one alone is a body with a buff, not the
+    // "throw through the beam" problem the family teaches.
+    minGroup: 2,
   },
   {
     id: 'assembler',
@@ -294,6 +301,12 @@ export function swarmMachineFamily(id) {
  * foldBroodLatePlan, run after it, so the two folds never race: late families spend
  * first, then the Machine spends what the late fold left. The plan total does not grow;
  * the queen's flood stays mites. Unknown plans pass through as a copy.
+ *
+ * SWARM-RAMP-1: the authored `cohort` is a SHARE of a 400-body room (swarmBroodCohortCount), and
+ * a family's `minGroup` is honoured where the room can carry it — a formation squad is seated as
+ * a squad, and a deep forty-body room still shows the Machine at the proportion its author tuned.
+ * The Machine also fills the room's rotating cast seats beside the kinds already seated, so it is
+ * never crowded out by the base roster and never crowds it out.
  */
 export function foldMachinePlan(plan, wave) {
   const w = Math.max(1, Math.trunc(Number(wave) || 1));
@@ -305,11 +318,12 @@ export function foldMachinePlan(plan, wave) {
   if (legal.length === 0) return copy;
   const mite = copy.find((part) => part.id === 'mite');
   if (!mite || !(mite.count > 1)) return copy;
+  const total = copy.reduce((sum, part) => sum + Math.max(0, part.count || 0), 0);
   for (const fam of legal) {
     const room = mite.count - 1;
     if (room <= 0) break;
-    const authored = Math.max(1, Math.trunc(Number(fam.cohort) || 6));
-    const take = Math.min(room, authored);
+    const take = Math.min(room, swarmBroodCohortCount(fam.cohort, total, fam.minGroup));
+    if (take <= 0) continue;
     mite.count -= take;
     const row = copy.find((part) => part.id === fam.id);
     if (row) row.count += take;
@@ -332,6 +346,7 @@ export function swarmMachineReserveCount(plan) {
     const fam = swarmMachineFamily(part && part.id);
     if (!fam) continue;
     const count = Math.max(0, Math.trunc(Number(part.count) || 0));
+    if (count <= 0) continue;
     if (fam.repairs) reserve += count * Math.max(1, Math.trunc(Number(fam.repairBudget) || 4));
     if (fam.assembles) reserve += count * Math.max(1, Math.trunc(Number(fam.assembleBudget) || 3));
   }

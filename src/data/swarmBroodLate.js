@@ -6,6 +6,7 @@ import {
   SWARM_BROOD_FAMILIES,
   SWARM_BROOD_QUEEN_ID,
   swarmBroodBossFor,
+  swarmBroodCohortCount,
 } from './swarmBrood.js';
 import { isSwarmBossWave } from './swarmMode.js';
 
@@ -96,7 +97,10 @@ export const SWARM_BROOD_LATE_FAMILIES = Object.freeze([
     stretch: Object.freeze([1.35, 1.2, 1.45]),
     births: true,
     birthEveryS: 1,
-    birthBudget: 12,
+    // SWARM-RAMP-2: the tide is sized to the forty-body room, not the withdrawn four-hundred
+    // body horde — three held mites is still a cadence the pilot can cut, without eating the
+    // whole fodder share the other reserves need.
+    birthBudget: 3,
   },
   // ── The deep band: waves 31–55 ────────────────────────────────────────────────────────
   // Ship silhouettes stop arriving at 22 and this table's own clock stopped at 23; the rows
@@ -381,7 +385,9 @@ export const SWARM_BROOD_LATE_FAMILIES = Object.freeze([
     blastOnly: true,
     births: true,
     birthEveryS: 1.2,
-    birthBudget: 10,
+    // Same forty-body tide law as the brood mother: three mites trickle out on her own
+    // cadence unless a blast strands them.
+    birthBudget: 3,
   },
 ]);
 
@@ -395,6 +401,10 @@ export function swarmBroodLateFamily(id) {
 /**
  * Replace mite count with late families the wave has unlocked. The plan total does not
  * grow. The queen's flood stays mites. Unknown plans pass through as a copy.
+ *
+ * SWARM-RAMP-1: the authored `cohort` is a SHARE of a 400-body room (swarmBroodCohortCount), so
+ * at the forty-body ceiling each late family arrives at the proportion its author tuned instead
+ * of the fold spending the whole room on the first few and leaving a single mite.
  */
 export function foldBroodLatePlan(plan, wave) {
   const w = Math.max(1, Math.trunc(Number(wave) || 1));
@@ -406,11 +416,12 @@ export function foldBroodLatePlan(plan, wave) {
   if (legal.length === 0) return copy;
   const mite = copy.find((part) => part.id === 'mite');
   if (!mite || !(mite.count > 1)) return copy;
+  const total = copy.reduce((sum, part) => sum + Math.max(0, part.count || 0), 0);
   for (const fam of legal) {
     const room = mite.count - 1;
     if (room <= 0) break;
-    const authored = Math.max(1, Math.trunc(Number(fam.cohort) || 8));
-    const take = Math.min(room, authored);
+    const take = Math.min(room, swarmBroodCohortCount(fam.cohort, total, fam.minGroup));
+    if (take <= 0) continue;
     mite.count -= take;
     const row = copy.find((part) => part.id === fam.id);
     if (row) row.count += take;
@@ -418,6 +429,8 @@ export function foldBroodLatePlan(plan, wave) {
   }
   return copy.filter((part) => part.count > 0);
 }
+
+
 
 // ── The late reserve: a specialist group held back for a mid-wave drop ─────────
 //
@@ -428,7 +441,7 @@ export function foldBroodLatePlan(plan, wave) {
 // through the late band itself: one small group of an unlocked late family is held
 // out of the wave's own plan and dropped mid-wave, so clearing the room still has a
 // second act. Champion waves are exempt — the boss is already the wave's pressure
-// story and the population law keeps it legible (SWARM_BROOD_BOSS_FRACTION).
+// story and its set-piece owns the round.
 //
 // Budget law is identical to the sac reserve and to foldBroodLatePlan: the held
 // bodies spend out of the mite share, so immediate plus reserve never exceeds

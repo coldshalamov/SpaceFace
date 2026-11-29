@@ -24,7 +24,7 @@ import {
 import {
   swarmBroodPlan, swarmBroodPopulation, swarmBroodBossFor,
   TENDRIL_HEAD_LOOT_ID, TENDRIL_SEG_PER_WORM, TENDRIL_SEG_SPACING,
-  SWARM_BROOD_MIN,
+  SWARM_BROOD_MAX,
 } from '../src/data/swarmBrood.js';
 import { createBroodEngine } from '../src/systems/swarmBrood.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
@@ -150,17 +150,17 @@ test('the prewarm seam sees single-enemy boss rows — the eligible-ids fix', ()
 });
 
 test('the queen wave fields the flood — every body a mite, at the full population curve', () => {
-  // The flood is the fight: her wave ignores the boss-fraction discount (that law exists so a
-  // champion stays legible — the Queen IS her own flood, so the full curve stays on).
+  // The flood is the fight: her signature is still a room of nothing but mites. SWARM-RAMP-2
+  // rewrote the size of that room — the old assertion pinned the withdrawn 400-body horde;
+  // the new rule is the forty-body cap, with champion rounds keeping the full room.
   const plan = swarmBroodPlan(70, () => 0.5);
   assert.equal(plan.length, 1, 'one family, nothing else');
   assert.equal(plan[0].id, 'mite');
   assert.equal(plan[0].count, swarmBroodPopulation(70));
-  // The population law pins the band: boss waves discount to the fraction's floor, hers does not.
-  assert.equal(swarmBroodPopulation(70), 400, 'the curve maxed out long before wave 70 — hers keeps it');
-  const w60 = swarmBroodPopulation(60);
-  assert.ok(w60 >= SWARM_BROOD_MIN && w60 < swarmBroodPopulation(70),
-    'an ordinary boss wave still discounts toward the floor');
+  assert.equal(swarmBroodPopulation(70), SWARM_BROOD_MAX,
+    'her flood is the forty-body cap, not the withdrawn four-hundred-body horde');
+  assert.equal(swarmBroodPopulation(60), SWARM_BROOD_MAX,
+    'an ordinary champion wave also keeps the full capped room');
   assert.equal(swarmBroodBossFor(70), 'brood_queen');
   assert.equal(swarmBroodBossFor(80), 'brood_tendril');
   assert.equal(swarmBroodBossFor(60), null, 'other champions carry no brood rule');

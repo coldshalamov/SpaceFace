@@ -1,18 +1,19 @@
 // SWARM-07 B1 — the Brood tier: the swarm's second population (SWARM_EXPANSION §4 B1).
 //
-// Beside today's 10-30 smart ships, a swarm run fields 100-400 light Brood bodies. This file is
-// the pure data + pure plan layer, exactly like swarmMode.js is for ships: no bus, no state, no
-// registry, no DOM, no RNG source but the stream it is handed. Same (seed, wave) always yields
-// the same cohort. The engine lives in src/systems/swarmBrood.js; the renderer in
-// src/render/broodPresentation.js.
+// Beside today's 10-30 smart ships, a swarm run fields a dozen-to-forty light Brood bodies — the
+// crowd ingredient of R19's composed fight, never the dish (owner: "dozens, not hundreds"; the
+// withdrawn full-horde target is not coming back). This file is the pure data + pure plan layer,
+// exactly like swarmMode.js is for ships: no bus, no state, no registry, no DOM, no RNG source but
+// the stream it is handed. Same (seed, wave) always yields the same cohort. The engine lives in
+// src/systems/swarmBrood.js; the renderer in src/render/broodPresentation.js.
 //
 // LAWS
 //   * Pressure is still concurrency of SHIPS. Brood are never counted by swarmConcurrent,
 //     swarmQuota or the spawn budget — the quota/concurrency semantics of the ship wave are
 //     untouched, and no brood body consumes a ship slot.
 //   * The population cap is absolute: every live population sits in [SWARM_BROOD_MIN,
-//     SWARM_BROOD_MAX]. Boss waves field fewer bodies so the champion stays legible — but never
-//     below the minimum, and never above the maximum.
+//     SWARM_BROOD_MAX]. Champion waves field the same capped room — the champion is legible
+//     because it is a distinct capital set-piece, not because the room around it is empty.
 //   * Composition is lawful: a wave's cohort may only name families the roster clock has
 //     unlocked (fromWave <= wave). swarmBroodIssues() is the catalog check every authoring
 //     change has to walk past, mirroring swarmCatalogIssues().
@@ -48,16 +49,47 @@ import {
 
 export const SWARM_BROOD_SCHEMA_VERSION = 1;
 
-/** Population law. Every active population holds inside this band — the cap never moves. */
+/** Population law. Every active population holds inside this band — the cap never moves.
+ *  SWARM-RAMP-1: the ceiling is DOZENS, not hundreds (R19 — the owner withdrew the full-horde
+ *  target; the laptop cannot draw hundreds, and a fight is a composed episode). Past the ramp
+ *  a round gets harder by fielding more KINDS, never more bodies. */
 export const SWARM_BROOD_MIN = 12;
-export const SWARM_BROOD_MAX = 400;
+export const SWARM_BROOD_MAX = 40;
 /** Wave the population ceiling is reached at (then it stays there). */
-export const SWARM_BROOD_FULL_WAVE = 21;
-/** Boss waves field this fraction of the wave's population — the champion stays legible. */
-export const SWARM_BROOD_BOSS_FRACTION = 0.4;
+export const SWARM_BROOD_FULL_WAVE = 20;
+/** The authored opening (SWARM-TRUTH-1): rounds one to six field these bodies exactly, as small
+ *  composed packs on a beat. Authored body for body, not a curve — this is the first hour.
+ *  Round five is the first champion round; the boss discount floors it at SWARM_BROOD_MIN. */
+export const SWARM_BROOD_OPENING = Object.freeze([12, 14, 16, 18, 12, 26]);
+/** The room the authored `cohort` numbers describe — the old full-horde scale. A `cohort` is a
+ *  SHARE of a room of this size, not an absolute body count. */
+export const SWARM_BROOD_COHORT_ROOM = 400;
+/** How many bodies a family fields in a room of `total` bodies, and whether it fields at all.
+ *
+ * SWARM-RAMP-1: every `cohort` number on the late and machine families was authored as a share of
+ * the old 400-body horde, but the folds read it as an absolute — so at a forty-body ceiling they
+ * spend the entire room on the first few families and leave a single mite, which is not a Brood
+ * round. Reading the authored number as a SHARE keeps the proportion the author tuned at whatever
+ * size the room actually is. `minGroup` is the smallest group that still reads as that family's
+ * problem (a formation squad, a linker pair); a share below it seats the minimum instead, and
+ * only when the room cannot pay even that does the family wait for a bigger round. The authored
+ * cohort is always the ceiling, so a family authored as a single body stays a single body.
+ */
+export function swarmBroodCohortCount(authoredCohort, roomTotal, minGroup = 1) {
+  const authored = Math.max(0, Math.trunc(Number(authoredCohort) || 0));
+  const room = Math.max(0, Math.trunc(Number(roomTotal) || 0));
+  const floor = Math.max(1, Math.trunc(Number(minGroup) || 1));
+  if (authored <= 0 || room <= 0) return 0;
+  const share = room >= SWARM_BROOD_COHORT_ROOM
+    ? authored
+    : Math.max(1, Math.round(authored * room / SWARM_BROOD_COHORT_ROOM));
+  return Math.min(authored, Math.max(floor, share));
+}
+
 /** Composed pack arrival sizing & ring (SWARM-TRUTH-1): early waves arrive as small groups
  *  with a job on a cadence, outside the ship arrival floor (SWARM_MIN_ARRIVAL_WU = 215 WU). */
 export const BROOD_PACK_SIZE = 6;
+
 export const BROOD_SPECIALIST_PACK_MAX = 12;
 export const BROOD_COMPOSED_MAX_WAVE = 6;
 export const BROOD_PACK_CADENCE_S = 3.0;
@@ -82,23 +114,33 @@ export function swarmBroodBossFor(wave) {
 }
 
 /**
- * The population this wave fields. 12 at wave one, easing gently across R1–R6 (12–28 composed
- * packs per R19) up to the SWARM_BROOD_MAX ceiling by SWARM_BROOD_FULL_WAVE, boss waves pulled
- * down toward the minimum but never under it — with ONE exception: the Brood Queen's wave fields
- * the FULL curve, because her flood IS the fight. Pure; the engine and the tests both read this —
- * there is no second population formula anywhere.
+ * The population this wave fields. Rounds one to six field the authored opening (12/14/16/18/
+ * 12/26), then the room grows one body a round to the SWARM_BROOD_MAX ceiling by
+ * SWARM_BROOD_FULL_WAVE and holds there for the rest of the run. Every wave keeps the full room,
+ * champion waves included: at a ceiling of dozens the Brood no longer drown the champion, and
+ * the discount that used to thin a four-hundred-body flood now only leaves a champion round with
+ * too few bodies to seat the cast it is supposed to introduce. A champion stays legible because
+ * it is a distinct capital hull with its own set-piece, not because the room around it is empty.
+ * Past the ramp the difficulty axis is COMPOSITION (the late and machine families join the room),
+ * never body count. Pure; the engine and the tests both read this — there is no second population
+ * formula anywhere.
  */
 export function swarmBroodPopulation(wave) {
   const w = Math.max(1, Math.trunc(Number(wave) || 1));
-  const t = Math.min(1, Math.max(0, (w - 1) / (SWARM_BROOD_FULL_WAVE - 1)));
-  // Cubic ease-in keeps R1–R6 in 12–26 composed packs while scaling to 400 by wave 21.
-  const eased = 0.09 * t + 0.91 * t * t * t;
-  const raw = SWARM_BROOD_MIN + Math.round((SWARM_BROOD_MAX - SWARM_BROOD_MIN) * eased);
-  const target = Math.min(SWARM_BROOD_MAX, Math.max(SWARM_BROOD_MIN, raw));
-  if (!isSwarmBossWave(w)) return target;
-  const boss = swarmBossFor(w);
-  if (boss && boss.id === SWARM_BROOD_QUEEN_ID) return target; // the flood is the fight
-  return Math.max(SWARM_BROOD_MIN, Math.round(target * SWARM_BROOD_BOSS_FRACTION));
+  const opening = SWARM_BROOD_OPENING;
+  let target;
+  if (w <= opening.length) {
+    target = opening[w - 1];
+  } else if (w >= SWARM_BROOD_FULL_WAVE) {
+    target = SWARM_BROOD_MAX;
+  } else {
+    // One body a round from the opening's last value to the ceiling: a ramp the pilot can
+    // feel as "the room is filling", not a curve that jumps between neighbouring rounds.
+    const steps = SWARM_BROOD_FULL_WAVE - opening.length;
+    const grew = (w - opening.length) / steps;
+    target = Math.round(opening[opening.length - 1] + (SWARM_BROOD_MAX - opening[opening.length - 1]) * grew);
+  }
+  return Math.min(SWARM_BROOD_MAX, Math.max(SWARM_BROOD_MIN, target));
 }
 
 /**
@@ -405,18 +447,23 @@ export function swarmBroodPlan(wave, rng) {
   }
   const roster = swarmBroodRosterFor(w);
   const roll = typeof rng === 'function' ? rng : () => 0.5;
-  // Weighted draws: each non-base family claims its weight's share of the room first; the base
-  // fodder (first roster row, the mite) takes the remainder so the population law is exact.
   const base = roster[0];
+  if (!base) return [{ id: 'mite', count: total }];
+  // Weighted draws: each non-base family claims its weight's share of the room first; the base
+  // fodder (first roster row, the mite) takes the remainder so the population law is exact. The
+  // base roster is its own composed cast — nine authored kinds at most, each one a problem the
+  // pilot already met — so it is not thinned here; the late and Machine folds take their seats
+  // from the room's remaining cast (SWARM_BROOD_FOLD_CAST_MAX each).
+  const cast = roster.slice(1);
   let left = total;
   const out = [];
   // Specialist families stay specialists: their whole budget is at most 40% of the room, so
   // the mite floor is at least half the room at every wave — the tier stays a swarm.
   let budget = Math.min(left - Math.ceil(total * 0.5), Math.round(total * 0.4));
   let weightSum = 0;
-  for (let i = 1; i < roster.length; i++) weightSum += Math.max(0.001, roster[i].weight);
-  for (let i = 1; i < roster.length && budget > 0; i++) {
-    const entry = roster[i];
+  for (const entry of cast) weightSum += Math.max(0.001, entry.weight);
+  for (const entry of cast) {
+    if (!(budget > 0)) break;
     const take = Math.min(budget, Math.max(1, Math.round(budget * Math.max(0.001, entry.weight) / weightSum)));
     if (take > 0) {
       out.push({ id: entry.id, count: take });
@@ -425,6 +472,29 @@ export function swarmBroodPlan(wave, rng) {
     }
   }
   out.push({ id: base.id, count: left });
+  // At the capped deep room every base kind still appears, but not in multiples: the
+  // forty-body round is a cast of distinct problems plus enough mite fodder to pay the
+  // split/birth/rebuild reserves. Before the ceiling the smaller rooms keep their weighted
+  // groups, so the opening still feels like packs arriving rather than a taxonomic list.
+  const fodder = out[out.length - 1];
+  if (w >= SWARM_BROOD_FULL_WAVE) {
+    for (const row of out) {
+      if (row.id === base.id || row.count <= 1) continue;
+      fodder.count += row.count - 1;
+      row.count = 1;
+    }
+  }
+  // A family debut is a lesson with a follow-through: when the capped share would seat only
+  // the single teacher, spend one fodder body so the family has a remaining share to release.
+  // The total is unchanged — the body moves out of the mite row, never into the room.
+  const debut = swarmBroodDebutFor(w);
+  if (debut) {
+    const row = out.find((part) => part.id === debut.familyId);
+    if (row && row.count === 1 && fodder.count > 1) {
+      row.count += 1;
+      fodder.count -= 1;
+    }
+  }
   return out;
 }
 
