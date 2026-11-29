@@ -24192,7 +24192,13 @@ export const render = {
     if (!Array.isArray(specs) || !this.vf || !this.scene || !this.renderer) return;
     const compilePipelines = (subject) => (
       state && state.render && typeof state.render.compileObjectPipelines === 'function'
-        ? state.render.compileObjectPipelines(subject, { explicit: true })
+        ? state.render.compileObjectPipelines(subject, {
+          explicit: true,
+          // Survival's hidden exemplars are load-time precompile work, not optional ambient
+          // warm-up: without the opening hold their final lighting/environment variants can
+          // still link after the veil even though the exemplar was mounted during loading.
+          openingRequired: state.mode === 'loading' && options.scope !== 'onboarding',
+        })
         : Promise.resolve({ skipped: true })
     );
     // The ruleset also spawns wrecks: every kill lands one, and the packaged body is picked by
@@ -24634,7 +24640,14 @@ export const render = {
     } catch (_) { /* upgrade pass is best-effort */ }
     if (includeGenericWarm) {
       this._rosterPrewarmCatalogAttempted = true;
-      this._admitRosterPartCatalog(compilePipelines, specs);
+      // The broad mountable-part catalog remains ambient: it is a completeness warm, while the
+      // opening hold is reserved for the concrete combat roster/spawnable families above.
+      const compileCatalogPipelines = (subject) => (
+        this.state && this.state.render && typeof this.state.render.compileObjectPipelines === 'function'
+          ? this.state.render.compileObjectPipelines(subject, { explicit: true })
+          : Promise.resolve({ skipped: true })
+      );
+      this._admitRosterPartCatalog(compileCatalogPipelines, specs);
     }
     // Retained-cohort specimen seal: once this drain's exemplar compiles settle, their
     // composed leaves carry every (material, geometry, lane) group the live batch path
