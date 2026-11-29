@@ -13,9 +13,10 @@ import assert from 'node:assert/strict';
 
 import {
   AIM_CONE_MAX_RAD,
+  copyMasslineReasons,
   createAimField,
+  createMasslineRankScratch,
   rankMasslineIntent,
-  selectBestMasslineIntent,
   stabilizeMasslineSelection,
 } from '../src/combat/masslineTargetScoring.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
@@ -403,7 +404,7 @@ test('POLISH-LATCH-1: bigger rock has smaller normalised angular error and is ea
     'bigger apparent radius produces smaller normalised angular error');
 });
 
-test('POLISH-LATCH-1: zero-allocation selectBestMasslineIntent matches rankMasslineIntent deterministically', () => {
+test('LATCH-3: the live ranker reuses its scratch records instead of allocating per candidate', () => {
   const p = mkPlayer({ vel: { x: 140, z: 0 } });
   const candidates = [
     mkBody(90, 'asteroid', -60, 0, { radius: 14 }),
@@ -412,29 +413,102 @@ test('POLISH-LATCH-1: zero-allocation selectBestMasslineIntent matches rankMassl
     mkBody(93, 'ship', 45, 50, { radius: 12, team: 1 }),
   ];
   const fieldScratch = {};
-  const resultScratch = { best: null, bestId: null, bestScore: 0, secondScore: 0, countInCone: 0 };
+  const scratch = createMasslineRankScratch();
+  const rank = (point) => rankMasslineIntent(p, candidates, {
+    maxRange: 390,
+    aimField: createAimField(p, { active: true, point }, fieldScratch),
+    scratch,
+    isHostile: (e) => e.team === 1,
+    reachAllowanceOf: (e) => e.radius,
+  });
 
-  for (const point of [{ x: 200, z: 0 }, { x: 220, z: -14 }, { x: 0, z: -200 }]) {
-    const field = createAimField(p, { active: true, point }, fieldScratch);
-    assert.equal(field, fieldScratch, 'createAimField reuses caller scratch object');
-    const ranked = rankMasslineIntent(p, candidates, {
-      maxRange: 390,
-      aimField: field,
-      isHostile: (e) => e.team === 1,
-      reachAllowanceOf: (e) => e.radius,
-    });
-    const best = selectBestMasslineIntent(p, candidates, {
-      maxRange: 390,
-      aimField: field,
-      isHostile: (e) => e.team === 1,
-      reachAllowanceOf: (e) => e.radius,
-    }, resultScratch);
-    assert.equal(best, resultScratch, 'selectBestMasslineIntent reuses caller scratch object');
-    const rankedBest = ranked.find((r) => r.score > 0) || null;
-    assert.equal(best.bestId, rankedBest ? rankedBest.id : null,
-      `point (${point.x},${point.z}): zero-alloc selector must match rankMasslineIntent`);
-    assert.equal(best.bestScore, rankedBest ? rankedBest.score : 0);
+  const first = rank({ x: 200, z: 0 });
+  assert.equal(first, scratch.ranked, 'the ranker writes into the caller scratch array');
+  // Slot order in the pool follows candidate order, not ranking order: capture the pool itself.
+  const firstRecords = scratch.records.map((record) => record);
+  const firstReasons = firstRecords.map((record) => record.reasons);
+  const firstContexts = firstRecords.map((record) => record.reasons.context);
+  const firstAxes = firstRecords.map((record) => record.reasons.context.axes);
+  const firstContributions = firstRecords.map((record) => record.reasons.context.contributions);
+  const firstIds = first.map((record) => record.id);
+  const firstScores = first.map((record) => record.score);
+  assert.equal(firstRecords.length, candidates.length, 'one pooled record per candidate');
+
+  const second = rank({ x: 220, z: -14 });
+  assert.equal(second, scratch.ranked, 'the same scratch array comes back, emptied and refilled');
+  assert.equal(second.length, firstRecords.length, 'same candidate set ranks the same number of records');
+  assert.equal(scratch.records.length, firstRecords.length,
+    'the pool sized itself to the candidate set once and did not grow on the second refresh');
+  for (let i = 0; i < scratch.records.length; i++) {
+    const record = scratch.records[i];
+    assert.equal(record, firstRecords[i], `slot ${i}: one record object reused across refreshes`);
+    assert.equal(record.reasons, firstReasons[i], `slot ${i}: one reasons block reused`);
+    assert.equal(record.reasons.context, firstContexts[i], `slot ${i}: one context block reused`);
+    assert.equal(record.reasons.context.axes, firstAxes[i], `slot ${i}: one axes block reused`);
+    assert.equal(record.reasons.context.contributions, firstContributions[i],
+      `slot ${i}: one contributions block reused`);
+    // A record's gate must describe THIS refresh, never the slot's previous occupant.
+    assert.equal(record.reasons.gate === null, record.score > 0 || record.rating !== 'out',
+      `slot ${i}: gate is set exactly for bodies this refresh could not admit`);
   }
+  // Stale clearance: a body that leaves the cone must not keep last refresh's score or axes, and
+  // one that re-enters must not keep the previous 'outside aim cone' gate.
+  const mover = mkBody(99, 'asteroid', -140, 0, { radius: 12 });
+  const single = createMasslineRankScratch();
+  const rankOne = () => rankMasslineIntent(p, [mover], {
+    maxRange: 390,
+    aimField: createAimField(p, { active: true, point: { x: 300, z: 0 } }),
+    scratch: single,
+    reachAllowanceOf: (e) => e.radius,
+  })[0];
+  const behindRecord = rankOne();
+  assert.equal(behindRecord.reasons.gate, 'outside aim cone', 'behind-the-ship body is gated out');
+  assert.equal(behindRecord.score, 0);
+  mover.pos.x = 140;                                   // move it in front of the aim ray
+  const aheadRecord = rankOne();
+  assert.equal(aheadRecord, behindRecord, 'same pooled record object, rewritten in place');
+  assert.equal(aheadRecord.reasons.gate, null, 'the old gate does not survive into the new refresh');
+  assert.ok(aheadRecord.score > 0, 'and the body is scored fresh');
+  assert.ok(aheadRecord.reasons.context.axes.aim > 0, 'the axes block was rewritten, not left stale');
+  mover.pos.x = -140;                                  // and back behind the ship again
+  const behindAgain = rankOne();
+  assert.equal(behindAgain.reasons.gate, 'outside aim cone', 'the in-cone state does not survive either');
+  assert.equal(behindAgain.reasons.context.axes.ray, 0, 'a gated body reports zero ray contribution');
+  assert.notDeepEqual(second.map((r) => r.id), firstIds,
+    'the fixture really did re-rank a different pick (the records are not stale copies)');
+  assert.notDeepEqual(second.map((r) => r.score), firstScores, 'and the scores were recomputed');
+  // Every emitted record is one of the pool's own objects: nothing was allocated to publish them.
+  for (const record of second) {
+    assert.ok(firstRecords.includes(record), 'every ranked record comes from the reused pool');
+  }
+
+  // Scores and ordering must match a scratch-free call exactly: pooling changes storage, not results.
+  const reference = rankMasslineIntent(p, candidates, {
+    maxRange: 390,
+    aimField: createAimField(p, { active: true, point: { x: 220, z: -14 } }),
+    isHostile: (e) => e.team === 1,
+    reachAllowanceOf: (e) => e.radius,
+  });
+  assert.equal(second.length, reference.length, 'same record count with and without the pool');
+  for (let i = 0; i < second.length; i++) {
+    assert.equal(second[i].id, reference[i].id, `slot ${i}: same pick order`);
+    assert.equal(second[i].score, reference[i].score, `slot ${i}: same score`);
+    assert.equal(second[i].rating, reference[i].rating, `slot ${i}: same rating`);
+    assert.equal(second[i].reasons.context.source, reference[i].reasons.context.source,
+      `slot ${i}: same contextual profile`);
+  }
+
+  // A published receipt outlives the refresh that produced it: copyMasslineReasons snapshots it.
+  const snapshot = copyMasslineReasons(second[0]);
+  const snapshotAim = second[0].reasons.aim;
+  const snapshotSource = second[0].reasons.context.source;
+  const snapshotAxesAim = second[0].reasons.context.axes.aim;
+  rank({ x: 200, z: 0 });
+  assert.equal(snapshot.aim, snapshotAim, 'the snapshot keeps its own aim read');
+  assert.equal(snapshot.context.source, snapshotSource, 'the snapshot keeps its own context');
+  assert.equal(snapshot.context.axes.aim, snapshotAxesAim, 'the snapshot keeps its own axes');
+  assert.notEqual(snapshot, second[0].reasons, 'the snapshot is its own object');
+  assert.notEqual(snapshot.context, second[0].reasons.context, 'the context block is copied too');
 });
 
 // ── LATCH-2 gap 1: the fly-by grab reaches the wing ───────────────────────────────────────────

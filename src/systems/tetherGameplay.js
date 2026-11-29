@@ -14,7 +14,9 @@
 import { openingBeforeClaim } from "../onboarding/openingQuiet.js";
 import {
   aimAffinity,
+  copyMasslineReasons,
   createAimField,
+  createMasslineRankScratch,
   MASSIVE_ANCHOR_MIN_MASS,
   rankMasslineIntent,
   stabilizeMasslineSelection,
@@ -282,6 +284,7 @@ export const tetherGameplay = {
     this._eligibleIdSet = new Set();
     this._aimFieldScratch = {};
     this._aimAffScratch = {};
+    this._rankScratch = createMasslineRankScratch();
     this._swarmThrowableScratch = [];
     this._active = null;
     this._tensionEstimate = 0;
@@ -3458,6 +3461,7 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   const ranked = rankMasslineIntent(player, rankingCandidates, {
     maxRange: maxLength,
     aimField,
+    scratch: host._rankScratch,
     turnIntent: intent.turn,
     focusId,
     routeId: eligibleRouteId,
@@ -3618,7 +3622,9 @@ function acquisitionReceiptEntry(snapshot, record, overrideReason) {
     rating: record.rating,
     status: statusReason ? statusForReason(statusReason) : 'ready',
     reason: statusReason,
-    reasons: record.reasons,
+    // Ranking records live in the host's scratch pool and are rewritten by the next refresh, so a
+    // published entry takes its own copy (the receipt also crosses the worker boundary serialized).
+    reasons: copyMasslineReasons(record),
   };
   // Eligible seeds already passed isAttachable. The flag is the same one the latch gate reads.
   if (seedPreview) {

@@ -11,8 +11,8 @@
 //   1. scoreMasslineTarget / rankMasslineTargets — the T03 swing-potential scorer. Legacy path
 //      stays byte-identical when no T03 axis is supplied (pinned by check:massline:target-scoring
 //      and test/massline-target-scoring-contract.test.mjs).
-//   2. createAimField / aimAffinity / rankMasslineIntent / selectBestMasslineIntent /
-//      stabilizeMasslineSelection — the live intent model consumed by tetherGameplay.js:
+//   2. createAimField / aimAffinity / rankMasslineIntent / stabilizeMasslineSelection /
+//      copyMasslineReasons — the live intent model consumed by tetherGameplay.js:
 //        - Aim ray from the ship toward the cursor (mouse), stick direction (pad), or touch point
 //          (falling back to steering/ship nose when no pointer or stick is active).
 //        - Hard cone gate: candidates more than ~38 deg off the aim ray (edge angle from the ship)
@@ -24,7 +24,9 @@
 //          easier to point at) plus a small distance-from-ship preference so nearer wins between
 //          two close targets; a direct dead-centre cursor hit (within its radius) beats a nearer
 //          body that is only near the ray.
-//        - Single pass over pre-culled candidates with zero intermediate allocations.
+//        - Single pass over pre-culled candidates: one pooled record per candidate, written in
+//          place, so a refresh allocates nothing when the caller passes its scratch (LATCH-3).
+//          Without a scratch the same function still returns fresh records for one-shot callers.
 //
 // NO WEAPON-AIM COUPLING: this module reads no weapon or reticle state of any kind. A locked gun
 // must never steer massline target choice — pinned by the contract suite.
@@ -851,79 +853,102 @@ function scoreCandidateFromMetrics(field, target, m, dx, dz, distance, opts, hos
   return out;
 }
 
+// --- Result scratch ---------------------------------------------------------------------------
+// rankMasslineIntent is the ONE scoring formula (the old selectBestMasslineIntent duplicate is
+// gone: its only caller was a test, and a second copy of the weights drifts silently).
+//
+// A live refresh runs every ~80 ms over every in-cone body, so the ranker writes into caller-owned
+// scratch when it is given one: the array it returns and every record (and every nested reason
+// block) inside it are recycled by the next call. Records are only valid until the next ranking
+// with the same scratch; `copyMasslineReasons` snapshots one for anything that must outlive it
+// (the published acquisition receipt does exactly that).
+
+/** Per-host ranking scratch. One per tetherGameplay host; never shared between players/runs. */
+export function createMasslineRankScratch() {
+  return { ranked: [], records: [] };
+}
+
+function makeContextScratch() {
+  return {
+    id: 'precision-pick',
+    label: 'PICK',
+    source: 'general-pick',
+    explicit: false,
+    hostile: false,
+    axes: { aim: 0, ray: 0, proximity: 0, deadCentre: 0, flyby: 0, wing: 0, heading: 0 },
+    contributions: { ray: 0, proximity: 0, deadCentre: 0, flyby: 0, wing: 0, prior: 0 },
+  };
+}
+
+function makeRecordScratch() {
+  return {
+    id: null,
+    score: 0,
+    rating: 'poor',
+    reasons: {
+      gate: null,
+      shadowScore: 0,
+      aim: 0,
+      ray: 0,
+      proximity: 0,
+      deadCentre: 0,
+      flyby: 0,
+      wing: 0,
+      angleRad: 0,
+      normAngErr: 0,
+      distance: 0,
+      hostile: 0,
+      ownership: null,
+      context: makeContextScratch(),
+    },
+  };
+}
+
 /**
- * Zero-allocation single-pass best-candidate selector. Walks `candidates` once and writes the best
- * eligible candidate (and runner-up) into `out`. Pure and deterministic.
+ * Snapshot one ranking record's reasons into a plain object that survives the next refresh.
+ * The per-candidate contribution breakdown stays behind: no reader consumes it, and the receipt
+ * has a fixed serialized budget (COMBAT_DRAW_ACQUISITION_CAPACITY) to fit inside.
  */
-export function selectBestMasslineIntent(player, candidates, opts = {}, out = null) {
-  const res = out || { best: null, bestId: null, bestScore: 0, secondScore: 0, countInCone: 0 };
-  res.best = null;
-  res.bestId = null;
-  res.bestScore = 0;
-  res.secondScore = 0;
-  res.countInCone = 0;
-  if (!Array.isArray(candidates) || !candidates.length) return res;
-
-  const maxRange = positiveFinite(opts.maxRange, DEFAULT_MAX_RANGE);
-  const field = opts.aimField || createAimField(player, opts.aim, _defaultFieldScratch);
-  const isHostile = typeof opts.isHostile === 'function' ? opts.isHostile : null;
-  const isObstructed = typeof opts.isObstructed === 'function' ? opts.isObstructed : null;
-  const ownershipOf = typeof opts.ownershipOf === 'function' ? opts.ownershipOf : null;
-  const reachAllowanceOf = typeof opts.reachAllowanceOf === 'function' ? opts.reachAllowanceOf : null;
-  const lineTier = Number.isFinite(opts.lineTier) ? opts.lineTier : null;
-  const throwTierOf = typeof opts.throwTierOf === 'function' ? opts.throwTierOf : null;
-  const turnIntent = finite(opts.turnIntent, 0);
-
-  for (let i = 0; i < candidates.length; i++) {
-    const target = candidates[i];
-    if (!target || !target.pos) continue;
-    const ownership = ownershipOf ? ownershipOf(target) : null;
-    const ownStr = typeof ownership === 'string' ? ownership : null;
-    const obstructed = isObstructed ? !!isObstructed(target) : false;
-    const reachAllowance = reachAllowanceOf ? nonNegativeFinite(reachAllowanceOf(target), 0) : 0;
-    const g = checkPhysicalGate(
-      player, target, maxRange, reachAllowance, ownStr, obstructed, lineTier, throwTierOf, _gateScratch,
-    );
-    if (g.blocked) continue;
-    const m = evaluateAimMetrics(field, player, target, maxRange, _metricsScratch);
-    if (!m.inCone) continue;
-    res.countInCone += 1;
-
-    const hostile = isHostile ? !!isHostile(target) : false;
-    const id = target.id != null ? target.id : null;
-    const substance = substanceOf(target);
-    const wRay = field.cursor ? W_RAY : W_RAY_HEADING;
-    const wNear = field.cursor ? W_NEAR : W_NEAR_HEADING;
-    let prior = 0;
-    if (opts.focusId != null && id === opts.focusId) prior += PRIOR_FOCUS;
-    if (opts.routeId != null && id === opts.routeId) prior += PRIOR_ROUTE;
-    if (hostile) prior += PRIOR_HOSTILE;
-    if (Math.abs(turnIntent) >= TURN_PIVOT_MIN_TURN
-        && isMassiveAnchor(target)
-        && headingAlignmentScalar(field, g.dx, g.dz, g.distance) >= TURN_PIVOT_MIN_ALIGNMENT) {
-      prior += PRIOR_TURN_PIVOT * (field.cursor ? 0.35 : 1);
-    }
-    let score = wRay * m.rayScore + wNear * m.near * substance
-      + W_DEAD_CENTRE * m.deadCentre + W_FLYBY * m.flyby * substance
-      + W_FLYBY * m.wing * substance + prior;
-    if (ownStr === 'ally') {
-      const paintStrength = m.deadCentre > 0 ? m.deadCentre : m.point * m.point;
-      const allyFactor = field.directCursor
-        ? lerp(ALLY_FACTOR, ALLY_PAINTED_FACTOR, paintStrength)
-        : ALLY_FACTOR;
-      score *= allyFactor;
-    }
-    score = clamp01(score);
-    if (score > res.bestScore || (score === res.bestScore && res.best != null && compareId(id, res.bestId) < 0)) {
-      res.secondScore = res.bestScore;
-      res.best = target;
-      res.bestId = id;
-      res.bestScore = score;
-    } else if (score > res.secondScore) {
-      res.secondScore = score;
-    }
+export function copyMasslineReasons(record) {
+  if (!record || !record.reasons) return null;
+  const r = record.reasons;
+  const context = r.context;
+  const reasons = { context: null };
+  if (r.gate != null) {
+    reasons.gate = r.gate;
+    reasons.angleRad = r.angleRad;
+    reasons.distance = r.distance;
+    if (r.shadowScore > 0) reasons.shadowScore = r.shadowScore;
+  } else {
+    reasons.aim = r.aim;
+    reasons.ray = r.ray;
+    reasons.proximity = r.proximity;
+    reasons.deadCentre = r.deadCentre;
+    reasons.flyby = r.flyby;
+    reasons.wing = r.wing;
+    reasons.angleRad = r.angleRad;
+    reasons.normAngErr = r.normAngErr;
+    reasons.distance = r.distance;
+    reasons.hostile = r.hostile;
   }
-  return res;
+  if (r.ownership != null) reasons.ownership = r.ownership;
+  reasons.context = {
+    id: context.id,
+    label: context.label,
+    source: context.source,
+    explicit: context.explicit,
+    hostile: context.hostile,
+    axes: {
+      aim: context.axes.aim,
+      ray: context.axes.ray,
+      proximity: context.axes.proximity,
+      deadCentre: context.axes.deadCentre,
+      flyby: context.axes.flyby,
+      wing: context.axes.wing,
+      heading: context.axes.heading,
+    },
+  };
+  return reasons;
 }
 
 /**
@@ -945,15 +970,22 @@ export function selectBestMasslineIntent(player, candidates, opts = {}, out = nu
  * @param {number} [opts.maxRange=390]
  * @param {object} [opts.aim]           - see createAimField
  * @param {object} [opts.aimField]      - pre-built field from createAimField
+ * @param {object} [opts.scratch]       - createMasslineRankScratch(): reuse records across calls
  * @param {number} [opts.turnIntent]    - genuine manual yaw (NOT helm-assist cursor slew)
  * @param {*} [opts.focusId] [opts.routeId] [opts.selectedId]
  * @param {boolean} [opts.omitOutOfCone=false] - skip emitting score-0 out-of-cone records (hot path)
  * @param {Function} [opts.isHostile] [opts.isObstructed] [opts.ownershipOf] [opts.reachAllowanceOf]
  * @param {number} [opts.lineTier] [opts.throwTierOf]
- * @returns {Array<{id, score, rating, reasons}>}
+ * @returns {Array<{id, score, rating, reasons}>} records owned by opts.scratch when one is passed:
+ *   they are overwritten by the next ranking with the same scratch (copyMasslineReasons snapshots).
  */
 export function rankMasslineIntent(player, candidates, opts = {}) {
-  if (!Array.isArray(candidates) || !candidates.length) return [];
+  const scratch = opts.scratch && Array.isArray(opts.scratch.ranked) && Array.isArray(opts.scratch.records)
+    ? opts.scratch
+    : null;
+  const out = scratch ? scratch.ranked : [];
+  out.length = 0;
+  if (!Array.isArray(candidates) || !candidates.length) return out;
   const maxRange = positiveFinite(opts.maxRange, DEFAULT_MAX_RANGE);
   const field = opts.aimField || createAimField(player, opts.aim, _defaultFieldScratch);
   const isHostile = typeof opts.isHostile === 'function' ? opts.isHostile : null;
@@ -964,8 +996,8 @@ export function rankMasslineIntent(player, candidates, opts = {}) {
   const throwTierOf = typeof opts.throwTierOf === 'function' ? opts.throwTierOf : null;
   const turnIntent = finite(opts.turnIntent, 0);
   const omitOutOfCone = opts.omitOutOfCone === true;
+  let used = 0;
 
-  const out = [];
   for (let i = 0; i < candidates.length; i++) {
     const target = candidates[i];
     if (!target || !target.pos) continue;
@@ -984,29 +1016,33 @@ export function rankMasslineIntent(player, candidates, opts = {}) {
     if (!m.inCone && !explicit) {
       if (omitOutOfCone) continue;
       const hostile = isHostile ? !!isHostile(target) : false;
-      const context = describeContext(target, field, m, explicit, opts, hostile, false);
-      context.axes = {
-        aim: m.aim,
-        ray: 0,
-        proximity: 0,
-        deadCentre: 0,
-        flyby: 0,
-        heading: field.cursor ? m.heading : 0,
-      };
-      context.explicit = explicit;
-      context.hostile = hostile;
-      out.push({
-        id,
-        score: 0,
-        rating: 'out',
-        reasons: {
-          gate: OUTSIDE_AIM_GATE,
-          angleRad: m.angleRad,
-          distance: g.distance,
-          ...(ownership ? { ownership } : {}),
-          context,
-        },
-      });
+      const record = acquireRecord(scratch, used++);
+      record.id = id;
+      record.score = 0;
+      record.rating = 'out';
+      const reasons = record.reasons;
+      reasons.gate = OUTSIDE_AIM_GATE;
+      reasons.shadowScore = 0;
+      reasons.angleRad = m.angleRad;
+      reasons.distance = g.distance;
+      reasons.ownership = ownership;
+      writeReasonContext(reasons.context, target, field, m, explicit, opts, hostile, false);
+      const axes = reasons.context.axes;
+      axes.aim = m.aim;
+      axes.ray = 0;
+      axes.proximity = 0;
+      axes.deadCentre = 0;
+      axes.flyby = 0;
+      axes.wing = 0;
+      axes.heading = field.cursor ? m.heading : 0;
+      const contributions = reasons.context.contributions;
+      contributions.ray = 0;
+      contributions.proximity = 0;
+      contributions.deadCentre = 0;
+      contributions.flyby = 0;
+      contributions.wing = 0;
+      contributions.prior = 0;
+      out.push(record);
       continue;
     }
 
@@ -1014,62 +1050,51 @@ export function rankMasslineIntent(player, candidates, opts = {}) {
     const evaluated = scoreCandidateFromMetrics(
       field, target, m, g.dx, g.dz, g.distance, opts, hostile, ownership, turnIntent, _scoreScratch,
     );
-    const context = describeContext(target, field, m, explicit, opts, hostile, evaluated.turnPivot);
-    context.axes = {
-      aim: m.aim,
-      ray: m.rayScore,
-      proximity: m.near * evaluated.substance,
-      deadCentre: m.deadCentre,
-      flyby: m.flyby * evaluated.substance,
-      wing: m.wing * evaluated.substance,
-      heading: field.cursor ? m.heading : 0,
-    };
-    context.contributions = {
-      ray: evaluated.rayContrib,
-      proximity: evaluated.nearContrib,
-      deadCentre: evaluated.deadCentreContrib,
-      flyby: evaluated.flybyContrib,
-      wing: evaluated.wingContrib,
-      prior: evaluated.prior,
-    };
-    context.explicit = explicit;
-    context.hostile = hostile;
-
+    const record = acquireRecord(scratch, used++);
+    record.id = id;
+    const reasons = record.reasons;
+    reasons.ownership = ownership;
+    const context = reasons.context;
+    writeReasonContext(context, target, field, m, explicit, opts, hostile, evaluated.turnPivot);
+    const axes = context.axes;
+    axes.aim = m.aim;
+    axes.ray = m.rayScore;
+    axes.proximity = m.near * evaluated.substance;
+    axes.deadCentre = m.deadCentre;
+    axes.flyby = m.flyby * evaluated.substance;
+    axes.wing = m.wing * evaluated.substance;
+    axes.heading = field.cursor ? m.heading : 0;
+    const contributions = context.contributions;
+    contributions.ray = evaluated.rayContrib;
+    contributions.proximity = evaluated.nearContrib;
+    contributions.deadCentre = evaluated.deadCentreContrib;
+    contributions.flyby = evaluated.flybyContrib;
+    contributions.wing = evaluated.wingContrib;
+    contributions.prior = evaluated.prior;
     if (g.blocked) {
-      out.push({
-        id,
-        score: 0,
-        rating: g.rating,
-        reasons: {
-          gate: g.reason,
-          shadowScore: evaluated.score,
-          angleRad: m.angleRad,
-          distance: g.distance,
-          ...(ownership ? { ownership } : {}),
-          context,
-        },
-      });
+      record.score = 0;
+      record.rating = g.rating;
+      reasons.gate = g.reason;
+      reasons.shadowScore = evaluated.score;
+      reasons.angleRad = m.angleRad;
+      reasons.distance = g.distance;
     } else {
-      out.push({
-        id,
-        score: evaluated.score,
-        rating: ratingFor(evaluated.score),
-        reasons: {
-          aim: m.aim,
-          ray: m.rayScore,
-          proximity: m.near * evaluated.substance,
-          deadCentre: m.deadCentre,
-          flyby: m.flyby * evaluated.substance,
-          wing: m.wing * evaluated.substance,
-          angleRad: m.angleRad,
-          normAngErr: m.normAngErr,
-          distance: g.distance,
-          hostile: hostile ? 1 : 0,
-          ...(ownership ? { ownership } : {}),
-          context,
-        },
-      });
+      record.score = evaluated.score;
+      record.rating = ratingFor(evaluated.score);
+      reasons.gate = null;
+      reasons.shadowScore = 0;
+      reasons.aim = m.aim;
+      reasons.ray = m.rayScore;
+      reasons.proximity = m.near * evaluated.substance;
+      reasons.deadCentre = m.deadCentre;
+      reasons.flyby = m.flyby * evaluated.substance;
+      reasons.wing = m.wing * evaluated.substance;
+      reasons.angleRad = m.angleRad;
+      reasons.normAngErr = m.normAngErr;
+      reasons.distance = g.distance;
+      reasons.hostile = hostile ? 1 : 0;
     }
+    out.push(record);
   }
 
   out.sort((a, b) => (b.score - a.score)
@@ -1079,10 +1104,37 @@ export function rankMasslineIntent(player, candidates, opts = {}) {
 }
 
 /**
- * Name the intent a pick represents, in the receipt's long-standing vocabulary (id, label, source).
- * Pure description: it never changes the ranking.
+ * One pool record for this candidate. Without a caller scratch every call still allocates — a
+ * one-shot test or a preview build reads records after the call returns — but the live refresh
+ * passes the host's scratch and reuses the records it already owns.
  */
-function describeContext(target, field, m, explicit, opts, hostile, turnPivot) {
+function acquireRecord(scratch, index) {
+  const record = scratch ? (scratch.records[index] || (scratch.records[index] = makeRecordScratch()))
+    : makeRecordScratch();
+  // The pool is keyed by slot, not by candidate, so every optional field is cleared: a record must
+  // never inherit the previous refresh's gate, ownership, hostile flag or axis contributions.
+  const reasons = record.reasons;
+  reasons.gate = null;
+  reasons.shadowScore = 0;
+  reasons.aim = 0;
+  reasons.ray = 0;
+  reasons.proximity = 0;
+  reasons.deadCentre = 0;
+  reasons.flyby = 0;
+  reasons.wing = 0;
+  reasons.angleRad = 0;
+  reasons.normAngErr = 0;
+  reasons.distance = 0;
+  reasons.hostile = 0;
+  reasons.ownership = null;
+  return record;
+}
+
+/**
+ * Name the intent a pick represents, in the receipt's long-standing vocabulary (id, label, source).
+ * Pure description: it never changes the ranking. Writes into the record's reused context block.
+ */
+function writeReasonContext(context, target, field, m, explicit, opts, hostile, turnPivot) {
   const id = target.id != null ? target.id : null;
   const tow = isTowCandidate(target);
   let source;
@@ -1112,7 +1164,11 @@ function describeContext(target, field, m, explicit, opts, hostile, turnPivot) {
     source = 'general-pick';
     contextId = 'precision-pick';
   }
-  return { id: contextId, label: CONTEXT_LABELS[contextId], source };
+  context.id = contextId;
+  context.label = CONTEXT_LABELS[contextId];
+  context.source = source;
+  context.explicit = explicit;
+  context.hostile = hostile;
 }
 
 /** Loose "which side is it on" read of the heading: 1 dead ahead, 0.5 abeam, 0 astern. */
