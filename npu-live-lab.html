@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpaceFace NPU Live Laboratory</title>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+  <style>
+    :root{--bg:#02060b;--panel:rgba(5,17,25,.94);--line:rgba(98,231,255,.25);--cyan:#62e7ff;--cyan2:#c5f7ff;--amber:#ffae45;--red:#ff596f;--green:#91ffc7;--text:#dcf4f8;--muted:#829daa;font-family:"Lucida Console","Cascadia Mono",monospace}
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text)}button,input,select{font:inherit}button{cursor:pointer}
+    .shell{display:grid;grid-template-columns:minmax(0,1fr) 390px;width:100%;height:100%}.game-stage{position:relative;min-width:0;background:#000}.game-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;object-fit:cover}.effect-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}.stage-note{position:absolute;left:12px;bottom:10px;z-index:6;padding:5px 8px;background:rgba(0,0,0,.52);color:rgba(220,244,248,.72);font-size:11px;pointer-events:none}.boot-cover{position:absolute;inset:0;z-index:8;display:grid;place-items:center;background:radial-gradient(circle at 40% 35%,rgba(18,95,126,.22),transparent 28rem),#02060b;color:var(--cyan);letter-spacing:.14em;text-align:center;line-height:1.7;transition:opacity .25s ease}.boot-cover.hidden{opacity:0;pointer-events:none}
+    .lab-panel{position:relative;z-index:10;height:100%;overflow:auto;border-left:1px solid var(--line);background:linear-gradient(180deg,rgba(4,15,22,.98),rgba(2,7,12,.98));padding:14px 14px 28px}.mast{display:flex;align-items:start;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:10px}.mast h1{margin:0;font-size:20px;letter-spacing:-.04em;line-height:1}.mast p{margin:5px 0 0;color:var(--muted);font-size:11px;line-height:1.35}.pill{border:1px solid var(--line);padding:6px 8px;color:var(--amber);white-space:nowrap;font-size:11px}.pill.online{color:var(--green);border-color:rgba(145,255,199,.5)}.pill.error{color:var(--red);border-color:rgba(255,89,111,.6)}
+    section{border:1px solid rgba(98,231,255,.18);background:var(--panel);padding:11px;margin:0 0 10px}h2{margin:0 0 9px;color:var(--cyan);font-size:12px;letter-spacing:.15em;text-transform:uppercase}h2 small{float:right;color:var(--amber);font-size:10px;letter-spacing:0;text-transform:none}.control{display:grid;grid-template-columns:1fr auto;gap:5px 9px;margin:0 0 10px;color:var(--muted);font-size:11px}.control output{color:var(--amber);text-align:right}.control input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--cyan)}.control select,.control input[type=color]{grid-column:1/-1;width:100%;color:var(--text);background:#06131b;border:1px solid rgba(98,231,255,.28);padding:7px}.control input[type=color]{height:32px;padding:2px}.toggle{display:flex;align-items:center;gap:8px;margin:0 0 9px;color:var(--muted);font-size:11px}.toggle input{accent-color:var(--cyan)}.twocol{display:grid;grid-template-columns:1fr 1fr;gap:8px}.button{border:1px solid rgba(98,231,255,.3);background:rgba(7,27,37,.9);color:var(--cyan2);padding:8px}.button:hover{border-color:rgba(255,174,69,.6)}.stats{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:11px}.stats span:nth-child(odd){color:var(--muted)}.stats span:nth-child(even){color:#e9fbff;text-align:right}.explain{margin:0 0 10px;color:#d8c6a8;border-left:2px solid var(--amber);padding-left:8px;font-size:11px;line-height:1.4}.fine{color:var(--muted);font-size:10px;line-height:1.35}.lanehead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.lanehead label{display:flex;align-items:center;gap:7px;color:var(--text);font-size:11px}.lanehead input{accent-color:var(--amber)}
+    @media(max-width:900px){.shell{grid-template-columns:minmax(0,1fr) 330px}.lab-panel{padding:10px}}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <main class="game-stage" aria-label="Real SpaceFace flight">
+      <video id="scene-video" class="game-frame" muted loop autoplay playsinline></video>
+      <canvas id="effect-canvas" class="effect-canvas"></canvas>
+      <div class="stage-note">footage of real game ships — pick the clip in the panel</div>
+      <div id="boot-cover" class="boot-cover">LOADING FOOTAGE<br><span id="boot-detail">real recorded gameplay</span></div>
+    </main>
+    <aside class="lab-panel" aria-label="NPU effect laboratory controls">
+      <div class="mast"><div><h1>NPU Live Laboratory</h1><p>Experiment on a real SpaceFace fight. Every lane is independent; turn them off one at a time to see what is actually doing what.</p></div><div id="status-pill" class="pill">BOOT</div></div>
+      <p class="explain" id="effect-explain">Nothing is forced on. Enable one lane, tune it, and compare against the unchanged scene.</p>
+      <section><h2>The machine, live <small>watch this</small></h2>
+        <div class="twocol" style="margin-bottom:4px">
+          <div><div class="fine" style="margin-bottom:3px">WHAT GETS COPIED OFF THE SCENE</div><canvas id="raw-monitor" width="176" height="99" style="width:100%;border:1px solid rgba(98,231,255,.25);background:#000;display:block"></canvas></div>
+          <div><div class="fine" style="margin-bottom:3px">WHAT THE NPU RETURNS</div><canvas id="npu-monitor" width="176" height="99" style="width:100%;border:1px solid rgba(255,174,69,.4);background:#000;display:block"></canvas></div>
+        </div>
+        <p class="fine">Every engine control below shows up here first. If the two pictures look identical, the NPU is doing nothing visible — that is the experiment.</p>
+      </section>
+      <section><h2>The engine <small>not an effect</small></h2>
+        <p class="fine" style="margin:0 0 10px">This section is the machine, not a visual. It copies the scene a few times per second, shrinks the copy, and sends it to the NPU. The lanes below decide what gets drawn with those copies — <b>when every lane is off, the machine idles and copies nothing.</b> The measurement section shows exactly what it costs.</p>
+        <label class="toggle"><input id="capture-enabled" type="checkbox" checked> Engine on (unchecking stops all copying)</label>
+        <label class="toggle"><input id="capture-always" type="checkbox"> Keep copying even when all lanes are off</label>
+        <label class="toggle"><input id="hold-frame" type="checkbox"> Freeze on the last processed frame</label>
+        <label class="control">Chip that processes copies<select id="device-select"><option value="npu" selected>NPU</option><option value="gpu">GPU</option><option value="cpu">CPU</option></select></label>
+        <label class="control">Copy size <output id="input-scale-output"></output><input id="input-scale" type="range" min="20" max="80" value="40"></label>
+        <label class="control">Copies per second <output id="cadence-output"></output><input id="cadence" type="range" min="2" max="30" value="8"></label>
+        <label class="control">Copy method<select id="handoff-select"><option value="bitmap" selected>Off-thread (usually cheaper)</option><option value="pixels">Main-thread (compare cost)</option></select></label>
+        <label class="control">Who enlarges the copy<select id="upscale-select"><option value="canvas" selected>Ordinary canvas (cheap)</option><option value="npu">The NPU (expensive)</option></select></label>
+        <label class="control">Color treatment the NPU applies<select id="mode-select"><option value="detail" selected>Sharpen edges only (no color change)</option><option value="clean">Sharpen + slight vivid boost</option><option value="nocturne">Blue neon tint</option><option value="ember">Warm orange-red tint</option><option value="ghost">Pale washed-out ghost tint</option></select></label>
+        <label class="control">Edge sharpening <output id="sharpen-output"></output><input id="sharpen" type="range" min="0" max="160" value="70"></label>
+        <label class="control">Soft glow added <output id="glow-output"></output><input id="glow" type="range" min="0" max="120" value="25"></label>
+        <label class="control">Color treatment strength <output id="grade-output"></output><input id="grade" type="range" min="0" max="100" value="100"></label>
+        <p class="fine">The janky-DLSS test: the footage underneath is the sharp full-quality reference. The replacement lane shows what a small copy rebuilt by the NPU looks like next to it. Compare directly — no fps guesswork, this is purely "does it look as good".</p>
+      </section>
+      <section><h2>Targeted detail lane <small>uses neural pixels</small></h2>
+        <div class="lanehead"><label><input id="detail-enabled" type="checkbox"> Enable</label><span class="fine">latency-sensitive</span></div>
+        <label class="control">Strength <output id="detail-strength-output"></output><input id="detail-strength" type="range" min="0" max="150" value="80"></label>
+        <label class="control">Radius <output id="detail-radius-output"></output><input id="detail-radius" type="range" min="30" max="220" value="100"></label>
+        <label class="control">Feather <output id="detail-feather-output"></output><input id="detail-feather" type="range" min="10" max="100" value="62"></label>
+        <label class="control">Edge emphasis <output id="detail-edge-output"></output><input id="detail-edge" type="range" min="0" max="100" value="35"></label>
+        <label class="control">Hue rotation <output id="detail-hue-output"></output><input id="detail-hue" type="range" min="-180" max="180" value="0"></label>
+        <label class="control">Motion compensation <output id="detail-motion-output"></output><input id="detail-motion" type="range" min="0" max="100" value="100"></label>
+        <label class="control">Pixel source<select id="detail-source"><option value="neural" selected>NPU-processed frame</option><option value="raw">Raw capture (no NPU)</option></select></label>
+        <label class="control">Target<select id="detail-target"><option value="player" selected>Player</option><option value="enemies">Nearby enemies</option><option value="all">Player + enemies</option><option value="center">Screen center</option></select></label>
+        <label class="control">Blend mode<select id="detail-blend"><option value="screen" selected>screen</option><option value="lighter">lighter</option><option value="overlay">overlay</option><option value="soft-light">soft-light</option></select></label>
+      </section>
+      <section><h2>Echo lane <small>intentional temporal artifact</small></h2>
+        <div class="lanehead"><label><input id="echo-enabled" type="checkbox"> Enable</label><span class="fine">delayed by design</span></div>
+        <label class="control">Strength <output id="echo-strength-output"></output><input id="echo-strength" type="range" min="0" max="150" value="45"></label>
+        <label class="control">Persistence <output id="echo-persistence-output"></output><input id="echo-persistence" type="range" min="0" max="100" value="72"></label>
+        <label class="control">Injection <output id="echo-injection-output"></output><input id="echo-injection" type="range" min="5" max="100" value="55"></label>
+        <label class="control">Hue rotation <output id="echo-hue-output"></output><input id="echo-hue" type="range" min="-180" max="180" value="0"></label>
+        <label class="control">Where<select id="echo-target"><option value="screen" selected>Whole screen</option><option value="player">Player only</option><option value="enemies">Nearby enemies only</option><option value="all">Player + enemies</option></select></label>
+        <label class="control">Object radius <output id="echo-radius-output"></output><input id="echo-radius" type="range" min="30" max="260" value="130"></label>
+        <label class="control">Pixel source<select id="echo-source"><option value="neural" selected>NPU-processed frame</option><option value="raw">Raw capture (no NPU)</option></select></label>
+        <label class="control">Blend mode<select id="echo-blend"><option value="screen" selected>screen</option><option value="lighter">lighter</option><option value="overlay">overlay</option></select></label>
+      </section>
+      <section><h2>Replacement lane <small>janky reconstruction</small></h2>
+        <div class="lanehead"><label><input id="replacement-enabled" type="checkbox"> Enable</label><span class="fine">covers the game</span></div>
+        <label class="control">Opacity <output id="replacement-strength-output"></output><input id="replacement-strength" type="range" min="0" max="100" value="85"></label>
+        <label class="control">Pixel source<select id="replacement-source"><option value="neural" selected>NPU-processed frame</option><option value="raw">Raw capture (no NPU)</option></select></label>
+        <label class="control">Backdrop dimming <output id="replacement-dim-output"></output><input id="replacement-dim" type="range" min="0" max="100" value="20"></label>
+      </section>
+      <section><h2>Signal-driven lane <small>procedural, no ghost pixels</small></h2>
+        <div class="lanehead"><label><input id="signal-enabled" type="checkbox" checked> Enable</label><span class="fine">current-frame aligned</span></div>
+        <label class="control">Strength <output id="signal-strength-output"></output><input id="signal-strength" type="range" min="0" max="150" value="55"></label>
+        <label class="control">Radius <output id="signal-radius-output"></output><input id="signal-radius" type="range" min="20" max="220" value="92"></label>
+        <label class="control">Pulse speed <output id="signal-speed-output"></output><input id="signal-speed" type="range" min="0" max="300" value="90"></label>
+        <label class="control">Color<input id="signal-color" type="color" value="#62e7ff"></label>
+        <label class="control">Target<select id="signal-target"><option value="player" selected>Player</option><option value="enemies">Nearby enemies</option><option value="all">Player + enemies</option><option value="center">Screen center</option></select></label>
+      </section>
+      <section><h2>Distortion stress lane <small>negative control</small></h2>
+        <div class="lanehead"><label><input id="distortion-enabled" type="checkbox"> Enable</label><span class="fine">expect artifacts</span></div>
+        <label class="control">Chroma separation <output id="chroma-output"></output><input id="chroma" type="range" min="0" max="100" value="25"></label>
+        <label class="control">Slice displacement <output id="slice-output"></output><input id="slice" type="range" min="0" max="100" value="20"></label>
+        <label class="control">Scanlines <output id="scanline-output"></output><input id="scanline" type="range" min="0" max="100" value="15"></label>
+        <label class="control">Sweeping line <output id="sweep-output"></output><input id="sweep" type="range" min="0" max="100" value="0"></label>
+      </section>
+      <section><h2>Measurement <small>plain terms</small></h2>
+        <div class="stats"><span>scene fps</span><span id="gamefps-stat">—</span><span>one-time startup compile</span><span id="compile-stat">—</span><span>NPU thinking per copy</span><span id="inference-stat">—</span><span>copying cost per copy</span><span id="copy-stat">—</span><span>copies arrive late by</span><span id="latency-stat">—</span><span>copies completed</span><span id="rate-stat">—</span><span>drawing the lanes costs</span><span id="overlay-stat">—</span><span>copies skipped (busy)</span><span id="drop-stat">—</span></div>
+        <p class="fine">Low NPU utilization is expected for this small graph. The important comparison is visual value versus copy cost, latency, and artifacts.</p>
+      </section>
+      <section><h2>Comparison <small>controls</small></h2>
+        <label class="control">Footage under test
+          <select id="footage-select">
+            <option value="assets/devlab/ref-ani08.webm" selected>Ship formation — reference render of real game ships</option>
+            <option value="assets/devlab/ref-ani01.webm">Freighter turntable — reference render of real game ship</option>
+            <option value="assets/devlab/ref-ani03.webm">Patrol ship in nebula — reference render of real game ship</option>
+            <option value="assets/devlab/npu-footage-ceres_belt.webm">REAL GAMEPLAY COMBAT — recorded from the game itself</option>
+          </select>
+        </label>
+        <p class="fine">Reference renders are real game ships with real materials and lighting, but no combat. The gameplay clip is recorded out of the running game — bullets, rocks, explosions and all. If it is missing, record it once with: node scripts/record-npu-footage.mjs</p>
+        <div class="twocol"><button class="button" id="all-off" type="button">All lanes off (= baseline)</button><button class="button" id="substrate-restart" type="button">Restart the footage</button></div>
+        <p class="fine">The game underneath never changes. Baseline is simply all lanes off.</p>
+      </section>
+    </aside>
+  </div>
+  <script type="module" src="./src/render/npuLiveLab.js"></script>
+</body>
+</html>

@@ -6,7 +6,7 @@
 **Written 2026-11-22 for the owner, from the repo's own measurements.** Evidence base:
 `.devshots/frame-cost/owner-r6/cur-r0.json` (the round-6 profile), the four audit lists in
 `.devshots/director/fable/audits/`, `02_INSPECTION_LEDGER.md` E1–E5, `12_PIPELINE.md` §4,
-`design/archive/perf/PERF_BUDGET.md`, a fresh `scripts/audit-asset-cost.mjs` run (2026-11-22),
+`design/perf/PERF_BUDGET.md`, a fresh `scripts/audit-asset-cost.mjs` run (2026-11-22),
 and a read of the runtime asset load path. Nothing here overrides a ruling; R14 (fix it with
 architecture, never by making the game dumber or uglier) governs every line.
 
@@ -130,7 +130,7 @@ golden in the same change; a moved hash otherwise is a bug.
 Boot re-derives, every time, work whose inputs never change. The fix is one rule: **derive
 once, key by content hash, persist** — the precedent is `src/render/programBinaryCache.js`,
 which already persists shader binaries to IndexedDB. The wishlist in
-`design/archive/perf/PERF_TOP10_AND_BACKLOG_2026-09-13.md` names half of these.
+`design/perf/PERF_TOP10_AND_BACKLOG_2026-09-13.md` names half of these.
 
 ### B1. Persist composed-ship static batches (the big one)
 

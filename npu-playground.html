@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' blob:">
+  <title>SpaceFace NPU VFX Playground</title>
+  <script type="importmap">
+    {"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
+  </script>
+  <style>
+    :root{--void:#02060b;--panel:rgba(5,17,25,.91);--panel2:rgba(7,25,34,.78);--line:rgba(97,226,255,.24);--cyan:#62e7ff;--cyan2:#9df4ff;--amber:#ffae45;--red:#ff596f;--green:#91ffc7;--text:#dcf4f8;--muted:#7f9ca5;--shadow:rgba(0,0,0,.58);font-family:"Lucida Console","Cascadia Mono",monospace}
+    *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--void);color:var(--text)}body{background:radial-gradient(circle at 18% -5%,rgba(22,119,150,.34),transparent 32rem),radial-gradient(circle at 92% 10%,rgba(171,80,29,.18),transparent 32rem),linear-gradient(140deg,#020409,#07121c 58%,#02060b);overflow-x:hidden}body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.13;background:linear-gradient(rgba(98,231,255,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(98,231,255,.08) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(to bottom,black,transparent 85%)}
+    button,select,input{font:inherit}button{cursor:pointer}.shell{width:min(1640px,calc(100vw - 30px));margin:0 auto;padding:24px 0 34px}.masthead{display:flex;justify-content:space-between;align-items:end;gap:24px;border-bottom:1px solid var(--line);padding-bottom:17px}.eyebrow{margin:0 0 7px;color:var(--amber);font-size:12px;letter-spacing:.25em}.masthead h1{margin:0;font-size:clamp(34px,4vw,60px);letter-spacing:-.065em;line-height:.9;text-transform:uppercase;text-shadow:0 0 28px rgba(98,231,255,.28)}.lede{max-width:820px;margin:10px 0 0;color:var(--muted);line-height:1.5}.statusbox{display:grid;justify-items:end;gap:8px;white-space:nowrap}.pill{border:1px solid var(--line);padding:7px 12px;background:rgba(3,12,18,.84);color:var(--cyan);font-size:12px;letter-spacing:.15em}.pill.online{color:var(--green);border-color:rgba(145,255,199,.52)}.pill.error{color:var(--red);border-color:rgba(255,89,111,.6)}.backend{font-size:12px;color:var(--muted)}
+    .notice{margin:16px 0;padding:12px 15px;border-left:3px solid var(--amber);background:rgba(255,174,69,.075);color:#d8c6a8;line-height:1.45;font-size:13px}.notice a{color:var(--cyan2)}.layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;align-items:start}.stage{display:grid;gap:14px}.viewport-card{position:relative;margin:0;border:1px solid rgba(255,174,69,.4);background:rgba(2,8,13,.76);box-shadow:0 24px 70px var(--shadow),inset 0 0 42px rgba(98,231,255,.035);overflow:hidden}.viewport-card:before{content:"LIVE";position:absolute;z-index:3;top:10px;left:12px;color:rgba(255,174,69,.82);font-size:12px;letter-spacing:.16em;text-shadow:0 1px 2px #000}.viewport-card:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(transparent 48%,rgba(98,231,255,.035) 50%,transparent 52%);background-size:100% 7px;mix-blend-mode:screen;opacity:.38}canvas{display:block;width:100%;height:auto;background:#010409}#preview-canvas:focus-visible{outline:2px solid var(--amber);outline-offset:-2px}#game-canvas,#low-canvas{position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}.monitor-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.monitor{margin:0;border:1px solid rgba(98,231,255,.18);background:rgba(3,12,18,.72);overflow:hidden}.monitor figcaption{padding:8px 10px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.1em;border-bottom:1px solid rgba(98,231,255,.14)}.hint{padding:0 4px;color:var(--muted);font-size:12px;line-height:1.5}.hint kbd{color:var(--cyan2);border:1px solid rgba(98,231,255,.3);padding:1px 5px;background:rgba(5,18,25,.8)}
+    .console{position:sticky;top:14px;display:grid;gap:13px;max-height:calc(100vh - 28px);overflow:auto;padding-right:3px}.panel{border:1px solid var(--line);background:var(--panel);box-shadow:0 18px 44px var(--shadow);padding:14px}.panel h2{margin:0 0 12px;color:var(--cyan);font-size:13px;letter-spacing:.18em;text-transform:uppercase}.panel h2 small{float:right;color:var(--amber);letter-spacing:0;text-transform:none}.control{display:grid;grid-template-columns:1fr auto;gap:5px 10px;margin:0 0 12px;color:var(--muted);font-size:12px}.control output{color:var(--amber);text-align:right}.control input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--cyan)}.control select{grid-column:1/-1;width:100%;color:var(--text);background:#06131b;border:1px solid rgba(98,231,255,.28);padding:8px}.toggle{display:flex;align-items:center;gap:9px;margin:0 0 11px;color:var(--muted);font-size:12px}.toggle input{accent-color:var(--cyan)}.buttonrow{display:grid;grid-template-columns:1fr 1fr;gap:9px}.buttonrow button,.textlink{border:1px solid rgba(98,231,255,.3);background:rgba(7,27,37,.85);color:var(--cyan2);padding:9px 10px;text-decoration:none;text-align:center;transition:transform .16s ease,border-color .16s ease}.buttonrow button:hover,.textlink:hover{transform:translateY(-1px);border-color:rgba(255,174,69,.6)}.telemetry dl{margin:0;display:grid;gap:8px}.telemetry dl div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px dotted rgba(127,156,165,.22);padding-bottom:6px}dt{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.07em}dd{margin:0;color:#e9fbff;font-size:12px;text-align:right}.footerlink{display:block;margin-top:2px}.hidden{display:none!important}
+    @media(max-width:1150px){.layout{grid-template-columns:1fr}.console{position:static;max-height:none;grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:760px){.masthead{display:block}.statusbox{justify-items:start;margin-top:12px}.monitor-row,.console{grid-template-columns:1fr}}
+
+    /* first-run usability pass */
+    .masthead{padding-bottom:12px}.masthead h1{font-size:clamp(30px,3.2vw,48px)}.lede{font-size:13px}.notice{margin:12px 0;padding:10px 13px}.shell{padding-top:16px}.layout{grid-template-columns:minmax(0,1fr) 340px;gap:14px}.stage{gap:10px}#preview-canvas{touch-action:none;cursor:grab}#preview-canvas:active{cursor:grabbing}
+    .mode-strip{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid rgba(255,174,69,.34);background:rgba(4,13,19,.82);padding:9px 11px;font-size:12px}.mode-badge{color:var(--amber);letter-spacing:.13em;font-weight:700;white-space:nowrap}#mode-explain{color:var(--text);line-height:1.35}.speed-summary{justify-self:end;color:var(--muted);white-space:nowrap}.speed-summary[data-state=good]{color:var(--green)}.speed-summary[data-state=warn]{color:var(--amber)}.speed-summary[data-state=bad]{color:var(--red)}
+    .preset-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}.preset-row button{border:1px solid rgba(98,231,255,.24);background:linear-gradient(180deg,rgba(8,31,42,.94),rgba(4,14,21,.94));color:var(--text);padding:9px 8px;text-align:left;transition:transform .14s ease,border-color .14s ease,box-shadow .14s ease}.preset-row button strong{display:block;color:var(--cyan2);font-size:11px;letter-spacing:.05em}.preset-row button span{display:block;margin-top:3px;color:var(--muted);font-size:9px;line-height:1.15}.preset-row button:hover{transform:translateY(-1px);border-color:rgba(255,174,69,.55)}.preset-row button.active{border-color:var(--amber);box-shadow:0 0 0 1px rgba(255,174,69,.35),0 0 22px rgba(255,174,69,.12);background:linear-gradient(180deg,rgba(54,34,15,.92),rgba(9,20,27,.94))}
+    .pipeline-details{border:1px solid rgba(98,231,255,.16);background:rgba(3,12,18,.62)}.pipeline-details summary{cursor:pointer;padding:9px 11px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.1em}.pipeline-details summary:hover{color:var(--cyan2)}.pipeline-details .monitor-row{padding:0 10px 10px}.speed-detail{margin:0 0 12px;color:#d8c6a8;line-height:1.4;font-size:12px;border-left:2px solid var(--amber);padding-left:9px}.advanced-panel summary{cursor:pointer;color:var(--cyan);font-size:13px;letter-spacing:.14em;text-transform:uppercase}.advanced-panel summary span{float:right;color:var(--amber);font-size:11px;letter-spacing:0;text-transform:none}.advanced-panel summary::marker{color:var(--amber)}.advanced-panel label{margin-top:12px}.telemetry dl div:last-child{border-bottom:0}
+    @media(max-width:1150px){.layout{grid-template-columns:1fr}.mode-strip{grid-template-columns:1fr}.speed-summary{justify-self:start}.preset-row{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:680px){.preset-row{grid-template-columns:1fr}.mode-strip{gap:6px}}
+  /* compact first viewport */
+    @media(min-width:1151px){.masthead{align-items:center;padding-bottom:9px}.masthead h1{font-size:clamp(28px,2.6vw,40px)}.eyebrow{margin-bottom:3px;font-size:10px}.lede{margin:5px 0 0;max-width:820px}.notice{margin:9px 0;padding:8px 11px;font-size:12px}.shell{padding-top:10px;padding-bottom:12px}.stage{gap:8px}.preset-row button{padding:5px 7px}.pipeline-details summary{padding:7px 10px}.hint{margin:0;font-size:11px}}
+
+  /* primary choices visible */
+    /* keep the primary choices visible over the game instead of below the fold */
+    .viewport-card .preset-row{position:absolute;z-index:5;top:8px;left:150px;right:8px}.viewport-card .preset-row button{background:rgba(4,15,22,.82);backdrop-filter:blur(8px)}.viewport-card .mode-strip{position:absolute;z-index:5;top:66px;left:8px;right:8px;background:rgba(3,11,17,.78);backdrop-filter:blur(8px)}
+    @media(max-width:1150px){.viewport-card .preset-row{position:static;margin:7px}.viewport-card .mode-strip{position:static;margin:0 7px 7px}}
+
+  /* denser control console */
+    /* denser control console keeps more primary controls in view */
+    .console{gap:10px}.panel{padding:11px 13px}.panel h2{margin-bottom:8px}.control{margin-bottom:7px;gap:3px 8px;font-size:11px}.toggle{margin-bottom:7px;font-size:11px}.control select{padding:7px}
+
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">PLAYABLE VISUAL PROTOTYPE / NEURAL PRESENTATION PATH</p>
+        <h1>NPU VFX Playground</h1>
+        <p class="lede">Fly a small SpaceFace fight, pick a neural look, and see exactly what is intentional style versus performance cost before anything goes near the real renderer.</p>
+      </div>
+      <div class="statusbox"><span id="status-pill" class="pill">BOOT</span><span id="backend-label" class="backend">backend —</span></div>
+    </header>
+    <section class="notice"><strong>Start with Baseline and Tint.</strong> Baseline is the sharp reference. Tint keeps the game crisp and adds neural edge detail around the ships, not across the whole screen. Clean is the intentionally soft janky-reconstruction test; Ghost and Corrupted are stress tests, not proposed game looks. To compare speed fairly, choose Baseline or Tint first and then flip the small-render switch without changing the look. The numerical bench is at <a href="./npu-lab.html">the measurement lab</a>.</section>
+    <div class="layout">
+      <section class="stage" aria-label="NPU visual playground">
+        <figure class="viewport-card"><canvas id="preview-canvas" width="960" height="540" tabindex="0" aria-label="Playable combat preview"></canvas>
+          <div class="preset-row" aria-label="Effect presets">
+            <button type="button" data-effect-preset="baseline"><strong>Baseline</strong><span>sharp reference</span></button>
+            <button type="button" data-effect-preset="neuralTint"><strong>Tint</strong><span>ship edge detail</span></button>
+            <button type="button" data-effect-preset="cleanReconstruct"><strong>Clean</strong><span>soft rebuild test</span></button>
+            <button type="button" data-effect-preset="neuralGhost"><strong>Ghost</strong><span>afterimage test</span></button>
+            <button type="button" data-effect-preset="corruptedRelay"><strong>Corrupted</strong><span>glitch test</span></button>
+            <button type="button" data-effect-preset="emberWarfare"><strong>Ember</strong><span>warm ship highlights</span></button>
+          </div>
+          <div class="mode-strip" aria-live="polite"><span id="mode-badge" class="mode-badge">ARTISTIC OVERLAY</span><span id="mode-explain">Crisp game plus neural color and ghosting.</span><span id="speed-summary" class="speed-summary">warming up</span></div>
+        </figure>
+        <details class="pipeline-details"><summary>Compare the three images</summary>
+          <div class="monitor-row" aria-label="pipeline monitors">
+            <figure class="monitor"><figcaption>Game source render</figcaption><canvas id="raw-monitor" width="960" height="540"></canvas></figure>
+            <figure class="monitor"><figcaption>Ordinary upscale</figcaption><canvas id="reference-monitor" width="960" height="540"></canvas></figure>
+            <figure class="monitor"><figcaption>NPU reconstruction</figcaption><canvas id="npu-monitor" width="960" height="540"></canvas></figure>
+          </div>
+        </details>
+        <p class="hint"><kbd>W</kbd> thrust · <kbd>A</kbd>/<kbd>D</kbd> turn · <kbd>Space</kbd> fire · mouse wheel or pinch over the preview zooms the camera. Autopilot is on by default.</p>
+      </section>
+      <aside class="console" aria-label="Playground controls">
+<section class="panel"><h2>Look mix <small>style</small></h2>
+          <input id="preset-select" type="hidden" value="custom">
+
+          <label class="control">Neural input resolution <output id="scale-output"></output><input id="scale-slider" type="range" min="30" max="70" value="40"></label>
+          <label class="toggle"><input id="source-scale-toggle" type="checkbox"> Janky DLSS mode: render the game small</label>
+          <label class="control">Sharpening <output id="sharpen-output"></output><input id="sharpen-slider" type="range" min="0" max="120" value="45"></label>
+          <label class="control">Neural glow <output id="glow-output"></output><input id="glow-slider" type="range" min="0" max="60" value="20"></label>
+          <label class="control">Color grade amount <output id="grade-output"></output><input id="grade-slider" type="range" min="0" max="100" value="85"></label>
+          <label class="control">Targeted detail strength <output id="blend-output"></output><input id="blend-slider" type="range" min="0" max="100" value="42"></label>
+          <label class="control">Afterimage persistence <output id="ghost-output"></output><input id="ghost-slider" type="range" min="0" max="100" value="18"></label>
+        </section>
+<section class="panel"><h2>Game simulation <small>fly it</small></h2>
+          <label class="toggle"><input id="autopilot-toggle" type="checkbox" checked> Autopilot combat</label>
+          <label class="toggle"><input id="photo-toggle" type="checkbox"> Photo hold / still enhancement</label>
+          <label class="control">Action density <output id="action-output"></output><input id="action-slider" type="range" min="0" max="100" value="62"></label>
+          <label class="control">Simulation speed <output id="speed-output"></output><input id="speed-slider" type="range" min="50" max="150" value="100"></label>
+          <label class="control">Camera zoom <output id="zoom-output"></output><input id="zoom-slider" type="range" min="35" max="110" value="62"></label>
+          <label class="control">Bloom strength <output id="bloom-output"></output><input id="bloom-slider" type="range" min="0" max="120" value="45"></label>
+          <div class="buttonrow"><button id="reset-sim" type="button">Reset fight</button><a class="textlink" href="./graphics-lab.html">Graphics lab</a></div>
+        </section>
+<section class="panel telemetry"><h2>Speed in plain terms</h2><p class="speed-detail">Low NPU utilization is expected: this is a tiny burst workload, and most of the cost is copying frames. Small-render mode can lower the main-frame number because the scene has fewer pixels to draw; that saving comes from lower resolution, not from the NPU.</p><p id="speed-detail" class="speed-detail">warming up</p><dl>
+          <div><dt>Startup</dt><dd id="compile-stat">—</dd></div><div><dt>NPU thinking</dt><dd id="inference-stat">—</dd></div><div><dt>Frame copying</dt><dd id="copy-stat">—</dd></div><div><dt>Effect delay</dt><dd id="latency-stat">—</dd></div><div><dt>Effect updates</dt><dd id="rate-stat">—</dd></div><div><dt>Dropped</dt><dd id="drop-stat">—</dd></div><div><dt>Main-thread frame</dt><dd id="render-stat">—</dd></div>
+        </dl><a class="textlink footerlink" href="./npu-lab.html">Open measurement bench</a></section>
+<details class="panel advanced-panel"><summary>Advanced test bench <span>accelerator, copies, graph</span></summary>
+          <label class="control">Painterly haze stress test <output id="haze-output"></output><input id="haze-slider" type="range" min="0" max="100" value="0"></label>
+          <label class="control">Color separation glitch <output id="chroma-output"></output><input id="chroma-slider" type="range" min="0" max="100" value="0"></label>
+          <label class="control">Glitch displacement <output id="corrupt-output"></output><input id="corrupt-slider" type="range" min="0" max="100" value="0"></label>
+          <label class="control">Scanline overlay <output id="scanline-output"></output><input id="scanline-slider" type="range" min="0" max="100" value="0"></label>
+          <label class="control">Sweeping line stress test <output id="scanner-output"></output><input id="scanner-slider" type="range" min="0" max="100" value="0"></label>
+          <label class="control">Accelerator<select id="device-select"><option value="npu" selected>NPU request</option><option value="gpu">GPU request</option><option value="cpu">CPU request</option></select></label>
+          <label class="control">Flair circuit<select id="mode-select"><option value="detail" selected>Edge detail</option><option value="nocturne">Nocturne neon</option><option value="clean">Clean sharpen</option><option value="ember">Ember scan</option><option value="ghost">Ghost signal</option></select></label>
+          <label class="control">Deployment preview<select id="preview-mode"><option value="overlay" selected>Artistic overlay (easiest to read)</option><option value="reconstruct">Janky reconstruction test</option><option value="raw">Baseline: no neural effect</option></select></label>
+
+
+          <label class="control">Capture cadence <output id="cadence-output"></output><input id="cadence-slider" type="range" min="33" max="250" value="140"></label>
+          <label class="control">Frame handoff<select id="handoff-select"><option value="bitmap" selected>ImageBitmap / worker extraction</option><option value="pixels">RGBA pixels / main-thread copy</option></select></label>
+          <label class="control">Upscale work<select id="upscale-select"><option value="npu">NPU reconstructs full size</option><option value="canvas" selected>Canvas upscale, NPU filters small</option></select></label>
+
+
+
+        </details>
+      </aside>
+    </div>
+  </main>
+  <canvas id="game-canvas" width="960" height="540"></canvas><canvas id="low-canvas" width="480" height="270"></canvas>
+  <script type="module" src="src/render/npuPlayground.js"></script>
+</body>
+</html>

@@ -78,5 +78,8 @@ design/program/roadmap/receipts/fun-loop/runs/2026-09-14-fun-bench-summary.json
 assets/cinematics/.intro-frames/
 tools/cinematic/.boot-video-check.png
 
+# In-game freeze-frame agent feedback captures (screenshot + telemetry + brief)
+/agent-feedback/
+
 .vercel
 .env*

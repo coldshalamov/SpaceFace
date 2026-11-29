@@ -288,4 +288,4 @@ Owned and running or queued, so not listed above: pack brain and enemy roster sl
 | Map makes sense at a glance; story followable with text off | Chart frames (maps/REPORT.md) and a text-off play. |
 | Five of five on the ten-minute card, three sessions running | Human sessions only. |
 
-Command for the capture: node scripts/fleet/game-lock.mjs run -- npm run capture:opening -- --mode=adventure (or swarm) --minutes=12 --out=<dir>.
+Run `npm run capture:opening -- --mode=adventure --minutes=12 --out=<dir>` or set `--mode=swarm`. The npm script acquires game-lock.
