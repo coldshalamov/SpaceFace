@@ -36,3 +36,7 @@ tests touching your files and `npm run check:sim`.
 src/render/arenaSets/*, the `_syncArenaStageSet` hook in src/render/renderer.js (keep the edit small),
 arena boss presentation files reached from src/systems/survivalWave.js `arenaBossIdentityFor` (render
 side only). Not src/render/vfx/kit/powerFx.js (another Neon is rebuilding the powers).
+
+
+## Continuation (2026-11-29T04:56:04.996Z)
+A previous attempt on this seat was cut by a usage limit before it wrote its receipt. Read `git log --oneline -15` and `git diff` for its committed and uncommitted work, keep what is correct, and finish the packet.
