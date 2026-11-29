@@ -27,6 +27,8 @@ export const EXTRAPOLATION_DECAY_TAU_S = 0.35;
  * fast-forwards to repay lost time, it loses the time.
  */
 export const PLAYOUT_RESEAT_GAP_S = 0.5;
+/** A stream restart landing within this of the drawn moment keeps the clock monotone (no hop back). */
+const PLAYOUT_SOFT_RESTART_S = 0.25;
 /** A backlog behind the wall-paced target larger than this re-seats instead of trailing for seconds. */
 export const PLAYOUT_BACKLOG_RESEAT_S = 0.5;
 /** A raw (unclamped) frame longer than this is a re-entered tab: re-seat instead of catching up. */
@@ -1132,11 +1134,19 @@ export function createSnapshotFence(options = {}) {
         // frame inside the same stream may only re-seat forward: if no newer pack arrived,
         // the delayed target is behind the pose we already drew.
         const target = current.simTime - playoutDelayS;
-        presentedTime = reset ? target : Math.max(presentedTime, target);
+        // A restart that lands within a quarter second of the moment already on screen (a pose
+        // epoch bump from a journal rebuild, a newest pack stamped a hair earlier) is the same
+        // stream, not a new one. It used to re-seat at the delayed target, which sits BEHIND the
+        // drawn moment: every few seconds of a fight the whole picture hopped back 2-75 ms and
+        // every body snapped. The clock stays monotone there and the drawn poses heal.
+        const softRestart = reset && Number.isFinite(presentedTime)
+          && Math.abs(target - presentedTime) < PLAYOUT_SOFT_RESTART_S;
+        const hardRestart = reset && !softRestart;
+        presentedTime = hardRestart ? target : Math.max(presentedTime, target);
         // A new stream forgets every drawn pose. A re-seat inside one stream keeps them: the
         // drawn-pose blend heals each body from where it was last drawn (see blendReseatHeal).
-        if (reset) drawnRecords.clear();
-        blendReseatHeal = !reset;
+        if (hardRestart) drawnRecords.clear();
+        blendReseatHeal = !hardRestart;
         blendPrevPresentedS = NaN;
         clearPresentedPair();
         rateWallS = 0;
