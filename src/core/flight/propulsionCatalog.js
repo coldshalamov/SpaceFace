@@ -215,14 +215,22 @@ export const PROPULSION_PROFILES = Object.freeze({
     },
   }),
 
+  // TUNE-2 — the mid field drive is rated for a hull that HAULS. It entered the catalog at
+  // accel 120 / brake 142: on its reference hull that out-pushed the 18 t starter (100), so the
+  // 80 t Bastion and the 150 t Warden out-accelerated the ship the player learns in, which is the
+  // exact inversion of the owner's law (mass decides who moves; a heavy ship hauls). The pair is
+  // scaled together to 92 / 109 so the drive keeps its authored 1.18 brake:accel ratio — the field
+  // still plants harder than it pulls, it just plants a heavy ship — and the shared hull-shape law
+  // then steps the Warden down again (79.5) for its extra 70 t. Turn values are untouched: a
+  // gunship still aims like a gunship, it just does not launch like a fighter.
   drive_gravimetric_m: freezeProfile({
     id: 'drive_gravimetric_m',
     family: DRIVE_FAMILIES.GRAVIMETRIC,
     label: 'Gravimetric Vector Drive M',
     maxSpeed: 150,
     boostMaxSpeed: 215,
-    maxAccel: 120,
-    maxBrakeAccel: 142,
+    maxAccel: 92,
+    maxBrakeAccel: 109,
     responseHz: 4.1,
     yawAccel: 6,
     yawBrake: 10,

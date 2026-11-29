@@ -1464,7 +1464,7 @@
       "driveId": "drive_gravimetric_m",
       "family": "gravimetric",
       "force": {
-        "x": 2400,
+        "x": 1840,
         "y": 0,
         "z": 0
       },
@@ -1479,7 +1479,7 @@
         "schemaVersion": 1,
         "family": "gravimetric",
         "heat": 0,
-        "energySpent": 0.05716666666666667,
+        "energySpent": 0.04596666666666667,
         "fuelSpent": 0.009166666666666667,
         "boosting": true,
         "chargeS": 0,
@@ -1489,8 +1489,8 @@
         "deployed": 0
       },
       "resourceDelta": {
-        "energy": -0.05716666666666667,
-        "heat": 0.04,
+        "energy": -0.04596666666666667,
+        "heat": 0.03066666666666667,
         "fuel": -0.009166666666666667
       },
       "events": [
@@ -1504,12 +1504,12 @@
         "driveId": "drive_gravimetric_m",
         "assistMode": "assisted",
         "acceleration": {
-          "x": 120,
+          "x": 92,
           "z": 0
         },
         "angularAcceleration": 0,
         "force": {
-          "x": 2400,
+          "x": 1840,
           "y": 0,
           "z": 0
         },
