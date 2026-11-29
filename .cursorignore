@@ -1,0 +1,7 @@
+# Keep Cursor's indexer out of machine-written capture output. Game probes write hundreds of MB of
+# frames and raw.ndjson per run into .devshots; indexing them spiked a Cursor NodeService to 14-36 GB
+# of commit every few seconds (2026-11-29) and starved the host.
+.devshots/
+build/
+dist/
+node_modules/
