@@ -78,7 +78,7 @@ export const ENEMY_TYPES = [
     // WHERE it dies, not whether. Difficulty lives in the blast, never in hit points.
     hull: 34, armor: 4, armorFlat: 0, shield: 0, shieldRegen: 0, cap: 40, capRegen: 20,
     combatSpeed: 150,
-    maxSpeed: 168, accel: 132, turnRate: 2.55, collisionRadius: 10, mass: 20,
+    maxSpeed: 150, accel: 132, turnRate: 1.7, collisionRadius: 10, mass: 20,
     weapons: [],
     // ImpulseCharges owns this fuse: proximity pops it near any hostile hull and death pops it
     // wherever it lands — tethering it into a wingman converts the whole package. The blast is
@@ -105,7 +105,7 @@ export const ENEMY_TYPES = [
     aiArchetype: 'brawler', levelRange: [3, 7],
     combatDoctrineId: 'brawler_commit',
     hull: 280, armor: 80, armorFlat: 3, shield: 90, shieldRegen: 12, shieldRegenCapable: true, cap: 180, capRegen: 24,
-    maxSpeed: 112, accel: 91, turnRate: 1.65, collisionRadius: 20, mass: 70,
+    maxSpeed: 112, accel: 52, turnRate: 0.95, collisionRadius: 20, mass: 70,
     // dmgOverride pins the pre-row-482 chip damage: the shared pulse S was retuned to the
     // player's nudge role (weapons.js, 2026-10-23); the bruiser keeps its authored 8.
     weapons: [{ id: 'wpn_autocannon_m' }, { id: 'wpn_autocannon_m' }, { id: 'wpn_pulse_laser_s', dmgOverride: 8 }],
@@ -205,7 +205,7 @@ export const ENEMY_TYPES = [
     aiArchetype: 'brawler', levelRange: [3, 9],
     combatDoctrineId: 'interceptor_flyby',
     hull: 200, armor: 50, armorFlat: 2, shield: 100, shieldRegen: 14, shieldRegenCapable: true, cap: 220, capRegen: 28,
-    maxSpeed: 140, accel: 112, turnRate: 1.95, collisionRadius: 18, mass: 70,
+    maxSpeed: 140, accel: 65, turnRate: 1.15, collisionRadius: 18, mass: 70,
     weapons: [{ id: 'wpn_pulse_laser_m' }, { id: 'wpn_flak_turret_s' }],
     aiDoctrine: { defaultActivity: 'patrol_route', roe: 'lawful_wanted_only', preferredRange: 320, leashRadius: 2600 },
     // The interceptor and the customs cutter share the Hornet hull and patrol_interdict
@@ -366,7 +366,7 @@ export const ENEMY_TYPES = [
     // not more of the same swarm. Hull parity with the wasp keeps the difference behavioral.
     combatDoctrineId: 'escort_screen',
     hull: 55, armor: 10, armorFlat: 0, shield: 40, shieldRegen: 6, cap: 90, capRegen: 22,
-    maxSpeed: 125, accel: 105, turnRate: 2.5, collisionRadius: 12, mass: 17,
+    maxSpeed: 125, accel: 105, turnRate: 2.1, collisionRadius: 12, mass: 17,
     weapons: [
       { id: 'wpn_pulse_laser_s', dmgOverride: 4, rofOverride: 2.6 },
       { id: 'wpn_missile_rack_m', occasional: true },
@@ -674,7 +674,7 @@ export const ENEMY_TYPES = [
     combatDoctrineId: 'swarm_pack',
     hull: 640, armor: 100, armorFlat: 1, shield: 0, shieldRegen: 0,
     cap: 260, capRegen: 26,
-    maxSpeed: 95, accel: 60, turnRate: 1.4, collisionRadius: 26, mass: 300,
+    maxSpeed: 95, accel: 35, turnRate: 0.65, collisionRadius: 26, mass: 300,
     weapons: [
       // A light sting so the head is never free to ignore you between weaves — the body
       // trailing it is the real weapon.
@@ -768,7 +768,7 @@ export const ENEMY_TYPES = [
     combatDoctrineId: 'pack_pursuit',
     hull: 560, armor: 100, armorFlat: 1, shield: 0, shieldRegen: 0,
     cap: 280, capRegen: 26,
-    maxSpeed: 88, accel: 55, turnRate: 1.1, collisionRadius: 28, mass: 380,
+    maxSpeed: 88, accel: 32, turnRate: 0.55, collisionRadius: 28, mass: 380,
     weapons: [
       // The head's bite-maw: a light spit so it is never free to ignore you between passes —
       // the body raking behind the head is the real weapon.
