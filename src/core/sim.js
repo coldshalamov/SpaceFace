@@ -14,9 +14,8 @@
 import { createBus } from './eventBus.js';
 import { createGameState } from './gameState.js';
 import { core as coreDefinition } from './coreSystem.js';
-import { partitionUpdateSystems, updateQueueForThisStep } from './catchupPolicy.js';
-import { runHiddenKeepalive, shouldSkipFullTickSystems } from './presentationFreeze.js';
-import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
+import { partitionUpdateSystems } from './catchupPolicy.js';
+import { createAuthoritativeStepper } from './authoritativeSimStep.js';
 
 export const SIM_DT = 1 / 60;
 
@@ -109,24 +108,37 @@ export function createSimulation(options = {}) {
   } else {
     updates = instances.slice(1);
   }
-  const hiddenKeepaliveNames = new Set(updates.map(system => system.name));
-  const hiddenKeepaliveSystem = name => hiddenKeepaliveNames.has(name) ? byName.get(name) : null;
-  let hiddenKeepaliveTier1 = null;
-  let countHiddenKeepalive = false;
-  const hiddenKeepaliveOnInvoke = name => {
-    if (countHiddenKeepalive) hiddenKeepaliveTier1.countSystemInvocation(name);
-  };
-  const hiddenKeepaliveRequest = {
+  const worker = options.stepMode === 'worker';
+  const input = worker ? byName.get('input') : null;
+  if (worker && (!input || updates[0] !== input)) {
+    throw new Error('Worker runtime manifest must publish input from the first fixed-tick update slot');
+  }
+  const hiddenKeepaliveNames = worker ? null : new Set(updates.map(system => system.name));
+  const updatePartitions = partitionUpdateSystems(worker ? updates.slice(1) : updates, { state, bus });
+  const stepper = createAuthoritativeStepper({
     state,
-    dt: 0,
-    wallDt: 0,
-    getSystem: hiddenKeepaliveSystem,
-    onInvoke: hiddenKeepaliveOnInvoke,
-  };
+    input,
+    core,
+    postInputPartitions: updatePartitions,
+    getSystem: name => !hiddenKeepaliveNames || hiddenKeepaliveNames.has(name) ? byName.get(name) : null,
+    bus,
+    mode: worker ? 'worker' : 'headless',
+  });
 
   let initialized = false;
   let stepping = false;
-  const updatePartitions = partitionUpdateSystems(updates, { state, bus });
+
+  function stepWithResult(dt = SIM_DT, tickBoundary = null) {
+    if (!initialized) throw new Error('Simulation is not initialized');
+    if (stepping) throw new Error('Simulation step is not re-entrant');
+    if (!(Number.isFinite(dt) && dt > 0)) throw new RangeError('Simulation dt must be finite and > 0');
+    stepping = true;
+    try {
+      return stepper.step(dt, tickBoundary);
+    } finally {
+      stepping = false;
+    }
+  }
 
   const explicitSystemIds = Object.freeze(
     (options.systems || []).map((s) => (s && s.name) || null).filter(Boolean),
@@ -181,83 +193,7 @@ export function createSimulation(options = {}) {
       return registry;
     },
     step(dt = SIM_DT) {
-      if (!initialized) throw new Error('Simulation is not initialized');
-      if (stepping) throw new Error('Simulation step is not re-entrant');
-      if (!(Number.isFinite(dt) && dt > 0)) throw new RangeError('Simulation dt must be finite and > 0');
-      stepping = true;
-      // SIM-RATE-TIERS-BREADTH: open the step-deferred presentation window — emits of the
-      // deferral set inside the step collect and deliver once at drainStepDeferred below.
-      if (bus.beginStep) bus.beginStep(state.playerId);
-      // Tier-1 causal counting, mirroring createRegistry's production step. This registry is a
-      // separate implementation, so without this the sim-side families read zero on every harness
-      // that drives createSimulation — a counter that fails toward good news. One hoisted boolean
-      // per step; counts never touch state, rng or ordering, so goldens are unaffected.
-      const tier1 = state.perfRuntime && state.perfRuntime.tier1;
-      const countSystems = !!tier1 && tier1.isEnabled();
-      hiddenKeepaliveTier1 = tier1;
-      countHiddenKeepalive = countSystems;
-      hiddenKeepaliveRequest.dt = dt;
-      hiddenKeepaliveRequest.wallDt = dt;
-      try {
-        if (shouldSkipFullTickSystems(state)) {
-          runHiddenKeepalive(hiddenKeepaliveRequest);
-          return state;
-        }
-        const profiler = getSimStepProfiler();
-        if (profiler.active) {
-          // Begin before the pre-step so the ranking includes core.preStep (E3 review F6).
-          // The pre-step still runs before queue resolution, exactly as the unprofiled path.
-          profiler.beginTick();
-          if (core.preStep) {
-            const t0 = nowNs();
-            if (countSystems) tier1.countSystemInvocation('core.preStep');
-            core.preStep(dt, state);
-            profiler.record('core.preStep', nowNs() - t0);
-          }
-          {
-            const t0 = nowNs();
-            updatePartitions.drainStep(dt, state);
-            profiler.record('core.tickDrains', nowNs() - t0);
-          }
-          const queue = updateQueueForThisStep(updatePartitions, state);
-          for (const system of queue) {
-            const t0 = nowNs();
-            if (countSystems) tier1.countSystemInvocation(system.name);
-            system.update(updatePartitions.updateDt(system, dt, state), state);
-            profiler.record(system.name, nowNs() - t0);
-          }
-          // Deferred presentation emits land once, in order, before the sweep.
-          if (bus.drainStepDeferred) bus.drainStepDeferred();
-          if (core.lifetimeSweep) {
-            const t0 = nowNs();
-            if (countSystems) tier1.countSystemInvocation('core.lifetimeSweep');
-            core.lifetimeSweep(dt, state);
-            profiler.record('core.lifetimeSweep', nowNs() - t0);
-          }
-          profiler.endTick();
-        } else {
-          if (core.preStep) {
-            if (countSystems) tier1.countSystemInvocation('core.preStep');
-            core.preStep(dt, state);
-          }
-          updatePartitions.drainStep(dt, state);
-          const queue = updateQueueForThisStep(updatePartitions, state);
-          for (const system of queue) {
-            if (countSystems) tier1.countSystemInvocation(system.name);
-            system.update(updatePartitions.updateDt(system, dt, state), state);
-          }
-          if (bus.drainStepDeferred) bus.drainStepDeferred();
-          if (core.lifetimeSweep) {
-            if (countSystems) tier1.countSystemInvocation('core.lifetimeSweep');
-            core.lifetimeSweep(dt, state);
-          }
-        }
-      } finally {
-        if (bus.endStep) bus.endStep();
-        hiddenKeepaliveTier1 = null;
-        countHiddenKeepalive = false;
-        stepping = false;
-      }
+      stepWithResult(dt);
       return state;
     },
   };
@@ -272,6 +208,9 @@ export function createSimulation(options = {}) {
     runtimeManifest,
     evidenceClassification,
     step(dt = SIM_DT) { return registry.step(dt); },
+    stepWithResult,
+    keepalive: stepper.keepalive,
+    debugSystemNames: stepper.debugSystemNames,
     runTicks(count, dt = SIM_DT) {
       const ticks = positiveInt(count, -1);
       if (ticks < 0) throw new RangeError('Tick count must be a non-negative integer');

@@ -5,6 +5,7 @@ import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physi
 import { mulberry32, hash32, wrapAngle } from './rng.js';
 import { hasActiveSpatialHash } from './spatialQuery.js';
 import { initializePresentationAdmission } from './presentationAdmission.js';
+import { markPlayerVisualRevision } from './playerVisualRevision.js';
 import { packCombatTable } from './combatTable.js';
 import { beginDirtyTick, markDirty, collectDirtyIds, ensureDirtyJournal, DIRTY } from './dirtyJournal.js';
 import { stampNearWorkBudget, refreshNearWorkAlwaysAwake } from './activityScheduler.js';
@@ -548,6 +549,7 @@ export const core = {
       const entity = typeof entityOrId === 'object'
         ? entityOrId
         : state.entities.get(entityOrId);
+      markPlayerVisualRevision(entity);
       return entity ? publishPresentation('recordVisual', entity) : 0;
     };
     // Deferred corpse-decoration spawn jobs (see SPAWN_DRAIN_JOBS_PER_STEP). A job is a plain
@@ -954,6 +956,7 @@ function ensureEntityIndex(state) {
     projectiles: [],
     pickups: [],
     payloads: [],
+    containers: [],
     movables: [],
     stations: [],
     dockStations: [],
@@ -1015,6 +1018,7 @@ function repairEntityIndex(index) {
   if (!Array.isArray(index.projectiles)) index.projectiles = [];
   if (!Array.isArray(index.pickups)) index.pickups = [];
   if (!Array.isArray(index.payloads)) index.payloads = [];
+  if (!Array.isArray(index.containers)) index.containers = [];
   if (!Array.isArray(index.movables)) index.movables = [];
   if (!Array.isArray(index.stations)) index.stations = [];
   if (!Array.isArray(index.dockStations)) index.dockStations = [];
@@ -1110,6 +1114,7 @@ function clearEntityIndex(index) {
   index.projectiles.length = 0;
   index.pickups.length = 0;
   index.payloads.length = 0;
+  index.containers.length = 0;
   index.movables.length = 0;
   index.stations.length = 0;
   index.dockStations.length = 0;
@@ -1321,6 +1326,9 @@ function appendTypedLaneMembership(index, e) {
       index.payloads.push(e);
       bumpLaneVersion(index, 'payloads');
       break;
+    case 'container':
+      index.containers.push(e);
+      break;
     case 'station': {
       index.stations.push(e);
       bumpLaneVersion(index, 'stations');
@@ -1524,6 +1532,7 @@ function removeTypedLaneMembership(index, e) {
   if (removeFromIndexArray(index.projectiles, e)) bumpLaneVersion(index, 'projectiles');
   if (removeFromIndexArray(index.pickups, e)) bumpLaneVersion(index, 'pickups');
   if (removeFromIndexArray(index.payloads, e)) bumpLaneVersion(index, 'payloads');
+  if (stamped === 'container') removeFromIndexArray(index.containers, e);
   if (removeFromIndexArray(index.stations, e)) bumpLaneVersion(index, 'stations');
   removeFromIndexArray(index.dockStations, e);
   removeFromIndexArray(index.gates, e);
@@ -1777,6 +1786,7 @@ function removeEntitiesFromIndex(index, corpses) {
     + removeCorpsesFromIndexArray(index.pickups, removed);
   index.laneVersions.payloads = (index.laneVersions.payloads || 0)
     + removeCorpsesFromIndexArray(index.payloads, removed);
+  removeCorpsesFromIndexArray(index.containers, removed);
   index.laneVersions.stations = (index.laneVersions.stations || 0)
     + removeCorpsesFromIndexArray(index.stations, removed);
   removeCorpsesFromIndexArray(index.dockStations, removed);

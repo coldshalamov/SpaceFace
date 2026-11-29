@@ -56,6 +56,22 @@ export function runRenderUpdatePhase({
   const presentDt = presentationFrame && Number.isFinite(presentationFrame.presentElapsedS)
     ? Math.max(0, presentationFrame.presentElapsedS) : frameDt;
 
+  // The renderer keeps this flag set from deliberate context park through resource rehydration.
+  // The parked state clears as soon as the browser restores its GL context, before that rebuild.
+  if (presentationFrame?.workerPicture || state?.render?.workerOpening || state?.render?.windowGpuParked
+      || render?._contextLost === true) {
+    const receipt = presentationFrame?.workerPicture?.receipt;
+    if (presentationFrame) presentationFrame.worldSubmitted = !!receipt;
+    record('render', 0);
+    record('vfx', 0);
+    const { feelError, uiError } = runFeelAndUi({ feel, ui, frameDt: presentDt, state, record, clock });
+    if (feelError) throw feelError;
+    if (uiError) throw uiError;
+    if (receipt) presentationFrame.recordWorkerPictureSubmitted?.(receipt);
+    // Only a world prepared on this surface can acknowledge its renderer's journal.
+    return false;
+  }
+
   if (state?.mode !== 'flight') {
     releaseBombPresentation(state);
     releaseProExperiencesPresentation(state);
@@ -138,7 +154,8 @@ export function runRenderUpdatePhase({
 
   let vfxError = null;
   t = clock();
-  if (!photoFrame) {
+  const updateVfx = !photoFrame && render?._contextLost !== true;
+  if (updateVfx) {
     try { updateBombPresentation(state, alpha); }
     catch (err) { vfxError = err; }
     try { presentProExperiencesFrame(state, bus, alpha); }
@@ -149,16 +166,20 @@ export function runRenderUpdatePhase({
       catch (err) { vfxError ||= err; }
     }
   }
-  record('vfx', photoFrame ? 0 : clock() - t);
+  record('vfx', updateVfx ? clock() - t : 0);
 
   let drawError = null;
   if (splitRender) {
     t = clock();
     try {
-      if (!renderError && renderedPreparedScene) {
+      if (!renderError && renderedPreparedScene && render._contextLost !== true) {
         const submitted = render.drawPreparedFrame();
         if (presentationFrame) presentationFrame.worldSubmitted = submitted === true;
-        if (submitted === true) publishSceneTruthPlayStep(render);
+        if (submitted === true) {
+          presentationFrame?.recordWindowPicture?.();
+          presentationFrame?.recordPictureSubmitted?.();
+          publishSceneTruthPlayStep(render);
+        }
       }
     } catch (err) {
       drawError = err;

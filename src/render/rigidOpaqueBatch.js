@@ -190,9 +190,8 @@ function copyMaterialForBatch(source) {
       && source.vertexColors === true) {
     // With USE_COLOR enabled, the shader multiplies the per-instance color texture into the
     // source vertex colors. The shared batch material must not multiply every instance by the
-    // first leaf's material albedo. For vertexColors=false the fragment shader does not consume
-    // the batching color varying; that source albedo remains in the shared material and is keyed
-    // above instead.
+    // first leaf's material albedo. Uniform-color groups keep their keyed material albedo and
+    // never allocate a batching color texture, which would also enable the color multiplier.
     material.color.setRGB(1, 1, 1);
   }
   return material;
@@ -648,7 +647,9 @@ function buildCandidate(scene, plan, options) {
           _localMatrix.multiplyMatrices(_sceneInverse, source.matrixWorld);
           batch.mesh.setMatrixAt(instanceId, _localMatrix);
           const color = colorFromMaterial(source.material);
-          if (typeof batch.mesh.setColorAt === 'function') batch.mesh.setColorAt(instanceId, color);
+          if (source.material?.vertexColors === true && typeof batch.mesh.setColorAt === 'function') {
+            batch.mesh.setColorAt(instanceId, color);
+          }
           if (!materialUniforms.has(source.material)) {
             materialUniforms.set(source.material, captureMaterialUniforms(source.material));
           }
@@ -805,6 +806,8 @@ function releaseCandidate(candidate, scene, restore = true) {
 export function createRetainedRigidOpaqueBatchController(options = {}) {
   const scene = options.scene || null;
   const prepareDefault = typeof options.prepare === 'function' ? options.prepare : null;
+  const maxGroupSources = Number.isSafeInteger(options.maxGroupSources) && options.maxGroupSources >= 0
+    ? options.maxGroupSources : Infinity;
   const getTags = typeof options.getTags === 'function' ? options.getTags : undefined;
   const isTransformOnlySource = typeof options.isTransformOnlySource === 'function'
     ? options.isTransformOnlySource : undefined;
@@ -1013,6 +1016,22 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
       for (const batch of active.batches) stats.visibleInstances += batch.visibleCount;
     }
     return stats;
+  };
+
+  const preparationResult = () => Object.freeze({ ...refreshDiagnostics() });
+  const cancelledResult = (record, reason = 'preparation-stale') => record.terminal ??= Object.freeze({
+    status: 'cancelled', preparationStage: 'stale', preparationLeg: null, lastReason: reason,
+    eligibleMeshes: record.eligibleMeshes, groups: record.groups,
+  });
+  const cancelPending = (reason) => {
+    if (!pending) return;
+    const record = pending;
+    record.cancelled = true;
+    record.releaseCpu?.();
+    releaseCandidate(record.candidate, scene, true);
+    pending = null;
+    const terminal = cancelledResult(record, reason);
+    try { record.onCancelled?.(terminal); } catch (_) { /* advisory observation */ }
   };
 
   const disposeActive = (reason = 'rollback') => {
@@ -1226,7 +1245,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
       }
       const color = colorFromMaterial(source.material);
       if (colorChanged(entry.color, color)) {
-        if (typeof entry.batch.mesh.setColorAt === 'function') {
+        if (entry.vertexColors && typeof entry.batch.mesh.setColorAt === 'function') {
           entry.batch.mesh.setColorAt(entry.instanceId, color);
         }
         entry.color = colorSnapshot(color);
@@ -1330,20 +1349,50 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
     const signature = signatureFor(normalized);
     // Arriving roots stay on their canonical direct draws while the resident plan compiles.
     // Restarting that work on every arrival can starve admission in a streaming fight.
-    // A departure/replacement still cancels, as do all captured owner/source guards.
+    // The Foundry trial may drop complete pending groups without changing another
+    // group's prepared buffers or slot identities.
+    if (options.retirePendingGroups === true && pending?.candidate
+        && pending.ownerIsActive?.() !== false && pending.signature !== signature
+        && !pending.roots.every(root => rootInList(normalized, root))) {
+      const { candidate } = pending;
+      const retired = candidate.batches.filter(batch => batch.entries.some(
+        entry => !rootInList(normalized, entry.root)));
+      if (retired.length < candidate.batches.length) {
+        const removed = new Set(retired);
+        const removedEntries = retired.reduce((count, batch) => count + batch.entries.length, 0);
+        for (let i = candidate.batches.length - 1; i >= 0; i--) {
+          if (removed.has(candidate.batches[i])) candidate.batches.splice(i, 1);
+        }
+        for (let i = candidate.entries.length - 1; i >= 0; i--) {
+          if (removed.has(candidate.entries[i].batch)) candidate.entries.splice(i, 1);
+        }
+        const checkedObjects = new Set(candidate.entries.flatMap(entry => [entry.parent, entry.source]));
+        pending.entryTopology = pending.entryTopology.filter(row => checkedObjects.has(row.object));
+        pending.roots = pending.roots.filter(root => rootInList(normalized, root));
+        if (lastTopology) lastTopology = lastTopology.filter(row => rootInList(pending.roots, row.root));
+        pending.signature = signatureFor(pending.roots);
+        stats.eligibleMeshes -= removedEntries;
+        stats.directFallbackMeshes += removedEntries;
+        stats.potentialDrawReduction -= removedEntries - retired.length;
+        stats.groups = candidate.batches.length;
+        for (const batch of retired) disposeBatch(batch, scene);
+      }
+    }
     if (pending && (pending.signature === signature
         || pending.roots.every((root) => rootInList(normalized, root)))
         && (typeof pending.ownerIsActive !== 'function' || pending.ownerIsActive() === true)) return pending.promise;
     if (pending) {
-      pending.cancelled = true;
-      pending.releaseCpu?.();
-      releaseCandidate(pending.candidate, scene, true);
-      pending = null;
+      const reason = pending.ownerIsActive?.() === false ? 'preparation-owner-inactive' : 'preparation-membership-changed';
+      cancelPending(reason);
       stats.preparationLeg = null;
+      stats.status = 'idle';
+      stats.preparationStage = 'stale';
+      stats.lastReason = reason;
       lastSignature = null;
       lastRoots = [];
       lastTopology = null;
     }
+    if (requestOptions.maintainOnly === true) return refreshDiagnostics();
     if (syncSerial - lastShadowFlipSync < RETAINED_BATCH_SHADOW_FLIP_REPLAN_QUIET) {
       // Flips are still landing — re-planning now would commit against source state the next
       // flip invalidates again. Sources stay on their authored direct draws until quiet; the
@@ -1369,6 +1418,14 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
     lastRoots = normalized.slice();
     lastTopology = captureTopology(normalized);
     const plan = makePlan(normalized);
+    if (maxGroupSources !== Infinity) {
+      plan.groups = plan.groups.filter((group) => {
+        if (group.surfaces.length <= maxGroupSources) return true;
+        plan.potentialDrawReduction -= group.potentialDrawReduction;
+        for (const source of group.surfaces) plan.directFallbackMeshes.push(source);
+        return false;
+      });
+    }
     stats.totalMeshes = plan.totalMeshes;
     stats.eligibleMeshes = plan.eligibleMeshes;
     stats.directFallbackMeshes = plan.directFallbackMeshes.length;
@@ -1399,6 +1456,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
     if (sourceGeometries.some(isPackageGeometryDetached)) {
       const record = {
         signature, roots: normalized.slice(), candidate: null, cancelled: false,
+        eligibleMeshes: stats.eligibleMeshes, groups: stats.groups, onCancelled: requestOptions.onPreparationCancelled,
         ownerIsActive: typeof options.capturePreparationGuard === 'function'
           ? options.capturePreparationGuard() : null,
         releaseCpu: retainPackageGeometryCpu(sourceGeometries), promise: null,
@@ -1413,7 +1471,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
       record.promise = Promise.resolve()
         .then(() => current() ? rehydrateDetachedGeometries(sourceGeometries) : null)
         .then((receipt) => {
-          if (!current()) return refreshDiagnostics();
+          if (!current()) return cancelledResult(record);
           assertPackageGeometryRefillReady(sourceGeometries, receipt);
           pending = null;
           lastSignature = null;
@@ -1422,10 +1480,10 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
           // Replan current membership after the await; the lease spans the synchronous copy.
           const next = request(record.roots, requestOptions);
           record.releaseCpu();
-          return next;
+          return typeof next?.then === 'function' ? next : Object.freeze({ ...next });
         })
         .catch((error) => {
-          if (!current()) return refreshDiagnostics();
+          if (!current()) return cancelledResult(record);
           pending = null;
           preparationRetry ||= { frames: 0, used: false };
           stats.status = 'failed';
@@ -1433,7 +1491,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
           stats.preparationLeg = null;
           stats.lastReason = 'source-refill-failed';
           stats.lastError = String(error && error.message || error);
-          return refreshDiagnostics();
+          return preparationResult();
         })
         .finally(() => {
           record.releaseCpu();
@@ -1471,6 +1529,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
       candidate,
       entryTopology: captureEntryTopology(candidate.entries),
       cancelled: false,
+      eligibleMeshes: stats.eligibleMeshes, groups: stats.groups, onCancelled: requestOptions.onPreparationCancelled,
       ownerIsActive: typeof options.capturePreparationGuard === 'function'
         ? options.capturePreparationGuard() : null,
       promise: null,
@@ -1504,11 +1563,20 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
       stats.preparationLeg = leg;
       return true;
     };
+    const visitCandidateSources = (visit) => {
+      for (const entry of candidate.entries) {
+        if (!activeNow()) return;
+        visit(entry.source, entry.batch.mesh, entry.instanceId,
+          entry.source.visible !== false && ancestorVisibleAndAttached(entry.source.parent, scene));
+      }
+    };
     record.promise = Promise.resolve()
       .then(() => prepare(candidate.batches.map((batch) => batch.mesh), {
         roots: normalized,
         plan,
         isActive: activeNow,
+        isGroupActive: mesh => activeNow() && candidate.batches.some(batch => batch.mesh === mesh),
+        visitCandidateSources,
         reportProgress,
         reportLeg,
       }))
@@ -1532,7 +1600,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
               stats.lastReason = 'preparation-stale';
             }
           }
-          if (!wasActive) return refreshDiagnostics();
+          if (!wasActive) return cancelledResult(record);
           if (wasActive && (!ready || result?.skipped === true
               || result?.ready === false || result?.timedOut === true
               || result?.superseded === true)) {
@@ -1547,7 +1615,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
           if (wasActive && result?.reason != null) {
             stats.lastError = String(result.reason).slice(0, 240);
           }
-          return refreshDiagnostics();
+          return preparationResult();
         }
         stats.preparationStage = 'validating';
         const shadowChangedOwners = new Map();
@@ -1573,7 +1641,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
             stats.preparationStage = 'ejection-failed';
             stats.lastReason = 'shadow-owner-ejection-failed';
             stats.lastDetail = detail;
-            return refreshDiagnostics();
+            return preparationResult();
           }
           record.shadowOwnerFallback = true;
           record.shadowFallbackDetail = detail;
@@ -1589,9 +1657,10 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
           stats.preparationStage = 'direct-fallback';
           stats.lastReason = 'shadow-owner-direct-fallback';
           stats.lastDetail = record.shadowFallbackDetail || null;
-          return refreshDiagnostics();
+          return preparationResult();
         }
-        const topologyStable = entryTopologyMatches(record.entryTopology);
+        const topologyStable = entryTopologyMatches(record.entryTopology)
+          && (options.retirePendingGroups !== true || topologyMatches(lastTopology, record.roots));
         if (!topologyStable) stats.lastDetail = 'entry-topology-before-commit';
         refreshEntryMotionPivots(candidate.entries, motionPivots);
         const stability = { materials: new Map(), geometries: new Map() };
@@ -1626,7 +1695,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
           stats.lastReason = topologyStable
             ? 'source-state-changed-before-commit'
             : 'source-topology-changed-before-commit';
-          return refreshDiagnostics();
+          return preparationResult();
         }
         if (cacheKeySwaps.size > 0) record.entryTopology = captureEntryTopology(candidate.entries);
         // Preparation is asynchronous while authored rigid pivots may keep moving. Publish the
@@ -1671,7 +1740,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
           ? 'shadow-owner-direct-fallback'
           : cacheKeySwaps.size > 0 ? 'source-cache-key-direct-fallback' : 'activated-after-residency';
         if (record.shadowFallbackDetail) stats.lastDetail = record.shadowFallbackDetail;
-        return refreshDiagnostics();
+        return preparationResult();
       })
       .catch((error) => {
         const wasActive = activeNow();
@@ -1686,7 +1755,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
           stats.preparationStage = 'stale';
           stats.lastReason = 'preparation-stale';
         }
-        if (!wasActive) return refreshDiagnostics();
+        if (!wasActive) return cancelledResult(record);
         if (pending === record) pending = null;
         stats.preparationLeg = null;
         preparationRetry ||= { frames: 0, used: false };
@@ -1694,7 +1763,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
         stats.preparationStage = 'failed';
         stats.lastReason = 'preparation-failed';
         stats.lastError = String(error && error.message || error);
-        return refreshDiagnostics();
+        return preparationResult();
       });
     pending = record;
     return record.promise;
@@ -1703,6 +1772,59 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
   return {
     sync: request,
     request,
+    hasActiveSources() { return (active?.entries.length ?? 0) > 0; },
+    visitActiveSources(visit) {
+      if (!active) return;
+      for (const entry of active.entries) {
+        if (entry.layerSuppressed) visit(entry.source, entry.batch.mesh, entry.instanceId, entry.visible);
+      }
+    },
+    withOriginalCasterLayers(draw) {
+      if (!active) return draw();
+      const revealed = [];
+      try {
+        for (const entry of active.entries) {
+          if (!entry.layerSuppressed || !entry.castShadow) continue;
+          const { layers } = entry.source;
+          revealed.push({ entry, layers, mask: layers.mask });
+          layers.mask = entry.layersMask;
+        }
+        return draw();
+      } finally {
+        for (const { entry, layers, mask } of revealed) {
+          // Retirement during a native hook already returned this layer to its source owner.
+          if (entry.layerSuppressed) layers.mask = mask;
+        }
+      }
+    },
+    withOriginalNormalSources(draw) {
+      const owner = active;
+      if (!owner) return draw();
+      const revealed = [];
+      const hidden = [];
+      try {
+        for (const batch of owner.batches) {
+          hidden.push([batch.mesh, batch.mesh.visible]);
+          batch.mesh.visible = false;
+        }
+        for (const entry of owner.entries) {
+          if (!entry.layerSuppressed) continue;
+          const { layers } = entry.source;
+          revealed.push({ entry, layers, mask: layers.mask });
+          layers.mask = entry.layersMask;
+        }
+        return draw();
+      } finally {
+        for (const { entry, layers, mask } of revealed) {
+          if (entry.layerSuppressed) layers.mask = mask;
+        }
+        if (active === owner) {
+          for (const [mesh, visible] of hidden) {
+            if (mesh.parent === scene) mesh.visible = visible;
+          }
+        }
+      }
+    },
     setShadowDepthDisabled(disabled) {
       const next = disabled === true;
       if (next === shadowDepthDisabled) return false;
@@ -1721,12 +1843,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
       return refreshDiagnostics();
     },
     rollback(reason = 'manual-rollback') {
-      if (pending) {
-        pending.cancelled = true;
-        pending.releaseCpu?.();
-        releaseCandidate(pending.candidate, scene, true);
-        pending = null;
-      }
+      cancelPending(reason);
       disposeActive(reason);
       lastSignature = null;
       lastRoots = [];
@@ -1735,16 +1852,11 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
       stats.preparationLeg = null;
       return refreshDiagnostics();
     },
-    dispose() {
+    dispose(reason = 'disposed') {
       if (disposed) return false;
       disposed = true;
       stats.preparationLeg = null;
-      if (pending) {
-        pending.cancelled = true;
-        pending.releaseCpu?.();
-        releaseCandidate(pending.candidate, scene, true);
-        pending = null;
-      }
+      cancelPending(reason);
       disposeActive('disposed');
       preparationRetry = null;
       stats.enabled = false;
@@ -1844,9 +1956,10 @@ export function mintRigidOpaqueBatchSpecimen(group) {
     const instanceId = mesh.addInstance(geometryId);
     _localMatrix.identity();
     mesh.setMatrixAt(instanceId, _localMatrix);
-    // setColorAt mints the per-instance color texture — without it the specimen's
-    // batchingColor program axis diverges from the live batch's (which always sets one).
-    if (typeof mesh.setColorAt === 'function') mesh.setColorAt(instanceId, colorFromMaterial(source.material));
+    // Use the same batchingColor program axis as the live group.
+    if (source.material?.vertexColors === true && typeof mesh.setColorAt === 'function') {
+      mesh.setColorAt(instanceId, colorFromMaterial(source.material));
+    }
   } catch (_) {
     try { mesh.dispose?.(); } catch (_) { /* best effort */ }
     if (material !== source.material) material.dispose?.();

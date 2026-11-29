@@ -2,7 +2,7 @@
 // Simulation never reads this object. Journal publication and renderer bindings are the only writers.
 
 import { projectileSkipsVisualFactoryMesh } from './weapons/recipes.js';
-import { POSE_ROW, POSE_ROW_STRIDE } from '../core/simPoseTable.js';
+import { POSE_OMITTED_STRIDE, POSE_ROW, POSE_ROW_STRIDE } from '../core/simPoseTable.js';
 
 export const PRESENTATION_DIRTY = Object.freeze({
   NONE: 0,
@@ -176,6 +176,7 @@ export function createPresentationWorld(options = {}) {
     visible: new Uint8Array(0),
     slotGenerations: new Uint32Array(0),
     sourceGenerations: new Uint32Array(0),
+    spawnSequences: new Float64Array(0),
     occupantGenerations: new Float64Array(0),
     revisions: new Uint32Array(0),
     visualRevisions: new Uint32Array(0),
@@ -255,6 +256,7 @@ export function createPresentationWorld(options = {}) {
     world.visible = growTyped(world.visible, Uint8Array, capacity);
     world.slotGenerations = growTyped(world.slotGenerations, Uint32Array, capacity);
     world.sourceGenerations = growTyped(world.sourceGenerations, Uint32Array, capacity);
+    world.spawnSequences = growTyped(world.spawnSequences, Float64Array, capacity);
     world.occupantGenerations = growTyped(world.occupantGenerations, Float64Array, capacity);
     world.revisions = growTyped(world.revisions, Uint32Array, capacity);
     world.visualRevisions = growTyped(world.visualRevisions, Uint32Array, capacity);
@@ -641,6 +643,7 @@ export function createPresentationWorld(options = {}) {
     world.visible[slot] = 0;
     world.slotGenerations[slot] = nextGeneration(world.slotGenerations[slot]);
     world.sourceGenerations[slot] = sourceGeneration(record);
+    world.spawnSequences[slot] = record.sequence || 0;
     world.occupantGenerations[slot] = entity?.occupantGeneration || 0;
     world.revisions[slot] = sourceRevision(record);
     world.visualRevisions[slot] = Number.isSafeInteger(record && record.visualRevision)
@@ -800,7 +803,7 @@ export function createPresentationWorld(options = {}) {
 
   let sharedPoseStamp = 0;
   function applySharedPoseTable(snapshot, retireMissing = true) {
-    const { rows, count, overflow } = snapshot;
+    const { rows, count, overflow, journalEnd, omittedCount = 0 } = snapshot;
     const retire = retireMissing && !overflow;
     const seen = world.sharedPoseSeen;
     if (retire) {
@@ -816,18 +819,30 @@ export function createPresentationWorld(options = {}) {
       const occupant = rows[o + POSE_ROW.OCCUPANT];
       const sourceGen = world.sourceGenerations[slot];
       const occupantGen = world.occupantGenerations[slot];
+      const exactOccupants = occupant > 0 && occupantGen > 0;
       if (retire) {
-        seen[slot] = generation <= sourceGen || occupant === occupantGen ? sharedPoseStamp : sharedPoseStamp + 1;
+        const newerLife = exactOccupants ? occupant > occupantGen : generation > sourceGen;
+        seen[slot] = newerLife ? sharedPoseStamp + 1 : sharedPoseStamp;
       }
       // A transport rebuild may remint the journal generation for the same
       // body. When present on both sides, the occupant token decides identity.
-      const matches = occupant > 0 && occupantGen > 0
+      const matches = exactOccupants
         ? occupant === occupantGen
         : generation === sourceGen || (sourceGen === 0 && occupantGen === occupant);
       if (matches && writeSharedPose(slot, rows[o + POSE_ROW.X], rows[o + POSE_ROW.Y],
         rows[o + POSE_ROW.Z], rows[o + POSE_ROW.ROT], rows[o + POSE_ROW.BANK], rows[o + POSE_ROW.PITCH])) applied++;
     }
     if (!retire) return applied;
+
+    // A two-cell omission carries coverage for an exact life without a second
+    // transform. It is valid even if the independently delivered draw packet lags.
+    for (let i = 0, o = count * POSE_ROW_STRIDE; i < omittedCount; i++, o += POSE_OMITTED_STRIDE) {
+      const slot = byId.get(rows[o]);
+      if (slot === undefined || world.alive[slot] !== 1) continue;
+      const occupant = rows[o + 1];
+      const current = world.occupantGenerations[slot];
+      seen[slot] = current > 0 && occupant > current ? sharedPoseStamp + 1 : sharedPoseStamp;
+    }
 
     // Hide old bodies until the ordered destroy arrives. A fallback row with
     // no source generation can only be retired by an observed replacement.
@@ -836,7 +851,12 @@ export function createPresentationWorld(options = {}) {
       const slot = world.activeSlots[s];
       if (world.alive[slot] !== 1 || world.doomed[slot] === 1) continue;
       if (seen[slot] === sharedPoseStamp) continue;
-      if (seen[slot] !== sharedPoseStamp + 1 && world.sourceGenerations[slot] === 0) continue;
+      if (seen[slot] !== sharedPoseStamp + 1) {
+        // A structural spawn can reach the renderer ahead of the pose feed. Absence is
+        // only evidence for lives already covered by this complete roster.
+        const spawnSequence = world.spawnSequences[slot];
+        if (!(spawnSequence > 0 && spawnSequence <= journalEnd)) continue;
+      }
       world.doomed[slot] = 1;
       world.visible[slot] = 0;
       markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
@@ -869,6 +889,7 @@ export function createPresentationWorld(options = {}) {
     const slot = byId.get(sourceEntityId(record));
     if (slot !== undefined && canRetainOccupant(entity)) {
       world.sourceGenerations[slot] = sourceGeneration(record);
+      world.spawnSequences[slot] = record.sequence || 0;
       world.revisions[slot] = 0;
       world.visualRevisions[slot] = 0;
       applyVisual(record, entity);
@@ -890,13 +911,13 @@ export function createPresentationWorld(options = {}) {
     ensureAlive();
     const slot = slotForHandle(handle);
     if (slot < 0 || !mesh) return false;
-    if (world.meshRefs[slot] !== mesh) {
+    const boundEntity = entity || world.entityRefs[slot] || null;
+    if (world.meshRefs[slot] !== mesh || world.boundEntityRefs[slot] !== boundEntity) {
       if (!world.meshRefs[slot]) boundCount++;
       world.meshRefs[slot] = mesh;
-      // The row's bound owner is what the bound mesh was bound for — a pushed
-      // resident that differs means the row still wears the previous owner's
-      // corpse, and doom verdicts key on this, not the last pushed ref.
-      world.boundEntityRefs[slot] = entity || world.entityRefs[slot] || null;
+      // A feed refresh can replace the current row while the mesh still has
+      // its previous owner. An explicit bind also transfers a retained mesh.
+      world.boundEntityRefs[slot] = boundEntity;
       markDirtyBits(slot, PRESENTATION_DIRTY.BINDING | PRESENTATION_DIRTY.TRANSFORM
         | PRESENTATION_DIRTY.VISIBILITY);
       diagnostics.bound = boundCount;

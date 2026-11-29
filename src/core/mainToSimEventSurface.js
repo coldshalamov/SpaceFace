@@ -251,6 +251,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
 // Census hits deliberately NOT forwarded — see FORWARD_EXCLUDE in the
 // generator for the full reasons.
 //   mission:updated — main-side domain-mirror receipt refreshes UI after worker mission rows land; it is never a gameplay intent and must not echo back to the worker
+//   render:canvas-replaced — main-side DOM surface handoff carries canvas nodes and must stay outside the worker lane
 //   game:started — lifecycle receipt — worker emits its own once post-boot (pendingGameStarted consumed at the first flight-mode apply); forwarding a main emit would double-fire sim subscribers
 //   ui:restockBombRack — dead subscription — sim-side subscriber exists but no emitters anywhere; nothing would ever ship
 //   ui:endgameConfirm — dead subscription — sim-side subscriber exists but no emitters anywhere; nothing would ever ship
@@ -310,6 +311,7 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'quality:autoEased',
   'race:armed',
   'race:toggleView',
+  'render:canvas-replaced',
   'setPiece:staged',
   'ship:deathFlash',
   'ship:deathPop',
@@ -363,4 +365,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=203 dynamic=42 legacy=23 excluded=6 total=239 knownUnforwarded=91
+// provenance: census=204 dynamic=42 legacy=23 excluded=7 total=239 knownUnforwarded=92

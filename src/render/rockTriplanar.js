@@ -43,9 +43,12 @@ const SUBSTANCE_FAMILY = Object.freeze({
 /** Family for an authored rock asset id (`place_rock_*` or `place_asteroid_*`), else null. */
 export function rockTriplanarFamilyForAsset(assetId) {
   const id = String(assetId || '').toLowerCase();
+  // Released Helios rock packages carry Forge identities while their place files use the
+  // asteroid-rock names below. The stone is silicate; ice and crystal accents stay separate.
+  if (/^sf_place_helios_rock_[abc]$/.test(id)) return 'silicate';
   const match = /^(?:sf_)?place_rock_(.+)_(?:pebble|boulder|monolith)$/.exec(id);
   if (match) return SUBSTANCE_FAMILY[match[1]] || null;
-  if (/^(?:sf_)?place_asteroid_(?:rock_[a-c]|seamed|graffiti)$/.test(id)) return 'silicate';
+  if (/^(?:sf_)?place_asteroid_(?:rock_[a-c]|seamed|graffiti)(?:_geology_v3)?$/.test(id)) return 'silicate';
   return null;
 }
 

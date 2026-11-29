@@ -52,6 +52,10 @@ export const STORM_RING2_BASE_ARCS = 3;
 export const STORM_RING2_FULL_ARCS = 9;
 /** Interior motes: the slow churn inside the ring line. */
 export const STORM_ZONE_MOTES = 6;
+// Large zones must not turn their warning skin into screen-spanning opaque bars when the
+// player is inside them. Keep the same arcs and draw budget, but bound their world-space bulk.
+export const STORM_RING_MAX_HALF_WIDTH_WU = 0.35;
+export const STORM_MOTE_MAX_HALF_LENGTH_WU = 4;
 /** Brightness floor: a thinned storm still reads as the thin thing it is, never dark. */
 export const STORM_ZONE_FLOOR = 0.3;
 export const STORM_ZONE_SKIN = 0.55; // share of full brightness at density 1.0
@@ -184,7 +188,7 @@ export function writeStormZoneGeometry(out, plans, simTime, reducedMotion = fals
       emitted = emitQuad(out,
         cx + Math.cos(a0) * r1, cz + Math.sin(a0) * r1,
         cx + Math.cos(a0 + arcLen1) * r1, cz + Math.sin(a0 + arcLen1) * r1,
-        Math.max(0.6, radius * 0.012), y, r, g, b, emitted);
+        Math.min(STORM_RING_MAX_HALF_WIDTH_WU, Math.max(0.14, radius * 0.012)), y, r, g, b, emitted);
     }
     // Inner ring turns the other way — counter-rotation is the churn read.
     const r2 = radius * 0.7;
@@ -195,7 +199,7 @@ export function writeStormZoneGeometry(out, plans, simTime, reducedMotion = fals
       emitted = emitQuad(out,
         cx + Math.cos(a0) * r2, cz + Math.sin(a0) * r2,
         cx + Math.cos(a0 + arcLen2) * r2, cz + Math.sin(a0 + arcLen2) * r2,
-        Math.max(0.5, radius * 0.01), y, r * 0.9, g * 0.9, b * 0.9, emitted);
+        Math.min(STORM_RING_MAX_HALF_WIDTH_WU, Math.max(0.12, radius * 0.01)), y, r * 0.9, g * 0.9, b * 0.9, emitted);
     }
     // Interior motes: thin tangent streaks orbiting the center at hashed rates and bearings.
     for (let m = 0; m < plan.motes.length; m++) {
@@ -204,11 +208,11 @@ export function writeStormZoneGeometry(out, plans, simTime, reducedMotion = fals
       const mr = radius * mote.orbitFrac;
       const mx = cx + Math.cos(a) * mr, mz = cz + Math.sin(a) * mr;
       const t = a + (Math.PI / 2) * Math.sign(mote.rate); // tangent to the orbit
-      const half = Math.max(1.2, radius * mote.len);
+      const half = Math.min(STORM_MOTE_MAX_HALF_LENGTH_WU, Math.max(1.2, radius * mote.len));
       emitted = emitQuad(out,
         mx - Math.cos(t) * half, mz - Math.sin(t) * half,
         mx + Math.cos(t) * half, mz + Math.sin(t) * half,
-        Math.max(0.45, radius * 0.008), y + 0.02, r * 0.8, g * 0.8, b * 0.8, emitted);
+        Math.min(STORM_RING_MAX_HALF_WIDTH_WU, Math.max(0.1, radius * 0.008)), y + 0.02, r * 0.8, g * 0.8, b * 0.8, emitted);
     }
   }
   out.indexCount = emitted * 6;

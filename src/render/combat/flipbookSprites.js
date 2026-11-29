@@ -2,8 +2,8 @@
 // the existing instanced sprite pool: same per-instance attributes (position, scale, roll, colour,
 // opacity, phase.x = life progress, phase.y = seed), one camera-facing quad per instance, two frames
 // cross-faded so playback is continuous. Additive families carry HDR heat (cores well above 1.0) so
-// the selective bloom throws a halo; smoke is normal-blended and takes the scene tint. When there is
-// no DOM (node tests) the pool keeps the volume buckets and never builds these.
+// the selective bloom throws a halo; smoke is normal-blended and takes the scene tint. Callers
+// without a DOM can supply prepared sheets to the pool.
 import * as THREE from 'three';
 
 export const FLIPBOOK_SHEETS = Object.freeze({
@@ -23,6 +23,13 @@ export function flipbooksAvailable() {
 }
 
 const _sheetCache = new Map();
+export function isCachedFlipbookTexture(texture) {
+  for (const cached of _sheetCache.values()) {
+    if (cached === texture) return true;
+  }
+  return false;
+}
+
 export function getFlipbookTexture(id) {
   if (_sheetCache.has(id)) return _sheetCache.get(id);
   const tex = new THREE.TextureLoader().load(

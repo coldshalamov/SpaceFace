@@ -14,6 +14,8 @@ import {
 import { resolveImpactPresentationProfile } from '../vfxProfiles.js';
 import { recipeUsesSweptMuzzle, resolveWeaponRecipe } from '../weapons/index.js';
 import { gunFamilyOf } from '../../data/gunFamilies.js';
+import { weaponReceiptOwner } from '../../runtime/requiredWeaponOutcomes.js';
+import { canRepresentCombatBeam } from '../../runtime/combatBeamFrames.js';
 
 // The VFX instance remains the event, beam, and shared-pool owner. These methods render its
 // existing weapon-fire and impact pictures without a second pool or lifecycle.
@@ -31,6 +33,9 @@ export function createWeaponImpactVfxMethods({
   return {
   _onFire(p) {
     if (!this._scene) return;
+    const committedBeams = this.state?.render?.combatBeams;
+    const ownsBeam = committedBeams?.active && canRepresentCombatBeam(p);
+    if (ownsBeam && p.phase === 'update') return;
     let origin = (p.from && typeof p.from.x === 'number')
       ? p.from
       : ((p.origin && typeof p.origin.x === 'number') ? p.origin : this._posFrom(p, p.ownerId));
@@ -40,7 +45,7 @@ export function createWeaponImpactVfxMethods({
     }
     if (!origin) return;
     let base = this._dirAngle(p.dir, p.ownerId);
-    const owner = this._ent(p.ownerId);
+    const owner = p.ownerGeneration != null ? weaponReceiptOwner(this.state, p) : this._ent(p.ownerId);
     // Off-axis muzzle scatter while tumbling — guns whip with the thrash.
     const scatter = owner && owner.presentation && owner.presentation.tumble
       ? Math.max(0, owner.presentation.tumble.muzzleScatter || 0)
@@ -52,52 +57,55 @@ export function createWeaponImpactVfxMethods({
     // The kit adds each gun family's own muzzle grammar (hose fizz vs thump blast), vfx/kit/powerFx.js.
     if (p.continuous !== true) this._ensurePowerFx()?.gunMuzzle(gunFamilyOf(p.weaponId), origin.x, origin.z, base, p.ownerId === (this.state && this.state.playerId));
     if (p.continuous === true && p.to && this._combatBeams) {
-      const startsBefore = this._combatBeams.startCount;
-      if (!this._combatBeams.upsert(p, this._t, profile)) return;
-      // A sustained beam gets one source ignition. The pool's actual inactive→active transition is
-      // authoritative, so malformed or compatibility receipts cannot strobe merely by omitting
-      // phase:'update'.
-      if (p.weaponId === 'wpn_incinerator_m' && p.thermalContact === 'material') {
-        // Each ray has its own hot work face, but emits at a capped presentation cadence.
-        const key = String(p.ownerId) + ':thermal-seat:' + p.beamKey;
-        const now = Number.isFinite(this.state?.simTime) ? this.state.simTime : this._t;
-        if (now >= (this._beamDamageCueNext.get(key) ?? -Infinity)) {
-          this._beamDamageCueNext.set(key, now + 0.09);
-          const x = p.to.x, z = p.to.z, back = base + Math.PI;
-          const dx = Math.cos(back), dz = Math.sin(back);
-          const reduced = resolveVfxAccessibilityProfile(this.state?.settings).id !== 'full';
-          const n = Math.floor(now * 60) + hashVfxId(p.beamKey);
-          const variation = 0.5 + 0.5 * Math.sin(n * 2.399963);
-          // Overlapping flame volumes, rolling dark exhaust, a coherent incandescent pool.
-          // The beam shader carries the stable white-hot tip; never strobe a white flash at 11 Hz.
-          this._spawnSprite(SPR_COMBUSTION, x, 0.30, z, 0.30, 1.35, 3.2 + variation * 1.3,
-            reduced ? 0.26 : 0.8, 0, '#ff4510', dx * 5, dz * 5, 1.65, back);
-          this._spawnSprite(SPR_PUFF, x + dx * 1.2, 0.15, z + dz * 1.2, 0.54, 1.1, 4.6,
-            reduced ? 0.18 : 0.38, 0, '#49302b', dx * 7, dz * 7, 1.9, back);
-          if (!reduced) {
-            this._spawnSprite(SPR_COMBUSTION, x, 0.38, z, 0.18, 0.8, 2.0,
-              0.76, 0, '#ffd68a', dx * 3, dz * 3, 1.2, back + variation * 0.6);
-            for (let i = 0; i < 5; i++) {
-              const a = back + (i - 2) * 0.48 + (variation - 0.5) * 0.4;
-              const vx = Math.cos(a), vz = Math.sin(a), speed = 18 + 24 * (0.5 + 0.5 * Math.sin(n + i * 2.1));
-              this._spawnProjectileTrailStreak(x, 0.30, z, 0.20 + variation * 0.08, 0.12 + (i % 2) * 0.04, 2.6 + variation,
-                0.78, i % 2 ? '#ff7730' : '#fff0a8', vx * speed, vz * speed, vx, vz);
+      if (ownsBeam) this._combatBeams.applyCombatFrame(committedBeams, this._t, this._packetBeamProfile);
+      if (!ownsBeam || p.presentationCommitted === true) {
+        const startsBefore = this._combatBeams.startCount;
+        const accepted = this._combatBeams.upsert(p, this._t, profile);
+        if (accepted && p.weaponId === 'wpn_incinerator_m' && p.thermalContact === 'material') {
+          // Each ray has its own hot work face, but emits at a capped presentation cadence.
+          const key = String(p.ownerId) + ':thermal-seat:' + p.beamKey;
+          const now = Number.isFinite(this.state?.simTime) ? this.state.simTime : this._t;
+          if (now >= (this._beamDamageCueNext.get(key) ?? -Infinity)) {
+            this._beamDamageCueNext.set(key, now + 0.09);
+            const x = p.to.x, z = p.to.z, back = base + Math.PI;
+            const dx = Math.cos(back), dz = Math.sin(back);
+            const reduced = resolveVfxAccessibilityProfile(this.state?.settings).id !== 'full';
+            const n = Math.floor(now * 60) + hashVfxId(p.beamKey);
+            const variation = 0.5 + 0.5 * Math.sin(n * 2.399963);
+            // Overlapping flame volumes, rolling dark exhaust, a coherent incandescent pool.
+            // The beam shader carries the stable white-hot tip; never strobe a white flash at 11 Hz.
+            this._spawnSprite(SPR_COMBUSTION, x, 0.30, z, 0.30, 1.35, 3.2 + variation * 1.3,
+              reduced ? 0.26 : 0.8, 0, '#ff4510', dx * 5, dz * 5, 1.65, back);
+            this._spawnSprite(SPR_PUFF, x + dx * 1.2, 0.15, z + dz * 1.2, 0.54, 1.1, 4.6,
+              reduced ? 0.18 : 0.38, 0, '#49302b', dx * 7, dz * 7, 1.9, back);
+            if (!reduced) {
+              this._spawnSprite(SPR_COMBUSTION, x, 0.38, z, 0.18, 0.8, 2.0,
+                0.76, 0, '#ffd68a', dx * 3, dz * 3, 1.2, back + variation * 0.6);
+              for (let i = 0; i < 5; i++) {
+                const a = back + (i - 2) * 0.48 + (variation - 0.5) * 0.4;
+                const vx = Math.cos(a), vz = Math.sin(a), speed = 18 + 24 * (0.5 + 0.5 * Math.sin(n + i * 2.1));
+                this._spawnProjectileTrailStreak(x, 0.30, z, 0.20 + variation * 0.08, 0.12 + (i % 2) * 0.04, 2.6 + variation,
+                  0.78, i % 2 ? '#ff7730' : '#fff0a8', vx * speed, vz * speed, vx, vz);
+              }
+              this._eventLight({ x, z }, 'impact', { color: '#ff381c', peak: 2.8, decay: 7, distance: 24, sizeMul: 1.25 });
             }
-            this._eventLight({ x, z }, 'impact', { color: '#ff381c', peak: 2.8, decay: 7, distance: 24, sizeMul: 1.25 });
           }
         }
-      }
-      if (this._combatBeams.startCount === startsBefore) return;
-      if (p.weaponId === 'wpn_incinerator_m') {
-        this._spawnMuzzleBeam(origin, base, profile, this._burst || 1);
-        return;
-      }
+        if (!(ownsBeam && p.phase === 'begin')
+            && (!accepted || this._combatBeams.startCount === startsBefore)) return;
+        if (p.weaponId === 'wpn_incinerator_m') {
+          this._spawnMuzzleBeam(origin, base, profile, this._burst || 1);
+          return;
+        }
+      } else if (p.phase !== 'begin') return;
     }
     const burst = this._burst || 1;
     if (this._weaponPresenter && recipeUsesSweptMuzzle(resolveWeaponRecipe(p && p.weaponId, p))) {
       // Casings are owned by the presenter's quarks ejection for a recipe that declares them;
       // the legacy particle-pool loop here double-ejected every kinetic shot.
-      this._weaponPresenter.handleFire(p, origin, base, profile);
+      this._weaponPresenter.handleFire(p, origin, base, profile,
+        p.ownerGeneration == null || (owner && this.state.render?.meshes?.get(p.ownerId)
+          ?.userData?.presentationOccupantGeneration === p.ownerGeneration));
       this._emitBallisticMuzzleExhaust(origin, base, profile, burst);
       return;
     }
@@ -211,8 +219,12 @@ export function createWeaponImpactVfxMethods({
           Math.cos(a) * 22, Math.sin(a) * 22);
       }
     } else if (thermal) {
-      this._spawnSprite(SPR_COMBUSTION, mx, 0.18, mz, 0.15, 0.55 * sm, 1.35 * sm,
-        0.42, 0, '#ff6a24', Math.cos(base) * 4, Math.sin(base) * 4, 1.8, base);
+      // A thermal lance ignites as a hot slit along the shot axis (same rule as pulse: the round
+      // combustion card reads as a fireball bolted to the nose, not a directed burn).
+      this._spawnSprite(SPR_FLASH, mx, 0.20, mz, 0.11, 0.85 * sm, 3.4 * sm,
+        0.85, 0, '#ffd9a0', Math.cos(base) * 7, Math.sin(base) * 7, 3.4, base);
+      this._spawnSprite(SPR_FLASH, mx, 0.20, mz, 0.07, 0.55 * sm, 2.1 * sm,
+        0.62, 0, '#ff7a24', Math.cos(base) * 10, Math.sin(base) * 10, 3.0, base);
       for (const offset of [-0.22, 0, 0.22]) {
         const a = base + offset;
         this._spawnProjectileTrailStreak(mx, 0.18, mz, 0.16, 0.25 * sm,

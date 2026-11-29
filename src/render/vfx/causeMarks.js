@@ -177,7 +177,7 @@ export class CauseMarkLayer {
     const scarGain = reduced ? 0.55 : 0.9;
     for (let i = this.scars.slots.length - 1; i >= 0; i--) {
       const slot = this.scars.slots[i];
-      const hull = resolveEntity && resolveEntity(slot.hullId);
+      const hull = resolveEntity && resolveEntity(slot.hullId, slot.hullGeneration);
       const ends = scarWorldEnds(slot, hull, now);
       if (!ends) {
         this.scars.slots.splice(i, 1);

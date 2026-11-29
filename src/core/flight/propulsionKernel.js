@@ -1228,6 +1228,9 @@ function vectoringIdle(reason) {
 function assistedTurnBound(body, input, profile, accel, dt) {
   // Standard scheme (nose follows the cursor): thrust never slows the turn — ruling 2026-11-20.
   if (input.aimSteered === true) return null;
+  // OVH-07 Orbit-Fire: a pilot orbiting latched to an ANCHOR must keep their nose off the tangent —
+  // the cruise governor would otherwise force them back onto it and the gimbal could never bear.
+  if (input.anchoredOrbit === true) return null;
   const tuning = input.velocityVectoring;
   if (!tuning && !input.unvectoredCruiseSteering) return null;
   const settings = profile.assist || {};
@@ -1306,12 +1309,16 @@ function coastHelmYawMultiplier(input, profile) {
 function computeYawControl(body, input, profile, dt, turnBound = null) {
   const mode = normalizeAssistMode(input.assistMode);
   const turn = clamp(finite(input.turn, 0), -1, 1);
-  if (mode === 'newtonian' && Math.abs(turn) < 0.001) {
+  const orbitYawRate = input.orbitYawRate;
+  if (mode === 'newtonian' && orbitYawRate == null && Math.abs(turn) < 0.001) {
     return { targetYawRate: body.angVel, angularAcceleration: 0, coastHelm: false, leadBounded: false };
   }
   const helm = coastHelmYawMultiplier(input, profile);
-  const maxYaw = positive(profile.maxYawRate, 2.5) * helm;
-  let targetYawRate = turn * maxYaw;
+  const baseYaw = positive(profile.maxYawRate, 2.5);
+  const maxYaw = baseYaw * helm;
+  // The Line already specifies a physical yaw rate. The helm multiplier still applies to
+  // torque authority, while the target rate stays matched to the swing.
+  let targetYawRate = orbitYawRate == null ? turn * maxYaw : clamp(orbitYawRate, -baseYaw, baseYaw);
   let leadBounded = false;
   // Nose-vs-path lead. Same-sign yaw eases from full rate at zero slip onto the rate the path
   // is actually turning, and caps there. Excess lead is pulled back. Opposite-sign yaw (turning
@@ -1681,9 +1688,13 @@ function normalizeInput(input = {}, out = null, subs = null) {
   // travelDrive: this object is rebuilt from scratch, so an unlisted key never reaches the step.
   o.velocityVectoring = normalizeVelocityVectoring(input.velocityVectoring, subs && subs.velocityVectoring);
   o.unvectoredCruiseSteering = input.unvectoredCruiseSteering === true;
+  // OVH-07 Orbit-Fire: listed so the rebuilt packet keeps it — an unlisted key is dropped here
+  // before assistedTurnBound ever reads it.
+  o.anchoredOrbit = input.anchoredOrbit === true;
   // Standard scheme: the nose follows the cursor and thrust never slows the turn (listed here so
   // the rebuilt packet keeps it).
   o.aimSteered = input.aimSteered === true;
+  o.orbitYawRate = Number.isFinite(input.orbitYawRate) ? input.orbitYawRate : null;
   return o;
 }
 

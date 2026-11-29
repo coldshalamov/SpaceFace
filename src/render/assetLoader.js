@@ -16,7 +16,9 @@ import {
   disposeAssetResidency,
   getAssetResidency,
 } from './assetResidency.js';
-import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, regradeGltfCompile, regradeGltfParse, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTaskBudget.js';
+import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTaskBudget.js';
+import { pinTextureBankForSector } from './textureBank.js';
+import { enforceCanonicalMaterialContract } from './canonicalMaterials.js';
 import { createRenderPackageLoader, disposeDecodedResources, startMeshoptWorkerPool } from './renderPackageLoader.js';
 import { loadMotionBank } from './authoredMotion.js';
 import {
@@ -30,6 +32,19 @@ import {
 } from './packageCpuDetach.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
 import { frameCostFixOn } from './frameCostSwitches.js';
+import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
+
+function authoredRequestUrl(url) {
+  if (typeof WorkerGlobalScope === 'function' && globalThis instanceof WorkerGlobalScope
+      && typeof url === 'string' && /^(assets|vendor)\//.test(url)) {
+    return runtimeAssetUrl(url, import.meta.url);
+  }
+  return url;
+}
+
+function fetchAuthoredAsset(url, options) {
+  return globalThis.fetch(authoredRequestUrl(url), options);
+}
 
 export const ASSET_AUTHORING_CONTRACT = Object.freeze({
   version: 2,
@@ -361,10 +376,12 @@ export function createSharedKtx2LoaderOwner(options = {}) {
 async function createDefaultKtx2Loader() {
   const { KTX2Loader } = await import('three/addons/loaders/KTX2Loader.js');
   const ktx2 = new KTX2Loader();
-  ktx2.setTranscoderPath(ASSET_RUNTIME_DECODER_CONTRACT.ktx2TranscoderPath);
+  ktx2.setTranscoderPath(authoredRequestUrl(ASSET_RUNTIME_DECODER_CONTRACT.ktx2TranscoderPath));
   // Runtime setup can run behind the loading films. The first Basis texture starts the
   // shared transcoder request through the loader's parse path.
-  return configureCspSafeKtx2Loader(ktx2);
+  return configureCspSafeKtx2Loader(ktx2, {
+    workerUrl: authoredRequestUrl(ASSET_RUNTIME_DECODER_CONTRACT.ktx2WorkerPath),
+  });
 }
 
 /**
@@ -515,6 +532,12 @@ function installWorkerFailureDrain(worker, MessageEventImpl) {
 
 /** Module-lifetime shared KTX2 owner used by every authored-asset runtime in this process. */
 const sharedKtx2LoaderOwner = createSharedKtx2LoaderOwner();
+
+/** Release this realm's idle decoders while keeping its decoded asset leases. */
+export function trimIdleKtx2Workers() {
+  return sharedKtx2LoaderOwner.peek()?.loader?.workerPool?.trimIdleWorkers?.()
+    ?? { instantiated: 0, retired: 0 };
+}
 
 /**
  * Soft-failure acquire for the world-texture loaders (deep-sky plates, painted planets,
@@ -893,11 +916,13 @@ export async function loadAuthoredPart(url, options = {}) {
 export async function preloadAuthoredParts(requests, renderer) {
   const list = requests || [];
   const records = new Array(list.length);
-  // GLB fetches are local; decode, transcode, resource registration, and first upload are the
-  // costly operations. Depth 2 keeps the admission lane near-serial (the runway cannot become
-  // its own spike) while a multi-file plan decodes at ~max(file) instead of sum(files) — the
-  // shared decode budget already caps true worker parallelism underneath.
-  const DECODE_PRELOAD_DEPTH = 2;
+  // Size preload concurrency from the host's decode task budget (floor 4) so closed-cast sector
+  // preloads and jump-approach deltas decode in parallel while the shared decode semaphore keeps
+  // true worker concurrency bounded underneath.
+  const DECODE_PRELOAD_DEPTH = Math.max(
+    4,
+    resolveDecodeTaskBudgetLimit(typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : 4),
+  );
   let cursor = 0;
   const worker = async () => {
     for (;;) {
@@ -975,10 +1000,12 @@ export async function prepareSectorEntry(renderer, sectorId, requestsOrUrls, opt
   const records = new Array(requested.length);
   let failureReason = 'sector-prewarm-load-failed';
   try {
-    // Depth 2: the serial census paid the SUM of per-file decode latency across a whole sector
-    // plan; two pipelined lanes halve the warm while the shared decode budget and the serial
-    // residency/commit contracts underneath keep the anti-spike invariant.
-    const PREWARM_DECODE_DEPTH = 2;
+    // Size incoming-sector prewarm concurrency from the host decode budget (floor 4) so
+    // sector-cast assets finish behind the entry/jump veil instead of spilling into live flight.
+    const PREWARM_DECODE_DEPTH = Math.max(
+      4,
+      resolveDecodeTaskBudgetLimit(typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : 4),
+    );
     let cursor = 0;
     let inactive = false;
     const worker = async () => {
@@ -1015,6 +1042,26 @@ export async function prepareSectorEntry(renderer, sectorId, requestsOrUrls, opt
       await options.warmShaders(records.filter(Boolean), exactSectorId);
     }
     if (!isEntryActive()) return cancelled();
+
+    // Pin all canonical textures referenced by this incoming sector's loaded records so active-sector
+    // shared KTX2 GPU handles stay resident for the entire stay in this sector.
+    const sectorTextures = [];
+    for (const record of records) {
+      if (!record) continue;
+      if (Array.isArray(record.resources)) {
+        for (const res of record.resources) if (res && res.isTexture === true) sectorTextures.push(res);
+      }
+      if (Array.isArray(record.primitives)) {
+        for (const prim of record.primitives) {
+          const mat = prim && prim.material;
+          if (!mat) continue;
+          for (const slot of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+            if (mat[slot] && mat[slot].isTexture === true) sectorTextures.push(mat[slot]);
+          }
+        }
+      }
+    }
+    if (sectorTextures.length > 0) pinTextureBankForSector(exactSectorId, sectorTextures);
 
     // Swap last. Everything above is the "prepare"; this single call is the "then swap".
     // The deferred rotate still snaps currentSectorId and mints the warm-mint plan here, but
@@ -1325,6 +1372,7 @@ async function createRuntime(renderer) {
   const renderPackages = createRenderPackageLoader({
     residency,
     counters: boundPerfCountersForRenderer(renderer),
+    fetchImpl: fetchAuthoredAsset,
     configureGltfLoader: async (loader) => {
       await attachRuntimeDecoders(loader, renderer, decoders, disposableDecoders);
     },
@@ -1336,7 +1384,8 @@ async function createRuntime(renderer) {
       // fetch + pin them once per package so every later instance binds synchronously.
       const motionRef = packageMetadata.runtime && packageMetadata.runtime.motionBank;
       if (!motionRef) return prepared;
-      return loadMotionBank(motionRef).then((motionBank) => Object.freeze({ ...prepared, motionBank }));
+      return loadMotionBank(motionRef, fetchAuthoredAsset)
+        .then((motionBank) => Object.freeze({ ...prepared, motionBank }));
     },
   });
 
@@ -1648,7 +1697,7 @@ async function attachRuntimeDecoders(gltf, renderer, decoders, disposableDecoder
     try {
       const { DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js');
       const draco = new DRACOLoader();
-      draco.setDecoderPath(ASSET_RUNTIME_DECODER_CONTRACT.dracoDecoderPath);
+      draco.setDecoderPath(authoredRequestUrl(ASSET_RUNTIME_DECODER_CONTRACT.dracoDecoderPath));
       gltf.setDRACOLoader(draco);
       disposableDecoders.push(draco);
       decoders.draco = true;
@@ -1804,6 +1853,7 @@ function compileBlueprint(url, gltf, expectedSlot, residencyRegistration = null)
     for (const primitive of primitives) calibrateWaspTrimEmission(primitive.material, metadata.assetId);
   }
   installAuthoredPackedOrmOnPrimitives(primitives);
+  enforceCanonicalMaterialContract(scene);
   canonicalizeObjectSurfaceProgramKeys(scene);
 
   const ktx2Textures = new Set();
@@ -2032,6 +2082,7 @@ export function bindAuthoredRuntimeTable(url, gltf, expectedSlot, table, plan) {
     }
   }
   installAuthoredPackedOrmOnPrimitives(primitives);
+  enforceCanonicalMaterialContract(scene);
   canonicalizeObjectSurfaceProgramKeys(scene);
   const materialProfile = { materials: profiled.size, roles: profiledRoles };
 
@@ -2519,8 +2570,9 @@ function noteSourceDetachRef(gltf, ref) {
 }
 
 export async function loadGltfDocument(url, loader, fetchImpl = globalThis.fetch, parseToken = null, parseIsLive = null) {
+  const requestUrl = authoredRequestUrl(url);
   if (!isWholeShipUrl(url) || typeof fetchImpl !== 'function' || typeof loader?.parseAsync !== 'function') {
-    const gltf = await scheduleGltfParse(() => loader.loadAsync(url), parseToken, parseIsLive);
+    const gltf = await scheduleGltfParse(() => loader.loadAsync(requestUrl), parseToken, parseIsLive);
     // Dead-owner parses settle null — the settled-null path cancels the request
     // downstream exactly like a dead-consumer compile tail.
     if (gltf == null) return null;
@@ -2528,23 +2580,23 @@ export async function loadGltfDocument(url, loader, fetchImpl = globalThis.fetch
     // class lanes so a parse-cluster burst can't stack several walks in one microtask drain.
     // Its async digests already yield off-main.
     await scheduleGltfCompile(() => dedupeGltfTextureSources(gltf), activeDecodeClass(), parseToken);
-    noteSourceDetachRef(gltf, await sourceDetachRefFor(url, loader, fetchImpl));
+    noteSourceDetachRef(gltf, await sourceDetachRefFor(requestUrl, loader, fetchImpl));
     return gltf;
   }
   // Electron intentionally keeps a stable localhost origin so saves persist. Revalidate whole-ship
   // bodies on that origin, but parse the same response. Fetching once for validation and again through
   // GLTFLoader transferred the 20+ MiB Kestrel twice on every New Game and Continue transition.
-  const response = await fetchImpl(url, { cache: 'no-cache' });
+  const response = await fetchImpl(requestUrl, { cache: 'no-cache' });
   if (!response.ok) throw new AssetContractError(url, [`whole-ship GLB fetch failed: HTTP ${response.status}`]);
   const buffer = await response.arrayBuffer();
   const bytes = new Uint8Array(buffer);
   const gltf = parseGlbJson(bytes);
   const errors = validateWholeShipJsonDocument(url, gltf);
   if (errors.length) throw new AssetContractError(url, errors);
-  const parsed = await scheduleGltfParse(() => loader.parseAsync(buffer, assetBasePath(url)), parseToken, parseIsLive);
+  const parsed = await scheduleGltfParse(() => loader.parseAsync(buffer, assetBasePath(requestUrl)), parseToken, parseIsLive);
   if (parsed == null) return null;
   await scheduleGltfCompile(() => dedupeGltfTextureSources(parsed), activeDecodeClass(), parseToken);
-  noteSourceDetachRef(parsed, await sourceDetachRefFor(url, loader, fetchImpl, bytes));
+  noteSourceDetachRef(parsed, await sourceDetachRefFor(requestUrl, loader, fetchImpl, bytes));
   return parsed;
 }
 

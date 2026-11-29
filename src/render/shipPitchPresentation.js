@@ -137,10 +137,16 @@ function ensurePresentation(entity) {
   return entity.presentation;
 }
 
+function writeShipPresentationAngles(entity, bank, pitch, noteChanged) {
+  if (noteChanged && (!Object.is(entity.bank, bank) || !Object.is(entity.pitch, pitch))) noteChanged(entity);
+  entity.bank = bank;
+  entity.pitch = pitch;
+}
+
 // A player keeps control of world-plane heading while real external momentum rolls
 // and pitches the displayed hull. A short damped spring takes signed admitted delta-V;
 // it cannot manufacture a shove from a weapon activation or move a physics body.
-function updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch){
+function updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,noteChanged){
   if(entity.id!==state.playerId)return false;
   const receipt=readExternalPhysicsFeedback(entity),tick=Number(state.tick)||0;
   let pose=pres.externalShove;
@@ -166,7 +172,8 @@ function updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch){
   if(!fresh&&Math.abs(pose.bank)+Math.abs(pose.pitch)+Math.abs(pose.bv)+Math.abs(pose.pv)<.001){
     delete pres.externalShove;return false;
   }
-  entity.bank=pose.bank;entity.pitch=flightPitch+pose.pitch;return true;
+  writeShipPresentationAngles(entity, pose.bank, flightPitch + pose.pitch, noteChanged);
+  return true;
 }
 
 /**
@@ -186,6 +193,7 @@ export function updateShipPitchPresentation(state, frameDt) {
   const accessibility = state && state.settings && state.settings.accessibility;
   const reduced = !!((video && (video.motionReduce || video.flashReduce))
     || (accessibility && accessibility.flashReduce));
+  const noteChanged = state?.render?.combatActors?.noteFacadeAnglesChanged;
 
   for (const entity of shipPitchCandidates(state)) {
     if (!entity || (entity.type !== 'ship' && entity.type !== 'drone')) continue;
@@ -196,8 +204,9 @@ export function updateShipPitchPresentation(state, frameDt) {
     }
 
     const flightPitch = flightPitchTarget(entity);
-    if (entity.pitch == null) entity.pitch = 0;
-    if (entity.bank == null) entity.bank = 0;
+    if (entity.pitch == null || entity.bank == null) {
+      writeShipPresentationAngles(entity, entity.bank ?? 0, entity.pitch ?? 0, noteChanged);
+    }
 
     const loss = readControlLossPresentation(state, entity, CONTROL_LOSS_SCRATCH);
     const pres = ensurePresentation(entity);
@@ -235,8 +244,7 @@ export function updateShipPitchPresentation(state, frameDt) {
       TUMBLE_RECOVER_OPTS.flightBank = 0;
       TUMBLE_RECOVER_OPTS.flightPitch = flightPitch;
       const body = resolveTumbleRecoverPose(TUMBLE_RECOVER_OPTS);
-      entity.bank = body.bank;
-      entity.pitch = body.pitch;
+      writeShipPresentationAngles(entity, body.bank, body.pitch, noteChanged);
       pres.tumble = body;
       if (!body.recovering) delete pres.tumbleRecover;
       else anyActiveBodyLanguage = true;
@@ -260,8 +268,7 @@ export function updateShipPitchPresentation(state, frameDt) {
       TUMBLE_BODY_OPTS.flightPitch = flightPitch;
       const body = resolveTumbleBodyLanguage(TUMBLE_BODY_OPTS);
       // Own bank/pitch for the thrash window (last presentation writer before mesh pose apply).
-      entity.bank = body.bank;
-      entity.pitch = body.pitch;
+      writeShipPresentationAngles(entity, body.bank, body.pitch, noteChanged);
       // Remember thrash pose so recover can ease out when status clears next frames.
       pres._lastTumbleBank = body.bank;
       pres._lastTumblePitch = body.pitch;
@@ -290,21 +297,22 @@ export function updateShipPitchPresentation(state, frameDt) {
       TUMBLE_RECOVER_OPTS.flightBank = 0;
       TUMBLE_RECOVER_OPTS.flightPitch = flightPitch;
       const body = resolveTumbleRecoverPose(TUMBLE_RECOVER_OPTS);
-      entity.bank = body.bank;
-      entity.pitch = body.pitch;
+      writeShipPresentationAngles(entity, body.bank, body.pitch, noteChanged);
       pres.tumble = body;
       anyActiveBodyLanguage = true;
       updated++;
       continue;
     }
 
-    if(updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch)){
+    if(updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,noteChanged)){
       anyActiveBodyLanguage=true;updated++;continue;
     }
 
     // Normal thrust lean (pitch only; bank remains flight-owned).
+    const previousPitch = entity.pitch;
     entity.pitch += (flightPitch - entity.pitch) * (1 - Math.exp(-rate * dt));
     if (Math.abs(entity.pitch) < 0.0005 && Math.abs(flightPitch) < 0.0005) entity.pitch = 0;
+    if (noteChanged && !Object.is(entity.pitch, previousPitch)) noteChanged(entity);
     if (pres.tumble) {
       TUMBLE_IDLE_OPTS.flightBank = entity.bank;
       TUMBLE_IDLE_OPTS.flightPitch = entity.pitch;

@@ -2,7 +2,9 @@
 // scheduling so a later transport change does not need to rediscover tick, backlog, or ordering rules.
 import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
 import { registerLaneRpcHandler } from './simLaneCommands.js';
+import { shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { createPlayerTruthImpulseObserver } from '../testing/playerTruth/impulseObserver.js';
+import { createLocalCombatPublication } from '../runtime/localCombatPublication.js';
 
 export const LOOP_FIXED_DT = 1 / 60;
 export const MAX_CATCHUP_STEPS = 4;
@@ -70,7 +72,7 @@ export function advanceFixedTimestep(
 
   result.accumulator += frameSeconds * scale;
   while (result.accumulator >= fixedDt && result.steps < stepCap) {
-    step(fixedDt);
+    if (step(fixedDt) === false) break;
     result.accumulator -= fixedDt;
     result.steps++;
   }
@@ -177,6 +179,13 @@ export function createSimulationRunner(state, registry, deps = {}) {
   const maxSteps = Math.max(1, Math.floor(Number.isFinite(deps.maxSteps)
     ? deps.maxSteps
     : MAX_CATCHUP_STEPS));
+  const localPhysics = registry.ctx?.simLane === 'main' && registry.runtimeManifest?.profileId === 'production'
+    ? registry.get?.('physics') : null;
+  const localCombat = typeof localPhysics?.hasCompletedAuthoritativeStep === 'function'
+    ? createLocalCombatPublication(state, localPhysics, deps.bus ?? registry.ctx.bus, fixedDt) : null;
+  const localInput = localCombat ? registry.get('input') : null;
+  const localActionReceipts = [];
+  let localBlockedPhysics = 0;
   const completedTickCapacity = Math.max(
     maxSteps,
     Math.floor(Number.isFinite(deps.completedTickCapacity)
@@ -466,6 +475,11 @@ export function createSimulationRunner(state, registry, deps = {}) {
 
   function stepSimulation(dt) {
     assertOpen();
+    if (localCombat?.continueAdmissionHeld()) return false;
+    if (localCombat && !shouldSkipFullTickSystems(state) && !localPhysics.canStepAuthoritativeWorld(state)) {
+      localBlockedPhysics++;
+      return false;
+    }
     const commandSnapshots = inputCommandSnapshots;
     // Reserve the input publication before advancing authoritative state.  A
     // full completion ring is handled by the bounded metadata tail in
@@ -485,8 +499,12 @@ export function createSimulationRunner(state, registry, deps = {}) {
     // therefore belong to the next completion instead of disappearing behind a tick-start sample.
     const journalStart = committedJournalSequence;
 
+    localCombat?.beginStep();
     try {
-      registry.step(dt, inputTickBoundary);
+      const stepKind = registry.step(dt, inputTickBoundary);
+      if (stepKind === 'gameplay' && localCombat && !localPhysics.hasCompletedAuthoritativeStep(state, state.tick)) {
+        throw new Error(`Native physics did not complete gameplay step ${state.tick}`);
+      }
       state.simCatchupIndex = (state.simCatchupIndex | 0) + 1;
       assertOpen();
       if (inputTickBoundary.publishedSequence !== nextInputSequence) {
@@ -500,6 +518,14 @@ export function createSimulationRunner(state, registry, deps = {}) {
       assertOpen();
       inputSequence = nextInputSequence;
       publishCompletedTick(slot, nextInputSequence, journalStart, journalSequence());
+      if (stepKind === 'gameplay' && localCombat) {
+        localCombat.publish(localInput?.commitFlightActions?.(state.tick) ?? 0);
+      }
+      const actionReceipts = localInput?.takeFlightActionReceipts?.();
+      if (actionReceipts) {
+        localActionReceipts.push(...actionReceipts);
+        if (localActionReceipts.length > 128) localActionReceipts.splice(0, localActionReceipts.length - 128);
+      }
       if (observerError) {
         inputObserverErrorCount++;
         lastInputObserverError = observerError instanceof Error
@@ -513,6 +539,7 @@ export function createSimulationRunner(state, registry, deps = {}) {
       // that uncommitted phase permanently non-retryable. The original error remains the caller's
       // diagnostic; close() retains the existing queue/cancellation diagnostics.
       if (!closed) {
+        registry.get?.('save')?.quarantineAuthority?.();
         closeCauseMessage = error && typeof error.message === 'string'
           ? error.message.slice(0, 240)
           : String(error).slice(0, 240);
@@ -530,6 +557,8 @@ export function createSimulationRunner(state, registry, deps = {}) {
         }
       }
       throw error;
+    } finally {
+      localCombat?.endStep();
     }
   }
 
@@ -550,6 +579,7 @@ export function createSimulationRunner(state, registry, deps = {}) {
     if (!closed) {
       closed = true;
       unregisterImpulseObserver();
+      localCombat?.close();
       impulseObserver.dispose();
       closeCount++;
       const pendingLogical = completedCount
@@ -636,9 +666,10 @@ export function createSimulationRunner(state, registry, deps = {}) {
       lastAdvanceStepCap = effectiveStepCap;
       if (effectiveStepCap < maxSteps) recoveryCappedAdvanceCount++;
       state.simCatchupIndex = 0;
+      const continueHeld = localCombat?.continueAdmissionHeld();
       advanceFixedTimestep(
-        state.accumulator,
-        frameDt,
+        continueHeld ? 0 : state.accumulator,
+        continueHeld ? 0 : frameDt,
         timeScale,
         stepSimulation,
         advanceResult,
@@ -654,8 +685,7 @@ export function createSimulationRunner(state, registry, deps = {}) {
     // check:sim / check:sim:v3 hashes cannot move.
     stepOnce() {
       assertOpen();
-      stepSimulation(fixedDt);
-      return true;
+      return stepSimulation(fixedDt) !== false;
     },
     prepareWithoutAdvance,
     interpolationAlpha() {
@@ -669,6 +699,7 @@ export function createSimulationRunner(state, registry, deps = {}) {
       if (!out || typeof out !== 'object') {
         throw new TypeError('consumeLatestCompletedTick requires a caller-owned output object');
       }
+      localCombat?.refreshBeforeDraw();
       let consumed = 0;
       let physicalConsumed = 0;
       let earliestJournalStart = 0;
@@ -745,7 +776,10 @@ export function createSimulationRunner(state, registry, deps = {}) {
     },
     setLifecycleGeneration(value) {
       assertOpen();
-      lifecycleGeneration = Number.isSafeInteger(value) && value >= 0 ? value : lifecycleGeneration;
+      if (Number.isSafeInteger(value) && value >= 0 && value !== lifecycleGeneration) {
+        lifecycleGeneration = value;
+        localInput?.setFlightActionContext?.(value);
+      }
     },
     close,
     isClosed: () => closed,
@@ -755,12 +789,15 @@ export function createSimulationRunner(state, registry, deps = {}) {
     getDiagnostics() {
       return {
         closed,
+        localBlockedPhysics,
+        flightActionReceipts: localActionReceipts.slice(),
         closeComplete,
         closeCount,
         closeAttemptCount,
         closeFailureCount,
         closeCauseMessage,
         closeCauseSite,
+        combatDrawPackets: localCombat?.diagnostics() ?? null,
         completedTicksPendingAtClose,
         completedTicksDiscardedOnClose,
         inputPendingAtClose,

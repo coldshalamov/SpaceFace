@@ -1489,7 +1489,7 @@ function addDecalShell(g, pal, R, lx, ly, lz, kind, centerX = 0) {
 //                punk spray tags (smuggler/pirate), or a clean authority crest.
 //   • patches  — bolted repair-plate overlay (battle-scarred hulls)
 // =============================================================================================
-function applyPaintProfile(ctx, e) {
+function applyPaintProfile(ctx, e, chromeMaterials) {
   const { g, R, pal, vis, seed } = ctx;
   const profile = (pal && pal.profile) || null;
   if (!profile) return;
@@ -1512,10 +1512,11 @@ function applyPaintProfile(ctx, e) {
   //     overkill — instead we add a thin chrome foil shell only when chrome > 0.3. This keeps the
   //     shared material untouched and isolates the mirror look to authority ships.
   if (profile.chrome > 0.3) {
-    const foilMat = getMaterial(`chrome:${q(profile.chrome)}`, () => {
+    const chromeMaterial = chromeMaterials?.get ?? getMaterial;
+    const foilMat = chromeMaterial(`chrome:${q(profile.chrome)}`, () => {
       const m = new THREE.MeshStandardMaterial({
         color: 0xffffff, metalness: 1.0, roughness: 0.12 - profile.chrome * 0.08,
-        envMap: SHIP_ENV_MAP, envMapIntensity: profile.chrome,
+        envMap: chromeMaterials ? chromeMaterials.environment : SHIP_ENV_MAP, envMapIntensity: profile.chrome,
         transparent: true, opacity: 0.55 + profile.chrome * 0.35,
         depthWrite: false,
       });
@@ -2171,7 +2172,7 @@ const Z_FORWARD_SILHOUETTES = new Set([
   'last_argument', 'kilnback', 'mothlight', 'pallet_jack',
 ]);
 
-function buildShipMesh(e, pal) {
+function buildShipMesh(e, pal, chromeMaterials) {
   const R = e.radius || 12;
   const defId = (e.data && e.data.defId) || 'ship_kestrel';
   const def = SHIP_BY_ID.get(defId) || SHIP_BY_ID.get('ship_kestrel');
@@ -2229,7 +2230,7 @@ function buildShipMesh(e, pal) {
 
   // 2c) PAINT PROFILE — grime, chrome, nose-art and patches, measured against ctx.fit so the
   //     shell cannot be wider than the fuselage that was just built.
-  applyPaintProfile(ctx, e);
+  applyPaintProfile(ctx, e, chromeMaterials);
 
   // 3) cockpit/bridge glass if the hull authored a position (fighters/scout/multirole use cockpit,
   //    freighters/frigates/capitals use the bridge built into their family hull).
@@ -2824,12 +2825,14 @@ function resolveCommonRockTriplanar(tint, substance, envMaterial) {
   return (s && SPECIALIZED_SUBSTANCE_TRIPLANAR[s]) || null;
 }
 
-function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMaterial = null) {
+function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMaterial = null, ownedSurface = null) {
   const tpFamily = typeId === 'ast_common_rock'
     ? resolveCommonRockTriplanar(tint, substance, envMaterial)
     : (AST_VARIANT_TRIPLANAR[def.variant] || null);
   const wantsCommonSurface = typeId === 'ast_common_rock' && !tpFamily;
-  const commonSurfaceReady = wantsCommonSurface ? getReadyRockSurfaceTextures() : null;
+  const commonSurfaceReady = wantsCommonSurface
+    ? (ownedSurface ? ownedSurface.library.textures : getReadyRockSurfaceTextures())
+    : null;
   const bare = wantsCommonSurface && !commonSurfaceReady;
   // PIC-02: each displacement variant answers the shared maps with its own tint/ORM response so
   // the five pooled chunks are not one texture painted five times.
@@ -2838,7 +2841,7 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
   const family = (typeId === 'ast_common_rock' || tpFamily) ? null : rockFamilyFor(def.variant);
   const tpKey = tpFamily ? `:tp:${tpFamily}` : '';
   const key = `astmat:${typeId}:${tint || 'def'}${variantKey}${bare ? ':bare' : ''}${family ? ':fam' : ''}${tpKey}`;
-  return getMaterial(key, () => {
+  const buildMaterial = () => {
     const commonSurface = commonSurfaceReady;
     let color = tint != null ? new THREE.Color(tint) : new THREE.Color(def.color);
     if (variantSpec) color.multiply(new THREE.Color(...variantSpec.tint));
@@ -2892,7 +2895,17 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
     return commonSurface
       ? configureCommonRockPbr(material)
       : stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.ROCK);
-  });
+  };
+  if (!commonSurfaceReady || !ownedSurface) return getMaterial(key, buildMaterial);
+  let material = ownedSurface.materials.get(key);
+  if (!material) {
+    material = buildMaterial();
+    installIllustratedSurface(material);
+    // Individual asteroid roots borrow this material until the picture owner retires.
+    material.userData.spacefaceSharedAsset = true;
+    ownedSurface.materials.set(key, material);
+  }
+  return material;
 }
 
 /**
@@ -3038,7 +3051,7 @@ function pickCrystalClusterFaces(geo, count, rnd) {
   return chosen;
 }
 
-function buildAsteroid(e) {
+function buildAsteroid(e, ownedRockSurface) {
   const R = e.radius || 12;
   const typeId = canonicalAstTypeId(e.data && e.data.typeId);
   const def = AST_TYPE[typeId] || AST_TYPE.ast_common_rock;
@@ -3053,7 +3066,7 @@ function buildAsteroid(e) {
   const mesh = new THREE.Mesh(geo,
     opticKind
       ? opticCellBodyMaterial(opticKind, variantIdx)
-      : astMaterial(typeId, def, tint, variantIdx, substance, envMaterial));
+      : astMaterial(typeId, def, tint, variantIdx, substance, envMaterial, ownedRockSurface));
   mesh.scale.setScalar(R);
   // GR-2: large asteroids are shadow receivers (and casters).
   mesh.castShadow = true;
@@ -7978,7 +7991,10 @@ export function buildMawWorksiteVisual(entity) {
   return root;
 }
 
-export function createVisualFactory({ renderer = null, readyPackagedBodies = null, planetDetailAdmission = null } = {}) {
+export function createVisualFactory({
+  renderer = null, readyPackagedBodies = null, planetDetailAdmission = null, rockSurfaceLibrary = null,
+  ownChromeMaterials = false,
+} = {}) {
   // Optional independent prewarm: a missing Surveyor map never joins opening waits.
   if (renderer) void preloadSurveyorSurface(renderer);
   if (renderer) preloadVolatileSurface(renderer).then((texture) => {
@@ -7988,7 +8004,42 @@ export function createVisualFactory({ renderer = null, readyPackagedBodies = nul
   });
   const readyBodies = readyPackagedBodies || (renderer
     ? createReadyPackagedBodyCache({ residency: getAssetResidency(renderer) }) : null);
+  const ownedRockSurface = rockSurfaceLibrary ? { library: rockSurfaceLibrary, materials: new Map() } : null;
+  const ownedChrome = ownChromeMaterials ? new Map() : null;
+  const chromeMaterials = ownedChrome && {
+    environment: null,
+    get(key, create) {
+      if (!ownedChrome.has(key)) {
+        const material = create();
+        // Several detached roots can share this foil, but only this factory
+        // retires it. Keep the same shader hook as the ordinary material cache.
+        material.userData.spacefaceSharedAsset = true;
+        installIllustratedSurface(material);
+        ownedChrome.set(key, material);
+      }
+      return ownedChrome.get(key);
+    },
+  };
   return {
+    setChromeEnvironment(environment) {
+      if (!chromeMaterials || chromeMaterials.environment === environment) return;
+      chromeMaterials.environment = environment;
+      for (const material of ownedChrome.values()) {
+        material.envMap = environment;
+        material.needsUpdate = true;
+      }
+    },
+    disposeOwnedChromeMaterials() {
+      if (!ownedChrome) return;
+      chromeMaterials.environment = null;
+      for (const material of ownedChrome.values()) material.dispose();
+      ownedChrome.clear();
+    },
+    disposeOwnedRockMaterials() {
+      if (!ownedRockSurface) return;
+      for (const material of ownedRockSurface.materials.values()) material.dispose();
+      ownedRockSurface.materials.clear();
+    },
     clearReadyPackagedBodies(reason) {
       surveyorSurfaceRendererLifecycle(renderer, reason);
       readyBodies?.clear(reason);
@@ -8027,7 +8078,7 @@ export function createVisualFactory({ renderer = null, readyPackagedBodies = nul
             const marked = e.data?.circuitCommander === true;
             let hull = null;
             try {
-              hull = stampBuiltVisual(optimizeStaticBatches(buildShipMesh(e, resolvePalette(e))));
+              hull = stampBuiltVisual(optimizeStaticBatches(buildShipMesh(e, resolvePalette(e), chromeMaterials)));
             } catch (err) {
               if (!marked) throw err;
               hull = new THREE.Group();
@@ -8035,7 +8086,7 @@ export function createVisualFactory({ renderer = null, readyPackagedBodies = nul
             if (marked) return markCircuitCommander(hull, e);
             return hull;
           }
-          case 'asteroid': return stampBuiltVisual(freezeStaticPresentation(buildAsteroid(e), { merge: false }));
+          case 'asteroid': return stampBuiltVisual(freezeStaticPresentation(buildAsteroid(e, ownedRockSurface), { merge: false }));
           case 'station': return stampBuiltVisual(freezeStaticPresentation(attachStationHlod(buildStation(e), e)));
           case 'pickup': return stampBuiltVisual(buildPickup(e));
           case 'projectile': return stampBuiltVisual(buildProjectile(e));

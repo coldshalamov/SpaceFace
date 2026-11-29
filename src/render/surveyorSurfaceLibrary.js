@@ -48,9 +48,16 @@ export function createSurveyorSurfaceLibrary({
       // Run after Three's own context-restoration handlers have reset its texture cache.
       defer(() => { if (active(renderer, state, generation)) void preload(renderer, { retry: true }); });
     };
-    renderer.domElement?.addEventListener?.('webglcontextlost', state.onLost);
-    renderer.domElement?.addEventListener?.('webglcontextrestored', state.onRestored);
+    bindCanvas(state, renderer.domElement);
     return state;
+  }
+
+  function bindCanvas(state, canvas) {
+    state.canvas?.removeEventListener?.('webglcontextlost', state.onLost);
+    state.canvas?.removeEventListener?.('webglcontextrestored', state.onRestored);
+    state.canvas = canvas;
+    canvas?.addEventListener?.('webglcontextlost', state.onLost);
+    canvas?.addEventListener?.('webglcontextrestored', state.onRestored);
   }
 
   function active(renderer, state, generation) {
@@ -104,9 +111,15 @@ export function createSurveyorSurfaceLibrary({
   }
 
   function lifecycle(renderer, reason) {
-    if (!renderer || (reason !== 'context-lost' && reason !== 'renderer-destroyed')) return;
+    if (!renderer) return;
     const state = renderers.get(renderer);
     if (!state || state.destroyed) return;
+    if (reason === 'canvas-replaced') {
+      bindCanvas(state, renderer.domElement);
+      state.onRestored();
+      return;
+    }
+    if (reason !== 'context-lost' && reason !== 'renderer-destroyed') return;
     if (!state.lost) state.generation++;
     state.lost = true;
     state.warm = false;
@@ -115,8 +128,7 @@ export function createSurveyorSurfaceLibrary({
     state.next = 0;
     if (reason === 'renderer-destroyed') {
       state.destroyed = true;
-      renderer.domElement?.removeEventListener?.('webglcontextlost', state.onLost);
-      renderer.domElement?.removeEventListener?.('webglcontextrestored', state.onRestored);
+      bindCanvas(state, null);
     }
   }
 

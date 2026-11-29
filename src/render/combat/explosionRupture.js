@@ -190,7 +190,7 @@ export class ExplosionRupture {
       // velocity differ, leaving an irregular cavity rather than tracing its entire rim.
       const compact = kind === 0 || kind === 2;
       const phaseReach = compact
-        ? (phase === 'ignition' ? 0.28 : primary ? 0.62 : residual ? 0.38 : 0.46)
+        ? (phase === 'ignition' ? 0.40 : primary ? 0.70 : residual ? 0.44 : 0.52)
         : phase === 'ignition' ? 0.40 : primary ? (kind === 3 ? 0.85 : 0.88) : residual ? 0.58 : 0.60;
       const spread = kind === 1 ? 0.44 : kind === 0 ? 1.75 : kind === 2 ? 5.8 : 2.3;
       let angle = axis + ((i + 0.5) / Math.max(1, count) - 0.5) * spread + (seed - 0.5) * (compact ? 0.82 : 0.34);
@@ -204,8 +204,10 @@ export class ExplosionRupture {
       Object.assign(rec, {
         alive: true, family, phase, serial: entry.serial,
         born: this.time + i * (compact ? 0.036 + pick * 0.012 : residual ? 0.024 : 0.008),
-        life: (kind === 0 ? 0.44 : kind === 1 ? 0.38 : kind === 2 ? 0.48 : 0.54)
-          * (residual ? 1.25 : 1) * (0.84 + pick * 0.32),
+        // A mineral fan needs to outlive the flash to be followed: unequal lobes peel open,
+        // travel, and cool across a beat-and-a-half — but each still ends on its own clock.
+        life: (kind === 0 ? 0.78 : kind === 1 ? 0.52 : kind === 2 ? 0.55 : 0.60)
+          * (residual ? 1.25 : 1) * (0.78 + pick * 0.44),
         x: this.scratch.x + Math.cos(axis + Math.PI * 0.5) * seatSide * seat + Math.cos(axis) * seatAlong,
         y: -0.90 - i * 0.04,
         z: this.scratch.z + Math.sin(axis + Math.PI * 0.5) * seatSide * seat + Math.sin(axis) * seatAlong,
@@ -215,8 +217,10 @@ export class ExplosionRupture {
         angle, speed: r * (primary ? (compact ? 2.2 : 1.7) : residual ? 0.6 : 0.45)
           * (compact ? 0.55 + pick * 1.05 : 0.7 + pick * 0.6),
         vx: finite(entry.targetVelocityX), vz: finite(entry.targetVelocityZ),
-        seed, motion: 1, alpha: residual ? 0.18 : 0.38,
-        heat: residual ? 0.06 : phase === 'ignition' ? 0.85 : 0.68,
+        seed, motion: 1,
+        // Mineral cleavage carries as a coherent body; hot families keep their softer fronts.
+        alpha: residual ? 0.18 : (kind === 0 ? 0.56 : 0.40),
+        heat: residual ? 0.06 : phase === 'ignition' ? 0.95 : (kind === 0 ? 0.88 : 0.68),
       });
       this.activeCount++;
     }

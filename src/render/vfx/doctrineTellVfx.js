@@ -1,4 +1,18 @@
-import { TABLE_HEARING_FAR_WU, tableDoctrineTellCueWu } from '../tabletopPolicy.js';
+import { TABLE_HEARING_FAR_WU, tableDoctrineTellCueWu, tableVfxDrawWuFromState } from '../tabletopPolicy.js';
+import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell } from '../../runtime/requiredCombatOutcomes.js';
+import { representativeActorForId } from '../representativeCombatActors.js';
+
+function cuePoint(x, z) {
+  return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+}
+
+function cueActor(owner, id, generation, legacyEntity) {
+  const represented = representativeActorForId(owner.state, id);
+  if (generation != null && represented?.occupantGeneration === generation) return represented;
+  const entity = owner._ent(id);
+  if (!entity || entity.alive === false) return null;
+  return (generation == null ? entity === legacyEntity : entity.occupantGeneration === generation) ? entity : null;
+}
 
 // Doctrine tell presentation methods run on the owning VFX instance. Pool allocation, event
 // registration, and update scheduling remain in vfx.js.
@@ -20,10 +34,23 @@ export function createDoctrineTellMethods({
     // presents — never writes sim state, never uses wall-clock for lifetime.
     // Lifetime: state.tick / startTick / deadlineTick so pause/tab render frames cannot burn the window.
     _onAiTelegraph(p) {
-      this._emitJuiceCue('ai.telegraph', p, 1);
+      const exact = isRequiredDoctrineDangerTell(p, this.state?.playerId);
+      if (exact && doctrineTellPresentationTick(this.state, p) > p.tick + p.durationTicks) return;
+      this._emitJuiceCue('ai.telegraph', exact ? { ...p, pos: cuePoint(p.targetX, p.targetZ) } : p, 1);
       if (!this._scene) return;
       if (p && (p.kind === 'engine_flare' || p.kind === 'attach_spool' || p.kind === 'weapon_charge')) return;
       this._beginDoctrineTell(p || {});
+    },
+
+    _onDoctrineTellPhase(p) {
+      if (!isDoctrineDangerTellEnd(p, this.state?.playerId)) return;
+      this._powerFx?.endDoctrineTell(p);
+      for (const slot of this._doctrineTells || []) {
+        if (slot.alive && slot.dangerTell && doctrineDangerTellEnds(slot.dangerTell, p)) {
+          slot.alive = false;
+          this._doctrineTellActive--;
+        }
+      }
     },
 
     _classifyDoctrineTell(p) {
@@ -33,6 +60,7 @@ export function createDoctrineTellMethods({
       if (kind === 'attach_spool' || doctrineId === 'tether_control_raider') return DOCTRINE_TELL_KIND.TETHER;
       if (kind === 'weapon_charge' || doctrineId === 'ranged_disengager') return DOCTRINE_TELL_KIND.CHARGE;
       if (kind === 'detonator_fuse' || doctrineId === 'detonator_run') return DOCTRINE_TELL_KIND.DETONATOR;
+      if (kind === 'pack_call' || doctrineId === 'pack_call') return DOCTRINE_TELL_KIND.PACK_CALL;
       return DOCTRINE_TELL_KIND.GENERIC;
     },
 
@@ -60,6 +88,15 @@ export function createDoctrineTellMethods({
           linkOp: reduced ? 0.42 : 0.58, useLight: !reduced,
         };
       }
+      if (tellKind === DOCTRINE_TELL_KIND.PACK_CALL) {
+        // Reinforcement call: an amber flare over a crimson ring — hot enough to read as danger,
+        // distinct from the detonator's saturated red-on-yellow fuse burn.
+        return {
+          color0: '#ffb35c', color1: '#ff3b1f', light: '#ff8a3c',
+          coreOp: reduced ? 0.60 : 0.85, ringOp: reduced ? 0.52 : 0.72,
+          linkOp: reduced ? 0.40 : 0.55, useLight: !reduced,
+        };
+      }
       if (tellKind === DOCTRINE_TELL_KIND.DETONATOR) {
         // Fuse-lit kamikaze: hotter core than the CHARGE tell and a saturated danger link —
         // the line to the target IS the warning ("that fuse is burning toward YOU").
@@ -80,22 +117,34 @@ export function createDoctrineTellMethods({
       const entityId = p.entityId;
       const targetId = p.targetId != null ? p.targetId : (this.state && this.state.playerId);
       const tellKind = this._classifyDoctrineTell(p);
-      const durationTicks = Math.max(30, Math.floor(Number(p.durationTicks) || 30));
+      const exact = isRequiredDoctrineDangerTell(p, this.state?.playerId);
+      const durationTicks = exact ? p.durationTicks : Math.max(30, Math.floor(Number(p.durationTicks) || 30));
       // Prefer payload tick, else live sim tick; null → headless age/life fallback only.
       const startTick = Number.isInteger(p.tick) ? p.tick
         : (this.state && Number.isInteger(this.state.tick) ? this.state.tick : null);
       const deadlineTick = startTick != null ? startTick + durationTicks : null;
+      const cueTick = exact ? doctrineTellPresentationTick(this.state, p) : this.state?.tick;
+      if (deadlineTick != null && cueTick > deadlineTick) return;
       // Frame-dt life is only used when tick is unavailable (headless / no sim clock).
       const life = Math.max(DOCTRINE_TELL_MIN_LIFE, durationTicks / 60);
       const reduced = this._isReduced();
-      const enemy = this._ent(entityId);
-      const offscreen = !this._doctrineTellOnScreen(enemy);
+      const sourceEntity = representativeActorForId(this.state, entityId) || this._ent(entityId);
+      const targetEntity = representativeActorForId(this.state, targetId) || this._ent(targetId);
+      const sourceGeneration = p.sourceGeneration ?? sourceEntity?.occupantGeneration ?? null;
+      const targetGeneration = p.targetGeneration ?? targetEntity?.occupantGeneration ?? null;
+      const enemy = cueActor(this, entityId, sourceGeneration, sourceEntity);
+      const target = cueActor(this, targetId, targetGeneration, targetEntity);
+      const sourcePoint = cuePoint(p.sourceX, p.sourceZ) ?? cuePoint(enemy?.pos?.x, enemy?.pos?.z);
+      const targetPoint = cuePoint(p.targetX, p.targetZ) ?? cuePoint(target?.pos?.x, target?.pos?.z);
+      if (!sourcePoint && !enemy?.pos) return;
+      const offscreen = !this._doctrineTellOnScreen(enemy || { pos: sourcePoint });
 
       // Prefer reusing a slot already tracking this entity; else free → LRU (soonest deadline / lowest life).
       let slot = null;
       const pool = this._doctrineTells;
       for (let i = 0; i < pool.length; i++) {
-        if (pool[i].alive && pool[i].entityId === entityId) { slot = pool[i]; break; }
+        if (pool[i].alive && pool[i].entityId === entityId && pool[i].sourceGeneration === sourceGeneration
+          && (sourceGeneration != null || pool[i].sourceEntity === sourceEntity)) { slot = pool[i]; break; }
       }
       if (!slot) {
         for (let i = 0; i < pool.length; i++) {
@@ -124,6 +173,14 @@ export function createDoctrineTellMethods({
       slot.pulse = 0;
       slot.entityId = entityId;
       slot.targetId = targetId;
+      slot.sourceGeneration = sourceGeneration;
+      slot.targetGeneration = targetGeneration;
+      slot.sourceEntity = sourceGeneration == null ? sourceEntity : null;
+      slot.targetEntity = targetGeneration == null ? targetEntity : null;
+      slot.sourcePoint = sourcePoint;
+      slot.targetPoint = targetPoint;
+      slot.sourceRadius = p.sourceRadius ?? enemy?.radius ?? 8;
+      slot.dangerTell = exact ? p : null;
       slot.kind = tellKind;
       slot.doctrineId = p.doctrineId || null;
       slot.telegraphKind = p.kind || null;
@@ -184,48 +241,41 @@ export function createDoctrineTellMethods({
     },
 
     _doctrineTellEndpoints(slot) {
-      const enemy = this._ent(slot.entityId);
-      const target = this._ent(slot.targetId) || this._ent(this.state && this.state.playerId);
-      const player = this.helpers && this.helpers.player
+      const enemy = cueActor(this, slot.entityId, slot.sourceGeneration, slot.sourceEntity);
+      const target = cueActor(this, slot.targetId, slot.targetGeneration, slot.targetEntity);
+      const player = representativeActorForId(this.state, this.state?.playerId) || (this.helpers && this.helpers.player
         ? this.helpers.player()
-        : this._ent(this.state && this.state.playerId);
-      const enemyPos = enemy && enemy.pos ? enemy.pos : null;
-      const targetPos = (target && target.pos) || (player && player.pos) || null;
-      return { enemy, target, player, enemyPos, targetPos };
+        : this._ent(this.state?.playerId));
+      const enemyPos = enemy?.pos || slot.sourcePoint;
+      const targetPos = target?.pos || slot.targetPoint;
+      return { enemy, player, enemyPos, targetPos };
     },
 
     _spawnDoctrineTellPulse(slot, isStart) {
       if (!this._scene || !slot) return;
       const style = this._doctrineTellStyle(slot.kind, slot.reduced);
       const { enemy, enemyPos, targetPos, player } = this._doctrineTellEndpoints(slot);
-      const onScreen = this._doctrineTellOnScreen(enemy);
+      if (!enemyPos) return;
+      const onScreen = this._doctrineTellOnScreen(enemy || { pos: enemyPos });
       slot.offscreen = !onScreen;
 
       // Truthful offscreen directional cue near the player along the real enemy bearing.
-      if (!onScreen || !enemyPos) {
+      if (!onScreen) {
         const origin = (player && player.pos) || targetPos || this._playerPos();
         if (!origin) return;
-        let dx = 0;
-        let dz = 1;
-        if (enemyPos) {
-          dx = (enemyPos.x || 0) - (origin.x || 0);
-          dz = (enemyPos.z || 0) - (origin.z || 0);
-        } else if (Number.isFinite(slot._lastDx) && Number.isFinite(slot._lastDz)) {
-          dx = slot._lastDx;
-          dz = slot._lastDz;
-        }
-        const len = Math.hypot(dx, dz) || 1;
+        const dx = enemyPos.x - origin.x;
+        const dz = enemyPos.z - origin.z;
+        const len = Math.hypot(dx, dz);
+        if (!(len > 0) || !Number.isFinite(len)) return;
         const ux = dx / len;
         const uz = dz / len;
-        slot._lastDx = dx;
-        slot._lastDz = dz;
         const cue = this._doctrineTellOffscreenPoint(origin, ux, uz);
         this._spawnDoctrineTellOffscreenCue(slot, style, cue.x, cue.z, ux, uz, isStart);
         return;
       }
 
       // On-screen: mark the live enemy and draw a contact link toward the actual target.
-      const r = (enemy && enemy.radius) || 8;
+      const r = enemy?.radius || slot.sourceRadius;
       this._spawnDoctrineTellEnemyMark(slot, style, enemyPos.x, enemyPos.z, r, isStart);
       if (targetPos) {
         this._spawnDoctrineTellLink(slot, style, enemyPos.x, enemyPos.z, targetPos.x, targetPos.z, isStart);
@@ -436,8 +486,9 @@ export function createDoctrineTellMethods({
         const slot = pool[i];
         if (!slot.alive) continue;
         // Tick-owned lifetime: paused/tab render frames (dt) must not burn the sim warning window.
-        if (slot.deadlineTick != null && tick != null) {
-          if (tick > slot.deadlineTick) {
+        const cueTick = slot.dangerTell ? doctrineTellPresentationTick(this.state, slot.dangerTell) : tick;
+        if (slot.deadlineTick != null && cueTick != null) {
+          if (cueTick > slot.deadlineTick) {
             slot.alive = false;
             slot.startTick = null;
             slot.deadlineTick = null;

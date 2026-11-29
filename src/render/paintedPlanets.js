@@ -44,6 +44,8 @@ export class PaintedPlanets {
     this.extraTexture = null;
     this.ringTexture = null;
     this.ringTexture2 = null;
+    this.fixedRingedPlanet = !!loader && options.fixedRingedPlanet === true;
+    this.fixedRingVariant = null;
     const rasterLoader = loader || new THREE.TextureLoader();
     // KTX2-first applies only on the default load path: injected loaders (tests) keep their
     // synchronous TextureLoader-shaped contract untouched.
@@ -106,19 +108,28 @@ export class PaintedPlanets {
         }
       }, adoptRaster);
     };
+    const loadRing = (variant, done) => {
+      const alternate = variant === 1;
+      loadAtlas(alternate ? PAINTED_RING_URL_2 : PAINTED_RING_URL, atlas => {
+        if (alternate) this.ringTexture2 = atlas;
+        else this.ringTexture = atlas;
+        atlas.colorSpace = THREE.SRGBColorSpace;
+        atlas.userData.paintedPlanet = true;
+        atlas.userData.paintedPlanetDiameter = alternate ? 0.474 : 0.445;
+        atlas.userData.paintedBodyDiameter = alternate ? PAINTED_RING_BODY_DIAMETER_2 : PAINTED_RING_BODY_DIAMETER;
+      }, done);
+    };
+    if (this.fixedRingedPlanet) {
+      this.loadFixedRing = variant => loadRing(variant, () => { this.ready = true; });
+      return;
+    }
     loadAtlas(PAINTED_PLANET_URL, (atlas) => {
       this.texture = atlas;
       atlas.colorSpace = THREE.SRGBColorSpace;
       makeViews(atlas, this.views, 'QuietSky_Planet');
       if (atlas.isCompressedTexture) for (const view of this.views) view.needsUpdate = true;
     }, () => onLoad(true));
-    loadAtlas(PAINTED_RING_URL, (atlas) => {
-      this.ringTexture = atlas;
-      atlas.colorSpace = THREE.SRGBColorSpace;
-      atlas.userData.paintedPlanet = true;
-      atlas.userData.paintedPlanetDiameter = 0.445;
-      atlas.userData.paintedBodyDiameter = PAINTED_RING_BODY_DIAMETER;
-    }, () => onLoad(false));
+    loadRing(0, () => onLoad(false));
     // The second atlas loads after the first pair and is not part of `ready`: the first four looks are a
     // complete sky on their own. A load failure uses the same reported bake fallback as the first atlas, so
     // a planet that picked a second-atlas cell can never be left blank.
@@ -129,19 +140,23 @@ export class PaintedPlanets {
     }, () => {
       for (const view of this.extraViews) view.needsUpdate = true;
     });
-    loadAtlas(PAINTED_RING_URL_2, (atlas) => {
-      this.ringTexture2 = atlas;
-      atlas.colorSpace = THREE.SRGBColorSpace;
-      atlas.userData.paintedPlanet = true;
-      atlas.userData.paintedPlanetDiameter = 0.474;
-      atlas.userData.paintedBodyDiameter = PAINTED_RING_BODY_DIAMETER_2;
-    }, () => {});
+    loadRing(1, () => {});
   }
 
   get(spec) {
     if (this.failed || this.disposed) return null;
     // Seed bit 1 picks between the two painted ringed giants.
-    if (spec.ring) return ((spec.seed >>> 1) & 1) ? this.ringTexture2 : this.ringTexture;
+    const ringVariant = (spec.seed >>> 1) & 1;
+    if (this.fixedRingedPlanet) {
+      if (!spec.ring || (this.fixedRingVariant !== null && ringVariant !== this.fixedRingVariant)) {
+        throw new Error('Fixed Adventure planet selection changed');
+      }
+      if (this.fixedRingVariant === null) {
+        this.fixedRingVariant = ringVariant;
+        this.loadFixedRing(ringVariant);
+      }
+    }
+    if (spec.ring) return ringVariant ? this.ringTexture2 : this.ringTexture;
     const base = spec.type === 'gas' ? 1 : spec.type === 'ice' ? 2 : (spec.seed & 1) ? 3 : 0;
     const extras = EXTRA_CELLS[spec.type] || EXTRA_CELLS.rocky;
     // Seed bit 0 already picks the rocky base cell, so the look is chosen from the bits above it.

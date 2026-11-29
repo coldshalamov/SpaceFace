@@ -1,0 +1,279 @@
+import { entityLocalPointToWorld } from '../combat/geometry.js';
+import {
+  COMBAT_DRAW_ACQUISITION_CAPACITY, COMBAT_DRAW_ATTACHMENT as A, COMBAT_DRAW_ROW as ROW,
+} from './combatDrawPacket.js';
+
+const COMMITTED_LINE = 1;
+const LEGACY_LINE = 2;
+const REMOTE = 1;
+const REELING = 2;
+const HAS_LOAD = 4;
+const BOLUS = 64;
+const PHASES = [null, 'slack', 'capture', 'loaded', 'overload'];
+const finite = (value) => Number.isFinite(value) ? value : 0;
+
+export function tetherVisualRadius(entity) {
+  if (entity?.packetLineEndpoint) return entity.lineRadius;
+  const data = entity?.data ?? {};
+  const explicit = Number(data.masslineRadius);
+  const station = entity?.type === 'station';
+  if (Number.isFinite(explicit) && explicit > 0) return Math.max(station ? 24 : 3.5, explicit);
+  const candidates = station
+    ? [data.visualRadius, data.stationRadius, data.placeRadius, data.dockRadius, entity.radius]
+    : [data.visualRadius, data.dockRadius, data.stationRadius, data.placeRadius, entity?.radius];
+  for (const value of candidates) {
+    const radius = Number(value);
+    if (Number.isFinite(radius) && radius > 0) return station ? Math.max(24, radius * 0.62) : Math.max(3.5, radius);
+  }
+  return station ? 24 : 4;
+}
+
+export function fillCommittedLine(state, columns, rowCount) {
+  const remoteLine = state.player?.remoteMassline;
+  const remote = remoteLine?.active && remoteLine.sourceId != null && remoteLine.targetId != null;
+  const tether = remote ? remoteLine : state.player?.tether;
+  if (!tether?.active) return 0;
+  const { attachments, attachmentCapacity, rows } = columns;
+  if (!attachmentCapacity) return 1;
+  attachments.fill(0, 0, A.STRIDE);
+  const attachment = state.combat?.attachments?.byId?.[tether.attachmentId];
+  const id = typeof attachment?.id === 'string' && /^att_\d{6,}$/.test(attachment.id)
+    ? Number(attachment.id.slice(4)) : 0;
+  const source = state.entities.get(attachment?.ownerId);
+  const target = state.entities.get(attachment?.targetId);
+  if (!Number.isSafeInteger(id) || id <= 0
+    || !Number.isSafeInteger(attachment.ownerGeneration) || attachment.ownerGeneration <= 0
+    || !Number.isSafeInteger(attachment.targetGeneration) || attachment.targetGeneration <= 0) {
+    // Twin/secondary or pre-generation attachments keep their authored presentation adapter.
+    attachments[A.ID] = 1;
+    attachments[A.KIND] = LEGACY_LINE;
+    return 1;
+  }
+  if (attachment.state !== 'active' || source?.alive !== true || target?.alive !== true
+    || source.id !== (remote ? tether.sourceId : state.playerId) || target.id !== tether.targetId
+    || source.occupantGeneration !== attachment.ownerGeneration || target.occupantGeneration !== attachment.targetGeneration) return 0;
+  const sourceAnchor = entityLocalPointToWorld(source, attachment.sourceAnchorLocal);
+  const targetAnchor = entityLocalPointToWorld(target, attachment.targetAnchorLocal);
+  attachments[A.ID] = id;
+  attachments[A.KIND] = COMMITTED_LINE;
+  attachments[A.SOURCE_ID] = source.id;
+  attachments[A.SOURCE_GENERATION] = attachment.ownerGeneration;
+  attachments[A.TARGET_ID] = target.id;
+  attachments[A.TARGET_GENERATION] = attachment.targetGeneration;
+  attachments[A.AX] = sourceAnchor.x;
+  attachments[A.AY] = finite(source.pos.y);
+  attachments[A.AZ] = sourceAnchor.z;
+  attachments[A.BX] = targetAnchor.x;
+  attachments[A.BY] = finite(target.pos.y);
+  attachments[A.BZ] = targetAnchor.z;
+  const phase = Math.max(0, PHASES.indexOf(tether.phase));
+  attachments[A.FLAGS] = (remote ? REMOTE : 0) | (tether.reeling ? REELING : 0)
+    | (Number.isFinite(tether.load) ? HAS_LOAD : 0)
+    | (target.data?.bolus?.role === 'uvula' ? BOLUS : 0) | (phase << 3);
+  attachments[A.REST_LENGTH] = finite(tether.restLength);
+  attachments[A.STRAIN] = finite(tether.strain);
+  attachments[A.LOAD] = finite(tether.load);
+  attachments[A.REEL_STRENGTH] = finite(tether.reelStrength);
+  attachments[A.STRAIN_GLOW] = finite(tether.strainGlow);
+  attachments[A.SOURCE_X] = source.pos.x;
+  attachments[A.SOURCE_Z] = source.pos.z;
+  attachments[A.SOURCE_ROT] = finite(source.rot);
+  attachments[A.SOURCE_VX] = finite(source.vel?.x);
+  attachments[A.SOURCE_VZ] = finite(source.vel?.z);
+  attachments[A.SOURCE_RADIUS] = finite(source.radius);
+  attachments[A.SOURCE_LINE_RADIUS] = tetherVisualRadius(source);
+  attachments[A.TARGET_X] = target.pos.x;
+  attachments[A.TARGET_Z] = target.pos.z;
+  attachments[A.TARGET_LINE_RADIUS] = tetherVisualRadius(target);
+  for (let index = 0; index < rowCount; index++) {
+    const at = index * ROW.STRIDE;
+    const endpoint = rows[at + ROW.ID];
+    if (endpoint === source.id || endpoint === target.id) rows[at + ROW.ATTACHMENT_COUNT] = 1;
+  }
+  return 1;
+}
+
+export function createCommittedLineView() {
+  const source = { alive: true, packetLineEndpoint: true, pos: {}, vel: {} };
+  const target = { alive: true, packetLineEndpoint: true, pos: {}, data: {} };
+  const bolus = { role: 'uvula' };
+  const line = { active: true, source, target, sourceAnchor: {}, targetAnchor: {} };
+  return {
+    managed: false,
+    tether: null,
+    apply(frame) {
+      const { attachments, attachmentCount } = frame;
+      this.managed = attachmentCount === 0 || attachments[A.KIND] === COMMITTED_LINE;
+      this.tether = null;
+      if (attachmentCount === 0 || !this.managed) return;
+      const flags = attachments[A.FLAGS];
+      const id = attachments[A.ID];
+      if (line.id !== id) line.attachmentId = `att_${String(id).padStart(6, '0')}`;
+      line.id = id;
+      line.sourceId = attachments[A.SOURCE_ID];
+      line.sourceGeneration = attachments[A.SOURCE_GENERATION];
+      line.targetId = attachments[A.TARGET_ID];
+      line.targetGeneration = attachments[A.TARGET_GENERATION];
+      line.worldEpoch = frame.epoch;
+      line.remote = Boolean(flags & REMOTE);
+      line.reeling = Boolean(flags & REELING);
+      line.phase = PHASES[(flags >> 3) & 7];
+      line.restLength = attachments[A.REST_LENGTH];
+      line.strain = attachments[A.STRAIN];
+      line.load = flags & HAS_LOAD ? attachments[A.LOAD] : undefined;
+      line.reelStrength = attachments[A.REEL_STRENGTH];
+      line.strainGlow = attachments[A.STRAIN_GLOW];
+      line.sourceAnchor.x = attachments[A.AX];
+      line.sourceAnchor.y = attachments[A.AY];
+      line.sourceAnchor.z = attachments[A.AZ];
+      line.targetAnchor.x = attachments[A.BX];
+      line.targetAnchor.y = attachments[A.BY];
+      line.targetAnchor.z = attachments[A.BZ];
+      source.id = line.sourceId;
+      source.occupantGeneration = line.sourceGeneration;
+      source.worldEpoch = frame.epoch;
+      source.pos.x = attachments[A.SOURCE_X];
+      source.pos.z = attachments[A.SOURCE_Z];
+      source.rot = attachments[A.SOURCE_ROT];
+      source.vel.x = attachments[A.SOURCE_VX];
+      source.vel.z = attachments[A.SOURCE_VZ];
+      source.radius = attachments[A.SOURCE_RADIUS];
+      source.lineRadius = attachments[A.SOURCE_LINE_RADIUS];
+      target.id = line.targetId;
+      target.occupantGeneration = line.targetGeneration;
+      target.worldEpoch = frame.epoch;
+      target.pos.x = attachments[A.TARGET_X];
+      target.pos.z = attachments[A.TARGET_Z];
+      target.lineRadius = attachments[A.TARGET_LINE_RADIUS];
+      target.data.bolus = flags & BOLUS ? bolus : null;
+      this.tether = line;
+    },
+  };
+}
+
+const NO_ACQUISITION = Object.freeze({});
+const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
+
+function acquisitionEntry(entry) {
+  return entry && positiveId(entry.targetId) && positiveId(entry.occupantGeneration)
+    && typeof entry.targetLabel === 'string' && typeof entry.targetType === 'string'
+    && typeof entry.status === 'string';
+}
+
+function acquisitionReceipt(receipt) {
+  return receipt && receipt.schemaVersion === 1 && typeof receipt.id === 'string'
+    && Number.isSafeInteger(receipt.publishedTick) && receipt.publishedTick >= 0
+    && Number.isFinite(receipt.publishedAt) && Number.isFinite(receipt.validUntil)
+    && receipt.publishedAt <= receipt.validUntil
+    && (receipt.selected === null || acquisitionEntry(receipt.selected))
+    && Array.isArray(receipt.alternatives) && receipt.alternatives.length <= 3
+    && receipt.alternatives.every(acquisitionEntry);
+}
+
+function acquisitionCovers(receipt, tick, simTime) {
+  return receipt.publishedTick <= tick && receipt.publishedAt <= simTime && simTime <= receipt.validUntil;
+}
+
+/** Acquisition is optional. Invalid, oversized or expired receipts publish no mark. */
+export function createCombatLineAcquisitionWriter() {
+  const encoder = new TextEncoder();
+  const encoded = new Uint8Array(COMBAT_DRAW_ACQUISITION_CAPACITY);
+  let previous = null;
+  let revision = 0;
+  let sourceId = 0;
+  let sourceGeneration = 0;
+  let counts = NO_ACQUISITION;
+
+  function fill(state, columns) {
+    const receipt = state.masslineAcquisition ?? null;
+    const source = state.entities?.get(state.playerId);
+    if (previous !== receipt) {
+      previous = receipt;
+      sourceId = source?.id;
+      sourceGeneration = source?.occupantGeneration;
+      counts = NO_ACQUISITION;
+      if (acquisitionReceipt(receipt) && positiveId(sourceGeneration)) {
+        const serialized = JSON.stringify(receipt);
+        const { read, written } = encoder.encodeInto(serialized, encoded);
+        if (read === serialized.length) counts = {
+          acquisitionLength: written, acquisitionRevision: ++revision, acquisitionSourceGeneration: sourceGeneration,
+        };
+      }
+    }
+    if (!counts.acquisitionLength || !source || source.alive === false
+      || source.id !== sourceId || source.occupantGeneration !== sourceGeneration
+      || !acquisitionCovers(receipt, state.tick, state.simTime)) return NO_ACQUISITION;
+    if (receipt.selected) {
+      const target = state.entities.get(receipt.selected.targetId);
+      if (!target || target.alive === false || target.occupantGeneration !== receipt.selected.occupantGeneration) {
+        return NO_ACQUISITION;
+      }
+    }
+    columns.acquisition.set(encoded.subarray(0, counts.acquisitionLength));
+    return counts;
+  }
+
+  return function fillCombatLineAcquisition(state, columns) {
+    try {
+      return fill(state, columns);
+    } catch {
+      // Even a malformed receipt with throwing fields cannot reject actor rows.
+      counts = NO_ACQUISITION;
+      return NO_ACQUISITION;
+    }
+  };
+}
+
+/** Decode at most once per receipt revision and expire using the committed simulation clock. */
+export function createCombatLineAcquisitionView() {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let admission = null;
+  let epoch = 0;
+  let sequence = 0;
+  let revision = 0;
+  let decoded = null;
+  let current = null;
+
+  function clear() {
+    admission = null;
+    epoch = sequence = revision = 0;
+    decoded = current = null;
+  }
+
+  function apply(frame, expectedAdmissionGeneration) {
+    if (admission !== expectedAdmissionGeneration) {
+      clear();
+      admission = expectedAdmissionGeneration;
+    }
+    if (!frame || frame.admissionGeneration !== admission || frame.epoch < epoch
+      || (frame.epoch === epoch && frame.sequence <= sequence)) return current;
+    if (frame.epoch !== epoch) {
+      revision = 0;
+      decoded = null;
+    }
+    epoch = frame.epoch;
+    sequence = frame.sequence;
+    if (!frame.acquisitionBytes || !positiveId(frame.acquisitionRevision)
+      || !positiveId(frame.playerId) || !positiveId(frame.acquisitionSourceGeneration)) {
+      current = decoded = null;
+      revision = 0;
+      return current;
+    }
+    if (revision !== frame.acquisitionRevision || (decoded
+      && (decoded.sourceId !== frame.playerId || decoded.sourceGeneration !== frame.acquisitionSourceGeneration))) {
+      revision = frame.acquisitionRevision;
+      decoded = null;
+      try {
+        const receipt = JSON.parse(decoder.decode(frame.acquisitionBytes));
+        if (acquisitionReceipt(receipt)) decoded = {
+          ...receipt, sourceId: frame.playerId, sourceGeneration: frame.acquisitionSourceGeneration,
+          worldEpoch: epoch, admissionGeneration: admission,
+        };
+      } catch { /* Invalid auxiliary bytes never reject the complete actor sample. */ }
+    }
+    current = decoded && acquisitionCovers(decoded, frame.coverageTick, frame.simTime) ? decoded : null;
+    return current;
+  }
+
+  return { apply, clear };
+}

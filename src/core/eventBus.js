@@ -213,11 +213,65 @@ function dispatchRange(fns, payload, event, start, end) {
   return i;
 }
 
+const PROFILED_IMPACT_EVENTS = new Set(['physics:impact', 'projectile:hit', 'combat:damage', 'entity:killed', 'entity:destroyed']);
+const IMPACT_PROFILE_LISTENER_LIMIT = 192;
+
 export function createBus() {
   const listeners = new Map(); // event -> Set<fn>
   const listenerSnapshots = new Map(); // event -> { dirty, fns }
   const presentationSets = new Map(); // event -> Set<fn> (presentation-tier listeners)
   const presentationSnaps = new Map();
+  const committedPresentationSets = new Map();
+  const committedPresentationSnaps = new Map();
+  let capturePresentation = null;
+  let impactDispatchProfile = null;
+
+  function dispatchImpactRange(fns, payload, event, channel) {
+    const profile = impactDispatchProfile;
+    if (!profile || !PROFILED_IMPACT_EVENTS.has(event)) {
+      return dispatchRange(fns, payload, event, 0, fns.length);
+    }
+    for (let ordinal = 0; ordinal < fns.length; ordinal++) {
+      const fn = fns[ordinal];
+      let name = null;
+      try {
+        const label = Object.getOwnPropertyDescriptor(fn, 'name')?.value;
+        if (typeof label === 'string' && label) name = label.slice(0, 80);
+      } catch (_) { /* A callable proxy need not expose a useful label. */ }
+      const key = JSON.stringify([event, channel, ordinal, name]);
+      let row = profile.rows.get(key);
+      if (!row && profile.rows.size < IMPACT_PROFILE_LISTENER_LIMIT) {
+        row = { event, channel, ordinal, name, calls: 0, inclusiveNs: 0, selfNs: 0 };
+        Object.defineProperty(row, 'listener', { value: fn });
+        profile.rows.set(key, row);
+      }
+      const parent = profile.current;
+      const frame = { childrenNs: 0 };
+      const started = profile.now();
+      profile.current = frame;
+      try {
+        invokeBusListener(fn, payload, event, 'handler error');
+      } finally {
+        const elapsed = profile.now() - started;
+        profile.current = parent;
+        if (parent) parent.childrenNs += elapsed;
+        if (row) {
+          row.calls++;
+          row.inclusiveNs += elapsed;
+          row.selfNs += Math.max(0, elapsed - frame.childrenNs);
+        } else {
+          profile.omittedCalls++;
+        }
+      }
+    }
+  }
+
+  function emitProfiledImpact(payload, profile, event = 'physics:impact') {
+    const previous = impactDispatchProfile;
+    impactDispatchProfile = previous || profile;
+    try { emit(event, payload); }
+    finally { impactDispatchProfile = previous; }
+  }
   const presentationQueue = []; // [{ event, payload, fns, index }] — drained per frame
   // Lifecycle-class events drain ahead of cosmetic slices: entity:destroyed carries the
   // corpse-mesh unbind (plus tag/doctrine/residency cleanup) — a starved frame that
@@ -261,9 +315,10 @@ export function createBus() {
   }
 
   function on(event, fn, opts = null) {
-    const presentation = !!(opts && opts.presentation === true);
-    const table = presentation ? presentationSets : listeners;
-    const snaps = presentation ? presentationSnaps : listenerSnapshots;
+    const committed = opts?.committedPresentation === true;
+    const presentation = opts?.presentation === true;
+    const table = committed ? committedPresentationSets : presentation ? presentationSets : listeners;
+    const snaps = committed ? committedPresentationSnaps : presentation ? presentationSnaps : listenerSnapshots;
     let set = table.get(event);
     if (!set) { set = new Set(); table.set(event, set); }
     set.add(fn);
@@ -272,7 +327,8 @@ export function createBus() {
   }
 
   function off(event, fn) {
-    for (const [table, snaps] of [[listeners, listenerSnapshots], [presentationSets, presentationSnaps]]) {
+    for (const [table, snaps] of [[listeners, listenerSnapshots], [presentationSets, presentationSnaps],
+      [committedPresentationSets, committedPresentationSnaps]]) {
       const set = table.get(event);
       if (!set) continue;
       if (set.delete(fn)) invalidateSnapshot(snaps, event);
@@ -322,7 +378,7 @@ export function createBus() {
     if (!presentationDrainClaimed) {
       // No runner owns the frame pump — dispatch inline so headless sims and tests observe the
       // same synchronous listener contract they always had.
-      dispatchRange(fns, payload, event, 0, fns.length);
+      dispatchImpactRange(fns, payload, event, 'presentation');
       return;
     }
     const snapshot = payloadSnapshots.get(event);
@@ -412,9 +468,28 @@ export function createBus() {
   }
 
   function emitAll(event, payload) {
+    const committed = listenersForUncapturedPresentation(event, payload);
     const fns = snapshotListeners(listeners, listenerSnapshots, event);
-    if (fns) dispatchRange(fns, payload, event, 0, fns.length);
+    if (fns) dispatchImpactRange(fns, payload, event, 'listener');
     dispatchPresentation(event, payload);
+    if (committed) dispatchImpactRange(committed, payload, event, 'committed');
+  }
+
+  function listenersForUncapturedPresentation(event, payload) {
+    if (!committedPresentationSets.size) return null;
+    const fns = snapshotListeners(committedPresentationSets, committedPresentationSnaps, event);
+    return fns && capturePresentation?.(event, payload) !== true ? fns : null;
+  }
+
+  function emitCommittedPresentation(event, payload) {
+    const fns = snapshotListeners(committedPresentationSets, committedPresentationSnaps, event);
+    if (fns) dispatchImpactRange(fns, payload, event, 'committed');
+  }
+
+  function installCommittedPresentationCapture(capture) {
+    // The in-process gameplay step can stage visible cues without delaying simulation listeners.
+    capturePresentation = capture;
+    return () => { if (capturePresentation === capture) capturePresentation = null; };
   }
 
   // SIM-RATE-TIERS-BREADTH — presentation-only names requested from inside a sim step are
@@ -596,9 +671,11 @@ export function createBus() {
       pendingSlicedEmits.push({ event, payload, budget });
       return;
     }
+    const committed = listenersForUncapturedPresentation(event, payload);
     const fns = snapshotListeners(listeners, listenerSnapshots, event);
     if (!fns) {
       dispatchPresentation(event, payload);
+      if (committed) dispatchRange(committed, payload, event, 0, committed.length);
       if (pendingSlicedEmits.length) {
         const next = pendingSlicedEmits.shift();
         startEmitSlice(next.event, next.payload, next.budget, remainingMs());
@@ -608,6 +685,7 @@ export function createBus() {
     emitSlice = { event, payload, fns, index: 0 };
     drainEmitSlice(budget, remainingMs());
     dispatchPresentation(event, payload);
+    if (committed) dispatchRange(committed, payload, event, 0, committed.length);
   }
 
   function emit(event, payload) {
@@ -897,6 +975,8 @@ export function createBus() {
     listenerSnapshots.clear();
     presentationSets.clear();
     presentationSnaps.clear();
+    committedPresentationSets.clear();
+    committedPresentationSnaps.clear();
     presentationQueue.length = 0;
     presentationPriorityQueue.length = 0;
     presentationOnceOnlyCount = 0;
@@ -936,7 +1016,8 @@ export function createBus() {
   }
 
   return {
-    on, off, once, emit, queue, flush, clear,
+    on, off, once, emit, emitProfiledImpact, queue, flush, clear,
+    installCommittedPresentationCapture, emitCommittedPresentation,
     setEmitSliceBudget, drainEmitSlice, pendingEmitSliceCount, cancelSlicedEmits,
     setEmitSliceSuspended, flushSlicedEmits,
     claimPresentationDrain, drainPresentationTail, pendingPresentationCount,

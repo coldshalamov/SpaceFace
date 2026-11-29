@@ -249,8 +249,12 @@ function settleFallbackMarker(marker) {
 }
 
 function standInMaterialFor(primitiveMaterial) {
-  const color = primitiveMaterial && primitiveMaterial.color
-    ? primitiveMaterial.color.getHex() : 0x6a7688;
+  const authoredStandIn = primitiveMaterial && primitiveMaterial.userData
+    && primitiveMaterial.userData.spacefaceStandInColor;
+  const color = Array.isArray(authoredStandIn) && authoredStandIn.length === 3
+    && authoredStandIn.every((value) => Number.isFinite(value) && value >= 0 && value <= 1)
+    ? new THREE.Color().setRGB(...authoredStandIn).getHex()
+    : primitiveMaterial && primitiveMaterial.color ? primitiveMaterial.color.getHex() : 0x6a7688;
   const emissive = primitiveMaterial && primitiveMaterial.emissive
     ? primitiveMaterial.emissive.getHex() : 0;
   const key = `${color}|${emissive}`;
@@ -1753,10 +1757,28 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         try { packagedShadowSync(root, liveEntity || entity, packaged); } catch (_) { /* best effort */ }
       }
       root.userData.hull = packaged;
-      root.userData.authoredAssetState = 'authored';
-      if (liveEntity?.data?.runtimeOwner === 'cinderglassJob'
-        && ['latch', 'cradle', 'broker', 'layby'].includes(liveEntity.data.cinderglassRole)) {
-        setPresentationAdmission(liveEntity, PRESENTATION_ADMISSION.ready);
+      if (mintedAdmissionOptions?.deferBoundaryPublication === true || options?.deferBoundaryPublication === true) {
+        // Honor deferred sector-boundary publication so packaged props staged by
+        // sectorBoundaryPreparations reach 'authored-prepared' instead of tripping
+        // 'did not reach prepared admission' and aborting the entire sector prewarm.
+        root.userData.authoredAssetState = 'authored-prepared';
+        root.userData.__publishPreparedAuthoredBoundary = () => {
+          root.userData.authoredAssetState = 'authored';
+          if (liveEntity && liveEntity.presentationAdmission != null) {
+            setPresentationAdmission(liveEntity, PRESENTATION_ADMISSION.ready);
+          } else if (liveEntity?.data?.runtimeOwner === 'cinderglassJob'
+            && ['latch', 'cradle', 'broker', 'layby'].includes(liveEntity.data.cinderglassRole)) {
+            setPresentationAdmission(liveEntity, PRESENTATION_ADMISSION.ready);
+          }
+          delete root.userData.__publishPreparedAuthoredBoundary;
+          return true;
+        };
+      } else {
+        root.userData.authoredAssetState = 'authored';
+        if (liveEntity?.data?.runtimeOwner === 'cinderglassJob'
+          && ['latch', 'cradle', 'broker', 'layby'].includes(liveEntity.data.cinderglassRole)) {
+          setPresentationAdmission(liveEntity, PRESENTATION_ADMISSION.ready);
+        }
       }
       // The resolving marker's envelope stamp was only correct while pending: the committed
       // body is bigger or smaller than [r*3.4, r*0.6, r*1.7], so cull grading must fall back

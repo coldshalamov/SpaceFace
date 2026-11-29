@@ -121,7 +121,11 @@ vec4 sfEventSurface(float kind,vec2 uv,vec2 section,float seed,float t,vec3 worl
   float end=pow(1.0-smoothstep(0.10,1.0,t),1.30);
   float tips=smoothstep(0.0,0.12,u)*(1.0-smoothstep(0.88,1.0,u));
   float radialFade=(1.0-smoothstep(0.24,1.0,abs(u-0.5)*2.0))*mix(1.0,0.70,abs(lobe-1.0));
-  vec3 stone=mix(vec3(0.10,0.085,0.065),pigment*0.58,0.55)*mix(0.42,1.05,key);
+  // A freshly split stone face is pale, not mud: the mineral body lifts toward its pigment
+  // (fresh-cut interior) instead of sitting near-black, and the cleavage ridges catch a cool
+  // pale key light that survives after the hot fault beat has cooled. The rock stays "cold"
+  // per the mineral law — brightness here is structure, never an ignition tint.
+  vec3 stone=mix(vec3(0.10,0.085,0.065),pigment*0.92,0.72)*mix(0.52,1.10,key);
   vec3 metal=pigment*vec3(0.14,0.19,0.25)*mix(0.42,1.05,key);
   vec3 chroma=pigment/max(0.45,max(pigment.r,max(pigment.g,pigment.b)));
   vec3 color=stone*(0.45+0.55*cavity)*mineral;
@@ -131,6 +135,7 @@ vec4 sfEventSurface(float kind,vec2 uv,vec2 section,float seed,float t,vec3 worl
   color+=chroma*(ridge*1.42+cavity*0.03)*coolHeat*reactor;
   color+=pigment*(0.14+0.52*ridge)*coolHeat*1.35*fuel;
   color+=vec3(1.55,0.65,0.18)*(fault*0.85+ridge*0.12)*coolHeat*mineral;
+  color+=vec3(1.24,1.12,0.92)*pow(ridge,3.0)*mineral*mix(0.38,0.88,key)*(0.35+0.65*(1.0-smoothstep(0.35,1.0,t)));
   color+=vec3(2.05,1.02,0.32)*(ridge*0.56+fault*0.34)*coolHeat*armor;
   color+=vec3(1.45,0.68,0.20)*ridge*coolHeat*fuel;
   color+=vec3(1.25,1.12,0.90)*pow(ridge,4.0)*coolHeat*(0.24*reactor+0.42*fuel+0.26*armor);
@@ -138,7 +143,8 @@ vec4 sfEventSurface(float kind,vec2 uv,vec2 section,float seed,float t,vec3 worl
   color+=pigment*rim*0.08;
   color=min(color,vec3(2.6));
   float solidFade=mix(0.42,1.0,radialFade)*tips;
-  float opacityWeight=mineral*(0.52+0.12*cavity)*solidFade
+  // Mineral cleavage is solid matter, not a haze: a coherent body the eye can follow.
+  float opacityWeight=mineral*(0.74+0.14*cavity)*solidFade
     +armor*(0.36+0.22*ridge)*solidFade
     +reactor*(0.04+0.32*ridge+0.02*cavity)*tips*radialFade
     +fuel*(0.08+0.34*ridge+0.03*cavity)*tips*radialFade;

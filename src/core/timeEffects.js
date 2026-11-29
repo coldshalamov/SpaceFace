@@ -15,7 +15,7 @@
 // Lab session is present (state.run.kind === 'lab' && phase !== 'inactive'); the gate is re-read
 // on every applyMinimum recompute, not only at request time.
 
-import { laneTimeEffectsSnapshot } from './simLaneCommands.js';
+import { laneTimeEffectsSnapshot } from './simLaneSharedCommands.js';
 
 const SERVICE_BY_STATE = new WeakMap();
 const BRIDGE_BY_STATE = new WeakMap();
@@ -32,6 +32,12 @@ export function normalizeGameSpeed(value) {
   return GAME_SPEED_STEPS.includes(value) ? value : 1;
 }
 export const GAME_SPEED_TIME_SOURCE = 'settings:game-speed';
+export const COMBAT_PACE_TIME_SOURCE = 'combat:adaptive-pace';
+export const COMBAT_PACE_MIN_SCALE = 0.7;
+
+export function readTimeEffectScale(state, source) {
+  return BRIDGE_BY_STATE.get(state)?.readScale(source) ?? 1;
+}
 
 export function readTimeEffectsRequests(state) {
   return SERVICE_BY_STATE.get(state)?.describeRequests() || {};
@@ -129,6 +135,13 @@ export function createTimeEffects(state) {
 
   BRIDGE_BY_STATE.set(state, {
     snapshot: () => snapshot,
+    readScale(source) {
+      let scale = requests.get(source)?.scale ?? 1;
+      for (const remote of remoteRequests.values()) {
+        scale = Math.min(scale, remote.requests.get(source)?.scale ?? 1);
+      }
+      return scale;
+    },
     setGeneration(next) {
       if (!Number.isSafeInteger(next) || next <= generation) return false;
       generation = next;

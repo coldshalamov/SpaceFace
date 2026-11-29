@@ -18,7 +18,6 @@ import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import {
   detachedGeometryUploadPending,
   detachedTextureUploadPending,
-  isPackageGeometryDetached,
   orientationHoldHidesDrawable,
   presentedCompressedUploadUnsafe,
   rehydrateDetachedGeometries,
@@ -784,6 +783,34 @@ export function withOnlySubjectsDrawable(scene, subjects, fn, session) {
   }
 }
 
+function exactTargetColorMaterial(object, group) {
+  const material = Array.isArray(object.material) ? object.material[group?.materialIndex] : object.material;
+  return material && material.visible !== false && material.colorWrite !== false ? material : null;
+}
+
+function hasLinkedBatchingUniforms(program) {
+  // A successful native draw has already populated Three's uniform reflection.
+  const uniforms = program?.getUniforms?.()?.map;
+  return !!(uniforms?.batchingTexture && uniforms.batchingIdTexture
+    && program.diagnostics?.runnable !== false);
+}
+
+function hasExactTargetDrawRange(object, group) {
+  const geometry = object.geometry;
+  if (object.isBatchedMesh === true) return object._multiDrawCount > 0;
+  if (object.isInstancedMesh === true && object.count <= 0) return false;
+  if (object.isInstancedMesh !== true && geometry.isInstancedBufferGeometry === true
+      && geometry.instanceCount <= 0) return false;
+  const range = geometry.drawRange;
+  const start = range?.start ?? 0;
+  const end = start + (range?.count ?? Infinity);
+  const elements = geometry.index?.count ?? geometry.attributes?.position?.count ?? Infinity;
+  const groupStart = group?.start ?? 0;
+  const drawStart = Math.max(0, start, groupStart);
+  const drawEnd = Math.min(elements, end, groupStart + (group?.count ?? Infinity));
+  return Number.isFinite(drawEnd) && drawEnd > drawStart;
+}
+
 /**
  * Draw one already-compiled subject to the exact HDR/screen target so ANGLE links the program
  * and uploads its buffers. Other drawables stay in the graph for lights but are hidden so this
@@ -809,6 +836,8 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
   const previousTarget = typeof renderer.getRenderTarget === 'function'
     ? renderer.getRenderTarget()
     : null;
+  const previousCubeFace = renderer.getActiveCubeFace?.();
+  const previousMipmapLevel = renderer.getActiveMipmapLevel?.();
   const previousAutoClear = renderer.autoClear;
   // The render below draws the lighting scene's graph — a subject outside it (a detached authored
   // root mid-prepare, or one parented into a foreign staging group) contributes nothing, so its
@@ -840,7 +869,9 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     const mark = (node, subject) => {
       if (!node || seen.has(node)) return;
       seen.add(node);
-      if (!isDrawable(node) || node.visible === false) return;
+      // The compile reveal hides an explicitly selected subject with missing
+      // geometry before it calls touch. Keep that subject in the receipt.
+      if (!isDrawable(node) || (node.visible === false && !subjects.includes(node))) return;
       const geometry = node.geometry;
       if (geometry != null && geometry.id != null) return;
       geometryless.push({
@@ -861,6 +892,37 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     for (let p = node; p; p = p.parent) if (p === lightingScene) return true;
     return false;
   };
+  const cameraSelects = (node, eye) => !eye?.layers || node.layers?.test(eye.layers);
+  const inCameraLayers = (node) => cameraSelects(node, camera)
+    && (camera?.isArrayCamera !== true || camera.cameras.some(eye => cameraSelects(node, eye)));
+  const selectsColor = (node) => !node.userData?.authoredReadableFallbackLayer && inCameraLayers(node)
+    && materialList(node).some(material => material.visible !== false && material.colorWrite !== false)
+    && (node.isInstancedMesh !== true || node.count > 0)
+    && (node.isBatchedMesh !== true || !node._instanceInfo?.every(instance => !instance.active || !instance.visible));
+  const missingRequiredGeometry = geometryless.some(({ node }) => {
+    if (!selectsColor(node)) return false;
+    // A structural holder can carry valid drawables through the splice below.
+    let hasDrawableChild = false;
+    for (const childRoot of node.children || []) {
+      childRoot.traverseVisible?.(child => {
+        if (isDrawable(child) && child.geometry?.id != null && selectsColor(child)) {
+          hasDrawableChild = true;
+        }
+      });
+      if (hasDrawableChild) return false;
+    }
+    const attached = isUnderScene(node);
+    let selected = false;
+    for (let current = node; current; current = current.parent) {
+      if (current.visible === false && !(current === node && subjects.includes(node))) return false;
+      if (subjects.includes(current)) {
+        if (!attached) return true; // This authored subject will be parked into the scene.
+        selected = true;
+      }
+      if (current === lightingScene) break;
+    }
+    return selected;
+  });
   // The nearest ancestor that projectObject can still reach. Ancestors of keep
   // members are keep members too, so a visible in-scene ancestor is never hidden
   // by the keep pass below; a fully detached keep chain roots at the scene.
@@ -875,19 +937,72 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     for (let p = node && node.parent; p; p = p.parent) depth += 1;
     return depth;
   };
-  // A subject still owes its draw when any subtree member can draw; a subject
-  // whose only drawables are geometryless has nothing to admit.
-  const drawableSubjects = subjects.filter((item) => {
-    const nodes = [];
-    if (typeof item.traverse === 'function') item.traverse((node) => nodes.push(node));
-    else nodes.push(item);
-    return nodes.some((node) => (
-      isDrawable(node) && !geometrylessNodes.has(node) && node.visible !== false
-    ));
-  });
+  const leavesBySubject = new Map();
+  const selectedLeaves = new Set();
+  for (const item of subjects) {
+    const leaves = [];
+    const collect = (node) => {
+      if (!isDrawable(node) || geometrylessNodes.has(node) || node.geometry == null || node.visible === false) return;
+      leaves.push(node);
+      selectedLeaves.add(node);
+    };
+    if (typeof item.traverse === 'function') item.traverse(collect);
+    else collect(item);
+    if (leaves.length) leavesBySubject.set(item, leaves);
+  }
+  const drawableSubjects = [...leavesBySubject.keys()];
   const childSplices = [];
   const hiddenForTouch = new Map();
-  const drawn = [];
+  const unsafeForTouch = new Set();
+  const observed = new Map();
+  const priorDraw = renderer.renderBufferDirect;
+  const observing = typeof priorDraw === 'function' && typeof renderer.getRenderTarget === 'function'
+    && Number.isFinite(renderer.info?.render?.calls);
+  // Legacy render adapters do not expose native draw submission. Keep their warm-pass
+  // result separate from native proof. The game's WebGL renderer always requires proof.
+  const compatibilityOnly = !observing && renderer.isWebGLRenderer !== true && typeof priorDraw !== 'function';
+  const exactTarget = renderTarget || null;
+  const onExactTarget = () => renderer.getRenderTarget() === exactTarget
+    && (typeof renderer.getActiveCubeFace !== 'function' || renderer.getActiveCubeFace() === 0)
+    && (typeof renderer.getActiveMipmapLevel !== 'function' || renderer.getActiveMipmapLevel() === 0);
+  const isExactCamera = (drawCamera) => drawCamera === camera
+    || (camera?.isArrayCamera === true && camera.cameras.includes(drawCamera));
+  const override = options.normalOverrideMaterial;
+  const matchesPass = (drawScene) => drawScene === lightingScene && (override
+    ? drawScene.overrideMaterial === override && renderer.__sfGraphNormalPass === true
+    : !drawScene.overrideMaterial && renderer.__sfGraphNormalPass !== true);
+  const expectedMaterial = (object, group) => {
+    const color = exactTargetColorMaterial(object, group);
+    if (!override || !color) return color;
+    return override.visible !== false && override.colorWrite !== false ? override : null;
+  };
+  let currentSelectedDraw = false;
+  let selectedProgram;
+  const observeDraw = function (drawCamera, drawScene, geometry, material, object, group, ...args) {
+    const previousSelectedDraw = currentSelectedDraw;
+    const previousProgram = selectedProgram;
+    selectedProgram = null;
+    currentSelectedDraw = selectedLeaves.has(object) && geometry === object.geometry
+      && hasExactTargetDrawRange(object, group)
+      && (drawScene == null || drawScene === lightingScene);
+    const exact = currentSelectedDraw && matchesPass(drawScene) && isExactCamera(drawCamera)
+      && onExactTarget() && material != null && material === expectedMaterial(object, group);
+    const before = exact ? renderer.info.render.calls : null;
+    try {
+      const result = priorDraw.call(this, drawCamera, drawScene, geometry, material, object, group, ...args);
+      if (exact && result !== false && renderer.info.render.calls > before && onExactTarget()
+          && (!options.requireBatching || (matchesPass(drawScene) && object.isBatchedMesh === true
+            && hasLinkedBatchingUniforms(selectedProgram)))) {
+        let groups = observed.get(object);
+        if (!groups) observed.set(object, groups = new Map());
+        groups.set(group ?? null, { geometry, material });
+      }
+      return result;
+    } finally {
+      selectedProgram = previousProgram;
+      currentSelectedDraw = previousSelectedDraw;
+    }
+  };
   const pendingPrograms = new Set();
   let invalidProgram = false;
   let releaseUploadLeases = () => {};
@@ -952,7 +1067,7 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     }
     for (const node of cullable) node.frustumCulled = false;
     renderer.autoClear = false;
-    if (typeof renderer.setRenderTarget === 'function') renderer.setRenderTarget(renderTarget || null);
+    if (typeof renderer.setRenderTarget === 'function') renderer.setRenderTarget(exactTarget);
     if (drawableSubjects.length > 0) {
       // A topology change since a session's census could leave a new peer visible in its hide
       // pass. Keep that existing session behavior and use the native filter for full-census touches.
@@ -971,14 +1086,15 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
               // Sibling atlases still hold the chain the residency pass cleared
               // on this user. Restore before the draw so texStorage sees levels.
               restorePresentedCompressedMips(node.material);
-              // projectObject uploads attributes before any draw guard. A released
-              // mesh here would create a zero-length buffer and fail the indexed
-              // draw. The presented frame still draws it against the GPU copy.
+              // projectObject uploads attributes before the draw guard. Skip a released
+              // mirror only if this renderer would have to upload it again. The cohort
+              // leaves ledger-proved GPU copies detached, so use those for the exact draw.
               const hide = orientationHoldHidesDrawable(renderer, node)
-                || isPackageGeometryDetached(node.geometry)
+                || detachedGeometryUploadPending(node.geometry, renderer)
                 || presentedCompressedUploadUnsafe(renderer, node.material);
               if (!hide) return;
               if (!hiddenForTouch.has(node)) hiddenForTouch.set(node, true);
+              unsafeForTouch.add(node);
               node.visible = false;
             });
           }
@@ -997,20 +1113,35 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
         const hadExact = Object.hasOwn(renderer, '__sfExactTargetTouch');
         renderer.__sfExactTargetTouch = true;
         renderer.__sfUnreadyDrawGuardDepth = (previousDepth || 0) + 1;
-        renderer.__sfDeferSelectedProgram = (program) => {
+        renderer.__sfDeferSelectedProgram = (program, object) => {
+          const relevant = observing ? currentSelectedDraw : selectedLeaves.has(object);
+          if (relevant && options.requireBatching) selectedProgram = program;
           let ready = !!program && (!Object.hasOwn(program, 'program') || !!program.program);
           if (ready && typeof renderer.__sfExactProgramInvalid === 'function'
               && renderer.__sfExactProgramInvalid(program)) {
-            invalidProgram = true;
+            if (relevant) invalidProgram = true;
             ready = false;
           }
           if (ready && typeof program.isReady === 'function') {
             try { ready = program.isReady() === true; } catch (_) { ready = false; }
           }
-          if (!ready) { pendingPrograms.add(program); return true; }
+          if (!ready) {
+            if (relevant) pendingPrograms.add(program);
+            return true;
+          }
           return false;
         };
+        if (observing) renderer.renderBufferDirect = observeDraw;
+        const instanceCullable = [];
         try {
+          // BatchedMesh culls its instances separately from the scene's mesh cull.
+          // Rebuild its list for this draw even if the last live view cached zero draws.
+          for (const leaf of selectedLeaves) {
+            if (leaf.isBatchedMesh !== true || leaf.perObjectFrustumCulled !== true) continue;
+            instanceCullable.push(leaf);
+            leaf.perObjectFrustumCulled = false;
+            leaf._visibilityChanged = true;
+          }
           if (nativeDrawableFilter) {
             // The keep set has every selected drawable's ancestors. An unrelated branch
             // only needs to be visited when it can supply a light or an LOD update.
@@ -1021,6 +1152,11 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
           }
         }
         finally {
+          for (const leaf of instanceCullable) {
+            leaf.perObjectFrustumCulled = true;
+            leaf._visibilityChanged = true;
+          }
+          if (renderer.renderBufferDirect === observeDraw) renderer.renderBufferDirect = priorDraw;
           if (hadDepth) renderer.__sfUnreadyDrawGuardDepth = previousDepth; else delete renderer.__sfUnreadyDrawGuardDepth;
           if (hadDefer) renderer.__sfDeferSelectedProgram = previousDefer; else delete renderer.__sfDeferSelectedProgram;
           if (hadExact) renderer.__sfExactTargetTouch = previousExact; else delete renderer.__sfExactTargetTouch;
@@ -1028,19 +1164,68 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
       };
       if (nativeDrawableFilter) draw();
       else withOnlySubjectsDrawable(lightingScene, drawableSubjects, draw, options.drawableSession);
-      drawn.push(...drawableSubjects.map((item) => objectLabel(item)));
     }
+    const contextLost = invalidProgram || renderer.getContext?.()?.isContextLost?.() === true;
+    const leafResults = new Map();
+    const drawnLeafIds = [];
+    for (const leaf of selectedLeaves) {
+      if (leaf.geometry == null || !isUnderScene(leaf)) continue;
+      let reachable = true;
+      let unsafe = false;
+      for (let node = leaf; node; node = node.parent) {
+        // An admission safety hold must be reported as missing proof. Authored hidden
+        // branches and LOD levels that projection leaves hidden have no selected draw.
+        if (node.visible === false) {
+          if (!unsafeForTouch.has(node)) { reachable = false; break; }
+          unsafe = true;
+        }
+        if (node === lightingScene) break;
+      }
+      if (!reachable || !inCameraLayers(leaf)) continue;
+      const groups = (Array.isArray(leaf.material) ? leaf.geometry.groups : [null])
+        .filter((group) => expectedMaterial(leaf, group) && hasExactTargetDrawRange(leaf, group));
+      if (groups.length === 0) continue;
+      const proved = !contextLost && groups.every((group) => {
+        const draw = observed.get(leaf)?.get(group);
+        return draw?.geometry === leaf.geometry && draw.material === expectedMaterial(leaf, group);
+      });
+      if (proved) drawnLeafIds.push(leaf.uuid);
+      leafResults.set(leaf, proved || (!contextLost && compatibilityOnly && !unsafe));
+    }
+    const drawn = [];
+    const undrawn = [];
+    const excluded = [];
+    for (const item of subjects) {
+      const leaves = (leavesBySubject.get(item) || []).filter((leaf) => leafResults.has(leaf));
+      if (leaves.length === 0) excluded.push(objectLabel(item));
+      else if (leaves.every((leaf) => leafResults.get(leaf))) drawn.push(objectLabel(item));
+      else undrawn.push(objectLabel(item));
+    }
+    const allExcluded = excluded.length === subjects.length;
+    const incomplete = contextLost || pendingPrograms.size > 0 || undrawn.length > 0 || missingRequiredGeometry;
+    let reason;
+    if (invalidProgram) reason = 'invalid-program';
+    else if (contextLost) reason = 'context-lost';
+    else if (pendingPrograms.size > 0) reason = 'pending-exact-program';
+    else if (missingRequiredGeometry) reason = 'null-geometry';
+    else if (undrawn.length > 0) reason = override ? 'exact-normal-draw-missing' : 'exact-color-draw-missing';
+    else if (allExcluded) reason = geometryless.length && !drawableSubjects.length ? 'null-geometry' : 'no-selected-color-draw';
     return {
-      skipped: drawableSubjects.length === 0 || pendingPrograms.size > 0,
-      incomplete: pendingPrograms.size > 0,
-      contextLost: invalidProgram,
+      skipped: allExcluded || incomplete,
+      excluded: allExcluded && !incomplete,
+      incomplete,
+      contextLost,
+      nativeDrawObserved: drawnLeafIds.length > 0,
       pendingPrograms: [...pendingPrograms],
       subjects: subjects.length,
       drawn: drawn.length,
       drawnSubjects: drawn,
+      drawnLeafIds,
+      excludedSubjects: excluded,
+      undrawnSubjects: undrawn,
       skippedSubjects: geometryless.length,
       skippedNullGeometry: geometryless.map(({ node, ...row }) => row),
-      reason: invalidProgram ? 'invalid-program' : pendingPrograms.size ? 'pending-exact-program' : drawableSubjects.length === 0 ? 'null-geometry' : undefined,
+      reason,
     };
   } finally {
     releaseUploadLeases();
@@ -1094,13 +1279,18 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     }
     renderer.autoClear = previousAutoClear;
     if (typeof renderer.setRenderTarget === 'function') {
-      renderer.setRenderTarget(previousTarget || null);
+      renderer.setRenderTarget(previousTarget || null, previousCubeFace, previousMipmapLevel);
     }
   }
 }
 
 const PACE_BUDGET_MS = 24;
 const PACE_MAX_UNITS = 8;
+
+function exactTouchFailed(receipt) {
+  return receipt?.contextLost === true || receipt?.incomplete === true
+    || (receipt?.skipped === true && receipt.excluded !== true);
+}
 
 // Retry only the wrappers actually selected by Three at the exact-target draw. Waiting is
 // outside the serial GPU reservation, so the owner never queues behind its own admission.
@@ -1119,6 +1309,7 @@ export async function retryPendingExactTouch(touch, { renderer, isActive, timeou
       if (attempted && now() >= deadline) return { skipped: true, incomplete: true, readinessTimedOut: true, reason: 'pending-exact-program' };
       attempted = true;
       const receipt = await touch();
+      if (lost || renderer?.getContext?.()?.isContextLost?.()) return { skipped: true, contextLost: true, reason: 'context-lost' };
       if (receipt?.reason !== 'pending-exact-program') return receipt;
       const pending = receipt.pendingPrograms || [];
       for (;;) {
@@ -1227,7 +1418,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
           renderer: options.renderer, isActive,
           timeoutMs: deadlineMs > 0 ? Math.max(0, deadlineMs - (now() - started)) : 20000,
         }) : null;
-        if (strict && touched?.skipped) {
+        if (strict && exactTouchFailed(touched)) {
           const error = new Error(`opening GPU admission touch skipped: ${touched.reason || 'unknown reason'}`);
           if (touched.readinessTimedOut && !touched.contextLost && !touched.cancelled) error.code = 'SF_PIPELINE_READINESS_TIMEOUT';
           throw error;
@@ -1241,7 +1432,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     return {
       skipped: ordered.length === 0,
       incomplete: results.some(({ compiled, touched }) => compiled?.contextLost || compiled?.readinessTimedOut
-        || compiled?.incomplete || touched?.skipped || touched?.incomplete || touched?.contextLost),
+        || compiled?.incomplete || exactTouchFailed(touched)),
       subjects: ordered.length,
       materials: Number(units.materialCount) || (units.programSubjects || []).length,
       geometries: Number(units.geometryCount) || (units.geometrySubjects || []).length,
@@ -1361,7 +1552,10 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
       }
       if (!drained || drained.contextLost === true || drained.incomplete === true
         || Number(drained.programs) > 0) {
-        throw new Error('opening GPU admission incomplete: readiness drain did not settle');
+        const remaining = Number(drained?.programs) || 0;
+        const reason = drained?.reason || (drained?.contextLost ? 'context-lost'
+          : remaining > 0 ? 'pending-programs' : 'incomplete');
+        throw new Error(`opening GPU admission incomplete: readiness drain did not settle (${reason}, ${remaining} pending, ${issued.length} issued)`);
       }
       const rejected = issueSettled.find((entry) => entry && entry.status === 'rejected');
       if (rejected) throw rejected.reason || new Error('opening GPU admission compile rejected');
@@ -1415,8 +1609,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   const touchBatchSize = Math.max(1, Math.floor(Number(options.touchBatchSize) || 1));
   const touchFailures = [];
   const reportTouchResult = (touched, label) => {
-    if (!strict || !touched || typeof touched !== 'object') return;
-    if (touched.contextLost === true || touched.skipped === true) {
+    if (strict && exactTouchFailed(touched)) {
       const error = new Error(
         `opening GPU admission ${label} skipped: ${touched.reason || 'unknown reason'}`,
       );
@@ -1500,8 +1693,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     batched: true,
     incomplete: issued.length < ordered.length || results.length < issued.length
       || issueSettled.some((entry) => entry.status === 'rejected')
-      || results.some((result) => result.touchError || result.touched?.skipped === true
-        || result.touched?.contextLost === true),
+      || results.some((result) => result.touchError || exactTouchFailed(result.touched)),
     contextLost: drained ? drained.contextLost === true : false,
     skipped: ordered.length === 0,
     subjects: ordered.length,

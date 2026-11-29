@@ -22,6 +22,7 @@ import {
   consumeProjectileContinuation,
   markPhysicsBodyNativeFailure,
   clearPhysicsBodyNativeFailure,
+  physicsBodyNativeReady,
   measureThrusterAuthority,
   resolvePhysicsBodySpec,
   capturePhysicsTelemetry,
@@ -274,19 +275,19 @@ const HELM_LOCKED_TYPES = new Set(['ship', 'drone']);
 // createRigidBody / removeRigidBody call — per sync pass. Pooled retire/reuse bypasses the
 // budget entirely (setEnabled(false/true) is cheap). An entity whose mint is deferred is
 // already logically alive; its body arrives on a later pass — the same deferral the
-// codebase already accepts for recordBelongsToPriorLife / attachment-held removals. A
-// deferred removal keeps the record managed for one more pass and retries automatically.
+// codebase already accepts for recordBelongsToPriorLife / attachment-held removals.
+// Bodies awaiting disposal are disabled and removed from the authoritative maps.
 const SG02_SYNC_NATIVE_MINT_BUDGET = 12;     // fresh WASM bodies minted per sync pass
 const SG02_SYNC_NATIVE_REMOVE_BUDGET = 8;    // non-pooled WASM bodies freed per sync pass
 // Pool bucket granularity for collider geometry. Reuse always re-asserts the exact
 // authored dimensions on the collider, so the bucket only trades pool hit rate for a
 // couple of cheap setter calls — never for a different collision shape.
 const BODY_POOL_RADIUS_QUANTUM = 0.5;        // WU
-// Per-key ceiling on retired bodies. A balanced kill wave drains the pool as fast as it
-// fills, but a one-sided retire (cleanup sweeping a field with no respawns) must not
-// accumulate disabled WASM bodies without bound — overflow falls through to a real,
-// budgeted removal.
+// Keep a few waves of reuse slots across collider contracts. Eight full buckets cover
+// more than five cohorts of Swarm's 38 live ships and 8 arena wrecks. Bodies beyond
+// either ceiling use normal budgeted disposal.
 const SG02_BODY_POOL_PER_KEY = 32;
+const SG02_BODY_POOL_CAPACITY = 256;
 // Sentinel returned by _createRecord when the per-sync mint budget is exhausted and the
 // caller opted into deferral. The entity stays logically alive and retries next sync.
 const BODY_MINT_DEFERRED = Symbol('sg02.bodyMintDeferred');
@@ -424,6 +425,8 @@ export class Sg02DynamicBodyOwner {
     // are normalized at retirement so a reuse needs only pose/velocity writes plus an exact
     // geometry re-assert when the bucket quantized it away.
     this._retiredBodyPool = new Map();
+    this._retiredBodyPoolSize = 0;
+    this._retiredBodiesPendingDisposal = new Set();
     this._poolMaterialIds = new WeakMap();
     this._poolMaterialSerial = 0;
     this._poolCanReshape = !!(RAPIER.Collider && RAPIER.Collider.prototype
@@ -508,12 +511,46 @@ export class Sg02DynamicBodyOwner {
   getFrameOrigin() { return this._frameOrigin; }
   getFrameOriginSeq() { return this._frameOriginSeq; }
 
+  committedBodyPose(entity, state) {
+    const commit = ORCHARD_OWNER_TAILS.get(this);
+    if (!commit || commit.nativeTick !== this.tick || this._workPoseFrameTick !== this.tick
+      || !Number.isSafeInteger(state?.tick) || state.tick < commit.canonicalTick
+      || state.tick - commit.canonicalTick > 2) return null;
+
+    const origin = state.world?.frameOrigin;
+    if (normalizeFrameOriginSeq(state.world?.frameOriginSeq) !== this._frameOriginSeq
+      || (origin?.x ?? 0) !== this._frameOrigin.x || (origin?.z ?? 0) !== this._frameOrigin.z) return null;
+
+    const life = occupantGenerationOf(entity);
+    if (!entity || entity.alive === false || entity.physicsBody === false
+      || life == null || state.entities?.get(entity.id) !== entity || !physicsBodyNativeReady(entity)) return null;
+    const rec = this.records.get(entity.id);
+    if (rec?.entity !== entity || rec._poseLife !== life || !rec.body) return null;
+
+    try {
+      const body = rec.body;
+      if (this.world.getRigidBody(body.handle) !== body || !body.isEnabled()) return null;
+      // A current sleep skip can stand in for readback only while Rapier still reports sleep.
+      if (rec.spec.dynamic && rec._postStepReadTick !== this.tick
+        && !(rec._postStepSleepSkip && body.isSleeping())) return null;
+      const p = body.translation();
+      const v = body.linvel();
+      const rot = yawFromQuat(body.rotation());
+      const x = p.x + this._frameOrigin.x, z = p.z + this._frameOrigin.z;
+      if (![x, z, v.x, v.z, rot].every(Number.isFinite)) return null;
+      return { pos: { x, z }, vel: { x: v.x, z: v.z }, rot };
+    } catch {
+      return null;
+    }
+  }
+
   setFrameOrigin(origin, seq) {
     if(!orchardNativeMutationReady(this))return false;
     const nx = finite(origin && origin.x);
     const nz = finite(origin && origin.z);
     const nseq = normalizeFrameOriginSeq(seq);
     if (this._frameOrigin.x === nx && this._frameOrigin.z === nz && this._frameOriginSeq === nseq) return false;
+    this._workPoseFrameTick = -1;
     this._frameOrigin.x = nx;
     this._frameOrigin.z = nz;
     this._frameOriginSeq = nseq;
@@ -612,6 +649,7 @@ export class Sg02DynamicBodyOwner {
       return false;
     }
     rec.entity = entity;
+    rec._poseLife = occupantGenerationOf(entity);
     // A restored entity may have been mutated outside this owner turn. Force the next
     // expected-yaw capture through the native quaternion before trusting the mirror again.
     invalidatePreStepYaw(rec);
@@ -854,10 +892,9 @@ export class Sg02DynamicBodyOwner {
         claimed.add(entity.id); handles.add(handle); remapped.set(savedId, entity.id);
       }
       if (claimed.size !== live.length) throw new Error('unclaimed_current_body');
-      // A retired pooled body stays in the world disabled and rides takeSnapshot into the
-      // bytes. Its only state was a reuse slot — not part of the adopt contract — so the
-      // candidate drops it rather than rejecting. An unclaimed ENABLED body still means an
-      // unrepresented native body and keeps the atomic rejection.
+      // Pooled bodies and bodies waiting for disposal can ride takeSnapshot into the bytes.
+      // Drop unclaimed disabled bodies on adoption. An unclaimed enabled body still means
+      // that the payload omitted a native body and keeps the atomic rejection.
       const unclaimed = [];
       candidate.world.forEachRigidBody(body => {
         if (!handles.has(body.handle)) unclaimed.push(body);
@@ -1244,6 +1281,7 @@ export class Sg02DynamicBodyOwner {
       entity,
       spec,
       revision: spec.revision,
+      bodyBinding: null,
       body,
       collider: colliders[0],
       colliders,
@@ -1252,6 +1290,7 @@ export class Sg02DynamicBodyOwner {
       _createdCanSleep: spec.dynamic === true && mayRapierIslandSleep(entity, spec) === true,
       _postStepSleepSkip: false,
       _postStepReadTick: -1,
+      _poseLife: occupantGenerationOf(entity),
       // During the pre-step command pass, cache the native angular sample so the expected
       // kinematics capture does not ask Rapier for the same vector a second time. The cache is
       // opened only for that pass and is updated by every owner-side yaw write; it is never used
@@ -1317,16 +1356,21 @@ export class Sg02DynamicBodyOwner {
     return record;
   }
 
-  syncFromEntityLayers(staticEntities = [], dynamicEntities = [], staticVersion = 0, orderedEntities = null) {
+  syncFromEntityLayers(staticEntities = [], dynamicEntities = [], staticVersion = 0, orderedEntities = null, options = null) {
     if(!orchardNativeMutationReady(this))return false;
     this._syncSerial++;
-    const lean = refreshLeanStep();
+    refreshLeanStep();
     // Burst cap: at most SG02_SYNC_NATIVE_* real WASM mint/remove calls this pass. Pooled
-    // retire/reuse does not consume either budget. Deferred work retries next pass; a
-    // deferred STATIC-layer item also invalidates the layer version so the next pass runs
-    // the static diff again instead of waiting for a content version change.
-    this._mintBudget = SG02_SYNC_NATIVE_MINT_BUDGET;
+    // retire/reuse does not consume either budget. A deferred static mint invalidates
+    // the layer version so the next pass retries it.
+    this._mintBudget = options?.budgetMints === false ? null : SG02_SYNC_NATIVE_MINT_BUDGET;
     this._removeBudget = SG02_SYNC_NATIVE_REMOVE_BUDGET;
+    for (const rec of this._retiredBodiesPendingDisposal) {
+      if (this._removeBudget <= 0) break;
+      this._removeBudget--;
+      this._disposeRetiredBody(rec);
+      this._retiredBodiesPendingDisposal.delete(rec);
+    }
     this._deferredStaticLayer = false;
     const version = Math.max(0, Math.trunc(finite(staticVersion)));
     const staticChanged = this._staticLayerVersion !== version;
@@ -1359,7 +1403,6 @@ export class Sg02DynamicBodyOwner {
       }
       for (const [id, rec] of this.records) {
         if (!rec.spec.dynamic && !staticLive.has(id)) {
-          if (this._removeBudget <= 0 && !this._poolRetirable(rec)) { this._deferredStaticLayer = true; continue; }
           const world=this.world;this._removeRecord(id, rec, {orchardResidency:true});if(this.world!==world){this._mintBudget=null;this._removeBudget=null;return false;}
         }
       }
@@ -1369,39 +1412,42 @@ export class Sg02DynamicBodyOwner {
 
     let dynamicCount = 0;
     let matchedDynamicRoster = !orderedEntities;
+    const requireDynamicMints = options?.requireDynamicMints === true;
+    let requiredMissing = null;
     for (const entity of dynamicEntities) {
-      if (!entity || entity.alive === false || entity.physicsBody === false) continue;
-      // Lean: one read of the id for every use below (nothing in this pass writes entity.id).
-      const id = lean ? entity.id : undefined;
+      if (!entity || entity.alive === false) continue;
+      const body = entity.physicsBody;
+      if (body === false) continue;
+      const id = entity.id;
       // `orderedEntities` preserves canonical cross-layer body creation order when a static
       // version changes. An existing dynamic encountered there has already consumed this tick's
       // authoritative entity object, so visiting it again here only repeats pose/WASM reads.
-      if (lean) {
-        if (dynamicLive.has(id) && this.records.get(id)?.entity === entity) {
-          dynamicCount++;
-          continue;
-        }
-      } else if (dynamicLive.has(entity.id) && this.records.get(entity.id)?.entity === entity) {
+      if (dynamicLive.has(id) && this.records.get(id)?.entity === entity) {
+        dynamicCount++;
+        continue;
+      }
+      const record = this.records.get(id);
+      const type = entity.type;
+      if (this._syncBoundDynamicRecord(record, entity, id, body, type)) {
+        dynamicLive.add(id);
         dynamicCount++;
         continue;
       }
       const spec = resolvePhysicsBodySpec(entity);
       if (!spec || !(spec.radius > 0) || !spec.dynamic) continue;
-      dynamicLive.add(lean ? id : entity.id);
+      dynamicLive.add(id);
       dynamicCount++;
-      const record = this._syncRecord(entity, spec, id);
-      if (record?.spec.dynamic !== true) matchedDynamicRoster = false;
+      const reconciled = this._syncRecord(entity, spec, id, requireDynamicMints);
+      if (reconciled?.spec.dynamic !== true) {
+        matchedDynamicRoster = false;
+        if (requireDynamicMints) (requiredMissing ??= []).push(entity);
+      }
     }
     // The ordinary activity roster already visited every live dynamic handle.
-    // A failed/deferred mint or an old record still waiting to retire uses the
-    // existing ordered sweep. Static bodies are handled by the static version.
+    // A changed roster uses the ordered sweep. Static bodies are handled by the static version.
     if (!matchedDynamicRoster || dynamicLive.size !== this.dynamicRecords.size) {
       for (const [id, rec] of this.records) {
         if (rec.spec.dynamic && !dynamicLive.has(id)) {
-          // Past the remove budget the record stays managed one more pass — the body keeps
-          // colliding until then (deferred destruction), and the dynamic loop re-runs every
-          // sync so no version nudge is needed. Pooled retires never consume the budget.
-          if (this._removeBudget <= 0 && !this._poolRetirable(rec)) continue;
           const world=this.world;this._removeRecord(id, rec, {orchardResidency:true});if(this.world!==world){this._mintBudget=null;this._removeBudget=null;return false;}
         }
       }
@@ -1420,6 +1466,26 @@ export class Sg02DynamicBodyOwner {
 
     this._writeSyncDiagnostics('layered', 0, staticCount, dynamicCount, version);
     publishOrchardPoseReceipts(this,ORCHARD_OWNER_CAPABILITIES.get(this));
+    if (requiredMissing?.some(entity => this.records.get(entity.id)?.entity !== entity)) return false;
+  }
+
+  _syncBoundDynamicRecord(rec, entity, id, body, type) {
+    const binding = rec?.bodyBinding;
+    if (!body || !binding || rec.entity !== entity || binding.entity !== entity
+      || binding.life !== entity.occupantGeneration || binding.type !== type
+      || binding.body !== body || rec.revision !== body.revision || !rec.spec.dynamic
+      || (this._pendingNativeRebuilds.size && this._pendingNativeRebuilds.has(id))) return false;
+
+    // The ordinary body revision controls the native shape/material contract. Proxy
+    // selection can also change with live authored identity (for example a hull swap)
+    // without a body revision. Keep the canonical selector for eligible or declared proxies.
+    const hasAuthoredProxy = body.collisionProxyManifest != null || entity.data?.collisionProxy != null;
+    const excludesMeasuredProxy = type === 'projectile' || type === 'pickup' || type === 'sensor';
+    const proxyId = !hasAuthoredProxy && excludesMeasuredProxy ? null : proxyIdForEntity(entity, rec.spec);
+    if (proxyId !== rec.proxyId) return false;
+    if (body.collisionProxyManifest != null || rec.ceresWorkfleetEntity) this._syncCeresWorkfleetRecord(rec);
+    this._syncRecordMotion(rec, entity, id, this._reboundEntityIds.has(id), type);
+    return true;
   }
 
   _reuseUnchangedStaticRecord(entity, spec) {
@@ -1442,6 +1508,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   step(dt = this.fixedDt, simTick = null, options = null) {
+    ORCHARD_OWNER_TAILS.delete(this);
     const fixedDt = this.fixedDt;
     if (!Number.isFinite(fixedDt) || fixedDt <= 0) {
       throw new RangeError(`SG-02 owner step requires a finite positive fixedDt, got ${fixedDt}`);
@@ -1472,7 +1539,9 @@ export class Sg02DynamicBodyOwner {
         if(!orchardStepCurrent(this,capability,boundary)) return this._stepReport(options);
         this.accumulator -= this.fixedDt; completed++;
       }
-      ORCHARD_OWNER_TAILS.set(this,finishOrchardOwnerStep(this,capability,boundary,canonicalTick,completed));
+      const commit = finishOrchardOwnerStep(this,capability,boundary,canonicalTick,completed);
+      ORCHARD_OWNER_TAILS.set(this, commit);
+      this._workPoseFrameTick = commit?.nativeTick ?? -1;
       return this._stepReport(options);
     } catch(error) {cancelOrchardOwnerStep(this,capability,boundary);throw error;}
   }
@@ -1529,6 +1598,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   dispose() {
+    ORCHARD_OWNER_TAILS.delete(this);
     retireOrchardOwner(this, ORCHARD_OWNER_CAPABILITIES.get(this));
     for (const attachment of this.attachments.values()) this._removeAttachmentJoints(attachment);
     this.attachments.clear();
@@ -1543,6 +1613,8 @@ export class Sg02DynamicBodyOwner {
       }
     }
     this._retiredBodyPool.clear();
+    this._retiredBodyPoolSize = 0;
+    this._retiredBodiesPendingDisposal.clear();
     this._deferredMintEntities.clear();
     if (this.world && typeof this.world.free === 'function') this.world.free();
     if (this._eventQueue && typeof this._eventQueue.free === 'function') this._eventQueue.free();
@@ -1902,6 +1974,10 @@ export class Sg02DynamicBodyOwner {
     // out-of-phase public torque call cannot consume a stale pre-step sample.
     const preStepRecords = this._preStepRecordsScratch || (this._preStepRecordsScratch = []);
     preStepRecords.length = 0;
+    const tumbleChanges = this._tumbleChangesScratch || (this._tumbleChangesScratch = []);
+    tumbleChanges.length = 0;
+    const sleepers = simCoreFlag('nativeActiveReadback') && typeof this.world.forEachActiveRigidBody === 'function'
+      ? this._nativeReadbackSleepers || (this._nativeReadbackSleepers = new Set()) : null;
     // E2 sub-phase attribution (off unless the realm profiler is on).
     const sph = getSimStepProfiler();
     const sphOn = sph.active;
@@ -1957,34 +2033,33 @@ export class Sg02DynamicBodyOwner {
         closePreStepAngular(rec);
         invalidatePreStepYaw(rec);
         closePreStepYaw(rec);
-        continue;
+      } else {
+        // user_force/user_torque persist across world.step() until reset. Every owner write of
+        // those channels funnels through _applyCommand (which marks _forcesDirty) or a snapshot
+        // restore (which re-marks it), so a clean flag proves the accumulators are already zero
+        // and the reset is a native no-op — skip it rather than pay two WASM calls per
+        // sleep-eligible record every fixed step (D191).
+        if (rec._forcesDirty === true) resetBodyForces(rec.body);
+        rec._forcesDirty = false;
+        this._applyBodyResponse(rec, command && command.bodyResponse);
+        if (command) {
+          const ownedReceipt = takeConsumedPhysicsControlReceipt(rec.entity, command);
+          this._applyCommand(rec, command);
+          // A receipt belongs to this exact native record/body. The future tick prevents
+          // presentation if world.step fails before the force was actually integrated.
+          rec._ownedControlReceipt = ownedReceipt;
+          rec._ownedControlReceiptTick = ownedReceipt ? this.tick + 1 : -1;
+        }
+        if (continuation) this._applyProjectileContinuation(rec, continuation);
       }
-      // user_force/user_torque persist across world.step() until reset. Every owner write of
-      // those channels funnels through _applyCommand (which marks _forcesDirty) or a snapshot
-      // restore (which re-marks it), so a clean flag proves the accumulators are already zero
-      // and the reset is a native no-op — skip it rather than pay two WASM calls per
-      // sleep-eligible record every fixed step (D191).
-      if (rec._forcesDirty === true) resetBodyForces(rec.body);
-      rec._forcesDirty = false;
-      this._applyBodyResponse(rec, command && command.bodyResponse);
-      if (command) {
-        const ownedReceipt = takeConsumedPhysicsControlReceipt(rec.entity, command);
-        this._applyCommand(rec, command);
-        // A receipt belongs to this exact native record/body. The future tick prevents
-        // presentation if world.step fails before the force was actually integrated.
-        rec._ownedControlReceipt = ownedReceipt;
-        rec._ownedControlReceiptTick = ownedReceipt ? this.tick + 1 : -1;
-      }
-      if (continuation) this._applyProjectileContinuation(rec, continuation);
-    }
-
-    for (const rec of this.dynamicRecords) {
       // Switching the feature off must retire an already-installed tumble profile too.
       // Fresh legacy bodies retain their untouched base-material path.
       if (rec._tumbling !== rec._tumbleMaterial && (tumbleFling || rec._tumbleMaterial === true)) {
-        this._syncTumbleMaterial(rec, rec._tumbling === true);
+        tumbleChanges.push(rec);
       }
     }
+    // Apply after all command and continuation writes, in the same native order.
+    for (const rec of tumbleChanges) this._syncTumbleMaterial(rec, rec._tumbling === true);
 
     const recoilRecords = this._stepAnchoredRecoil();
     this._applyAttachmentSprings();
@@ -2006,6 +2081,10 @@ export class Sg02DynamicBodyOwner {
         }
       }
       if (this._sleepingRecordSkipsCpu(rec, false)) {
+        if (sleepers && rec._postStepSleepSkip === true && rec._skippedSleepKinematics === true
+          && rec.entity.physicsSleeping === true && rec.entity.physicsIslandId === rec.body.handle) {
+          sleepers.add(rec.body);
+        }
         closePreStepAngular(rec);
         invalidatePreStepYaw(rec);
         closePreStepYaw(rec);
@@ -2034,16 +2113,32 @@ export class Sg02DynamicBodyOwner {
     this._stepContactReceipts = stepReceipts;
     const looseContactIds = this._looseContactIds || (this._looseContactIds = new Set());
     looseContactIds.clear();
+    const compact = sleepers && sleepers.size * 2 > this.dynamicRecords.size;
+    const publishRecords = compact
+      ? this._nativeReadbackRecords || (this._nativeReadbackRecords = []) : this.dynamicRecords;
+    if (compact) {
+      // Only omit bodies that were already published asleep, remained asleep after all
+      // pre-solve writes, and did not enter Rapier's active set during this solve.
+      this.world.forEachActiveRigidBody(body => sleepers.delete(body));
+    }
     for (let i = 0; i < stepReceipts.length; i++) {
       const receipt = stepReceipts[i];
       const ra = this.records.get(receipt.aId);
       const rb = this.records.get(receipt.bId);
+      if (compact) {
+        sleepers.delete(ra?.body);
+        sleepers.delete(rb?.body);
+      }
       if ((ra && ra._tumbling === true) || (rb && rb._tumbling === true)) {
         looseContactIds.add(receipt.aId);
         looseContactIds.add(receipt.bId);
       }
     }
     for (const rec of this.dynamicRecords) {
+      if (compact) {
+        if (sleepers.has(rec.body)) continue;
+        publishRecords.push(rec);
+      }
       // The post-step sleep verdict is authoritative for the rest of the step: world.step is
       // the only sleeper (a body Rapier reports asleep here cannot wake until the next step
       // except via an explicit wake path, and _wakeSleepingBody clears this flag). A sleeping
@@ -2087,7 +2182,7 @@ export class Sg02DynamicBodyOwner {
       }
     }
 
-    for (const rec of this.dynamicRecords) {
+    for (const rec of publishRecords) {
       if (rec._postStepSleepSkip === true) {
         rec._skippedSleepKinematics = true;
         this._stampIslandSleep(rec, true);
@@ -2103,9 +2198,13 @@ export class Sg02DynamicBodyOwner {
       if (this._sleepReeled.has(rec)) this._canonicalizeManualSpringBody(rec, kinematics);
       this._syncEntityFromKinematics(rec, kinematics);
       this._publishTelemetry(rec);
+      // Contact wakes already invalidated the first verdict, and corrections and
+      // replay writes above can wake this body too. Stamp its final native state.
+      if (rec.entity && rec.body && typeof rec.body.isSleeping === 'function') {
+        this._stampIslandSleep(rec, rec._sleepAllowed !== false && rec.body.isSleeping() === true);
+      }
     }
     for (const rec of recoilRecords) this._syncEntityFromKinematics(rec, this._enforcePlane(rec));
-    this._persistIslandSleep();
     preStepRecords.length = 0;
     if (sphOn) { sph.record('sg02.publish', nowNs() - sphT); }
     } catch (error) {
@@ -2116,6 +2215,9 @@ export class Sg02DynamicBodyOwner {
       preStepRecords.length = 0;
       throw error;
     } finally {
+      tumbleChanges.length = 0;
+      if (sleepers) sleepers.clear();
+      if (this._nativeReadbackRecords) this._nativeReadbackRecords.length = 0;
       // The once-per-step player reads expire with the step; any later caller reads live.
       this._stepSerial++;
     }
@@ -2249,19 +2351,6 @@ export class Sg02DynamicBodyOwner {
     const handle = rec.body.handle;
     rec.entity.physicsIslandId = typeof handle === 'number' ? handle
       : (typeof rec.body.islandId === 'function' ? rec.body.islandId() | 0 : 0);
-  }
-
-  _persistIslandSleep() {
-    for (const rec of this.dynamicRecords) {
-      if (rec._skippedSleepKinematics === true) continue;
-      if (!rec.entity || !rec.body || typeof rec.body.isSleeping !== 'function') continue;
-      // Ineligible bodies are provably awake (canSleep=false for life, or woken by the
-      // keep-awake hammer this same tick) — the WASM read is provably false.
-      const sleeping = rec._sleepAllowed === false
-        ? false
-        : rec.body.isSleeping() === true;
-      this._stampIslandSleep(rec, sleeping);
-    }
   }
 
   _canonicalizeManualSpringBody(rec, kinematics) {
@@ -3147,6 +3236,7 @@ export class Sg02DynamicBodyOwner {
     let posX = local.x;
     const posZ = local.z;
     const vel = vector3(entity.vel);
+    const yawRate = boundedYawRate(entity.angVel);
     const material = contactMaterialFor(entity, spec);
     const proxyManifest = proxyManifestForBody(entity, spec);
     // The retired-body pool covers every single-collider dynamic mint, ghost or solid. A
@@ -3187,7 +3277,7 @@ export class Sg02DynamicBodyOwner {
       .setTranslation(posX, 0, posZ)
       .setRotation(quatFromYaw(finite(entity.rot)))
       .setLinvel(vel.x, 0, vel.z)
-      .setAngvel({ x: 0, y: -boundedYawRate(entity.angVel), z: 0 })
+      .setAngvel({ x: 0, y: -yawRate, z: 0 })
       .enabledTranslations(true, false, true)
       .enabledRotations(false, true, false)
       .setCcdEnabled(!!spec.ccd);
@@ -3221,7 +3311,7 @@ export class Sg02DynamicBodyOwner {
         body.setTranslation({ x: posX, y: 0, z: posZ }, true);
         body.setRotation(quatFromYaw(finite(entity.rot)), true);
         body.setLinvel({ x: vel.x, y: 0, z: vel.z }, true);
-        body.setAngvel({ x: 0, y: -boundedYawRate(entity.angVel), z: 0 }, true);
+        body.setAngvel({ x: 0, y: -yawRate, z: 0 }, true);
         body.setEnabled(true);
         this._conformPooledBody(pooled, spec, poolGeo);
       } else {
@@ -3266,7 +3356,9 @@ export class Sg02DynamicBodyOwner {
           body.recomputeMassPropertiesFromColliders();
         }
       }
-      if (mayRapierIslandSleep(entity, spec) && entity.physicsSleeping === true
+      // Rapier sleep clears velocities. A field rock may be at rest in translation but still spin.
+      if (entity.physicsSleeping === true && mayRapierIslandSleep(entity, spec)
+        && (yawRate === 0 || !simCoreFlag('s0BodySleep'))
         && typeof body.sleep === 'function') {
         body.sleep();
       }
@@ -3285,6 +3377,7 @@ export class Sg02DynamicBodyOwner {
       entity,
       spec,
       revision: spec.revision,
+      bodyBinding: null,
       body,
       collider,
       colliders,
@@ -3296,6 +3389,7 @@ export class Sg02DynamicBodyOwner {
       _createdCanSleep: spec.dynamic === true && mayRapierIslandSleep(entity, spec) === true,
       _postStepSleepSkip: false,
       _postStepReadTick: -1,
+      _poseLife: occupantGenerationOf(entity),
       // During the pre-step command pass, cache the native angular sample so the expected
       // kinematics capture does not ask Rapier for the same vector a second time. The cache is
       // opened only for that pass and is updated by every owner-side yaw write; it is never used
@@ -3421,10 +3515,16 @@ export class Sg02DynamicBodyOwner {
   // Returns false when a live attachment refuses the remove: the body stays in the world and
   // this record stays managed, so the caller must not create a replacement — that would leave
   // an orphaned body still stepped and colliding but invisible to every records-map consumer.
+  retireEntity(entity) {
+    const rec = this.records.get(entity?.id);
+    if (!rec || rec.entity !== entity || entity.alive !== false || !orchardNativeMutationReady(this)) return false;
+    return this._removeRecord(entity.id, rec, { orchardResidency: true, deferDisposal: true });
+  }
+
   _removeRecord(id, rec, options={}) {
     if (!rec || this.records.get(id) !== rec) return false;
     this._reboundEntityIds.delete(id);
-    const live = rec && rec.entity && rec.entity.alive !== false;
+    const live = !options.priorLife && rec.entity && rec.entity.alive !== false;
     // Explicit withdrawal is different from distant towing residency: no invisible collider
     // or line force may survive it. Keep the logical attachment's lease, not its native joint.
     if (live && rec.entity.physicsBody === false) {
@@ -3456,18 +3556,32 @@ export class Sg02DynamicBodyOwner {
         this._retiredBodyPool.set(rec.poolKey, bucket);
       }
       bucket.push({ body: rec.body, colliders, geo: rec.poolGeo || null });
+      this._retiredBodyPoolSize++;
       for (const collider of colliders) this._colliderOwners.delete(collider.handle);
       this.records.delete(id);
       return true;
     }
-    if (this._removeBudget != null && this._removeBudget > 0) this._removeBudget--;
     for (const collider of colliders) {
       if (this._colliderOwners.get(collider.handle)?.rec === rec) this._colliderOwners.delete(collider.handle);
+    }
+    if ((options.deferDisposal || this._removeBudget === 0)
+      && this.world.getRigidBody(rec.body.handle) === rec.body && typeof rec.body.setEnabled === 'function') {
+      rec.body.setEnabled(false);
+      this._retiredBodiesPendingDisposal.add(rec);
+    } else {
+      if (this._removeBudget > 0) this._removeBudget--;
+      this._disposeRetiredBody(rec);
+    }
+    if (this.records.get(id) === rec) this.records.delete(id);
+    return true;
+  }
+
+  _disposeRetiredBody(rec) {
+    const colliders = Array.isArray(rec.colliders) && rec.colliders.length ? rec.colliders : [rec.collider];
+    for (const collider of colliders) {
       if (this.world.getCollider(collider.handle) === collider) this.world.removeCollider(collider, false);
     }
     if (this.world.getRigidBody(rec.body.handle) === rec.body) this.world.removeRigidBody(rec.body);
-    if (this.records.get(id) === rec) this.records.delete(id);
-    return true;
   }
 
   _queueNativeRebuildFailure(entity, error) {
@@ -3574,16 +3688,17 @@ export class Sg02DynamicBodyOwner {
   _takePooledBody(key) {
     const bucket = this._retiredBodyPool.get(key);
     if (!bucket || !bucket.length) return null;
-    return bucket.pop();
+    const entry = bucket.pop();
+    this._retiredBodyPoolSize--;
+    if (bucket.length === 0) this._retiredBodyPool.delete(key);
+    return entry;
   }
 
-  // A record may retire into the pool only while its colliders still match the
-  // creation-time contract the key encodes AND the bucket has room — the gate in
-  // syncFromEntityLayers reads this same verdict, so a full bucket defers like any
-  // other over-budget real removal. Anything that mutates the collider set post-mint
-  // (workfleet articulation, orchard frames, compound proxies) nulls the key.
+  // Reuse requires the creation-time collider contract and room in both the pool and
+  // the matching bucket. Workfleet articulation, orchard frames and compound proxies
+  // are excluded from the pool because they need their own collider construction.
   _poolRetirable(rec) {
-    if (!rec || rec.poolKey == null) return false;
+    if (!rec || rec.poolKey == null || this._retiredBodyPoolSize >= SG02_BODY_POOL_CAPACITY) return false;
     const bucket = this._retiredBodyPool.get(rec.poolKey);
     return !bucket || bucket.length < SG02_BODY_POOL_PER_KEY;
   }
@@ -3670,7 +3785,8 @@ export class Sg02DynamicBodyOwner {
   }
 
   // `id` is the caller's single read of entity.id (the lean sync pass); other callers omit it.
-  _syncRecord(entity, spec, id = entity.id) {
+  _syncRecord(entity, spec, id = entity.id, requiredMint = false) {
+    const authoredBody = entity.physicsBody;
     const pending=this._pendingNativeRebuilds.get(id);
     if (pending) {
       if (pending.entity===entity && pending.life===entity.occupantGeneration) return null;
@@ -3682,7 +3798,7 @@ export class Sg02DynamicBodyOwner {
       // A recycled ID does not carry its predecessor's native pose, velocities or joints.
       // Explicit save adoption/rebind has already claimed the replacement when it is allowed.
       const world = this.world;
-      if (this._removeRecord(entity.id, rec) === false || this.world !== world) return null;
+      if (this._removeRecord(entity.id, rec, { priorLife: true }) === false || this.world !== world) return null;
       rec = null;
     }
     const preserveRebound = !!(rec && rec.spec && rec.spec.dynamic
@@ -3693,6 +3809,7 @@ export class Sg02DynamicBodyOwner {
     if (!recordMatchesSpec(rec, spec) || (rec && rec.proxyId !== proxyId)) {
       if (rec && rec.proxyId === proxyId && massPropertiesOnlyChanged(rec, spec) && this._updateMassPropertiesInPlace(rec, spec)) {
         rec.entity = entity;
+        retainRecordBodyBinding(rec, entity, authoredBody);
         this._syncCeresWorkfleetRecord(rec);
         if (preserveRebound) this._reboundEntityIds.delete(entity.id);
         else this._maybeResyncBodyPose(rec, entity);
@@ -3742,6 +3859,7 @@ export class Sg02DynamicBodyOwner {
             }
           }
           this._applyCcdGate(next, entity);
+          retainRecordBodyBinding(next, entity, authoredBody);
           return next;
         }
       }
@@ -3752,7 +3870,7 @@ export class Sg02DynamicBodyOwner {
         return rec;
       }
       let next;
-      try {next = this._createRecord(entity, spec, null, { budgeted: true });} catch (error) {
+      try {next = this._createRecord(entity, spec, null, { budgeted: !requiredMint });} catch (error) {
         this._queueNativeRebuildFailure(entity,error);
         return null;
       }
@@ -3767,23 +3885,22 @@ export class Sg02DynamicBodyOwner {
       this.records.set(entity.id, next);
       if (next.spec.dynamic) this.dynamicRecords.add(next);
       this._applyCcdGate(next, entity);
-      retainOrchardResidentPod(this,next);
+      retainOrchardResidentPod(this, next);
+      retainRecordBodyBinding(next, entity, authoredBody);
       return next;
     }
     rec.entity = entity;
     this._syncCeresWorkfleetRecord(rec);
+    retainRecordBodyBinding(rec, entity, authoredBody);
+    this._syncRecordMotion(rec, entity, id, preserveRebound, LEAN_STEP ? entity.type : undefined);
+    return rec;
+  }
+
+  _syncRecordMotion(rec, entity, id, preserveRebound, type) {
     if (preserveRebound) this._reboundEntityIds.delete(id);
     else this._maybeResyncBodyPose(rec, entity);
-    if (LEAN_STEP) {
-      // Both passes below branch on the type; neither writes it, so one read serves both.
-      const type = entity.type;
-      if (type === 'projectile') this._syncGuidedVelocity(rec, entity);
-      this._applyCcdGate(rec, entity, type);
-      return rec;
-    }
-    this._syncGuidedVelocity(rec, entity);
-    this._applyCcdGate(rec, entity);
-    return rec;
+    if (type === undefined || type === 'projectile') this._syncGuidedVelocity(rec, entity);
+    this._applyCcdGate(rec, entity, type);
   }
 
   // A homing round is steered in the sim (weapons._steerHoming rewrites entity.vel every tick).
@@ -5605,6 +5722,15 @@ function recordBelongsToPriorLife(rec, entity) {
   const currentLife = occupantGenerationOf(entity);
   const recordedLife = occupantGenerationOf(rec.entity);
   return currentLife != null && recordedLife != null && currentLife !== recordedLife;
+}
+
+function retainRecordBodyBinding(rec, entity, body) {
+  if (!rec.spec.dynamic || entity.physicsBody !== body) return;
+  const type = entity.type;
+  const life = entity.occupantGeneration;
+  const binding = rec.bodyBinding;
+  if (binding?.entity === entity && binding.body === body && binding.type === type && binding.life === life) return;
+  rec.bodyBinding = { entity, body, type, life };
 }
 
 function recordMatchesSpec(rec, spec) {

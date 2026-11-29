@@ -12,10 +12,21 @@
 // so shader work still gets three's full report with the failing source lines.
 
 const guardedPrograms = new WeakSet();
+const installedReporters = new WeakMap();
+const SHADER_LINK_POLL_MS = 8;
+
+export function rebindShaderLinkReporter(renderer) {
+  const owner = installedReporters.get(renderer);
+  if (!owner) return false;
+  owner.bindCanvas();
+  owner.onRestored();
+  return true;
+}
 
 export function installShaderLinkReporter(renderer, options = {}) {
   const gl = renderer && typeof renderer.getContext === 'function' ? renderer.getContext() : null;
   if (!gl || !renderer.debug || !renderer.info) return false;
+  if (installedReporters.has(renderer)) return true;
   const report = typeof options.report === 'function' ? options.report : reportLinkFailure;
   renderer.debug.checkShaderErrors = false;
   // KHR_parallel_shader_compile lets a program reach first use while its driver link is still in
@@ -34,6 +45,9 @@ export function installShaderLinkReporter(renderer, options = {}) {
       : null,
     generation: 0,
     programGenerations: new WeakMap(),
+    settledPrograms: new WeakSet(),
+    verifiedPrograms: new WeakSet(),
+    failedPrograms: new WeakSet(),
     // While a program reports still-linking its draw path pays ZERO further GPU-process queries:
     // the first 'false' arms one shared settle poll (a timer off the draw path), and binds answer
     // 'unsettled' from the armed set alone. Previously every drawable binding a pending program
@@ -60,23 +74,53 @@ export function installShaderLinkReporter(renderer, options = {}) {
     drain: (max = 1) => drainUnused(context, max),
     // First-use the listed programs now (still-unused, settled ones only); returns how many linked.
     linkNow: (programs) => linkUnusedNow(context, programs),
+    prepareExact(program) {
+      if (context.programGenerations.get(program) !== context.generation
+          || !program.program || !context.programs?.includes(program)
+          || context.failedPrograms.has(program)) return 'invalid';
+      // A presented draw may have attempted first use while the link was pending.
+      // Removing it from the unused queue does not verify that the link succeeded.
+      if (context.verifiedPrograms.has(program)) return 'ready';
+      if (!programSettled(program, context)) return 'pending';
+      try {
+        program.getUniforms();
+        if (!context.verifiedPrograms.has(program) && !context.failedPrograms.has(program)) {
+          checkLinkStatus(program, context);
+        }
+      } catch {
+        context.failedPrograms.add(program);
+      }
+      return context.verifiedPrograms.has(program) && !context.failedPrograms.has(program) ? 'ready' : 'invalid';
+    },
   };
   guardProgramList(renderer, context);
-  const canvas = renderer.domElement;
-  if (canvas && typeof canvas.addEventListener === 'function') {
-    canvas.addEventListener('webglcontextlost', () => {
-      context.generation += 1;
-      context.unused.clear();
-      // Handles die with the context: stop the poll instead of querying dead programs.
-      context.settleArmed.clear();
-      if (context.settlePollTimer != null) {
-        clearTimeout(context.settlePollTimer);
-        context.settlePollTimer = null;
-      }
-    }, false);
-    // three rebuilds its program list when the context is restored; its own listener runs first.
-    canvas.addEventListener('webglcontextrestored', () => guardProgramList(renderer, context), false);
+  let canvas;
+  function onLost() {
+    context.generation += 1;
+    context.unused.clear();
+    // Handles die with the context: stop the poll instead of querying dead programs.
+    context.settleArmed.clear();
+    if (context.settlePollTimer != null) {
+      clearTimeout(context.settlePollTimer);
+      context.settlePollTimer = null;
+    }
   }
+  // Three rebuilds the caches first. Extension handles also belong to the restored context.
+  function onRestored() {
+    context.gl = renderer.getContext();
+    context.parallelCompile = context.gl?.getExtension?.('KHR_parallel_shader_compile') ?? null;
+    guardProgramList(renderer, context);
+  }
+  function bindCanvas() {
+    if (canvas === renderer.domElement) return;
+    canvas?.removeEventListener?.('webglcontextlost', onLost, false);
+    canvas?.removeEventListener?.('webglcontextrestored', onRestored, false);
+    canvas = renderer.domElement;
+    canvas?.addEventListener?.('webglcontextlost', onLost, false);
+    canvas?.addEventListener?.('webglcontextrestored', onRestored, false);
+  }
+  installedReporters.set(renderer, { bindCanvas, onRestored });
+  bindCanvas();
   return true;
 }
 
@@ -179,6 +223,41 @@ function linkUnusedNow(context, programs) {
   return linked;
 }
 
+/** Prepare the wrapper captured by the exact target compile, without binding any sibling variant. */
+export async function prepareExactShaderProgram(renderer, program, { isActive, timeoutMs = 20_000 } = {}) {
+  const gl = renderer.getContext();
+  const pool = renderer.userData?.spacefaceUnusedPrograms;
+  const timeoutAt = nowMs() + timeoutMs;
+  for (;;) {
+    if (isActive?.() === false || renderer.getContext() !== gl || gl.isContextLost?.()) {
+      const error = new Error('exact shader program owner became inactive');
+      error.name = 'AbortError';
+      throw error;
+    }
+    let status;
+    if (!program?.program || !renderer.info.programs.includes(program)) {
+      status = 'invalid';
+    } else if (pool) {
+      status = pool.prepareExact(program);
+    } else {
+      // Shader-debug mode keeps Three's own diagnostics and accessors.
+      const linked = program.isReady();
+      if (linked === false) status = 'pending';
+      else if (linked === true) {
+        program.getUniforms();
+        status = program.diagnostics?.runnable === false ? 'invalid' : 'ready';
+      } else status = 'invalid';
+    }
+    if (status === 'invalid') throw new Error('exact shader program is unavailable');
+    if (status === 'ready') return;
+    const remainingMs = timeoutAt - nowMs();
+    if (remainingMs <= 0) throw new Error('exact shader program link timed out');
+    // A pending driver link needs a real pause: scheduler.yield() can resume immediately
+    // and keep the same render thread polling ahead of compositor and GPU tasks.
+    await new Promise(resolve => setTimeout(resolve, Math.min(SHADER_LINK_POLL_MS, remainingMs)));
+  }
+}
+
 // Wreck/packaged-body admission (oc1v28 smoke29): on the serial-link route (no
 // KHR_parallel_shader_compile) compile() only creates the program; the driver link is paid at the
 // first uniform query, i.e. inside the first draw. A wreck admitted while the veil held but left
@@ -220,7 +299,7 @@ export function linkObjectProgramsWhileHidden(renderer, root) {
 // finish — draw calls never re-query a pending program.
 function programSettled(program, context) {
   const { gl, parallelCompile } = context;
-  if (!parallelCompile || !program.program) return true;
+  if (!parallelCompile || !program.program || context.settledPrograms.has(program)) return true;
   if (context.settleArmed.has(program)) return false;
   let settled = true;
   try {
@@ -229,6 +308,7 @@ function programSettled(program, context) {
     // A failed query answers as settled, as before — the program then pays one LINK_STATUS read.
   }
   if (!settled) armSettlePoll(program, context);
+  else context.settledPrograms.add(program);
   return settled;
 }
 
@@ -261,7 +341,10 @@ function armSettlePoll(program, context) {
       try {
         settled = gl.getProgramParameter(pending.program, parallelCompile.COMPLETION_STATUS_KHR) !== false;
       } catch (_) { /* keep polling next interval */ settled = false; }
-      if (settled) context.settleArmed.delete(pending);
+      if (settled) {
+        context.settleArmed.delete(pending);
+        context.settledPrograms.add(pending);
+      }
     }
     if (context.settleArmed.size > 0) {
       context.settlePollTimer = setTimeout(tick, SETTLE_POLL_MS);
@@ -372,7 +455,11 @@ function checkLinkStatus(program, context) {
   } catch (_) {
     return;
   }
-  if (!linked) report(program, gl);
+  if (linked) context.verifiedPrograms.add(program);
+  else {
+    context.failedPrograms.add(program);
+    report(program, gl);
+  }
 }
 
 export function reportLinkFailure(program, gl) {

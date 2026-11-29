@@ -8,25 +8,42 @@
 
 import { SHADOW_CAST_RADIUS_SQ } from './shadowCasterPolicy.js';
 
-function writeNearestSubmittedInstanceMetrics(chunk, playerX, playerZ, result) {
+function writeNearestSubmittedInstanceMetrics(chunk, playerX, playerZ, result, bounds = null) {
   if (!chunk || !chunk.visibleIndices || chunk.visibleIndices.size === 0) {
     result.nearestSq = Infinity; result.nearestAxis = Infinity;
     return result;
   }
   const array = chunk.mesh && chunk.mesh.instanceMatrix && chunk.mesh.instanceMatrix.array;
-  if (!array) { result.nearestSq = Infinity; result.nearestAxis = Infinity; return result; }
+  if (!array) {
+    if (bounds) bounds.minX = Infinity;
+    result.nearestSq = Infinity; result.nearestAxis = Infinity;
+    return result;
+  }
   const originX = Number(playerX) || 0;
   const originZ = Number(playerZ) || 0;
   let nearestSq = Infinity;
   let nearestAxis = Infinity;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const index of chunk.visibleIndices) {
     const offset = (index * 16) + 12;
-    const dx = (array[offset] || 0) - originX;
-    const dz = (array[offset + 2] || 0) - originZ;
+    const x = array[offset] || 0;
+    const z = array[offset + 2] || 0;
+    if (bounds) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+    const dx = x - originX;
+    const dz = z - originZ;
     const distSq = (dx * dx) + (dz * dz);
     if (distSq < nearestSq) nearestSq = distSq;
     const axis = Math.max(Math.abs(dx), Math.abs(dz));
     if (axis < nearestAxis) nearestAxis = axis;
+  }
+  if (bounds) {
+    bounds.minX = minX; bounds.maxX = maxX;
+    bounds.minZ = minZ; bounds.maxZ = maxZ;
   }
   result.nearestSq = nearestSq; result.nearestAxis = nearestAxis;
   return result;
@@ -61,12 +78,32 @@ function castVerdictSlack(nearest, options) {
 // Between chunk matrix writes the verdict can only flip when the player's world-unit
 // displacement since the last evaluation exceeds the recorded slack, so clean chunks
 // skip the visibleIndices walk until that margin is spent.
-function nearestSubmittedInstanceMetricsMemoized(chunk, options, submitted, opaque) {
+function boundsCastShadow(bounds, playerX, playerZ, options) {
+  if (!bounds || !Number.isFinite(playerX) || !Number.isFinite(playerZ)
+      || !Number.isFinite(bounds.minX) || !Number.isFinite(bounds.maxX)
+      || !Number.isFinite(bounds.minZ) || !Number.isFinite(bounds.maxZ)) return null;
+  const nearX = Math.max(bounds.minX - playerX, 0, playerX - bounds.maxX);
+  const nearZ = Math.max(bounds.minZ - playerZ, 0, playerZ - bounds.maxZ);
+  const axisRadius = Number(options.castRadius);
+  const radiusSq = Number(options.castRadiusSq);
+  const useAxis = Number.isFinite(axisRadius) && axisRadius > 0;
+  const limit = Number.isFinite(radiusSq) && radiusSq > 0 ? radiusSq : SHADOW_CAST_RADIUS_SQ;
+  if (useAxis ? Math.max(nearX, nearZ) > axisRadius : nearX * nearX + nearZ * nearZ > limit) return false;
+  const farX = Math.max(Math.abs(bounds.minX - playerX), Math.abs(bounds.maxX - playerX));
+  const farZ = Math.max(Math.abs(bounds.minZ - playerZ), Math.abs(bounds.maxZ - playerZ));
+  const contained = useAxis ? Math.max(farX, farZ) <= axisRadius : farX * farX + farZ * farZ <= limit;
+  return contained ? true : null;
+}
+
+function submittedChunkCastShadow(chunk, options, submitted, opaque, retained) {
   const playerX = Number(options && options.playerX) || 0;
   const playerZ = Number(options && options.playerZ) || 0;
   const serial = chunk.matrixSerial || 0;
   const memo = chunk.submitPolicyMemo;
+  const versioned = Number.isSafeInteger(chunk.matrixSerial);
   const keysMatch = !!(memo
+      && memo.retained === retained
+      && (!retained || versioned)
       && memo.serial === serial
       && memo.submitted === submitted
       && memo.opaque === opaque
@@ -80,22 +117,31 @@ function nearestSubmittedInstanceMetricsMemoized(chunk, options, submitted, opaq
       memo.slack -= Math.sign(memo.slack) * moved;
       memo.playerX = playerX;
       memo.playerZ = playerZ;
-      return memo.nearest;
+      return castChunkMetrics(memo.nearest, opaque, submitted, options);
     }
   }
-  // Slack exhausted with matching memo keys — a displacement-driven recompute walks
-  // every submitted instance. A large same-frame jump (gate seam, dock, teleport)
-  // exhausts every chunk at once; cap these recomputes per call so the whole sector
-  // doesn't re-walk inside one presented frame. Skipped chunks retry next frame —
-  // verdict slack absorbs a frame of staleness. A mismatched/first memo is a
-  // correctness recompute and always runs.
-  const budget = options && options.recomputeBudget;
-  if (memo && keysMatch && budget && typeof budget.remaining === 'number') {
-    if (budget.remaining <= 0) return memo.nearest;
-    budget.remaining -= 1;
+  // Submitted-center bounds admit an exact answer when disjoint or contained.
+  // An intersecting box says nothing about where its individual centers lie.
+  const boundsMatch = retained && versioned && memo?.boundsSerial === serial && memo.boundsCount === submitted;
+  if (boundsMatch) {
+    const cast = boundsCastShadow(memo.bounds, playerX, playerZ, options);
+    if (cast !== null) return cast;
+  } else if (!retained && keysMatch) {
+    const budget = options.recomputeBudget;
+    if (budget && typeof budget.remaining === 'number') {
+      if (budget.remaining <= 0) return castChunkMetrics(memo.nearest, opaque, submitted, options);
+      budget.remaining -= 1;
+    }
   }
   const nextMemo = memo || { nearest: {} };
-  const nearest = writeNearestSubmittedInstanceMetrics(chunk, playerX, playerZ, nextMemo.nearest);
+  const captureBounds = retained && versioned && !boundsMatch;
+  const bounds = captureBounds ? (nextMemo.bounds || (nextMemo.bounds = {})) : null;
+  const nearest = writeNearestSubmittedInstanceMetrics(chunk, playerX, playerZ, nextMemo.nearest, bounds);
+  if (captureBounds) {
+    nextMemo.boundsSerial = serial;
+    nextMemo.boundsCount = submitted;
+  }
+  nextMemo.retained = retained;
   nextMemo.serial = serial;
   nextMemo.submitted = submitted;
   nextMemo.opaque = opaque;
@@ -105,7 +151,12 @@ function nearestSubmittedInstanceMetricsMemoized(chunk, options, submitted, opaq
   nextMemo.playerZ = playerZ;
   nextMemo.slack = castVerdictSlack(nearest, options);
   chunk.submitPolicyMemo = nextMemo;
-  return nearest;
+  return castChunkMetrics(nearest, opaque, submitted, options);
+}
+
+function castChunkMetrics(nearest, opaque, submitted, options) {
+  return castShadowVerdict(opaque, submitted, nearest.nearestSq, nearest.nearestAxis,
+    options.castRadiusSq, options.castRadius);
 }
 
 export function isOpaqueInstancePoolMaterial(material) {
@@ -159,9 +210,9 @@ export function applyInstanceChunkSubmitPolicy(chunk, options = {}) {
 
   const material = (chunk.pool && chunk.pool.material) || mesh.material;
   const opaque = isOpaqueInstancePoolMaterial(material);
-  const nearest = nearestSubmittedInstanceMetricsMemoized(chunk, options, submitted, opaque);
-  const nextCast = castShadowVerdict(opaque, submitted, nearest.nearestSq, nearest.nearestAxis,
-    options.castRadiusSq, options.castRadius);
+  const retained = globalThis.__sfRfx?.retainedChunkShadow !== false;
+  const nextCast = retained && (!opaque || submitted === 0)
+    ? false : submittedChunkCastShadow(chunk, options, submitted, opaque, retained);
   if (mesh.castShadow !== nextCast) {
     mesh.castShadow = nextCast;
     changed = true;

@@ -30,6 +30,7 @@ export function shouldPresentPausedPhotoFrame(state) {
 function hasFlightFreeze(state) {
   const ui = state && state.ui;
   if (ui && ui.docked === true) return true;
+  if (ui && ui.agentFeedbackActive === true) return true;
   const stack = ui && ui.screenStack;
   if (Array.isArray(stack) && stack.length > 0) return true;
   // Intentional sector arrival cooks the live next scene before the first

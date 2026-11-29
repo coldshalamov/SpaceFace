@@ -10,6 +10,10 @@ const DESTRUCTION_LIGHT_JET_CORE = Object.freeze({ r: 0xdf / 255, g: 0xf2 / 255,
 const DESTRUCTION_LIGHT_JET_TAIL = Object.freeze({ r: 0x2f / 255, g: 0x6c / 255, b: 1.0 });
 const DESTRUCTION_LIGHT_CINDER_CORE = Object.freeze({ r: 1.0, g: 0xd9 / 255, b: 0xa0 / 255 });
 const DESTRUCTION_LIGHT_CINDER_TAIL = Object.freeze({ r: 0x7a / 255, g: 0x1f / 255, b: 0x04 / 255 });
+// Mineral debris cools the way stone does: a pale freshly-split face that darkens to rock,
+// never an ember. Matte radiance — lit matter, not a firework.
+const DESTRUCTION_MINERAL_CHIP_CORE = Object.freeze({ r: 0xe9 / 255, g: 0xe2 / 255, b: 0xcf / 255 });
+const DESTRUCTION_MINERAL_CHIP_TAIL = Object.freeze({ r: 0x46 / 255, g: 0x40 / 255, b: 0x36 / 255 });
 
 // VFX-02 — the lingering kill smoke is a SMOKE BODY, not a second fireball.
 //   * colour: dark-to-mid grey soot; the family is `smoke`, normal-blended, so it takes the scene's
@@ -89,6 +93,8 @@ export function createExplosionPresentationMethods({
 
   // A kill is an event: a tight hot flash for a beat, a fireball sized to what was hit,
   // a screen-space ripple, glowing chunks flying out, and low dissolving smoke behind ships.
+  // The paint layer is family-aware: a rock's kill is a mineral punch and pale debris — the
+  // mineral law's cold cleavage fan carries the silhouette, and no fire card sits on top of it.
   _emitPaintedExplosionBody(phase, entry) {
     const r = Math.max(5, entry.radius || 8);
     const capital = entry.classId === 'capital';
@@ -98,6 +104,45 @@ export function createExplosionPresentationMethods({
     const x = entry.x, z = entry.z;
     const vx = entry.targetVelocityX || 0, vz = entry.targetVelocityZ || 0;
     const dirAngle = Math.atan2(entry.dirZ || 0, entry.dirX || 1);
+    if (explosionRuptureFamily(entry) === 'mineral') {
+      // Mineral: no combustion card. A tight ore-white punch at ignition, a paler opening flash
+      // plus the pressure ripple at rupture, and stone debris that cools to dark rock — the
+      // painted light never upstages the fracture fan beneath it.
+      if (phase === 'ignition') {
+        this._spawnSprite(SPR_FLASH, x, -0.30, z, 0.10, s * 0.30, s * 0.55, reduced ? 0.34 : 0.52, 0,
+          '#ece6d4', 0, 0, 1, dirAngle);
+      } else if (phase === 'rupture') {
+        this._spawnSprite(SPR_FLASH, x, -0.30, z, 0.12, s * 0.36, s * 0.66, reduced ? 0.30 : 0.46, 0,
+          '#f4eedb', vx * 0.1, vz * 0.1, 1, dirAngle + 1.2);
+        const dist = this._weaponPresenter && this._weaponPresenter.distortion;
+        if (dist && !reduced) {
+          const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
+          dist.spawn({ x: local.x, y: 0.3, z: local.z, radius: diameter * 0.85, strength: 0.62, life: 0.45 });
+        }
+        const chunks = capital ? 8 : (entry.classId === 'small' ? 4 : 5);
+        for (let k = 0; k < chunks; k++) {
+          const a = dirAngle + (explosionPatternSigned(entry.serial, 'rupture', k, 61) * Math.PI);
+          const spd = (24 + explosionPattern01(entry.serial, 'rupture', k, 62) * 64) * Math.min(2.2, diameter / 40);
+          this._spawnParticle(x, z, vx * 0.6 + Math.cos(a) * spd, vz * 0.6 + Math.sin(a) * spd,
+            1.3 + explosionPattern01(entry.serial, 'rupture', k, 63) * 1.1,
+            (2.4 + explosionPattern01(entry.serial, 'rupture', k, 64) * 2.6) * Math.min(2, diameter / 50 + 0.6), 0.9,
+            DESTRUCTION_MINERAL_CHIP_CORE, DESTRUCTION_MINERAL_CHIP_TAIL, 0.7, 0, 0, a, 0.8);
+        }
+      } else if (phase === 'residue') {
+        // Rock flour, not soot: the settling dust cloud, pale grey-brown and dissolving.
+        const puffs = capital ? 3 : 2;
+        for (let k = 0; k < puffs; k++) {
+          const a = dirAngle + k * 2.1;
+          this._spawnSprite(SPR_PUFF, x + Math.cos(a) * s * 0.12 * k, -0.90, z + Math.sin(a) * s * 0.12 * k,
+            RESIDUE_SMOKE_LIFE_S + k * 0.4,
+            s * (0.40 + 0.08 * k), s * (0.95 + 0.15 * k),
+            (RESIDUE_SMOKE_PEAK_OPACITY - k * 0.03) * 1.15, RESIDUE_SMOKE_END_OPACITY, '#5c544a',
+            vx * 0.22 + (entry.dirX || 0) * 3 + Math.cos(a) * 2, vz * 0.22 + (entry.dirZ || 0) * 3 + Math.sin(a) * 2,
+            1, a - 1.3);
+        }
+      }
+      return;
+    }
     if (phase === 'ignition') {
       // Brief, tight punch flash sized to the victim (never a white-out cloud over the arena).
       this._spawnSprite(SPR_FLASH, x, -0.30, z, 0.08, s * 0.22, s * 0.46, reduced ? 0.40 : 0.62, 0,

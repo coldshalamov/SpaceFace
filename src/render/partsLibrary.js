@@ -77,12 +77,23 @@ import { factionBerthById } from '../data/factionBerths.js';
 import { placeDrawScaleFromRow } from '../data/modelTruthMounts.js';
 import { ENEMY_TYPES } from '../data/enemies.js';
 import { SWARM_ROSTER, SWARM_BOSS_ROTATION, bossPackagesFor } from '../data/swarmMode.js';
-import { swarmCharacterFor } from '../data/swarmCharacter.js';
+import { makeSwarmStockVisualSpec } from '../runtime/representativeCombatActors.js';
+import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
+import { ARENA_ROOM_OWNER, planFoundryFurniture } from '../data/foundryArenaPlan.js';
+import { currentResidencyContextGeneration } from './residencyManager.js';
+import { representativeActorForId } from './representativeCombatActors.js';
+import { adventureGateRecipeForEntity } from '../runtime/adventureGateRecipes.js';
+import { foundryGeologyStockRecipe } from '../runtime/foundryVisualReservePlan.js';
+import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../runtime/representativeCombatActors.js';
+import { FIRST_ADVENTURE_TRAFFIC_KEY } from '../runtime/adventureTrafficRecipes.js';
+import { HELIOS_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
+import { noteSharedTextureConsumer, releaseSharedTextureConsumer } from './pooledPresentationMarks.js';
+import { authoredBoundaryPreparationSignature } from './runtime/sectorBoundaryLifecycle.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
 import { EVERYDAY_SPACE_KIT_MODEL_BY_ID, EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID } from '../data/everydaySpaceKitDressing.js';
 import { WRECK_AFTERMATH_MODEL_BY_ID, WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
-import { buildAlienGrowthProp } from './faunaVisuals.js'; // Alien Ecology — procedural infestation kit
+import { buildAlienGrowthProp } from './faunaVisuals.js'; // Alien Ecology â€” procedural infestation kit
 import { buildMachineProp } from './machineVisuals.js'; // Verge-Layer machine structures (doc 07)
 import { dropWedgedAuthoredTasks, invalidateFailedAuthoredAssets, loadAuthoredPart, peekSettledAuthoredRecords } from './assetLoader.js';
 import { detachBoundaryResolvingMarker, installBoundaryResolvingMarker, packagedPropSpec } from './visualOverrides.js';
@@ -202,6 +213,8 @@ export function getFlightRenderPackageCache() {
 }
 
 export function getFlightRootTemplateCacheDiagnostics() {
+  let liveInstanceRefs = 0;
+  for (const entry of flightRootTemplates.values()) liveInstanceRefs += entry.instanceRefs;
   let retiredLiveEntries = 0;
   let retiredInstanceRefs = 0;
   let retiredGeometryBytes = 0;
@@ -218,6 +231,7 @@ export function getFlightRootTemplateCacheDiagnostics() {
   }
   return Object.freeze({
     size: flightRootTemplates.size,
+    liveInstanceRefs,
     geometryBytes: flightRootTemplateGeometryBytes,
     geometryBudgetBytes: FLIGHT_ROOT_TEMPLATE_GEOMETRY_BUDGET_BYTES,
     retiredReferenceCount: retiredFlightTemplateRefs.size,
@@ -231,7 +245,7 @@ export function getFlightRootTemplateCacheDiagnostics() {
 
 /** Roots whose shared GPU resources may still carry the renderer's lost-generation listeners. */
 export function collectFlightRootTemplateContextLossRoots() {
-  const roots = new Set();
+  const roots = new Set(detachedFoundryFlightRoots);
   for (const entry of flightRootTemplates.values()) {
     if (entry && !entry.disposed && entry.root) roots.add(entry.root);
   }
@@ -300,7 +314,7 @@ const AUTHORED_CARGO_CAPSULE_FILE = 'pods/pod_cargo_container.glb';
 const AUTHORED_SP07_PAYLOAD_ASSET_ID = 'place_breakaway_sp07';
 const AUTHORED_SP07_PAYLOAD_FILE = 'places/place_breakaway_sp07.glb';
 // ANI-11: jettisoned-cargo payloads (the pods the starter beam splits) render the rigged
-// place pod — its render package carries the door rig's MOTION_* pivots + sealed motion bank.
+// place pod â€” its render package carries the door rig's MOTION_* pivots + sealed motion bank.
 // Matches data.payloadType === 'jettisoned_cargo' (JETTISONED_CARGO_PAYLOAD_TYPE in lootShards).
 const AUTHORED_RIGGED_POD_FILE = 'places/place_cargo_pod_standard.glb';
 function authoredPayloadIsSpindle(entity) {
@@ -365,6 +379,7 @@ const decodeAdmissionDiagnosticsByRenderer = new WeakMap();
 const sharedMaterialVariants = new Map();
 const sharedReadabilityShellVariants = new Map();
 const ownerReleaseState = new WeakMap();
+const transferringOwnerInstances = new WeakSet();
 const compositionPrimitiveCache = new WeakMap();
 const upgradeQueuesByScene = new WeakMap();
 // Kept boundaries can be reused by a new queue after save/load retires the old one. A late
@@ -375,7 +390,7 @@ const authoredInstancedMeshDisposeRegistrationByRenderer = new WeakMap();
 const authoredInstancedMeshDisposeProbeByRenderer = new WeakMap();
 // Probe renders attempted in this context generation. Registration normally completes in one; the
 // cap keeps a registration that cannot complete (a renderer change, a lost context mid-probe) from
-// costing a probe scene render — and its program links — on every later frame.
+// costing a probe scene render â€” and its program links â€” on every later frame.
 const authoredInstancedMeshDisposeProbeAttemptsByRenderer = new WeakMap();
 const AUTHORED_DISPOSE_PROBE_MAX_ATTEMPTS = 3;
 const contractRecordsBySlot = new Map();
@@ -436,10 +451,10 @@ const STATION_KIT_OVERLAY_FILE_BY_FACTION = Object.freeze({
 const STATION_KIT_OVERLAY_FILES = Object.freeze(Object.values(STATION_KIT_OVERLAY_FILE_BY_FACTION));
 const STATION_KIT_OVERLAY_FILE_SET = new Set(STATION_KIT_OVERLAY_FILES);
 // The kit's own measured bounds are the canonical shell: garnish authored at the shell
-// lands at the station's authored bounds x this margin — just proud of the silhouette.
+// lands at the station's authored bounds x this margin â€” just proud of the silhouette.
 const STATION_KIT_FIT_MARGIN = 1.05;
-// The seven station archetypes the kits dress (05 §5). The jump ring and the billboard
-// prop are not stations in this sense — they keep their bare authored body.
+// The seven station archetypes the kits dress (05 Â§5). The jump ring and the billboard
+// prop are not stations in this sense â€” they keep their bare authored body.
 const STATION_KIT_ARCHETYPE_FILE_SET = new Set([
   'places/place_station_trade_hub.glb',
   'places/place_station_refinery.glb',
@@ -486,8 +501,16 @@ export function resolve19305CensusAEntityPackagedFile(entity) {
   }
   // Wreck: the per-entity choice (hazardous / military / hash) lives with the visualFactory
   // packaged-body pointer; the legal body set is PQ_193_05_WRECK_PACKAGED_FILES. Mine +
-  // massSeed: uncommissioned — null, never a substitute.
+  // massSeed: uncommissioned â€” null, never a substitute.
   return null;
+}
+
+/** The canonical jump rings present in this Adventure sector's actual roster. */
+export function isAdventureEntryGate(entity, state) {
+  return entity?.type === 'station' && entity.alive !== false && entity.data?.isGate === true
+    && entity.data.homeSectorId === state?.world?.currentSectorId
+    && Number.isSafeInteger(entity.occupantGeneration) && entity.occupantGeneration > 0
+    && !!adventureGateRecipeForEntity(entity);
 }
 export function is19305PackagedWreckFile(file) {
   const normalized = String(file || '').replace(/^.*places\//, 'places/');
@@ -522,7 +545,7 @@ const PLACE_FILES = Object.freeze([
   'places/place_asteroid_rock_b.glb',
   'places/place_asteroid_rock_c.glb',
   'places/place_asteroid_graffiti.glb',
-  // Row 495: the 24-body rock family (05 §2 — three sizes x eight substances). The swarm
+  // Row 495: the 24-body rock family (05 Â§2 â€” three sizes x eight substances). The swarm
   // ladder throws these; each reads its substance from silhouette and surface language.
   'places/place_rock_cooked_rock_boulder.glb',
   'places/place_rock_cooked_rock_monolith.glb',
@@ -565,7 +588,7 @@ const PLACE_FILES = Object.freeze([
   // the same authored-place path. The fork GLB's origin is the mouth plane (no recentering).
   'places/place_breakaway_sp07.glb',
   'places/place_breakaway_fork.glb',
-  // GFX-4: the Quiessence becalmed dark freighters — three bespoke hulls ringing the buoy.
+  // GFX-4: the Quiessence becalmed dark freighters â€” three bespoke hulls ringing the buoy.
   'places/place_quiessence_freighter_a.glb',
   'places/place_quiessence_freighter_b.glb',
   'places/place_quiessence_freighter_c.glb',
@@ -615,6 +638,35 @@ export function invalidatePartsLibraryCaches(renderer) {
 export function syncAuthoredInstancePools(scene, opts = {}) {
   const state = scene && sceneStates.get(scene);
   return state ? syncSceneState(state, opts) : null;
+}
+
+/** Visit live slots owned by one boundary after pool sync. Eligibility is the visible authored
+ * chain. Submission also requires a populated slot in a visible, attached source chunk. */
+export function visitAuthoredInstancePoolOwnerSlots(scene, owner, visit) {
+  const slots = sceneStates.get(scene)?.ownerSlots.get(owner)?.slots;
+  if (!slots) return 0;
+  let ownerVisible = false;
+  for (let node = owner; node?.visible; node = node.parent) {
+    if (node === scene) {
+      ownerVisible = true;
+      break;
+    }
+  }
+  let count = 0;
+  for (const slot of slots) {
+    const { chunk, index, proxy } = slot;
+    // Pending package allocations have not acquired the surface from its direct mesh.
+    if (slot.released || chunk.retired || chunk.slots.get(index) !== slot
+        || (chunk.packageAdmission && !chunk.packageAdmission.activated)) continue;
+    const mesh = chunk.mesh;
+    const eligible = ownerVisible && visibleProxyChainReachesOwner(proxy, owner);
+    const submitted = eligible && slot.lastSubmitted && slot.matrixInitialized
+      && chunk.visibleIndices.has(index) && index < mesh.count && mesh.visible
+      && boundaryBelongsToScene(mesh, scene) && instanceSlotPoseCurrent(slot);
+    visit(mesh, proxy, index, submitted, eligible, chunk);
+    count++;
+  }
+  return count;
 }
 
 export function collectAuthoredInstancePoolRoots(scene) {
@@ -1042,7 +1094,7 @@ export const PART_LIBRARY_CONTRACT = Object.freeze({
   slots: Object.freeze({
     // Seven class-authored hull GLBs (GR-9). Each carries LOD0/LOD1/LOD2 meshes, nine assembly
     // mounts (MOUNT_COCKPIT / ENGINE_{FL,FR,BL,BR} / FIN_{L,R}) and SOCKET_{Trail_Main,Weapon_Front},
-    // with 1024² embedded KTX2 baseColor + OpenGL normal + packed ORM. See assetLoader.js for the
+    // with 1024Â² embedded KTX2 baseColor + OpenGL normal + packed ORM. See assetLoader.js for the
     // full spacefaceAsset contract they were authored against.
     hull: Object.freeze([
       'hulls/hull_starter.glb',
@@ -1155,6 +1207,11 @@ function entityOnOpeningTable(entity, state) {
   return radius > 0 && dx * dx + dz * dz <= radius * radius;
 }
 
+function openingReadinessRoot(entity, state) {
+  const resolve = state?.render?.resolveAuthoredReadinessRoot;
+  return resolve ? resolve(entity) : entity?.mesh;
+}
+
 // The loading runway pin waits on a contact's packaged body committing on its mesh. A contact
 // with no mesh at all has nothing to commit: the opening composition never scheduled it (it
 // entered the runway envelope after the one-shot census, or a producer/renderer stamped it
@@ -1162,10 +1219,6 @@ function entityOnOpeningTable(entity, state) {
 // gate until the 180 s initial-visuals timeout -> AUTHORED_VISUALS_UNAVAILABLE ("The starter
 // ship did not finish preparing"). Such a contact streams in on demand after the reveal like any
 // other late arrival.
-function startupContactHasMesh(entity) {
-  return !!(entity && entity._noMesh !== true && entity.mesh);
-}
-
 function startupAuthoredContactOnRunway(entity, state) {
   const distanceSq = playerPlanarDistanceSq(entity, state);
   if (!Number.isFinite(distanceSq)) return false;
@@ -1175,12 +1228,12 @@ function startupAuthoredContactOnRunway(entity, state) {
 }
 
 // The loading veil and its restricted queue must agree on the same live contact.
-function loadingContactOwnsFlightGate(entity, state) {
-  if (!entity || !state || state.mode !== 'loading' || entity.alive === false) return false;
+function loadingContactOwnsFlightGate(entity, state, rootForEntity = row => openingReadinessRoot(row, state)) {
+  if (!entity || !state || state.mode !== 'loading' || entity.alive === false || entity._noMesh === true) return false;
   if (typeof state.entities?.get === 'function' && state.entities.get(entity.id) !== entity) return false;
   if (entity.type !== 'wreck' && entity.type !== 'drone' && !startupPayloadOwnsVeilPin(entity, state)) return false;
-  return !authoredOpeningFailedClosed(authoredAssetState(entity))
-    && startupContactHasMesh(entity)
+  const root = rootForEntity(entity);
+  return !!root && !authoredOpeningFailedClosed(authoredAssetState(entity, root))
     && startupAuthoredContactOnRunway(entity, state);
 }
 
@@ -1250,7 +1303,7 @@ export function isInitialAuthoredCompositionEntity(entity, state) {
   if (!Number.isFinite(dx) || !Number.isFinite(dz)) return false;
   const isPlace = (entity.type === 'station' || entity.type === 'fx') && placeFileForEntity(entity);
   // The readiness gate pins any on-runway payload that packagedPropSpec can mount
-  // (GLASS_ACTORS, below) — the composition must schedule the same set or the pin waits on an
+  // (GLASS_ACTORS, below) â€” the composition must schedule the same set or the pin waits on an
   // admission that never starts. The on-table 47-A spindle keeps its dedicated first-flight
   // cook lane instead; a spindle-class payload parked in the runway margin still joins the
   // composition so its pin cannot deadlock.
@@ -1274,7 +1327,7 @@ function startupPayloadOwnsVeilPin(entity, state) {
 
 /**
  * First-flight cook set. The on-table 47-A payload (the evidence spindle) is deliberately kept
- * out of the opening composition, so it has no mesh until this lane runs — without it the first
+ * out of the opening composition, so it has no mesh until this lane runs â€” without it the first
  * presented frame links its untextured env-mapped standard program as a 100 ms+ bloom brick.
  */
 export function isFirstFlightCookEntity(entity, state) {
@@ -1293,9 +1346,9 @@ function isExplicitFirstFlightCookEntity(entity) {
 
 const FIRST_FLIGHT_ROCK_TRAVEL_SECONDS = 3;
 // Bounds distinct cook keys (typeId|tint|variant), not raw promotes: the shipped field
-// key space tops out at 5 typeIds × 5 hash variants = 25, so a cap of 25 is
+// key space tops out at 5 typeIds Ã— 5 hash variants = 25, so a cap of 25 is
 // coverage-until-exhausted for every field while still bounding total promotes. The
-// previous 8 covered only the nearest third of a tier-1 field — the other ~17 variant
+// previous 8 covered only the nearest third of a tier-1 field â€” the other ~17 variant
 // keys mounted cold on the live frame (pop + first-variant upload hitch).
 export const FIRST_FLIGHT_ROCK_COOK_CAP = 25;
 // Must match visualFactory.hashId(id) % ASTEROID_INSTANCE_VARIANT_COUNT.
@@ -1390,7 +1443,7 @@ function* collectFirstFlightCookEntitiesIterator(state, rowsPerSlice, snapshotLi
       yield;
     }
   }
-  // Rows appended past the snapshot's span mid-walk are the remaining miss —
+  // Rows appended past the snapshot's span mid-walk are the remaining miss â€”
   // rescan the live tail; a member re-pushed after removal double-admits once,
   // which the cook's own enqueue dedupe absorbs.
   if (snapshot) {
@@ -1418,7 +1471,7 @@ function* collectFirstFlightCookEntitiesIterator(state, rowsPerSlice, snapshotLi
 /** Pure per-entity residency plan. Complete authored bodies need one GLB. Modular ships predict the
  * exact deterministic records consumed by live assembly before any decode/upload begins. */
 // The fit plan re-runs whole-ship predicates, contract record walks and seeded mount
-// picks every call — several µs per warm poll per entity — yet its inputs barely move:
+// picks every call â€” several Âµs per warm poll per entity â€” yet its inputs barely move:
 // every entity/data field the plan or the whole-ship predicate chain reads, plus a
 // content fingerprint of the mutable fittings/weapons arrays and the plan-shaping
 // options. Memo on that full tuple: a mount or identity change mints a different key
@@ -1488,7 +1541,7 @@ function authoredPreloadPlanForEntityUncached(entity, options = {}) {
         .filter((mount) => !String(mount.file).startsWith('pods/'))
         .map((mount) => mount.record && mount.record.url));
     } else {
-      // RC-37 — Forge bodies still bolt verb modules on, so their part files must cook
+      // RC-37 â€” Forge bodies still bolt verb modules on, so their part files must cook
       // alongside the hull (passive kit records stay undecoded for these bodies).
       const verbMounts = fittedModuleMounts(entity, contractRecords('pod'), contractRecords('greeble'), fitSeed)
         .filter((mount) => mount.verb);
@@ -1589,6 +1642,16 @@ export function requiresProductionWholeShipForEntity(entity) {
   return false;
 }
 
+function weaponMountIdentity(weapons) {
+  return Array.isArray(weapons)
+    ? weapons.map((weapon) => ({
+        defId: weapon?.defId || null,
+        facing: weapon?.facing || null,
+        size: weapon?.size || null,
+      }))
+    : [];
+}
+
 /**
  * Stable identity for the exact authored composition selected for one entity. Sector-entry staging
  * captures this before any decode/composition work and refuses to publish if gameplay changes the
@@ -1601,13 +1664,7 @@ export function authoredCompositionFingerprintForEntity(entity, options = {}) {
   const data = entity.data || {};
   const requiredWholeShip = options.requiredWholeShip === true
     || requiresProductionWholeShipForEntity(entity);
-  const weapons = Array.isArray(data.weapons)
-    ? data.weapons.map((weapon) => ({
-        defId: weapon && weapon.defId || null,
-        facing: weapon && weapon.facing || null,
-        size: weapon && weapon.size || null,
-      }))
-    : [];
+  const weapons = weaponMountIdentity(data.weapons);
   const fittings = Array.isArray(data.fittings) ? data.fittings.map(String) : [];
   const declaredTargetRadius = declaredPlaceTargetRadius(entity);
   return JSON.stringify({
@@ -1666,7 +1723,7 @@ export function authoredPrewarmRequestsForEntities(entities, options = {}) {
   const includePlayer = options.includePlayer === true;
   const requests = [];
   const seen = new Set();
-  // Shared files take the NEAREST requesting entity's rank — a file shared by a near and a far
+  // Shared files take the NEAREST requesting entity's rank â€” a file shared by a near and a far
   // body must not rank by whichever entity happened to be iterated first.
   const rankByKey = new Map();
 
@@ -1704,7 +1761,7 @@ export function authoredPrewarmRequestsForEntities(entities, options = {}) {
       )
       : Infinity;
 
-    // An explicit packagedPropFile is the entity's authored body (packagedPartUrl scope —
+    // An explicit packagedPropFile is the entity's authored body (packagedPartUrl scope â€”
     // always the release parts root regardless of asset mode) but placeFileForEntity never
     // consults it, so a prop whose only authored file is its packagedPropFile minted an
     // empty plan and decoded at reveal.
@@ -1724,7 +1781,7 @@ export function authoredPrewarmRequestsForEntities(entities, options = {}) {
         requests.push(Object.freeze({ url, slot, deadlineRank: entityDeadlineRank }));
       }
     } else {
-      // packagedPropSpec's own resolutions (SCENARIO_47A map, generic tow, rescue beacons) —
+      // packagedPropSpec's own resolutions (SCENARIO_47A map, generic tow, rescue beacons) â€”
       // entities whose prop file is map-derived, not data-packaged, decode at reveal without it.
       const spec = entity.data ? packagedPropSpec(entity) : null;
       if (spec && spec.file) {
@@ -1756,7 +1813,7 @@ export function authoredPrewarmRequestsForEntities(entities, options = {}) {
       });
     } else if (hasExplicitAuthoredPayloadPresentation(entity)) {
       // PQ-195.00: the prewarm slot must match the boundary's real slot or the loader decodes a
-      // second generation — `place` for the spindle, `pod` for the capsule.
+      // second generation â€” `place` for the spindle, `pod` for the capsule.
       plan = { [authoredPayloadSlotForEntity(entity)]: [authoredPayloadFileForEntity(entity)] };
     } else {
       // Same resolution order as the decode runway: census dressing (drones, gate stations,
@@ -1773,11 +1830,11 @@ export function authoredPrewarmRequestsForEntities(entities, options = {}) {
 
   // Always retain combat/traffic archetype GLBs for the sector so mid-fight spawns can admit
   // without a cold decode hitch (composition still uses the prepared/defer path). Coverage
-  // files have no owner bearing down on the glass — they rank behind every live deadline.
+  // files have no owner bearing down on the glass â€” they rank behind every live deadline.
   if (options.includeSpawnableArchetypes !== false) {
     pushPlan({ hull: [...spawnableShipArchetypePrewarmUrls()] });
     // Mid-flight packaged bodies (kill aftermath, drones, payload drops) spawn with no entity
-    // plan — same ambient coverage lane, ranking behind every live deadline like the hull set.
+    // plan â€” same ambient coverage lane, ranking behind every live deadline like the hull set.
     pushPlan(spawnablePackagedBodyPrewarmFiles());
   }
 
@@ -1817,13 +1874,13 @@ export function isAuthoredPartLibraryUsable(library) {
   return libraryHasPreloadPlan(library, AUTHORED_BOOTSTRAP_PLAN);
 }
 
-// Deterministic ship-definition → hull-class selection. The hull is the silhouette-defining slot,
+// Deterministic ship-definition â†’ hull-class selection. The hull is the silhouette-defining slot,
 // so it must match the ship's authored role rather than being chosen by the generic seed-based hash.
 // Each hull file is keyed to the ship defId (src/data/ships.js) whose role it was modelled for; ships
 // outside this map fall back to the seed-based pick across all seven hulls. Roles follow the genius's
-// authoring pass: starter/multirole→starter, fighter→fighter, mining/mining_barge→miner,
-// freighter/heavy_hauler→freighter, interceptor/explorer→interceptor, corvette→corvette,
-// gunship/battlecruiser/flagship→gunship. New ladder hulls override the older broad buckets where
+// authoring pass: starter/multiroleâ†’starter, fighterâ†’fighter, mining/mining_bargeâ†’miner,
+// freighter/heavy_haulerâ†’freighter, interceptor/explorerâ†’interceptor, corvetteâ†’corvette,
+// gunship/battlecruiser/flagshipâ†’gunship. New ladder hulls override the older broad buckets where
 // the authored library now has role-specific silhouettes.
 const ENGINE_FILE_BY_DEF_ID = Object.freeze({
   ship_kestrel: 'engines/engine_ion_small.glb',
@@ -1980,7 +2037,7 @@ export function stationOverlayFileForEntity(entity) {
   return kit || null;
 }
 
-// Back-compat name — the trade-hub overlays are the authored-space branch of the general
+// Back-compat name â€” the trade-hub overlays are the authored-space branch of the general
 // station overlay path now.
 export function tradeHubOverlayFileForEntity(entity) {
   return stationOverlayFileForEntity(entity);
@@ -1994,7 +2051,7 @@ function stationOverlayIsEnvelopeFit(overlayFile) {
 }
 
 // The faction garnish instantiates at the same draw scale as the base body, so its measured
-// census row unions into every envelope stamp that claims the boundary's drawn extent —
+// census row unions into every envelope stamp that claims the boundary's drawn extent â€”
 // without it, multi-part hubs classify ~3x narrower than their composed silhouette.
 function tradeHubOverlayCensusRowForEntity(entity) {
   const overlayFile = stationOverlayFileForEntity(entity);
@@ -2009,8 +2066,8 @@ function placeFileStem(url) {
 }
 
 // Offset-aware union over the base row's extent and (when present) the deterministic
-// overlay's census row — both draw at the same scale, and a garnish mounted off the hub
-// axis contributes its own center±half extent rather than just its size. Returns the
+// overlay's census row â€” both draw at the same scale, and a garnish mounted off the hub
+// axis contributes its own centerÂ±half extent rather than just its size. Returns the
 // union's true authored-space box: an off-center union's far edge lives at (lo+hi)/2,
 // not the origin, so the stamp must carry the union center to claim it honestly.
 function placeVisualUnionWithOverlay(entity, size, center) {
@@ -2018,7 +2075,7 @@ function placeVisualUnionWithOverlay(entity, size, center) {
   const overlayFile = stationOverlayFileForEntity(entity);
   if (stationOverlayIsEnvelopeFit(overlayFile)) {
     // The kit's canonical shell is stretched per-axis to exactly the base authored bounds
-    // x the fit margin at compose — the drawn garnish box IS that box, centred on the
+    // x the fit margin at compose â€” the drawn garnish box IS that box, centred on the
     // base centre, so the union is the base envelope widened by the margin.
     const baseCenter = Array.isArray(center) ? center : [0, 0, 0];
     return {
@@ -2047,11 +2104,11 @@ function placeVisualUnionWithOverlay(entity, size, center) {
   return { size: outSize, center: outCenter };
 }
 
-// AUTHORED_APPROACH_CHANNEL_DEG families yaw their composed root by (corridor−channel)
-// at install; the stamp claims the rotated box statically — same resolvers, no decode.
-// A trade hub yawed ~55° draws a rotated silhouette, not the record's axis envelope.
+// AUTHORED_APPROACH_CHANNEL_DEG families yaw their composed root by (corridorâˆ’channel)
+// at install; the stamp claims the rotated box statically â€” same resolvers, no decode.
+// A trade hub yawed ~55Â° draws a rotated silhouette, not the record's axis envelope.
 // Takes and returns {size, center}: an off-center union's stamped center yaw-rotates
-// with the composed root (rotation.y maps (x,z) → (x·cos+z·sin, −x·sin+z·cos)).
+// with the composed root (rotation.y maps (x,z) â†’ (xÂ·cos+zÂ·sin, âˆ’xÂ·sin+zÂ·cos)).
 function placeStampEnvelopeBounds(entity, bounds, boundary) {
   if (!bounds || !Array.isArray(bounds.size) || !entity || entity.type !== 'station') return bounds;
   const size = bounds.size;
@@ -2490,7 +2547,7 @@ export function liveSolidGlbCatalog() {
   });
 
   // packagedPropSpec's scenario/inline resolutions (visualOverrides.js): spawned props no
-  // other loop enumerates — without a row the pending stamp falls back to octahedron
+  // other loop enumerates â€” without a row the pending stamp falls back to octahedron
   // proportions and under-claims the committed silhouette.
   add({
     id: 'pod_47a_evidence_spindle',
@@ -2582,9 +2639,9 @@ function initialShipProjectionCurrent(sample, state) {
 // separate-file family.
 const IN_FILE_SHIP_TIER_FILES = new Set();
 
-function inFileShipTiersAllowed() {
+function inFileShipTiersAllowed(boundary) {
   return frameCostFixOn('inFileTiers') && frameCostFixOn('motionPool')
-    && authoredRuntimeState()?.run?.kind === 'survival';
+    && authoredRuntimeState(boundary)?.run?.kind === 'survival';
 }
 
 function activeRootCarriesInFileTiers(boundary) {
@@ -2603,7 +2660,7 @@ function activeRootCarriesInFileTiers(boundary) {
 /** Only a recent projection of this exact boundary and actor can select a cheap first body. */
 export function initialWholeShipLodForBoundary(entity, boundary, now = monotonicNow()) {
   const sample = boundary?.userData?.initialShipLodSample;
-  const state = authoredRuntimeState();
+  const state = authoredRuntimeState(boundary);
   if (!isOrdinaryLodShip(entity) || !sample || sample.entity !== entity
       || sample.protectedBody || entityIsMissionCritical(entity, state)
       || !Number.isFinite(sample.at) || now < sample.at || now - sample.at > 250
@@ -2613,14 +2670,14 @@ export function initialWholeShipLodForBoundary(entity, boundary, now = monotonic
   if (!family || family.lod0 !== visual.file || !packagedLiveWholeShipFile(family.lod1)
       || !packagedLiveWholeShipFile(family.lod2)) return 'lod0';
   // The full file already holds every level: admit it and let the leaves flip.
-  if (IN_FILE_SHIP_TIER_FILES.has(visual.file) && inFileShipTiersAllowed()) return 'lod0';
+  if (IN_FILE_SHIP_TIER_FILES.has(visual.file) && inFileShipTiersAllowed(boundary)) return 'lod0';
   return initialShipLodFromProjection(sample.px);
 }
 
 export function initialWholeShipLodPublicationSafe(entity, boundary, level, file, now = monotonicNow()) {
   if (level === 'lod0') return true;
   const sample = boundary?.userData?.initialShipLodSample;
-  const state = authoredRuntimeState();
+  const state = authoredRuntimeState(boundary);
   if (!isOrdinaryLodShip(entity) || !sample || sample.entity !== entity
       || sample.protectedBody || entityIsMissionCritical(entity, state)
       || !Number.isFinite(sample.at) || now < sample.at || now - sample.at > 250
@@ -2633,7 +2690,7 @@ export function initialWholeShipLodPublicationSafe(entity, boundary, level, file
 
 /**
  * Publish-time recheck for a live family swap. A runtime demotion commits frames after its
- * request, so the admission pick's same-camera-matrix identity cannot apply — the camera has
+ * request, so the admission pick's same-camera-matrix identity cannot apply â€” the camera has
  * legitimately moved while the sibling decoded and compiled. Freshness for a live swap is the
  * selector itself: it re-resolves every frame and republishes wholeShipLodDesiredLevel, which the
  * caller already compares against the pending request. What remains to vet here is the
@@ -2642,7 +2699,7 @@ export function initialWholeShipLodPublicationSafe(entity, boundary, level, file
  */
 export function liveWholeShipLodPublicationSafe(entity, boundary, level, file, now = monotonicNow()) {
   if (level === 'lod0') return true;
-  const state = authoredRuntimeState();
+  const state = authoredRuntimeState(boundary);
   if (!isOrdinaryLodShip(entity) || entityIsMissionCritical(entity, state)) return false;
   const visual = wholeShipVisualForEntity(entity, { requiredWholeShip: true });
   if (!visual?.lodFamily || visual.lodFamily.lod0 !== visual.file
@@ -2662,7 +2719,7 @@ export function authoredPreloadPlanForEntityAtLod(entity, level, options = {}) {
 
 /**
  * Packaged bodies that materialize mid-flight in ordinary sectors without an entity plan
- * entry — kill aftermath wrecks, deployed drones, scripted payload drops, the breakaway
+ * entry â€” kill aftermath wrecks, deployed drones, scripted payload drops, the breakaway
  * spindle. The crucible roster warm already decodes this set menu-side; a close-range kill
  * on a cold sector otherwise mounts the wreck root pending and pops seconds later.
  * Slots mirror packagedDecodeFileForEntity / authoredPayloadSlotForEntity so the warmed
@@ -2696,7 +2753,7 @@ export function spawnableShipArchetypePrewarmUrls() {
     ...Object.values(KESTREL_FACTION_KIT_BY_FACTION).map((kit) => kit.file),
     ...Object.values(IRONBACK_FACTION_KIT_BY_FACTION).map((kit) => kit.file),
     WHOLE_SHIP_FILE_BY_DEF_ID.ship_wasp,
-    // Separate-file LOD siblings load lazily on distance demotion — a far spawn's lod1/lod2
+    // Separate-file LOD siblings load lazily on distance demotion â€” a far spawn's lod1/lod2
     // body is a different GLB with materials the lod0 exemplar never linked (PQ-210.00 wasp
     // link). With runtime demotion on the lod1 file has a live consumer, so both siblings warm;
     // while disabled only the lod2 stand-in is reachable and lod1 decode bytes are skipped.
@@ -2704,7 +2761,7 @@ export function spawnableShipArchetypePrewarmUrls() {
       .flatMap((family) => (WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true
         ? [family.lod1, family.lod2]
         : [family.lod2]).filter(Boolean)),
-    // File-keyed families (massline express liner) have no def-id row — a far spawn's
+    // File-keyed families (massline express liner) have no def-id row â€” a far spawn's
     // demotion still needs the sibling GLBs resident, so list them explicitly.
     ...Object.values(WHOLE_SHIP_LOD_FAMILY_BY_FILE)
       .flatMap((family) => (WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true
@@ -2745,7 +2802,7 @@ export function resolveRequiredWholeShipRecord(entity, records, options = {}) {
 }
 
 /**
- * The resident whole-ship record an admission stand-in may borrow — a synchronous lookup, never a
+ * The resident whole-ship record an admission stand-in may borrow â€” a synchronous lookup, never a
  * load. A warm-decoded lod0 record wins (the real hull shape behind the stand-in); otherwise
  * split-file hulls keep the low-detail body in the `_lod2` sibling GLB and single-file bodies
  * carry it as `tags.lod === 'lod2'` primitives on the lod0 record. Returns null when nothing is
@@ -2758,7 +2815,7 @@ export function residentWholeShipStandInRecord(entity, options = {}) {
   const baseFile = wholeShipFileForResolution(entity, selection, options);
   // Prefer the real (lod0) record when it is already resident: the warm decode leaves the true
   // hull shape available for the stand-in, and the commit swap becomes a zero-diff swap. The
-  // lod2 sibling stays the fallback — it is the guaranteed-resident catalog tier.
+  // lod2 sibling stays the fallback â€” it is the guaranteed-resident catalog tier.
   const candidates = lod2File && lod2File !== baseFile ? [baseFile, lod2File] : [baseFile];
   const seen = new Set();
   // Scan every resolved library the renderer holds: the entity plan lands in the canonical map,
@@ -2780,7 +2837,7 @@ export function residentWholeShipStandInRecord(entity, options = {}) {
     }
   }
   // Sector prewarm decodes spawnable hulls straight into the runtime's asset cache long before
-  // their owners' admission jobs run — that settled decode is resident too.
+  // their owners' admission jobs run â€” that settled decode is resident too.
   const decoded = peekSettledAuthoredRecords(options.renderer);
   for (const file of candidates) {
     if (!file) continue;
@@ -2797,8 +2854,8 @@ export function residentWholeShipStandInRecord(entity, options = {}) {
 /**
  * Generic-file twin of residentWholeShipStandInRecord: non-ship pending families (stations,
  * place roots, cargo capsules, packaged props) know their authored file at wrap time but have no
- * catalog selection to route through. Same two residency sources — the renderer's resolved
- * libraries first, then the settled decode cache — and the same promise: a synchronous lookup,
+ * catalog selection to route through. Same two residency sources â€” the renderer's resolved
+ * libraries first, then the settled decode cache â€” and the same promise: a synchronous lookup,
  * never a load. Returns null when nothing is resident; the caller keeps the abstract marker.
  */
 export function residentAuthoredRecordForFile(file, options = {}) {
@@ -2824,8 +2881,8 @@ export function residentAuthoredRecordForFile(file, options = {}) {
 
 /**
  * Statuses a still-mounted boundary may recover from. The prior admission was aborted by its
- * owner's lifecycle — entity torn down under a kept-GPU recook, a queued job cancelled, an
- * orphaned swap — which says nothing about the content. Terminal content verdicts
+ * owner's lifecycle â€” entity torn down under a kept-GPU recook, a queued job cancelled, an
+ * orphaned swap â€” which says nothing about the content. Terminal content verdicts
  * ('unavailable', 'fallback-after-error', 'procedural-settled', same-semantic fallbacks) stay
  * out: re-requesting those would spin the queue on a real failure.
  */
@@ -2842,7 +2899,7 @@ export function authoredReadmissionStatus(status) {
 }
 
 // Statuses enqueueBoundaryUpgrade returns synchronously before a job exists. A refusal leaves
-// the boundary stamped 'loading' with a settled promise — 'loading' is outside
+// the boundary stamped 'loading' with a settled promise â€” 'loading' is outside
 // READMISSION_STATUSES, so every later request would short-circuit on the dead promise forever
 // and the boundary renders its stand-in for the rest of its mounted life. Every wrap restores
 // on the full set so the ordinary re-request paths (approach trigger, post-run sector return,
@@ -2856,15 +2913,15 @@ const PRE_JOB_REFUSAL_STATUSES = new Set([
 
 // Non-counting refusals persist while their class is live (a detached boundary, a survival
 // defer, a malformed request): a synchronously re-armed on-glass trigger reposts every
-// rendered frame for the whole window — a 60 Hz ping-pong of guaranteed-refused enqueues.
+// rendered frame for the whole window â€” a 60 Hz ping-pong of guaranteed-refused enqueues.
 // Counting refusals already pace themselves through the repost cap, so only they re-arm
 // immediately; the rest poll again at this interval while their class may have cleared
 // (re-mount, run end) without a repost per frame.
 const REFUSAL_TRIGGER_REARM_DELAY_MS = 1000;
-// Paced classes are the on-glass ones — an armed trigger reposts every rendered frame,
+// Paced classes are the on-glass ones â€” an armed trigger reposts every rendered frame,
 // and these refusals can re-occur while their class is live, so the pace breaks a 60 Hz
 // ping-pong of guaranteed-refused enqueues. 'cancelled-before-queue' arms immediately:
-// its boundary is detached, so the trigger provably cannot fire until a fresh mount —
+// its boundary is detached, so the trigger provably cannot fire until a fresh mount â€”
 // delaying the arm just postpones a legit re-mount repost up to the delay.
 const REFUSAL_TRIGGER_PACED_STATUSES = new Set([
   'deferred-arena-dressing',
@@ -2941,16 +2998,17 @@ function restoreBoundaryAfterPreJobRefusal(boundary, status) {
 /**
  * The entity a kept boundary is currently bound to. `_bindPresentationMesh` stamps
  * `presentationEntityId` at every reattach, so after a save restore the boundary can resolve
- * its live owner instead of the object captured when the boundary was built — restore reuses
+ * its live owner instead of the object captured when the boundary was built â€” restore reuses
  * the mesh but replaces the entity record, and a stale capture would be born dead
  * (`entity.alive === false`) and abort every re-admission at its first owner check.
  */
 export function boundaryLiveEntity(boundary, fallback) {
-  const live = authoredRuntimeState();
+  const live = authoredRuntimeState(boundary);
   const id = boundary && boundary.userData && boundary.userData.presentationEntityId;
-  const resolved = id != null && live && live.entities && typeof live.entities.get === 'function'
+  const actor = representativeActorForId(live, id);
+  const resolved = actor || (id != null && live && live.entities && typeof live.entities.get === 'function'
     ? live.entities.get(id)
-    : null;
+    : null);
   const data = boundary && boundary.userData;
   // A recycled id is not a reattached owner. Only the renderer's explicit bind
   // may move this boundary to a new life (including a verified semantic restore).
@@ -2962,12 +3020,12 @@ export function boundaryLiveEntity(boundary, fallback) {
   return resolved && resolved.alive !== false && sameType && sameLife ? resolved : fallback;
 }
 
-/** True when the admission's residency owner is gone — the entity record died mid-admission. */
+/** True when the admission's residency owner is gone â€” the entity record died mid-admission. */
 /**
  * A run is stale for terminal-verdict purposes when a newer admission owns the boundary epoch
  * (re-admission while this run parked) or its own job was stall-aborted. A stale run's async
  * continuation cannot be cancelled, so it keeps reaching fail/settle legs that predate the
- * commit-point guards — its 'unavailable'/'same-semantic-fallback'/'procedural-settled' writes
+ * commit-point guards â€” its 'unavailable'/'same-semantic-fallback'/'procedural-settled' writes
  * and readmission marks would stomp the live run's committed state or delete its publisher.
  * Cleanup legs and epoch-scoped residency releases stay ungated; only verdict writes consult
  * this. Compares the epoch minted for this run, never re-mints.
@@ -2991,7 +3049,7 @@ export function admissionOwnerInactive(options, entity, error = null) {
   }
   if (entity && entity.alive === false) return true;
   // A "must be retained before creating [a flight] instance" throw is the owner-inactive race one
-  // step later: the package can only lose its boundary-owner retain — and become sweepable — when
+  // step later: the package can only lose its boundary-owner retain â€” and become sweepable â€” when
   // the admission's residency context ended between library load and instancing (same
   // classification the whole-ship LOD demotion catch already applies, ~6160).
   return !!(error && /owner became inactive|must be retained before creating/i.test(String(error.message || error)));
@@ -3000,7 +3058,7 @@ export function admissionOwnerInactive(options, entity, error = null) {
 /**
  * Reset an owner-orphaned boundary to a requestable state. Only valid while the boundary is
  * still mounted: a kept-GPU recook leaves `boundary.parent` set while the restore swaps the
- * entity graph underneath the in-flight admission. Clearing the settled promise is required —
+ * entity graph underneath the in-flight admission. Clearing the settled promise is required â€”
  * `requestAuthoredUpgrade` returns it verbatim and would never start the replacement job.
  */
 export function markAuthoredBoundaryForReadmission(boundary, reason) {
@@ -3009,7 +3067,7 @@ export function markAuthoredBoundaryForReadmission(boundary, reason) {
   boundary.userData.authoredVisualRoot = 'none-pending-admission';
   boundary.userData.authoredReadmissionReason = reason || 'owner-inactive';
   delete boundary.userData.authoredUpgradePromise;
-  // The orphaned job's publish hook survives its own settle — drop it too, or the abandoned
+  // The orphaned job's publish hook survives its own settle â€” drop it too, or the abandoned
   // body's staged publish suppresses the replacement admission the re-request starts.
   delete boundary.userData.__publishPreparedAuthoredBoundary;
   // A lifecycle re-arm is a new admission episode: restore the retry budget the last one may
@@ -3028,7 +3086,7 @@ export function markAuthoredBoundaryForReadmission(boundary, reason) {
  * decode failure otherwise blanks its owner for the whole session: the asset task is cached
  * resolved-null and 'unavailable'/'fallback-after-error' sit outside READMISSION_STATUSES by
  * design. Retry is bounded (attempt cap + exponential backoff) and only applies while the
- * boundary still shows nothing — statuses whose procedural body is on screen stay terminal so
+ * boundary still shows nothing â€” statuses whose procedural body is on screen stay terminal so
  * a late re-admission never pops a second identity over a readable hull.
  */
 export const AUTHORED_ADMISSION_RETRY_MAX = 4;
@@ -3053,7 +3111,7 @@ export function retryFailedAuthoredAdmission(boundary, nowMs) {
   if (attempts >= AUTHORED_ADMISSION_RETRY_MAX) return false;
   // Callers without a clock (the swarm warm re-kick paths) used to read 0 here: the backoff
   // stamp then landed near t=0 and the next residency-poll call, which passes performance.now(),
-  // was always past it — so all retries fired back to back (~0.3 s cycles of
+  // was always past it â€” so all retries fired back to back (~0.3 s cycles of
   // awaiting/loading/unavailable on glass, swarm seed 4242). Read one shared monotonic clock.
   const now = Number.isFinite(nowMs) ? nowMs : authoredAdmissionRetryNow();
   const nextAt = data.authoredAdmissionNextRetryAt;
@@ -3085,8 +3143,8 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
 
   const boundary = new THREE.Group();
   boundary.name = `${fallbackRoot.name || 'Ship'}_AuthoredAssetBoundary`;
-  // The procedural hull stays drawn for the whole admission window (wrap → commit), same
-  // contract as the place wrap: hiding it left only the abstract marker on the glass — "a
+  // The procedural hull stays drawn for the whole admission window (wrap â†’ commit), same
+  // contract as the place wrap: hiding it left only the abstract marker on the glass â€” "a
   // ship will be a box and then it'll be a ship". The fallback's programs are already
   // linked (it was the visible ship an instant ago) so drawing it submits no new work.
   // The commit swaps the fallback out and the fail path already re-shows it.
@@ -3100,13 +3158,13 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
   if (fallbackRoot.visible) boundary.userData.authoredPendingFallbackDrawn = true;
   boundary.add(fallbackRoot);
   // A substrate carrying a resolving marker keeps exactly one drawable while admission is
-  // pending — the marker is abstract by design, so this never publishes a substitute identity.
+  // pending â€” the marker is abstract by design, so this never publishes a substitute identity.
   // The per-frame visibility pass hides the marker again the moment the state is terminal.
   if (fallbackRoot.userData && fallbackRoot.userData.authoredResolvingMarker === true) {
     fallbackRoot.visible = true;
   }
   // The sim-side lock gate cannot see the scene; publish whether this hull carries a real
-  // procedural body under the boundary. A resolving marker is explicitly not one — this is the
+  // procedural body under the boundary. A resolving marker is explicitly not one â€” this is the
   // pending-window stamp only. syncResolvingMarker republishes it from the drawn truth once the
   // verdict is terminal: the ship's own stand-in hull counts as a real body, a mission-critical
   // required hull may still publish its procedural body, and a bare octahedron stays empty air.
@@ -3118,7 +3176,7 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
   // Preserve the public inspection surface used by diagnostics/checks while making lifecycle hooks
   // indirect through `active`, so the renderer never needs to know that a payload was replaced.
   Object.assign(boundary.userData, fallbackRoot.userData || {});
-  // Per-root shadow bookkeeping is scoped to the subtree it was minted on —
+  // Per-root shadow bookkeeping is scoped to the subtree it was minted on â€”
   // copying it onto the boundary would let the wrong root answer the checked
   // sync's dirty/stamp/park reads and double-count the tally notes seam.
   delete boundary.userData.__spacefaceShadowCasterPolicyV1;
@@ -3134,7 +3192,7 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
   boundary.userData.authoredVisualRoot = 'none-pending-admission';
   boundary.userData.renderContract = {
     ...((fallbackRoot.userData && fallbackRoot.userData.renderContract) || {}),
-    assetBoundary: 'GLTFKit v2 — resolve, prepare, admit',
+    assetBoundary: 'GLTFKit v2 â€” resolve, prepare, admit',
     gracefulFallback: false,
   };
 
@@ -3152,7 +3210,7 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
     const fn = active && active.userData && active.userData.updateLod;
     if (typeof fn === 'function') fn(level);
   };
-  // ANI-00: authored rigid-part motion follows the same forwarding grammar as damage/LOD —
+  // ANI-00: authored rigid-part motion follows the same forwarding grammar as damage/LOD â€”
   // the renderer calls this on the boundary; the live authored root owns the controller set.
   boundary.userData.updateAuthoredMotion = (liveEntity, simNow, a11y, state) => {
     const fn = active && active.userData && active.userData.updateAuthoredMotion;
@@ -3182,8 +3240,8 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
   function authoredAssetTrigger(renderer, scene, ...rest) {
     if (typeof previousBeforeRender === 'function') previousBeforeRender.call(this, renderer, scene, ...rest);
     if (!shouldAutoTriggerAuthoredUpgrade(entity, scene)) return;
-    // onBeforeRender only fires with the fallback root inside the presented frustum — the most
-    // in-frame a pending boundary can be — so the upgrade posts at the visible decode class.
+    // onBeforeRender only fires with the fallback root inside the presented frustum â€” the most
+    // in-frame a pending boundary can be â€” so the upgrade posts at the visible decode class.
     startAuthoredUpgrade(renderer, scene, { admissionVisible: true });
   }
   const startAuthoredUpgrade = (renderer, scene, requestOptions = {}) => {
@@ -3210,6 +3268,9 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
     }
     armed = false;
     if (trigger) trigger.onBeforeRender = previousBeforeRender;
+    const runtime = authoredRuntimeFor(scene);
+    if (runtime) authoredRuntimeByBoundary.set(boundary, runtime);
+    else authoredRuntimeByBoundary.delete(boundary);
     const liveEntity = boundaryLiveEntity(boundary, entity);
     const upgradeOptions = {
       releaseMode,
@@ -3219,30 +3280,33 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
       loadAuthoredPart: options.loadAuthoredPart,
       libraryScope: options.libraryScope,
       bootstrapPlan: options.bootstrapPlan,
-      ...residencyOptionsForBoundary(liveEntity, boundary, renderer),
+      ...residencyOptionsForBoundary(liveEntity, boundary, renderer, scene),
       ...requestOptions,
     };
+    if (foundryPreparationEntities.has(liveEntity)) upgradeOptions.prepareFoundryInstance = true;
+    const preparedFoundryRoot = preparedFoundryFlightRoot(liveEntity, renderer, scene, upgradeOptions);
     if (!requestOptions.lodLevel && !upgradeOptions.bootstrapPlan && !upgradeOptions.forceWholeShipFile
         && upgradeOptions.deferBoundaryPublication !== true
         && !hasCommittedAuthoredRoot
         && !boundary.userData.wholeShipLodFamilyInstalled) {
       const level = initialWholeShipLodForBoundary(liveEntity, boundary);
-      if (level !== 'lod0') {
+      if (level !== 'lod0' && !preparedFoundryRoot) {
         upgradeOptions.lodLevel = level;
         upgradeOptions.initialLodFile = wholeShipLodFileForEntity(liveEntity, level, upgradeOptions);
         upgradeOptions.initialLodFingerprint = authoredCompositionFingerprintForEntity(liveEntity);
         upgradeOptions.deferPackagePoolActivation = true;
       }
     }
+    if (preparedFoundryRoot) upgradeOptions.preparedFoundryRoot = true;
     boundary.userData.authoredAssetState = 'loading';
     boundary.userData.authoredUpgradeRequestedAt = Date.now();
     const completion = Promise.resolve(enqueueBoundaryUpgrade(scene, {
-      // Two exemplar boundaries built from one spec share entity.id — without an explicit key the
+      // Two exemplar boundaries built from one spec share entity.id â€” without an explicit key the
       // second dedupes into the first's completion and its own compose never runs (the parked
       // 'loading' boundary that hung the opening cohort wait and left roster pool chunks cold).
       key: typeof requestOptions.upgradeJobKey === 'string' ? requestOptions.upgradeJobKey : undefined,
       boundary,
-      // The interior root a commit should remove is whatever is live at request time — the
+      // The interior root a commit should remove is whatever is live at request time â€” the
       // original procedural fallback on first admission, the previous authored/LOD root on a
       // readmission. Capturing the param `fallbackRoot` here kept the detached substrate tree
       // pinned by this boundary's requestAuthoredUpgrade closure for the boundary's whole life.
@@ -3256,7 +3320,7 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
         syncActiveSurface(boundary, active);
         if (next !== fallbackRoot) {
           hasCommittedAuthoredRoot = true;
-          // Commit detached the procedural substrate — drop the references that would otherwise
+          // Commit detached the procedural substrate â€” drop the references that would otherwise
           // keep that island reachable through the retained request/update/LOD closures, and let
           // `fallbackRoot` track the live interior root a later commit should remove.
           trigger = null;
@@ -3341,10 +3405,10 @@ export function buildAuthoredCargoCapsule(entity, options = {}) {
   // keeps the abstract affordance on the glass while admission runs instead of popping in.
   // Arm the committed-fit basis so a pending silhouette draws at the size it will commit:
   // the spindle mounts 1:1 (authored draw scale), capsule/pod fit their longest axis to
-  // 2*targetRadius — matching authoredPayloadDrawScale exactly.
+  // 2*targetRadius â€” matching authoredPayloadDrawScale exactly.
   const markerOptions = { standInFile: authoredPayloadFileForEntity(entity) };
   if (authoredPayloadIsSpindle(entity)) {
-    // The spindle commits 1:1 in WU, so its drawn extents ARE the authored bounds — arm
+    // The spindle commits 1:1 in WU, so its drawn extents ARE the authored bounds â€” arm
     // the fit basis at the authored envelope (the census row is static data) instead of
     // falling through to the unarmed 3.4r marker, which drew ~3.5x oversized.
     const sp07Row = modelTruthRow(entity && entity.data && entity.data.authoredPayloadAssetId);
@@ -3355,7 +3419,7 @@ export function buildAuthoredCargoCapsule(entity, options = {}) {
   } else {
     markerOptions.standInFitLength = 2 * Math.max(1, Number(entity && entity.radius) || 3);
   }
-  // The payload commit recenters the record bounds-center onto origin on all three axes —
+  // The payload commit recenters the record bounds-center onto origin on all three axes â€”
   // the stand-in previews the same committed frame or the capsule's silhouette teleports.
   markerOptions.standInRecenter = 'xyz';
   installBoundaryResolvingMarker(boundary, entity, markerOptions);
@@ -3363,7 +3427,7 @@ export function buildAuthoredCargoCapsule(entity, options = {}) {
   let activeRoot = fallbackRoot;
   // Epoch guard mirroring installPreparedBoundaryPublisher: a deferred swap armed by
   // admission run A must refuse to fire after a newer run re-minted the boundary's
-  // epoch — grafting A's root under B's epoch would overlay stale geometry. The cell
+  // epoch â€” grafting A's root under B's epoch would overlay stale geometry. The cell
   // re-stamps at request time: residencyOptionsForBoundary mints the boundary's new
   // epoch on the very upgrade request that arms this swap, so a live commit lands
   // under the newer token and only a superseded run is refused.
@@ -3396,9 +3460,12 @@ export function buildAuthoredCargoCapsule(entity, options = {}) {
     }
     if (existing) delete boundary.userData.authoredUpgradePromise;
     if (!renderer || !scene || authoredAdmissionStarted(state)) return false;
+    const runtime = authoredRuntimeFor(scene);
+    if (runtime) authoredRuntimeByBoundary.set(boundary, runtime);
+    else authoredRuntimeByBoundary.delete(boundary);
     const liveEntity = boundaryLiveEntity(boundary, entity);
     boundary.userData.authoredAssetState = 'loading';
-    const residency = residencyOptionsForBoundary(liveEntity, boundary, renderer);
+    const residency = residencyOptionsForBoundary(liveEntity, boundary, renderer, scene);
     swapEpoch = boundary.userData.admissionEpoch;
     const upgradeOptions = {
       releaseMode,
@@ -3418,7 +3485,7 @@ export function buildAuthoredCargoCapsule(entity, options = {}) {
       options: upgradeOptions,
       run: ({ options: admittedOptions }) => upgradeAuthoredCargoCapsuleBoundary(
         boundary,
-        // Whatever interior root is live at request time is the one a commit removes — not the
+        // Whatever interior root is live at request time is the one a commit removes â€” not the
         // original param, which would pin the detached substrate via this closure.
         activeRoot,
         liveEntity,
@@ -3428,7 +3495,7 @@ export function buildAuthoredCargoCapsule(entity, options = {}) {
         setActiveRoot,
       ),
     })).then((result) => {
-      // A pre-job refusal left 'loading' + a settled promise — restore so the boundary can be
+      // A pre-job refusal left 'loading' + a settled promise â€” restore so the boundary can be
       // re-requested instead of pinning its stand-in for the rest of its mounted life.
       if (result && PRE_JOB_REFUSAL_STATUSES.has(result.status)) {
         restoreBoundaryAfterPreJobRefusal(boundary, result.status);
@@ -3549,7 +3616,7 @@ async function upgradeAuthoredCargoCapsuleBoundary(
     );
   }
   if (!authored) {
-    // Stale verdict mid-build — the driver already disposed the partial; the
+    // Stale verdict mid-build â€” the driver already disposed the partial; the
     // newer admission owns the boundary now.
     releaseBoundaryResidency(renderer, boundary, 'capsule-build-aborted', options.admissionEpoch);
     return false;
@@ -3574,7 +3641,7 @@ async function upgradeAuthoredCargoCapsuleBoundary(
       await disposePreparedShipBoundaryResources(boundary, authored, options.admissionEpoch);
       authoredDisposed = true;
     } finally {
-      // A disposal throw must not strand the registry entry — it pins the boundary and the
+      // A disposal throw must not strand the registry entry â€” it pins the boundary and the
       // whole prepared tree as a strong key/value in sceneState.preparedAuthoredRoots.
       unregisterPreparedAuthoredAdmission(authored);
     }
@@ -3625,7 +3692,7 @@ async function upgradeAuthoredCargoCapsuleBoundary(
     boundary.userData.authoredAssetState = 'orphaned-before-swap';
     return false;
   }
-  // A stale run must not commit — the boundary re-admitted under a newer epoch while this
+  // A stale run must not commit â€” the boundary re-admitted under a newer epoch while this
   // run parked (stall-abort readmission), the job was stall-aborted, or its owner died.
   // cancelQueuedJob/releaseBoundaryResidency are bookkeeping-only: this async run keeps
   // executing, and without the epoch check its commit would mount a second authored root
@@ -3659,7 +3726,7 @@ function failAuthoredCargoCapsuleAdmission(
 ) {
   const admissionEpoch = options && options.admissionEpoch;
   // A stale run's failure is bookkeeping-only: the epoch-scoped release frees its own pins,
-  // but no verdict write — a readmission mark would delete the live run's publisher, and an
+  // but no verdict write â€” a readmission mark would delete the live run's publisher, and an
   // 'unavailable'/visualRoot stamp would overwrite its committed state.
   if (staleAuthoredRunVerdict(boundary, options || {})) {
     releaseBoundaryResidency(renderer, boundary, `payload-${reason}`, admissionEpoch);
@@ -3691,12 +3758,12 @@ async function commitAuthoredCargoCapsuleBoundary(
   setActiveRoot,
   options = {},
 ) {
-  // The whole commit is one atomic span — debit the paced ledger for its real cost.
+  // The whole commit is one atomic span â€” debit the paced ledger for its real cost.
   let commitLegStarted = monotonicNow();
   detachBoundaryResolvingMarker(boundary);
   boundary.remove(fallbackRoot);
   boundary.add(authored.root);
-  // The swap mutated the tree under no park key — a withheld/parked verdict
+  // The swap mutated the tree under no park key â€” a withheld/parked verdict
   // keyed on the fallback subtree stays stale until the recheck backstop
   // (~100-1000 syncs). Same convention as the LOD-family seams below.
   invalidateShadowCasterPolicy(boundary);
@@ -3714,7 +3781,7 @@ async function commitAuthoredCargoCapsuleBoundary(
   delete boundary.userData.__setActiveVisualRoot;
   // Graft and publication share the same ownership verdict. A yield here would
   // let a newer admission receive this old root's ready state and callbacks.
-  // The resolving marker's envelope stamp only covers the marker's own drawn reach — copy the
+  // The resolving marker's envelope stamp only covers the marker's own drawn reach â€” copy the
   // authored capsule's measured bounds (place-commit precedent) or drop the stamp entirely so
   // cull grading no longer classifies the committed body at the marker envelope.
   if (authored.root.userData && authored.root.userData.visualBounds) {
@@ -3733,11 +3800,11 @@ async function commitAuthoredCargoCapsuleBoundary(
       }
     }
     boundary.userData.authoredAssetState = 'authored';
-    // Provably-linked program set — same-family boundaries can now take the resident
+    // Provably-linked program set â€” same-family boundaries can now take the resident
     // fast lane instead of re-pacing the serial queue.
     noteCanonicalProgramsLinked(authored.root);
     // The first in-frame cull consult would otherwise pay Box3.setFromObject
-    // O(subtree) inside syncEntityViews — stamp the envelope + motion pad
+    // O(subtree) inside syncEntityViews â€” stamp the envelope + motion pad
     // here, inside the paced commit tail, under the caller-visible key.
     primeDrawnCullStamps(boundary);
     if (typeof options.onSwap === 'function') {
@@ -3760,32 +3827,32 @@ async function commitAuthoredCargoCapsuleBoundary(
 }
 
 // Shared by the two authored-commit dispose loops (place + ship): each used to
-// mint a private ledger, so K concurrent commits could each skip up to 2× —
-// N commits stacking N×2 stale skips inside one saturated stretch. One counter
+// mint a private ledger, so K concurrent commits could each skip up to 2Ã— â€”
+// N commits stacking NÃ—2 stale skips inside one saturated stretch. One counter
 // ages all legs together; every productive slice resets it, same contract the
 // paced drains carry.
 let authoredDisposeLedgerSkips = 0;
 
 // Place-fallback teardown + detach in one stepped unit: the drain drives the
-// dispose slice first, then clears the children links — clearing first would
+// dispose slice first, then clears the children links â€” clearing first would
 // leave the orphaned subtree unvisited and leak its owner-local GPU records.
 function* detachedFallbackTeardownThenClearSteps(root, state = null) {
   yield* disposeDetachedPlaceFallbackSteps(root, state);
-  try { root.clear(); } catch (_) { /* best effort — drain continues */ }
+  try { root.clear(); } catch (_) { /* best effort â€” drain continues */ }
 }
 
 function disposeDetachedAuthoredCargoCapsule(root, state = null) {
   if (!root) return;
   // The authored-motion driver registers controllers under the entity id; a parked/admission-
   // failed tree must release them the same way the boundary teardown path does. Fenced like
-  // the other detached teardown hooks — a throwing hook must not veto the dispose below.
+  // the other detached teardown hooks â€” a throwing hook must not veto the dispose below.
   if (typeof root.userData?.detachAuthoredMotion === 'function') {
     try { root.userData.detachAuthoredMotion(state); }
     catch (error) { dedupWarn('teardown:authoredMotion', '[partsLibrary] authored-motion detach failed', error); }
   }
   // Authored compositions use cloned batch geometry plus materials marked by the shared-resource
   // policy. Reuse the established detached-place disposer so only owner-local GPU resources
-  // retire — paced on the shared queue so an abandon inside a presented beat no longer pays
+  // retire â€” paced on the shared queue so an abandon inside a presented beat no longer pays
   // the whole traverse+dispose atomically.
   if (queuePacedDetachedTeardown(root, detachedFallbackTeardownThenClearSteps(root, state))) return;
   disposeDetachedPlaceFallback(root, state);
@@ -3808,7 +3875,7 @@ function buildAuthoredCargoCapsuleRoot(entity, record, scene, ownerBoundary) {
   return step.value;
 }
 
-// Stepped twin of the build body — the whole commit used to be one atomic
+// Stepped twin of the build body â€” the whole commit used to be one atomic
 // block (instantiatePart + staticBatch flush + canonicalize traverse +
 // LOD/motion installs) inside the commit continuation. Yields between legs
 // let the async driver pace the build across frames exactly like
@@ -3882,13 +3949,13 @@ function* buildAuthoredCargoCapsuleRootSteps(
   root.userData.authoredWorldScale = scale;
   root.userData.collisionEnvelopeRadius = targetRadius;
   root.userData.visualBounds = {
-    // Committed frame: the recenter above lands authored bounds-center at origin — stamping
+    // Committed frame: the recenter above lands authored bounds-center at origin â€” stamping
     // the authored center would mis-describe the drawn body to every cull/stamp consumer.
     center: sourceOrigin ? [...center] : [0, 0, 0],
     size: boundsSize.map((value) => (Number(value) || 0) * scale),
   };
-  // PQ-195.00: the slot follows the entity's authored body — `place` for the spindle, `pod`
-  // for the capsule — so slot-keyed consumers (loader cache, authoredSlots audits) see one truth.
+  // PQ-195.00: the slot follows the entity's authored body â€” `place` for the spindle, `pod`
+  // for the capsule â€” so slot-keyed consumers (loader cache, authoredSlots audits) see one truth.
   const authoredSlot = authoredPayloadSlotForEntity(entity);
   const authoredSlotMap = { [authoredSlot]: [record.url] };
   root.userData.renderContract = {
@@ -3932,7 +3999,7 @@ export function buildAuthoredStationArchetype(entity, options = {}) {
   if (!entity || entity.type !== 'station') return null;
   const placeFile = placeFileForEntity(entity);
   if (!placeFile) {
-    // PQ-193.12: fail closed. A station with no resolvable authored archetype publishes nothing —
+    // PQ-193.12: fail closed. A station with no resolvable authored archetype publishes nothing â€”
     // the procedural fat-cylinder-plus-hoops body is a defect, not a style, and must never reach
     // the glass as a silent substitute for a designed station.
     const data = entity.data || {};
@@ -4017,7 +4084,7 @@ function buildFallbackStationArchetype(entity, placeFile) {
   group.userData.archetypeGlb = data.archetypeGlb || placeId;
   group.userData.visualRadius = radius;
   group.userData.renderContract = {
-    assetBoundary: 'GLTFKit v1 — station archetype procedural fallback',
+    assetBoundary: 'GLTFKit v1 â€” station archetype procedural fallback',
     gracefulFallback: true,
   };
   const color = fallbackPlaceColor(placeId, data.paletteClass);
@@ -4090,15 +4157,15 @@ function wrapStationArchetypeWithAuthoredPart(entity, fallbackRoot, placeFile, o
   boundary.userData.authoredVisualRoot = 'none-pending-admission';
   boundary.userData.renderContract = {
     ...((fallbackRoot.userData && fallbackRoot.userData.renderContract) || {}),
-    assetBoundary: 'GLTFKit v1 — authored station archetype',
+    assetBoundary: 'GLTFKit v1 â€” authored station archetype',
     gracefulFallback: false,
   };
   stampPendingPlaceVisualBounds(boundary, entity, placeFile);
   // Authored-or-nothing stations must never show the procedural body, but an invisible seat
-  // pops in at commit whenever admission outlasts the runway — the same abstract marker
+  // pops in at commit whenever admission outlasts the runway â€” the same abstract marker
   // contract pending ships get (no substitute identity; the per-frame sync drives it off
   // authoredAssetState). The commit recenters the authored bounds-center onto X,Z origin
-  // (centerAuthoredPlaceRoot) and may yaw the approach channel — the stand-in previews the
+  // (centerAuthoredPlaceRoot) and may yaw the approach channel â€” the stand-in previews the
   // same committed frame or the silhouette teleports at commit.
   installBoundaryResolvingMarker(boundary, entity, {
     standInFile: placeFile,
@@ -4109,7 +4176,7 @@ function wrapStationArchetypeWithAuthoredPart(entity, fallbackRoot, placeFile, o
   let activeRoot = fallbackRoot;
   // Same epoch guard as installPreparedBoundaryPublisher: a swap armed under a
   // superseded admission epoch must self-clear instead of grafting stale geometry.
-  // Re-stamped at request time — residencyOptionsForBoundary mints the epoch the
+  // Re-stamped at request time â€” residencyOptionsForBoundary mints the epoch the
   // armed commit will land under.
   let swapEpoch = boundary.userData.admissionEpoch;
   const setActiveVisualRoot = (next) => {
@@ -4143,8 +4210,8 @@ function wrapStationArchetypeWithAuthoredPart(entity, fallbackRoot, placeFile, o
     if (!shouldAutoTriggerAuthoredUpgrade(options.liveEntity || entity, scene)) return;
     armed = false;
     trigger.onBeforeRender = previousBeforeRender;
-    // onBeforeRender only fires with the fallback root inside the presented frustum — the most
-    // in-frame a pending boundary can be — so the upgrade posts at the visible decode class.
+    // onBeforeRender only fires with the fallback root inside the presented frustum â€” the most
+    // in-frame a pending boundary can be â€” so the upgrade posts at the visible decode class.
     startAuthoredUpgrade(renderer, scene, { admissionVisible: true });
   }
   const startAuthoredUpgrade = (renderer, scene, requestOptions = {}) => {
@@ -4152,16 +4219,23 @@ function wrapStationArchetypeWithAuthoredPart(entity, fallbackRoot, placeFile, o
     const existing = boundary.userData.authoredUpgradePromise;
     if (existing && !authoredReadmissionStatus(state)) {
       if (requestOptions && requestOptions.admissionVisible === true) {
-        regradeJoinedJobAdmissionVisible(
-          upgradeQueueState(scene).byBoundary.get(boundary), { options: requestOptions });
+        const queue = upgradeQueueState(scene);
+        const job = queue.byBoundary.get(boundary);
+        regradeJoinedJobAdmissionVisible(job, { options: requestOptions });
+        if (job?.lifecycle === 'queued' && boundPacketGate(job, authoredRuntimeState())) {
+          scheduleNextUpgradeFrame(queue);
+        }
       }
       return existing;
     }
     if (existing) delete boundary.userData.authoredUpgradePromise;
     if (!renderer || !scene || authoredAdmissionStarted(state)) return null;
+    const runtime = authoredRuntimeFor(scene);
+    if (runtime) authoredRuntimeByBoundary.set(boundary, runtime);
+    else authoredRuntimeByBoundary.delete(boundary);
     const liveEntity = boundaryLiveEntity(boundary, options.liveEntity || entity);
     boundary.userData.authoredAssetState = 'loading';
-    const residency = residencyOptionsForBoundary(liveEntity, boundary, renderer);
+    const residency = residencyOptionsForBoundary(liveEntity, boundary, renderer, scene);
     swapEpoch = boundary.userData.admissionEpoch;
     const upgradeOptions = {
       releaseMode,
@@ -4175,14 +4249,14 @@ function wrapStationArchetypeWithAuthoredPart(entity, fallbackRoot, placeFile, o
       boundary,
       entity: liveEntity,
       run: ({ options: admittedOptions }) => upgradePlaceBoundary(
-        // Whatever interior root is live at request time is the one a commit removes — not the
+        // Whatever interior root is live at request time is the one a commit removes â€” not the
         // original param, which would pin the detached substrate via this closure.
         boundary, activeRoot, liveEntity, placeFile, renderer, scene, admittedOptions, setActiveVisualRoot,
       ),
       renderer,
       options: upgradeOptions,
     })).then((result) => {
-      // A pre-job refusal left 'loading' + a settled promise — restore + re-arm the on-glass
+      // A pre-job refusal left 'loading' + a settled promise â€” restore + re-arm the on-glass
       // trigger so the boundary can be re-requested instead of pinning its stand-in.
       if (result && PRE_JOB_REFUSAL_STATUSES.has(result.status)) {
         restoreBoundaryAfterPreJobRefusal(boundary, result.status);
@@ -4205,7 +4279,7 @@ function wrapStationArchetypeWithAuthoredPart(entity, fallbackRoot, placeFile, o
   const stationed = attachStationHlod(boundary, entity);
   // PQ-193.12: the boundary's only child at wrap time is the hidden diagnostic substrate, so a
   // static-batch pass here could only ever merge invisible placeholder meshes. That merge
-  // fabricated a fresh non-shared BufferGeometry out of shared station primitives — geometry the
+  // fabricated a fresh non-shared BufferGeometry out of shared station primitives â€” geometry the
   // authored-commit cleanup then disposed, corrupting the shared fallback set every other station
   // still relies on for failure controls. The authored GLB root batches itself inside
   // buildPlacePropRoot when it arrives; the hidden substrate keeps its shared primitives intact.
@@ -4226,12 +4300,12 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   const boundary = new THREE.Group();
   boundary.name = `${fallbackRoot.name || 'PlaceProp'}_AuthoredAssetBoundary`;
   // A same-envelope procedural body must stay drawn for the whole admission window
-  // (wrap → commit): hiding it produced a guaranteed pop-in — nothing drew while the
+  // (wrap â†’ commit): hiding it produced a guaranteed pop-in â€” nothing drew while the
   // job queued, decoded, composed, and compiled. That holds for geology skins AND for
   // fx dressing bodies (claim outposts, site relays, POI props), whose procedural body
   // is the same silhouette the entity drew before admission. The commit swaps the
   // fallback out and the fail path already re-shows it. Place props whose temporary is
-  // an empty substrate keep it hidden — PIC-11 publishes no placeholder geometry for a
+  // an empty substrate keep it hidden â€” PIC-11 publishes no placeholder geometry for a
   // missing world-place prop, and an empty root is no stand-in anyway.
   let fallbackHasBody = false;
   fallbackRoot.traverse((object) => { if (object && object.isMesh) fallbackHasBody = true; });
@@ -4239,7 +4313,7 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   if (fallbackHasBody || geologySkin) boundary.userData.authoredPendingFallbackDrawn = true;
   boundary.add(fallbackRoot);
   Object.assign(boundary.userData, fallbackRoot.userData || {});
-  // Per-root shadow bookkeeping is scoped to the subtree it was minted on —
+  // Per-root shadow bookkeeping is scoped to the subtree it was minted on â€”
   // copying it onto the boundary would let the wrong root answer the checked
   // sync's dirty/stamp/park reads and double-count the tally notes seam.
   delete boundary.userData.__spacefaceShadowCasterPolicyV1;
@@ -4255,7 +4329,7 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   if (geologySkin) delete boundary.userData.asteroidInstanceBody;
   boundary.userData.kind = 'place';
   boundary.userData.placeId = entity.data && entity.data.placeId || placeFile.replace(/^places\//, '').replace(/\.glb$/, '');
-  // POI places carry declared authored draw size in data.placeTargetRadius — the compose draws
+  // POI places carry declared authored draw size in data.placeTargetRadius â€” the compose draws
   // the envelope at ~2x it (resolvePlaceDrawScale's poi targetScale), so it is a tight upper
   // bound for the pending-bounds stamp, never overestimating like a census radius would.
   const poiTargetRadius = entity.data && entity.data.poi === true
@@ -4263,6 +4337,10 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   boundary.userData.placeTargetRadius = geologySkin ? entity.radius
     : (Number.isFinite(poiTargetRadius) && poiTargetRadius > 0 ? poiTargetRadius : null);
   boundary.userData.authoredGeologySkin = geologySkin;
+  if (geologySkin) {
+    boundary.userData.geologyTypeId = entity.data.typeId;
+    boundary.userData.geologyTint = entity.data.tint ?? null;
+  }
   // A geology boundary can be re-admitted while its authored replacement is compiling. Keep the
   // readiness proof on the boundary so the renderer can continue drawing the same semantic rock
   // only after this fallback itself has completed compile + residency admission in this context.
@@ -4271,7 +4349,7 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   stampPendingPlaceVisualBounds(boundary, entity, placeFile);
   // An empty substrate is no stand-in: while the authored body queues/decodes/compiles the
   // boundary would draw nothing and pop in at commit. Arm the same resolving marker pending
-  // ships, stations, and capsules carry — it unions into the pending stamp and detaches at
+  // ships, stations, and capsules carry â€” it unions into the pending stamp and detaches at
   // commitAuthoredPlaceBoundary.
   if (!fallbackHasBody && !geologySkin) {
     installBoundaryResolvingMarker(boundary, entity, {
@@ -4288,7 +4366,7 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   boundary.userData.authoredVisualRoot = 'none-pending-admission';
   boundary.userData.renderContract = {
     ...((fallbackRoot.userData && fallbackRoot.userData.renderContract) || {}),
-    assetBoundary: 'GLTFKit v1 — authored world-place prop',
+    assetBoundary: 'GLTFKit v1 â€” authored world-place prop',
     gracefulFallback: false,
   };
 
@@ -4296,7 +4374,7 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   let activeRoot = fallbackRoot;
   // Same epoch guard as installPreparedBoundaryPublisher: a swap armed under a
   // superseded admission epoch must self-clear instead of grafting stale geometry.
-  // Re-stamped at request time — residencyOptionsForBoundary mints the epoch the
+  // Re-stamped at request time â€” residencyOptionsForBoundary mints the epoch the
   // armed commit will land under.
   let swapEpoch = boundary.userData.admissionEpoch;
   const setActiveVisualRoot = (next) => {
@@ -4371,9 +4449,12 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
     }
     if (existing) delete boundary.userData.authoredUpgradePromise;
     if (!renderer || !scene || authoredAdmissionStarted(state)) return null;
+    const runtime = authoredRuntimeFor(scene);
+    if (runtime) authoredRuntimeByBoundary.set(boundary, runtime);
+    else authoredRuntimeByBoundary.delete(boundary);
     const liveEntity = boundaryLiveEntity(boundary, entity);
     boundary.userData.authoredAssetState = 'loading';
-    const residency = residencyOptionsForBoundary(liveEntity, boundary, renderer);
+    const residency = residencyOptionsForBoundary(liveEntity, boundary, renderer, scene);
     swapEpoch = boundary.userData.admissionEpoch;
     const upgradeOptions = {
       releaseMode,
@@ -4381,18 +4462,19 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
       ...residency,
       ...requestOptions,
     };
+    if (geologySkin && foundryPreparationEntities.has(liveEntity)) upgradeOptions.prepareFoundryInstance = true;
     const completion = Promise.resolve(enqueueBoundaryUpgrade(scene, {
       boundary,
       entity: liveEntity,
       run: ({ options: admittedOptions }) => upgradePlaceBoundary(
-        // Whatever interior root is live at request time is the one a commit removes — not the
+        // Whatever interior root is live at request time is the one a commit removes â€” not the
         // original param, which would pin the detached substrate via this closure.
         boundary, activeRoot, liveEntity, placeFile, renderer, scene, admittedOptions, setActiveVisualRoot,
       ),
       renderer,
       options: upgradeOptions,
     })).then((result) => {
-      // A pre-job refusal left 'loading' + a settled promise — restore + re-arm the on-glass
+      // A pre-job refusal left 'loading' + a settled promise â€” restore + re-arm the on-glass
       // trigger so the boundary can be re-requested instead of pinning its stand-in.
       if (result && PRE_JOB_REFUSAL_STATUSES.has(result.status)) {
         restoreBoundaryAfterPreJobRefusal(boundary, result.status);
@@ -4431,7 +4513,7 @@ function authoredAdmissionStarted(state) {
 
 // The committed half of authoredAdmissionStarted: every status whose boundary already shows
 // committed content (authored or a committed fallback). A released-but-wedged job sitting on
-// one of these states must keep its abort exemption — re-admission would hide drawn content.
+// one of these states must keep its abort exemption â€” re-admission would hide drawn content.
 function authoredCommittedBoundaryStatus(state) {
   return state === 'authored'
     || state === 'authored-prepared'
@@ -4476,7 +4558,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
   handoffBootstrapIfCovered(renderer);
   if (record && boundary.userData && record.bounds) {
     // The pending substrate still classifies by presence radius until the authored body
-    // lands — stamp the envelope the compose is about to draw at, so glass/runway tests
+    // lands â€” stamp the envelope the compose is about to draw at, so glass/runway tests
     // measure the incoming body (often 2-4x the collider) during the compile window. This
     // overwrites the queue-window estimate stamped at boundary build.
     const size = Array.isArray(record.bounds.size) ? record.bounds.size : null;
@@ -4573,7 +4655,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
     );
   }
   // Post-build stale re-gate: the async build returned a prepared root while a
-  // newer admission owns the boundary — stamping visualBounds or registering
+  // newer admission owns the boundary â€” stamping visualBounds or registering
   // the prepared admission would leak the parked tree and stomp the live run's
   // fields. Dispose only this run's authored root; the residency release is
   // epoch-scoped so a live run's pins stay.
@@ -4586,7 +4668,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
     releaseBoundaryResidency(renderer, boundary, 'place-build-stale', options.admissionEpoch);
     return false;
   }
-  // The pre-compose stamp covers only the base record — re-stamp from the composed root's
+  // The pre-compose stamp covers only the base record â€” re-stamp from the composed root's
   // measured envelope so the compile-window grading sees the body's true drawn reach
   // (base + overlay + extensions), not the under-covering record estimate.
   if (authored.root && authored.root.userData && authored.root.userData.visualBounds) {
@@ -4596,7 +4678,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
       size: measured.size.slice(),
     };
   } else {
-    // No measured envelope on the authored root — drop the marker/pre-compose stamp so the
+    // No measured envelope on the authored root â€” drop the marker/pre-compose stamp so the
     // committed body classifies from lazy measurement instead of the pending envelope.
     delete boundary.userData.visualBounds;
   }
@@ -4612,7 +4694,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
       await disposePreparedShipBoundaryResources(boundary, authored, options.admissionEpoch);
       authoredDisposed = true;
     } finally {
-      // A disposal throw must not strand the registry entry — it pins the boundary and the
+      // A disposal throw must not strand the registry entry â€” it pins the boundary and the
       // whole prepared tree as a strong key/value in sceneState.preparedAuthoredRoots.
       unregisterPreparedAuthoredAdmission(authored);
     }
@@ -4625,7 +4707,26 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
   boundary.userData.authoredAssetState = 'compiling-pipelines';
   const completeAdmission = async () => {
     try {
-      await prepareAuthoredVisualPipelines(authored.root, options);
+      const generation = currentResidencyContextGeneration();
+      const result = await prepareAuthoredVisualPipelines(authored.root, {
+        ...options,
+        deferFoundryColor: options.prepareFoundryInstance === true && options.deferBoundaryPublication === true,
+      });
+      if (options.prepareFoundryInstance === true && options.deferBoundaryPublication === true
+          && result?.pipelines && !result.pipelines.skipped && !result.pipelines.incomplete
+          && result.pipelines.ok !== false && !result.pipelines.contextLost
+          && result?.gpuResidency && !result.gpuResidency.skipped && !result.gpuResidency.incomplete
+          && result.gpuResidency.ok !== false && !result.gpuResidency.contextLost
+          && (authored.root.userData.sfAdmittedOnce === true
+            || typeof result.gpuResidency.touchDeferredFoundryColor === 'function')) {
+        preparedFoundryInstanceReceipts.set(boundary, {
+          authored, record, scene, renderer, generation, epoch: options.admissionEpoch,
+          touch: options.touchAuthoredExactTarget, isActive: options.isResidencyOwnerActive,
+          touchDeferredColor: result.gpuResidency.touchDeferredFoundryColor,
+          gl: renderer.getContext?.(), environment: scene.environment,
+          signature: authoredBoundaryPreparationSignature(renderer, options.state || options.getAuthoredRuntimeState?.() || authoredRuntimeState(), generation),
+        });
+      }
     } catch (error) {
       try {
         await ((installedPreparedDisposer ? installedPreparedDisposer()
@@ -4708,14 +4809,14 @@ function failAuthoredPlaceAdmission(
   assertQueuedAuthoredAdmissionActive(options, 'before-place-failure');
   const admissionEntity = options.admissionEntity || entity;
   // A stale run's fail legs are bookkeeping-only: the epoch-scoped release frees its own pins,
-  // but every verdict write — readmission mark, same-semantic-fallback settle, 'unavailable' —
+  // but every verdict write â€” readmission mark, same-semantic-fallback settle, 'unavailable' â€”
   // would stomp the live admission's committed state or burn its retry budget.
   if (staleAuthoredRunVerdict(boundary, options || {})) {
     if (!flags.residencyReleased) releaseBoundaryResidency(renderer, boundary, reason, options && options.admissionEpoch);
     return false;
   }
   // Owner died mid-admission but the boundary stayed mounted (kept-GPU save recook). The abort
-  // is a lifecycle event, not a content verdict — leave the boundary re-requestable so the
+  // is a lifecycle event, not a content verdict â€” leave the boundary re-requestable so the
   // restored entity's reattach admits it instead of stranding a required shell at 'unavailable'.
   // The residency release runs only on the terminal path: a released owner can never decode.
   if (boundary.parent && admissionOwnerInactive(options, admissionEntity, error)) {
@@ -4736,7 +4837,12 @@ function failAuthoredPlaceAdmission(
     boundary.userData.authoredFallbackActive = true;
     boundary.userData.authoredVisualRoot = 'procedural-geology-fallback';
     boundary.userData.authoredFallbackReason = reason;
-    if (error?.message) boundary.userData.authoredFallbackMessage = error.message;
+    if (error?.message) {
+      const resize = error.__sfBufferResizeDiagnostic;
+      boundary.userData.authoredFallbackMessage = resize
+        ? `${error.message} Cached ${resize.expectedByteLength} bytes, current ${resize.actualByteLength} bytes.`
+        : error.message;
+    }
     boundary.userData.renderContract = {
       ...(fallbackRoot.userData.renderContract || boundary.userData.renderContract || {}),
       assetBoundary: 'same-semantic procedural geology fallback',
@@ -4762,7 +4868,7 @@ function failAuthoredPlaceAdmission(
     ? 'none-pipeline-failed'
     : (reason.includes('build') ? 'none-build-failed' : 'none-load-failed');
   setPresentationAdmission(admissionEntity, PRESENTATION_ADMISSION.unavailable);
-  // Verbatim per entity — the warn carries this asset's own detail (defId/
+  // Verbatim per entity â€” the warn carries this asset's own detail (defId/
   // assetRef); dedup'ing under a shared site key suppresses distinct failures.
   if (error) console.warn('[partsLibrary] authored place admission failed; no substitute visual published', error);
   return false;
@@ -4774,7 +4880,7 @@ export async function commitAuthoredPlaceBoundary(
 ) {
   // A validated place record is the sole presentation authority. The hidden substrate never appears
   // in play, so there is no placeholder frame or blue-clay-to-authored identity swap.
-  // Each contiguous leg debits the shared paced ledger — the freeze stretch, the atomic
+  // Each contiguous leg debits the shared paced ledger â€” the freeze stretch, the atomic
   // graft+publish tail and the deferred dispose all land in inter-present windows other
   // slicers budget against.
   let commitLegStarted = monotonicNow();
@@ -4789,7 +4895,7 @@ export async function commitAuthoredPlaceBoundary(
       notePacedFrameSpend(monotonicNow() - commitLegStarted);
       if (freezeStep.done) break;
       await waitForAuthoredAdmission(options.yieldToNextPresent(), options);
-      // Restamp after the wait — an inter-present pause is not ledger spend.
+      // Restamp after the wait â€” an inter-present pause is not ledger spend.
       commitLegStarted = monotonicNow();
     }
   } else {
@@ -4798,7 +4904,7 @@ export async function commitAuthoredPlaceBoundary(
     commitLegStarted = monotonicNow();
   }
   freezeStaticTransformRootMarked(authored.root);
-  // Post-yield stale re-gate: the freeze legs above span presented frames —
+  // Post-yield stale re-gate: the freeze legs above span presented frames â€”
   // a re-admission (epoch flip), stall-abort, owner death, or boundary detach
   // landing mid-freeze must not graft this run's root over the live epoch's
   // boundary. Mirrors the caller's pre-commit gate + the ship commit's
@@ -4816,7 +4922,7 @@ export async function commitAuthoredPlaceBoundary(
   detachBoundaryResolvingMarker(boundary);
   boundary.remove(fallbackRoot);
   boundary.add(authored.root);
-  // The swap mutated the tree under no park key — a withheld/parked verdict
+  // The swap mutated the tree under no park key â€” a withheld/parked verdict
   // keyed on the fallback subtree stays stale until the recheck backstop
   // (~100-1000 syncs). Same convention as the LOD-family seams below.
   invalidateShadowCasterPolicy(boundary);
@@ -4838,9 +4944,9 @@ export async function commitAuthoredPlaceBoundary(
   const publish = () => {
     const layoutGuard = authored.root.userData.ceresCradleLayoutGuard;
     if (layoutGuard && !layoutGuard.publish(admissionEntity, authoredRuntimeState() || undefined)) return false;
-    // Same residual-link guard as the ship commit: the exact-target prepare ran while this
-    // root was detached, so pay any leftover variant here rather than in a presented pass.
-    if (typeof options.touchAuthoredExactTarget === 'function') {
+    // The reserve awaits the attached-root touch before it can transfer ownership. Normal place
+    // admission still kicks the exact-target touch here after grafting the detached composition.
+    if (!preparedFoundryInstanceReceipts.has(boundary) && typeof options.touchAuthoredExactTarget === 'function') {
       try { options.touchAuthoredExactTarget(authored.root); }
       catch (error) {
         dedupWarn('partsLibrary:place-publish-touch', '[partsLibrary] place publish touch failed', admissionEntity && admissionEntity.id, error);
@@ -4853,12 +4959,12 @@ export async function commitAuthoredPlaceBoundary(
       recordLatchAuthoredSource(boundary, authored.root.userData.latchNineAuthoredSource);
     }
     boundary.userData.authoredAssetState = 'authored';
-    // Provably-linked program set — same-family boundaries can now take the resident
+    // Provably-linked program set â€” same-family boundaries can now take the resident
     // fast lane instead of re-pacing the serial queue.
-    noteCanonicalProgramsLinked(authored.root);
+    if (!preparedFoundryInstanceReceipts.get(boundary)?.touchDeferredColor) noteCanonicalProgramsLinked(authored.root);
     // Same commit-tail stamp as the ship/cargo publishes: keep the first
     // envelope measure out of the presented cull pass (bounds-carrying rows
-    // skip it — only the pad stamps).
+    // skip it â€” only the pad stamps).
     primeDrawnCullStamps(boundary);
     if (typeof options.onSwap === 'function') {
       try { options.onSwap({ boundary, root: authored.root, authoredRoot: authored.root, entity: admissionEntity, authoredParts: authored.authoredParts, fallback: fallbackRoot }); }
@@ -4880,14 +4986,14 @@ export async function commitAuthoredPlaceBoundary(
   } else {
     publish();
   }
-  // The graft + publish tail above is the atomic mount span — debit it before the
+  // The graft + publish tail above is the atomic mount span â€” debit it before the
   // dispose's deferred yield so the ledger prices this present correctly.
   notePacedFrameSpend(monotonicNow() - commitLegStarted);
-  // Same seam as the ship commit: the fallback teardown walks the whole subtree —
+  // Same seam as the ship commit: the fallback teardown walks the whole subtree â€”
   // defer it past a presented frame when the flight-mode stage gate is on. The graft
   // already detached the fallback, so the dispose must run even when the yield
-  // rejects (admission abort) — nothing else owns the detached subtree. The
-  // ledger stamp moves inside the finally so the wait itself isn't charged —
+  // rejects (admission abort) â€” nothing else owns the detached subtree. The
+  // ledger stamp moves inside the finally so the wait itself isn't charged â€”
   // only the dispose's real cost belongs to the resume frame.
   try {
     if (options.yieldBetweenGpuStages === true && typeof options.yieldToNextPresent === 'function') {
@@ -4899,7 +5005,7 @@ export async function commitAuthoredPlaceBoundary(
       const disposeIter = disposeDetachedPlaceFallbackSteps(fallbackRoot, options.state);
 
       for (;;) {
-        // Consult the wallet before minting the next slice — K concurrent
+        // Consult the wallet before minting the next slice â€” K concurrent
         // commit disposes otherwise stack their first slices inside the same
         // presented beat. The drain's aging bound keeps a saturated stretch
         // from starving reclaim outright.
@@ -4912,7 +5018,7 @@ export async function commitAuthoredPlaceBoundary(
         }
         const disposeStep = disposeIter.next();
         authoredDisposeLedgerSkips = 0;
-        // Per-slice debit with the restamp after the wait — a multi-present
+        // Per-slice debit with the restamp after the wait â€” a multi-present
         // dispose charges its real work, not the spans between presents.
         notePacedFrameSpend(monotonicNow() - commitLegStarted);
         commitLegStarted = monotonicNow();
@@ -4932,15 +5038,15 @@ export async function commitAuthoredPlaceBoundary(
 /**
  * Queue-window visual classification for a pending place boundary. The exact record bounds are
  * only knowable after the GLB resolves, but the queue wait is precisely when rung ordering
- * decides anything — a packaged prop whose drawn size far exceeds its collider would classify
+ * decides anything â€” a packaged prop whose drawn size far exceeds its collider would classify
  * at presence radius for the whole wait and sit behind real glass jobs while its stand-in
- * draws. When a target radius is declared, the compose draws the envelope at ~2× it regardless
+ * draws. When a target radius is declared, the compose draws the envelope at ~2Ã— it regardless
  * of authored units, so that envelope is stamped here; the exact record bounds overwrite the
  * estimate in upgradePlaceBoundary.
  */
 function stampPendingPlaceVisualBounds(boundary, entity, placeFile) {
   if (!boundary || !boundary.userData || boundary.userData.visualBounds) return;
-  // The compose resolves the same file — claimSpecId/claimOwned outrank the entity id chain
+  // The compose resolves the same file â€” claimSpecId/claimOwned outrank the entity id chain
   // in placeFileForEntity, so key the stamp off the resolved stem, not the entity. A claim
   // site's landmark rock row would otherwise classify the committed outpost ~5-12x under.
   const resolvedStem = placeFileStem(placeFile);
@@ -4952,20 +5058,24 @@ function stampPendingPlaceVisualBounds(boundary, entity, placeFile) {
       center: [0, 0, 0],
       size: [diameter, diameter, diameter],
     };
-    // The commit resolves targetScale = diameter/envelope on the record's longest axis —
+    // The commit resolves targetScale = diameter/envelope on the record's longest axis â€”
     // the fit basis, not the X stamp, is the honest stand-in claim: X-slim records
     // (Z-dominant places like the Resonant Cathedral) would otherwise draw a marker
-    // diameter wide for a body committing at diameter·x0/max. When the unioned committed
-    // extent outgrows the radius (rotated/offset garnish), arm the fit at that extent —
+    // diameter wide for a body committing at diameterÂ·x0/max. When the unioned committed
+    // extent outgrows the radius (rotated/offset garnish), arm the fit at that extent â€”
     // a resident stand-in must not under-draw the marker it replaces.
     const row = stampRow;
     const size = row && row.bounds && row.bounds.size;
+    // Some postcard landmarks have no model-truth row. Once a previous compose has
+    // measured one, use that authored envelope instead of scaling it by diameter/epsilon.
+    const measured = resolvedStem && measuredPlaceAuthoredBounds.get(resolvedStem);
+    const envelopeSize = Array.isArray(size) ? size : measured && measured.size;
     const committedScaleGuess = resolvePlaceDrawScale(entity && entity.data || {}, {
       entity,
       targetRadius,
-      authoredEnvelope: Array.isArray(size)
-        ? Math.max(1e-6, ...size.map((value) => Number(value) || 0))
-        : 1e-6,
+      authoredEnvelope: Array.isArray(envelopeSize)
+        ? Math.max(1e-6, ...envelopeSize.map((value) => Number(value) || 0))
+        : 1,
       censusScale: placeDrawScaleFromRow(row, entity),
     });
     const measuredSize = measuredCommittedSize(resolvedStem, committedScaleGuess);
@@ -4997,14 +5107,14 @@ function stampPendingPlaceVisualBounds(boundary, entity, placeFile) {
     return;
   }
   // Boundaries that declare no authored target radius (every archetype station, every non-POI
-  // place) would classify at presence radius for the whole queue wait — drawn envelopes run
+  // place) would classify at presence radius for the whole queue wait â€” drawn envelopes run
   // ~2-8x presence per the model-truth census, so the same measured bounds x draw-scale pair
   // buildPlacePropRoot resolves is stamped here instead. Static data: no decode needed.
   const row = stampRow;
   const size = row && row.bounds && row.bounds.size;
   const data = entity && entity.data || {};
   // Same resolver the commit stamp uses: for a world-site root the authored placeScale wins over
-  // the census ratio (the D54 override) — stamping the census scale here would classify the
+  // the census ratio (the D54 override) â€” stamping the census scale here would classify the
   // boundary at a fraction of its drawn size for the whole queue wait. The census envelope only
   // feeds the non-poi targetScale term, which loses to worldSiteScale/censusScale as intended.
   const scale = resolvePlaceDrawScale(data, {
@@ -5035,8 +5145,8 @@ function stampPendingPlaceVisualBounds(boundary, entity, placeFile) {
 
 // Pending-place envelope stamp, committed frame. centerAuthoredPlaceRoot recenters the
 // record's authored bounds-center onto X,Z origin at commit (the measured compose stamp then
-// re-verifies) — every pending stamp must describe that same frame or the classified envelope
-// sits s·b_c off the silhouette it covers and shifts again at commit.
+// re-verifies) â€” every pending stamp must describe that same frame or the classified envelope
+// sits sÂ·b_c off the silhouette it covers and shifts again at commit.
 function stampPendingCommittedVisualBounds(boundary, stampedBounds, authoredCenter, scale) {
   const recenterCenter = authoredCenter;
   boundary.userData.visualBounds = {
@@ -5049,7 +5159,7 @@ function stampPendingCommittedVisualBounds(boundary, stampedBounds, authoredCent
     ],
     size: stampedBounds.size.map((value) => Math.max(0, (Number(value) || 0) * scale)),
   };
-  // The scaled stamp's X extent IS the committed drawn X — record it before the resolving
+  // The scaled stamp's X extent IS the committed drawn X â€” record it before the resolving
   // marker union swells the stamp, so stand-in sizing claims the authored basis.
   const committedX = Number(stampedBounds.size[0]) * scale;
   if (Number.isFinite(committedX) && committedX > 0) {
@@ -5058,10 +5168,10 @@ function stampPendingCommittedVisualBounds(boundary, stampedBounds, authoredCent
 }
 
 // Place draw-scale resolution. A POI's declared draw size (placeTargetRadius, else placeScale)
-// is authored placement intent and outranks the census radius ratio — the POI's entity radius is
+// is authored placement intent and outranks the census radius ratio â€” the POI's entity radius is
 // its gameplay footprint, not the monument's authored scale. The same holds for world-site roots:
 // they carry placeScale = manifest visualRoot.initialScale while entity.radius is the site's
-// visualRadius footprint — applying the census ratio there blew the Wreck Cathedral out to ~30x
+// visualRadius footprint â€” applying the census ratio there blew the Wreck Cathedral out to ~30x
 // authored (D54).
 export function resolvePlaceDrawScale(data, { targetRadius, authoredEnvelope, censusScale, entity = null }) {
   const physical = orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data);
@@ -5084,7 +5194,7 @@ export function resolvePlaceDrawScale(data, { targetRadius, authoredEnvelope, ce
 
 const _composedPlaceBoundsExpand = new THREE.Box3();
 
-// Stepped twin of `box.setFromObject(root, precise=false)` — the union is
+// Stepped twin of `box.setFromObject(root, precise=false)` â€” the union is
 // order-free so an explicit-stack DFS reproduces it identically while the
 // station-scale walk paces inside the build leg's yield budget.
 function* expandComposedPlaceBoundsSteps(root, box) {
@@ -5110,8 +5220,8 @@ function* expandComposedPlaceBoundsSteps(root, box) {
 }
 
 // Measured committed envelopes per resolved file stem, in authored units (committed
-// size ÷ resolvePlaceDrawScale). The pending stamp's record/census estimate covers only the
-// base part — faction overlays, depth-prepass batches, approach yaw, and authored extensions
+// size Ã· resolvePlaceDrawScale). The pending stamp's record/census estimate covers only the
+// base part â€” faction overlays, depth-prepass batches, approach yaw, and authored extensions
 // draw past it (station_helios draws ~549x420 against a ~180 record stamp). Once any instance
 // of a stem has committed, its measured envelope is the honest arm for the next pending seat;
 // stored in authored units so a sibling at a different draw scale still arms correctly, and
@@ -5127,7 +5237,7 @@ function measuredCommittedSize(stem, scale) {
   return measured.size.map((value) => (Number(value) || 0) * scale);
 }
 
-// The stored center is committed-frame too — a size-only union can under-cover a
+// The stored center is committed-frame too â€” a size-only union can under-cover a
 // compose whose measured box sits off the stamped center, so the union runs on
 // corners (min/max per axis) and derives both fields.
 function unionMeasuredVisualBounds(vb, measured, scale) {
@@ -5159,7 +5269,7 @@ function buildPlacePropRoot(entity, record, scene, ownerBoundary, options = {}) 
   return step.value;
 }
 
-// Stepped twin of the place build — station/place authored upgrades used to
+// Stepped twin of the place build â€” station/place authored upgrades used to
 // pay the whole compose (two instantiatePart calls incl. the overlay,
 // staticBatch flush, canonicalize traverse, center/install/Lod/motion legs)
 // atomically inside the commit continuation, mid-approach inside live
@@ -5203,7 +5313,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
     separateMaterialsForInstancing: isInstancableStaticProp,
   });
   const authoredLength = Math.max(record.bounds && record.bounds.size && record.bounds.size[0] || 1, 1e-6);
-  // Key the census scale off the resolved record's file stem — claimSpecId/claimOwned picks
+  // Key the census scale off the resolved record's file stem â€” claimSpecId/claimOwned picks
   // a different file than the entity id chain predicts, and the claim row's own radius
   // reference is the honest scale basis (a claim landmark rock over-scales ~20%).
   const censusRow = modelTruthRow(placeFileStem(record && record.url)) || modelTruthRowForEntity(entity);
@@ -5237,7 +5347,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
     // Row 512: canonical-shell kits are authored inside a station-envelope box. Wrap the
     // instantiate in a fit group that stretches the kit's measured bounds per-axis onto
     // this resolved archetype's authored bounds x the fit margin, centred on the same
-    // authored centre — so one kit dresses all seven archetypes and still orbits proud
+    // authored centre â€” so one kit dresses all seven archetypes and still orbits proud
     // of each one's silhouette. Authored Helios overlays share the hub's authored space
     // already and instantiate flat like any second record.
     const overlayFile = stationOverlayFileForEntity(options.admissionEntity || entity);
@@ -5337,7 +5447,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
       : 'SOCKET_* markers remain available for debug/probes; world-place props are non-sim scenery',
   };
   // Re-stamp the committed envelope from the measured composed root: record.bounds covers only
-  // the base part — the faction overlay, depth-prepass batches, approach yaw, and authored
+  // the base part â€” the faction overlay, depth-prepass batches, approach yaw, and authored
   // extensions draw past it (station_helios draws ~549x420 against a ~180 record stamp).
   // entityVisualCullRadius prefers the stamp over its own lazy measurement, so an
   // under-covering stamp would classify the biggest on-glass bodies at a fraction of their
@@ -5399,7 +5509,7 @@ function* specializeClaimRelayOpaqueMaterials(root, placeId) {
         if (!source) return source;
         let variant = variants.get(source);
         if (!variant) {
-          // Preserve the source's shader hooks — a bare clone() drops own-property
+          // Preserve the source's shader hooks â€” a bare clone() drops own-property
           // onBeforeCompile, and installSingleSamplePackedOrmShader would then capture the
           // dropped default as its chain target instead of the real patch.
           variant = cloneMaterialPreservingShaderHooks(source);
@@ -5435,18 +5545,18 @@ function* specializeClaimRelayOpaqueMaterials(root, placeId) {
 
 // Authored approach-channel registration. Some authored station packages draw their real
 // open flight lane at a fixed bearing inside the GLB, while the collision corridor that
-// lane must serve is stamped per-station (data.corridorBearingDeg → proxy ring gap,
+// lane must serve is stamped per-station (data.corridorBearingDeg â†’ proxy ring gap,
 // capture lane, berth, autopilot routing). When the two disagree the corridor runs under
 // solid roof and the hull vanishes for the whole approach. Rotate the authored city about
 // its visual center so the drawn channel lands on the effective corridor bearing.
 // Values are the bearing (deg, world atan2(z,x) convention) of the package's open channel,
-// measured on the real meshes — see scripts/probe-station-occlusion.mjs SF_OCCL_MAP.
+// measured on the real meshes â€” see scripts/probe-station-occlusion.mjs SF_OCCL_MAP.
 const AUTHORED_APPROACH_CHANNEL_DEG = Object.freeze({
   place_station_trade_hub: 250,
 });
 
 // The committed approach-yaw for a station placeId, or null when none applies. Shared by the
-// compose (installAuthoredApproachYaw) and the pending stand-in arm — the marker must draw
+// compose (installAuthoredApproachYaw) and the pending stand-in arm â€” the marker must draw
 // the same yawed silhouette it previews or the approach-channel body snaps at commit.
 function authoredApproachYawDegFor(entity, placeId) {
   const channelDeg = AUTHORED_APPROACH_CHANNEL_DEG[placeId];
@@ -5465,7 +5575,7 @@ function installAuthoredApproachYaw(root, entity, placeId) {
   const yawDeg = authoredApproachYawDegFor(entity, placeId);
   if (yawDeg == null) return;
   // Empirically verified on the live renderer: positive rotation.y moves an
-  // authored-bearing-β feature to world bearing β + α in this transform chain.
+  // authored-bearing-Î² feature to world bearing Î² + Î± in this transform chain.
   root.rotation.y = yawDeg * (Math.PI / 180);
   root.userData.authoredApproachYawDeg = yawDeg;
 }
@@ -5602,13 +5712,13 @@ function* installWreckCathedralOpaqueDepthPrepass(root, placeId, bindings) {
 
 // Stations are the measured overdraw hotspot (see design/perf/w4-depthprepass-REPORT.md):
 // the approach pose stacks ~3.7 opaque layers per covered pixel. The engine disables the
-// default opaque painter sort (`setOpaqueSort(() => 0)` in renderer.js — opaque draw order
+// default opaque painter sort (`setOpaqueSort(() => 0)` in renderer.js â€” opaque draw order
 // is scene-traversal order, and renderOrder is dead config), so ordering must be structural:
 // each prepass mesh is PREPENDED to index 0 of the highest ancestor whose transform chain
-// stays static (the place root in practice), drawing before every sibling subtree —
-// including its own source — without reordering existing children.
+// stays static (the place root in practice), drawing before every sibling subtree â€”
+// including its own source â€” without reordering existing children.
 // Visibility syncs through the same binding buckets the source joins (LOD, damage
-// secondary) via cloned tags; only bulkiest occluders participate — greebles, hooks,
+// secondary) via cloned tags; only bulkiest occluders participate â€” greebles, hooks,
 // transparent canopies, and collision hulls fall through the eligibility gates below.
 const STATION_DEPTH_PREPASS_MIN_WORLD_RADIUS = 40;
 let stationOpaqueDepthPrepassMaterial = null;
@@ -5661,7 +5771,7 @@ function stationDepthPrepassDynamicNode(object) {
 
 function stationDepthPrepassScope(source, root) {
   // The copied local matrix is only valid while every node between the attach parent and
-  // the source stays static — climb to the last ancestor before the first dynamic link.
+  // the source stays static â€” climb to the last ancestor before the first dynamic link.
   let scope = source.parent;
   while (scope && scope !== root && !stationDepthPrepassDynamicNode(scope)) {
     scope = scope.parent;
@@ -5687,7 +5797,7 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
         && !(geometry.morphAttributes && Object.keys(geometry.morphAttributes).length)) {
         const tags = object.userData?.spacefaceTags || {};
         if (object.visible !== false || tags.lod) {
-          // A prepass sibling copies the source's local matrix once — only meshes whose own
+          // A prepass sibling copies the source's local matrix once â€” only meshes whose own
           // transform never animates qualify (the same markers shouldFreezeStaticChild uses).
           if (!(tags.drive || tags.motionGroup || object.userData?.animated || object.userData?.hlod
             || object.userData?.updateRuntimeState || object.userData?.updateDriveState)) {
@@ -5735,7 +5845,7 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
     if (!eligibleGroups.length) continue;
     let depthGeometries;
     if (eligibleGroups.length === groups.length) {
-      // Whole mesh qualifies — draw the source geometry verbatim, zero extra buffers.
+      // Whole mesh qualifies â€” draw the source geometry verbatim, zero extra buffers.
       depthGeometries = [geometry];
     } else if (geometry.index?.array) {
       const index = geometry.index;
@@ -5754,7 +5864,7 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
       view.userData.spacefaceStationDepthIndexView = true;
       depthGeometries = [view];
     } else {
-      // Non-indexed groups are contiguous vertex ranges — one drawRange view per eligible run.
+      // Non-indexed groups are contiguous vertex ranges â€” one drawRange view per eligible run.
       depthGeometries = eligibleGroups.map((group) => {
         const view = new THREE.BufferGeometry();
         view.setAttribute('position', geometry.getAttribute('position'));
@@ -5766,7 +5876,7 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
       }).filter((view) => view.drawRange.count > 0);
       if (!depthGeometries.length) continue;
     }
-    // Attach into the highest ancestor whose transform chain to the source is static —
+    // Attach into the highest ancestor whose transform chain to the source is static â€”
     // the earlier the prepass draws, the more overlapping geometry it rejects.
     const scope = stationDepthPrepassScope(source, root);
     const local = new THREE.Matrix4();
@@ -5793,7 +5903,7 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
         spacefacePartUrls: source.userData?.spacefacePartUrls,
         spacefaceTags: tags,
       };
-      // Traversal order is draw order — prepend before every other subtree in the scope.
+      // Traversal order is draw order â€” prepend before every other subtree in the scope.
       scope.add(prepass);
       scope.children.splice(scope.children.indexOf(prepass), 1);
       scope.children.unshift(prepass);
@@ -6054,7 +6164,7 @@ function specializeWreckCathedralClosedSurfaces(sources) {
       if (open) retainedDoubleSideRoles.add(role);
       let variant = variants.get(material);
       if (!variant) {
-        // Preserve the source's shader hooks — a bare clone() drops own-property
+        // Preserve the source's shader hooks â€” a bare clone() drops own-property
         // onBeforeCompile, and the packed-ORM installer would then capture the dropped
         // default as its chain target instead of the real patch.
         variant = cloneMaterialPreservingShaderHooks(material);
@@ -6103,16 +6213,16 @@ export function buildFallbackPlaceProp(entity, placeFile = '') {
   group.userData.kind = 'place';
   group.userData.placeId = placeId;
   group.userData.renderContract = {
-    assetBoundary: 'GLTFKit v1 — authored world-place prop fallback',
+    assetBoundary: 'GLTFKit v1 â€” authored world-place prop fallback',
     gracefulFallback: true,
   };
-  // Alien Ecology program (doc 03): the infestation kit is procedural-only for the slice —
+  // Alien Ecology program (doc 03): the infestation kit is procedural-only for the slice â€”
   // `alien_growth_<module>` placeIds resolve to organic geometry instead of an empty group.
   if (placeId.startsWith('alien_growth_')) {
     group.add(buildAlienGrowthProp(placeId, data.scale ? data.scale * 10 : entity && entity.radius));
   }
   // Verge-Layer machine layer (doc 07): `machine_<prop>` placeIds resolve to pale-metal
-  // machine geometry — procedurally distinct from the organic kit on purpose.
+  // machine geometry â€” procedurally distinct from the organic kit on purpose.
   if (placeId.startsWith('machine_')) {
     group.add(buildMachineProp(placeId, data.scale ? data.scale * 10 : entity && entity.radius));
   }
@@ -6142,7 +6252,7 @@ function getFallbackStationSparGeometry() {
 // Hidden bounds/debug proxy: identical on every composed hull, so one shared box uploads once
 // and the residency census stamps a single resident buffer for the whole fleet. Both shared
 // flags ride on it (owner-local sets check spacefaceSharedFallback, teardown traversals check
-// spacefaceSharedAsset) and dispose is a no-op — a retiring hull must never kill it.
+// spacefaceSharedAsset) and dispose is a no-op â€” a retiring hull must never kill it.
 function getBoundsProxyGeometry() {
   if (!boundsProxyGeometry) {
     boundsProxyGeometry = markSharedFallbackGeometry(new THREE.BoxGeometry(1.8, 0.72, 1.18));
@@ -6153,7 +6263,7 @@ function getBoundsProxyGeometry() {
 }
 
 // Shared fallbacks are module-lifetime objects: owner-local sets skip them by flag and any
-// teardown path that disposes blind (flight-template finalize included) hits the no-op —
+// teardown path that disposes blind (flight-template finalize included) hits the no-op â€”
 // a retiring owner or evicted template must never take a shared buffer down with it.
 function markSharedFallbackGeometry(geometry) {
   geometry.userData = { ...(geometry.userData || {}), spacefaceSharedFallback: true };
@@ -6225,18 +6335,18 @@ function placeFileForEntity(entity) {
     // The family maps are flag-gated so random dressing rows cannot leak into kit/wreck bodies.
     // Authored set pieces are the opposite case: a POI or world one-off that NAMES a family body
     // was placed deliberately (the great tanker in Helios, the resonant cathedral gantry), so the
-    // placement flags admit them — otherwise they spawn as permanently invisible markers.
+    // placement flags admit them â€” otherwise they spawn as permanently invisible markers.
     // Stations are excluded: their own type-total fallback below owns station bodies, and a
     // landmark station must never resolve as a dressing prop.
     // CR-BERTH-1: a faction-berth piece (crib row or consigned hulk) is a deliberately authored
-    // placement the same way — admit it on a berthId that resolves to a real authored berth row,
+    // placement the same way â€” admit it on a berthId that resolves to a real authored berth row,
     // not a bare truthy key (job payloads stamp unrelated berth ids on their own data).
     const authoredSetPiece = entity.type !== 'station'
       && (data.worldOneOff === true || data.landmark === true || data.poi === true
         || (data.berthId != null && !!factionBerthById(data.berthId)));
     // The Tally Three body is the Ceres assessor's by default (isTallyThreeAssessor above) and is
     // deliberately absent from the general place maps so random dressing cannot borrow it. An
-    // authored placement that NAMES it — the Variance Pier's crib at Sedna — was placed on purpose,
+    // authored placement that NAMES it â€” the Variance Pier's crib at Sedna â€” was placed on purpose,
     // so it resolves; without this the pier's paper-trail machine was an invisible prop.
     if (authoredSetPiece && id === 'place_tally_three') return TALLY_THREE_PLACE_FILE;
     if (data.everydaySpaceKit === true || authoredSetPiece) {
@@ -6271,19 +6381,19 @@ function placeFileForEntity(entity) {
 
 // A request deduped onto a still-queued job may carry urgency the first ask did not (the
 // decode-runway kick's residencyRole). The job's priority already re-grades at admit, so
-// merge only caller-provided option fields — undefined never clobbers, and a frozen or
+// merge only caller-provided option fields â€” undefined never clobbers, and a frozen or
 // admitted job's bag is left alone.
 function mergeQueuedJobOptions(queuedJob, request) {
   const target = queuedJob && queuedJob.options;
   const incoming = request && request.options;
   if (!target || !incoming || !Object.isExtensible(target)) return;
   for (const optionKey of Object.keys(incoming)) {
-    // admissionEpoch is boundary-scoped — a merge can join a different boundary's job (the
+    // admissionEpoch is boundary-scoped â€” a merge can join a different boundary's job (the
     // byKey site), where a stamped epoch would poison that job's own commit. Only a
     // same-boundary join carries it, via carryAdmissionEpochToJoinedJob.
     if (optionKey === 'admissionEpoch') continue;
     // Visible grading is monotonic: a job already posted to the glass lane must not be
-    // demoted by a later off-glass ask — promoteInFlightJobAdmissionVisible mirrors this.
+    // demoted by a later off-glass ask â€” promoteInFlightJobAdmissionVisible mirrors this.
     if (optionKey === 'admissionVisible') {
       if (incoming.admissionVisible === true) target.admissionVisible = true;
       continue;
@@ -6292,7 +6402,7 @@ function mergeQueuedJobOptions(queuedJob, request) {
   }
 }
 
-// A same-boundary dedupe join IS the newest admission — the joiner's residencyOptionsForBoundary
+// A same-boundary dedupe join IS the newest admission â€” the joiner's residencyOptionsForBoundary
 // already minted its options against the bumped admissionEpoch, so the joined job must carry it
 // or the stale-commit guard drops this run's mount with no replacement committer (boundary stuck
 // 'loading'). Never call this for a different-boundary join (the byKey site): the epoch counter
@@ -6300,7 +6410,7 @@ function mergeQueuedJobOptions(queuedJob, request) {
 function carryAdmissionEpochToJoinedJob(joinedJob, request) {
   const incomingEpoch = request && request.options && request.options.admissionEpoch;
   if (incomingEpoch == null || !joinedJob) return;
-  // An in-flight job's options were rebuilt at admit — the caller's request bag lives on
+  // An in-flight job's options were rebuilt at admit â€” the caller's request bag lives on
   // requestOptions and must carry the same epoch or anything still reading it (a re-enqueued
   // request, the joiner-mint bookkeeping) sees a stale counter.
   const bags = joinedJob.requestOptions && joinedJob.requestOptions !== joinedJob.options
@@ -6310,7 +6420,7 @@ function carryAdmissionEpochToJoinedJob(joinedJob, request) {
     if (target && Object.isExtensible(target)) {
       // Never downgrade: a re-enqueued request can carry an epoch minted before the boundary's
       // latest re-mark (e.g. a byKey-deferred joiner resuming its original bag after the
-      // boundary re-admitted). Writing it would strand the job — the strict-equality commit
+      // boundary re-admitted). Writing it would strand the job â€” the strict-equality commit
       // guards would drop the live run's only committer.
       target.admissionEpoch = Math.max(Number(target.admissionEpoch) || 0, incomingEpoch);
     }
@@ -6328,7 +6438,7 @@ function regradeJoinedJobAdmissionVisible(joinedJob, request) {
 // An admitted job's option bag stays frozen except one field: a request that dedupes onto it
 // knowing the boundary is on readable glass promotes admissionVisible. The per-part prefetch
 // chain reads job.options.admissionVisible at each post, so the flag re-grades the remaining
-// decode tail visible — the per-part mirror of deadlineJoin on a single task.
+// decode tail visible â€” the per-part mirror of deadlineJoin on a single task.
 function promoteInFlightJobAdmissionVisible(existingJob, request) {
   if (!existingJob || existingJob.lifecycle !== 'in-flight') return;
   const target = existingJob.options;
@@ -6341,6 +6451,8 @@ function promoteInFlightJobAdmissionVisible(existingJob, request) {
 export function enqueueBoundaryUpgrade(scene, job) {
   const state = upgradeQueueState(scene);
   if (!job || !job.boundary) return Promise.resolve({ status: 'invalid-upgrade-request' });
+  const runtime = authoredRuntimeFor(scene);
+  if (runtime) authoredRuntimeByBoundary.set(job.boundary, runtime);
   const boundaryJob = state.byBoundary.get(job.boundary);
   if (boundaryJob) {
     if (boundaryJob.lifecycle === 'queued') mergeQueuedJobOptions(boundaryJob, job);
@@ -6353,18 +6465,18 @@ export function enqueueBoundaryUpgrade(scene, job) {
   }
   // A live survival run admits the arena's fight roster, not the staging sector's far dressing.
   // Refusing at enqueue keeps the boundary armed ('awaiting-authored-admission'), so the ordinary
-  // approach trigger re-requests it if the player ever closes to the fight-fit envelope — and
+  // approach trigger re-requests it if the player ever closes to the fight-fit envelope â€” and
   // anything still deferred re-requests when the run ends and the sector returns.
   // The loading composition explicitly names these subjects for the first picture and regrades
   // their queued work as visible. Do not let the survival off-glass policy refuse that admission:
   // restoring the boundary to awaiting-authored-admission leaves no promise to settle the opening
   // wait, which then times out on a subject it already admitted into the composition.
   if (job.options?.admissionVisible !== true
-      && survivalDefersArenaDressingJob(job.entity, authoredRuntimeState())) {
+      && survivalDefersArenaDressingJob(job.entity, authoredRuntimeState(scene))) {
     return Promise.resolve({ status: 'deferred-arena-dressing', boundary: job.boundary });
   }
   // Cool off after an admit re-grade evict. Skipped only while the stamp is fresh AND the
-  // exact keep domain still fails on a fresh request — glass-law re-requests and a genuinely
+  // exact keep domain still fails on a fresh request â€” glass-law re-requests and a genuinely
   // re-approaching entity pass the same predicate the admit gate runs and post normally.
   const evictedAt = job.boundary.userData && job.boundary.userData.upgradeRegradeEvictedAt;
   if (Number.isFinite(evictedAt)
@@ -6372,6 +6484,7 @@ export function enqueueBoundaryUpgrade(scene, job) {
       && !runwayWantedDomain(job.entity, {
         admissionVisible: !!(job.options && job.options.admissionVisible === true),
         priority: authoredUpgradePriority(job),
+        runtimeState: authoredRuntimeState(scene),
       })) {
     return Promise.resolve({ status: 'regrade-evict-cooloff', boundary: job.boundary });
   }
@@ -6387,6 +6500,7 @@ export function enqueueBoundaryUpgrade(scene, job) {
       && !runwayWantedBeyondHorizon(job.entity, {
         admissionVisible: !!(job.options && job.options.admissionVisible === true),
         priority: authoredUpgradePriority(job),
+        runtimeState: authoredRuntimeState(scene),
       })) {
     return Promise.resolve({ status: 'regrade-evict-cooloff', boundary: job.boundary });
   }
@@ -6410,10 +6524,10 @@ export function enqueueBoundaryUpgrade(scene, job) {
     if (jobStillNeeded(state, keyedJob)) {
       if (keyedJob.lifecycle === 'queued') mergeQueuedJobOptions(keyedJob, job);
       else promoteInFlightJobAdmissionVisible(keyedJob, job);
-      // The shared job only commits its own boundary — the joiner's boundary sits 'loading'
+      // The shared job only commits its own boundary â€” the joiner's boundary sits 'loading'
       // with no committer (its trigger disarmed, no sweep re-arms it): a permanent stand-in on
       // e.g. station HLOD's dual-boundary nesting. Re-enqueue the joiner once the shared job
-      // settles — byKey has already been cleared by then, so it queues as its own job and the
+      // settles â€” byKey has already been cleared by then, so it queues as its own job and the
       // decode is cache-warm.
       return keyedJob.completion.then(() => {
         // The parked job's epoch was minted at its first request; if the boundary re-admitted
@@ -6458,7 +6572,7 @@ function invalidateScheduledUpgradeFrame(state) {
   state.frameScheduleToken = (Number(state.frameScheduleToken) || 0) + 1;
   const invalidated = state.frameScheduled === true;
   state.frameScheduled = false;
-  // The pending callback that would have consumed this marker is being dropped — a stale bypass
+  // The pending callback that would have consumed this marker is being dropped â€” a stale bypass
   // flag must not reorder the next unrelated admission.
   state.stallBypassShipPass = false;
   return invalidated;
@@ -6481,7 +6595,7 @@ export async function prepareFirstQueuedAuthoredBoundaryForOpening(scene) {
   // first-picture budget on CI software GL (GPU_RESIDENCY_UNAVAILABLE / authored boundary
   // cohort timed out) while the player hull and stations stayed queued. Prefer an in-flight
   // hull/glass/contact job; otherwise fall through and admit one from the restricted lane.
-  const live = authoredRuntimeState();
+  const live = authoredRuntimeState(scene);
   const inFlight = [...state.byBoundary.values()].find((job) => {
     if (!job || job.lifecycle !== 'in-flight') return false;
     if (state.loadingHullsOnly !== true) return true;
@@ -6583,7 +6697,7 @@ export function holdAuthoredUpgradeQueueForFirstFlight(scene, options = {}) {
 
 /**
  * Narrow the first-flight hold to dressing once the first playable frame has painted. A hull
- * or any body the player can hit is a contact, not dressing — a mid-flight spawn that parks
+ * or any body the player can hit is a contact, not dressing â€” a mid-flight spawn that parks
  * behind leftover place/fx compiles for the full handoff window shows exactly the hole this
  * packet exists to kill (a colliding ship stuck as a marker for ~20 s). Dressing itself still
  * waits out the handoff window so leftover compiles cannot land inside the first presents.
@@ -6642,17 +6756,19 @@ function upgradeQueueState(scene) {
 export function authoredUpgradePriority(job) {
   const entity = job && job.entity;
   if (entity && entity.isPlayer === true) return 0;
-  const live = authoredRuntimeState();
+  const live = authoredRuntimeState(job?.boundary);
   // A hostile ship inside the camera's fight-fit envelope is being acted on now: it outranks the
   // critical starting hub and every dressing job. Recomputed on each admission, so a hostile that
   // closes the distance promotes while it waits; nothing in flight is ever pre-empted.
   const combatant = combatantAdmissionPriority(entity, live);
   if (combatant !== null) return combatant;
   if (isCriticalHubInCurrentSector(entity, live && live.world && live.world.currentSectorId)) return 1;
+  const gate = boundPacketGate(job, live);
+  if (gate && gateNeedsArrivalAdmission(gate, live)) return 1.25;
   const background = backgroundUpgradePriority(job);
   // A sector arrival hands this queue the destination's whole authored population in one burst, and
   // steady-flight admission is serial, so queue order decides what the player sees first. Staged
-  // arrival bodies grade by how far they are from the player *now* — the queue is re-sorted at
+  // arrival bodies grade by how far they are from the player *now* â€” the queue is re-sorted at
   // every admission, and the destination is staged while the player is still in the sector they
   // are leaving, so a distance measured at staging time would just be the width of the jump.
   if (!job || !job.options || job.options.sectorArrivalBody !== true) return background;
@@ -6664,11 +6780,11 @@ export function authoredUpgradePriority(job) {
 }
 
 function backgroundUpgradePriority(job) {
-  const liveState = authoredRuntimeState();
+  const liveState = authoredRuntimeState(job?.boundary);
   const entity = job && job.entity;
   if (!entity) return 10;
   // The activity runtime's R0_GLASS tier is the strict "the player is already
-  // looking at this body" signal — an undrawn authored owner on the glass cannot
+  // looking at this body" signal â€” an undrawn authored owner on the glass cannot
   // wait behind a locked target, an off-glass hostile, or arrival dressing that
   // merely enqueued first. Only the player, live fight-fit combatants and the
   // critical-hub gate (checked above, in authoredUpgradePriority) stay ahead.
@@ -6681,7 +6797,7 @@ function backgroundUpgradePriority(job) {
   // on-glass set from off the frame.
   if (entityIsOnAuthoredGlassBand(entity, liveState)) return 1.5;
   // The law of the glass as an admission rung (ZERO_TO_HERO 5.12): a body the
-  // composed frame shows outranks every body it does not — load window included,
+  // composed frame shows outranks every body it does not â€” load window included,
   // where the arrival distance grade used to be the only ordering left and near
   // station furniture buried the visible set. Fails closed with no composed
   // camera, so the distance grades survive untouched until the frame exists.
@@ -6691,14 +6807,14 @@ function backgroundUpgradePriority(job) {
   if (liveState.player && liveState.player.targetId === entity.id) return 2;
   if (entity.team === 1) return 3;
   if (entityIsOnscreen(entity, liveState)) return 4;
-  // A hull the admission policy itself flags as due — inside the authored prefetch
-  // disc, or closing inside the promote horizon — parked at rung 10 starves behind
-  // every ambient arrival the serial queue keeps feeding (observed 93–281 s
+  // A hull the admission policy itself flags as due â€” inside the authored prefetch
+  // disc, or closing inside the promote horizon â€” parked at rung 10 starves behind
+  // every ambient arrival the serial queue keeps feeding (observed 93â€“281 s
   // 'loading' parks on inbound ships): its authored body lands only after the hull
   // crosses the glass. Grade it above ambient. Same pure predicate and horizon the
   // renderer's isEntityAuthoredUpgradeRelevant ends on (partsLibrary cannot import
-  // renderer.js — the cycle is documented at authoredLiveTableCamera).
-  // Payloads are hulls on the same horizon — the renderer's deadline classifier and the
+  // renderer.js â€” the cycle is documented at authoredLiveTableCamera).
+  // Payloads are hulls on the same horizon â€” the renderer's deadline classifier and the
   // readable-contact predicate both include them: a jettisoned pod towed into frame starves
   // identically at rung 10 while its capsule waits behind ambient work.
   if (entityRidesAuthoredRunway(entity)
@@ -6711,7 +6827,7 @@ function backgroundUpgradePriority(job) {
 // Serial-lane authored riders the runway grade + bypass + release clauses all agree on.
 // The set is exactly the entity types that feed enqueueBoundaryUpgrade's four producers
 // (ship :2748, payload :2910, place-driven stations/fx/geology :3507/:3659) plus the
-// wreck/drone types that mount the same packaged bodies through direct loadPart — vacuous
+// wreck/drone types that mount the same packaged bodies through direct loadPart â€” vacuous
 // but harmless members kept so the predicate names "authored packaged body" in one place.
 function entityRidesAuthoredRunway(entity) {
   return !!(entity && (entity.type === 'ship' || entity.type === 'wreck'
@@ -6722,14 +6838,46 @@ function entityRidesAuthoredRunway(entity) {
 function entityIsAuthoredRunwayInbound(entity, live) {
   return !!(entityRidesAuthoredRunway(entity) && live
     && willEntityEnterAuthoredUpgradeRunway(entity, live, {
-      // Stations ride the decode runway (13.5s), hulls the promote horizon (7.5s) — a
+      // Stations ride the decode runway (13.5s), hulls the promote horizon (7.5s) â€” a
       // station due inside its own runway but outside the promote horizon must still
       // grade inbound here or a wedged non-ship slot hides it behind the 120s stall bound.
       horizonSeconds: authoredRunwayHorizonSeconds(entity),
     }));
 }
 
-function authoredRuntimeState() {
+const authoredRuntimeByScene = new WeakMap();
+const authoredRuntimeByRenderer = new WeakMap();
+const authoredRuntimeByBoundary = new WeakMap();
+
+/** Bind the presentation owner's live state accessor before requesting authored visuals. */
+export function bindAuthoredPartsRuntime(renderer, scene, getState) {
+  const runtime = { renderer, scene, getState };
+  authoredRuntimeByScene.set(scene, runtime);
+  authoredRuntimeByRenderer.set(renderer, runtime);
+  return () => {
+    if (authoredRuntimeByScene.get(scene) === runtime) authoredRuntimeByScene.delete(scene);
+    if (authoredRuntimeByRenderer.get(renderer) === runtime) authoredRuntimeByRenderer.delete(renderer);
+  };
+}
+
+function authoredRuntimeFor(owner) {
+  for (let object = owner; object; object = object.parent) {
+    const runtime = authoredRuntimeByScene.get(object) || authoredRuntimeByBoundary.get(object);
+    if (runtime) return runtime;
+  }
+  return authoredRuntimeByRenderer.get(owner);
+}
+
+function readAuthoredRuntime(runtime) {
+  if (!runtime) return authoredRuntimeState();
+  return authoredRuntimeByScene.get(runtime.scene) === runtime
+    && authoredRuntimeByRenderer.get(runtime.renderer) === runtime
+    ? runtime.getState() : null;
+}
+
+function authoredRuntimeState(owner) {
+  const runtime = authoredRuntimeFor(owner);
+  if (runtime) return readAuthoredRuntime(runtime);
   return globalThis && globalThis.window && globalThis.window.SF
     ? globalThis.window.SF.state || null
     : null;
@@ -6752,7 +6900,7 @@ function firstFlightClosingToward(entity, player, live) {
   const dz = Number(entity && entity.pos && entity.pos.z) - Number(player && player.pos && player.pos.z);
   const distance = Math.hypot(dx, dz);
   if (!Number.isFinite(distance) || distance <= 0) return false;
-  // Ledger rows carry their motion in the itinerary schedule — stored vel is zeroed — so
+  // Ledger rows carry their motion in the itinerary schedule â€” stored vel is zeroed â€” so
   // both reads go through the itinerary-aware lane; plain entities fall back to raw vel.
   const playerVel = closingVelocity(player, live);
   const entityVel = closingVelocity(entity, live);
@@ -6766,7 +6914,7 @@ function firstFlightClosingToward(entity, player, live) {
 // A refactor that fused the two radii let rim-band ambient work outrank true contacts.
 const FIRST_FLIGHT_SHIP_ADMISSION_RADIUS_WU = 700;
 function firstFlightReadableShipJob(job) {
-  const live = authoredRuntimeState();
+  const live = authoredRuntimeState(job?.boundary);
   const render = live && live.render;
   const entity = job && job.entity;
   const player = live && live.entities && typeof live.entities.get === 'function'
@@ -6785,7 +6933,7 @@ function firstFlightReadableShipJob(job) {
           || (firstFlightClosingToward(entity, player, live)
             && willEntityEnterAuthoredUpgradeRunway(entity, live, {
               // The normal ladder admits the same contact the moment its surface crosses the
-              // authored prefetch radius with no closing requirement — a non-closing ship in
+              // authored prefetch radius with no closing requirement â€” a non-closing ship in
               // that rim band is a stand-in hole if the hold pins it shorter.
               radius: authoredPrefetchRadius(tableTravelSpeed(live)),
               horizonSeconds: TABLE_DECODE_RUNWAY_SECONDS,
@@ -6796,7 +6944,7 @@ function firstFlightReadableShipJob(job) {
 // hold an on-glass station/wreck/place job is also a literal hole in the picture
 // (PQ-193.12 forbids drawing its procedural fallback), so it earns the pass behind any
 // readable ship rather than waiting out the whole ~20s hold. The owner must still be a
-// recognized authored contact — an artless place has nothing to draw, so deferring it
+// recognized authored contact â€” an artless place has nothing to draw, so deferring it
 // costs the opening frame nothing while its decode work yields to real contacts.
 // World POIs are fx rows (including dressing-table rows), not type "place".
 // Only a live, explicitly mapped POI earns this glass-only carve-out; ambient FX
@@ -6823,9 +6971,9 @@ function firstFlightAuthoredPoiJob(job, live) {
 }
 
 function firstFlightReadableGlassJob(job) {
-  const live = authoredRuntimeState();
+  const live = authoredRuntimeState(job?.boundary);
   const render = live && live.render;
-  const entity = job && job.entity;
+  const entity = boundPacketGate(job, live) || job?.entity;
   return !!(live && live.mode === 'flight' && render
     && Number.isFinite(render.firstPlayableFrameAt)
     && render.sectorShellAdmission !== true
@@ -6834,8 +6982,17 @@ function firstFlightReadableGlassJob(job) {
     && (entityIsOnReadableGlass(entity) || entity.mesh?.visible === true));
 }
 
+function gateNeedsArrivalAdmission(gate, live) {
+  if (entityIsOnAuthoredGlassBand(gate, live)) return true;
+  const autopilot = live.nav?.autopilot;
+  if (autopilot?.active !== true) return false;
+  if (autopilot.targetEntityId != null) return autopilot.targetEntityId === gate.id;
+  const target = autopilot.target;
+  return !!(target && gate.pos && target.x === gate.pos.x && target.z === gate.pos.z);
+}
+
 // Once the first paint has narrowed the hold to dressing, anything the player can hit passes
-// immediately: hulls and every colliding body — a solid asteroid or parked station waiting out
+// immediately: hulls and every colliding body â€” a solid asteroid or parked station waiting out
 // the window is the same "crash into nothing" hole a marker-ship is.
 function firstFlightContactReleaseJob(job) {
   const entity = job && job.entity;
@@ -6850,7 +7007,7 @@ function firstFlightHoldPassJob(state, job) {
 }
 
 // Equal-priority ties break toward what the player can hit (STREAM-BUILD-1): a solid body
-// closing on the player, then solids by distance, then ships by distance, then dressing —
+// closing on the player, then solids by distance, then ships by distance, then dressing â€”
 // enqueue order used to let queued dressing starve an inbound ship. Ranking only moves jobs
 // inside a priority rung; the rungs themselves still express deadline vs ambient.
 function authoredUpgradeContactRank(job, live) {
@@ -6896,17 +7053,17 @@ function firstFlightShipCanPassBusyPlace(state) {
 }
 
 // OWNER 2026-09-29 ("a ship will be a box and then it'll be a ship"): in steady flight the serial
-// lane is concurrency 1, so one station / place / rock job — a trade hub is an 82 MB GLB whose
-// decode has sat in flight for minutes (ledger D48) — held every ship behind it, and the player
+// lane is concurrency 1, so one station / place / rock job â€” a trade hub is an 82 MB GLB whose
+// decode has sat in flight for minutes (ledger D48) â€” held every ship behind it, and the player
 // watched stand-ins for as long as it took. The first-flight hold already grants one extra ship
 // slot past a busy non-ship job; steady flight gets the same grant for the body the player is
-// already looking at (rung ≤ on-glass), widened to cover runway-inbound riders due inside
+// already looking at (rung â‰¤ on-glass), widened to cover runway-inbound riders due inside
 // their own horizon (a hull 6s out held behind a healthy 3-minute station decode still pops
-// as a marker — the deadline is real even when the holder isn't stalled). Bounding the pass
-// to active ≤ limit keeps at most one extra job riding beside one non-ship job, so the
+// as a marker â€” the deadline is real even when the holder isn't stalled). Bounding the pass
+// to active â‰¤ limit keeps at most one extra job riding beside one non-ship job, so the
 // widened grant cannot chain composes the way the serial lane exists to prevent. The glass
-// law is type-agnostic — the loading hold and the late-present throttle already exempt ANY
-// on-glass body — so an on-glass or inbound station/place earns the pass the same way a
+// law is type-agnostic â€” the loading hold and the late-present throttle already exempt ANY
+// on-glass body â€” so an on-glass or inbound station/place earns the pass the same way a
 // ship does, while the in-flight guard keeps the serial ship invariant intact.
 const STEADY_SHIP_PASS_MAX_PRIORITY = 1.5;
 // The request side admits broad (any glassR+visual crossing inside the runway posts a job);
@@ -6914,21 +7071,21 @@ const STEADY_SHIP_PASS_MAX_PRIORITY = 1.5;
 // serial slot for a dead compose+residency cycle. Re-grade runway-class jobs once more at
 // admit: unless the job carries glass law (admissionVisible, urgent grade, or already on
 // readable glass), evict it when the tight grade-side predicate says the entity is no longer
-// inbound — graded at a widened horizon so a rim-skimming borderline keeps its slot instead
+// inbound â€” graded at a widened horizon so a rim-skimming borderline keeps its slot instead
 // of oscillating out and re-arming the whole request a poll later.
 const ADMIT_REGRADE_HORIZON_GRACE = 1.5;
 // ~2x the residency poll cadence: inside this window the request side declines to re-post a
-// boundary whose job the re-grade just evicted, while the same keep clauses still fail — a
-// sustained rim-grazer otherwise repeats post→prime→evict on every poll.
+// boundary whose job the re-grade just evicted, while the same keep clauses still fail â€” a
+// sustained rim-grazer otherwise repeats postâ†’primeâ†’evict on every poll.
 const AUTHORED_REGRADE_REPOST_COOLDOWN_MS = 500;
-function runwayWantedDomain(entity, { admissionVisible = false, priority = Infinity } = {}) {
+function runwayWantedDomain(entity, { admissionVisible = false, priority = Infinity, runtimeState = authoredRuntimeState() } = {}) {
   if (!entityRidesAuthoredRunway(entity)) return true;
   if (admissionVisible === true) return true;
   if (priority <= STEADY_SHIP_PASS_MAX_PRIORITY) return true;
-  const live = authoredRuntimeState();
+  const live = runtimeState;
   if (!live || live.mode !== 'flight') return true;
   if (entityIsOnReadableGlass(entity, live)) return true;
-  // Unmeasurable geometry is not evidence of departure — keep the slot rather than
+  // Unmeasurable geometry is not evidence of departure â€” keep the slot rather than
   // evict a job the predicate simply cannot grade (no pos on either end).
   const player = live.entities && live.playerId != null ? live.entities.get(live.playerId) : live.player;
   if (!entity.pos || !(player && player.pos)) return true;
@@ -6939,31 +7096,32 @@ function runwayWantedDomain(entity, { admissionVisible = false, priority = Infin
 function jobRunwayRegradeStillWanted(state, job) {
   return runwayWantedDomain(job && job.entity, {
     admissionVisible: !!(job && job.options && job.options.admissionVisible === true),
+    runtimeState: authoredRuntimeState(state.scene),
     priority: authoredUpgradePriority(job),
   });
 }
-// A rim-grazer oscillating across the runway horizon reposts → primes → evicts → restores at
+// A rim-grazer oscillating across the runway horizon reposts â†’ primes â†’ evicts â†’ restores at
 // ~1-2/s forever: the request-side cooloff only binds while the keep domain still fails, and
 // an entity inside the horizon always qualifies. `runwayWantedDomain` minus its horizon
-// clause is the hard-evidence floor a capped boundary's repost must clear — real need
+// clause is the hard-evidence floor a capped boundary's repost must clear â€” real need
 // (admissionVisible, steady priority, actual glass) posts; drift alone does not.
 const AUTHORED_REGRADE_REPOST_MAX = 3;
 // The cap exists for a sustained repost/refuse churn inside one oscillation episode; episodes
-// are separated by minutes, so a refusal history older than this window no longer counts —
+// are separated by minutes, so a refusal history older than this window no longer counts â€”
 // otherwise two distant grazes permanently demote every later approach to glass-time admission.
 const AUTHORED_REGRADE_RESTORE_DECAY_MS = 30000;
-function runwayWantedBeyondHorizon(entity, { admissionVisible = false, priority = Infinity } = {}) {
+function runwayWantedBeyondHorizon(entity, { admissionVisible = false, priority = Infinity, runtimeState = authoredRuntimeState() } = {}) {
   if (!entityRidesAuthoredRunway(entity)) return true;
   if (admissionVisible === true) return true;
   if (priority <= STEADY_SHIP_PASS_MAX_PRIORITY) return true;
-  const live = authoredRuntimeState();
+  const live = runtimeState;
   if (!live || live.mode !== 'flight') return true;
   if (entityIsOnReadableGlass(entity, live)) return true;
   const player = live.entities && live.playerId != null ? live.entities.get(live.playerId) : live.player;
   return !entity.pos || !(player && player.pos);
 }
 // An evicted job cleans up synchronously, but nothing downstream of the request remembers the
-// verdict — the next residency poll would re-post the same boundary immediately. Stamp the
+// verdict â€” the next residency poll would re-post the same boundary immediately. Stamp the
 // boundary so the request side cools off while the same keep clauses still fail.
 function armRegradeEvictCooloff(job) {
   const boundary = job && job.boundary;
@@ -6974,40 +7132,40 @@ function queuedGlassLawJobStillNeeded(state, job) {
     && (authoredUpgradePriority(job) <= STEADY_SHIP_PASS_MAX_PRIORITY
       // Runway-inbound riders grade nearly-on-glass for the pass too: a hull due inside
       // the promote horizon held behind a wedged non-ship crosses the glass as a marker
-      // long before the 120s stall bound — the pop the runway grade exists to prevent.
-      || entityIsAuthoredRunwayInbound(job.entity, authoredRuntimeState())));
+      // long before the 120s stall bound â€” the pop the runway grade exists to prevent.
+      || entityIsAuthoredRunwayInbound(job.entity, authoredRuntimeState(state.scene))));
 }
 function steadyFlightShipCanPassBusyPlace(state) {
   if (!state || state.firstFlightHandoffHold === true || state.openingHandoffHold === true
       || state.inFlight < 1) return false;
-  const live = authoredRuntimeState();
+  const live = authoredRuntimeState(state.scene);
   if (!live || live.mode !== 'flight') return false;
   if (!state.jobs.some((job) => queuedGlassLawJobStillNeeded(state, job))) return false;
   const active = [...state.byBoundary.values()].filter((job) =>
     job.lifecycle === 'in-flight' && job.serialSlotReleased !== true);
   // Bound the grant to one overlap: a granted pass leaves the lane over-full only while the
-  // extra job still holds a serial slot, so demanding active ≤ limit makes the pass single-shot.
-  // Without it, a run of non-ship ≤1.5 jobs (critical hubs rung ahead of everything) keeps
-  // `every(non-ship)` true forever and chains N full composes — the measured combat stall the
+  // extra job still holds a serial slot, so demanding active â‰¤ limit makes the pass single-shot.
+  // Without it, a run of non-ship â‰¤1.5 jobs (critical hubs rung ahead of everything) keeps
+  // `every(non-ship)` true forever and chains N full composes â€” the measured combat stall the
   // serial lane exists to prevent.
-  return active.length > 0 && active.length <= authoredUpgradeConcurrencyLimit()
+  return active.length > 0 && active.length <= authoredUpgradeConcurrencyLimit(state.scene)
     && active.every((job) => job.entity?.type !== 'ship');
 }
 
 // Steady flight runs the serial lane at concurrency 1, so a job whose inner await never settles
-// (a wedged decode/transcode/residency park — the critical-hub job sat in flight ~11 min behind
+// (a wedged decode/transcode/residency park â€” the critical-hub job sat in flight ~11 min behind
 // place_station_trade_hub.glb and starved every combat ship queued behind it) would block the
 // lane for the rest of the session. Past this bound the same one-extra-slot escape the
-// first-flight hold grants applies in steady flight too — for every in-flight job, ship or not,
+// first-flight hold grants applies in steady flight too â€” for every in-flight job, ship or not,
 // that has outlived any plausible upload window.
 const AUTHORED_UPGRADE_NONSHIP_STALL_MS = AUTHORED_ASYNC_DEADLINE_MS;
 // The bypass feeds on-glass holes only: a body already drawn as a marker cannot wait the
 // ambient stall bound behind a wedged job. The serial-slot invariant still only yields to
-// dead lanes — this tightens how long 'plausibly alive' lasts when the picture is missing.
+// dead lanes â€” this tightens how long 'plausibly alive' lasts when the picture is missing.
 const AUTHORED_UPGRADE_GLASS_STALL_BYPASS_MS = 30000;
 // These bounds are plausibility windows tuned for hardware. On a software rasterizer a legitimate
 // meshopt/KTX2 decode + pipeline compile runs on the same CPU the frame loop needs, so a whole-ship
-// admission can exceed the hardware deadline while still progressing — it then settles
+// admission can exceed the hardware deadline while still progressing â€” it then settles
 // 'unavailable' mid-run (observed ship_mule on CI software GL), and every stall abort restarts the
 // decode from zero. Software hosts get a wider window (still inside the visual-stability probe's
 // 360s resolve budget); a genuinely wedged lane is still aborted, capped, and settled.
@@ -7034,15 +7192,15 @@ function upgradeGlassStallBoundMs(live = authoredRuntimeState()) {
 }
 
 /** Shared watchdog threshold decision, exposed for focused admission-lifecycle checks. */
-export function authoredUpgradeStallVerdict(job, nowMs, live = authoredRuntimeState()) {
+export function authoredUpgradeStallVerdict(job, nowMs, live = authoredRuntimeState(job?.boundary)) {
   const boundMs = job?.entity && entityIsOnReadableGlass(job.entity, live)
     ? upgradeGlassStallBoundMs(live)
     : AUTHORED_UPGRADE_NONSHIP_STALL_MS;
   return { boundMs, stalled: jobIsStalledInFlight(job, nowMs, boundMs) };
 }
 
-function authoredUpgradeAdmissionDeadlineMs() {
-  return authoredUpgradeSoftwareRenderer()
+function authoredUpgradeAdmissionDeadlineMs(live) {
+  return authoredUpgradeSoftwareRenderer(live)
     ? AUTHORED_UPGRADE_SOFTWARE_BOUND_MS
     : AUTHORED_ASYNC_DEADLINE_MS;
 }
@@ -7055,7 +7213,7 @@ function queuedShipJobStillNeeded(state, job) {
  * One queued on-glass body may pass the concurrency cap while every unreleased in-flight job is
  * stalled past the bound. The admit path hoists the needed job to the head when it fires (the
  * stallBypassShipPass marker), so a stale hog can never farm the lane behind ordinary dressing
- * jobs, and a live ship admission still blocks the bypass — the serial ship invariant only
+ * jobs, and a live ship admission still blocks the bypass â€” the serial ship invariant only
  * yields to dead lanes.
  */
 function stalledHogsCanPassShip(state) {
@@ -7067,11 +7225,11 @@ function stalledHogsCanPassShip(state) {
     job.lifecycle === 'in-flight' && job.serialSlotReleased !== true);
   if (!active.length) return false;
   const now = monotonicNow();
-  return active.every((job) => jobIsStalledInFlight(job, now, upgradeGlassStallBoundMs()));
+  return active.every((job) => jobIsStalledInFlight(job, now, upgradeGlassStallBoundMs(authoredRuntimeState(state.scene))));
 }
 
 /**
- * The queue only re-enters on a scheduled frame, and a wedged in-flight job never schedules one —
+ * The queue only re-enters on a scheduled frame, and a wedged in-flight job never schedules one â€”
  * poll at a slow cadence while any in-flight job exists so the stall bypass can fire once the
  * bound is crossed and its diagnostic can close on schedule.
  */
@@ -7105,30 +7263,48 @@ function armStalledHogWake(state) {
  * Abort the actual admission, rather than only closing its diagnostic. The admission race
  * settles the completion and releases its serial slot even when the underlying await wedges.
  * The poll also notices owners that leave while no decode/compile promise makes progress.
- * A job stalled past the glass bound while its owner sits on the readable glass — or past the
- * non-ship bound anywhere — is abandoned (its decode/transcode wedged, a lane that can
+ * A job stalled past the glass bound while its owner sits on the readable glass â€” or past the
+ * non-ship bound anywhere â€” is abandoned (its decode/transcode wedged, a lane that can
  * otherwise block for the session, ledger D48's 11-minute critical-hub): the manual abort
  * marks the boundary for readmission so the ordinary relevance poll re-requests it at its
  * natural rung; url::slot decode dedupe makes the re-entry share whatever the wedged attempt
- * already decoded, and a late settle of the abandoned promise is a bookkeeping no-op —
+ * already decoded, and a late settle of the abandoned promise is a bookkeeping no-op â€”
  * the job is already out of byBoundary/byKey and its completion is settled.
  */
 // Hidden sector-prepared roots have no onBeforeRender trigger and ordinary sector
 // requests deliberately skip them. Carry the existing readable-glass scheduling class
 // into their live admission options without changing visibility or publication authority.
-function promoteReadableAdmission(job) {
-  const live = authoredRuntimeState();
+function boundPacketGate(job, live) {
+  const entity = job?.entity;
+  const boundary = job?.boundary;
+  const data = boundary?.userData;
+  if (entity?.type !== 'station' || entity.data?.isGate !== true || data?.combatActorEpoch == null) return null;
+  const actor = representativeActorForId(live, entity.id);
+  const life = entity.occupantGeneration;
+  const sectorId = actor?.data?.homeSectorId || actor?.data?.sectorId;
+  return actor && actor.alive !== false && Number.isSafeInteger(life)
+    && actor.occupantGeneration === life && data.presentationOccupantGeneration === life
+    && data.presentationEntityId === entity.id && data.combatActorEpoch === live.render.combatActors.epoch
+    && sectorId === live.world?.currentSectorId
+    && actor.mesh === boundary ? actor : null;
+}
+
+export function promoteReadableAdmission(job) {
+  const live = authoredRuntimeState(job?.boundary);
   const options = job && job.options;
   if (!live || live.mode !== 'flight' || live.render?.sectorShellAdmission === true || live.render?.liveSectorGpuAdmission === true
       || !options || options.admissionVisible === true || !Object.isExtensible(options)
       || job.admission?.signal.aborted || !job.isAdmissionOwnerActive?.()) return false;
-  if (live.entities?.get?.(job.entity?.id) !== job.entity) return false;
+  const gate = boundPacketGate(job, live);
+  const entity = gate || job.entity;
+  if (!gate && ((entity?.data?.isGate === true && job.boundary?.userData?.combatActorEpoch != null)
+      || live.entities?.get?.(entity?.id) !== entity)) return false;
   const sectorId = options.sectorId || job.entity?.homeSectorId
     || job.entity?.data?.homeSectorId || job.entity?.data?.sectorId;
   if (sectorId && sectorId !== live.world?.currentSectorId) return false;
   const epoch = job.boundary?.userData?.admissionEpoch;
   if (options.admissionEpoch != null && epoch != null && options.admissionEpoch !== epoch) return false;
-  if (!entityIsOnReadableGlass(job.entity, live)) return false;
+  if (!entityIsOnReadableGlass(entity, live)) return false;
   options.admissionVisible = true;
   return true;
 }
@@ -7146,19 +7322,19 @@ function abortStalledOrInactiveUpgradeJobs(state) {
     promoteReadableAdmission(job);
     const stall = authoredUpgradeStallVerdict(job, now);
     if (stall.stalled) {
-      // The stall verdict closes the job's 'running' diagnostic on schedule — an aborted
+      // The stall verdict closes the job's 'running' diagnostic on schedule â€” an aborted
       // job's completion settles 'aborted-stalled' while its record keeps the watchdog
       // verdict, and a still-live job stalls only the record, never healthy in-flight work.
       if (job.upgradeDiagnostic && job.upgradeDiagnostic.status === 'running') {
         job.upgradeDiagnostic.status = 'stalled-slot-released';
       }
       finishUpgradeDiagnostic(state, job, job.upgradeDiagnostic);
-      // A job whose serial slot already released is parked in detached GPU prep — aborting it
+      // A job whose serial slot already released is parked in detached GPU prep â€” aborting it
       // rescues nothing (the slot is free) and would re-mark its 'authored-prepared' boundary
       // 'awaiting-authored-admission', duplicating the whole compose+compile+upload it already
       // paid. That protection only holds while the boundary actually reached a committed state:
       // a released job wedged earlier ('loading'/'compiling-pipelines') pins its promise past the
-      // readmission gate — neither status is a READMISSION status — leaving a permanent resolving
+      // readmission gate â€” neither status is a READMISSION status â€” leaving a permanent resolving
       // marker on glass (observed 278 s parked on readable glass). Abort those the same as an
       // unreleased job so the relevance poll re-requests the boundary.
       const releasedButUncommitted = job.serialSlotReleased === true
@@ -7175,7 +7351,7 @@ function abortStalledUpgradeJob(state, job) {
   if (!job || job.lifecycle !== 'in-flight') return false;
   job.lifecycle = 'aborted-stalled';
   job.abortedStalled = true;
-  // The promise's own finally skips the serial decrement once serialSlotReleased reads true —
+  // The promise's own finally skips the serial decrement once serialSlotReleased reads true â€”
   // single accounting, even though the abandoned run settles whenever it unwinds. A job whose
   // slot already released must not decrement twice (the settle watchdog now also aborts those
   // when their boundary never committed).
@@ -7183,7 +7359,7 @@ function abortStalledUpgradeJob(state, job) {
   job.serialSlotReleased = true;
   state.diagnostics.activeAdmissionSlots = state.inFlight;
   cleanupQueuedJob(state, job);
-  // The abandoned run may sit on a decoder task that will never settle — every later request
+  // The abandoned run may sit on a decoder task that will never settle â€” every later request
   // deduping onto it wedges identically. Drop the unfinished task entries (and the boundary's
   // pending requests on them) so the readmission decodes fresh. Union the mint-stamped list
   // with a fresh plan derivation: ship decodes re-derive the plan at task start (identity can
@@ -7198,14 +7374,14 @@ function abortStalledUpgradeJob(state, job) {
   if (job.boundary && job.boundary.parent && abortCount <= AUTHORED_UPGRADE_STALL_ABORT_LIMIT) {
     markAuthoredBoundaryForReadmission(job.boundary, 'upgrade-stall-abort');
   } else if (job.boundary && job.boundary.parent) {
-    // Genuine decoder wedge: re-decoding produced the same hang every cycle — cap the retry
+    // Genuine decoder wedge: re-decoding produced the same hang every cycle â€” cap the retry
     // loop and settle the boundary on its fallback rather than burning decode slots forever.
     job.boundary.userData.authoredAssetState = 'unavailable';
     job.boundary.userData.authoredFailureReason = 'upgrade-stall-abort-cap';
     setPresentationAdmission(job.entity, PRESENTATION_ADMISSION.unavailable);
   } else if (job.boundary && job.boundary.userData) {
     // A detached boundary can't mark-readmit (nothing polls a detached owner), but it may
-    // remount later — leave it re-requestable: 'aborted-stalled' is in no readmission set and
+    // remount later â€” leave it re-requestable: 'aborted-stalled' is in no readmission set and
     // the stale authoredUpgradePromise would short-circuit every future request.
     delete job.boundary.userData.authoredUpgradePromise;
     job.boundary.userData.authoredAssetState = 'awaiting-authored-admission';
@@ -7271,18 +7447,18 @@ function entityOnDeadlineGlass(entity, state) {
   }) === TABLE_BAND.GLASS;
 }
 
-// A release resolves every parked commit continuation in one microtask flush — each tail
+// A release resolves every parked commit continuation in one microtask flush â€” each tail
 // then runs its traverses back-to-back inside a single task. Pace the resumes: callers
 // queue in arrival order and a few continue per presented frame.
 const OPENING_PUBLICATION_RESUME_BATCH = 4;
-// A waiter re-parked under consecutive freezes pays a whole gate per hop — past this
+// A waiter re-parked under consecutive freezes pays a whole gate per hop â€” past this
 // parked age it head-inserts on the next requeue so it wins the first inter-freeze
 // window instead of trailing the arrival order again.
 const OPENING_PUBLICATION_RESUME_ESCALATE_MS = 2000;
 // The batch scales with backlog: a long-throttled tab accrues far more resumes than
-// a live window, and ≤4/present pays them out over seconds of late commits.
+// a live window, and â‰¤4/present pays them out over seconds of late commits.
 const OPENING_PUBLICATION_RESUME_MAX_BATCH = 16;
-// Frames an already-spent frame may defer the drain before it must arm anyway —
+// Frames an already-spent frame may defer the drain before it must arm anyway â€”
 // the same skip-aging bound the depth-stage arm keeps so a permanently-busy
 // frame stream can't starve the queue indefinitely.
 const OPENING_PUBLICATION_RESUME_MAX_SKIPS = 2;
@@ -7303,11 +7479,11 @@ function paceOpeningPublicationResume(render, gatePromise, parkedAt) {
 }
 
 function driveOpeningPublicationResume(render, queue) {
-  // Bounded idle wait: a saturated postTask queue must not starve the drain — a
+  // Bounded idle wait: a saturated postTask queue must not starve the drain â€” a
   // parked commit tail would otherwise hold its release through the freeze window.
   armCallbackAfterPresent(async () => {
     // The resumed commit tails tolerate deferral (they already waited on the
-    // publication release), so an already-spent frame defers the whole arm —
+    // publication release), so an already-spent frame defers the whole arm â€”
     // bounded by the same skip-aging contract the depth-stage arm keeps, so a
     // permanently-busy frame stream can't starve the drain either. A
     // cap-fired run is forced work: it consults the shared forced wallet
@@ -7358,10 +7534,10 @@ function driveOpeningPublicationResume(render, queue) {
           });
         } else {
           next.resolve();
-          // The resumed tail's commit continuation chains through microtasks — a
+          // The resumed tail's commit continuation chains through microtasks â€” a
           // macrotask yield lets the whole chain land before the batch decides,
           // so the measured window actually contains the commit cost it spaces
-          // (a bare microtask hop saw only the resolution, ~µs, and the brake
+          // (a bare microtask hop saw only the resolution, ~Âµs, and the brake
           // could not see the N commit tails it stacked per arm).
           if (queue.length > 0) {
             const measuredAt = (typeof performance !== 'undefined' && performance.now)
@@ -7371,7 +7547,7 @@ function driveOpeningPublicationResume(render, queue) {
             const elapsed = ((typeof performance !== 'undefined' && performance.now)
               ? performance.now() : Date.now()) - measuredAt;
             // The commit tail debits itself through the paced ledger inside
-            // this same window — charging elapsed again double-counts it and
+            // this same window â€” charging elapsed again double-counts it and
             // halves the intended drain. Only the hop's non-debiting residue
             // (resolve noise, unrelated main-thread work) needs the charge.
             const residual = elapsed - (pacedFrameSpend() - ledgerBefore);
@@ -7384,7 +7560,7 @@ function driveOpeningPublicationResume(render, queue) {
     if (resumeForced) {
       // The span crosses setTimeout(0) hops whose residue already posted to
       // the paced ledger above (and other lanes' paced debits inside the
-      // window charge their own work) — charging the gross elapsed on forced
+      // window charge their own work) â€” charging the gross elapsed on forced
       // double-counts both. Same residual shape as the hop debit: forced
       // pays only the unaccounted remainder.
       const forcedResidual = (monotonicNow() - resumeStarted)
@@ -7400,7 +7576,8 @@ function driveOpeningPublicationResume(render, queue) {
 }
 
 export function waitForOpeningGraphPublicationRelease(options = {}) {
-  const render = authoredRuntimeState()?.render;
+  const getState = options.getAuthoredRuntimeState || authoredRuntimeState;
+  const render = getState()?.render;
   if (options.expectedRender && options.expectedRender !== render) {
     const error = new Error('Opening graph publication gate owner became inactive');
     error.name = 'AbortError';
@@ -7412,7 +7589,7 @@ export function waitForOpeningGraphPublicationRelease(options = {}) {
   if (!render || render.openingGraphPublicationFrozen !== true) return null;
   const entity = options && options.entity;
   const postFirstPicture = Number.isFinite(render.firstPlayableFrameAt);
-  if (entity && postFirstPicture && entityOnDeadlineGlass(entity, authoredRuntimeState())) {
+  if (entity && postFirstPicture && entityOnDeadlineGlass(entity, getState())) {
     return null;
   }
   const wait = render.waitForOpeningGraphPublicationRelease;
@@ -7423,7 +7600,7 @@ export function waitForOpeningGraphPublicationRelease(options = {}) {
   const nativeRenderer = render.renderer !== undefined ? render.renderer : undefined;
   const assertGateOwnerCurrent = () => {
     assertQueuedAuthoredAdmissionActive(options, 'during-opening-publication');
-    if (authoredRuntimeState()?.render !== render) {
+    if (getState()?.render !== render) {
       const error = new Error('Opening graph publication gate owner became inactive');
       error.name = 'AbortError';
       throw error;
@@ -7448,14 +7625,14 @@ export function waitForOpeningGraphPublicationRelease(options = {}) {
     })
   )), options);
   let released = awaitGate(gatePromise);
-  // The resume drain resolves a waiter as soon as its captured gate pops — a
+  // The resume drain resolves a waiter as soon as its captured gate pops â€” a
   // newer freeze can own the window again by the time the caller's commit
   // continuation actually runs (the tail chains through paced queues). The wait
   // is not released until no live gate holds: re-park under the current gate
   // instead of handing a commit license into the middle of the next hold.
   released = released.then(async (value) => {
     for (;;) {
-      // The gate object is re-armed per freeze — the captured `wait` may mint a
+      // The gate object is re-armed per freeze â€” the captured `wait` may mint a
       // gate scoped to the old freeze and return an already-settled promise
       // while a newer freeze holds the window. Re-fetch the live method (with
       // the same guard the first call used) so the check reads the current gate.
@@ -7486,7 +7663,7 @@ export function waitForOpeningGraphPublicationRelease(options = {}) {
     }, (error) => finish(reject, error));
     const recheck = () => {
       if (settled) return;
-      const live = authoredRuntimeState();
+      const live = getState();
       if (!live || live.render !== render) {
         const error = new Error('Opening graph publication gate owner became inactive');
         error.name = 'AbortError';
@@ -7500,10 +7677,10 @@ export function waitForOpeningGraphPublicationRelease(options = {}) {
         return;
       }
       if (render.openingGraphPublicationFrozen !== true
-          // firstPlayableFrameAt may mint while this wait is parked — the glass
+          // firstPlayableFrameAt may mint while this wait is parked â€” the glass
           // bypass reads it lazily so a pre-picture park still gains the exit.
           || (Number.isFinite(render.firstPlayableFrameAt)
-            && entityOnDeadlineGlass(entity, authoredRuntimeState()))) {
+            && entityOnDeadlineGlass(entity, getState()))) {
         finish(resolve, undefined);
         return;
       }
@@ -7531,10 +7708,10 @@ function tier1CausalCounters() {
  * invariants while loading, and to genuinely focused/onscreen entities in flight. Renderer-owned
  * spatial prefetch can still call requestAuthoredUpgrade directly before an entity becomes visible.
  *
- * Hostile team membership alone must NOT auto-compose in flight — that was the non-preemptible
+ * Hostile team membership alone must NOT auto-compose in flight â€” that was the non-preemptible
  * buildComposedShip combat stall. Sector prewarm / deferred publication own authored combat craft.
  */
-export function shouldAutoTriggerAuthoredUpgrade(entity, scene, liveState = authoredRuntimeState()) {
+export function shouldAutoTriggerAuthoredUpgrade(entity, scene, liveState = authoredRuntimeState(scene)) {
   if (!liveState || !liveState.render || liveState.render.scene !== scene) return true;
   if (!entity || entity.alive === false) return false;
   if (liveState.mode === 'loading') return isInitialAuthoredCompositionEntity(entity, liveState);
@@ -7580,7 +7757,7 @@ export function mayComposeAuthoredShipLive(options = {}, liveState = authoredRun
 }
 
 /**
- * Unhide an existing substrate when live composition is gated. Does not invent a substitute ship —
+ * Unhide an existing substrate when live composition is gated. Does not invent a substitute ship â€”
  * empty direct-admission roots stay empty; the real authored body is the only identity.
  */
 export function settleAuthoredShipToProceduralFallback(
@@ -7605,17 +7782,35 @@ export function settleAuthoredShipToProceduralFallback(
   return true;
 }
 
-export function residencyOptionsForBoundary(entity, boundary, renderer) {
-  const liveState = authoredRuntimeState();
+const authoredCompileResidencyReceipts = new WeakMap();
+
+function isCompleteOpeningAuthoredResidency(receipt) {
+  if (receipt?.skipped !== false || !receipt.geometryResidency) return false;
+  return [receipt, receipt.geometryResidency].every((leg) =>
+    (leg.skipped === false || leg.reason === 'no drawable geometry')
+    && leg.contextLost !== true && leg.partial !== true && leg.cancelled !== true
+    && leg.incomplete !== true && leg.readinessTimedOut !== true);
+}
+
+export function residencyOptionsForBoundary(entity, boundary, renderer, scene = null) {
+  const runtime = authoredRuntimeFor(scene) || authoredRuntimeFor(renderer) || authoredRuntimeFor(boundary);
+  const getAuthoredRuntimeState = () => readAuthoredRuntime(runtime);
+  const liveState = getAuthoredRuntimeState();
   const render = liveState && liveState.render;
   const nativeRenderer = render && render.renderer;
   const generation = render && render.admissionRunGeneration;
+  const run = liveState?.run;
   const recovery = render && render.contextRecovery;
   const contextLosses = recovery && recovery.losses;
   const contextGeneration = recovery && recovery.generation;
+  const combatActorEpoch = boundary?.userData?.combatActorEpoch;
   const ownerKey = {};
   const ownerActive = () => !!boundary && !!entity && entity.alive !== false
-    && (!render || (authoredRuntimeState() === liveState && liveState.render === render
+    && (combatActorEpoch == null || (render?.combatActors?.epoch === combatActorEpoch
+      && boundary.userData?.combatActorEpoch === combatActorEpoch
+      && representativeActorForId(liveState, entity.id) === entity))
+    && (!runtime || (!!liveState && liveState.run === run && getAuthoredRuntimeState() === liveState))
+    && (!render || (getAuthoredRuntimeState() === liveState && liveState.render === render
       && render.renderer === nativeRenderer && render.admissionRunGeneration === generation
       && render.contextRecovery === recovery && (!recovery || (recovery.losses === contextLosses
         && recovery.generation === contextGeneration))));
@@ -7646,7 +7841,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer) {
         entityIsCurrent,
         entityStillRequired,
         boundaryAttached: !!boundary?.parent,
-        renderMatches: authoredRuntimeState() === liveState && liveState?.render === render,
+        renderMatches: getAuthoredRuntimeState() === liveState && liveState?.render === render,
         rendererMatches: render?.renderer === nativeRenderer,
         admissionGenerationMatches: render?.admissionRunGeneration === generation,
         contextLossGenerationMatches: render?.contextRecovery === recovery
@@ -7689,7 +7884,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer) {
   if (boundary && boundary.userData && renderer) {
     // Each admission request is a fresh epoch: a stale run's late settle must not release the
     // owner's slots under the replacement job, and a boundary whose previous epoch released
-    // residency revives here — a dead-owner mark would otherwise strand every re-admission.
+    // residency revives here â€” a dead-owner mark would otherwise strand every re-admission.
     boundary.userData.admissionEpoch = (Number(boundary.userData.admissionEpoch) || 0) + 1;
     const residencyRegistry = getAssetResidency(renderer);
     if (residencyRegistry && typeof residencyRegistry.reviveOwner === 'function') {
@@ -7699,32 +7894,85 @@ export function residencyOptionsForBoundary(entity, boundary, renderer) {
       releaseBoundaryResidency(renderer, boundary, reason)
     );
   }
-  return {
+  const admissionEpoch = Number(boundary?.userData?.admissionEpoch) || 0;
+  const boundaryOptions = {
+    getAuthoredRuntimeState,
     residencyOwner: boundary,
-    admissionEpoch: boundary && boundary.userData
-      ? (Number(boundary.userData.admissionEpoch) || 0) : 0,
+    admissionEpoch,
     residencyRole: entity && entity.isPlayer === true ? 'player' : 'current-sector',
     sectorId,
     isResidencyOwnerActive: ownerActive,
     prepareAuthoredPipelines: compile
       // A boundary whose owner sits on the readable glass when its compile is
-      // finally admitted is deadline work — it rides the urgent lane ahead of
+      // finally admitted is deadline work â€” it rides the urgent lane ahead of
       // queued runway/prefetch compiles instead of joining the ambient FIFO
       // behind them (D38). Evaluated at call time so a body that crossed the
       // glass while its job waited still promotes; loading-mode admissions keep
       // the ambient lane because the opening submission plan owns that order.
-      ? async (root) => {
-          const st = authoredRuntimeState();
-          const onGlass = !!(st && st.mode === 'flight'
-            && entityIsOnscreen(boundaryLiveEntity(boundary, entity), st));
+      ? async (root, { reportRecoveryLeg = true } = {}) => {
+          const st = getAuthoredRuntimeState();
+          const liveEntity = boundaryLiveEntity(boundary, entity);
+          const onGlass = !!(st && st.mode === 'flight' && entityIsOnscreen(liveEntity, st));
           const required = openingRequired();
+          const recoveryStatus = render?.workerPictureStatus;
+          const world = st?.world;
+          const enterSerial = world?.enterSerial;
+          const context = nativeRenderer?.properties;
+          const life = entity?.occupantGeneration;
+          const facade = st?.entities?.get(entity.id);
+          const sameRecoveryBoundary = () => {
+            if (Number.isSafeInteger(life) && life > 0) {
+              return boundary.userData.presentationOccupantGeneration === life
+                && st.entities?.get(entity.id)?.occupantGeneration === life;
+            }
+            return life == null && liveEntity === facade && facade?.dressingResident === true
+              && st.entities.get(entity.id) === facade && facade.occupantGeneration == null
+              && boundary.userData.kind === 'place' && boundary.userData.presentationOccupantGeneration == null
+              && render.isWindowRecoveryAuthoredBlocker?.(facade, boundary) === true;
+          };
+          const recoveryIsCurrent = () => compile.isActive() && residency?.isActive()
+            && st?.mode === 'flight' && render?.workerPictureRecovering === true
+            && !render.windowGpuParked && recoveryStatus?.status === 'recovering'
+            && render.workerPictureStatus === recoveryStatus && nativeRenderer?.properties === context
+            && st.world === world && world?.enterSerial === enterSerial
+            && world?.currentSectorId === sectorId && boundary?.parent === scene
+            && sameRecoveryBoundary()
+            && boundary.userData.admissionEpoch === admissionEpoch;
+          const recovering = recoveryIsCurrent();
+          const recoveryUrgent = recovering && reportRecoveryLeg
+            && render.isWindowRecoveryAuthoredBlocker?.(liveEntity, boundary) === true;
           const compileOptions = {
-            urgent: onGlass, openingRequired: required,
+            urgent: onGlass || recoveryUrgent, openingRequired: required,
             debugBy: 'authored-prepare', isActive: compile.isActive,
           };
+          if (recovering) {
+            compileOptions.includeResidencyReceipt = true;
+            if (reportRecoveryLeg) {
+              compileOptions.onPreparationLeg = (leg, dedicatedUrgent) => {
+                if (recoveryIsCurrent()) boundary.userData.authoredRecoveryGpuLeg = dedicatedUrgent ? 'urgent-pipeline' : leg;
+              };
+            }
+          }
           const work = (async () => {
             for (let attempt = 0; ; attempt++) {
-              try { return await compile.call(root, compileOptions); }
+              try {
+                const result = await compile.call(root, compileOptions);
+                // The required loading renderer uploads this same root on the
+                // shared residency tracker before it returns its strict receipt.
+                const loading = required && liveState?.mode === 'loading';
+                if ((loading || (recovering && recoveryIsCurrent())) && result?.pipelines
+                    && residency && isCompleteOpeningAuthoredResidency(result.gpuResidency)) {
+                  authoredCompileResidencyReceipts.set(result, {
+                    root,
+                    upload: boundaryOptions.prepareAuthoredGpuResidency,
+                    isCurrent: loading ? () => compile.isActive() && residency.isActive()
+                      && liveState.mode === 'loading' && openingRequired()
+                      && (Number(boundary?.userData?.admissionEpoch) || 0) === admissionEpoch
+                      : recoveryIsCurrent,
+                  });
+                }
+                return result;
+              }
               catch (error) {
                 if (!required || liveState?.mode !== 'loading'
                     || error?.code !== 'SF_PIPELINE_READINESS_TIMEOUT'
@@ -7733,15 +7981,21 @@ export function residencyOptionsForBoundary(entity, boundary, renderer) {
                 if (present) await present.call();
                 if (liveState?.mode !== 'loading' || !openingRequired() || !compile.isActive()) throw error;
               }
+              finally {
+                if (recovering && reportRecoveryLeg && boundary?.userData.admissionEpoch === admissionEpoch) {
+                  delete boundary.userData.authoredRecoveryGpuLeg;
+                }
+              }
             }
           })();
           return trackOpeningWork(work, required);
         }
       : null,
     touchAuthoredExactTarget: touch
-      ? (root) => {
+      ? (root, touchOptions = {}) => {
           const required = openingRequired();
-          const work = Promise.resolve(touch.call(root, { isActive: touch.isActive, strict: required }))
+          const isActive = () => touch.isActive() && touchOptions.isActive?.() !== false;
+          const work = Promise.resolve(touch.call(root, { isActive, strict: required }))
             .then((result) => {
               if (required && (result === false || result?.skipped === true || result?.ok === false)) {
                 throw new Error(`Required authored publish touch failed: ${result?.reason || 'not admitted'}`);
@@ -7758,7 +8012,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer) {
       : null,
     prepareAuthoredGpuResidency: residency
       ? async (root, admissionOptions = {}) => {
-          const st = authoredRuntimeState();
+          const st = getAuthoredRuntimeState();
           // Same lane rule for the texture/geometry upload pass: unSliced puts
           // the uploads on the urgent residency chain instead of behind ambient
           // uploads already queued there.
@@ -7791,6 +8045,8 @@ export function residencyOptionsForBoundary(entity, boundary, renderer) {
             ownerKey: isActive.ownerKey,
             unSliced: admissionOptions.unSliced === true || onGlass,
             openingRequired: required,
+            deferredFoundryColorBoundary: !required && admissionOptions.deferFoundryColor === true
+              && foundryPreparationEntities.has(entity) && boundary?.visible === false ? boundary : undefined,
           }), required);
         }
       : null,
@@ -7801,6 +8057,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer) {
       ? async () => present.call()
       : null,
   };
+  return boundaryOptions;
 }
 
 function rootHiddenByAncestor(root) {
@@ -7846,7 +8103,7 @@ function entityIsExplicitRenderFocus(entity, state) {
 /**
  * The renderer's readable-glass law, replicated for the authored queue: tier, explicit focus,
  * then the geometric band. The activity tier trails the camera by a whole classification pass,
- * so a body whose hull already intersects the glass — but whose R0 tier has not caught up —
+ * so a body whose hull already intersects the glass â€” but whose R0 tier has not caught up â€”
  * used to sit at background priority and the player watched its stand-in. The geometric test
  * answers that case at once.
  */
@@ -7854,7 +8111,7 @@ function entityIsOnAuthoredGlassBand(entity, live) {
   if (!entity || entity.alive === false || !live) return false;
   const activity = entity.activity || {};
   if (activity.presentationTier === PRESENTATION_TIER.R0_GLASS) return true;
-  // Strictly geometric — no explicit-focus term. Player/target-lock bodies carry their own
+  // Strictly geometric â€” no explicit-focus term. Player/target-lock bodies carry their own
   // rungs (player 0, locked target 2); counting them "on the glass" here would let an
   // off-glass locked wreck tie the bodies actually in the picture at 1.5.
   const player = live.entities && typeof live.entities.get === 'function'
@@ -7862,7 +8119,7 @@ function entityIsOnAuthoredGlassBand(entity, live) {
     : null;
   if (!player || !player.pos || !entity.pos) return false;
   // Same camera proof the opening-frame rung requires: the live picture or the zoom it is
-  // opening toward. The player's requested wheel alone proves nothing yet — an uncomposed
+  // opening toward. The player's requested wheel alone proves nothing yet â€” an uncomposed
   // camera leaves the arrival distance grades untouched by design.
   const camera = live.camera || {};
   const liveZoom = Number(camera.liveZoom);
@@ -7914,8 +8171,8 @@ function entityIsOnReadableGlass(entity, state = undefined) {
   return band === TABLE_BAND.GLASS || band === TABLE_BAND.RUNWAY;
 }
 
-// entityIsOnscreen runs inside the upgrade-queue sort comparator — O(jobs·log jobs)
-// comparisons per admit — so its projection/frustum/sphere scratch is module-scoped
+// entityIsOnscreen runs inside the upgrade-queue sort comparator â€” O(jobsÂ·log jobs)
+// comparisons per admit â€” so its projection/frustum/sphere scratch is module-scoped
 // instead of allocated per call. It never re-enters: nothing it calls reads these.
 const _onscreenProjection = new THREE.Matrix4();
 const _onscreenFrustum = new THREE.Frustum();
@@ -7959,7 +8216,7 @@ function authoredUpgradeKey(job) {
 }
 
 // The ship plan walk re-derives the same manifest for every call site of one
-// admission (asset urls, byte estimate, cache status, request list) — memoize
+// admission (asset urls, byte estimate, cache status, request list) â€” memoize
 // per job. A job's entity and options are fixed at mint, so freezing the first
 // derivation also keeps a mid-job entity mutation from tearing the call sites.
 const authoredPlanMemo = new WeakMap();
@@ -7985,7 +8242,7 @@ function authoredUpgradeAssetUrls(job) {
   return Object.values(authoredUpgradePlan(job)).flat().map((file) => `${partRoot}${file}`);
 }
 
-/** URL+slot pairs a queued job will decode at admission — keyed exactly like the real load calls
+/** URL+slot pairs a queued job will decode at admission â€” keyed exactly like the real load calls
  * (`${url}::${slot}`) so a warm prefetch settles into the runtime task cache, not a parallel copy. */
 function authoredUpgradeAssetRequests(job) {
   const entity = job && job.entity;
@@ -8045,7 +8302,8 @@ function startAuthoredJobAssetPrefetch(job) {
   const entity = job && job.entity;
   if (!entity || !job.renderer) return null;
   const options = job.options || {};
-  // A cancelled job's prefetch chain keeps running — and its late retainLibraryPlan revives a
+  if (options.preparedFoundryRoot) return null;
+  // A cancelled job's prefetch chain keeps running â€” and its late retainLibraryPlan revives a
   // released owner whenever the owner predicate says active, which is entity-alive rather than
   // job-aware. Compose it with job liveness so a dead job's late retain fails closed instead of
   // undoing the release cancelQueuedJob just performed.
@@ -8107,7 +8365,7 @@ function cancelQueuedJob(state, job) {
   job.lifecycle = 'cancelled';
   cleanupQueuedJob(state, job);
   // Epoch-guarded: a cancel landing after the boundary already re-admitted must not free the
-  // replacement epoch's retains — releaseBoundaryResidency skips when epochs differ.
+  // replacement epoch's retains â€” releaseBoundaryResidency skips when epochs differ.
   releaseBoundaryResidency(job && job.renderer, job && job.boundary, 'upgrade-job-cancelled',
     job && job.options && job.options.admissionEpoch);
   if (job.boundary) releaseOwnerInstances(job.boundary, job.options && job.options.admissionEpoch);
@@ -8157,7 +8415,7 @@ function scheduleUpgradeFrame(callback) {
   // The brick itself is real and reproducible: ~3.2-3.7 s at entering-flight across four runs.
   // PQ-129.19 handles the ONE huge handoff compose through the separate loading-owned cohort above;
   // its execution-time token/hold cannot race flight handover. The ordinary queue remains here.
-  // Stay on the display callback. Parking a 40–150 ms compose on setTimeout(0) between
+  // Stay on the display callback. Parking a 40â€“150 ms compose on setTimeout(0) between
   // frames made every rAF late while the queue was full. The merge cache is what makes
   // the job cheaper; the scheduler must not turn some hitches into a 30 fps floor.
   const raf = globalThis && typeof globalThis.requestAnimationFrame === 'function'
@@ -8183,13 +8441,27 @@ function scheduleNextUpgradeFrame(state) {
   if (state.firstFlightHandoffHold === true
       && !state.jobs.some((job) => firstFlightHoldPassJob(state, job))) {
     scheduleHeldShipWake(state);
-    // The hold does not freeze in-flight jobs — a hog stalled through the hold still needs its
+    // The hold does not freeze in-flight jobs â€” a hog stalled through the hold still needs its
     // diagnostic closed on schedule.
     armStalledHogWake(state);
     return;
   }
   if (state.firstFlightHandoffHold === true) primeNextAuthoredAssetPlan(state);
-  if (state.inFlight >= authoredUpgradeConcurrencyLimit()) {
+  const concurrencyLimit = authoredUpgradeConcurrencyLimit(state.scene);
+  const liveMode = authoredRuntimeState(state.scene)?.mode;
+  // Hard cap on total live jobs (including those in compiling-pipelines) so steadyPass /
+  // onAuthoredPipelineStaged overlap can never pile 15-20 simultaneous GPU compiles onto an
+  // integrated GPU and stall sector-entry cooks.
+  const maxActivePipelineJobs = liveMode === 'loading'
+    ? Math.min(4, concurrencyLimit)
+    : Math.min(3, concurrencyLimit);
+  if (state.diagnostics.activeJobs >= maxActivePipelineJobs) {
+    if (!stalledHogsCanPassShip(state)) {
+      armStalledHogWake(state);
+      return;
+    }
+    state.stallBypassShipPass = true;
+  } else if (state.inFlight >= concurrencyLimit) {
     const firstFlightPass = firstFlightShipCanPassBusyPlace(state);
     const steadyPass = !firstFlightPass && steadyFlightShipCanPassBusyPlace(state);
     if (!firstFlightPass && !steadyPass && !stalledHogsCanPassShip(state)) {
@@ -8199,8 +8471,8 @@ function scheduleNextUpgradeFrame(state) {
     // The pass exists to feed the ship lane: hoist the needed ship to the head of the pick.
     if (!firstFlightPass) state.stallBypassShipPass = true;
   }
-  // One entity admission per frame: keep post-boot authored upgrades bounded even when several
-  // decoded packages become eligible together.
+  // Admit one job per rAF tick: admitNextUpgradeJob reschedules for the next frame while
+  // slots remain, filling 3 parallel slots in ~50 ms without clobbering frameScheduled.
   state.frameScheduled = true;
   const token = (Number(state.frameScheduleToken) || 0) + 1;
   state.frameScheduleToken = token;
@@ -8214,20 +8486,20 @@ function scheduleNextUpgradeFrame(state) {
       return;
     }
     admitNextUpgradeJob(state);
-    // Covered on-glass rows otherwise serialize one admission per frame through the whole
-    // handoff window: with N stacked rows the last shows its pending substrate for ~(N−1)×
-    // lane latency. When the next pick is itself a readable-glass job whose prefetch already
-    // resolved (the decode is paid; only compose remains), grant it one bounded extra slot —
-    // inFlight stays under the opening limit, steady concurrency untouched.
-    const extra = state.jobs[0];
-    if (state.firstFlightHandoffHold === true
-        && state.inFlight > 0 && state.inFlight < AUTHORED_UPGRADE_OPENING_LIMIT
-        && extra && firstFlightReadableGlassJob(extra)
-        && extra.prefetchResolved === true
-        && jobStillNeeded(state, extra)) {
-      admitNextUpgradeJob(state);
-    }
   });
+}
+
+// Smoothed host frame-time baseline so steady 15-30 FPS hardware stops reading every frame as a
+// late-present spike and starving authored admissions.
+let upgradePresentDtBaselineMs = null;
+function updatePresentDtBaselineMs(lastPresentDtMs) {
+  const dt = Number(lastPresentDtMs);
+  if (!Number.isFinite(dt) || dt <= 0) return upgradePresentDtBaselineMs;
+  const clamped = Math.min(200, dt);
+  upgradePresentDtBaselineMs = upgradePresentDtBaselineMs == null
+    ? clamped
+    : upgradePresentDtBaselineMs * 0.85 + clamped * 0.15;
+  return upgradePresentDtBaselineMs;
 }
 
 function admitNextUpgradeJob(state) {
@@ -8236,9 +8508,9 @@ function admitNextUpgradeJob(state) {
   const stallBypassShipPass = state.stallBypassShipPass === true;
   state.stallBypassShipPass = false;
   // Per-pick verdict memo: the comparator calls the camera/frustum predicates
-  // (authoredUpgradePriority → entityIsOnAuthoredGlassBand/entityIsOnscreen) per pair, turning a
-  // sector-arrival burst into O(n·log n) heavy verdicts inside one admit frame. Verdicts are
-  // frozen for the duration of a pick, so memoize per job — the deferred staging callback below
+  // (authoredUpgradePriority â†’ entityIsOnAuthoredGlassBand/entityIsOnscreen) per pair, turning a
+  // sector-arrival burst into O(nÂ·log n) heavy verdicts inside one admit frame. Verdicts are
+  // frozen for the duration of a pick, so memoize per job â€” the deferred staging callback below
   // still reads live values because it must see the post-landing glass state.
   const pickVerdicts = new Map();
   const pickVerdict = (job, key, compute) => {
@@ -8247,13 +8519,16 @@ function admitNextUpgradeJob(state) {
     if (!(key in memo)) memo[key] = compute(job);
     return memo[key];
   };
-  const live = authoredRuntimeState();
+  const live = authoredRuntimeState(state.scene);
   if (live && live.mode === 'flight') {
+    const lastDt = live.render && live.render.lastPresentDtMs;
+    const baselineMs = updatePresentDtBaselineMs(lastDt);
     const gate = shouldStartHeavyAdmissionEventually(
-      live.render && live.render.lastPresentDtMs,
+      lastDt,
       state.lateSkips,
+      { baselineMs },
     );
-    // A forced start still needs room on the forced wallet — the same consult
+    // A forced start still needs room on the forced wallet â€” the same consult
     // the mesh-build gates carry. Forced-but-broke defers without resetting
     // the streak, so the next consult re-earns the start at once.
     const startAllowed = gate.start && forcedFrameSpend() < FORCED_FRAME_BUDGET_MS;
@@ -8263,7 +8538,7 @@ function admitNextUpgradeJob(state) {
       // picture, not discretionary work: the late-present throttle exists to
       // keep background admissions off a struggling frame, and a body the
       // player is already looking at is exactly the trade the hole-filling law
-      // makes. Let the pick proceed — the R0 rung puts it first.
+      // makes. Let the pick proceed â€” the R0 rung puts it first.
       if (!state.jobs.some((job) => pickVerdict(job, 'glass', (j) => entityIsOnReadableGlass(j && j.entity)))) {
         scheduleNextUpgradeFrame(state);
         return null;
@@ -8272,7 +8547,7 @@ function admitNextUpgradeJob(state) {
       state.lateSkips = gate.skippedCount;
     }
   }
-  // The consult that released this pick honored the forced wallet — debit the
+  // The consult that released this pick honored the forced wallet â€” debit the
   // measured sort span on it (the glass carve-out runs through the same debit).
   const pickSortStarted = monotonicNow();
   state.jobs.sort((a, b) => {
@@ -8285,7 +8560,7 @@ function admitNextUpgradeJob(state) {
       if (stallDelta) return stallDelta;
     }
     if (state.firstFlightHandoffHold === true) {
-      // On-glass first — a parked non-ship still drawn as void beats an off-glass runway
+      // On-glass first â€” a parked non-ship still drawn as void beats an off-glass runway
       // ship. Within the same glass status ships keep priority.
       const glassDelta = Number(pickVerdict(b, 'glassJob', firstFlightReadableGlassJob))
         - Number(pickVerdict(a, 'glassJob', firstFlightReadableGlassJob));
@@ -8310,8 +8585,8 @@ function admitNextUpgradeJob(state) {
       const nearB = pickVerdict(b, 'near', (j) => planarRangeWU(j.entity, player));
       if (nearA !== null && nearB !== null && nearA !== nearB) return nearA - nearB;
     }
-    // Equal-rung work orders by what the player can hit — closing solids, then solids by
-    // envelope edge, then ships by edge — so ambient dressing can no longer drain ahead of
+    // Equal-rung work orders by what the player can hit â€” closing solids, then solids by
+    // envelope edge, then ships by edge â€” so ambient dressing can no longer drain ahead of
     // an inbound hull whose deadline is measured in seconds, not rungs.
     const rankA = pickVerdict(a, 'contactRank', (j) => authoredUpgradeContactRank(j, live));
     const rankB = pickVerdict(b, 'contactRank', (j) => authoredUpgradeContactRank(j, live));
@@ -8337,7 +8612,7 @@ function admitNextUpgradeJob(state) {
     // The hulls-only hold defers leftover fx compiles, never a body the opening
     // frame shows: a shown owner is a hole in the picture, so it counts with the
     // hull cohort instead of being buried behind it (ZERO_TO_HERO 5.12).
-    const live = authoredRuntimeState();
+    const live = authoredRuntimeState(state.scene);
     const hullIndex = state.jobs.findIndex((job) => isLoadingHullUpgradeJob(job)
       || pickVerdict(job, 'glass', (j) => entityIsOnReadableGlass(j && j.entity))
       || openingFrameAdmissionPriority(job && job.entity, live) !== null
@@ -8381,7 +8656,7 @@ function admitNextUpgradeJob(state) {
   job.admission = createAsyncAdmission({
     label: `authored-upgrade:${String(job.key)}`,
     signal: requestedOptions.signal,
-    timeoutMs: authoredUpgradeAdmissionDeadlineMs(),
+    timeoutMs: authoredUpgradeAdmissionDeadlineMs(live),
   });
   const admission = job.admission;
   const owner = { boundary: job.boundary, entity: job.entity };
@@ -8414,7 +8689,7 @@ function admitNextUpgradeJob(state) {
     };
   };
   // The rebuild below severs job.options from the caller's request bag (queued jobs shared the
-  // identity — mergeQueuedJobOptions wrote through it). Keep the request bag reachable so a
+  // identity â€” mergeQueuedJobOptions wrote through it). Keep the request bag reachable so a
   // same-boundary join's carryAdmissionEpochToJoinedJob still lands the newest epoch on the
   // bag the caller may re-use, not only on the run's internal bag.
   job.requestOptions = requestedOptions;
@@ -8426,7 +8701,7 @@ function admitNextUpgradeJob(state) {
     isResidencyOwnerActive,
   };
   promoteReadableAdmission(job);
-  if (authoredRuntimeState()?.mode === 'flight') {
+  if (authoredRuntimeState(state.scene)?.mode === 'flight') {
     // A loading request may only begin after reveal. Re-grade its scheduling phase at
     // admission, retaining its GPU lease policy while enabling the normal flight yields.
     // Loading's unconditional overlap must not survive into watched flight frames.
@@ -8459,10 +8734,10 @@ function admitNextUpgradeJob(state) {
     job.options.onAuthoredPipelineStaged = releaseSerialSlotAfterPipelineStaging;
   } else if (job.options && Object.isExtensible(job.options)
       && job.options.retainGpuOwnershipUntilSettled !== true
-      && authoredRuntimeState() && authoredRuntimeState().mode === 'flight') {
+      && authoredRuntimeState(state.scene) && authoredRuntimeState(state.scene).mode === 'flight') {
     // Flight-mode glass-law overlap: the job still stages its GPU work detached (the exact
     // pipeline/GPU gate), but the serial slot frees only while a queued job's owner is on the
-    // readable glass — the hole-in-the-picture case. An on-glass nemesis wing or cohort no
+    // readable glass â€” the hole-in-the-picture case. An on-glass nemesis wing or cohort no
     // longer waits behind the whole in-flight job's upload drain; ambient jobs keep the
     // original hold-the-slot pacing that keeps two composes from colliding on soft GPUs.
     job.options.overlapAuthoredPipelineCompile = true;
@@ -8470,9 +8745,9 @@ function admitNextUpgradeJob(state) {
       const glassQueued = state.jobs.some((queued) => queued !== job
         && (entityIsOnReadableGlass(queued && queued.entity)
           // Same runway-inbound grade as rung 5: a hull due inside the promote horizon
-          // is nearly on the glass — holding the serial slot through the running job's
+          // is nearly on the glass â€” holding the serial slot through the running job's
           // whole upload drain would hand the pop it was staged to prevent.
-          || entityIsAuthoredRunwayInbound(queued.entity, authoredRuntimeState())));
+          || entityIsAuthoredRunwayInbound(queued.entity, authoredRuntimeState(state.scene))));
       if (!glassQueued) return false;
       return releaseSerialSlotAfterPipelineStaging();
     };
@@ -8499,7 +8774,7 @@ function admitNextUpgradeJob(state) {
   });
   job.admission.wait(work).then((value) => {
     // The receipt carries what the run actually produced even when the owner went stale
-    // mid-flight — a joiner parked on this completion must still see the compose it waited
+    // mid-flight â€” a joiner parked on this completion must still see the compose it waited
     // on. The assert below still drives the stale-owner bookkeeping (residency release,
     // readmission marking) through the catch; it must not erase the delivered result.
     result = value;
@@ -8515,12 +8790,12 @@ function admitNextUpgradeJob(state) {
     const cancelled = job.admission.signal.aborted || error && error.name === 'AbortError';
     job.admission.abort(error);
     // D48: the admission deadline firing is exactly the recurrence the defect ledger asks
-    // evidence for — stamp the in-flight prepare phase, asset/root identity, renderer
+    // evidence for â€” stamp the in-flight prepare phase, asset/root identity, renderer
     // generation, elapsed wall time and graphics-context state beside the verdict. Additive
     // only: a watchdog-sealed diagnostic keeps its seal and still gains the evidence block.
     if (timedOut) stampAdmissionTimeoutEvidence(job, diagnostic);
     // A diagnostic the watchdog already closed (stall verdict, owner-inactive settle) is a
-    // sealed record — the abandoned run's late rejection must not overwrite it, the same way
+    // sealed record â€” the abandoned run's late rejection must not overwrite it, the same way
     // the abortedStalled guard below keeps its boundary state off the replacement owner's.
     if (diagnostic.endedAtMs == null) {
       diagnostic.status = timedOut ? 'stalled-slot-released'
@@ -8531,7 +8806,7 @@ function admitNextUpgradeJob(state) {
     // A retired queue may already have a fresh job for this same mounted boundary. Its old
     // failure cannot release the new owner's residency or overwrite the new publication.
     if (job.abortedStalled === true) {
-      // A stall-aborted job's boundary already readmitted — the abandoned run's late verdict
+      // A stall-aborted job's boundary already readmitted â€” the abandoned run's late verdict
       // must not stomp the fresh 'awaiting-authored-admission' state its replacement rides on.
       // Releasing residency here would mark the boundary a dead owner forever (the released-
       // owner set has no un-release), killing the replacement job's requests mid-decode.
@@ -8539,7 +8814,7 @@ function admitNextUpgradeJob(state) {
         && job.boundary?.userData?.authoredAssetState !== 'authored'
         && job.boundary?.userData?.authoredAssetState !== 'authored-prepared') {
       // Post-commit aborts (e.g. the deferred dispose-yield rejecting after publish
-      // ran) land here too — releasing residency or re-marking readmission on an
+      // ran) land here too â€” releasing residency or re-marking readmission on an
       // already-committed boundary only churns the mounted authored root.
       if (job.options.retainGpuOwnershipUntilSettled === true) {
         const release = () => {
@@ -8563,7 +8838,7 @@ function admitNextUpgradeJob(state) {
           && job.boundary.userData.authoredAssetState !== 'unavailable') {
         markAuthoredBoundaryForReadmission(job.boundary, 'queued-upgrade-owner-inactive');
         if (job.entity && job.entity.alive === false && job.boundary && job.boundary.parent) {
-          // The job's owner died under a kept boundary (save recook) — a terminal verdict would
+          // The job's owner died under a kept boundary (save recook) â€” a terminal verdict would
           // strand the restored entity that rebinds to this mesh. Readmission status re-requests.
           if (diagnostic.endedAtMs == null) diagnostic.status = 'awaiting-authored-admission';
           console.info('[partsLibrary] queued authored composition aborted; owner left before publish');
@@ -8593,8 +8868,8 @@ function admitNextUpgradeJob(state) {
   return job.completion;
 }
 
-function authoredUpgradeConcurrencyLimit() {
-  const live = authoredRuntimeState() || {};
+function authoredUpgradeConcurrencyLimit(scene) {
+  const live = authoredRuntimeState(scene) || {};
   const render = live.render || {};
   const nowMs = typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now()
@@ -8611,12 +8886,12 @@ function authoredUpgradeConcurrencyLimit() {
 
 // Per-lane bound on speculative decode chains: the next few queued jobs of each lane warm the
 // same `url::slot` cache the admission call reads, so the serial slot stops paying fetch+decode
-// for a job whose turn already arrived. Kept small — each chain pins decoded assets in residency
+// for a job whose turn already arrived. Kept small â€” each chain pins decoded assets in residency
 // until its job settles, and a cancelled job's warm-up is the waste the bound exists to cap.
 const AUTHORED_JOB_PREFETCH_DEPTH = 2;
 
 function primeNextAuthoredAssetPlan(state) {
-  const liveState = authoredRuntimeState();
+  const liveState = authoredRuntimeState(state.scene);
   if (!state || !liveState || liveState.mode !== 'flight') return;
   if (state.firstFlightHandoffHold === true) {
     if (state.firstFlightPrefetchJob
@@ -8626,7 +8901,7 @@ function primeNextAuthoredAssetPlan(state) {
     const player = liveState.entities?.get?.(liveState.playerId);
     const eligible = state.jobs.filter((job) => firstFlightHoldPassJob(state, job)
       && job.renderer && jobStillNeeded(state, job) && !job.prefetchPromise
-      // A requestless non-ship's prefetch resolves null immediately — it would still park
+      // A requestless non-ship's prefetch resolves null immediately â€” it would still park
       // the first-flight slot for a whole serial admit while real warms wait behind it.
       && ((job.entity && job.entity.type === 'ship') || authoredUpgradeAssetRequests(job).length > 0));
     eligible.sort((a, b) => {
@@ -8655,14 +8930,14 @@ function primeNextAuthoredAssetPlan(state) {
   // galaxy while the player was already flying. Bounded lookahead keeps the same authored asset
   // and exact composition, but caps speculative decode/GPU residency demand to the next few
   // boundaries. The lookahead is not ship-only: place/station/fx/payload jobs pay the same
-  // fetch+decode inside the serial slot when they arrive cold. The bound is per lane —
+  // fetch+decode inside the serial slot when they arrive cold. The bound is per lane â€”
   // AUTHORED_JOB_PREFETCH_DEPTH ship jobs and non-ship jobs warm ahead of admission, so a
   // non-ship head cannot starve the ships behind it. Every warmed chain joins the decode lane
   // as an ambient entry, so a deadline splice (admitted job, urgent LOD demotion) still passes.
   let shipLaneWarmed = 0;
   let otherLaneWarmed = 0;
   // Index walk, not for-of: the splices below would otherwise skip the element that slides
-  // into a removed job's slot — an evict's neighbor misses this pass's re-grade + prefetch.
+  // into a removed job's slot â€” an evict's neighbor misses this pass's re-grade + prefetch.
   for (let jobIndex = 0; jobIndex < state.jobs.length; jobIndex++) {
     const job = state.jobs[jobIndex];
     if (shipLaneWarmed >= AUTHORED_JOB_PREFETCH_DEPTH
@@ -8687,7 +8962,7 @@ function primeNextAuthoredAssetPlan(state) {
     if (isShip ? shipLaneWarmed >= AUTHORED_JOB_PREFETCH_DEPTH
         : otherLaneWarmed >= AUTHORED_JOB_PREFETCH_DEPTH) continue;
     if (job.prefetchPromise) {
-      // Warming from an earlier prime still occupies a lane slot — the bound is over the next N
+      // Warming from an earlier prime still occupies a lane slot â€” the bound is over the next N
       // warm plans per lane, not the count this one call begins.
       if (isShip) shipLaneWarmed += 1; else otherLaneWarmed += 1;
       continue;
@@ -8712,7 +8987,7 @@ function monotonicNow() {
 
 // Per-job phase timings (decode/compose/pipeline/commit) live on the boundary while its one
 // serial admission runs, then ride the job's diagnostic for the frame-solid probe. One small
-// object per upgrade job — jobs are heavyweight by nature, this adds nothing measurable.
+// object per upgrade job â€” jobs are heavyweight by nature, this adds nothing measurable.
 const ADMISSION_PHASE_KEYS = ['decode', 'compose', 'pipeline', 'commit'];
 
 function beginAdmissionPhaseTimings(boundary) {
@@ -8740,8 +9015,8 @@ function recordAdmissionWork(elapsedMs, hitchOwner = null) {
   }
 }
 
-// D48 evidence contract (DEMO_READINESS §6): when the authored admission deadline trips, the
-// diagnostic must retain enough to tell a rejected bounded job from a native main-thread stall —
+// D48 evidence contract (DEMO_READINESS Â§6): when the authored admission deadline trips, the
+// diagnostic must retain enough to tell a rejected bounded job from a native main-thread stall â€”
 // the prepare phase in flight, the asset/root identity, the renderer generation, elapsed wall
 // time, and the graphics-context state at the moment the deadline fired. Additive by design so
 // it can also enrich a diagnostic the stall watchdog already sealed.
@@ -8750,7 +9025,7 @@ function stampAdmissionTimeoutEvidence(job, diagnostic) {
   const boundary = job && job.boundary;
   const boundaryData = boundary && boundary.userData;
   const timings = boundaryData ? boundaryData.__admissionPhaseTimings : null;
-  // Phases stamp `${phase}Ms` on completion, serially (decode → compose → pipeline → commit);
+  // Phases stamp `${phase}Ms` on completion, serially (decode â†’ compose â†’ pipeline â†’ commit);
   // the first key without a stamp is the phase the deadline caught in flight. No timings object
   // at all means the run never reached the decode gate (queue setup / prefetch window).
   let preparePhase = 'pre-decode';
@@ -8760,7 +9035,7 @@ function stampAdmissionTimeoutEvidence(job, diagnostic) {
       if (!Number.isFinite(Number(timings[`${phase}Ms`]))) { preparePhase = phase; break; }
     }
   }
-  const live = authoredRuntimeState();
+  const live = authoredRuntimeState(job?.boundary);
   const render = live && live.render;
   const renderer = job && job.renderer;
   let glContextLost = null;
@@ -8794,7 +9069,7 @@ function stampAdmissionTimeoutEvidence(job, diagnostic) {
 }
 
 function beginUpgradeDiagnostic(state, job) {
-  const perf = authoredRuntimeState()?.perfRuntime;
+  const perf = authoredRuntimeState(state.scene)?.perfRuntime;
   let backgroundJob = null;
   if (perf?.backgroundJobTrackingEnabled === true
     && typeof perf.beginBackgroundJob === 'function') {
@@ -8814,7 +9089,7 @@ function beginUpgradeDiagnostic(state, job) {
     entityId: job.entity && job.entity.id,
     entityType: job.entity && job.entity.type || null,
     priority: authoredUpgradePriority(job),
-    modeAtStart: authoredRuntimeState() && authoredRuntimeState().mode || null,
+    modeAtStart: authoredRuntimeState(state.scene) && authoredRuntimeState(state.scene).mode || null,
     assetUrls: [...job.assetUrls],
     cacheStatus: authoredUpgradeCacheStatus(job),
     estimatedBytes: job.estimatedBytes,
@@ -8887,7 +9162,7 @@ function recordUpgradeCancellation(state, job) {
     entityId: job.entity && job.entity.id,
     entityType: job.entity && job.entity.type || null,
     priority: authoredUpgradePriority(job),
-    modeAtStart: authoredRuntimeState() && authoredRuntimeState().mode || null,
+    modeAtStart: authoredRuntimeState(state.scene) && authoredRuntimeState(state.scene).mode || null,
     assetUrls: [...(job.assetUrls || [])],
     cacheStatus: authoredUpgradeCacheStatus(job),
     estimatedBytes: job.estimatedBytes || 0,
@@ -8972,7 +9247,7 @@ export function describeAuthoredUpgradeQueue(scene) {
   const seen = new Set();
   // `jobs` is a display sample, but the aggregate flags must scan the whole set: overlap
   // releases the serial slot once a job's pipeline stages, so dozens of detached admissions can
-  // be mid-compile while the first eight entries already read settled — an idle verdict sampled
+  // be mid-compile while the first eight entries already read settled â€” an idle verdict sampled
   // from the truncated list released the cook with site/place jobs still linking into flight.
   let compiling = 0;
   for (const job of [...state.jobs, ...state.byBoundary.values()]) {
@@ -9052,7 +9327,7 @@ export function pumpAuthoredUpgradeQueue(scene, options = {}) {
     if (preferred.length) state.jobs = preferred.concat(deferred);
   }
   let pumped = 0;
-  const limit = Math.max(1, authoredUpgradeConcurrencyLimit());
+  const limit = Math.max(1, authoredUpgradeConcurrencyLimit(state.scene));
   while (state.jobs.length > 0 && state.inFlight < limit && pumped < limit) {
     if (only && !only(state.jobs[0])) break;
     const pendingBefore = state.jobs.length;
@@ -9158,7 +9433,7 @@ export function requestOpeningCompositionUpgrades(state, renderer, scene, meshes
     const status = (root.userData && root.userData.authoredAssetState) || authoredAssetState(entity);
     if (authoredOpeningFailedClosed(status) || isFlightReadyStatus(status)) continue;
     if (authoredAdmissionStarted(status) && root.userData.authoredUpgradePromise) continue;
-    // The opening set IS the first frame — arm admissionVisible so its decodes and compile
+    // The opening set IS the first frame â€” arm admissionVisible so its decodes and compile
     // tails jump every speculative warm queued in front of the ready latch (the hook re-grades
     // an already-in-flight job on each repeat call).
     request(renderer, scene, { admissionVisible: true });
@@ -9284,15 +9559,53 @@ export function preloadAuthoredPartLibrary(renderer, options = {}) {
   return loadCanonicalLibrary(renderer, options);
 }
 
+const nativeFoundryFurniture = new Map();
+for (const arenaPhase of ['furnace_active', 'shutter_slow']) {
+  const toys = planFoundryFurniture({ arenaPhase });
+  for (const toy of toys) {
+    if (toy.solid === true && ['gate', 'furnace', 'shutter'].includes(toy.kind)) {
+      nativeFoundryFurniture.set(toy.id, toy);
+    }
+  }
+}
+
+export function isWindowRecoveryNativeFoundryFurniture(entity, root) {
+  const room = entity?.data;
+  const data = root?.userData;
+  if (entity?.type !== 'station' || entity.alive === false || entity.collides !== true
+      || entity.ownerId != null || !(entity.occupantGeneration > 0)
+      || data?.presentationOccupantGeneration !== entity.occupantGeneration
+      || !root.parent || root.visible !== true || data.kind !== 'station'
+      || data.generatedVisualProducer !== 'visual-factory-procedural'
+      || room?.roomOwner !== ARENA_ROOM_OWNER || room.roomKind !== data.roomToy
+      || room.packagedPropFile || room.placeId || room.archetypeGlb || room.landmarkGlb
+      || room.assetRef || room.authoredAssetId || room.isGate || room.isWormhole) return false;
+  if (room.roomKind === 'plate') return representativeCombatRecipeForEntity(entity) != null;
+  const toy = nativeFoundryFurniture.get(room.roomToyId);
+  if (!toy || toy.kind !== room.roomKind || toy.radius !== entity.radius
+      || room.roomDynamic !== (toy.dynamic === true) || room.surfaceMaterial !== toy.material
+      || room.propRole !== (toy.propRole ?? null)) return false;
+  const roomId = /^survival-room-w(0|[1-9]\d*)-(.+)$/.exec(room.roomSolidId);
+  return !!roomId && Number.isSafeInteger(Number(roomId[1])) && roomId[2] === toy.id;
+}
+
 /** Flight may start when the visuals guaranteed to be in the opening composition are authored.
  * Other traffic and hostile ships remain quality-preserving on-demand upgrades and cannot hold the
  * player behind a global queue drain. */
-export function authoredCriticalVisualReadiness(state) {
+export function authoredCriticalVisualReadiness(state, {
+  windowRecovery = false,
+  rootForEntity = entity => openingReadinessRoot(entity, state),
+} = {}) {
+  const assetState = entity => {
+    const root = rootForEntity(entity);
+    if (windowRecovery && isWindowRecoveryNativeFoundryFurniture(entity, root)) return 'shell-ready';
+    return authoredAssetState(entity, root);
+  };
   const entities = state && state.entities;
   const player = entities && typeof entities.get === 'function'
     ? entities.get(state.playerId)
     : (state && state.entityList || []).find((entity) => entity && entity.id === state.playerId);
-  const playerStatus = authoredAssetState(player);
+  const playerStatus = assetState(player);
   const currentSectorId = state && state.world && state.world.currentSectorId;
   const isStartingSector = currentSectorId === 'sector_helios_prime';
   const entityList = state && state.entityList || (entities && typeof entities.values === 'function'
@@ -9300,23 +9613,23 @@ export function authoredCriticalVisualReadiness(state) {
     : []);
   const hub = isStartingSector ? entityList.find(isCriticalStartingHub) : null;
   const needsStartingHub = !!(hub && isOpeningFlightGateEntity(hub, state));
-  const hubStatus = hub ? authoredAssetState(hub) : 'not-present';
+  const hubStatus = hub ? assetState(hub) : 'not-present';
   const openingAssets = entityList
     .filter((entity) => isInitialAuthoredCompositionEntity(entity, state))
     .map((entity) => {
-      const root = entity && entity.mesh;
+      const root = rootForEntity(entity);
       const data = entity && entity.data || {};
       return {
         id: entity.id,
         type: entity.type,
         defId: data.defId || data.actorId || data.assetRef || null,
-        status: authoredAssetState(entity),
+        status: authoredAssetState(entity, root),
         hook: typeof (root && root.userData && root.userData.requestAuthoredUpgrade) === 'function',
         promised: !!(root && root.userData && root.userData.authoredUpgradePromise),
         unbuildable: entity && entity._noMesh === true,
       };
     });
-  // A `_noMesh` stamp means the build queue gave up permanently — the row can
+  // A `_noMesh` stamp means the build queue gave up permanently â€” the row can
   // never receive a hook or a promise, so counting it as pending reports a
   // wait that can never end. It stays in openingAssets for diagnostics.
   const openingPending = openingAssets.filter((entry) => (
@@ -9356,7 +9669,7 @@ export function authoredCriticalVisualReadiness(state) {
         hub.id,
         startingHubLayer,
         hubStatus,
-        { type: hub.type, role: FLIGHT_READY_ROLE.TABLE_STATION_SHELL },
+        { id: hub.id, type: hub.type, role: FLIGHT_READY_ROLE.TABLE_STATION_SHELL },
       );
       blockingPipeline.push({
         kind: 'place',
@@ -9374,10 +9687,10 @@ export function authoredCriticalVisualReadiness(state) {
     // playable picture paints, so every hull visible at the reveal is authored. After the latch,
     // inbound traffic that drifts onto the glass is ordinary on-demand streaming (fallback hull
     // until its authored body commits) and must not keep `ready` false for the rest of the
-    // session — otherwise a ship arriving a minute into flight re-blocks a startup verdict the
+    // session â€” otherwise a ship arriving a minute into flight re-blocks a startup verdict the
     // route and the first-picture submission both read as point-in-time.
     const allowRuntimeActivityGate = state && state.mode !== 'loading'
-      && !Number.isFinite(state.render && state.render.firstPlayableFrameAt);
+      && (windowRecovery || !Number.isFinite(state.render && state.render.firstPlayableFrameAt));
     const frameGlassIds = state && state.render && state.render.activityFrame
       && state.render.activityFrame.renderGlassIds;
     const isCurrentGlass = allowRuntimeActivityGate && (
@@ -9386,8 +9699,8 @@ export function authoredCriticalVisualReadiness(state) {
         : Array.isArray(frameGlassIds) && frameGlassIds.includes(entity.id)
     );
     // The glass auto-role only binds entities that can ever be authored. A
-    // procedural-native body on the glass — an instanced asteroid is the
-    // canonical case — has no authored variant to wait for, so requiring it
+    // procedural-native body on the glass â€” an instanced asteroid is the
+    // canonical case â€” has no authored variant to wait for, so requiring it
     // makes ready permanently unreachable near any rock. Explicit
     // flightReadyRole pins still apply regardless of pipeline eligibility.
     const autoGlassRole = entityRequiresAuthoredPresentation(entity)
@@ -9396,13 +9709,13 @@ export function authoredCriticalVisualReadiness(state) {
     const role = entity && (entity.flightReadyRole || data.flightReadyRole
       || data.renderFlightReadyRole || data.render && data.render.flightReadyRole
       // The on-table 47-A spindle retains its separate first-flight cook lane.
-      || (loadingContactOwnsFlightGate(entity, state) ? FLIGHT_READY_ROLE.GLASS_ACTORS : null)
+      || (loadingContactOwnsFlightGate(entity, state, rootForEntity) ? FLIGHT_READY_ROLE.GLASS_ACTORS : null)
       || ((isCurrentGlass || (allowRuntimeActivityGate
         && entity.activity?.presentationTier === PRESENTATION_TIER.R0_GLASS))
         ? autoGlassRole : null));
     if (!role || role === FLIGHT_READY_ROLE.PLAYER_GAMEPLAY
         || role === FLIGHT_READY_ROLE.PLAYER_FLIGHT_PACKAGE) continue;
-    const status = authoredAssetState(entity);
+    const status = assetState(entity);
     if (readySet.requireRole(role, status, { id: entity.id, type: entity.type })) {
       blockingPipeline.push({ kind: 'role', role, status, pipeline: authoredPipelineStaged(status) });
     }
@@ -9457,9 +9770,9 @@ function authoredOpeningFailedClosed(status) {
     || status === 'orphaned-after-pipeline-compile';
 }
 
-function authoredAssetState(entity) {
-  return entity && entity.mesh && entity.mesh.userData
-    ? entity.mesh.userData.authoredAssetState
+function authoredAssetState(entity, root = entity?.mesh) {
+  return entity && root && root.userData
+    ? root.userData.authoredAssetState
     : 'missing';
 }
 
@@ -9495,12 +9808,12 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   // idempotent policies also run at the presentation boundary, but applying them only after this
   // detached-root compile changes the program key and leaves the first draw to link synchronously.
   assertAuthoredVisualPreparationActive(options, 'before-material-policy');
-  // policiesMs sums the walk spans only — the paced yield's wait is present
+  // policiesMs sums the walk spans only â€” the paced yield's wait is present
   // time, not work, and counting it skewed the admission-leg forensics.
   let policiesMs = 0;
   reportAuthoredPipelinePhase(phaseObserver, 'material-policies');
   // Each policy walk is an independent whole-subtree traverse of the detached
-  // root — under the stage gate they pace with a ledger debit + present yield
+  // root â€” under the stage gate they pace with a ledger debit + present yield
   // between them instead of landing as one contiguous prefix inside the commit.
   const pacePolicyWalk = async (walk) => {
     const legStarted = monotonicNow();
@@ -9526,7 +9839,7 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
     && canonicalProgramsLinked(root);
   if (residentProgramLaneEarly) options.yieldBetweenGpuStages = false;
   // Ship cohort twin warm: a family that first appears mid-flight registers its canonical
-  // specimen here — after the opening cook's registry sweep has run — so without this
+  // specimen here â€” after the opening cook's registry sweep has run â€” so without this
   // twin its USE_BATCHING variant links inside the cohort's activation compile. One
   // throwaway BatchedMesh per (material, geometry, lane) group rides this admission's
   // own compile; the later batch prepare resolves to a program-cache hit. Mounts before
@@ -9537,8 +9850,8 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   if (options.rigidOpaqueBatchTwinCohort === true) {
     // Minted count is written even when zero so the live diagnostic can tell
     // "flag never reached the admission" apart from "planner found no groups".
-    // options.renderer is the WebGLRenderer — its .state is WebGLState, not GameState.
-    const twinDiag = (options.state || authoredRuntimeState())?.render || null;
+    // options.renderer is the WebGLRenderer â€” its .state is WebGLState, not GameState.
+    const twinDiag = (options.state || options.getAuthoredRuntimeState?.() || authoredRuntimeState())?.render || null;
     if (twinDiag) {
       twinDiag.rigidOpaqueBatchTwinsMinted = (twinDiag.rigidOpaqueBatchTwinsMinted || 0)
         + (batchTwinMount ? batchTwinMount.children.length : 0);
@@ -9549,7 +9862,7 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   // links) and keep each covered program key alive after the boundary's materials release.
   const programSpecimenMount = await pacePolicyWalk(() => mountCanonicalProgramSpecimens(root));
   // A parked render-package pool candidate stays a direct draw until a second same-key owner
-  // promotes it — the deferred chunk then links the USE_INSTANCING program variant wherever
+  // promotes it â€” the deferred chunk then links the USE_INSTANCING program variant wherever
   // that promotion lands, in-flight for mid-round traffic hulls (frame-solid
   // 2026-10-18T11-08-44-814Z: both Yard Tug GLTFKit_InstancePool links at +134 s differed
   // from their nearest program only at cache-key index 51, the instancing bit). A count-0
@@ -9561,7 +9874,7 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   // Resident-program fast lane: canonicalization and the specimen mounts above have fixed
   // this boundary's program axes, so a repeat-archetype subject (the swarm crowd, traffic
   // families) can now prove every program it needs already linked through an earlier
-  // admission. Its remaining stages are cache-hit binds and bookkeeping — pacing them
+  // admission. Its remaining stages are cache-hit binds and bookkeeping â€” pacing them
   // across presents only serializes seconds of queue wall-time behind the flight lane.
   // The verdict lives on the job's own options so the compile, residency, publication
   // and commit/dispose legs all unpace for this subject only.
@@ -9572,7 +9885,6 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   if (tier1) {
     tier1.countPipelinePreparation('material-policies', 1);
     if (typeof preparePipelines === 'function') tier1.countPipelinePreparation('compile-pipelines', 1);
-    if (typeof prepareResidency === 'function') tier1.countPipelinePreparation('gpu-residency', 1);
   }
   const compileStartedAtMs = monotonicNow();
   // This renderer port includes compile, residency and exact-target work, not just driver links.
@@ -9580,7 +9892,9 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   let pipelines;
   try {
     pipelines = typeof preparePipelines === 'function'
-      ? await waitForAuthoredGpuSettlement(preparePipelines(root), options)
+      ? await waitForAuthoredGpuSettlement(preparePipelines(root, {
+        reportRecoveryLeg: options.reportRecoveryLeg !== false,
+      }), options)
       : { skipped: true, reason: 'pipeline compiler unavailable' };
   } finally {
     settleCanonicalProgramSpecimens(root, programSpecimenMount);
@@ -9589,19 +9903,31 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   }
   const compileMs = Math.max(0, monotonicNow() - compileStartedAtMs);
   assertAuthoredVisualPreparationActive(options, 'after-pipeline-compile');
-  reportAuthoredPipelinePhase(phaseObserver, 'present-yield');
-  if (options.yieldBetweenGpuStages === true && typeof options.yieldToNextPresent === 'function') {
-    await waitForAuthoredAdmission(options.yieldToNextPresent(), options);
-    assertAuthoredVisualPreparationActive(options, 'after-present-yield');
-  }
-  const residencyStartedAtMs = monotonicNow();
-  reportAuthoredPipelinePhase(phaseObserver, 'gpu-residency');
-  const gpuResidency = typeof prepareResidency === 'function'
-    ? await waitForAuthoredGpuSettlement(prepareResidency(root, {
+  const receipt = authoredCompileResidencyReceipts.get(pipelines);
+  let gpuResidency;
+  let residencyMs = 0;
+  if (receipt && receipt.root === root && receipt.upload === prepareResidency && receipt.isCurrent()) {
+    authoredCompileResidencyReceipts.delete(pipelines);
+    gpuResidency = pipelines.gpuResidency;
+  } else {
+    reportAuthoredPipelinePhase(phaseObserver, 'present-yield');
+    if (options.yieldBetweenGpuStages === true && typeof options.yieldToNextPresent === 'function') {
+      await waitForAuthoredAdmission(options.yieldToNextPresent(), options);
+      assertAuthoredVisualPreparationActive(options, 'after-present-yield');
+    }
+    const residencyStartedAtMs = monotonicNow();
+    reportAuthoredPipelinePhase(phaseObserver, 'gpu-residency');
+    if (typeof prepareResidency === 'function') {
+      if (tier1) tier1.countPipelinePreparation('gpu-residency', 1);
+      gpuResidency = await waitForAuthoredGpuSettlement(prepareResidency(root, {
         isResidencyOwnerActive: options.isResidencyOwnerActive,
-      }), options)
-    : { skipped: true, reason: 'GPU residency uploader unavailable' };
-  const residencyMs = Math.max(0, monotonicNow() - residencyStartedAtMs);
+        deferFoundryColor: options.deferFoundryColor === true,
+      }), options);
+    } else {
+      gpuResidency = { skipped: true, reason: 'GPU residency uploader unavailable' };
+    }
+    residencyMs = Math.max(0, monotonicNow() - residencyStartedAtMs);
+  }
   assertAuthoredVisualPreparationActive(options, 'after-gpu-residency');
   reportAuthoredPipelinePhase(phaseObserver, 'complete');
   return {
@@ -9617,7 +9943,7 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
 
 /**
  * Parked render-package pool candidates (userData.spacefacePackagePoolCandidate) still draw
- * as direct meshes, but a second same-key owner later promotes them into a pool chunk —
+ * as direct meshes, but a second same-key owner later promotes them into a pool chunk â€”
  * an InstancedMesh over the same geometry+material whose USE_INSTANCING program variant
  * otherwise links wherever that promotion lands, in-flight for mid-round spawns. Mount one
  * count-0 InstancedMesh twin per unique candidate material under this admission's compile
@@ -9641,8 +9967,8 @@ export function mountPackagePoolCandidateInstancedTwins(root) {
     if (!geometry || !material) return;
     // Pooled members (a promoted proxy, or the pool chunk's own InstancedMesh) only ever
     // compile the USE_INSTANCING variant here. The plain variant of the same (geometry,
-    // material) pair is shared with single-owner draws elsewhere — e.g. the opening wreck's
-    // Forge_bastion_gunmetal program is the one Forge_ore_barge_paint first binds — so once a
+    // material) pair is shared with single-owner draws elsewhere â€” e.g. the opening wreck's
+    // Forge_bastion_gunmetal program is the one Forge_ore_barge_paint first binds â€” so once a
     // prewarm exemplar pushes the wreck onto a pool chunk, nothing links the plain variant
     // before lift and it links in flight (1.9-3.0 s, perf lane oc1v26/oc1v27). Mount a detached
     // direct-mesh twin so both variants link inside this admission.
@@ -9651,7 +9977,7 @@ export function mountPackagePoolCandidateInstancedTwins(root) {
     const candidate = object.isMesh === true && ud.spacefacePackagePoolCandidate === true;
     if (!pooled && !candidate) return;
     // Geometry feeds the program key too (vertexTangents/uv defines), so dedupe on the same
-    // (geometry, material) pair identity the pool chunks key on — not on material alone.
+    // (geometry, material) pair identity the pool chunks key on â€” not on material alone.
     const pairKey = `${pooled ? 'direct' : 'instanced'}:${pairKeyOf(geometry, material)}`;
     if (seenPairs.has(pairKey)) return;
     seenPairs.add(pairKey);
@@ -9733,14 +10059,16 @@ async function prepareAuthoredShipVisualPipelines(authored, options = {}, phaseO
     `preparing-pipelines:root=${rootPhase};pendingPools=${pendingPools}`);
   const preparations = [prepareAuthoredVisualPipelines(authored.root, {
     ...options,
+    deferFoundryColor: options.prepareFoundryInstance === true && authored.wholeShip === true
+      && options.deferBoundaryPublication === true,
     // The retained rigid-opaque cohort only claims ship roots: mint each batchable
     // family's USE_BATCHING twin inside this compile so its activation is a cache hit.
     // Skipped entirely where the renderer found no BatchedMesh support this session.
     rigidOpaqueBatchTwinCohort: (() => {
       // Cook-time ship admissions already get their USE_BATCHING keys from the roster
-      // specimen warm — minting twins inside them too only spends the scripted-hull
+      // specimen warm â€” minting twins inside them too only spends the scripted-hull
       // readiness budget on links it does not need. Twins exist for mid-flight families.
-      const twinState = options.state || authoredRuntimeState();
+      const twinState = options.state || options.getAuthoredRuntimeState?.() || authoredRuntimeState();
       return twinState?.render?.rigidOpaqueBatchTwinCohort === true
         && twinState?.mode !== 'loading';
     })(),
@@ -9751,7 +10079,7 @@ async function prepareAuthoredShipVisualPipelines(authored, options = {}, phaseO
     () => { rootPhase = 'rejected'; publishPhase(); });
   // Hull-before-pools (PUBLISH-01): an immediate-commit ship upgrade may publish the authored
   // hull as soon as its own root compile+residency resolves instead of draining every
-  // package-pool sibling first — six wasp pool siblings once held an already-ready hull off
+  // package-pool sibling first â€” six wasp pool siblings once held an already-ready hull off
   // the glass for seconds (INV-11). Each sibling still commits only through
   // activateRenderPackagePoolAdmission's prepared guard, so no pooled part can draw ahead of
   // its own linked program; it simply appears when its admission lands. Callers that defer
@@ -9770,7 +10098,7 @@ async function prepareAuthoredShipVisualPipelines(authored, options = {}, phaseO
     if (attachPoolsWhenReady) {
       const noteLatePoolFailure = (error) => {
         // Same classification as the orphan pump: a mid-flight cancellation is the
-        // owner-gone race, anything else is a defect — and neither unpublishes the hull.
+        // owner-gone race, anything else is a defect â€” and neither unpublishes the hull.
         try {
           if (admission && admission.cancelled === true) {
             console.info('[partsLibrary] pooled chunk admission failed', error);
@@ -9780,8 +10108,8 @@ async function prepareAuthoredShipVisualPipelines(authored, options = {}, phaseO
         } catch { /* diagnostics only */ }
       };
       Promise.resolve(preparation).then(() => {
-        // A pre-graft settlement is still claimed by the commit's own activation passes —
-        // the return loop below, then publish's — so the armed leg only owns siblings that
+        // A pre-graft settlement is still claimed by the commit's own activation passes â€”
+        // the return loop below, then publish's â€” so the armed leg only owns siblings that
         // outlasted the graft, attaching them to the boundary they now draw against.
         const boundary = authored && authored.root && authored.root.parent;
         if (!boundary || staleAuthoredRunVerdict(boundary, options)) return;
@@ -9790,7 +10118,7 @@ async function prepareAuthoredShipVisualPipelines(authored, options = {}, phaseO
         try {
           activateRenderPackagePoolAdmission(admission);
         } catch (error) {
-          // A late activation failure cannot veto the committed hull — the transaction's
+          // A late activation failure cannot veto the committed hull â€” the transaction's
           // own rollback keeps every accepted direct surface.
           noteLatePoolFailure(error);
         }
@@ -9805,7 +10133,7 @@ async function prepareAuthoredShipVisualPipelines(authored, options = {}, phaseO
       throw new AggregateError([error], 'Authored ship pipeline admission failed');
     }
     // Siblings that already settled activate in the same detached position the all-settled
-    // path used — including its failure veto — while pending siblings take the armed leg.
+    // path used â€” including its failure veto â€” while pending siblings take the armed leg.
     for (const admission of poolAdmissions) activateRenderPackagePoolAdmission(admission);
     return rootResult;
   }
@@ -9874,9 +10202,9 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
       ...options,
       fallbackRoot,
       emptyAdmissionSubstrate: isEmptyAdmissionSubstrate(fallbackRoot),
-    })) {
+    }, authoredRuntimeState(scene))) {
       // A stale run settling procedural here re-shows the fallback over the live epoch's
-      // committed authored root — the verdict belongs to the live admission.
+      // committed authored root â€” the verdict belongs to the live admission.
       if (!staleAuthoredRunVerdict(boundary, options)) {
         settleAuthoredShipToProceduralFallback(
           boundary,
@@ -9896,7 +10224,7 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
     // look up a hull that was never added to the library.
     const phaseTimings = beginAdmissionPhaseTimings(boundary);
     const decodeStartedAtMs = monotonicNow();
-    // Decode runs at deadline floor; admissionVisible must stay live — a mid-run promotion
+    // Decode runs at deadline floor; admissionVisible must stay live â€” a mid-run promotion
     // stamped on the job bag by a join or an on-glass trigger has to reach the remaining
     // per-part posts, or the tail of a hull that just came on-stage keeps ranking deadline.
     const decodeOptions = { ...options, admissionDeadline: true };
@@ -9908,31 +10236,31 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
     // shared url::slot decode tasks join at this job's class (budget.promote + compile
     // regrade), so sustained deadline traffic cannot stall the in-flight job behind its
     // own ambient prefetch chain all the way to the stall bound.
-    // Observe both outcomes immediately and preserve the current-plan error for the owning
-    // admission. Speculative prefetch has its own queue-owned rejection observer.
-    const deadlineLibrary = waitForAuthoredAdmission(preloadAuthoredAssetsForEntity(renderer, entity, decodeOptions), options)
-      .then((library) => ({ ok: true, library }), (error) => ({ ok: false, error }));
+    const prepared = options.preparedFoundryRoot === true
+      ? preparedFoundryFlightRoot(entity, renderer, scene, options) : null;
     // Speculative warming is not an admission prerequisite: it may still be decoding an
     // obsolete identity while this exact current plan is resident. The queue already observes
     // prefetch rejection and fences its retains by job lifetime. Only the current-plan result
     // below owns decode success/failure; shared missing files still join the serial decode lane.
     const restorePlanPhase = beginPreparePhase('awaiting-current-plan');
-    let deadlineResult;
-    try { deadlineResult = await deadlineLibrary; }
+    let library = prepared?.library;
+    try {
+      if (prepared) retainLibraryPlan(renderer, library, prepared.plan, options);
+      else library = await waitForAuthoredAdmission(preloadAuthoredAssetsForEntity(renderer, entity, decodeOptions), options);
+    }
     finally { restorePlanPhase(); }
-    if (!deadlineResult.ok) throw deadlineResult.error;
-    const library = deadlineResult.library;
     assertQueuedAuthoredAdmissionActive(options, 'before-ship-composition');
     endAdmissionPhase(phaseTimings, 'decode', decodeStartedAtMs);
     const compositionStartedAtMs = monotonicNow();
     const restoreComposePhase = beginPreparePhase('composing');
     try {
-      authored = await buildComposedShipAsync(entity, library, scene, boundary, options);
+      authored = await buildComposedShipAsync(entity, library, scene, boundary, options, prepared);
     } finally {
       restoreComposePhase();
       endAdmissionPhase(phaseTimings, 'compose', compositionStartedAtMs);
       const tier1 = tier1CausalCounters();
-      if (tier1) tier1.countAuthoredAdmissionJob('composition');
+      if (tier1) tier1.countAuthoredAdmissionJob(authored?.fromFlightTemplateCache && prepared
+        ? 'prepared-template-bind' : 'composition');
     }
     if (!authored) {
       if (!staleAuthoredRunVerdict(boundary, options)) {
@@ -9944,11 +10272,11 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
       return false;
     }
     // Post-build stale re-gate: a composed root resolving after the boundary
-    // re-epoched must never reach the prepared registry — registering it
+    // re-epoched must never reach the prepared registry â€” registering it
     // leaks the parked tree under the live admission's epoch.
     if (staleAuthoredRunVerdict(boundary, options)) {
       try { await disposePreparedShipBoundaryResources(boundary, authored, options.admissionEpoch); }
-      catch { /* best-effort — the stale run's own cleanup continues */ }
+      catch { /* best-effort â€” the stale run's own cleanup continues */ }
       releaseBoundaryResidency(renderer, boundary, 'ship-compose-stale', options.admissionEpoch);
       return false;
     }
@@ -9966,7 +10294,7 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
       try {
         pipelineReady = prepareAuthoredShipVisualPipelines(authored, {
           ...options,
-          // Immediate-commit ship upgrades publish the hull on root readiness alone — a
+          // Immediate-commit ship upgrades publish the hull on root readiness alone â€” a
           // still-draining package-pool sibling attaches through its own armed continuation
           // instead of holding the graft (PUBLISH-01 / INV-11). The callee itself keeps the
           // all-settled contract whenever publication or pool activation is deferred.
@@ -9978,10 +10306,27 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
         if (tier1) tier1.countAuthoredAdmissionJob('pipeline-prepare');
       }
       let pipelineResult;
+      const warmContextGeneration = currentResidencyContextGeneration();
       try { pipelineResult = await pipelineReady; }
       finally { restorePipelinePhase(); }
+      if (options.prepareFoundryInstance === true
+          && authored.wholeShip && options.deferBoundaryPublication === true
+          && pipelineResult?.pipelines && pipelineResult.pipelines.skipped !== true
+          && pipelineResult?.gpuResidency && pipelineResult.gpuResidency.skipped !== true
+          && (authored.root.userData?.sfAdmittedOnce === true
+            || typeof pipelineResult.gpuResidency.touchDeferredFoundryColor === 'function')
+          && authored.packagePoolAdmissions.every((admission) => admission.prepared || admission.activated)) {
+        preparedFoundryInstanceReceipts.set(boundary, {
+          authored, scene, renderer, generation: warmContextGeneration,
+          epoch: options.admissionEpoch,
+          touch: options.touchAuthoredExactTarget, isActive: options.isResidencyOwnerActive,
+          touchDeferredColor: pipelineResult.gpuResidency.touchDeferredFoundryColor,
+          gl: renderer.getContext?.(), environment: scene.environment,
+          signature: authoredBoundaryPreparationSignature(renderer, authoredRuntimeState(scene), warmContextGeneration),
+        });
+      }
       // The GPU gate's full service time (material-policy walk + program compile + residency
-      // upload), not just its synchronous prologue — this is the phase the lane serializes on.
+      // upload), not just its synchronous prologue â€” this is the phase the lane serializes on.
       endAdmissionPhase(phaseTimings, 'pipeline', pipelineStartedAtMs);
       if (phaseTimings && pipelineResult && typeof pipelineResult === 'object') {
         for (const key of ['policiesMs', 'compileMs', 'residencyMs']) {
@@ -10004,12 +10349,22 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
           return await upgradeBoundary(boundary, fallbackRoot, boundaryLiveEntity(boundary, entity), renderer, scene, retryOptions, setActive);
         }
         if (swapped) {
-          // The LOD-family install is its own O(family) leg — let it land in the
+          // The launch shell owns the GPU census when the per-boundary ports report
+          // "opening-submission-plan-owns-first-picture". This receipt covers the
+          // immutable CPU template only. Every live bind still passes its exact GPU gate.
+          if (options.foundryRosterWitness && !staleAuthoredRunVerdict(boundary, options)
+              && warmContextGeneration === currentResidencyContextGeneration()) {
+            const entry = flightRootTemplates.get(authored.flightRootTemplateKey);
+            if (entry?.wholeShip) {
+              (entry.rosterWarmByRenderer ||= new WeakMap()).set(renderer, { scene, generation: warmContextGeneration });
+            }
+          }
+          // The LOD-family install is its own O(family) leg â€” let it land in the
           // presented window after the graft+publish tail rather than riding
           // the same synchronous continuation.
           await composeYield();
           // The yield is a re-admission window: only install when this run's
-          // epoch still owns the boundary — a fresher admission installs its
+          // epoch still owns the boundary â€” a fresher admission installs its
           // own family controller in its commit tail.
           if (!staleAuthoredRunVerdict(boundary, options)) installWholeShipLodFamilyController(boundary, entity, setActive, {
             ...options,
@@ -10058,12 +10413,12 @@ async function handleAuthoredBoundaryAdmissionError(boundary, entity, renderer, 
     if (!swapped && authored) await disposePreparedAuthoredShip(authored);
     return;
   }
-  // A stall-aborted run keeps executing — promises cannot cancel — and its abandoned
+  // A stall-aborted run keeps executing â€” promises cannot cancel â€” and its abandoned
   // continuation can throw after a fresh epoch committed the boundary. Cleanup legs are
   // already epoch/identity-guarded; the verdict writes were not: an unguarded mark or
   // 'unavailable' would overwrite the committed 'authored' state, delete the fresh run's
   // deferred publish, and drop the live ship off lock lists. Epoch mismatch alone misses an
-  // aborted run whose boundary never re-minted — staleAuthoredRunVerdict covers both; cleanup
+  // aborted run whose boundary never re-minted â€” staleAuthoredRunVerdict covers both; cleanup
   // always runs regardless.
   const staleRunVerdict = staleAuthoredRunVerdict(boundary, options);
   if (!swapped) {
@@ -10088,7 +10443,7 @@ async function handleAuthoredBoundaryAdmissionError(boundary, entity, renderer, 
     );
     // The same lifecycle abort when the owner itself goes away mid-admission: a promoted
     // far actor that re-shelves (entity.alive flips false) makes isResidencyOwnerActive()
-    // fail — the ship legitimately left, so there is no visual to publish. Count it with
+    // fail â€” the ship legitimately left, so there is no visual to publish. Count it with
     // preview teardown, not as a composition defect on the warning channel.
     const ownerInactiveOnly = failureCauses.every(
       (cause) => cause && /owner became inactive/i.test(String(cause && (cause.message || cause))),
@@ -10096,7 +10451,7 @@ async function handleAuthoredBoundaryAdmissionError(boundary, entity, renderer, 
     if (!staleRunVerdict) {
       if ((ownerInactiveOnly || (entity && entity.alive === false)) && boundary.parent) {
         // Kept-GPU recook: the boundary outlived the entity record that owned this admission.
-        // A terminal 'unavailable' here would strand the restored entity — the mesh is still
+        // A terminal 'unavailable' here would strand the restored entity â€” the mesh is still
         // mounted and reattach re-requests the upgrade for its live owner.
         markAuthoredBoundaryForReadmission(boundary, 'owner-inactive');
       } else {
@@ -10106,12 +10461,12 @@ async function handleAuthoredBoundaryAdmissionError(boundary, entity, renderer, 
         setPresentationAdmission(entity, PRESENTATION_ADMISSION.unavailable);
       }
     }
-    // A disposed preview rejects its in-flight compile/upload on teardown — the ordinary
+    // A disposed preview rejects its in-flight compile/upload on teardown â€” the ordinary
     // hover-away case, not a composition defect. Keep the breadcrumb off the warning channel
     // so release evidence only counts real admission failures.
     const admissionFailureDetail = {
       entity: entity && entity.id,
-      // Selector fields decide which whole-ship map the entity needed — without them a
+      // Selector fields decide which whole-ship map the entity needed â€” without them a
       // "no required packaged whole-ship selection" warning cannot name the missing row.
       defId: entity && entity.data && entity.data.defId,
       trafficRole: entity && entity.data && entity.data.trafficRole,
@@ -10129,7 +10484,7 @@ async function handleAuthoredBoundaryAdmissionError(boundary, entity, renderer, 
         : '[partsLibrary] authored admission aborted; owner left before publish',
       admissionFailureDetail);
     } else {
-      // Verbatim per entity — distinct admissionFailureDetail per caller; the
+      // Verbatim per entity â€” distinct admissionFailureDetail per caller; the
       // contract is that EVERY missing authored body names itself in the warn.
       console.warn(
         '[partsLibrary] authored composition failed; no substitute visual published',
@@ -10190,7 +10545,7 @@ async function disposePreparedAuthoredShip(authored) {
   authored.preparedCleanupCompleted = completed;
   const cleanupErrors = [];
   // Per-item teardown used to stack inside one microtask drain, un-paced and
-  // un-debited — pace each item's real cost onto the ledger and hand spent
+  // un-debited â€” pace each item's real cost onto the ledger and hand spent
   // stretches to a timer gap.
   let cleanupLegStarted = monotonicNow();
   const attempt = async (key, cleanup) => {
@@ -10206,6 +10561,8 @@ async function disposePreparedAuthoredShip(authored) {
     }
     catch (error) { cleanupErrors.push(error); }
   };
+  const detachMotion = root.userData?.detachAuthoredMotion;
+  if (typeof detachMotion === 'function') await attempt(detachMotion, detachMotion);
   // Pool registrations belong to this composed root, even though their stable owner is the
   // shared boundary. Releasing the boundary here would also kill its visible sibling.
   for (const release of authored.packagePoolReleases || EMPTY_ARRAY) {
@@ -10267,7 +10624,7 @@ function installPreparedBoundaryDisposer(boundary, dispose) {
   let completion = null;
   // Epoch guard mirroring installPreparedBoundaryPublisher: the armed slot
   // exists to clean up THIS run's prepared content while the run is still
-  // prepared-not-committed — once the boundary re-admits under a newer epoch,
+  // prepared-not-committed â€” once the boundary re-admits under a newer epoch,
   // a stale-era invocation through the public slot would run a superseded
   // run's closure against the live boundary. Refusing (and clearing only when
   // the slot is still this install) lets the live run's own installer re-arm.
@@ -10282,7 +10639,7 @@ function installPreparedBoundaryDisposer(boundary, dispose) {
     }
     completion = Promise.resolve().then(dispose).then(
       (result) => {
-        // A newer run may have re-armed the slot while this wrapper's completion settled —
+        // A newer run may have re-armed the slot while this wrapper's completion settled â€”
         // only delete the hook this install owns, never a replacement's.
         if (boundary.userData.__disposePreparedAuthoredBoundary === installed) {
           delete boundary.userData.__disposePreparedAuthoredBoundary;
@@ -10310,7 +10667,7 @@ export function disposePreparedAuthoredBoundary(boundary) {
  * The compile pass stamps sfAdmittedOnce on the detached authored/packaged root; the submit
  * gate and the bloom unready hide read the boundary. Carry the stamp at every commit so a
  * later latch (contact-pick/bloom/mesh-build hold) on an already-linked boundary keeps it
- * drawn instead of whole-hiding the committed body until a boundary-level compile settles —
+ * drawn instead of whole-hiding the committed body until a boundary-level compile settles â€”
  * the 20-frame authored-body blank the ship path showed first.
  */
 export function carryAdmittedOnceStamp(detachedRoot, boundary) {
@@ -10323,7 +10680,7 @@ export function carryAdmittedOnceStamp(detachedRoot, boundary) {
 /**
  * Operand-B disposal guarded to the disposer this run installed. A stale run that reads the
  * boundary slot after a newer run re-armed it must not invoke (and so dispose) the live run's
- * prepared root — it cleans up only what it prepared itself.
+ * prepared root â€” it cleans up only what it prepared itself.
  */
 function disposeOwnedPreparedBoundary(boundary, installedDisposer) {
   return typeof installedDisposer === 'function'
@@ -10346,7 +10703,7 @@ export function publishPreparedAuthoredBoundary(boundary) {
 function installPreparedBoundaryPublisher(boundary, publish) {
   let published = false;
   // Epoch guard: a deferred publisher installed by run A must refuse to fire
-  // after a newer admission re-minted the boundary's epoch — publishing A's
+  // after a newer admission re-minted the boundary's epoch â€” publishing A's
   // prepared content under B's epoch grafts a stale root over the live one.
   const installedEpoch = boundary && boundary.userData
     ? boundary.userData.admissionEpoch : undefined;
@@ -10355,7 +10712,7 @@ function installPreparedBoundaryPublisher(boundary, publish) {
     if (boundary && boundary.userData
         && boundary.userData.admissionEpoch !== installedEpoch) {
       // Same self-clear as the disposer twin: a stale-era slot kept armed would
-      // refuse every later consult AND retain its commit closure — clear only
+      // refuse every later consult AND retain its commit closure â€” clear only
       // when the slot is still this install so the live run's re-arm survives.
       if (boundary.userData.__publishPreparedAuthoredBoundary === installed) {
         delete boundary.userData.__publishPreparedAuthoredBoundary;
@@ -10376,11 +10733,11 @@ function installPreparedBoundaryPublisher(boundary, publish) {
  * composes LOD1/LOD2 behind the whole-ship-lod-family residency role and swaps without blanking.
  */
 // An aborted demotion owns a fully composed root whose packages were already compiled and
-// uploaded while hidden (prepareAuthoredShipVisualPipelines). Neither failure path — the
-// stale-race early return after upload or a compose/prepare throw — reaches the swap, so
+// uploaded while hidden (prepareAuthoredShipVisualPipelines). Neither failure path â€” the
+// stale-race early return after upload or a compose/prepare throw â€” reaches the swap, so
 // the root never gains a scene retainer and nothing else disposes it: every abandoned root
 // leaves its renderer-registered geometries and materials behind forever (v6 evidence:
-// residentResources stayed flat while renderer geometries climbed — growth with no ledger
+// residentResources stayed flat while renderer geometries climbed â€” growth with no ledger
 // owner). Disposal mirrors the prepared-authored teardown: per-boundary package instances,
 // instance-local materials/geometries, and the template pin; shared template/library
 // resources are deliberately untouched.
@@ -10397,7 +10754,7 @@ async function disposeAbandonedWholeShipLodRoot(composed) {
 }
 
 // Detached retained-LOD roots pace their teardown across timer gaps instead of
-// stacking K whole-subtree traversals inside one microtask drain — each drive
+// stacking K whole-subtree traversals inside one microtask drain â€” each drive
 // runs one stepped slice per queue head under its own 4 ms clock + the shared
 // wallet, aging like the despawn drain so a saturated stretch can't starve
 // reclaim forever.
@@ -10407,7 +10764,7 @@ let retainedDisposeDrainScheduled = false;
 // ages out after 2 skips and forces a leg instead of deferring reclaim forever.
 let retainedDisposeLedgerSkips = 0;
 // FIFO starvation watermark: each drain pass bumps the seq; a corpse that has
-// sat >8 drains behind fat heads is latency, not correctness — note it once.
+// sat >8 drains behind fat heads is latency, not correctness â€” note it once.
 let retainedDisposeDrainSeq = 0;
 const RETAINED_DISPOSE_STARVE_DRAINS = 8;
 function scheduleRetainedDisposeDrain() {
@@ -10455,7 +10812,7 @@ function scheduleRetainedDisposeDrain() {
         ranLeg = true;
         if (head.iter.next().done) retainedDisposeQueue.shift();
       } catch (error) {
-        // A throwing iterator is dead — .next() on a thrown generator just
+        // A throwing iterator is dead â€” .next() on a thrown generator just
         // reports done, so shift()-dropping the entry abandoned the subtree
         // suffix it never tore down (leaked GPU resources). Mint a fresh
         // teardown pass for the root once and requeue it; dispose is
@@ -10490,7 +10847,7 @@ function scheduleRetainedDisposeDrain() {
 }
 
 // Any detached subtree whose teardown would hitch a presented beat may ride the
-// same paced queue — prepared-abandon roots (pipeline-error/orphan legs) used to
+// same paced queue â€” prepared-abandon roots (pipeline-error/orphan legs) used to
 // pay the whole traverse+dispose atomically inside the continuation that
 // abandoned them. `iter` is the caller's own stepped teardown; the drain only
 // drives it, so queue order and the 4 ms leg bound hold for every lane.
@@ -10509,7 +10866,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
   // In-file tiers: this body carries its own lower levels, so the selector flips leaves and no
   // sibling body is ever composed for it (see IN-FILE SHIP TIERS above).
   boundary.userData.inFileShipTiers = false;
-  if (!boundary.userData.wholeShipLodFamilyInstalled && inFileShipTiersAllowed()
+  if (!boundary.userData.wholeShipLodFamilyInstalled && inFileShipTiersAllowed(boundary)
       && isOrdinaryLodShip(entity) && activeRootCarriesInFileTiers(boundary)) {
     boundary.userData.inFileShipTiers = true;
     delete boundary.userData.shipLodSelection;
@@ -10519,7 +10876,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
   }
   if (boundary.userData.wholeShipLodFamilyInstalled) {
     // The commit already swapped a fresh root in; a refresh failure must not reject this
-    // admission — the stale retained roots stay covered by the teardown hook.
+    // admission â€” the stale retained roots stay covered by the teardown hook.
     try {
       const refresh = boundary.userData.refreshWholeShipLodFamily;
       if (typeof refresh === 'function') refresh(options.committedAuthored || null, options.lodLevel, selection, eligible);
@@ -10563,7 +10920,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
   boundary.userData.wholeShipLodActiveLevel = activeLevel;
   delete boundary.userData.shipLodSelection;
   boundary.userData._appliedLodLevel = undefined;
-  // The publish-time envelope stamp keyed on lodLevel='' — re-key it under the
+  // The publish-time envelope stamp keyed on lodLevel='' â€” re-key it under the
   // real level now or the first cull consult re-measures in-frame anyway.
   primeDrawnCullStamps(boundary);
   // Boundary-scoped so soak probes can inspect the live swap-back cache; teardown re-detaches it.
@@ -10575,7 +10932,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
       .then(() => disposePreparedAuthoredShip(composed))
       .catch((error) => console.info('[partsLibrary] whole-ship LOD retained-level cleanup failed', error));
   };
-  // Non-composed stale roots ride a paced queue — a re-commit tears down each
+  // Non-composed stale roots ride a paced queue â€” a re-commit tears down each
   // retained level's subtree, and bare-microtask disposes stacked K whole
   // traversals inside one continuation. The queue drives one stepped slice per
   // head under its own slice clock + the shared wallet, aging like the despawn
@@ -10607,8 +10964,8 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
   };
 
   // A re-commit swaps in a fresh authored root while this controller persists. Every retained
-  // root belongs to the superseded admission — dispose it rather than retaining both generations
-  // — then rebind lod0 to the freshly committed root.
+  // root belongs to the superseded admission â€” dispose it rather than retaining both generations
+  // â€” then rebind lod0 to the freshly committed root.
   boundary.userData.refreshWholeShipLodFamily = (committedAuthored = null, committedLevel = 'lod0', nextSelection = selection, nextEligible = true) => {
     // A re-commit supersedes every in-flight demotion: clearing pendingLevel fails the queued
     // load's own commit check (its root disposes through the lost-race path instead of ever
@@ -10656,7 +11013,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
     }
     if (detachedAny) {
       // Stale retained roots carried withheld depth-stage bookkeeping keyed on a
-      // subtree that just left — the dirtySeq bump forces the next collect to
+      // subtree that just left â€” the dirtySeq bump forces the next collect to
       // re-derive the withheld set against the live hierarchy instead of
       // re-forcing flags on meshes that no longer exist.
       invalidateShadowCasterPolicy(boundary);
@@ -10691,7 +11048,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
     }
     if (shadowTreeChanged) {
       // A retained-root swap is the one live subtree attach that bypasses every
-      // other invalidate seam — a band-1 root queued for depth staging would
+      // other invalidate seam â€” a band-1 root queued for depth staging would
       // otherwise trust its stale withheld set (the dirtySeq is how the checked
       // sync tells genuine re-dirt from the arm's own withhold stamp).
       invalidateShadowCasterPolicy(boundary);
@@ -10699,8 +11056,8 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
     if (typeof setActive === 'function') setActive(next);
     boundary.userData.__socketCache = new Map();
     primeDrawnCullStamps(boundary);
-    // setActive → syncActiveSurface points boundary.userData.lod at the incoming root's own
-    // resolver, which holds whatever level it last resolved — fresh roots wake at lod0. Seed it
+    // setActive â†’ syncActiveSurface points boundary.userData.lod at the incoming root's own
+    // resolver, which holds whatever level it last resolved â€” fresh roots wake at lod0. Seed it
     // with the level now presented and the outgoing resolver's px, or a hull parked inside the
     // hysteresis band reads the opposite level off each root's resolver and swaps back every
     // frame (the probe's visible-lod-thrashing).
@@ -10713,7 +11070,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
     boundary.userData.wholeShipLodActiveLevel = level;
     boundary.userData._appliedLodLevel = undefined;
     if (typeof boundary.userData.updateDamageState === 'function') {
-      const state = options.state || authoredRuntimeState();
+      const state = options.state || authoredRuntimeState(boundary);
       boundary.userData.updateDamageState(boundaryLiveEntity(boundary, entity), Number(state?.simTime) || 0);
     }
     return true;
@@ -10794,7 +11151,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
           admissionDeadline: requestedLevel === 'lod0',
           admissionVisible: requestedLevel === 'lod0',
         });
-        const publicationWait = waitForOpeningGraphPublicationRelease();
+        const publicationWait = waitForOpeningGraphPublicationRelease({ getAuthoredRuntimeState: () => authoredRuntimeState(boundary) });
         if (publicationWait) await publicationWait;
         if (!stillWanted()) return;
         composed = await buildComposedShipAsync(entity, library, scene, boundary, {
@@ -10811,7 +11168,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
         }
         composed.root.visible = false;
         // The demoted root never went through the boundary's admission pipeline: without this its
-        // programs link and its buffers upload inside the first frame it is drawn — a measured
+        // programs link and its buffers upload inside the first frame it is drawn â€” a measured
         // bloomScene brick. Compile and upload it while still hidden, then swap. Compile uses the
         // shared flight admission path, which slices across presents in flight.
         await prepareAuthoredShipVisualPipelines(composed, {
@@ -10821,7 +11178,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
         });
         if (!stillWanted()) {
           // Lost the race after the upload: the root is fully live in renderer memory but will
-          // never be swapped in. Dispose it — returning here used to leak every uploaded
+          // never be swapped in. Dispose it â€” returning here used to leak every uploaded
           // buffer/geometry of this demotion attempt (D24 growth with no residency owner).
           await disposeAbandonedWholeShipLodRoot(composed);
           composed = null;
@@ -10832,7 +11189,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
         retainedComposed.set(requestedLevel, composed);
         if (stillWanted()) swapTo(requestedLevel);
       } catch (error) {
-        // A throw after compose abandons the same uploaded root — dispose before logging.
+        // A throw after compose abandons the same uploaded root â€” dispose before logging.
         if (composed) {
           if (roots[requestedLevel] === composed.root && activeLevel !== requestedLevel) {
             delete roots[requestedLevel];
@@ -10848,9 +11205,9 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
           : [String((error && (error.message || error)) || '?')];
         // Owner-inactive aborts are the expected race: the entity evicted, died, or the context
         // reset while the demoted level's pipelines were compiling. The active level stays put
-        // and a later LOD request retries — teardown noise, not a defect worth a soak warning.
+        // and a later LOD request retries â€” teardown noise, not a defect worth a soak warning.
         // A "must be retained" throw is the same race one step later: the composed part's
-        // package can only lose its boundary-owner retain — and thereby become sweepable — when
+        // package can only lose its boundary-owner retain â€” and thereby become sweepable â€” when
         // the demotion's residency context ended between library load and createInstance. A live,
         // claimed boundary keeps the mixed-lifetime pin, so the message cannot fire otherwise.
         const ownerGone = causes.length > 0
@@ -10895,7 +11252,7 @@ async function commitAuthoredBoundary(
   installedPreparedDisposer = null,
 ) {
   // Owned-disposer contract (the place path's grammar): every pre-graft bail
-  // must fire THIS run's armed slot — which also clears it — or dispose the
+  // must fire THIS run's armed slot â€” which also clears it â€” or dispose the
   // prepared tree directly when unarmed. A bail that disposes the tree but
   // leaves its armed slot behind lets a stale closure occupy the boundary: the
   // next run's install gate then skips, and the replacement's prepared root
@@ -10915,7 +11272,7 @@ async function commitAuthoredBoundary(
   // A readable ship admitted after first paint has already passed the exact compile/upload gate.
   // The global publication freeze only fences leftover opening work; making this ship wait on it
   // would put the resolving marker back on the glass for the full first-flight hold.
-  const live = authoredRuntimeState();
+  const live = authoredRuntimeState(scene);
   const urgentFlightShip = options.urgentFirstFlightAdmission === true
     && live && live.mode === 'flight'
     && Number.isFinite(live.render && live.render.firstPlayableFrameAt)
@@ -10932,7 +11289,7 @@ async function commitAuthoredBoundary(
     }
     return false; // destroyed while assets or GPU programs were in flight
   }
-  // A stale run must not commit — the boundary re-admitted under a newer epoch while this
+  // A stale run must not commit â€” the boundary re-admitted under a newer epoch while this
   // run parked (stall-abort readmission), the job was stall-aborted, or its owner died.
   // The live epoch's commit owns the boundary; this run disposes only what it prepared.
   if ((options.admissionEpoch != null && boundary.userData.admissionEpoch != null
@@ -10966,7 +11323,7 @@ async function commitAuthoredBoundary(
       );
       return false;
     }
-    // The async driver's mid-compose abort returns null on a stale verdict — stamping the
+    // The async driver's mid-compose abort returns null on a stale verdict â€” stamping the
     // boundary 'unavailable' here would overwrite a live epoch's state; that verdict belongs
     // to the live admission.
     if (staleAuthoredRunVerdict(boundary, options)
@@ -10997,7 +11354,7 @@ async function commitAuthoredBoundary(
     return false;
   }
 
-  // The graft + publish span below is the atomic mount tail — the largest authored
+  // The graft + publish span below is the atomic mount tail â€” the largest authored
   // subtree class in the game. Debit the paced ledger so the inter-present budget
   // sees its real cost before the dispose's deferred yield.
   let commitLegStarted = monotonicNow();
@@ -11010,7 +11367,7 @@ async function commitAuthoredBoundary(
   // Pace pre-graft compute separately from the atomic graft + publication.
   // The mounted root and its admission bookkeeping must share one ownership
   // verdict; yielding between them lets a newer admission race this publish.
-  // The graft (remove+add) must stay atomic — a boundary empty for a present is a pop-out — but the
+  // The graft (remove+add) must stay atomic â€” a boundary empty for a present is a pop-out â€” but the
   // legs around it can yield; a stale verdict before the graft still bails
   // the same way the post-compose gate above does.
   const preGraftMs = monotonicNow() - commitLegStarted;
@@ -11068,7 +11425,7 @@ async function commitAuthoredBoundary(
   delete boundary.userData.admissionProceduralFallbackMissionOnly;
   delete boundary.userData.shipConstruction;
   boundary.add(authored.root);
-  // The swap mutated the tree under no park key — a withheld/parked verdict
+  // The swap mutated the tree under no park key â€” a withheld/parked verdict
   // keyed on the fallback subtree stays stale until the recheck backstop
   // (~100-1000 syncs). Same convention as the LOD-family seams below.
   invalidateShadowCasterPolicy(boundary);
@@ -11100,9 +11457,10 @@ async function commitAuthoredBoundary(
   const publish = () => {
     // The pre-commit prepare touched this root while it was detached; publish-time state can
     // still resolve a program key that touch never produced (final LOD from primeAuthoredState,
-    // owner bindings, parts minted inside commit). Pay any residual link here — in the
-    // admission continuation — instead of inside the first presented bloom pass.
-    if (typeof options.touchAuthoredExactTarget === 'function') {
+    // owner bindings, parts minted inside commit). Pay any residual link here â€” in the
+    // admission continuation â€” instead of inside the first presented bloom pass.
+    if (!preparedFoundryInstanceReceipts.has(boundary)
+        && typeof options.touchAuthoredExactTarget === 'function') {
       try { options.touchAuthoredExactTarget(authored.root); }
       catch (error) { dedupWarn('partsLibrary:ship-publish-touch', '[partsLibrary] authored publish touch failed', entity && entity.id, error); }
     }
@@ -11117,9 +11475,9 @@ async function commitAuthoredBoundary(
     }
     boundary.userData.authoredAssetState = 'authored';
     // This boundary's program set is now provably linked (the exact-target touch above
-    // paid any residual variant) — record the signatures so same-family boundaries can
+    // paid any residual variant) â€” record the signatures so same-family boundaries can
     // take the resident fast lane instead of re-pacing the serial queue.
-    noteCanonicalProgramsLinked(authored.root);
+    if (!preparedFoundryInstanceReceipts.get(boundary)?.touchDeferredColor) noteCanonicalProgramsLinked(authored.root);
     // The publish key is final for non-family rows; a whole-ship LOD family
     // mints its level after this commit and re-stamps there. Stamping now
     // still covers the pre-install consult window.
@@ -11141,11 +11499,11 @@ async function commitAuthoredBoundary(
   notePacedFrameSpend(graftMs);
   recordAdmissionWork(graftMs);
   // The publish touch drew the authored subtree on the exact target and the fallback's
-  // subtree dispose is a second GPU stage — when the caller paces stage joins (flight),
+  // subtree dispose is a second GPU stage â€” when the caller paces stage joins (flight),
   // the dispose waits one present so the pair can't land inside one presented frame.
   // The graft already detached the fallback, so the dispose must run even when the
-  // yield rejects — nothing else owns the detached subtree. The ledger stamp moves
-  // inside the finally so the wait itself isn't charged — only the dispose's real
+  // yield rejects â€” nothing else owns the detached subtree. The ledger stamp moves
+  // inside the finally so the wait itself isn't charged â€” only the dispose's real
   // cost belongs to the resume frame.
   try {
     if (options.yieldBetweenGpuStages === true && typeof options.yieldToNextPresent === 'function') {
@@ -11166,7 +11524,7 @@ async function commitAuthoredBoundary(
         }
         const disposeStep = disposeIter.next();
         authoredDisposeLedgerSkips = 0;
-        // Per-slice debit with the restamp after the wait — a multi-present
+        // Per-slice debit with the restamp after the wait â€” a multi-present
         // dispose charges its real work, not the spans between presents.
         const disposeMs = monotonicNow() - commitLegStarted;
         notePacedFrameSpend(disposeMs);
@@ -11206,10 +11564,10 @@ function markReadableFallbackLayer(fallbackRoot, renderer) {
       object.userData.spacefaceAuthoredHeroBody = true;
       if (!object.userData.spacefacePartUrl) object.userData.spacefacePartUrl = 'hero/kestrel_borrowed_time';
     }
-    // N3 (heap-floor F4): a fallback layer never seals — it IS the live stand-in, already drawn
-    // — so its marked authored textures release their CPU mirrors at mark rather than waiting
+    // N3 (heap-floor F4): a fallback layer never seals â€” it IS the live stand-in, already drawn
+    // â€” so its marked authored textures release their CPU mirrors at mark rather than waiting
     // for a residency pass that will never cover this subtree. Unmarked textures no-op.
-    // W140-G3: only a texture already uploaded on this renderer may release — the subtree is
+    // W140-G3: only a texture already uploaded on this renderer may release â€” the subtree is
     // invisible until this same block shows it, so a never-uploaded payload would leave the
     // first bind uploading an emptied array (silent corruption, nothing gates it).
     const materials = object.material
@@ -11316,15 +11674,15 @@ async function ensureEntityLibrary(renderer, entity, options = {}) {
   assertQueuedAuthoredAdmissionActive(options, 'after-canonical-library');
   let plan = authoredPreloadPlanForEntity(entity, options);
   // Combat/traffic identity can land while a captured plan's GLB is still decoding. Keep admitting
-  // until the live selector's records are in the library Map — sector prewarm residency is not
+  // until the live selector's records are in the library Map â€” sector prewarm residency is not
   // that Map, so compose would otherwise throw on a hull that was never admitted.
   //
   // An owner that goes inactive mid-preload must never hand compose an incomplete library as a
   // success: its own loads resolve null by design (assetLoader cancels owner-departed decodes
   // silently) and the resident-only slot rewrite can drop the required whole-ship record
   // entirely. Resolving here made the whole-ship LOD demotion compose against that hole and warn
-  // "release mode requires … it did not pass the live authored-asset loader." Abort with the
-  // established owner-inactive signal instead — the admission error handler and the LOD-demotion
+  // "release mode requires â€¦ it did not pass the live authored-asset loader." Abort with the
+  // established owner-inactive signal instead â€” the admission error handler and the LOD-demotion
   // owner-gone classifier both log it informationally and a later request retries.
   const ownerInactive = () => (
     typeof options.isResidencyOwnerActive === 'function' && options.isResidencyOwnerActive() !== true
@@ -11396,7 +11754,7 @@ function admitEntityPlan(renderer, options, library, plan) {
         // last-writer data loss.
         if (!libraryHasPreloadPlan(library, plan, renderer)) {
           // An ambient run still occupying the lane must not hold a queued deadline entry
-          // for the rest of its plan — break between files so the spliced entry runs next;
+          // for the rest of its plan â€” break between files so the spliced entry runs next;
           // the unfinished remainder re-queues through the ordinary demand path. Deadline
           // entries keep their own run to settle (they are the presentation path).
           const runOptions = entry.deadline === true ? options : {
@@ -11412,8 +11770,8 @@ function admitEntityPlan(renderer, options, library, plan) {
     };
     // The lane stays serial, but not every caller sits on the player's deadline: prefetch and
     // runway decodes are ambient warm-up while the admitted upgrade job is the presentation
-    // path itself. Urgent entries splice ahead of lower-ranked queued entries — visible
-    // outranks deadline, which outranks ambient — while the running task and earlier
+    // path itself. Urgent entries splice ahead of lower-ranked queued entries â€” visible
+    // outranks deadline, which outranks ambient â€” while the running task and earlier
     // same-or-higher-ranked entries keep their order.
     const rankOf = (queued) => (queued.visible === true ? 2 : (queued.deadline === true ? 1 : 0));
     const entryRank = rankOf(entry);
@@ -11459,7 +11817,7 @@ async function loadPlanIntoLibrary(renderer, options, library, plan) {
   // expensive resident operations. Serial admission prevents renderer + GPU memory from rising by
   // hundreds of megabytes in one task while preserving the exact source assets.
   // Flatten the plan once so file boundaries can be counted: the terminal file must not pay
-  // a present-yield — a frame boundary after the last decode only delays the compose that
+  // a present-yield â€” a frame boundary after the last decode only delays the compose that
   // follows it, which is the pop latency the boundary exists to prevent.
   const pendingFiles = [];
   const recordsBySlot = new Map();
@@ -11498,7 +11856,7 @@ async function loadPlanIntoLibrary(renderer, options, library, plan) {
       finishDecodeAdmission(renderer, diagnostic);
     }
     if (record) records.push(record);
-    // File boundary: same pacing contract as the compose/compile stages — in flight a
+    // File boundary: same pacing contract as the compose/compile stages â€” in flight a
     // multi-file plan must let a presented frame land between serial decode+upload units
     // instead of stacking one uninterrupted block across a visible beat.
     if (i < pendingFiles.length - 1
@@ -11564,7 +11922,7 @@ function libraryHasPreloadPlan(library, plan, renderer = null) {
 
 // Stand-in borrows: a record reaches lodStandInFor through call chains that never carry the
 // renderer, so the resident check registers which residency registry answered it. The mount
-// site then re-verifies + retains through that registry instead of trusting the frozen stamp —
+// site then re-verifies + retains through that registry instead of trusting the frozen stamp â€”
 // record.residency.state is written once at decode and never flipped on later eviction.
 const standInRecordRegistry = new WeakMap();
 
@@ -11587,7 +11945,7 @@ function recordIsResident(record, renderer = null) {
     // Only positive registry knowledge overrides the record's stamp: an entry that exists
     // and is no longer 'resident' means the bytes genuinely went away. An absent key means
     // the record was never tracked here (settled-cache peeks, synthetic records, records
-    // decoded before this registry existed) — the stamp stays the source of truth, as it
+    // decoded before this registry existed) â€” the stamp stays the source of truth, as it
     // was before the live check.
     if (typeof registry.knownNonResident === 'function' && registry.knownNonResident(residency.key)) {
       return false;
@@ -11611,7 +11969,7 @@ function retainLibraryPlan(renderer, library, plan, options = {}) {
   if (!residency || !(library instanceof Map)) return 0;
   if (typeof options.isResidencyOwnerActive === 'function' && !options.isResidencyOwnerActive()) return 0;
   // The detached-owner sweep can release a boundary owner between the admission request's
-  // revive (residencyOptionsForBoundary) and this retain — a released mark would silently
+  // revive (residencyOptionsForBoundary) and this retain â€” a released mark would silently
   // fail every pin below and leave the committed body on evictable warm/cache leases.
   // Admission intent revives, matching the per-request contract.
   if (typeof residency.isOwnerReleased === 'function' && residency.isOwnerReleased(owner)
@@ -11647,10 +12005,10 @@ export function releaseBoundaryResidency(renderer, boundary, reason, admissionEp
   const residency = renderer && getAssetResidency(renderer);
   // The boundary owns its composed parts' instance-pool slots. THREE's `removed` event only
   // reaches the outermost detached root, so a boundary nested under an entity mesh never gets
-  // the listener drain — the slot keeps `owner -> boundary` alive and the chunk can never
+  // the listener drain â€” the slot keeps `owner -> boundary` alive and the chunk can never
   // retire. Every residency release doubles as the owner-instance drain.
   // Epoch guard: a job-scoped release from an abandoned admission run (stall abort, owner-
-  // inactive re-attach) must not free the replacement epoch's retains — released marks on the
+  // inactive re-attach) must not free the replacement epoch's retains â€” released marks on the
   // owner are permanent until the next request revives them, and the drain below would tear
   // the new epoch's instance slots the same way. Detach/disposal callers pass no epoch.
   if (admissionEpoch != null && boundary && boundary.userData
@@ -11711,7 +12069,7 @@ export function missingAuthoredPreloadEntries(library, plan, limit = 12) {
       );
       missing.push(`${slot}:${file}${arrived ? ' (not resident)' : ''}`);
       if (missing.length >= limit) {
-        missing.push('…');
+        missing.push('â€¦');
         return missing;
       }
     }
@@ -11730,7 +12088,7 @@ function assertLibraryPlanUsable(library, plan, scope = 'canonical') {
   return library;
 }
 
-function* composedShipSteps(entity, library, scene, ownerBoundary, options = {}, composeTrace = null) {
+export function resolveComposedShipRecipe(entity, library, options = {}) {
   const releaseMode = isReleaseAssetMode(options);
   const partRoot = releaseMode ? PART_RELEASE_ROOT : PART_ROOT;
   const assemblySeed = hashString(`${entity.id}|${entity.data && entity.data.defId}|${entity.factionId || ''}`);
@@ -11789,6 +12147,718 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
     wholeShip,
     loadoutFingerprint,
   });
+  return { partRoot, assemblySeed, entityPlan, selected, wholeShip, palette, visualSeed,
+    loadoutFingerprint, templateKey };
+}
+
+const foundryPreparationEntities = new WeakSet();
+const preparedFoundryInstanceReceipts = new WeakMap();
+const foundryInstanceReserves = new WeakMap();
+const detachedFoundryFlightRoots = new Set();
+const foundryBoundaryDisposals = new WeakMap();
+const claimedFoundryFlightRows = new WeakMap();
+const parkedFlightStockTextures = new WeakMap();
+
+export function releaseParkedFlightStockTextures(boundary) {
+  const textures = parkedFlightStockTextures.get(boundary);
+  if (!textures) return;
+  parkedFlightStockTextures.delete(boundary);
+  for (const texture of textures) releaseSharedTextureConsumer(texture, boundary);
+}
+
+function flightStockScope(state) {
+  if (state?.run?.kind === 'survival' && state.run.arenaId === FOUNDRY_ARENA_ID) return 'foundry';
+  if (state?.run?.kind === 'adventure' && state.world?.currentSectorId === HELIOS_ACTIVITY_SECTOR_ID) return 'adventure';
+  return null;
+}
+
+function flightStockKey(entity, state) {
+  const scope = flightStockScope(state);
+  if (!scope || !entity || entity.isPlayer || (entity.type !== 'ship' && entity.type !== 'asteroid')) return null;
+  const recipe = representativeActorForId(state, entity.id) === entity
+    ? entity.visualRecipe : representativeCombatRecipeForEntity(entity);
+  if (!recipe || representativeCombatActorRecipe(recipe.key) !== recipe) return null;
+  if (entity.type === 'asteroid') {
+    if (scope !== 'foundry' || recipe.type !== 'asteroid' || !hasExplicitAuthoredGeologyPresentation(entity)) return null;
+    const data = entity.data;
+    const stock = foundryGeologyStockRecipe(data.placeId);
+    if (!stock || data.placeId !== recipe.data.placeId || data.worldSitePresentation || data.role === 'world_site_root'
+        || placeFileForEntity(entity) !== `places/${stock.data.placeId}.glb`) return null;
+    // Field recipes identify a different simulation life, but can select the same exact authored
+    // surface as a native arena rock. Only alias if the immutable geology presentation agrees.
+    return stock.data.typeId === recipe.data.typeId && stock.data.substance === recipe.data.substance
+      && stock.data.material === recipe.data.material && stock.data.tint === recipe.data.tint ? stock.key : null;
+  }
+  if (entity.type !== 'ship' || recipe.radius !== entity.radius || recipe.team !== entity.team
+      || recipe.factionId !== entity.factionId) return null;
+  if (scope === 'foundry' && entity.team === 1 && recipe.data.runCohort === 'survival'
+      && recipe.data.swarmCharacter && recipe.data.lootTableId === entity.data.lootTableId) return recipe.key;
+  if (scope === 'adventure' && recipe.key >= FIRST_ADVENTURE_TRAFFIC_KEY
+      && recipe.data.homeSectorId === state.world.currentSectorId
+      && recipe.data.trafficRole === entity.data.trafficRole) return recipe.key;
+  return null;
+}
+
+function captureFlightStockGeology(authored, spec) {
+  const { root } = authored;
+  const { authoredWorldScale, authoredSourceEnvelope, visualBounds, visualCenterOffset } = root.userData;
+  if (root.userData.authoredGeologySkin !== true || !visualBounds || !visualCenterOffset
+      || !(authoredWorldScale > 0) || root.userData.placeTargetRadius !== spec.radius) return null;
+  return {
+    authoredWorldScale, authoredSourceEnvelope, visualBounds, visualCenterOffset,
+    position: root.position.clone(), scale: root.scale.clone(),
+    fileStem: placeFileStem(authored.authoredParts[0]),
+    fingerprint: authoredCompositionFingerprintForEntity(spec),
+  };
+}
+
+function flightStockAppearanceMatches(row, entity) {
+  if (!row.geology) {
+    return authoredCompositionFingerprintForEntity({ ...row.spec, id: entity.id })
+      === authoredCompositionFingerprintForEntity(entity);
+  }
+  // Radius and its matching authored target are the only dynamic fit inputs. Keep all asset
+  // selectors, materials' palette inputs and other placement inputs matched to the cooked body.
+  const radius = row.prototype.radius;
+  const atSpecimenFit = { ...entity, id: row.prototype.id, radius, placeTargetRadius: radius,
+    data: { ...entity.data, placeTargetRadius: radius } };
+  return authoredCompositionFingerprintForEntity(atSpecimenFit) === row.geology.fingerprint;
+}
+
+function fitPreparedFlightStockGeology(boundary, root, geology, entity) {
+  const scale = resolvePlaceDrawScale(entity.data, {
+    entity,
+    targetRadius: entity.radius,
+    authoredEnvelope: geology.authoredSourceEnvelope,
+    censusScale: placeDrawScaleFromRow(modelTruthRow(geology.fileStem) || modelTruthRowForEntity(entity), entity),
+  });
+  const ratio = scale / geology.authoredWorldScale;
+  root.position.copy(geology.position).multiplyScalar(ratio);
+  root.scale.copy(geology.scale).multiplyScalar(ratio);
+  root.updateMatrix();
+  const { x, y, z } = geology.visualCenterOffset;
+  root.userData.visualCenterOffset = { x: x * ratio, y: y * ratio, z: z * ratio };
+  root.userData.authoredWorldScale = scale;
+  root.userData.placeTargetRadius = boundary.userData.placeTargetRadius = entity.radius;
+  const bounds = geology.visualBounds;
+  const fittedBounds = { center: bounds.center.map(value => value * ratio), size: bounds.size.map(value => value * ratio) };
+  root.userData.visualBounds = boundary.userData.visualBounds = fittedBounds;
+}
+
+// Keep one direct-draw blueprint of a fully admitted static body per family.
+// The place batch cache owns merged meshes. Unmerged authored details are held
+// by the same package lease as the material and texture inputs.
+function rememberReadyFlightStockGeology(reserve, key, spec, boundary, receipt, geology, motion) {
+  const { authored: { root }, record, renderer } = receipt;
+  const pkg = record?.renderPackage;
+  if (!geology || motion.length || !pkg || root.userData.sfAdmittedOnce !== true
+      || readyFlightStockGeologyTemplate(reserve, key)) return;
+  const registry = getAssetResidency(renderer);
+  let nodeCount = 0;
+  let meshCount = 0;
+  const shadowCasterIndices = new Set();
+  const materials = new Map();
+  const textures = new Map();
+  const geometries = new Set();
+  const packageGeometries = new Set((record.primitives ?? []).map(part => part.geometry));
+  const copyNode = (source) => {
+    const nodeIndex = nodeCount++;
+    if (nodeIndex >= 64 || source.isSkinnedMesh || source.isInstancedMesh
+        || source.userData.spacefaceInstanceProxy || source.userData.spacefacePackagePoolCandidate
+        || source.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender
+        || source.onAfterRender !== THREE.Object3D.prototype.onAfterRender
+        || source.customDepthMaterial || source.customDistanceMaterial) return null;
+    let object;
+    const hiddenHelper = source.visible === false && (source.userData.nonRender === true
+      || source.userData.spaceface?.nonRender === true || source.name === 'COLLISION_HULL');
+    if (source.isMesh && !hiddenHelper) {
+      const { geometry, material } = source;
+      const packageOwned = packageGeometries.has(geometry) && geometry.userData.spacefaceSharedAsset === true;
+      if ((!isManagedStaticBatchGeometry(geometry) && !packageOwned) || Array.isArray(material)
+          || !material?.userData?.spacefaceSharedAsset || material.transparent || material.depthWrite === false
+          || material.transmission > 0 || source.morphTargetInfluences) return null;
+      materials.set(material, material.version);
+      geometries.add(geometry);
+      for (const texture of Object.values(material)) {
+        if (texture?.isTexture) textures.set(texture, [texture.version, texture.source?.version]);
+      }
+      object = new THREE.Mesh(geometry, material);
+      meshCount++;
+    } else if (source.type === 'Object3D' || source.isGroup || source.userData.spacefaceStaticBatchProxy || hiddenHelper) {
+      object = source.isGroup ? new THREE.Group() : new THREE.Object3D();
+    } else return null;
+    object.name = source.name;
+    object.position.copy(source.position);
+    object.quaternion.copy(source.quaternion);
+    object.scale.copy(source.scale);
+    object.matrix.copy(source.matrix);
+    object.matrixAutoUpdate = source.matrixAutoUpdate;
+    object.visible = source.visible;
+    object.layers.mask = source.layers.mask;
+    object.renderOrder = source.renderOrder;
+    // Store the preorder indices used by Object3D.traverse on the live clone.
+    // A castShadow write would pin this detached tree in Three's caster registry.
+    if (source.castShadow) shadowCasterIndices.add(nodeIndex);
+    object.receiveShadow = source.receiveShadow;
+    object.frustumCulled = source.frustumCulled;
+    for (const name of ['spacefacePartUrl', 'spacefacePartUrls', 'spacefaceTags', 'spacefaceSocket',
+      'spacefacePartNormalization', 'role', 'forward', 'kind', 'placeId', 'assetId', 'authoredGeologySkin',
+      'authoredSourceEnvelope', 'renderContract']) {
+      if (source.userData[name] !== undefined) {
+        object.userData[name] = cloneFlightTemplateMetadata(source.userData[name]);
+      }
+    }
+    for (const child of source.children) {
+      const copy = copyNode(child);
+      if (!copy) return null;
+      object.add(copy);
+    }
+    return object;
+  };
+  let template;
+  let unsubscribe;
+  const watched = [];
+  const release = () => {
+    if (reserve.geologyTemplates.get(key)?.root !== template) return;
+    reserve.geologyTemplates.delete(key);
+    unsubscribe?.();
+    for (const resource of watched) resource.removeEventListener('dispose', release);
+    detachedFoundryFlightRoots.delete(template);
+    releaseStaticBatchGeometryTree(template);
+    for (const texture of textures.keys()) releaseSharedTextureConsumer(texture, template);
+    registry.releaseOwner(template, 'ready-flight-geology-retired');
+  };
+  try {
+    template = copyNode(root);
+    if (!template || !meshCount || !pkg.retain(template, { role: 'ready-packaged-template' })) return;
+    if (pkg.released || pkg.evicted || registry.isOwnerReleased(template)
+        || foundryInstanceReserves.get(renderer) !== reserve
+        || !foundryReserveIsCurrent(reserve, renderer, receipt.scene, reserve.state)) {
+      registry.releaseOwner(template, 'ready-flight-geology-superseded');
+      return;
+    }
+    reserve.geologyTemplates.set(key, { root: template, shadowCasterIndices, materials, textures, geology, pkg, release,
+      prototype: { id: spec.id, radius: spec.radius }, authoredParts: boundary.userData.authoredParts.slice(),
+      authoredSlots: cloneFlightTemplateMetadata(boundary.userData.authoredSlots) });
+    watched.push(...geometries, ...materials.keys(), ...textures.keys());
+    unsubscribe = pkg.onStale(release);
+    for (const resource of watched) resource.addEventListener('dispose', release);
+    for (const texture of textures.keys()) {
+      if (texture !== reserve.environment) noteSharedTextureConsumer(texture, template);
+    }
+    retainStaticBatchGeometryTree(template);
+    detachedFoundryFlightRoots.add(template);
+  } catch (error) {
+    release();
+    if (template) registry.releaseOwner(template, 'ready-flight-geology-capture-failed');
+    dedupWarn('foundry-ready-geology-capture', '[partsLibrary] Static geology blueprint could not be retained', error);
+  }
+}
+
+function readyFlightStockGeologyTemplate(reserve, key) {
+  const template = reserve.geologyTemplates.get(key);
+  if (!template) return null;
+  for (const [material, version] of template.materials) {
+    if (material.version !== version) {
+      template.release();
+      return null;
+    }
+  }
+  for (const [texture, [version, sourceVersion]] of template.textures) {
+    if (texture.version !== version || texture.source?.version !== sourceVersion) {
+      template.release();
+      return null;
+    }
+  }
+  return template;
+}
+
+export function hasReadyFoundryFlightGeologyTemplate(renderer, scene, state, key) {
+  const reserve = foundryInstanceReserves.get(renderer);
+  return !!(reserve && foundryReserveIsCurrent(reserve, renderer, scene, state)
+    && readyFlightStockGeologyTemplate(reserve, key));
+}
+
+/** Describe the stock decision after a covered actor could not claim synchronously. */
+export function describeFoundryFlightStock(entity, renderer, scene, state) {
+  const reserve = foundryInstanceReserves.get(renderer);
+  if (!reserve || !foundryReserveIsCurrent(reserve, renderer, scene, state)) return { current: false };
+  const key = flightStockKey(entity, state);
+  if (!key) return { current: true, key: null };
+  const rows = reserve.byKey.get(key);
+  let matching = 0;
+  let reusable = 0;
+  for (const row of rows ?? []) {
+    if (!flightStockAppearanceMatches(row, entity)) continue;
+    matching++;
+    if (row.reusableAfterFrame < 0 || state.render.worldSubmittedFrames > row.reusableAfterFrame) reusable++;
+  }
+  return {
+    current: true, key, matching, reusable, idle: rows?.length ?? 0,
+    claimed: reserve.claimed.get(key) ?? 0, capacity: reserve.capacities.get(key) ?? 0,
+    blueprint: hasReadyFoundryFlightGeologyTemplate(renderer, scene, state, key),
+  };
+}
+
+function takeReadyFlightStockGeology(reserve, key, entity, renderer) {
+  const template = readyFlightStockGeologyTemplate(reserve, key);
+  if (!template || !flightStockAppearanceMatches(template, entity)) return null;
+  const boundary = new THREE.Group();
+  const shadowCasters = [];
+  try {
+    if (!template.pkg.retain(boundary, { role: 'ready-packaged-instance' })) return null;
+    if (reserve.geologyTemplates.get(key) !== template || getAssetResidency(renderer).isOwnerReleased(boundary)
+        || foundryInstanceReserves.get(renderer) !== reserve
+        || !foundryReserveIsCurrent(reserve, renderer, reserve.scene, reserve.state)) {
+      releaseBoundaryResidency(renderer, boundary, 'ready-flight-geology-superseded');
+      return null;
+    }
+    const root = template.root.clone(true);
+    boundary.add(root);
+    retainStaticBatchGeometryTree(root);
+    const bindings = createBindings();
+    let nodeIndex = 0;
+    root.traverse((object) => {
+      if (template.shadowCasterIndices.has(nodeIndex++)) shadowCasters.push(object);
+      registerBinding(object, object.userData.spacefaceTags || {}, bindings);
+    });
+    const levels = new Set(Object.keys(bindings.lod).filter(level => bindings.lod[level].length));
+    installAuthoredLod(root, bindings, null, levels, true);
+    root.userData.updateLod('lod0');
+    boundary.name = `${root.name}_AuthoredAssetBoundary`;
+    const { placeId, assetId, renderContract } = root.userData;
+    Object.assign(boundary.userData, {
+      kind: 'place', placeId, assetId, renderContract, hull: root,
+      authoredGeologySkin: true, geologyTypeId: entity.data.typeId, geologyTint: entity.data.tint ?? null,
+      authoredAssetState: 'authored', authoredVisualRoot: 'authored-root', authoredCompositionId: assetId,
+      authoredRenderContract: renderContract, authoredParts: template.authoredParts,
+      authoredSlots: template.authoredSlots, updateLod: root.userData.updateLod,
+      releaseAuthoredAssetResidency: reason => releaseBoundaryResidency(renderer, boundary, reason),
+      foundryPreparedRecipeKey: key, flightStockTemplateCopy: true, __socketCache: new Map(),
+      // The receipt proves direct draws. Late promotion would require a separate instanced admission.
+      staticPropPoolChecked: true,
+    });
+    root.userData.sfAdmittedOnce = true;
+    carryAdmittedOnceStamp(root, boundary);
+    attachLodState(boundary);
+    fitPreparedFlightStockGeology(boundary, root, template.geology, entity);
+    primeDrawnCullStamps(boundary);
+    for (const object of shadowCasters) object.castShadow = true;
+    entity.presentationFallbackVisible = false;
+    setPresentationAdmission(entity, PRESENTATION_ADMISSION.ready);
+  } catch (error) {
+    for (const object of shadowCasters) {
+      if (object.castShadow) object.castShadow = false;
+    }
+    releaseStaticBatchGeometryTree(boundary);
+    releaseBoundaryResidency(renderer, boundary, 'ready-flight-geology-acquire-failed');
+    dedupWarn('foundry-ready-geology-acquire', '[partsLibrary] Static geology blueprint could not be instantiated', error);
+    return null;
+  }
+  return boundary;
+}
+
+/** The warm composer may update its private spec without touching a runtime/roster entity. */
+export function createFoundryFlightPreparationEntity(entity) {
+  const spec = { ...entity, data: { ...entity.data }, deferAuthoredMotionRegistration: true };
+  delete spec.mesh;
+  delete spec.view;
+  foundryPreparationEntities.add(spec);
+  return spec;
+}
+
+function foundryReserveIsCurrent(reserve, renderer, scene, state) {
+  return reserve.scene === scene && reserve.state === state && reserve.world === state?.world
+    && reserve.run === state?.run && reserve.scope === flightStockScope(state)
+    && reserve.sectorId === state?.world?.currentSectorId && reserve.enterSerial === state?.world?.enterSerial
+    && reserve.admission === state?.render?.admissionRunGeneration
+    && reserve.context === state?.contextRestoreSeq
+    && reserve.generation === currentResidencyContextGeneration()
+    && reserve.gl === renderer.getContext?.() && reserve.environment === scene.environment
+    && reserve.signature === authoredBoundaryPreparationSignature(renderer, state, reserve.generation)
+    && state?.render?.contextRecovery?.pending !== true
+    && renderer.getContext?.()?.isContextLost?.() !== true;
+}
+
+/** Clear only unused prepared owners. Consumed roots retire through the ordinary mesh owner. */
+export function clearFoundryFlightBoundaries(renderer, state = authoredRuntimeState(renderer)) {
+  const reserve = foundryInstanceReserves.get(renderer);
+  if (!reserve) return false;
+  foundryInstanceReserves.delete(renderer);
+  for (const { release } of reserve.geologyTemplates.values()) release();
+  for (const rows of reserve.byKey.values()) {
+    for (const { boundary } of rows) {
+      disposeDetachedFoundryFlightBoundary(boundary, state);
+    }
+  }
+  return true;
+}
+
+export function clearStaleFlightStockReserve(renderer, scene, state) {
+  const reserve = foundryInstanceReserves.get(renderer);
+  if (reserve && !foundryReserveIsCurrent(reserve, renderer, scene, state)) {
+    clearFoundryFlightBoundaries(renderer, state);
+  }
+}
+
+function disposeDetachedFoundryFlightBoundary(boundary, state) {
+  const cleanup = disposeRejectedFoundryFlightBoundary(boundary, state);
+  cleanup.catch((error) => {
+    dedupWarn('foundry-flight-boundary-disposal', '[partsLibrary] Foundry reserve cleanup failed', error);
+  });
+}
+
+/** Dispose a rejected witness or an idle reserve root. Claimed live hulls have a different owner. */
+export function disposeRejectedFoundryFlightBoundary(boundary, state = authoredRuntimeState(boundary)) {
+  if (!boundary || boundary.userData?.foundryPreparedRecipeKey != null) return Promise.resolve(false);
+  const prior = foundryBoundaryDisposals.get(boundary);
+  if (prior) return prior;
+  detachedFoundryFlightRoots.add(boundary);
+  const cleanup = (async () => {
+    try {
+      boundary.removeFromParent();
+      const prepared = disposePreparedAuthoredBoundary(boundary);
+      if (prepared) await prepared;
+      else {
+        await releaseOwnerInstances(boundary);
+        boundary.traverse((node) => {
+          if (node === boundary) return;
+          node.userData?.detachAuthoredMotion?.(state);
+          node.userData?.releaseAuthoredAssetResidency?.('flight-stock-reserve-disposed');
+        });
+      }
+      preparedFoundryInstanceReceipts.delete(boundary);
+      await new Promise((resolve) => queuePacedDetachedTeardown(boundary, (function* () {
+        try { yield* disposeDetachedObjectSteps(boundary, state); }
+        finally { resolve(); }
+      })()));
+      return true;
+    } finally {
+      releaseParkedFlightStockTextures(boundary);
+      detachedFoundryFlightRoots.delete(boundary);
+    }
+  })();
+  foundryBoundaryDisposals.set(boundary, cleanup);
+  cleanup.catch(() => { foundryBoundaryDisposals.delete(boundary); });
+  return cleanup;
+}
+
+/** Reconcile only idle owners, leaving every claimed life to the normal render teardown. */
+export function reconcileFoundryFlightBoundaries(renderer, scene, state, planRows) {
+  const counts = new Map();
+  const reserve = foundryInstanceReserves.get(renderer);
+  if (!reserve) return counts;
+  if (!foundryReserveIsCurrent(reserve, renderer, scene, state)) {
+    clearFoundryFlightBoundaries(renderer, state);
+    return counts;
+  }
+  const planByKey = new Map(planRows.map(row => [row.key, row]));
+  reserve.capacities = new Map(planRows.map(row => [row.key, row.capacity]));
+  for (const [key, rows] of reserve.byKey) {
+    const plan = planByKey.get(key);
+    const count = plan ? Math.min(plan.warmCount, Math.max(0, plan.capacity - (reserve.claimed.get(key) ?? 0))) : 0;
+    while (rows.length > count) {
+      disposeDetachedFoundryFlightBoundary(rows.pop().boundary, state);
+    }
+    if (rows.length) counts.set(key, rows.length);
+    else reserve.byKey.delete(key);
+  }
+  return counts;
+}
+
+/** Adopt one independently composed, proven-resident witness. True transfers cleanup ownership. */
+export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene, {
+  capacity, state = authoredRuntimeState(scene), allowGeologyTemplate = true,
+} = {}) {
+  const key = flightStockKey(spec, state);
+  const receipt = preparedFoundryInstanceReceipts.get(boundary);
+  if (!key || !foundryPreparationEntities.has(spec) || !Number.isSafeInteger(capacity) || capacity < 1
+      || !receipt || typeof receipt.touch !== 'function' || receipt.renderer !== renderer || receipt.scene !== scene
+      || receipt.generation !== currentResidencyContextGeneration()
+      || receipt.gl !== renderer.getContext?.() || receipt.environment !== scene.environment
+      || receipt.signature !== authoredBoundaryPreparationSignature(renderer, state, receipt.generation)
+      || receipt.epoch !== boundary.userData.admissionEpoch || boundary.visible !== false
+      || boundary.userData.authoredAssetState !== 'authored-prepared'
+      || receipt.authored.root.parent !== boundary || !boundaryBelongsToScene(boundary, scene)) return false;
+  const geology = spec.type === 'asteroid' ? captureFlightStockGeology(receipt.authored, spec) : null;
+  if (spec.type === 'asteroid' && !geology) return false;
+  let reserve = foundryInstanceReserves.get(renderer);
+  if (reserve && !foundryReserveIsCurrent(reserve, renderer, scene, state)) {
+    clearFoundryFlightBoundaries(renderer, state);
+    reserve = null;
+  }
+  if (!reserve) {
+    reserve = { scene, state, world: state.world, run: state.run, scope: flightStockScope(state),
+      sectorId: state.world?.currentSectorId, enterSerial: state.world?.enterSerial,
+      admission: state.render?.admissionRunGeneration, context: state.contextRestoreSeq,
+      generation: receipt.generation, gl: receipt.gl, environment: receipt.environment,
+      signature: receipt.signature, byKey: new Map(), capacities: new Map(), claimed: new Map(), geologyTemplates: new Map() };
+    if (!foundryReserveIsCurrent(reserve, renderer, scene, state)) return false;
+    foundryInstanceReserves.set(renderer, reserve);
+  }
+  const knownCapacity = reserve.capacities.get(key);
+  if (knownCapacity !== undefined && knownCapacity !== capacity) return false;
+  reserve.capacities.set(key, capacity);
+  if ((reserve.byKey.get(key)?.length ?? 0) + (reserve.claimed.get(key) ?? 0) >= capacity) return false;
+  const motion = [];
+  boundary.traverse((node) => {
+    if (typeof node.userData?.activateAuthoredMotionRegistration === 'function') motion.push(node);
+  });
+  const { root } = receipt.authored;
+  const registry = receipt.touchDeferredColor ? getAssetResidency(renderer) : null;
+  const leaseKeys = registry?.visibilityKeysForOwners([boundary]);
+  const finalOwnerActive = () => {
+    if (receipt.isActive?.() === false || !foundryReserveIsCurrent(reserve, renderer, scene, state)
+        || foundryInstanceReserves.get(renderer) !== reserve
+        || receipt.epoch !== boundary.userData.admissionEpoch || boundary.visible !== false
+        || root.parent !== boundary || !boundaryBelongsToScene(boundary, scene)) return false;
+    const currentKeys = registry.visibilityKeysForOwners([boundary]);
+    return leaseKeys.every(key => currentKeys.includes(key));
+  };
+  if (registry && (!leaseKeys.length || !finalOwnerActive())) return false;
+  if (!publishPreparedAuthoredBoundary(boundary)) return false;
+  // The final attached hull can select a different program than its detached
+  // preparation. Prove the actual publish state before the reserve may claim it.
+  const touched = receipt.touchDeferredColor
+    ? await receipt.touchDeferredColor(finalOwnerActive)
+    : await receipt.touch(root, { isActive: receipt.isActive });
+  if (!touched || touched.skipped || touched.incomplete || touched.contextLost || touched.ok === false
+      || receipt.isActive?.() === false || !foundryReserveIsCurrent(reserve, renderer, scene, state)
+      || foundryInstanceReserves.get(renderer) !== reserve
+      || receipt.epoch !== boundary.userData.admissionEpoch || !boundaryBelongsToScene(boundary, scene)) return false;
+  if (registry && (touched.nativeDrawObserved !== true || !finalOwnerActive())) return false;
+  const rows = reserve.byKey.get(key) || [];
+  if (reserve.capacities.get(key) !== capacity || rows.length + (reserve.claimed.get(key) ?? 0) >= capacity) return false;
+  if (registry) {
+    root.userData.sfAdmittedOnce = true;
+    carryAdmittedOnceStamp(root, boundary);
+    noteCanonicalProgramsLinked(root);
+  }
+  preparedFoundryInstanceReceipts.delete(boundary);
+  detachFoundryBoundaryForTransfer(boundary);
+  detachedFoundryFlightRoots.add(boundary);
+  const rest = motion.every(node => typeof node.userData.resetAuthoredMotionForReuse === 'function')
+    ? captureFoundryRest(boundary) : null;
+  const row = { spec, prototype: { ...spec }, boundary, receipt, motion, key, reserve, rest, geology,
+    reusableAfterFrame: -1, entity: null, unsafeDamage: false };
+  if (rest && boundary.userData.updateDamageState) {
+    const updateDamage = boundary.userData.updateDamageState;
+    boundary.userData.updateDamageState = (live, now) => {
+      if (live?.hullMax > 0 && live.hull / live.hullMax < 0.25) row.unsafeDamage = true;
+      updateDamage(live, now);
+    };
+  }
+  rows.push(row);
+  reserve.byKey.set(key, rows);
+  if (allowGeologyTemplate) rememberReadyFlightStockGeology(reserve, key, spec, boundary, receipt, geology, motion);
+  if (foundryInstanceReserves.get(renderer) !== reserve
+      || !foundryReserveIsCurrent(reserve, renderer, scene, state)) return false;
+  return true;
+}
+
+function detachFoundryBoundaryForTransfer(boundary) {
+  transferringOwnerInstances.add(boundary);
+  try { boundary.removeFromParent(); }
+  finally { transferringOwnerInstances.delete(boundary); }
+}
+
+function captureFoundryRest(boundary) {
+  const nodes = [];
+  const materials = new Map();
+  boundary.traverse((node) => {
+    nodes.push({ node, parent: node.parent, children: node.children.length,
+      position: node.position.clone(), quaternion: node.quaternion.clone(), scale: node.scale.clone(),
+      visible: node.visible, poolVisible: node.userData.poolLeafVisible, geometry: node.geometry, material: node.material });
+    const list = Array.isArray(node.material) ? node.material : [node.material];
+    for (const material of list) {
+      if (!material || material.userData?.spacefaceSharedAsset === true || materials.has(material)) continue;
+      materials.set(material, { version: material.version, opacity: material.opacity, emissiveIntensity: material.emissiveIntensity,
+        color: material.color?.clone(), emissive: material.emissive?.clone() });
+    }
+  });
+  return { nodes, materials };
+}
+
+function releaseClaimedFlightStockRow(row) {
+  if (claimedFoundryFlightRows.get(row.boundary) !== row) return;
+  claimedFoundryFlightRows.delete(row.boundary);
+  row.unregisterClaim?.();
+  row.unregisterClaim = null;
+  const claimed = row.reserve.claimed;
+  const remaining = claimed.get(row.key) - 1;
+  if (remaining > 0) claimed.set(row.key, remaining);
+  else claimed.delete(row.key);
+}
+
+/** Transfer an exact stock boundary before normal removal can retire its pooled leases. */
+export function parkFoundryFlightBoundary(boundary, renderer, scene, state, reusableAfterFrame, unbind = null) {
+  const row = claimedFoundryFlightRows.get(boundary);
+  const reserve = foundryInstanceReserves.get(renderer);
+  const data = boundary?.userData;
+  if (!row || !reserve || row.reserve !== reserve || !row.rest || !Number.isSafeInteger(reusableAfterFrame)
+      || reusableAfterFrame < 0 || !foundryReserveIsCurrent(reserve, renderer, scene, state)
+      || !boundaryBelongsToScene(boundary, scene) || data.foundryPreparedRecipeKey !== row.key
+      || data.presentationOccupantGeneration !== row.entity.occupantGeneration
+      || data.authoredAssetState !== 'authored' || row.unsafeDamage
+      || data.sfHiddenFrozen || data.sfHiddenUnfreezeBound || data.sfHiddenFreezeIter || data.sfHiddenUnfreezeIter
+      || data.swarmSpecialistVisual || data.wholeShipLodTransitionPromise
+      || (data.wholeShipLodActiveLevel && data.wholeShipLodActiveLevel !== 'lod0')
+      || (data.wholeShipLodRoots && Object.keys(data.wholeShipLodRoots).length > 1)
+      || row.receipt.authored.root.parent !== boundary || row.receipt.epoch !== data.admissionEpoch) return false;
+  const rows = reserve.byKey.get(row.key) || [];
+  if (rows.length + (reserve.claimed.get(row.key) ?? 0) > (reserve.capacities.get(row.key) ?? 0)) return false;
+  const { nodes, materials } = row.rest;
+  if (nodes.some(({ node, parent, children, geometry, material }) =>
+    (node !== boundary && node.parent !== parent) || node.children.length !== children
+      || node.geometry !== geometry || node.material !== material)
+      || [...materials].some(([material, rest]) => material.version !== rest.version)
+      || row.motion.some(node => typeof node.userData.resetAuthoredMotionForReuse !== 'function')) return false;
+  for (const node of row.motion) {
+    if (node.userData.resetAuthoredMotionForReuse() !== true) return false;
+  }
+  if (unbind) {
+    const textures = data.sfSharedTextureNotes;
+    if (textures?.length) {
+      for (const texture of textures) noteSharedTextureConsumer(texture, boundary);
+      parkedFlightStockTextures.set(boundary, textures);
+    }
+    unbind();
+  }
+  boundary.visible = false;
+  detachFoundryBoundaryForTransfer(boundary);
+  releaseClaimedFlightStockRow(row);
+  detachedFoundryFlightRoots.add(boundary);
+  if (row.entity.mesh === boundary) row.entity.mesh = null;
+  if (row.entity.view?.root === boundary) row.entity.view = null;
+  row.entity = null;
+  for (const key of Object.keys(row.spec)) if (!Object.hasOwn(row.prototype, key)) delete row.spec[key];
+  Object.assign(row.spec, row.prototype);
+  row.reusableAfterFrame = reusableAfterFrame;
+  delete data.foundryPreparedRecipeKey;
+  delete data.presentationOccupantGeneration;
+  delete data.combatActorEpoch;
+  delete data.sfStableEntityKey;
+  delete data._appliedLodLevel;
+  delete data.wholeShipLodDesiredLevel;
+  data.__socketCache = new Map();
+  rows.push(row);
+  reserve.byKey.set(row.key, rows);
+  return true;
+}
+
+function restoreFoundryRest(row) {
+  const { boundary, rest } = row;
+  boundary.userData.updateLod?.('lod0');
+  for (const [material, saved] of rest.materials) {
+    material.opacity = saved.opacity;
+    material.emissiveIntensity = saved.emissiveIntensity;
+    if (saved.color) material.color.copy(saved.color);
+    if (saved.emissive) material.emissive.copy(saved.emissive);
+  }
+  for (const saved of rest.nodes) {
+    const { node } = saved;
+    node.position.copy(saved.position);
+    node.quaternion.copy(saved.quaternion);
+    node.scale.copy(saved.scale);
+    node.visible = saved.visible;
+    if (node.userData.spacefaceInstanceProxy === true) node.userData.poolLeafVisible = saved.poolVisible ?? saved.visible;
+    node.updateMatrix();
+  }
+}
+
+/** Claim an authored stock body before creating its live fallback. */
+export function takeFoundryFlightBoundary(entity, renderer, scene, state = authoredRuntimeState(scene), {
+  allowGeologyTemplate = true,
+} = {}) {
+  const reserve = foundryInstanceReserves.get(renderer);
+  if (!reserve || (state?.mode !== 'flight' && state?.mode !== 'loading')) return null;
+  if (!foundryReserveIsCurrent(reserve, renderer, scene, state)) {
+    clearFoundryFlightBoundaries(renderer, state);
+    return null;
+  }
+  const key = flightStockKey(entity, state);
+  if (!key || !Number.isSafeInteger(entity.occupantGeneration) || entity.occupantGeneration <= 0) return null;
+  const rows = reserve.byKey.get(key);
+  const row = rows?.find((entry) => (entry.reusableAfterFrame < 0
+      || state.render.worldSubmittedFrames > entry.reusableAfterFrame)
+    && flightStockAppearanceMatches(entry, entity));
+  if (!row) return allowGeologyTemplate ? takeReadyFlightStockGeology(reserve, key, entity, renderer) : null;
+  rows.splice(rows.indexOf(row), 1);
+  const { boundary, spec, receipt, motion } = row;
+  const reused = row.reusableAfterFrame >= 0;
+  if (reused) restoreFoundryRest(row);
+  try {
+    for (const node of motion) {
+      if (node.userData.activateAuthoredMotionRegistration(entity) !== true) {
+        throw new Error('prepared Foundry motion registration was declined');
+      }
+    }
+  } catch {
+    disposeDetachedFoundryFlightBoundary(boundary, state);
+    return null;
+  }
+  detachedFoundryFlightRoots.delete(boundary);
+  Object.assign(spec, entity);
+  delete spec.deferAuthoredMotionRegistration;
+  if (row.geology) {
+    fitPreparedFlightStockGeology(boundary, receipt.authored.root, row.geology, entity);
+  } else {
+    const root = receipt.authored.root;
+    const seed = hashString(`${entity.id}|${entity.data.defId}|${entity.factionId || ''}`);
+    const assetId = `GLTFKIT_${entity.data.defId}_${seed.toString(16)}`;
+    root.userData.assetId = boundary.userData.assetId = boundary.userData.authoredCompositionId = assetId;
+  }
+  boundary.userData.foundryPreparedRecipeKey = key;
+  boundary.userData.flightStockReused = reused;
+  boundary.userData.__socketCache = new Map();
+  delete boundary.userData.rosterPrewarmExemplar;
+  boundary.userData.updateDamageState?.(entity, Number(state.simTime) || 0);
+  entity.presentationFallbackVisible = false;
+  setPresentationAdmission(entity, PRESENTATION_ADMISSION.ready);
+  boundary.visible = true;
+  row.entity = entity;
+  claimedFoundryFlightRows.set(boundary, row);
+  reserve.claimed.set(key, (reserve.claimed.get(key) ?? 0) + 1);
+  row.unregisterClaim = registerOwnerRelease(boundary, () => releaseClaimedFlightStockRow(row));
+  return boundary;
+}
+
+function preparedFoundryFlightRoot(entity, renderer, scene, options, state = authoredRuntimeState(scene)) {
+  if (state?.mode !== 'flight' || state.run?.arenaId !== FOUNDRY_ARENA_ID
+      || entity.type !== 'ship' || entity.isPlayer
+      || entity.data?.runCohort !== 'survival' || !entity.data.swarmCharacter
+      || !options.requiredWholeShip || options.deferBoundaryPublication
+      || options.forceWholeShipFile || options.initialLodFile
+      || (options.lodLevel && options.lodLevel !== 'lod0')
+      || state.render?.contextRecovery?.pending) return null;
+  const library = resolvedCanonicalLibrary(renderer, options);
+  const plan = authoredPreloadPlanForEntity(entity, options);
+  if (!library || !libraryHasPreloadPlan(library, plan, renderer)) return null;
+  const recipe = resolveComposedShipRecipe(entity, library, options);
+  const entry = flightRootTemplates.get(recipe?.templateKey);
+  const warm = entry?.rosterWarmByRenderer?.get(renderer);
+  if (!entry?.wholeShip || warm?.scene !== scene
+      || warm.generation !== currentResidencyContextGeneration()) return null;
+  return { library, plan, recipe, entry };
+}
+
+function* bindPreparedFoundryFlightRoot(prepared, entity, scene, ownerBoundary, options, composeTrace) {
+  const { library, recipe, entry } = prepared;
+  const { templateKey, loadoutFingerprint, assemblySeed, palette } = recipe;
+  const authored = yield* instantiateFlightRootTemplateSteps(
+    entry, entity, templateKey, loadoutFingerprint, assemblySeed, library, scene, ownerBoundary, palette,
+  );
+  if (!authored) return yield* composedShipSteps(entity, library, scene, ownerBoundary, options, composeTrace);
+  poolSwarmRetroHardware(authored, entity, scene, ownerBoundary);
+  return authored;
+}
+
+function* composedShipSteps(entity, library, scene, ownerBoundary, options = {}, composeTrace = null) {
+  const recipe = resolveComposedShipRecipe(entity, library, options);
+  if (!recipe) return null;
+  const { partRoot, assemblySeed, entityPlan, selected, wholeShip, palette, visualSeed,
+    loadoutFingerprint, templateKey } = recipe;
+  const releaseMode = isReleaseAssetMode(options);
   if (!flightRenderPackages.has(loadoutFingerprint)) {
     flightRenderPackages.publish(loadoutFingerprint, {
       lanes: { opaque: 1 },
@@ -11820,7 +12890,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   root.add(hull);
   root.userData.hull = hull;
 
-  // Every entity-derived pick is resolved here, before the first yield — the async driver
+  // Every entity-derived pick is resolved here, before the first yield â€” the async driver
   // may interleave frames between part instantiations, and a loadout change mid-compose must
   // not assemble a torn hull-weapons-mismatch under a templateKey that no longer matches it.
   const hullRecord = selected.get('hull');
@@ -11838,7 +12908,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   const greebleRecordsForFit = library.get('greeble') || [];
   const authoredJobs = wholeShip ? authoredHullJobs(hullRecord) : null;
   const integrated = wholeShip && hullIntegratesHardpoints(hullRecord);
-  // RC-37 — a Forge body integrates its own passive hardware, but a verb module still
+  // RC-37 â€” a Forge body integrates its own passive hardware, but a verb module still
   // bolts on: the winch, the blink coil, the ram plate are the player's *do*, and
   // they draw even where kit boxes do not.
   const fittedMountsAll = fittedModuleMounts(entity, podRecordsForFit, greebleRecordsForFit, assemblySeed);
@@ -11964,7 +13034,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   }
   if (finRecord) noteUsed('fin', finRecord);
   else fallbackParts.push('fin');
-  } // end !wholeShip — skip cockpit/engine/fin for authored whole-ship bodies (baked in)
+  } // end !wholeShip â€” skip cockpit/engine/fin for authored whole-ship bodies (baked in)
 
   if (!wholeShip) {
   if (weaponMounts.length) {
@@ -12017,7 +13087,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
     }
     if (!mounted) fallbackParts.push('greeble');
   }
-  } // end !wholeShip — complete production bodies own their visible weapon/pod/gear/greeble roles
+  } // end !wholeShip â€” complete production bodies own their visible weapon/pod/gear/greeble roles
 
   if (!bindings.navLights.length) {
     ownerLocalFallbackRoots.push(buildFallbackNavLights(hull, materials, bindings));
@@ -12028,10 +13098,10 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
     attachRetroMounts(hull, entity, palette, selected.get('engine')?.url, hullRecord, hullPartRoot);
   }
 
-  // PQ-176.04 — VISIBLE BUILDS. Fitted hardware rides the authored SOCKET_* contract so a refit
+  // PQ-176.04 â€” VISIBLE BUILDS. Fitted hardware rides the authored SOCKET_* contract so a refit
   // reads on the hull: budget-heavy modules bolt on, whole-ship bodies sprout the guns actually
   // fitted, and the drive speaks through nacelle glow below. ships.js emits
-  // ship:appearanceChanged on any loadout change, which rebuilds this composition — the parts
+  // ship:appearanceChanged on any loadout change, which rebuilds this composition â€” the parts
   // hot-swap with the fit.
   {
     for (const mount of fittedMounts) {
@@ -12149,7 +13219,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   const renderPackageInstances = [];
   let ownerCollectVisited = 0;
   for (const fallbackRoot of ownerLocalFallbackRoots.filter(Boolean)) {
-    // Stepped stack walk — the tail's fallback/root collects used to each pay
+    // Stepped stack walk â€” the tail's fallback/root collects used to each pay
     // one atomic traverse inside the commit leg.
     const ownerStack = [fallbackRoot];
     while (ownerStack.length) {
@@ -12231,7 +13301,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   // Runtime composition is not the offline cooker: preserve the authored root and carry the
   // supported-camera omission metadata until a flat cooked artifact is selected.
   yield* cookFlightProductSteps(root, 'chase', { runtime: true });
-  // Mint the committed envelope inside the paced compose — the publish leg's
+  // Mint the committed envelope inside the paced compose â€” the publish leg's
   // primeDrawnCullStamps otherwise pays the same whole-subtree Box3 walk inside
   // a presented frame. Same visualBounds vocabulary place/cargo roots carry, so
   // the commit's stamp copy and every cull consult take the bounds path; local
@@ -12253,6 +13323,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   }
   const result = {
     root,
+    flightRootTemplateKey: templateKey,
     authoredParts: authoredPartList,
     authoredSlots: authoredSlotMap,
     fallbackParts,
@@ -12282,7 +13353,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
 
 function poolSwarmRetroHardware(ship, entity, scene, owner) {
   if (!scene?.isScene || owner?.userData?.kind !== 'ship' || entity.team !== 1
-    || !entity.data?.swarmCharacter || authoredRuntimeState()?.run?.kind !== 'survival') return;
+    || !entity.data?.swarmCharacter || authoredRuntimeState(scene)?.run?.kind !== 'survival') return;
   const retros = ship.root.userData.hull?.getObjectByName('Retro_Bow_Assembly');
   if (!retros) return;
 
@@ -12604,18 +13675,18 @@ export function buildComposedShip(entity, library, scene, ownerBoundary, options
   return step.value;
 }
 
-// Synchronous composition runs uninterruptibly for every authored part a kit carries — a
+// Synchronous composition runs uninterruptibly for every authored part a kit carries â€” a
 // heavy multi-part ship (hull + cockpit + engines + fins + mounts + fitted modules) is one
 // ms-scale block inside the frame that asked for it. This driver walks the same steps under
 // a per-slice budget: yields are no-ops while a slice stays inside the budget, so a light
 // ship still composes in a single pass, while a heavy one spreads part instantiation across
-// a few frames instead of one hitch. The yield point is rAF-paced (never a bare timer — see
+// a few frames instead of one hitch. The yield point is rAF-paced (never a bare timer â€” see
 // scheduleUpgradeFrame) and the root is not published until commit, so a mid-compose frame
 // can never present a partially assembled ship.
 // Yield thresholds for the async driver (per rAF frame, not per step): ambient warms pace at
 // half a 60 fps frame; admissions already on the readable glass pace at ~3/4 of one. The
-// earlier 4 ms threshold burned a whole frame per slice — ~24% utilization, ~5-10× longer
-// pending-visible windows — so the budget is per-frame, not per-4 ms.
+// earlier 4 ms threshold burned a whole frame per slice â€” ~24% utilization, ~5-10Ã— longer
+// pending-visible windows â€” so the budget is per-frame, not per-4 ms.
 const COMPOSE_FRAME_MS = 8;
 const COMPOSE_FRAME_MS_URGENT = 12;
 
@@ -12624,7 +13695,7 @@ function composeYield() {
     return new Promise((resolve) => {
       // rAF wins under real frames; a starved rAF (hidden/occluded tab) converges
       // the slice cadence on the timer instead of parking the compose mid-build.
-      // Both arms dispatch the resume at background priority — a timer-priority
+      // Both arms dispatch the resume at background priority â€” a timer-priority
       // continuation races the compositor beat and lands the next leg inside the
       // present it was meant to escape (the yieldToNextPresent contract).
       let fired = false;
@@ -12653,12 +13724,14 @@ async function releaseComposedPoolRegistrations(releases) {
   if (errors.length) throw new AggregateError(errors, 'Composed pool cleanup failed');
 }
 
-async function buildComposedShipAsync(entity, library, scene, ownerBoundary, options = {}) {
+async function buildComposedShipAsync(entity, library, scene, ownerBoundary, options = {}, prepared = null) {
   // The trace carries the partially built root back out if the run is early-returned so the
-  // driver can dispose it — the generator itself stays untouched by the abort (the sync driver
+  // driver can dispose it â€” the generator itself stays untouched by the abort (the sync driver
   // composes without a trace and keeps its single-pass semantics bit-identical).
   const composeTrace = { root: null };
-  const steps = composedShipSteps(entity, library, scene, ownerBoundary, options, composeTrace);
+  const steps = prepared
+    ? bindPreparedFoundryFlightRoot(prepared, entity, scene, ownerBoundary, options, composeTrace)
+    : composedShipSteps(entity, library, scene, ownerBoundary, options, composeTrace);
   const now = () => (
     typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now() : Date.now()
@@ -12666,15 +13739,15 @@ async function buildComposedShipAsync(entity, library, scene, ownerBoundary, opt
   let sliceStarted = now();
   // Per-frame budget: one rAF yield costs a whole frame, so each yield should pack as much
   // compose work as the frame can absorb. 4 ms/yield ran at ~24% frame utilization and
-  // stretched the serial admission window ~5-10× (pending ships stay hidden by policy — the
+  // stretched the serial admission window ~5-10Ã— (pending ships stay hidden by policy â€” the
   // window IS the pop-in). 8 ms keeps a single compose from bricking a frame while halving
-  // admission wall-time; ships whose admission is on the readable glass get 12 ms — their
+  // admission wall-time; ships whose admission is on the readable glass get 12 ms â€” their
   // pending window is directly user-visible. Ambient warms keep the conservative floor. Read
   // live per slice so a mid-compose admission join boosts the remaining tail immediately.
   const frameBudgetMs = () => (options.admissionVisible === true || options.admissionDeadline === true)
     ? COMPOSE_FRAME_MS_URGENT : COMPOSE_FRAME_MS;
   try {
-  const finFile = authoredPreloadPlanForEntity(entity, options).fin?.[0];
+  const finFile = prepared ? null : authoredPreloadPlanForEntity(entity, options).fin?.[0];
   const finRecords = library.get('fin') || [];
   const finSeed = hashString(`${entity.id}|${entity.data && entity.data.defId}|${entity.factionId || ''}`);
   const finRecord = finFile && (recordForFile(finRecords, finFile)
@@ -12703,7 +13776,7 @@ async function buildComposedShipAsync(entity, library, scene, ownerBoundary, opt
       // A re-admission, stall-abort, owner death, or boundary detach that lands mid-compose
       // must not keep burning slices (and then the full GPU prepare) on a ship the commit gate
       // would only dispose at the end. Same verdicts commitAuthoredBoundary re-runs after
-      // compose — checked here per-slice so the abandoned run exits before its next slice.
+      // compose â€” checked here per-slice so the abandoned run exits before its next slice.
       if (staleAuthoredRunVerdict(ownerBoundary, options)
         || (entity && entity.alive === false)
         || (ownerBoundary && !ownerBoundary.parent)) {
@@ -12717,7 +13790,7 @@ async function buildComposedShipAsync(entity, library, scene, ownerBoundary, opt
             await composeYield();
           }
           // The compose-aborted partial rides the paced detached-teardown
-          // queue like its sibling abort legs — sync traverse stays the
+          // queue like its sibling abort legs â€” sync traverse stays the
           // no-queue fallback.
           try {
             const partialState = options.state || (options.renderer && options.renderer.state) || null;
@@ -12757,7 +13830,7 @@ async function buildComposedShipAsync(entity, library, scene, ownerBoundary, opt
   }
 }
 
-// Async driver for the place/capsule build Steps twins — same contract as
+// Async driver for the place/capsule build Steps twins â€” same contract as
 // buildComposedShipAsync: pace at the compose frame budgets, check the stale
 // verdict per slice so a re-admission/owner death exits before the next leg
 // burns GPU work, and dispose the partial buildTrace.root on abort so a
@@ -12804,7 +13877,7 @@ async function driveAuthoredBuildStepsAsync(steps, buildTrace, entity, ownerBoun
   return step.value;
 }
 
-// Abort pre-scan shared by the compose/build abort legs — the partial's
+// Abort pre-scan shared by the compose/build abort legs â€” the partial's
 // package instances and static-batch geometries get their early dispose so a
 // cancelled run frees GPU allocations before the paced teardown queue reaches
 // the root. Stepped so a fat partial no longer pays one atomic traverse
@@ -12855,7 +13928,7 @@ export function flightRootTemplateKey({
     ? { hull: entityPlan && entityPlan.hull || [] }
     : entityPlan;
   return stableFlightTemplateToken({
-    schema: 'spaceface.flightRootTemplate.v3',
+    schema: 'spaceface.flightRootTemplate.v4',
     contract: PART_LIBRARY_CONTRACT.version,
     materialAbiVersion: MATERIAL_ABI_VERSION,
     releaseMode: releaseMode === true,
@@ -12868,6 +13941,7 @@ export function flightRootTemplateKey({
     factionId: entity && entity.factionId || null,
     team: entity && entity.team,
     radius: entity && entity.radius,
+    swarmDrawScale: swarmCharacterDrawSpec(entity).scale,
     appearance: shipAppearanceSignature(data.appearance, data.defId),
     palette: {
       hull: palette && palette.hull,
@@ -12879,8 +13953,8 @@ export function flightRootTemplateKey({
       decalId: palette && palette.decalId,
     },
     // Whole-ship bodies also mount fitted weapons/modules on their sockets (PQ-176.04), so the
-    // loadout must key the template for every body — otherwise a refit reuses a stale composition.
-    weapons: data.weapons || [],
+    // loadout must key the template for every body â€” otherwise a refit reuses a stale composition.
+    weapons: weaponMountIdentity(data.weapons),
     fittings: data.fittings || [],
   });
 }
@@ -12985,7 +14059,7 @@ function createFlightRootTemplateEntry({
   return step.value;
 }
 
-// Steps twin — recipe collect, template sanitize, and package-subtree strip
+// Steps twin â€” recipe collect, template sanitize, and package-subtree strip
 // each yield at stride boundaries; the userData swap+clone+restore unit stays
 // atomic (a yield mid-swap would present the source tree's projected userData).
 function* createFlightRootTemplateEntrySteps({
@@ -13070,7 +14144,7 @@ function* createFlightTemplateRootSteps(sourceRoot) {
       object.userData.spacefaceFlightTemplatePath = (objectPathFromRoot(templateRoot, object) || []).join('/');
       if (object.geometry) {
         // Fleet-shared bakes (retro packs, bounds proxy, other spacefaceSharedAsset geometry) are
-        // immutable and disposal-proofed by construction — the template must alias them. Cloning
+        // immutable and disposal-proofed by construction â€” the template must alias them. Cloning
         // one made every template's instances draw unique buffers, which is exactly the +29s
         // Retro_*/BoundsProxy upload burst the D160 witness measured at wave materialization.
         const shared = object.geometry.userData
@@ -13213,7 +14287,7 @@ function collectFlightPackageRecipes(root) {
   return step.value;
 }
 
-// Steps twin — one atomic O(subtree) collect per template mint paced at
+// Steps twin â€” one atomic O(subtree) collect per template mint paced at
 // stride boundaries; per-recipe subtree walks stay atomic per package.
 function* collectFlightPackageRecipesSteps(root) {
   const recipes = [];
@@ -13322,7 +14396,7 @@ function dropFlightTemplateDynamicUserData(data) {
   delete data.hull;
   delete data.shieldBubble;
   delete data.openingSubmissionPackage;
-  // Per-root shadow + depth bookkeeping describes the SOURCE subtree — a clone
+  // Per-root shadow + depth bookkeeping describes the SOURCE subtree â€” a clone
   // carrying its stamps reads certified-current on casts the source's arm
   // proved, so its genuinely-unstaged variants link inside presented frames.
   delete data.__spacefaceShadowCasterPolicyV1;
@@ -13331,7 +14405,7 @@ function dropFlightTemplateDynamicUserData(data) {
   delete data.sfDepthMark;
   delete data.shadowMeshNotes;
   // The source entity's identity stamps ride the clone until bind re-stamps
-  // them — deadline-glass and pooled-identity reads would attribute the
+  // them â€” deadline-glass and pooled-identity reads would attribute the
   // instance to the template's owner in the gap.
   delete data.presentationEntityId;
   delete data.sfBoundEntityId;
@@ -13553,7 +14627,7 @@ function* instantiateFlightRootTemplateBodySteps(
 
   const ownerLocalMaterials = new Set();
   const renderPackageInstances = [];
-  // Stepped census — same per-node work and pre-order as the sync traverse.
+  // Stepped census â€” same per-node work and pre-order as the sync traverse.
   const censusStack = [root];
   let censusVisited = 0;
   while (censusStack.length > 0) {
@@ -13610,7 +14684,7 @@ function createFlightTemplateRootInstance(templateRoot) {
   return step.value;
 }
 
-// Canonical stepped implementation — the clone itself is one atomic leg (THREE's
+// Canonical stepped implementation â€” the clone itself is one atomic leg (THREE's
 // deep clone cannot suspend), while the sanitize/material pass paces per 128 nodes
 // through the same explicit-stack pre-order traverse() uses. The synchronous wrapper
 // drains this generator, preserving identical userData/material state.
@@ -13684,7 +14758,7 @@ function restoreFlightTemplateBindings(root, paths, supplemental = null) {
     bindings.packagePoolReleases = supplemental.packagePoolReleases;
   }
   // Package subtrees recreated for a template instance re-bind their motion controllers into
-  // the supplemental set — merge them so the ship driver drives the LIVE pivots, not the paths
+  // the supplemental set â€” merge them so the ship driver drives the LIVE pivots, not the paths
   // the template serialized.
   for (const controller of supplemental?.authoredMotions || EMPTY_ARRAY) {
     bindings.authoredMotions.push(controller);
@@ -13725,8 +14799,8 @@ function objectAtRootPath(root, path) {
   return object;
 }
 
-// Marker → object index per template instance root. findFlightTemplateObject
-// used to pay one full non-early-exit traverse per binding path (~30–80 whole
+// Marker â†’ object index per template instance root. findFlightTemplateObject
+// used to pay one full non-early-exit traverse per binding path (~30â€“80 whole
 // walks per instance inside one commit leg); the index mints that walk once
 // per root and the recreate stampers below insert their late markers so
 // first-match traversal order semantics are preserved.
@@ -13756,7 +14830,7 @@ function findFlightTemplateObject(root, path) {
   if (!root || !Array.isArray(path)) return null;
   const marker = path.join('/');
   const found = flightTemplateObjectIndex(root).get(marker) || null;
-  // Index entries outlive the object's own detach — package strips remove
+  // Index entries outlive the object's own detach â€” package strips remove
   // subtrees through this same lookup and reparents leave stale rows behind
   // (interior nodes of a stripped subtree keep their .parent, so a bare
   // parent check is not enough). Only a hit still reachable from root is
@@ -13910,7 +14984,7 @@ export function runFlightRootTemplateCacheProbe(onPhase = null) {
   mesh.userData.spacefaceStaticBatch = true;
   hull.add(mesh);
   // A fleet-shared bake (retro-pack geometry, bounds proxy): the template must alias it, not
-  // clone it — cloned shared geometry re-uploads per template at first draw.
+  // clone it â€” cloned shared geometry re-uploads per template at first draw.
   const sharedGeometry = new THREE.BoxGeometry(0.5, 0.5, 0.5);
   sharedGeometry.userData.spacefaceSharedAsset = true;
   sharedGeometry.dispose = () => {};
@@ -14315,15 +15389,15 @@ function uniqueSlotMap(slots) {
   return Object.fromEntries(Object.entries(slots).map(([slot, urls]) => [slot, [...new Set(urls)]]));
 }
 
-// PQ-176.04 — VISIBLE BUILDS.
+// PQ-176.04 â€” VISIBLE BUILDS.
 // A fitted module worth at least 15% of the hull's outfit budget is bolted on where the authored
 // SOCKET_* contract says that kind of hardware lives (whole-ship bodies expose the same sockets;
 // modular hulls fall back to the anchors below, matching what ensureStandardSockets plants). The
-// drive is the one module every hull already shows — a fitted engine changes nacelle glow instead
-// of adding geometry — and weapons already mount per hardpoint, so this table covers the rest.
+// drive is the one module every hull already shows â€” a fitted engine changes nacelle glow instead
+// of adding geometry â€” and weapons already mount per hardpoint, so this table covers the rest.
 const VISIBLE_MODULE_BUDGET_FRACTION = 0.15;
 
-// RC-37 — a module that grants a verb always reads on the hull. The outfit-budget
+// RC-37 â€” a module that grants a verb always reads on the hull. The outfit-budget
 // threshold filters passive hardware; a winch, a blink coil or a ram plate is the
 // thing the player *does*, and it must show even on a hull that integrates its own
 // hardpoints. Keyed on `mods` capability keys so trophy/unique variants ride free.
@@ -14351,7 +15425,7 @@ const MODULE_FIT_PART_BY_SLOT = Object.freeze({
   thruster: { file: 'greebles/greeble_rcs.glb',      sockets: [['SOCKET_RCS_Port', [-0.30, 0.04, -0.44]], ['SOCKET_RCS_Starboard', [-0.30, 0.04, 0.44]]], targetLength: 0.22 },
 });
 
-/** Describe how an entity's fitted loadout must read on the hull. Pure data — the live assembly
+/** Describe how an entity's fitted loadout must read on the hull. Pure data â€” the live assembly
  *  and the preload plan both consume it, so the cooked part set always matches the mounted set. */
 export function visibleFittingsForEntity(entity) {
   const data = entity && entity.data || {};
@@ -14456,7 +15530,7 @@ function hullLocalPositionForSocket(hull, socketName) {
   return [local.x, local.y, local.z];
 }
 
-/** Budget-heavy fitted modules → mount descriptors (record + preferred socket + anchor fallback). */
+/** Budget-heavy fitted modules â†’ mount descriptors (record + preferred socket + anchor fallback). */
 function fittedModuleMounts(entity, podRecords, greebleRecords, seed) {
   const { modules } = visibleFittingsForEntity(entity);
   const mounts = [];
@@ -14517,7 +15591,7 @@ function authoredWeaponMounts(entity, shipDef, records, seed, options = {}) {
     : [];
   const hardpoints = modelTruthMountFractions(shipDef && shipDef.id, 'SOCKET_Weapon_');
   const slotEntries = shipSlotEntries(shipDef, 'weapon');
-  // fittedOnly: whole-ship bodies bake their ambient dressing — only guns actually fitted may
+  // fittedOnly: whole-ship bodies bake their ambient dressing â€” only guns actually fitted may
   // sprout on their sockets, never a seed pick for an empty hardpoint.
   const count = options.fittedOnly === true
     ? Math.min(6, Math.max(runtimeWeapons.length, fittedWeaponIds.length))
@@ -15007,7 +16081,7 @@ function flushStaticBatch(parent, bindings, bucket, options = {}) {
   while (!step.done) step = steps.next();
 }
 
-// Steps twin — a cold bucket pays a clone+applyMatrix4 per entry; yields pace
+// Steps twin â€” a cold bucket pays a clone+applyMatrix4 per entry; yields pace
 // the leaf loop under the build's own budget.
 function* flushStaticBatchSteps(parent, bindings, bucket, options = {}) {
   const material = resolveCanonicalHullMaterial(bucket.material);
@@ -15052,10 +16126,9 @@ function* flushStaticBatchGroupSteps(parent, bindings, buckets, options = {}) {
     return;
   }
 
-  // The group merge is byte-identical across same-class boundaries: bucket keys already encode
-  // urls/tags/entry transforms, so their sorted join is a stable group key. Share the merged
-  // output or every live compose re-uploads the same buffers mid-round.
-  const groupCacheKey = buckets.map(staticBatchGeometryCacheKey).sort().join('&&');
+  // The merged ranges carry material indices in bucket order. A differently ordered group
+  // needs its own geometry even when the buckets describe the same individual parts.
+  const groupCacheKey = buckets.map(staticBatchGeometryCacheKey).join('&&');
   const cachedGroup = takeCachedStaticBatchGeometry(groupCacheKey);
   if (cachedGroup) {
     const materialsCached = buckets.map((bucket) => resolveCanonicalHullMaterial(bucket.material));
@@ -15103,7 +16176,7 @@ function* flushStaticBatchGroupSteps(parent, bindings, buckets, options = {}) {
     let merged = canMergeStaticBatchGeometries(normalized) ? mergeGeometries(normalized, true) : null;
     if (tier1Geometry && merged) tier1Geometry.countGeometryMerge(normalized.length, 'static-batch-group');
     for (const geometry of normalized) {
-      // Bucket geometries are shared cache entries now — disposing one steals the resident
+      // Bucket geometries are shared cache entries now â€” disposing one steals the resident
       // buffer from every other boundary that drew it. Only fresh normalized copies dispose.
       if (geometry && typeof geometry.dispose === 'function'
         && !(geometry.userData && geometry.userData.spacefaceSharedAsset)) {
@@ -15129,7 +16202,7 @@ function buildStaticBatchGeometry(bucket, options = {}) {
   return step.value;
 }
 
-// Steps twin — the cold-miss path clones+transforms every entry and merges
+// Steps twin â€” the cold-miss path clones+transforms every entry and merges
 // whole buckets atomically; per-entry yields pace a fat bucket's upload prep.
 export function* buildStaticBatchGeometrySteps(bucket, options = {}) {
   const cacheKey = staticBatchGeometryCacheKey(bucket);
@@ -15484,7 +16557,7 @@ function* instantiatePartSteps(record, parent, placement, palette, scene, owner,
       // A chunk that publishes outside liveSectorGpuAdmission must pass through exact GPU
       // admission first: the pooled InstancedMesh is this proxy's only draw path, so an
       // immediate publish links its instanced variant inside the first visible frame.
-      const poolAdmissionOptions = livePoolAdmissionOptions();
+      const poolAdmissionOptions = livePoolAdmissionOptions(scene);
       const deferChunk = !(authoredRuntimeState()?.render?.liveSectorGpuAdmission === true)
         && !!poolAdmissionOptions;
       const allocation = allocateInstance(scene, owner, object, primitive.geometry, material, primitive.name, {
@@ -15765,27 +16838,27 @@ function canPoolRenderPackageShipMesh(source, tags = {}) {
     ? RIGID_MOTION_POOL_OPTIONS : PER_SHIP_POOL_OPTIONS;
   if (!isRigidOpaqueBatchableSurface(source, tags, options)) return false;
   // R8 pin (W142): an armed source (armGeometryGpuResidentLedger set a custom onAfterRender)
-  // is rejected here — correct: instanced pools never fire per-object hooks, so an armed
+  // is rejected here â€” correct: instanced pools never fire per-object hooks, so an armed
   // source would silently lose its ledger stamp. Unreachable today (preview/subject
-  // instances are clones; Object3D.copy doesn't carry hooks) — keep the guard.
+  // instances are clones; Object3D.copy doesn't carry hooks) â€” keep the guard.
   if (source.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender
     || source.onAfterRender !== THREE.Object3D.prototype.onAfterRender) return false;
   return true;
 }
 
-// PQ-210.00 — force the render-package instance pool to promote without a live ship pair.
+// PQ-210.00 â€” force the render-package instance pool to promote without a live ship pair.
 // Pool chunks key on (geometry, sharedMaterialFor(material, tags, palette)) and only promote
 // when a second distinct owner registers the same key, so each palette that can appear in the
 // round needs its own pair of witnesses. The stubs mount under a hidden catalog root, so
-// visibleProxyChainReachesOwner never submits a matrix for them — the chunk keeps count 0,
+// visibleProxyChainReachesOwner never submits a matrix for them â€” the chunk keeps count 0,
 // draws nothing, and simply stays resident for the round.
 //
 // The warm also prepares and activates the deferred chunk admissions it creates. Leaving them
-// to the orphan lane paces a catalog-sized backlog one-per-present into the flight window —
+// to the orphan lane paces a catalog-sized backlog one-per-present into the flight window â€”
 // the exact off-frame link/upload drip this pass exists to prevent. Witness slots contribute
 // no visible matrices, so activation publishes each chunk at count 0.
 //
-// witnessPairs: [{ ownerA, ownerB, palette }] — one entry per live palette.
+// witnessPairs: [{ ownerA, ownerB, palette }] â€” one entry per live palette.
 export async function warmRenderPackageShipPool(scene, record, witnessPairs, options = {}) {
   if (!record?.renderPackage) return 0;
   if (!scene?.isScene) return 0;
@@ -15797,10 +16870,10 @@ export async function warmRenderPackageShipPool(scene, record, witnessPairs, opt
     ...(record.primitives || []).map((primitive) => [primitive.name, primitive.tags]),
     ...(record.markers || []).map((marker) => [marker.name, marker.tags]),
   ]);
-  // One probe instance with a bare-group createNode enumerates the shared plan entries —
+  // One probe instance with a bare-group createNode enumerates the shared plan entries â€”
   // planNodes/planEntries come back without a single real clone. The candidate registrations
-  // below then clone only the poolable sources, so a package pays O(poolable × palettes)
-  // instead of O(nodes × palettes) clones per warm.
+  // below then clone only the poolable sources, so a package pays O(poolable Ã— palettes)
+  // instead of O(nodes Ã— palettes) clones per warm.
   let planEntries = null;
   try {
     const probe = createPackageInstance({
@@ -15828,13 +16901,13 @@ export async function warmRenderPackageShipPool(scene, record, witnessPairs, opt
   let warmed = 0;
   for (const pair of witnessPairs) {
     if (!pair || !pair.ownerA?.isObject3D || !pair.ownerB?.isObject3D) continue;
-    // One (geometry, sharedMaterial) key needs exactly two distinct owners to promote — a
+    // One (geometry, sharedMaterial) key needs exactly two distinct owners to promote â€” a
     // package with duplicate-material nodes still promotes once per key, and a key that a
     // twin exemplar or live boundary already pushed into the pool needs no witness at all.
     const uniqueKeys = new Map();
     for (const { source, tags } of poolableSources) {
       const material = sharedMaterialFor(source.material, tags, pair.palette || {});
-      // Pool identity prefers the geometry's first-writer-wins batch stamp — stamp BEFORE
+      // Pool identity prefers the geometry's first-writer-wins batch stamp â€” stamp BEFORE
       // keying so this check reads the same identity admitRenderPackageShipPoolCandidate
       // will compute (and the same one a primitives-path stamp already established).
       stampGeometryBatchKey(source.geometry, renderPackageGeometryIdentity(record, source.name));
@@ -15852,7 +16925,7 @@ export async function warmRenderPackageShipPool(scene, record, witnessPairs, opt
             ...(object.userData || {}),
             spacefacePackageMaterialPrepared: true,
           };
-          // Stamp the shared pool material's canonical family key now — production boundaries
+          // Stamp the shared pool material's canonical family key now â€” production boundaries
           // canonicalize at upgrade completion, and a chunk that compiled under the raw key
           // would relink the canonical program at its first live draw.
           canonicalizeObjectSurfaceProgramKeys(object);
@@ -15878,7 +16951,7 @@ export async function warmRenderPackageShipPool(scene, record, witnessPairs, opt
     // cook's bottleneck, for compiles that are all program-family dedupes. The holder's count-0
     // instance twin already linked the color family, and the survival cook's post-settle pool
     // seal (color+depth) plus the first-frame residency census (buffers) cover the published
-    // count-0 chunk wholesale. Mark prepared and publish — the pool exists for live joins and
+    // count-0 chunk wholesale. Mark prepared and publish â€” the pool exists for live joins and
     // its instanceMatrix upload rides the census instead of 2k lane slots.
     for (const admission of poolAdmissions) {
       if (!admission || admission.cancelled) continue;
@@ -15896,13 +16969,13 @@ export async function warmRenderPackageShipPool(scene, record, witnessPairs, opt
 }
 
 /**
- * PQ-210.00 — (geometry, sharedMaterial) pairs a live ship boundary could draw for this record
+ * PQ-210.00 â€” (geometry, sharedMaterial) pairs a live ship boundary could draw for this record
  * under `palette`, with no pool side effects: the same probe-instance enumeration
  * warmRenderPackageShipPool uses, stopped before candidate registration. The bounded crucible
  * warm mounts these as hidden meshes/count-0 instanced twins, which links the direct and
  * USE_INSTANCING palette-material program families behind the shell WITHOUT publishing the
- * per-(key × palette) chunk fleet the receipt measured as the launch regression (a mid-round
- * chunk then only owes its small instanceMatrix upload — the program family is already warm).
+ * per-(key Ã— palette) chunk fleet the receipt measured as the launch regression (a mid-round
+ * chunk then only owes its small instanceMatrix upload â€” the program family is already warm).
  */
 export function paletteWarmSubjectsForRecord(record, palette) {
   if (!record?.renderPackage) return [];
@@ -15966,7 +17039,7 @@ export function poolWitnessPalettesForState(state) {
     || (state && state.world && state.world.currentSector)
     || null;
   add({ team: 1 });
-  // No factionId resolves the civilian fallback — place/site/dressing entities land here.
+  // No factionId resolves the civilian fallback â€” place/site/dressing entities land here.
   add({ team: 2 });
   add({ team: 2, factionId: 'faction_free' });
   add({ team: 2, factionId: (sector && sector.factionId) || 'faction_free' });
@@ -15975,7 +17048,7 @@ export function poolWitnessPalettesForState(state) {
 
 // Roster ships promote their own lod0 chunk keys through the twin exemplar builds, but a live
 // spawn demoting to lod1/lod2 mid-round composes a SIBLING file under the same faction palette
-// — a chunk key the exemplar never created. Map each roster ship's whole-ship LOD files to its
+// â€” a chunk key the exemplar never created. Map each roster ship's whole-ship LOD files to its
 // exact palette so the catalog warm covers just those (file, palette) pairs instead of every
 // palette on every package.
 export function rosterPoolWitnessFilePalettes(entities, options = {}) {
@@ -16001,7 +17074,7 @@ export function rosterPoolWitnessFilePalettes(entities, options = {}) {
   for (const entity of entities || []) addFor(entity);
   // Static swarm roster: the wave planner draws future waves from SWARM_ROSTER +
   // SWARM_BOSS_ROTATION packages, so a wave-2+ ship's (file, faction-palette) pair is
-  // enumerable from data alone — no live entity needed. Without this a choir zealot
+  // enumerable from data alone â€” no live entity needed. Without this a choir zealot
   // (same ashline_dart.glb file as the wave-1 wasp, different faction palette) promotes
   // its chunk inside the fight. `rosterEnemyIds` scopes that static half to one wave's
   // eligibility (swarmEligibleEnemyIds): the launch warm covers wave 1 only, and the
@@ -16014,51 +17087,30 @@ export function rosterPoolWitnessFilePalettes(entities, options = {}) {
 }
 
 /**
- * Ship-shaped pseudo-entities for every enemy the swarm wave planner can field — the same
+ * Ship-shaped pseudo-entities for every enemy the swarm wave planner can field â€” the same
  * (lootTableId, defId, silhouette, factionId) surface a real combat spawn carries, so
  * wholeShipLodFileForEntity/paletteFor/vf.build resolve exactly what the live spawn resolves.
- * Admission subjects only — never registered with the sim.
+ * Admission subjects only â€” never registered with the sim.
  */
 export function swarmRosterShipExemplarSpecs(idPrefix = 'crucible-warm:ship:', options = {}) {
   const prefix = String(idPrefix || 'crucible-warm:ship:');
   // `enemyIds` scopes the cohort to what one wave can field (swarmEligibleEnemyIds): the
   // launch warm takes wave 1's set only, and each between-round dwell takes the ids its
-  // next wave introduces — an archetype that cannot spawn yet no longer rides the launch
+  // next wave introduces â€” an archetype that cannot spawn yet no longer rides the launch
   // window's compose and compile serials.
   const scope = options && options.enemyIds != null ? options.enemyIds : null;
   const defs = scope
     ? swarmRosterEnemyDefs().filter((def) => scope.has(def.id))
     : swarmRosterEnemyDefs();
   return defs.map((def) => {
-    // G08-01: a real materialization stamps data.swarmCharacter — the exemplar carries the
-    // same stamp so paletteFor and the warm coverage resolve exactly what the spawn will.
-    const character = swarmCharacterFor(def.id);
+    // The warm owns a real visual composition, including the live weapon mounts and radius.
+    // A silhouette-only specimen could warm the file and still miss the live root template.
+    const spec = makeSwarmStockVisualSpec(def.id);
     return {
+      ...spec,
       id: `${prefix}${def.id}`,
-      type: 'ship',
-      team: 1,
-      factionId: def.factionId,
-      radius: 8,
-      pos: { x: 0, y: 0, z: 0 },
       prevPos: { x: 0, y: 0, z: 0 },
-      vel: { x: 0, y: 0, z: 0 },
-      rot: 0,
       alive: true,
-      flags: {},
-      data: {
-        lootTableId: def.id,
-        defId: def.shipId,
-        silhouette: def.silhouette,
-        shipClass: def.shipClass,
-        ...(character ? { swarmCharacter: {
-          silhouette: character.silhouette,
-          scale: character.scale,
-          hue: character.hue,
-          tier: character.tier,
-          abilityId: character.abilityId,
-          tellId: character.tellId,
-        } } : {}),
-      },
     };
   });
 }
@@ -16159,7 +17211,7 @@ function admitRenderPackageShipPoolCandidate(
   // admitted chunk transfer succeeded, while new chunks remain direct until exact GPU admission.
   if (first && state.packageCandidates.get(key) === first) state.packageCandidates.delete(key);
 
-  const orphanOptions = livePoolAdmissionOptions();
+  const orphanOptions = livePoolAdmissionOptions(scene);
   for (const allocation of allocations) {
     if (!allocation?.admission) continue;
     if (poolAdmissions) {
@@ -16176,15 +17228,25 @@ function admitRenderPackageShipPoolCandidate(
 }
 
 /**
- * The renderer's compile/residency seam for pool chunks created outside a boundary admission —
+ * The renderer's compile/residency seam for pool chunks created outside a boundary admission â€”
  * e.g. package-instance primitives pooled by instantiatePart. Returns null when no live renderer
  * can compile, in which case the chunk must publish immediately (the loading census admits it).
  */
-function livePoolAdmissionOptions() {
-  const live = authoredRuntimeState();
+function livePoolAdmissionOptions(scene) {
+  const runtime = authoredRuntimeFor(scene);
+  const live = readAuthoredRuntime(runtime);
+  const renderGeneration = live?.render?.admissionRunGeneration;
+  const recovery = live?.render?.contextRecovery;
+  const contextGeneration = recovery?.generation;
+  const run = live?.run;
+  const isRuntimeCurrent = () => !runtime || (readAuthoredRuntime(runtime) === live
+    && live.run === run && live.render === render && render.admissionRunGeneration === renderGeneration
+    && render.contextRecovery === recovery && recovery?.generation === contextGeneration);
   const render = live && live.render;
   if (!render || typeof render.compileObjectPipelines !== 'function') return null;
   return {
+    getAuthoredRuntimeState: () => readAuthoredRuntime(runtime),
+    isResidencyOwnerActive: isRuntimeCurrent,
     prepareAuthoredPipelines: (root) => render.compileObjectPipelines(root),
     prepareAuthoredGpuResidency: typeof render.prepareAuthoredGpuResidency === 'function'
       ? (root) => render.prepareAuthoredGpuResidency(root, {})
@@ -16212,13 +17274,16 @@ function drivePoolAdmissionIfUnclaimed(admission, options) {
       try { await options.yieldToNextPresent(); } catch { /* present wait is pacing only */ }
     }
     if (admission.boundaryManaged || admission.preparation || admission.prepared || admission.activated || admission.cancelled) return;
-    const live = authoredRuntimeState();
+    const live = options.getAuthoredRuntimeState();
+    const lastDt = live && live.render && live.render.lastPresentDtMs;
+    const baselineMs = updatePresentDtBaselineMs(lastDt);
     const gate = shouldStartHeavyAdmissionEventually(
-      live && live.render && live.render.lastPresentDtMs,
+      lastDt,
       poolAdmissionLateSkips,
+      { baselineMs },
     );
     // The consult and the spend are a yield apart, and the spend is a whole
-    // compile+touch pass — a forced start on an already-spent forced wallet
+    // compile+touch pass â€” a forced start on an already-spent forced wallet
     // re-arms the pump instead of paying it; the skip streak stays
     // uncommitted so the next consult re-earns the start at once.
     const startAllowed = gate.start && forcedFrameSpend() < FORCED_FRAME_BUDGET_MS;
@@ -16228,7 +17293,7 @@ function drivePoolAdmissionIfUnclaimed(admission, options) {
       return;
     }
     poolAdmissionLateSkips = gate.skippedCount;
-    // The consult released a whole compile+touch pass a yield ago — settle-time
+    // The consult released a whole compile+touch pass a yield ago â€” settle-time
     // debit is the honest accounting for an async forced unit, MINUS the work
     // already charged inside the span: the prepare's own paced debits and any
     // other forced lane running inside the await post to the ledgers
@@ -16246,7 +17311,7 @@ function drivePoolAdmissionIfUnclaimed(admission, options) {
       noteForcedFrameSpend(Math.min(poolResidual, FORCED_FRAME_BUDGET_MS));
     }
   }).catch((error) => {
-    // A mid-preparation cancellation is the owner-gone race, not a defect — keep it off the
+    // A mid-preparation cancellation is the owner-gone race, not a defect â€” keep it off the
     // warning channel the same way the boundary path classifies 'owner became inactive'.
     if (admission && admission.cancelled === true) {
       try { console.info('[partsLibrary] pooled chunk admission failed', error); } catch { /* diagnostics only */ }
@@ -16382,6 +17447,7 @@ function prepareRenderPackagePoolAdmission(admission, options) {
     };
     admission.preparation = prepareAuthoredVisualPipelines(admission.target, {
       ...options,
+      reportRecoveryLeg: false,
       // A cancelled admission is a dead owner for this exact target: let an in-flight compile
       // settle, but never let it start a residency upload the retired chunk can never use. The
       // between-stage assert in prepareAuthoredVisualPipelines is the same abort the boundary's
@@ -16397,7 +17463,7 @@ function prepareRenderPackagePoolAdmission(admission, options) {
       admission.preparation = null;
       // Cancellation mid-preparation is the chunk retiring, not a pipeline defect: the boundary
       // that shares this admission may be a live ship whose eligible mesh stays direct, so the
-      // preparation resolves as skipped — the same verdict the entry check above returns when
+      // preparation resolves as skipped â€” the same verdict the entry check above returns when
       // cancellation lands before any GPU work starts.
       if (admission.cancelled === true) {
         return { skipped: true, reason: 'package pool admission cancelled' };
@@ -16476,6 +17542,7 @@ function activatePackageSlotsTransaction(chunk, slots, options = {}) {
       published = true;
     }
     for (const slot of liveSlots) slot.activateProxy = null;
+    trackInstanceChunkSubmission(sceneStates.get(chunk.scene), chunk);
     return true;
   } catch (error) {
     if (published || chunk.mesh.parent === chunk.scene) {
@@ -16714,6 +17781,8 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
       throw error;
     }
     pool.chunks.push(chunk);
+    state.pendingSubmitChunks.add(chunk);
+    state.poolTopologyDirty = true;
   }
   if (poolIsNew) state.pools.set(key, pool);
 
@@ -16739,6 +17808,7 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
   };
   try {
     chunk.slots.set(index, slot);
+    state.poolTopologyDirty = true;
     let ownerState = state.ownerSlots.get(owner);
     if (!ownerState) {
       ownerState = { slots: new Set(), submittedCount: 0, dirty: true };
@@ -16771,6 +17841,7 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
       }
     }
     commitInstanceChunkMatrix(chunk);
+    trackInstanceChunkSubmission(state, chunk);
   } catch (error) {
     releaseInstanceSlot(state, pool, slot);
     throw error;
@@ -16817,6 +17888,7 @@ function releaseInstanceSlot(state, pool, slot, options = {}) {
   slot.lastSubmitted = false;
   if (slot.admission) slot.admission.slots.delete(slot);
   chunk.slots.delete(index);
+  state.poolTopologyDirty = true;
   ownerState?.slots.delete(slot);
   if (ownerState && !ownerState.slots.size) {
     state.ownerSlots.delete(owner);
@@ -16828,6 +17900,7 @@ function releaseInstanceSlot(state, pool, slot, options = {}) {
     chunk.mesh.count = highestSubmittedIndex(chunk) + 1;
     chunk.mesh.visible = chunk.mesh.count > 0;
     commitInstanceChunkMatrix(chunk);
+    trackInstanceChunkSubmission(state, chunk);
   } finally {
     const collapsed = options.skipPackageCollapse !== true && collapsePackagePoolIfUnique(state, pool, options);
     if (!collapsed) retireInstancePoolIfEmpty(state, pool, options);
@@ -16961,8 +18034,11 @@ function retireInstancePoolIfEmpty(state, pool, options = {}) {
   }
   pool.retirementPending = true;
   if (state.pools.get(pool.key) === pool) state.pools.delete(pool.key);
+  state.poolTopologyDirty = true;
   const immediateErrors = [];
   for (const chunk of [...pool.chunks]) {
+    state.activeSubmitChunks.delete(chunk);
+    state.pendingSubmitChunks.delete(chunk);
     state.retiringChunks.add(chunk);
     const admission = chunk.packageAdmission || null;
     if (admission) {
@@ -17042,10 +18118,12 @@ function finalizeRetiredInstanceChunk(state, pool, chunk, admission) {
   }
   // Registry removal is unconditional: a failed GPU-side cleanup must still retire the
   // chunk. Otherwise the half-finalized chunk stays pinned in retiringChunks/pool.chunks
-  // forever — detached from the scene but holding its slots, mesh, and pool alive.
+  // forever â€” detached from the scene but holding its slots, mesh, and pool alive.
   chunk.retired = true;
   if (chunk.packageAdmission === admission) chunk.packageAdmission = null;
   state.affectedChunks.delete(chunk);
+  state.activeSubmitChunks.delete(chunk);
+  state.pendingSubmitChunks.delete(chunk);
   state.retiringChunks.delete(chunk);
   chunk.slots.clear();
   chunk.visibleIndices.clear();
@@ -17117,10 +18195,16 @@ function syncSceneState(state, opts = {}) {
   if (!state.pools.size) return stats;
   syncDrawBatchOptPoolBypass(state);
   const context = buildInstanceCullContext(state, opts);
-  primePoolStats(state, stats);
-  if (context.frameBounded) syncSceneStateFromFrame(state, context, stats);
-  else syncSceneStateFallback(state, context, stats);
-  finalizePoolStats(state, stats);
+  context.activeSubmitWorkset = context.frameBounded && frameCostFixPending('activeAuthoredChunks')
+    && globalThis.__sfRfx?.retainedChunkShadow !== false;
+  readCachedPoolTopology(state, stats);
+  if (context.frameBounded) {
+    syncSceneStateFromFrame(state, context, stats);
+  } else {
+    syncSceneStateFallback(state, context, stats);
+    finalizePoolStats(state, stats);
+  }
+  stats.avgPoolOccupancy = stats.pools > 0 ? stats.pooledInstanceSlots / stats.pools : 0;
   return stats;
 }
 
@@ -17129,6 +18213,7 @@ function syncSceneStateFromFrame(state, context, stats) {
   affectedChunks.clear();
   const nextOwners = state.nextFrameOwners;
   nextOwners.clear();
+  const refreshedProxyAncestors = globalThis.__sfRfx?.retainedAuthoredProxyPaths === true ? new Set() : null;
 
   for (const record of context.authoredRecords) {
     const owner = record && record.mesh;
@@ -17150,7 +18235,9 @@ function syncSceneStateFromFrame(state, context, stats) {
       stats.matrixReuses += ownerState.submittedCount;
       continue;
     }
-    syncOwnerSlots(ownerState, context, stats, affectedChunks, false);
+    const sharedAncestors = refreshedProxyAncestors && ownerState.slots.size > 1 ? refreshedProxyAncestors : null;
+    sharedAncestors?.clear();
+    syncOwnerSlots(ownerState, context, stats, affectedChunks, false, sharedAncestors);
   }
 
   // Owners omitted from this frame were hidden, culled, destroyed, or replaced. Clear only those
@@ -17166,8 +18253,14 @@ function syncSceneStateFromFrame(state, context, stats) {
   state.activeFrameOwners = nextOwners;
   state.nextFrameOwners = previousOwners;
   state.nextFrameOwners.clear();
-  applyInstanceChunkPolicies(state, context);
+  // The topology counters describe the start of sync. Consolidation can change the
+  // final mesh flags, and an owner update can change the registered topology.
+  const countWithPolicy = !context.activeSubmitWorkset && !state.poolTopologyDirty
+    && !context.consolidateOpaqueBatches && state.opaqueBatch.consolidatedChunks.size === 0;
+  applyInstanceChunkPolicies(state, context, countWithPolicy ? stats : null);
   consolidateOpaqueInstanceChunks(state, context);
+  if (context.activeSubmitWorkset) finalizeActivePoolStats(state, stats);
+  else if (!countWithPolicy || state.poolTopologyDirty) finalizePoolStats(state, stats);
 }
 
 function syncSceneStateFallback(state, context, stats) {
@@ -17188,22 +18281,24 @@ function syncInstanceChunk(chunk, context, stats) {
   finalizeInstanceChunk(chunk, dirty, stats, context);
 }
 
-function syncOwnerSlots(ownerState, context, stats, affectedChunks, forceHidden) {
+function syncOwnerSlots(ownerState, context, stats, affectedChunks, forceHidden, refreshedProxyAncestors = null) {
   stats.ownersVisited++;
   for (const slot of ownerState.slots) {
     if (!slot || slot.released) continue;
     stats.slotsVisited++;
-    if (syncInstanceSlot(slot, context, stats, forceHidden)) affectedChunks.add(slot.chunk);
+    if (syncInstanceSlot(slot, context, stats, forceHidden, refreshedProxyAncestors)) affectedChunks.add(slot.chunk);
   }
   ownerState.dirty = false;
 }
 
-function syncInstanceSlot(slot, context, stats, forceHidden) {
+function syncInstanceSlot(slot, context, stats, forceHidden, refreshedProxyAncestors = null) {
   const chunk = slot.chunk;
   if (chunk.packageAdmission && !chunk.packageAdmission.activated) return false;
   const index = slot.index;
   const record = context.recordsByOwner && context.recordsByOwner.get(slot.owner);
-  const visible = !forceHidden && isVisibleToOwner(slot.proxy, slot.owner, context, stats, record, slot);
+  const visible = !forceHidden && isVisibleToOwner(
+    slot.proxy, slot.owner, context, stats, record, slot, refreshedProxyAncestors,
+  );
   if (!visible) {
     if (!slot.lastSubmitted) return false;
     writeInstanceChunkMatrix(chunk, index, ZERO_MATRIX);
@@ -17246,27 +18341,81 @@ function finalizeInstanceChunk(chunk, dirty, stats, context = null) {
     castRadius: context && context.castRadius,
     refreshBounds: dirty || !!(context && context.cameraDirty),
   });
+  if (context) {
+    trackInstanceChunkSubmission(context.state, chunk);
+    context.state.pendingSubmitChunks.delete(chunk);
+  }
 }
 
-function applyInstanceChunkPolicies(state, context) {
-  // Bound slack-expired metric recomputes per pass — a large same-frame displacement
-  // exhausts every chunk's slack at once; deferred chunks re-evaluate next frame.
-  const recomputeBudget = { remaining: 32 };
+function trackInstanceChunkSubmission(state, chunk) {
+  if (!state) return;
+  // Allocation can grow count before the first real matrix. A consolidated source
+  // can be invisible while still supplying instances. Keep both in the workset.
+  if (chunk.mesh.count > 0 || chunk.visibleIndices.size > 0) {
+    state.activeSubmitChunks.add(chunk);
+  } else if (state.activeSubmitChunks.delete(chunk)) {
+    state.pendingSubmitChunks.add(chunk);
+  }
+}
+
+function applyInstanceChunkPolicies(state, context, stats) {
   const drawBatchOn = frameCostFixOn('drawBatchOpt');
+  const options = {
+    count: 0,
+    playerX: context.playerX,
+    playerZ: context.playerZ,
+    castRadiusSq: context.castRadiusSq,
+    castRadius: context.castRadius,
+    refreshBounds: false,
+  };
+  if (context.activeSubmitWorkset) {
+    for (const chunk of state.activeSubmitChunks) {
+      if (state.affectedChunks.has(chunk)) continue;
+      options.count = !drawBatchOn && isDrawBatchOptPoolLabel(chunk.pool.label) ? 0 : chunk.mesh.count;
+      applyInstanceChunkSubmitPolicy(chunk, options);
+    }
+    options.count = 0;
+    for (const chunk of state.pendingSubmitChunks) {
+      if (!state.activeSubmitChunks.has(chunk)) applyInstanceChunkSubmitPolicy(chunk, options);
+    }
+    state.pendingSubmitChunks.clear();
+    return;
+  }
+
+  // Preserve the ordered budget for the unretained policy. A large displacement
+  // can exhaust every chunk's slack at once; deferred chunks re-evaluate next frame.
+  options.recomputeBudget = { remaining: 32 };
+  const retainedShadow = globalThis.__sfRfx?.retainedChunkShadow !== false;
+  let submittedSlots = 0;
+  let visiblePools = 0;
+  let shadowChunks = 0;
   for (const pool of state.pools.values()) {
     const poolBypassOff = !drawBatchOn && isDrawBatchOptPoolLabel(pool.label);
+    let poolSubmitted = 0;
     for (const chunk of pool.chunks) {
-      applyInstanceChunkSubmitPolicy(chunk, {
-        count: poolBypassOff ? 0 : (chunk.mesh ? chunk.mesh.count : 0),
-        playerX: context && context.playerX,
-        playerZ: context && context.playerZ,
-        castRadiusSq: context && context.castRadiusSq,
-        castRadius: context && context.castRadius,
-        refreshBounds: false,
-        recomputeBudget,
-      });
+      const submitted = chunk.visibleIndices.size;
+      if (stats) poolSubmitted += submitted;
+      const mesh = chunk.mesh;
+      if (!mesh) continue;
+      options.count = poolBypassOff ? 0 : mesh.count;
+      // In this exact state the retained policy's three flag writes are already
+      // satisfied, and it leaves the memo and bounds alone.
+      if (!(retainedShadow && submitted === 0 && options.count === 0
+        && mesh.visible === false && mesh.castShadow === false && mesh.frustumCulled === false)) {
+        applyInstanceChunkSubmitPolicy(chunk, options);
+      }
+      if (stats && mesh.visible && mesh.castShadow) shadowChunks++;
     }
+    if (poolSubmitted > 0) visiblePools++;
+    submittedSlots += poolSubmitted;
   }
+  if (stats) {
+    stats.submittedInstanceSlots = submittedSlots;
+    stats.visibleInstancePools = visiblePools;
+    stats.offscreenInstancePools = state.poolTopology.occupiedPools - visiblePools;
+    stats.shadowCastingInstanceChunks = shadowChunks;
+  }
+  state.pendingSubmitChunks.clear();
 }
 
 function consolidateOpaqueInstanceChunks(state, context) {
@@ -17310,7 +18459,7 @@ function highestSubmittedIndex(chunk) {
   return chunk.highestVisibleIndex;
 }
 
-function isVisibleToOwner(object, owner, context, stats, record = null, slot = null) {
+function isVisibleToOwner(object, owner, context, stats, record = null, slot = null, refreshedProxyAncestors = null) {
   const ownerFrame = syncOwnerForInstanceFrame(owner, context, record);
   if (!ownerFrame.visible) {
     if (stats) stats.culledInstanceSlots++;
@@ -17320,6 +18469,16 @@ function isVisibleToOwner(object, owner, context, stats, record = null, slot = n
   // force the whole descendant tree. Instance proxies are the only descendants read by this
   // path; refresh each proxy's retained owner-to-leaf branch below instead of paying an
   // O(all-authored-children) updateWorldMatrix(false, true) traversal.
+  if (slot && refreshedProxyAncestors) {
+    const visible = syncNativeInstanceProxyPath(slot, owner, refreshedProxyAncestors);
+    if (visible !== null) {
+      if (!visible && stats) stats.hiddenInstanceSlots++;
+      return visible;
+    }
+    // The original path can repair a reparent or invoke a custom updater. Let
+    // subsequent slots refresh their ancestors after such a call.
+    refreshedProxyAncestors.clear();
+  }
   if (slot) updateInstanceProxyWorldPath(slot, owner);
   for (let current = object; current; current = current.parent) {
     if (!current.visible) {
@@ -17349,6 +18508,34 @@ function syncOwnerForInstanceFrame(owner, context, record = null) {
   cached.frame = context.frame;
   cached.visible = visible;
   return cached;
+}
+
+const nativeInstanceUpdateWorldMatrix = THREE.Object3D.prototype.updateWorldMatrix;
+const nativeInstanceUpdateMatrix = THREE.Object3D.prototype.updateMatrix;
+
+function syncNativeInstanceProxyPath(slot, owner, refreshedAncestors) {
+  const path = slot.instanceWorldPath;
+  const leafIndex = (path?.length ?? 0) - 1;
+  if (leafIndex < 0 || path[leafIndex] !== slot.proxy) return null;
+  let parent = owner;
+  let visible = !!owner.visible;
+  for (const node of path) {
+    if (node?.parent !== parent || node.updateWorldMatrix !== nativeInstanceUpdateWorldMatrix
+        || node.updateMatrix !== nativeInstanceUpdateMatrix) return null;
+    if (!node.visible) visible = false;
+    parent = node;
+  }
+
+  // The owner matrix is current. Preserve Three's parent-first products and
+  // update the unique leaf, sharing only native ancestor work in this sweep.
+  for (let i = 0; i < leafIndex; i++) {
+    const ancestor = path[i];
+    if (refreshedAncestors.has(ancestor)) continue;
+    ancestor.updateWorldMatrix(false, false);
+    refreshedAncestors.add(ancestor);
+  }
+  path[leafIndex].updateWorldMatrix(false, false);
+  return visible;
 }
 
 function updateInstanceProxyWorldPath(slot, owner) {
@@ -17384,13 +18571,29 @@ function updateInstanceProxyWorldPath(slot, owner) {
   return true;
 }
 
+const INSTANCE_MATRIX_REUSE_EPSILON = 0.00001;
+
+function instanceSlotPoseCurrent(slot) {
+  const { chunk, index, matrixElements, proxy } = slot;
+  const { array, itemSize } = chunk.mesh.instanceMatrix;
+  const current = proxy.matrixWorld.elements;
+  const offset = index * itemSize;
+  for (let i = 0; i < 16; i++) {
+    const uploaded = matrixElements[i];
+    if (array[offset + i] !== uploaded || !Number.isFinite(current[i])
+        || (uploaded !== Math.fround(current[i])
+          && Math.abs(uploaded - current[i]) > INSTANCE_MATRIX_REUSE_EPSILON)) return false;
+  }
+  return true;
+}
+
 function setInstanceMatrixIfChanged(chunk, index, slot, matrix) {
   const elements = matrix && matrix.elements;
   if (!elements) return false;
   let changed = !slot.matrixInitialized;
   if (!changed) {
     for (let i = 0; i < 16; i++) {
-      if (Math.abs(slot.matrixElements[i] - elements[i]) > 0.00001) {
+      if (Math.abs(slot.matrixElements[i] - elements[i]) > INSTANCE_MATRIX_REUSE_EPSILON) {
         changed = true;
         break;
       }
@@ -17415,6 +18618,11 @@ function sceneState(scene) {
       activeFrameOwners: new Set(),
       nextFrameOwners: new Set(),
       affectedChunks: new Set(),
+      activeSubmitChunks: new Set(),
+      pendingSubmitChunks: new Set(),
+      submittedPools: new Set(),
+      poolTopologyDirty: true,
+      poolTopology: {},
       retiringChunks: new Set(),
       preparedAuthoredRoots: new Map(),
       frameRecordsByOwner: new Map(),
@@ -17534,6 +18742,7 @@ function resetPoolStats(state) {
 }
 
 function primePoolStats(state, stats) {
+  let occupiedPools = 0;
   for (const pool of state.pools.values()) {
     stats.pools++;
     stats.chunks += pool.chunks.length;
@@ -17541,26 +18750,64 @@ function primePoolStats(state, stats) {
     for (const chunk of pool.chunks) poolSlots += chunk.slots.size;
     stats.pooledInstanceSlots += poolSlots;
     stats.activeInstanceSlots += poolSlots;
+    if (poolSlots > 0) occupiedPools++;
     if (pool.chunks.length === 1 && poolSlots > 0 && poolSlots <= 3) stats.tinyPools++;
   }
+  return occupiedPools;
+}
+
+function readCachedPoolTopology(state, stats) {
+  const topology = state.poolTopology;
+  if (state.poolTopologyDirty) {
+    topology.pools = 0;
+    topology.chunks = 0;
+    topology.pooledInstanceSlots = 0;
+    topology.activeInstanceSlots = 0;
+    topology.tinyPools = 0;
+    topology.occupiedPools = primePoolStats(state, topology);
+    state.poolTopologyDirty = false;
+  }
+  stats.pools = topology.pools;
+  stats.chunks = topology.chunks;
+  stats.pooledInstanceSlots = topology.pooledInstanceSlots;
+  stats.activeInstanceSlots = topology.activeInstanceSlots;
+  stats.tinyPools = topology.tinyPools;
+}
+
+function finalizeActivePoolStats(state, stats) {
+  const submittedPools = state.submittedPools;
+  submittedPools.clear();
+  for (const chunk of state.activeSubmitChunks) {
+    const submitted = chunk.visibleIndices.size;
+    if (submitted > 0) submittedPools.add(chunk.pool);
+    stats.submittedInstanceSlots += submitted;
+    if (chunk.mesh.visible && chunk.mesh.castShadow) stats.shadowCastingInstanceChunks++;
+  }
+  stats.visibleInstancePools = submittedPools.size;
+  stats.offscreenInstancePools = state.poolTopology.occupiedPools - stats.visibleInstancePools;
 }
 
 function finalizePoolStats(state, stats) {
+  let submittedSlots = 0;
+  let visiblePools = 0;
+  let offscreenPools = 0;
+  let shadowChunks = 0;
   for (const pool of state.pools.values()) {
     let submitted = 0;
     let poolSlots = 0;
     for (const chunk of pool.chunks) {
       submitted += chunk.visibleIndices.size;
       poolSlots += chunk.slots.size;
+      if (chunk.mesh && chunk.mesh.visible && chunk.mesh.castShadow) shadowChunks++;
     }
-    stats.submittedInstanceSlots += submitted;
-    if (submitted > 0) stats.visibleInstancePools++;
-    else if (poolSlots > 0) stats.offscreenInstancePools++;
-    for (const chunk of pool.chunks) {
-      if (chunk.mesh && chunk.mesh.visible && chunk.mesh.castShadow) stats.shadowCastingInstanceChunks++;
-    }
+    submittedSlots += submitted;
+    if (submitted > 0) visiblePools++;
+    else if (poolSlots > 0) offscreenPools++;
   }
-  stats.avgPoolOccupancy = stats.pools > 0 ? stats.pooledInstanceSlots / stats.pools : 0;
+  stats.submittedInstanceSlots = submittedSlots;
+  stats.visibleInstancePools = visiblePools;
+  stats.offscreenInstancePools = offscreenPools;
+  stats.shadowCastingInstanceChunks = shadowChunks;
 }
 
 function instanceFarCullWuFromOpts(opts, camera) {
@@ -17607,7 +18854,7 @@ function buildInstanceCullContext(state, opts) {
     : null;
   context.consolidateOpaqueBatches = opts && opts.consolidateOpaqueBatches === true;
   // Owner roots the camera-sightline duck moved this frame (renderer cameraOccluders.js). Their
-  // proxies must re-submit even when pose/camera are otherwise clean — a ducked root changes
+  // proxies must re-submit even when pose/camera are otherwise clean â€” a ducked root changes
   // every descendant matrixWorld but touches no dirty flag the frame records carry.
   context.occluderSinks = opts && opts.occluderSinks instanceof Map ? opts.occluderSinks : null;
   // The cull distance also depends on live zoom/tilt, which can change without a
@@ -17629,7 +18876,7 @@ function buildInstanceCullContext(state, opts) {
   }
   camera.updateMatrixWorld();
   if (typeof camera.updateProjectionMatrix === 'function') {
-    // Projection only changes with the camera's frustum params — recompute on drift
+    // Projection only changes with the camera's frustum params â€” recompute on drift
     // instead of unconditionally per frame.
     const projKey = `${camera.fov ?? ""}|${camera.aspect ?? ""}|${camera.left ?? ""}|${camera.right ?? ""}`
       + `|${camera.top ?? ""}|${camera.bottom ?? ""}|${camera.near ?? ""}|${camera.far ?? ""}|${camera.zoom ?? ""}`;
@@ -17754,7 +19001,7 @@ export function registerOwnerRelease(owner, release) {
       // Never throw through Object3D's event dispatch: scene.remove() callers would see a
       // GPU cleanup failure abort their whole eviction sweep. Errors stay recorded and are
       // surfaced by releaseOwnerInstances; failed releases re-queue for that drain.
-      drainOwnerReleaseCallbacks(state);
+      if (!transferringOwnerInstances.has(owner)) drainOwnerReleaseCallbacks(state);
     };
     owner.addEventListener('removed', state.listener);
     ownerReleaseState.set(owner, state);
@@ -17996,6 +19243,210 @@ export function runAuthoredInstanceFrameContractProbe() {
     ownerVisibilityRecordStable: firstOwnerVisibility === stableOwnerVisibility
       && firstOwnerVisibility === fallbackOwnerVisibility,
   };
+}
+
+export function runAuthoredInstancePoolCensusProbe() {
+  const scene = new THREE.Scene();
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshStandardMaterial();
+  const bypassGeometry = geometry.clone();
+  const bypassMaterial = material.clone();
+  const owners = [];
+  const previous = globalThis.__sfRfx;
+  const switches = { ...previous, activeAuthoredChunks: false, retainedChunkShadow: true, drawBatchOpt: true };
+  globalThis.__sfRfx = switches;
+  const state = sceneState(scene);
+  let poolSweeps = 0;
+  let emptyMaterialReads = 0;
+  let frameId = 0;
+  const poolValues = state.pools.values.bind(state.pools);
+  state.pools.values = () => {
+    poolSweeps++;
+    return poolValues();
+  };
+  Object.defineProperty(bypassMaterial, 'transparent', {
+    get() { emptyMaterialReads++; return false; },
+  });
+  const allocate = (x, bypass = false) => {
+    const owner = new THREE.Group();
+    const proxy = new THREE.Object3D();
+    owner.position.x = x;
+    owner.add(proxy);
+    scene.add(owner);
+    owners.push(owner);
+    return {
+      owner,
+      slot: allocateInstance(scene, owner, proxy, bypass ? bypassGeometry : geometry,
+        bypass ? bypassMaterial : material, bypass ? 'StandIn_CensusProbe' : 'CensusProbe').slot,
+    };
+  };
+  const snapshot = (chunk) => ({
+    submitted: [...chunk.visibleIndices],
+    matrices: Array.from(chunk.mesh.instanceMatrix.array.subarray(0, chunk.next * 16)),
+    count: chunk.mesh.count,
+    visible: chunk.mesh.visible,
+    castShadow: chunk.mesh.castShadow,
+    receiveShadow: chunk.mesh.receiveShadow,
+    frustumCulled: chunk.mesh.frustumCulled,
+  });
+
+  try {
+    const a = allocate(2);
+    const b = allocate(7);
+    const c = allocate(100, true);
+    const sync = (entries, { dirty = true, batches = false, fallback = false } = {}) => {
+      const authored = entries.map(({ owner }) => ({ mesh: owner, visible: true, renderDirty: dirty }));
+      const entityFrame = fallback ? null : { frameId: ++frameId, authored };
+      poolSweeps = 0;
+      emptyMaterialReads = 0;
+      const stats = syncAuthoredInstancePools(scene, {
+        entityFrame, castRadiusSq: 400, castRadius: 20, consolidateOpaqueBatches: batches,
+      });
+      return {
+        stats: { ...stats }, poolSweeps, emptyMaterialReads,
+        primary: snapshot(a.slot.chunk), bypass: snapshot(c.slot.chunk),
+      };
+    };
+
+    const first = sync([a, b, c]);
+    const parked = sync([a, b]);
+    const stable = sync([a, b], { dirty: false });
+    const reference = createPoolStats();
+    const beforeCensus = poolSweeps;
+    primePoolStats(state, reference);
+    finalizePoolStats(state, reference);
+    const standaloneCensusSweeps = poolSweeps - beforeCensus;
+    switches.retainedChunkShadow = false;
+    const unretained = sync([a, b], { dirty: false });
+    switches.retainedChunkShadow = true;
+
+    a.owner.position.x = 30;
+    b.owner.position.x = 40;
+    const moved = sync([a, b]);
+    scene.remove(a.owner);
+    const released = sync([b]);
+    const d = allocate(3);
+    const reused = sync([b, d]);
+
+    switches.drawBatchOpt = false;
+    c.owner.position.x = 8;
+    const bypassed = sync([b, d, c]);
+    switches.drawBatchOpt = true;
+    const consolidated = sync([b, d, c], { batches: true });
+    const restored = sync([b, d, c]);
+
+    const updateWorldMatrix = d.owner.updateWorldMatrix;
+    d.owner.updateWorldMatrix = function (updateParents, updateChildren) {
+      if (c.owner.parent) scene.remove(c.owner);
+      updateWorldMatrix.call(this, updateParents, updateChildren);
+    };
+    const retiredDuringSync = sync([b, d, c]);
+    const fallback = sync([], { fallback: true });
+    return {
+      first, parked, stable, reference, standaloneCensusSweeps, unretained, moved, released, reused,
+      bypassed, consolidated, restored, retiredDuringSync, fallback,
+    };
+  } finally {
+    if (previous === undefined) delete globalThis.__sfRfx;
+    else globalThis.__sfRfx = previous;
+    scene.remove(...owners);
+    for (const { mesh } of state.opaqueBatch.batches.values()) {
+      scene.remove(mesh);
+      mesh.dispose();
+      mesh.material.dispose();
+    }
+    geometry.dispose();
+    material.dispose();
+    bypassGeometry.dispose();
+    bypassMaterial.dispose();
+  }
+}
+
+export function runAuthoredInstanceProxyPathContractProbe(retained) {
+  const scene = new THREE.Scene();
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshStandardMaterial();
+  const owner = new THREE.Group();
+  const branch = new THREE.Group();
+  const otherBranch = new THREE.Group();
+  const left = new THREE.Object3D();
+  const middle = new THREE.Object3D();
+  const right = new THREE.Object3D();
+  let branchUpdates = 0;
+  let branchDirty = branch.matrixWorldNeedsUpdate;
+  Object.defineProperty(branch, 'matrixWorldNeedsUpdate', {
+    get: () => branchDirty,
+    set: (value) => {
+      branchDirty = value;
+      if (value) branchUpdates++;
+    },
+  });
+  left.position.x = -1;
+  right.position.x = 1;
+  otherBranch.position.z = 3;
+  branch.add(left, middle, right);
+  owner.add(branch, otherBranch);
+  scene.add(owner);
+  for (const proxy of [left, middle, right]) {
+    allocateInstance(scene, owner, proxy, geometry, material, 'ProxyPathContractProbe');
+  }
+  const state = sceneStates.get(scene);
+  const chunk = [...state.pools.values()][0].chunks[0];
+  const previous = globalThis.__sfRfx;
+  const replacement = new THREE.Group();
+  replacement.position.set(5, -2, 1);
+  const replacementProxy = new THREE.Object3D();
+  replacement.add(replacementProxy);
+  let frameId = 0;
+  const sync = (mesh = owner) => {
+    branchUpdates = 0;
+    const entityFrame = { frameId: ++frameId, authored: [{ mesh, visible: true, renderDirty: true }] };
+    const stats = syncAuthoredInstancePools(scene, { entityFrame, castRadiusSq: 400, castRadius: 20 });
+    return {
+      branchUpdates,
+      matrices: Array.from(chunk.mesh.instanceMatrix.array.subarray(0, 3 * 16)),
+      visibleIndices: [...chunk.visibleIndices],
+      count: chunk.mesh.count,
+      visible: chunk.mesh.visible,
+      castShadow: chunk.mesh.castShadow,
+      receiveShadow: chunk.mesh.receiveShadow,
+      hiddenInstanceSlots: stats.hiddenInstanceSlots,
+    };
+  };
+  try {
+    globalThis.__sfRfx = { ...previous, retainedAuthoredProxyPaths: retained };
+    const first = sync();
+    owner.position.set(6, 0, -2);
+    branch.rotation.z = 0.4;
+    right.position.y = 3;
+    const moved = sync();
+    branch.visible = false;
+    const hidden = sync();
+    branch.visible = true;
+    const shown = sync();
+    otherBranch.add(middle);
+    owner.position.x = 60;
+    const reparented = sync();
+    scene.add(middle);
+    const detached = sync();
+    branch.add(middle);
+    sync();
+    middle.updateWorldMatrix = function (updateParents, updateChildren) {
+      nativeInstanceUpdateWorldMatrix.call(this, updateParents, updateChildren);
+      branch.position.y += 4;
+    };
+    const custom = sync();
+    scene.add(replacement);
+    allocateInstance(scene, replacement, replacementProxy, geometry, material, 'ProxyPathContractProbe');
+    const replaced = sync(replacement);
+    return { first, moved, hidden, shown, reparented, detached, custom, replaced };
+  } finally {
+    if (previous === undefined) delete globalThis.__sfRfx;
+    else globalThis.__sfRfx = previous;
+    scene.remove(owner, replacement);
+    geometry.dispose();
+    material.dispose();
+  }
 }
 
 /**
@@ -18521,10 +19972,10 @@ function materialShareSignature(material, tags = {}) {
   const tintable = !forge && (role === 'hull' || role === 'accent' || role === 'dark' || role === 'thruster');
   const emissiveHex = colorSig(material.emissive);
   // ROCK-04: a triplanar rock body takes its identity from its FAMILY, not from the authored
-  // colour — installTriplanarRock whitewashes `material.color` to 1,1,1 so the generated set
+  // colour â€” installTriplanarRock whitewashes `material.color` to 1,1,1 so the generated set
   // supplies the albedo. That left every geological material in the shared pool with an
   // identical signature, so the first rock admitted (a crystal monolith) owned the slot and
-  // every other substance — junk scrap included — drew it too. The family is the substance, so
+  // every other substance â€” junk scrap included â€” drew it too. The family is the substance, so
   // it has to be in the key.
   const triplanar = String(material.userData && material.userData.spacefaceTriplanarRock || '');
   return [
@@ -18726,7 +20177,7 @@ function buildFallbackFin(hull, materials, placement) {
 }
 
 function buildFallbackNavLights(hull, materials, bindings) {
-  // Two plain meshes on the shared sphere geometry — a per-ship InstancedMesh would owe a fresh
+  // Two plain meshes on the shared sphere geometry â€” a per-ship InstancedMesh would owe a fresh
   // instanceMatrix bufferData on first draw, inside the round. Shared geometry is already
   // resident, so this variant uploads nothing. One extra draw call per nav-light-less hull.
   const material = materials.accent.clone();
@@ -18770,7 +20221,7 @@ function ensureStandardSockets(hull, hullRecord) {
   });
   // SFQ-B172: an integrated forge hull models its own hardware. A weapon/engine/trail station
   // its body omits is an authored fact (twin pod guns, close-coupled twin drives), not a missing
-  // default — fabricating a generic centerline one would pin muzzle, plume and wake anchors to a
+  // default â€” fabricating a generic centerline one would pin muzzle, plume and wake anchors to a
   // point off the modeled hardware. Kit hulls still get every default station.
   const integrated = hullIntegratesHardpoints(hullRecord);
   const sockets = [
@@ -18791,7 +20242,7 @@ function ensureStandardSockets(hull, hullRecord) {
 
 const FACTION_PERSONALITY = new Map(FACTION_META.map((f) => [f.id, f.personality]));
 
-// G08-01 — the Swarm character sheet's draw surface. waveMaterialization stamps
+// G08-01 â€” the Swarm character sheet's draw surface. waveMaterialization stamps
 // `data.swarmCharacter` on every cohort hull; this resolves the two things the stamp
 // changes about the draw: `scale` multiplies the hull's entity-radius fit and `hue`
 // (a 24-bit RGB number) repaints the accent/trim/engine emissives. Hull body paint
@@ -18808,7 +20259,7 @@ export function swarmCharacterDrawSpec(entity) {
 }
 
 // kit.finalizeShip fits the hull group to `entity.radius`, so the draw-radius view it
-// reads is where the sheet scale lands. Collision radius/mass stay with the sim entity —
+// reads is where the sheet scale lands. Collision radius/mass stay with the sim entity â€”
 // shield bubbles, sockets, and cull bounds built beside it keep the true radius.
 function swarmScaledDrawEntity(entity) {
   const scale = swarmCharacterDrawSpec(entity).scale;
@@ -18839,7 +20290,7 @@ export function paletteFor(entity) {
   }
   const palette = paletteWithShipAppearance(entity, base);
   // G08-01: a stamped Swarm hull keeps its body paint but wears its sheet hue on the
-  // accent/emissive parts — accent tint and engine glow, never the hull mesh.
+  // accent/emissive parts â€” accent tint and engine glow, never the hull mesh.
   const swarmAccent = swarmCharacterDrawSpec(entity).accentHex;
   const resolved = swarmAccent
     ? { ...palette, accent: swarmAccent, thruster: swarmAccent }
@@ -18919,7 +20370,7 @@ export function disposeDetachedObject(root, state = null) {
 // identical when a deferred commit suspends while owning the detached subtree.
 export function* disposeDetachedObjectSteps(root, state = null) {
   try { root?.userData?.releaseAuthoredAssetResidency?.('detached-root-disposed'); } catch { /* continue teardown */ }
-  // Root hooks are fenced individually — a throwing hook must not veto the
+  // Root hooks are fenced individually â€” a throwing hook must not veto the
   // subtree teardown (a retry mint would re-throw at the same hook and leak the
   // whole tree).
   const releaseStandIn = root && root.userData && root.userData.admissionStandInRelease;
@@ -18964,7 +20415,7 @@ export function* disposeDetachedObjectSteps(root, state = null) {
         if (material && material.userData && material.userData.spacefaceSharedAsset) continue;
         if (material && typeof material.dispose === 'function') material.dispose();
       }
-    } catch { /* best-effort — a bad node can't veto the rest of the walk */ }
+    } catch { /* best-effort â€” a bad node can't veto the rest of the walk */ }
     const children = object.children || [];
     for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
   }
@@ -19031,14 +20482,14 @@ function* disposeDetachedPlaceFallbackSteps(root, state = null) {
     if ((++disposed % 128) === 0) yield;
     if (geometry.userData?.spacefaceSharedFallback || geometry.userData?.spacefaceSharedAsset) continue;
     if (typeof geometry.dispose === 'function') {
-      try { geometry.dispose(); } catch { /* per-node dispose — teardown continues */ }
+      try { geometry.dispose(); } catch { /* per-node dispose â€” teardown continues */ }
     }
   }
   for (const material of materials) {
     if ((++disposed % 128) === 0) yield;
     if (material.userData && material.userData.spacefaceSharedAsset) continue;
     if (typeof material.dispose === 'function') {
-      try { material.dispose(); } catch { /* per-node dispose — teardown continues */ }
+      try { material.dispose(); } catch { /* per-node dispose â€” teardown continues */ }
     }
   }
   // A package owns its lease and may sever its whole tree on release. The resource journal

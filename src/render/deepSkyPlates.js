@@ -299,9 +299,16 @@ export class DeepSkyPlateResidency {
     const id = this.pendingId;
     const started = now();
     if (this.renderer && typeof this.renderer.initTexture === 'function') {
-      // The whole point: pay the upload HERE, on a frame chosen for it, not on whichever frame
-      // first happens to draw the sky with this texture bound.
-      try { this.renderer.initTexture(texture); } catch { /* upload retries next frame */ }
+      const gl = this.renderer.getContext?.();
+      if (gl?.isContextLost?.()) return false;
+      try {
+        this.renderer.initTexture(texture);
+      } catch {
+        // Retain both the incoming decoded texture and the last valid active plate.
+        noteForcedFrameSpend(Math.min(now() - started, FORCED_FRAME_BUDGET_MS));
+        return false;
+      }
+      if (gl?.isContextLost?.()) return false;
     }
     this.lastUploadMs = Math.round((now() - started) * 100) / 100;
     this.uploadMs += this.lastUploadMs;

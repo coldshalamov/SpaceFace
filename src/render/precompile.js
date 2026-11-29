@@ -36,6 +36,7 @@ import { beginRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { nocturneForScene } from './nocturne/bridge.js';
 import { createBeaconLampPrecompileMesh } from './beaconLampLife.js';
 import { arenaMaterials } from './arenaFinish.js';
+import { createCanonicalShaderWarmupGroup } from './canonicalMaterials.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
@@ -385,6 +386,7 @@ async function precompileNow(
       addBeamWarmup(globalWarmup);
       canopyPipelineWarmup = addAuthoredCanopyPipelineWarmup(globalWarmup);
       addAuthoredOpaquePipelineWarmup(canopyPipelineWarmup);
+      canopyPipelineWarmup.add(createCanonicalShaderWarmupGroup());
       addBombPresentationWarmup(canopyPipelineWarmup);
       addLateWorldPipelineWarmup(canopyPipelineWarmup);
       // Only the common-rock probe needs decoded rock maps. Awaiting them here overlaps the texture
@@ -489,8 +491,8 @@ async function warmResidentSceneGpuBuffers(renderer, scene, camera, options = {}
   }
 
   if (typeof options.warmPostProcess === 'function') {
-    await options.warmPostProcess();
-    return { warmed: true, mode: 'warmPostProcess' };
+    const result = await options.warmPostProcess();
+    return { warmed: result !== false, mode: 'warmPostProcess' };
   }
   if (typeof renderer.render !== 'function') {
     return { warmed: false, mode: 'unavailable' };

@@ -15,12 +15,14 @@ import {
 import { mustRescheduleAfterFrame } from './frameLiveness.js';
 import { collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked } from '../world/presentationSources.js';
 import { autoPresentationCapFor, normalizeFrameCap, resolveFrameCap } from '../render/adaptiveQuality.js';
-import { shouldSkipFlightDraw, shouldSkipFullTickSystems } from './presentationFreeze.js';
+import { shouldFreezeFlightSubmit, shouldSkipFlightDraw, shouldSkipFullTickSystems } from './presentationFreeze.js';
+import { createCommittedCombatPictureHost } from '../runtime/committedCombatFrame.js';
 import { PRESENTATION_LISTENER_DRAIN_BUDGET, SECTOR_ENTER_DRAIN_BUDGET, SECTOR_ENTER_LISTENER_BUDGET } from './eventBus.js';
 import { syncFocusLossHold } from './focusLossHold.js';
 import { noteFrameRatePresent } from './frameRateLog.js';
-import { setFocusPausePlate } from '../render/focusPausePlate.js';
+import { prepareWorldHoldPicture, setFocusPausePlate, submitWorldHoldPicture, worldHoldPlateVisible } from '../render/focusPausePlate.js';
 import { createTimeEffects, readTimeEffectsRequests } from './timeEffects.js';
+import { getGamepadCaptureHandler } from '../ui/bindings.js';
 
 // Consecutive failing frames before the loop calls the picture dead. 30 is half a second at 60 Hz:
 // long enough that a single hitch, a context blip or one bad entity cannot trip it, short enough
@@ -218,11 +220,24 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   const onPresentationFailure = typeof deps.onPresentationFailure === 'function'
     ? deps.onPresentationFailure
     : null;
+  const localFlightInput = registry.ctx?.simLane === 'main' ? registry.get?.('input') : null;
   const measureNow = deps.perfNow || perfNow;
+  const scheduleCompatibility = deps.scheduleCompatibility || (callback => setTimeout(callback, 0));
   const presentationJournal = deps.presentationJournal
     || registry?.ctx?.presentationJournal
     || null;
   const bus = registry?.ctx?.bus || null;
+  const workerPicture = typeof deps.createWorkerPicture === 'function' && typeof simulationRunner.openCombatPictureSource === 'function'
+    ? deps.createWorkerPicture({ state, bus, render: registry.get('render'), simulationRunner,
+      isPresentationActive: () => isPresentingState(requestedState()),
+      modelTruthCensusUrl: deps.modelTruthCensusUrl, releaseControls: releaseHeldControls,
+      setRecoveryHold: syncWorkerPictureRecoveryHold,
+      setArrivalTimeHold(held) {
+        const timeEffects = createTimeEffects(state);
+        if (held) timeEffects.set('worker-picture-sector-arrival', { scale: 0 });
+        else timeEffects.clear('worker-picture-sector-arrival');
+      },
+      onRecoveryFailure: message => notifyPresentationFailure('GRAPHICS_RECOVERY_FAILED', message) }) : null;
   if (bus && typeof bus.setEmitSliceBudget === 'function') {
     bus.setEmitSliceBudget('sector:enter', SECTOR_ENTER_LISTENER_BUDGET);
   }
@@ -291,6 +306,12 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   syncEmitSliceSuspension();
   let unsubscribeLifecycle = null;
   let lifecycleGeneration = 0;
+  const lineMarkHud = registry.get?.('masslineHud');
+  let lineMarkRender = null;
+  let submittedLineMark = null;
+  let submittedLineMarkLifecycle = -1;
+  let submittedLineMarkAdmission = -1;
+  attachLineMarkReader();
   let hasCompletedTick = false;
   // P7 input-to-photon: highest input-command sequence a presented frame has reflected so far.
   let lastPhotonInputSeq = 0;
@@ -299,6 +320,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   let pendingJournalEnd = 0;
   let pendingJournalFullRebuild = false;
   let pendingJournalRebuildGeneration = 0;
+  let windowJournalParked = false;
+  let windowJournalReturnGeneration = null;
   let postRestoreFramePending = false;
   let lastPresentedMoment = NaN;
   let acknowledgedJournalSequence = presentationJournal
@@ -308,6 +331,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     : (presentationJournal?.getWriteSequence?.() || 0);
 
   const latestCompletedTick = createCompletedTickRecord();
+  const pictureHost = createCommittedCombatPictureHost();
+  let pendingCompatibilityTask = null;
   const presentationFrame = {
     sequence: 0,
     frameDt: 0,
@@ -317,6 +342,13 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     // the fence uses this only to recognise a hidden-tab/occlusion re-entry (E1).
     rawFrameDt: 0,
     worldSubmitted: null,
+    committedPicture: null,
+    pictureReceipt: null,
+    lineAcquisition: null,
+    workerPicture: null,
+    recordPictureSubmitted,
+    recordWorkerPictureSubmitted,
+    recordWindowPicture,
     alpha: 0,
     lifecycleState,
     lifecycleGeneration,
@@ -511,7 +543,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         || sample.worldSubmittedFrames <= previous.worldSubmittedFrames
         || Math.hypot(sample.posX - previous.posX, sample.posZ - previous.posZ) > 0.05
         || sample.wallMs - previous.wallMs < 900
-        || state.ui?.docked || state.ui?.screenStack?.length
+        || state.ui?.docked || state.ui?.screenStack?.length || state.ui?.agentFeedbackActive === true
         || motionHoldReports >= 8 || sample.wallMs - lastMotionHoldReportMs < 10000) return;
       const sim = simulationRunner.getDiagnostics?.() || {};
       motionHoldReports++;
@@ -547,30 +579,52 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   // no lifecycle resume may restart the clock while the veil still holds.
   const flightVeilHeld = () => !!(state.render && state.render.flightVeilHoldsSim === true);
   let veilClockHeld = false;
+  let graphicsClockHeld = false;
+  let workerPictureClockHeld = false;
   let workerClockWanted = false;
+  function applyWorkerClock(reason) {
+    if (workerPumpOwnsClock) {
+      simulationRunner.setClockActive?.(!destroyed && workerClockWanted && !veilClockHeld && !graphicsClockHeld && !workerPictureClockHeld, reason);
+    }
+  }
   function syncFlightVeilClock() {
-    if (!workerPumpOwnsClock || typeof simulationRunner.setClockActive !== 'function') return;
     const held = flightVeilHeld();
     if (held === veilClockHeld) return;
     veilClockHeld = held;
-    simulationRunner.setClockActive(held ? false : workerClockWanted, held ? 'flight-veil' : 'flight-veil-lift');
+    applyWorkerClock(held ? 'flight-veil' : 'flight-veil-lift');
   }
-  function bindFlightVeilHook() {
+  function syncWorkerPictureRecoveryHold(held) {
+    if (held === workerPictureClockHeld) return;
+    workerPictureClockHeld = held;
+    applyWorkerClock(held ? 'worker-picture-recovery' : 'worker-picture-restored');
+  }
+  function syncGraphicsFlightHold(held) {
+    if (destroyed || held === graphicsClockHeld) return;
+    graphicsClockHeld = held;
+    const reason = held ? 'graphics-context-lost' : 'graphics-context-restored';
+    if (held) workerPicture?.retire(reason);
+    diagnostics.lifecycleGeneration = ++lifecycleGeneration;
+    clearSubmittedLineMark();
+    simulationRunner.setLifecycleGeneration?.(lifecycleGeneration, { discardFlightInput: true });
+    releaseHeldControls(reason);
+    last = nowMs();
+    applyWorkerClock(reason);
+  }
+  const prepareWorkerAdventureArrival = destination => workerPicture?.prepareArrival?.(destination, lifecycleGeneration) ?? null;
+  function bindFlightHoldHooks() {
     const render = state.render;
-    if (render && render.onFlightVeilHoldChanged !== syncFlightVeilClock) {
+    if (render) {
       render.onFlightVeilHoldChanged = syncFlightVeilClock;
+      render.onGraphicsFlightHoldChanged = syncGraphicsFlightHold;
+      if (workerPicture?.prepareArrival) render.prepareWorkerAdventureArrival = prepareWorkerAdventureArrival;
+      syncGraphicsFlightHold(render.contextRecovery?.simPaused === true);
     }
   }
-  bindFlightVeilHook();
+  bindFlightHoldHooks();
   function setWorkerClockActive(active, reason) {
-    if (!workerPumpOwnsClock || typeof simulationRunner.setClockActive !== 'function') return;
     workerClockWanted = active === true;
-    if (workerClockWanted && flightVeilHeld()) {
-      veilClockHeld = true;
-      simulationRunner.setClockActive(false, 'flight-veil');
-      return;
-    }
-    simulationRunner.setClockActive(active === true, reason);
+    veilClockHeld = flightVeilHeld();
+    applyWorkerClock(veilClockHeld ? 'flight-veil' : reason);
   }
 
   function schedule() {
@@ -598,8 +652,21 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     diagnostics.destroyed = true;
     diagnostics.stopCount++;
     const errors = [];
+    try { workerPicture?.close(); }
+    catch (error) { recordTeardownError('closeWorkerPicture', error, errors); }
+    try {
+      if (lineMarkRender?.getSubmittedLineMark === readSubmittedLineMark) delete lineMarkRender.getSubmittedLineMark;
+      lineMarkRender = null;
+      clearSubmittedLineMark();
+    } catch (error) { recordTeardownError('clearSubmittedLineMark', error, errors); }
     try { setWorkerClockActive(false, 'stop'); }
     catch (error) { recordTeardownError('stopSimulationClock', error, errors); }
+    if (state.render?.onGraphicsFlightHoldChanged === syncGraphicsFlightHold) {
+      delete state.render.onGraphicsFlightHoldChanged;
+    }
+    if (state.render?.prepareWorkerAdventureArrival === prepareWorkerAdventureArrival) {
+      delete state.render.prepareWorkerAdventureArrival;
+    }
     witness.stop();
 
     const handle = frameHandle;
@@ -718,6 +785,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     cancelScheduledFrame();
     if (!wasSuspended) {
       diagnostics.suspendCount++;
+      workerPicture?.retire(reason);
       releaseHeldControls(reason);
       setAudioLifecycle('suspendForLifecycle', reason);
     }
@@ -751,7 +819,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     // produced after the edge cannot be mistaken for the pre-restore frame.
     lifecycleGeneration++;
     diagnostics.lifecycleGeneration = lifecycleGeneration;
-    simulationRunner.setLifecycleGeneration?.(lifecycleGeneration);
+    clearSubmittedLineMark();
+    simulationRunner.setLifecycleGeneration?.(lifecycleGeneration, { discardFlightInput: true });
     setWorkerClockActive(false, reason);
     suspended = false;
     syncEmitSliceSuspension();
@@ -917,8 +986,27 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
   function notifyPresentationFailure(code, message) {
     if (destroyed || diagnostics.presentationFailureNotified || !onPresentationFailure) return;
+    const render = state.render;
+    const recovery = render?.contextRecovery;
+    // Teardown releases the renderer and its recovery owner before showing the error pane.
+    const graphics = recovery ? Object.freeze({
+      contextLost: render.contextLost === true,
+      awaitingRestoreEvent: recovery.contextEventLost === true,
+      awaitingWorldSubmit: recovery.awaitingWorldSubmit ?? null,
+      rebuilding: Boolean(recovery.activeRebuild),
+      pending: recovery.pending === true,
+      losses: recovery.losses ?? 0,
+      restoreEvents: state.contextRestoreSeq ?? 0,
+      restoreSource: recovery.restoreSource ?? null,
+      canvasReplacements: recovery.canvasReplacements ?? 0,
+      canvasAllocationAttempts: recovery.canvasAllocationAttempts ?? 0,
+      canvasAllocationError: recovery.canvasAllocationError ?? null,
+      generation: recovery.generation ?? 0,
+      retries: recovery.retryCount ?? 0,
+      openingAtLoss: recovery.openingAtLoss ? Object.freeze({ ...recovery.openingAtLoss }) : null,
+    }) : null;
     const failure = Object.freeze({
-      code, message, tick: state.tick, simTime: state.simTime,
+      code, message, tick: state.tick, simTime: state.simTime, graphics,
       headline: 'Graphics interrupted',
       fills: 'The flight picture could not recover safely.',
       detail: 'Restart from the main menu to recover. Progress since your last save may be lost.',
@@ -939,13 +1027,20 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       notifyPresentationFailure('GRAPHICS_RECOVERY_FAILED', recovery.lastError || 'Graphics recovery failed');
       return;
     }
-    if (render?.contextLost !== true && recovery?.pending !== true) {
+    const waitingForPicture = recovery?.simPaused === true && recovery.awaitingWorldSubmit != null;
+    const waitingForWorkerHandback = render?.workerPictureRecovering === true
+      && render.workerPictureStatus?.status === 'recovering'
+      && state.mode === 'flight' && !shouldFreezeFlightSubmit(state) && !shouldSkipFlightDraw(state);
+    if (render?.contextLost !== true && recovery?.pending !== true && !waitingForPicture && !waitingForWorkerHandback) {
       contextOutageStartedAt = null;
       return;
     }
     if (contextOutageStartedAt === null) contextOutageStartedAt = now;
     if (now - contextOutageStartedAt >= GRAPHICS_RECOVERY_TIMEOUT_MS) {
-      notifyPresentationFailure('GRAPHICS_RECOVERY_TIMED_OUT', recovery?.lastError || 'Graphics recovery timed out');
+      const message = waitingForWorkerHandback
+        ? 'The window renderer never displayed a recovered flight frame'
+        : waitingForPicture ? 'The rebuilt graphics never displayed a flight frame' : 'Graphics recovery timed out';
+      notifyPresentationFailure('GRAPHICS_RECOVERY_TIMED_OUT', recovery?.lastError || message);
     }
   }
 
@@ -960,6 +1055,50 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     pendingJournalEnd = acknowledgedJournalSequence;
     pendingJournalFullRebuild = false;
     pendingJournalRebuildGeneration = 0;
+  }
+
+  function windowJournalIsParked() {
+    const render = state.render;
+    return !!(workerPicture && (render?.workerPicture || render?.workerOpening || render?.windowGpuParked));
+  }
+
+  function drainParkedWindowJournal(completedTickCount) {
+    windowJournalParked = true;
+    windowJournalReturnGeneration = null;
+    steppedJournalRebuild = null;
+    // Consumed replies have already applied their entity, UI, and event mirrors.
+    // Their remaining retention is solely for the parked window renderer.
+    const end = completedTickCount > 0
+      ? Math.max(pendingJournalEnd, latestCompletedTick.journalEnd) : pendingJournalEnd;
+    if (Number.isSafeInteger(end) && end > acknowledgedJournalSequence) {
+      presentationJournal?.discardThrough?.(end);
+      acknowledgedJournalSequence = end;
+      diagnostics.acknowledgedJournalSequence = end;
+    }
+    resetPendingJournal();
+  }
+
+  function resumeWindowJournal() {
+    if (!windowJournalParked) return;
+    windowJournalParked = false;
+    if (!presentationJournal) return;
+    windowJournalReturnGeneration = (presentationJournal.getRebuildGeneration?.() ?? 0) + 1;
+    requestJournalRebuild('window-picture-returned');
+  }
+
+  function noteWindowJournalApplied() {
+    if (windowJournalReturnGeneration !== null && presentationJournal.needsRebuild?.() !== true
+        && presentationFrame.journalValid && presentationFrame.journalFullRebuild
+        && presentationFrame.journalRebuildGeneration >= windowJournalReturnGeneration
+        && Number.isSafeInteger(presentationFrame.journalAppliedSequence)
+        && presentationFrame.journalAppliedSequence >= presentationFrame.journalEnd) {
+      windowJournalReturnGeneration = null;
+    }
+  }
+
+  function recordWindowPicture() {
+    noteWindowJournalApplied();
+    if (windowJournalReturnGeneration === null) workerPicture?.recordWindowPicture();
   }
 
   function mergeJournalRange(start, end) {
@@ -1198,12 +1337,117 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     }
   }
 
+  function readSubmittedLineMark() {
+    return !destroyed && !suspended && lineMarkRender === state.render
+      && submittedLineMarkLifecycle === lifecycleGeneration
+      && submittedLineMarkAdmission === (state.render?.admissionRunGeneration ?? 0)
+      && flightPictureEligible() && !worldHoldPlateVisible() ? submittedLineMark : null;
+  }
+
+  function clearSubmittedLineMark() {
+    submittedLineMark = null;
+    lineMarkHud?.clearSubmittedLineMark?.();
+  }
+
+  function attachLineMarkReader() {
+    if (typeof lineMarkHud?.paintSubmittedLineMark !== 'function' || lineMarkRender === state.render) return;
+    if (lineMarkRender?.getSubmittedLineMark === readSubmittedLineMark) delete lineMarkRender.getSubmittedLineMark;
+    lineMarkRender = state.render;
+    submittedLineMark = null;
+    if (lineMarkRender) lineMarkRender.getSubmittedLineMark = readSubmittedLineMark;
+  }
+
+  function recordPictureSubmitted() {
+    if (destroyed || suspended || presentationFrame.lifecycleGeneration !== lifecycleGeneration
+        || !flightPictureEligible() || worldHoldPlateVisible()) {
+      clearSubmittedLineMark();
+      return;
+    }
+    const admission = state.render?.admissionRunGeneration ?? 0;
+    const packetLane = typeof simulationRunner.readPictureForPresentation === 'function';
+    let receipt = null;
+    if (packetLane) {
+      if (presentationFrame.committedPicture?.admissionGeneration !== admission) {
+        clearSubmittedLineMark();
+        return;
+      }
+      const origin = globalThis.performance?.timeOrigin;
+      receipt = pictureHost.submit(Number.isFinite(origin) ? origin + measureNow() : Date.now());
+      if (!receipt) return;
+      presentationFrame.pictureReceipt = receipt;
+      workerPicture?.recordWindowReceipt(receipt);
+    }
+    if (typeof lineMarkHud?.paintSubmittedLineMark === 'function') {
+      attachLineMarkReader();
+      const acquisition = packetLane ? presentationFrame.lineAcquisition : state.masslineAcquisition ?? null;
+      submittedLineMark = lineMarkHud.paintSubmittedLineMark(state, readSubmittedLineMark(), acquisition);
+      submittedLineMarkLifecycle = lifecycleGeneration;
+      submittedLineMarkAdmission = admission;
+    }
+    if (receipt) simulationRunner.onPictureSubmitted?.(receipt);
+  }
+
+  function recordWorkerPictureSubmitted(receipt) {
+    if (destroyed || suspended || !receipt || receipt.lifecycleGeneration !== lifecycleGeneration
+        || receipt.admissionGeneration !== (state.render?.admissionRunGeneration ?? 0)) return;
+    if (Number.isSafeInteger(state.render.workerOpeningPaints)) state.render.workerOpeningPaints++;
+    prepareWorldHoldPicture(false);
+    submitWorldHoldPicture();
+    presentationFrame.pictureReceipt = receipt;
+    if (typeof lineMarkHud?.paintSubmittedLineMark === 'function') {
+      attachLineMarkReader();
+      submittedLineMark = lineMarkHud.paintSubmittedLineMark(state, readSubmittedLineMark(), receipt.lineFrame?.acquisition ?? null);
+      submittedLineMarkLifecycle = lifecycleGeneration;
+      submittedLineMarkAdmission = receipt.admissionGeneration;
+    }
+    simulationRunner.onPictureSubmitted?.(receipt);
+  }
+
+  function queueCompatibilityTask({ reply = false, tailMs = 0 }) {
+    const generation = lifecycleGeneration;
+    if (pendingCompatibilityTask?.generation === generation) {
+      pendingCompatibilityTask.reply ||= reply;
+      pendingCompatibilityTask.tailMs = Math.max(pendingCompatibilityTask.tailMs, tailMs);
+      return;
+    }
+    const task = { generation, reply, tailMs };
+    pendingCompatibilityTask = task;
+    scheduleCompatibility(() => {
+      if (pendingCompatibilityTask !== task) return;
+      pendingCompatibilityTask = null;
+      if (destroyed || suspended || lifecycleGeneration !== generation) return;
+      if (task.reply) {
+        try { simulationRunner.finishDeferredCompatibilityFrame(); }
+        catch (error) { console.error('[loop] worker compatibility reply error:', error); }
+      }
+      if (task.tailMs > 0 && !destroyed && !suspended && lifecycleGeneration === generation) {
+        try { bus.drainPresentationTail(PRESENTATION_LISTENER_DRAIN_BUDGET, task.tailMs); }
+        catch (error) { console.error('[loop] presentation compatibility tail error:', error); }
+      }
+    });
+  }
+
+  function canSelectCommittedPicture() {
+    return typeof simulationRunner.readPictureForPresentation === 'function' && flightPictureEligible();
+  }
+
+  function flightPictureEligible() {
+    return state.mode === 'flight' && state.timeScale > 0 && state.render?.flightVeilHoldsSim !== true
+      && !shouldFreezeFlightSubmit(state) && !shouldSkipFlightDraw(state)
+      && state.render?.contextRecovery?.pending !== true && state.render?.contextRecovery?.simPaused !== true;
+  }
+
   function presentLastCompletedSnapshot(frameDt, restoring, perf, fixedDt, rawFrameDt = frameDt) {
     // E1 gap harness: while the wall gate is open, completed packs stay in the runner's
     // completed ring and the fence keeps extrapolating. The worker keeps stepping; only
     // presentation consumption is withheld, so the gap is independent of the work budget.
     const simGapHeld = simGapGate ? simGapGate.shouldHold(nowMs()) : false;
     if (simGapHeld) diagnostics.simGapHeldFrames++;
+    const selectionGeneration = lifecycleGeneration;
+    const packet = !simGapHeld && !restoring && canSelectCommittedPicture()
+      ? simulationRunner.readPictureForPresentation() : null;
+    const selectedPicture = pictureHost.begin(packet, presentationFrame.sequence + 1, selectionGeneration);
+    const lineAcquisition = selectedPicture ? state.masslineAcquisition ?? null : null;
     const completedTickCount = simGapHeld
       ? 0
       : simulationRunner.consumeLatestCompletedTick(latestCompletedTick);
@@ -1214,22 +1458,19 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     diagnostics.completedTicksConsumed += completedTickCount;
     if (completedTickCount > 1) diagnostics.skippedPresentationTicks += completedTickCount - 1;
 
-    const rebuiltJournal = rebuildJournalIfNeeded();
-    if (!rebuiltJournal && presentationJournal?.needsRebuild?.() !== true
-      && completedTickCount > 0) {
-      // A lane full rebuild supersedes everything still pending: its pack
-      // replaced the retained record set on the wire, so a partially applied
-      // window can never finish. Reset before the merge — otherwise the
-      // rebuild's start gap-checks against the stale pending end and every
-      // rebuild reply requests another rebuild forever.
-      if (latestCompletedTick.fullRebuild === true) resetPendingJournal();
-      if (mergeJournalRange(latestCompletedTick.journalStart, latestCompletedTick.journalEnd)
-        && latestCompletedTick.fullRebuild === true) {
-        // Lane-supplied rebuild: the consumed range already IS the worker's
-        // rebuild set — flag the pending range as a full rebuild so the
-        // publisher re-seats instead of applying deltas.
-        pendingJournalFullRebuild = true;
-        pendingJournalRebuildGeneration = latestCompletedTick.rebuildGeneration || 0;
+    if (windowJournalIsParked()) {
+      drainParkedWindowJournal(completedTickCount);
+    } else {
+      resumeWindowJournal();
+      const rebuiltJournal = windowJournalReturnGeneration === null && rebuildJournalIfNeeded();
+      if (!rebuiltJournal && presentationJournal?.needsRebuild?.() !== true && completedTickCount > 0) {
+        // The replacement supersedes a partially applied range and its old cursor.
+        if (latestCompletedTick.fullRebuild === true) resetPendingJournal();
+        if (mergeJournalRange(latestCompletedTick.journalStart, latestCompletedTick.journalEnd)
+          && latestCompletedTick.fullRebuild === true) {
+          pendingJournalFullRebuild = true;
+          pendingJournalRebuildGeneration = latestCompletedTick.rebuildGeneration || 0;
+        }
       }
     }
 
@@ -1269,6 +1510,13 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     presentationFrame.frameDt = frameDt;
     presentationFrame.rawFrameDt = rawFrameDt;
     presentationFrame.worldSubmitted = null;
+    presentationFrame.pictureReceipt = null;
+    presentationFrame.journalAppliedSequence = null;
+    const selectionCurrent = selectedPicture?.admissionGeneration === (state.render?.admissionRunGeneration ?? 0)
+      && selectionGeneration === lifecycleGeneration && canSelectCommittedPicture();
+    presentationFrame.committedPicture = selectionCurrent ? selectedPicture
+      : pictureHost.begin(null, presentationFrame.sequence, lifecycleGeneration);
+    presentationFrame.lineAcquisition = selectionCurrent ? lineAcquisition : null;
     if (state && state.render) {
       // The presented interval is wall time since the last present, not the last rAF callback.
       // At a 30 Hz cap the callback dt is 16.7 ms while the picture cadence is 33.3 ms.
@@ -1286,10 +1534,20 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     presentationFrame.alpha = alpha;
     presentationFrame.lifecycleState = lifecycleState;
     presentationFrame.lifecycleGeneration = lifecycleGeneration;
+    // A window packet host may submit while choosing the frame used by the HUD.
+    const presentationStart = measureNow();
+    const previouslyWorker = presentationFrame.workerPicture != null;
+    presentationFrame.workerPicture = workerPicture?.select(presentationFrame) ?? null;
+    if (previouslyWorker !== (presentationFrame.workerPicture != null)) clearSubmittedLineMark();
+    if (!presentationFrame.workerPicture) {
+      // A worker can mount and hand back before the runner ever selected it.
+      simulationRunner.presentPendingWindowProjectiles?.();
+    }
+    // A stale worker can hand back synchronously during selection.
+    if (windowJournalParked && !windowJournalIsParked()) resumeWindowJournal();
     presentationFrame.completedTickCount = completedTickCount;
     presentationFrame.completedTick = hasCompletedTick ? latestCompletedTick : null;
     populateJournalFrame();
-    const presentationStart = measureNow();
     let presentationAccepted = false;
     let presentationMs = 0;
     try {
@@ -1299,14 +1557,15 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       diagnostics.lastPresentMs = presentationMs;
       perf.recordPresentationFrame?.(presentationMs);
     }
-    const worldSubmitted = presentationAccepted && presentationFrame.worldSubmitted !== false;
+    const worldSubmitted = presentationFrame.workerPicture ? presentationFrame.worldSubmitted === true
+      : presentationAccepted && presentationFrame.worldSubmitted !== false;
     if (worldSubmitted && typeof deps.onPresented === 'function') {
       try { deps.onPresented(); } catch { /* the paint-freshness hook is best-effort */ }
     }
     // P7: the first presented frame whose completed tick consumed a newer input command is that
     // command's photon. The stamp arrived wall-timed at the input boundary; the subtraction is
     // measurement only and never enters sim state.
-    if (worldSubmitted && completedTickCount > 0
+    if (!presentationFrame.workerPicture && worldSubmitted && completedTickCount > 0
       && latestCompletedTick.inputCommandSeq > lastPhotonInputSeq
       && latestCompletedTick.inputWallMs > 0) {
       perf.recordInputToPhoton?.(Math.max(0, measureNow() - latestCompletedTick.inputWallMs),
@@ -1323,7 +1582,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       frame._errs = 0;
     }
     if (presentationJournal?.isClosed?.() === true) resetPendingJournal();
-    else if (presentationAccepted) acknowledgePresentedJournal();
+    else if (presentationAccepted) {
+      noteWindowJournalApplied();
+      acknowledgePresentedJournal();
+    }
     else if (hasPendingJournal) diagnostics.journalRetainedFrameCount++;
     return worldSubmitted;
   }
@@ -1337,7 +1599,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     if (shouldSkipFullTickSystems(state)) return false;
     if (!(Number(state.timeScale) > 0)) return false;
     const r = state.render;
-    if (!r || !Number.isFinite(r.firstPlayableFrameAt)) return false;
+    if (!r || r.workerOpening || Number.isSafeInteger(r.workerOpeningPaints)
+        || !Number.isFinite(r.firstPlayableFrameAt)) return false;
     return true;
   }
 
@@ -1352,7 +1615,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     const veilHeld = flightVeilHeld();
     if (veilHeld && !veilWarm.sawHold) veilWarm.count = 0;
     veilWarm.sawHold = veilHeld;
-    bindFlightVeilHook();
+    bindFlightHoldHooks();
     syncFlightVeilClock();
     const warmEligible = !restoring && veilHeld && shouldTakeVeilWarmStep();
     const warmStep = warmEligible && !workerPumpOwnsClock;
@@ -1372,7 +1635,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     const stepResult = warmStep
       ? simulationRunner.advance(warmDt, 1, 1)
       : restoring || workerPumpOwnsClock || veilHeld
-        ? simulationRunner.prepareWithoutAdvance()
+        ? (!restoring && !veilHeld && !simGapGate && canSelectCommittedPicture()
+            ? simulationRunner.prepareWithoutAdvance({ deferPoseProjection: true,
+                deferCoveredReplyPlayback: globalThis.__sfRfx?.deferCoveredReplyPlayback === true })
+            : simulationRunner.prepareWithoutAdvance())
         : simulationRunner.advance(frameDt, state.timeScale, stepCap);
     if (!restoring && !workerPumpOwnsClock && stepCap === HITCH_CATCHUP_STEPS) {
       diagnostics.hitchCappedFrameCount++;
@@ -1414,6 +1680,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     let perf = null;
     let renderedSnapshot = false;
     let completedPresentation = false;
+    let deferredCompatibilityReply = false;
+    const frameGeneration = lifecycleGeneration;
     let frameDt = restoring ? 0 : (now - last) / 1000;
     if (!Number.isFinite(frameDt) || frameDt < 0) frameDt = 0;
     // Raw rAF delta before the loop's safety clamp. The frame-truth FPS/hitch summary must
@@ -1461,6 +1729,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         frameBudgetMs,
       );
 
+      // A press and release can straddle rAF callbacks without a fixed step or a draw.
+      if (!restoring) localFlightInput?.sampleLocalGamepadFrame?.(!!getGamepadCaptureHandler());
       if (shouldSkipFullTickSystems(state) && !(Number(state.timeScale) > 0)
         && typeof registry.keepalive === 'function') {
         registry.keepalive(0, frameDt);
@@ -1490,7 +1760,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         ? undefined
         : frameSimStepCap(_stepCapArgs);
       if (!restoring && !destroyed && !suspended) {
-        advanceSimulation(frameDt, false, stepCap, perf);
+        const step = advanceSimulation(frameDt, false, stepCap, perf);
+        deferredCompatibilityReply = step.compatibilityReplyDeferred === true;
       }
       const skipPresentation = destroyed || suspended
         || (!restoring && lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING);
@@ -1552,6 +1823,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       diagnostics.frameCapDebt = capStep.debt;
       const capSkip = !skipPresentation && !capStep.present;
       if (capSkip) diagnostics.frameCapSkips++;
+      let submittedPacket = false;
       if (!skipPresentation && !capSkip) {
         try {
           presentationFrame.presentElapsedS = presentedElapsedS;
@@ -1565,6 +1837,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           presentationError = error;
           presentationMs = diagnostics.lastPresentMs || 0;
         }
+        submittedPacket = presentationFrame.pictureReceipt !== null;
       }
 
       // A restore frame's picture is out; settle its accumulator without advancing the clock.
@@ -1576,7 +1849,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       // band the owner's iGPU lives in during a fight, and the cost its worst freezes are made of.
       const remainMs = Math.max(0, frameBudgetMs - (measureNow() - callbackStart));
       diagnostics.lastLeftoverMs = remainMs;
-      if (!skipPresentation && !capSkip && remainMs >= 2
+      if (!state.render?.workerPicture && !state.render?.workerOpening && !skipPresentation && !capSkip && remainMs >= 2
           && presentationMs < frameBudgetMs && presentationMs <= fixedDt * 2000) {
         const drain = state.render && state.render.drainAfterPresentCompile;
         if (typeof drain === 'function') {
@@ -1604,7 +1877,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         const tailPending = typeof sliceBus.pendingPresentationCount === 'function'
           ? sliceBus.pendingPresentationCount() : 0;
         const tailFloorMs = Math.min(2, 0.5 + Math.max(0, tailPending - 32) / 64);
-        sliceBus.drainPresentationTail(PRESENTATION_LISTENER_DRAIN_BUDGET, Math.min(4, Math.max(tailFloorMs, tailMs)));
+        const tailBudgetMs = Math.min(4, Math.max(tailFloorMs, tailMs));
+        if (submittedPacket && tailPending > 0) queueCompatibilityTask({ tailMs: tailBudgetMs });
+        else if (!submittedPacket && pendingCompatibilityTask?.generation !== lifecycleGeneration) {
+          sliceBus.drainPresentationTail(PRESENTATION_LISTENER_DRAIN_BUDGET, tailBudgetMs);
+        }
       }
       _stepCapArgs.frameDt = 0;
       _stepCapArgs.fixedDt = LOOP_FIXED_DT;
@@ -1679,6 +1956,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       // reschedules. Keep every tail consumer inside its own guard so schedule() stays
       // unconditional.
       try {
+        // Releasing a safe reply does not depend on the GPU accepting the frame.
+        // Cap skips and draw or UI failures still owe the FIFO its task turn.
+        if (deferredCompatibilityReply && !destroyed && !suspended && lifecycleGeneration === frameGeneration) {
+          queueCompatibilityTask({ reply: true });
+        }
         if (perf && typeof perf.recordFrameCallback === 'function') {
           perf.recordFrameCallback(measureNow() - callbackStart);
         }
@@ -1859,6 +2141,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
   return {
     simulationRunner,
+    prepareWorkerOpening: (isCurrent, restore) => workerPicture?.prepareOpening(isCurrent, lifecycleGeneration, restore) ?? false,
     stop,
     close,
     destroy: close,
@@ -1868,6 +2151,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     getWitness: () => witness,
     getDiagnostics: () => ({
       ...diagnostics,
+      windowRecoveryJournalGeneration: windowJournalReturnGeneration,
       simulation: simulationRunner.getDiagnostics?.() || null,
     }),
     stepOnce: () => simulationRunner.stepOnce?.(),

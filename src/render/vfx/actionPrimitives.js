@@ -375,13 +375,17 @@ export class ActionPrimitiveComposer {
     }
     if(family==='compression'){
       const vent=verb==='vent',length=r*(vent?3.4:1.65),axis=a;
-      // Two unequal exhaust channels, one delayed counterfold and a loaded throat.
+      // Two unequal exhaust channels, one delayed counterfold and a loaded throat. The
+      // channels must disagree about reach, rake and terminal beat — three parallel ribbons
+      // with one shared tip read as silk cloth, not gas leaving a hole under pressure.
+      const channelReach=vent?[.58,1.0,1.26]:[.82,.97,1.12];
       for(let i=0;i<3;i++){
         const delay=i*.035,local=clamp((age-delay)/(vent?.30:.11));
         const peel=clamp((motion-.48-i*.06)/.45);
-        this._piece(1,s.x,s.z,axis+(i-1)*.13,length*(.03+i*.025),length*(.86+i*.08),
-          w*(1-i*.16),w*(.90-i*.17),w*(i-1)*.55,(i-1)*w*.65+peel*w*(i-1),0,i*2.1,
-          alpha*smooth(local),local,cutoff+(i*.06),1.25-i*.12);
+        const rake=(i-1)*(vent?.26:.15)+Math.sin(seed*3.1+i*2.7)*.07;
+        this._piece(1,s.x,s.z,axis+rake,length*(.03+i*.03),length*channelReach[i],
+          w*(1-i*.22),w*(.90-i*.17),w*(i-1)*.85,(i-1)*w*.65+peel*w*(i-1),0,i*2.1,
+          alpha*smooth(local),local,cutoff+(i*.15),1.25-i*.12);
       }
       this._piece(4,s.x,s.z,axis+Math.PI,-.80,.80,w*.56,w*.75,0,0,w*.85,seed,alpha*.78,feed,cutoff,1.1);
       this._matter(s,age,reduced,vent?'heat':'cone',axis,length);

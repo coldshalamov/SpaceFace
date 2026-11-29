@@ -557,6 +557,15 @@ export function imageSourceDedupeStats() {
   };
 }
 
+const resetListeners = new Set();
+
+/** Register a companion cache reset hook invoked by resetImageSourceDedupeForTests(). */
+export function onImageSourceDedupeReset(listener) {
+  if (typeof listener !== 'function') return () => {};
+  resetListeners.add(listener);
+  return () => { resetListeners.delete(listener); };
+}
+
 /** Test/bench hook: forget every entry without disposing anything. */
 export function resetImageSourceDedupeForTests() {
   entries.clear();
@@ -568,4 +577,7 @@ export function resetImageSourceDedupeForTests() {
   digestCalls = 0;
   digestMemoHits = 0;
   keyMemoByBuffer = new WeakMap();
+  for (const listener of resetListeners) {
+    try { listener(); } catch (_) {}
+  }
 }

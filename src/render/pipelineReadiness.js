@@ -120,8 +120,26 @@ export function createOpeningLoadingAdmission({ entities = [], isRequired = () =
 }
 
 const openingFirstPictureRuns = new WeakMap();
+const exactOpeningReceipts = new WeakMap();
+const openingSectorContextLosses = new WeakMap();
 const openingPresentationHolds = new WeakMap();
+const LIVE_SECTOR_CONTEXT_LOST = 'webgl-context-lost-during-live-sector-cook';
+const openingContextWasLost = (error) => error?.code === 'GPU_CONTEXT_LOST'
+  || error?.message === LIVE_SECTOR_CONTEXT_LOST;
 
+function openingPictureOwner(state, render) {
+  const world = state.world;
+  return {
+    world, generation: render.admissionRunGeneration, serial: world?.enterSerial,
+    sector: world?.currentSectorId, renderer: render.renderer, context: state.contextRestoreSeq,
+  };
+}
+
+function matchesOpeningPictureOwner(expected, current) {
+  return expected.world === current.world && expected.generation === current.generation
+    && expected.serial === current.serial && expected.sector === current.sector
+    && expected.renderer === current.renderer && expected.context === current.context;
+}
 const OPENING_INACTIVE_LIFECYCLE_STATES = new Set([
   'hidden-or-minimized',
   'system-suspended',
@@ -344,19 +362,18 @@ function openingPresentBudgetMs(state, timeoutMs, options = {}) {
 export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BUDGET_MS, options = {}) {
   const render = state?.render;
   if (!render) return Promise.reject(new Error('opening renderer is unavailable'));
-  const world = state.world;
-  const generation = render.admissionRunGeneration;
-  const serial = world?.enterSerial;
-  const sector = world?.currentSectorId;
-  const nativeRenderer = render.renderer;
-  const context = state.contextRestoreSeq;
+  const owner = openingPictureOwner(state, render);
+  const { world, generation, serial, sector, renderer: nativeRenderer, context } = owner;
+  const recovery = render.contextRecovery;
+  const recoveryGeneration = recovery?.generation;
+  const recoveryLosses = recovery?.losses;
   const prior = openingFirstPictureRuns.get(render);
-  if (prior && prior.world === world && prior.generation === generation && prior.serial === serial && prior.sector === sector
-      && prior.renderer === nativeRenderer && prior.context === context && !gpuContextIsLost(state)) return prior.promise;
+  if (prior && matchesOpeningPictureOwner(prior, owner) && !gpuContextIsLost(state)) return prior.promise;
   let active = true;
-  const isActive = () => active && state.mode === 'loading' && state.render === render && state.world === world
+  const ownsLoadingWorld = () => state.mode === 'loading' && state.render === render && state.world === world
     && render.admissionRunGeneration === generation && world?.enterSerial === serial && world?.currentSectorId === sector
-    && render.renderer === nativeRenderer && state.contextRestoreSeq === context
+    && render.renderer === nativeRenderer;
+  const isActive = () => active && ownsLoadingWorld() && state.contextRestoreSeq === context
     && (typeof options.isActive !== 'function' || options.isActive());
   // If a residency await rejects as superseded while the launch transition token still appears
   // current, preserve the exact owner predicate that changed. This is read only on the rejected
@@ -394,7 +411,12 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
   };
   let phase = null;
   let phaseBudgetMs = timeoutMs;
-  let ownedSectorCook = null;
+  let rejectedSectorCook = null;
+  let sectorContextLost = false;
+  const ownsRecoveryFromThisAttempt = () => ownsLoadingWorld() && recovery && render.contextRecovery === recovery
+    && Number.isSafeInteger(recoveryLosses) && recovery.losses === recoveryLosses + 1
+    && Number.isSafeInteger(recoveryGeneration)
+    && (recovery.generation === recoveryGeneration || recovery.generation === recoveryGeneration + 1);
   const finishPhase = (outcome) => {
     if (!phase || phase.outcome !== 'pending' || !isActive() || render.openingFirstPicturePhase !== phase) return;
     phase.outcome = outcome;
@@ -435,14 +457,31 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
     // Main calls this gate after its library and visual prerequisites. Per-subject work
     // starts earlier, but the broad cook must census/freeze their committed composition.
     // Preserve that owner's existing ceiling; it must not spend the exact picture's 20s.
+    let sectorReceipt;
     if (render.openingLiveSectorReady || typeof render.prepareLiveSectorBeforeFlight === 'function') {
       phaseBudgetMs = openingPresentBudgetMs(state, timeoutMs, options);
       startPhase('current-sector');
       const sectorCook = render.openingLiveSectorReady || observePipelineAdmission(Promise.resolve()
         .then(() => render.prepareLiveSectorBeforeFlight({ isActive })));
-      ownedSectorCook = sectorCook;
       render.openingLiveSectorReady = sectorCook;
-      const cooked = await bounded(sectorCook, phaseBudgetMs);
+      let cooked;
+      try {
+        cooked = await bounded(sectorCook, phaseBudgetMs);
+      } catch (error) {
+        const ownerInactive = error?.code === 'GPU_RESIDENCY_OWNER_INACTIVE';
+        sectorContextLost = openingContextWasLost(error) || ((ownerInactive
+          || error?.code === 'OPENING_EXACT_OWNER_INACTIVE') && ownsRecoveryFromThisAttempt());
+        if (sectorContextLost || ownerInactive) {
+          rejectedSectorCook = sectorCook;
+        }
+        throw error;
+      }
+      if (cooked?.reason === 'sector-superseded' && ownsRecoveryFromThisAttempt()) {
+        // The sector wrapper can hide an exact rejection once the native context owner changes.
+        rejectedSectorCook = sectorCook;
+        sectorContextLost = true;
+        throw new Error(LIVE_SECTOR_CONTEXT_LOST);
+      }
       assertActive();
       if (cooked === false || cooked?.partial === true || cooked?.superseded === true
           || cooked?.cancelled === true || cooked?.reason === 'sector-superseded'
@@ -466,6 +505,7 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
         error.diagnostic = diagnostic;
         throw error;
       }
+      sectorReceipt = exactOpeningReceipts.get(cooked?.exactOpeningReceipt);
     } else if (state.run?.kind === 'survival') {
       phaseBudgetMs = openingPresentBudgetMs(state, timeoutMs, options);
       startPhase('current-sector');
@@ -474,7 +514,7 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
       if (cooked !== true) throw new Error(render.requiredPackageAdmission?.reason || 'arena GPU admission did not complete');
     }
     phaseBudgetMs = timeoutMs;
-    const exactWork = (async () => {
+    const prepareExactPicture = async () => {
       startPhase('seal');
       if (await render.prepareOpeningFirstPicture(timeoutMs, { isActive }) === false) {
         throw new Error('opening first-picture preparation failed');
@@ -513,6 +553,15 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
       render.openingGpuResidencyReady = residency;
       const resources = await residency;
       assertActive();
+      return resources;
+    };
+    const exactWork = (async () => {
+      const currentReceipt = sectorReceipt?.state === state && sectorReceipt.render === render
+        && matchesOpeningPictureOwner(sectorReceipt.owner, owner)
+        && sectorReceipt.plan === render.openingSubmissionPlan && sectorReceipt.plan.complete === true
+        && sectorReceipt.plan.firstPlayablePipelineSet?.complete === true;
+      if (currentReceipt) startPhase('residency');
+      const resources = currentReceipt ? sectorReceipt.resources : await prepareExactPicture();
       if (resources?.partial === true || resources?.contextLost === true
           || resources?.geometryResidency?.partial === true || resources?.geometryResidency?.contextLost === true
           || (resources?.geometryResidency?.skipped === true
@@ -561,7 +610,10 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
         });
         assertActive();
       }
-      render.openingFirstPictureOwner = { world, generation, serial, sector, renderer: nativeRenderer, context };
+      if (currentReceipt && render.openingSubmissionPlan !== sectorReceipt.plan) {
+        throw new Error('opening submission plan changed after strict sector admission');
+      }
+      render.openingFirstPictureOwner = owner;
       render.openingFirstPictureReady = true;
       finishPhase('resolved');
       return true;
@@ -572,26 +624,50 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
   work.catch(() => {});
   const promise = work.catch((error) => {
     finishPhase(error?.timeout ? 'timeout' : 'error');
-    if (error?.code === 'GPU_RESIDENCY_OWNER_INACTIVE'
-        && ownedSectorCook && render.openingLiveSectorReady === ownedSectorCook) {
-      render.openingLiveSectorReady = null;
-    }
     if (openingFirstPictureRuns.get(render)?.promise === promise) {
+      if (rejectedSectorCook && render.openingLiveSectorReady === rejectedSectorCook && ownsLoadingWorld()) {
+        // Only the rejected cook is retired here. The renderer's promise has already unwound.
+        render.openingLiveSectorReady = null;
+        if (sectorContextLost) {
+          openingSectorContextLosses.set(promise, {
+            recovery, recoveryGeneration, recoveryLosses,
+            isCurrent: () => ownsLoadingWorld() && render.contextRecovery === recovery
+              && !openingFirstPictureRuns.has(render) && !render.openingLiveSectorReady,
+          });
+        }
+      }
       openingFirstPictureRuns.delete(render);
     }
     active = false;
     throw error;
   });
-  openingFirstPictureRuns.set(render, { world, generation, serial, sector, renderer: nativeRenderer, context, promise });
+  openingFirstPictureRuns.set(render, { ...owner, promise });
   return promise;
 }
 
-/** Retry one superseded opening owner without restarting New Game or extending its total budget. */
+async function waitForOpeningContextRebuild(loss, state, deadlineAt, options, isTransitionCurrent) {
+  const { recovery, recoveryGeneration, recoveryLosses, isCurrent } = loss;
+  if (!Number.isSafeInteger(recoveryGeneration) || !Number.isSafeInteger(recoveryLosses)) return false;
+  for (;;) {
+    const remainingMs = deadlineAt - openingClockNow(options);
+    if (remainingMs <= 0 || !isTransitionCurrent() || !isCurrent() || recovery.terminal === true
+        || recovery.losses > recoveryLosses + 1 || recovery.generation > recoveryGeneration + 1) return false;
+    if (recovery.losses === recoveryLosses + 1 && recovery.generation === recoveryGeneration + 1
+        && recovery.pending === false && state.render.contextLost === false && !gpuContextIsLost(state)) return true;
+    await new Promise(resolve => setTimeout(resolve, Math.min(16, remainingMs)));
+  }
+}
+
+/** Retry the opening gate once within its original transition and deadline. */
 export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, timeoutMs, options = {}) {
   const baseTimeoutMs = Math.max(1, Number(timeoutMs) || DEFAULT_OPENING_BUDGET_MS);
   const startedAt = openingClockNow(options);
   const totalBudgetMs = openingPresentBudgetMs(state, baseTimeoutMs, options) + baseTimeoutMs;
   const deadlineAt = startedAt + totalBudgetMs;
+  const isTransitionCurrent = () => {
+    if (typeof options.isTransitionCurrent !== 'function') return false;
+    try { return options.isTransitionCurrent() === true; } catch { return false; }
+  };
   let attempt = 0;
   for (;;) {
     const remainingMs = Math.max(0, deadlineAt - openingClockNow(options));
@@ -599,25 +675,20 @@ export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, time
     const presentBudgetMs = attempt === 0
       ? options.presentBudgetMs
       : Math.min(openingPresentBudgetMs(state, baseTimeoutMs, options), remainingMs);
+    const firstPicture = waitForOpeningFirstPicture(state, attemptTimeoutMs, {
+      ...options,
+      deadlineAt,
+      ...(presentBudgetMs === undefined ? {} : { presentBudgetMs }),
+    });
     try {
-      return await waitForOpeningFirstPicture(state, attemptTimeoutMs, {
-        ...options,
-        deadlineAt,
-        ...(presentBudgetMs === undefined ? {} : { presentBudgetMs }),
-      });
+      return await firstPicture;
     } catch (error) {
-      const remainingAfterFailureMs = Math.max(0, deadlineAt - openingClockNow(options));
-      let transitionCurrent = false;
-      if (typeof options.isTransitionCurrent === 'function') {
-        try { transitionCurrent = options.isTransitionCurrent() === true; } catch (_) { transitionCurrent = false; }
-      }
-      const canRetry = attempt === 0
-        && error?.name === 'AbortError'
-        && error?.code === 'GPU_RESIDENCY_OWNER_INACTIVE'
-        && state?.mode === 'loading'
-        && transitionCurrent
-        && remainingAfterFailureMs > 0;
-      if (!canRetry) throw error;
+      if (attempt !== 0 || state?.mode !== 'loading' || !isTransitionCurrent() || openingClockNow(options) >= deadlineAt) throw error;
+      const supersededOwner = error?.name === 'AbortError' && error?.code === 'GPU_RESIDENCY_OWNER_INACTIVE';
+      const loss = openingSectorContextLosses.get(firstPicture);
+      if (loss) {
+        if (!await waitForOpeningContextRebuild(loss, state, deadlineAt, options, isTransitionCurrent)) throw error;
+      } else if (!supersededOwner) throw error;
       attempt += 1;
     }
   }
@@ -629,15 +700,24 @@ export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, time
  */
 export async function prepareMobileOpeningFirstPicture(render, options = {}) {
   if (!render) throw new Error('mobile opening renderer is unavailable');
+  const strict = options.strict === true;
+  const state = options.state;
+  if (strict && state?.render !== render) throw new Error('strict opening renderer is not owned by this state');
+  const owner = strict ? openingPictureOwner(state, render) : null;
   const timeoutMs = Math.max(1, Number(options.timeoutMs) || DEFAULT_OPENING_BUDGET_MS);
   const yieldToMain = typeof options.yieldToMain === 'function' ? options.yieldToMain : yieldToBrowser;
   let active = true;
   let progressMark = 0;
-  const isActive = () => active
+  const isActive = () => active && (!owner || (state.mode === 'loading' && state.render === render
+    && state.world === owner.world && state.world?.enterSerial === owner.serial
+    && state.world?.currentSectorId === owner.sector && state.contextRestoreSeq === owner.context
+    && render.renderer === owner.renderer && render.admissionRunGeneration === owner.generation))
     && (typeof options.isActive !== 'function' || options.isActive());
   const assertActive = () => {
     if (!isActive()) {
-      throw new Error('mobile opening admission superseded');
+      const error = new Error('mobile opening admission superseded');
+      if (strict) error.code = 'OPENING_EXACT_OWNER_INACTIVE';
+      throw error;
     }
   };
   const startedAt = ledgerNow();
@@ -648,6 +728,7 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     }
     progressMark += 1;
     assertActive();
+    if (strict) render.openingFirstPicturePlanFailure = null;
     let plan;
     if (typeof render.captureOpeningSubmissionPlanSteps === 'function') {
       const steps = render.captureOpeningSubmissionPlanSteps();
@@ -665,17 +746,31 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     } else plan = render.captureOpeningSubmissionPlan();
     assertActive();
     if (!plan || plan.complete !== true || plan.firstPlayablePipelineSet?.complete !== true) {
+      if (strict) {
+        render.openingFirstPicturePlanFailure = render.openingPlanCaptureFailure || {
+          reason: plan ? 'incomplete-plan-no-capture-detail' : 'null-plan-no-capture-detail',
+        };
+      }
       throw new Error('mobile opening submission plan is incomplete');
     }
     progressMark += 1;
-    const submission = await render.drainOpeningSubmissionPlan(plan);
+    const submissionWork = strict
+      ? Promise.resolve(render.drainOpeningSubmissionPlan(plan, { strict: true, isActive }))
+      : render.drainOpeningSubmissionPlan(plan);
+    if (strict) {
+      render.openingSubmissionReady = submissionWork;
+      render.exactPipelineWarmupReady = submissionWork;
+    }
+    const submission = await submissionWork;
     progressMark += 1;
     assertActive();
     assertMobileOpeningGraphicsHealthy(render);
     if (submission === false || submission?.ok === false) {
       throw new Error('mobile opening submission admission failed');
     }
-    const resources = await render.prepareOpeningGpuResources({ required: true, isActive });
+    const residency = Promise.resolve(render.prepareOpeningGpuResources({ required: true, isActive }));
+    if (strict) render.openingGpuResidencyReady = residency;
+    const resources = await residency;
     assertActive();
     assertMobileOpeningGraphicsHealthy(render);
     if (!resources || resources.skipped === true || resources.ok === false
@@ -699,7 +794,15 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     throw settled.error || new Error(`mobile opening first-picture admission timed out after ${Math.round(settled.elapsedMs)}ms `
       + `(budget ${timeoutMs}ms, slow-GL extension ${Math.round(settled.extendedMs)}ms)`);
   }
-  return settled.value;
+  const admitted = settled.value;
+  if (strict && admitted.plan === render.openingSubmissionPlan
+      && (!admitted.resources.openingSubmissionPlan || admitted.resources.openingSubmissionPlan === admitted.plan)) {
+    // This capability can only come from a completed strict drain and required residency.
+    const exactOpeningReceipt = Object.freeze({});
+    exactOpeningReceipts.set(exactOpeningReceipt, { state, render, owner, plan: admitted.plan, resources: admitted.resources });
+    return { ...admitted, exactOpeningReceipt };
+  }
+  return admitted;
 }
 
 // Renderer-owned work counters: linked programs plus uploaded textures/geometries. Any change
@@ -1381,12 +1484,16 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
         urgentRuns.set(subject, run);
         run.then(
           (result) => {
+            urgentRuns.delete(subject);
             if (!folded) return;
             if (entryInactive(folded)) folded.reject(inactiveOwnerError());
             else folded.resolve(result);
           },
-          (error) => { if (folded) folded.reject(error); },
-        ).finally(() => urgentRuns.delete(subject));
+          (error) => {
+            urgentRuns.delete(subject);
+            if (folded) folded.reject(error);
+          },
+        );
         return run;
       }
       let resolve;
@@ -1411,6 +1518,9 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
       queued.push(entry);
       scheduleFlush();
       return entry.completion;
+    },
+    isDedicatedUrgentRun(subject, completion) {
+      return completion != null && urgentRuns.get(subject) === completion;
     },
     capturePending,
     subjectsForCaptured,

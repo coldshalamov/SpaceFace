@@ -124,6 +124,10 @@ import {
 import { createRenderFrameMembrane } from './frameCoordinates.js';
 import { createBroodPresentation } from './broodPresentation.js';
 import { presentedAnchorRot, presentedAnchorXZ } from './presentedAnchor.js';
+import { representativeActorForId, representativePlayer, structuralActorIsSuperseded } from './representativeCombatActors.js';
+import { tetherVisualRadius } from '../runtime/combatLineFrames.js';
+import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
+import { weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
 import { readOwnedExceptionalSpeed } from './velocityLanguage.js';
 import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
 import {
@@ -273,6 +277,7 @@ import {
 } from './thruster/recipes/registry.js';
 import { PersistentCombatBeamPool, beamViewDistance, createPersistentBeamPrecompileMeshes } from './combat/persistentBeams.js';
 import { isComposedMiningCue, isComposedTravelCue } from './vfx/worldCueRecipes.js';
+import { FLIPBOOK_SHEETS, flipbookSheetPath, isCachedFlipbookTexture } from './combat/flipbookSprites.js';
 import {
   BOLT_VARIANT,
   FLIGHT_MODE,
@@ -311,6 +316,7 @@ import { GAS_VOLUME_PAYLOAD_READY } from './combat/gas/gasVolumeData.js';
 import { DENSITY_VOLUME_PAYLOAD_READY } from './combat/densityVolumeData.js';
 import { ExplosionRupture, explosionSourceMaterial } from './combat/explosionRupture.js';
 import { TetherWebFx } from './combat/tetherWebFx.js';
+import { RockCuePresentation } from './rockCuePresentation.js';
 import { NpcCableFx } from './combat/npcCableFx.js';
 import {
   commitInstancedSpriteBuckets,
@@ -692,35 +698,91 @@ function getThrusterTexture(id) {
     undefined,
     () => { tex.userData.spacefaceLoadFailed = true; },
   );
-  tex.name = `sf-thruster:${id}`;
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 4;
+  configureVfxImage(tex, 'thruster', id, THREE.NoColorSpace, 4);
   tex.userData.spacefaceThrusterTexture = true;
   _thrusterTexVfx.set(id, tex);
   return tex;
 }
 
-function loadKestrelThrusterTextures() {
+function configureVfxImage(texture, family, id, colorSpace, anisotropy) {
+  texture.name = `sf-${family}:${id}`;
+  texture.colorSpace = colorSpace;
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.anisotropy = anisotropy;
+}
+
+function kestrelThrusterTextureIds() {
   // Loads the full live propulsion-family texture set (shared deterministic pack).
-  // Name retained for existing thruster-pack checks that grep this symbol.
-  const textures = Object.create(null);
-  const ids = collectThrusterTextureIds();
-  for (let i = 0; i < ids.length; i++) {
-    const id = ids[i];
-    if (!textures[id]) textures[id] = getThrusterTexture(id);
-  }
+  const ids = new Set(collectThrusterTextureIds());
   // Ensure accepted Kestrel substrate textures remain present even if registry drifts.
   for (const recipe of [KESTREL_MAIN_PLUME_RECIPE, KESTREL_RCS_RECIPE]) {
     for (const layer of recipe.layers) {
       const id = layer.texture && layer.texture.id;
-      if (id && !textures[id]) textures[id] = getThrusterTexture(id);
+      if (id) ids.add(id);
     }
   }
+  return ids;
+}
+
+function loadKestrelThrusterTextures() {
+  const textures = Object.create(null);
+  for (const id of kestrelThrusterTextureIds()) textures[id] = getThrusterTexture(id);
   return textures;
+}
+
+/** Prepare authored VFX images for one picture lifetime. The caller owns the returned binding. */
+export async function preparePictureVfxTextures({ loadTexture, signal, flipbooks = true }) {
+  signal?.throwIfAborted();
+  const thrusterTextures = Object.create(null);
+  const flipbookTextures = flipbooks ? Object.create(null) : null;
+  const owned = new Set();
+  function dispose() {
+    for (const texture of owned) texture.dispose();
+    owned.clear();
+  }
+  async function load(path, id, family, colorSpace, anisotropy) {
+    const colorSpaceConversion = colorSpace === THREE.NoColorSpace ? 'none' : 'default';
+    try {
+      const texture = await loadTexture(path, signal, { colorSpace, colorSpaceConversion });
+      owned.add(texture);
+      signal?.throwIfAborted();
+      configureVfxImage(texture, family, id, colorSpace, anisotropy);
+      return texture;
+    } catch (cause) {
+      if (signal?.aborted) signal.throwIfAborted();
+      throw new Error(`Could not prepare authored VFX texture ${path}`, { cause });
+    }
+  }
+  const pending = [];
+  for (const id of kestrelThrusterTextureIds()) {
+    pending.push((async () => {
+      const texture = await load(`assets/fx/thruster/${id}.png`, id, 'thruster', THREE.NoColorSpace, 4);
+      texture.userData.spacefaceThrusterTexture = true;
+      thrusterTextures[id] = texture;
+    })());
+  }
+  for (const id of flipbooks ? Object.keys(FLIPBOOK_SHEETS) : []) {
+    pending.push((async () => {
+      const texture = await load(flipbookSheetPath(id), id, 'flipbook', THREE.SRGBColorSpace, 2);
+      texture.userData.spacefaceFlipbook = true;
+      flipbookTextures[id] = texture;
+    })());
+  }
+  const results = await Promise.allSettled(pending);
+  const failure = results.find((result) => result.status === 'rejected');
+  if (failure || signal?.aborted) {
+    dispose();
+    signal?.throwIfAborted();
+    throw failure.reason;
+  }
+  return Object.freeze({
+    thrusterTextures: Object.freeze(thrusterTextures),
+    flipbookTextures: flipbookTextures && Object.freeze(flipbookTextures),
+    owns: (texture) => owned.has(texture),
+    dispose,
+  });
 }
 
 // ---- pool caps by particle-quality setting (spec: low/med/high -> 1500/3000/4000) ----
@@ -933,6 +995,7 @@ const DOCTRINE_TELL_KIND = Object.freeze({
   TETHER: 'tether',
   CHARGE: 'charge',
   DETONATOR: 'detonator',
+  PACK_CALL: 'pack_call',
   GENERIC: 'generic',
 });
 // 30 ticks @ 60 Hz = 0.5s; floor keeps a readable window even if payload omits durationTicks.
@@ -1438,6 +1501,7 @@ export const vfx = {
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
+    this._vfxTextures = ctx.vfxTextures || null;
     this._t = 0;
     this._scene = null;
     this._ambientFixtureReads = null;
@@ -2061,6 +2125,8 @@ export const vfx = {
     this._explosionRupture = null;
     invokeVfxDisposer(this._tetherWebFx, 'Snarl cables');
     this._tetherWebFx = null;
+    invokeVfxDisposer(this._rockCue, 'rock cue line');
+    this._rockCue = null;
     invokeVfxDisposer(this._npcCableFx, 'NPC cables');
     this._npcCableFx = null;
     // The gyre presentation holds ShaderMaterials/geometries/a lump pool + a scene handle —
@@ -2079,7 +2145,7 @@ export const vfx = {
     this._overflowJets = null;
     invokeVfxCall(this._disposeEnergy, this, 'energy resources');
 
-    const disposeState = createVfxDisposeState();
+    const disposeState = createVfxDisposeState(this._vfxTextures);
     disposeVfxRoot(this._shardMesh, disposeState);
     disposeVfxRoot(this._trailStreakPool && this._trailStreakPool.mesh, disposeState);
     for (const bucket of spriteBucketValues(this._spriteBatches)) {
@@ -2117,6 +2183,7 @@ export const vfx = {
     disposeVfxRoot(this._dockingCradle && this._dockingCradle.mesh, disposeState);
     disposeVfxRoot(this._stormZones && this._stormZones.mesh, disposeState);
     disposeVfxRoot(this._dockApproach && this._dockApproach.mesh, disposeState);
+    disposeVfxRoot(this._freightLane && this._freightLane.mesh, disposeState);
     disposeVfxRoot(this._apronFlood && this._apronFlood.mesh, disposeState);
     disposeVfxRoot(this._salvageLamp && this._salvageLamp.mesh, disposeState);
 
@@ -2279,6 +2346,7 @@ export const vfx = {
     this.state = null;
     this.bus = null;
     this.helpers = null;
+    this._vfxTextures = null;
     return true;
   },
 
@@ -2337,6 +2405,7 @@ export const vfx = {
     );
     for (const root of arcadeRoots || []) add(root);
     add(this._tetherWebFx?.mesh);
+    add(this._rockCue?.mesh);
     add(this._npcCableFx?.group);
     const presenterRoots = this._weaponPresenter && (
       this._weaponPresenter.getOwnerRoots?.() || this._weaponPresenter.getMeshes?.()
@@ -2401,6 +2470,8 @@ export const vfx = {
     addProvider(this._arcadeStructural);
     addProvider(this._weaponPresenter);
     addProvider(this._openingPlayerPlasma);
+    // The cooked ribbon is parked outside the live scene until we reuse it or close.
+    add(this._openingRibbonExemplar?.getMesh?.());
     if (this._energy) {
       addProvider(this._energy.ceresWorkfleet?.plume);
       addProvider(this._energy.latchNine?.plume);
@@ -2705,7 +2776,7 @@ export const vfx = {
     // Engine jets/history keep their dedicated owners; discrete event effects use this pool.
     this._spr = []; // parallel CPU state
     this._spriteBatches = createInstancedSpriteBuckets(
-      scene, SPRITE_CAP,
+      scene, SPRITE_CAP, undefined, undefined, undefined, undefined, this._vfxTextures?.flipbookTextures,
     );
     // Gas / smoke / dust: combustion aftermath, fracture dust, coolant venting and environmental
     // particulate, each playing its own offline-baked density film. It owns the MATTER only -
@@ -2924,7 +2995,7 @@ export const vfx = {
       if (name === 'ai:telegraph') continue;
       add(name, (p) => this._onActionVfx(name, p));
     }
-    add('ai:telegraph', (p) => this._ensurePowerFx()?.telegraph(p, this.state));
+    add('ai:telegraph', (p) => this._ensurePowerFx()?.telegraph(p, this.state), { committedPresentation: true });
     // FB-073 — undock also plays the docking cradle backwards (brackets release, chevrons run
     // outbound over the same 0.28 s fade). The ACTION_VFX_EVENTS row above owns the vent
     // primitive; this subscription is the cradle hologram's half of the same departure.
@@ -2966,8 +3037,8 @@ export const vfx = {
     add('tether:released', (p) => this._onTetherRelease(p));
     add('tether:releaseRated', (p) => this._onTetherReleaseRated(p));
     add('tether:broken', (p) => { this._onTetherSnap(p); this._onArcadeCausalReceipt('tether:broken', p); });
-    add('combat:fire', (p) => this._onFire(p));
-    add('combat:beamStop', (p) => this._onBeamStop(p));
+    add('combat:fire', (p) => this._onFire(p), { committedPresentation: true });
+    add('combat:beamStop', (p) => this._onBeamStop(p), { committedPresentation: true });
     add('projectile:hit', (p) => this._onProjectileHit(p));
     add('projectile:bank', (p) => this._onArcadeBankShot(p, 'projectile:bank'));
     add('projectile:ricochet', (p) => this._onArcadeBankShot(p, 'projectile:ricochet'));
@@ -3157,7 +3228,8 @@ export const vfx = {
     // Hull-burst shockwave sweep: each body the sim front overtakes answers with one
     // small surface read — the wave becomes a sequence of responses, nearest first.
     add('combat:shockwavePass', (p) => this._onShockwavePass(p));
-    add('ai:telegraph', (p) => this._onAiTelegraph(p));
+    add('ai:telegraph', (p) => this._onAiTelegraph(p), { committedPresentation: true });
+    add('ai:doctrinePhase', (p) => this._onDoctrineTellPhase(p), { committedPresentation: true });
     add('ai:flee', (p) => this._onAiFlee(p));
     add('ai:formationBroken', (p) => this._onAiFormationBroken(p));
     add('presentation:cue', (p) => this._onDirectMiningPresentationCue(p));
@@ -3835,7 +3907,9 @@ export const vfx = {
     return getEngineProfileBase(this._engineProfileIdFor(e));
   },
   _muzzleProfile(p, owner) {
-    const meta = p && p.ownerId != null ? this._entityMeshMeta(p.ownerId) : null;
+    const exactMesh = p?.ownerGeneration == null || this.state.render?.meshes?.get(p.ownerId)
+      ?.userData?.presentationOccupantGeneration === p.ownerGeneration;
+    const meta = p && p.ownerId != null && exactMesh ? this._entityMeshMeta(p.ownerId) : null;
     const idx = Number.isFinite(p && p.hardpointIdx) ? p.hardpointIdx : 0;
     const weaponPartId = meta ? partIdFromSlotUrls(meta.slots, 'weapon', idx) : null;
     const profile = resolveMuzzleProfile(p && p.weaponId, weaponPartId);
@@ -4206,7 +4280,7 @@ export const vfx = {
   _initCombatBeams() {
     if (!this._scene || this._combatBeams) return;
     this._combatBeams = new PersistentCombatBeamPool(THREE, {
-      maxBeams: 16,
+      maxBeams: ACTIVE_COMBAT_BEAM_CAPACITY,
       timeoutS: 0.14,
       scene: this._scene,
     });
@@ -4221,8 +4295,8 @@ export const vfx = {
         const owner = this._ent(entry.ownerId);
         if (!owner || owner.alive === false || (entry.sourceLife != null && owner.occupantGeneration !== entry.sourceLife)) return null;
         const alpha = this._renderInterpolationAlpha();
-        presentedAnchorXZ(owner, alpha, beamPose);
-        const yaw = presentedAnchorRot(owner, alpha);
+        presentedAnchorXZ(owner, alpha, beamPose, -1, this.state);
+        const yaw = presentedAnchorRot(owner, alpha, -1, this.state);
         const c = Math.cos(yaw), s = Math.sin(yaw);
         beamPose.x += c * entry.sourceLocalForward - s * entry.sourceLocalSide;
         beamPose.z += s * entry.sourceLocalForward + c * entry.sourceLocalSide;
@@ -4233,8 +4307,8 @@ export const vfx = {
         } else if (entry.contactId != null && Number.isFinite(entry.contactLocalX)) {
           const victim = this._ent(entry.contactId);
           if (victim && victim.alive !== false && (entry.contactLife == null || victim.occupantGeneration === entry.contactLife)) {
-            presentedAnchorXZ(victim, alpha, targetPose);
-            const a = presentedAnchorRot(victim, alpha);
+            presentedAnchorXZ(victim, alpha, targetPose, -1, this.state);
+            const a = presentedAnchorRot(victim, alpha, -1, this.state);
             beamPose.toX = targetPose.x + Math.cos(a) * entry.contactLocalX - Math.sin(a) * entry.contactLocalZ;
             beamPose.toZ = targetPose.z + Math.sin(a) * entry.contactLocalX + Math.cos(a) * entry.contactLocalZ;
           }
@@ -4250,8 +4324,11 @@ export const vfx = {
       }
       const helpers = this.helpers;
       if (!helpers || typeof helpers.socketWorldPose !== 'function') return null;
+      if (entry.ownerGeneration != null && this.state.render?.meshes?.get(entry.ownerId)
+          ?.userData?.presentationOccupantGeneration !== entry.ownerGeneration) return null;
       return helpers.socketWorldPose(entry.ownerId, WEAPON_SOCKET_NAME);
     };
+    this._packetBeamProfile = (beam) => this._muzzleProfile(beam, weaponReceiptOwner(this.state, beam));
     this._scene.add(this._combatBeams.group);
   },
 
@@ -4269,6 +4346,9 @@ export const vfx = {
       debris: () => (this._weaponPresenter && this._weaponPresenter.quarks) || null,
     });
     this._tetherWebFx = new TetherWebFx(this._scene, this._combatBeamLocalizer);
+    // OVH-08: the Kick-gun rock cue chalk line mounts on the same scene/cursor feed as the
+    // massline presentations — one preallocated line, hidden whenever no cue is honest.
+    this._rockCue = new RockCuePresentation(this._scene);
     this._bindArcadeContextLoss();
   },
 
@@ -4329,7 +4409,7 @@ export const vfx = {
     if (!this._scene) return;
     const pos = this._posFrom(p, p.targetId);
     if (!pos) return;
-    const tgt = this._ent(p.targetId);
+    const tgt = collisionVisualEntity(this, p.targetId, p.targetGeneration);
     // OVH-06b: the struck hull flashes for two frames (a hit on bare hull or armor; a held shield
     // answers with its own ripple instead). One slot write, no allocation.
     if (tgt && (p.hullHit || p.armorHit) && p.weaponId !== 'wpn_incinerator_m' && bodyHitEnabled()) {
@@ -4545,14 +4625,17 @@ export const vfx = {
       // round punches THROUGH and out the far side, a short white core marks the breach, and the
       // contact light wears the `mortal` severity. The ordinary breach vent above still draws —
       // this is the exclamation mark on it, not a replacement.
-      if (isMortalBlowContact(p)) {
+      // W1: a non-lethal pierce-through reads with the same blow-through evidence a mortal kill
+      // gets — the streak and exit spall — while the white breach core stays mortal-only. The exit
+      // axis prefers the tagged bolt direction so the streak rides the true line of flight.
+      if (isMortalBlowContact(p) || p.pierceThrough === true) {
         const victimRadius = (tgt && tgt.radius) || 8;
         resolveMortalBlowPlan({
           targetRadius: victimRadius,
           amount: Number(p.amount) || 0,
           overkill: Math.max(0, (Number(p.amount) || 0) - (Number(p.before && p.before.hull) || 0)),
-          normalX: nx,
-          normalZ: nz,
+          normalX: p.pierceDir && Number.isFinite(p.pierceDir.x) ? p.pierceDir.x : nx,
+          normalZ: p.pierceDir && Number.isFinite(p.pierceDir.z) ? p.pierceDir.z : nz,
           approachX: p.approach && Number(p.approach.x),
           approachZ: p.approach && Number(p.approach.z),
         }, _mortalBlowPlan);
@@ -4570,6 +4653,8 @@ export const vfx = {
           this._impactParticleCone(exitXw, exitZw, Math.atan2(ez, ex), 0.6, 18, 44, 6,
             0.2, 0.6, '#f6ead2', '#514c46', 1.6);
         }
+      }
+      if (isMortalBlowContact(p)) {
         if (!this._isReduced()) {
           // White core at the breach. Its life is authored to burn out as the overload flare
           // window (0.4 s) opens, so the two reads hand off instead of stacking.
@@ -5370,7 +5455,7 @@ export const vfx = {
     if (entities && typeof entities.get === 'function') {
       bindKillStreak(layer.handoff, entities, now, indexedTypeScan(this.state, 'wrecks'));
     }
-    layer.update(now, (id) => this._ent(id), this._isReduced(), entities);
+    layer.update(now, (id, generation) => collisionVisualEntity(this, id, generation), this._isReduced(), entities);
   },
 
   _noteHullScarFromContact(p, tx, tz, severity) {
@@ -5378,11 +5463,17 @@ export const vfx = {
     if (!layer || !p || !p.pos) return;
     const ids = [p.aId, p.bId, p.targetId, p.otherId];
     let hull = null;
+    let generation = null;
     for (let i = 0; i < ids.length; i++) {
-      const ent = this._ent(ids[i]);
+      const id = ids[i];
+      if (id == null) continue;
+      const life = (id === p.targetId ? p.targetGeneration : id === p.otherId ? p.otherGeneration : null)
+        ?? (id === p.aId ? p.aGeneration : id === p.bId ? p.bGeneration : null);
+      const ent = collisionVisualEntity(this, id, life);
       if (!ent || !ent.pos || ent.alive === false) continue;
       if (ent.type === 'ship' || ent.type === 'drone' || ent.type === 'wreck' || ent.type === 'station') {
         hull = ent;
+        generation = life;
         break;
       }
     }
@@ -5390,6 +5481,7 @@ export const vfx = {
     const local = hullLocalHit(hull, p.pos.x, p.pos.z, tx, tz);
     layer.noteScar({
       hullId: hull.id,
+      hullGeneration: generation,
       lx: local.lx,
       lz: local.lz,
       tx: local.tx,
@@ -6231,6 +6323,19 @@ export const vfx = {
           local.x, 0.4, local.z, entry?.dirX || 1, 0.25, entry?.dirZ || 0,
           Math.min(24, Math.max(8, Math.round(radius))), sourceMaterial,
         );
+        // The dust lags behind the cleavage fan by design (mineral law); a shot-killed rock
+        // owns the same dispersal the mining shatter plays, seeded off the entry serial.
+        if (this._gas && entry) {
+          const seed = explosionPattern01(entry.serial, 'rupture', 0, 71);
+          this._gas.emitFractureDust({
+            x: pos.x, y: 0.3, z: pos.z,
+            heading: Math.atan2(entry.dirZ || 0, entry.dirX || 1) + (seed - 0.5) * 1.4,
+            severity: 0.95,
+            scale: radius * 2.0,
+            seed,
+            occluderX: pos.x, occluderY: 0, occluderZ: pos.z, occluderRadius: radius * 0.7,
+          });
+        }
       } else if (!krakenPieces && sourceMaterial !== 'fuel') {
         this._weaponPresenter.quarks.spawnExplosion(
           local.x, 0.4, local.z,
@@ -7406,6 +7511,8 @@ export const vfx = {
       wasActive: false,
       lastSourceId: null,
       lastTargetId: null,
+      lastSourceGeneration: null,
+      lastTargetGeneration: null,
       lastAttachmentId: null,
       lastRemote: false,
       endpointScratch: {
@@ -8401,6 +8508,8 @@ export const vfx = {
   _initMonofilamentBlade() {
     if (!this._scene || this._monofilamentBlade) return;
     this._monofilamentBlade = createMonofilamentBlade(this._scene);
+    this._monofilamentBlade.writeEndpoints = (source, target, remote, out, alpha) =>
+      writeTetherVisualEndpoints(source, target, remote, out, alpha, this.state);
   },
 
   _resetMonofilamentBlade() {
@@ -8421,7 +8530,7 @@ export const vfx = {
       player,
       this._ent,
       this,
-      writeTetherVisualEndpoints,
+      this._monofilamentBlade.writeEndpoints,
       this._renderInterpolationAlpha,
       this._toLocalXZ,
       resolveMasslineAccessibilityPolicy,
@@ -9482,24 +9591,41 @@ export const vfx = {
       masslineReleaseFlashReduced(this.state?.settings));
   },
 
+  readWindowRecoveryLine() {
+    const cable = this._tetherCable;
+    if (!cable?.wasActive) return null;
+    return { id: cable.lastAttachmentId, source: cable.lastSourceId, sourceLife: cable.lastSourceGeneration,
+      target: cable.lastTargetId, targetLife: cable.lastTargetGeneration,
+      roots: [cable.mesh, cable.glow, cable.band, cable.anchorCore] };
+  },
+
   _updateTetherCable(dt) {
     const cable = this._tetherCable;
     if (!cable) return;
+    const committed = this.state.render?.combatLine;
     const playerTether = this.state.player && this.state.player.tether;
     const remoteTether = this.state.player && this.state.player.remoteMassline;
-    const remote = !!(remoteTether && remoteTether.active
-      && remoteTether.sourceId != null && remoteTether.targetId != null);
-    const tether = remote ? remoteTether : playerTether;
-    const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(this.state.playerId);
-    const source = remote ? this._ent(tether.sourceId) : player;
+    const remote = committed?.managed ? committed.tether?.remote === true
+      : !!(remoteTether && remoteTether.active && remoteTether.sourceId != null && remoteTether.targetId != null);
+    const tether = committed?.managed ? committed.tether : remote ? remoteTether : playerTether;
+    const player = representativePlayer(this.state)
+      || (this.helpers && this.helpers.player ? this.helpers.player() : this._ent(this.state.playerId))
+      || (committed?.managed && !remote ? tether?.source : null);
+    const source = committed?.managed && tether ? committedLineEntity(this.state, tether.source)
+      : remote ? this._ent(tether.sourceId) : player;
     const active = !!(tether && tether.active && player && player.alive && source && source.alive);
-    const target = active ? this._ent(tether.targetId) : null;
+    const target = active ? (committed?.managed ? committedLineEntity(this.state, tether.target)
+      : exactLineEntity(this, tether.targetId, tether.targetGeneration)) : null;
     const live = active && target && target.alive;
     const sourceId = live ? source.id : null;
     const targetId = live ? target.id : null;
+    const sourceGeneration = live ? source.occupantGeneration ?? null : null;
+    const targetGeneration = live ? target.occupantGeneration ?? null : null;
     const attachmentId = live && tether.attachmentId != null ? tether.attachmentId : null;
     const identityChanged = live && (cable.lastSourceId !== sourceId
       || cable.lastTargetId !== targetId
+      || cable.lastSourceGeneration !== sourceGeneration
+      || cable.lastTargetGeneration !== targetGeneration
       || cable.lastAttachmentId !== attachmentId
       || cable.lastRemote !== remote);
 
@@ -9508,6 +9634,8 @@ export const vfx = {
       cable.fadeRate = TETHER_RELEASE_FADE_RATE;
       cable.lastSourceId = sourceId;
       cable.lastTargetId = targetId;
+      cable.lastSourceGeneration = sourceGeneration;
+      cable.lastTargetGeneration = targetGeneration;
       cable.lastAttachmentId = attachmentId;
       cable.lastRemote = remote;
     }
@@ -9522,9 +9650,14 @@ export const vfx = {
       if (cable.mesh.visible) setTetherCableVisible(cable, false);
       return;
     }
-    const sourceEnt = live ? source : this._ent(cable.lastSourceId);
-    const anchorEnt = live ? target : this._ent(cable.lastTargetId);
-    if (!sourceEnt || !anchorEnt) { setTetherCableVisible(cable, false); return; }
+    const sourceEnt = live ? source : exactLineEntity(this, cable.lastSourceId, cable.lastSourceGeneration);
+    const anchorEnt = live ? target : exactLineEntity(this, cable.lastTargetId, cable.lastTargetGeneration);
+    if (!sourceEnt || !anchorEnt
+      || (cable.lastSourceGeneration != null && sourceEnt.occupantGeneration !== cable.lastSourceGeneration)
+      || (cable.lastTargetGeneration != null && anchorEnt.occupantGeneration !== cable.lastTargetGeneration)) {
+      setTetherCableVisible(cable, false);
+      return;
+    }
     const bolusStyle = live && !remote && anchorEnt.data?.bolus?.role === 'uvula'
       ? bolusCableStyle(this.state) : null;
 
@@ -9535,7 +9668,7 @@ export const vfx = {
     // Chord math stays galactic-global; mesh buffer writes are frame-local.
     const endpoints = cable.endpointScratch;
     if (!writeTetherVisualEndpoints(sourceEnt, anchorEnt, cable.lastRemote, endpoints,
-      this._renderInterpolationAlpha())) {
+      this._renderInterpolationAlpha(), this.state)) {
       setTetherCableVisible(cable, false);
       return;
     }
@@ -10100,14 +10233,19 @@ export const vfx = {
   // fallback rungs so the tumble's arcs/shards read the same unoriented axis, victim extent,
   // and momentum whichever presentation layer accepted the receipt.
   _fillCollisionStructuralReq(p) {
-    const victim = this._ent(p.targetId);
-    const axisAngle = this._collisionContactAxis(p);
+    const victim = collisionVisualEntity(this, p.targetId, p.targetGeneration);
+    const velocity = victim?.vel ?? p.targetVelocity ?? p.presentation?.targetVelocity;
+    const normal = p.normal ?? p.presentation?.normal;
+    const exactReceipt = p.targetGeneration != null || p.otherGeneration != null;
+    const axisAngle = exactReceipt
+      ? (Math.hypot(normal?.x, normal?.z) > 1e-8 ? this._collisionContactAxis({ normal }) : 0)
+      : this._collisionContactAxis(p);
     const req = _arcadeStructuralBurstReq;
     req.x = p.pos.x;
     req.z = p.pos.z;
     req.y = NaN;
     req.classId = 'ordinary';
-    req.radius = Math.max(2, Number(victim && victim.radius) || 6);
+    req.radius = Math.max(2, Number(victim?.radius ?? p.targetRadius) || 6);
     // SFQ-B183 — a signed throw rides the burst's directional channel (hasDir = 1); the unsigned
     // axis keeps the unoriented read, exactly as before.
     const reqThrow = collisionThrowRead(p);
@@ -10120,9 +10258,9 @@ export const vfx = {
       req.dirZ = Math.sin(axisAngle);
       req.hasDir = 0;
     }
-    req.velX = victim && victim.vel && Number.isFinite(victim.vel.x) ? victim.vel.x : 0;
-    req.velY = victim && victim.vel && Number.isFinite(victim.vel.y) ? victim.vel.y : 0;
-    req.velZ = victim && victim.vel && Number.isFinite(victim.vel.z) ? victim.vel.z : 0;
+    req.velX = Number.isFinite(velocity?.x) ? velocity.x : 0;
+    req.velY = Number.isFinite(velocity?.y) ? velocity.y : 0;
+    req.velZ = Number.isFinite(velocity?.z) ? velocity.z : 0;
     req.victimId = p.targetId;
     req.axisAngle = axisAngle;
     req.magnitude = collisionImpactMagnitude(p);
@@ -11884,7 +12022,9 @@ export const vfx = {
     }
     this._tetherWebFx?.update(this.state);
     this._npcCableFx?.update(this.state);
+    this._rockCue?.update(this.state);
     if (this._combatBeams) {
+      this._combatBeams.applyCombatFrame(this.state.render?.combatBeams, this._t, this._packetBeamProfile);
       // Quiet open-flight residual after #91: call site still paid camDist +
       // resolveVfxAccessibilityProfile + worldSizeForPixels every tick while
       // activeCount===0 (pool update already early-outs). Skip prep while empty;
@@ -12573,6 +12713,8 @@ export const vfx = {
     const cable = this._tetherCable;
     if (!cable) return false;
     if (cable.fade > 0.001) return true;
+    const committed = this.state.render?.combatLine;
+    if (committed?.managed) return committed.tether !== null;
     const tether = this.state.player && this.state.player.tether;
     const remote = this.state.player && this.state.player.remoteMassline;
     return !!((tether && tether.active) || (remote && remote.active));
@@ -13478,7 +13620,7 @@ export const vfx = {
     if (!this._scene) return;
     // Fresh systems are not yet cold-published; allow the next hide to reset once.
     this._energyQuietHidden = false;
-    const textures = loadKestrelThrusterTextures();
+    const textures = this._vfxTextures?.thrusterTextures ?? loadKestrelThrusterTextures();
     const fleet = new FamilyProductionFleet(THREE, {
       textures,
       maxShips: FLEET_MAX_SHIPS,
@@ -16805,7 +16947,7 @@ if (_isProjectileTrailGateImport()) {
   }
 }
 
-export function createVfxPrecompileSalvo() {
+export function createVfxPrecompileSalvo({ vfxTextures } = {}) {
   const group = new THREE.Group();
   group.name = 'SF_Precompile_VFX_Salvo';
   group.add(createForceSurfacePrecompileMesh());
@@ -16853,7 +16995,9 @@ export function createVfxPrecompileSalvo() {
   seamMarkers.mesh.position.set(0, 0.1, -7);
   group.add(seamMarkers.mesh);
 
-  const spriteBatches = createInstancedSpriteBuckets(group, 6);
+  const spriteBatches = createInstancedSpriteBuckets(
+    group, 6, undefined, undefined, undefined, undefined, vfxTextures?.flipbookTextures,
+  );
   resetInstancedSpriteBuckets(spriteBatches);
   writeInstancedSprite(spriteBatches, false, {
     x: -3, y: 1.5, z: -6, scale: 5, opacity: 0.8, roll: 0, r: 1, g: 0.85, b: 0.5,
@@ -16959,7 +17103,7 @@ export function createVfxPrecompileSalvo() {
   // trail immediately, then compiles plume layers on the first real burn — and a late compile
   // can leave the pilot with no propulsion feedback. Recipe-driven so startup and live draw
   // cannot silently drift apart.
-  const thrusterTextures = loadKestrelThrusterTextures();
+  const thrusterTextures = vfxTextures?.thrusterTextures ?? loadKestrelThrusterTextures();
   const packs = listThrusterRecipePacks();
   for (let i = 0; i < packs.length; i++) {
     const pack = packs[i];
@@ -17218,12 +17362,13 @@ function invokeVfxCall(fn, receiver, label) {
   }
 }
 
-function createVfxDisposeState() {
+function createVfxDisposeState(vfxTextures) {
   return {
     roots: new Set(),
     geometries: new Set(),
     materials: new Set(),
     textures: new Set(),
+    vfxTextures,
   };
 }
 
@@ -17246,7 +17391,9 @@ function disposeVfxRoot(root, state) {
         const value = uniform && uniform.value;
         if (value && value.isTexture === true && !state.textures.has(value)) {
           state.textures.add(value);
-          invokeVfxDisposer(value, 'texture');
+          if (!state.vfxTextures?.owns(value) && !isCachedFlipbookTexture(value)) {
+            invokeVfxDisposer(value, 'texture');
+          }
         }
       }
       invokeVfxDisposer(entry, 'material');
@@ -17356,6 +17503,28 @@ function sameTetherIdentity(a, b) {
   return a === b || (a != null && b != null && String(a) === String(b));
 }
 
+function collisionVisualEntity(owner, id, generation) {
+  if (generation == null) return owner._ent(id);
+  const actor = representativeActorForId(owner.state, id);
+  if (actor) return actor.occupantGeneration === generation ? actor : null;
+  const entity = owner._ent(id);
+  return entity?.occupantGeneration === generation && entity.alive !== false
+    && !structuralActorIsSuperseded(owner.state, entity) ? entity : null;
+}
+
+function exactLineEntity(owner, id, generation) {
+  const actor = representativeActorForId(owner.state, id);
+  if (actor && (generation == null || actor.occupantGeneration === generation)) return actor;
+  const legacy = owner._ent(id);
+  return legacy && (generation == null || legacy.occupantGeneration === generation) ? legacy : null;
+}
+
+function committedLineEntity(state, endpoint) {
+  const actor = representativeActorForId(state, endpoint.id);
+  return actor?.worldEpoch === endpoint.worldEpoch && actor.occupantGeneration === endpoint.occupantGeneration
+    ? actor : endpoint;
+}
+
 // Writes the exact galactic-global cable endpoints used by both the live mesh and break VFX.
 // The caller owns `out`; the frame update therefore stays allocation-free.
 const TETHER_SOURCE_ANCHOR = { x: 0, z: 0 };
@@ -17368,10 +17537,10 @@ const TETHER_TARGET_ANCHOR = { x: 0, z: 0 };
  * hull and sawtooths against it every tick (the visible detach-and-stab on a taut line). Statics
  * and teleports fall through to the live pose; see presentedAnchor.js.
  */
-export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 1) {
+export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 1, state = null) {
   if (!source || !target || !out || !source.pos || !target.pos) return false;
-  presentedAnchorXZ(source, alpha, TETHER_SOURCE_ANCHOR);
-  presentedAnchorXZ(target, alpha, TETHER_TARGET_ANCHOR);
+  presentedAnchorXZ(source, alpha, TETHER_SOURCE_ANCHOR, -1, state);
+  presentedAnchorXZ(target, alpha, TETHER_TARGET_ANCHOR, -1, state);
   const sourceX = TETHER_SOURCE_ANCHOR.x;
   const sourceZ = TETHER_SOURCE_ANCHOR.z;
   const targetX = TETHER_TARGET_ANCHOR.x;
@@ -17390,7 +17559,7 @@ export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 
     ax = sourceX + (sourceDx / sourceDistance) * sourceRadius * 0.88;
     az = sourceZ + (sourceDz / sourceDistance) * sourceRadius * 0.88;
   } else {
-    const rot = presentedAnchorRot(source, alpha);
+    const rot = presentedAnchorRot(source, alpha, -1, state);
     const noseRadius = Number.isFinite(source.radius) && source.radius > 0 ? source.radius : 6;
     ax = sourceX + Math.cos(rot) * noseRadius;
     az = sourceZ + Math.sin(rot) * noseRadius;
@@ -17421,39 +17590,6 @@ export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 
   out.chord = chord;
   out.targetRadius = targetRadius;
   return true;
-}
-
-function tetherVisualRadius(entity) {
-  const data = entity && entity.data || {};
-  if (entity && entity.type === 'station') {
-    const explicit = Number(data.masslineRadius);
-    if (Number.isFinite(explicit) && explicit > 0) return Math.max(24, explicit);
-    for (const value of [data.visualRadius, data.stationRadius, data.placeRadius, data.dockRadius, entity && entity.radius]) {
-      const n = Number(value);
-      if (Number.isFinite(n) && n > 0) {
-        // dockRadius is the interact bubble; using it as a hull radius pushes station masslines
-        // past the authored model so the cable appears latched to empty space.
-        return Math.max(24, n * 0.62);
-      }
-    }
-    return 24;
-  }
-  const candidates = [
-    data.masslineRadius,
-    data.visualRadius,
-    data.dockRadius,
-    data.stationRadius,
-    data.placeRadius,
-    entity && entity.radius,
-  ];
-  for (const value of candidates) {
-    const n = Number(value);
-    if (Number.isFinite(n) && n > 0) {
-      const minimum = entity && entity.type === 'station' ? 24 : 3.5;
-      return Math.max(minimum, n);
-    }
-  }
-  return 4;
 }
 
 // ore/commodity -> tint (cosmetic; falls back to a warm amber)

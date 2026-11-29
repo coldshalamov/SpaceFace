@@ -89,16 +89,18 @@ const residencyUrgentBatchChains = new WeakMap();
 // every already-resident map, so a stamp recorded after a successful upload skips the
 // whole slice. texture.needsUpdate bumps texture.version, so any real re-upload request
 // invalidates the stamp; weak texture keys keep the stamp off userData (a texture.clone()
-// cannot inherit a stale stamp) and the renderer key keeps contexts honest.
+// cannot inherit a stale stamp). The context and Three property store identify the
+// renderer's current set of GL objects.
 const textureUploadVersions = new WeakMap();
 
-function textureUploadVersionMap(renderer) {
-  let map = textureUploadVersions.get(renderer);
-  if (!map) {
-    map = new WeakMap();
-    textureUploadVersions.set(renderer, map);
+function currentTextureUploadVersions(renderer, gl = renderer?.getContext?.(), properties = renderer?.properties) {
+  const stamp = textureUploadVersions.get(renderer);
+  if (!stamp) return null;
+  if (stamp.gl !== gl || stamp.properties !== properties || gl?.isContextLost?.() === true) {
+    textureUploadVersions.delete(renderer);
+    return null;
   }
-  return map;
+  return stamp.versions;
 }
 
 /**
@@ -107,7 +109,7 @@ function textureUploadVersionMap(renderer) {
  * releaseSharedImageSource consults it per dedupe user before freeing the canonical payload.
  */
 export function textureGpuResident(texture, renderer) {
-  const map = textureUploadVersions.get(renderer);
+  const map = currentTextureUploadVersions(renderer);
   if (!map || map.get(texture) !== texture.version) return false;
   if (!isPackageTextureDetached(texture)) return true;
   const properties = renderer && renderer.properties;
@@ -446,7 +448,7 @@ export function* collectUnresidentInstancedDrawablesSteps(subjects, sliceEvery =
  * meshes that reuse them stay instantly drawable; only meshes that would pay a real
  * upload inside the presented pass report unready.
  */
-export function hasUnresidentGeometry(root) {
+export function hasUnresidentGeometry(root, { allowPendingInstanceUpdates = false } = {}) {
   if (!root) return false;
   const options = { includeEmpty: true };
   const unresident = (object) => {
@@ -460,7 +462,12 @@ export function hasUnresidentGeometry(root) {
         && !(Number(object.instanceMatrix && object.instanceMatrix.count) > 0)) return false;
     // A capacity/version the instance proof has never covered still uploads at bind even
     // when the shared vertex geometry is stamped.
-    if (instanceResidencyReason(object)) return true;
+    const instanceReason = instanceResidencyReason(object);
+    // A detached package pool prepares capacity before activation writes its first live pose.
+    // Its provisional matrices can change while the upload queue settles.
+    if (instanceReason && !(allowPendingInstanceUpdates && instanceReason === 'instanced-version'
+        && object.parent == null && object.count === 0
+        && object.userData?.spacefacePackageAdmissionPending === true)) return true;
     if (!geometryGpuResident(object.geometry)) return true;
     const tiers = object.userData?.spacefaceQualityTierGeometries;
     return Array.isArray(tiers) && tiers.some((geometry) => geometry
@@ -963,6 +970,9 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
             }
             try {
               applyResidencyRendererState(renderer, target);
+              if (typeof renderer.invalidateGeometryUpload === 'function') {
+                for (const geometry of batchGeometries) renderer.invalidateGeometryUpload(geometry);
+              }
               renderer.render(scene, camera);
               success = true;
               uploadSucceeded = true;
@@ -1075,6 +1085,23 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
   if (!renderer || typeof renderer.initTexture !== 'function') {
     return { skipped: true, reason: 'initTexture unavailable', textures: 0 };
   }
+  const adoptCurrent = options.adoptCurrentTextureUploads === true;
+  // Three recreates its property store on context restore, even when getContext()
+  // returns the same WebGL context object.
+  const contextProperties = renderer.properties;
+  const gl = renderer.getContext?.();
+  const contextCurrent = () => (
+    renderer.getContext?.() === gl && renderer.properties === contextProperties
+    && (adoptCurrent ? gl?.isContextLost?.() === false : gl?.isContextLost?.() !== true)
+  );
+  const current = () => !adoptCurrent || (contextCurrent() && options.isActive?.() !== false);
+  const assertCurrent = () => {
+    if (!current()) {
+      const phase = options.ignoreResidentStamps === true ? 'restore' : 'opening';
+      throw new Error(`Texture residency ${phase} was superseded`);
+    }
+  };
+  assertCurrent();
   const yieldToMain = typeof options.yieldToMain === 'function'
     ? options.yieldToMain
     : yieldToBrowser;
@@ -1109,6 +1136,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
   const releaseTextureLeases = retainPresentedTextureLeases(textures);
   const releaseTexturePhase = () => {
     releaseTextureLeases();
+    if (!current()) return;
     // Detachment attempted while our lease was held is deferred until this phase ends.
     // Other upload owners retain their own leases and the existing shared-source guards.
     for (const texture of textures) {
@@ -1121,11 +1149,27 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
   // Clones retain a copied package mark but are not canonical manifest entries. Rehydrating
   // that manifest alone leaves their own mip arrays empty; refill the exact upload subjects too.
   await refillPresentedCompressedUploads(textures, renderer);
-  // Context restore rebuilt every GL object, so stamps recorded against the dead context lie:
-  // that call site passes ignoreResidentStamps, and clearing the map makes the pass re-upload
-  // everything (matching the geometry spacefaceGpuResident handling) then stamp fresh.
+  assertCurrent();
+  // Restore explicitly discards old stamps. Opening adoption keeps unrelated current stamps,
+  // while the selected textures still need exact proof from Three's live upload cache.
   if (options.ignoreResidentStamps === true) textureUploadVersions.delete(renderer);
-  const uploadVersions = textureUploadVersionMap(renderer);
+  let uploadVersions = currentTextureUploadVersions(renderer, gl, contextProperties);
+  if (!uploadVersions) {
+    uploadVersions = new WeakMap();
+    textureUploadVersions.set(renderer, { gl, properties: contextProperties, versions: uploadVersions });
+  }
+  const resident = (texture) => {
+    if (typeof texture.version !== 'number' || texture.isVideoTexture === true
+        || texture.isExternalTexture === true) return false;
+    if (!adoptCurrent) return textureGpuResident(texture, renderer);
+    const record = contextProperties?.get?.(texture);
+    if (!record?.__webglTexture || record.__version !== texture.version) {
+      uploadVersions.delete(texture);
+      return false;
+    }
+    uploadVersions.set(texture, texture.version);
+    return true;
+  };
   const uploads = [];
   let residentTextures = 0;
   const count = textures.length;
@@ -1166,6 +1210,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
     return null;
   };
   for (let index = 0; index < count; index++) {
+    assertCurrent();
     if (hasDeadline && now() - startedAt >= deadlineMs) {
       hitDeadline = true;
       break;
@@ -1174,10 +1219,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
     // Video/external textures bypass three's version gate inside the upload path
     // (updateVideoTexture runs on every call; ExternalTexture refreshes __webglTexture),
     // so they always have live work and never take the residency stamp path.
-    if (typeof texture.version === 'number'
-      && texture.isVideoTexture !== true
-      && texture.isExternalTexture !== true
-        && textureGpuResident(texture, renderer)) {
+    if (resident(texture)) {
       // A stamped package texture may still carry its CPU mirror: detach is deferred while
       // dedupe siblings share its payload records, so retry the release — once this texture is
       // the entry's last live user the bytes can actually leave. F3 also attempts the shared
@@ -1212,13 +1254,13 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
     }
     const upload = () => {
       if (typeof options.beforeSubmit === 'function') options.beforeSubmit();
+      assertCurrent();
       if (hasDeadline && now() - startedAt >= deadlineMs) {
         hitDeadline = true;
         return;
       }
       // A sibling root can finish this shared texture while this unit waits for its turn.
-      if (typeof texture.version === 'number' && texture.isVideoTexture !== true
-          && texture.isExternalTexture !== true && textureGpuResident(texture, renderer)) {
+      if (resident(texture)) {
         residentTextures += 1;
         textureProgress.update(index + 1);
         return;
@@ -1227,6 +1269,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       let success = false;
       try {
         renderer.initTexture(texture);
+        assertCurrent();
         success = true;
       } finally {
         const durationMs = now() - started;
@@ -1270,6 +1313,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
     const outcome = await flushUploads();
     if (outcome) return { ...outcome, textures: uploads.length, uploads, residentTextures };
   }
+  assertCurrent();
   // All queued texture submissions have settled. Geometry uses texture-free proxies, so
   // completed texture mirrors need not overlap its census, compile and buffer uploads.
   releaseTexturePhase();
@@ -1281,6 +1325,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
   } else {
     geometryResidency = await prepareStartupGeometryResidency(renderer, subjects, {
       ...options,
+      ...(adoptCurrent && { isActive: current }),
       yieldToMain,
       onBlockingSlice,
       paceQueue,
@@ -1288,6 +1333,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
     });
   }
   await yieldToMain();
+  assertCurrent();
   if (hitDeadline) {
     // Soft-GPU opening cook must still freeze a receipt after a bounded upload slice.
     // Mark partial, but do not skip — callers that treat skipped as "abandon cook" would

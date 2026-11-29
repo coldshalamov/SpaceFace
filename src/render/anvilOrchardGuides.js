@@ -5,7 +5,7 @@ import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 import { ORCHARD_GEOMETRY as G } from '../data/anvilOrchardBody.js';
 import { isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
-import { listSelectableComponents } from '../systems/interactionDescriptors.js';
+import { projectOrchardSockets, readAuthoredSiteComponentBinding } from '../systems/orchardSocketProjection.js';
 
 const COMPONENT_IDS = Object.freeze(['orchard_socket_0', 'orchard_socket_1', 'orchard_socket_2']);
 
@@ -123,13 +123,13 @@ export function createOrchardWorkGuides(root) {
     if (components?.length === 3 && !changedSlot) {
       for (let i = 0; i < 3; i++) {
         const slot = row.sockets[i], component = components[i];
-        if (!slot || component.lotId !== slot.lotId || component.status !== slot.status
-          || component.operation !== slot.operation || component.handoff !== slot.handoff) { changedSlot = true; break; }
+        if (!slot || component.slot.lotId !== slot.lotId || component.slot.status !== slot.status
+          || component.slot.operation !== slot.operation || component.slot.handoff !== slot.handoff) { changedSlot = true; break; }
       }
     }
     if (!components || row !== lastRow || selectionId !== lastSelection
       || changedSlot || phase !== lastPhase || tick < lastTick || tick - lastTick >= 6) {
-      components = listSelectableComponents(state, frame);
+      components = readAuthoredSiteComponentBinding(state, frame) ? [] : projectOrchardSockets(state, frame) ?? [];
       lastTick = tick; lastRow = row; lastSelection = selectionId; lastPhase = phase;
     }
     if (components.length !== 3 || row.frameStatus !== 'intact') { hide(); return; }
@@ -138,17 +138,17 @@ export function createOrchardWorkGuides(root) {
       const entry = sockets[i], component = components[i], slot = row.sockets?.[i];
       // A stale projection must never keep a removed or changed lot lit between refreshes.
       const current = component && slot && component.componentId === COMPONENT_IDS[i]
-        && component.lotId === slot.lotId && component.status === slot.status
-        && component.operation === slot.operation && component.handoff === slot.handoff;
+        && component.slot.lotId === slot.lotId && component.slot.status === slot.status
+        && component.slot.operation === slot.operation && component.slot.handoff === slot.handoff;
       entry.marker.visible = !!(selectedFrame && current);
       if (!entry.marker.visible) continue;
       const chosen = selectionId === component.componentId;
       entry.line.material = chosen && component.inactiveReason === 'phase-ineligible'
-        && (component.status === 'stowed' || component.status === 'releasing') ? waiting
+        && (component.slot.status === 'stowed' || component.slot.status === 'releasing') ? waiting
         : chosen && component.active ? selected : component.active ? ready : inactive;
-      entry.progress.visible = chosen && component.operation === 'opening';
+      entry.progress.visible = chosen && component.slot.operation === 'opening';
       entry.progress.geometry.setDrawRange(0, Math.max(0, Math.min(30, slot.progress | 0)) * 2);
-      entry.marker.userData.guideStatus = component.status;
+      entry.marker.userData.guideStatus = component.slot.status;
       entry.marker.userData.guideSelected = chosen;
     }
     exit.visible = false;

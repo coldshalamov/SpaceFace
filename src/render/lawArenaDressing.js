@@ -98,6 +98,7 @@ const RELEASE_FLING_WU = 26;
 
 let _shared = null;
 let _millGrindTeeth = null;
+let _crusherJaw = null;
 
 // The authored nodes stay in simulation-world coordinates. Move their shared root into
 // the same frame as entity meshes, including when the presentation origin rebases.
@@ -181,6 +182,21 @@ function mesh(geo, mat, name) {
   m.castShadow = false;
   m.receiveShadow = false;
   return m;
+}
+
+// The teeth travel with the jaw and share its material and draw. Dimensions are in the unit
+// box's space; buildCrusherPress scales the finished mesh to the existing face dimensions.
+function crusherJawGeometry(boxGeo) {
+  if (_crusherJaw) return _crusherJaw;
+  const pieces = [boxGeo.clone()];
+  for (const z of [-0.36, -0.12, 0.12, 0.36]) {
+    pieces.push(boxGeo.clone().scale(0.38, 0.58, 0.095).translate(0.62, 0.02, z));
+  }
+  _crusherJaw = mergeGeometries(pieces);
+  for (const piece of pieces) piece.dispose();
+  _crusherJaw.userData.spacefaceSharedAsset = true;
+  _crusherJaw.name = 'sf-law-crusher-jaw';
+  return _crusherJaw;
 }
 
 /**
@@ -333,7 +349,7 @@ function buildCrusherPress(toy, sink) {
   addWorkLamp(root, { width: 2.4, height: 1.2, depth: 3, x: stroke + 8, y: 16.4, z: 0 });
   const jaw = new THREE.Group();
   jaw.name = 'law_crusher_jaw';
-  const face = mesh(shared.boxGeo, shared.plateMat, 'law_crusher_face');
+  const face = mesh(crusherJawGeometry(shared.boxGeo), shared.plateMat, 'law_crusher_face');
   face.scale.set(8, 16, 40);
   face.position.y = 7;
   jaw.add(face);

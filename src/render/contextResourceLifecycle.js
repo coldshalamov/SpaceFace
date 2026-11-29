@@ -15,9 +15,64 @@
 // recovery clears exactly this hold — never another system's.
 
 import { createTimeEffects } from '../core/timeEffects.js';
+import { clonePictureCanvas } from './windowCanvasParking.js';
 
 // Source key in the time-effects minimum ledger while the WebGL context is lost.
 export const CONTEXT_LOSS_TIME_EFFECT_SOURCE = 'webgl-context-loss';
+export const WEBGL_REPLACEMENT_GRACE_MS = 5_000;
+
+export function scheduleLostWebGlCanvasReplacement(lifecycle, { isCurrent, allocate, onFailure, onAdopt }) {
+  let timer = null;
+  let cancelled = false;
+  const scheduleAttempt = (attempt) => {
+    timer = lifecycle.setTimeout(() => {
+      timer = null;
+      if (cancelled || !isCurrent()) return;
+      let replacement;
+      let allocationError;
+      try { replacement = allocate(attempt); }
+      catch (error) { allocationError = error; }
+      if (replacement) {
+        onAdopt(replacement);
+      } else {
+        onFailure(allocationError);
+        if (attempt === 1 && !cancelled && isCurrent()) scheduleAttempt(2);
+      }
+    }, WEBGL_REPLACEMENT_GRACE_MS);
+  };
+  scheduleAttempt(1);
+  return () => {
+    cancelled = true;
+    lifecycle.clearTimeout(timer);
+    timer = null;
+  };
+}
+
+/** Prepare a fresh drawing surface while the existing game and input hold stay live. */
+export function replaceLostWebGlCanvas(renderer, contextAttributes) {
+  const previousCanvas = renderer?.domElement;
+  const parent = previousCanvas?.parentNode;
+  if (!parent || typeof parent.replaceChild !== 'function'
+      || typeof previousCanvas.cloneNode !== 'function'
+      || typeof renderer.replaceLostCanvas !== 'function'
+      || renderer.getContext?.()?.isContextLost?.() !== true) return null;
+
+  const canvas = clonePictureCanvas(previousCanvas);
+  const context = canvas.getContext('webgl2', contextAttributes);
+  if (!context) return null;
+  try {
+    if (previousCanvas.parentNode !== parent || !renderer.replaceLostCanvas(canvas, context)) return null;
+    parent.replaceChild(canvas, previousCanvas);
+    return { previousCanvas, canvas };
+  } finally {
+    // A rejected candidate can still hold a WebGL context. Release only that
+    // detached allocation, including a throw before the renderer adopted it.
+    if (renderer.domElement !== canvas && renderer.getContext?.() !== context) {
+      try { context.getExtension?.('WEBGL_lose_context')?.loseContext(); }
+      catch { /* best-effort release of an unadopted context */ }
+    }
+  }
+}
 
 export const WEBGL_DISPOSE_LISTENER_KINDS = Object.freeze([
   'instancedMeshes',
@@ -335,22 +390,77 @@ export function pauseSimForContextLoss(state) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return 0;
   const service = createTimeEffects(state);
   const prior = service.getEffectiveScale();
+  const render = state.render;
+  const recovery = render?.contextRecovery;
+  const alreadyHeld = recovery?.simPaused === true;
   service.set(CONTEXT_LOSS_TIME_EFFECT_SOURCE, { scale: 0 });
-  const recovery = state.render && typeof state.render === 'object' ? state.render.contextRecovery : null;
-  if (recovery && typeof recovery === 'object') recovery.simPaused = true;
+  if (recovery && typeof recovery === 'object') {
+    recovery.simPaused = true;
+    recovery.awaitingWorldSubmit = null;
+    recovery.lastWorldSubmit = null;
+  }
+  if (!alreadyHeld) render?.onGraphicsFlightHoldChanged?.(true);
   return prior;
 }
 
 /**
- * Release the context-loss hold after the GPU rebuild succeeds. Returns the effective scale after
- * the release so callers can confirm a surviving menu/pause hold (0) versus a resumed sim (1).
- * A failed rebuild must NOT call this: the picture is still dead, so the sim stays halted.
+ * Release the context-loss owner's hold at its presentation or teardown boundary.
+ * A failed rebuild cannot release it. Other owners' pause requests still apply.
  */
 export function resumeSimAfterContextRestore(state) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return 1;
   const service = createTimeEffects(state);
+  const render = state.render;
+  const recovery = render?.contextRecovery;
+  const held = recovery?.simPaused === true;
   service.clear(CONTEXT_LOSS_TIME_EFFECT_SOURCE);
-  const recovery = state.render && typeof state.render === 'object' ? state.render.contextRecovery : null;
-  if (recovery && typeof recovery === 'object') recovery.simPaused = false;
+  if (recovery && typeof recovery === 'object') {
+    recovery.simPaused = false;
+    recovery.awaitingWorldSubmit = null;
+  }
+  if (held) render?.onGraphicsFlightHoldChanged?.(false);
   return service.getEffectiveScale();
+}
+
+/** Open the draw gate after rebuild while flight continues to hold its simulation clock. */
+export function armContextRecoverySubmission(state, recovery) {
+  if (state?.render?.contextRecovery !== recovery || !recovery.simPaused) return false;
+  // Title cinematics and the loading shell can intentionally submit no world
+  // frames. They already own whether their route may advance.
+  if (state.mode === 'menu' || state.mode === 'loading') {
+    resumeSimAfterContextRestore(state);
+    return true;
+  }
+  recovery.awaitingWorldSubmit = recovery.generation;
+  return false;
+}
+
+/** Capture the exact current world and context only on the first draw after a rebuild. */
+export function captureContextRecoverySubmission(owner) {
+  const state = owner.state;
+  const render = state?.render;
+  const recovery = render?.contextRecovery;
+  if (recovery?.awaitingWorldSubmit == null) return null;
+  return {
+    state, render, recovery, renderer: owner.renderer, scene: owner.scene,
+    generation: recovery.awaitingWorldSubmit, losses: recovery.losses,
+    admission: render.admissionRunGeneration, world: state.world, enter: state.world?.enterSerial,
+  };
+}
+
+/** A completed draw may release only the pause belonging to its own live context. */
+export function commitContextRecoverySubmission(owner, submission) {
+  const { state, render, recovery, renderer, scene, generation, losses, admission, world, enter } = submission;
+  if (owner.state !== state || state.render !== render || render.contextRecovery !== recovery
+      || owner._contextRecovery !== recovery || owner.renderer !== renderer || owner.scene !== scene
+      || owner._rendererResourcesDisposed === true || owner._rendererLifecycle?.isActive?.() === false
+      || recovery.pending || recovery.awaitingWorldSubmit !== generation || recovery.generation !== generation
+      || recovery.losses !== losses || state.world !== world || world?.enterSerial !== enter
+      || render.admissionRunGeneration !== admission
+      || isWebGlContextUnavailable(owner._contextLost, renderer)) return false;
+  render.worldSubmittedFrames = (render.worldSubmittedFrames || 0) + 1;
+  render.presentedContextGeneration = generation;
+  recovery.lastWorldSubmit = { submissions: render.worldSubmittedFrames, generation, tick: state.tick };
+  resumeSimAfterContextRestore(state);
+  return true;
 }

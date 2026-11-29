@@ -192,6 +192,7 @@ export class BeaconLampLayer {
     this.geometry = new THREE.OctahedronGeometry(1, 0);
     this.geometry.scale(1, 1.4, 1);
     this._color = new THREE.Color();
+    this._rootWorldScale = new THREE.Vector3();
     this._lastColor = new WeakMap();
     // Recycle materials across beacon despawns instead of calling material.dispose(), which
     // drops WebGLPrograms.usedTimes to 0 and triggers mid-flight shader recompilation on the
@@ -224,7 +225,6 @@ export class BeaconLampLayer {
         const bead = new THREE.Mesh(this.geometry, material);
         bead.name = `sf-beacon-lamp-${entity.id}`;
         bead.renderOrder = 6;
-        bead.position.y = beaconLampHeight(entity);
         bead.scale.setScalar(0.001);
         root.add(bead);
         slot = { entityId: entity.id, root, bead, material };
@@ -240,7 +240,15 @@ export class BeaconLampLayer {
       slot.material.color.setHex(plan.colorHex);
       slot.material.opacity = clamp01(plan.glow01) * 0.95;
       const size = beaconLampSize(entity) * (0.55 + 0.45 * clamp01(plan.glow01));
-      slot.bead.scale.setScalar(Math.max(0.001, size));
+      // The procedural buoy root is already scaled by its radius. Lamp dimensions are in
+      // world units, so inheriting that scale a second time turns the bead into a giant card.
+      const scale = typeof root.getWorldScale === 'function'
+        ? root.getWorldScale(this._rootWorldScale) : this._rootWorldScale.set(1, 1, 1);
+      const sx = Math.max(1e-6, Math.abs(scale.x));
+      const sy = Math.max(1e-6, Math.abs(scale.y));
+      const sz = Math.max(1e-6, Math.abs(scale.z));
+      slot.bead.position.y = beaconLampHeight(entity) / sy;
+      slot.bead.scale.set(size / sx, size / sy, size / sz);
     }
     for (const [id, slot] of this.slots) {
       if (slot.seen === epoch) continue;

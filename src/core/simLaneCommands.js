@@ -13,14 +13,17 @@
 
 import { bindSelection } from '../combat/targetIdentity.js';
 import { occupantGenerationOf } from './entity.js';
-import { createTimeEffects, LAB_SPEED_MAX } from './timeEffects.js';
+import { simCommandSink as _sink } from './simLaneSharedCommands.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { describeComponent } from '../systems/interactionDescriptors.js';
 
-let _sink = null;
+export {
+  applyLaneSetting, installSimCommandSink, laneCameraFramePayload, laneCommandSink,
+  laneTimeEffectsSnapshot, laneWriteSetting, LANE_SETTINGS_WRITERS, uninstallSimCommandSink,
+} from './simLaneSharedCommands.js';
+
 let _tokenSeq = 0;
 const pendingTargetWrites = new WeakMap();
-const LANE_TIME_SCALE_SOURCE = 'lane:time-scale';
 
 // A quiet refresh must not replace an explicit choice while the worker's
 // already-ordered input fold is still on its way back to this facade.
@@ -40,18 +43,6 @@ export function clearLanePendingTarget(state) {
   if (state) pendingTargetWrites.delete(state);
 }
 
-/** Install the lane sink. sink(descriptor) may return a value (rpc → pending Promise). */
-export function installSimCommandSink(sink) {
-  _sink = sink;
-  return () => { _sink = null; };
-}
-export function uninstallSimCommandSink() { _sink = null; }
-export function laneCommandSink() { return _sink; }
-export function laneTimeEffectsSnapshot(snapshot) {
-  if (!_sink) return false;
-  _sink({ kind: 'timeEffects', snapshot });
-  return true;
-}
 export function nextLaneToken(prefix) {
   return `${prefix || 'lane'}:${(++_tokenSeq).toString(36)}:${Date.now().toString(36)}`;
 }
@@ -210,74 +201,6 @@ export function laneClearNavWaypoint(state) {
   return applyLaneNav(state, { clear: true });
 }
 
-// ---------------------------------------------------------------------------
-// settings writes — allowlisted keys only. Includes the prior channel allowlist
-// (timeScale, gameplay.difficulty) plus the census UI/video paths.
-// ---------------------------------------------------------------------------
-export const LANE_SETTINGS_WRITERS = {
-  timeScale: (state, value) => {
-    const scale = Number(value);
-    if (!Number.isFinite(scale) || scale < 0 || scale > LAB_SPEED_MAX) return;
-
-    // Preserve the compatibility command while letting loading, pause and slowdown compose.
-    const effects = createTimeEffects(state);
-    if (scale === 1) effects.clear(LANE_TIME_SCALE_SOURCE);
-    else if (scale < 1) effects.set(LANE_TIME_SCALE_SOURCE, { scale });
-    else effects.set(LANE_TIME_SCALE_SOURCE, { labSpeed: scale });
-  },
-  'settings.gameplay.difficulty': (state, value) => {
-    if (!state.settings || typeof state.settings !== 'object') return;
-    const gameplay = state.settings.gameplay || (state.settings.gameplay = {});
-    gameplay.difficulty = value;
-  },
-  'settings.ui.overviewOpen': (state, value) => {
-    if (!state.settings || typeof state.settings !== 'object') return;
-    const ui = state.settings.ui || (state.settings.ui = {});
-    ui.overviewOpen = !!value;
-  },
-  'settings.ui.hudLayout': (state, value) => {
-    if (!state.settings || typeof state.settings !== 'object') return;
-    if (!value || typeof value !== 'object' || typeof value.key !== 'string') return;
-    const ui = state.settings.ui || (state.settings.ui = {});
-    const layout = ui.hudLayout || (ui.hudLayout = {});
-    layout[value.key] = { x: Number(value.x) || 0, y: Number(value.y) || 0 };
-  },
-  'settings.video.bloom': (s, v) => { if (s.settings && s.settings.video) s.settings.video.bloom = !!v; },
-  'settings.video.exposure': (s, v) => { if (s.settings && s.settings.video) s.settings.video.exposure = v; },
-  'settings.video.grade': (s, v) => { if (s.settings && s.settings.video) s.settings.video.grade = v; },
-  'settings.video.vignette': (s, v) => { if (s.settings && s.settings.video) s.settings.video.vignette = v; },
-  'settings.video.grain': (s, v) => { if (s.settings && s.settings.video) s.settings.video.grain = v; },
-};
-
-export function applyLaneSetting(state, key, value) {
-  if (!state) return false;
-  const fn = LANE_SETTINGS_WRITERS[key];
-  if (fn) { fn(state, value); return true; }
-  // Generic deep-path writer: settings.<section>[.<nested>...].<leaf>. Covers
-  // the whole settings tree the settings surface mutates (gameplay, controls,
-  // accessibility, audio, video, ui) without a per-key writer entry; explicit
-  // writers above keep precedence for shaped values.
-  if (typeof key === 'string' && key.startsWith('settings.')) {
-    const segs = key.split('.');
-    if (segs.length >= 2) {
-      let node = state.settings && typeof state.settings === 'object'
-        ? state.settings
-        : (state.settings = {});
-      for (let i = 1; i < segs.length - 1; i++) {
-        const next = node[segs[i]];
-        node = (next && typeof next === 'object') ? next : (node[segs[i]] = {});
-      }
-      node[segs[segs.length - 1]] = value;
-      return true;
-    }
-  }
-  return false;
-}
-export function laneWriteSetting(state, key, value) {
-  if (_sink) { _sink({ kind: 'settings', key, value }); return true; }
-  return applyLaneSetting(state, key, value);
-}
-
 // Wall-clock keepalive — registry.keepalive(0, frameDt) is sim-owned under the
 // lane, so the worker's registry must receive the frame dt explicitly. The
 // worker runs keepalive(0, wallDt): yard repair and friends tick while the
@@ -372,53 +295,6 @@ export function laneViewport(w, h) {
   return true;
 }
 
-// ---------------------------------------------------------------------------
-// camera frame — the main lane's DISPLAYED chase envelope, one per posted
-// directive: commanded base zoom, the eased displayed distance, the damped
-// speed-zoom factor, the settled look-at, the tilt/aspect and — since round 4 —
-// the full displayed pose (frame-local eye, post-roll/post-shake orientation,
-// view kind + eased blend, displayed fov/near/far) plus the frame origin every
-// local coordinate belongs to. camera.js stamps the live values onto
-// state.camera each follow(); the lane bridge ships them.
-//
-// Coordinate contract: focusX/focusZ and the eye are FRAME-LOCAL in the
-// shipped frameOrigin — never galactic-global. The origin rides the same
-// envelope because the sim's origin can hop between the stamp and the apply;
-// the consumer (tableChaseFraming) adds the shipped origin, never its live one.
-// The worker's visibility projector consumes the record so its worldToScreen
-// answers the picture — a real perspective projection for the racing stern
-// rig and every blended/director pose, the analytic chase derivation only as
-// the deterministic pre-transport fallback. Every field is optional — absent
-// keys leave the worker's local record alone.
-// ---------------------------------------------------------------------------
-export function laneCameraFramePayload(cam, aspect = null) {
-  if (!cam || typeof cam !== 'object') return null;
-  const focus = cam.focus;
-  return {
-    zoom: Number.isFinite(cam.zoom) ? cam.zoom : null,
-    displayedZoom: Number.isFinite(cam.displayedZoom) ? cam.displayedZoom : null,
-    speedZoomFactor: Number.isFinite(cam.speedZoomFactor) ? cam.speedZoomFactor : null,
-    focusX: focus && Number.isFinite(focus.x) ? focus.x : null,
-    focusZ: focus && Number.isFinite(focus.z) ? focus.z : null,
-    tilt: Number.isFinite(cam.tilt) ? cam.tilt : null,
-    aspect: Number.isFinite(aspect) && aspect > 0 ? aspect : null,
-    frameOriginX: Number.isFinite(cam.frameOriginX) ? cam.frameOriginX : null,
-    frameOriginZ: Number.isFinite(cam.frameOriginZ) ? cam.frameOriginZ : null,
-    viewKind: typeof cam.viewKind === 'string' ? cam.viewKind : null,
-    viewMix: Number.isFinite(cam.viewMix) ? cam.viewMix : null,
-    eyeX: Number.isFinite(cam.eyeX) ? cam.eyeX : null,
-    eyeY: Number.isFinite(cam.eyeY) ? cam.eyeY : null,
-    eyeZ: Number.isFinite(cam.eyeZ) ? cam.eyeZ : null,
-    quatX: Number.isFinite(cam.quatX) ? cam.quatX : null,
-    quatY: Number.isFinite(cam.quatY) ? cam.quatY : null,
-    quatZ: Number.isFinite(cam.quatZ) ? cam.quatZ : null,
-    quatW: Number.isFinite(cam.quatW) ? cam.quatW : null,
-    displayFov: Number.isFinite(cam.displayFov) ? cam.displayFov : null,
-    displayNear: Number.isFinite(cam.displayNear) ? cam.displayNear : null,
-    displayFar: Number.isFinite(cam.displayFar) ? cam.displayFar : null,
-  };
-}
-
 export function applyLaneCameraFrame(state, p) {
   if (!state || !p || typeof p !== 'object') return false;
   const cam = state.camera || (state.camera = {});
@@ -444,6 +320,20 @@ export function applyLaneCameraFrame(state, p) {
   if (Number.isFinite(p.displayFov) && p.displayFov > 0) { cam.displayFov = p.displayFov; wrote = true; }
   if (Number.isFinite(p.displayNear) && p.displayNear > 0) { cam.displayNear = p.displayNear; wrote = true; }
   if (Number.isFinite(p.displayFar) && p.displayFar > 0) { cam.displayFar = p.displayFar; wrote = true; }
+  // The residency query needs one displayed focus and its own origin. Partial
+  // legacy updates above cannot assemble or relabel a frame from another sector.
+  if (state.run?.kind === 'adventure' && typeof p.sectorId === 'string' && p.sectorId
+    && p.sectorId === state.world?.currentSectorId && Number.isSafeInteger(p.enterSerial)
+    && p.enterSerial === state.world.enterSerial && Number.isSafeInteger(p.playerId) && p.playerId === state.playerId
+    && Number.isSafeInteger(p.playerGeneration) && p.playerGeneration > 0
+    && state.entities?.get(p.playerId)?.occupantGeneration === p.playerGeneration
+    && Number.isFinite(p.focusX) && Number.isFinite(p.focusZ)
+    && Number.isFinite(p.frameOriginX) && Number.isFinite(p.frameOriginZ)) {
+    const { focusX, focusZ, frameOriginX, frameOriginZ, zoom, liveZoom, composedZoom, tilt, aspect, fov,
+      playerId, playerGeneration, sectorId, enterSerial } = p;
+    cam.fieldRunwayFrame = { focusX, focusZ, frameOriginX, frameOriginZ, zoom, liveZoom, composedZoom, tilt, aspect, fov,
+      playerId, playerGeneration, sectorId, enterSerial };
+  }
   return wrote;
 }
 

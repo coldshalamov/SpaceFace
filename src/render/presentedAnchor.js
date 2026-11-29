@@ -5,13 +5,15 @@
 // instead — tether cable endpoints, trail nozzles without an authored socket, mining beams,
 // status VFX — sits ahead of the hull by that entire reserve, so the cable visibly detaches
 // and the VFX hits a target the hull has not reached yet. The fence's presentedPose is the
-// ONE pose service for both the mesh and its anchors.
+// fallback pose service for both the mesh and its anchors. Packet-owned hulls
+// use the representative actor already sampled by the renderer.
 //
 // Fallback (no fence, or the entity is not in the presented pack): blend the entity's
 // prevPos→pos span with the render alpha. That was the pre-playout contract and is still the
 // correct answer when there is no presented sample to read.
 
 import { getLatestSnapshotFence } from './snapshotFence.js';
+import { representativeActorForId } from './representativeCombatActors.js';
 
 // Same continuity cap as camera.js's resolvePlayerAnchorLocal fallback.
 const MAX_CONTINUITY_SPAN_WU = 400;
@@ -20,24 +22,39 @@ const MAX_CONTINUITY_SPAN_WU = 400;
 const _fencePoseScratch = { x: 0, y: 0, z: 0, rot: 0, valid: false };
 
 function fencePresentedPose(entity, slotHint = -1) {
-  if (!entity || !Number.isSafeInteger(entity.id)) return null;
+  if (!entity || entity.packetLineEndpoint || !Number.isSafeInteger(entity.id)) return null;
   const fence = getLatestSnapshotFence();
   if (!fence || typeof fence.presentedPose !== 'function') return null;
   const pose = fence.presentedPose(entity.id, _fencePoseScratch, slotHint);
   return pose && pose.valid === true ? pose : null;
 }
 
+function representativeAnchorPose(state, entity) {
+  const generation = entity?.occupantGeneration;
+  if (!Number.isSafeInteger(generation) || generation <= 0) return null;
+  const actor = representativeActorForId(state, entity.id);
+  if (actor?.occupantGeneration !== generation
+    || (entity.worldEpoch != null && entity.worldEpoch !== actor.worldEpoch)) return null;
+  return actor;
+}
+
 /**
- * The entity's anchor at the drawn moment. Reads the fence's presented pose (position + the
- * same heading the hull uses); falls back to the newest-tick prevPos→pos blend only when no
- * presented sample exists. out must be caller-owned ({x, z}); it is always written so a call
+ * The entity's anchor at the drawn moment. Prefer a same-life representative actor,
+ * then the legacy fence or newest-tick prevPos→pos blend. out must be
+ * caller-owned ({x, z}); it is always written so a call
  * can never read a stale scratch.
  *
  * `slotHint` (optional) is the entity's presentation-world slot. Passing it resolves the
  * bracket rows through the pack's slot table instead of the entityId column; callers that do
  * not know the slot still get a per-pack probe cache in the fence, never a per-call scan.
  */
-export function presentedAnchorXZ(entity, alpha, out, slotHint = -1) {
+export function presentedAnchorXZ(entity, alpha, out, slotHint = -1, state = null) {
+  const represented = representativeAnchorPose(state, entity);
+  if (Number.isFinite(represented?.pos?.x) && Number.isFinite(represented?.pos?.z)) {
+    out.x = represented.pos.x;
+    out.z = represented.pos.z;
+    return out;
+  }
   const presented = fencePresentedPose(entity, slotHint);
   if (presented) {
     out.x = presented.x;
@@ -64,7 +81,9 @@ export function presentedAnchorXZ(entity, alpha, out, slotHint = -1) {
  * The entity's heading at the drawn moment. The fence's presented heading is the one the
  * hull actually drew; the prevRot→rot shortest-path blend is the no-fence fallback.
  */
-export function presentedAnchorRot(entity, alpha, slotHint = -1) {
+export function presentedAnchorRot(entity, alpha, slotHint = -1, state = null) {
+  const represented = representativeAnchorPose(state, entity);
+  if (represented) return represented.rot || 0;
   const presented = fencePresentedPose(entity, slotHint);
   if (presented) return presented.rot;
   const rot = entity && Number.isFinite(entity.rot) ? entity.rot : 0;

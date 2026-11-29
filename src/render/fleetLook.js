@@ -32,7 +32,7 @@ import { buildMachineMesh, buildMachineProp } from './machineVisuals.js';
 import { preloadCreatureSkinLibrary } from './creatureSkinLibrary.js';
 import { preloadSurveyorSurface } from './surveyorSurfaceLibrary.js';
 import { createLodState, projectedShipDiameterPx } from './lod.js';
-import { getAuthoredAssetDiagnostic, getAuthoredAssetRuntimeInfo, loadAuthoredPart } from './assetLoader.js';
+import { createAuthoredAssetLease, getAuthoredAssetDiagnostic, getAuthoredAssetRuntimeInfo, loadAuthoredPart } from './assetLoader.js';
 import { wrapShipWithAuthoredParts } from './partsLibrary.js';
 import { RESIDENCY_HELD } from './residencyManager.js';
 import { beginLookMood, currentLookMoodId, tuneLook } from './look.js';
@@ -458,6 +458,15 @@ export function installFleetLook(SF) {
   let savedSize = null;
   let lastPose = null;
   let lastCamera = null;
+  let displayedFileLease = null;
+
+  function clearPreview(reason) {
+    holder.clear();
+    displayedFileLease?.release(reason);
+    displayedFileLease = null;
+    lastPose = null;
+    lastCamera = null;
+  }
 
   function handles() {
     const r = state.render || {};
@@ -872,11 +881,11 @@ export function installFleetLook(SF) {
     };
   }
 
-  async function build(opts) {
+  async function build(opts, fileLease) {
     const { renderer, scene } = handles();
     if (opts.file) {
       const url = opts.file.startsWith('assets/') ? opts.file : RELEASE_ROOT + opts.file;
-      const bp = await loadAuthoredPart(url, { renderer, slot: opts.slot || null });
+      const bp = await fileLease.load(url, { slot: opts.slot || null });
       if (!bp) {
         const diagnostic = await getAuthoredAssetDiagnostic(renderer, url, opts.slot || null);
         throw new Error(`load failed: ${url}${diagnostic ? ` — ${diagnostic.message || diagnostic}` : ''}`);
@@ -980,10 +989,21 @@ export function installFleetLook(SF) {
       try { renderSystem?._applySize(); } catch (_) {}
     }
     cam.aspect = width / height;
-    holder.clear();
     const setStage = (s) => { if (typeof window !== 'undefined') window.__SF_fleetLookStage = s; };
     setStage('build');
-    const built = await build(opts);
+    const fileLease = opts.file ? createAuthoredAssetLease(renderer) : null;
+    if (!fileLease) clearPreview('fleet-look-replaced');
+    let built;
+    try {
+      built = await build(opts, fileLease);
+    } catch (error) {
+      fileLease?.release('fleet-look-build-failed');
+      throw error;
+    }
+    if (fileLease) {
+      clearPreview('fleet-look-replaced');
+      displayedFileLease = fileLease;
+    }
     if (!built.root.parent) holder.add(built.root);
     built.root.rotation.y = (opts.yaw || 0) * Math.PI / 180;
     const previousEnvironment = scene.environment;
@@ -1069,6 +1089,9 @@ export function installFleetLook(SF) {
         size: box.getSize(new THREE.Vector3()).toArray(),
         materials: withFleetLookMaterialFactors(built.root, opts.ab, () => collectMaterials(built.root)),
       };
+    } catch (error) {
+      if (fileLease && displayedFileLease === fileLease) clearPreview('fleet-look-shot-failed');
+      throw error;
     } finally {
       if (restoreEnvironment) scene.environment = previousEnvironment;
       if (restoreBackground) scene.background = previousBackground;

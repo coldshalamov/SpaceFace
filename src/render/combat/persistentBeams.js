@@ -292,12 +292,18 @@ export class PersistentCombatBeamPool {
     this.timeoutS = Math.max(0.05, options.timeoutS || DEFAULT_TIMEOUT_S);
     this.activeCount = 0;
     this.startCount = 0;
+    this._combatEpoch = 0;
+    this._combatSequence = 0;
     this._byKey = new Map();
     this._entries = Array.from({ length: this.maxBeams }, (_, slot) => ({
       slot,
       active: false,
       key: null,
       ownerId: null,
+      ownerGeneration: null,
+      beamBurst: null,
+      packetSequence: 0,
+      packetTick: -1,
       weaponId: null,
       sourceLife: null, sourceLocalForward: null, sourceLocalSide: null,
       blocked: false, contactId: null, contactLife: null, contactLocalX: null, contactLocalZ: null,
@@ -371,12 +377,24 @@ export class PersistentCombatBeamPool {
     });
   }
 
-  upsert(payload, timeS, profile = null) {
+  upsert(payload, timeS, profile = null, packetWrite = false) {
     const key = beamKey(payload);
     const from = payload && (payload.from || payload.origin);
     const to = payload && payload.to;
     if (!key || !from || !to) return false;
     let entry = this._byKey.get(key);
+    if (entry && entry.ownerGeneration != null && payload.ownerGeneration != null
+        && entry.ownerGeneration !== payload.ownerGeneration) {
+      if (payload.ownerGeneration < entry.ownerGeneration) return false;
+      this._release(entry);
+      entry = null;
+    }
+    if (entry && entry.beamBurst != null && payload.beamBurst != null && entry.beamBurst !== payload.beamBurst) {
+      if (payload.beamBurst < entry.beamBurst) return false;
+      this._release(entry);
+      entry = null;
+    }
+    if (entry?.packetSequence && !packetWrite && payload.tick <= entry.packetTick) return true;
     if (!entry) {
       entry = this._claimEntry(key);
       entry.bornAt = finite(timeS, 0);
@@ -402,8 +420,11 @@ export class PersistentCombatBeamPool {
     entry.toX = finite(to.x, entry.toX);
     entry.toZ = finite(to.z, entry.toZ);
     entry.y = finite(from.y, finite(payload.y, 0.35));
-    entry.widthMul = Math.max(0.5, finite(profile && profile.sizeMul, 1));
+    entry.widthMul = Math.max(0.5, finite(profile && profile.sizeMul, 1))
+      * (Number.isFinite(payload.beamWidthMult) && payload.beamWidthMult > 0 ? payload.beamWidthMult : 1);
     entry.ownerId = payload.ownerId == null ? entry.ownerId : payload.ownerId;
+    entry.ownerGeneration = payload.ownerGeneration ?? entry.ownerGeneration;
+    entry.beamBurst = payload.beamBurst ?? entry.beamBurst;
     entry.weaponId = payload.weaponId == null ? entry.weaponId : payload.weaponId;
     entry.thermalClass = entry.weaponId === 'wpn_incinerator_m'
       ? (payload.thermalContact === 'material' ? 3 : payload.thermalContact === 'shield' ? 2 : 1) : 0;
@@ -443,12 +464,42 @@ export class PersistentCombatBeamPool {
     return true;
   }
 
+  applyCombatFrame(view, timeS, profileFor) {
+    const epoch = view?.active ? view.epoch : 0;
+    const sequence = view?.active ? view.sequence : 0;
+    if (epoch === this._combatEpoch && sequence === this._combatSequence) return;
+    if (epoch !== this._combatEpoch) {
+      for (const entry of this._entries) if (entry.active && entry.packetSequence) this._release(entry);
+    }
+    this._combatEpoch = epoch;
+    this._combatSequence = sequence;
+    if (sequence === 0) return;
+    for (const beam of view.beams) {
+      if (!this.upsert(beam, timeS, profileFor(beam), true)) continue;
+      const entry = this._byKey.get(beam.beamKey);
+      entry.packetSequence = sequence;
+      entry.packetTick = view.tick;
+    }
+    for (const entry of this._entries) {
+      if (entry.active && entry.packetSequence && entry.packetSequence !== sequence) {
+        this._beginRelease(entry, timeS, true);
+      }
+    }
+  }
+
+  containsCommittedBeam(beam) {
+    const entry = this._byKey.get(beam.beamKey);
+    return !!entry && !entry.stopping && entry.packetSequence === beam.sequence
+      && entry.ownerId === beam.ownerId && entry.ownerGeneration === beam.ownerGeneration
+      && entry.beamBurst === beam.beamBurst && entry.weaponId === beam.weaponId;
+  }
+
   retarget(payload, timeS) {
     if (!payload || !payload.pos) return 0;
     const ownerId = payload.attackerId == null ? payload.ownerId : payload.attackerId;
     let updated = 0;
     for (const entry of this._entries) {
-      if (!entry.active || entry.ownerId !== ownerId) continue;
+      if (!entry.active || entry.packetSequence || entry.ownerId !== ownerId) continue;
       if (payload.weaponId != null && entry.weaponId !== payload.weaponId) continue;
       if (payload.beamKey != null && entry.key !== String(payload.beamKey)) continue;
       // Incinerator fire receipts already carry independently resolved endpoints.
@@ -465,6 +516,10 @@ export class PersistentCombatBeamPool {
     const key = beamKey(payload);
     const entry = key ? this._byKey.get(key) : null;
     if (!entry) return false;
+    if (entry.ownerGeneration != null && payload.ownerGeneration != null
+        && entry.ownerGeneration !== payload.ownerGeneration) return false;
+    if (entry.beamBurst != null && payload.beamBurst != null && entry.beamBurst !== payload.beamBurst) return false;
+    if (entry.packetSequence && payload.tick < entry.packetTick) return false;
     this._beginRelease(entry, finite(timeS, entry.lastSeen), true);
     return true;
   }
@@ -515,14 +570,12 @@ export class PersistentCombatBeamPool {
           // socket's height would tilt nothing and lift everything: the far end would float off
           // the contact point and out of the plane the impact owner draws in. The aperture
           // follows the gun across the deck; the beam stays in the combat plane.
-          if (!entry.thermalClass) {
-            entry.fromX = socket.x;
-            entry.fromZ = socket.z;
-          }
-          // Thermal source/target transforms are returned as presentation-only overrides.
-          // Keep the authoritative receipt intact for repeated updates and rebases.
+          entry.fromX = socket.x;
+          entry.fromZ = socket.z;
         }
       }
+      // Thermal source/target transforms are returned as presentation-only overrides.
+      // Keep the authoritative receipt intact for repeated updates and rebases.
       const thermalPose = entry.thermalClass && !entry.stopping && socketOf
         && Number.isFinite(entry.sourceLocalForward) ? socketOf(entry) : null;
       localize(finite(thermalPose?.x, entry.fromX), finite(thermalPose?.z, entry.fromZ), this._localA);
@@ -570,6 +623,7 @@ export class PersistentCombatBeamPool {
     for (const entry of this._entries) {
       if (entry.active) this._release(entry);
     }
+    this._combatEpoch = this._combatSequence = 0;
   }
 
   dispose() {
@@ -613,6 +667,10 @@ export class PersistentCombatBeamPool {
     entry.active = false;
     entry.key = null;
     entry.ownerId = null;
+    entry.ownerGeneration = null;
+    entry.beamBurst = null;
+    entry.packetSequence = 0;
+    entry.packetTick = -1;
     entry.weaponId = null;
     entry.thermalClass = 0;
     this._writeThermalClass(entry);

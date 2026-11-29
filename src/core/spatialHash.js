@@ -5,7 +5,7 @@
 const QUERY_KEY_CELL_RANGE = 4096;
 const QUERY_KEY_CELL_OFFSET = QUERY_KEY_CELL_RANGE / 2;
 
-function dynamicQueryCacheKey(x0, x1, z0, z1, scanActive) {
+function queryFootprintKey(x0, x1, z0, z1, scanActive) {
   const a = x0 + QUERY_KEY_CELL_OFFSET;
   const b = x1 + QUERY_KEY_CELL_OFFSET;
   const c = z0 + QUERY_KEY_CELL_OFFSET;
@@ -34,7 +34,6 @@ export class SpatialHash {
     // candidate lists by exact cell rectangle + traversal mode so repeated AI sensor frames do
     // not rescan hundreds of asteroid buckets for every formation member and every AI cadence.
     this._staticQueryCache = new Map();
-    this._staticQueryCacheEntries = 0;
     this._staticQueryCacheLimit = 128;
     this._staticVersion = null;
     this._dynamicQueryCache = new Map();
@@ -128,6 +127,9 @@ export class SpatialHash {
 
   insert(e) {
     this._insertInto(this.buckets, this._activeBuckets, this._activeCellX, this._activeCellZ, e);
+    if (this._coherentQueries.size === 0 && this._dynamicQueryCache.size === 0) return;
+    this._advanceDynamicQueryVersion();
+    this._clearDynamicQueryCache();
   }
 
   _insertStatic(e) {
@@ -233,18 +235,8 @@ export class SpatialHash {
       }
 
       const prev = this._dynamicMembers.get(id);
-      if (prev && prev.entity === e && e.physicsSleeping === true
-        && !(e.flags && e.flags.noInterp)) {
-        const vx = e.vel ? Number(e.vel.x) || 0 : 0;
-        const vz = e.vel ? Number(e.vel.z) || 0 : 0;
-        const wy = Number(e.angVel) || 0;
-        if (vx * vx + vz * vz <= 1e-8 && wy * wy <= 1e-8) {
-          prev.stamp = stamp;
-          unchanged++;
-          continue;
-        }
-      }
-
+      // A native sleeper can receive a restored center or radius without waking. All
+      // unchanged members still skip cell computation after this exact identity/pose check.
       const px = e.pos.x;
       const pz = e.pos.z;
       const pr = e.radius || 0;
@@ -334,10 +326,14 @@ export class SpatialHash {
     this.diagnostics.dynamicReinserts += membershipUpdates;
     this.diagnostics.dynamicUnchanged += unchanged;
     if (membershipUpdates > 0) {
-      this._dynamicQueryVersion = (this._dynamicQueryVersion + 1) | 0;
-      if (this._dynamicQueryVersion <= 0) this._dynamicQueryVersion = 1;
+      this._advanceDynamicQueryVersion();
       this._clearDynamicQueryCache();
     }
+  }
+
+  _advanceDynamicQueryVersion() {
+    this._dynamicQueryVersion = (this._dynamicQueryVersion + 1) | 0;
+    if (this._dynamicQueryVersion <= 0) this._dynamicQueryVersion = 1;
   }
 
   /**
@@ -469,21 +465,10 @@ export class SpatialHash {
     };
     // A cached static query is stale iff the cells it scanned overlap a changed member span.
     const cache = this._staticQueryCache;
-    for (const [x0, a] of cache) {
-      for (const [x1, b] of a) {
-        for (const [z0, c] of b) {
-          for (const [z1, d] of c) {
-            if (!intersects(x0, x1, z0, z1)) continue;
-            this._staticQueryCacheEntries -= d.size;
-            c.delete(z1);
-          }
-          if (c.size === 0) b.delete(z0);
-        }
-        if (b.size === 0) a.delete(x1);
-      }
-      if (a.size === 0) cache.delete(x0);
+    for (const [key, rec] of cache) {
+      if (intersects(rec.x0, rec.x1, rec.z0, rec.z1)) cache.delete(key);
     }
-    this.diagnostics.staticQueryCacheEntries = this._staticQueryCacheEntries;
+    this.diagnostics.staticQueryCacheEntries = cache.size;
     // Coherent records capture queryRadius unions (dynamic + static), so a static membership
     // change in their rectangle invalidates them by the same intersection rule.
     for (const [key, rec] of this._coherentQueries) {
@@ -572,13 +557,13 @@ export class SpatialHash {
     const cellSpanZ = z1 - z0 + 1;
     const rectangularVisits = cellSpanX * cellSpanZ;
     const scanActive = activeCount > 0 && rectangularVisits > activeCount * 3;
-    const staticResult = this._cachedStaticQuery(x0, x1, z0, z1, scanActive);
+    const key = queryFootprintKey(x0, x1, z0, z1, scanActive);
+    const staticResult = this._cachedStaticQuery(x0, x1, z0, z1, scanActive, key);
     candidates += staticResult.candidates;
     const staticEntities = staticResult.entities;
     const seen = this._seenIds;
     const seenArr = this._seenIdArray;
     const cache = this._dynamicQueryCache;
-    const key = dynamicQueryCacheKey(x0, x1, z0, z1, scanActive);
     let dynamicEntities = cache.get(key);
     let stamp;
     if (dynamicEntities) {
@@ -767,8 +752,7 @@ export class SpatialHash {
       meta.staticEntities = staticResult.entities;
       meta.candidates += staticResult.candidates;
     }
-    this._queryLayerBatch(
-      this.buckets,
+    this._queryActiveBucketsBatch(
       this._activeBuckets,
       this._activeCellX,
       this._activeCellZ,
@@ -779,6 +763,14 @@ export class SpatialHash {
     const seenArr = this._seenIdArray;
     for (let index = 0; index < metaCount; index++) {
       const meta = metas[index];
+      // Cell-walk queries share the stamp table. Merge each one's static rows before
+      // the next walk overwrites the stamps of any overlapping dynamic lives.
+      if (!meta.scanActive) {
+        meta.candidates += this._queryLayer(
+          this.buckets, this._activeBuckets, this._activeCellX, this._activeCellZ,
+          false, meta.x0, meta.x1, meta.z0, meta.z1, meta.stamp, meta.out,
+        );
+      }
       const staticEntities = meta.staticEntities;
       const metaStamp = meta.stamp;
       for (let staticIndex = 0; staticIndex < staticEntities.length; staticIndex++) {
@@ -855,49 +847,26 @@ export class SpatialHash {
     return meta;
   }
 
-  _queryLayerBatch(buckets, activeBuckets, activeCellX, activeCellZ, metas, metaCount) {
-    let hasScannedMeta = false;
-    for (let index = 0; index < metaCount; index++) {
-      if (metas[index].scanActive) {
-        hasScannedMeta = true;
-        break;
-      }
-    }
-    if (hasScannedMeta) {
-      for (let bucketIndex = 0; bucketIndex < activeBuckets.length; bucketIndex++) {
-        const cx = activeCellX[bucketIndex];
-        const cz = activeCellZ[bucketIndex];
-        const bucket = activeBuckets[bucketIndex];
-        for (let metaIndex = 0; metaIndex < metaCount; metaIndex++) {
-          const meta = metas[metaIndex];
-          if (!meta.scanActive
-            || cx < meta.x0 || cx > meta.x1 || cz < meta.z0 || cz > meta.z1) continue;
-          meta.candidates += bucket.length;
-          for (let entityIndex = 0; entityIndex < bucket.length; entityIndex++) {
-            const entity = bucket[entityIndex];
-            if (meta.batchSeen.has(entity.id)) continue;
-            meta.batchSeen.add(entity.id);
-            meta.out.push(entity);
-          }
+  _queryActiveBucketsBatch(activeBuckets, activeCellX, activeCellZ, metas, metaCount) {
+    let firstActive = 0;
+    while (firstActive < metaCount && !metas[firstActive].scanActive) firstActive++;
+    if (firstActive === metaCount) return;
+    for (let bucketIndex = 0; bucketIndex < activeBuckets.length; bucketIndex++) {
+      const cx = activeCellX[bucketIndex];
+      const cz = activeCellZ[bucketIndex];
+      const bucket = activeBuckets[bucketIndex];
+      for (let metaIndex = firstActive; metaIndex < metaCount; metaIndex++) {
+        const meta = metas[metaIndex];
+        if (!meta.scanActive
+          || cx < meta.x0 || cx > meta.x1 || cz < meta.z0 || cz > meta.z1) continue;
+        meta.candidates += bucket.length;
+        for (let entityIndex = 0; entityIndex < bucket.length; entityIndex++) {
+          const entity = bucket[entityIndex];
+          if (meta.batchSeen.has(entity.id)) continue;
+          meta.batchSeen.add(entity.id);
+          meta.out.push(entity);
         }
       }
-    }
-    for (let index = 0; index < metaCount; index++) {
-      const meta = metas[index];
-      if (meta.scanActive) continue;
-      meta.candidates += this._queryLayer(
-        buckets,
-        activeBuckets,
-        activeCellX,
-        activeCellZ,
-        false,
-        meta.x0,
-        meta.x1,
-        meta.z0,
-        meta.z1,
-        meta.stamp,
-        meta.out,
-      );
     }
   }
 
@@ -963,12 +932,13 @@ export class SpatialHash {
     return stamp;
   }
 
-  _cachedStaticQuery(x0, x1, z0, z1, scanActive) {
+  _cachedStaticQuery(x0, x1, z0, z1, scanActive, key = queryFootprintKey(x0, x1, z0, z1, scanActive)) {
     const result = this._staticQueryResult;
-    const cached = this._getStaticQueryCache(x0, x1, z0, z1, scanActive);
+    const cache = this._staticQueryCache;
+    const cached = cache.get(key);
     if (cached) {
       this.diagnostics.staticQueryCacheHits++;
-      result.entities = cached;
+      result.entities = cached.entities;
       result.candidates = 0;
       return result;
     }
@@ -985,41 +955,17 @@ export class SpatialHash {
       stamp,
       entities,
     );
-    this._setStaticQueryCache(x0, x1, z0, z1, scanActive, entities);
+    if (cache.size >= this._staticQueryCacheLimit) this._clearStaticQueryCache();
+    cache.set(key, { x0, x1, z0, z1, entities });
+    this.diagnostics.staticQueryCacheEntries = cache.size;
     this.diagnostics.staticQueryCacheMisses++;
     result.entities = entities;
     result.candidates = candidates;
     return result;
   }
 
-  _getStaticQueryCache(x0, x1, z0, z1, scanActive) {
-    const a = this._staticQueryCache.get(x0);
-    const b = a && a.get(x1);
-    const c = b && b.get(z0);
-    const d = c && c.get(z1);
-    return d && d.get(scanActive) || null;
-  }
-
-  _setStaticQueryCache(x0, x1, z0, z1, scanActive, entities) {
-    if (this._staticQueryCacheEntries >= this._staticQueryCacheLimit) this._clearStaticQueryCache();
-    let a = this._staticQueryCache.get(x0);
-    if (!a) { a = new Map(); this._staticQueryCache.set(x0, a); }
-    let b = a.get(x1);
-    if (!b) { b = new Map(); a.set(x1, b); }
-    let c = b.get(z0);
-    if (!c) { c = new Map(); b.set(z0, c); }
-    let d = c.get(z1);
-    if (!d) { d = new Map(); c.set(z1, d); }
-    if (!d.has(scanActive)) {
-      d.set(scanActive, entities);
-      this._staticQueryCacheEntries++;
-      this.diagnostics.staticQueryCacheEntries = this._staticQueryCacheEntries;
-    }
-  }
-
   _clearStaticQueryCache() {
     this._staticQueryCache.clear();
-    this._staticQueryCacheEntries = 0;
     this.diagnostics.staticQueryCacheEntries = 0;
   }
 

@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
-import { FOUNDRY_ARENA_ID } from '../../systems/swarmArena.js';
+import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 import { machinedBoxGeometry } from '../arenaFinish.js';
 import { loadAuthoredPart } from '../assetLoader.js';
 import { getAssetResidency } from '../assetResidency.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
 import { instantiatePackagedPrimitives } from '../visualFactory.js';
-import { frameCostFixOn } from '../frameCostSwitches.js';
+import {
+  admitCompiledProjectionGroup, admitCompiledRigidLayout, invalidateCompiledProjectionGroup,
+} from '../compiledWorldDrawCommands.js';
+import { frameCostFixOn, frameCostFixPending } from '../frameCostSwitches.js';
 
 export const FOUNDRY_DECK_Y = -62;
 const BAY = 84;
@@ -69,14 +72,21 @@ function useDeckShadowFilter(material) {
   };
 }
 
-export function isFoundrySetEntry(event, arenaId) {
-  return event === 'swarm:arenaEntered' && arenaId === FOUNDRY_ARENA_ID;
+export function isFoundrySetEntry(event, arenaId, runKind = null) {
+  return arenaId === FOUNDRY_ARENA_ID
+    && (event === 'swarm:arenaEntered' || (event === 'sector:enter' && runKind === 'survival'));
 }
 
 function freezeStaticMatrix(object) {
   object.updateMatrix();
   object.matrixAutoUpdate = false;
   return object;
+}
+
+function admitOwnedRigidGeometry(geometry) {
+  if (!frameCostFixPending('compiledWorldDrawCommands')) return;
+  Object.freeze(geometry.attributes);
+  admitCompiledRigidLayout(geometry);
 }
 
 function buildSimpleBoxGeometry() {
@@ -118,6 +128,9 @@ function buildDeckPlateGeometry() {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  const uv = [];
+  for (let i = 0; i < positions.length; i += 3) uv.push(positions[i] + 0.5, positions[i + 2] + 0.5);
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   geometry.name = 'sf-foundry-deck-plate';
@@ -167,7 +180,11 @@ function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, trimOut
       const x = col * BAY + stagger;
       const z = row * BAY;
       const finish = (Math.abs(row * 19 + col * 13) + col * col) % finishes.length;
-      plate.push([x, FOUNDRY_DECK_Y - 0.6, z, BAY - 1, 1.2, BAY - 1, finishes[finish]]);
+      // The square plate silhouette is unchanged by quarter turns, while its worn
+      // surface no longer repeats in the same orientation on every bay.
+      const r = row + half, c = col + half;
+      const yaw = ((r * 17 + c * 29 + r * c * 7) % 4) * Math.PI / 2;
+      plate.push([x, FOUNDRY_DECK_Y - 0.6, z, BAY - 1, 1.2, BAY - 1, finishes[finish], yaw]);
       if ((col - row * 2) % 5 === 0) {
         trimOut.push([x - 23, FOUNDRY_DECK_Y + 0.15, z + 17, 14, 0.3, 27, 0x252b30]);
         for (let slot = 0; slot < 5; slot++) {
@@ -222,6 +239,21 @@ function buildMachinery(root, steel, simpleBox, fixtures, trimOut) {
   for (let i = -3; i <= 3; i++) {
     frames.push([x + i * 4.5, y + 13, z - 10, 1, 11, 2, 0x2c2521]);
     hot.push([x + i * 4.5, y + 10.5, z - 16, 2.4, 0.75, 15]);
+  }
+  // Reinforced rails and a vented top give the furnace an industrial silhouette from the
+  // flight camera. These pieces share the existing machinery mesh, material and draw.
+  for (const side of [-1, 1]) {
+    frames.push([x + side * 24, y + 19, z + 5, 3, 18, 37, 0x77716a]);
+    frames.push([x + side * 26, y + 3, z - 8, 4, 3, 42, 0x594d44]);
+    frames.push([x + side * 15, y + 29, z + 15, 12, 3, 12, 0x746a5e]);
+    frames.push([x + side * 15, y + 31, z + 15, 7, 2, 7, 0x232829]);
+  }
+  frames.push([x, y + 27.2, z + 11, 25, 1.2, 19, 0x252a2a]);
+  for (let i = -2; i <= 2; i++) {
+    frames.push([x + i * 5, y + 28.2, z + 11, 1.1, 1.4, 16, 0x82786a]);
+  }
+  for (const side of [-1, 1]) for (const dz of [-8, 8]) {
+    frames.push([x + side * 21, y + 27, z + dz, 2.4, 1.2, 2.4, 0xa39078]);
   }
 
   for (const lamp of WORK_LAMPS) {
@@ -540,6 +572,7 @@ function coalesceMaterialBuckets(chunks, own, keepSingleInFallback = false, inte
 function mountStaticChunksMerged(root, chunks, own, integratedTier = false) {
   const { merged, fallback } = coalesceMaterialBuckets(chunks, own, false, integratedTier);
   for (const item of merged) {
+    admitOwnedRigidGeometry(item.geometry);
     const mesh = new THREE.Mesh(item.geometry, item.material);
     mesh.name = 'Foundry static props';
     mesh.castShadow = false;
@@ -564,7 +597,7 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
   const mountedRecord = frameCostFixOn('setLod') ? recordAtPreferredLod(record, preferredLod) : record;
   instantiatePackagedPrimitives(mountedRecord, model);
   const bounds = new THREE.Box3().setFromObject(model);
-  if (bounds.isEmpty()) return;
+  if (bounds.isEmpty()) return false;
   const centre = bounds.getCenter(new THREE.Vector3());
   centre.y = bounds.min.y;
   const size = bounds.getSize(new THREE.Vector3());
@@ -592,7 +625,7 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
         });
       }
     }
-    return;
+    return model.children.length > 0 && poses.length > 0;
   }
   const localChunks = model.children.map((mesh) => {
     mesh.updateMatrix();
@@ -620,13 +653,19 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
       batches.push({ batch, poses, primitive });
     } else {
       poses.forEach((poseMatrix, i) => batch.setMatrixAt(i, primitive ? matrix.multiplyMatrices(poseMatrix, primitive) : poseMatrix));
+      if (frameCostFixPending('compiledWorldDrawCommands')) batch.computeBoundingSphere();
     }
     freezeStaticMatrix(batch);
     root.add(batch);
   }
+  return entries.length > 0 && placements.length > 0;
 }
 
-export function createFoundrySet(scene, { renderer, nocturne, loadPart = loadAuthoredPart, gpu = null, shadows = true } = {}) {
+export function createFoundrySet(scene, {
+  renderer, nocturne, loadPart = loadAuthoredPart, loadDeckTexture = null, gpu = null, shadows = true,
+  requireAuthoredProps = false, signal,
+} = {}) {
+  if (requireAuthoredProps && !renderer) throw new Error('Foundry authored props require a renderer');
   const root = new THREE.Group();
   root.name = 'Foundry industrial deck';
   const integratedTier = gpu?.tier === 'integrated' || gpu?.tier === 'software';
@@ -636,10 +675,12 @@ export function createFoundrySet(scene, { renderer, nocturne, loadPart = loadAut
   const local = { x: 0, z: 0 };
   const resources = new Set();
   const own = resource => { resources.add(resource); return resource; };
+  let disposed = false;
+  const canLoadDeckTexture = loadDeckTexture !== null || (typeof document !== 'undefined' && typeof Image !== 'undefined');
   const steel = own(cheapMat
     ? new THREE.MeshLambertMaterial({ color: 0xffffff })
     : new THREE.MeshStandardMaterial({ roughness: 0.76, metalness: 0.22, color: 0xffffff }));
-  const floor = shareDeckProgram
+  const floor = shareDeckProgram && !canLoadDeckTexture
     ? steel
     : own(cheapMat
       ? new THREE.MeshLambertMaterial({ color: 0xffffff })
@@ -659,6 +700,27 @@ export function createFoundrySet(scene, { renderer, nocturne, loadPart = loadAut
   const trimRows = [];
   const foundation = buildDeck(root, grout, floor, simpleBox, plateGeometry, trimRows);
   own(foundation.geometry);
+  admitOwnedRigidGeometry(foundation.geometry);
+  const deckTexturePath = 'assets/background/foundry-worn-steel-v2.png';
+  let deckReady = null;
+  if (loadDeckTexture) {
+    deckReady = Promise.resolve().then(() => loadDeckTexture(deckTexturePath)).then(texture => {
+      if (texture?.isTexture !== true) throw new Error('Foundry deck texture is unavailable');
+      if (disposed) return texture.dispose();
+      texture.colorSpace = THREE.SRGBColorSpace;
+      floor.map = own(texture);
+      floor.needsUpdate = true;
+    });
+  } else if (canLoadDeckTexture) {
+    // Keep the original finish until the small shared surface image is ready; a failed
+    // image load leaves the deck readable instead of installing an empty texture.
+    const texture = own(new THREE.TextureLoader().load(deckTexturePath, () => {
+      if (disposed) return;
+      floor.map = texture;
+      floor.needsUpdate = true;
+    }));
+    texture.colorSpace = THREE.SRGBColorSpace;
+  }
   buildMachinery(root, steel, simpleBox, fixtures, trimRows);
   blocks(root, 'Foundry deck trim and rollers', simpleBox, steel, trimRows, true, false);
   root.add(foundation);
@@ -676,7 +738,6 @@ export function createFoundrySet(scene, { renderer, nocturne, loadPart = loadAut
   const matrix = new THREE.Matrix4();
   const cargo = [];
   let elapsed = 0;
-  let disposed = false;
   let bankWave = null;
   const lightSources = [
     { x: FURNACE.x, y: FOUNDRY_DECK_Y + 15, z: FURNACE.z - 29, ...FOUNDRY_LIGHT.furnace },
@@ -691,9 +752,13 @@ export function createFoundrySet(scene, { renderer, nocturne, loadPart = loadAut
     root.add(light);
     return light;
   });
+  if (frameCostFixPending('compiledWorldDrawCommands')) {
+    for (const object of root.children) if (object.isInstancedMesh) object.computeBoundingSphere();
+    admitCompiledProjectionGroup(root);
+  }
   scene.add(root);
   const owner = 'foundry-arena-set';
-  const active = () => !disposed;
+  const active = () => !disposed && !signal?.aborted;
   const assetRoot = isReleaseAssetMode() ? RELEASE_PROP_ROOT : PROP_ROOT;
   const jobs = [
     ['place_conveyor_truss', CONVEYORS, 'Foundry conveyor truss', STATIC_PROP_LOD],
@@ -702,21 +767,27 @@ export function createFoundrySet(scene, { renderer, nocturne, loadPart = loadAut
     ['place_cargo_pod_standard', CONVEYORS.flatMap(belt => Array.from({ length: CRATES_PER_BELT }, () =>
       ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + BELT_HEIGHT, yaw: belt.yaw, fit: 19 }))), 'Foundry cargo', STATIC_PROP_LOD],
   ];
-  const ready = renderer ? Promise.all(jobs.map(async ([file, placements, name, preferredLod]) => {
+  const propsReady = renderer ? Promise.all(jobs.map(async ([file, placements, name, preferredLod]) => {
     const record = await loadPart(`${assetRoot}${file}.glb`, {
-      renderer, slot: 'place', optional: true, residencyOwner: owner, isResidencyOwnerActive: active,
+      renderer, slot: 'place', optional: !requireAuthoredProps, signal,
+      residencyOwner: owner, isResidencyOwnerActive: active,
     });
     return { record, placements, name, preferredLod };
   })).then((loaded) => {
     if (!active()) return;
+    const previousChildCount = root.children.length;
     const staticChunks = [];
     for (const { record, placements, name, preferredLod } of loaded) {
-      if (record?.primitives?.length) {
-        mountPart(root, record, placements, name, cargo, own, staticChunks, preferredLod, cheapMat);
-      }
+      const mounted = record?.primitives?.length
+        && mountPart(root, record, placements, name, cargo, own, staticChunks, preferredLod, cheapMat);
+      if (requireAuthoredProps && !mounted) throw new Error(`${name} did not mount authored geometry`);
     }
     if (staticChunks.length > 0) mountStaticChunksMerged(root, staticChunks, own, cheapMat);
+    if (root.children.length !== previousChildCount && frameCostFixPending('compiledWorldDrawCommands')) {
+      admitCompiledProjectionGroup(root);
+    }
   }) : Promise.resolve();
+  const ready = deckReady ? Promise.all([propsReady, deckReady]).then(([props]) => props) : propsReady;
 
   function setBankBlock(batch, index, bank, x, y, z, width, height, depth, hex) {
     const { rot, pos } = bank;
@@ -796,7 +867,9 @@ export function createFoundrySet(scene, { renderer, nocturne, loadPart = loadAut
     dispose() {
       if (disposed) return;
       disposed = true;
+      invalidateCompiledProjectionGroup(root);
       root.removeFromParent();
+      root.traverse(object => { if (object.castShadow) object.castShadow = false; });
       if (nocturne) for (const light of lights) light.dispose();
       for (const resource of resources) resource.dispose();
       getAssetResidency(renderer)?.releaseOwner(owner, 'foundry-set-exit');

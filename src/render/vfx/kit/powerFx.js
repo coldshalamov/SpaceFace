@@ -12,6 +12,8 @@ import * as THREE from 'three';
 import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { ShockShell, shellSpec, SHELL_MODE } from './shockShell.js';
 import { isVfxBudgetActive } from '../vfxBudget.js';
+import { doctrineDangerTellEnds, doctrineTellPresentationTick, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../../../runtime/requiredCombatOutcomes.js';
+import { representativeActorForId } from '../../representativeCombatActors.js';
 import { enemyJobFor } from '../../../data/enemyJobs.js';
 
 // Tell colours: the job palette (minimap CONTACT_JOB_PALETTE), lifted to HDR.
@@ -944,24 +946,30 @@ export class PowerFx {
   telegraph(p, state) {
     if (!p || p.entityId == null) return;
     const now = state && Number.isFinite(state.simTime) ? state.simTime : 0;
-    const e = state && state.entities && state.entities.get ? state.entities.get(p.entityId) : null;
+    const exact = isRequiredDoctrineDangerTell(p, state?.playerId);
+    if (exact && doctrineTellPresentationTick(state, p) > p.tick + p.durationTicks) return;
+    const e = exact ? resolveDoctrineDangerTellSource(state, p, representativeActorForId(state, p.entityId))
+      : state?.entities?.get?.(p.entityId);
     if (!e || !e.pos) return;
     const d = e.data || {};
-    const row = enemyJobFor(d.enemyTypeId || d.lootTableId || d.archetypeId);
-    const job = (typeof d.combatJob === 'string' && d.combatJob) || (row && row.job) || null;
+    const row = enemyJobFor(d.enemyTypeId || d.lootTableId || d.archetypeId || (exact ? p.sourceEnemyTypeId : null));
+    const job = (typeof d.combatJob === 'string' && d.combatJob)
+      || (exact ? p.sourceCombatJob : null) || row?.job || null;
     const dur = Math.max(0.25, Math.min(4, (Number(p.durationTicks) || 60) / 60));
     const tells = this.tells || (this.tells = new Map());
-    const prev = tells.get(e.id);
+    const key = exact ? JSON.stringify([e.id, p.sourceGeneration]) : e.id;
+    const prev = tells.get(key);
     if (!prev && tells.size > 16) { const first = tells.keys().next().value; tells.delete(first); }
     const shouldBurst = !prev || (this.time - prev.lastBurst) >= 0.38;
     const seed = prev ? prev.seed : hashString('tell:' + e.id + ':' + Math.round(now * 60));
-    tells.set(e.id, {
+    tells.set(key, {
       id: e.id,
       targetId: p.targetId,
       job,
       phase: p.phase || null,
       born: prev ? prev.born : this.time,
       until: this.time + dur,
+      exact: exact ? p : null,
       dur,
       lastBurst: shouldBurst ? this.time : prev.lastBurst,
       line: p.attackLine || null,
@@ -989,22 +997,34 @@ export class PowerFx {
     }
   }
 
+  endDoctrineTell(event) {
+    const key = JSON.stringify([event.entityId, event.sourceGeneration]);
+    const tell = this.tells?.get(key);
+    if (tell?.exact && doctrineDangerTellEnds(tell.exact, event)) this.tells.delete(key);
+  }
+
   _sustainTells(state) {
     const tells = this.tells;
     if (!tells || !tells.size) return;
     const t = this.time;
     const ents = state && state.entities;
     for (const [id, tl] of tells) {
-      if (t > tl.until) { tells.delete(id); continue; }
-      const e = ents && ents.get ? ents.get(id) : null;
+      const exact = tl.exact;
+      const cueTick = exact ? doctrineTellPresentationTick(state, exact) : null;
+      if (exact ? cueTick > exact.tick + exact.durationTicks : t > tl.until) { tells.delete(id); continue; }
+      const e = exact ? resolveDoctrineDangerTellSource(state, exact, representativeActorForId(state, tl.id))
+        : ents?.get?.(id);
       if (!e || !e.pos || e.alive === false) { tells.delete(id); continue; }
       const a = this._toLocal(e.pos.x, e.pos.z); const ax = a.x; const az = a.z;
-      const k = (t - tl.born) / tl.dur; // 0 -> 1 over the wind-up
+      const k = exact ? Math.min(1, Math.max(0, (cueTick - exact.tick) / exact.durationTicks))
+        : (t - tl.born) / tl.dur; // 0 -> 1 over the wind-up
       const c = TELL_COLORS[tl.job] || TELL_COLORS.default;
-      const tgt = tl.targetId != null && ents.get ? ents.get(tl.targetId) : null;
+      const target = tl.targetId != null ? ents?.get?.(tl.targetId) : null;
+      const targetPos = exact && target?.occupantGeneration !== exact.targetGeneration
+        ? { x: exact.targetX, z: exact.targetZ } : target?.pos;
       let bx = ax; let bz = az;
       if (tl.line && tl.line.to) { const b = this._toLocal(tl.line.to.x, tl.line.to.z); bx = b.x; bz = b.z; }
-      else if (tgt && tgt.pos) { const b = this._toLocal(tgt.pos.x, tgt.pos.z); bx = b.x; bz = b.z; }
+      else if (targetPos) { const b = this._toLocal(targetPos.x, targetPos.z); bx = b.x; bz = b.z; }
       const len0 = Math.hypot(bx - ax, bz - az);
       if (tl.phase === 'incoming_mass') {
         // Thrown rock / fast mass heading at the player: leading-edge glint + short slipstream

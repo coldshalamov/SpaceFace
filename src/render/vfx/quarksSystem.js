@@ -366,10 +366,12 @@ export class QuarksVfxSystem {
     this.collisionSpall = new ParticleSystem({
       duration: 1,
       looping: false,
-      startLife: new IntervalValue(0.45, 1.0),
+      // The shattered rock's own aftermath: blocks keep tumbling well past the flash so the
+      // broken body reads as matter that went somewhere, not a hole in the scene.
+      startLife: new IntervalValue(1.1, 2.3),
       // Asteroids run 8-20 WU of radius; a broken-off block reads at 5-17 px, not 2.
-      startSize: new IntervalValue(1.0, 3.2),
-      startSpeed: new IntervalValue(6, 18),
+      startSize: new IntervalValue(1.2, 3.8),
+      startSpeed: new IntervalValue(9, 24),
       startRotation: new RandomQuatGenerator(),
       startColor: new ColorRange(new THREE.Vector4(1.05, 1.0, 0.92, 1), new THREE.Vector4(0.8, 0.82, 0.9, 1)),
       worldSpace: true,
@@ -455,9 +457,9 @@ export class QuarksVfxSystem {
     this.iceSpall = new ParticleSystem({
       duration: 1,
       looping: false,
-      startLife: new IntervalValue(0.5, 1.15),
-      startSpeed: new IntervalValue(7, 22),
-      startSize: new IntervalValue(0.9, 2.8),
+      startLife: new IntervalValue(1.0, 2.1),
+      startSpeed: new IntervalValue(10, 26),
+      startSize: new IntervalValue(1.1, 3.3),
       startRotation: new RandomQuatGenerator(),
       startColor: new ColorRange(new THREE.Vector4(1.0, 1.04, 1.1, 1), new THREE.Vector4(0.86, 0.94, 1.05, 1)),
       worldSpace: true,

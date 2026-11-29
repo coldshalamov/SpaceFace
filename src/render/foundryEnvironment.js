@@ -29,6 +29,36 @@ export const FOUNDRY_IBL_BAKED_URL = '/assets/background/env/deep_space_2k.f32.b
 export const FOUNDRY_IBL_BAKED_MANIFEST_URL = '/assets/background/env/deep_space_2k.f32.json';
 export const FOUNDRY_IBL_BAKED_SCHEMA = 'spaceface.foundryIblBake.v1';
 
+// The ordinary source owner retains these CPU pixels for later GL rebuilds.
+// A packet renderer in this realm may share the pixels without keeping an
+// owner alive or sharing the Texture/Source identity and its GPU lifecycle.
+let verifiedCanonicalPixels;
+
+function wrapVerifiedIblPixels(THREE, data, width, height, sha256) {
+  const texture = new THREE.DataTexture(data, width, height);
+  texture.type = THREE.FloatType;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.userData.foundryIblBaked = { verified: true, sha256 };
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function canonicalIblHref(path) {
+  return new URL(path, globalThis.document?.baseURI ?? globalThis.location?.href ?? import.meta.url).href;
+}
+
+export function reuseVerifiedFoundryIblTexture(THREE, url, manifestUrl) {
+  const record = verifiedCanonicalPixels;
+  const pixels = record?.pixels.deref();
+  if (!pixels || record.owner.deref()?.data !== pixels || record.url !== url || record.manifestUrl !== manifestUrl
+      || pixels.byteLength !== record.width * record.height * 4 * Float32Array.BYTES_PER_ELEMENT) {
+    return null;
+  }
+  return wrapVerifiedIblPixels(THREE, pixels, record.width, record.height, record.sha256);
+}
+
 // Normalize the HDR's mean luminance to the card rig's diffuse band (radiance 4.2/3.0/1.15
 // cards covering a modest fraction of a near-black sky ≈ ~1 mean). The environment therefore
 // lifts surfaces exactly as much as the shipped rig did; only the reflected structure changes.
@@ -78,7 +108,18 @@ export async function loadFoundryIblTexture(THREE, {
     manifestUrl: bakedManifestUrl,
     fetchImpl,
   });
-  if (baked) return baked;
+  if (baked) {
+    if (fetchImpl === undefined && url === FOUNDRY_IBL_URL && bakedUrl === FOUNDRY_IBL_BAKED_URL
+        && bakedManifestUrl === FOUNDRY_IBL_BAKED_MANIFEST_URL && typeof WeakRef === 'function') {
+      const { data, width, height } = baked.image;
+      verifiedCanonicalPixels = {
+        owner: new WeakRef(baked.image), pixels: new WeakRef(data), width, height,
+        sha256: baked.userData.foundryIblBaked.sha256,
+        url: canonicalIblHref(bakedUrl), manifestUrl: canonicalIblHref(bakedManifestUrl),
+      };
+    }
+    return baked;
+  }
   let HDRLoader;
   try {
     ({ HDRLoader } = await import('three/addons/loaders/HDRLoader.js'));
@@ -127,16 +168,7 @@ export async function loadBakedFoundryIblTexture(THREE, {
     const digest = await subtle.digest('SHA-256', payload);
     const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
     if (hex !== manifest.sha256.toLowerCase()) return null;
-    const texture = new THREE.DataTexture(new Float32Array(payload), width, height);
-    // Match DataTextureLoader's field setup exactly (LinearFilter overrides DataTexture's
-    // Nearest defaults; wrap/format/anisotropy already agree with the decode path's product).
-    texture.type = THREE.FloatType;
-    texture.magFilter = THREE.LinearFilter;
-    texture.minFilter = THREE.LinearFilter;
-    texture.mapping = THREE.EquirectangularReflectionMapping;
-    texture.userData.foundryIblBaked = { verified: true, sha256: manifest.sha256 };
-    texture.needsUpdate = true;
-    return texture;
+    return wrapVerifiedIblPixels(THREE, new Float32Array(payload), width, height, manifest.sha256);
   } catch (_) {
     return null;
   }

@@ -6,8 +6,8 @@
 
 import { pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTaskBudget.js';
 
-export const ADMISSION_SLICE_TARGET_MS = 3;
-export const ADMISSION_SLICE_HARD_MS = 8;
+export const ADMISSION_SLICE_TARGET_MS = 6;
+export const ADMISSION_SLICE_HARD_MS = 12;
 export const ADMISSION_SLICE_MIN_ITEMS = 1;
 
 export function normalizeAdmissionSliceOptions(options = {}) {
@@ -42,7 +42,7 @@ export function shouldContinueAdmissionSlice(options = {}) {
   return (nowMs - startedAtMs) < targetMs;
 }
 
-export const HEAVY_ADMISSION_EVENTUAL_SKIP = 3;
+export const HEAVY_ADMISSION_EVENTUAL_SKIP = 2;
 
 export function shouldStartHeavyAdmission(lastPresentDtMs, lateMs = 22, baselineMs = null) {
   const last = Number(lastPresentDtMs);

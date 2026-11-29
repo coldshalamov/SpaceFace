@@ -25,6 +25,10 @@ import { createMothlightVisualDriver } from './mothlightVisuals.js';
 import { createSecondRinseVisualDriver, isSecondRinse } from './secondRinseVisuals.js';
 import { ceresWorkfleetRole, createCeresWorkfleetMotionDriver, createCeresWorkfleetPropulsionDriver } from './ceresWorkfleetVisuals.js';
 import { presentedAdvanceRatio } from './presentedClock.js';
+import { SWARM_SPAWN_CAP } from '../data/swarmMode.js';
+import {
+  doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell,
+} from '../runtime/requiredCombatOutcomes.js';
 // Authored-motion driver (ANI-00): connects a bound motion bank to sim time and gameplay events.
 //
 // The contracts layer (motionBank.js) stays simulation-free; this module is the ship-side glue:
@@ -46,6 +50,8 @@ const ACCEPTED_SCAN_SOURCE = 'player-scanner';
 
 // entityId -> Set<controller>. entity.id is the durable join key the scanner payload carries.
 const registry = new Map();
+const registeredDoctrineLives = new WeakMap();
+const flushPendingDoctrineByState = new WeakMap();
 const VERIFIED_MOTION_BANKS = new WeakMap();
 const ATTESTED_MOTION_CONTROLLERS = new WeakMap();
 
@@ -283,6 +289,17 @@ export function* attachAuthoredMotionDriverSteps(root, entity, controllers) {
   // event registration before its GPU/publication gate succeeds. Ordinary builds bind now.
   const aliasKeys = [];
   let retired = false;
+  const unregister = () => {
+    if (!registered) return;
+    for (const key of [entityId, ...aliasKeys]) {
+      const set = registry.get(key);
+      for (const controller of live) set?.delete(controller);
+      if (set && !set.size) registry.delete(key);
+    }
+    for (const controller of live) registeredDoctrineLives.delete(controller);
+    aliasKeys.length = 0;
+    registered = false;
+  };
   const activate = (liveEntity = entity) => {
     if (registered || retired) {
       // A retired controller's decline is permanent — the deferred-activate
@@ -294,8 +311,10 @@ export function* attachAuthoredMotionDriverSteps(root, entity, controllers) {
       root.userData.__authoredMotionDeclined = true;
       return false;
     }
+    entityId = liveEntity?.id ?? entityId;
     registered = true;
     registry.set(entityId, new Set(live));
+    for (const controller of live) registeredDoctrineLives.set(controller, liveEntity?.occupantGeneration);
     for (const key of [liveEntity?.data?.siteId, liveEntity?.data?.siteBeacon]) {
       if (key == null) continue;
       const alias = `site:${key}`;
@@ -343,19 +362,14 @@ export function* attachAuthoredMotionDriverSteps(root, entity, controllers) {
       if(priorDriveUpdate)root.userData.updateDriveState=priorDriveUpdate;
       else delete root.userData.updateDriveState;
     }
-    for (const key of registered ? [entityId, ...aliasKeys] : []) {
-      const set = registry.get(key);
-      if (set) {
-        for (const controller of live) set.delete(controller);
-        if (!set.size) registry.delete(key);
-      }
-    }
+    unregister();
     if (root.userData.authoredMotionControllers === live) {
       delete root.userData.authoredMotionControllers;
       delete root.userData.updateAuthoredMotion;
       delete root.userData.authoredMotionEvent;
       delete root.userData.authoredMotionPadSpec;
       delete root.userData.__authoredMotionPad;
+      delete root.userData.resetAuthoredMotionForReuse;
     }
     if (root.userData.activateAuthoredMotionRegistration === activate) {
       delete root.userData.activateAuthoredMotionRegistration;
@@ -393,11 +407,21 @@ export function* attachAuthoredMotionDriverSteps(root, entity, controllers) {
   // Ambient/attach clips arm on the first update so their anchor lands on the real clock.
   const updateStormshiftCollector = createStormshiftCollectorMotionDriver(entity, live);
   let attachFired = false;
+  if (!driverBank.length && !updateStormshiftCollector
+      && live.every(controller => typeof controller.resetForNewLife === 'function')) {
+    root.userData.resetAuthoredMotionForReuse = () => {
+      if (retired) return false;
+      unregister();
+      attachFired = false;
+      return live.every(controller => controller.resetForNewLife() === true);
+    };
+  }
   root.userData.updateAuthoredMotion = function updateAuthoredMotion(liveEntity, simNow, a11y, state = null) {
     if (!attachFired) {
       attachFired = true;
       for (const controller of live) controller.handleEvent?.('authoredMotion:attach', {}, simNow);
     }
+    if (registered && state) flushPendingDoctrineByState.get(state)?.(liveEntity, live);
     updateStormshiftCollector?.(liveEntity, simNow);
     for (const controller of live) controller.update(simNow, a11y);
     updatePhysical?.(liveEntity, a11y);
@@ -452,7 +476,7 @@ export function* attachAuthoredMotionDriverSteps(root, entity, controllers) {
  * in the same units while the sim advances but diverge whenever the dock freeze pins simTime.
  * Returns an unbind function.
  */
-export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId, entityForStationId } = {}) {
+export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId, entityForStationId, meshLifeForId, state } = {}) {
   if (!bus || typeof bus.on !== 'function') return null;
   const playerId = () => (typeof playerEntityId === 'function' ? playerEntityId() : null);
   const simNow = () => (typeof clock === 'function' ? Number(clock()) || 0 : 0);
@@ -469,14 +493,14 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
   };
   // Returns the number of controllers that accepted — callers can fall back to a fanout
   // when the addressed entity carries no banked rig (an unbanked hornet swallows the verb).
-  const dispatch = (type, entityId, payload, accept) => {
+  const dispatch = (type, entityId, payload, accept, anchor) => {
     if (entityId == null) return 0;
-    const anchor = anchorS(payload);
+    const eventAnchor = anchor ?? anchorS(payload);
     let hits = 0;
     for (const controller of authoredMotionControllersFor(entityId)) {
       if (!accept(controller)) continue;
       try {
-        controller.handleEvent?.(type, payload, anchor);
+        controller.handleEvent?.(type, payload, eventAnchor);
         hits += 1;
       } catch (error) {
         noteAuthoredWarn(`dispatch:${type}:${entityId}`, `[authoredMotion] ${type} rejected by controller`, error);
@@ -812,12 +836,72 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
   // The bristle gate is rig-generic: a wasp mid-bristle or a hull mid-brace is
   // already telling the same story, so a re-fired verb is swallowed, not restarted.
   const braced = (c) => c.clipActive?.('wasp_bristle') || c.clipActive?.('hull_brace');
+  const sourceLife = (p) => p?.sourceGeneration ?? p?.occupantGeneration;
+  const stamped = (generation) => Number.isSafeInteger(generation) && generation > 0;
+  const currentDoctrineMount = (id, generation) =>
+    !stamped(generation) || !meshLifeForId || meshLifeForId(id) === generation;
+  const matchingController = (controller, generation) =>
+    !stamped(generation) || registeredDoctrineLives.get(controller) === generation;
+
+  function dispatchDoctrine(type, id, payload, accept, anchor) {
+    const generation = sourceLife(payload);
+    if (state && stamped(payload?.presentationEpoch)
+        && state.render?.combatActors?.epoch !== payload.presentationEpoch) return 0;
+    if (!currentDoctrineMount(id, generation)) return 0;
+    return dispatch(type, id, payload, c => matchingController(c, generation) && accept(c), anchor);
+  }
+
+  // Only committed fuse starts wait for a mount. Keep one per candidate hull
+  // inside the ordinary Swarm roster bound and retain its original clock.
+  const pendingDoctrine = new Map();
+  function currentDangerCue(payload) {
+    const actors = state?.render?.combatActors;
+    if (actors?.active !== true || actors.epoch !== payload.presentationEpoch
+        || doctrineTellPresentationTick(state, payload) > payload.tick + payload.durationTicks) return false;
+    const actor = actors.entities.get(payload.entityId);
+    const structural = state.entities?.get(payload.entityId);
+    const mountedLife = meshLifeForId?.(payload.entityId);
+    return !(actor?.occupantGeneration > payload.sourceGeneration
+      || structural?.occupantGeneration > payload.sourceGeneration
+      || mountedLife > payload.sourceGeneration);
+  }
+
+  function flushDoctrineCue(entity, controllers) {
+    const cue = pendingDoctrine.get(entity?.id);
+    if (!cue) return;
+    const { payload, anchor } = cue;
+    if (!currentDangerCue(payload)) {
+      pendingDoctrine.delete(entity.id);
+    } else if (entity.occupantGeneration === payload.sourceGeneration
+      && currentDoctrineMount(entity.id, payload.sourceGeneration)
+      && controllers.some(c => matchingController(c, payload.sourceGeneration))) {
+      pendingDoctrine.delete(entity.id);
+      dispatchDoctrine('ai:telegraph', entity.id, payload, c => !braced(c), anchor);
+    }
+  }
+  if (state) flushPendingDoctrineByState.set(state, flushDoctrineCue);
+
+  function onDoctrinePhase(payload) {
+    if (!isDoctrineDangerTellEnd(payload, playerId())) return;
+    const cue = pendingDoctrine.get(payload.entityId);
+    if (cue && (payload.presentationEpoch == null || payload.presentationEpoch === cue.payload.presentationEpoch)
+        && doctrineDangerTellEnds(cue.payload, payload)) pendingDoctrine.delete(payload.entityId);
+  }
+
+  function onDoctrineSourceRetired(payload) {
+    const id = payload?.id ?? payload?.entity?.id;
+    const cue = pendingDoctrine.get(id);
+    if (cue && (payload?.occupantGeneration ?? payload?.entity?.occupantGeneration) === cue.payload.sourceGeneration) {
+      pendingDoctrine.delete(id);
+    }
+  }
+
   const onAiStateChange = (payload) => {
     if (!payload || !HOSTILE_STATES.has(payload.to)) return;
-    dispatch('ai:stateChange', payload.npcId, payload, (c) => !braced(c));
+    dispatchDoctrine('ai:stateChange', payload.npcId, payload, (c) => !braced(c));
   };
   const onPredationTelegraph = (payload) => {
-    dispatch('encounter:predationTelegraph', payload && payload.raiderId, payload,
+    dispatchDoctrine('encounter:predationTelegraph', payload && payload.raiderId, payload,
       (c) => !braced(c));
   };
   // The drive iris is the hull's power signature: cloak folds it, decloak primes it.
@@ -874,15 +958,33 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
   // ANI-31: wasp body language — telegraph bristles the winglets, engagement punches the
   // guns, fleeing tucks them. All entity-addressed; non-wasp rigs ignore the events.
   const onAiTelegraph = (payload) => {
-    dispatch('ai:telegraph', payload && payload.entityId, payload,
-      (c) => !braced(c));
+    const id = payload?.entityId;
+    if (state && stamped(payload?.presentationEpoch) && isRequiredDoctrineDangerTell(payload, playerId())) {
+      if (!currentDangerCue(payload)) return;
+      const previous = pendingDoctrine.get(id)?.payload;
+      if (previous && currentDangerCue(previous) && (previous.sourceGeneration > payload.sourceGeneration
+        || (previous.sourceGeneration === payload.sourceGeneration && previous.tick >= payload.tick))) return;
+      if (!currentDoctrineMount(id, payload.sourceGeneration)
+          || !authoredMotionControllersFor(id).some(c => matchingController(c, payload.sourceGeneration))) {
+        for (const [key, cue] of pendingDoctrine) {
+          if (!currentDangerCue(cue.payload)) pendingDoctrine.delete(key);
+        }
+        if (!pendingDoctrine.has(id) && pendingDoctrine.size >= SWARM_SPAWN_CAP) {
+          pendingDoctrine.delete(pendingDoctrine.keys().next().value);
+        }
+        pendingDoctrine.set(id, { payload, anchor: anchorS(payload) });
+        return;
+      }
+      pendingDoctrine.delete(id);
+    }
+    dispatchDoctrine('ai:telegraph', id, payload, c => !braced(c));
   };
   const onAiFlee = (payload) => {
-    dispatch('ai:flee', payload && payload.entityId, payload,
+    dispatchDoctrine('ai:flee', payload && payload.entityId, payload,
       (c) => !(c.clipActive?.('wasp_flee') || c.clipActive?.('hull_veer')));
   };
   const onPredationEngaged = (payload) => {
-    dispatch('encounter:predationEngaged', payload && payload.raiderId, payload,
+    dispatchDoctrine('encounter:predationEngaged', payload && payload.raiderId, payload,
       (c) => !(c.clipActive?.('wasp_predate') || c.clipActive?.('hull_kick')));
   };
   // ANI-30: the customs boarding arm reaches for you. customs:submit/breakScan and the
@@ -1191,7 +1293,10 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
     bus.on('drill:start', onDrillStart),
     bus.on('drill:break', onDrillBreak),
     bus.on('drill:end', onDrillEnd),
-    bus.on('ai:telegraph', onAiTelegraph),
+    bus.on('ai:telegraph', onAiTelegraph, { committedPresentation: true }),
+    bus.on('ai:doctrinePhase', onDoctrinePhase, { committedPresentation: true }),
+    bus.on('entity:killed', onDoctrineSourceRetired),
+    bus.on('entity:destroyed', onDoctrineSourceRetired),
     bus.on('ai:flee', onAiFlee),
     bus.on('encounter:predationEngaged', onPredationEngaged),
     bus.on('lawfulInspection:choose', onLawfulChoose),
@@ -1235,6 +1340,8 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
     bus.on('jump:chargeAbort', onGateReset),
   ];
   return function uninstallAuthoredMotionBus() {
+    pendingDoctrine.clear();
+    if (state && flushPendingDoctrineByState.get(state) === flushDoctrineCue) flushPendingDoctrineByState.delete(state);
     for (const unsub of unsubs) {
       if (typeof unsub === 'function') unsub();
     }

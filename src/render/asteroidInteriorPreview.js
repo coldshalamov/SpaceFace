@@ -630,7 +630,7 @@ function pushQuad(pos, nrm, uv, a, b, c, d, uvs, col = null, ao = null, facet = 
 }
 
 // 3 block variants: identical silhouette, different bevel depth / pad relief. Deterministic per cell.
-export function makeCellBlockGeos({ jointOcclusion = 0.14, wallTopOcclusion = 0.17, grooveDepthScale = 1 } = {}) {
+export function makeCellBlockGeos({ jointOcclusion = 0.14, wallTopOcclusion = 0.17, grooveDepthScale = 1, bevelScale = 1, reliefScale = 1 } = {}) {
   // JOINT GEOMETRY IS THE GRID. Narrower bevels with a much steeper drop turn the seam between two
   // cells from a wide lit channel (which reads as a painted outline) into a deep V-groove that
   // shadows itself. The lift spread is widened so the cut face is uneven stone rather than a plane
@@ -647,7 +647,8 @@ export function makeCellBlockGeos({ jointOcclusion = 0.14, wallTopOcclusion = 0.
   // down the cavity wall. It rides the standard vertexColors path, multiplying with the
   // per-instance tint, and costs nothing at runtime.
   const AO = { pad: 1.0, padEdge: 0.90, groove: jointOcclusion, wallTop: wallTopOcclusion, wallBottom: 0.46, back: 0.10 };
-  return variants.map((v) => {
+  return variants.map((original) => {
+    const v = { ...original, bev: original.bev * bevelScale, lift: original.lift * reliefScale, bulge: original.bulge * reliefScale };
     const pos = [], nrm = [], uv = [], col = [], facet = [];
     const p = 0.5 - v.bev;                    // pad half-extent
     const zF = v.lift;                        // pad plane (proud of z=0)

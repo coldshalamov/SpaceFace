@@ -18,7 +18,9 @@
 // This is a render-phase system (no sim update). Driven from registry.renderUpdate -> feel.frame().
 // All event subscriptions are registered in init; frame() integrates the timers.
 import { damp } from '../core/math.js';
-import { createTimeEffects } from '../core/timeEffects.js';
+import {
+  COMBAT_PACE_MIN_SCALE, COMBAT_PACE_TIME_SOURCE, createTimeEffects, normalizeGameSpeed, readTimeEffectScale,
+} from '../core/timeEffects.js';
 import { resolveGovernedCombatSpeed, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { WEAPONS } from '../data/weapons.js';
 import { arcadeEffectsLevel } from '../data/swarmJuice.js';
@@ -981,6 +983,7 @@ export const feel = {
     this._regionCrossfadeScratch = {};
     this._fovPunch = 0;       // envelope: authored punch amplitude (deg), may stack
     this._fovPunchApplied = 0; // what the PerspectiveCamera actually carries (rise-rate limited)
+    this._combatPaceEntryArmed = true;
     this._vig = 0;            // current vignette opacity (0..1)
     this._vigTarget = 0;      // pending swell peak under a stretched (reduced) vignette profile
     this._vigHoldS = 0;       // seconds the stretched wash stays at peak after the latest hit
@@ -1001,6 +1004,7 @@ export const feel = {
   // are reset so an old session cannot leak feedback into the next one.
   destroy() {
     this._deathBellFrameHoldS = 0;
+    if (this.state?.render) this.state.render.combatPaceVignette = 0;
     if (this._chainBeats) {
       this._resetHitStop();
     } else {
@@ -1736,7 +1740,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       if (!recoil) return;
       const ctrl = this.state.render && this.state.render.cameraCtrl;
       if (ctrl && typeof ctrl.addTrauma === 'function') ctrl.addTrauma(recoil.trauma, 'recoil');
-    });
+    }, { committedPresentation: true });
 
     // Boost pre-kick (F6): the dash fires on the press edge now, so the camera needs its
     // anticipation beat on that same edge — a small forward fov kick that leads the accel
@@ -2367,6 +2371,37 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     return !ui.docked && (!stack || stack.length === 0);
   },
 
+  _updateCombatPaceCue(frameDt, photoFeel) {
+    const state = this.state;
+    const render = state.render;
+    const settings = state.settings;
+    if (!render || (settings?.gameplay?.adaptiveCombatPace !== true && !render.combatPaceVignette)) return;
+    const scale = settings?.gameplay?.adaptiveCombatPace === true
+      ? readTimeEffectScale(state, COMBAT_PACE_TIME_SOURCE) : 1;
+    if (scale >= 0.99) this._combatPaceEntryArmed = true;
+    if (state.mode !== 'flight' || !this._modalClear() || photoFeel.active
+      || render.sectorShellAdmission || !(state.timeScale > 0)) {
+      render.combatPaceVignette = 0;
+      return;
+    }
+
+    const reducedMotion = settings?.video?.motionReduce || settings?.accessibility?.motionPreference === 'reduce';
+    const softCue = reducedMotion || resolveVfxAccessibilityProfile(settings).id !== 'full';
+    const baseline = normalizeGameSpeed(settings?.gameplay?.gameSpeed);
+    const reduction = state.timeScale === scale ? Math.max(0, baseline - scale) : 0;
+    const intensity = reduction / (1 - COMBAT_PACE_MIN_SCALE);
+    const target = Math.min(1, intensity) * (softCue ? 0.08 : 0.2);
+    const amount = damp(render.combatPaceVignette || 0, target, softCue ? 3 : 6, Math.max(0, frameDt));
+    render.combatPaceVignette = amount < 0.001 ? 0 : amount;
+
+    if (reduction >= 0.1 && this._combatPaceEntryArmed) {
+      this._combatPaceEntryArmed = false;
+      if (!reducedMotion && screenShakeScale(settings) > 0) {
+        render.cameraCtrl?.addTrauma?.(0.18, 'combatPace');
+      }
+    }
+  },
+
   _resetHitStop() {
     this._beatTimer = 0;
     this._pendingSwarmBossBeat = null;
@@ -2432,6 +2467,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     }
 
     const photoFeel = photoModeFeelPresentation(this.state);
+    this._updateCombatPaceCue(frameDt, photoFeel);
     if (photoFeel.silencePunch) {
       this._fovPunch = 0;
       this._fovPunchApplied = 0;

@@ -17,18 +17,19 @@ import {
 } from './resourceGovernor.js';
 export { residencyEvictionCeiling };
 import * as THREE from 'three';
+import { unpinTextureBankSector } from './textureBank.js';
 
 const PROTECTED_RESOURCE = Symbol('spaceface.protectedGpuResource');
 const registriesByRenderer = new WeakMap();
 const renderTargetAttachmentIdentities = new WeakMap();
 const DEFAULT_EVENT_HISTORY = 256;
 const MAX_EVENT_HISTORY = 512;
-// Hard cap on entries whose only owner is the decoded-package cache lease. The 30 s idle gate and
-// the 10 s sweep cadence leave room for a busy sector to release many hull packages inside one
-// window; this bound reclaims the oldest-idle at the moment an entry becomes cache-only, so the
-// soft working set can never ride unbounded between sweeps. Matches the 64 MiB residual budget in
-// test/asset-residency-refcounts.test.mjs.
-const DEFAULT_PACKAGE_CACHE_ONLY_MAX_BYTES = 64 * 1024 * 1024;
+// Hard cap on entries whose only owner is the decoded-package cache lease.
+// Peak static Adventure sector VRAM is 47.4 MB (~75 MB including active traffic/enemies), so
+// 256 MiB holds 3–5 full sectors warm across adjacent jumps without soft-cache eviction thrashing.
+// Active-sector assets are also explicitly pinned by sectorPinnedIds while the player stays inside
+// the sector.
+const DEFAULT_PACKAGE_CACHE_ONLY_MAX_BYTES = 256 * 1024 * 1024;
 const VISIBILITY_OFF_GLASS_PRESENTS = 8;
 
 export function protectSharedGpuResource(resource) {
@@ -1552,6 +1553,40 @@ export function createAssetResidencyRegistry(options = {}) {
     return keys;
   }
 
+  const pinnedSectors = new Set();
+
+  function pinSectorResidency(sectorId) {
+    if (sectorId == null || sectorId === '') return false;
+    const sid = String(sectorId);
+    if (pinnedSectors.has(sid)) return false;
+    pinnedSectors.add(sid);
+    emit('sector-pinned', { sectorId: sid });
+    return true;
+  }
+
+  function unpinSectorResidency(sectorId) {
+    if (sectorId == null || sectorId === '') return false;
+    const sid = String(sectorId);
+    const removed = pinnedSectors.delete(sid);
+    unpinTextureBankSector(sid);
+    if (removed) emit('sector-unpinned', { sectorId: sid });
+    return removed;
+  }
+
+  function pinnedSectorIds() {
+    return Object.freeze([...pinnedSectors]);
+  }
+
+  function entryPinnedBySector(entry) {
+    if (!entry || pinnedSectors.size === 0) return false;
+    for (const metadata of entry.owners.values()) {
+      for (const sid of ownerSectorIds(metadata)) {
+        if (pinnedSectors.has(String(sid))) return true;
+      }
+    }
+    return false;
+  }
+
   function entryHasPinnedRole(entry) {
     if (!entry) return false;
     for (const metadata of entry.owners.values()) {
@@ -1667,7 +1702,7 @@ export function createAssetResidencyRegistry(options = {}) {
     for (const entry of candidates) {
       if (totalBytes <= ceiling) break;
       if (!assets.has(entry.key) || !matches(entry) || hasActiveRequestForEntry(entry)) continue;
-      if (visibilityHeld(entry) || entryHasPinnedRole(entry)) continue;
+      if (visibilityHeld(entry) || entryHasPinnedRole(entry) || entryPinnedBySector(entry)) continue;
       const entryBytes = assetResidentBytes(entry);
       for (const owner of [...entry.owners.keys()]) {
         // This release's byte demand is already inside the enforce that owns this
@@ -1699,7 +1734,7 @@ export function createAssetResidencyRegistry(options = {}) {
       if (++visited % batchEntries === 0) yield;
       if (totalBytes <= ceiling) break;
       if (!assets.has(entry.key) || !matches(entry) || hasActiveRequestForEntry(entry)) continue;
-      if (visibilityHeld(entry) || entryHasPinnedRole(entry)) continue;
+      if (visibilityHeld(entry) || entryHasPinnedRole(entry) || entryPinnedBySector(entry)) continue;
       const entryBytes = assetResidentBytes(entry);
       for (const owner of [...entry.owners.keys()]) {
         softBudgetArmSuppressed++;
@@ -1752,7 +1787,7 @@ export function createAssetResidencyRegistry(options = {}) {
     // it used to sit armed until the next 1s prune sweep while the cache lanes that
     // did the releasing never drained it. Depth is already unwound here so the
     // enforce consult actually runs.
-    if (softBudgetPending) {
+    if (softBudgetPending && options.cacheRolesOnly !== true) {
       softBudgetPending = false;
       enforceSoftResidencyBudgets();
     }
@@ -1774,7 +1809,7 @@ export function createAssetResidencyRegistry(options = {}) {
     }
     // Same drain as the sync twin: the pass's releases arm softBudgetPending on big
     // worlds; drain it here (paced) so enforcement doesn't wait on the prune sweep.
-    if (softBudgetPending) {
+    if (softBudgetPending && options.cacheRolesOnly !== true) {
       softBudgetPending = false;
       yield* enforceSoftResidencyBudgetsSteps();
     }
@@ -1801,6 +1836,14 @@ export function createAssetResidencyRegistry(options = {}) {
     const evicted = [];
     let releasedOwners = 0;
     const budgetCandidates = [];
+    function eligibleCacheRoles(entry) {
+      if (options.cacheRolesOnly !== true) return true;
+      if (visibilityHeld(entry) || entryHasPinnedRole(entry) || hasActiveRequestForEntry(entry)) return false;
+      for (const { role } of entry.owners.values()) {
+        if (role !== 'render-package-cache' && role !== 'decode-cache' && role !== 'runtime-cache') return false;
+      }
+      return true;
+    }
 
     let visited = 0;
     // The qualifying population is exactly the two class member sets (an entry reaches this
@@ -1810,6 +1853,8 @@ export function createAssetResidencyRegistry(options = {}) {
       if (++visited % 256 === 0) yield;
       if (assets.get(entry.key) !== entry
           || entry.state !== 'resident' || hasActiveRequestForEntry(entry)) continue;
+      if (entryPinnedBySector(entry)) continue;
+      if (!eligibleCacheRoles(entry)) continue;
       // The owner-class counters answer both classifications in O(1) — every owner a
       // package-cache owner ⇔ rpcOwnerCount === owners.size; the soft-only budget
       // candidate check is the same fold — so the two per-asset array mints are gone.
@@ -1849,8 +1894,8 @@ export function createAssetResidencyRegistry(options = {}) {
           if (++evictVisited % 64 === 0) yield;
           if (softBytes <= maxCacheOnlyBytes) break;
           if (entry.state !== 'resident' || !assets.has(entry.key)) continue;
-          if (!isSoftOnlyEntry(entry)) continue;
-          if (visibilityHeld(entry) || entryHasPinnedRole(entry)) continue;
+          if (!isSoftOnlyEntry(entry) || !eligibleCacheRoles(entry)) continue;
+          if (visibilityHeld(entry) || entryHasPinnedRole(entry) || entryPinnedBySector(entry)) continue;
           const entryBytes = assetResidentBytes(entry);
           for (const owner of [...entry.owners.keys()]) {
             if (release(entry.key, owner, reason)) releasedOwners++;
@@ -1962,6 +2007,7 @@ export function createAssetResidencyRegistry(options = {}) {
     const exactNext = nextSectorId == null ? null : String(nextSectorId);
     const effectiveCurrent = effectiveCurrentSectorId();
     if (exactNext === effectiveCurrent) return false;
+    if (effectiveCurrent != null) unpinSectorResidency(effectiveCurrent);
     // A synchronous rotate applies immediately: consume the pending target and out-seq
     // any queued deferred mints so their end-of-drain repoint cannot regress the pointer.
     const seq = ++latestRotateSeq;
@@ -2030,6 +2076,7 @@ export function createAssetResidencyRegistry(options = {}) {
   function prepareSectorExit(sectorId = currentSectorId, options = {}) {
     const exactSectorId = sectorId == null ? null : String(sectorId);
     if (exactSectorId == null) return 0;
+    unpinSectorResidency(exactSectorId);
     const includePlayer = options.includePlayer === true;
     const warmRole = includePlayer ? 'save-restore-hold' : 'warm-previous-sector';
     if (warmOwner) releaseOwner(warmOwner, 'warm-sector-expired');
@@ -2079,6 +2126,7 @@ export function createAssetResidencyRegistry(options = {}) {
   function prepareSectorExitDeferred(sectorId = currentSectorId, options = {}) {
     const exactSectorId = sectorId == null ? null : String(sectorId);
     if (exactSectorId == null) return null;
+    unpinSectorResidency(exactSectorId);
     const includePlayer = options.includePlayer === true;
     const warmRole = includePlayer ? 'save-restore-hold' : 'warm-previous-sector';
     const exitSectorMap = sectorOwnerIndex.get(exactSectorId);
@@ -2128,6 +2176,7 @@ export function createAssetResidencyRegistry(options = {}) {
     // also keeps reversal requests (B→A while A→B is queued) from being dropped.
     const effectiveCurrent = effectiveCurrentSectorId();
     if (exactNext === effectiveCurrent) return false;
+    if (effectiveCurrent != null) unpinSectorResidency(effectiveCurrent);
     const rotateSeq = ++latestRotateSeq;
     if (warmOwner && warmSectorId === effectiveCurrent) {
       currentSectorId = exactNext;
@@ -2847,6 +2896,9 @@ export function createAssetResidencyRegistry(options = {}) {
     rotateSectorDeferred,
     prepareSectorExit,
     prepareSectorExitDeferred,
+    pinSectorResidency,
+    unpinSectorResidency,
+    pinnedSectorIds,
     setEvictionCorridor,
     handleContextLost,
     handleContextRestored,
@@ -2865,6 +2917,10 @@ export function createAssetResidencyRegistry(options = {}) {
     knownNonResident,
     enforceBudget,
     enforceBudgetSteps,
+    cacheOwnershipTotals() {
+      return { packageCacheOnlyBytes: packageCacheOnlyBytesTotal, softResidentBytes: softResidentBytesTotal,
+        declaredPackageBytes: cpuPackageBytesTotal };
+    },
     diagnostics,
     canonicalDiagnostics,
   });

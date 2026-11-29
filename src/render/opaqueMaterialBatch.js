@@ -67,6 +67,63 @@ export function shouldConsolidateInstanceChunk(chunk) {
   return isOpaqueInstancePoolMaterial(chunk.pool.material);
 }
 
+function opaqueChunkBatchKey(chunk, lane) {
+  return `${materialBatchProgramKey(chunk.pool.material)}|${materialBatchAttrKey(chunk.pool.geometry)}|${lane}`;
+}
+
+/** Count color calls for complete submitted chunks whose existing shadow lane needs no split. */
+export function countOpaqueChunkConsolidation(chunks, { playerX, playerZ, castRadius, multiDraw }) {
+  const groups = new Map();
+  let eligible = 0;
+  for (const chunk of chunks) {
+    if (!shouldConsolidateInstanceChunk(chunk) || chunk.consolidated) continue;
+    const { mesh, pool, visibleIndices } = chunk;
+    const positions = mesh.instanceMatrix?.array;
+    const geometry = pool.geometry;
+    const vertices = geometry.getAttribute('position')?.count;
+    const indices = geometry.index?.count ?? vertices;
+    const lane = mesh.castShadow ? 'cast' : 'nocast';
+    if (!positions || !mesh.receiveShadow || mesh.renderOrder !== 0 || mesh.layers.mask !== 1
+      || mesh.customDepthMaterial || mesh.customDistanceMaterial || pool.material.alphaTest > 0
+      || pool.material.transmission > 0 || !vertices || vertices > OPAQUE_BATCH_MAX_VERTS
+      || indices > OPAQUE_BATCH_MAX_INDICES || visibleIndices.size > OPAQUE_BATCH_MAX_INSTANCES) continue;
+    let sameLane = true;
+    for (const index of visibleIndices) {
+      const dx = positions[index * 16 + 12] - playerX;
+      const dz = positions[index * 16 + 14] - playerZ;
+      if (opaqueBatchLane(dx * dx + dz * dz, castRadius * castRadius,
+        Math.max(Math.abs(dx), Math.abs(dz)), castRadius) !== lane) {
+        sameLane = false;
+        break;
+      }
+    }
+    if (!sameLane) continue;
+    eligible++;
+    const key = opaqueChunkBatchKey(chunk, lane);
+    let group = groups.get(key);
+    if (!group) groups.set(key, group = { instances: 0, chunks: 0, vertices: 0, indices: 0, geometries: new Set() });
+    group.instances += visibleIndices.size;
+    group.chunks++;
+    if (!group.geometries.has(pool.key)) {
+      group.geometries.add(pool.key);
+      group.vertices += vertices;
+      group.indices += indices;
+    }
+  }
+  let groupCount = 0;
+  let sourceCalls = 0;
+  let instances = 0;
+  for (const group of groups.values()) {
+    if (group.chunks < 2 || group.instances > OPAQUE_BATCH_MAX_INSTANCES
+      || group.vertices > OPAQUE_BATCH_MAX_VERTS || group.indices > OPAQUE_BATCH_MAX_INDICES) continue;
+    groupCount++;
+    sourceCalls += group.chunks;
+    instances += group.instances;
+  }
+  return { eligible, groups: groupCount, sourceCalls, instances,
+    callsSaved: multiDraw ? sourceCalls - groupCount : 0 };
+}
+
 export function createOpaqueMaterialBatchState() {
   return {
     batches: new Map(),
@@ -286,8 +343,7 @@ function releaseUnseenSlots(state) {
 function reserveBatchInstance(state, chunk, lane, scene) {
   const material = chunk.pool.material;
   const geometry = chunk.pool.geometry;
-  const attrKey = materialBatchAttrKey(geometry);
-  const key = `${materialBatchProgramKey(material)}|${attrKey}|${lane}`;
+  const key = opaqueChunkBatchKey(chunk, lane);
   let batch = state.batches.get(key);
   if (!batch) {
     batch = createBatch(material, lane, scene);

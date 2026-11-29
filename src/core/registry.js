@@ -307,15 +307,14 @@ import { spectrum } from '../systems/spectrum/index.js';
 import { createLiveMercyServiceSystem } from '../response/mercyService/live.js';
 import { createWreckCourtSystem } from '../systems/wreckCourt.js';
 import { ensurePerfRuntime, perfNow } from './perfRuntime.js';
-import { getSimStepProfiler } from './simStepProfiler.js';
+import { createAuthoritativeStepper } from './authoritativeSimStep.js';
 import { runRenderUpdatePhase } from './renderUpdatePhase.js';
 import { resolveRuntimeManifest } from '../runtime/resolveRuntimeManifest.js';
 import { getSystemCapability, isNodeSafeSystemId } from '../runtime/authoritativeSystemManifest.js';
 import { DEFAULT_RUNTIME_PROFILE_ID } from '../runtime/runtimeProfiles.js';
 import { applyFeatureConfigToMaps } from '../data/featureFlags.js';
 import { bindRuntimeToState } from '../runtime/bindRuntimeToState.js';
-import { partitionUpdateSystems, updateQueueForThisStep } from './catchupPolicy.js';
-import { runHiddenKeepalive, shouldSkipFullTickSystems } from './presentationFreeze.js';
+import { partitionUpdateSystems } from './catchupPolicy.js';
 
 export function isMainLanePresentationSystemId(id) {
   if (!isNodeSafeSystemId(id)) return false;
@@ -910,6 +909,18 @@ export function createRegistry(ctx) {
   byName.set('v2FlavorRuntime', v2FlavorRuntime);
   byName.set('moralTrapSystem', moralTrapSystem);
 
+  const stepper = createAuthoritativeStepper({
+    state: ctx.state,
+    input,
+    core,
+    postInputPartitions,
+    getSystem: name => byName.get(name),
+    bus: ctx.bus,
+    mode: 'registry',
+    getPerf: ensurePerfRuntime,
+    perfNow,
+  });
+
   const lifecycle = createSystemLifecycle({
     systems: SYSTEMS,
     context: ctx,
@@ -931,116 +942,8 @@ export function createRegistry(ctx) {
     init: lifecycle.init,
     initAsync: lifecycle.initAsync,
     destroy: lifecycle.destroy,
-    keepalive(dt = 0, wallDt = dt) {
-      const state = ctx.state;
-      runHiddenKeepalive({ state, dt, wallDt, input, getSystem: name => byName.get(name) });
-    },
-    step(dt, tickBoundary = null) {
-      const state = ctx.state;
-      const perf = ensurePerfRuntime(state);
-      const stepStart = perfNow();
-      if (shouldSkipFullTickSystems(state)) {
-        try {
-          this.keepalive(dt);
-        } finally {
-          // The runner reserves an input snapshot for every step it is asked to take, tagged with
-          // targetTick = tick + 1. A frozen registry still consumed input this step, so the step
-          // counter must advance (simTime does not — the freeze is a simulation pause, not a skip
-          // of the step itself) and the snapshot must publish. One stepped-but-frozen tick that
-          // stayed silent used to close the runner inside any freeze window that did not also
-          // hold the clock at zero (menu push, sector-shell cook).
-          state.tick += 1;
-          if (tickBoundary && typeof tickBoundary.publishInputCommand === 'function') {
-            tickBoundary.publishInputCommand(state.input, state.tick,
-              typeof input.inputActivityStamp === 'function' ? input.inputActivityStamp() : null);
-          }
-          perf.recordStepTotal(perfNow() - stepStart);
-        }
-        return;
-      }
-      // SIM-RATE-TIERS-BREADTH: open the step-deferred presentation window — emits of the
-      // deferral set inside the step collect and deliver once at drainStepDeferred below.
-      if (ctx.bus.beginStep) ctx.bus.beginStep(state.playerId);
-      try {
-      // Tier-1 causal counting: one hoisted boolean per step; per-system work is a branch + an
-      // integer increment. Counts are workload facts, never durations, so they stay valid under
-      // host contention (see perfCounters.js header).
-      const tier1 = perf.tier1;
-      const countSystems = !!tier1 && tier1.isEnabled();
-      // One profiler for both realms: enabling the E2 per-system profile on the main lane takes
-      // the measured path (which already times each system) instead of adding a second clock.
-      const stepProfiler = getSimStepProfiler();
-      const stepProfilerActive = stepProfiler.active;
-      const measureSystems = perf.shouldMeasureSystemsThisStep(state.tick) || stepProfilerActive;
-      if (stepProfilerActive) stepProfiler.beginTick();
-      const recordSystem = (name, elapsedMs) => {
-        perf.recordSystem(name, elapsedMs);
-        if (stepProfilerActive) stepProfiler.record(name, elapsedMs * 1e6);
-      };
-      if (!measureSystems) {
-        try {
-          if (countSystems) tier1.countSystemInvocation('core.preStep');
-          core.preStep(dt, state);
-          if (input.update) {
-            if (countSystems) tier1.countSystemInvocation(input.name || 'input');
-            input.update(dt, state);
-          }
-          if (tickBoundary && typeof tickBoundary.publishInputCommand === 'function') {
-            tickBoundary.publishInputCommand(state.input, state.tick,
-              typeof input.inputActivityStamp === 'function' ? input.inputActivityStamp() : null);
-          }
-          postInputPartitions.drainStep(dt, state);
-          for (const s of updateQueueForThisStep(postInputPartitions, state)) {
-            if (countSystems) tier1.countSystemInvocation(s.name);
-            s.update(postInputPartitions.updateDt(s, dt, state), state);
-          }
-          // Deferred presentation emits land once, in order, before the sweep.
-          if (ctx.bus.drainStepDeferred) ctx.bus.drainStepDeferred();
-          if (countSystems) tier1.countSystemInvocation('core.lifetimeSweep');
-          core.lifetimeSweep(dt, state);
-        } finally {
-          perf.recordStepTotal(perfNow() - stepStart);
-        }
-        return;
-      }
-
-      let t = perfNow();
-      if (countSystems) tier1.countSystemInvocation('core.preStep');
-      try { core.preStep(dt, state); }
-      finally { recordSystem('core.preStep', perfNow() - t); }
-      if (input.update) {
-        if (countSystems) tier1.countSystemInvocation(input.name || 'input');
-        t = perfNow();
-        try { input.update(dt, state); }
-        finally { recordSystem(input.name, perfNow() - t); }
-      }
-      if (tickBoundary && typeof tickBoundary.publishInputCommand === 'function') {
-        tickBoundary.publishInputCommand(state.input, state.tick,
-          typeof input.inputActivityStamp === 'function' ? input.inputActivityStamp() : null);
-      }
-      t = perfNow();
-      try { postInputPartitions.drainStep(dt, state); }
-      finally { recordSystem('core.tickDrains', perfNow() - t); }
-      for (const s of updateQueueForThisStep(postInputPartitions, state)) {
-        if (countSystems) tier1.countSystemInvocation(s.name);
-        t = perfNow();
-        try { s.update(postInputPartitions.updateDt(s, dt, state), state); }
-        finally { recordSystem(s.name, perfNow() - t); }
-      }
-      // Deferred presentation emits land once, in order, before the sweep.
-      if (ctx.bus.drainStepDeferred) ctx.bus.drainStepDeferred();
-      t = perfNow();
-      if (countSystems) tier1.countSystemInvocation('core.lifetimeSweep');
-      try { core.lifetimeSweep(dt, state); }
-      finally {
-        recordSystem('core.lifetimeSweep', perfNow() - t);
-        perf.recordStepTotal(perfNow() - stepStart);
-        if (stepProfilerActive) stepProfiler.endTick();
-      }
-      } finally {
-        if (ctx.bus.endStep) ctx.bus.endStep();
-      }
-    },
+    keepalive: stepper.keepalive,
+    step: stepper.step,
     renderUpdate(alpha, frameDt, presentationFrame = null) {
       const state = ctx.state;
       const perf = ensurePerfRuntime(state);

@@ -19,7 +19,9 @@ import {
   NearestFilter,
   NearestMipmapLinearFilter,
   NearestMipmapNearestFilter,
+  NoColorSpace,
   RepeatWrapping,
+  SRGBColorSpace,
 } from 'three';
 import {
   adoptSharedImageSourceClone,
@@ -28,6 +30,10 @@ import {
   sharedImageTextureFor,
   texturePayloadIntact,
 } from './imageSourceDedupe.js';
+import {
+  acquireCanonicalBankTexture,
+  registerCanonicalBankTexture,
+} from './textureBank.js';
 import { dedupWarn, dedupError } from '../core/warnDedup.js';
 
 const EXTENSION = 'KHR_texture_basisu';
@@ -77,6 +83,83 @@ const WEBGL_WRAPPINGS = {
   10497: RepeatWrapping,
 };
 
+const SRGB_MATERIAL_TEXTURE_SLOTS = Object.freeze([
+  'baseColorTexture',
+  'emissiveTexture',
+]);
+
+function inspectTextureUsageInJson(json, textureIndex) {
+  let colorSpace = '';
+  let mixedColorSpace = false;
+  let usesCloneTransform = false;
+  const materials = Array.isArray(json && json.materials) ? json.materials : null;
+  if (!materials) return { colorSpace: '', usesCloneTransform: false };
+  const visitInfo = (info, isSrgb) => {
+    if (!info || info.index !== textureIndex) return;
+    if ((Number(info.texCoord) || 0) > 0) usesCloneTransform = true;
+    if (info.extensions && info.extensions.KHR_texture_transform) usesCloneTransform = true;
+    const roleSpace = isSrgb ? SRGBColorSpace : NoColorSpace;
+    if (!colorSpace) colorSpace = roleSpace;
+    else if (colorSpace !== roleSpace) mixedColorSpace = true;
+  };
+  for (let i = 0; i < materials.length; i++) {
+    const mat = materials[i];
+    if (!mat || typeof mat !== 'object') continue;
+    const pbr = mat.pbrMetallicRoughness;
+    if (pbr) {
+      visitInfo(pbr.baseColorTexture, true);
+      visitInfo(pbr.metallicRoughnessTexture, false);
+    }
+    visitInfo(mat.emissiveTexture, true);
+    visitInfo(mat.normalTexture, false);
+    visitInfo(mat.occlusionTexture, false);
+    const ext = mat.extensions;
+    if (ext && typeof ext === 'object') {
+      for (const extDef of Object.values(ext)) {
+        if (!extDef || typeof extDef !== 'object') continue;
+        for (const [k, v] of Object.entries(extDef)) {
+          if (v && typeof v === 'object' && v.index === textureIndex) {
+            visitInfo(v, SRGB_MATERIAL_TEXTURE_SLOTS.includes(k) || /color/i.test(k));
+          }
+        }
+      }
+    }
+  }
+  return {
+    colorSpace: mixedColorSpace ? '' : colorSpace,
+    usesCloneTransform: usesCloneTransform || mixedColorSpace,
+  };
+}
+
+function samplerDescriptorFor(json, textureDef) {
+  const samplers = json.samplers || {};
+  const sampler = samplers[textureDef.sampler] || {};
+  const magFilter = WEBGL_FILTERS[sampler.magFilter] || LinearFilter;
+  const minFilter = WEBGL_FILTERS[sampler.minFilter] || LinearMipmapLinearFilter;
+  const wrapS = WEBGL_WRAPPINGS[sampler.wrapS] || RepeatWrapping;
+  const wrapT = WEBGL_WRAPPINGS[sampler.wrapT] || RepeatWrapping;
+  return {
+    magFilter,
+    minFilter,
+    wrapS,
+    wrapT,
+    samplerKey: `${magFilter}:${minFilter}:${wrapS}:${wrapT}:0`,
+  };
+}
+
+function applyTextureSamplerSettings(texture, samplerDesc, textureDef, sourceDef, colorSpace) {
+  texture.flipY = false;
+  if (!texture.name) texture.name = textureDef.name || sourceDef.name || '';
+  texture.magFilter = samplerDesc.magFilter;
+  texture.minFilter = samplerDesc.minFilter;
+  texture.wrapS = samplerDesc.wrapS;
+  texture.wrapT = samplerDesc.wrapT;
+  texture.generateMipmaps = !texture.isCompressedTexture
+    && texture.minFilter !== NearestFilter && texture.minFilter !== LinearFilter;
+  if (colorSpace) texture.colorSpace = colorSpace;
+  return texture;
+}
+
 export class EmbeddedKtx2TexturePlugin {
   constructor(parser) {
     this.parser = parser;
@@ -118,19 +201,23 @@ export class EmbeddedKtx2TexturePlugin {
       return parser.textureCache[cacheKey];
     }
 
-    const promise = loadEmbeddedSource(parser, extension.source, sourceDef, loader).then((texture) => {
-      texture.flipY = false;
-      texture.name = textureDef.name || sourceDef.name || '';
+    const samplerDesc = samplerDescriptorFor(json, textureDef);
+    const usage = inspectTextureUsageInJson(json, textureIndex);
+    const bankMeta = {
+      samplerDesc,
+      samplerKey: samplerDesc.samplerKey,
+      colorSpace: usage.colorSpace,
+      usesCloneTransform: usage.usesCloneTransform,
+      textureDef,
+      sourceDef,
+    };
 
-      const samplers = json.samplers || {};
-      const sampler = samplers[textureDef.sampler] || {};
-      texture.magFilter = WEBGL_FILTERS[sampler.magFilter] || LinearFilter;
-      texture.minFilter = WEBGL_FILTERS[sampler.minFilter] || LinearMipmapLinearFilter;
-      texture.wrapS = WEBGL_WRAPPINGS[sampler.wrapS] || RepeatWrapping;
-      texture.wrapT = WEBGL_WRAPPINGS[sampler.wrapT] || RepeatWrapping;
-      texture.generateMipmaps = !texture.isCompressedTexture
-        && texture.minFilter !== NearestFilter && texture.minFilter !== LinearFilter;
-
+    const promise = loadEmbeddedSource(parser, extension.source, sourceDef, loader, bankMeta).then((texture) => {
+      if (!texture.__sfFromCanonicalBank) {
+        applyTextureSamplerSettings(texture, samplerDesc, textureDef, sourceDef, usage.colorSpace);
+      } else {
+        delete texture.__sfFromCanonicalBank;
+      }
       parser.associations.set(texture, { textures: textureIndex });
       return texture;
     }).catch((error) => {
@@ -148,7 +235,7 @@ export class EmbeddedKtx2TexturePlugin {
   }
 }
 
-function loadEmbeddedSource(parser, sourceIndex, sourceDef, loader) {
+function loadEmbeddedSource(parser, sourceIndex, sourceDef, loader, bankMeta = null) {
   if (parser.sourceCache[sourceIndex] !== undefined) {
     // The cached texture is a tracked registry user; its clone carries the shared-source key in
     // userData, so re-adopting keeps the per-document refcount honest.
@@ -156,17 +243,17 @@ function loadEmbeddedSource(parser, sourceIndex, sourceDef, loader) {
       // packageCpuDetach can release this texture's CPU payload after a proven GPU upload while
       // the parse is still in flight; cloning then mints empty mips that crash the next uploader.
       // The package bytes are immutable, so a real re-decode reproduces the same pixels.
-      if (!texturePayloadIntact(texture)) return decodeEmbeddedSource(parser, sourceDef, loader);
+      if (!texturePayloadIntact(texture)) return decodeEmbeddedSource(parser, sourceDef, loader, bankMeta);
       return adoptSharedImageSourceClone(texture.clone());
     });
   }
 
-  const promise = decodeEmbeddedSource(parser, sourceDef, loader);
+  const promise = decodeEmbeddedSource(parser, sourceDef, loader, bankMeta);
   parser.sourceCache[sourceIndex] = promise;
   return promise;
 }
 
-function decodeEmbeddedSource(parser, sourceDef, loader) {
+function decodeEmbeddedSource(parser, sourceDef, loader, bankMeta = null) {
   const verifiedExternalBytes = sourceDef.uri
     ? parser.verifiedExternalKtx2Resources?.get(sourceDef.uri)
     : null;
@@ -175,19 +262,60 @@ function decodeEmbeddedSource(parser, sourceDef, loader) {
     : transferableSourceBytes(parser, sourceDef.bufferView);
   return sourceBytes
     .then(async (bytes) => {
-      // GFX-10 cross-GLB dedupe: Forge bodies embed byte-identical finish/detail atlases, so key on
-      // the image bufferView's content (SHA-256 via crypto.subtle + byteLength + mimeType; the
-      // digest runs on the platform path, not a JS byte loop). A hit returns a tracked clone
-      // sharing the cached THREE.Source — three uploads one copy per Source — while the caller
-      // still applies this document's sampler/colorSpace/flipY. On a miss the bytes go to the
-      // transcoder as before and the decoded texture claims the entry.
+      // GFX-10 cross-GLB dedupe + Canonical GPU Texture Bank:
+      // Key on the image bytes' SHA-256 content digest. When a canonical GPU-resident texture
+      // already exists in textureBank for the exact (contentKey, samplerKey, colorSpace) and this
+      // slot won't clone-transform it, return that canonical THREE.CompressedTexture handle
+      // directly — skipping Basis WASM transcoding AND duplicate VRAM upload even after
+      // packageCpuDetach released CPU mipmaps[].
       const view = bytes instanceof ArrayBuffer
         ? new Uint8Array(bytes)
         : new Uint8Array(bytes.buffer, bytes.byteOffset || 0, bytes.byteLength);
       const key = await imageSourceKeyAsync(view, bytes.byteLength, sourceDef.mimeType || 'image/ktx2');
-      return sharedOrDecodedTexture(key, bytes, loader);
+      if (bankMeta && bankMeta.usesCloneTransform !== true) {
+        const canonical = acquireCanonicalBankTexture(
+          key,
+          bankMeta.samplerKey,
+          bankMeta.colorSpace,
+          { allowDetachedGpuReuse: true },
+        );
+        if (canonical) {
+          canonical.__sfFromCanonicalBank = true;
+          return canonical;
+        }
+      }
+      const decoded = await sharedOrDecodedTexture(key, bytes, loader);
+      if (bankMeta && bankMeta.usesCloneTransform !== true && decoded && decoded.isCompressedTexture === true) {
+        applyTextureSamplerSettings(
+          decoded,
+          bankMeta.samplerDesc,
+          bankMeta.textureDef,
+          bankMeta.sourceDef,
+          bankMeta.colorSpace,
+        );
+        const canonical = registerCanonicalBankTexture(
+          key,
+          bankMeta.samplerKey,
+          bankMeta.colorSpace,
+          decoded,
+          { allowDetachedGpuReuse: true },
+        );
+        canonical.__sfFromCanonicalBank = true;
+        return canonical;
+      }
+      return decoded;
     })
     .then((texture) => {
+      if (texture && texture.__sfFromCanonicalBank === true) {
+        // Canonical bank textures preserve their shared metadata; still ensure mimeType/extras exist.
+        if (!texture.userData.mimeType) texture.userData.mimeType = sourceDef.mimeType || 'image/ktx2';
+        if (sourceDef.extras !== undefined && typeof sourceDef.extras === 'object') {
+          for (const [k, v] of Object.entries(sourceDef.extras)) {
+            if (texture.userData[k] === undefined) texture.userData[k] = v;
+          }
+        }
+        return texture;
+      }
       // A dedupe-hit clone deep-copied the first document's userData — including its extras. Clear
       // the keys that document applied before stamping this document's extras and mimeType.
       const priorExtras = texture.userData && texture.userData[APPLIED_EXTRAS_KEY];

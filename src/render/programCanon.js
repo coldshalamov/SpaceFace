@@ -202,10 +202,9 @@ export function clearCanonicalProgramSpecimens() {
  * tests and probes can assert a specimen reproduces its source's program axes exactly. */
 export function canonicalProgramSpecimenSignature(material, object) {
   if (!material || !object) return null;
-  // _colorsTexture/morphTexture axes cannot be re-created cheaply on a probe mesh;
-  // leaving those signatures uncovered is correct (first admission pays once).
-  if (object.isBatchedMesh === true) return null;
+  // Morph textures cannot be recreated cheaply on a synthetic 1-triangle probe mesh.
   if (object.isInstancedMesh === true && object.morphTexture) return null;
+  if (object.isBatchedMesh === true && typeof THREE.BatchedMesh !== 'function') return null;
   const parts = [];
   parts.push(material.type || 'unknown');
   try {
@@ -270,6 +269,8 @@ export function canonicalProgramSpecimenSignature(material, object) {
     object.isInstancedMesh === true ? 1 : 0,
     object.isInstancedMesh === true && object.instanceColor
       ? `ic.${object.instanceColor.itemSize}` : 0,
+    object.isBatchedMesh === true ? 1 : 0,
+    object.isBatchedMesh === true && object._colorsTexture ? 1 : 0,
     object.isSkinnedMesh === true ? 1 : 0,
     object.isPoints === true ? 1 : 0,
     object.isLine === true ? 1 : 0,
@@ -343,7 +344,18 @@ function mintProgramSpecimen(object, material) {
     specimen = new THREE.Sprite(clone);
   } else {
     const geometry = synthesizeSpecimenGeometry(object.geometry);
-    if (object.isSkinnedMesh === true) {
+    if (object.isBatchedMesh === true && typeof THREE.BatchedMesh === 'function') {
+      const vertCount = geometry.attributes.position.count;
+      const idxCount = geometry.index ? geometry.index.count : vertCount;
+      specimen = new THREE.BatchedMesh(1, vertCount, idxCount, clone);
+      const geoId = specimen.addGeometry(geometry);
+      const instId = specimen.addInstance(geoId);
+      specimen.setMatrixAt(instId, new THREE.Matrix4());
+      if (object._colorsTexture && typeof specimen.setColorAt === 'function') {
+        specimen.setColorAt(instId, new THREE.Color(0xffffff));
+      }
+      geometry.dispose();
+    } else if (object.isSkinnedMesh === true) {
       specimen = new THREE.SkinnedMesh(geometry, clone);
     } else if (object.isInstancedMesh === true) {
       specimen = new THREE.InstancedMesh(geometry, clone, 1);

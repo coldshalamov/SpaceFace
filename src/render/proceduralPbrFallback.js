@@ -257,7 +257,10 @@ export function supportsProceduralPbrFallback(role) {
 }
 
 export function applyProceduralPbrFallback(material, role, { assetId = null, allowTextures = true } = {}) {
-  if (!allowTextures || !supportsProceduralPbrFallback(role) || !material) return false;
+  // Some authored assets intentionally pair a color map with scalar roughness and metalness.
+  // Their UVs are for that map, not permission to synthesize unrelated normal/ORM textures.
+  if (!allowTextures || !supportsProceduralPbrFallback(role) || !material
+      || material.userData?.spacefaceUseScalarPbr === true) return false;
   const missing = {
     baseColor: !material.map,
     normal: !(material.normalMap || material.bumpMap),

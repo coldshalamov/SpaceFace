@@ -423,18 +423,20 @@ export function structureArtAspect(structure) {
   return resolved ? resolved.spec.aspect : 1;
 }
 
-// Bake one structure into an offscreen canvas at `height` px tall. Returns null when there is no
-// DOM (unit tests build this module headlessly) or no authored art, so callers can degrade to the
+// Bake one structure into a canvas at `height` px tall. Returns null without a canvas host
+// or authored art, so callers can degrade to the
 // ribbon layer alone instead of throwing.
-export function bakeDeepFieldStructure(structure, height) {
+export function bakeDeepFieldStructure(structure, height, createCanvas) {
   const resolved = resolveStructureArt(structure);
   if (!resolved) return null;
-  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+  if (!createCanvas && (typeof document === 'undefined' || typeof document.createElement !== 'function')) return null;
   const h = Math.max(32, Math.round(height) || 256);
   const w = Math.max(16, Math.min(2048, Math.round(h * resolved.spec.aspect)));
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  const canvas = createCanvas ? createCanvas(w, h) : document.createElement('canvas');
+  if (!createCanvas) {
+    canvas.width = w;
+    canvas.height = h;
+  }
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   const ramp = structureValueRamp(structure && structure.color);

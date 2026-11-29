@@ -1,0 +1,161 @@
+// Packet membership and structural births can arrive in either order. Keep retired
+// packet lives masked until the same numeric ID appears with a newer occupant.
+import { representativeCombatRecipeForEntity } from '../runtime/representativeCombatActors.js';
+import { RESIDENCY_HELD } from './residencyManager.js';
+import { clearEntityMeshReference } from './runtime/sectorBoundaryLifecycle.js';
+
+const ledgers = new WeakMap();
+
+function structuralHandbackTarget(state, actor) {
+  const structural = state.entities?.get(actor.id);
+  if (!structural || structural.alive === false) return null;
+  if (structural.occupantGeneration > actor.occupantGeneration) return structural;
+  if (structural.occupantGeneration !== actor.occupantGeneration) return null;
+  const view = state.render.combatActors;
+  const marker = view.handbackPoses?.get(actor.id);
+  if (Number.isSafeInteger(marker?.handbackVisualRevision)) {
+    return view.coversStructuralHandback?.(structural, marker.handbackVisualRevision) ? structural : null;
+  }
+  if (!representativeCombatRecipeForEntity(structural)) return structural;
+  return null;
+}
+
+export function representativeActorForId(state, id) {
+  const view = state?.render?.combatActors;
+  const actor = view?.active === true ? view.entities.get(id) : null;
+  if (actor && view.owns(id, actor.occupantGeneration)) return actor;
+  const ledger = ledgers.get(state);
+  const previous = ledger?.epoch === view?.epoch ? ledger?.bound.get(id) : null;
+  if (view?.active === true && previous && view.handedBack?.(id, previous.occupantGeneration, previous.birthTick)
+      && !structuralHandbackTarget(state, previous)) return previous;
+  return null;
+}
+
+export function representativePlayer(state) {
+  const view = state?.render?.combatActors;
+  if (view?.active !== true) return null;
+  const player = representativeActorForId(state, state.playerId);
+  if (player?.isPlayer) return player;
+  for (const actor of view.entities.values()) {
+    if (actor.isPlayer && view.owns(actor.id, actor.occupantGeneration)) return actor;
+  }
+  const ledger = ledgers.get(state);
+  if (ledger) {
+    for (const actor of ledger.bound.values()) {
+      if (actor.isPlayer && representativeActorForId(state, actor.id) === actor) return actor;
+    }
+  }
+  return null;
+}
+
+export function structuralActorIsSuperseded(state, entity) {
+  if (!entity || state?.render?.combatActors?.active !== true) return false;
+  if (representativeActorForId(state, entity.id)) return true;
+  const retiredLife = ledgers.get(state)?.retired.get(entity.id);
+  return retiredLife != null && Number.isSafeInteger(entity.occupantGeneration)
+    && entity.occupantGeneration <= retiredLife;
+}
+
+export function syncRepresentativeCombatActors(state, owner) {
+  const view = state?.render?.combatActors;
+  let ledger = ledgers.get(state);
+  if (view?.active !== true) {
+    if (ledger) {
+      for (const actor of ledger.bound.values()) owner._retireRepresentativeActor(actor, false);
+      ledgers.delete(state);
+    }
+    return;
+  }
+  if (ledger && ledger.epoch !== view.epoch) {
+    ledger.retired.clear();
+    const sameAdmission = ledger.view === view
+      && ledger.admission === state.render.admissionRunGeneration
+      && ledger.context === state.contextRestoreSeq
+      && owner._contextLost !== true && owner._contextRecovery?.pending !== true;
+    for (const [id, actor] of ledger.bound) {
+      const next = sameAdmission ? view.entities.get(id) : null;
+      const mesh = actor.mesh;
+      const data = mesh?.userData;
+      if (next?.visualRecipe && data && view.owns(id, next.occupantGeneration)
+          && next.occupantGeneration === actor.occupantGeneration && next.birthTick === actor.birthTick
+          && next.visualRecipe === actor.visualRecipe && next.appearanceRevision === actor.appearanceRevision
+          && next.radius === actor.radius
+          && mesh.parent === owner.scene && owner._meshes.get(id) === mesh
+          && data.combatActorEpoch === ledger.epoch && data.boundCombatActorRecipeKey === next.visualRecipe.key
+          && data.authoredAssetState === 'authored' && data.geometryPending !== true
+          && data.pipelinesPending !== true && data.authoredPending !== true && data[RESIDENCY_HELD] !== true) {
+        // A sector change can rotate the packet while this exact authored body
+        // stays live. Hand the slot to the incoming row without removing its root.
+        owner._presentationWorld.unbindMesh(id, mesh);
+        clearEntityMeshReference(actor, mesh);
+        continue;
+      }
+      ledger.retired.set(id, actor.occupantGeneration);
+      owner._retireRepresentativeActor(actor, true);
+    }
+    ledger.bound.clear();
+    ledger.epoch = view.epoch;
+    ledger.view = view;
+    ledger.admission = state.render.admissionRunGeneration;
+    ledger.context = state.contextRestoreSeq;
+  }
+  if (!ledger) {
+    ledger = { epoch: view.epoch, view, admission: state.render.admissionRunGeneration,
+      context: state.contextRestoreSeq, bound: new Map(), retired: new Map() };
+    ledgers.set(state, ledger);
+  }
+  // The facade already chose between this marker and any strictly newer legacy
+  // pose. Reassert that choice after the renderer applies the legacy table.
+  const world = owner._presentationWorld;
+  if (world && view.handbackPoses?.size) {
+    for (const actor of view.handbackPoses.values()) {
+      const structural = state.entities?.get(actor.id);
+      if (structural?.occupantGeneration !== actor.occupantGeneration || structural.alive === false) continue;
+      const slot = world.getSlotForEntityId(actor.id);
+      if (slot !== undefined && world.entityRefs[slot] === structural) {
+        world.refreshVisibleEntity(slot, structural);
+      }
+    }
+  }
+  for (const [id, actor] of ledger.bound) {
+    if (view.owns(id, actor.occupantGeneration)) continue;
+    if (view.handedBack?.(id, actor.occupantGeneration, actor.birthTick)) {
+      const structural = structuralHandbackTarget(state, actor);
+      if (!structural) {
+        owner._ensureRepresentativeActor(actor);
+        continue;
+      }
+      ledger.bound.delete(id);
+      owner._handBackRepresentativeActor(actor, structural);
+      continue;
+    }
+    ledger.bound.delete(id);
+    ledger.retired.set(id, actor.occupantGeneration);
+    owner._retireRepresentativeActor(actor, true);
+  }
+  for (const [id, actor] of view.entities) {
+    if (!view.owns(id, actor.occupantGeneration)) continue;
+    ledger.bound.set(id, actor);
+    owner._ensureRepresentativeActor(actor);
+  }
+}
+
+export function applyRepresentativeActorPose(mesh, actor, origin) {
+  if (!mesh || !actor?.pos || !origin) return false;
+  mesh.position.set(actor.pos.x - origin.x, (actor.pos.y || 0) - (origin.y || 0), actor.pos.z - origin.z);
+  mesh.rotation.y = -(actor.rot || 0);
+  if (actor.type === 'asteroid' && actor.data?.swarmArenaDebris && actor.data.substance === 'ice'
+      && mesh.userData.authoredGeologySkin === true && mesh.userData.placeTargetRadius > 0
+      && actor.radius > 0 && Number.isFinite(actor.radius)) {
+    const seatingScale = mesh.userData.swarmIceSeatingScale ??= mesh.scale.clone();
+    mesh.scale.copy(seatingScale).multiplyScalar(actor.radius / mesh.userData.placeTargetRadius);
+  }
+  if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
+  const hull = mesh.userData?.hull;
+  if (hull) {
+    hull.rotation.x = actor.bank || 0;
+    hull.rotation.z = actor.pitch || 0;
+    if (hull.matrixAutoUpdate === false) hull.updateMatrix();
+  }
+  return true;
+}

@@ -1,24 +1,4 @@
-// Whole-sim worker stepper — the production registry.step shape, minus
-// presentation telemetry, for hosts where the sim lives off the main lane.
-//
-// registry.js cannot be reused directly: its step carries perf counters and is
-// bound to ctx built for a DOM realm, and the browser worker materializes the
-// node-safe system set through createAuthoritativeRuntime instead. This module
-// replicates the *sequencing contract* of registry.step(dt, tickBoundary) so the
-// worker's ticks are shaped identically to the main lane's:
-//
-//   frozen  → keepalive(dt) + state.tick += 1 + boundary publish
-//   normal  → core.preStep → input.update → boundary publish
-//             → postInputPartitions queue → core.lifetimeSweep
-//
-// The boundary object is host-owned (it feeds completedTick.inputCommandSeq /
-// inputWallMs and the inputCommandSnapshots history) and is called at the same
-// point in the step the production boundary is called.
-//
-// Divergence guard: this file must track registry.step's ordering. The S1
-// golden/canary gates compare worker-lane sim output to the main lane's; a
-// sequencing drift surfaces there as a byte-level mismatch, not a guess.
-
+// One authored sequence for worker, in-process and focused simulation hosts.
 import { runHiddenKeepalive, shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { updateQueueForThisStep } from './catchupPolicy.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
@@ -26,120 +6,130 @@ import { advanceCollisionProxyResolveEpoch } from '../data/collisionProxyManifes
 
 export function createAuthoritativeStepper({
   state,
-  input,
+  input = null,
   core,
   postInputPartitions,
-  getSystem = null,
-  bus = null,
+  getSystem,
+  bus,
+  mode = 'worker',
+  getPerf = null,
+  perfNow = null,
 }) {
-  const byName = typeof getSystem === 'function' ? getSystem : () => null;
-  // E2: the permanent per-system profiler. `active` is false by default, so the production
-  // step pays one boolean read and runs the original loop.
+  const worker = mode === 'worker';
+  const headless = mode === 'headless';
   const profiler = getSimStepProfiler();
+  const keepaliveRequest = { state, input, getSystem, dt: 0, wallDt: 0, onInvoke: null };
+  const systemNames = postInputPartitions?.all.map(system => system.name) || [];
 
   function keepalive(dt = 0, wallDt = dt) {
-    runHiddenKeepalive({ state, dt, wallDt, input, getSystem: byName });
+    keepaliveRequest.dt = dt;
+    keepaliveRequest.wallDt = wallDt;
+    runHiddenKeepalive(keepaliveRequest);
   }
 
   function publishBoundary(tickBoundary) {
-    if (tickBoundary && typeof tickBoundary.publishInputCommand === 'function') {
-      tickBoundary.publishInputCommand(
-        state.input,
-        state.tick,
-        typeof input?.inputActivityStamp === 'function' ? input.inputActivityStamp() : null,
-      );
+    if (typeof tickBoundary?.publishInputCommand === 'function') {
+      const stamp = typeof input?.inputActivityStamp === 'function' ? input.inputActivityStamp() : null;
+      tickBoundary.publishInputCommand(state.input, state.tick, stamp);
+    }
+  }
+
+  function step(dt, tickBoundary = null) {
+    const perf = getPerf?.(state);
+    const start = perf ? perfNow() : 0;
+    const tier1 = worker ? null : (perf || state.perfRuntime)?.tier1;
+    const countSystems = !!tier1 && tier1.isEnabled();
+    const frozen = shouldSkipFullTickSystems(state);
+
+    // Worker presentation already flows through its journal. Preserve its spawn
+    // batch independently of the registry's per-player presentation deferral.
+    const deferred = !worker && (!frozen || headless);
+    if (worker) bus?.beginSpawnedBatchWindow?.();
+    if (deferred) bus?.beginStep?.(state.playerId);
+    try {
+      if (frozen) {
+        if (headless && countSystems) {
+          keepaliveRequest.onInvoke = name => tier1.countSystemInvocation(name);
+        }
+        try {
+          keepalive(dt);
+        } finally {
+          keepaliveRequest.onInvoke = null;
+          // Live runners reserve an input command even on an owed frozen tick.
+          // Focused/headless ticks historically leave the tick counter unchanged.
+          if (!headless) {
+            state.tick += 1;
+            publishBoundary(tickBoundary);
+          }
+        }
+        return 'keepalive';
+      }
+
+      if (worker) advanceCollisionProxyResolveEpoch();
+      const profile = profiler.active;
+      const measure = perf?.shouldMeasureSystemsThisStep(state.tick) || profile;
+      const now = perf ? perfNow : nowNs;
+      if (profile) profiler.beginTick();
+
+      function record(name, startTime) {
+        const elapsed = now() - startTime;
+        perf?.recordSystem(name, elapsed);
+        if (profile) profiler.record(name, perf ? elapsed * 1e6 : elapsed);
+      }
+
+      if (core?.preStep) {
+        if (countSystems) tier1.countSystemInvocation('core.preStep');
+        const t = measure ? now() : 0;
+        try { core.preStep(dt, state); }
+        finally { if (measure) record('core.preStep', t); }
+      }
+      if (input?.update) {
+        if (countSystems) tier1.countSystemInvocation(input.name || 'input');
+        const t = measure ? now() : 0;
+        try {
+          tickBoundary?.beforeInputSample?.();
+          input.update(dt, state);
+        }
+        finally { if (measure) record(input.name || 'input', t); }
+      }
+      const boundaryStart = worker && profile ? now() : 0;
+      publishBoundary(tickBoundary);
+      if (worker && profile) record('core.publishInputCommand', boundaryStart);
+
+      const drainStart = measure ? now() : 0;
+      try { postInputPartitions.drainStep(dt, state); }
+      finally { if (measure) record('core.tickDrains', drainStart); }
+
+      const queue = updateQueueForThisStep(postInputPartitions, state);
+      const updateDt = postInputPartitions.updateDt;
+      for (const system of queue) {
+        if (countSystems) tier1.countSystemInvocation(system.name);
+        const t = measure ? now() : 0;
+        try { system.update(updateDt(system, dt, state), state); }
+        finally { if (measure) record(system.name, t); }
+      }
+
+      if (deferred) bus?.drainStepDeferred?.();
+      if (core?.lifetimeSweep) {
+        if (countSystems) tier1.countSystemInvocation('core.lifetimeSweep');
+        const t = measure ? now() : 0;
+        try { core.lifetimeSweep(dt, state); }
+        finally { if (measure) record('core.lifetimeSweep', t); }
+      }
+      if (profile) profiler.endTick();
+      // RPCs and materialization between worker steps start with a fresh resolve cache.
+      if (worker) advanceCollisionProxyResolveEpoch();
+      return 'gameplay';
+    } finally {
+      if (perf) perf.recordStepTotal(perfNow() - start);
+      if (deferred) bus?.endStep?.();
+      if (worker) bus?.endSpawnedBatchWindow?.();
     }
   }
 
   return {
     keepalive,
-
-    step(dt, tickBoundary = null) {
-      // Open the spawn-batch window for the whole step: this stepper does not call
-      // bus.beginStep (registry-only hook), so entity:spawned receipts emit inside
-      // the step would otherwise batch per-emit. The close lands in finally, after
-      // lifetimeSweep — the same tail position registry's endStep dispatches it.
-      if (bus && typeof bus.beginSpawnedBatchWindow === 'function') bus.beginSpawnedBatchWindow();
-      try {
-      if (shouldSkipFullTickSystems(state)) {
-        try {
-          keepalive(dt);
-        } finally {
-          // A frozen registry still consumed input this step — the tick counter
-          // advances and the boundary publishes exactly like production.
-          state.tick += 1;
-          publishBoundary(tickBoundary);
-        }
-        return;
-      }
-      advanceCollisionProxyResolveEpoch();
-      if (profiler.active) {
-        // Begin the measured tick before the pre-step so the ranking includes the ~2 ms of
-        // step preamble it used to omit: core.preStep, input.update and the input-command
-        // publish (E3 review F6). Execution order is unchanged.
-        profiler.beginTick();
-        if (core && typeof core.preStep === 'function') {
-          const t0 = nowNs();
-          core.preStep(dt, state);
-          profiler.record('core.preStep', nowNs() - t0);
-        }
-        if (input && input.update) {
-          const t0 = nowNs();
-          input.update(dt, state);
-          profiler.record('input', nowNs() - t0);
-        }
-        {
-          const t0 = nowNs();
-          publishBoundary(tickBoundary);
-          profiler.record('core.publishInputCommand', nowNs() - t0);
-        }
-        {
-          const t0 = nowNs();
-          postInputPartitions.drainStep(dt, state);
-          profiler.record('core.tickDrains', nowNs() - t0);
-        }
-        const queue = updateQueueForThisStep(postInputPartitions, state);
-        const updateDt = postInputPartitions.updateDt;
-        // Sampled path: one clock pair per executed system. Same queue, same order, same
-        // updateDt arguments — profiling must not change what the step computes.
-        for (let i = 0; i < queue.length; i++) {
-          const s = queue[i];
-          const t0 = nowNs();
-          s.update(updateDt(s, dt, state), state);
-          profiler.record(s.name, nowNs() - t0);
-        }
-        if (core && typeof core.lifetimeSweep === 'function') {
-          const t0 = nowNs();
-          core.lifetimeSweep(dt, state);
-          profiler.record('core.lifetimeSweep', nowNs() - t0);
-        }
-        profiler.endTick();
-      } else {
-        if (core && typeof core.preStep === 'function') core.preStep(dt, state);
-        if (input && input.update) input.update(dt, state);
-        publishBoundary(tickBoundary);
-        postInputPartitions.drainStep(dt, state);
-        const queue = updateQueueForThisStep(postInputPartitions, state);
-        const updateDt = postInputPartitions.updateDt;
-        for (let i = 0; i < queue.length; i++) {
-          const s = queue[i];
-          s.update(updateDt(s, dt, state), state);
-        }
-        if (core && typeof core.lifetimeSweep === 'function') core.lifetimeSweep(dt, state);
-      }
-      // Between steps (RPCs, saves, a sector materialising) the resolve cache starts a fresh
-      // epoch, so an edit made there is checked in full on its first read.
-      advanceCollisionProxyResolveEpoch();
-      } finally {
-        if (bus && typeof bus.endSpawnedBatchWindow === 'function') bus.endSpawnedBatchWindow();
-      }
-    },
-
-    /** Manifest ids that this stepper can step — used by lane probes. */
-    debugSystemNames() {
-      const names = [];
-      for (const s of (postInputPartitions && postInputPartitions.all) || []) names.push(s.name);
-      return names;
-    },
+    step,
+    debugSystemNames: () => systemNames.slice(),
   };
 }

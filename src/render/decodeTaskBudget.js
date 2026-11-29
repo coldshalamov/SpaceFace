@@ -115,7 +115,7 @@ export function pacedFrameSpend() {
 // consults this wallet first — over-cap lanes defer a frame (their counter
 // stays at cap, so they still force next frame in arrival order). Not a
 // strict one-unit serialization: forced units carry real debt.
-export const FORCED_FRAME_BUDGET_MS = 8;
+export const FORCED_FRAME_BUDGET_MS = 14;
 let forcedSpentEpoch = -1;
 let forcedFrameSpentMs = 0;
 let forcedFrameStartedAt = -Infinity;
@@ -289,8 +289,8 @@ export function withVisibleDecodeClass(fn) {
 // animation frame, the rest begin on later frames. Decode order and resolution values are
 // unchanged; only the start instant moves. Headless hosts (no rAF) run immediately — there
 // are no frames to protect.
-const GLTF_PARSE_FRAME_LIMIT = 2;
-const GLTF_PARSE_FRAME_MS = 4;
+const GLTF_PARSE_FRAME_LIMIT = 4;
+const GLTF_PARSE_FRAME_MS = 8;
 // The parse start paces through the same three-class lanes the compile tail
 // one stage later uses — a flat FIFO let an ambient warm decode sit ahead of
 // a visible pop-in's parseAsync, inverting the order the downstream compile
@@ -307,7 +307,7 @@ let gltfParseDrainScheduled = false;
 // perpetually-busy stream cannot starve parse starts forever, and a
 // cap-fired run consults the shared forced wallet first.
 let gltfParseFramesSkipped = 0;
-const GLTF_PARSE_MAX_SKIPPED_FRAMES = 2;
+const GLTF_PARSE_MAX_SKIPPED_FRAMES = 1;
 
 // A hidden or occluded tab can starve rAF for the whole load, wedging every
 // queued drain behind the never-firing arm until an outer timeout bounces it.
@@ -489,7 +489,7 @@ export function regradeGltfParse(token, decodeClass) {
 // could still share a frame. Tasks run synchronously inside the drain so the measured cost is
 // the compile itself — one heavy task may exceed the budget exactly as it did before, the
 // minimum is one task per frame, and the per-frame worst case stays budget + one compile.
-const GLTF_COMPILE_FRAME_MS = 4;
+const GLTF_COMPILE_FRAME_MS = 8;
 /** The per-frame paced-work budget every slicer drains against (`pacedFrameSpend`). */
 export const PACED_FRAME_BUDGET_MS = GLTF_COMPILE_FRAME_MS;
 const gltfCompilePending = { visible: [], deadline: [], ambient: [] };
@@ -501,7 +501,7 @@ let gltfCompileDrainScheduled = false;
 // Aging prevents a perpetual visible/deadline stream from starving compile tails forever —
 // after the cap the drain runs one entry minimum per frame like before.
 let gltfCompileFramesSkipped = 0;
-const GLTF_COMPILE_MAX_SKIPPED_FRAMES = 2;
+const GLTF_COMPILE_MAX_SKIPPED_FRAMES = 1;
 
 function gltfCompileLaneFor(decodeClass) {
   return decodeClass === 'visible' ? gltfCompilePending.visible

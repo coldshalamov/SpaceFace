@@ -141,7 +141,8 @@ export class ActionVfx {
     this._laneAdmitted=new Set();
     this.slots=Array.from({length:32},()=>({alive:false,event:null,kind:null,id:null,sourceId:null,attached:false,born:0,last:0,
       x:0,y:0,z:0,sx:0,sz:0,radius:1,angle:0,angleOffset:0,seed:0,recipe:null,particlePulse:-1,
-      tx:0,tz:0,ox:0,oz:0,target:null,source:null,socket:null,sourceSocket:null,hasSource:false,
+      tx:0,tz:0,ox:0,oz:0,target:null,source:null,targetGeneration:null,sourceGeneration:null,
+      socket:null,sourceSocket:null,hasSource:false,
       provenance:'none',sourceProvenance:'none',cmEffect:null,cmUntil:0,cmClosingAt:-1,committedLane:null}));
   }
   emit(name,p={},state={}){
@@ -154,10 +155,15 @@ export class ActionVfx {
     const selectedRecipe=entry.variants?.[p.kind]??entry;
     const recipe=name==='ai:telegraph'?{...selectedRecipe,life:Math.max(.25,Math.min(4,finite(p.durationTicks,90)/60+.1))}:selectedRecipe;
     const id=p.targetId??p.victimId??p.entityId??p.shipId??p.podId??p.asteroidId??p.mineId??p.wreckId??p.ownerId??p.sourceId??p.aId;
-    const target=entity(state,id);
+    const targetCandidate=entity(state,id);
+    const target=p.targetId===id&&p.targetGeneration!=null
+      &&targetCandidate?.occupantGeneration!==p.targetGeneration?null:targetCandidate;
     const sourceId=p.sourceId??p.ownerId??p.actorId??p.byId??p.minerId??p.netId
       ??(PLAYER_TOOL_EVENTS.has(name)?state.playerId:null);
-    const source=entity(state,sourceId),well=field(state,p.wellId??p.fieldId);
+    const sourceCandidate=entity(state,sourceId);
+    const source=p.sourceId===sourceId&&p.sourceGeneration!=null
+      &&sourceCandidate?.occupantGeneration!==p.sourceGeneration?null:sourceCandidate;
+    const well=field(state,p.wellId??p.fieldId);
     const contact=valid(p.contactPoint)?p.contactPoint:valid(p.pos)?p.pos:valid(p.position)?p.position:null;
     let pos=contact??target?.pos??well?.center??source?.pos;
     if(!valid(pos))return false;
@@ -181,6 +187,8 @@ export class ActionVfx {
     slot.cmUntil=slot.cmEffect?now+Math.min(30,p.durationS):0;
     slot.cmClosingAt=-1;
     slot.target=target;slot.source=source;slot.socket=slot.sourceSocket=null;
+    slot.targetGeneration=target?.occupantGeneration??null;
+    slot.sourceGeneration=source?.occupantGeneration??null;
     slot.attached=!!target&&(!contact||p.attachToTarget===true)&&recipe.verb!=='grind';
     if(!sustained){slot.born=now;slot.particlePulse=-1;slot.seed=salt(String(id)+':'+name+':'+(p.kind??'')+':'+(++this.serial)+':'+Math.round(now*1000));}
     slot.watchReceipt=name==='salvageWatch:repairWork'?{...p}:null;
@@ -302,9 +310,10 @@ export class ActionVfx {
   _follow(s,state){
     const alpha=finite(state.render?.interpolationAlpha,1);
     const target=entity(state,s.id);
-    if(s.attached&&target===s.target&&target?.alive!==false&&valid(target?.pos)){
-      const rot=presentedAnchorRot(target,alpha),c=Math.cos(rot),a=Math.sin(rot);
-      presentedAnchorXZ(target,alpha,this.anchor);
+    if(s.attached&&target===s.target&&(target?.occupantGeneration??null)===s.targetGeneration
+      &&target?.alive!==false&&valid(target?.pos)){
+      const rot=presentedAnchorRot(target,alpha,-1,state),c=Math.cos(rot),a=Math.sin(rot);
+      presentedAnchorXZ(target,alpha,this.anchor,-1,state);
       s.x=this.anchor.x+c*s.tx-a*s.tz;s.z=this.anchor.z+a*s.tx+c*s.tz;
       s.angle=rot+s.angleOffset;
       s.radius=Math.max(2.5,Math.min(24,finite(target.radius,s.radius)))*(s.recipe.verb==='arm'?1.5:1);
@@ -318,9 +327,10 @@ export class ActionVfx {
       s.x=finite(s.cmEffect.originX,s.x);s.z=finite(s.cmEffect.originZ,s.z);
     }
     const source=entity(state,s.sourceId);
-    if(source===s.source&&source?.alive!==false&&valid(source?.pos)&&s.sourceProvenance!=='field'){
-      const rot=presentedAnchorRot(source,alpha),c=Math.cos(rot),a=Math.sin(rot);
-      presentedAnchorXZ(source,alpha,this.anchor);
+    if(source===s.source&&(source?.occupantGeneration??null)===s.sourceGeneration
+      &&source?.alive!==false&&valid(source?.pos)&&s.sourceProvenance!=='field'){
+      const rot=presentedAnchorRot(source,alpha,-1,state),c=Math.cos(rot),a=Math.sin(rot);
+      presentedAnchorXZ(source,alpha,this.anchor,-1,state);
       s.sx=this.anchor.x+c*s.ox-a*s.oz;s.sz=this.anchor.z+a*s.ox+c*s.oz;
       if(s.sourceSocket?.parent){
         s.sourceSocket.getWorldPosition(this.socketWorld);
@@ -426,7 +436,7 @@ export class ActionVfx {
         this.live++;this._follow(s,state);
         if(since<s.recipe.life)this.composer.render(s,now,reduced,flash);
         if(s.committedLane&&(laneAdmitted===null||s.committedLane.aimCommit!==null||laneAdmitted.has(s))){
-          presentedAnchorXZ(s.source,finite(state.render?.interpolationAlpha,1),this.anchor);
+          presentedAnchorXZ(s.source,finite(state.render?.interpolationAlpha,1),this.anchor,-1,state);
           this.composer.renderCommittedLane(s,this.anchor,flash);
         }
       }

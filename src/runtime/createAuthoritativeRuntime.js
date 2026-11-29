@@ -51,11 +51,13 @@ function destroySimulationSystems(systems) {
  * @param {{ aiSlot?: object, flightSlot?: object, aiBackend?: string, flightBackend?: string }} [options.slots]
  * @param {boolean} [options.nodeSafeOnly]
  * @param {boolean} [options.tacticalAI]
+ * @param {'worker'} [options.stepMode] dedicated realm with live input and worker batching
  * @param {boolean} [options.seedProcessMaps] when true, bind MAPS for the duration of init/step only
  * @param {boolean} [options.restoreProcessMapsOnDispose] retained for API compat; restore-on-step is the owner
  */
 export function createAuthoritativeRuntime(options = {}) {
   const profileId = options.profileId || (options.systems ? null : 'production');
+  const dedicatedWorker = options.stepMode === 'worker';
   const explicit = Array.isArray(options.systems) ? options.systems : null;
   const isLegacy47a = profileId === 'legacy47a';
 
@@ -168,6 +170,7 @@ export function createAuthoritativeRuntime(options = {}) {
         updateOrder: systemsForUpdate || undefined,
         runtimeManifest: resolved,
         runtimeConfig: config,
+        stepMode: options.stepMode,
         // Stage-8 whole-sim worker: the journal lives in the sim realm with the
         // sim (presentationAdapters records into it; the host drains it).
         presentationJournal: options.presentationJournal || null,
@@ -177,6 +180,11 @@ export function createAuthoritativeRuntime(options = {}) {
       }
     }
   }
+
+  // The dedicated worker owns its realm's maps for its lifetime. Labs and other
+  // shared-realm hosts still apply and restore maps around every call.
+  if (sim && dedicatedWorker && seedMaps) applyFeatureConfigToMaps(config.features);
+  const withStepMaps = dedicatedWorker ? fn => fn() : withFeatureMaps;
 
   const runtime = Object.freeze({
     schema: 'spaceface.authoritativeRuntime.v1',
@@ -191,7 +199,9 @@ export function createAuthoritativeRuntime(options = {}) {
      * Process-global MAP isolation mode for this host.
      * `restore-on-step` = sequential stepping only; not safe for concurrent multi-runtime steps.
      */
-    featureMapIsolation: seedMaps ? 'restore-on-step' : 'instance-config-only',
+    featureMapIsolation: seedMaps
+      ? (dedicatedWorker ? 'dedicated-worker' : 'restore-on-step')
+      : 'instance-config-only',
     // Do NOT expose raw `sim` — callers must use step/runTicks so restore-on-step isolation runs.
     // state/bus are safe to surface; unwrapped sim.step would bypass withFeatureMaps entirely.
     state: sim ? sim.state : options.state || null,
@@ -210,15 +220,23 @@ export function createAuthoritativeRuntime(options = {}) {
       if (!sim) return null;
       return sim.helpers;
     },
-    step(dt) {
+    debugSystemNames() {
+      return sim ? sim.debugSystemNames() : [];
+    },
+    keepalive(dt, wallDt) {
+      if (!sim) throw new Error('Authoritative runtime has no simulation host');
+      assertRuntimeActive('keepalive');
+      return withStepMaps(() => sim.keepalive(dt, wallDt));
+    },
+    step(dt, tickBoundary) {
       if (!sim) throw new Error('Authoritative runtime has no simulation host');
       assertRuntimeActive('step');
-      return withFeatureMaps(() => sim.step(dt));
+      return withStepMaps(() => sim.stepWithResult(dt, tickBoundary));
     },
     runTicks(count, dt) {
       if (!sim) throw new Error('Authoritative runtime has no simulation host');
       assertRuntimeActive('run ticks');
-      return withFeatureMaps(() => sim.runTicks(count, dt));
+      return withStepMaps(() => sim.runTicks(count, dt));
     },
     dispose() {
       if (disposed) return;
@@ -232,7 +250,6 @@ export function createAuthoritativeRuntime(options = {}) {
         destroySimulationSystems(sim.registry.systems);
       }
       if (sim && typeof sim.dispose === 'function') sim.dispose();
-      // MAPS are restored after every step/init; nothing permanent to undo here.
     },
   });
 

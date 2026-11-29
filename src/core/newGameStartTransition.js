@@ -19,6 +19,7 @@ export async function runNewGameStartTransition(options = {}) {
     token,
     prepareRun,
     discardRun,
+    prepareReplacementPicture,
     waitForLibrary,
     waitForVisuals,
     waitForWarmup,
@@ -49,6 +50,15 @@ export async function runNewGameStartTransition(options = {}) {
     preparationStarted = true;
     await prepareRun();
     if (!current()) return stale();
+    if (prepareReplacementPicture) {
+      const ready = await prepareReplacementPicture();
+      if (!current()) return stale();
+      if (ready) {
+        publishProgress(reportStage, current, 'entering-flight', 0.96, 'Handing over flight control');
+        const enteredFlight = guard.commit(token, () => enterFlight({ replacementPicture: true }));
+        return enteredFlight ? { stale: false, enteredFlight: true } : stale();
+      }
+    }
 
     publishProgress(reportStage, current, 'authored-library', 0.25, 'Loading the ships');
     if (typeof yieldForPresentation === 'function') await yieldForPresentation();

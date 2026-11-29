@@ -210,6 +210,8 @@ export class WeaponRibbonPool {
     this.alive = new Uint8Array(this.capacity);
     this.entityIds = new Int32Array(this.capacity);
     this.entityIds.fill(-1);
+    this.occupantGenerations = new Float64Array(this.capacity);
+    this.worldEpochs = new Float64Array(this.capacity);
     this.byEntity = new Map();
     this._cursor = 0;
     this._spawnSerial = 0;
@@ -247,9 +249,16 @@ export class WeaponRibbonPool {
     if (Number.isFinite(viewportHeight) && viewportHeight > 0) this._viewportHeight = viewportHeight;
   }
 
-  spawn({ entityId, x, y, z, width, colorHead, colorTail, linger, profile }) {
+  spawn({ entityId, occupantGeneration = 0, worldEpoch = 0, x, y, z, width, colorHead, colorTail, linger, profile }) {
     let slot = -1;
-    if (entityId != null && this.byEntity.has(entityId)) slot = this.byEntity.get(entityId);
+    if (entityId != null && this.byEntity.has(entityId)) {
+      const bound = this.byEntity.get(entityId);
+      if (this.occupantGenerations[bound] === occupantGeneration && this.worldEpochs[bound] === worldEpoch) {
+        slot = bound;
+      } else {
+        this.detachReleased(entityId, occupantGeneration, worldEpoch);
+      }
+    }
     if (slot < 0) {
       for (let n = 0; n < this.capacity; n++) {
         const i = this._cursor;
@@ -269,6 +278,8 @@ export class WeaponRibbonPool {
     this.alive[slot] = 1;
     if (!wasAlive) this.live += 1;
     this.entityIds[slot] = entityId == null ? -1 : entityId;
+    this.occupantGenerations[slot] = occupantGeneration;
+    this.worldEpochs[slot] = worldEpoch;
     if (entityId != null) this.byEntity.set(entityId, slot);
     this.width[slot] = width || 0.5;
     this.linger[slot] = linger || 0.1;
@@ -314,9 +325,12 @@ export class WeaponRibbonPool {
     this.lingerAge[slot] = Math.max(this.lingerAge[slot], 0.0001);
   }
 
-  detachReleased(entityId) {
+  detachReleased(entityId, occupantGeneration = 0, worldEpoch = 0) {
     const slot = this.byEntity.get(entityId);
-    if (slot == null || !(this.lingerAge[slot] > 0)) return;
+    if (slot == null) return;
+    const sameLife = this.occupantGenerations[slot] === occupantGeneration && this.worldEpochs[slot] === worldEpoch;
+    if (sameLife && !(this.lingerAge[slot] > 0)) return;
+    this.lingerAge[slot] = Math.max(this.lingerAge[slot], 0.0001);
     this.byEntity.delete(entityId);
     this.entityIds[slot] = -1;
   }

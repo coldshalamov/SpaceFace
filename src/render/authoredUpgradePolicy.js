@@ -16,15 +16,13 @@ import {
 import { ledgerAwarePos } from '../world/presentationSources.js';
 import { entityVisualCullRadius } from './visualCullRadius.js';
 
-export const AUTHORED_UPGRADE_STEADY_LIMIT = 1;
-export const AUTHORED_UPGRADE_OPENING_LIMIT = 2;
+export const AUTHORED_UPGRADE_STEADY_LIMIT = 3;
+export const AUTHORED_UPGRADE_OPENING_LIMIT = 6;
 export const AUTHORED_UPGRADE_SETTLE_MS = 0;
-// A present inside the frame budget can carry two admission lanes: steady flight serialized
-// every compose, which is how an inbound hull could wait ~20 s behind one station decode.
-// The second lane exists only while the measured present has headroom — a frame already over
-// budget keeps the serial invariant so two composes never collide on a struggling beat, and
-// missing telemetry (no presented frame yet) stays serial as well.
-export const AUTHORED_UPGRADE_HEADROOM_FRAME_MS = 20;
+// Steady flight runs up to 3 concurrent upgrades (6 under loading/opening or when frame time
+// has headroom) so pockets of ships/stations/rocks never serialize into a 30-60s single-file
+// queue behind one station decode.
+export const AUTHORED_UPGRADE_HEADROOM_FRAME_MS = 36;
 
 export function authoredUpgradeConcurrencyLimit(runtime = {}) {
   if (runtime.mode === 'loading') return AUTHORED_UPGRADE_OPENING_LIMIT;

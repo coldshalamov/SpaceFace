@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createVfxEventGeometry } from '../vfx/runtime/eventGeometry.js';
 import { createTransientDensityTexture, createTransientVfxMaterial } from './transientVfxMaterials.js';
-import { createFlipbookGeometry, createFlipbookMaterial, flipbooksAvailable, getFlipbookTexture } from './flipbookSprites.js';
+import { createFlipbookGeometry, createFlipbookMaterial, FLIPBOOK_SHEETS, flipbooksAvailable, getFlipbookTexture } from './flipbookSprites.js';
 import { VFX_BUDGET } from '../vfx/vfxBudget.js';
 import {
   assertDynamicBufferOwnerWritable,
@@ -31,7 +31,15 @@ export function createInstancedSpriteBuckets(
   ringTexture,
   smokeTexture = glowTexture,
   combustionTexture = glowTexture,
+  flipbookTextures = undefined,
 ) {
+  if (flipbookTextures != null) {
+    for (const family of Object.keys(FLIPBOOK_SHEETS)) {
+      if (flipbookTextures[family]?.isTexture !== true) {
+        throw new TypeError(`Missing prepared VFX flipbook texture: ${family}`);
+      }
+    }
+  }
   const safeCapacity = Math.max(1, Math.floor(capacity || 1));
   const densityTexture = createTransientDensityTexture();
   const glow = createBucket(scene, 'glow', safeCapacity, glowTexture, THREE.AdditiveBlending, 1.7);
@@ -57,16 +65,16 @@ export function createInstancedSpriteBuckets(
   buckets.budgetActive = false;
   buckets.overdrawArea = 0;
   buckets.budgetDropped = 0;
-  // Authored flipbooks (LOOK-05C): present only where a DOM can load the sheets. Each family
-  // replaces the matching volume write; the volume buckets stay as the headless/fallback path.
-  if (flipbooksAvailable() && !flipbooksDisabled()) {
+  // Omission selects the window loader. Null explicitly retains the volume effects.
+  if (flipbookTextures != null || (flipbookTextures === undefined && flipbooksAvailable() && !flipbooksDisabled())) {
+    const textureFor = flipbookTextures ? family => flipbookTextures[family] : getFlipbookTexture;
     buckets.flip = {
-      fire: createBucket(scene, 'flipFire', safeCapacity, getFlipbookTexture('fire'), THREE.AdditiveBlending, 1, 'fire'),
-      smoke: createBucket(scene, 'flipSmoke', safeCapacity, getFlipbookTexture('smoke'), THREE.NormalBlending, 1, 'smoke'),
-      ring: createBucket(scene, 'flipRing', safeCapacity, getFlipbookTexture('ring'), THREE.AdditiveBlending, 1, 'ring'),
-      spark: createBucket(scene, 'flipSpark', safeCapacity, getFlipbookTexture('spark'), THREE.AdditiveBlending, 1, 'spark'),
+      fire: createBucket(scene, 'flipFire', safeCapacity, textureFor('fire'), THREE.AdditiveBlending, 1, 'fire'),
+      smoke: createBucket(scene, 'flipSmoke', safeCapacity, textureFor('smoke'), THREE.NormalBlending, 1, 'smoke'),
+      ring: createBucket(scene, 'flipRing', safeCapacity, textureFor('ring'), THREE.AdditiveBlending, 1, 'ring'),
+      spark: createBucket(scene, 'flipSpark', safeCapacity, textureFor('spark'), THREE.AdditiveBlending, 1, 'spark'),
       // One crackling Line arc at a time; a tiny bucket keeps its buffers negligible.
-      wisp: createBucket(scene, 'flipWisp', 4, getFlipbookTexture('wisp'), THREE.AdditiveBlending, 1, 'wisp'),
+      wisp: createBucket(scene, 'flipWisp', 4, textureFor('wisp'), THREE.AdditiveBlending, 1, 'wisp'),
     };
     for (const b of flipBucketList(buckets)) scene.add(b.mesh);
   }
@@ -256,7 +264,7 @@ function createBucket(scene, id, capacity, texture, blending, radiance = 1.0, fl
   geometry.setAttribute('aSpritePhase', phase);
   geometry.setAttribute('aSpriteAxis', axis);
 
-  const material = sharedMaterial || (flipFamily ? createFlipbookMaterial(flipFamily) : createTransientVfxMaterial(id, radiance, volume ? texture : null));
+  const material = sharedMaterial || (flipFamily ? createFlipbookMaterial(flipFamily, texture) : createTransientVfxMaterial(id, radiance, volume ? texture : null));
   // The bucket owns this material exclusively. Keep empty batches out of Three's render list;
   // object.visible remains independent for VFX isolation and other scene-level owners.
   material.visible = false;

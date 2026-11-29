@@ -2,9 +2,8 @@
 //
 // The simulation worker writes every journaled body's pose (and the player's HUD vitals) into one
 // latest-wins table after every fixed step. The main thread reads it once per presented frame.
-// There are no messages, no acknowledgements and no ordering with the reply journal: a slow or
-// stalled journal (spawns, despawns, events, saves) can lag, but the bodies the renderer already
-// knows keep moving at the simulation's own rate.
+// The pose feed needs no acknowledgement from the reply journal. Each complete roster carries
+// its structural sequence so the reader can tell which lives the roster is old enough to cover.
 //
 // The writer fills the unpublished bank and atomically publishes its sequence on success.
 // A reader checks that sequence after copying, so it can keep using the last complete bank even
@@ -13,12 +12,28 @@
 // This module never touches the DOM or Three.js; both realms import it.
 
 export const POSE_TABLE_MAGIC = 0x50534531; // 'PSE1'
-export const POSE_TABLE_VERSION = 2;
+export const POSE_TABLE_VERSION = 5;
 export const POSE_ROW_STRIDE = 12;
+export const POSE_OMITTED_STRIDE = 2; // id and exact occupant generation
 export const POSE_PLAYER_FIELDS = Object.freeze([
   'hull', 'hullMax', 'shield', 'shieldMax', 'cap', 'capMax', 'fuel', 'fuelMax',
   'heat', 'heatMax', 'boostEnergy', 'boostMax',
 ]);
+
+/** Apply the legacy vitals heartbeat only to the represented player life. */
+export function applyPosePlayerScalars(snapshot, player) {
+  const generation = snapshot.playerOccupantGeneration;
+  if (!player || player.alive === false || player.id !== snapshot.playerId
+    || !Number.isSafeInteger(generation) || generation <= 0 || player.occupantGeneration !== generation) return false;
+  for (const key of POSE_PLAYER_FIELDS) {
+    const value = snapshot.player[key];
+    if (!Number.isFinite(value)) continue;
+    if (key === 'boostEnergy') { if (player.boost) player.boost.energy = value; }
+    else if (key === 'boostMax') { if (player.boost) player.boost.max = value; }
+    else player[key] = value;
+  }
+  return true;
+}
 // Int32 header cells.
 const H_MAGIC = 0;
 const H_VERSION = 1;
@@ -43,7 +58,10 @@ const F_SIM_TIME = 0;
 const F_WALL_MS = 1;
 const F_PLAYER_BASE = 2;
 const F_OVERFLOW = F_PLAYER_BASE + POSE_PLAYER_FIELDS.length;
-const HEADER_F64 = F_OVERFLOW + 1;
+const F_JOURNAL_END = F_OVERFLOW + 1;
+const F_OMITTED_COUNT = F_JOURNAL_END + 1;
+const F_PLAYER_OCCUPANT = F_OMITTED_COUNT + 1;
+const HEADER_F64 = F_PLAYER_OCCUPANT + 1;
 const HEADER_BYTES = HEADER_INTS * 4 + HEADER_F64 * 8;
 const PUBLISHED_SEQUENCE = 0;
 const SHARED_WRITE_ERRORS = 1;
@@ -55,13 +73,13 @@ export function poseTableByteLength(capacity = POSE_TABLE_DEFAULT_CAPACITY) {
   return HEADER_BYTES + Math.max(1, capacity | 0) * POSE_ROW_STRIDE * 8;
 }
 
-function bindViews(buffer, capacity, offset = 0) {
+function bindViews(buffer, capacity, offset = 0, components = capacity * POSE_ROW_STRIDE) {
   return {
     buffer,
     capacity,
     header: new Int32Array(buffer, offset, HEADER_INTS),
     scalars: new Float64Array(buffer, offset + HEADER_INTS * 4, HEADER_F64),
-    rows: new Float64Array(buffer, offset + HEADER_BYTES, capacity * POSE_ROW_STRIDE),
+    rows: new Float64Array(buffer, offset + HEADER_BYTES, components),
   };
 }
 
@@ -110,6 +128,7 @@ const finiteOr = (value, fallback = 0) => (Number.isFinite(value) ? value : fall
 export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE_DEFAULT_CAPACITY } = {}) {
   const table = bindSharedTable(descriptor?.sab, descriptor?.capacity);
   const shared = table?.banks.every(validFormat) === true;
+  const omitted = new Float64Array((shared ? table.banks[0].capacity : capacity) * POSE_OMITTED_STRIDE);
   let privateWrite = null;
   let pendingTransfer = null;
   let writes = 0;
@@ -126,6 +145,7 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
     const views = shared ? table.banks[sequence & 1] : privateWrite;
     const { header, scalars, rows, capacity: cap } = views;
     let count = 0;
+    let omittedCount = 0;
     let overflow = false;
     try {
       const roster = journal.activePoseEntities?.();
@@ -141,7 +161,13 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
         const generation = roster || typeof journal.getActiveGenerationFor !== 'function'
           ? journal.getActiveGeneration(e.id) : journal.getActiveGenerationFor(e);
         if (!generation) continue;
-        if (count >= cap) { overflow = true; break; }
+        if (count + omittedCount >= cap) { overflow = true; break; }
+        if (e.occupantGeneration > 0 && meta.omitPose?.(e)) {
+          const offset = omittedCount++ * POSE_OMITTED_STRIDE;
+          omitted[offset] = e.id;
+          omitted[offset + 1] = e.occupantGeneration;
+          continue;
+        }
         const o = count * POSE_ROW_STRIDE;
         const pos = e.pos || null;
         const vel = e.vel || null;
@@ -159,6 +185,7 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
         rows[o + 11] = finiteOr(e.angVel);
         count++;
       }
+      if (omittedCount > 0) rows.set(omitted.subarray(0, omittedCount * POSE_OMITTED_STRIDE), count * POSE_ROW_STRIDE);
       const playerId = Number.isSafeInteger(state.playerId) ? state.playerId : 0;
       const player = playerId > 0 && state.entities && typeof state.entities.get === 'function'
         ? state.entities.get(playerId) : null;
@@ -172,6 +199,7 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
         }
         scalars[F_PLAYER_BASE + k] = Number.isFinite(value) ? value : NaN;
       }
+      scalars[F_PLAYER_OCCUPANT] = Number.isSafeInteger(player?.occupantGeneration) ? player.occupantGeneration : 0;
       scalars[F_SIM_TIME] = finiteOr(state.simTime);
       scalars[F_WALL_MS] = started;
       header[H_COUNT] = count;
@@ -184,6 +212,9 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
       header[H_UNACKED] = Number.isSafeInteger(meta.unacked) ? meta.unacked : 0;
       header[H_RETAINED] = Number.isSafeInteger(meta.retained) ? meta.retained : 0;
       scalars[F_OVERFLOW] = overflow ? 1 : 0;
+      scalars[F_JOURNAL_END] = journal.needsRebuild?.() || journal.getRebuildInProgress?.()
+        ? 0 : (journal.getWriteSequence?.() ?? 0);
+      scalars[F_OMITTED_COUNT] = omittedCount;
       if (overflow) stats.truncated++;
       header[H_TRUNCATED] = stats.truncated & 0x7fffffff;
       header[H_WRITE_ERRORS] = stats.writeErrors & 0x7fffffff;
@@ -218,7 +249,8 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
     pendingTransfer = null;
     const out = views.buffer;
     // Compact small scenes and reuse the source buffer for a later write.
-    const used = HEADER_BYTES + views.header[H_COUNT] * POSE_ROW_STRIDE * 8;
+    const used = HEADER_BYTES + (views.header[H_COUNT] * POSE_ROW_STRIDE
+      + views.scalars[F_OMITTED_COUNT] * POSE_OMITTED_STRIDE) * 8;
     if (out.byteLength <= used * 2) return out;
     if (!privateWrite) privateWrite = views;
     return out.slice(0, used);
@@ -240,11 +272,14 @@ function createSnapshot() {
     seq: -1,
     writes: -1,
     count: 0,
+    omittedCount: 0,
     lifecycleGeneration: 0,
     tick: 0,
+    journalEnd: 0,
     simTime: 0,
     wallMs: 0,
     playerId: 0,
+    playerOccupantGeneration: 0,
     appliedCommandSequence: 0,
     steps: 0,
     rows: new Float64Array(64 * POSE_ROW_STRIDE),
@@ -265,7 +300,12 @@ export function createPoseTableReader() {
   function readInto(target, views, seqValue, takeRows = false) {
     const { header, scalars, rows } = views;
     const count = Math.max(0, Math.min(header[H_COUNT], views.capacity));
-    const needed = count * POSE_ROW_STRIDE;
+    const rowComponents = count * POSE_ROW_STRIDE;
+    const omittedCount = scalars[F_OMITTED_COUNT];
+    const validOmissions = Number.isSafeInteger(omittedCount) && omittedCount >= 0
+      && count === header[H_COUNT] && count + omittedCount <= header[H_CAPACITY]
+      && rowComponents + omittedCount * POSE_OMITTED_STRIDE <= rows.length;
+    const needed = rowComponents + (validOmissions ? omittedCount * POSE_OMITTED_STRIDE : 0);
     if (takeRows) {
       target.rows = rows;
     } else {
@@ -275,13 +315,16 @@ export function createPoseTableReader() {
       target.rows.set(rows.subarray(0, needed));
     }
     target.count = count;
+    target.omittedCount = validOmissions ? omittedCount : 0;
     target.lifecycleGeneration = header[H_LIFECYCLE];
     target.tick = header[H_TICK];
+    target.journalEnd = scalars[F_JOURNAL_END];
     target.playerId = header[H_PLAYER_ID];
+    target.playerOccupantGeneration = scalars[F_PLAYER_OCCUPANT];
     target.appliedCommandSequence = header[H_APPLIED_COMMAND];
     target.steps = header[H_STEPS];
     target.writes = header[H_WRITES] >>> 0;
-    target.overflow = scalars[F_OVERFLOW] === 1;
+    target.overflow = scalars[F_OVERFLOW] === 1 || !validOmissions;
     target.truncated = header[H_TRUNCATED];
     target.replySequence = header[H_REPLY_SEQ];
     target.unacked = header[H_UNACKED];
@@ -331,14 +374,11 @@ export function createPoseTableReader() {
       return { snapshot, advanced: false };
     }
     if (latestTransfer) {
-      const views = bindViews(latestTransfer, Math.floor(
-        (latestTransfer.byteLength - HEADER_BYTES) / (POSE_ROW_STRIDE * 8)));
+      const views = latestTransfer;
       latestTransfer = null;
-      if (validFormat(views)) {
-        readInto(back, views, views.header[H_SEQ], true);
-        const advanced = commit(nowMs);
-        return { snapshot, advanced };
-      }
+      readInto(back, views, views.header[H_SEQ], true);
+      const advanced = commit(nowMs);
+      return { snapshot, advanced };
     }
     snapshot.readAtMs = nowMs;
     return { snapshot, advanced: false };
@@ -349,12 +389,30 @@ export function createPoseTableReader() {
       const table = bindSharedTable(descriptor?.sab, descriptor?.capacity);
       if (!table?.banks.every(validFormat)) return false;
       sharedViews = table;
+      latestTransfer = null;
       snapshot = createSnapshot();
       back = createSnapshot();
       return true;
     },
     acceptTransfer(buffer) {
-      if (buffer instanceof ArrayBuffer && buffer.byteLength >= HEADER_BYTES) latestTransfer = buffer;
+      if (sharedViews || !(buffer instanceof ArrayBuffer) || buffer.byteLength < HEADER_BYTES
+          || (buffer.byteLength - HEADER_BYTES) % 8 !== 0) return false;
+      const components = (buffer.byteLength - HEADER_BYTES) / 8;
+      const views = bindViews(buffer, Math.floor(components / POSE_ROW_STRIDE), 0, components);
+      const { header, scalars } = views;
+      const count = header[H_COUNT];
+      const omitted = scalars[F_OMITTED_COUNT];
+      if (!validFormat(views) || header[H_CAPACITY] < 1 || count < 0
+          || !Number.isSafeInteger(omitted) || omitted < 0 || count + omitted > header[H_CAPACITY]
+          || count * POSE_ROW_STRIDE + omitted * POSE_OMITTED_STRIDE > components) return false;
+      const sequence = header[H_SEQ];
+      if (sequence !== header[H_WRITES]) return false;
+      const previous = latestTransfer?.header[H_SEQ] ?? (snapshot.valid ? snapshot.seq : null);
+      // Sequence cells are signed Int32, so compare forward distance across rollover.
+      const distance = (sequence - previous) >>> 0;
+      if (previous === null ? sequence === 0 : distance === 0 || distance > 0x7fffffff) return false;
+      latestTransfer = views;
+      return true;
     },
     isShared: () => sharedViews !== null,
     /** Cheap liveness probe: the writer's write counter, without copying or committing. */

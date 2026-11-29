@@ -28,9 +28,9 @@
 //    invisible with nothing queued.
 
 /** Geometry bytes small enough to upload inside one drawn frame without a brick. */
-export const RESIDENCY_INLINE_UPLOAD_BYTES = 32 * 1024;
+export const RESIDENCY_INLINE_UPLOAD_BYTES = 256 * 1024;
 /** Total inline upload bytes one presented frame may perform. */
-export const RESIDENCY_FRAME_UPLOAD_BYTES = 96 * 1024;
+export const RESIDENCY_FRAME_UPLOAD_BYTES = 768 * 1024;
 /** A body closing on the glass inside this window is admission-urgent. */
 export const RESIDENCY_LOOKAHEAD_S = 2;
 /** userData flag: this root is held invisible until its geometry is resident. */
@@ -39,25 +39,25 @@ export const RESIDENCY_HELD = 'sfResidencyHeld';
 const GEOMETRY_BYTES = 'sfResidencyBytes';
 const DELAY_SAMPLES = 256;
 /** A request older than this gets one TTL retry before the hold deadline releases it. */
-const RESIDENCY_REQUEST_TTL_MS = 1200;
+const RESIDENCY_REQUEST_TTL_MS = 500;
 /** Bound the queue: a pathological producer cannot grow it without limit. */
 const RESIDENCY_MAX_PENDING = 64;
 /** Upload attempts per root before the hold fails open instead of hiding it forever. */
 const RESIDENCY_UPLOAD_ATTEMPTS = 3;
-/** Failed-upload backoff: 250 ms, 500 ms, ... capped at 2 s. */
-const RESIDENCY_RETRY_BASE_MS = 250;
-const RESIDENCY_RETRY_MAX_MS = 2000;
+/** Failed-upload backoff: 120 ms, 240 ms, ... capped at 1 s. */
+const RESIDENCY_RETRY_BASE_MS = 120;
+const RESIDENCY_RETRY_MAX_MS = 1000;
 /** One TTL expiry may refresh an attached request; the next expiry fails open. */
 const RESIDENCY_REQUEST_RETRIES = 1;
 /** A held drawable is released this long after its FIRST hold (never renewed). */
-const RESIDENCY_HOLD_DEADLINE_MS = 2000;
+const RESIDENCY_HOLD_DEADLINE_MS = 600;
 /** One outstanding drain batch, selected for at most this long / this many roots. */
-const RESIDENCY_DRAIN_BUDGET_MS = 6;
-const RESIDENCY_DRAIN_MAX_ROOTS = 8;
+const RESIDENCY_DRAIN_BUDGET_MS = 10;
+const RESIDENCY_DRAIN_MAX_ROOTS = 16;
 /** A backlog larger than this drains at the burst cadence and a derived root count. */
-const RESIDENCY_DRAIN_BURST_PENDING = 32;
-const RESIDENCY_DRAIN_BASE_MS = 200;
-const RESIDENCY_DRAIN_BURST_MS = 100;
+const RESIDENCY_DRAIN_BURST_PENDING = 16;
+const RESIDENCY_DRAIN_BASE_MS = 32;
+const RESIDENCY_DRAIN_BURST_MS = 16;
 const RESIDENCY_DRAIN_MAX_ROOTS_HARD = 32;
 /** A driver promise this old is abandoned so one hang cannot pin the whole queue. */
 const RESIDENCY_DRAIN_INFLIGHT_WATCHDOG_MS = 30000;

@@ -265,11 +265,11 @@ export class WeaponVfxPresenter {
     }
   }
 
-  handleFire(payload, origin, angle, profile) {
+  handleFire(payload, origin, angle, profile, useLiveSocket = true) {
     const recipe = resolveWeaponRecipe(payload && payload.weaponId, payload);
     if (!recipeUsesSweptMuzzle(recipe)) return false;
     const ownerId = payload && payload.ownerId;
-    const pose = this._socketPose(ownerId, origin, angle);
+    const pose = this._socketPose(useLiveSocket ? ownerId : null, origin, angle);
     const muzzle = recipe.muzzle;
     const flash = this._flashSpec(muzzle.life, muzzle.width, muzzle.height, 1.35);
     flash.pxw = this._pixelWorldAt(pose.x, pose.y, pose.z);
@@ -277,7 +277,8 @@ export class WeaponVfxPresenter {
     // Muzzle and bore are one ignition beat in the source geometry; there is no second
     // stacked card. A missing/dead socket still yields a pose, so the source cannot vanish.
     this.discharges.spawn(recipe, pose, ownerId, flash,
-      ownerId === this.state?.playerId ? 1 : 0.45);
+      ownerId === this.state?.playerId ? 1 : 0.45,
+      payload?.ownerGeneration ?? null);
     const a11y = this._a11y();
     if (muzzle.haze > 0 && a11y.id === 'full') {
       this.distortion.spawn({
@@ -687,7 +688,7 @@ export class WeaponVfxPresenter {
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i];
       if (!entity || !entity.alive || entity.type !== 'projectile') continue;
-      const recipe = resolveWeaponRecipe(entity.data && entity.data.weaponId, entity.data);
+      const recipe = entity.visualRecipe ?? resolveWeaponRecipe(entity.data && entity.data.weaponId, entity.data);
       const prev = entity.prevPos || entity.pos;
       const currX = interpolate(prev, entity.pos, alpha, 'x');
       const currZ = interpolate(prev, entity.pos, alpha, 'z');
@@ -715,11 +716,15 @@ export class WeaponVfxPresenter {
       if (recipeUsesRibbonWake(recipe)) {
         _seen.add(entity.id);
         if (onFrame) {
-          this.ribbons.detachReleased(entity.id);
+          const occupantGeneration = entity.occupantGeneration ?? 0;
+          const worldEpoch = entity.worldEpoch ?? 0;
+          this.ribbons.detachReleased(entity.id, occupantGeneration, worldEpoch);
           if (!this.ribbons.byEntity.has(entity.id)) {
             flightColorsForEntity(recipe, entity, this._flightColors);
             const ribbon = this._ribbonSpec;
             ribbon.entityId = entity.id;
+            ribbon.occupantGeneration = occupantGeneration;
+            ribbon.worldEpoch = worldEpoch;
             ribbon.x = currLocal.x; ribbon.y = y; ribbon.z = currLocal.z;
             // Exceptional wake: same bounded amplification the trail plan applied —
             // length on the linger, brightness on the cross-section.
@@ -807,7 +812,7 @@ export class WeaponVfxPresenter {
       const entity = entities[i];
       if (!entity || !entity.alive || entity.type !== 'projectile') continue;
       if (entity.ownerId === this.state.playerId) continue;
-      const recipe = resolveWeaponRecipe(entity.data && entity.data.weaponId, entity.data);
+      const recipe = entity.visualRecipe ?? resolveWeaponRecipe(entity.data && entity.data.weaponId, entity.data);
       if (recipe.flight.mode === FLIGHT_MODE.NONE) continue;
       const currX = interpolate(entity.prevPos, entity.pos, alpha, 'x');
       const currZ = interpolate(entity.prevPos, entity.pos, alpha, 'z');
@@ -878,7 +883,7 @@ export class WeaponVfxPresenter {
   }
 
   _socketPose(ownerId, origin, angle) {
-    const pose = this.helpers && this.helpers.socketWorldPose
+    const pose = ownerId != null && this.helpers && this.helpers.socketWorldPose
       ? this.helpers.socketWorldPose(ownerId, WEAPON_SOCKET_NAME)
       : null;
     if (pose) {
@@ -1007,7 +1012,9 @@ export class WeaponVfxPresenter {
       return out;
     }
     if (slot.ownerId == null) return null;
-    const socket = this.helpers && this.helpers.socketWorldPose
+    const exactSocket = slot.ownerGeneration == null
+      || this._mesh(slot.ownerId)?.userData?.presentationOccupantGeneration === slot.ownerGeneration;
+    const socket = exactSocket && this.helpers && this.helpers.socketWorldPose
       ? this.helpers.socketWorldPose(slot.ownerId, WEAPON_SOCKET_NAME)
       : null;
     if (socket) {
@@ -1020,7 +1027,7 @@ export class WeaponVfxPresenter {
     }
     // Only the player's retained source may keep firing without a resolvable socket; a
     // dead/decorative owner is killed by the pool instead of sticking in mid-air.
-    if (slot.ownerId !== this.state?.playerId) return null;
+    if (slot.ownerGeneration == null && slot.ownerId !== this.state?.playerId) return null;
     const out = this._surfacePoseScratch;
     out.x = slot.x; out.y = slot.y; out.z = slot.z;
     out.ax = nx; out.ay = ny; out.az = nz;

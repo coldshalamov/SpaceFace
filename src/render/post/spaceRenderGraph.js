@@ -18,11 +18,16 @@ import {
   SPACE_POST_PRESENTATION_GLSL,
 } from '../bloom.js';
 import { recordPostRenderTargetAllocation } from '../postTelemetry.js';
+import { prepareExactShaderProgram } from '../shaderLinkReporter.js';
+import { createCompiledWorldDrawCommands } from '../compiledWorldDrawCommands.js';
+import { frameCostFixPending } from '../frameCostSwitches.js';
 import { LOOK_POST_UNIFORMS } from '../look.js';
 import {
   createAtmosphereCompositeUniforms,
   NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL,
 } from '../nocturne/atmosphere.js';
+
+export const RETRY_WORLD_DRAW = Symbol('retry-world-draw');
 
 const POST_DEFAULTS = Object.freeze({
   bloom: true,
@@ -417,7 +422,7 @@ export class SpaceRenderGraph {
     }
   }
 
-  render(scene, camera, frame = {}) {
+  render(scene, camera, frame = {}, gpu = null, gpuOrigin = null, worldGuard = null) {
     const renderer = this.renderer;
     this.time = finite(frame.time, this.time + finite(frame.dt, 1/60));
     const previousTarget = renderer.getRenderTarget();
@@ -426,57 +431,126 @@ export class SpaceRenderGraph {
     renderer.autoClear = true;
 
     try {
-      renderer.setRenderTarget(this.sceneTarget);
-      renderer.clear(true, true, true);
-      // Pass 2's drawable set is exactly pass 1's (same scene, same camera, same epoch) —
-      // capture the finished sorted render list once and replay it under the AO override
-      // instead of paying a second whole-scene projectObject plus a traverseVisible
-      // instanced mask (PERF-138 F1). The replay drops count<=0 instanced items itself.
-      // Contract: nothing mutates the scene between capture and replay — only the
-      // override material changes in this window. With AO off there is no second pass —
-      // render plainly and skip the capture allocations entirely.
+      this._renderGuardedWorld(scene, camera, previousOverride, gpu, gpuOrigin, worldGuard,
+        frame.withWorldShadows, frame.getWorldNormalScope?.());
+      if (frame.confirmWorld) {
+        const complete = frame.confirmWorld();
+        if (complete === RETRY_WORLD_DRAW) {
+          this._renderGuardedWorld(scene, camera, previousOverride, gpu, gpuOrigin, worldGuard,
+            frame.withWorldShadows, frame.getWorldNormalScope?.());
+          if (frame.confirmWorld() !== true) return false;
+        } else if (complete !== true) return false;
+      }
       if (this.options.ao) {
-        const canReplay = typeof renderer.renderAndCaptureList === 'function'
-          && typeof renderer.renderCapturedList === 'function';
-        let captured = null;
-        if (canReplay) {
-          captured = renderWithoutAutoClear(renderer, () => renderer.renderAndCaptureList(scene, camera));
-        } else {
-          renderWithoutAutoClear(renderer, () => renderer.render(scene, camera));
-        }
-        scene.overrideMaterial = this.normalMaterial;
-        renderer.setRenderTarget(this.normalTarget);
-        renderer.clear(true, true, true);
-        try {
-          if (canReplay) {
-            renderWithoutAutoClear(renderer, () => renderer.renderCapturedList(scene, camera, captured));
-          } else {
-            renderWithoutAutoClear(renderer, () => renderer.render(scene, camera));
-          }
-        } finally {
-          scene.overrideMaterial = previousOverride;
-        }
-        this._renderAo(camera);
-      } else {
-        renderWithoutAutoClear(renderer, () => renderer.render(scene, camera));
+        const timedAo = gpu?.begin('graphAo', gpuOrigin);
+        try { if (this._renderAo(camera) === false) return false; }
+        finally { if (timedAo) gpu.end(); }
       }
       if (this.atmosphere) {
         // Route/preset changes can select different scene sizes. This is a no-op in steady play.
         this.atmosphere.setSize(this.sceneTarget.width, this.sceneTarget.height);
         this._atmosphereCamera = camera;
-        this.atmosphere.render(this.sceneTarget.depthTexture, camera);
+        const timedAtmosphere = gpu?.begin('graphAtmosphere', gpuOrigin);
+        try { this.atmosphere.render(this.sceneTarget.depthTexture, camera); }
+        finally { if (timedAtmosphere) gpu.end(); }
       }
-      if (this._bloomActive()) this._renderBloom();
-      this._renderDistortion(camera);
+      if (this._bloomActive()) {
+        const timedBloom = gpu?.begin('graphBloom', gpuOrigin);
+        try { if (this._renderBloom() === false) return false; }
+        finally { if (timedBloom) gpu.end(); }
+      }
+      this._renderDistortion(camera, gpu, gpuOrigin);
       // FB-085: the grade is the LAST stage. Off — the default — composite lands on the output
       // directly and the graph runs exactly the passes it ran before this stage existed.
       const filtersOn = this._photoFiltersActive();
-      this._renderComposite(filtersOn ? this._ensureGradeTarget() : (frame.outputTarget || null));
-      if (filtersOn) this._renderPhotoGrade(frame.outputTarget || null);
+      const timedComposite = gpu?.begin('graphComposite', gpuOrigin);
+      try {
+        this.compositeMaterial.uniforms.uVignette.value = Math.min(1, this.options.vignette + finite(frame.combatVignette, 0));
+        if (this._renderComposite(filtersOn ? this._ensureGradeTarget() : (frame.outputTarget || null)) === false) {
+          return false;
+        }
+        return !filtersOn || this._renderPhotoGrade(frame.outputTarget || null) !== false;
+      } finally {
+        if (timedComposite) gpu.end();
+      }
     } finally {
       scene.overrideMaterial = previousOverride;
       renderer.autoClear = previousAutoClear;
       renderer.setRenderTarget(previousTarget);
+    }
+  }
+
+  _renderGuardedWorld(scene, camera, previousOverride, gpu, gpuOrigin, worldGuard, withWorldShadows, normalScope) {
+    const shadowMap = (withWorldShadows || normalScope) && this.renderer.shadowMap;
+    const renderShadows = shadowMap?.render;
+    if (renderShadows) {
+      const normalMaterial = this.normalMaterial;
+      // The renderer has already selected its color (or captured normal) list here.
+      // The original caster layers can be exposed to shadow traversal alone.
+      shadowMap.render = function (...args) {
+        if (args[1] !== scene || args[2] !== camera) return renderShadows.apply(this, args);
+        // The replayed normal list has no shadow lights. Fresh normal projection must
+        // likewise keep the color pass's map and the caller's update flags untouched.
+        if (normalScope && scene.overrideMaterial === normalMaterial) return;
+        return withWorldShadows ? withWorldShadows(() => renderShadows.apply(this, args)) : renderShadows.apply(this, args);
+      };
+    }
+    try {
+      worldGuard?.hide(scene, this.sceneTarget);
+      this._renderWorld(scene, camera, previousOverride, gpu, gpuOrigin, normalScope);
+    } finally {
+      if (renderShadows) shadowMap.render = renderShadows;
+      worldGuard?.restore();
+    }
+  }
+
+  _renderWorld(scene, camera, previousOverride, gpu, gpuOrigin, normalScope) {
+    const renderer = this.renderer;
+    const compiled = this.options.compiledWorldDrawCommands ?? frameCostFixPending('compiledWorldDrawCommands');
+    const commands = compiled && typeof renderer.renderCompiledWorld === 'function'
+      ? (this._worldDrawCommands ??= createCompiledWorldDrawCommands()) : undefined;
+    renderer.setRenderTarget(this.sceneTarget);
+    renderer.clear(true, true, true);
+    // Pass 2's drawable set is exactly pass 1's (same scene, same camera, same epoch) —
+    // capture the finished sorted render list once and replay it under the AO override
+    // instead of paying a second whole-scene projectObject plus a traverseVisible
+    // instanced mask (PERF-138 F1). The replay drops count<=0 instanced items itself.
+    // Contract: nothing mutates the scene between capture and replay — only the
+    // override material changes in this window. With AO off there is no second pass —
+    // render plainly and skip the capture allocations entirely.
+    if (this.options.ao) {
+      const canReplay = !normalScope && typeof renderer.renderAndCaptureList === 'function'
+        && typeof renderer.renderCapturedList === 'function';
+      let captured = null;
+      if (canReplay) {
+        captured = renderGraphWorldPass(renderer, () => renderer.renderAndCaptureList(scene, camera, commands),
+          gpu, gpuOrigin, 'graphScene', 'graphShadow');
+      } else {
+        renderGraphWorldPass(renderer, () => renderer.render(scene, camera),
+          gpu, gpuOrigin, 'graphScene', 'graphShadow');
+      }
+      scene.overrideMaterial = this.normalMaterial;
+      renderer.setRenderTarget(this.normalTarget);
+      renderer.clear(true, true, true);
+      const previousNormalPass = renderer.__sfGraphNormalPass;
+      renderer.__sfGraphNormalPass = true;
+      try {
+        if (canReplay) {
+          renderGraphWorldPass(renderer, () => renderer.renderCapturedList(scene, camera, captured, commands),
+            gpu, gpuOrigin, 'graphNormal', 'graphNormalShadow');
+        } else {
+          const drawNormals = () => renderer.render(scene, camera);
+          renderGraphWorldPass(renderer, normalScope ? () => normalScope(drawNormals) : drawNormals,
+            gpu, gpuOrigin, 'graphNormal', 'graphNormalShadow');
+        }
+      } finally {
+        renderer.__sfGraphNormalPass = previousNormalPass;
+        scene.overrideMaterial = previousOverride;
+      }
+    } else {
+      renderGraphWorldPass(renderer, commands ? () => renderer.renderCompiledWorld(scene, camera, commands)
+        : () => renderer.render(scene, camera),
+        gpu, gpuOrigin, 'graphScene', 'graphShadow');
     }
   }
 
@@ -623,12 +697,19 @@ export class SpaceRenderGraph {
 
   async prepareResources(options = {}) {
     const renderer = this.renderer;
+    const assertActive = () => {
+      if (options.isActive?.() !== false) return;
+      const error = new Error('render graph resource owner became inactive');
+      error.name = 'AbortError';
+      throw error;
+    };
     const yieldToMain = typeof options.yieldToMain === 'function'
       ? options.yieldToMain
       : () => Promise.resolve();
     if (!renderer || typeof renderer.initRenderTarget !== 'function') {
       return { skipped: true, reason: 'initRenderTarget unavailable', targets: 0 };
     }
+    assertActive();
     const targets = [
       this.sceneTarget,
       ...(this.options.ao ? [this.normalTarget, this.aoTarget, this.aoBlurTarget] : []),
@@ -642,35 +723,63 @@ export class SpaceRenderGraph {
       : null;
     const previousMaterial = this.quad.mesh.material;
     const previousDistortionLive = this._distortionLive;
+    const onPreparationStep = options.onPreparationStep;
     let atmosphereTargets = 0;
+    const screenPrograms = [];
     try {
       if (this.atmosphere) {
+        onPreparationStep?.('prepare-atmosphere');
         this.atmosphere.setSize(this.sceneTarget.width, this.sceneTarget.height);
         await this.atmosphere.prepareResources(yieldToMain);
+        assertActive();
         atmosphereTargets = this.atmosphere.getDiagnostics().targets;
       }
       for (const target of targets) {
         await yieldToMain();
+        assertActive();
+        onPreparationStep?.('initialize-graph-target', target.texture.name);
         renderer.initRenderTarget(target);
       }
       if (this.options.ao && typeof options.prepareNormalSubjects === 'function') {
+        onPreparationStep?.('prepare-normal-subjects');
         await options.prepareNormalSubjects();
+        assertActive();
       }
-      if (this.options.ao) this._renderAo(options.camera);
-      if (this._bloomActive()) this._renderBloom();
+      if (this.options.ao) {
+        onPreparationStep?.('warm-graph-ao');
+        this._renderAo(options.camera);
+      }
+      if (this._bloomActive()) {
+        onPreparationStep?.('warm-graph-bloom');
+        this._renderBloom();
+      }
       // A real private draw admits the fullscreen quad geometry and its input textures even when
       // AO and bloom are off. Distortion is neutral here, so the destination is never sampled.
       this._distortionLive = false;
+      onPreparationStep?.('warm-graph-composite');
       this._renderComposite(this.distortionTarget);
-      this.quad.mesh.material = this.compositeMaterial;
       renderer.setRenderTarget(null);
-      if (typeof renderer.compile === 'function') renderer.compile(this.quad.scene, this.quad.camera);
+      if (typeof renderer.compile === 'function') {
+        const materials = this._photoFiltersActive()
+          ? [this.compositeMaterial, this.gradeMaterial] : [this.compositeMaterial];
+        for (const material of materials) {
+          onPreparationStep?.('compile-display-program', material.name);
+          this.quad.mesh.material = material;
+          renderer.compile(this.quad.scene, this.quad.camera);
+          screenPrograms.push(renderer.properties.get(material).currentProgram);
+        }
+      }
     } finally {
       this._distortionLive = previousDistortionLive;
       this.quad.mesh.material = previousMaterial;
       if (typeof renderer.setRenderTarget === 'function') renderer.setRenderTarget(previousTarget || null);
     }
+    for (const program of screenPrograms) {
+      onPreparationStep?.('link-display-program', program?.name);
+      await prepareExactShaderProgram(renderer, program, { isActive: options.isActive });
+    }
     await yieldToMain();
+    assertActive();
     return { skipped: false, targets: targets.length + atmosphereTargets };
   }
 
@@ -712,17 +821,17 @@ export class SpaceRenderGraph {
     aoU.uProjectionInv.value.copy(camera.projectionMatrixInverse);
     aoU.uNear.value = camera.near;
     aoU.uFar.value = camera.far;
-    this.quad.render(renderer, this.aoMaterial, this.aoTarget);
+    if (!this.quad.render(renderer, this.aoMaterial, this.aoTarget)) return false;
 
     const blurU = this.blurMaterial.uniforms;
     blurU.tDepth.value = this.sceneTarget.depthTexture;
     blurU.uInvResolution.value.set(1/this.aoTarget.width, 1/this.aoTarget.height);
     blurU.tAo.value = this.aoTarget.texture;
     blurU.uDirection.value.set(1,0);
-    this.quad.render(renderer, this.blurMaterial, this.aoBlurTarget);
+    if (!this.quad.render(renderer, this.blurMaterial, this.aoBlurTarget)) return false;
     blurU.tAo.value = this.aoBlurTarget.texture;
     blurU.uDirection.value.set(0,1);
-    this.quad.render(renderer, this.blurMaterial, this.aoTarget);
+    return this.quad.render(renderer, this.blurMaterial, this.aoTarget);
   }
 
   _renderBloom() {
@@ -737,11 +846,12 @@ export class SpaceRenderGraph {
       u.uInvSource.value.set(1/sourceW, 1/sourceH);
       u.uFirst.value = i === 0 ? 1 : 0;
       u.uThreshold.value = this.options.bloomThreshold;
-      this.quad.render(renderer, this.bloomMaterial, target);
+      if (!this.quad.render(renderer, this.bloomMaterial, target)) return false;
       source = target.texture;
       sourceW = target.width;
       sourceH = target.height;
     }
+    return true;
   }
 
   _renderComposite(outputTarget) {
@@ -767,14 +877,14 @@ export class SpaceRenderGraph {
     u.uDistortion.value = this._distortionLive ? 1 : 0;
     u.uBloomStrength.value = this._effectiveBloomStrength();
     u.uGrainFrame.value = Math.floor(this.time * POST_GRAIN_FPS);
-    this.quad.render(this.renderer, this.compositeMaterial, outputTarget);
+    return this.quad.render(this.renderer, this.compositeMaterial, outputTarget);
   }
 
   /** FB-085: the photo grade — one fullscreen pass over the composite, photo mode only. */
   _renderPhotoGrade(outputTarget) {
     const u = this.gradeMaterial.uniforms;
     u.tSource.value = this.gradeTarget.texture;
-    this.quad.render(this.renderer, this.gradeMaterial, outputTarget);
+    return this.quad.render(this.renderer, this.gradeMaterial, outputTarget);
   }
 
   _effectiveBloomStrength() {
@@ -829,7 +939,7 @@ export class SpaceRenderGraph {
     if (this.distortionField) fn(this.distortionField);
   }
 
-  _renderDistortion(camera) {
+  _renderDistortion(camera, gpu, gpuOrigin) {
     this._distortionLive = false;
     this._distortionProducerLiveCount = 0;
     if (!this.distortionTarget || !camera) return;
@@ -842,6 +952,7 @@ export class SpaceRenderGraph {
     const priorClearAlpha = renderer.getClearAlpha();
     renderer.getClearColor(this._rendererClearColorScratch);
     const priorAutoClear = renderer.autoClear;
+    const timedDistortion = gpu?.begin('graphDistortion', gpuOrigin);
     renderer.autoClear = false;
     try {
       renderer.setClearColor(this._distortionNeutralClear, 0);
@@ -853,6 +964,7 @@ export class SpaceRenderGraph {
         }
       });
     } finally {
+      if (timedDistortion) gpu.end();
       renderer.autoClear = priorAutoClear;
       renderer.setClearColor(this._rendererClearColorScratch, priorClearAlpha);
     }
@@ -866,6 +978,42 @@ export class SpaceRenderGraph {
     }
     this.sceneTarget = this.normalTarget = this.aoTarget = this.aoBlurTarget = this.distortionTarget = null;
     this.bloomTargets = [];
+  }
+}
+
+// Three submits the shadow map inside its world draw. Replace only the method
+// boundary, and only under diagnostic timing, so the real shadow and color
+// draws keep their order and never nest TIME_ELAPSED queries.
+function renderGraphWorldPass(renderer, draw, gpu, origin, worldLabel, shadowLabel) {
+  if (!gpu) return renderWithoutAutoClear(renderer, draw);
+  const shadows = renderer.shadowMap;
+  const renderShadows = shadows?.render;
+  let worldTimed = false;
+  let sawShadowBoundary = false;
+  const splitShadows = typeof renderShadows === 'function' && shadows.enabled !== false
+    && (shadows.autoUpdate !== false || shadows.needsUpdate !== false);
+  if (splitShadows) {
+    shadows.render = function (lights, ...args) {
+      if (sawShadowBoundary) return renderShadows.call(this, lights, ...args);
+      sawShadowBoundary = true;
+      const hasDepthWork = lights.some(light => light.shadow
+        && (light.shadow.autoUpdate !== false || light.shadow.needsUpdate !== false));
+      const shadowTimed = hasDepthWork && gpu.begin(shadowLabel, origin);
+      try {
+        return renderShadows.call(this, lights, ...args);
+      } finally {
+        if (shadowTimed) gpu.end();
+        worldTimed = gpu.begin(worldLabel, origin);
+      }
+    };
+  } else {
+    worldTimed = gpu.begin(worldLabel, origin);
+  }
+  try {
+    return renderWithoutAutoClear(renderer, draw);
+  } finally {
+    if (splitShadows) shadows.render = renderShadows;
+    if (worldTimed) gpu.end();
   }
 }
 
@@ -885,14 +1033,25 @@ function renderWithoutAutoClear(renderer, draw) {
 // scene-graph prelude; mock/alternate renderers without it take the identical
 // upstream pass through render().
 function renderQuadScene(renderer, scene, camera) {
-  if (typeof renderer.renderQuadPass === 'function') renderer.renderQuadPass(scene, camera);
-  else renderer.render(scene, camera);
+  const info = renderer.info;
+  const previousFrame = info?.render?.frame;
+  const previousCalls = info?.render?.calls;
+  const result = typeof renderer.renderQuadPass === 'function'
+    ? renderer.renderQuadPass(scene, camera)
+    : renderer.render(scene, camera);
+  if (result === false) return false;
+  // Three can decline the only draw in this scene without throwing or clearing the
+  // destination. A prior pass's calls cannot prove a fresh fullscreen result.
+  if (!Number.isFinite(previousFrame) || !Number.isFinite(previousCalls)) return true;
+  return info.render.frame > previousFrame
+    && info.render.calls > (info.autoReset === true ? 0 : previousCalls);
 }
 
 class FullscreenQuad {
   constructor() {
     this.camera = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
     this.scene = new THREE.Scene();
+    this.scene.userData.spacefaceFullscreenPass = true;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.MeshBasicMaterial());
     this.mesh.frustumCulled = false;
     this.scene.add(this.mesh);
@@ -903,7 +1062,7 @@ class FullscreenQuad {
     // No clear: the 2x2 quad covers the whole target and the materials used here are
     // all NoBlending/depthTest:false/depthWrite:false with no discard, so every texel
     // is unconditionally overwritten — a prior clear can never be observed.
-    renderWithoutAutoClear(renderer, () => renderQuadScene(renderer, this.scene, this.camera));
+    return renderWithoutAutoClear(renderer, () => renderQuadScene(renderer, this.scene, this.camera));
   }
   dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }

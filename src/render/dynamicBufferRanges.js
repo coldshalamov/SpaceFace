@@ -1,4 +1,4 @@
-import { BufferAttribute, InterleavedBuffer } from 'three';
+import { BufferAttribute, InterleavedBuffer, Material, Object3D } from 'three';
 
 const DEFAULT_UPLOAD_CALLBACK = BufferAttribute.prototype.onUploadCallback;
 const DEFAULT_INTERLEAVED_UPLOAD_CALLBACK = InterleavedBuffer.prototype.onUploadCallback;
@@ -13,6 +13,34 @@ function removeRangeByIdentity(attribute, record) {
   const ranges = attribute.updateRanges;
   const index = ranges.indexOf(record);
   if (index >= 0) ranges.splice(index, 1);
+}
+
+function insertInOrder(list, value) {
+  // Publication follows registration order even when producers write in reverse order.
+  let index = list.length;
+  while (index > 0 && list[index - 1].index > value.index) index--;
+  list.splice(index, 0, value);
+}
+
+function removeFromWorkset(list, value) {
+  const index = list.indexOf(value);
+  if (index >= 0) list.splice(index, 1);
+}
+
+function refreshBindingWork(binding) {
+  const owner = binding.owner;
+  if (owner.invalid || owner.disposed) return;
+  const pending = binding.forceFull || binding.pending.end > binding.pending.start;
+  if (pending === binding.hasWork) return;
+  binding.hasWork = pending;
+  const bindings = owner.workBindings;
+  if (pending) {
+    if (bindings.length === 0) insertInOrder(owner.coordinator.workOwners, owner);
+    insertInOrder(bindings, binding);
+  } else {
+    removeFromWorkset(bindings, binding);
+    if (bindings.length === 0) removeFromWorkset(owner.coordinator.workOwners, owner);
+  }
 }
 
 function resetBindingPending(binding) {
@@ -31,6 +59,7 @@ function detachOwnerUploadCallbacks(owner) {
       binding.snapshot.active = false;
       binding.snapshot.attribute = null;
       binding.snapshot.record = null;
+      owner.coordinator?.publishedBindings.delete(binding);
     }
     if (attribute && attribute.onUploadCallback === binding.callback) {
       delete attribute.onUploadCallback;
@@ -50,6 +79,8 @@ function markOwnerInvalid(owner, message, counter = null) {
   detachOwnerUploadCallbacks(owner);
   const coordinator = owner.coordinator;
   if (coordinator) {
+    removeFromWorkset(coordinator.workOwners, owner);
+    owner.workBindings.length = 0;
     coordinator.diagnostics.lastError = message;
     coordinator.diagnostics.retiredOwners++;
     if (counter) coordinator.diagnostics[counter]++;
@@ -99,6 +130,7 @@ function acceptSnapshotlessDriverUpload(binding, kind) {
     binding.forceFull = false;
     binding.forceReason = null;
     resetBindingPending(binding);
+    refreshBindingWork(binding);
   }
   binding.publishedGeneration = Math.max(binding.publishedGeneration, 1);
   binding.acknowledgedGeneration = binding.publishedGeneration;
@@ -192,6 +224,7 @@ function acknowledgeUpload(binding, callbackAttribute) {
     snapshot.active = false;
     snapshot.attribute = null;
     snapshot.record = null;
+    owner.coordinator.publishedBindings.delete(binding);
     binding.contextRestoreUploadPending = false;
     binding.acknowledgedGeneration = snapshot.generation;
     owner.diagnostics.acknowledgedGeneration = Math.max(
@@ -206,18 +239,21 @@ function acknowledgeUpload(binding, callbackAttribute) {
 }
 
 function supersedeBinding(binding, reason) {
+  binding.owner.replayDormantSequence = 0;
   const snapshot = binding.snapshot;
   if (snapshot.active) {
     removeRangeByIdentity(binding.attribute, snapshot.record);
     snapshot.active = false;
     snapshot.attribute = null;
     snapshot.record = null;
+    binding.owner.coordinator.publishedBindings.delete(binding);
     binding.supersededGeneration = snapshot.generation;
     binding.owner.diagnostics.supersededGenerations++;
     binding.owner.coordinator.diagnostics.supersededUploads++;
   }
   binding.forceFull = true;
   binding.forceReason = reason;
+  refreshBindingWork(binding);
 }
 
 function forceOwnerFull(owner, reason) {
@@ -269,6 +305,7 @@ function publishBinding(binding, epoch, forceFull, probeForced = false) {
   snapshot.generation = generation;
   snapshot.epoch = epoch;
   snapshot.version = attribute.version + 1;
+  binding.owner.coordinator.publishedBindings.add(binding);
 
   try {
     attribute.needsUpdate = true;
@@ -277,6 +314,7 @@ function publishBinding(binding, epoch, forceFull, probeForced = false) {
     snapshot.active = false;
     snapshot.attribute = null;
     snapshot.record = null;
+    binding.owner.coordinator.publishedBindings.delete(binding);
     throw error;
   }
   if (attribute.version !== snapshot.version) {
@@ -304,18 +342,8 @@ function publishBinding(binding, epoch, forceFull, probeForced = false) {
   if (binding.rangeRecordUses > 0) coordinatorDiagnostics.updateRangeRecordReuses++;
   binding.rangeRecordUses++;
   resetBindingPending(binding);
+  refreshBindingWork(binding);
   return true;
-}
-
-function ownerWork(owner) {
-  let forceFull = false;
-  let pending = false;
-  for (let index = 0; index < owner.bindings.length; index++) {
-    const binding = owner.bindings[index];
-    if (binding.forceFull) forceFull = true;
-    if (binding.pending.end > binding.pending.start) pending = true;
-  }
-  return forceFull ? 2 : pending ? 1 : 0;
 }
 
 function ownerEligibility(owner, scene, camera) {
@@ -344,43 +372,57 @@ function ownerEligibility(owner, scene, camera) {
   return mesh.material && mesh.material.visible !== false && mesh.count > 0 ? 2 : 1;
 }
 
-function publishOwner(owner, scene, camera, epoch) {
+function isDormantReplayMesh(mesh, scene) {
+  return mesh.count === 0 && mesh.parent === scene && mesh.frustumCulled === false
+    && !mesh.isLOD && !scene.isLOD && !Array.isArray(mesh.material)
+    && mesh.onBeforeRender === Object3D.prototype.onBeforeRender
+    && mesh.onAfterRender === Object3D.prototype.onAfterRender
+    && mesh.material?.onBeforeRender === Material.prototype.onBeforeRender;
+}
+
+function requiresFullPublication(binding) {
+  return binding.forceFull && binding.forceReason !== 'interrupted-render';
+}
+
+function publishOwner(owner, scene, camera, epoch, captureSequence) {
   if (owner.invalid || owner.publishedEpoch === epoch) return;
   try {
-    const work = ownerWork(owner);
-    if (work === 0) return;
+    const bindings = owner.workBindings;
+    if (bindings.length === 0) return;
     const eligibility = ownerEligibility(owner, scene, camera);
     if (eligibility === 0) {
       owner.diagnostics.processingEligibilitySkips++;
       owner.coordinator.diagnostics.processingEligibilitySkips++;
+      if (captureSequence && isDormantReplayMesh(owner.mesh, scene)
+          && !bindings.some(requiresFullPublication)) {
+        owner.replayDormantSequence = captureSequence;
+      }
       return;
     }
     if (eligibility < 2) {
-      let hasMandatoryFull = false;
-      for (let index = 0; index < owner.bindings.length; index++) {
-        const binding = owner.bindings[index];
-        if (binding.forceFull && binding.forceReason !== 'interrupted-render') {
-          hasMandatoryFull = true;
-          break;
-        }
-      }
-      if (!hasMandatoryFull) {
+      if (!bindings.some(requiresFullPublication)) {
         owner.diagnostics.drawEligibilitySkips++;
         owner.coordinator.diagnostics.drawEligibilitySkips++;
+        if (captureSequence && isDormantReplayMesh(owner.mesh, scene)) {
+          owner.replayDormantSequence = captureSequence;
+        }
         return;
       }
     }
 
     let published = false;
     const probeForceFull = owner.coordinator.diagnostics.probeForceFullUploads === true;
-    for (let index = 0; index < owner.bindings.length; index++) {
+    let index = 0;
+    while (index < bindings.length) {
       if (owner.invalid) return;
-      const binding = owner.bindings[index];
+      const binding = bindings[index];
       if (binding.forceFull && (eligibility >= 2 || binding.forceReason !== 'interrupted-render')) {
         published = publishBinding(binding, epoch, true) || published;
       } else if (eligibility >= 2 && binding.pending.end > binding.pending.start) {
         published = publishBinding(binding, epoch, probeForceFull, probeForceFull) || published;
       }
+      // A completed publication may remove this binding from the workset.
+      if (bindings[index] === binding) index++;
     }
     if (published) {
       owner.publishedEpoch = epoch;
@@ -399,22 +441,33 @@ function publishOwner(owner, scene, camera, epoch) {
   }
 }
 
-function publishSceneOwners(coordinator, camera) {
-  const owners = coordinator.owners;
-  for (let index = 0; index < owners.length; index++) {
-    publishOwner(owners[index], coordinator.scene, camera, coordinator.epoch);
+function publishSceneOwners(coordinator, camera, captureSequence, replaySequence) {
+  const { scene, workOwners, passOwners } = coordinator;
+  // These owners had no mandatory upload and still cannot draw. A zero count
+  // cannot turn pending spans into eligible work through a visibility change.
+  // The live mesh guards and producer invalidation keep every other case on
+  // ordinary publication, including owners reached through a mutable ancestry.
+  if (replaySequence && workOwners.every(owner =>
+    owner.replayDormantSequence === replaySequence && isDormantReplayMesh(owner.mesh, scene))) {
+    coordinator.diagnostics.reusedPublicationPasses++;
+    return;
+  }
+  // Bindings can become clean, or retire, inside publication. Iterate a reusable
+  // pass list to preserve order without skipping the owner that shifts into place.
+  for (let index = 0; index < workOwners.length; index++) passOwners[index] = workOwners[index];
+  try {
+    for (let index = 0; index < passOwners.length; index++) {
+      publishOwner(passOwners[index], scene, camera, coordinator.epoch, captureSequence);
+    }
+  } finally {
+    passOwners.length = 0;
   }
 }
 
 function supersedeIncompleteEpoch(coordinator, epoch, reason) {
-  const owners = coordinator.owners;
-  for (let ownerIndex = 0; ownerIndex < owners.length; ownerIndex++) {
-    const owner = owners[ownerIndex];
-    for (let bindingIndex = 0; bindingIndex < owner.bindings.length; bindingIndex++) {
-      const binding = owner.bindings[bindingIndex];
-      if (binding.snapshot.active && binding.snapshot.epoch === epoch) {
-        supersedeBinding(binding, reason);
-      }
+  for (const binding of coordinator.publishedBindings) {
+    if (binding.snapshot.epoch === epoch) {
+      supersedeBinding(binding, reason);
     }
   }
 }
@@ -451,6 +504,7 @@ export function createDynamicBufferCoordinator(scene) {
   const diagnostics = {
     epochs: 0,
     sceneInvocations: 0,
+    reusedPublicationPasses: 0,
     registeredOwners: 0,
     publishedOwners: 0,
     updateRangeAllocations: 0,
@@ -485,6 +539,10 @@ export function createDynamicBufferCoordinator(scene) {
   const coordinator = {
     scene,
     owners: [],
+    workOwners: [],
+    passOwners: [],
+    publishedBindings: new Set(),
+    nextOwnerIndex: 0,
     attributeOwners: new WeakMap(),
     trackedViewCounts,
     diagnostics,
@@ -494,9 +552,11 @@ export function createDynamicBufferCoordinator(scene) {
     disposed: false,
     priorHook: null,
     priorHookHadOwnProperty: false,
+    colorPublication: null,
+    colorPublicationSequence: 0,
   };
 
-  const wrapper = function dynamicBufferSceneBeforeRender(renderer, renderedScene, camera, renderTarget) {
+  const wrapper = function dynamicBufferSceneBeforeRender(renderer, renderedScene, camera, renderTarget, capturedPass) {
     if (!coordinator.active || renderedScene !== scene) {
       diagnostics.hookViolations++;
       diagnostics.lastError = 'dynamic buffer scene hook invoked outside its renderer epoch';
@@ -509,6 +569,8 @@ export function createDynamicBufferCoordinator(scene) {
     }
     coordinator.inSceneHook = true;
     diagnostics.sceneInvocations++;
+    const colorPublication = coordinator.colorPublication;
+    coordinator.colorPublication = null;
     try {
       if (typeof coordinator.priorHook === 'function') {
         coordinator.priorHook.call(this, renderer, renderedScene, camera, renderTarget);
@@ -517,11 +579,20 @@ export function createDynamicBufferCoordinator(scene) {
         diagnostics.hookViolations++;
         diagnostics.lastError = 'scene onBeforeRender ownership changed during publication';
       }
-      publishSceneOwners(coordinator, camera);
+      const defaultSceneHook = coordinator.priorHook === Object3D.prototype.onBeforeRender
+        && scene.onBeforeRender === wrapper;
+      const captureSequence = defaultSceneHook && capturedPass?.complete === false
+        ? ++coordinator.colorPublicationSequence : 0;
+      const replaySequence = defaultSceneHook && capturedPass?.complete === true
+        && capturedPass === colorPublication && coordinator.publishedBindings.size === 0
+        ? coordinator.colorPublicationSequence : 0;
+      publishSceneOwners(coordinator, camera, captureSequence, replaySequence);
+      if (captureSequence) coordinator.colorPublication = capturedPass;
     } finally {
       coordinator.inSceneHook = false;
     }
   };
+  wrapper.spacefaceDynamicBufferHook = true;
   coordinator.wrapper = wrapper;
 
   coordinator.setProbeForceFullUploads = (on) => {
@@ -572,6 +643,7 @@ export function createDynamicBufferCoordinator(scene) {
       }
     } finally {
       coordinator.active = false;
+      coordinator.colorPublication = null;
       coordinator.priorHook = null;
       coordinator.priorHookHadOwnProperty = false;
     }
@@ -623,10 +695,13 @@ export function registerDynamicBufferOwner(scene, spec) {
     id,
     mesh,
     coordinator,
+    index: coordinator.nextOwnerIndex++,
     bindings: [],
+    workBindings: [],
     capacity: Infinity,
     logicalGeneration: 0,
     publishedEpoch: 0,
+    replayDormantSequence: 0,
     touched: false,
     invalid: false,
     disposed: false,
@@ -684,6 +759,7 @@ export function registerDynamicBufferOwner(scene, spec) {
       rangeRecordUses: 0,
       pending: createDynamicComponentSpan(attribute.array.length),
       touchedSinceCommit: false,
+      hasWork: false,
       forceFull: true,
       forceReason: 'initial',
       knownVersion: attribute.version,
@@ -714,6 +790,7 @@ export function registerDynamicBufferOwner(scene, spec) {
     const binding = plannedBindings[index];
     installUploadCallback(binding);
     owner.bindings.push(binding);
+    refreshBindingWork(binding);
     const { attribute } = binding;
     coordinator.attributeOwners.set(attribute, owner);
   }
@@ -763,6 +840,8 @@ export function unregisterDynamicBufferOwner(owner) {
       else coordinator.trackedViewCounts.delete(view);
     }
   }
+  removeFromWorkset(coordinator.workOwners, owner);
+  owner.workBindings.length = 0;
   owner.coordinator = null;
   coordinator.diagnostics.registeredOwners = coordinator.owners.length;
   owner.bindings.length = 0;
@@ -840,6 +919,7 @@ export function markDynamicBufferItems(owner, bindingIndex, itemStart, itemCount
   if (integer(itemStart) < 0 || integer(itemCount) < 0 || itemStart + itemCount > binding.itemCapacity) {
     throw new RangeError(`${owner.id}:${binding.name} item range ${itemStart}+${itemCount} exceeds ${binding.itemCapacity}`);
   }
+  owner.replayDormantSequence = 0;
   markDynamicComponentRange(
     binding.pending,
     itemStart * binding.itemSize,
@@ -847,6 +927,7 @@ export function markDynamicBufferItems(owner, bindingIndex, itemStart, itemCount
   );
   binding.touchedSinceCommit = itemCount > 0 || binding.touchedSinceCommit;
   owner.touched = binding.touchedSinceCommit || owner.touched;
+  if (itemCount > 0 && !binding.hasWork) refreshBindingWork(binding);
 }
 
 export function commitDynamicBufferOwner(owner, activeCount) {
@@ -863,6 +944,7 @@ export function commitDynamicBufferOwner(owner, activeCount) {
   if (integer(activeCount) < 0 || activeCount > owner.capacity) {
     throw new RangeError(`${owner.id} active count ${activeCount} exceeds capacity ${owner.capacity}`);
   }
+  owner.replayDormantSequence = 0;
   owner.mesh.count = activeCount;
   owner.diagnostics.activeCount = activeCount;
   if (owner.touched) owner.logicalGeneration++;
@@ -872,6 +954,7 @@ export function commitDynamicBufferOwner(owner, activeCount) {
     const componentLimit = Math.min(binding.pending.capacity, activeCount * binding.itemSize);
     if (binding.pending.start >= componentLimit) {
       resetBindingPending(binding);
+      if (binding.hasWork && !binding.forceFull) refreshBindingWork(binding);
     } else if (binding.pending.end > componentLimit) {
       binding.pending.end = componentLimit;
       binding.pending.logicalComponents = Math.min(

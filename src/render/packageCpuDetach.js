@@ -30,6 +30,11 @@ import {
   sharedImageSourceUserCount,
   textureUploadLeased,
 } from './imageSourceDedupe.js';
+import {
+  clearBankTextureGpuResident,
+  isBankTextureGpuResident,
+  markBankTextureGpuResident,
+} from './textureBank.js';
 
 // The detach serial lives in the leaf module so imageSourceDedupe's own shared-source releases
 // bump the same counter a restore consult watches — one serial covers the whole covered-release
@@ -454,6 +459,14 @@ export function createPackageDetachManifest(loaded, options = {}) {
 
   const mark = { schema: 'spaceface.cpuDetach.v1', contentHash, manifestId: manifest.manifestId };
   manifest.entries.forEach((entry, ordinal) => {
+    // A canonical bank texture already proven GPU-resident under an earlier live manifest keeps
+    // its original manifest ownership so Package B never orphans Package A's rehydrate owner.
+    const existingMark = entry.texture.userData && entry.texture.userData.spacefaceCpuDetach;
+    const existingOwner = existingMark && manifestForMark(existingMark);
+    if (existingOwner && !existingOwner.evicted && isBankTextureGpuResident(entry.texture)) {
+      entry.sharedBankOwned = true;
+      return;
+    }
     entry.texture.userData = {
       ...(entry.texture.userData || {}),
       spacefaceCpuDetach: { ...mark, ordinal },
@@ -656,6 +669,9 @@ export function detachPackageTexture(texture) {
   let released = false;
   if (Array.isArray(texture.mipmaps) && texture.mipmaps.length > 0) {
     released = true;
+    // Mark canonical bank texture GPU-resident BEFORE emptying CPU mipmaps so subsequent GLBs
+    // with the same (contentKey, samplerKey, colorSpace) bind this live GPU handle directly.
+    markBankTextureGpuResident(texture);
     for (const mip of texture.mipmaps) {
       const payload = mip && (mip.data ?? mip);
       if (payload && !manifest.freedPayloads.has(payload)) {
@@ -1469,6 +1485,12 @@ export function orientationHoldHidesDrawable(renderer, object) {
 async function rehydrateManifest(manifest) {
   const trace = traceManifestRefill(manifest);
   trace?.('decode:start');
+  // Clear canonical GPU-resident marks on textures this manifest is actively rehydrating so
+  // manifest.redecode() always transcodes real donor mipmaps instead of receiving this same
+  // emptied canonical texture back from the texture bank.
+  for (const entry of manifest.entries) {
+    if (textureEntryReleased(entry)) clearBankTextureGpuResident(entry.texture);
+  }
   const decoded = await manifest.redecode(trace);
   trace?.('rebind:start');
   const template = decodedTemplate(decoded);

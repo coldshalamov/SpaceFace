@@ -102,7 +102,7 @@ export class WeaponDischargePool {
     this.slots=Array.from({length:capacity},()=>({
       alive:false,role:SURFACE_ROLE.SOURCE,kind:IMPACT_KIND.HULL,
       age:0,life:0,x:0,y:0,z:0,angle:0,pitch:0,width:0,length:0,opacity:1,
-      source:null,variant:null,ownerId:null,targetId:null,attached:false,slant:0,
+      source:null,variant:null,ownerId:null,ownerGeneration:null,targetId:null,attached:false,slant:0,
       approachX:NaN,approachZ:NaN,
       tr:1,tg:1,tb:1,priority:0,seed:0,beat:0,cadence:Infinity,pxw:0,
       // Retained target-local anchor of an attached impact. x/y/z/angle/pitch hold the DRAWN world pose.
@@ -116,7 +116,7 @@ export class WeaponDischargePool {
     this.impactTint=new THREE.Color();
     this.style=0;
   }
-  spawn(recipe,pose,ownerId,flash,priority=0.45){
+  spawn(recipe,pose,ownerId,flash,priority=0.45,ownerGeneration=null){
     if(this.disposed)return false;
     const signature=weaponSignature(recipe?.variant);
     // An unregistered variant still gets a designed source beat; the migrated route has no
@@ -124,7 +124,12 @@ export class WeaponDischargePool {
     const source=signature?signature.source:'machined-burst';
     // Coalesce rapid same-owner source shots; no additive pileup into a glowing ball.
     let slot=null;let coalesced=false;
-    for(const s of this.slots)if(s.alive&&s.role===SURFACE_ROLE.SOURCE&&s.ownerId===ownerId&&ownerId!=null&&s.variant===recipe.variant){slot=s;coalesced=true;break;}
+    for(const s of this.slots){
+      if(s.alive && s.role===SURFACE_ROLE.SOURCE && ownerId!=null && s.ownerId===ownerId
+          && s.ownerGeneration===ownerGeneration && s.variant===recipe.variant){
+        slot=s;coalesced=true;break;
+      }
+    }
     if(!slot)for(const s of this.slots)if(!s.alive){slot=s;break;}
     if(!slot){
       // Decorative enemy sources may be dropped. Never displace a live player cue with one.
@@ -146,7 +151,7 @@ export class WeaponDischargePool {
     const rapid=coalesced?Math.max(0,1-slot.cadence/Math.max(.001,slot.life*.9)):0;
     slot.opacity=Math.min(1,flash.opacity0/1.35)*(1-.22*rapid);
     slot.source=source;slot.variant=recipe.variant;
-    slot.ownerId=ownerId;slot.priority=priority;slot.seed=(this.sequence++%17)/17;
+    slot.ownerId=ownerId;slot.ownerGeneration=ownerGeneration;slot.priority=priority;slot.seed=(this.sequence++%17)/17;
     slot.pxw=Number.isFinite(flash.pxw)&&flash.pxw>0?flash.pxw:0;
     slot.heatScale=priority>=0.9?1:BYSTANDER_SOURCE_HEAT_SCALE;
     return true;
@@ -183,7 +188,7 @@ export class WeaponDischargePool {
     slot.tr=Number.isFinite(flash.r)?flash.r:1;
     slot.tg=Number.isFinite(flash.g)?flash.g:1;
     slot.tb=Number.isFinite(flash.b)?flash.b:1;
-    slot.ownerId=null;slot.priority=priority;slot.seed=(this.sequence++%17)/17;
+    slot.ownerId=null;slot.ownerGeneration=null;slot.priority=priority;slot.seed=(this.sequence++%17)/17;
     slot.beat=0;slot.cadence=Infinity;
     slot.pxw=Number.isFinite(flash.pxw)&&flash.pxw>0?flash.pxw:0;
     slot.lx=slot.x;slot.ly=slot.y;slot.lz=slot.z;slot.langle=slot.angle;slot.lpitch=slot.pitch;

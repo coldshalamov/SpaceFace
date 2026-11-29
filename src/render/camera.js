@@ -4,6 +4,7 @@
 // dynamic without violating the no-yaw-follow rule (we never rotate the camera's heading).
 import * as THREE from 'three';
 import { createTrailerStaging } from './trailerStaging.js';
+import { representativePlayer } from './representativeCombatActors.js';
 import { damp } from '../core/math.js';
 import { globalToFrame } from '../core/coordinates.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
@@ -17,10 +18,10 @@ import {
   VL_EXCEPTIONAL_SPEED_RATIO_MAX,
 } from './velocityLanguage.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
-import { COLLISION_CUE } from '../audio/audioSystem.js';
+import { COLLISION_CUE } from '../data/collisionCue.js';
 import { screenShakeScale, traumaFromContact } from './feel.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
-import { laneWriteSetting } from '../core/simLaneCommands.js';
+import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import {
   createLatchSpring,
   stepBoostLag,
@@ -437,9 +438,8 @@ export const CAMERA_TRAUMA_TUNING = Object.freeze({
 export const LIGHT_KILL_KICK_WU = 2;
 
 // FB-084 — the kill camera beat scales with victim weight and agrees with the ear. The tier
-// boundaries are the SAME acoustic-mass law the collision/kill audio resolves (COLLISION_CUE in
-// src/audio/audioSystem.js, imported below — one shared source, so a beat and its sound cannot
-// disagree about the victim). Light kills — the wasp and the throw-weight darts under the law's
+// boundaries share COLLISION_CUE's acoustic-mass law with collision and kill audio.
+// Light kills — the wasp and the throw-weight darts under the law's
 // unknown-mass nominal — get the directed nudge (G18-03), not the zoom kiss; medium keeps the
 // authored 0.96x/250 ms kiss verbatim; heavy and capital push deeper and hold longer, the
 // capital hush already being the ear's side of the same tier.
@@ -540,6 +540,8 @@ function finiteOr(value, fallback) {
 }
 
 function readPlayerEntity(state) {
+  const actor = representativePlayer(state);
+  if (actor) return actor;
   const entities = state && state.entities;
   if (!entities || typeof entities.get !== 'function') return null;
   return entities.get(state.playerId) || null;
@@ -903,6 +905,12 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     c.displayFov = cam.fov;
     c.displayNear = cam.near;
     c.displayFar = cam.far;
+    c.fieldRunwaySectorId = state.run?.kind === 'adventure' ? state.world?.currentSectorId ?? null : null;
+    if (c.fieldRunwaySectorId != null) {
+      c.fieldRunwayEnterSerial = state.world.enterSerial;
+      c.fieldRunwayPlayerId = state.playerId;
+      c.fieldRunwayPlayerGeneration = state.entities?.get(state.playerId)?.occupantGeneration;
+    }
   }
 
   return {
@@ -1222,7 +1230,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         stampDisplayedPose('overhead', 0);
         return;
       }
-      const p = readPlayerEntity(state);
+      const packetPlayer = representativePlayer(state);
+      const p = packetPlayer || readPlayerEntity(state);
+      const playerPoseAlpha = packetPlayer ? 1 : alpha;
       let fx = finiteOr(c.focus.x, 0), fz = finiteOr(c.focus.z, 0);
       let bankForLean = 0;
       let playerSpeed = 0;
@@ -1241,7 +1251,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // prevPos→pos fallback interpolates with render alpha so camera follow and safe-rect clamping
         // match the interpolated player mesh instead of stepping discretely on fixed 60 Hz sim ticks.
         const frameOrigin = readFrameOrigin(state, _frameOriginScratch);
-        resolvePlayerAnchorLocal(p, alpha, frameOrigin, presentedLocal, _playerLocalScratch);
+        resolvePlayerAnchorLocal(p, playerPoseAlpha, frameOrigin, presentedLocal, _playerLocalScratch);
         _playerLocalProxy.pos = _playerLocalScratch;
         fx = _playerLocalScratch.x;
         fz = _playerLocalScratch.z;
@@ -1283,7 +1293,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           // snapToEntity wrote the scratch from the raw pos; restore the presented anchor.
           resolvePlayerAnchorLocal(
             p,
-            alpha,
+            playerPoseAlpha,
             readFrameOrigin(state, _frameOriginScratch),
             presentedLocal,
             _playerLocalScratch,

@@ -62,7 +62,7 @@ import { opticGenerationOf, opticMaterialOf, isOpticEnergyBolt, isOpticOrdnance 
 import { retireContinuingProjectile } from '../combat/attackHit.js';
 import { projectileTravelLimit } from '../combat/projectileFlight.js';
 import { traumaFromContact } from '../render/feel.js';
-import { promoteAsteroidFieldRock, queryAsteroidField } from '../world/asteroidField.js';
+import { PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock, queryAsteroidField } from '../world/asteroidField.js';
 import { promoteFarActor, queryFarActors } from '../world/farActorTable.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 import { getDressingRow } from '../world/dressingTable.js';
@@ -91,11 +91,12 @@ const EMPTY_SWEEP_LIST = Object.freeze([]);
 // gather sorts them back ascending, so the candidate order (and therefore promotion order
 // and `into` order) is identical to the former linear scan.
 const SWEEP_ADMIT_CELL = 256; // WU
-// A sweep may wake only this many dormant bodies per call. Each promotion is a full entity
-// mint (index insert + next-sync native body); a kill-wave barrage could mint dozens inside
-// one physics step. Overflow ids retry deterministically on the next sweep that covers them.
-const SWEEP_ADMIT_PROMOTE_CAP = 8;
 const SG02_STEP_SUMMARY_OPTIONS = Object.freeze({ detailedDiagnostics: false });
+// An explicit loading boundary admits the full current roster before returning ready.
+const SG02_PREPARE_SYNC_OPTIONS = Object.freeze({ budgetMints: false });
+// Activity owns the exact/near interaction roster. Exhausting the background
+// allocation budget cannot postpone an already-admitted dynamic body's solve.
+const SG02_LIVE_SYNC_OPTIONS = Object.freeze({ requireDynamicMints: true });
 // Exact (or sub-ulp) XZ overlap: hypot is 0 so dx/dist is {0,0} and pushApart is a no-op.
 // 1e-12 world units is far below gameplay contact scale; 47-A goldens never co-locate.
 const DEGENERATE_SEP2 = 1e-24;
@@ -193,11 +194,13 @@ export const physics = {
     // Resting-contact coalescing (see SG02_RESTING_PAIR_TICKS): pair key -> tick of the pair's
     // last reported receipt. Transient: a load or teardown clears it with the carry.
     this._sg02PairLastEmit = new Map();
+    this._sg02PairExpiryTick = null;
     this._sg02ImpactOptionsScratch = {
       backend: 'rapier-dynamic',
       tick: 0,
       normal: { x: 0, z: 0 },
       causalActorId: null,
+      playerCaused: false,
       preSolveClosingSpeed: 0,
       appliedPlayerDeltaV: undefined,
       solverPlayerHeadingRad: undefined,
@@ -217,6 +220,7 @@ export const physics = {
     this._sg02Init = null;
     this._sg02InitArmedAt = 0;
     this._sg02Token = 0;
+    this._authoritativeStepReceipt = null;
     // Test seam: replaces the authority factory (a rejecting stub reproduces a failed Rapier init).
     this._sg02OwnerFactory = null;
     this._clearSg02Stall(true);
@@ -224,6 +228,7 @@ export const physics = {
     this._nativeRestorePending = false;
     this._nativeRestoreDeferred = false;
     this._nativeRestoreContext = null;
+    this._nativeRestoreLease = null;
     this._sg02CombatPhysics = createDeferredSg02CombatPhysicsPort(this);
     this._spatialHashNeedsRebuild = false;
     if (ctx.helpers && !ctx.helpers.combatPhysics) ctx.helpers.combatPhysics = this._sg02CombatPhysics;
@@ -234,9 +239,17 @@ export const physics = {
       for (const off of offs) if (typeof off === 'function') off();
       offs.length = 0;
       offs.push(this.bus.on('save:loaded', () => { clearPhysicalEffects(this.state); this._resetSg02AfterLoad(); }));
-      offs.push(this.bus.on('game:newGame', () => clearPhysicalEffects(this.state)));
+      offs.push(this.bus.on('game:newGame', () => {
+        if (this._nativeRestoreLease) this.cancelRestore();
+        clearPhysicalEffects(this.state);
+      }));
       offs.push(this.bus.on('sector:exit', () => clearPhysicalEffects(this.state)));
       offs.push(this.bus.on('world:playerRelocated', () => this._seatRelocatedPlayerBody()));
+      offs.push(this.bus.on('entity:destroyed', ({ entity } = {}) => {
+        if (!this._nativeRestorePending && !this._nativeRestoreDeferred) {
+          this._sg02?.retireEntity?.(entity);
+        }
+      }));
     }
     const facade = this;
     let colliderCount = 0;
@@ -280,6 +293,8 @@ export const physics = {
   },
 
   destroy() {
+    if (this._nativeRestoreLease) this.cancelRestore();
+    this._authoritativeStepReceipt = null;
     if (Array.isArray(this._unsubs)) {
       for (const off of this._unsubs) if (typeof off === 'function') off();
       this._unsubs.length = 0;
@@ -287,6 +302,8 @@ export const physics = {
   },
 
   update(dt, state) {
+    this._authoritativeStepReceipt = null;
+    if (this._nativeRestoreLease && usesSg02DynamicAuthority(state)) return;
     // E2 sub-phase attribution. `ph` is the realm profiler; when it is off every phase
     // branch below is a single boolean read, so the production step is unchanged.
     const ph = getSimStepProfiler();
@@ -304,18 +321,41 @@ export const physics = {
     this._diag.pickupPairChecks = 0;
     this._diag.pickupSpatialQueries = 0;
     if (usesSg02DynamicAuthority(state)) {
-      this._updateSg02DynamicAuthority(dt, state);
+      const tick = state.tick;
+      const owner = this._sg02;
+      const world = owner?.world;
+      const epoch = this._sg02Token;
+      const tail = this._updateSg02DynamicAuthority(dt, state, SG02_LIVE_SYNC_OPTIONS);
       if (phOn) { ph.record('physics.authority', nowNs() - phT); phT = nowNs(); }
       this._syncDynamicSpatialHash(state);
       if (phOn) { ph.record('physics.hash', nowNs() - phT); phT = nowNs(); }
+      let postPhaseStart = phT;
       this.collectPickups(state);
-      this.sweepProjectiles(dt, state);
+      if (phOn) {
+        const end = nowNs();
+        ph.record('physics.post.collectPickups', end - postPhaseStart);
+        postPhaseStart = nowNs();
+      }
+      this.sweepProjectiles(dt, state, phOn ? ph : null);
+      if (phOn) {
+        const end = nowNs();
+        ph.record('physics.post.sweepProjectiles', end - postPhaseStart);
+        postPhaseStart = nowNs();
+      }
       this.updateDockRange(state);
-      if (phOn) { ph.record('physics.post', nowNs() - phT); phT = nowNs(); }
+      if (phOn) {
+        const end = nowNs();
+        ph.record('physics.post.updateDockRange', end - postPhaseStart);
+        ph.record('physics.post', end - phT);
+        phT = nowNs();
+      }
       this._countCollisionPairWork(state);
       this._diag.tickMs = Math.max(0, perfNow() - t0);
       this._publishRuntime(state);
       if (phOn) { ph.record('physics.publish', nowNs() - phT); }
+      if (tail && state.tick === tick && this._nativeStepCurrent(state, owner, world, epoch, tail, tick)) {
+        this._authoritativeStepReceipt = { state, owner, world, epoch, tail, tick };
+      }
       return;
     }
     this._disableSg02DynamicAuthority();
@@ -449,6 +489,26 @@ export const physics = {
     return this._sg02 != null;
   },
 
+  hasCompletedAuthoritativeStep(state, tick) {
+    const receipt = this._authoritativeStepReceipt;
+    return !!receipt && receipt.state === state && receipt.tick === tick
+      && usesSg02DynamicAuthority(state)
+      && this._nativeStepCurrent(state, receipt.owner, receipt.world, receipt.epoch, receipt.tail, tick);
+  },
+
+  canStepAuthoritativeWorld(state) {
+    return this.state === state && !!this._sg02?.world
+      && !this._nativeRestorePending && !this._nativeRestoreDeferred
+      && this._sg02.orchardAuthorityAvailable();
+  },
+
+  _nativeStepCurrent(state, owner, world, epoch, tail, tick) {
+    return !!owner && this.state === state && this._sg02 === owner && owner.world === world
+      && this._sg02Token === epoch && !this._nativeRestorePending && !this._nativeRestoreDeferred
+      && tail.canonicalTick === tick && tail.nativeTick === owner.tick && owner.completedOrchardTail() === tail
+      && owner.orchardAuthorityAvailable();
+  },
+
   readOrchardFramePose(entity) {
     const state = this.state, owner = this._sg02, world = owner?.world;
     const life = entity?.occupantGeneration, entities = state?.entities;
@@ -484,7 +544,7 @@ export const physics = {
    * solver's private state bit-for-bit; serialize() returns null whenever SG-02 is not the
    * live authority so non-rapier saves stay untouched.
    */
-  serialize() {
+  serialize({ canonicalize = true } = {}) {
     if(this._nativeRestorePending || this._nativeRestoreDeferred)return null;
     const owner = this._sg02;
     if (!owner || typeof owner.exportWorldSnapshot !== 'function') return null;
@@ -495,7 +555,7 @@ export const physics = {
       // dimforge/rapier#910). Re-adopting our own export keeps the post-save continuation
       // bit-identical to the post-load continuation instead of letting the two worlds'
       // internal layouts drift.
-      if (payload && typeof owner.canonicalizeWorldSnapshot === 'function') {
+      if (canonicalize && payload && typeof owner.canonicalizeWorldSnapshot === 'function') {
         try { owner.canonicalizeWorldSnapshot(payload); }
         catch (err) { console.error('[physics] SG-02 post-save canonicalization failed', err); }
       }
@@ -514,6 +574,7 @@ export const physics = {
   },
 
   deserialize(payload, options = {}) {
+    this._nativeRestoreLease = null;
     this._pendingSg02Snapshot = payload && typeof payload === 'object' ? payload : null;
     this._pendingAnchoredRecoil = sanitizeAnchoredRecoil(payload?.anchoredRecoil);
     this._nativeRestorePending = true;
@@ -525,6 +586,7 @@ export const physics = {
   // Called by the existing save owner after its event drain and semantic reference resume,
   // before autosave capture or visual admission. No clock/polling or second restore loop.
   completeRestore(options = {}) {
+    if (this._nativeRestoreLease) return;
     const boundary=ORCHARD_COLD_RESTORE_BOUNDARIES.get(this);ORCHARD_COLD_RESTORE_BOUNDARIES.delete(this);
     const cold=!!boundary && boundary.state===this.state && boundary.payload===this._pendingSg02Snapshot && this._nativeRestorePending && this._nativeRestoreDeferred;
     this._nativeRestoreDeferred = false;
@@ -534,6 +596,7 @@ export const physics = {
   },
 
   cancelRestore() {
+    this._nativeRestoreLease = null;
     ORCHARD_COLD_RESTORE_BOUNDARIES.delete(this);
     this._pendingSg02Snapshot = null;
     this._pendingAnchoredRecoil = null;
@@ -547,16 +610,26 @@ export const physics = {
   // The WASM adopt stays one step (an un-sliceable invoke); the fallback rebuild
   // batches bodies under syncFromEntitiesSteps and commits atomically.
   *completeRestoreSteps(options = {}) {
+    if (this._nativeRestoreLease) return 'superseded';
     const boundary=ORCHARD_COLD_RESTORE_BOUNDARIES.get(this);ORCHARD_COLD_RESTORE_BOUNDARIES.delete(this);
     const cold=!!boundary && boundary.state===this.state && boundary.payload===this._pendingSg02Snapshot && this._nativeRestorePending && this._nativeRestoreDeferred;
     this._nativeRestoreDeferred = false;
     this._nativeRestoreContext = cold?options:null;
     this._nativeRestorePending = true;
     if (!this._sg02) return false;
-    return yield* this._finishNativeRestoreSteps();
+    // Only the paced driver may finish this restore while it has a staged world.
+    const lease = {};
+    this._nativeRestoreLease = lease;
+    this._diag.rapierReady = false;
+    this._diag.sg02Ready = false;
+    try {
+      return yield* this._finishNativeRestoreSteps(lease);
+    } finally {
+      if (this._nativeRestoreLease === lease) this._nativeRestoreLease = null;
+    }
   },
 
-  *_finishNativeRestoreSteps() {
+  *_finishNativeRestoreSteps(lease) {
     const live = () => this._sg02 && this._nativeRestorePending && !this._nativeRestoreDeferred;
     if (!live()) return false;
     const state = this.state;
@@ -565,25 +638,25 @@ export const physics = {
     const restoreContext=this._nativeRestoreContext,context=restoreContext || {},owner=this._sg02,epoch=this._sg02Token;
     const contactEpisodeIdRemap = context.entityIdRemap || state.sessionEntityIdRemap;
     const retainedCells=[['state',state],['_sg02',owner],['_sg02Token',epoch],['_nativeRestoreContext',restoreContext],['_pendingSg02Snapshot',payload],['_nativeRestorePending',true],['_nativeRestoreDeferred',false]];
-    const current=()=>retainedCells.every(([key,value])=>{const d=Object.getOwnPropertyDescriptor(this,key);return d && 'value' in d && d.value===value;});
+    const current=()=>this._nativeRestoreLease===lease && retainedCells.every(([key,value])=>{const d=Object.getOwnPropertyDescriptor(this,key);return d && 'value' in d && d.value===value;});
     if(restoreContext!==null && !orchardRestoreContextCurrent(restoreContext)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
     resetActivityRuntimeForRestore(state);
     yield 'native-restore-activity-reset';
-    if (!live() || !current()) return false;
+    if (!live() || !current()) return 'superseded';
     reconcileMachineryBeforePhysics(state);
     yield 'native-restore-machinery-reconciled';
-    if (!live() || !current()) return false;
+    if (!live() || !current()) return 'superseded';
     reconcileLatchBeforePhysics(state);
     yield 'native-restore-latch-reconciled';
-    if (!live() || !current()) return false;
+    if (!live() || !current()) return 'superseded';
     const activity = ensureActivityClassified(state);
     const entities = activity ? [...activity.physicsStatics, ...activity.physicsDynamics] : state.entityList;
-    if(!current())return false;
+    if(!current())return 'superseded';
     // Match the synchronous restore: recoil selects the body type and saved pose
     // before native adoption or fallback rebuild claims the regenerated entities.
     applyAnchoredRecoil(this._pendingAnchoredRecoil, entities, state);
     this._pendingAnchoredRecoil = null;
-    if(!current())return false;
+    if(!current())return 'superseded';
     const needsOrchardInputs=restoreContext!==null && orchardRestoreInputsRequired(state,entities);
     const orchardRestoreInputs=needsOrchardInputs?captureOrchardRestoreInputs(context,state,entities,this,ORCHARD_RESTORE_CAPABILITIES.get(this)):null;
     if(needsOrchardInputs && (!orchardRestoreInputs || !orchardRestoreInputsCurrent(orchardRestoreInputs))){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
@@ -603,10 +676,10 @@ export const physics = {
       });
     }
     yield 'native-restore-adopted';
-    if (!live() || !current()) return false;
+    if (!live() || !current()) return 'superseded';
     if(!adopted && orchardRestoreInputs && !orchardRestoreInputsCurrent(orchardRestoreInputs)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
     if (!adopted) {
-      yield* this._sg02.rebuildWorldFromEntitiesSteps(entities, {
+      for (const step of owner.rebuildWorldFromEntitiesSteps(entities, {
         frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
         contactEpisodeSnapshot: payload, contactEpisodeTick,
         contactEpisodeCurrent: () => current() && state.tick === contactEpisodeTick
@@ -615,9 +688,13 @@ export const physics = {
         orchardRestoreInputs,
         orchardColdRestore:this._nativeRestoreContext!==null,
         orchardFiniteState:this._nativeRestoreContext!==null?state:undefined,
-      });
+      })) {
+        yield step;
+        // Closing the staged iterator disposes its scratch world before it can commit.
+        if (!current()) return 'superseded';
+      }
     }
-    if(!current())return false;
+    if(!current())return 'superseded';
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
     this._nativeRestoreContext = null;
@@ -627,7 +704,7 @@ export const physics = {
   },
 
   _finishNativeRestore() {
-    if (!this._sg02 || !this._nativeRestorePending || this._nativeRestoreDeferred) return false;
+    if (!this._sg02 || !this._nativeRestorePending || this._nativeRestoreDeferred || this._nativeRestoreLease) return false;
     const state = this.state;
     const payload = this._pendingSg02Snapshot;
     const contactEpisodeTick = state.tick;
@@ -699,6 +776,7 @@ export const physics = {
       // An explicit payload wins over a deserialized stash — the deterministic reload lane
       // passes the envelope it just wrote so the post-reset owner adopts its own saved world
       // even though a live owner absorbed the load boundary first.
+      this._nativeRestoreLease = null;
       this._pendingSg02Snapshot = options.sg02Snapshot;
       this._nativeRestorePending = true;
     }
@@ -742,10 +820,10 @@ export const physics = {
             ]);
             if (adoptTimer !== null) clearTimeout(adoptTimer);
             if (!adopted) return false;
-            this._updateSg02DynamicAuthority(0, state);
+            this._updateSg02DynamicAuthority(0, state, SG02_PREPARE_SYNC_OPTIONS);
             this._diag.tickMs = 0;
             this._publishRuntime(state);
-            return this._diag.sg02Ready === true;
+            return this._diag.sg02Ready === true && !this._sg02?._pendingNativeRebuilds?.size;
           }
           return false;
         }
@@ -795,10 +873,10 @@ export const physics = {
         return false;
       }
     }
-    this._updateSg02DynamicAuthority(0, state);
+    this._updateSg02DynamicAuthority(0, state, SG02_PREPARE_SYNC_OPTIONS);
     this._diag.tickMs = 0;
     this._publishRuntime(state);
-    return this._diag.sg02Ready === true;
+    return this._diag.sg02Ready === true && !this._sg02?._pendingNativeRebuilds?.size;
   },
 
   collectPickups(state) {
@@ -915,7 +993,7 @@ export const physics = {
     return acceptance.accepted > 0 || acceptance.legacyFullConsume;
   },
 
-  _updateSg02DynamicAuthority(dt, state) {
+  _updateSg02DynamicAuthority(dt, state, nativeSyncOptions = null) {
     this._disableRapierBackend();
     this._diag.backend = 'rapier-dynamic';
     // A missing authority retries every tick the sim runs — the only gate is whether an
@@ -992,18 +1070,35 @@ export const physics = {
     const phPre = getSimStepProfiler();
     const phPreOn = phPre.active;
     let phPreT = phPreOn ? nowNs() : 0;
-    this._sg02.publishTelemetry = shouldPublishSg02Telemetry(state);
+    const owner = this._sg02, world = owner.world, epoch = this._sg02Token, tick = state.tick;
+    owner.publishTelemetry = shouldPublishSg02Telemetry(state);
     this._syncSg02FrameOrigin(state);
     this._queueSectorFenceImpulses(dt, state);
-    this._syncSg02DynamicAuthorityEntities(state);
+    if (this._syncSg02DynamicAuthorityEntities(state, nativeSyncOptions) === false) {
+      this._diag.rapierReady = false;
+      this._diag.sg02Ready = false;
+      this._diag.sg02NativeSyncRefused = true;
+      return;
+    }
+    this._diag.sg02NativeSyncRefused = false;
     if (phPreOn) { phPre.record('physics.sync', nowNs() - phPreT); phPreT = nowNs(); }
     this._reconcileCombatPhysicsBeforeStep();
     if (phPreOn) { phPre.record('physics.attachReconcile', nowNs() - phPreT); phPreT = nowNs(); }
-    const owner=this._sg02, world=owner.world, epoch=this._sg02Token;
-    const sdiag = owner.step(dt, state.tick, SG02_STEP_SUMMARY_OPTIONS);
+    if (this._sg02 !== owner || owner.world !== world || this._sg02Token !== epoch || this.state !== state
+      || state.tick !== tick || this._nativeRestorePending || this._nativeRestoreDeferred) return;
+    const previousTail = owner.completedOrchardTail();
+    const sdiag = owner.step(dt, tick, SG02_STEP_SUMMARY_OPTIONS);
     if (phPreOn) { phPre.record('physics.worldStep', nowNs() - phPreT); phPreT = nowNs(); }
-    const sg02ImpactCount = owner.publishCompletedOrchardContacts(owner.completedOrchardTail(),()=>this._emitSg02ContactImpacts(state));
-    if (phPreOn) { phPre.record('physics.impacts', nowNs() - phPreT); }
+    const tail = owner.completedOrchardTail();
+    if (this._sg02 !== owner || owner.world !== world || this._sg02Token !== epoch || this.state !== state
+      || state.tick !== tick || this._nativeRestorePending || this._nativeRestoreDeferred) return;
+    const impactProfile = phPreOn ? { busNs: 0, fresh: 0, carried: 0, emitted: 0, listeners: null } : null;
+    const sg02ImpactCount = owner.publishCompletedOrchardContacts(tail,()=>this._emitSg02ContactImpacts(state, impactProfile));
+    if (impactProfile) {
+      phPre.record('physics.impacts', nowNs() - phPreT);
+      phPre.record('physics.impacts.fanout', impactProfile.busNs);
+      this._diag.lastImpactProfile = impactProfile;
+    }
     if(this._sg02!==owner || owner.world!==world || this._sg02Token!==epoch || this.state!==state) return;
     if(!owner.orchardAuthorityAvailable()) {this._diag.rapierReady=false;this._diag.sg02Ready=false;return;}
     this._diag.rapierReady = true;
@@ -1027,13 +1122,18 @@ export const physics = {
     this._diag.sg02SyncFullEntities = sdiag.syncFullEntities || 0;
     this._diag.sg02SyncStaticEntities = sdiag.syncStaticEntities || 0;
     this._diag.sg02SyncDynamicEntities = sdiag.syncDynamicEntities || 0;
+    if (tail && tail !== previousTail && sg02ImpactCount != null) return tail;
   },
 
-  _emitSg02ContactImpacts(state) {
+  _emitSg02ContactImpacts(state, impactProfile = null) {
     if (!this._sg02 || typeof this._sg02.drainContactImpacts !== 'function') return 0;
     const drained = this._sg02.drainContactImpacts();
     const fresh = Array.isArray(drained) ? drained : [];
     const carried = this._sg02ImpactCarry;
+    if (impactProfile) {
+      impactProfile.fresh = fresh.length;
+      impactProfile.carried = carried.length;
+    }
     if (!fresh.length && !carried.length) return 0;
     // Bus fan-out is the cost of an impact burst (a rock pile collapsing, a horde shoved into a
     // wall): every receipt runs every physics:impact listener. Carry excess ambient receipts in
@@ -1054,6 +1154,7 @@ export const physics = {
     const coalesce = simCoreFlag('impactCoalesce');
     let folded = 0;
     const playerId = state && state.playerId;
+    const consequences = playerId == null ? null : this.registry?.get?.('collisionConsequences');
     for (let pass = 0; pass < 2; pass++) {
       const list = pass === 0 ? carried : fresh;
       for (let i = 0; i < list.length; i++) {
@@ -1066,7 +1167,7 @@ export const physics = {
         if (!touchesPlayer && delivered >= cap && next.length < SG02_IMPACT_CARRY_MAX) {
           // Consult the same provenance selector as damage only when a fresh contact would
           // otherwise wait. A later hit must never reprioritize an older carried receipt.
-          if (pass === 1 && this._emitOneSg02Impact(state, receipt, true)) {
+          if (pass === 1 && this._emitOneSg02Impact(state, receipt, consequences, true, impactProfile)) {
             emitted++;
             continue;
           }
@@ -1075,7 +1176,8 @@ export const physics = {
           continue;
         }
         if (!touchesPlayer) delivered++;
-        if (this._emitOneSg02Impact(state, receipt)) emitted++;
+        const needsCause = pass === 1 && !touchesPlayer;
+        if (this._emitOneSg02Impact(state, receipt, needsCause ? consequences : null, false, impactProfile)) emitted++;
       }
     }
     // Swap the carry buffers: what waited this tick and still waits becomes the new carry.
@@ -1090,6 +1192,7 @@ export const physics = {
       diag.impactCarriedTotal = (diag.impactCarriedTotal || 0) + next.length;
       diag.impactFoldedTotal = (diag.impactFoldedTotal || 0) + folded;
     }
+    if (impactProfile) impactProfile.emitted = emitted;
     return emitted;
   },
 
@@ -1104,26 +1207,28 @@ export const physics = {
     if (prev !== undefined && Number.isFinite(closing) && closing < SG02_RESTING_CLOSING_WU_S
       && tick - prev >= 0 && tick - prev < SG02_RESTING_PAIR_TICKS) return true;
     last.set(key, tick);
-    if (last.size > 2048) {
+    // Every later insertion on this tick is fresh. A dense burst needs just one expiry scan.
+    if (last.size > 2048 && this._sg02PairExpiryTick !== tick) {
+      this._sg02PairExpiryTick = tick;
       for (const [k, t] of last) if (!(tick - t < SG02_RESTING_PAIR_TICKS)) last.delete(k);
     }
     return false;
   },
 
-  _emitOneSg02Impact(state, receipt, playerCauseOnly = false) {
+  _emitOneSg02Impact(state, receipt, consequences, playerCauseOnly = false, impactProfile = null) {
     {
       const a = impactBodyForReceipt(state, receipt.aId);
       const b = impactBodyForReceipt(state, receipt.bId);
       if (!a || !b || a.alive === false || b.alive === false) return false;
       if (staleImpactGeneration(a, receipt.aGeneration) || staleImpactGeneration(b, receipt.bGeneration)) return false;
-      if (playerCauseOnly && !this.registry?.get?.('collisionConsequences')?.hasPlayerContactCause?.(a, b, state.tick)) {
-        return false;
-      }
+      const playerCaused = consequences?.hasPlayerContactCause?.(a, b, state.tick) === true;
+      if (playerCauseOnly && !playerCaused) return false;
       const options = this._sg02ImpactOptionsScratch;
       const material = pairMaterialInto(this._pairMaterialScratch, a, b);
       // Every option field is rewritten per receipt; receipt fields absent on non-player
       // receipts come through as undefined, matching the old literal's Number.isFinite checks.
       options.backend = 'rapier-dynamic';
+      options.impactProfile = impactProfile;
       options.aGeneration = receipt.aGeneration;
       options.bGeneration = receipt.bGeneration;
       // Owner tick is lifetime-local and restarts whenever SG-02 is rebuilt. Consequence
@@ -1131,6 +1236,7 @@ export const physics = {
       options.tick = Number.isFinite(receipt.carriedFromTick) ? receipt.carriedFromTick : state.tick;
       options.normal = receipt.normal;
       options.causalActorId = receipt.causalActorId;
+      options.playerCaused = playerCaused;
       options.preSolveClosingSpeed = receipt.preSolveClosingSpeed;
       options.appliedPlayerDeltaV = receipt.appliedPlayerDeltaV;
       // PQ-137.11: what the solver tried to do to the player's nose and course, beside what the
@@ -1153,6 +1259,7 @@ export const physics = {
   // body before syncing the seat, the solver's pose was written back over the entity and the
   // first run of a session opened 2.9 km from the fight in empty space.
   _seatRelocatedPlayerBody() {
+    if (this._nativeRestoreLease) return false;
     const state = this.state;
     const owner = this._sg02;
     if (!state || !owner || typeof owner.resyncEntityPose !== 'function') return false;
@@ -1183,6 +1290,7 @@ export const physics = {
     // Receipts carried from before the load name bodies of the old world.
     this._sg02ImpactCarry.length = 0;
     if (this._sg02PairLastEmit) this._sg02PairLastEmit.clear();
+    this._sg02PairExpiryTick = null;
     if (!usesSg02DynamicAuthority(state)) {
       this._disableSg02DynamicAuthority();
     } else if (!this._nativeRestoreDeferred) {
@@ -1202,7 +1310,7 @@ export const physics = {
     if (this.state) this._publishRuntime(this.state);
   },
 
-  _syncSg02DynamicAuthorityEntities(state) {
+  _syncSg02DynamicAuthorityEntities(state, options = null) {
     reconcileMachineryBeforePhysics(state);
     reconcileLatchBeforePhysics(state);
     const ph = getSimStepProfiler();
@@ -1225,10 +1333,9 @@ export const physics = {
         activity.physicsStatics,
         activity.physicsStaticVersion || 0,
       );
-      this._sg02.syncFromEntityLayers(layer.statics, activity.physicsDynamics, layer.staticVersion, null);
-      return;
+      return this._sg02.syncFromEntityLayers(layer.statics, activity.physicsDynamics, layer.staticVersion, null, options);
     }
-    this._sg02.syncFromEntities(state.entityList);
+    return this._sg02.syncFromEntities(state.entityList);
   },
 
   /**
@@ -1292,8 +1399,10 @@ export const physics = {
   },
 
   _disableSg02DynamicAuthority() {
+    this._nativeRestoreLease = null;
     if (this._sg02ImpactCarry) this._sg02ImpactCarry.length = 0;
     if (this._sg02PairLastEmit) this._sg02PairLastEmit.clear();
+    this._sg02PairExpiryTick = null;
     if (this._sg02 || this._sg02Init) this._sg02Token++;
     this._sg02DiagnosticsOwner = null;
     // A teardown (load boundary, backend change) ends the episode being timed; a fresh one starts.
@@ -1456,7 +1565,10 @@ export const physics = {
     }
   },
 
-  sweepProjectiles(dt, state) {
+  sweepProjectiles(dt, state, profile = null) {
+    const setupStart = profile ? nowNs() : 0;
+    const dispatchProfile = profile ? { now: nowNs, rows: new Map(), current: null, omittedCalls: 0,
+      emits: 0, emitNs: 0, receiptNs: 0 } : null;
     const out = this._scratch;
     const wake = this._projectileWake || (this._projectileWake = []);
     wake.length = 0;
@@ -1500,8 +1612,8 @@ export const physics = {
       this._binSweepUnionRows(unionRocks, unionActors);
     }
     // Promotion budget for this sweep call: mints beyond the cap stay dormant and retry
-    // next sweep (see SWEEP_ADMIT_PROMOTE_CAP). Reset here, not per projectile.
-    this._sweepPromoteBudget = SWEEP_ADMIT_PROMOTE_CAP;
+    // next covering sweep. Reset here, not per projectile.
+    this._sweepPromoteBudget = PROJECTILE_FIELD_PROMOTION_LIMIT;
     // Any projectile that appears mid-sweep (a promote spawning one) was not covered by the
     // union disc; _admitProjectileSweepBodies falls back to its own queries in that case.
     this._sweepUnionBoundsX0 = unionMinX;
@@ -1513,6 +1625,8 @@ export const physics = {
     // The broadphase is only consulted by a segment that survived the sweep limit — a
     // projectile-free tick (plain cruise) needs no sector-wide dynamic-layer resync.
     if (sweepCandidate) this._syncProjectileBroadphase(state);
+    const searchStart = profile ? nowNs() : 0;
+    let publicationNs = 0;
     const useBroadphase = !!(this._projectileBroadphaseReady && this._projectileBroadphase);
     const useHash = !useBroadphase && hasActiveSpatialHash(state.spatialHash);
     // Native authority retains the shipped sweep masks; the legacy route honors authored ones.
@@ -1573,6 +1687,7 @@ export const physics = {
         const wallBeatsEntity = wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t);
         const wallBeatsBrood = wall && (!broodCandidate || wall.t <= broodCandidate.t);
         if (wallBeatsEntity && wallBeatsBrood) {
+          const publishStart = profile ? nowNs() : 0;
           proj.pos.x = wall.cx;
           proj.pos.z = wall.cz;
           acceptIntercept(state, wall, PYLON_CONTACT.PROJECTILE, { damage: projectileDamageOf(proj) }, proj.ownerId);
@@ -1581,10 +1696,12 @@ export const physics = {
             x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, tick: state && Number.isInteger(state.tick) ? state.tick : 0,
           });
           retireContinuingProjectile(proj);
+          if (profile) publicationNs += nowNs() - publishStart;
           continue;
         }
       }
       if (broodCandidate && (!bestTarget || broodCandidate.t < this._bestSegmentHitScratch.t)) {
+        const publishStart = profile ? nowNs() : 0;
         const previousX = proj.pos.x, previousZ = proj.pos.z;
         proj.pos.x = broodCandidate.x;
         proj.pos.z = broodCandidate.z;
@@ -1601,13 +1718,18 @@ export const physics = {
           // Reuse the ordinary physical-contact presentation/audio path. The virtual target has
           // no entity writer, so weapons/combat cannot apply a second hull hit; Brood already
           // committed its typed-array life through the canonical owner above.
-          this.bus.emit('projectile:hit', projectileHitPayload(proj,
-            `brood:${broodReceipt.targetId}`, { x: broodReceipt.pos.x, z: broodReceipt.pos.z }, broodReceipt));
+          const receiptStart = profile ? nowNs() : 0;
+          const payload = projectileHitPayload(proj,
+            `brood:${broodReceipt.targetId}`, { x: broodReceipt.pos.x, z: broodReceipt.pos.z }, broodReceipt);
+          if (dispatchProfile) emitProfiledProjectileHit(this.bus, payload, dispatchProfile, receiptStart);
+          else this.bus.emit('projectile:hit', payload);
+          if (profile) publicationNs += nowNs() - publishStart;
           continue;
         }
         proj.alive = true;
         proj.pos.x = previousX;
         proj.pos.z = previousZ;
+        if (profile) publicationNs += nowNs() - publishStart;
       }
       if (!bestTarget) {
         this._considerProjectileNearMiss(proj, start, end, state);
@@ -1619,6 +1741,7 @@ export const physics = {
         continue;
       }
       const bestHit = this._bestSegmentHitScratch;
+      const publishStart = profile ? nowNs() : 0;
       proj.pos.x = bestHit.x;
       proj.pos.z = bestHit.z;
       const hitPos = { x: proj.pos.x, z: proj.pos.z };
@@ -1630,9 +1753,21 @@ export const physics = {
           ? { x: bestHit.nx, z: bestHit.nz } : projectileContactFrame(proj, bestTarget, hitPos).normal,
         velocity: proj.vel,
       }, state && Number.isInteger(state.tick) ? state.tick : 0);
-      this.bus.emit('projectile:hit', projectileHitPayload(proj, bestTarget, hitPos, receipt));
+      const payload = projectileHitPayload(proj, bestTarget, hitPos, receipt);
+      if (dispatchProfile) emitProfiledProjectileHit(this.bus, payload, dispatchProfile, publishStart);
+      else this.bus.emit('projectile:hit', payload);
       retireContinuingProjectile(proj);
       this._diag.sweptProjectileHits++;
+      if (profile) publicationNs += nowNs() - publishStart;
+    }
+    if (profile) {
+      const loopNs = nowNs() - searchStart;
+      profile.record('physics.sweep.setup', searchStart - setupStart);
+      profile.record('physics.sweep.search', Math.max(0, loopNs - publicationNs));
+      profile.record('physics.sweep.hitPublication', publicationNs);
+      profile.record('physics.sweep.hitReceipt', dispatchProfile.receiptNs);
+      profile.record('physics.sweep.hitEmit', dispatchProfile.emitNs);
+      this._diag.lastProjectileHitProfile = dispatchProfile;
     }
   },
 
@@ -1673,10 +1808,7 @@ export const physics = {
     const dynamicsVersion = index.spatialDynamicsVersion || 0;
     // The incremental rebuildLayers pass still walks every lane member each call — an
     // O(spatialDynamics) visit per projectile-live tick on top of the main hash's own sync.
-    // The committed buckets are already exact when versions, membership and each member's
-    // cell-span mix match the last committed sync (queries read live entity.pos either way),
-    // so an identical gate skips the walk entirely — same verdict shouldMaintainDynamicSpatialHash
-    // gives the primary hash. A periodic force-sync backstops silent pose writers.
+    // A quiet tick can reuse the current layer while its collider coverage remains unchanged.
     const gate = this._projectileBroadphaseGate
       || (this._projectileBroadphaseGate = { mix: 0, members: -1, staticVersion: -1, dynamicsVersion: -1, indexVersion: -1, source: null, lastSyncTick: -1 });
     const tick = Number.isInteger(state?.tick) ? state.tick : 0;
@@ -2012,8 +2144,11 @@ export const physics = {
   },
 
   updateDockRange(state) {
+    // T6: pass the currently-held station/gate so a ship drifting a few percent past the entry
+    // band keeps its prompt instead of strobing at the boundary (dockRange widens exit only).
     const { stationId: nextStationId, gate: nextGate } = resolveDockRange(state,
-      this._dockRangeScratch || (this._dockRangeScratch = {}));
+      this._dockRangeScratch || (this._dockRangeScratch = {}),
+      { prevStationId: this._dockStationId, prevGateId: this._gateEntityId });
 
     if (nextStationId !== this._dockStationId) {
       if (this._dockStationId) {
@@ -2822,6 +2957,7 @@ const _impactPayload = {
   trauma: 0,
   impulse: 0,
   playerInvolved: false,
+  playerCaused: false,
   playerDeltaV: 0,
   causalActorId: null,
   pos: { x: 0, z: 0 },
@@ -2889,6 +3025,7 @@ function emitPhysicsImpact(bus, state, a, b, impulseMag, material, pos, options 
   payload.trauma = trauma;
   payload.impulse = finiteOrZero(impulseMag);
   payload.playerInvolved = playerInvolved;
+  payload.playerCaused = options.playerCaused === true;
   payload.playerDeltaV = playerDeltaV;
   payload.causalActorId = options.causalActorId == null ? null : options.causalActorId;
   const payloadPos = payload.pos;
@@ -2918,8 +3055,29 @@ function emitPhysicsImpact(bus, state, a, b, impulseMag, material, pos, options 
   setOptionalImpactChannel(payload, 'solverPlayerCourseRad', options.solverPlayerCourseRad);
   setOptionalImpactChannel(payload, 'appliedPlayerHeadingRad', options.appliedPlayerHeadingRad);
   setOptionalImpactChannel(payload, 'appliedPlayerCourseRad', options.appliedPlayerCourseRad);
-  bus.emit('physics:impact', payload);
+  const impactProfile = options.impactProfile;
+  if (impactProfile) {
+    const emitStarted = nowNs();
+    if (typeof bus.emitProfiledImpact === 'function') {
+      impactProfile.listeners ||= { now: nowNs, rows: new Map(), current: null, omittedCalls: 0 };
+      bus.emitProfiledImpact(payload, impactProfile.listeners);
+    } else {
+      bus.emit('physics:impact', payload);
+    }
+    impactProfile.busNs += nowNs() - emitStarted;
+  } else {
+    bus.emit('physics:impact', payload);
+  }
   return dp;
+}
+
+function emitProfiledProjectileHit(bus, payload, profile, receiptStart) {
+  const started = nowNs();
+  profile.receiptNs += started - receiptStart;
+  profile.emits++;
+  if (typeof bus.emitProfiledImpact === 'function') bus.emitProfiledImpact(payload, profile, 'projectile:hit');
+  else bus.emit('projectile:hit', payload);
+  profile.emitNs += nowNs() - started;
 }
 
 // An unmeasured channel is a hole, not an undefined value: key presence on the wire is the

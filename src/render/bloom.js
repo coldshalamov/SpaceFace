@@ -584,6 +584,16 @@ export function resolveEffectiveSectorPost(video = {}, sectorPost = null, fallba
   };
 }
 
+/** The authored post defaults shared by the window and worker scene owners. */
+export function resolveAuthoredSectorPost(normalizedVideo, sectorPost, budgetQuality) {
+  return resolveEffectiveSectorPost(normalizedVideo, sectorPost, {
+    grade: 0.45,
+    toe: DEFAULT_CINEMATIC_TOE,
+    vignette: 0.12,
+    grain: budgetQuality ? 0 : 0.03,
+  });
+}
+
 export function resolvePostPresentation(options = {}) {
   return Object.freeze({
     grain: clamp01(options.grain, DEFAULT_POST_PRESENTATION.grain),
@@ -897,7 +907,7 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
       while (batch.programs.size > 0) {
         if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) {
           settleAll({ contextLost: true, reason: 'WebGL context lost during shader compilation' });
-          return { contextLost: true, programs: 0 };
+          return { contextLost: true, programs: 0, reason: 'context-lost' };
         }
         for (const program of batch.programs) {
           // Same guard the single-unit path carries: after a restore an old-context WebGLProgram is
@@ -907,7 +917,7 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
               contextLost: true,
               reason: 'WebGL program invalidated during shader compilation',
             });
-            return { contextLost: true, programs: 0 };
+            return { contextLost: true, programs: 0, reason: 'invalid-program-handle' };
           }
           const readiness = programReadiness(program);
           if (readiness === 'invalid') {
@@ -915,7 +925,7 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
               contextLost: true,
               reason: 'WebGL program invalidated during shader compilation',
             });
-            return { contextLost: true, programs: 0 };
+            return { contextLost: true, programs: 0, reason: 'invalid-program-readiness' };
           }
           if (readiness === 'ready') batch.programs.delete(program);
         }
@@ -1165,7 +1175,7 @@ export function compilePipelinesContextSafe(renderer, subject, camera, lightingS
  * draw; ownership, visibility, culling flags, and the renderer target are restored before returning.
  */
 export async function warmScenePipelinesForRenderTarget(
-  renderer, renderTarget, subject, camera, lightingScene,
+  renderer, renderTarget, subject, camera, lightingScene, { preserveDrawableEligibility = false } = {},
 ) {
   if (!renderer || typeof renderer.render !== 'function') {
     return { skipped: true, reason: 'render unavailable' };
@@ -1181,7 +1191,7 @@ export async function warmScenePipelinesForRenderTarget(
     ? previousParent.children.indexOf(subject)
     : -1;
   const objectState = [];
-  if (typeof subject.traverse === 'function') {
+  if (!preserveDrawableEligibility && typeof subject.traverse === 'function') {
     subject.traverse((object) => {
       objectState.push({ object, visible: object.visible, frustumCulled: object.frustumCulled });
       object.visible = true;
@@ -1204,7 +1214,7 @@ export async function warmScenePipelinesForRenderTarget(
       programCount: Array.isArray(renderer.info && renderer.info.programs)
         ? renderer.info.programs.length
         : null,
-      mode: 'forced-render',
+      mode: preserveDrawableEligibility ? 'native-render' : 'forced-render',
     };
   } finally {
     if (subject.parent && subject.parent !== previousParent) subject.parent.remove(subject);
@@ -1542,14 +1552,11 @@ function instancingFlags(object) {
   return 1 | (object.instanceColor !== null ? 2 : 0) | (object.morphTexture !== null ? 4 : 0);
 }
 
-function linkedDrawProgramVariant(renderer, rec, material, object) {
+function linkedDrawProgramVariant(renderer, rec, material, object, target = renderer?.getRenderTarget?.() ?? null) {
   const current = rec && rec.currentProgram;
   if (!current || typeof rec.instancing !== 'boolean' || material.isRawShaderMaterial === true) return current;
   const wanted = instancingFlags(object);
   const bound = (rec.instancing ? 1 : 0) | (rec.instancingColor ? 2 : 0) | (rec.instancingMorph ? 4 : 0);
-  const target = renderer && typeof renderer.getRenderTarget === 'function'
-    ? renderer.getRenderTarget()
-    : null;
   const toneMapping = Number(material.toneMapped === true
     && (!target || target.isXRRenderTarget === true)
     ? renderer.toneMapping
@@ -1659,6 +1666,12 @@ function linkedDrawProgramVariant(renderer, rec, material, object) {
 // host hid a body far longer than the documented ~1.5 s. A stuck admission lane must not
 // hide a body forever.
 const COMPILE_REFUSAL_FAIL_OPEN_MS = 1500;
+const drawGuardContextBindings = new WeakMap();
+
+/** Rebind the installed color guard before a replacement context admits any programs. */
+export function rebindUnreadyDrawableGuardContext(renderer) {
+  drawGuardContextBindings.get(renderer)?.();
+}
 
 function unreadyGuardNowMs() {
   return (typeof performance !== 'undefined' && typeof performance.now === 'function')
@@ -1666,15 +1679,42 @@ function unreadyGuardNowMs() {
     : Date.now();
 }
 
+function hasPresentedColorDraw(object) {
+  return object.__sfPresentedOnce !== false
+    && !!(object.__sfPresentedMaterial || object.__sfPresentedGroupMaterials);
+}
+
 function installUnreadyDrawGuard(renderer) {
   if (!renderer || renderer.__sfUnreadyDrawGuardWrapped === true) return;
   if (typeof renderer.renderBufferDirect !== 'function') return;
   renderer.__sfUnreadyDrawGuardDepth = 0;
   const inner = renderer.renderBufferDirect;
-  const drawGuardGl = typeof renderer.getContext === 'function' ? renderer.getContext() : null;
-  const drawGuardCtxRecord = drawGuardGl && typeof drawGuardGl === 'object' ? programHandleContext(drawGuardGl) : null;
+  let drawGuardGl;
+  let drawGuardCtxRecord;
+  const bindContext = () => {
+    drawGuardGl = renderer.getContext?.() ?? null;
+    drawGuardCtxRecord = drawGuardGl && typeof drawGuardGl === 'object' ? programHandleContext(drawGuardGl) : null;
+  };
+  drawGuardContextBindings.set(renderer, bindContext);
+  bindContext();
   const guardNow = typeof renderer.__sfDrawGuardNow === 'function'
     ? renderer.__sfDrawGuardNow : unreadyGuardNowMs;
+  const canSelectPresentedProgram = inner.spacefaceSelectsPresentedProgram === true;
+  function admitSelectedProgram(program, properties) {
+    if (!program?.program || retiredProgramWrappers.has(program)) return false;
+    const generation = drawGuardCtxRecord?.generation ?? 0;
+    if (properties.__sfSelectedReadyProgram === program
+        && properties.__sfSelectedReadyHandle === program.program
+        && properties.__sfSelectedReadyGeneration === generation) return true;
+    if (programWrapperDead(drawGuardGl, program)) return false;
+    if (typeof program.isReady === 'function') {
+      try { if (program.isReady() !== true) return false; } catch (_) { return false; }
+    }
+    properties.__sfSelectedReadyProgram = program;
+    properties.__sfSelectedReadyHandle = program.program;
+    properties.__sfSelectedReadyGeneration = generation;
+    return true;
+  }
   // Exact-target admission uses the same context-generation ownership as presented draws.
   renderer.__sfExactProgramInvalid = (program) => programWrapperDead(drawGuardGl, program);
   renderer.__sfDeferSelectedProgram = (program, object, material) => {
@@ -1695,8 +1735,9 @@ function installUnreadyDrawGuard(renderer) {
   // An object already on screen may keep drawing with the last material that proved a
   // linked program. That is strictly better than refusing the draw and blanking a body the
   // player is watching; the new material joins admission and takes over when it links.
-  function presentedFallbackMaterial(object, material, props) {
-    const previous = object && object.__sfPresentedMaterial;
+  function presentedFallbackMaterial(object, geometry, group, material, props) {
+    if (!object || !hasPresentedColorDraw(object) || object.__sfPresentedMaterialGeometry !== geometry) return null;
+    const previous = group ? object.__sfPresentedGroupMaterials?.get(group) : object.__sfPresentedMaterial;
     if (!previous || previous === material || !props || typeof props.get !== 'function') return null;
     let rec = null;
     try { rec = props.get(previous); } catch (_) { return null; }
@@ -1729,6 +1770,8 @@ function installUnreadyDrawGuard(renderer) {
     // later presented draw safe (and the boot route depends on it). Upload *safety* below
     // (detached payloads) still applies to every draw.
     const presented = renderer.__sfPresentedPass === true;
+    const presentedColor = presented && !!scene && !scene.overrideMaterial && scene.userData?.spacefaceFullscreenPass !== true
+      && renderer.__sfGraphNormalPass !== true && !renderer.__sfExactTargetTouch;
     const residency = renderer.__sfResidencyManager;
     const gated = presented && !!residency && !renderer.__sfExactTargetTouch;
     if (gated && residency.admitGeometry(object, geometry) === false) {
@@ -1737,15 +1780,20 @@ function installUnreadyDrawGuard(renderer) {
       const reason = (object && object.__sfResidencyRefusalReason) || 'geometry-not-resident';
       if (object) object.__sfResidencyRefusalReason = null;
       residency.noteRefusedDraw?.(object, reason);
+      renderer.__sfMarkCaptureDrawUnready?.();
       return undefined;
     }
     // Recover available mip donors and check live upload safety in one allocation-free
     // slot pass. Released payloads keep drawing from stamp-matched GPU copies; a
     // fresh upload or orientation hold waits for real bytes before three binds them.
-    if (preparePresentedDraw(renderer, geometry, material)) {
+    const uploadBlocked = preparePresentedDraw(renderer, geometry, material);
+    if (uploadBlocked) {
       queuePresentedDetachRehydrate(renderer, { geometry, material });
-      if (presented) residency?.noteRefusedDraw?.(object, 'presented-detach');
-      return undefined;
+      if (!presentedColor || !object || !material) {
+        if (presented) residency?.noteRefusedDraw?.(object, 'presented-detach');
+        renderer.__sfMarkCaptureDrawUnready?.();
+        return undefined;
+      }
     }
     // The compiled check is deliberately NOT scoped to the armed scene scan. The scan is
     // skipped at settle (M2) to stop paying for the walk, but a new material mounted on
@@ -1753,14 +1801,20 @@ function installUnreadyDrawGuard(renderer) {
     // child count before its first draw — that draw would link the driver program inside
     // the presented frame (measured: 5 in-frame links in one flight). A linked program's
     // isReady() is a cached boolean in three, so the settled cost is one properties read.
+    const exactSelection = canSelectPresentedProgram && material && presented && !renderer.__sfExactTargetTouch
+      && globalThis.__sfRfx?.exactPresentedProgramSelection === true;
+    let result;
+    if (exactSelection && !uploadBlocked) {
+      result = inner.call(this, camera, scene, geometry, material, object, group, admitSelectedProgram);
+    }
     if (presented && !renderer.__sfExactTargetTouch && material) {
       const data = material.userData;
       const props = renderer.properties;
       // No properties state (a bare test renderer) draws as today; a real renderer always
       // answers, so a cold material is queued rather than linked in-frame.
-      let compiled = true;
+      let compiled = !uploadBlocked && (!exactSelection || result !== false);
       try {
-        if (props && typeof props.get === 'function') {
+        if (!uploadBlocked && !exactSelection && props && typeof props.get === 'function') {
           const rec = props.get(material);
           const current = rec && rec.currentProgram;
           if (current) {
@@ -1828,24 +1882,35 @@ function installUnreadyDrawGuard(renderer) {
         }
       } catch (_) { /* draw as today */ }
       if (!compiled) {
+        renderer.__sfMarkCaptureDrawUnready?.();
         // Prefer keeping the already-drawn body on its last proven material over refusing
         // the draw: blanking a body the player is watching is the worse failure.
-        const fallback = presentedFallbackMaterial(object, material, props);
-        if (fallback) {
-          renderer.__sfCompileFallbacks = (renderer.__sfCompileFallbacks | 0) + 1;
+        const fallback = presentedColor ? presentedFallbackMaterial(object, geometry, group, material, props) : null;
+        const fallbackDetached = fallback && preparePresentedDraw(renderer, geometry, fallback);
+        if (fallbackDetached) queuePresentedDetachRehydrate(renderer, { geometry, material: fallback });
+        if (fallback && !fallbackDetached) {
           // The new material still needs its program: queue admission while the old
           // material keeps the body on screen, or the swap would never converge.
           const admissionData = data || (material.userData = {});
           const queueAdmission = renderer.userData && renderer.userData.spacefaceQueuePipelineAdmission;
-          if (admissionData.__sfPipelineAdmission !== true && typeof queueAdmission === 'function') {
+          if (!uploadBlocked && admissionData.__sfPipelineAdmission !== true && typeof queueAdmission === 'function') {
             admissionData.__sfPipelineAdmission = true;
             Promise.resolve(queueAdmission(object))
               .catch(() => null)
               .finally(() => { admissionData.__sfPipelineAdmission = false; });
           }
-          const result = inner.call(this, camera, scene, geometry, fallback, object, group);
-          if (gated) residency.noteDrawn(object, geometry, fallback);
-          return result;
+          const fallbackResult = inner.call(this, camera, scene, geometry, fallback, object, group,
+            exactSelection ? admitSelectedProgram : undefined);
+          if (fallbackResult !== false) {
+            renderer.__sfCompileFallbacks = (renderer.__sfCompileFallbacks | 0) + 1;
+            if (gated) residency.noteDrawn(object, geometry, fallback);
+            return fallbackResult;
+          }
+          if (!exactSelection && !uploadBlocked) return fallbackResult;
+        }
+        if (uploadBlocked) {
+          residency?.noteRefusedDraw?.(object, 'presented-detach');
+          return undefined;
         }
         // Bounded fail-open: if admission cannot produce a program for this drawable (a
         // detached boundary, a throw in the compile lane), a permanently invisible part is
@@ -1886,6 +1951,9 @@ function installUnreadyDrawGuard(renderer) {
         object.__sfCompileRefusedMaterial = null;
         object.__sfCompileRefusals = 0;
         renderer.__sfCompileFailOpen = (renderer.__sfCompileFailOpen | 0) + 1;
+        // Preserve the timed recovery for an actor with no usable material.
+        // The counter identifies the frame that had to pay for the escape.
+        if (exactSelection) result = inner.call(this, camera, scene, geometry, material, object, group);
       } else {
         object.__sfCompileRefusedAt = -1;
         object.__sfCompileRefusedLastAt = -1;
@@ -1893,11 +1961,23 @@ function installUnreadyDrawGuard(renderer) {
         object.__sfCompileRefusals = 0;
       }
     }
-    const result = inner.call(this, camera, scene, geometry, material, object, group);
-    if (object && material) object.__sfPresentedMaterial = material;
+    if (!exactSelection) result = inner.call(this, camera, scene, geometry, material, object, group);
+    // Keep the last successful color material for the same geometry and draw group.
+    if (result !== false && presentedColor && object && material) {
+      if (object.__sfPresentedMaterialGeometry !== geometry) {
+        object.__sfPresentedMaterialGeometry = geometry;
+        object.__sfPresentedMaterial = null;
+        object.__sfPresentedGroupMaterials = null;
+      }
+      if (group) {
+        (object.__sfPresentedGroupMaterials ??= new WeakMap()).set(group, material);
+      } else {
+        object.__sfPresentedMaterial = material;
+      }
+    }
     // The draw just uploaded any missing buffers; record the residency proof so the next
     // frame takes the cheap path and the held-drawable counters see the body as ready.
-    if (gated) residency.noteDrawn(object, geometry, material);
+    if (gated && result !== false) residency.noteDrawn(object, geometry, material);
     return result;
   }
   renderer.__sfUnreadyDrawGuardInner = inner;
@@ -1959,7 +2039,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     }
   }
   function hidePendingDrawable(object) {
-    if (object && (object.isMesh || object.isSkinnedMesh || object.isPoints
+    if (object && !hasPresentedColorDraw(object) && (object.isMesh || object.isSkinnedMesh || object.isPoints
         || object.isLine || object.isSprite || object.isInstancedMesh)) hideDrawableForPass(object);
   }
   // Pending-programs latch: the ONLY producers of hideable drawables are still-linking programs.
@@ -1977,6 +2057,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
   // steady state still returns before any walk.
   let unreadySceneChildCount = -1;
   let unreadySceneChildTail = null;
+  let lastAdmissionTarget;
   // Mount drain list: scene.add is wrapped once so presented-frame mounts enqueue their root
   // here; the guard then traverses only the new subtrees (O(new) per mount frame) instead of
   // the whole scene (O(nodes) per churn frame). The length+tail watch stays as the failsafe:
@@ -2005,6 +2086,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     scene.__sfMountWatchWrapped = true;
   }
   let admissionScene = null;
+  let admissionTarget = null;
   let admissionPendingSubjects = null;
   let admissionGl = null;
   // Per-pass verdict memos: authored meshes share materials and programs, so the
@@ -2030,7 +2112,10 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     traverse.call(root, hideOneUnreadySceneDrawable);
   }
 
-  function hideUnreadySceneDrawables(scene) {
+  function hideUnreadySceneDrawables(scene, target = renderer?.getRenderTarget?.() ?? null) {
+    const admissionTargetChanged = target !== lastAdmissionTarget;
+    lastAdmissionTarget = target;
+    admissionTarget = target;
     if (renderer) {
       renderer.__sfUnreadyDrawGuardDepth = (renderer.__sfUnreadyDrawGuardDepth || 0) + 1;
       // Presented-pass marker for the draw wrapper. The scene walk may still be skipped at
@@ -2087,9 +2172,10 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
       for (const subject of pendingSubjects) {
         if (subject && subject.visible === true
             && !(subject.userData && subject.userData.sfAdmittedOnce === true)) {
-          // A cold branch with no scene lights or LOD side effects can stand down as a unit.
-          // Leave its children untouched and let Three prune the hidden branch at projection.
-          if (subject.hasLightsOrLod?.() === false) hideDrawableForPass(subject, true);
+          // Prune a cold lightless branch as a unit. A branch with presentation evidence
+          // keeps each prior color draw reachable while its cold leaves wait for admission.
+          if (subject.hasLightsOrLod?.() === false && subject.__sfPresentedOnce !== true
+              && !hasPresentedColorDraw(subject)) hideDrawableForPass(subject, true);
           else if (typeof subject.traverseVisible === 'function') subject.traverseVisible(hidePendingDrawable);
           else hidePendingDrawable(subject);
         }
@@ -2131,7 +2217,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     // length+tail catches every mutation: acquireProgram pushes at the tail, releaseProgram
     // swap-removes (tail moves into the gap). Same length + same tail ⇒ the set is unchanged.
     // A grew-without-drain change means a mount path bypassed scene.add — failsafe below.
-    if (!orientationHold && detachGuardSettled && unreadyProgramsPending !== true && programs.length === unreadyProgramCount
+    if (!admissionTargetChanged && !orientationHold && detachGuardSettled && unreadyProgramsPending !== true && programs.length === unreadyProgramCount
       && programs[programs.length - 1] === unreadyProgramTail
       && !sceneSetChanged && unreadyMountedRoots.length === 0) {
       if (renderer) renderer.__sfDrawGuardPassSettled = true;
@@ -2150,7 +2236,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
       try { ready = program.isReady() === true; } catch (_) { ready = false; }
       if (!ready) { unreadyProgramsPending = true; break; }
     }
-    if (!orientationHold && detachGuardSettled && !unreadyProgramsPending && !(pendingSubjects && pendingSubjects.size > 0)
+    if (!admissionTargetChanged && !orientationHold && detachGuardSettled && !unreadyProgramsPending && !(pendingSubjects && pendingSubjects.size > 0)
       && !sceneSetChanged && unreadyMountedRoots.length === 0) {
       if (renderer) renderer.__sfDrawGuardPassSettled = true;
       return;
@@ -2175,7 +2261,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     // sweep window — the draw-time renderBufferDirect guard already refuses
     // on-glass links for stamped materials in the meantime).
     const scopedPendingWindow = pendingOnlyWindow || unreadyProgramsPending === true;
-    if (orientationHold || !detachGuardSettled
+    if (admissionTargetChanged || orientationHold || !detachGuardSettled
         || (sceneSetChanged && drainRoots === null)
         || (!scopedPendingWindow && !drainRoots)) {
       // Uninstrumented growth with nothing queued, or no pending latch at all:
@@ -2233,6 +2319,9 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     // drawable first, though, so a large detached package cannot leave the tail visible long
     // enough for Three to upload its empty attributes before the draw guard runs.
     if (unreadySceneCount >= UNREADY_SCENE_CAP) return;
+    // Let the draw guard decide shader readiness per group on the bound target. A whole-mesh
+    // mask here would discard valid handbacks and bypass the measured retry deadline.
+    if (hasPresentedColorDraw(object)) return;
     const props = renderer.properties;
     const list = object.material;
     if (Array.isArray(list)) {
@@ -2264,7 +2353,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     // guard then refuses the instanced draw (the family flaps hidden-ready
     // while its missing variant links, 2026-10-18 asteroid-appear probe).
     const variant = (rec && rec.currentProgram)
-      ? linkedDrawProgramVariant(renderer, rec, material, object)
+      ? linkedDrawProgramVariant(renderer, rec, material, object, admissionTarget)
       : null;
     // Never compiled, or the variant this draw needs is not linked yet: drawing
     // would link the driver program inside this presented pass. Hide the
@@ -2310,6 +2399,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
   }
 
   function restoreUnreadySceneDrawables() {
+    admissionTarget = null;
     if (renderer) {
       renderer.__sfUnreadyDrawGuardDepth = Math.max(0, (renderer.__sfUnreadyDrawGuardDepth || 0) - 1);
       if (renderer.__sfUnreadyDrawGuardDepth === 0) renderer.__sfPresentedPass = false;
@@ -3468,10 +3558,11 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     if (drawn && tier1) tier1.countRenderPassPixels(atmosphere.lowWidth * atmosphere.lowHeight, 'nocturne-atmosphere');
   }
 
-  function render(scene, camera) {
+  function render(scene, camera, combatVignette = 0) {
     // Sampler unbind already clears Three's per-unit texture cache. resetState() also
     // drops VAO/program/framebuffer caches every frame; do not re-admit that hitch.
     const bloomActive = enabled && strength > 0.0001;
+    compositeMat.uniforms.uVignette.value = Math.min(1, vignette + combatVignette);
 
     const prevAutoClear = renderer.autoClear;
 

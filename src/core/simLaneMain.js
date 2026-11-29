@@ -20,6 +20,9 @@
 // failure surface is the whole error path.
 
 import { frameCostFixOn } from '../render/frameCostSwitches.js';
+import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
+import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
+import { createRequiredCombatOutcomeConsumer } from '../runtime/requiredCombatOutcomes.js';
 import {
   createReadModel,
   applySpawnInfos,
@@ -50,9 +53,10 @@ import {
   createPoseTableReader,
   setActivePoseFeed,
   POSE_ROW_STRIDE,
-  POSE_PLAYER_FIELDS,
+  applyPosePlayerScalars,
 } from './simPoseTable.js';
-import { setWorldHoldPlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
+import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible,
+  worldHoldPlateWillClearOnSubmit } from '../render/focusPausePlate.js';
 const WORLD_HOLD_PLATE_MS = 200;
 import {
   bindSabEnvelopeChannel,
@@ -90,10 +94,12 @@ import {
   clearLanePendingTarget,
 } from './simLaneCommands.js';
 import {
+  bindFlightPointerSurface,
   modalInputActive,
   shouldNeutralizeFlightInput,
-  eventCode,
+  captureDisplayedLineIdentity,
   flightKeyDownDescriptor,
+  flightKeyUpDescriptor,
   flightMouseDownDescriptor,
   isUiCommandTarget,
 } from '../systems/input.js';
@@ -431,6 +437,30 @@ function nowMs() {
     ? performance.now() : Date.now();
 }
 
+export function sampleLaneCameraFrame(state, aspect) {
+  const picture = state?.render?.workerPicture;
+  return picture ? picture.receipt?.cameraFrame ?? null : laneCameraFramePayload(state?.camera, aspect);
+}
+
+export function createFlightPictureWatchdog() {
+  let requiredSince = null;
+  return (now, required, packetAt, legacyAt) => {
+    if (!required) {
+      requiredSince = null;
+      return false;
+    }
+    requiredSince ??= now;
+    const sourceAt = packetAt ?? legacyAt ?? requiredSince;
+    return now - Math.max(requiredSince, sourceAt) > WORLD_HOLD_PLATE_MS;
+  };
+}
+
+export function currentWindowFlightPicture(observation, admission, lifecycle, retiredEpoch) {
+  return observation != null && observation.admissionGeneration === admission
+    && observation.lifecycleGeneration === lifecycle
+    && observation.epoch > retiredEpoch && observation.gameplayCommit > 0 ? observation : null;
+}
+
 function heartbeatClockKind() {
   return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function'
     && Number.isFinite(performance.timeOrigin)) ? 'performance' : 'date';
@@ -460,6 +490,11 @@ function laneBoundedPerfWindow(window) {
     out[key] = Number.isFinite(value)
       ? Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, value)) : null;
   }
+  for (const key of ['completeStepSamples', 'completeStepOverBudget', 'unpublishedSteps',
+    'keepaliveSamples', 'timingSampleLimit']) {
+    if (out[key] != null) out[key] = Math.min(4096, Math.trunc(out[key]));
+  }
+  if (out.timingWindowTruncated != null) out.timingWindowTruncated = out.timingWindowTruncated > 0 ? 1 : 0;
   return out;
 }
 
@@ -542,6 +577,48 @@ export function createSimLaneRuntime({
   // refilled from the map each reply so aliased references keep working.
   const laneEntityList = state.entityList;
   const laneWeaponVfxProjectiles = [];
+  let combatDrawEnabled = false;
+  let combatFrameView = null;
+  let combatFrameReceiver = null;
+  let combatDrawView = null;
+  let combatActorView = null;
+  let combatActors = null;
+  let combatLineView = null;
+  let combatLine = null;
+  let combatBeamView = null;
+  let combatBeams = null;
+  let requiredOutcomes = null;
+  let lastOutcomeAck = null;
+  let combatDrawAdmissionGeneration = 0;
+  let combatDrawRetiredEpoch = 0;
+  let combatDrawObservation = null;
+  const drawAdmissionGeneration = () => state.render?.admissionRunGeneration ?? 0;
+  const currentDrawAdmission = () => drawAdmissionGeneration() === combatDrawAdmissionGeneration;
+  const currentContinue = () => {
+    const restore = state.render?.continueAdmission;
+    return restore?.admission === drawAdmissionGeneration() ? restore : null;
+  };
+  function readyContinuePicture() {
+    const restore = currentContinue();
+    return workerClockRequested === true && restore?.uncoveredFrame > 0 && restore.started !== true
+      && state.mode === 'flight' && state.render.flightVeilHoldsSim !== true
+      ? restore.picture : undefined;
+  }
+  function matchContinuePicture() {
+    const restore = currentContinue();
+    const staged = restore?.receipt;
+    const packet = combatDrawObservation;
+    if (!staged || !packet || packet.epoch !== staged.epoch || packet.sequence !== staged.packetSequence
+        || packet.coverageTick !== staged.tick || packet.playerId !== staged.playerId
+        || packet.gameplayCommit !== 0 || packet.physicsCommit !== 0) return;
+    restore.picture = staged;
+  }
+  function receiveContinuePicture(msg) {
+    const restore = currentContinue();
+    if (!restore || msg.admission !== restore.admission || msg.epoch <= combatDrawRetiredEpoch) return;
+    restore.receipt = msg;
+    matchContinuePicture();
+  }
   state.weaponVfxProjectiles = laneWeaponVfxProjectiles;
   state.entities = readModel.entities;
   registerActivityPresentationMirror(state.entities);
@@ -567,7 +644,7 @@ export function createSimLaneRuntime({
   let splitVfxRoster = -1;
   let splitVfxLength = -1;
   function reconcileEntities() {
-    if (frameCostFixOn('rosterSplit')) {
+    if (combatDrawEnabled || frameCostFixOn('rosterSplit')) {
       if (readModel.rosterVersion !== splitRoster
         || readModel.entities.size !== splitEntityCount
         || laneEntityList.length !== splitListLength) {
@@ -577,6 +654,7 @@ export function createSimLaneRuntime({
         splitEntityCount = readModel.entities.size;
         splitListLength = laneEntityList.length;
       }
+      if (combatDrawEnabled) return;
       if (readModel.weaponVfxVersion !== splitVfxVersion
         || readModel.rosterVersion !== splitVfxRoster
         || laneWeaponVfxProjectiles.length !== splitVfxLength) {
@@ -657,7 +735,7 @@ export function createSimLaneRuntime({
   // the live root object so main-owned siblings are untouched.
   const domainTouched = new Set();
   const domainHolder = new Map();
-  function applyDomainUpdate(u) {
+  function applyDomainUpdate(u, replyGeneration) {
     if (!u || !Array.isArray(u.segs) || u.segs.length === 0) return;
     // Top-level leaf keys ship as one dotted segment (['ui.docked'],
     // ['world.currentSectorId']): graft them as the nested path they name so
@@ -666,6 +744,10 @@ export function createSimLaneRuntime({
     const segs = u.segs.length === 1 && u.segs[0].indexOf('.') !== -1
       ? u.segs[0].split('.') : u.segs;
     const root = segs[0];
+    // A paced reply can resume after a graphics transition. Retained clock
+    // replies can also contain input rows from several generations.
+    if (root === 'input' && (u.inputGeneration ?? replyGeneration) !== lifecycleGeneration) return;
+    if (combatDrawEnabled && root === 'masslineAcquisition') return;
     const appliedKey = segs.length === 1 ? root : segs.join('.');
     domainAppliedKeys[appliedKey] = (domainAppliedKeys[appliedKey] || 0) + 1;
     domainHolder.clear();
@@ -678,7 +760,7 @@ export function createSimLaneRuntime({
     else applyDomainPathUpdate(domainHolder, { ...u, segs }, domainTouched);
     state[root] = domainHolder.get(root);
   }
-  function applyDomainUpdates(updates) {
+  function applyDomainUpdates(updates, replyGeneration) {
     if (!Array.isArray(updates) || !updates.length) return;
     for (const key of DOMAIN_MIRROR_KEYS) {
       if (key.indexOf('.') === -1 && state[key] === undefined) state[key] = {};
@@ -697,7 +779,7 @@ export function createSimLaneRuntime({
       const wasDocked = Array.isArray(useg)
         && (useg.length === 1 ? useg[0] === 'ui.docked' : useg.length === 2 && useg[0] === 'ui' && useg[1] === 'docked')
         && state.ui?.docked === true;
-      applyDomainUpdate(u);
+      applyDomainUpdate(u, replyGeneration);
       if (wasDocked && state.ui?.docked !== true
         && !(Array.isArray(state.ui?.screenStack) && state.ui.screenStack.length > 0)) {
         dockRelease = true;
@@ -734,6 +816,12 @@ export function createSimLaneRuntime({
     enqueueDescriptor({ kind: 'rpc', id: nextToken(), op: 'journalRebuild', args: {} });
   });
 
+  function applyReplyJournalRebuild(msg) {
+    const { journalStart: start, journalEnd: end, pack } = msg;
+    if (pack?.start !== start || pack?.end !== end) return 0;
+    return journal.applyRebuildPack({ start, end, pack }) ? journal.getRebuildGeneration() : 0;
+  }
+
   // Journal records also feed the facade's pose/removal fields so main-side
   // entity reads (state.entities.get(id).pos etc.) answer like live rows.
   const recordScratch = {};
@@ -755,7 +843,7 @@ export function createSimLaneRuntime({
     for (const id of readModel.entities.keys()) {
       if (!ids.has(id)) retiredIds.push(id);
     }
-    if (retiredIds.length) applyDestroyIds(readModel, retiredIds, state);
+    if (retiredIds.length) destroyLaneEntities(retiredIds);
     return true;
   }
   function foldPackIntoReadModel(start, end, hasSpawnInfos = false) {
@@ -770,7 +858,7 @@ export function createSimLaneRuntime({
             alive: rec.kind === PRESENTATION_JOURNAL_KINDS.SPAWN });
         }
       });
-      for (const [id, life] of finalLives) if (!life.alive) applyDestroyIds(readModel, [id], state);
+      for (const [id, life] of finalLives) if (!life.alive) destroyLaneEntities([id]);
     }
     const entityMap = readModel.entities;
     const TRANSFORM = PRESENTATION_JOURNAL_KINDS.TRANSFORM;
@@ -780,13 +868,13 @@ export function createSimLaneRuntime({
           const life = finalLives.get(rec.entityId);
           if (life && !(life.alive && life.generation === rec.generation)) return;
         }
-        // Inlined applyFacadePose: skips the readModel lookup indirection and
+        // The known row skips the readModel lookup indirection and
         // the per-record argument validation (rec is the journal scratch).
         const row = entityMap.get(rec.entityId);
         if (!row) return;
-        applyFacadePose(readModel, rec.entityId, rec, row);
+        foldLaneFacadePose(rec, row);
       } else if (!finalLives && rec.kind === PRESENTATION_JOURNAL_KINDS.DESTROY) {
-        applyDestroyIds(readModel, [rec.entityId], state);
+        destroyLaneEntities([rec.entityId]);
       }
     });
   }
@@ -877,7 +965,8 @@ export function createSimLaneRuntime({
 
           m.phaseStart = nowMs();
           if (msg.journalFullRebuild === true && msg.pack) {
-            m.rebuildApplied = journal.applyRebuildPack({ start: msg.journalStart, end: msg.journalEnd, pack: msg.pack });
+            m.appliedRebuildGeneration = applyReplyJournalRebuild(msg);
+            m.rebuildApplied = m.appliedRebuildGeneration > 0;
             m.journalLo = msg.journalStart; m.journalHi = msg.journalEnd;
           } else if (msg.pack && msg.pack.count > 0) {
             journal.applyPack(msg.pack);
@@ -899,8 +988,8 @@ export function createSimLaneRuntime({
           const infos = msg.spawnInfos;
           if (Array.isArray(infos) && m.cursor < infos.length) {
             const end = Math.min(m.cursor + MIRROR_SPAWN_QUANTUM, infos.length);
-            applySpawnInfos(readModel, infos.slice(m.cursor, end),
-              m.genMatch ? state : null, msg.lifecycleGeneration);
+            applyLaneSpawnInfos(infos.slice(m.cursor, end),
+              m.genMatch ? state : null, msg.lifecycleGeneration, msg.admissionGeneration);
             m.cursor = end;
             if (m.cursor < infos.length) break;
           }
@@ -958,7 +1047,7 @@ export function createSimLaneRuntime({
         }
         case MIRROR_STAGE.retireDestroy: {
           const end = Math.min(m.cursor + MIRROR_DESTROY_QUANTUM, m.retiredIds.length);
-          applyDestroyIds(readModel, m.retiredIds.slice(m.cursor, end), state);
+          destroyLaneEntities(m.retiredIds.slice(m.cursor, end));
           m.cursor = end;
           if (m.cursor < m.retiredIds.length) break;
           m.retiredIds = null;
@@ -1004,7 +1093,7 @@ export function createSimLaneRuntime({
                 break;
               }
               const life = nx.value[1];
-              if (!life.alive) applyDestroyIds(readModel, [nx.value[0]], state);
+              if (!life.alive) destroyLaneEntities([nx.value[0]]);
               retired++;
             }
             break;
@@ -1025,9 +1114,9 @@ export function createSimLaneRuntime({
               }
               const row = entityMap.get(rec.entityId);
               if (!row) return;
-              applyFacadePose(readModel, rec.entityId, rec, row);
+              foldLaneFacadePose(rec, row);
             } else if (!finalLives && rec.kind === PRESENTATION_JOURNAL_KINDS.DESTROY) {
-              applyDestroyIds(readModel, [rec.entityId], state);
+              destroyLaneEntities([rec.entityId]);
             }
           });
           m.cursor = end;
@@ -1049,7 +1138,7 @@ export function createSimLaneRuntime({
           const vitals = msg.entityVitals;
           if (Array.isArray(vitals) && m.cursor < vitals.length) {
             const end = Math.min(m.cursor + MIRROR_VITAL_QUANTUM, vitals.length);
-            applyEntityVitals(readModel, vitals.slice(m.cursor, end),
+            applyLaneEntityVitals(vitals.slice(m.cursor, end),
               m.genMatch ? state : null, msg.lifecycleGeneration);
             m.cursor = end;
             if (m.cursor < vitals.length) break;
@@ -1149,7 +1238,7 @@ export function createSimLaneRuntime({
             const wasDocked = Array.isArray(useg)
               && (useg.length === 1 ? useg[0] === 'ui.docked' : useg.length === 2 && useg[0] === 'ui' && useg[1] === 'docked')
               && state.ui?.docked === true;
-            applyDomainUpdate(u);
+            applyDomainUpdate(u, msg.lifecycleGeneration);
             if (wasDocked && state.ui?.docked !== true
               && !(Array.isArray(state.ui?.screenStack) && state.ui.screenStack.length > 0)) {
               m.domainDockRelease = true;
@@ -1176,7 +1265,7 @@ export function createSimLaneRuntime({
         }
         case MIRROR_STAGE.tail: {
           const tailStart = nowMs();
-          if (msg.timeEffectsSnapshot) applyRemoteTimeEffectsSnapshot(state, 'simulation', msg.timeEffectsSnapshot);
+          applyReplyTimeEffects(msg);
           m.mirrorDone = nowMs();
           reconcileEntities();
           m.reconcileDone = nowMs();
@@ -1231,16 +1320,132 @@ export function createSimLaneRuntime({
   // once, refreshes the facade rows, and hands the same coherent copy to the renderer.
   const laneLegacy = resolved.legacy === true;
   const poseShared = !laneLegacy && workerClockMode === 'worker-local' ? createSharedPoseTable() : null;
-  // A browser without shared memory gets a separate pose port. A deferred
-  // structured-clone reply for the read model cannot queue ahead of motion.
-  const poseChannel = !poseShared && !laneLegacy && workerClockMode === 'worker-local'
+  // The independent port carries outcomes on both transports and draw packets
+  // when shared memory is unavailable. Compatibility replies use another lane.
+  const poseChannel = !laneLegacy && workerClockMode === 'worker-local'
     && typeof channelFactory !== 'function' && typeof MessageChannel === 'function'
     ? new MessageChannel() : null;
+  let nextCombatPictureToken = 0;
+  let stagedCombatPicture = null;
+
+  function closeCombatPictureSource(source = stagedCombatPicture) {
+    if (!source || stagedCombatPicture !== source) return;
+    stagedCombatPicture = null;
+    source.finishOpening?.(null);
+    source.port.close();
+    try { channel.post({ kind: 'detachCombatPicture', token: source.token }); }
+    catch (_) { /* The authority may already have terminated. */ }
+  }
+
+  function openCombatPictureSource({ opening = false, arrival = null, restore = null, handback = null } = {}) {
+    const admissionGeneration = drawAdmissionGeneration();
+    const continueScope = restore === null ? null : currentContinue();
+    if (restore !== null && (!opening || arrival !== null || handback !== null || continueScope?.picture !== restore)) return null;
+    if (arrival !== null && (!opening || typeof arrival.sectorId !== 'string' || !arrival.sectorId
+      || !Number.isSafeInteger(arrival.enterSerial) || arrival.enterSerial < 0
+      || !Number.isSafeInteger(arrival.minimumTick) || arrival.minimumTick < 0)) return null;
+    const recovery = handback && {
+      kind: handback.kind, sectorId: handback.sectorId, enterSerial: handback.enterSerial,
+      playerId: handback.playerId, playerGeneration: handback.playerGeneration,
+      minimumTick: handback.minimumTick, epoch: handback.epoch,
+      ...(handback.kind === 'foundry' ? { arenaId: handback.arenaId, runToken: handback.runToken, wave: handback.wave } : null),
+    };
+    if (handback !== null && (!opening || arrival !== null || !recovery
+      || !Number.isSafeInteger(recovery.minimumTick) || recovery.minimumTick < 0
+      || !Number.isSafeInteger(recovery.epoch) || recovery.epoch < 1
+      || !Number.isSafeInteger(recovery.playerGeneration) || recovery.playerGeneration < 1)) return null;
+    const destination = arrival && {
+      sectorId: arrival.sectorId, enterSerial: arrival.enterSerial, minimumTick: arrival.minimumTick,
+    };
+    const recoveringFlightIsHeld = () => state.render?.workerPictureRecovering === true && workerClockRequested === false
+      && currentDrawAdmission() && (!currentContinue() || currentContinue()?.started === true)
+      && combatDrawObservation?.epoch === recovery.epoch && combatDrawObservation.lifecycleGeneration === lifecycleGeneration
+      && state.world?.currentSectorId === recovery.sectorId && state.world?.enterSerial === recovery.enterSerial
+      && state.playerId === recovery.playerId && state.entities.get(recovery.playerId)?.occupantGeneration === recovery.playerGeneration
+      && (recovery.kind === 'adventure' ? state.run?.kind === 'adventure'
+        : recovery.kind === 'foundry' && state.run?.kind === 'survival' && state.run.phase === 'active'
+          && state.run.arenaId === recovery.arenaId && state.run.retireToken === recovery.runToken && state.run.wave === recovery.wave);
+    const openingHeld = () => state.mode === 'flight' && (recovery ? recoveringFlightIsHeld() : state.timeScale === 0
+      && (continueScope ? currentContinue() === continueScope && continueScope.picture === restore
+        && state.render.workerOpening === admissionGeneration
+        && !continueScope.submittedFrame && !continueScope.uncoveredFrame && !continueScope.started
+        && state.run?.kind === 'adventure' && state.world?.currentSectorId === restore.sectorId
+        && state.world?.enterSerial === restore.enterSerial && state.playerId === restore.playerId
+        && state.entities.get(restore.playerId)?.occupantGeneration === restore.playerGeneration
+        && combatDrawObservation?.epoch === restore.epoch && combatDrawObservation?.sequence === restore.packetSequence
+        : destination ? state.run?.kind === 'adventure' && state.world?.currentSectorId === destination.sectorId
+        && state.world?.enterSerial === destination.enterSerial && state.tick >= destination.minimumTick
+        && currentDrawAdmission() && (!currentContinue() || currentContinue()?.started === true)
+        : state.render?.flightVeilHoldsSim === true));
+    if (laneClosed || !ready || !combatDrawEnabled || workerClockMode !== 'worker-local'
+        || state.mode !== 'flight' || (opening ? !openingHeld() : !currentDrawAdmission()) || admissionGeneration < 1
+        || typeof MessageChannel !== 'function') return null;
+    // A held opening can attach before the window samples the new admission.
+    // Retire the old receiver now so the first packet cannot close this source.
+    syncCombatDrawAdmission();
+    closeCombatPictureSource();
+    const { port1, port2 } = new MessageChannel();
+    const source = {
+      port: port1, token: ++nextCombatPictureToken, admissionGeneration, lifecycleGeneration,
+      get detached() { return stagedCombatPicture !== source; },
+      close: () => closeCombatPictureSource(source),
+    };
+    if (opening) {
+      let priming = false;
+      const result = new Promise(resolve => { source.finishOpening = resolve; });
+      source.primeOpening = () => {
+        if (priming) return result;
+        if (stagedCombatPicture !== source || laneClosed || !openingHeld()
+          || admissionGeneration !== drawAdmissionGeneration() || source.lifecycleGeneration !== lifecycleGeneration) {
+          source.openingFailure = 'opening-not-held';
+          source.finishOpening(null);
+          return result;
+        }
+        priming = true;
+        try {
+          if (!continueScope) postWorkerClockControl();
+          if (recovery) flushDirectives();
+          else if (!destination && !continueScope) {
+            sampleLaneUiFold();
+            flushDirectives();
+          }
+          channel.post({ kind: 'primeCombatPictureOpening', token: source.token });
+        } catch (_) {
+          source.openingFailure = 'opening-prime-post-failed';
+          closeCombatPictureSource(source);
+        }
+        return result;
+      };
+    }
+    try {
+      const attachment = { kind: 'attachCombatPicture', port: port2, token: source.token,
+        admissionGeneration, lifecycleGeneration };
+      if (opening) attachment.opening = true;
+      if (destination) attachment.arrival = destination;
+      if (continueScope) attachment.restore = restore;
+      if (recovery) attachment.handback = recovery;
+      channel.post(attachment, [port2]);
+    } catch (_) {
+      port1.close();
+      port2.close();
+      return null;
+    }
+    stagedCombatPicture = source;
+    return source;
+  }
   const poseReader = createPoseTableReader();
+  const flightActionReceipts = [];
+  let flightActionSequence = 0;
+  let invalidFlightActionBatches = 0;
+  let requiredOutcomeAdmissionRefusals = 0;
   if (poseShared) poseReader.bindShared(poseShared);
   if (poseChannel) {
     poseChannel.port1.onmessage = ({ data }) => {
       if (data?.kind === 'poseTable') receivePoseTransfer(data);
+      if (data?.kind === 'combatDrawPacket') receiveCombatDrawTransfer(data);
+      if (data?.kind === 'requiredCombatOutcomes') receiveRequiredCombatOutcomes(data);
+      if (data?.kind === 'flightActionReceipts') receiveFlightActionReceipts(data);
+      if (data?.kind === 'continuePictureStaged') receiveContinuePicture(data);
     };
   }
   const poseFeed = { active: false, snapshot: null, advanced: false, frame: 0 };
@@ -1248,10 +1453,26 @@ export function createSimLaneRuntime({
   let poseFeedFrames = 0;
   let poseFeedLastAdvanceAtMs = -1;
   let poseFacadeRows = 0;
+  let poseProjectionDeferred = false;
+  let combatActorProjectionPending = false;
   let poseGenerationMismatchFrames = 0;
   let poseGenerationMismatchLiveFrames = 0;
   let posePeekWrites = -1;
   let posePeekChangedAtMs = -1;
+
+  function receiveFlightActionReceipts(msg) {
+    const records = msg.records;
+    if (laneClosed || !Array.isArray(records) || records.length === 0 || records.length > 128) return;
+    if (!records.every((record, index) => record?.sequence === flightActionSequence + index + 1
+        && (record.status === 'applied' || record.status === 'rejected')
+        && Number.isSafeInteger(record.context) && Number.isSafeInteger(record.tick))) {
+      invalidFlightActionBatches++;
+      return;
+    }
+    flightActionSequence = records.at(-1).sequence;
+    flightActionReceipts.push(...records);
+    if (flightActionReceipts.length > 128) flightActionReceipts.splice(0, flightActionReceipts.length - 128);
+  }
 
   function receivePoseTransfer(msg) {
     if (laneClosed) return;
@@ -1265,6 +1486,105 @@ export function createSimLaneRuntime({
       else channel.post(ack);
     }
   }
+
+  function receiveCombatDrawTransfer(msg) {
+    if (laneClosed || !combatDrawEnabled) return;
+    syncCombatDrawAdmission();
+    const credit = combatFrameReceiver.acceptTransfer(msg);
+    if (!credit) return;
+    const ack = { ...credit, kind: 'combatDrawCredit' };
+    if (poseChannel) poseChannel.port1.postMessage(ack, [ack.buffer]);
+    else channel.post(ack, [ack.buffer]);
+  }
+
+  function workerOwnsOutcomePicture(render) {
+    return !!(render?.workerPicture || render?.workerOpening || render?.windowGpuParked || render?.workerPictureRecovering);
+  }
+
+  function mountedWorkerOutcomeReceipt(render) {
+    if (state.mode !== 'flight' || !(state.timeScale > 0) || render?.flightVeilHoldsSim
+        || render?.workerPictureRecovering || render?.contextRecovery?.pending
+        || render?.contextRecovery?.simPaused || worldHoldPlateVisible()) return null;
+    const receipt = render?.workerPicture?.receipt;
+    return receipt?.epoch > combatDrawRetiredEpoch && receipt.admissionGeneration === drawAdmissionGeneration()
+      && receipt.lifecycleGeneration === lifecycleGeneration ? receipt : null;
+  }
+
+  function dispatchRequiredCombatOutcome(outcome, coverage) {
+    const render = state.render;
+    const recovery = render?.contextRecovery;
+    if (outcome.admissionGeneration !== drawAdmissionGeneration()
+      || (outcome.world != null && outcome.world !== state.world?.currentSectorId)
+        || recovery?.pending === true) {
+      return false;
+    }
+    if (workerOwnsOutcomePicture(render)) {
+      // A parked window has intentionally lost its context. Only the mounted
+      // worker's submitted coverage can release player cues while it owns flight.
+      const receipt = mountedWorkerOutcomeReceipt(render);
+      if (!receipt || receipt.epoch !== coverage.epoch || receipt.coverageTick < coverage.coverageTick) return false;
+    } else if (render?.renderer?.getContext?.()?.isContextLost?.() === true
+        || (recovery?.generation > 0 && render.presentedContextGeneration !== recovery.generation)) return false;
+    const type = outcome.kind;
+    const decoded = outcome.nativeImpact ? outcome.payload : remapEventPayload(outcome.payload);
+    const payload = type === 'tether:attached' || type === 'combat:fire' || type === 'combat:beamStop'
+      ? { ...decoded, presentationCommitted: true, presentationEpoch: coverage.epoch }
+      : type === 'ai:telegraph' || type === 'ai:doctrinePhase'
+        ? { ...decoded, presentationCoverageTick: coverage.coverageTick, presentationEpoch: coverage.epoch }
+        : decoded;
+    const previousMode = state.mode;
+    const world = state.world;
+    const previousEnter = world?.enterSerial;
+    const suppressed = suppressedForwardTypes.get(type) | 0;
+    if (outcome.mode) state.mode = outcome.mode;
+    if (world && Number.isSafeInteger(outcome.enterSerial)) world.enterSerial = outcome.enterSerial;
+    suppressedForwardTypes.set(type, suppressed + 1);
+    try { bus.emit(type, payload); }
+    finally {
+      suppressedForwardTypes.set(type, suppressed);
+      state.mode = previousMode;
+      if (world) world.enterSerial = previousEnter;
+    }
+  }
+
+  function acknowledgeRequiredOutcomes(repeat = false) {
+    const credit = requiredOutcomes?.acknowledgement();
+    if (!credit || (!repeat && lastOutcomeAck?.epoch === credit.epoch && lastOutcomeAck.sequence === credit.sequence)) return;
+    const message = { kind: 'requiredOutcomeAck', ...credit };
+    if (poseChannel) poseChannel.port1.postMessage(message);
+    else channel.post(message);
+    lastOutcomeAck = credit;
+  }
+
+  function receiveRequiredCombatOutcomes(message) {
+    if (laneClosed || !requiredOutcomes) return;
+    syncCombatDrawAdmission();
+    if (message.epoch <= combatDrawRetiredEpoch || message.admissionGeneration !== drawAdmissionGeneration()) {
+      requiredOutcomeAdmissionRefusals++;
+      return;
+    }
+    if (requiredOutcomes.accept(message)) acknowledgeRequiredOutcomes(true);
+  }
+
+  function syncCombatDrawAdmission() {
+    if (!combatDrawEnabled || currentDrawAdmission()) return;
+    closeCombatPictureSource();
+    // New Game, Again and Continue stage their first scene while their clock is held.
+    // The previous epoch cannot mask the new world's prepared births in that window.
+    combatDrawAdmissionGeneration = drawAdmissionGeneration();
+    combatDrawRetiredEpoch = Math.max(combatDrawRetiredEpoch, combatDrawObservation?.epoch ?? 0);
+    if (combatDrawRetiredEpoch > 0) requiredOutcomes.reset(combatDrawRetiredEpoch + 1);
+    combatFrameReceiver.retire(combatDrawRetiredEpoch);
+    combatDrawObservation = null;
+    combatFrameView.clear();
+    dirtyActorPoseIds.clear();
+    dirtyActorAngleIds.clear();
+    newerLegacyPoseIds.clear();
+    retainedLegacyActorPoses.clear();
+    legacyFacadePoses = new WeakMap();
+    newestUncoveredLegacyTick = -1;
+    state.masslineAcquisition = null;
+  }
   // Coast state for the table feed. The pack stream glides through worker silence via the
   // snapshot fence; the pose table is latest-wins, so without this a stalled write froze
   // every table-fed body dead while the fence-fed picture kept gliding (owner bug
@@ -1273,6 +1593,11 @@ export function createSimLaneRuntime({
   // glide — never a hard stop — and fresh writes (age under one interval) apply untouched.
   let poseTableWriteCount = -1;
   let poseTableWriteAtMs = -1;
+  const flightPictureStale = createFlightPictureWatchdog();
+  function resetFlightPictureHold() {
+    flightPictureStale(0, false);
+    if (!state.render?.workerPictureRecovering) clearWorldHoldPlate();
+  }
   function peekPoseWrites() {
     if (poseShared) return poseReader.peekWrites();
     return poseTransferArrivals;
@@ -1294,6 +1619,128 @@ export function createSimLaneRuntime({
     const e = Math.min(ageS, PRESENTATION_EXTRAPOLATION_S);
     return EXTRAPOLATION_DECAY_TAU_S * (1 - Math.exp(-e / EXTRAPOLATION_DECAY_TAU_S));
   }
+  const dirtyActorPoseIds = new Set();
+  const dirtyActorAngleIds = new Set();
+  const newerLegacyPoseIds = new Set();
+  // The table can omit a life as soon as its worker packet is published, before
+  // transfer credit delivers that picture here. Keep the last usable exact
+  // compatibility pose until the accepted draw covers it.
+  const retainedLegacyActorPoses = new Map();
+  let legacyFacadePoses = new WeakMap();
+  let newestUncoveredLegacyTick = -1;
+
+  function actorPoseForId(id) {
+    return combatActorView.byId.get(id) ?? combatActorView.handbackPoses.get(id);
+  }
+
+  function actorPoseForFacade(row) {
+    if (!combatActorView?.active || !row?.pos || row.alive === false) return null;
+    const actor = actorPoseForId(row.id);
+    return actor && actor.occupantGeneration === row.occupantGeneration ? actor : null;
+  }
+
+  function foldLaneFacadePose(record, row) {
+    applyFacadePose(readModel, record.entityId, record, row);
+    noteFacadePoseChanged(row);
+  }
+
+  const structuralPlayerReceipts = new WeakMap();
+
+  function applyLaneSpawnInfos(infos, currentState, worldGeneration, admissionGeneration) {
+    applySpawnInfos(readModel, infos, currentState, worldGeneration,
+      combatDrawEnabled ? (row, info) => {
+        noteFacadePoseChanged(row);
+        if (row.isPlayer === true && row.alive !== false && currentState === state
+            && worldGeneration === lifecycleGeneration && admissionGeneration === drawAdmissionGeneration()
+            && info.occupantGeneration === row.occupantGeneration && info.data != null
+            && Number.isSafeInteger(info.visualRevision) && info.visualRevision >= 0) {
+          structuralPlayerReceipts.set(row, { revision: info.visualRevision, lifecycle: worldGeneration,
+            admission: admissionGeneration, generation: row.occupantGeneration, data: row.data });
+        }
+      } : null);
+  }
+
+  function coversStructuralHandback(row, visualRevision) {
+    const receipt = structuralPlayerReceipts.get(row);
+    return currentDrawAdmission() && readModel.entities.get(row.id) === row && receipt?.revision >= visualRevision
+      && receipt.lifecycle === lifecycleGeneration && receipt.admission === combatDrawAdmissionGeneration
+      && receipt.generation === row.occupantGeneration && receipt.data === row.data;
+  }
+
+  function destroyLaneEntities(ids) {
+    applyDestroyIds(readModel, ids, state);
+    if (retainedLegacyActorPoses.size) {
+      for (const id of ids) retainedLegacyActorPoses.delete(id);
+    }
+  }
+
+  function applyLaneEntityVitals(vitals, currentState, worldGeneration) {
+    applyEntityVitals(readModel, vitals, currentState, worldGeneration,
+      combatDrawEnabled ? noteFacadePoseChanged : null);
+  }
+
+  function noteFacadePoseChanged(row) {
+    if (row.alive === false) legacyFacadePoses.delete(row);
+    const retained = retainedLegacyActorPoses.size ? retainedLegacyActorPoses.get(row.id) : null;
+    if (retained && (row.alive === false || row.occupantGeneration !== retained.occupantGeneration)) {
+      retainedLegacyActorPoses.delete(row.id);
+    }
+    if (actorPoseForFacade(row)) dirtyActorPoseIds.add(row.id);
+  }
+
+  function noteFacadeAnglesChanged(row) {
+    if (currentDrawAdmission() && actorPoseForFacade(row)) dirtyActorAngleIds.add(row.id);
+  }
+
+  function retireLegacyActorPoses() {
+    for (const [id, pose] of retainedLegacyActorPoses) {
+      const actor = actorPoseForId(id);
+      if (!actor || actor.occupantGeneration !== pose.occupantGeneration || actor.birthTick !== pose.birthTick
+        || actor.worldEpoch !== pose.epoch || combatActorView.coverageTick >= pose.tick) {
+        retainedLegacyActorPoses.delete(id);
+      }
+    }
+  }
+
+  function rememberLegacyFacadePose(row, actor, tick, vx, vz) {
+    let pose = legacyFacadePoses.get(row);
+    if (!pose) {
+      pose = { latestPos: {}, vel: {} };
+      legacyFacadePoses.set(row, pose);
+    }
+    pose.occupantGeneration = row.occupantGeneration;
+    pose.birthTick = actor?.birthTick ?? null;
+    pose.epoch = combatActorView.epoch;
+    pose.tick = tick;
+    pose.latestPos.x = row.pos.x;
+    pose.latestPos.y = row.pos.y;
+    pose.latestPos.z = row.pos.z;
+    pose.latestRot = row.rot;
+    pose.latestBank = row.bank;
+    pose.latestPitch = row.pitch;
+    pose.vel.x = vx;
+    pose.vel.z = vz;
+    pose.angVel = row.angVel;
+    if (actor) {
+      retainedLegacyActorPoses.set(actor.id, pose);
+      newerLegacyPoseIds.add(actor.id);
+    } else if (tick > newestUncoveredLegacyTick) {
+      newestUncoveredLegacyTick = tick;
+    }
+  }
+
+  function adoptLegacyFacadePose(row, actor) {
+    const pose = legacyFacadePoses.get(row);
+    if (!pose || pose.occupantGeneration !== actor.occupantGeneration
+      || (pose.epoch !== 0 && pose.epoch !== actor.worldEpoch)
+      || (pose.birthTick !== null && pose.birthTick !== actor.birthTick)
+      || pose.tick < actor.birthTick || pose.tick <= combatActorView.coverageTick) return null;
+    pose.epoch = actor.worldEpoch;
+    pose.birthTick = actor.birthTick;
+    retainedLegacyActorPoses.set(actor.id, pose);
+    return pose;
+  }
+
   function applyPoseFeedToFacade(snap, coastK = 0) {
     const rows = snap.rows;
     const entities = readModel.entities;
@@ -1303,6 +1750,12 @@ export function createSimLaneRuntime({
       if (!row || row.alive === false || !row.pos) continue;
       const occupant = rows[o + 2];
       if (occupant > 0 && Number.isSafeInteger(row.occupantGeneration) && row.occupantGeneration !== occupant) continue;
+      const actor = actorPoseForFacade(row);
+      if (actor) {
+        const retained = retainedLegacyActorPoses.get(row.id);
+        if (occupant !== actor.occupantGeneration || combatActorView.coverageTick >= snap.tick
+          || (retained && retained.tick > snap.tick)) continue;
+      }
       let x = rows[o + 3]; const y = rows[o + 4]; let z = rows[o + 5];
       if (coastK > 0) {
         x += rows[o + 9] * coastK;
@@ -1319,19 +1772,82 @@ export function createSimLaneRuntime({
       row.pitch = rows[o + 8];
       if (row.vel && typeof row.vel === 'object') { row.vel.x = rows[o + 9]; row.vel.z = rows[o + 10]; }
       row.angVel = rows[o + 11];
+      // A first combat packet can be in flight before this exact legacy row
+      // arrives. Record it even before the packet establishes actor ownership.
+      if (combatDrawEnabled && occupant > 0 && row.occupantGeneration === occupant) {
+        rememberLegacyFacadePose(row, actor, snap.tick, rows[o + 9], rows[o + 10]);
+      }
       touched++;
     }
     const player = snap.playerId > 0 ? entities.get(snap.playerId) : null;
-    if (player) {
-      for (const key of POSE_PLAYER_FIELDS) {
-        const value = snap.player[key];
-        if (!Number.isFinite(value)) continue;
-        if (key === 'boostEnergy') { if (player.boost) player.boost.energy = value; }
-        else if (key === 'boostMax') { if (player.boost) player.boost.max = value; }
-        else player[key] = value;
+    applyPosePlayerScalars(snap, player);
+    poseFacadeRows = touched;
+  }
+  function writeCombatActorFacadePose(row, pose) {
+    const { x, y, z } = pose.latestPos;
+    if (!row.prevPos) row.prevPos = { x: row.pos.x, y: row.pos.y, z: row.pos.z };
+    if (row.pos.x !== x || row.pos.y !== y || row.pos.z !== z) {
+      row.prevPos.x = row.pos.x; row.prevPos.y = row.pos.y; row.prevPos.z = row.pos.z;
+      row.pos.x = x; row.pos.y = y; row.pos.z = z;
+    }
+    if (row.rot !== pose.latestRot) { row.prevRot = row.rot; row.rot = pose.latestRot; }
+    restoreActorFacadeAngles(row, pose);
+    if (row.vel) {
+      row.vel.x = pose.vel.x;
+      if (pose.vel.y !== undefined) row.vel.y = pose.vel.y;
+      row.vel.z = pose.vel.z;
+    }
+    row.angVel = pose.angVel;
+  }
+
+  function publishCombatActorFacadePoses(accepted, skipFreshLegacy) {
+    if (!accepted && !dirtyActorPoseIds.size && !dirtyActorAngleIds.size) return 0;
+    let touched = 0;
+    if (accepted) {
+      const holdingLegacy = retainedLegacyActorPoses.size > 0;
+      const mayAdoptLegacy = newestUncoveredLegacyTick > combatActorView.coverageTick;
+      for (const actor of combatActorView.poseEntities) {
+        if (skipFreshLegacy && newerLegacyPoseIds.has(actor.id)) continue;
+        const legacy = holdingLegacy ? retainedLegacyActorPoses.get(actor.id) : null;
+        if (legacy && !dirtyActorPoseIds.has(actor.id) && !dirtyActorAngleIds.has(actor.id)) continue;
+        const row = readModel.entities.get(actor.id);
+        if (!row?.pos || row.alive === false || row.occupantGeneration !== actor.occupantGeneration) continue;
+        if (!legacy || dirtyActorPoseIds.has(actor.id)) {
+          const prior = !legacy && mayAdoptLegacy ? adoptLegacyFacadePose(row, actor) : null;
+          writeCombatActorFacadePose(row, legacy ?? prior ?? actor);
+        } else {
+          restoreActorFacadeAngles(row, legacy);
+        }
+        touched++;
+      }
+    } else {
+      for (const id of dirtyActorPoseIds) {
+        if (skipFreshLegacy && newerLegacyPoseIds.has(id)) continue;
+        const row = readModel.entities.get(id);
+        const actor = actorPoseForFacade(row);
+        if (!actor) continue;
+        writeCombatActorFacadePose(row, retainedLegacyActorPoses.get(id) ?? actor);
+        touched++;
+      }
+      // The ship pitch presenter may decorate the shared façade after this
+      // boundary. Restore only the angles it changed for the next callback.
+      for (const id of dirtyActorAngleIds) {
+        if (dirtyActorPoseIds.has(id) || (skipFreshLegacy && newerLegacyPoseIds.has(id))) continue;
+        const row = readModel.entities.get(id);
+        const actor = actorPoseForFacade(row);
+        if (!actor) continue;
+        restoreActorFacadeAngles(row, retainedLegacyActorPoses.get(id) ?? actor);
+        touched++;
       }
     }
-    poseFacadeRows = touched;
+    dirtyActorPoseIds.clear();
+    dirtyActorAngleIds.clear();
+    return touched;
+  }
+
+  function restoreActorFacadeAngles(row, pose) {
+    row.bank = pose.latestBank;
+    row.pitch = pose.latestPitch;
   }
   // Weapon-VFX projectiles are not journaled bodies, so the pose table does not carry them; they
   // arrive by reply. Between replies (or while replies lag) each one flies on from its last reply
@@ -1357,10 +1873,35 @@ export function createSimLaneRuntime({
       row.pos.z = b.z + row.vel.z * age;
     }
   }
-  function readPoseFeed() {
+  function projectPoseFeed(now) {
+    poseProjectionDeferred = false;
+    if (combatFrameView) {
+      const displayTime = globalThis.performance?.timeOrigin + now;
+      const workerHasParkedWindow = !!state.render?.workerPicture && state.render.windowGpuParked === true;
+      combatFrameView.present(displayTime, state.mode === 'flight' ? state.timeScale : 0, !workerHasParkedWindow);
+    }
+    if (combatDrawObservation && !workerOwnsOutcomePicture(state.render)
+        && state.render?.contextRecovery?.pending !== true) {
+      if (requiredOutcomes.cover(combatDrawObservation)) acknowledgeRequiredOutcomes();
+    }
+    newerLegacyPoseIds.clear();
+    poseFacadeRows = 0;
+    if (poseFeed.active) {
+      applyPoseFeedToFacade(poseFeed.snapshot, poseTableCoastFactor(now));
+      if (!combatDrawEnabled) flyProjectilesTo(poseFeed.snapshot.simTime);
+    }
+    poseFacadeRows += publishCombatActorFacadePoses(combatActorProjectionPending, true);
+    combatActorProjectionPending = false;
+  }
+
+  function readPoseFeed(deferPoseProjection = false, beforeProjection = null) {
     poseFeed.advanced = false;
     if (laneClosed || !ready || laneLegacy) {
       poseFeed.active = false;
+      poseProjectionDeferred = false;
+      combatActorProjectionPending = false;
+      resetFlightPictureHold();
+      beforeProjection?.(false);
       setActivePoseFeed(poseFeed);
       return;
     }
@@ -1370,6 +1911,19 @@ export function createSimLaneRuntime({
     poseFeed.frame++;
     poseFeed.advanced = advanced;
     poseFeed.active = snapshot.valid === true && snapshot.lifecycleGeneration === lifecycleGeneration;
+    syncCombatDrawAdmission();
+    const combatDraw = combatFrameReceiver?.read();
+    const acceptedCombatDraw = combatDraw && combatDraw.epoch > combatDrawRetiredEpoch
+      && combatFrameView.applyAccepted(combatDraw, combatDrawAdmissionGeneration);
+    if (acceptedCombatDraw) {
+      combatActorProjectionPending = true;
+      if (retainedLegacyActorPoses.size) retireLegacyActorPoses();
+      state.masslineAcquisition = combatFrameView.acquisition;
+      combatDrawObservation = combatFrameView.observation;
+      matchContinuePicture();
+      const restore = currentContinue();
+      if (restore?.picture?.epoch === combatDraw.epoch && combatDraw.gameplayCommit > 0) restore.started = true;
+    }
     // Audit B1: a generation mismatch (main bumped its lifecycle, the worker has not stepped with
     // it yet) puts this frame back on the journal path. Count it so it can never hide.
     if (snapshot.valid === true && snapshot.lifecycleGeneration !== lifecycleGeneration) {
@@ -1379,22 +1933,46 @@ export function createSimLaneRuntime({
     if (poseFeed.active) {
       poseFeedFrames++;
       if (advanced) poseFeedLastAdvanceAtMs = now;
-      applyPoseFeedToFacade(snapshot, poseTableCoastFactor(now));
-      flyProjectilesTo(snapshot.simTime);
-      // Ruling: a simulation that cannot step for over a tenth of a second during unpaused flight
-      // is never shown as a silently frozen world — the hold plate covers it (WORLD_HOLD_PLATE_MS
-      // of no table writes while the clock is wanted and nothing else is on screen).
-      const holdMs = poseTableWriteAtMs >= 0 ? now - poseTableWriteAtMs : 0;
-      const screenOpen = !!(state.ui && Array.isArray(state.ui.screenStack) && state.ui.screenStack.length);
-      const wantStep = workerClockRequested === true && state.mode === 'flight' && Number(state.timeScale) > 0
-        && !(state.ui && state.ui.docked === true);
-      setWorldHoldPlate(wantStep && !screenOpen && holdMs > WORLD_HOLD_PLATE_MS);
       // The table carries the worker's applied-command watermark, so a lagging reply stream
       // cannot make the command watchdog declare a live worker dead.
       if (snapshot.appliedCommandSequence > workerClockLastAppliedCommandSequence) {
         releaseWorkerClockCommand(snapshot.appliedCommandSequence);
       }
     }
+    const screenOpen = !!state.ui?.screenStack?.length;
+    const recovery = state.render?.contextRecovery;
+    const stagedRestore = currentContinue()?.picture?.epoch === combatDrawObservation?.epoch
+      && combatDrawObservation?.gameplayCommit === 0;
+    const wantsPicture = workerClockRequested === true && state.mode === 'flight' && Number(state.timeScale) > 0
+      && !screenOpen && state.ui?.docked !== true && !stagedRestore
+      && recovery?.simPaused !== true && recovery?.pending !== true;
+    let hasLivePacket = false;
+    let hasFreshPacket = false;
+    if (wantsPicture) {
+      const timeOrigin = globalThis.performance?.timeOrigin;
+      const picture = currentWindowFlightPicture(combatDrawObservation, drawAdmissionGeneration(),
+        lifecycleGeneration, combatDrawRetiredEpoch);
+      const actor = combatActorView?.byId.get(picture?.playerId);
+      const packetAt = actor?.isPlayer === true && combatActorView.owns(actor.id, actor.occupantGeneration)
+        && picture && combatActorView.epoch === picture.epoch && Number.isFinite(timeOrigin)
+        ? picture.timeOrigin + picture.monotonicMs - timeOrigin : null;
+      const legacyAt = !picture && poseFeed.active && poseTableWriteAtMs >= 0 ? poseTableWriteAtMs : null;
+      hasLivePacket = Number.isFinite(packetAt);
+      hasFreshPacket = hasLivePacket && now - packetAt <= WORLD_HOLD_PLATE_MS;
+      if (!state.render?.workerPicture && !state.render?.workerPictureRecovering) {
+        prepareWorldHoldPicture(flightPictureStale(now, true, packetAt, legacyAt));
+      }
+    } else {
+      resetFlightPictureHold();
+    }
+    beforeProjection?.(hasFreshPacket);
+    // Input and receipt freshness advance on every callback. Interpolating and
+    // writing the compatibility pose view belongs to the actual picture.
+    poseProjectionDeferred = deferPoseProjection && hasLivePacket && !worldHoldPlateVisible()
+      && state.mode === 'flight' && state.timeScale > 0 && !state.ui?.screenStack?.length
+      && state.ui?.docked !== true && state.render?.contextRecovery?.pending !== true;
+    if (poseProjectionDeferred) poseFacadeRows = 0;
+    else projectPoseFeed(now);
     setActivePoseFeed(poseFeed);
   }
 
@@ -1408,18 +1986,41 @@ export function createSimLaneRuntime({
     const wait = Math.max(0, laneForce.holdRepliesUntilMs - nowMs());
     heldReplyTimer = setTimeout(() => {
       heldReplyTimer = null;
-      if (laneForce.holdRepliesUntilMs > nowMs()) { scheduleHeldReplyRelease(); return; }
-      const queued = heldReplies.splice(0);
-      for (const msg of queued) { if (!laneClosed) onChannelMessage(msg); }
+      // Released entries already own their FIFO position. Route only new arrivals into the hold.
+      for (let released = 0; released < 8 && heldReplies.length && !laneClosed
+          && laneForce.holdRepliesUntilMs <= nowMs(); released++) {
+        onChannelMessage(heldReplies.shift(), true);
+      }
+      if (heldReplies.length && !laneClosed) scheduleHeldReplyRelease();
     }, wait + 1);
   }
   if (typeof window !== 'undefined' && IS_DEV) {
+    window.__SF_LANE_FLIGHT_TIMING__ = (startMs, endMs) => {
+      if (laneClosed || !ready || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
+      const seq = nextToken();
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => { pending.delete(seq); resolve(null); }, 5000);
+        const complete = message => { clearTimeout(timer); resolve(message?.timing ?? null); };
+        pending.set(seq, { kind: 'flightTiming', resolve: complete, reject: complete });
+        try {
+          channel.post({ kind: 'laneFlightTiming', seq, fromEpochMs: performance.timeOrigin + startMs,
+            toEpochMs: performance.timeOrigin + endMs });
+        } catch {
+          pending.delete(seq);
+          complete(null);
+        }
+      });
+    };
     window.__SF_LANE_FORCE__ = (opts = {}) => {
       if (laneClosed) return false;
       const now = nowMs();
       if (Number.isFinite(opts.withholdAcksMs)) laneForce.withholdAcksUntilMs = now + Math.max(0, opts.withholdAcksMs);
       if (Number.isFinite(opts.holdRepliesMs)) {
         laneForce.holdRepliesUntilMs = now + Math.max(0, opts.holdRepliesMs);
+        if (heldReplyTimer !== null) {
+          clearTimeout(heldReplyTimer);
+          heldReplyTimer = null;
+        }
         if (heldReplies.length) scheduleHeldReplyRelease();
       }
       if (Number.isFinite(opts.padRows)) {
@@ -1462,15 +2063,57 @@ export function createSimLaneRuntime({
     });
   }
 
-  function onChannelMessage(msg) {
+  function onChannelMessage(msg, releasingHeldReply = false) {
     if (!msg || typeof msg !== 'object') return;
     if (msg.kind === 'boot') return;
+    if (channelTerminated) return;
+    if (laneClosed && msg.kind !== 'error') {
+      if (msg.kind === 'bye') {
+        if (pending.get(msg.seq)?.kind !== 'shutdown') return;
+        pending.delete(msg.seq);
+        terminateChannel(msg);
+      } else {
+        applyClosingStorage(msg);
+      }
+      return;
+    }
     if (msg.kind === 'poseTable') {
       receivePoseTransfer(msg);
       return;
     }
-    if (msg.kind === 'clockTick' && laneForce.holdRepliesUntilMs > nowMs()) {
-      // Dev forced stall: the main side stops consuming the reliable stream for a while.
+    if (msg.kind === 'combatPictureOpening') {
+      const source = stagedCombatPicture;
+      if (source?.token === msg.token && source.admissionGeneration === msg.admissionGeneration
+        && source.lifecycleGeneration === msg.lifecycleGeneration) {
+        if (!msg.sample && typeof msg.reason === 'string') source.openingFailure = msg.reason;
+        source.finishOpening?.(msg.sample ?? null);
+      }
+      return;
+    }
+    if (msg.kind === 'combatDrawShared') {
+      syncCombatDrawAdmission();
+      combatFrameReceiver?.bindShared(msg);
+      return;
+    }
+    if (msg.kind === 'combatDrawPacket') {
+      receiveCombatDrawTransfer(msg);
+      return;
+    }
+    if (msg.kind === 'requiredCombatOutcomes') {
+      receiveRequiredCombatOutcomes(msg);
+      return;
+    }
+    if (msg.kind === 'flightActionReceipts') {
+      receiveFlightActionReceipts(msg);
+      return;
+    }
+    if (msg.kind === 'continuePictureStaged') {
+      receiveContinuePicture(msg);
+      return;
+    }
+    if (msg.kind === 'clockTick' && !releasingHeldReply
+        && (heldReplies.length > 0 || laneForce.holdRepliesUntilMs > nowMs())) {
+      // A reply arriving before the release task joins the held FIFO, even after the deadline.
       heldReplies.push(msg);
       scheduleHeldReplyRelease();
       return;
@@ -1507,24 +2150,50 @@ export function createSimLaneRuntime({
       return;
     }
     const tracked = pending.get(msg.seq);
-    if (!tracked) {
-      // A reply that outlived its pending entry — in flight when close()
-      // cleared the table, or a straggler landing inside the shutdown grace
-      // window — still carries the only copy of the worker's durable storage
-      // writes. Land those before dropping the rest of it.
-      if (laneClosed && Array.isArray(msg.storageOps) && msg.storageOps.length) {
-        try {
-          applyLaneSaveStorageOps(msg.storageOps, laneSaveRelayFallback,
-            laneSaveStorageFailures, acknowledgeLaneSaveStorage);
-        } catch (_) { /* durable relay is best-effort during teardown */ }
-      }
-      return;
-    }
+    if (!tracked) return;
     pending.delete(msg.seq);
     try {
       if (msg.kind === 'ready') {
         // The worker's boot rehearsal receipt (how long, how many steps), for the lane probes.
         if (msg.bootRehearsal && typeof window !== 'undefined') window.__SF_BOOT_REHEARSAL__ = msg.bootRehearsal;
+        combatDrawEnabled = msg.combatDrawPackets === COMBAT_DRAW_PACKET_SCHEMA;
+        if (combatDrawEnabled) {
+          combatDrawAdmissionGeneration = drawAdmissionGeneration();
+          combatFrameView = createCommittedCombatFrameView();
+          combatFrameReceiver = createCommittedCombatFrameReceiver(combatFrameView, drawAdmissionGeneration);
+          combatDrawView = combatFrameView.projectiles;
+          combatActorView = combatFrameView.actors;
+          combatBeamView = combatFrameView.beams;
+          combatLineView = combatFrameView.line;
+          combatActors = {
+            entities: combatActorView.byId,
+            get epoch() { return combatActorView.epoch; },
+            get coverageTick() { return combatActorView.coverageTick; },
+            get handbackPoses() { return combatActorView.handbackPoses; },
+            get active() { return currentDrawAdmission() && combatActorView.active; },
+            owns: combatActorView.owns,
+            handedBack: combatActorView.handedBack,
+            coversStructuralHandback,
+            noteFacadeAnglesChanged,
+          };
+          state.render.combatActors = combatActors;
+          combatBeams = {
+            beams: combatBeamView.beams,
+            get active() { return currentDrawAdmission() && combatBeamView.sequence > 0; },
+            get epoch() { return combatBeamView.epoch; },
+            get sequence() { return combatBeamView.sequence; },
+            get tick() { return combatBeamView.tick; },
+          };
+          state.render.combatBeams = combatBeams;
+          requiredOutcomes = createRequiredCombatOutcomeConsumer({ dispatch: dispatchRequiredCombatOutcome });
+          combatLine = {
+            get managed() { return currentDrawAdmission() && combatLineView.managed; },
+            get tether() { return currentDrawAdmission() ? combatLineView.tether : null; },
+            get acquisition() { return currentDrawAdmission() ? state.masslineAcquisition : null; },
+          };
+          state.render.combatLine = combatLine;
+          state.weaponVfxProjectiles = combatDrawView.entities;
+        }
         applyInitReply(msg);
         ready = true;
         tracked.resolve?.(msg);
@@ -1534,17 +2203,13 @@ export function createSimLaneRuntime({
         if (inFlight && inFlight.seq === msg.seq) releaseFlight(msg, inFlight);
         applyTickReplyTimed(msg);
         tracked.resolve?.(msg);
-      } else if (msg.kind === 'done' || msg.kind === 'bye') {
+      } else if (msg.kind === 'done') {
         if (inFlight && inFlight.seq === msg.seq) releaseFlight(msg, inFlight);
-        // done/bye ride the same storageOps side-channel as every reply kind —
-        // the shutdown reply is the LAST carrier of the worker's durable
-        // writes, which close() now waits a bounded window to land.
         try {
           applyLaneSaveStorageOps(msg.storageOps, laneSaveRelayFallback,
             laneSaveStorageFailures, acknowledgeLaneSaveStorage);
         } catch (_) { /* a durable-relay fault must not hold teardown */ }
         tracked.resolve?.(msg);
-        if (msg.kind === 'bye') terminateChannel();
       } else {
         tracked.resolve?.(msg);
       }
@@ -1613,6 +2278,9 @@ export function createSimLaneRuntime({
   let replyCosmeticShed = 0;
   let replyFrameCounter = 0;
   let replyBudgetWindowAtMs = -Infinity;
+  let deferredCompatibility = null;
+  let compatibilityRepliesDeferred = 0;
+  let appliedSimulationTimeEffects = null;
   // Event-granular budget (frame engineer, 2026-11-22). One reply's events used to replay as one
   // block however long its listeners took (100-228 ms seen at run start). In live flight the
   // replay now stops once REPLY_APPLY_BUDGET_MS is spent and the rest of that reply's events run
@@ -1717,7 +2385,7 @@ export function createSimLaneRuntime({
     replyCosmeticShed += msg.events.length - kept.length;
     msg.events = kept;
   }
-  function drainClockReplies(frameBoundary = false) {
+  function drainClockReplies(frameBoundary = false, limit = Infinity) {
     if (frameBoundary) { replyFrameCounter++; }
     if (replyBudgetFrame !== replyFrameCounter) { replyBudgetFrame = replyFrameCounter; replyBudgetSpentMs = 0; }
     if (replyQueue.length > replyQueueMax) replyQueueMax = replyQueue.length;
@@ -1742,7 +2410,7 @@ export function createSimLaneRuntime({
       resumeParkedReply();
       appliedThisCall++;
     }
-    while (replyQueue.length && !laneClosed && !parkedReply) {
+    while (appliedThisCall < limit && replyQueue.length && !laneClosed && !parkedReply) {
       // With no backlog the arriving reply applies now (one reply per message task, as before);
       // a backlog drains only inside the budget, at least one reply per frame.
       const noBacklog = replyQueue.length === 1 && appliedThisCall === 0;
@@ -1863,7 +2531,8 @@ export function createSimLaneRuntime({
     drainingSabReplies = true;
     try {
       drained = sabEnvelopeDrain(sabEnv, 'reply', (msg, cell, bin) => {
-        onChannelMessage(decodeReplyFromSab(msg, bin, (slot, count) => journal.sabPackViewsFor(slot, count)));
+        if (laneClosed) applyClosingStorage(msg);
+        else onChannelMessage(decodeReplyFromSab(msg, bin, (slot, count) => journal.sabPackViewsFor(slot, count)));
       });
     } catch (error) {
       failLane(`sim worker envelope reply drain failed: ${(error && error.message) || error}`,
@@ -1873,7 +2542,8 @@ export function createSimLaneRuntime({
     }
     // The worker can reuse the reply cells now. Send one cumulative ACK for
     // the drained replies instead of making it publish into cells we still own.
-    if (drained && workerClockMode === 'worker-local') flushDirectives();
+    if (drained && !laneClosed && workerClockMode === 'worker-local') flushDirectives();
+    return drained;
   }
 
   function pumpSabReplies() {
@@ -1911,12 +2581,15 @@ export function createSimLaneRuntime({
 
   function postWorkerClockControl() {
     if (laneClosed || !ready || workerClockMode !== 'worker-local') return;
+    const continueAdmissionReady = readyContinuePicture();
     postLaneDirective({
       kind: 'clockControl',
       seq: nextToken(),
       active: workerClockRequested === true,
       generation: workerClockGeneration,
       lifecycleGeneration,
+      admissionGeneration: drawAdmissionGeneration(),
+      continueAdmissionReady,
       timeScale: Number.isFinite(state.timeScale) ? state.timeScale : 0,
       timeEffectsSnapshot: readLocalTimeEffectsSnapshot(state),
     });
@@ -1957,17 +2630,40 @@ export function createSimLaneRuntime({
   const uninstallSink = installSimCommandSink((d) => enqueueDescriptor(d));
   function enqueueDescriptor(d) {
     if (laneClosed || !d) return null;
+    const pointer = d.kind === 'domEvent' ? d.d : null;
+    if ((pointer?.type === 'mousemove' || pointer?.type === 'pointermove') && recoveryAimUnavailable()) {
+      // Keep the local cursor current through the covered handback without
+      // publishing either the event or a projection from the unproved canvas.
+      rememberPointerPosition(pointer);
+      return null;
+    }
+    if (workerClockMode === 'worker-local' && combatDrawEnabled && d.kind === 'busEmit' && d.emit === 'game:load') {
+      const admission = helpers?.reserveWorkerContinueTransition?.();
+      if (Number.isSafeInteger(admission)) {
+        state.render.continueAdmission = { admission, receipt: null, picture: null, submittedFrame: 0, uncoveredFrame: 0 };
+        d = { ...d, payload: { ...d.payload, continueAdmission: admission,
+          captureWorkerRestore: state.render.workerOpening === admission } };
+      }
+    }
+    if (state.render?.contextRecovery?.simPaused === true && d.kind === 'domEvent'
+        && d.d?.type !== 'resize' && d.d?.type !== 'blur') return null;
+    if ((state.render?.workerPictureRecovering === true
+      || (stagedCombatPicture?.primeOpening && state.render?.flightVeilHoldsSim === true)) && d.kind === 'domEvent') {
+      const type = d.d?.type;
+      if (type === 'keydown') d = { ...d, d: { ...d.d, blocked: true } };
+      else if (type !== 'keyup' && type !== 'mouseup' && type !== 'resize' && type !== 'blur') return null;
+    }
+    if (d.kind === 'domEvent' && (d.d?.type === 'touchFrame' || d.d?.type === 'touchThrow')) {
+      const origin = globalThis.performance?.timeOrigin;
+      d = { ...d, d: { ...d.d, tetherAttachment: captureDisplayedLineIdentity(state),
+        capturedAt: Number.isFinite(origin) ? origin + nowMs() : null } };
+    }
     if (workerClockMode === 'worker-local' && d.kind === 'domEvent') {
       // Preserve the boundary request if a prior worker command is still in
       // flight; the reply flush will project this batch before shipping it.
       cursorProjectionPending = true;
     }
-    const pointer = d.kind === 'domEvent' ? d.d : null;
-    if (pointer && ['mousemove', 'pointermove', 'mousedown'].includes(pointer.type)
-      && Number.isFinite(pointer.clientX) && Number.isFinite(pointer.clientY)) {
-      cursorScreen.x = pointer.clientX;
-      cursorScreen.y = pointer.clientY;
-    }
+    if (pointer && ['mousemove', 'pointermove', 'mousedown'].includes(pointer.type)) rememberPointerPosition(pointer);
     if (d.kind === 'rpc') {
       let resolveRpc;
       let rejectRpc;
@@ -2089,18 +2785,20 @@ export function createSimLaneRuntime({
       const applied = journal.applyRebuildPack(msg.initRebuild);
       retireMissingFullRebuildEntities(msg.initRebuild.start, msg.initRebuild.end, applied);
       if (Array.isArray(msg.initRebuild.spawnInfos)) {
-        applySpawnInfos(readModel, msg.initRebuild.spawnInfos, msg.lifecycleGeneration === lifecycleGeneration ? state : null, msg.lifecycleGeneration);
+        applyLaneSpawnInfos(msg.initRebuild.spawnInfos, msg.lifecycleGeneration === lifecycleGeneration ? state : null,
+          msg.lifecycleGeneration, msg.admissionGeneration);
       }
     }
-    if (Array.isArray(msg.spawnInfos)) applySpawnInfos(readModel, msg.spawnInfos, msg.lifecycleGeneration === lifecycleGeneration ? state : null, msg.lifecycleGeneration);
+    if (Array.isArray(msg.spawnInfos)) applyLaneSpawnInfos(msg.spawnInfos,
+      msg.lifecycleGeneration === lifecycleGeneration ? state : null, msg.lifecycleGeneration, msg.admissionGeneration);
     if (msg.initRebuild?.pack) foldPackIntoReadModel(msg.initRebuild.start, msg.initRebuild.end, true);
     if (Array.isArray(msg.weaponVfxProjectiles)) {
       applyWeaponVfxProjectiles(readModel, msg.weaponVfxProjectiles);
       stampProjectileBases(msg.simTime);
     }
     applyLaneAuxDelta(msg);
-    applyDomainUpdates(msg.domainUpdates);
-    if (msg.timeEffectsSnapshot) applyRemoteTimeEffectsSnapshot(state, 'simulation', msg.timeEffectsSnapshot);
+    applyDomainUpdates(msg.domainUpdates, msg.lifecycleGeneration);
+    applyReplyTimeEffects(msg);
     reconcileEntities();
     const vp = viewportSize();
     if (vp.w && vp.h) laneViewport(vp.w, vp.h);
@@ -2140,6 +2838,68 @@ export function createSimLaneRuntime({
     return true;
   }
 
+  const REPLY_COMPATIBILITY_BARRIER = /^(entity|sector|save|game|mode|run|settings|world|session|dock|mission|scenario|ui|sim|swarm):/;
+  const REPLY_COMPATIBILITY_DOMAIN_BARRIER = /^(mode|playerId|ruleset|world|ui|save|settings|missions|dockingPresentation)(\.|$)|^run\.(kind|ruleset|arenaId|phase|wave|retireToken)(\.|$)/;
+
+  function applyReplyTimeEffects(msg) {
+    const snapshot = msg.timeEffectsSnapshot;
+    if (snapshot && applyRemoteTimeEffectsSnapshot(state, 'simulation', snapshot)) {
+      appliedSimulationTimeEffects = snapshot;
+    }
+  }
+
+  function canDeferCompatibility() {
+    const restore = currentContinue();
+    return workerClockMode === 'worker-local' && workerClockRequested && !laneLegacy
+      && frameOwnsReplyApply() && state.timeScale > 0 && !state.ui?.screenStack?.length
+      && state.ui?.docked !== true && state.render?.flightVeilHoldsSim !== true
+      && state.render?.contextRecovery?.pending !== true && state.render?.contextRecovery?.simPaused !== true
+      && (!restore || restore.started === true) && pendingRpcs.size === 0
+      && workerClockLastAppliedCommandSequence >= compatibilityBarrierCommandSequence;
+  }
+
+  function isCoveredCompatibilityReply(msg, picture, now) {
+    if (msg.lifecycleGeneration !== lifecycleGeneration
+      || !Number.isSafeInteger(msg.stateTick) || msg.stateTick > picture.coverageTick
+      || now - msg.__laneArrivedAtMs > REPLY_FRAME_FALLBACK_MS
+      || msg.journalFullRebuild === true || msg.journalValid === false
+      || msg.initRebuild || msg.completedFullRebuildCount > 0
+      || msg.clockDiagnostics?.active === false || msg.clockDiagnostics?.backpressured === true
+      || msg.clockDiagnostics?.flightStep?.publicationError
+      || msg.clockDiagnostics?.continueAdmission?.status === 'held'
+      || msg.storageOps?.length || msg.rpcAcks?.length || msg.spawnAcks?.length
+      || msg.settingsAcks?.length || msg.commandAcks?.length || msg.foldsApplied > 0
+      || msg.spawnInfos?.length || msg.auxUpserts?.length || msg.auxRemovals?.length
+      || msg.warmStubs?.length || msg.entityVitals?.some(([, vital]) =>
+        vital && (Object.hasOwn(vital, 'ceresCradlePublic') || Object.hasOwn(vital, 'ceresWorkfleetPublic')))) return false;
+    const commandSequence = msg.clockDiagnostics?.appliedCommandSequence ?? msg.commandSequence ?? 0;
+    const currentWatermark = Math.max(workerClockLastAppliedCommandSequence,
+      poseFeed.active ? poseFeed.snapshot.appliedCommandSequence || 0 : 0);
+    if (commandSequence > currentWatermark) return false;
+
+    const effects = msg.timeEffectsSnapshot;
+    if (effects && (effects.generation !== appliedSimulationTimeEffects?.generation
+      || effects.revision !== appliedSimulationTimeEffects.revision)) return false;
+    if (msg.domainUpdates?.some((update) => {
+      const path = update?.segs?.join('.');
+      return !path || path === 'run' || REPLY_COMPATIBILITY_DOMAIN_BARRIER.test(path)
+        || (/^input(\.|$)/.test(path) && (update.inputGeneration ?? msg.lifecycleGeneration) !== lifecycleGeneration);
+    })) return false;
+    // Transform is the only journal row independently covered by a newer pose.
+    // Visual changes, unknown kinds, and occupant lifecycle rows are inline.
+    const pack = msg.pack;
+    if (pack?.count > 0) {
+      if (!poseFeed.active || poseFeed.snapshot.tick < msg.stateTick
+        || !pack.kinds || pack.kinds.length < pack.count) return false;
+      for (let i = 0; i < pack.count; i++) {
+        if (pack.kinds[i] !== 3) return false;
+      }
+    }
+    return !msg.events?.some((event) => !event || typeof event.t !== 'string'
+      || event.m !== 'flight' || REPLY_COMPATIBILITY_BARRIER.test(event.t)
+      || (Number.isSafeInteger(event.es) && event.es !== state.world?.enterSerial));
+  }
+
   // Returns null when the reply is fully applied, or a parked record when the reply ran out
   // of budget: the caller resumes it with applyTickReply(msg, parked, budgets) before any
   // later reply is touched, so events stay in order and still see exactly their own reply's rows.
@@ -2150,6 +2910,7 @@ export function createSimLaneRuntime({
     let journalLo = -1;
     let journalHi = -1;
     let rebuildApplied = false;
+    let appliedRebuildGeneration = 0;
     let phaseStart = 0;
     let mirrorDone = 0;
     let reconcileDone = 0;
@@ -2159,7 +2920,7 @@ export function createSimLaneRuntime({
       if (!mirror) {
         mirror = {
           stage: MIRROR_STAGE.head, cursor: 0,
-          journalLo: -1, journalHi: -1, rebuildApplied: false,
+          journalLo: -1, journalHi: -1, rebuildApplied: false, appliedRebuildGeneration: 0,
           mirrorMs: 0, tailMs: 0, phaseStart: 0, mirrorDone: 0, reconcileDone: 0,
         };
       }
@@ -2178,6 +2939,7 @@ export function createSimLaneRuntime({
       journalLo = mirror.journalLo;
       journalHi = mirror.journalHi;
       rebuildApplied = mirror.rebuildApplied === true;
+      appliedRebuildGeneration = mirror.appliedRebuildGeneration;
       phaseStart = mirror.phaseStart;
       mirrorDone = mirror.mirrorDone;
       reconcileDone = mirror.reconcileDone;
@@ -2191,6 +2953,7 @@ export function createSimLaneRuntime({
     } else if (resume) {
       journalLo = resume.journalLo;
       journalHi = resume.journalHi;
+      appliedRebuildGeneration = resume.appliedRebuildGeneration;
       phaseStart = mirrorDone = reconcileDone = nowMs();
     } else {
     replyCount++;
@@ -2250,7 +3013,8 @@ export function createSimLaneRuntime({
 
     phaseStart = nowMs();
     if (msg.journalFullRebuild === true && msg.pack) {
-      rebuildApplied = journal.applyRebuildPack({ start: msg.journalStart, end: msg.journalEnd, pack: msg.pack });
+      appliedRebuildGeneration = applyReplyJournalRebuild(msg);
+      rebuildApplied = appliedRebuildGeneration > 0;
       journalLo = msg.journalStart; journalHi = msg.journalEnd;
     } else if (msg.pack && msg.pack.count > 0) {
       journal.applyPack(msg.pack);
@@ -2263,7 +3027,8 @@ export function createSimLaneRuntime({
     }
 
     if (Array.isArray(msg.spawnInfos) && msg.spawnInfos.length) {
-      applySpawnInfos(readModel, msg.spawnInfos, msg.lifecycleGeneration === lifecycleGeneration ? state : null, msg.lifecycleGeneration);
+      applyLaneSpawnInfos(msg.spawnInfos, msg.lifecycleGeneration === lifecycleGeneration ? state : null,
+        msg.lifecycleGeneration, msg.admissionGeneration);
     }
     if (msg.journalFullRebuild === true) {
       retireMissingFullRebuildEntities(msg.journalStart, msg.journalEnd, rebuildApplied);
@@ -2276,11 +3041,11 @@ export function createSimLaneRuntime({
       stampProjectileBases(msg.simTime);
     }
     if (Array.isArray(msg.entityVitals) && msg.entityVitals.length) {
-      applyEntityVitals(readModel, msg.entityVitals, msg.lifecycleGeneration === lifecycleGeneration ? state : null, msg.lifecycleGeneration);
+      applyLaneEntityVitals(msg.entityVitals, msg.lifecycleGeneration === lifecycleGeneration ? state : null, msg.lifecycleGeneration);
     }
     applyLaneAuxDelta(msg);
-    applyDomainUpdates(msg.domainUpdates);
-    if (msg.timeEffectsSnapshot) applyRemoteTimeEffectsSnapshot(state, 'simulation', msg.timeEffectsSnapshot);
+    applyDomainUpdates(msg.domainUpdates, msg.lifecycleGeneration);
+    applyReplyTimeEffects(msg);
     mirrorDone = nowMs();
     reconcileEntities();
     reconcileDone = nowMs();
@@ -2332,7 +3097,7 @@ export function createSimLaneRuntime({
             replySlicesParked++;
             workerLastReplyWork.applyEventsMs = Math.max(0, nowMs() - reconcileDone);
             return {
-              msg, index: evIndex, journalLo, journalHi,
+              msg, index: evIndex, journalLo, journalHi, appliedRebuildGeneration,
               // The coalesce set is shared scratch: a parked reply keeps its own copy.
               skip: ownSkip ? new Set(skip) : skip,
               parkedAtMs: resume ? resume.parkedAtMs : nowMs(),
@@ -2463,7 +3228,43 @@ export function createSimLaneRuntime({
         heartbeatSilences: bounded(d.heartbeatSilences),
         heartbeatSilenceMs: bounded(d.heartbeatSilenceMs, Number.MAX_SAFE_INTEGER),
         owedTicks: bounded(d.owedTicks, Number.MAX_SAFE_INTEGER),
+        continueAdmission: d.continueAdmission ? {
+          status: typeof d.continueAdmission.status === 'string' ? d.continueAdmission.status.slice(0, 64) : null,
+          source: d.continueAdmission.source,
+          admission: bounded(d.continueAdmission.admission),
+          requestedAdmission: bounded(d.continueAdmission.requestedAdmission),
+          lifecycleGeneration: bounded(d.continueAdmission.lifecycleGeneration),
+          mode: d.continueAdmission.mode,
+          tick: bounded(d.continueAdmission.tick),
+          playerId: d.continueAdmission.playerId,
+          playerGeneration: bounded(d.continueAdmission.playerGeneration),
+          sectorId: d.continueAdmission.sectorId,
+          enterSerial: bounded(d.continueAdmission.enterSerial),
+          clockActive: d.continueAdmission.clockActive === true,
+          clockScale: bounded(d.continueAdmission.clockScale, 4),
+          effectiveScale: bounded(d.continueAdmission.effectiveScale, 4),
+          pauseSources: Array.isArray(d.continueAdmission.pauseSources) ? d.continueAdmission.pauseSources.slice(0, 8) : [],
+        } : workerClockLastDiagnostics?.continueAdmission ?? null,
         perfWindow: laneBoundedPerfWindow(d.perfWindow),
+        flightStep: d.flightStep ? {
+          service: bounded(d.flightStep.service),
+          gameplay: bounded(d.flightStep.gameplay),
+          physics: bounded(d.flightStep.physics),
+          publication: bounded(d.flightStep.publication),
+          blockedPhysics: bounded(d.flightStep.blockedPhysics),
+          missingPhysics: bounded(d.flightStep.missingPhysics),
+          publicationFailures: bounded(d.flightStep.publicationFailures),
+          publicationError: typeof d.flightStep.publicationError === 'string' ? d.flightStep.publicationError.slice(0, 240) : null,
+        } : workerClockLastDiagnostics?.flightStep ?? null,
+        requiredOutcomes: d.requiredOutcomes ? {
+          epoch: bounded(d.requiredOutcomes.epoch),
+          sequence: bounded(d.requiredOutcomes.sequence),
+          posted: bounded(d.requiredOutcomes.posted),
+          acknowledged: bounded(d.requiredOutcomes.acknowledged),
+          retained: bounded(d.requiredOutcomes.retained, 256),
+          overflow: bounded(d.requiredOutcomes.overflow),
+          postFailures: bounded(d.requiredOutcomes.postFailures),
+        } : workerClockLastDiagnostics?.requiredOutcomes ?? null,
         commands: bounded(d.commands),
         pendingCommands: bounded(d.pendingCommands, 4096),
         appliedCommandSequence: bounded(d.appliedCommandSequence),
@@ -2478,12 +3279,16 @@ export function createSimLaneRuntime({
         shedEvents: bounded(d.shedEvents),
         shedInputPublishes: bounded(d.shedInputPublishes),
         shedCommands: bounded(d.shedCommands),
+        rejectedContextInputs: bounded(d.rejectedContextInputs),
         staleAckRecoveries: bounded(d.staleAckRecoveries),
         stallApplications: bounded(d.stallApplications),
         stallTotalMs: bounded(d.stallTotalMs, Number.MAX_SAFE_INTEGER),
       };
     }
 
+    // The renderer compares against its own applied-pack generation. A parked
+    // reply carries that exact stamp through both mirror and event slices.
+    if (msg.lifecycleGeneration !== lifecycleGeneration) appliedRebuildGeneration = 0;
     if (msg.completedTick) {
       const ct = msg.completedTick;
       pushCompletedTick({
@@ -2495,16 +3300,15 @@ export function createSimLaneRuntime({
         inputCommandSeq: ct.inputCommandSeq,
         inputWallMs: ct.inputWallMs,
         lifecycleGeneration,
-        journalStart: ct.journalStart,
-        journalEnd: ct.journalEnd,
-        fullRebuild: msg.journalFullRebuild === true,
-        rebuildGeneration: msg.journalRebuildGeneration || 0,
+        journalStart: appliedRebuildGeneration > 0 ? journalLo : ct.journalStart,
+        journalEnd: appliedRebuildGeneration > 0 ? journalHi : ct.journalEnd,
+        fullRebuild: appliedRebuildGeneration > 0,
+        rebuildGeneration: appliedRebuildGeneration,
         coalescedCount: Number.isSafeInteger(msg.completedTickCount)
           ? msg.completedTickCount : ct.coalescedCount,
         fullRebuildCount: Number.isSafeInteger(msg.completedFullRebuildCount)
           ? msg.completedFullRebuildCount : ct.fullRebuildCount,
-        fullRebuildStart: Number.isSafeInteger(msg.journalFullRebuildStart)
-          ? msg.journalFullRebuildStart : ct.fullRebuildStart,
+        fullRebuildStart: appliedRebuildGeneration > 0 ? journalLo : null,
       });
     } else if (journalHi > journalLo || msg.journalFullRebuild === true) {
       // A steps:0 reply that produced journal records is still presentation-
@@ -2524,8 +3328,8 @@ export function createSimLaneRuntime({
           : (Number.isSafeInteger(msg.journalStart) ? msg.journalStart : journal.getOldestSequence()),
         journalEnd: journalHi >= 0 ? journalHi
           : (Number.isSafeInteger(msg.journalEnd) ? msg.journalEnd : journal.getWriteSequence()),
-        fullRebuild: msg.journalFullRebuild === true,
-        rebuildGeneration: msg.journalRebuildGeneration || 0,
+        fullRebuild: appliedRebuildGeneration > 0,
+        rebuildGeneration: appliedRebuildGeneration,
       });
     }
     return null;
@@ -2605,7 +3409,8 @@ export function createSimLaneRuntime({
   }
 
   // ---- directive posting ---------------------------------------------------------------------
-  const advanceResult = { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
+  const advanceResult = { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0,
+    compatibilityReplyDeferred: false };
   let pendingSteps = 0;
   let queuedShedSteps = 0;
   // Worker mode normally receives its wall-clock budget from presentationRunner. Once the
@@ -2680,6 +3485,7 @@ export function createSimLaneRuntime({
   let workerClockLastReceivedSequence = 0;
   let workerClockLastAckedSequence = 0;
   let workerClockLastAppliedCommandSequence = 0;
+  let compatibilityBarrierCommandSequence = 0;
   let workerClockLastCommandScale = null;
   let workerClockLastDiagnostics = null;
   let workerPumpTimer = null;
@@ -2757,6 +3563,7 @@ export function createSimLaneRuntime({
   }
 
   function appendGamepadFrame(commands) {
+    if (state.render?.contextRecovery?.simPaused === true) return;
     // The reducer retains this physical sample and advances held controls on sim
     // ticks; unchanged rAF samples are not a heartbeat or a new command.
     const frame = sampleGamepadFrame(!!getGamepadCaptureHandler() || state.ui?.cargoPanelOpen === true);
@@ -2772,6 +3579,7 @@ export function createSimLaneRuntime({
         type: 'gamepadFrame',
         frame,
         promptDevice,
+        tetherAttachment: captureDisplayedLineIdentity(state),
         ...(edge ? { edge: true } : null),
       },
     });
@@ -2830,11 +3638,9 @@ export function createSimLaneRuntime({
   // kind, displayed fov/near/far) and the frame origin those locals belong to,
   // so a floating-origin hop and the racing stern rig both project honestly.
   function sampleCameraFrame() {
-    const cam = state && state.camera;
-    if (!cam) return null;
     const size = viewportSize();
     const aspect = size.w > 0 && size.h > 0 ? size.w / size.h : null;
-    return laneCameraFramePayload(cam, aspect);
+    return sampleLaneCameraFrame(state, aspect);
   }
 
   function cameraFrameChanged(frame) {
@@ -2854,7 +3660,7 @@ export function createSimLaneRuntime({
     lastCameraFrame = frame; lastCameraGeneration = lifecycleGeneration;
   }
 
-  function appendCursorProjection(commands, force = false) {
+  function raycastCursor() {
     // Camera/galactic-origin geometry belongs to presentation. The worker has
     // no renderer raycast helper: recompute at every presentation/input boundary,
     // even when the cursor has not moved, and ship changed world coordinates.
@@ -2865,7 +3671,31 @@ export function createSimLaneRuntime({
     const centered = state.input?.autoFire || cursorScreen.x == null;
     cursorNdc.x = centered || size.w <= 0 ? 0 : (cursorScreen.x / size.w * 2 - 1) * sensitivity;
     cursorNdc.y = centered || size.h <= 0 ? 0 : (1 - cursorScreen.y / size.h * 2) * sensitivity * (mouse.invertY ? -1 : 1);
-    const hit = helpers.raycastToPlane(cursorNdc, cursorHit);
+    return helpers.raycastToPlane(cursorNdc, cursorHit);
+  }
+
+  function recoveryAimUnavailable() {
+    const render = state.render;
+    return !workerClockRequested && state.mode === 'flight' && currentDrawAdmission()
+      && render?.workerPictureRecovering === true && !render.workerPicture;
+  }
+
+  function rememberPointerPosition(pointer) {
+    if (!Number.isFinite(pointer.clientX) || !Number.isFinite(pointer.clientY)) return;
+    cursorScreen.x = pointer.clientX;
+    cursorScreen.y = pointer.clientY;
+  }
+
+  function captureCursorAim() {
+    if (state.mode !== 'flight' || recoveryAimUnavailable()) return null;
+    const hit = raycastCursor();
+    return hit && Number.isFinite(hit.x) && Number.isFinite(hit.z)
+      ? { x: hit.x, z: hit.z, active: true, screenX: cursorScreen.x, screenY: cursorScreen.y }
+      : null;
+  }
+
+  function appendCursorProjection(commands, force = false) {
+    const hit = raycastCursor();
     if (hit && Number.isFinite(hit.x) && Number.isFinite(hit.z)) {
       if (!force && lastCursorGeneration === lifecycleGeneration && lastCursorX === hit.x && lastCursorZ === hit.z) return;
       pushLaneCommand(envelopeRing, { kind: 'domEvent', d: { type: 'cursorProjection', x: hit.x, z: hit.z } });
@@ -3043,6 +3873,12 @@ export function createSimLaneRuntime({
       return;
     }
     const commands = envelopeRing.drain();
+    const aimUnavailable = recoveryAimUnavailable();
+    if (aimUnavailable) {
+      // Force a fresh projection on the first accepted window picture, even
+      // if camera and cursor values match the last worker-owned publication.
+      lastCursorGeneration = lastCameraGeneration = -1;
+    }
     // A clock reply is an acknowledgement boundary, not an input/presentation
     // boundary. Projecting the cursor here turns a real raycast helper into a
     // synthetic cursorProjection command on every reply, which schedules the
@@ -3055,20 +3891,22 @@ export function createSimLaneRuntime({
       // A gamepad is polled once per presented frame; an input edge between frames does not
       // re-sample it (unchanged samples never ship anyway).
       if (frameSamplePending) appendGamepadFrame(commands);
-      appendCursorProjection(commands, hasDomInput);
+      if (!aimUnavailable) appendCursorProjection(commands, hasDomInput);
       cursorProjectionPending = false;
     }
     // The displayed camera is sampled once per presented frame, never per input edge.
-    const cameraFrame = frameSamplePending ? sampleCameraFrame() : null;
+    const cameraFrame = frameSamplePending && !aimUnavailable ? sampleCameraFrame() : null;
     if (samplePresentation) frameSamplePending = false;
     const hasCameraChange = cameraFrameChanged(cameraFrame);
     const hasJournalAck = pendingAckEnd > 0;
     const hasClockAck = !!workerClockAckPending;
-    if (commands.length === 0 && pendingSteps <= 0 && !hasJournalAck && !hasClockAck && !hasCameraChange) return;
+    const restore = currentContinue();
+    const continueAdmissionReady = nowMs() >= (restore?.nextAcknowledgementAt ?? 0) ? readyContinuePicture() : undefined;
+    if (commands.length === 0 && pendingSteps <= 0 && !hasJournalAck && !hasClockAck && !hasCameraChange && !continueAdmissionReady) return;
 
     // A pure presentation acknowledgement carries both watermarks without
     // creating a command whose completion needs another reply.
-    if (commands.length === 0 && pendingSteps <= 0 && !hasCameraChange) {
+    if (commands.length === 0 && pendingSteps <= 0 && !hasCameraChange && !continueAdmissionReady) {
       postWorkerClockAck();
       return;
     }
@@ -3090,6 +3928,10 @@ export function createSimLaneRuntime({
       Number.isSafeInteger(ack?.journalEnd) ? ack.journalEnd : 0,
     );
     const commandSequence = ++workerClockCommandSequence;
+    if (commands.some(command => ['mode', 'settings', 'nav', 'rpc', 'spawn', 'remove', 'promote', 'ui'].includes(command.t)
+      || (command.t === 'bus' && REPLY_COMPATIBILITY_BARRIER.test(command.p?.emit)))) {
+      compatibilityBarrierCommandSequence = commandSequence;
+    }
     const msg = {
       kind: 'clockCommand',
       seq: nextToken(),
@@ -3100,9 +3942,15 @@ export function createSimLaneRuntime({
       ackClockSequence: ack ? ack.clockSequence : 0,
       generation: lifecycleGeneration,
       lifecycleGeneration,
+      admissionGeneration: drawAdmissionGeneration(),
+      continueAdmissionReady,
       timeScale: Number.isFinite(state.timeScale) ? state.timeScale : 0,
       timeEffectsSnapshot: readLocalTimeEffectsSnapshot(state),
     };
+    if (continueAdmissionReady) {
+      restore.nextAcknowledgementAt = nowMs() + 250;
+      restore.acknowledgements = (restore.acknowledgements ?? 0) + 1;
+    }
     if (!withholding) {
       pendingAckEnd = 0;
       workerClockAckPending = null;
@@ -3345,12 +4193,12 @@ export function createSimLaneRuntime({
         if (now - lastKeyRepeatShipAtMs < DOM_REPEAT_HEARTBEAT_MS) return;
         lastKeyRepeatShipAtMs = now;
       }
-      const desc = flightKeyDownDescriptor(st, e);
+      const desc = flightKeyDownDescriptor(st, e, captureCursorAim);
       if (repeat && desc && typeof desc === 'object') desc.repeat = true;
       laneDomEvent(desc);
     });
     listen(window, 'keyup', (e) => {
-      laneDomEvent({ type: 'keyup', code: eventCode(e), pressed: false });
+      laneDomEvent(flightKeyUpDescriptor(e));
     }, { capture: true });
     listen(window, 'blur', () => laneDomEvent({ type: 'blur' }));
 
@@ -3366,10 +4214,11 @@ export function createSimLaneRuntime({
     const handlePointerMove = (e) => laneDomEvent(pointerDescriptor(e));
     listen(window, 'mousemove', handlePointerMove, { capture: true });
     listen(window, 'pointermove', handlePointerMove, { capture: true });
-    const surface = canvas || window;
-    listen(surface, 'mousedown', (e) => {
-      laneDomEvent(flightMouseDownDescriptor(e, canvas, pointerDescriptor(e)));
-      if (e.button === 1 && typeof e.preventDefault === 'function') e.preventDefault();
+    const disposePointerSurface = bindFlightPointerSurface({
+      bus,
+      canvas,
+      windowTarget: window,
+      onMouseDown: (e, currentCanvas) => laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointerDescriptor(e))),
     });
     listen(window, 'mouseup', (e) => laneDomEvent({ type: 'mouseup', button: e.button }), { capture: true });
     listen(window, 'pointercancel', () => laneDomEvent({ type: 'blur' }));
@@ -3379,6 +4228,9 @@ export function createSimLaneRuntime({
         laneDomEvent({ type: 'blur' });
       }
     });
+    listen(pointerLockTarget, 'visibilitychange', () => {
+      if (pointerLockTarget?.visibilityState === 'hidden') laneDomEvent({ type: 'blur' });
+    });
 
     // The mobile touch deck is DOM — it runs here and ships resolved gesture
     // frames as touchFrame descriptors to the worker's input reducer.
@@ -3386,6 +4238,7 @@ export function createSimLaneRuntime({
 
     return {
       dispose() {
+        disposePointerSurface();
         try { laneTouch.dispose(); } catch (_) {}
         for (const { target, type, fn, options } of bindings) {
           try { target.removeEventListener(type, fn, options); } catch (_) { /* host teardown */ }
@@ -3401,7 +4254,8 @@ export function createSimLaneRuntime({
   let lastScreenStackLen = -1;
   function sampleLaneUiFold() {
     const stack = state.ui && Array.isArray(state.ui.screenStack) ? state.ui.screenStack.length : 0;
-    const modal = modalInputActive();
+    const modal = modalInputActive() || state.render?.workerPictureRecovering === true
+      || (stagedCombatPicture?.primeOpening != null && state.render?.flightVeilHoldsSim === true);
     if (modal === lastModalActive && stack === lastScreenStackLen) return;
     lastModalActive = modal;
     lastScreenStackLen = stack;
@@ -3495,6 +4349,8 @@ export function createSimLaneRuntime({
     clockOwner: workerClockMode,
     advance(frameDt, timeScale = state.timeScale, perCallStepCap = MAX_CATCHUP_STEPS) {
       assertLaneOpen();
+      advanceResult.compatibilityReplyDeferred = false;
+      deferredCompatibility = null;
       const requestedStepCap = Number.isFinite(perCallStepCap)
         ? Math.floor(perCallStepCap)
         : MAX_CATCHUP_STEPS;
@@ -3565,8 +4421,10 @@ export function createSimLaneRuntime({
       flushDirectives({ projectCursor: workerClockMode === 'worker-local' });
       return true;
     },
-    prepareWithoutAdvance() {
+    prepareWithoutAdvance({ deferPoseProjection = false, deferCoveredReplyPlayback = false } = {}) {
       assertLaneOpen();
+      advanceResult.compatibilityReplyDeferred = false;
+      deferredCompatibility = null;
       advanceResult.steps = 0;
       advanceResult.shedBacklog = false;
       advanceResult.shedSteps = 0;
@@ -3581,13 +4439,69 @@ export function createSimLaneRuntime({
         flushDirectives({ projectCursor: true, frame: true });
       }
       serviceFrameBoundary();
-      drainClockReplies(true);
-      // A reply can change modal depth. Send any resulting fold or ACK now.
-      sampleLaneUiFold();
-      if (controlsFirst) flushDirectives();
-      else flushDirectives({ projectCursor: workerClockMode === 'worker-local', frame: true });
-      readPoseFeed();
+      const applyInline = () => {
+        drainClockReplies(true);
+        // Send any modal fold or ACK produced by reply playback.
+        sampleLaneUiFold();
+        if (controlsFirst) flushDirectives();
+        else flushDirectives({ projectCursor: workerClockMode === 'worker-local', frame: true });
+      };
+      if (deferCoveredReplyPlayback && canDeferCompatibility() && !parkedReply
+        && replyQueue.length > 0 && replyQueue.length <= REPLY_QUEUE_BOUND) {
+        // Sample the independent pose/receipt lane once. Make the playback
+        // decision before projecting the façade onto that picture.
+        readPoseFeed(deferPoseProjection, (fresh) => {
+          const picture = combatDrawObservation;
+          const now = nowMs();
+          if (!fresh || worldHoldPlateVisible() || !currentDrawAdmission()
+            || !replyQueue.every(msg => isCoveredCompatibilityReply(msg, picture, now))) {
+            applyInline();
+            return;
+          }
+          deferredCompatibility = {
+            generation: lifecycleGeneration, admission: drawAdmissionGeneration(), epoch: picture.epoch,
+            first: replyQueue[0], count: replyQueue.length,
+          };
+          compatibilityRepliesDeferred += replyQueue.length;
+          advanceResult.compatibilityReplyDeferred = true;
+        });
+      } else {
+        applyInline();
+        readPoseFeed(deferPoseProjection);
+      }
       return advanceResult;
+    },
+    finishDeferredCompatibilityFrame() {
+      const deferred = deferredCompatibility;
+      deferredCompatibility = null;
+      if (!deferred || !canDeferCompatibility() || worldHoldPlateVisible()
+        || deferred.generation !== lifecycleGeneration || deferred.admission !== drawAdmissionGeneration()
+        || deferred.epoch !== combatDrawObservation?.epoch || deferred.first !== replyQueue[0] || parkedReply) return;
+      try {
+        drainClockReplies(true, deferred.count);
+        sampleLaneUiFold();
+        flushDirectives();
+      } catch (error) {
+        failLane(`sim worker deferred reply apply failed: ${(error && error.message) || error}`,
+          error && error.stack ? String(error.stack) : null);
+      }
+    },
+    readPictureForPresentation() {
+      if (laneClosed || !ready || laneLegacy || !currentDrawAdmission()) return null;
+      if (poseProjectionDeferred) projectPoseFeed(nowMs());
+      if (state.mode !== 'flight' || !(state.timeScale > 0)
+          || (worldHoldPlateVisible() && !worldHoldPlateWillClearOnSubmit())
+          || state.render?.contextRecovery?.pending === true) return null;
+      return currentWindowFlightPicture(combatDrawObservation, drawAdmissionGeneration(),
+        lifecycleGeneration, combatDrawRetiredEpoch);
+    },
+    presentPendingWindowProjectiles() {
+      combatFrameView?.presentPendingProjectiles();
+    },
+    onPictureSubmitted(receipt) {
+      if (laneClosed || !ready || laneLegacy || !requiredOutcomes || !currentDrawAdmission()
+          || !receipt || mountedWorkerOutcomeReceipt(state.render) !== receipt) return;
+      if (requiredOutcomes.cover(receipt)) acknowledgeRequiredOutcomes();
     },
     interpolationAlpha() {
       assertLaneOpen();
@@ -3607,7 +4521,11 @@ export function createSimLaneRuntime({
       let fullRebuild = false;
       let rebuildGeneration = 0;
       let fullRebuildCount = 0;
-      drainSabRepliesNow(); // SAB-mode replies must surface even when waitAsync is absent
+      // An unpaced SAB reply can arrive after prepareWithoutAdvance. Repair
+      // only its dirty covered rows before presentation consumes them.
+      if (drainSabRepliesNow() && currentDrawAdmission()) {
+        poseFacadeRows += publishCombatActorFacadePoses(false, false);
+      }
       const absorb = (rec) => {
         const represented = completedRecordCount(rec);
         const full = rec.fullRebuild === true;
@@ -3676,9 +4594,27 @@ export function createSimLaneRuntime({
       // The real cursor lives in the worker; only bounds-check on this side.
       return sequence;
     },
-    setLifecycleGeneration(value) {
+    setLifecycleGeneration(value, { discardFlightInput = false } = {}) {
       const nextGeneration = Number.isSafeInteger(value) && value >= 0 ? value : lifecycleGeneration;
       if (nextGeneration !== lifecycleGeneration) {
+        closeCombatPictureSource();
+        newerLegacyPoseIds.clear();
+        retainedLegacyActorPoses.clear();
+        legacyFacadePoses = new WeakMap();
+        newestUncoveredLegacyTick = -1;
+        if (discardFlightInput) {
+          envelopeRing.discardFlightInput();
+          pendingPointerMoves.clear();
+          cursorProjectionPending = false;
+          cursorScreen.x = cursorScreen.y = null;
+          const input = state.input;
+          if (input) {
+            input.moveX = input.moveZ = input.turnIntent = 0;
+            input.fire = input.boost = input.brake = false;
+            input.fireGroup = null;
+            if (input.pointerScreen) input.pointerScreen.active = false;
+          }
+        }
         workerClockAppliedAck = null;
         revokeCeresCradleReceipts(readModel, state);
         clearLanePendingTarget(state);
@@ -3691,6 +4627,7 @@ export function createSimLaneRuntime({
       if (laneClosed) return false;
       if (workerClockMode === 'worker-local') {
         workerClockRequested = active === true;
+        if (!workerClockRequested) resetFlightPictureHold();
         workerClockGeneration++;
         if (ready) {
           postWorkerClockControl();
@@ -3708,6 +4645,7 @@ export function createSimLaneRuntime({
       return workerPumpRequested;
     },
     getLifecycleGeneration: () => lifecycleGeneration,
+    openCombatPictureSource,
     getPendingCompletedTickCount: () => completedCount
       + (completedOverflow ? completedRecordCount(completedOverflow) : 0),
     isClosed: () => laneClosed,
@@ -3726,6 +4664,7 @@ export function createSimLaneRuntime({
       return sample;
     },
     getDiagnostics() {
+      const combatWireStats = combatFrameReceiver?.getStats();
       return {
         closed: laneClosed,
         closeComplete: laneClosedComplete,
@@ -3773,6 +4712,23 @@ export function createSimLaneRuntime({
         freezeEpisodes,
         replyLagEpisodes,
         coveredHoldSamples,
+        flightActions: { sequence: flightActionSequence, invalidBatches: invalidFlightActionBatches,
+          receipts: flightActionReceipts.slice() },
+        combatDrawPackets: combatWireStats ? {
+          ...combatWireStats,
+          epoch: combatDrawObservation?.epoch ?? null,
+          tick: combatDrawObservation?.coverageTick ?? null,
+          rows: combatDrawView.entities.length,
+          actors: combatActorView.byId.size,
+          attachment: combatLineView.tether?.attachmentId ?? null,
+          resolvedInputSequence: combatDrawObservation?.resolvedInputSequence ?? null,
+          outcomeSequence: combatDrawObservation?.outcomeSequence ?? null,
+          requiredOutcomes: requiredOutcomes?.getStats() ?? null,
+          requiredOutcomeAdmissionRefusals,
+          ageMs: combatDrawObservation && Number.isFinite(globalThis.performance?.timeOrigin)
+            ? globalThis.performance.timeOrigin + nowMs() - combatDrawObservation.timeOrigin - combatDrawObservation.monotonicMs
+            : null,
+        } : null,
         poseTable: {
           mode: laneLegacy ? 'legacy-off' : (poseShared ? 'shared' : 'transfer'),
           active: poseFeed.active,
@@ -3805,7 +4761,8 @@ export function createSimLaneRuntime({
           } catch (_) { return null; }
         })(),
         replyQueue: { pending: replyQueue.length, max: replyQueueMax, cosmeticShed: replyCosmeticShed },
-        replyOnFrame: { deferredToFrame: replyDeferredToFrame, fallbackDrains: replyFallbackDrains,
+        replyOnFrame: { deferredToFrame: replyDeferredToFrame, deferredForPicture: compatibilityRepliesDeferred,
+          fallbackDrains: replyFallbackDrains,
           heldEvents: channelHoldsEvents ? channel.deferredStats() : null },
         replySlices: { parked: replySlicesParked, resumed: replySlicesResumed, open: parkedReply != null, maxOpenMs: replySliceMaxParkedMs },
         msSinceLastAppliedReply: lastAppliedAtMs >= 0
@@ -3858,6 +4815,7 @@ export function createSimLaneRuntime({
     kind: 'init',
     seq: initSeq,
     generation: lifecycleGeneration,
+    admissionGeneration: drawAdmissionGeneration(),
     profile: 'production',
     clockMode: workerClockMode,
     // The worker compiles its combat paths in a throwaway fight before the real game (behind boot).
@@ -3891,6 +4849,8 @@ export function createSimLaneRuntime({
     simStall: Array.isArray(resolved.simStall) ? resolved.simStall : null,
     // Shared table, or a dedicated transferable latest-state port without shared memory.
     poseTable: poseShared,
+    combatDrawTransport: !laneLegacy && workerClockMode === 'worker-local'
+      ? (poseShared && resolved.sab !== false ? 'shared' : 'transfer') : null,
     ...(poseChannel ? { posePort: poseChannel.port2 } : {}),
     legacyStopAndWait: laneLegacy,
     directiveMarks: IS_DEV && (() => { try { return typeof sessionStorage !== 'undefined' && sessionStorage.getItem('sf.directiveMarks') === '1'; } catch (_) { return false; } })(),
@@ -3918,17 +4878,28 @@ export function createSimLaneRuntime({
     if (sabEnv) pumpSabReplies();
   }
 
-  // Idempotent transport teardown. Replies parked on the SAB ring when the
-  // pump stopped still carry durable storage writes — take the final drain
-  // before the transport goes away.
-  function terminateChannel() {
+  function applyClosingStorage(msg) {
+    try {
+      applyLaneSaveStorageOps(msg.storageOps, laneSaveRelayFallback, laneSaveStorageFailures);
+    } catch (_) { /* a durable-relay fault must not hold teardown */ }
+  }
+
+  // The out-of-band bye only owns writes that never made it into a reply.
+  // The final SAB drain owns the earlier published writes, even on a fault.
+  function terminateChannel(bye = null) {
     if (channelTerminated) return;
+    if (drainingSabReplies) {
+      // A live reply can close the lane from inside its own dispatch.
+      queueMicrotask(() => terminateChannel(bye));
+      return;
+    }
     channelTerminated = true;
     if (shutdownByeTimer !== null) {
       clearTimeout(shutdownByeTimer);
       shutdownByeTimer = null;
     }
     try { drainSabRepliesNow(); } catch (_) { /* ring may be half-armed */ }
+    if (bye) applyClosingStorage(bye);
     try { if (typeof channel.terminate === 'function') channel.terminate(); } catch (_) {}
     laneClosedComplete = true;
   }
@@ -3962,16 +4933,24 @@ export function createSimLaneRuntime({
       clearTimeout(replyDrainTimer);
       replyDrainTimer = null;
     }
-    if (parkedReply) {
-      // A reply left open by the event budget finishes whole on teardown: no event is dropped.
-      const parked = parkedReply;
-      parkedReply = null;
-      try { applyTickReplyTimed(parked.msg, parked, 0); } catch (_) { /* teardown */ }
+    // Both live reply paths land storage before their first possible park.
+    // Discard that reply's remaining world work and take only the untouched
+    // storage from the later queues, in arrival order.
+    parkedReply = null;
+    for (const msg of replyQueue.splice(0)) applyClosingStorage(msg);
+    for (const msg of heldReplies.splice(0)) applyClosingStorage(msg);
+    if (channelHoldsEvents) {
+      try { channel.drainDeferred(); } catch (_) { /* dead channel */ }
     }
     poseFeed.active = false;
+    closeCombatPictureSource();
     poseChannel?.port1.close();
     setActivePoseFeed(null);
-    try { setWorldHoldPlate(false); } catch (_) { /* teardown */ }
+    combatFrameView?.clear();
+    if (state.render?.combatActors === combatActors) delete state.render.combatActors;
+    if (state.render?.combatLine === combatLine) delete state.render.combatLine;
+    if (state.render?.combatBeams === combatBeams) delete state.render.combatBeams;
+    try { resetFlightPictureHold(); } catch (_) { /* teardown */ }
     if (domEventFlushTimer !== null) {
       clearTimeout(domEventFlushTimer);
       domEventFlushTimer = null;
@@ -4006,15 +4985,14 @@ export function createSimLaneRuntime({
       try { tracked.reject(new Error(laneError || 'sim lane closed')); } catch (_) {}
     }
     pendingRpcs.clear();
-    // The worker's shutdown branch replies 'bye' carrying drainStorageOps() —
-    // the durable writes settled since the last reply. Track the seq so the
-    // reply lands through the normal onChannelMessage path (which applies the
-    // storageOps), then wait a bounded window before terminating anyway:
+    // Track the shutdown receipt, which carries the worker's last retained
+    // storage writes, then wait a bounded window before terminating anyway:
     // terminate() on a real Worker channel would discard that queued reply.
     const shutdownSeq = nextToken();
     pending.set(shutdownSeq, { kind: 'shutdown' });
     try { postLaneDirective({ kind: 'shutdown', seq: shutdownSeq }); }
     catch (_) { /* dead channel — no bye is coming */ terminateChannel(); return true; }
+    if (channelTerminated) return true;
     shutdownByeTimer = setTimeout(terminateChannel, SHUTDOWN_BYE_GRACE_MS);
     // Node-hosted verification lanes must not hold the process open for the
     // grace window; the browser's numeric timer handle has no unref.

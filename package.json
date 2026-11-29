@@ -1,13 +1,15 @@
 {
   "name": "spaceface",
   "version": "0.2.0-beta.1",
-  "description": "SpaceFace — a semi-3D top-down space trading/combat/mining game (Three.js).",
+  "description": "SpaceFace \u2014 a semi-3D top-down space trading/combat/mining game (Three.js).",
   "type": "module",
   "main": "electron/main.cjs",
   "engines": {
     "node": ">=22.12.0 <25"
   },
   "scripts": {
+    "lab:npu": "node scripts/npu-lab.mjs",
+    "check:lab:npu": "node --test test/npu-filter-graph.test.mjs && node scripts/npu-lab.mjs --check --lanes=detail,echo,signal",
     "test:fast": "node scripts/test-tier.mjs fast",
     "test:route": "node scripts/test-tier.mjs route",
     "test:reference": "node scripts/test-tier.mjs reference",
@@ -54,7 +56,7 @@
     "electron": "node scripts/launch-electron.mjs",
     "dist": "npm run build:bundle && electron-builder",
     "sf": "node scripts/sf.mjs",
-    "perf:spector": "node scripts/capture-spector-frame.mjs",
+    "perf:spector": "node scripts/fleet/game-lock.mjs run -- node scripts/capture-spector-frame.mjs",
     "perf:renderer-info": "node scripts/probe-renderer-info.mjs",
     "perf:gltf": "node scripts/audit-gltf-assets.mjs",
     "perf:assets": "node scripts/asset-census.mjs --json=.devshots/asset-census/census.json && node scripts/asset-material-census.mjs --json=.devshots/asset-census/materials.json",
@@ -808,6 +810,7 @@
     "@gltf-transform/functions": "^4.4.1",
     "electron": "43.8.0",
     "electron-builder": "26.17.0",
+    "es-module-lexer": "3.0.5",
     "esbuild": "^0.28.1",
     "jpeg-js": "^0.4.4",
     "ktx2-encoder": "^0.5.3",

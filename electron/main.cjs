@@ -78,6 +78,8 @@ const ELECTRON_KTX2_WORKER_CONTENT_SECURITY_POLICY = "default-src 'none'; script
 const launchConfig = resolveElectronLaunchConfig(process.env);
 const launchPort = launchConfig.isolatedEvidence ? launchConfig.port : PORT;
 const playerStoreDir = launchConfig.isolatedEvidence ? null : resolvePlayerSaveDir(process.env);
+const evidencePlayerStoreDir = launchConfig.isolatedEvidence && process.env.SPACEFACE_EVIDENCE_PLAYER_STORE === '1'
+  ? path.join(launchConfig.userDataDir, 'player-store') : null;
 // Historical source overlays are a probe-only feature. Never let an environment variable alter
 // the player or packaged route; isolated evidence is the only launch mode that may pin bytes.
 const sourceOverlayManifest = launchConfig.isolatedEvidence
@@ -90,6 +92,8 @@ const allowEvidenceBackgroundExecution = launchConfig.isolatedEvidence === true
   && process.env.SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION === '1';
 const hideEvidenceWindow = launchConfig.isolatedEvidence === true
   && process.env.SPACEFACE_EVIDENCE_HIDE_WINDOW === '1';
+const offscreenEvidenceWindow = hideEvidenceWindow
+  && process.env.SPACEFACE_EVIDENCE_NATIVE_HIDDEN_WINDOW !== '1';
 // A visible-but-never-activated probe window (2026-11-21, owner: test windows must not pop in
 // front of what he is watching). Shown with showInactive(), never focused; it renders on screen
 // through the normal GPU path (unlike the offscreen hide mode) so timings match a player window.
@@ -370,7 +374,6 @@ function decideSafeGraphics({
 
 function applyGpuHintSwitches(commandLine, decision) {
   const safe = !!(decision && decision.safe);
-  if (!safe) commandLine.appendSwitch('ignore-gpu-blocklist');
   commandLine.appendSwitch('enable-gpu-rasterization');
   if (!safe) commandLine.appendSwitch('enable-zero-copy');
   // Hybrid-GPU systems may hand a browser-style app the power-saving adapter; the game
@@ -387,7 +390,7 @@ if (safeGraphics.safe) {
   const cause = safeGraphics.why === 'flag'
     ? SAFE_GRAPHICS_FLAG
     : `${safeGraphics.fault.processType} fault ${Math.round(safeGraphics.fault.ageMs / 1000)}s ago`;
-  console.log(`[electron] safe graphics launch (${cause}): skipping the GPU blocklist override, zero-copy upload and high-performance GPU pin`);
+  console.log(`[electron] safe graphics launch (${cause}) leaves zero-copy upload and adapter selection to Chromium`);
   receipt('safe-graphics', {
     why: safeGraphics.why,
     fault: safeGraphics.fault ? { processType: safeGraphics.fault.processType, reason: safeGraphics.fault.reason } : null,
@@ -492,6 +495,16 @@ function ensureGameServerPort() {
   return gameServerPortPromise;
 }
 
+async function captureDevWindowPng() {
+  if (app.isPackaged) return null;
+  const win = BrowserWindow.getAllWindows().find(
+    (w) => w && !w.isDestroyed() && w.webContents && !w.webContents.isDestroyed(),
+  );
+  if (!win) return null;
+  const image = await win.webContents.capturePage();
+  return image && typeof image.toPNG === 'function' ? image.toPNG() : null;
+}
+
 async function listenGameServer(root, requestedPort) {
   let devSimWorkerBundleProvider = null;
   // Development source launches use the measured bundle. Production installs can omit its compiler.
@@ -513,13 +526,24 @@ async function listenGameServer(root, requestedPort) {
     && process.env.SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION !== '1'
     && process.env.SPACEFACE_EVIDENCE_HIDE_WINDOW !== '1');
   if (devSimWorkerBundleEnabled) {
-    const { pathToFileURL } = require('node:url');
-    const providerUrl = pathToFileURL(path.join(PROJECT_ROOT, 'scripts', 'lib', 'devSimWorkerBundle.mjs')).href;
-    const { createDevSimWorkerBundleProvider } = await import(providerUrl);
-    devSimWorkerBundleProvider = createDevSimWorkerBundleProvider({ root });
-    devSimWorkerBundleProvider.prewarm().catch((error) => {
-      console.error('[dev-sim-worker] asynchronous prewarm failed; current requests will rebuild or return 503:', error && (error.stack || error.message) || String(error));
-    });
+    const pinnedWorkerPath = playerParityWorkerBundle
+      ? process.env.SPACEFACE_EVIDENCE_PINNED_WORKER_BUNDLE : null;
+    if (pinnedWorkerPath) {
+      const size = (await fs.promises.stat(pinnedWorkerPath)).size;
+      if (!(size > 0 && size <= 96 * 1024 * 1024)) throw new RangeError('Invalid evidence worker bundle size');
+      const bytes = await fs.promises.readFile(pinnedWorkerPath);
+      if (bytes.length !== size) throw new Error('Evidence worker bundle changed during admission');
+      const digest = require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+      devSimWorkerBundleProvider = { getBundle: async () => ({ bytes, digest }) };
+    } else {
+      const { pathToFileURL } = require('node:url');
+      const providerUrl = pathToFileURL(path.join(PROJECT_ROOT, 'scripts', 'lib', 'devSimWorkerBundle.mjs')).href;
+      const { createDevSimWorkerBundleProvider } = await import(providerUrl);
+      devSimWorkerBundleProvider = createDevSimWorkerBundleProvider({ root });
+      devSimWorkerBundleProvider.prewarm().catch((error) => {
+        console.error('[dev-sim-worker] asynchronous prewarm failed; current requests will rebuild or return 503:', error && (error.stack || error.message) || String(error));
+      });
+    }
   }
   return new Promise((resolve, reject) => {
     const server = createGameServer({
@@ -533,9 +557,10 @@ async function listenGameServer(root, requestedPort) {
       // is keyed to the packaged build digest — a build change clears the origin cache on
       // the next index.html before any stale module can serve.
       appSourceImmutable: app.isPackaged,
-      playerStoreDir,
+      playerStoreDir: playerStoreDir || evidencePlayerStoreDir,
       userContentDir: mountedUserContentDir(),
       sourceOverlay: sourceOverlayManifest,
+      devCapturePage: !app.isPackaged ? captureDevWindowPng : undefined,
       ...(devSimWorkerBundleProvider ? { devSimWorkerBundleProvider } : {}),
       staticHeaders: { 'Content-Security-Policy': ELECTRON_CONTENT_SECURITY_POLICY },
       staticHeadersByPath: {
@@ -1373,14 +1398,14 @@ async function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       additionalArguments: [`--sf-shell-boot-at=${SHELL_PROCESS_STARTED_AT}`],
       backgroundThrottling,
-      offscreen: hideEvidenceWindow,
+      offscreen: offscreenEvidenceWindow,
       // Each module is fetched once per launch, so the 'code' heat check never arms on
       // this graph; 'bypassHeatCheck' writes the V8 code cache on first load and lets
       // later launches deserialize bytecode instead of recompiling every module.
       v8CacheOptions: 'bypassHeatCheck',
     },
   });
-  if (hideEvidenceWindow) {
+  if (offscreenEvidenceWindow) {
     win.webContents.setFrameRate(60);
     win.webContents.startPainting();
   }

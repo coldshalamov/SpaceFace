@@ -24,7 +24,9 @@ const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
 const SHAPES=new Map(SHIPS.map(row=>[row.id,row.visuals?.proportions]));
 const RECIPES=Object.freeze({
   burn:Object.freeze({color:new THREE.Color(0xff823b),life:.32}),
-  goo:Object.freeze({color:new THREE.Color(0x83aa3d),life:.48}),
+  // Brighter wet chartreuse: dark olive on a dark hull reads only as a faint tinge at the
+  // chase camera; the deposit must announce itself as matter sitting on the plating.
+  goo:Object.freeze({color:new THREE.Color(0xa4d457),life:.48}),
   sink:Object.freeze({color:new THREE.Color(0xfeb669),life:.20}),
   gravity:Object.freeze({color:new THREE.Color(0x7ee7ff),life:.42}),
   pinned:Object.freeze({color:new THREE.Color(0x3d63d6),life:.5}),
@@ -239,7 +241,7 @@ export class StatusMatterVfx {
         const ripple=reduced?0:Math.sin(clock*(.82+i*.19)+seed+i*2.2);
         const width=scale*(.49+.075*s.stacks)*(1+ripple*.065);
         p.piece(3,this.pose.x,this.pose.z,s.angle+(i===1?Math.PI:0),-s.hx*.34,s.hx*.35,
-          width,scale*(.15+i*.04)*(1+Math.sin(clock*.7+i)*.09),0,side*scale*.10*drain,0,i*2.3,
+          width,scale*(.20+i*.05)*(1+Math.sin(clock*.7+i)*.09),0,side*scale*.10*drain,0,i*2.3,
           alpha*.97,arrival,drain*(1.2+i*.05)-.1,cold?.03:.24);
         if(i<2)p.piece(2,this.pose.x,this.pose.z,s.angle+side*.75,-scale*.15,scale*.58,
           scale*.105,scale*.07,scale*.19,side*width*.71,0,i*2.6,

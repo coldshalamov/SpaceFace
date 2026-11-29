@@ -2,6 +2,8 @@
 import { addShieldContact } from '../weapons/shieldContacts.js';
 import { LINE_SHIELD_BREAK_STRENGTH, resolveLatchShieldBite } from './lineShieldBite.js';
 import { LATCH_DISC_C0, latchHeftPlan } from './latchHeftRead.js';
+import { presentedAnchorRot, presentedAnchorXZ } from '../presentedAnchor.js';
+import { representativeActorForId } from '../representativeCombatActors.js';
 
 export function createTetherCableEventMethods({
   SPR_FLASH,
@@ -19,12 +21,26 @@ export function createTetherCableEventMethods({
   sameTetherIdentity,
   writeTetherVisualEndpoints,
 }) {
+  function endpointMatchesGeneration(entity, generation) {
+    return !!entity && (generation == null || entity.occupantGeneration === generation);
+  }
+
+  function receiptMatchesGenerations(receipt, cable) {
+    const sourceGeneration = receipt?.sourceGeneration ?? receipt?.ownerGeneration;
+    const targetGeneration = receipt?.targetGeneration;
+    return (sourceGeneration == null || cable.lastSourceGeneration == null
+      || sourceGeneration === cable.lastSourceGeneration)
+      && (targetGeneration == null || cable.lastTargetGeneration == null
+        || targetGeneration === cable.lastTargetGeneration);
+  }
+
   return {
     // Snap burst at both cable ends when the line breaks under load (tether:broken).
     // Top-50 rank-2 massline pack: louder break — dual-end sparks + white-hot flash + longer scatter.
     _tetherBreakMatchesCable(p, cable = this._tetherCable) {
       if (!p || !cable || !(cable.wasActive || cable.fade > 0.001)) return false;
       if (cable.lastSourceId == null || cable.lastTargetId == null) return false;
+      if (!receiptMatchesGenerations(p, cable)) return false;
       if (p.targetId != null && !sameTetherIdentity(p.targetId, cable.lastTargetId)) return false;
       // actorId names the controller that cut the attachment; it is not necessarily the rendered
       // remote source. Only an explicitly published source/owner id may constrain that endpoint.
@@ -63,10 +79,12 @@ export function createTetherCableEventMethods({
 
       const source = this._ent(cable.lastSourceId);
       const target = this._ent(cable.lastTargetId);
+      const exactEndpoints = endpointMatchesGeneration(source, cable.lastSourceGeneration)
+        && endpointMatchesGeneration(target, cable.lastTargetGeneration);
       // The membrane feels the line let go hardest at the break (inf-line-shield-bite): one
       // full-strength bite as the cable tears free of a shielded hull. A clean release is a
       // deliberate let-go — the shell closing is the shell's own business, no break bite.
-      if (target && source && source.pos) {
+      if (exactEndpoints && source.pos) {
         const breakBite = resolveLatchShieldBite(
           target, source.pos.x, source.pos.z,
           this._lineShieldBiteScratch || (this._lineShieldBiteScratch = {}),
@@ -75,8 +93,8 @@ export function createTetherCableEventMethods({
         if (breakBite.live) addShieldContact(target.id, breakBite.dirX, 0.12, breakBite.dirZ, breakBite.strength);
       }
       const endpoints = cable.endpointScratch || (cable.endpointScratch = {});
-      const hasEndpoints = !!(source && target
-        && writeTetherVisualEndpoints(source, target, cable.lastRemote, endpoints));
+      const hasEndpoints = !!(exactEndpoints
+        && writeTetherVisualEndpoints(source, target, cable.lastRemote, endpoints, 1, this.state));
 
       this._emitJuiceCue('presentation.tether.break', p, 1.5);
       // Do NOT hide the cable. A break is the most violent thing the massline ever does and it used
@@ -183,11 +201,13 @@ export function createTetherCableEventMethods({
       const cable = this._tetherCable;
       if (!cable || !this._scene || cable.lastSourceId == null || cable.lastTargetId == null) return false;
       if (!p || p.targetId == null || !sameTetherIdentity(p.targetId, cable.lastTargetId)) return false;
+      if (!receiptMatchesGenerations(p, cable)) return false;
       const source = this._ent(cable.lastSourceId);
       const target = this._ent(cable.lastTargetId);
-      if (!source || !target) return false;
+      if (!endpointMatchesGeneration(source, cable.lastSourceGeneration)
+        || !endpointMatchesGeneration(target, cable.lastTargetGeneration)) return false;
       const endpoints = cable.endpointScratch || (cable.endpointScratch = {});
-      if (!writeTetherVisualEndpoints(source, target, cable.lastRemote, endpoints)) return false;
+      if (!writeTetherVisualEndpoints(source, target, cable.lastRemote, endpoints, 1, this.state)) return false;
 
       const ux = (endpoints.bx - endpoints.ax) / endpoints.chord;
       const uz = (endpoints.bz - endpoints.az) / endpoints.chord;
@@ -377,21 +397,46 @@ export function createTetherCableEventMethods({
     // the anchor, one pulse that genuinely travels the chord ship -> anchor, and sparks thrown in
     // the plane of contact — a disc around the line axis, not a ball. Ported onto the live pools.
     _onTetherLatch(p) {
+      const ownerGeneration = p?.ownerGeneration ?? p?.sourceGeneration;
+      const targetGeneration = p?.targetGeneration;
+      const view = this.state?.render?.combatLine;
+      const current = p?.attachmentId != null && view?.tether?.attachmentId === p.attachmentId ? view.tether : null;
+      const historical = p?.presentationCommitted === true && view?.managed === true && !current;
+      const sourceId = p?.actorId ?? this.state?.playerId;
+      const legacyTarget = p?.targetId != null ? this._ent(p.targetId) : null;
+      const legacyOwner = p?.actorId != null ? this._ent(p.actorId)
+        : (this.helpers?.player ? this.helpers.player() : this._ent(this.state?.playerId));
+      const latchEndpoint = (entity, id, generation) => {
+        if (generation == null || (endpointMatchesGeneration(entity, generation) && entity.alive !== false)) return entity;
+        const represented = representativeActorForId(this.state, id);
+        return endpointMatchesGeneration(represented, generation) ? represented : null;
+      };
+      const target = latchEndpoint(legacyTarget, p?.targetId, targetGeneration) ?? current?.target;
+      const owner = latchEndpoint(legacyOwner, sourceId, ownerGeneration) ?? current?.source;
+      if (historical || (targetGeneration != null && (!endpointMatchesGeneration(target, targetGeneration) || target.alive === false))
+        || (ownerGeneration != null && (!endpointMatchesGeneration(owner, ownerGeneration) || owner.alive === false))) {
+        if (this._scene && Number.isFinite(p.targetX) && Number.isFinite(p.targetZ)) {
+          this._spawnSprite(SPR_FLASH, p.targetX, 0, p.targetZ, 0.07, 3.0, 5.8, 0.9, 0.0, '#a6f0ff', 0, 0);
+        }
+        return;
+      }
       this._resetMasslineReleaseArc();
       // A new hitch starts a fresh sweep history — the previous body's arc must never bleed in.
       this._resetMasslineSwingTrace(); this._resetMonofilamentBlade();
       this._emitJuiceCue('presentation.tether.attach', p, 1);
       if (!this._scene) return;
-      const target = p && p.targetId != null ? this._ent(p.targetId) : null;
-      const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(this.state.playerId);
+      const alpha = this._renderInterpolationAlpha?.() ?? 1;
       this._c0.set('#a6f0ff'); this._c1.set('#39d0ff');
       const ends = [];
-      if (player && player.pos) {
-        const cf = Math.cos(player.rot || 0), sf = Math.sin(player.rot || 0);
-        const noseR = (player.radius || 6);
-        ends.push({ x: player.pos.x + cf * noseR, z: player.pos.z + sf * noseR });
+      if (owner?.pos) {
+        const pose = presentedAnchorXZ(owner, alpha, {}, -1, this.state);
+        const rot = presentedAnchorRot(owner, alpha, -1, this.state);
+        const noseR = owner.radius || 6;
+        pose.x += Math.cos(rot) * noseR;
+        pose.z += Math.sin(rot) * noseR;
+        ends.push(pose);
       }
-      if (target && target.pos) ends.push({ x: target.pos.x, z: target.pos.z });
+      if (target?.pos) ends.push(presentedAnchorXZ(target, alpha, {}, -1, this.state));
       if (!ends.length) return;
       const anchor = ends.length > 1 ? ends[1] : null;
       for (const pos of ends) {
@@ -424,7 +469,6 @@ export function createTetherCableEventMethods({
       // inf-latch-heft-read: the anchor end speaks the body the Line caught — its substance's
       // spray and its share of the coupled pair against the hull holding the Line. A shell that
       // takes the bite keeps today's disc; a body with no surface and no mass claims nothing.
-      const owner = (p && p.actorId != null ? this._ent(p.actorId) : null) || player;
       const heft = target && !shellBit
         ? latchHeftPlan(target, owner, typeof this._isReduced === 'function' && this._isReduced(),
           this._latchHeftScratch || (this._latchHeftScratch = {}))

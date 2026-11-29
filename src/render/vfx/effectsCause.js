@@ -117,7 +117,7 @@ export function noteHullScar(book, hit) {
   const uz = num(hit.tz) / len;
   for (let i = 0; i < book.slots.length; i++) {
     const slot = book.slots[i];
-    if (slot.hullId !== hit.hullId) continue;
+    if (slot.hullId !== hit.hullId || slot.hullGeneration !== (hit.hullGeneration ?? null)) continue;
     if (Math.hypot(slot.lx - lx, slot.lz - lz) <= 1.2) {
       slot.severity = Math.max(slot.severity, num(hit.severity));
       // A fresh strike on an existing wound re-heats it and re-names the weapon that made it.
@@ -138,6 +138,7 @@ export function noteHullScar(book, hit) {
     book.slots.push(slot);
   }
   slot.hullId = hit.hullId;
+  slot.hullGeneration = hit.hullGeneration ?? null;
   slot.lx = lx;
   slot.lz = lz;
   slot.ux = ux;
@@ -197,6 +198,7 @@ export function hullLocalHit(hull, x, z, tx, tz) {
 
 export function scarWorldEnds(slot, hull, now) {
   if (!slot || !hull || hull.alive === false || !hull.pos) return null;
+  if (slot.hullGeneration != null && slot.hullGeneration !== hull.occupantGeneration) return null;
   const rot = num(hull.rot);
   const c = Math.cos(rot);
   const s = Math.sin(rot);

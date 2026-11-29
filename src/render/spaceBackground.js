@@ -1275,6 +1275,7 @@ export class SpaceBackground {
     this.renderer = opts.renderer;
     this.camera = opts.camera;
     this.debug = !!opts.debug;
+    this.createCanvas = opts.createCanvas;
     this.seed = (state && state.meta && Number.isFinite(state.meta.seed)) ? (state.meta.seed >>> 0) : 0xC0FFEE;
     // skySeed = world seed ⊕ sector hash: every sector gets its own nebula/starfield.
     // Until the first sector:enter it equals the world seed.
@@ -1385,8 +1386,11 @@ export class SpaceBackground {
 
     // planet texture LRU (render targets, disposed when evicted)
     this.planetCache = new Map();
-    this.paintedPlanets = typeof document !== 'undefined' && typeof document.createElementNS === 'function'
-      ? new PaintedPlanets(null, { renderer: this.renderer }) : null;
+    const hasDocumentTextureLoader = typeof document !== 'undefined' && typeof document.createElementNS === 'function';
+    this.paintedPlanets = hasDocumentTextureLoader || opts.textureLoader
+      ? new PaintedPlanets(opts.textureLoader || null, {
+        renderer: this.renderer, fixedRingedPlanet: opts.fixedRingedPlanet,
+      }) : null;
     // Regional far-sky plates. This used to be one unconditional TextureLoader call for the Helios
     // plate, resident in every sector including the four that never sampled it, and uploaded to the
     // GPU by whichever frame first drew it. Both are now bounded: see src/render/deepSkyPlates.js.
@@ -1397,8 +1401,7 @@ export class SpaceBackground {
     this._paintedSkyAnchorX = 0;       // region-entry anchor: plate parallax is local and bounded
     this._paintedSkyAnchorZ = 0;
     this._paintedSkyAnchorPending = false;
-    const deepSkyLoader = (typeof document !== 'undefined' && typeof document.createElementNS === 'function')
-      ? new THREE.TextureLoader() : null;
+    const deepSkyLoader = opts.textureLoader || (hasDocumentTextureLoader ? new THREE.TextureLoader() : null);
     const configureDeepSkyTexture = (prefix) => (texture, plate) => {
       texture.colorSpace = THREE.SRGBColorSpace;
       // ClampToEdge, not Repeat. The sampler offset reaches past 1.0 at large world coordinates,
@@ -1478,7 +1481,9 @@ export class SpaceBackground {
     this._createStars();
     this._createFlares();
     this._createComet();
-    this._refreshHeroes(true);
+    // The fixed packet sky installs its authenticated sector immediately.
+    // Provisional default-sector heroes must not choose the retained atlas.
+    if (!this.paintedPlanets?.fixedRingedPlanet) this._refreshHeroes(true);
     this._publishOpeningSubmissionPackage();
 
     if (this.debug && typeof window !== 'undefined') {
@@ -2177,12 +2182,19 @@ export class SpaceBackground {
     for (const layer of this.layers) layer.mesh = mesh;
   }
 
+  _createArtCanvas(width, height) {
+    if (this.createCanvas) return this.createCanvas(width, height);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+  }
+
   // --------------------------------------------------------------------------
   // Flare atlas (canvas — compact Airy-like core plus restrained anisotropic lens response).
   // --------------------------------------------------------------------------
   _bakeFlareAtlas() {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
+    const c = this._createArtCanvas(256, 256);
     const ctx = c.getContext('2d');
     ctx.clearRect(0, 0, 256, 256);
     ctx.globalCompositeOperation = 'lighter';
@@ -3063,7 +3075,7 @@ export class SpaceBackground {
     const cached = this.structureTexCache.get(key);
     if (cached) return cached;
     const height = STRUCTURE_BAKE_HEIGHT[this.tierName] || STRUCTURE_BAKE_HEIGHT.high;
-    const canvas = bakeDeepFieldStructure(structure, height);
+    const canvas = bakeDeepFieldStructure(structure, height, this.createCanvas);
     if (!canvas) return null;
     const tex = new THREE.CanvasTexture(canvas);
     tex.name = `SF_DeepFieldStructureArt_${key}`;
@@ -3208,8 +3220,7 @@ export class SpaceBackground {
     // and a broader faint dust fan. A smeared one-dimensional gradient reads as a scratched card,
     // not a comet, so the tail carries internal structure that tapers and breaks up (VFX standard).
     if (!this._cometTex) {
-      const c = document.createElement('canvas');
-      c.width = 256; c.height = 64;
+      const c = this._createArtCanvas(256, 64);
       const ctx = c.getContext('2d');
       const headX = 242;
       const headY = 32;
@@ -3864,6 +3875,29 @@ export class SpaceBackground {
       this.deepSkyBases.request(base ? base.plate : null);
       if (!base || this.deepSkyBases.readyId !== base.plate) this._adoptActiveSkyBase();
     }
+  }
+
+  /** Admit the authored sky at full resolved strength before the first flight frame. */
+  completeOpeningSky() {
+    const plate = this._paintedSkyArt;
+    const base = this._skyBaseArt;
+    const plateMissing = !!plate && this.deepSkyPlates?.readyId !== plate.plate;
+    const baseMissing = !!base && this.deepSkyBases?.readyId !== base.plate;
+    if ((plateMissing && this.deepSkyPlates?.pendingId !== plate.plate)
+        || (baseMissing && this.deepSkyBases?.pendingId !== base.plate)) return 'failed';
+    if (plateMissing || baseMissing) return 'pending';
+
+    this._adoptActiveSkyPlate();
+    this._adoptActiveSkyBase();
+    this._paintedSkyReady = !!plate;
+    // The first worker snapshot advances by zero seconds. Seed the strengths instead of
+    // relying on the live transition fade to make the opening art visible.
+    this._paintedSkyStrength = plate?.strength ?? 0;
+    this._skyBaseStrength = base?.strength ?? 0;
+    const un = this.layerMaterial?.uniforms;
+    if (un?.uPaintedSkyStrength) un.uPaintedSkyStrength.value = this._paintedSkyStrength;
+    if (un?.uSkyBaseStrength) un.uSkyBaseStrength.value = this._skyBaseStrength;
+    return 'ready';
   }
 
   /** Point the sky sampler at whatever the residency currently holds. */

@@ -87,11 +87,9 @@ function materialRetainedStateKey(material) {
   ];
   const textures = textureSlots.map((slot) => `${slot}:${textureKey(material[slot])}`).join('|');
   const extensions = material.extensions || {};
-  // BatchedMesh carries source albedo through its per-instance color texture, but Three's
-  // color_fragment only multiplies that varying when USE_COLOR/USE_COLOR_ALPHA is present.
-  // Materials with vertexColors=false therefore still read material.color directly. Keep those
-  // colors in the group key; otherwise the first leaf's cloned color silently paints every
-  // subsequent leaf in the group.
+  // Vertex-colored groups carry each source albedo in the batch color texture over a white
+  // shared material. Uniform-color groups keep the albedo in the shared material, so its
+  // color must be in the group key.
   const materialColor = material.vertexColors === true
     ? '-'
     : scalarKey(material.color);
