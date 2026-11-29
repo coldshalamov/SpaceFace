@@ -130,9 +130,18 @@ test('autocannon S player retune with NPC parity preserved', () => {
 
 test('pulse laser M carries the honest heat/spread trade-off', () => {
   const def = weaponById('wpn_pulse_laser_m');
-  assert.equal(def.heatPerShot, 10);
+  // SWARM-TUNE-1 changed the heat economy on purpose: the M pulse used to burn 60 heat/s against
+  // 18 cooling, so it heat-locked in 2.4 s — a strictly worse sustained gun than the same-DPS
+  // autocannon M despite being the "hose" identity. These are the audited values (dps 72 at 42
+  // heat/s, 24 cooling), so the gun trades a wider spread for a burst that actually lasts.
+  const heatPerSecond = def.heatPerShot * def.rof;
+  const burstS = def.heatMax / (heatPerSecond - def.heatDissip);
+  assert.equal(heatPerSecond, 42,
+    `pulse laser M must burn 42 heat/s (7/shot x 6 rof) — the audited 0.7 heat-to-damage ratio`);
   assert.equal(def.heatMax, 100);
-  assert.equal(def.heatDissip, 18);
+  assert.equal(def.heatDissip, 24,
+    `pulse laser M must cool 24/s so its 72 dps costs a real 5.6 s of sustained fire (got ${burstS.toFixed(2)} s)`);
+  assert.ok(burstS > 4 && burstS < 7, `sustained burst must be readable, got ${burstS.toFixed(2)} s`);
   assert.equal(def.spreadDeg, 0.9);
   assert.equal(npcWeaponDef(def).spreadDeg, 0.6, 'NPC pulse keeps the tight spread');
 });

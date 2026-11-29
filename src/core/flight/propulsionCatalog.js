@@ -255,7 +255,9 @@ export const PROPULSION_PROFILES = Object.freeze({
     yawBrake: 24,
     maxYawRate: 3.4,
     solverSpeedLimit: 700,
-    travelCeiling: 360,
+    // Restored: the design doc's authored 420 (design/FLYING_SAUCER_DESIGN.md). Cross-map travel
+    // is not a combat-derived number, so the combat rescale must not move it.
+    travelCeiling: 420,
     resources: {
       idleEnergyPerS: 0.9,
       energyPerAccel: 0.034,
@@ -285,7 +287,9 @@ export const PROPULSION_PROFILES = Object.freeze({
     solverSpeedLimit: INF,
     precisionSpeed: 55.5,
     combatSpeed: 185,
-    travelCeiling: 508.75,
+    // Cross-map travel is its own authored axis (D5): combat got tighter in SWARM-TUNE-1, transit
+    // did not. Keep this at the pre-tune value so a halved combat cruise does not halve the map.
+    travelCeiling: 715,
     resources: {
       energyPerChargeS: 2.0,
       heatPerChargeS: 8.5,
@@ -312,7 +316,10 @@ export const PROPULSION_PROFILES = Object.freeze({
     solverSpeedLimit: INF,
     precisionSpeed: 55,
     combatSpeed: 200,
-    travelCeiling: 700,
+    // Travel is its own authored axis (D5): cross-map transit is a fixed distance in world units,
+    // so a combat retune must not shrink the map. 1120 is the authored absolute; the tuned combat
+    // cruise (200) only makes the burn read larger, which is the torch's identity.
+    travelCeiling: 1120,
     resources: {
       idleFuelPerS: 0.02,
       fuelPerAccel: 0.018,
@@ -339,7 +346,9 @@ export const PROPULSION_PROFILES = Object.freeze({
     solverSpeedLimit: INF,
     precisionSpeed: 35,
     combatSpeed: 140,
-    travelCeiling: 490,
+    // Travel is its own axis: the capital torch keeps its authored 980 so the heaviest hulls do
+    // not take twice as long to cross the map because their combat cruise was tightened.
+    travelCeiling: 980,
     resources: {
       idleFuelPerS: 0.03,
       fuelPerAccel: 0.024,
@@ -362,7 +371,8 @@ export const PROPULSION_PROFILES = Object.freeze({
     solverSpeedLimit: INF,
     precisionSpeed: 87,
     combatSpeed: 165,
-    travelCeiling: 330,
+    // Travel is its own axis; the sail's authored cross-map ceiling stays where it was.
+    travelCeiling: 190,
     resources: {
       idleEnergyPerS: 0.08,
       heatPerAccel: 0.004,

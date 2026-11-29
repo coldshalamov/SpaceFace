@@ -1230,7 +1230,7 @@
       "driveId": "drive_torch_l",
       "family": "torch",
       "force": {
-        "x": 866.6666666666673,
+        "x": 476.19047619047655,
         "y": 0,
         "z": 0
       },
@@ -1240,13 +1240,13 @@
         "z": 0
       },
       "impulse": null,
-      "maxSpeed": 320,
+      "maxSpeed": 200,
       "runtime": {
         "schemaVersion": 1,
         "family": "torch",
         "heat": 0,
         "energySpent": 0.013333333333333327,
-        "fuelSpent": 0.4235483333333334,
+        "fuelSpent": 0.23872619047619048,
         "boosting": false,
         "chargeS": 0,
         "pulseCooldownS": 0,
@@ -1256,8 +1256,8 @@
       },
       "resourceDelta": {
         "energy": -0.0003333333333333333,
-        "heat": 0.0252777777777778,
-        "fuel": -0.013333333333333341
+        "heat": 0.0138888888888889,
+        "fuel": -0.007476190476190481
       },
       "events": [],
       "telemetry": {
@@ -1265,12 +1265,12 @@
         "driveId": "drive_torch_l",
         "assistMode": "assisted",
         "acceleration": {
-          "x": 43.333333333333364,
+          "x": 23.809523809523828,
           "z": 0
         },
         "angularAcceleration": 0,
         "force": {
-          "x": 866.6666666666673,
+          "x": 476.19047619047655,
           "y": 0,
           "z": 0
         },
@@ -1292,8 +1292,8 @@
         "coastHelm": false,
         "desiredHeading": null,
         "governor": {
-          "cap": 320,
-          "baseCap": 320,
+          "cap": 200,
+          "baseCap": 200,
           "engaged": false,
           "overspeed": false,
           "physicsEarned": false
@@ -1308,7 +1308,7 @@
       "driveId": "drive_torch_l",
       "family": "torch",
       "force": {
-        "x": 888.8888888888889,
+        "x": 0,
         "y": 0,
         "z": 0
       },
@@ -1318,13 +1318,13 @@
         "z": 0
       },
       "impulse": null,
-      "maxSpeed": 640,
+      "maxSpeed": 400,
       "runtime": {
         "schemaVersion": 1,
         "family": "torch",
         "heat": 0,
         "energySpent": 0.013333333333333327,
-        "fuelSpent": 0.5466666666666666,
+        "fuelSpent": 0.013333333333333327,
         "boosting": true,
         "chargeS": 0,
         "pulseCooldownS": 0,
@@ -1334,8 +1334,8 @@
       },
       "resourceDelta": {
         "energy": -0.0003333333333333333,
-        "heat": 0.025925925925925925,
-        "fuel": -0.013666666666666666
+        "heat": 0,
+        "fuel": -0.0003333333333333333
       },
       "events": [],
       "telemetry": {
@@ -1343,12 +1343,12 @@
         "driveId": "drive_torch_l",
         "assistMode": "assisted",
         "acceleration": {
-          "x": 44.44444444444444,
+          "x": 0,
           "z": 0
         },
         "angularAcceleration": 0,
         "force": {
-          "x": 888.8888888888889,
+          "x": 0,
           "y": 0,
           "z": 0
         },
@@ -1370,10 +1370,10 @@
         "coastHelm": false,
         "desiredHeading": null,
         "governor": {
-          "cap": 640,
-          "baseCap": 640,
+          "cap": 400,
+          "baseCap": 400,
           "engaged": true,
-          "overspeed": false,
+          "overspeed": true,
           "physicsEarned": false
         }
       }
@@ -1396,7 +1396,7 @@
         "z": 0
       },
       "impulse": null,
-      "maxSpeed": 320,
+      "maxSpeed": 200,
       "runtime": {
         "schemaVersion": 1,
         "family": "torch",
@@ -1448,8 +1448,8 @@
         "coastHelm": false,
         "desiredHeading": null,
         "governor": {
-          "cap": 320,
-          "baseCap": 320,
+          "cap": 200,
+          "baseCap": 200,
           "engaged": true,
           "overspeed": true,
           "physicsEarned": false
@@ -1697,7 +1697,7 @@
       "driveId": "drive_field_sail_m",
       "family": "field_sail",
       "force": {
-        "x": 93.33333333333334,
+        "x": 242.66666666666666,
         "y": 0,
         "z": 0
       },
@@ -1723,7 +1723,7 @@
       },
       "resourceDelta": {
         "energy": -0.0013333333333333333,
-        "heat": 0.0003111111111111111,
+        "heat": 0.0008088888888888888,
         "fuel": -0.0013333333333333333
       },
       "events": [],
@@ -1732,12 +1732,12 @@
         "driveId": "drive_field_sail_m",
         "assistMode": "assisted",
         "acceleration": {
-          "x": 4.666666666666667,
+          "x": 12.133333333333333,
           "z": 0
         },
         "angularAcceleration": 0,
         "force": {
-          "x": 93.33333333333334,
+          "x": 242.66666666666666,
           "y": 0,
           "z": 0
         },

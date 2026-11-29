@@ -1271,11 +1271,21 @@ export function driveReferenceForHull(shipDefOrId) {
 
 export { HULL_DRIVE_ACCEL_MASS_EXPONENT };
 
-/** The three hull-shape multipliers applied to a shared drive before fitted parts compose. */
-export function hullDriveShapeScales(shipDefOrId, operationalMass) {
+/**
+ * The three hull-shape multipliers applied to a shared drive before fitted parts compose.
+ *
+ * Keyed on the hull's AUTHORED mass and handling, never on the operational (cargo + parts) mass.
+ * A hull's identity is the hull the player bought: what it is carrying changes how quickly it
+ * gets moving (MASS_LOAD_LAW) and never the speed it is governed to. Keying this on the live
+ * operational mass made a loaded hold and a heavier engine module move `combatSpeed` and the
+ * travel ceiling, which is the exact line this file draws two hundred lines above: "Mass costs
+ * you acceleration — how long you take to get there and how long you take to stop — never the
+ * ceiling you are governed to."
+ */
+export function hullDriveShapeScales(shipDefOrId) {
   const shipDef = typeof shipDefOrId === 'string' ? SHIP_BY_ID.get(shipDefOrId) : shipDefOrId;
   const reference = driveReferenceForHull(shipDef);
-  const mass = Number(operationalMass);
+  const mass = Number(shipDef && shipDef.mass);
   const handling = Number(shipDef && shipDef.handling);
   if (!(mass > 0) || !(handling > 0) || !(reference.mass > 0) || !(reference.handling > 0)) {
     return Object.freeze({ speed: 1, accel: 1, turn: 1 });
@@ -1332,7 +1342,7 @@ export function massLoadFactor(shipDefOrId, operationalMass) {
 function buildDerivedPropulsion(shipDef, flightClass, totalMass, engine, equipped) {
   const base = resolvePropulsionProfile({ driveId: shipDef.driveId, flightClass, mass: totalMass });
   const mult = engineMods(engine).travelCeilingMult;
-  const hullShape = hullDriveShapeScales(shipDef, totalMass);
+  const hullShape = hullDriveShapeScales(shipDef);
   const shaped = { ...base };
   scaleProfileKeys(shaped, base, HULL_SPEED_PROFILE_KEYS, hullShape.speed);
   scaleProfileKeys(shaped, base, HULL_ACCEL_PROFILE_KEYS, hullShape.accel);
