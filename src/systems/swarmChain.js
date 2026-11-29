@@ -32,6 +32,7 @@
 // runSession remains the sole writer of the run envelope. Event-driven except for the lapse check,
 // which needs a clock.
 
+import { isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { validateRunStateForTick } from '../core/runState.js';
 import { styleCauseFromKill } from './survivalStyle.js';
@@ -311,12 +312,9 @@ export const swarmChain = {
     const victim = this.state.entities && typeof this.state.entities.get === 'function'
       ? this.state.entities.get(id)
       : null;
-    // The cohort mark, exactly as the reward path uses it — and, exactly as there, WHOEVER killed
-    // it. A hull the room put through a rock is the player's kill; that is the entire point of the
-    // varied-cause rule below.
+    // SWARM-TRUTH-1: chain only steps when the kill's assist-chain root is the player.
     if (!runOwnsReward(victim)) return;
-    const actor = payload.killerId ?? payload.provenance?.actorId;
-    if (actor !== this.state.playerId) return;
+    if (!isPlayerCreditedKill(this.state, payload, victim)) return;
     // One authoritative death per body: a second terminal observation of the same hull is
     // observed, not paid — no second step, no second bonus, no second milestone. A reused
     // entity id carrying a NEW body object is a new life and pays independently. INF-034.

@@ -50,7 +50,7 @@ import { mulberry32 } from '../core/rng.js';
 import { sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
 import { physicsBodyNativeReady, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
-import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { validateRunStateForTick } from '../core/runState.js';
@@ -1272,10 +1272,16 @@ export function createBroodEngine(deps = {}) {
   function playerOwnsBody(state, entity) {
     const playerId = state?.playerId;
     if (playerId == null || !entity) return false;
-    if (entity.id === playerId) return true;
-    const tether = state.player?.tether;
-    if (tether?.active && tether.targetId === entity.id) return true;
-    return readRecentImpulseProvenance(entity, state.tick)?.actorId === playerId;
+    if (entity.id === playerId) {
+      // SWARM-TRUTH-1: non-boost Brood plowing pays nothing. Only an active boost ram
+      // (or Ram Plate / Tow Flail) credits direct player-hull Brood plows.
+      const derived = entity.data && entity.data.derived;
+      return !!(
+        (entity.flags && entity.flags.boosting)
+        || (derived && (derived.towFlail || (Number(derived.ramDamageDealtMult) || 0) > 0))
+      );
+    }
+    return readPlayerAssistChain(entity, state, { observeOnly: true }) != null;
   }
 
   function cacheRocks(state) {

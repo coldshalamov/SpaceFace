@@ -299,11 +299,13 @@ test('collisionConsequences spares uncaused bumps (static walls, resting rocks w
   });
 });
 
-test('brood plow requires real mover speed: parked or gently drifting player spares diving mites, active flight plows them', () => {
+test('brood plow requires boost ram to pay: parked spares mites, non-boost cruise pays nothing, boost ram credits (SWARM-TRUTH-1)', () => {
   const state = createGameState(4242);
   const bus = createBus();
   const broodEvents = [];
+  const awards = [];
   bus.on('swarm:broodKills', (p) => broodEvents.push(p));
+  bus.on('run:awardRequested', (p) => awards.push(p));
 
   const player = {
     id: state.nextEntityId++, alive: true, type: 'ship', team: 0,
@@ -324,20 +326,21 @@ test('brood plow requires real mover speed: parked or gently drifting player spa
   engine.prepareWave(state.run, 1);
   engine.spawnWave(state);
 
-  // Place one live mite diving straight into the player at 44 WU/s while player is parked (0 WU/s),
-  // then gently drifting at 15 WU/s (< BROOD_PLAYER_RAM_SPEED = 28).
-  let slot = -1;
+  // Pick two live mites; park all others far away.
+  const live = [];
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i]) { slot = i; break; }
+    if (engine._bodies.alive[i]) live.push(i);
   }
-  assert.ok(slot >= 0);
-  // Move all other mites far away so only our test mite touches the player.
+  assert.ok(live.length >= 2);
+  const [slot, boostSlot] = live;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (i !== slot && engine._bodies.alive[i]) {
+    if (i !== slot && i !== boostSlot && engine._bodies.alive[i]) {
       engine._bodies.px[i] = 1000 + i * 5;
       engine._bodies.pz[i] = 1000;
     }
   }
+  engine._bodies.px[boostSlot] = 1000;
+  engine._bodies.pz[boostSlot] = 1000;
 
   for (const driftSpeed of [0, 15]) {
     player.vel.x = driftSpeed;
@@ -353,7 +356,8 @@ test('brood plow requires real mover speed: parked or gently drifting player spa
   }
   assert.equal(broodEvents.filter((e) => e.count > 0).length, 0);
 
-  // Now fly the player actively (>= BROOD_PLAYER_RAM_SPEED): the mite IS plowed with full credit!
+  // Non-boost cruising plow pays NOTHING (0 XP, 0 Scrap, count === 0).
+  player.flags.boosting = false;
   player.vel.x = BROOD_PLAYER_RAM_SPEED + 22;
   player.vel.z = 0;
   engine._bodies.px[slot] = player.pos.x + 4;
@@ -363,11 +367,25 @@ test('brood plow requires real mover speed: parked or gently drifting player spa
   state.tick += 1;
   state.simTime = state.tick * DT;
   engine.step(state, DT);
-  assert.equal(engine._bodies.alive[slot], 0, 'actively flying player must plow mite');
-  assert.ok(broodEvents.some((e) => e.count >= 1 && e.cause === 'collision'), 'active ram earns credited collision brood kill');
+  assert.equal(engine._bodies.alive[slot], 0, 'non-boost cruise physically clears touched mite');
+  assert.equal(broodEvents.filter((e) => e.count > 0).length, 0, 'SWARM-TRUTH-1: non-boost Brood plowing pays nothing');
+  assert.equal(awards.length, 0, 'non-boost Brood plowing emits no XP/Scrap award');
+
+  // Deliberate boost ram plows with full credit!
+  player.flags.boosting = true;
+  engine._bodies.px[boostSlot] = player.pos.x + 4;
+  engine._bodies.pz[boostSlot] = player.pos.z;
+  engine._bodies.vx[boostSlot] = 0;
+  engine._bodies.vz[boostSlot] = 0;
+  state.tick += 1;
+  state.simTime = state.tick * DT;
+  engine.step(state, DT);
+  assert.equal(engine._bodies.alive[boostSlot], 0, 'boost-ramming player plows mite');
+  assert.ok(broodEvents.some((e) => e.count >= 1 && e.cause === 'collision'), 'boost ram earns credited collision brood kill');
+  assert.ok(awards.some((a) => a.reason === 'brood' && a.xp > 0), 'boost ram pays brood XP/Scrap');
 });
 
-test('Swarm rewards & power-up drops pay zero XP/drops/2.5x on unowned deaths, and full XP/2.5x/drops on player-caused kills', () => {
+test('Swarm rewards & power-up drops pay zero XP/Scrap/chips/drops on unowned deaths, and full pay on player-rooted kills (SWARM-TRUTH-1)', () => {
   const state = createGameState(4242);
   const raw = createBus();
   const awards = [];
@@ -409,33 +427,19 @@ test('Swarm rewards & power-up drops pay zero XP/drops/2.5x on unowned deaths, a
   survivalRewards.init(ctx);
   swarmDrops.init(ctx);
   try {
-    // 1) Unowned arena death (no player provenance) -> 0 XP, 0 score, 1x base Scrap chip, 0 drop progress.
+    bus.emit('run:wavePlanned', { wave: 1, plan: { ok: true, rewards: { xp: 90, credits: 20 } } });
+    // 1) Unowned arena death (no player assist chain) -> 0 XP, 0 score, 0 Scrap chips, 0 drop progress.
     const unowned = helpers.spawnEntity({
       type: 'ship', team: 1, pos: { x: 100, z: 0 },
       data: { runCohort: SURVIVAL_COHORT_TAG, runWave: 1, lootTableId: 'wasp_swarmer' },
     });
     unowned.alive = false;
     bus.emit('entity:killed', { id: unowned.id, killerId: 'survival-arena', cause: 'explosive' });
-    assert.equal(awards.length, 0, 'unowned Swarm death must emit no XP/score award (no phantom level-ups)');
-    const unownedChipCredits = drops.at(-1)?.items?.[0]?.credits || 0;
-    assert.ok(unownedChipCredits > 0, 'unowned kill still drops 1x base Scrap chip');
+    assert.equal(awards.length, 0, 'unowned Swarm death must emit no XP/score award');
+    assert.equal(drops.length, 0, 'SWARM-TRUTH-1: unowned Swarm death must drop zero Scrap chips');
     assert.equal(swarmDrops.killsSinceDrop(), 0, 'unowned Swarm death must not advance power-up drop counter');
 
-    // 2) Player-thrown hazard death (player provenance on victim + arena killer) -> full XP, 2.5x room pay chip, +1 drop progress.
-    const thrown = helpers.spawnEntity({
-      type: 'ship', team: 1, pos: { x: 120, z: 0 },
-      data: { runCohort: SURVIVAL_COHORT_TAG, runWave: 1, lootTableId: 'wasp_swarmer' },
-    });
-    recordImpulseProvenance(thrown, { actorId: player.id, tag: 'massline', appliedTick: state.tick, magnitude: 4000 });
-    thrown.alive = false;
-    bus.emit('entity:killed', { id: thrown.id, killerId: 'survival-arena', cause: 'terrain_collision' });
-    const thrownAward = awards.at(-1);
-    assert.ok(thrownAward && thrownAward.xp > 0, 'player-thrown hazard kill must award XP');
-    const thrownChipCredits = drops.at(-1)?.items?.[0]?.credits || 0;
-    assert.equal(thrownChipCredits, Math.round(unownedChipCredits * SWARM_ROOM_KILL_PAY), 'player-thrown hazard kill earns 2.5x Swarm room pay');
-    assert.equal(swarmDrops.killsSinceDrop(), 1, 'player-thrown hazard kill advances power-up drop counter');
-
-    // 3) Player-owned turret kill -> full XP & +1 drop progress.
+    // 2) Player-owned turret kill -> full XP, 1x base Scrap chip, +1 drop progress.
     const turret = helpers.spawnEntity({
       type: 'drone', team: 0, ownerId: player.id, pos: { x: 40, z: 0 },
       data: { swarmDropTurret: true, ownerId: player.id },
@@ -447,7 +451,29 @@ test('Swarm rewards & power-up drops pay zero XP/drops/2.5x on unowned deaths, a
     shotByTurret.alive = false;
     bus.emit('entity:killed', { id: shotByTurret.id, killerId: turret.id, cause: 'weapon' });
     assert.ok(awards.at(-1).xp > 0, 'player-owned turret kill awards XP');
-    assert.equal(swarmDrops.killsSinceDrop(), 2, 'player-owned turret kill advances drop counter');
+    const baseChipCredits = drops.at(-1)?.items?.[0]?.credits || 0;
+    assert.ok(baseChipCredits > 0, 'player-owned turret kill drops 1x base Scrap chip');
+    assert.equal(swarmDrops.killsSinceDrop(), 1, 'player-owned turret kill advances drop counter');
+
+    // 3) Player-thrown hazard death (player assist chain on victim + arena killer) -> full XP, 2.5x room pay chip, +1 drop progress.
+    const thrown = helpers.spawnEntity({
+      type: 'ship', team: 1, pos: { x: 120, z: 0 },
+      data: { runCohort: SURVIVAL_COHORT_TAG, runWave: 1, lootTableId: 'wasp_swarmer' },
+    });
+    recordImpulseProvenance(thrown, { actorId: player.id, tag: 'massline', appliedTick: state.tick, magnitude: 4000 });
+    thrown.alive = false;
+    bus.emit('entity:killed', { id: thrown.id, killerId: 'survival-arena', cause: 'terrain_collision' });
+    const thrownAward = awards.at(-1);
+    assert.ok(thrownAward && thrownAward.xp > 0, 'player-thrown hazard kill must award XP');
+    const thrownChipCredits = drops.at(-1)?.items?.[0]?.credits || 0;
+    assert.equal(thrownChipCredits, Math.round(baseChipCredits * SWARM_ROOM_KILL_PAY), 'player-thrown hazard kill earns 2.5x Swarm room pay');
+    assert.equal(swarmDrops.killsSinceDrop(), 2, 'player-thrown hazard kill advances power-up drop counter');
+
+    // 4) wave_cleared XP scales by credited kill share (2 credited of 3 total -> 60 of 90 XP).
+    bus.emit('run:waveCleared', { wave: 1, runWave: 1, completionKind: 'cohort', admitted: 3, killed: 3, starved: false });
+    const clearAward = awards.find((a) => a.reason === 'wave_cleared');
+    assert.ok(clearAward, 'wave clear with credited kills emits scaled wave_cleared XP');
+    assert.equal(clearAward.xp, 60, 'SWARM-TRUTH-1: wave_cleared XP scales by credited share (2/3 of 90)');
   } finally {
     survivalRewards.destroy();
     swarmDrops.destroy();

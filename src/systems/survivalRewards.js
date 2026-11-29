@@ -1,5 +1,5 @@
 // Survival score and salvage are separate entitlements. RunSession owns the wallet.
-import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { isPlayerCreditedKill, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { admitStuntThreat, threatReward } from '../combat/stuntScoring.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -93,19 +93,7 @@ function rewardCausePhrase(payload, victim, tick) {
 }
 
 function isPlayerAttributedKill(state, payload, victim) {
-  const playerId = state && state.playerId;
-  if (playerId == null) return false;
-  const killerId = payload && (payload.killerId ?? payload.provenance?.actorId);
-  if (killerId === playerId) return true;
-  if (killerId != null && state.entities && typeof state.entities.get === 'function') {
-    const killer = state.entities.get(killerId);
-    if (killer && (killer.ownerId === playerId || killer.data?.ownerId === playerId
-      || killer.data?.playerOwned === true || killer.data?.swarmDropTurret === true
-      || killer.data?.swarmFortify != null)) return true;
-  }
-  const onBody = victim ? readRecentImpulseProvenance(victim, state && state.tick) : null;
-  if (onBody && onBody.actorId === playerId) return true;
-  return false;
+  return isPlayerCreditedKill(state, payload, victim);
 }
 
 function liveRun(state) {
@@ -114,7 +102,8 @@ function liveRun(state) {
 }
 function freshRewards() {
   return { version: 2, wave: 0, deaths: {}, entitlements: {}, chips: {}, lastBankId: 0,
-    baseCash: 0, roundStyle: 0, stipendPaid: 0, clearedWaves: {}, admissionCounter: 0 };
+    baseCash: 0, roundStyle: 0, stipendPaid: 0, clearedWaves: {}, admissionCounter: 0,
+    waveTotalKills: 0, waveCreditedKills: 0 };
 }
 export const survivalRewards = {
   name: 'survivalRewards',
@@ -173,6 +162,7 @@ export const survivalRewards = {
     if (r.wave !== this._planWave) {
       r.wave = this._planWave; r.baseCash = 0; r.roundStyle = 0; r.stipendPaid = 0;
       r.plateKeptWave = 0;
+      r.waveTotalKills = 0; r.waveCreditedKills = 0;
       // Old pickups are rendered harmless at clear before these bounded per-round ledgers reset.
       r.deaths = {}; r.entitlements = {}; r.chips = {};
     }
@@ -209,6 +199,11 @@ export const survivalRewards = {
     const playerOwned = isPlayerAttributedKill(this.state, payload, victim);
     const causePhrase = rewardCausePhrase(payload, victim, this.state && this.state.tick);
     const swarm = isSwarmRuleset(run.ruleset);
+    r.waveTotalKills = (r.waveTotalKills || 0) + 1;
+    if (playerOwned) r.waveCreditedKills = (r.waveCreditedKills || 0) + 1;
+    // SWARM-TRUTH-1: in Swarm, pay XP, Scrap, chips, drops and chain ONLY when the root is the
+    // player (deliberate verb or assist chain within 3 hops / 4 s + 2 s tumbling).
+    if (swarm && !playerOwned) return;
     // Only player-caused room kills earn the 2.5x room-pay bonus and chain multiplier;
     // unowned accidents or self-destructs never grant unearned level-up XP in Swarm.
     const roomKill = swarm && playerOwned && ROOM_KILL_PHRASES.has(causePhrase);
@@ -219,9 +214,7 @@ export const survivalRewards = {
     // and a chain owned by some other state pay ×1.
     const chainMult = swarm && playerOwned && swarmChain.state === this.state ? swarmChain.livePayMultiplier() : 1;
     const payMult = swarmKillPayMultiplier(chainMult, roomKill ? SWARM_ROOM_KILL_PAY : 1);
-    const xp = (swarm && !playerOwned)
-      ? 0
-      : Math.round(killXpFor(victim.data?.level) * payMult) + (bossKill ? SWARM_BOSS_KILL_XP : 0);
+    const xp = Math.round(killXpFor(victim.data?.level) * payMult) + (bossKill ? SWARM_BOSS_KILL_XP : 0);
     const score = playerOwned ? threat.baseScore : 0;
     if (xp > 0 || score > 0) {
       this._emit('run:awardRequested', {
@@ -407,10 +400,28 @@ export const survivalRewards = {
     this._syncBanks(); this.sweepChips('round_clear');
     // The XP purse belongs to exactly the planned wave — a cleared receipt for a wave we
     // hold no live plan for still scores but invents no XP (CRU-014).
-    const xp = planned ? (this._plan?.rewards?.xp || 0) : 0;
+    const baseXp = planned ? (this._plan?.rewards?.xp || 0) : 0;
     // The zero-Scrap opening earns its floor-gun budget by clearing rounds (design/game/17 §3).
-    const credits = zeroStartSwarm && payload.completionKind === 'cohort' && payload.starved === false && payload.admitted > 0
+    const baseCredits = zeroStartSwarm && payload.completionKind === 'cohort' && payload.starved === false && payload.admitted > 0
       ? Math.round(SWARM_CLEAR_SCRAP_PER_ROUND * wave * this._creditScale(run)) : 0;
+    let xp = baseXp;
+    let credits = baseCredits;
+    if (isSwarmRuleset(run.ruleset)) {
+      // SWARM-TRUTH-1: scale wave_cleared XP (and clear Scrap) by the credited share of kills so
+      // passive idling or unattributed deaths can never level the pilot for doing nothing.
+      const objectiveClear = payload && (payload.completionKind === 'defend' || payload.completionKind === 'escort'
+        || payload.completionKind === 'nodes' || payload.completionKind === 'hold'
+        || payload.completionKind === 'collect' || payload.completionKind === 'reach')
+        && Number(payload.found) > 0;
+      if (!objectiveClear) {
+        const totalKills = Math.max(r.waveTotalKills || 0, Number(payload?.killed) || 0);
+        const creditedKills = Math.min(totalKills, r.waveCreditedKills || 0);
+        const creditShare = totalKills > 0 ? creditedKills / totalKills : 0;
+        xp = Math.round(baseXp * creditShare);
+        credits = Math.round(baseCredits * creditShare);
+      }
+      if (xp <= 0 && credits <= 0) return;
+    }
     this._emit('run:awardRequested', { xp, reason: 'wave_cleared', wave, ...(credits > 0 ? { credits } : {}) });
   },
   _onDeath() {
