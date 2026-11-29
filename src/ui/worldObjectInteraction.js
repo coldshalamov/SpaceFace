@@ -70,8 +70,10 @@ function workToolHint(state, label, directAction, touchText) {
 // bolted frame, a protected body or anything the latch refuses reads no rope verb at all.
 export function lineOwnsRightMouse(state) {
   if (!state || state.mode !== 'flight') return false;
-  const player = state.entities?.get?.(state.playerId) || state.player || null;
-  if (player?.tether?.active === true || player?.remoteMassline?.active === true) return true;
+  const entityPlayer = state.entities?.get?.(state.playerId) || null;
+  const player = state.player || null;
+  if (entityPlayer?.tether?.active === true || entityPlayer?.remoteMassline?.active === true
+      || player?.tether?.active === true || player?.remoteMassline?.active === true) return true;
   const selected = state.masslineAcquisition?.selected;
   if (!selected || selected.status !== 'ready' || selected.targetId == null) return false;
   const validUntil = Number(state.masslineAcquisition?.validUntil);
@@ -79,7 +81,7 @@ export function lineOwnsRightMouse(state) {
   return !Number.isFinite(validUntil) || validUntil >= now;
 }
 
-function ropeVerdictWord(state, entity, player) {
+export function ropeVerdictWord(state, entity, player) {
   const receipt = state && state.masslineAcquisition;
   const sel = receipt && receipt.selected;
   if (!entity || !sel || sel.status !== 'ready' || sel.targetId !== entity.id) return '';
@@ -445,6 +447,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   function onRightDown(e) {
     if (e.button !== 2) return;
     if (!acceptingInput()) return;
+    if (lineOwnsRightMouse(state)) return;
     insideCanvas = true;
     const pt = pointerPoint(e);
     if (pt) lastPoint = pt;
