@@ -32,6 +32,9 @@ const FRAGMENT_BUDGET_PERIOD_TICKS = 30;
 const FRAGMENT_RETIRE_PER_PASS = 4;
 const FRAGMENT_RETIRE_MAX_SPEED = 40;
 const FRAGMENT_SIGHT_MARGIN_WU = 120;
+const FRACTURE_SEARCHES_PER_TICK = 2;
+const FRACTURE_RETRY_BASE_S = 0.5;
+const FRACTURE_RETRY_MAX_S = 4;
 
 // A child may acquire a measured convex skin instead of its fallback ball. Bound both;
 // clearance against existing bodies below uses their actual native compound shapes.
@@ -65,11 +68,13 @@ function fracturePositions(state, registry, parent, pose, child, parentInertia) 
   for (const entity of entities) {
     if (entity === parent || entity.alive === false || entity.physicsBody === false || entity.collides === false) continue;
     const record = native?.records.get(entity.id);
-    const colliders = record?.entity === entity && record.body.isEnabled()
-      ? record.colliders.filter(c => c.isEnabled() && !c.isSensor()) : null;
-    if (colliders) {
+    if (record?.entity === entity && record.body.isEnabled()) {
+      // Reach first: the distance gate reads only the body pose and its whole-record bound, so
+      // the per-collider native enable/sensor reads are paid for nearby peers alone. Scanning
+      // every collider in the world on each fracture made one split cost tens of milliseconds.
       const at = record.body.translation();
       if (Math.hypot(at.x + origin.x - pose.pos.x, at.z + origin.z - pose.pos.z) > searchReach + articulatedColliderRadius(record)) continue;
+      const colliders = record.colliders.filter(c => c.isEnabled() && !c.isSensor());
       shapes += colliders.length;
       // Fresh per-call geometry: the additional rejection must not trust a stale
       // collector radius. Local offsets/rotations fit the compound sphere; skin
@@ -505,6 +510,7 @@ export const environmentMaterials = {
     const waiting = this._reactionWaiting || (this._reactionWaiting = []);
     waiting.length = 0;
     let jobs = 0;
+    let fractureSearches = 0;
     const drained = queue.length;
     for (let i = 0; i < drained; i++) {
       const job = queue[i];
@@ -522,10 +528,20 @@ export const environmentMaterials = {
       stampEnvironmentMaterial(body, job.material);
       const condition = body.data.materialCondition;
       if (condition.reacted) continue;
+      const splits = job.material === 'crystal' || job.material === 'rock' || job.material === 'calcite';
+      // A split searches the native world for clear room, which is the expensive part of a
+      // reaction. A fixed number of searches per tick keeps a chain of cracking rocks from
+      // landing on one step; the rest wait their turn in queue order.
+      if (splits && fractureSearches >= FRACTURE_SEARCHES_PER_TICK) { waiting.push(job); continue; }
       jobs++;
-      if (job.material === 'crystal' || job.material === 'rock' || job.material === 'calcite') {
+      if (splits) {
+        fractureSearches++;
         if (!this._fracture(body)) {
-          job.retryAt = num(state.simTime) + 0.5;
+          // A rock wedged in a pile has no room to split. Retry on a doubling simulation-time
+          // backoff instead of re-running the full search every half second for as long as
+          // the pile stands (one stuck rock used to search ~100 times in a round).
+          job.retries = (job.retries | 0) + 1;
+          job.retryAt = num(state.simTime) + Math.min(FRACTURE_RETRY_MAX_S, FRACTURE_RETRY_BASE_S * 2 ** (job.retries - 1));
           waiting.push(job);
           continue;
         }
