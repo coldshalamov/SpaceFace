@@ -246,14 +246,19 @@ test('ordered projectile sync retains plain mirrors while simultaneous guidance,
     owner.syncFromEntityLayers([], [plain, guided, oldLife, revised], 1);
     const retired = owner.records.get(oldLife.id);
     const plainRecord = owner.records.get(plain.id);
+    // Pin what reaches the native body, not how often the cheap mirror check runs: an unchanged
+    // round is never rewritten into its body; a teleported plain round is.
     const visited = [];
     const resync = owner._maybeResyncBodyPose;
     owner._maybeResyncBodyPose = function (record, entity) {
-      visited.push(entity.id);
-      return resync.call(this, record, entity);
+      const rewrote = resync.call(this, record, entity);
+      if (rewrote) visited.push(entity.id);
+      return rewrote;
     };
     owner.syncFromEntityLayers([], [plain, guided, oldLife, revised], 1);
-    assert.deepEqual(visited, [guided.id]);
+    assert.deepEqual(visited, [], 'unchanged rounds keep their native pose untouched');
+    assert.equal(owner.records.get(plain.id), plainRecord);
+    assert.equal(owner.records.get(oldLife.id), retired);
 
     visited.length = 0;
     plain.pos.x = 65;
@@ -262,7 +267,7 @@ test('ordered projectile sync retains plain mirrors while simultaneous guidance,
     revised.physicsBody.revision++;
     revised.physicsBody.radius = 9;
     owner.syncFromEntityLayers([], [plain, guided, nextLife, revised], 1);
-    assert.deepEqual(visited, [plain.id, guided.id]);
+    assert.deepEqual(visited, [plain.id], 'only the teleported plain round is rewritten');
     assert.equal(owner.records.get(plain.id), plainRecord);
     assert.equal(plainRecord.body.translation().x, 65);
     assert.equal(plainRecord.body.isCcdEnabled(), true);
@@ -326,6 +331,32 @@ test('the layered roster retains unchanged solid bodies and reconciles hull iden
     assert.equal(owner.attachments.get('line'), line);
   } finally {
     owner.dispose();
+  }
+});
+
+test('a plain native allocation failure is quarantined for retry; a native module trap stays fail-closed', async () => {
+  for (const [label, makeError, quarantined] of [
+    ['plain allocation failure', () => new Error('collider allocation refused'), true],
+    ['wasm trap', () => new WebAssembly.RuntimeError('unreachable'), false],
+  ]) {
+    const owner = await nativeOwner();
+    const rock = actor(1, true);
+    const previous = owner.world.createCollider;
+    owner.world.createCollider = function () { throw makeError(); };
+    try {
+      const sync = () => owner.syncFromEntityLayers([], [rock], 1, null, { requireDynamicMints: true });
+      if (quarantined) {
+        assert.doesNotThrow(sync, label);
+        assert.equal(owner._pendingNativeRebuilds.has(rock.id), true, `${label}: queued for the retry ladder`);
+      } else {
+        assert.throws(sync, WebAssembly.RuntimeError, `${label}: a torn native module is never stepped past`);
+        assert.equal(owner._pendingNativeRebuilds.has(rock.id), false, `${label}: never queued as one bad body`);
+      }
+      assert.equal(owner.records.has(rock.id), false, label);
+    } finally {
+      owner.world.createCollider = previous;
+      owner.dispose();
+    }
   }
 });
 

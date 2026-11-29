@@ -300,6 +300,13 @@ function markIsolatedNativeAllocationFailure(error) {
 function isIsolatedNativeAllocationFailure(error) {
   return ISOLATED_NATIVE_ALLOCATION_FAILURES.has(error);
 }
+// A WebAssembly trap (Rust panic, out-of-bounds) aborts the solver module part-way through a
+// mutation, so the world's arenas and the binding's borrow state can be torn. That is a broken
+// runtime, never one bad body: it is never quarantined and retried.
+function isNativeModuleTrap(error) {
+  return typeof WebAssembly !== 'undefined' && typeof WebAssembly.RuntimeError === 'function'
+    && error instanceof WebAssembly.RuntimeError;
+}
 
 export const PLAYER_CONTACT_RESPONSE_FRACTION = 0.1;
 export const PLAYER_CONTACT_MAX_CRUISE_FRACTION = 0.10;
@@ -3402,7 +3409,7 @@ export class Sg02DynamicBodyOwner {
         constructionWorld.removeRigidBody(body);
         partialBirthRemoved = true;
       }
-      if (!recovery && ((error === allocationFailure && !body) || partialBirthRemoved)) {
+      if (!recovery && !isNativeModuleTrap(error) && ((error === allocationFailure && !body) || partialBirthRemoved)) {
         markIsolatedNativeAllocationFailure(error);
       }
       throw error;
