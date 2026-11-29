@@ -4,7 +4,7 @@ import { mulberry32 } from '../src/core/rng.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/survivalArenas.js';
 import {
   createSwarmPressureState, noteSwarmPressureKills, pickSwarmArchetype, swarmPressureAt,
-  swarmReinforceDecision, swarmStreamSeed, tickSwarmPressureHold,
+  swarmReinforceDecision, swarmStreamSeed, tickSwarmPressureHold, SWARM_REINFORCE_SURGE_MAX, SWARM_ROSTER,
 } from '../src/data/swarmMode.js';
 import { planFoundryGeologyReserve, planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
 import { planSwarmTerrainStock } from '../src/systems/swarmArena.js';
@@ -13,7 +13,8 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { SWARM_DEBRIS_MAX } from '../src/systems/swarmArena.js';
 
 const arenaId = FOUNDRY_ARENA_ID;
-const options = { arenaId };
+// The older cases pin the forecast layer on its own; the batch floor has its own cases below.
+const options = { arenaId, coverEveryStreamFamily: false };
 const resolve = (wave, extra = {}) => planWave({
   arenaId, seed: 73311, wave, mode: 'swarm', swarmStake: 'ironbound', ...extra,
 });
@@ -350,4 +351,52 @@ test('every Swarm arena publishes bounded terrain refill stock for the reserve',
       && Number.isInteger(refillLimit) && refillLimit > 0 && refillLimit <= 20));
   }
   assert.deepEqual(planSwarmTerrainStock({ wave: 12 }), []);
+});
+
+test('every unlocked family holds one whole legal stream batch, so no stream pick can miss stock', () => {
+  let checkedPicks = 0;
+  for (const swarmStake of ['contender', 'ironbound']) {
+    for (const wave of [2, 3, 6, 7, 9, 12, 16, 20, 27, 32, 41]) {
+      for (const seed of [73311, 5, 918273]) {
+        const plan = planWave({ arenaId, seed, wave, mode: 'swarm', swarmStake });
+        const reserve = planFoundryVisualReserve(plan, { arenaId, seed });
+        const forecast = planFoundryVisualReserve(plan, { arenaId, seed, coverEveryStreamFamily: false });
+        const batch = reserve.worstStreamBatch;
+        assert.ok(batch <= SWARM_REINFORCE_SURGE_MAX);
+        const byId = new Map(reserve.rows.map((row) => [row.enemyId, row]));
+        const roster = plan.swarm.roster?.length ? plan.swarm.roster : SWARM_ROSTER;
+        const unlocked = roster.filter((entry) => (Number.isInteger(entry.fromWave) ? entry.fromWave
+          : SWARM_ROSTER.find((row) => row.enemyId === entry.enemyId)?.fromWave) <= wave);
+        assert.equal(reserve.unrepresentedStream.length, 0);
+        for (const { enemyId } of unlocked) {
+          const row = byId.get(enemyId);
+          assert.ok(row, `${enemyId} is stocked at R${wave}`);
+          assert.ok(row.warmCount >= row.scheduled + batch,
+            `${swarmStake} R${wave} ${enemyId}: ${row.warmCount} free roots cover ${row.scheduled} scheduled + a batch of ${batch}`);
+          assert.equal(row.batchDepth, batch);
+          // The stock is only claimable when the spawned hull selects this exact recipe.
+          assert.equal(representativeCombatRecipeForEntity(row.exemplar)?.key, row.key);
+          const before = forecast.rows.find((old) => old.enemyId === enemyId);
+          assert.ok(row.capacity >= (before?.capacity ?? 0), 'the floor never removes forecast stock');
+        }
+        // Whatever the stream actually rolls for its first twenty picks, that family's batch is on the shelf.
+        for (let index = 0; index < 20; index++) {
+          const pick = pickSwarmArchetype(wave, mulberry32(swarmStreamSeed(seed, wave, index))(), roster);
+          const row = byId.get(pick.enemyId);
+          assert.ok(row && row.warmCount - row.scheduled >= batch, `R${wave} pick ${index} ${pick.enemyId}`);
+          checkedPicks++;
+        }
+      }
+    }
+  }
+  assert.ok(checkedPicks > 1000);
+});
+
+test('the plan names the bodies it cannot stock instead of counting them covered', () => {
+  const plan = resolve(10);
+  const reserve = planFoundryVisualReserve(plan, { arenaId, seed: 73311 });
+  const special = plan.schedule.filter((entry) => entry.champion === true || entry.characterScoreId);
+  assert.ok(special.length > 0, 'round 10 fields a champion');
+  assert.equal(reserve.unstockedSpecial.reduce((sum, entry) => sum + entry.count, 0), reserve.unrepresentedScheduled);
+  assert.ok(reserve.unstockedSpecial.every((entry) => entry.champion || entry.characterScoreId));
 });

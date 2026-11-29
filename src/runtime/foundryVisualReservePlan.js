@@ -127,6 +127,7 @@ export function planFoundryGeologyReserve(carried = new Map(), {
  */
 export function planFoundryVisualReserve(plan, {
   arenaId, seed, allowKey = allowAll, carried = [], carriedSharesWaveBudget = true, bodyLimit = SWARM_SPAWN_CAP,
+  coverEveryStreamFamily = true,
 } = {}) {
   const swarm = plan?.swarm;
   if (typeof arenaId !== 'string' || !arenaId || plan?.mode !== SWARM_RULESET || plan.ok === false
@@ -238,6 +239,21 @@ export function planFoundryVisualReserve(plan, {
   const streamRoom = Math.min(freePhysicalSeats, Math.min(concurrent, legalCapacity) - waveCarried) - scheduled;
   const finiteRemainder = swarm.killTarget > 0 ? swarm.killTarget - scheduled : streamRoom;
   const surge = Math.min(SWARM_REINFORCE_SURGE_MAX, streamRoom, finiteRemainder);
+  // Any unlocked family can be the stream's next pick, and one pick arrives as one batch of
+  // up to `surge` bodies beside that family's scheduled bodies. A forecast of three picks
+  // left every other family one root deep, so its first batch built on glass. Every
+  // stream family therefore holds one whole legal batch; the builder fills these after
+  // the scheduled and forecast stock (`batchFloorCount` marks the roots this added).
+  if (surge > 0 && coverEveryStreamFamily) {
+    for (const row of stream) {
+      const floor = row.carried + row.scheduled + surge;
+      row.batchDepth = surge;
+      if (row.capacity < floor) {
+        row.batchFloorCount = floor - row.capacity;
+        row.capacity = floor;
+      }
+    }
+  }
   if (surge > 0 && Number.isInteger(seed)) {
     const newcomerId = swarm.newcomer?.enemyId;
     const heldRoster = newcomerId && plan.schedule.some((entry) => entry?.debut === true)
@@ -263,12 +279,21 @@ export function planFoundryVisualReserve(plan, {
   const result = [...rows.values()].map((row) => ({
     ...row,
     warmCount: row.capacity - row.carried,
+    // Idle roots the builder should restore after a batch claims them (one legal stream batch).
+    batchDepth: row.batchDepth ?? 0,
+    batchFloorCount: row.batchFloorCount ?? 0,
     // Upper bound for the ordinary refill's one-family crowd, not a forecast.
     streamCapacityGap: row.streamWeight > 0 ? Math.max(0, Math.min(concurrent, legalCapacity) - waveCapacity(row)) : 0,
   }));
   return {
     concurrent, legalCapacity, carriedCount, unrepresentedCarried, scheduled, uncoveredScheduled,
     unrepresentedScheduled, unrepresentedStream,
+    // Bodies this plan cannot stock at all: champion and character entries have no stock recipe.
+    unstockedSpecial: plan.schedule.filter((entry) => count(entry?.count) && entry.count > 0
+      && (entry.champion === true || Boolean(entry.characterScoreId)))
+      .map((entry) => ({ enemyId: entry.enemyId ?? null, count: entry.count, champion: entry.champion === true,
+        characterScoreId: entry.characterScoreId ?? null })),
+    worstStreamBatch: Math.max(0, surge),
     reserveCapacity: result.reduce((sum, row) => sum + row.capacity, 0),
     rows: result,
   };

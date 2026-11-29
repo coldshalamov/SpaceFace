@@ -370,6 +370,8 @@ export function createPictureFoundryStock({ renderer, scene, state, signal, buil
       if (disposed || typeof state.run?.arenaId !== 'string' || !state.run.arenaId || state.run.kind !== 'survival') return null;
       const visual = planFoundryVisualReserve(wavePlan, {
         arenaId: state.run.arenaId, seed, carried, carriedSharesWaveBudget,
+        // This lane refills from the advertised stream hint; the batch floor belongs to the main reserve.
+        coverEveryStreamFamily: false,
       });
       if (!visual) return null;
       const wave = wavePlan.swarm.wave;
