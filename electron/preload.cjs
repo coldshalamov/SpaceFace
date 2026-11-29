@@ -132,6 +132,8 @@ const SHELL_WORKSHOP_STATUS_CHANNEL = 'spaceface:workshop-status';
 const SHELL_WORKSHOP_PUBLISH_CHANNEL = 'spaceface:workshop-publish';
 const SHELL_WORKSHOP_SYNC_CHANNEL = 'spaceface:workshop-sync';
 const SHELL_PERF_METRICS_CHANNEL = 'spaceface:perf-metrics';
+const SHELL_SAVE_HITCH_REPORT_CHANNEL = 'spaceface:save-hitch-report';
+const SHELL_LIST_HITCH_REPORTS_CHANNEL = 'spaceface:list-hitch-reports';
 const SHELL_WINDOW_MODE_GET = 'spaceface:window-mode-get';
 const SHELL_WINDOW_MODE_SET = 'spaceface:window-mode-set';
 let prepareQuitHandler = null;
@@ -183,6 +185,17 @@ try {
     // Absent in the browser build (no spacefaceShell) — callers must feature-detect.
     perfMetrics() {
       return ipcRenderer.invoke(SHELL_PERF_METRICS_CHANNEL);
+    },
+    // Exactly {filename,json} crosses; the shell owns the save directory and validates the basename.
+    saveHitchReport(payload) {
+      const safe = payload && typeof payload === 'object' ? {
+        filename: typeof payload.filename === 'string' ? payload.filename.slice(0, 160) : '',
+        json: typeof payload.json === 'string' ? payload.json : '',
+      } : { filename: '', json: '' };
+      return ipcRenderer.invoke(SHELL_SAVE_HITCH_REPORT_CHANNEL, safe);
+    },
+    listHitchReports() {
+      return ipcRenderer.invoke(SHELL_LIST_HITCH_REPORTS_CHANNEL);
     },
     getWindowMode() {
       return ipcRenderer.invoke(SHELL_WINDOW_MODE_GET);

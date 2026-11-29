@@ -22,6 +22,10 @@ const FRAME_FIELDS = Object.freeze([
   'rawFrameDtMs',    // rAF delta BEFORE the loop's 0.25 s clamp — FPS/hitch truth
   'callbackMs',      // whole rAF callback JS time
   'presentMs',       // registry.renderUpdate (render JS) time
+  'renderMs',        // render lane inside presentation
+  'uiMs',            // UI lane inside presentation
+  'vfxMs',           // VFX lane inside presentation
+  'feelMs',          // feel/camera lane inside presentation
   'steps',           // sim steps this frame
   'simTimeS',        // authoritative sim time at present
   'tick',            // authoritative tick at present
@@ -48,7 +52,14 @@ const FRAME_FIELDS = Object.freeze([
   'heldMs',          // wall duration of the current held streak (a 2.6 s callback is 2600 ms)
   'drawCalls',
   'trianglesK',
+  'entityCount',
+  'shipCount',
+  'spawnsPerSec',
+  'killsPerSec',
+  'programCount',
   'heapMB',
+  'hostMemoryMB',
+  'recorderCostMs',
   'allocBytesPerSec',
   'popIn',           // visible-unready drawables (residency), 0 when the probe is absent
   'poseSourceCode',  // 1 mirrored / 2 presented (legend in the export)
@@ -63,6 +74,7 @@ const REPLY_FIELDS = Object.freeze([
 ]);
 
 const HELD_SPEED = 5;              // wu/s — below this a still pose is not a freeze
+const WORKER_REPLY_GAP_EVENT_MS = 250; // a gap this long is hitch evidence, not ordinary cadence
 const HELD_EPSILON_WU = 0.001;
 
 function nowMs() {
@@ -392,7 +404,11 @@ export function ensureFrameTruth(state) {
     if (!sample) return;
     const wall = Number.isFinite(sample.wallMs) ? sample.wallMs : nowMs();
     if (recorder.lastReplyWallMs >= 0) {
-      ringPush(recorder.replyIntervals, { ms: Math.max(0, wall - recorder.lastReplyWallMs) });
+      const intervalMs = Math.max(0, wall - recorder.lastReplyWallMs);
+      ringPush(recorder.replyIntervals, { ms: intervalMs });
+      if (intervalMs >= WORKER_REPLY_GAP_EVENT_MS) {
+        recorder.noteEvent('workerReplyGap', { gapMs: intervalMs });
+      }
     }
     recorder.lastReplyWallMs = wall;
     ringPush(recorder.replies, {
@@ -525,6 +541,10 @@ export function ensureFrameTruth(state) {
     values.rawFrameDtMs = Number.isFinite(rawDtMs) ? rawDtMs : frameDtMs;
     values.callbackMs = sample.callbackMs;
     values.presentMs = sample.presentMs;
+    values.renderMs = sample.renderMs;
+    values.uiMs = sample.uiMs;
+    values.vfxMs = sample.vfxMs;
+    values.feelMs = sample.feelMs;
     values.steps = sample.steps;
     values.simTimeS = sample.simTimeS;
     values.tick = sample.tick;
@@ -553,7 +573,14 @@ export function ensureFrameTruth(state) {
     values.heldMs = recorder.heldWallMs;
     values.drawCalls = sample.drawCalls;
     values.trianglesK = sample.trianglesK;
+    values.entityCount = sample.entityCount;
+    values.shipCount = sample.shipCount;
+    values.spawnsPerSec = sample.spawnsPerSec;
+    values.killsPerSec = sample.killsPerSec;
+    values.programCount = sample.programCount;
     values.heapMB = heapMB;
+    values.hostMemoryMB = sample.hostMemoryMB;
+    values.recorderCostMs = sample.recorderCostMs;
     values.allocBytesPerSec = allocBytesPerSec;
     values.popIn = sample.popIn;
     values.poseSourceCode = codeFor(POSE_SOURCE_CODES, recorder.lastPoseSource);

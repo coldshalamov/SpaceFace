@@ -18,7 +18,7 @@
 // It never changes the frame cap, never pauses, never reads GPU timers. Everything is sampled in
 // the page and drained to <out>/raw.ndjson every 20 s, so a killed run still reports. Screenshots
 // and owner scans are stamped; the frame statistics are given with and without those windows.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -726,6 +726,8 @@ try {
     report.times.launchToFirstControlS = +(((report.times.playToControl.movedS ?? report.times.playToControl.liveS ?? NaN) * 1000 + (launchAt - report.times.launchedAt)) / 1000).toFixed(2);
     report.configInFlight = await readConfig();
     await shot(`round-${START_ROUND}-start`, { wave: START_ROUND });
+    const swarmControlAt = Date.now();
+    let hitchCaptureRequested = false; let hitchCaptureResult = null;
     let waveSince = Date.now(); let lastWave = null; let lastPhase = null; let cards = 0; let ended = 'wall cap'; let runOvers = 0; let lastCardShot = 0; let lastDraftShot = 0;
     while (Date.now() < wallCap) {
       const st = await status();
@@ -765,9 +767,31 @@ try {
         continue;
       }
       pilot.fly(st);
+      if (!hitchCaptureRequested && Date.now() - swarmControlAt > 8000) {
+        hitchCaptureRequested = true;
+        hitchCaptureResult = await page.evaluate(async () => {
+          if (typeof window.SF?.hitchReportNow === 'function') return window.SF.hitchReportNow('probe-manual');
+          if (window.__SF_HITCH_RECORDER__ && typeof window.__SF_HITCH_RECORDER__.capture === 'function') {
+            return window.__SF_HITCH_RECORDER__.capture('probe-manual');
+          }
+          return { ok: false, error: 'hitch recorder missing' };
+        }).catch((error) => ({ ok: false, error: String(error).slice(0, 200) }));
+        if (hitchCaptureResult?.ok === true && typeof hitchCaptureResult.path === 'string') {
+          try {
+            const evidencePath = path.join(OUT, path.basename(hitchCaptureResult.path));
+            copyFileSync(hitchCaptureResult.path, evidencePath);
+            hitchCaptureResult.evidencePath = evidencePath;
+          } catch (error) {
+            hitchCaptureResult.copyError = String(error && error.message || error).slice(0, 160);
+          }
+        }
+        report.hitchCapture = hitchCaptureResult;
+        mark('hitch-capture', { ok: hitchCaptureResult?.ok === true, path: hitchCaptureResult?.path || null, backend: hitchCaptureResult?.backend || null });
+      }
       await periodic(st);
       await sleep(150);
     }
+    report.hitchCapture = hitchCaptureResult;
     report.swarm = { ended, cards, runOversUnplanned: runOvers, reachedWave: lastWave, pilot: pilot.counts, playedS: Math.round((Date.now() - t0) / 1000) };
     mark('swarm-main-ended', report.swarm);
     await drain();

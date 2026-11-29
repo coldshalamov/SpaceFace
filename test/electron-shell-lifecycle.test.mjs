@@ -955,8 +955,10 @@ test('main accepts only the documented quit send channel and invoke IPC set', as
   assert.deepEqual([...h.ipcHandlers.keys()].sort(), [
     'spaceface:achievement-unlock',
     'spaceface:build-info',
+    'spaceface:list-hitch-reports',
     'spaceface:perf-metrics',
     'spaceface:save-clip',
+    'spaceface:save-hitch-report',
     'spaceface:steam-status',
     'spaceface:window-mode-get',
     'spaceface:window-mode-set',
@@ -1010,7 +1012,7 @@ test('preload exposes one monotonic one-way subscription and replays the latest 
   assert.deepEqual(Object.keys(lifecycle), ['subscribe', 'quit']);
   assert.deepEqual(
     Object.keys(h.exposed.get('spacefaceShell')),
-    ['quit', 'onPrepareQuit', 'saveClip', 'buildInfo', 'unlockAchievement', 'steamStatus', 'workshopStatus', 'workshopPublish', 'workshopSync', 'perfMetrics', 'getWindowMode', 'setWindowMode'],
+    ['quit', 'onPrepareQuit', 'saveClip', 'buildInfo', 'unlockAchievement', 'steamStatus', 'workshopStatus', 'workshopPublish', 'workshopSync', 'perfMetrics', 'saveHitchReport', 'listHitchReports', 'getWindowMode', 'setWindowMode'],
   );
   assert.equal(typeof h.exposed.get('spacefaceQuit'), 'function');
 
@@ -1047,6 +1049,9 @@ test('preload exposes one monotonic one-way subscription and replays the latest 
   shell.workshopStatus();
   shell.workshopPublish('pack.' + 'x'.repeat(90));
   shell.workshopSync();
+  shell.perfMetrics();
+  shell.saveHitchReport({ filename: 'hitch-test.json', json: '{}', ignored: true });
+  shell.listHitchReports();
   assert.deepEqual(h.invocations(), [
     ['spaceface:save-clip', { filename: 'clip.gif', bytesB64: 'QUJD' }],
     ['spaceface:build-info', undefined],
@@ -1055,5 +1060,8 @@ test('preload exposes one monotonic one-way subscription and replays the latest 
     ['spaceface:workshop-status', undefined],
     ['spaceface:workshop-publish', { modId: ('pack.' + 'x'.repeat(90)).slice(0, 80) }],
     ['spaceface:workshop-sync', undefined],
+    ['spaceface:perf-metrics', undefined],
+    ['spaceface:save-hitch-report', { filename: 'hitch-test.json', json: '{}' }],
+    ['spaceface:list-hitch-reports', undefined],
   ]);
 });

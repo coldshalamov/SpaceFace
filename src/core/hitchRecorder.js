@@ -1,0 +1,562 @@
+// HITCH-RECORDER-1: owner-savable hitch reports built on the always-on frame-truth ring.
+// The per-frame path is intentionally tiny: update O(1) counters, compare two numbers, and
+// occasionally notice a shader-program count change. Report assembly/JSON/storage is rare.
+
+import { setHitchTelemetrySink } from './hitchTelemetry.js';
+
+export const HITCH_TRIGGER_MS = 750;
+export const HITCH_AUTOSAVE_RATE_LIMIT_MS = 20_000;
+export const HITCH_REPORT_SCHEMA = 'spaceface.hitchReport.v1';
+export const HITCH_BROWSER_REPORT_LIMIT = 3;
+
+const COST_RING_SIZE = 1800;
+const HOST_MEMORY_POLL_MS = 1000;
+const REPORT_MAX_BROWSER_CHARS = 12 * 1024 * 1024;
+
+function nowMs() {
+  return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
+    ? performance.now() : Date.now();
+}
+
+function percentile(sorted, q) {
+  if (!sorted.length) return 0;
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))];
+}
+
+function reportFilename(date = new Date()) {
+  return `hitch-${date.toISOString().replace(/[:.]/g, '-')}.json`;
+}
+
+function safeString(value, max = 160) {
+  return typeof value === 'string' ? value.slice(0, max) : null;
+}
+
+function sanitizeDetail(kind, detail) {
+  if (!detail || typeof detail !== 'object') return null;
+  const out = {};
+  for (const [key, value] of Object.entries(detail)) {
+    if (Number.isFinite(value)) out[key] = value;
+    else if (typeof value === 'string') out[key] = value.slice(0, 160);
+    else if (typeof value === 'boolean' || value == null) out[key] = value;
+  }
+  if (kind === 'long-animation-frame' && Array.isArray(detail.scripts)) {
+    out.scripts = detail.scripts.slice(0, 3).map((script) => ({
+      duration: Number.isFinite(script?.duration) ? script.duration : 0,
+      invoker: safeString(script?.invoker, 120),
+      sourceURL: safeString(script?.sourceURL, 160),
+    }));
+  }
+  return out;
+}
+
+function browserDb(win) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const request = win.indexedDB.open('spaceface-hitch-reports', 1);
+    request.onupgradeneeded = () => {
+      try { request.result.createObjectStore('reports', { keyPath: 'id' }); } catch (_) { /* exists */ }
+    };
+    request.onsuccess = () => { settled = true; resolve(request.result); };
+    request.onerror = () => { if (!settled) reject(request.error || new Error('indexedDB open failed')); };
+    request.onblocked = () => { if (!settled) reject(new Error('indexedDB open blocked')); };
+  });
+}
+
+function transactionDone(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('indexedDB transaction failed'));
+    tx.onabort = () => reject(tx.error || new Error('indexedDB transaction aborted'));
+  });
+}
+
+async function idbStoreReport(win, record) {
+  const db = await browserDb(win);
+  try {
+    const tx = db.transaction('reports', 'readwrite');
+    tx.objectStore('reports').put(record);
+    await transactionDone(tx);
+    const keys = await new Promise((resolve, reject) => {
+      const read = db.transaction('reports', 'readonly').objectStore('reports').getAllKeys();
+      read.onsuccess = () => resolve(read.result || []);
+      read.onerror = () => reject(read.error || new Error('indexedDB keys failed'));
+    });
+    keys.sort();
+    if (keys.length > HITCH_BROWSER_REPORT_LIMIT) {
+      const trim = db.transaction('reports', 'readwrite');
+      const store = trim.objectStore('reports');
+      for (const key of keys.slice(0, keys.length - HITCH_BROWSER_REPORT_LIMIT)) store.delete(key);
+      await transactionDone(trim);
+    }
+  } finally {
+    try { db.close(); } catch (_) { /* already closing */ }
+  }
+}
+
+function idbListReports(win) {
+  return browserDb(win).then((db) => new Promise((resolve, reject) => {
+    const read = db.transaction('reports', 'readonly').objectStore('reports').getAll();
+    read.onsuccess = () => {
+      try { db.close(); } catch (_) { /* closed */ }
+      resolve((read.result || []).sort((a, b) => String(a.id).localeCompare(String(b.id))));
+    };
+    read.onerror = () => {
+      try { db.close(); } catch (_) { /* closed */ }
+      reject(read.error || new Error('indexedDB read failed'));
+    };
+  }));
+}
+
+function localStorageStoreReport(win, record) {
+  const indexKey = 'sf.hitchReports.index';
+  const key = `sf.hitchReport.${record.id}`;
+  let index = [];
+  try { index = JSON.parse(win.localStorage.getItem(indexKey) || '[]'); } catch (_) { index = []; }
+  if (!Array.isArray(index)) index = [];
+  index = index.filter((id) => id !== record.id);
+  index.push(record.id);
+  while (index.length > HITCH_BROWSER_REPORT_LIMIT) {
+    const old = index.shift();
+    try { win.localStorage.removeItem(`sf.hitchReport.${old}`); } catch (_) { /* storage gated */ }
+  }
+  win.localStorage.setItem(key, record.text);
+  win.localStorage.setItem(indexKey, JSON.stringify(index));
+}
+
+function localStorageListReports(win) {
+  const out = [];
+  let index = [];
+  try { index = JSON.parse(win.localStorage.getItem('sf.hitchReports.index') || '[]'); } catch (_) { index = []; }
+  if (!Array.isArray(index)) return out;
+  for (const id of index) {
+    try {
+      const text = win.localStorage.getItem(`sf.hitchReport.${id}`);
+      if (!text) continue;
+      let report = null;
+      try { report = JSON.parse(text); } catch (_) { report = null; }
+      out.push({ id, capturedAtIso: report?.capturedAtIso || null, reason: report?.reason || null, bytes: text.length, report });
+    } catch (_) { /* one corrupt row does not hide the others */ }
+  }
+  return out;
+}
+
+async function storeBrowserReport(win, record) {
+  if (record.text.length > REPORT_MAX_BROWSER_CHARS) {
+    throw new Error(`hitch report too large for browser storage (${record.text.length} chars)`);
+  }
+  if (win.indexedDB && typeof win.indexedDB.open === 'function') {
+    try {
+      await idbStoreReport(win, record);
+      return { ok: true, backend: 'indexeddb', id: record.id, bytes: record.text.length };
+    } catch (_) { /* fall through to localStorage */ }
+  }
+  try {
+    localStorageStoreReport(win, record);
+    return { ok: true, backend: 'localstorage', id: record.id, bytes: record.text.length };
+  } catch (error) {
+    return { ok: false, backend: 'browser', error: String(error && error.message || error).slice(0, 160) };
+  }
+}
+
+async function listBrowserReports(win) {
+  if (win.indexedDB && typeof win.indexedDB.open === 'function') {
+    try {
+      const rows = await idbListReports(win);
+      if (rows.length) {
+        return rows.slice(-HITCH_BROWSER_REPORT_LIMIT).map((row) => {
+          let report = null;
+          try { report = JSON.parse(row.text); } catch (_) { report = null; }
+          return {
+            id: row.id,
+            capturedAtIso: row.capturedAtIso || report?.capturedAtIso || null,
+            reason: row.reason || report?.reason || null,
+            bytes: row.bytes || row.text?.length || 0,
+            backend: 'indexeddb',
+            report,
+          };
+        });
+      }
+    } catch (_) { /* localStorage may still carry a fallback report */ }
+  }
+  return localStorageListReports(win).map((row) => ({ ...row, backend: 'localstorage' }));
+}
+
+export function ensureHitchRecorder(state, options = {}) {
+  if (state && state.hitchRecorder && state.hitchRecorder.__spacefaceHitchRecorderV1) {
+    return state.hitchRecorder;
+  }
+  if (!state || typeof state !== 'object') throw new TypeError('ensureHitchRecorder requires state');
+  const frameTruth = options.frameTruth || state.frameTruth;
+  if (!frameTruth) throw new TypeError('ensureHitchRecorder requires state.frameTruth');
+  const bus = options.bus || state.bus || null;
+  const win = options.windowTarget || (typeof window !== 'undefined' ? window : null);
+  const shell = options.shell || (win && win.spacefaceShell) || null;
+  const clock = typeof options.nowMs === 'function' ? options.nowMs : nowMs;
+
+  const costValues = new Float64Array(COST_RING_SIZE);
+  let costHead = 0;
+  let costCount = 0;
+  let costTotal = 0;
+  let costMax = 0;
+  let lastCostMs = 0;
+
+  let lastAutoSaveAtMs = -Infinity;
+  let lastManualSaveAtMs = -Infinity;
+  let captureInFlight = null;
+  let captureCount = 0;
+  let lastSaveResult = null;
+  let lastProgramCount = -1;
+  let hostMemoryMB = 0;
+  let hostMemoryLastPollAtMs = -Infinity;
+  let hostMemoryPollPending = false;
+  let spawnSecond = -1;
+  let killSecond = -1;
+  let spawnCount = 0;
+  let killCount = 0;
+  let spawnLastCompleted = 0;
+  let killLastCompleted = 0;
+  let shipCountEstimate = 0;
+  let shipCountLastScanAtMs = -Infinity;
+  let destroyed = false;
+  const listeners = [];
+  const observers = [];
+
+  function pushCost(ms) {
+    if (!Number.isFinite(ms) || ms < 0) return;
+    if (costCount === COST_RING_SIZE) costTotal -= costValues[costHead];
+    else costCount++;
+    costValues[costHead] = ms;
+    costTotal += ms;
+    costHead = (costHead + 1) % COST_RING_SIZE;
+    lastCostMs = ms;
+    if (ms > costMax) costMax = ms;
+  }
+
+  function costReport() {
+    const values = [];
+    const start = (costHead - costCount + COST_RING_SIZE) % COST_RING_SIZE;
+    for (let i = 0; i < costCount; i++) values.push(costValues[(start + i) % COST_RING_SIZE]);
+    values.sort((a, b) => a - b);
+    const p95 = percentile(values, 0.95);
+    return {
+      framesMeasured: costCount,
+      meanMs: costCount ? costTotal / costCount : 0,
+      p50Ms: percentile(values, 0.5),
+      p95Ms: p95,
+      maxMs: costMax,
+      lastMs: lastCostMs,
+      budgetMs: 0.1,
+      withinBudget: costCount ? p95 < 0.1 : null,
+    };
+  }
+
+  function noteLifecycle(spawn, count) {
+    const second = Math.floor(clock() / 1000);
+    if (spawn) {
+      if (spawnSecond !== second) { spawnLastCompleted = spawnSecond < 0 ? 0 : spawnCount; spawnSecond = second; spawnCount = 0; }
+      spawnCount += count;
+    } else {
+      if (killSecond !== second) { killLastCompleted = killSecond < 0 ? 0 : killCount; killSecond = second; killCount = 0; }
+      killCount += count;
+    }
+  }
+
+  function rollRateCounters(now) {
+    const second = Math.floor(now / 1000);
+    if (spawnSecond >= 0 && second !== spawnSecond) {
+      spawnLastCompleted = second === spawnSecond + 1 ? spawnCount : 0;
+      spawnCount = 0;
+      spawnSecond = second;
+    }
+    if (killSecond >= 0 && second !== killSecond) {
+      killLastCompleted = second === killSecond + 1 ? killCount : 0;
+      killCount = 0;
+      killSecond = second;
+    }
+  }
+
+  function scanShipCount(now) {
+    shipCountLastScanAtMs = now;
+    let count = 0;
+    if (state.entities && typeof state.entities.values === 'function') {
+      for (const entity of state.entities.values()) {
+        if (entity && entity.type === 'ship' && entity.alive !== false) count++;
+      }
+    } else if (Array.isArray(state.entityList)) {
+      for (const entity of state.entityList) {
+        if (entity && entity.type === 'ship' && entity.alive !== false) count++;
+      }
+    }
+    shipCountEstimate = count;
+  }
+
+  function noteShipDelta(payload, sign) {
+    const receipts = Array.isArray(payload?.receipts) ? payload.receipts : null;
+    if (!receipts) return;
+    for (const receipt of receipts) {
+      if (receipt && receipt.type === 'ship') shipCountEstimate = Math.max(0, shipCountEstimate + sign);
+    }
+  }
+
+  function subscribeBus() {
+    if (!bus || typeof bus.on !== 'function') return;
+    const onSpawn = (payload) => {
+      noteLifecycle(true, Number.isFinite(payload?.count) ? payload.count : 1);
+      noteShipDelta(payload, +1);
+    };
+    const onKill = (payload) => {
+      noteLifecycle(false, Number.isFinite(payload?.count) ? payload.count : 1);
+      noteShipDelta(payload, -1);
+    };
+    try {
+      const offSpawn = bus.on('entity:spawnedBatch', onSpawn);
+      const offKill = bus.on('entity:destroyedBatch', onKill);
+      if (typeof offSpawn === 'function') listeners.push(offSpawn);
+      if (typeof offKill === 'function') listeners.push(offKill);
+    } catch (_) { /* lifecycle rates are optional evidence */ }
+  }
+
+  function installObservers() {
+    if (!win || typeof win.addEventListener !== 'function') return;
+    const keydown = (event) => {
+      if (!event.ctrlKey || !event.shiftKey || event.altKey) return;
+      const key = typeof event.key === 'string' ? event.key.toLowerCase() : '';
+      if (key !== 'h') return;
+      event.preventDefault();
+      void recorder.capture('manual-hotkey');
+    };
+    win.addEventListener('keydown', keydown, { capture: true });
+    listeners.push(() => win.removeEventListener('keydown', keydown, { capture: true }));
+
+    const visibility = () => frameTruth.noteEvent('visibility', { state: win.document?.visibilityState || null });
+    const focus = () => frameTruth.noteEvent('focus', { focused: true });
+    const blur = () => frameTruth.noteEvent('focus', { focused: false });
+    try {
+      win.document?.addEventListener('visibilitychange', visibility);
+      win.addEventListener('focus', focus);
+      win.addEventListener('blur', blur);
+      listeners.push(() => win.document?.removeEventListener('visibilitychange', visibility));
+      listeners.push(() => win.removeEventListener('focus', focus));
+      listeners.push(() => win.removeEventListener('blur', blur));
+    } catch (_) { /* page lifecycle notes are optional */ }
+
+    if (typeof win.PerformanceObserver === 'function') {
+      const supported = Array.isArray(win.PerformanceObserver.supportedEntryTypes)
+        ? win.PerformanceObserver.supportedEntryTypes : [];
+      for (const type of ['longtask', 'long-animation-frame', 'gc']) {
+        if (!supported.includes(type)) continue;
+        try {
+          const observer = new win.PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              const eventWallMs = Number.isFinite(entry.startTime)
+                ? entry.startTime - frameTruth.startedAtMs : null;
+              frameTruth.noteEvent(type, sanitizeDetail(type, {
+                wallMs: eventWallMs,
+                wallEpochMs: Number.isFinite(eventWallMs) ? frameTruth.startedAtEpochMs + eventWallMs : null,
+                name: entry.name,
+                startMs: entry.startTime,
+                durationMs: entry.duration,
+                blockingDurationMs: entry.blockingDuration,
+                scripts: entry.scripts,
+              }));
+            }
+          });
+          observer.observe({ type, buffered: true });
+          observers.push(observer);
+        } catch (_) { /* some builds list a type but reject buffered observation */ }
+      }
+    }
+  }
+
+  function noteTelemetry(kind, detail) {
+    if (!kind) return;
+    const clean = sanitizeDetail(kind, detail);
+    if (clean && Number.isFinite(clean.telemetryPerformanceMs)) {
+      // Boot-time producers can emit before the loop mints frame truth. Both clocks share
+      // performance.now()'s origin, so the event keeps its real (often negative) position
+      // instead of falsely clustering at the recorder's birth.
+      clean.wallMs = clean.telemetryPerformanceMs - frameTruth.startedAtMs;
+      clean.wallEpochMs = frameTruth.startedAtEpochMs + clean.wallMs;
+    }
+    frameTruth.noteEvent(kind, clean);
+  }
+
+  function pollHostMemory(now) {
+    if (!shell || typeof shell.perfMetrics !== 'function') return;
+    if (hostMemoryPollPending || now - hostMemoryLastPollAtMs < HOST_MEMORY_POLL_MS) return;
+    hostMemoryLastPollAtMs = now;
+    hostMemoryPollPending = true;
+    Promise.resolve()
+      .then(() => shell.perfMetrics())
+      .then((rows) => {
+        if (Array.isArray(rows)) {
+          const kib = rows.reduce((sum, row) => sum + (Number.isFinite(row?.workingSetKiB) ? row.workingSetKiB : 0), 0);
+          if (kib > 0) hostMemoryMB = kib / 1024;
+        }
+      })
+      .catch(() => {})
+      .finally(() => { hostMemoryPollPending = false; });
+  }
+
+  async function writeReport(filename, text, meta) {
+    if (shell && typeof shell.saveHitchReport === 'function') {
+      const result = await shell.saveHitchReport({ filename, json: text });
+      if (result && result.ok) return { ...result, backend: 'electron' };
+      return { ok: false, backend: 'electron', error: safeString(result && result.error) || 'shell write failed' };
+    }
+    if (!win) return { ok: false, backend: 'none', error: 'no browser window or Electron shell' };
+    return storeBrowserReport(win, { id: filename, text, capturedAtIso: meta.capturedAtIso, reason: meta.reason, bytes: text.length });
+  }
+
+  const recorder = {
+    __spacefaceHitchRecorderV1: true,
+    triggerMs: HITCH_TRIGGER_MS,
+    autoSaveRateLimitMs: HITCH_AUTOSAVE_RATE_LIMIT_MS,
+
+    noteRingIngestCost(ms) {
+      pushCost(ms);
+    },
+
+    observeFrame(sample, nowOverride) {
+      if (destroyed || !sample) return;
+      const started = Number.isFinite(nowOverride) ? nowOverride : clock();
+      rollRateCounters(started);
+      pollHostMemory(started);
+      if (!(shell && typeof shell.perfMetrics === 'function') && Number.isFinite(sample.heapMB)) {
+        hostMemoryMB = sample.heapMB;
+      } else if (!(hostMemoryMB > 0) && Number.isFinite(sample.heapMB)) {
+        hostMemoryMB = sample.heapMB;
+      }
+      sample.spawnsPerSec = Math.max(spawnCount, spawnLastCompleted);
+      sample.killsPerSec = Math.max(killCount, killLastCompleted);
+      sample.hostMemoryMB = hostMemoryMB;
+      sample.recorderCostMs = lastCostMs;
+      const entities = state.entities && typeof state.entities.size === 'number'
+        ? state.entities.size
+        : (Array.isArray(state.entityList) ? state.entityList.length : 0);
+      sample.entityCount = entities;
+      if (started - shipCountLastScanAtMs >= 1000) scanShipCount(started);
+      sample.shipCount = shipCountEstimate;
+      const programs = Number.isFinite(sample.programCount) ? sample.programCount : 0;
+      if (lastProgramCount >= 0 && programs > lastProgramCount) {
+        frameTruth.noteEvent('shaderProgramLink', { count: programs - lastProgramCount, total: programs });
+      }
+      if (programs > 0 || lastProgramCount < 0) lastProgramCount = programs;
+
+      const hitchMs = Math.max(
+        Number.isFinite(sample.rawFrameDtMs) ? sample.rawFrameDtMs : 0,
+        Number.isFinite(sample.callbackMs) ? sample.callbackMs : 0,
+      );
+      if (hitchMs >= HITCH_TRIGGER_MS && started - lastAutoSaveAtMs >= HITCH_AUTOSAVE_RATE_LIMIT_MS) {
+        lastAutoSaveAtMs = started;
+        // Let this callback finish ingesting the hitch frame before the rare export copies the ring.
+        setTimeout(() => { void recorder.capture('auto-frame-over-750ms', { frameMs: hitchMs, wallMs: sample.wallMs }); }, 0);
+      }
+      sample.recorderCostMs = lastCostMs;
+    },
+
+    async capture(reason = 'manual', trigger = null) {
+      if (captureInFlight) return captureInFlight;
+      const startedAt = clock();
+      if (reason === 'manual-hotkey') {
+        if (startedAt - lastManualSaveAtMs < 1000) return { ok: false, skipped: 'manual-rate-limit' };
+        lastManualSaveAtMs = startedAt;
+      }
+      const capturedAt = new Date();
+      const filename = reportFilename(capturedAt);
+      captureInFlight = (async () => {
+        try {
+          const extra = {
+            hitch: {
+              schema: HITCH_REPORT_SCHEMA,
+              reason,
+              trigger,
+              capturedAtIso: capturedAt.toISOString(),
+              cost: costReport(),
+            },
+          };
+          const frameTrace = frameTruth.exportJSON({ download: false, extra });
+          const report = {
+            schema: HITCH_REPORT_SCHEMA,
+            capturedAtIso: capturedAt.toISOString(),
+            reason,
+            trigger,
+            filename,
+            recorderCost: costReport(),
+            frameTruth: frameTrace,
+          };
+          const text = JSON.stringify(report);
+          const result = await writeReport(filename, text, report);
+          captureCount++;
+          lastSaveResult = { ...result, filename, capturedAtIso: report.capturedAtIso, reason };
+          if (result && result.ok) {
+            frameTruth.noteEvent('hitchReportSaved', {
+              reason, filename, backend: result.backend || null, bytes: result.bytes || text.length,
+            });
+            if (bus && typeof bus.emit === 'function') {
+              bus.emit('toast', { text: 'Hitch recorded', kind: 'good', ttl: 2.2 });
+            }
+          } else if (bus && typeof bus.emit === 'function') {
+            bus.emit('toast', { text: 'Hitch record failed', kind: 'warn', ttl: 3.2 });
+          }
+          return lastSaveResult;
+        } catch (error) {
+          lastSaveResult = { ok: false, filename, error: String(error && error.message || error).slice(0, 240) };
+          if (bus && typeof bus.emit === 'function') {
+            bus.emit('toast', { text: 'Hitch record failed', kind: 'warn', ttl: 3.2 });
+          }
+          return lastSaveResult;
+        } finally {
+          captureInFlight = null;
+        }
+      })();
+      return captureInFlight;
+    },
+
+    async hitchReports() {
+      if (shell && typeof shell.listHitchReports === 'function') {
+        try {
+          const rows = await shell.listHitchReports();
+          if (Array.isArray(rows)) return rows;
+        } catch (_) { /* fall through to browser storage */ }
+      }
+      return win ? listBrowserReports(win) : [];
+    },
+
+    stats() {
+      return {
+        cost: costReport(),
+        captureCount,
+        lastSaveResult,
+        autoSaveArmed: Number.isFinite(lastAutoSaveAtMs),
+        hostMemoryMB,
+      };
+    },
+
+    destroy() {
+      destroyed = true;
+      for (const off of listeners.splice(0)) {
+        try { off(); } catch (_) { /* teardown best effort */ }
+      }
+      for (const observer of observers.splice(0)) {
+        try { observer.disconnect(); } catch (_) { /* already stopped */ }
+      }
+      setHitchTelemetrySink(null);
+    },
+  };
+
+  subscribeBus();
+  installObservers();
+  setHitchTelemetrySink(noteTelemetry);
+
+  if (win) {
+    win.__SF_HITCH_RECORDER__ = recorder;
+    win.SF = Object.assign(win.SF || {}, {
+      hitchReportNow: (reason = 'manual-console') => recorder.capture(reason),
+      hitchReports: () => recorder.hitchReports(),
+      hitchRecorderStats: () => recorder.stats(),
+    });
+  }
+  state.hitchRecorder = recorder;
+  return recorder;
+}

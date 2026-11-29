@@ -5,6 +5,7 @@ import { collectCameraWitness } from '../render/cameraWitness.js';
 // first on others shows the world at a moment it has already shown, then leaps.
 import { ensurePerfRuntime, perfNow } from './perfRuntime.js';
 import { ensureFrameTruth, frameTruthRequestedByParam, resolveSimGapSchedule, createSimGapGate } from './frameTruth.js';
+import { ensureHitchRecorder } from './hitchRecorder.js';
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { createRuntimeWitness, collectRuntimeWitnessSample } from './runtimeWitness.js';
 import {
@@ -466,6 +467,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   // E10 frame truth: one always-on recorder fed once per presented frame below, plus the
   // dev overlay (?frameTruth=1 or Ctrl+Alt+F) and the JSON trace export (Ctrl+Alt+J).
   const frameTruth = ensureFrameTruth(state);
+  const hitchRecorder = ensureHitchRecorder(state, { frameTruth, bus: deps.bus || null });
   // The recorder's hotkey export reads the live fence; registering the provider here keeps
   // `trace.fence` populated without importing a render module into frameTruth.
   frameTruth.fenceProvider = getLatestSnapshotFence;
@@ -520,6 +522,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   // recorder and the playout diagnostics fill these in place; no per-frame object churn.
   const frameTruthLaneScratch = {};
   const frameTruthPlayoutScratch = {};
+  const frameTruthPerfScratch = {};
   const frameTruthIngestScratch = {};
   let frameTruthLastGapResets = 0;
   function captureWitness() {
@@ -1974,6 +1977,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         // E10 frame truth: one preallocated ring row per presented frame. Every probe
         // read here already exists; a missing one records as 0 and never aborts the loop.
         if (renderedSnapshot || diagnostics.stepsThisFrame > 0) {
+          const hitchCostStart = measureNow();
           const laneSample = simulationRunner.getFrameTruthSample?.(frameTruthLaneScratch) || null;
           const fence = getLatestSnapshotFence();
           const playout = fence && typeof fence.getPlayoutDiagnostics === 'function'
@@ -2033,6 +2037,13 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           sample.rawFrameDtMs = rawFrameDt * 1000;
           sample.callbackMs = measureNow() - callbackStart;
           sample.presentMs = presentationMs;
+          if (perf && typeof perf.readFrameSample === 'function') {
+            perf.readFrameSample(frameTruthPerfScratch);
+            sample.renderMs = frameTruthPerfScratch.renderMs;
+            sample.uiMs = frameTruthPerfScratch.uiMs;
+            sample.vfxMs = frameTruthPerfScratch.vfxMs;
+            sample.feelMs = frameTruthPerfScratch.feelMs;
+          }
           sample.steps = diagnostics.stepsThisFrame;
           sample.simTimeS = state.simTime;
           sample.tick = state.tick;
@@ -2054,17 +2065,29 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           sample.simGapApplications = diagnostics.simGapApplications;
           sample.simGapHeldFrames = diagnostics.simGapHeldFrames;
           sample.playerRow = presentedPoseRow;
-          sample.drawCalls = renderInfo && renderInfo.render ? renderInfo.render.calls : null;
-          sample.trianglesK = renderInfo && renderInfo.render
-            ? renderInfo.render.triangles / 1000 : null;
+          sample.drawCalls = renderInfo
+            ? (renderInfo.render && Number.isFinite(renderInfo.render.calls)
+              ? renderInfo.render.calls : renderInfo.calls)
+            : null;
+          sample.trianglesK = renderInfo
+            ? ((renderInfo.render && Number.isFinite(renderInfo.render.triangles)
+              ? renderInfo.render.triangles : renderInfo.triangles) / 1000)
+            : null;
           sample.heapMB = heapMB;
+          sample.programCount = renderInfo
+            ? (Number.isFinite(renderInfo.programs) ? renderInfo.programs
+              : (Array.isArray(renderInfo.programs) ? renderInfo.programs.length
+                : (renderInfo.memory && Number.isFinite(renderInfo.memory.programs) ? renderInfo.memory.programs : null)))
+            : null;
           sample.popIn = popIn;
           sample.lane = lane;
           sample.transport = clockOwner;
           sample.mode = state.mode;
           sample.sector = state.world && state.world.currentSectorId != null
             ? String(state.world.currentSectorId) : null;
+          hitchRecorder.observeFrame(sample, hitchCostStart);
           frameTruth.ingestFrame(sample);
+          hitchRecorder.noteRingIngestCost(measureNow() - hitchCostStart);
         }
         // In the same `finally` as recordFrameCallback so a frame that threw still closes its
         // counter frame. Without this an error would fold two frames' counts into one and

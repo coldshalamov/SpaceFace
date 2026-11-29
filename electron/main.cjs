@@ -219,6 +219,62 @@ ipcMain.handle(SHELL_PERF_METRICS_CHANNEL, () => app.getAppMetrics().map((m) => 
   workingSetKiB: m.memory && Number.isFinite(m.memory.workingSetSize) ? m.memory.workingSetSize : 0,
 })));
 
+// HITCH-RECORDER-1: diagnostic reports belong beside player saves in a real shell. Isolated
+// evidence must never touch that directory, so its reports stay inside the throwaway userData
+// profile (or the explicit evidence player-store when a probe enabled one).
+const SHELL_SAVE_HITCH_REPORT_CHANNEL = 'spaceface:save-hitch-report';
+const SHELL_LIST_HITCH_REPORTS_CHANNEL = 'spaceface:list-hitch-reports';
+const HITCH_REPORT_MAX_CHARS = 32 * 1024 * 1024;
+function hitchReportBaseDir() {
+  if (playerStoreDir) return playerStoreDir;
+  if (evidencePlayerStoreDir) return evidencePlayerStoreDir;
+  if (launchConfig.isolatedEvidence) return app.getPath('userData');
+  return resolvePlayerSaveDir(process.env);
+}
+function hitchReportDir() {
+  return path.join(hitchReportBaseDir(), 'hitch-reports');
+}
+function validHitchReportFilename(rawName) {
+  const filename = path.basename(typeof rawName === 'string' ? rawName : '').replace(/[^\w.\-]+/g, '_');
+  return /^hitch-.*\.json$/i.test(filename) ? filename : null;
+}
+ipcMain.handle(SHELL_SAVE_HITCH_REPORT_CHANNEL, async (_event, payload) => {
+  const filename = validHitchReportFilename(payload && payload.filename);
+  if (!filename) return { ok: false, error: 'filename must be a hitch-*.json basename' };
+  const json = payload && typeof payload.json === 'string' ? payload.json : '';
+  if (!json || json.length > HITCH_REPORT_MAX_CHARS) {
+    return { ok: false, error: 'hitch report JSON missing or too large' };
+  }
+  try {
+    const dir = hitchReportDir();
+    await fs.promises.mkdir(dir, { recursive: true });
+    const filePath = path.join(dir, filename);
+    await fs.promises.writeFile(filePath, json, 'utf8');
+    receipt('hitch-report-saved', { bytes: json.length });
+    return { ok: true, path: filePath, bytes: json.length };
+  } catch (error) {
+    return { ok: false, error: String(error && error.message || error).slice(0, 240) };
+  }
+});
+ipcMain.handle(SHELL_LIST_HITCH_REPORTS_CHANNEL, async () => {
+  try {
+    const dir = hitchReportDir();
+    const names = (await fs.promises.readdir(dir)).filter((name) => /^hitch-.*\.json$/i.test(name)).sort();
+    const rows = [];
+    for (const name of names) {
+      try {
+        const filePath = path.join(dir, name);
+        const stat = await fs.promises.stat(filePath);
+        rows.push({ id: name, filename: name, path: filePath, bytes: stat.size, mtimeMs: stat.mtimeMs });
+      } catch (_) { /* a report disappearing mid-list is not evidence failure */ }
+    }
+    return rows;
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return [];
+    return [];
+  }
+});
+
 // FB-106: Settings asks the shell which mode this window is in. The answer is the
 // sender's window only. Isolated evidence never reaches this with a persisted file;
 // the launch fullscreen flag above is untouched.

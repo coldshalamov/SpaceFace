@@ -15,6 +15,7 @@ import {
 import * as THREE from 'three';
 import { activeDecodeClass, regradeGltfCompile, regradeGltfParse, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget } from './decodeTaskBudget.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
+import { noteHitchTelemetryEvent } from '../core/hitchTelemetry.js';
 import { createRenderPackageDigester } from './renderPackageDigest.js';
 import { sharedGlbPrepasser } from './glbPrepass.js';
 import {
@@ -392,10 +393,32 @@ export function createRenderPackageLoader(options = {}) {
     const decodeWork = Promise.resolve()
       .then(() => {
         if (counters && counters.isEnabled()) counters.countPackageDecode(metadata.assetId);
+        const decodeStartedAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        noteHitchTelemetryEvent('packageDecodeStart', {
+          assetId: metadata.assetId,
+          bytes: metadata.render?.bytes,
+          contentHash,
+        });
+        const finishDecodeNote = (outcome, decodedOrError) => {
+          const endedAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+          noteHitchTelemetryEvent(outcome === 'ok' ? 'packageDecode' : 'packageDecodeFailed', {
+            assetId: metadata.assetId,
+            bytes: metadata.render?.bytes,
+            contentHash,
+            durationMs: Math.max(0, endedAt - decodeStartedAt),
+            error: outcome === 'ok' ? null : String(decodedOrError && decodedOrError.message || decodedOrError).slice(0, 160),
+          });
+        };
         return decodeGlb(renderUrl, metadata, () => {
           decodeAdmission?.touch();
           const reportProgress = reportDecodeProgress;
           if (reportProgress) reportProgress();
+        }).then((decoded) => {
+          finishDecodeNote('ok', decoded);
+          return decoded;
+        }, (error) => {
+          finishDecodeNote('failed', error);
+          throw error;
         });
       })
       // Package decodes resolve in clusters exactly like source-GLB parses, and this path is the
@@ -501,6 +524,14 @@ export function createRenderPackageLoader(options = {}) {
         retainConsumer(entry.key);
         const retained = entry.request.commit();
         entry.request = null;
+        if (retained) {
+          noteHitchTelemetryEvent('packageUploadCommit', {
+            assetId: metadata.assetId,
+            bytes: metadata.render?.bytes,
+            contentHash,
+            resources: loaded.resources && typeof loaded.resources.size === 'number' ? loaded.resources.size : 0,
+          });
+        }
         // `retain()` emits synchronously. A registry listener can retire the whole residency
         // registry from that event, so the request can report success after this entry has
         // already been evicted and its admission aborted. Do not build a detach manifest for

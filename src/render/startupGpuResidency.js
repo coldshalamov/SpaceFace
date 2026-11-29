@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { beginBootWork } from '../core/bootWork.js';
+import { noteHitchTelemetryEvent } from '../core/hitchTelemetry.js';
 import { makeGpuQueuePacer, makeGpuQueueSubmitter } from './gpuQueuePace.js';
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import {
@@ -1285,6 +1286,15 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
           // stamp may complete a dedupe entry's all-resident set — attempt the shared release.
           detachPackageTexture(texture);
           releaseSharedImageSource(texture, (user) => textureGpuResident(user, renderer), packageTextureDetachCovers);
+        }
+        if (!success || durationMs >= 4) {
+          noteHitchTelemetryEvent('gpuTextureUpload', {
+            name,
+            width,
+            height,
+            durationMs,
+            success,
+          });
         }
         reportBlockingSlice(onBlockingSlice, {
           kind: 'gpuResidencyUpload',
