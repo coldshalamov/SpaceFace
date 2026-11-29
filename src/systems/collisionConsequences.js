@@ -4,6 +4,7 @@
 // those receipts into setup/payoff combat without ever writing velocity, hull, heat, economy, or
 // save state directly: control crosses physicsAuthority, damage crosses the combat kernel, and
 // transient episode/control state stays outside the entity graph.
+import { onSlamImpact } from '../combat/lineHeadBehaviors.js';
 import { currentChainWreckWitness } from '../combat/killCausality.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
@@ -187,6 +188,27 @@ export const collisionConsequences = {
     if (!this._admitPair(a.id, b.id, tick, internedKey)) return;
     const exchangedMomentum = Math.max(0, finite(payload.impulse, payload.dp));
     if (!(exchangedMomentum > 0)) return;
+
+    // OVH-07 Line heads: a breaker/bell-thrown body slamming at speed splits or rings. The stamps
+    // are written at throw time by the tether owner; this hook only reads them.
+    const slamSpeed = closingSpeedFromImpact(payload);
+    for (const thrown of [a, b]) {
+      if (thrown && thrown.data && thrown.data.thrownByLineHead) {
+        try {
+          onSlamImpact(state, thrown, slamSpeed, this.bus, {
+            damageInRadius: (center, radius, effect) => {
+              const hits = [];
+              for (const e of state.entityList || []) {
+                if (!e || e.alive === false || e.id === thrown.id) continue;
+                if (Math.hypot(e.pos.x - center.x, e.pos.z - center.z) > radius) continue;
+                if (e.shield > 0) { e.shield = Math.max(0, e.shield - 30); hits.push(e.id); }
+              }
+              return hits;
+            },
+          });
+        } catch (_) { /* a line-head consequence never blocks the contact pipeline */ }
+      }
+    }
 
     // A player-propelled hull carries the cause of the whole contact. Share the freshest causal
     // impulse across both consequence directions so the struck hull does not become an
@@ -402,13 +424,17 @@ export const collisionConsequences = {
     if (target.type === 'wreck') {
       // Wrecks share the contact damage law and combat's hull/death writer, but never
       // enter ship helm-loss or fracture paths. The pair cooldown already admitted this hit.
-      const receipt = resolveCollisionConsequence({
-        target, other, exchangedMomentum, tick, provenance: causalProvenance,
-        pos: payload.pos, normal: payload.normal,
-        preSolveClosingSpeed: payload.preSolveClosingSpeed, wreckDamageOnly: true,
-      });
-      const damage = receipt ? scaledImpactForHotDebris(receipt, other, state) : 0;
-      if (damage > 0) this._routeImpactDamage(target, other, receipt, damage);
+      // Uncaused ambient brushes leave wrecks intact as cover and throwable ammo.
+      const wreckUncaused = isUncausedContact(state, target, other, causalProvenance, null, pilotDealtMult);
+      if (!wreckUncaused) {
+        const receipt = resolveCollisionConsequence({
+          target, other, exchangedMomentum, tick, provenance: causalProvenance,
+          pos: payload.pos, normal: payload.normal,
+          preSolveClosingSpeed: payload.preSolveClosingSpeed, wreckDamageOnly: true,
+        });
+        const damage = receipt ? scaledImpactForHotDebris(receipt, other, state) : 0;
+        if (damage > 0) this._routeImpactDamage(target, other, receipt, damage);
+      }
       // OVH-01c1 — a wreck carries no fracture slam, so its pilot kill flushes here.
       if (pilot.kill) this._routePilotCollisionKill(target, pilot.kill.attackerId, pilot.kill.sourceKind, tick, pilot.kill.structuralCap);
       return;
@@ -472,8 +498,8 @@ export const collisionConsequences = {
     _consequenceArgs.pos = payload.pos;
     _consequenceArgs.normal = payload.normal;
     _consequenceArgs.preSolveClosingSpeed = payload.preSolveClosingSpeed;
-    // R11 / D19: no cause on either body and the player is not one of them → a bump, not a kill.
-    _consequenceArgs.uncaused = isUncausedContact(state, target, other, provenance, ramPlate);
+    // R11 / D19: no cause on either body and no active player strike → a bump, not a kill.
+    _consequenceArgs.uncaused = isUncausedContact(state, target, other, provenance, ramPlate, pilotDealtMult);
     // Hand-off (03 §5, measured at two hops so SWING-01 holds): a body struck by a caused contact is
     // energised in turn for 3 s, so the pack
     // a thrown body bowls into keeps colliding with consequence; the chain stops after two hand-offs.
@@ -508,20 +534,24 @@ export const collisionConsequences = {
       }
     }
 
-    _impulseArg.source = 'collision';
-    _impulseArg.victimId = target.id;
-    _impulseArg.attackerId = other.id;
-    _impulseArg.attackerMass = hitstunAttackerMassForCollision(other);
-    _impulseArg.victimMass = positiveMass(target);
-    _impulseArg.deltaV = receipt.deltaV;
-    _impulseArg.dirX = finite(receipt.normal && receipt.normal.x);
-    _impulseArg.dirZ = finite(receipt.normal && receipt.normal.z);
-    _hitSidePos.pos = receipt.pos;
-    _impulseArg.hitSide = signedHitSide(target, receipt.normal, _hitSidePos, target.id);
-    _impulseArg.worldBody = isWorldHitstunBody(other);
-    _impulseArg.provenance = hitProvenance;
-    _impulseArg.tick = tick;
-    publishHitstunImpulse(this.bus, _impulseArg);
+    // R11: an uncaused bump cannot tumble — never publish collision hitstun into tumbleStates,
+    // otherwise the next gentle brush sees isLooseHull=true and insta-kills both hulls.
+    if (!receipt.uncaused) {
+      _impulseArg.source = 'collision';
+      _impulseArg.victimId = target.id;
+      _impulseArg.attackerId = other.id;
+      _impulseArg.attackerMass = hitstunAttackerMassForCollision(other);
+      _impulseArg.victimMass = positiveMass(target);
+      _impulseArg.deltaV = receipt.deltaV;
+      _impulseArg.dirX = finite(receipt.normal && receipt.normal.x);
+      _impulseArg.dirZ = finite(receipt.normal && receipt.normal.z);
+      _hitSidePos.pos = receipt.pos;
+      _impulseArg.hitSide = signedHitSide(target, receipt.normal, _hitSidePos, target.id);
+      _impulseArg.worldBody = isWorldHitstunBody(other);
+      _impulseArg.provenance = hitProvenance;
+      _impulseArg.tick = tick;
+      publishHitstunImpulse(this.bus, _impulseArg);
+    }
     // SFQ-B183 — the signed throw read. physics:impact normals are published oriented aId→bId on
     // both physics backends (contactNormalInto on custom; the capture-time re-orientation on
     // rapier-dynamic), so the way this contact THREW the victim is +normal when the victim is
@@ -593,6 +623,8 @@ export const collisionConsequences = {
       }
       this.bus.emit('combat:collisionConsequence', Object.freeze({
         ...receipt,
+        targetGeneration: target.occupantGeneration ?? null,
+        otherGeneration: other.occupantGeneration ?? null,
         ...(signedThrow ? { throwDir: signedThrow } : {}),
         stuntEvidence: evidenceForConsequenceLive(receipt, state),
         targetName: life?.name,
@@ -1215,15 +1247,80 @@ function causalProvenanceShadowsOnlyRope(causalProvenance) {
   return RAM_SHADOW_ROPE_TAG.test(String(causalProvenance.tag || ''));
 }
 
+const UNCAUSED_DRIFT_SPEED_WU_S = 28;
+const PLAYER_PASSIVE_RAM_SPEED_WU_S = 18;
+
+function isPassiveLooseBody(state, entity, now) {
+  if (!entity) return true;
+  const type = entity.type;
+  if (type !== 'asteroid' && type !== 'wreck' && type !== 'debris'
+    && type !== 'payload' && type !== 'cargo_pod') return false;
+  const d = entity.data;
+  if (d && Number(d.energisedUntil) > now) return false;
+  if (d && (d.killMachineAnvilId != null || d.killMachineId != null || d.hazard === true
+    || d.machinery === true || d.hazardKind != null || d.hazardType != null
+    || d.freightString != null)) return false;
+  const line = state.player && state.player.tether;
+  const impacts = state.player && state.player.masslineImpacts;
+  if ((line && line.active && line.targetId === entity.id)
+    || (impacts && impacts.tracking && impacts.massId === entity.id)) return false;
+  // Do NOT read post-solve entity.vel here: Rapier emits physics:impact AFTER solving the
+  // bounce, so an AI ship colliding with a resting rock or 6t brood-remain payload kicks that
+  // body to 50-100 WU/s post-solve. Any truly thrown, kicked, fielded, or blasted loose body
+  // already carries energisedUntil, player tether custody, or non-contact impulse provenance.
+  const prov = readRecentImpulseProvenance(entity, state.tick);
+  if (prov) {
+    if (prov.actorId === state.playerId) return false;
+    if (prov.tag && prov.tag !== 'direct_contact' && prov.tag !== 'environment'
+      && prov.tag !== 'starter_pulse_plink') return false;
+  }
+  return true;
+}
+
+function isPassivePlayerBump(state, target, player, provenance, ramPlate) {
+  if (!state || !player || player.id !== state.playerId) return false;
+  if (ramPlate) return false;
+  if (player.flags && player.flags.boosting) return false;
+  const derived = player.data && player.data.derived;
+  if (derived && (derived.towFlail || (Number(derived.ramDamageDealtMult) || 0) > 0)) return false;
+  if (pilotHas(state, 'juggernaut_ram_plate') || pilotHas(state, 'juggernaut_snowplough')
+    || pilotHas(state, 'juggernaut_iron_hull')) return false;
+  const pv = player.vel;
+  const playerSpeed = pv ? Math.hypot(Number(pv.x) || 0, Number(pv.z) || 0) : 0;
+  if (playerSpeed >= PLAYER_PASSIVE_RAM_SPEED_WU_S) return false;
+  if (provenance && provenance.actorId === state.playerId
+    && provenance.tag !== 'direct_contact' && provenance.tag !== 'environment') return false;
+  return true;
+}
+
+function isStaticWallBody(entity) {
+  if (!entity || entity.type !== 'station') return false;
+  const d = entity.data;
+  if (d && (d.roomKind === 'furnace' || d.roomKind === 'shutter' || d.roomKind === 'crusher'
+    || d.killMachineAnvilId != null || d.killMachineId != null || d.hazard === true
+    || d.machinery === true || d.hazardKind != null)) return false;
+  return true;
+}
+
+function isContactHazardBody(entity) {
+  const od = entity && entity.data;
+  if (!od) return false;
+  if (od.killMachineAnvilId != null || od.killMachineId != null || od.hazard === true
+    || od.machinery === true || od.hazardKind != null || od.freightString != null) return true;
+  if (od.roomKind === 'furnace' || od.roomKind === 'shutter' || od.roomKind === 'crusher') return true;
+  if (od.hazardType != null && !isStaticWallBody(entity)) return true;
+  return false;
+}
+
 // R11 / 03 §5 / ledger D19 — the calm world's safety net. A contact is a mere bump (no kill, no
 // tumble, <= 15 % hull) only when nothing the player or a hazard did is behind it:
-//  - the player is not one of the two bodies, and no Ram Plate is involved;
+//  - the player is not actively ramming (speed/boost/Ram Plate/Juggernaut);
 //  - the struck body is not touching a hazard (a kill machine's anvil, a crusher, a furnace...);
-//  - there is no recorded cause, or the only "cause" is a ship's own drive: the struck hull flew
-//    itself in, or another hull under its own power touched it. A rock, wreck or other loose body
-//    in motion counts as caused — in the calm world loose mass rests until something moves it.
-function isUncausedContact(state, target, other, provenance, ramPlate) {
-  if (ramPlate || !state || target.id === state.playerId || other.id === state.playerId) return false;
+//  - static walls/plates/gates, gently drifting rocks/wrecks/payloads, and enemy weak plinks
+//    do not turn incidental navigation bumps into kills (player throws into them stay lethal);
+//  - a charging heavy (boosting mass >= HEAVY_AS_TERRAIN_MASS) bowling a lighter hull IS caused.
+function isUncausedContact(state, target, other, provenance, ramPlate, pilotDealtMult = 1) {
+  if (ramPlate || pilotDealtMult !== 1 || !state || target.id === state.playerId) return false;
   // A hull that lost its helm is a projectile (it was knocked loose by something), and a body on
   // or just off the player's Line is the player's throw: both are causes.
   if (isLooseHull(state, target) || isLooseHull(state, other)) return false;
@@ -1231,17 +1328,31 @@ function isUncausedContact(state, target, other, provenance, ramPlate) {
   const impacts = state.player && state.player.masslineImpacts;
   const lineIds = [line && line.active ? line.targetId : null, impacts && impacts.tracking ? impacts.massId : null];
   if (lineIds.some((id) => id != null && (id === target.id || id === other.id))) return false;
+  const now = Number(state.simTime) || 0;
   const energisedUntil = Math.max(Number(target.data && target.data.energisedUntil) || 0, Number(other.data && other.data.energisedUntil) || 0);
-  if (energisedUntil > (Number(state.simTime) || 0)) return false;
-  const od = other.data;
-  if (od && (od.killMachineAnvilId != null || od.killMachineId != null || od.hazard === true
-    || od.machinery === true || od.hazardKind != null || od.hazardType != null)) return false;
-  if (!provenance) return other.type === 'ship' || isRestingBody(other);
+  if (energisedUntil > now) return false;
+  if (isContactHazardBody(other)) return false;
+  // A charging heavy hull (e.g., Bruiser rush) bowling a lighter ship is an authored collision.
+  if (other.type === 'ship' && other.id !== state.playerId && other.flags && other.flags.boosting
+    && positiveMass(other) >= HEAVY_AS_TERRAIN_MASS && positiveMass(target) < HEAVY_AS_TERRAIN_MASS) {
+    return false;
+  }
+  if (other.id === state.playerId) {
+    return isPassivePlayerBump(state, target, other, provenance, ramPlate);
+  }
+  const passiveCounterpart = other.type === 'ship'
+    || isStaticWallBody(other)
+    || isPassiveLooseBody(state, other, now);
+  if (!provenance) return passiveCounterpart;
   if (provenance.actorId === state.playerId) return false;
+  if (provenance.tag === 'starter_pulse_plink') return passiveCounterpart;
   if (provenance.tag !== 'direct_contact' && provenance.tag !== 'environment') return false;
-  if (provenance.actorId == null || provenance.actorId === target.id) return true;
+  if (provenance.actorId == null || provenance.actorId === target.id) return passiveCounterpart;
   const actor = entityById(state, provenance.actorId);
-  return !!(actor && actor.type === 'ship' && actor.id !== state.playerId);
+  if (!actor) return passiveCounterpart;
+  if (actor.id === state.playerId) return isPassivePlayerBump(state, target, actor, provenance, ramPlate);
+  if (actor.type === 'ship' || isStaticWallBody(actor)) return true;
+  return isPassiveLooseBody(state, actor, now);
 }
 
 const ENERGISED_S = 3;

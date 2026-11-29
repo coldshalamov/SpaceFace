@@ -17,9 +17,22 @@
 // loop/alarm state and (re)started once audio resumes.
 
 import { RECIPES, MUSIC_STEMS } from '../data/audioRecipes.js';
+import { COLLISION_CUE } from '../data/collisionCue.js';
 import { WEAPONS } from '../data/weapons.js';
+import { swarmForgeTraits } from '../data/swarmMods.js';
+import { swarmForgeRecord } from '../systems/playerModifiers.js';
+import { weaponOwnerForLife, weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
+import { canRepresentCombatBeam } from '../runtime/combatBeamFrames.js';
 import { classifyWeaponFamily } from '../data/vfxProfiles.js';
 import { CUE_GAIN, engineIdleCue, stepCueGain } from '../presentation/throttleAnswer.js';
+import {
+  maxPlayerWeaponHeatRatio,
+  stepWeaponHeatWarnCue,
+  detectPowerSlotReadyTransitions,
+  powerSlotCueStates,
+  stepShieldRegenCueState,
+  isEnvironmentalKillPayload,
+} from './combatJuiceCues.js';
 import {
   classifyImpactAudioEvent,
   impactMaterialForTarget,
@@ -962,6 +975,9 @@ export function originShiftReset(prevSeq, nextSeq) {
 }
 
 export function voiceInheritsOwner(voice, entity) {
+  if (Number.isSafeInteger(voice?._trackOwnerGeneration)) {
+    return entity?.occupantGeneration === voice._trackOwnerGeneration && entity.alive !== false;
+  }
   if (!voice || voice._trackEntity == null) return true;
   return entity != null && voice._trackEntity === entity;
 }
@@ -1086,10 +1102,26 @@ const OPENING_PAYOFF_HOLD_CAP = 4;
 export function missionMomentCaption(event) {
   if (event === 'mission:accepted') return 'The job is yours.';
   if (event === 'mission:completed') return 'Mission complete.';
+  if (event === 'mission:failed') return 'Mission failed.';
+  if (event === 'mission:expired') return 'Mission expired.';
   return null;
 }
 
 /** Enemy anchor snare only. A player well keeps fields:deployed and must not double here. */
+export function wantedHeatCaption(p) {
+  if (!p) return null;
+  const level = Number.isFinite(p.level) ? p.level : 0;
+  if (p.wantedCrossed && !p.wanted) return Object.freeze({ text: 'Heat cleared.', assertive: false });
+  const prevLevel = Number.isFinite(p.previousLevel)
+    ? p.previousLevel
+    : (Number.isFinite(p.previousValue) ? heatLevelFor(p.previousValue) : null);
+  const escalated = level > 0
+    && ((p.wantedCrossed && p.wanted) || (prevLevel != null && level > prevLevel));
+  if (!escalated) return null;
+  const band = Math.max(1, Math.min(5, level));
+  return Object.freeze({ text: band === 1 ? 'Wanted.' : `Wanted — level ${band}.`, assertive: true });
+}
+
 export function anchorSnareCaption(payload) {
   return payload && payload.kind === 'anchorSnare' ? 'Anchor snare.' : null;
 }
@@ -1171,35 +1203,7 @@ export const AUDIO_RECIPE_BY_ID = Object.freeze(recipeById);
 // to nominal masses so they read as heavy, not weightless); loudness is an increasing function of
 // the exchanged momentum (dp, falling back to impulse); the recipe ladder picks an existing recipe
 // per tier. Pure and node-testable: no Math.random, no Date.now, no DOM, no `this`.
-export const COLLISION_CUE = Object.freeze({
-  ACOUSTIC_MASS_STATION: 400,
-  ACOUSTIC_MASS_ASTEROID: 120,
-  ACOUSTIC_MASS_UNKNOWN: 48,
-  MASS_LIGHT: 16,
-  MASS_HEAVY: 400,
-  RATE_LIGHT: 1.6,
-  RATE_HEAVY: 0.5,
-  RATE_CURVE: 2.2,
-  RATE_MIN: 0.45,
-  RATE_MAX: 1.8,
-  GAIN_MIN: 0.05,
-  GAIN_MAX: 0.95,
-  DP_FULL: 24000,
-  TIER_KISS_DP: 400,
-  TIER_SLAM_DP: 4000,
-  TIER_HEAVY_MASS: 200,
-  // Build-map §22 B5: how HARD it was also bends the pitch. The solver caps the receipt's dp near
-  // mass·40 WU/s, so the force axis reads the pre-solve closing speed the receipt carries — the
-  // same 8→150 WU/s ramp the feel hit-stop reads (`resolveCollisionFeel`) — and falls back to the
-  // dp tier axis when a receipt does not carry one. The bend only ever darkens: a kiss keeps the
-  // mass-law rate exactly, a slam lands more than an octave under it.
-  SPEED_TOUCH: 8,        // WU/s — at or below a touch the mass-law rate stands untouched
-  SPEED_SLAM: 150,       // WU/s — the reference slam; the bend saturates here
-  RATE_FORCE_MIN: 0.45,  // ×rate at full force — ~1.15 octaves under the same bodies' kiss
-  // Matches TERRAIN_CRUMPLE_LAW.threshold: at or under this closing speed a rock or station
-  // contact has not started to crumple the hull, so it is a scrape rather than an impact.
-  SCRAPE_SPEED: 30,
-});
+export { COLLISION_CUE };
 
 // Cargo scoop combo ladder — consecutive pickups climb a pentatonic-ish rise so a chain of scoops
 // plays an ascending melody rather than the same note eight times.
@@ -1700,6 +1704,26 @@ export const BARK_CHATTER = Object.freeze({
 
 /** Same instructor line inside this window keys the mic once (a retried beat re-emits the text). */
 export const INSTRUCTOR_REPEAT_WINDOW_S = 8;
+
+// W1: forged hero forms shift their weapon voice into a distinct register — Wrecking Ball
+// cracks deeper, Pinball ticks brighter, Skewer colder, Sunlance heavier, Ricochet Saw a
+// faster metallic chirp, Event Horizon a deeper sub voice. Pure presentation pitch scale.
+const FORGED_VOICE_RATE = Object.freeze({
+  wrecking_ball: 0.82,
+  pinball: 1.12,
+  skewer: 1.06,
+  sunlance: 0.9,
+  ricochet_saw: 1.18,
+  event_horizon: 0.78,
+});
+
+function forgedVoiceRateScale(state, weaponId, ownerId) {
+  if (!state || ownerId == null || ownerId !== state.playerId) return 1;
+  if (!swarmForgeRecord(state, weaponId)) return 1;
+  const traits = swarmForgeTraits(weaponId);
+  const style = traits && traits.forgedStyle;
+  return style && Number.isFinite(FORGED_VOICE_RATE[style]) ? FORGED_VOICE_RATE[style] : 1;
+}
 
 // Weapon-id / kind -> SFX recipe id. Player & NPC weapon defIds are 'wpn_*'; the combat:fire
 // payload carries weaponId. FB-071: the classification is SHARED with the render layer —
@@ -2780,6 +2804,7 @@ export const audio = {
     rt._contextStateChangeHandler = null;
     rt._lastWallTime = undefined;
     rt._wantBeam = {};            // owners desiring a beam loop (started on resume)
+    rt._wantBeamLife = {};
     rt._wantMining = null;        // { minerId, targetId } desired mining loop
     rt._pickupHoldFull = pickupHoldIsFull(this.state.player && this.state.player.cargo);
     rt._pickupHoldRefusedUnit = 0;
@@ -2919,10 +2944,16 @@ export const audio = {
     this._bindOutputDeviceFollow();
 
     // --- event subscriptions (ARCHITECTURE §4.4 names + payloads) ---
-    bus.on('combat:fire', (p) => this._onFire(p));
+    bus.on('combat:fire', (p) => this._onFire(p), { committedPresentation: true });
+    bus.on('ai:senseTransition', (p) => this._onSenseTransition(p), { committedPresentation: true });
     bus.on('combat:beamStop', (p) => {
-      if (!p || p.ownerStillFiring !== true) this._stopBeam(p && p.ownerId);
-    });
+      if (p?.ownerStillFiring === true) return;
+      const beams = this.state.render?.combatBeams;
+      if (p && p.beamBurst != null && beams?.active && beams.tick >= p.tick
+          && beams.beams.some((beam) => beam.ownerId === p.ownerId && beam.ownerGeneration === p.ownerGeneration
+            && beam.beamBurst !== p.beamBurst)) return;
+      this._stopBeam(p?.ownerId, p?.ownerGeneration);
+    }, { committedPresentation: true });
     bus.on('projectile:hit', (p) => this._onHit(p, false));
     // A hostile round crossed the player's near-miss tube without hitting — physics already
     // dedupes per projectile; audio owns the supersonic crack that makes "inches" felt.
@@ -2986,6 +3017,18 @@ export const audio = {
       this.play('sfx_shield_restore', { position, gain: isPlayer ? 0.8 : 0.4 });
     });
     bus.on('entity:killed', (p) => this._onKilled(p), { presentation: true });
+    // WS5: the room answers — one massive resonant punctuation when the player kills with a
+    // thrown rock, a wall or a hazard. The 0.35 s cooldown collapses a bowling multi-kill into
+    // a single hit instead of clipped stacking.
+    bus.on('entity:killed', (p) => {
+      if (!isEnvironmentalKillPayload(p, this.state && this.state.playerId)) return;
+      const rtK = this.rt;
+      if (!rtK) return;
+      const nowK = rtK.ctx ? rtK.ctx.currentTime : 0;
+      if (Number.isFinite(rtK._roomKillLastS) && nowK - rtK._roomKillLastS < 0.35) return;
+      rtK._roomKillLastS = nowK;
+      this.play('sfx_room_kill_punch', { position: p && p.pos, gain: 0.85 });
+    }, { presentation: true });
     bus.on('entity:destroyed', (p) => this._onDestroyed(p), { presentation: true });
     // X4 boss read: a boss body's spawn/end is the music's own event, not a per-frame scan.
     // A capital boss or an arena boss (bossDressing) enters the boss stem; its death releases it.
@@ -3182,8 +3225,14 @@ export const audio = {
     });
     // Mission failure/expiry: previously silent on the negative outcome (only accept/complete had
     // sound). A short low deny cue signals the setback without celebration.
-    bus.on('mission:failed', () => this._onCue('deny'));
-    bus.on('mission:expired', () => this._onCue('deny'));
+    bus.on('mission:failed', () => {
+      this._onCue({ id: 'deny', captionOwned: true });
+      this._emitNamedCaption(missionMomentCaption('mission:failed'));
+    });
+    bus.on('mission:expired', () => {
+      this._onCue({ id: 'deny', captionOwned: true });
+      this._emitNamedCaption(missionMomentCaption('mission:expired'));
+    });
     // INST-27: a bastion's raid warning uses the wanted-alert voice quietly.
     // One play per event. It does not duck the bed — urgency without a menu beep.
     bus.on('claim:raidWarning', (p) => this._onClaimRaidWarning(p));
@@ -3209,7 +3258,7 @@ export const audio = {
     });
     bus.on('dock:undocked', () => this._onUndocked());
     // Existing encounter/doctrine seams drive presentation pressure only; audio never writes AI.
-    bus.on('ai:telegraph', (p) => this._onDoctrineTelegraphAudio(p));
+    bus.on('ai:telegraph', (p) => this._onDoctrineTelegraphAudio(p), { committedPresentation: true });
     bus.on('encounter:telegraph', (p) => this._onEncounterTelegraphAudio(p));
     bus.on('encounter:resolved', (p) => this._onEncounterResolvedAudio(p));
     // Jump/cruise one-shots are owned by the normalized presentation lane below. Do not subscribe
@@ -5098,24 +5147,48 @@ export const audio = {
   },
 
   // ---- event handlers ----
+  // W2: Adventure sense tells — one quiet inquisitive chirp on suspicion, one crisp sting
+  // on the spot. Globally cooldown-gated so a scanning pack never machine-guns the mix.
+  _onSenseTransition(p) {
+    if (!p || !p.to) return;
+    const rt = this.rt;
+    const nowS = Number.isFinite(p.simTime) ? p.simTime : 0;
+    if (p.to === 'suspicious') {
+      if (nowS - (rt._senseSuspiciousAt || -Infinity) < 1.2) return;
+      rt._senseSuspiciousAt = nowS;
+      this.play('sfx_sense_suspicious', {
+        position: Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : undefined,
+        gain: 0.5,
+      });
+    } else if (p.to === 'engaged' && (p.from === 'unaware' || p.from === 'suspicious')) {
+      if (nowS - (rt._senseAlertAt || -Infinity) < 1.5) return;
+      rt._senseAlertAt = nowS;
+      this.play('sfx_sense_alert', {
+        position: Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : undefined,
+        gain: 0.8,
+      });
+    }
+  },
+
   _onFire(p) {
     if (!p) return;
+    if (p.phase === 'update' && p.ownerId === this.state.playerId
+        && this.state.render?.combatBeams?.active && canRepresentCombatBeam(p)) return;
     const signature = resolveWeaponAudioSignature(p, this.state);
-    const owner = p.ownerId != null && this.state.entities && typeof this.state.entities.get === 'function'
-      ? this.state.entities.get(p.ownerId)
-      : null;
+    const owner = p.ownerId != null ? weaponReceiptOwner(this.state, p) : null;
     // Sustained hitscan emitters drone as a loop keyed by owner (stopped on combat:beamStop)
     // instead of re-striking a one-shot every fire tick. INST-34 added the heavy-beam voice, so
     // this gates on the RECIPE being a sustained beam rather than on one hardcoded id — a
     // capital beam that fell through here would machine-gun its drone at the weapon's rof.
     if (SUSTAINED_BEAM_RECIPE_IDS.has(signature.recipeId)) {
-      this._startBeam(p.ownerId, p.origin, owner, signature.recipeId);
+      this._startBeam(p.ownerId, p.origin, owner, signature.recipeId, p.ownerGeneration);
       return;
     }
+    const forgedRate = forgedVoiceRateScale(this.state, p.weaponId, p.ownerId);
     this.play(signature.recipeId, {
       position: p.origin,
       gain: signature.gain,
-      rate: signature.rate,
+      rate: Number.isFinite(signature.rate) ? signature.rate * forgedRate : forgedRate,
       detune: signature.detune,
       entity: owner,
       primary: p.ownerId != null && p.ownerId === this.state.playerId,
@@ -5127,29 +5200,39 @@ export const audio = {
   // `recipeId` is the owner's own sustained-beam voice (INST-34 added a second one). It is stored
   // on the want-flag so the _frame resume path re-arms the SAME voice after a context unlock or a
   // menu veil — resuming a capital beam into the M beam laser's drone was a wrong-voice restart.
-  _startBeam(ownerId, pos, owner = null, recipeId = DEFAULT_BEAM_RECIPE_ID) {
+  _startBeam(ownerId, pos, owner = null, recipeId = DEFAULT_BEAM_RECIPE_ID, ownerGeneration = null) {
     const rt = this.rt;
     if (ownerId == null) return;
+    const lives = rt._wantBeamLife || (rt._wantBeamLife = {});
+    const previousLife = lives[ownerId] ?? null;
+    const exactLife = ownerGeneration ?? previousLife;
+    const entity = owner || weaponOwnerForLife(this.state, ownerId, exactLife);
+    if (exactLife != null && (entity?.occupantGeneration !== exactLife || entity.alive === false)) {
+      this._stopBeam(ownerId, exactLife);
+      return;
+    }
+    if (previousLife !== exactLife) this._stopBeam(ownerId, previousLife);
     const beamRecipe = SUSTAINED_BEAM_RECIPE_IDS.has(recipeId) ? recipeId : DEFAULT_BEAM_RECIPE_ID;
     rt._wantBeam[ownerId] = beamRecipe;
+    if (exactLife != null) lives[ownerId] = exactLife;
     const ctx = rt.ctx;
     // Never start the drone under a pause/menu veil — the want flag survives and _frame
     // resurrects it on resume if the beam is genuinely still firing.
     if (!ctx || ctx.state !== 'running' || rt._paused) return;
     if (rt.loops['beam_' + ownerId]) return;
-    const entity = owner || (this.state.entities && typeof this.state.entities.get === 'function'
-      ? this.state.entities.get(ownerId) : null);
     // Ghost owner (entity despawned across a load/sector/menu boundary): with no positional
     // anchor the loop would drone at full gain outside live flight. Drop the stale desire —
     // a beam that is still firing re-arms through the next combat:fire tick.
     if (!entity && (!this.state || this.state.mode !== 'flight')) {
       delete rt._wantBeam[ownerId];
+      delete lives[ownerId];
       return;
     }
     const position = pos || (entity && entity.pos) || null;
     const v = this._startLoopVoice(beamRecipe, position, 0.85, { entity });
     if (v) {
       v.trackId = ownerId;
+      v._trackOwnerGeneration = exactLife;
       v.role = 'weaponLoop';
       v.loop = true;
       v.busName = 'combat';
@@ -5159,12 +5242,15 @@ export const audio = {
     }
   },
 
-  _stopBeam(ownerId) {
+  _stopBeam(ownerId, ownerGeneration = null) {
     const rt = this.rt;
     if (ownerId == null) return;
-    delete rt._wantBeam[ownerId];
     const key = 'beam_' + ownerId;
     const v = rt.loops[key];
+    const life = rt._wantBeamLife?.[ownerId] ?? v?._trackOwnerGeneration;
+    if (ownerGeneration != null && life !== ownerGeneration) return;
+    delete rt._wantBeam[ownerId];
+    if (rt._wantBeamLife) delete rt._wantBeamLife[ownerId];
     if (v) { this._endLoopVoice(v); delete rt.loops[key]; }
   },
 
@@ -5253,9 +5339,31 @@ export const audio = {
       entity: attacker,
       velocity: attacker && attacker.vel,
     });
+    // W1: a pierce-through is the one hit that should sound like it went THROUGH — a quiet
+    // brightened echo of the same impact voice, pitched up and pulled back, never a second recipe.
+    if (p.pierceThrough === true && !playerSignature) {
+      this.play(recipeId, {
+        position: hitPosition,
+        gain: gain * 0.5,
+        rate: (onAsteroid ? 1.4 : 1) * 1.55,
+        entity: attacker,
+        velocity: attacker && attacker.vel,
+      });
+    }
   },
 
   _onDoctrineTelegraphAudio(p) {
+    // The Reaver pack call is unmistakable by law (W1): one ascending horn per caller per lead
+    // window, ahead of the doctrine-signature gate (pack callers carry no doctrine signature row).
+    if (p && p.kind === 'pack_call') {
+      const nowS = Number(this.state.simTime) || 0;
+      const heard = this.rt._packCallHorned || (this.rt._packCallHorned = new Map());
+      const until = heard.get(p.entityId) || -1e9;
+      if (nowS >= until) {
+        heard.set(p.entityId, nowS + Math.max(1, (Number(p.durationTicks) || 48) / 60));
+        this.play('sfx_pack_call_horn', { position: Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : undefined, gain: 0.9 });
+      }
+    }
     if (!p || !DOCTRINE_AUDIO_SIGNATURES[p.doctrineId]) return;
     if (p.targetId != null && p.targetId !== this.state.playerId) return;
     const now = Number(this.state.simTime) || 0;
@@ -7015,6 +7123,7 @@ export const audio = {
     const rt = this.rt;
     if (!rt) return;
     rt._wantBeam = {};
+    rt._wantBeamLife = {};
     rt._wantMining = null;
     rt._wantDrillGrind = false;
     const loops = rt.loops;
@@ -7317,10 +7426,12 @@ export const audio = {
       this.rt._scoreHeatLevel = p.wanted === false ? 0 : level;
       this.rt._musicDirty = true;
     }
+    const cap = wantedHeatCaption(p);
     if (p.wantedCrossed && !p.wanted) {
       // importance 0.8 = critical voice: the relief sting survives a combat squelch window,
       // mirroring the escalation alarm's immunity.
-      this._onCue({ id: 'wanted_clear', gain: 0.7, importance: 0.8 });
+      this._onCue({ id: 'wanted_clear', gain: 0.7, importance: 0.8, captionOwned: !!cap });
+      if (cap) this._emitNamedCaption(cap.text, { assertive: cap.assertive });
       return;
     }
     // The producer now carries previousLevel on the packet (non-enumerable). Read it when present;
@@ -7342,7 +7453,9 @@ export const audio = {
       // recipe's 'alert' id already grants squelch immunity (see _isPriorityVoice).
       importance: p.wantedCrossed ? 0.9 : 0.75,
       duck: !!p.wantedCrossed,
+      captionOwned: !!cap,
     });
+    if (cap) this._emitNamedCaption(cap.text, { assertive: cap.assertive });
   },
 
   _startStationHum(p) {
@@ -9338,12 +9451,57 @@ export const audio = {
     }
   },
 
+  // WS5: the moment-to-moment juice watches — heat warning, power-slot detent, shield regen
+  // spin-up. Pure edge logic lives in combatJuiceCues.js; here we only sample state and play.
+  _stepCombatJuiceCues() {
+    const rt = this.rt, state = this.state;
+    if (!rt || !state || state.mode !== 'flight') {
+      if (rt) {
+        rt._juiceHeat = null;
+        rt._juiceShield = null;
+        rt._juiceSlots = null;
+      }
+      return;
+    }
+    const nowS = rt.ctx ? rt.ctx.currentTime : 0;
+    if (!rt._juiceHeat) rt._juiceHeat = {};
+    if (!rt._juiceShield) rt._juiceShield = {};
+    // 1: approaching-overheat warning at 80% with hysteresis.
+    if (stepWeaponHeatWarnCue(rt._juiceHeat, maxPlayerWeaponHeatRatio(state), nowS)) {
+      this.play('sfx_wpn_heat_warn', { gain: 0.55 });
+    }
+    // 2: power-slot ready detent — genuine cooling -> ready edges only.
+    const nextSlots = powerSlotCueStates(state);
+    const prevSlots = rt._juiceSlots || {};
+    const readyNow = detectPowerSlotReadyTransitions(prevSlots, nextSlots);
+    rt._juiceSlots = nextSlots;
+    if (readyNow.length) {
+      const lastD = Number(rt._juiceSlotReadyLastS);
+      if (!Number.isFinite(lastD) || nowS - lastD >= 0.18) {
+        rt._juiceSlotReadyLastS = nowS;
+        this.play('sfx_power_slot_ready', { gain: 0.5 });
+      }
+    }
+    // 3: shield-recharge spin-up, armed only by a real break in flight.
+    const player = state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(state.playerId) : null;
+    const shield = player && Number.isFinite(Number(player.shield)) ? Number(player.shield)
+      : Number(state.player && state.player.shield) || 0;
+    const shieldMax = player && Number.isFinite(Number(player.shieldMax)) ? Number(player.shieldMax)
+      : Number(state.player && state.player.shieldMax) || 0;
+    const alive = player ? player.alive !== false : true;
+    if (stepShieldRegenCueState(rt._juiceShield, { mode: state.mode, alive, shield, shieldMax })) {
+      this.play('sfx_shield_regen_start', { gain: 0.62 });
+    }
+  },
+
   _frame() {
     const rt = this.rt, ctx = rt && rt.ctx;
     if (!ctx || rt._lifecycleSuspended || ctx.state !== 'running') return;
     this._stepWantedSearchAudio();
     // DEMO-ADV-2: a payoff held by the opening's throw lesson replays here the frame it lands.
     this._drainOpeningPayoffs();
+    this._stepCombatJuiceCues();
     const nowWall = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
     const now = ctx.currentTime;
 
@@ -9356,7 +9514,9 @@ export const audio = {
     // paused: _onPause ended them deliberately and a resurrected loop would drone over the menu.
     if (!rt._paused) {
       for (const ownerId in rt._wantBeam) {
-        if (!rt.loops['beam_' + ownerId]) this._startBeam(Number(ownerId), null, null, rt._wantBeam[ownerId]);
+        if (!rt.loops['beam_' + ownerId]) {
+          this._startBeam(Number(ownerId), null, null, rt._wantBeam[ownerId], rt._wantBeamLife?.[ownerId]);
+        }
       }
       if (rt._wantMining && !rt.loops.mining) this._onMiningStart({ minerId: rt._wantMining.minerId, targetId: rt._wantMining.targetId });
       if (rt._wantCruise && !rt.loops.cruise) this._syncCruiseLoop();
@@ -9638,7 +9798,8 @@ export const audio = {
 
   _applyLoopPosition(v, rt, entities, pp, now) {
       if (!v || v.trackId == null) return;
-      const e = entities.get(v.trackId);
+      const e = v._trackOwnerGeneration != null
+        ? weaponOwnerForLife(this.state, v.trackId, v._trackOwnerGeneration) : entities.get(v.trackId);
       if (e && !voiceInheritsOwner(v, e)) {
         for (const k in rt.loops) {
           if (rt.loops[k] !== v) continue;
@@ -9654,7 +9815,10 @@ export const audio = {
         // drop the map entry, and clear any stale desire flag so _frame cannot resurrect it.
         for (const k in rt.loops) {
           if (rt.loops[k] !== v) continue;
-          if (k.startsWith('beam_') && rt._wantBeam) delete rt._wantBeam[k.slice(5)];
+          if (k.startsWith('beam_') && rt._wantBeam) {
+            delete rt._wantBeam[k.slice(5)];
+            if (rt._wantBeamLife) delete rt._wantBeamLife[k.slice(5)];
+          }
           else if (k === 'mining') rt._wantMining = null;
           this._endLoopVoice(v);
           delete rt.loops[k];

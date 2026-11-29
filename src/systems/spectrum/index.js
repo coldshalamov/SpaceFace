@@ -14,8 +14,13 @@ import {
   serializeSpectrum,
 } from './model.js';
 import { SPECTRUM_PLACEMENTS } from '../../data/spectrum/placements.js';
+import { spectrumCaseById } from '../../data/spectrum/scenarios.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
-import { bindSpectrumWorld, materializeSpectrum, refreshSpectrumBodies, driveSpectrumBodies, captureSpectrumBodies, clearSpectrumBodies } from './live.js';
+import { adventureSpectrumRecipeForBody } from '../../runtime/adventureSpectrumRecipes.js';
+import {
+  bindSpectrumWorld, materializeSpectrum, refreshSpectrumBodies, driveSpectrumBodies, captureSpectrumBodies,
+  clearSpectrumBodies, visitSpectrumBodyCandidates,
+} from './live.js';
 
 function playerOf(state) {
   if (!state || !state.entities || !state.playerId) return null;
@@ -144,10 +149,10 @@ export const spectrum = {
     state.spectrumPublic = publicSpectrum(model);
   },
 
-  _ensureLive() {
-    const state = this.state, sectorId = state.world?.currentSectorId;
+  _resolveLiveOpening(state) {
+    const sectorId = state.world?.currentSectorId;
     const kind = state.run?.kind;
-    if (state.physicsVenueSession || state.physicsVenue?.active || !this.helpers.spawnEntity || state.mode !== 'flight' || !(state.timeScale > 0)
+    if (state.physicsVenueSession || state.physicsVenue?.active || !this.helpers.spawnEntity
       || (kind && kind !== 'adventure' && kind !== 'campaign')) return;
     const cases = SPECTRUM_PLACEMENTS[sectorId];
     if (!cases || this._activeSector === sectorId) return;
@@ -155,15 +160,43 @@ export const spectrum = {
     const prior = this._sectorState[sectorId];
     let model = prior && !prior.resolved ? hydrateSpectrum(prior) : null;
     if (!model && state.spectrum?.liveBound && state.spectrum.sectorId === sectorId && !state.spectrum.resolved) model = state.spectrum;
+    const caseId = model?.caseId ?? cases.find((candidate) => !completed.includes(candidate));
+    if (!caseId) return;
+    return { sectorId, model, caseId, saved: prior?.liveBodies || this._savedBodies || [] };
+  },
+
+  // Only the authority's held Adventure opening or restore capture calls this.
+  readPendingPictureRecipeKeys(state, { restored = false } = {}) {
+    if (state?.run?.kind !== 'adventure' || !state.world?.activeSector
+      || (state.mode !== 'flight' && !(restored && state.mode === 'loading'))) return [];
+    const opening = this._resolveLiveOpening(state);
+    if (!opening) return [];
+    const { sectorId, model, caseId, saved } = opening;
+    const definition = model ? model.liveBound && model.liveDefinition : spectrumCaseById(caseId);
+    if (!definition) return [];
+    const keys = [];
+    visitSpectrumBodyCandidates(definition, caseId, state, saved, (bodyKey, _at, _radius, _velocity, _kind, entity) => {
+      if (entity) return;
+      const recipe = adventureSpectrumRecipeForBody(sectorId, caseId, bodyKey);
+      if (recipe) keys.push(recipe.key);
+    });
+    return keys;
+  },
+
+  _ensureLive() {
+    const state = this.state;
+    if (state.mode !== 'flight' || !(state.timeScale > 0)) return;
+    const opening = this._resolveLiveOpening(state);
+    if (!opening) return;
+    const { sectorId, caseId, saved } = opening;
+    let { model } = opening;
     if (!model) {
-      const id = cases.find((candidate) => !completed.includes(candidate));
-      if (!id) return;
-      model = createSpectrumModel(id, state.simTime || 0, state.meta?.seed);
+      model = createSpectrumModel(caseId, state.simTime || 0, state.meta?.seed);
       bindSpectrumWorld(model, sectorLocalToGlobalForSector({ x: -600, z: -500 }, sectorId));
     }
     model.sectorId = sectorId;
     state.spectrum = model;
-    materializeSpectrum(model, state, this.helpers, prior?.liveBodies || this._savedBodies || []);
+    materializeSpectrum(model, state, this.helpers, saved);
     this._savedBodies = null; this._activeSector = sectorId;
   },
 

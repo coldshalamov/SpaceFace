@@ -951,6 +951,12 @@ export const save = {
 
   cancelPreparedQuit() { this._suppressUnloadExitSave = false; },
 
+  quarantineAuthority() {
+    this._suppressUnloadExitSave = true;
+    this._runEpoch++;
+    this._autosavePending = null;
+  },
+
   // Interval autosave is the only periodic job; playtime accrual is core's (§ core.preStep).
   update(dt, state) {
     const st = state || this.state;
@@ -1210,12 +1216,17 @@ export const save = {
 
   /** Build the `data` payload (plain JSON, deps-first key order). No mesh/THREE/Map/fn/Infinity. */
   _serializeNativePhysics() {
-    const timings = this._activePacedSave?.captureSerializerTimings;
+    const liveQuickCapture = this._activePacedSave?.liveQuickCapture;
+    const timings = liveQuickCapture?.serializerTimings;
     let started = timings ? workNowMs() : 0;
-    const nativePhysics = this._callSerialize('physics');
+    // Live Quick preserves the active solver and its transient workspace. Direct
+    // serialization retains the historical canonical replay boundary.
+    const nativePhysics = liveQuickCapture
+      ? this._callSerialize('physics', { canonicalize: false })
+      : this._callSerialize('physics');
     if (timings) {
       const ended = workNowMs();
-      timings.push({ key: 'physics.exportAndCanonicalize', ms: ended - started });
+      timings.push({ key: 'physics.export', ms: ended - started });
       started = ended;
     }
     if (nativePhysics == null) return nativePhysics;
@@ -1298,31 +1309,25 @@ export const save = {
     data.mercyService = this._callSerialize('mercyService');
     data.wreckCourt = this._callSerialize('wreckCourt');
     yield 'serialize:physical-play';
+    // These readers share live entity references, attachment IDs and solver handles.
+    // Keep the whole physical capture in one turn even while paused or docked, where
+    // keepalives and queued commands can still act between generator slices.
     data.industrialDisasters = captureIndustrialDisasters({ state, registry: this.registry });
-    yield 'serialize:industrialDisasters';
     data.world = this._callSerialize('world') || {};
-    yield 'serialize:world';
     data.entities = this._serializeEntities();
-    yield 'serialize:entities';
     data.combat = serializeCombatState(state);
     captureRigWorkshopSaveSlot(data, this.registry);
-    yield 'serialize:rigWorkshop';
-    yield 'serialize:combat';
     // SG-02 world snapshot: the Rapier solver's private state (contact warm starts, island
     // sleep) is what entity scalars cannot rebuild — restore adopts it when the backend resets.
     data.physics = this._serializeNativePhysics();
-    yield 'serialize:physics';
     data.bombs = this._callSerialize('bombs') || {};
-    yield 'serialize:bombs';
     // FB-015: deployed massline snares, impulse-charge networks, and live tether webs are a
     // player investment — bounded system-owned rows, never persistent entity flags.
     data.snares = this._callSerialize('masslineSnares');
     data.charges = this._callSerialize('impulseCharges');
-    yield 'serialize:deployables';
     data.stunts = this._callSerialize('stuntGrammar');
-    yield 'serialize:stunts';
     data.fields = this._callSerialize('fields');
-    yield 'serialize:fields';
+    yield 'serialize:world-commit';
     data.kineticCatalysts = this._callSerialize('kineticCatalysts');
     yield 'serialize:kineticCatalysts';
     data.missions = this._callSerialize('missions') || this._serializeMissions();
@@ -1491,6 +1496,10 @@ export const save = {
     const staysFrozen = typeof frozenBoundary === 'function'
       ? frozenBoundary
       : () => this._frozenTickBoundary();
+    const state = this.state;
+    const simTime = state.simTime;
+    const entities = state.entities;
+    const sector = state.world?.currentSectorId;
     const it = this._serializeDataSteps();
     let lastYieldAt = nowMs();
     let r;
@@ -1500,9 +1509,12 @@ export const save = {
       if (nowMs() - lastYieldAt >= RESTORE_YIELD_SLICE_MS) {
         await this._restoreFrameYield();
         lastYieldAt = nowMs();
-        // If the sim unfreezes between sections the generator's prefix/suffix would mix
-        // frozen and live ticks — retake the snapshot atomically on the live state.
-        if (!staysFrozen()) return this.serializeData();
+        // Flight may resume, advance and freeze again during one hop. Retake in
+        // one turn if the original world or simulation commit is no longer current.
+        if (!staysFrozen() || this.state !== state || state.simTime !== simTime
+            || state.entities !== entities || state.world?.currentSectorId !== sector) {
+          return this.serializeData();
+        }
       }
     }
     return r.value;
@@ -1917,11 +1929,11 @@ export const save = {
     };
   },
 
-  _callSerialize(name) {
+  _callSerialize(name, ...args) {
     const sys = this.registry && this.registry.get && this.registry.get(name);
     if (sys && typeof sys.serialize === 'function') {
       try {
-        const snapshot = sys.serialize();
+        const snapshot = sys.serialize(...args);
         // Opt-in serializers prove that every returned branch is newly allocated or explicitly
         // copied from live state. Preserve the defensive clone for every unmarked subsystem.
         return sys.saveSnapshotOwned === true ? snapshot : clonePlain(snapshot);
@@ -2107,10 +2119,10 @@ export const save = {
     const t = nowMs();
     const write = this._writeSlot(slot, envelope);
     const writeMs = nowMs() - t;
-    // A later synchronous write already owns this slot. A waiting live Quick must not
+    // A later synchronous write already owns this slot. A waiting paced save must not
     // read that new generation as its predecessor and replace it with an older capture.
-    const liveQuick = this._activePacedSave;
-    if (write.ok && liveQuick?.liveQuick && liveQuick.slot === slot) liveQuick.superseded = true;
+    const pacedSave = this._activePacedSave;
+    if (write.ok && pacedSave?.slot === slot) pacedSave.superseded = true;
     const timing = this._saveTiming({
       slot,
       reason,
@@ -2172,6 +2184,7 @@ export const save = {
       return accepted ? this._lastSaveDurability : Promise.resolve(false);
     }
 
+    const state = this.state;
     const job = { slot, reason, autosave, started, superseded: false, runEpoch: this._runEpoch,
       liveQuick, restoreSequence: this._restoreSequence };
     if (this._activePacedSave) this._activePacedSave.superseded = true;
@@ -2185,9 +2198,14 @@ export const save = {
     // transaction its terminal 'superseded' receipt instead of an abandoned pendingWrite.
     if (slot === AUTOSAVE_SLOT) this._cancelActiveAutosave('superseded', { immediate: true });
     this.bus.emit('save:started', { slot, reason, autosave });
+    if (this._activePacedSave !== job || this.state !== state || job.runEpoch !== this._runEpoch
+        || job.restoreSequence !== this._restoreSequence) {
+      if (this._activePacedSave === job) this._activePacedSave = null;
+      return Promise.resolve(false);
+    }
     this._noteWritePending(slot, reason, autosave);
-    if (liveQuick) job.pendingWrite = this.state.save?.pendingWrite;
-    beginFocusLossSaveWrite(this.state);
+    job.pendingWrite = state.save?.pendingWrite;
+    beginFocusLossSaveWrite(state);
     const snapshotBoundary = this._captureSaveSnapshotBoundary();
     const chain = this._runPacedSaveChain(job, options, snapshotBoundary);
     // Exposed so callers/tests that need the write's settlement can await it —
@@ -2206,17 +2224,17 @@ export const save = {
     const serializerTimings = liveQuick ? [] : null;
     const hop = () => new Promise((resolve) => { this._scheduleAutosaveWork(resolve); });
     const abortReason = () => {
-      const staleRun = job.runEpoch !== this._runEpoch;
-      if (liveQuick && (staleRun || job.restoreSequence !== this._restoreSequence)) return 'stale';
+      if (this.state !== state || job.runEpoch !== this._runEpoch
+          || job.restoreSequence !== this._restoreSequence) return 'stale';
       if (job.superseded) return 'superseded';
       if (this._restoring) return 'restoring';
-      return staleRun ? 'stale' : null;
+      return null;
     };
     const fail = (failure, write = null, extra = {}) => {
       // A stale-epoch abort owes no receipt: the realm that heard save:started is
       // already torn down — the new session must not inherit a save:error it never made.
       if (failure === 'stale') {
-        if (liveQuick && job.pendingWrite && state.save?.pendingWrite === job.pendingWrite) {
+        if (job.pendingWrite && state.save?.pendingWrite === job.pendingWrite) {
           state.save.pendingWrite = null;
         }
         return false;
@@ -2252,9 +2270,9 @@ export const save = {
           let captured;
           // Feature adapters forward the generator's output but not its arguments. Keep
           // the observer on this job for the same synchronous capture through every adapter.
-          job.captureSerializerTimings = serializerTimings;
+          job.liveQuickCapture = { serializerTimings };
           try { captured = this.serializeData(); }
-          finally { job.captureSerializerTimings = null; }
+          finally { job.liveQuickCapture = null; }
           const captureEnded = workNowMs();
           const physicsMs = serializerTimings.reduce((total, sample) => total + sample.ms, 0);
           serializerTimings.push({ key: 'otherSaveReaders', ms: Math.max(0, captureEnded - captureStarted - physicsMs) });
@@ -2269,6 +2287,8 @@ export const save = {
           serializerTimings.push({ key: detachKey, ms: workNowMs() - detachStarted });
         } else {
           data = await this._serializeDataFrozenAsync(() => {
+            const reason = abortReason();
+            if (reason) throw new Error(reason);
             if (this._saveJumpInProgress()) {
               throw Object.assign(new Error('Cannot retake a save in transit'), { code: 'jump_in_progress' });
             }
@@ -7096,6 +7116,7 @@ export const save = {
 
   _openRestoreSession(data, slot, options) {
     const state = this.state;
+    const runEpoch = this._runEpoch;
     // save:restoring resets state.run even when this attempt later fails or rolls back.
     this._retainTemporaryCampaignState();
     this._restoring = true;
@@ -7169,7 +7190,7 @@ export const save = {
     state.restoreEnvelopeRecordIds = envelopeRecordIds.size ? envelopeRecordIds : null;
     state.restoreEnvelopeStations = createCatalogStationRestore(savedPersistentList, data);
     return {
-      data, slot, options, state, timeEffects, restoreSource,
+      data, slot, options, state, timeEffects, restoreSource, runEpoch,
       entityIdRemap, finalizeLoadedGame, transitionToken,
       flightAdmissionPending: !!finalizeLoadedGame || this.helpers?.deferFlightAdmission === true,
       pendingRestoringEmit,
@@ -7893,6 +7914,10 @@ export const save = {
       // the async lane can paint between the resume chain and the whole-census WASM
       // rebuild instead of stacking them inside one generator step before veil lift.
       yield 'physics-restored';
+      if (this.state !== state || this._runEpoch !== s.runEpoch) {
+        s.superseded = true;
+        return;
+      }
       // The stepped twin lets the native-world adopt's JS legs + per-body fallback
       // mints pace across presented beats; the WASM adopt itself stays one step.
       // Sync callers (fixtures, older paths) keep the atomic completeRestore.
@@ -7902,9 +7927,17 @@ export const save = {
         pendingBodyRefs: [...(this._ceresEntityReferenceRestore?.pending?.values() || [])].map(entry => entry.alias),
       };
       if (typeof physicsSystem?.completeRestoreSteps === 'function') {
-        yield* physicsSystem.completeRestoreSteps(completeRestoreContext);
+        const nativeResult = yield* physicsSystem.completeRestoreSteps(completeRestoreContext);
+        if (nativeResult === 'superseded') {
+          s.superseded = true;
+          return;
+        }
       } else {
         physicsSystem?.completeRestore?.(completeRestoreContext);
+      }
+      if (this.state !== state || this._runEpoch !== s.runEpoch) {
+        s.superseded = true;
+        return;
       }
       const restoredEntity = state.entities.get(state.playerId);
       if (restoredEntity?.pos && restoredEntity?.vel) {
@@ -7979,7 +8012,7 @@ export const save = {
     // save:loaded is mid-restore: native reconciliation can still fail after it. A
     // rollback restores the temporary world, not campaign ownership. Release only on
     // successful campaign replacement, before a newer queued route can claim state.
-    if (restoreError == null && s.options?.rollback !== true) this._temporaryCampaignState = null;
+    if (restoreError == null && !s.superseded && s.options?.rollback !== true) this._temporaryCampaignState = null;
     this._restoring = false;
     // sector:exit slicing was armed in _openRestoreSession for this session's
     // world leg only — a live-tick exit emit must never slice (listener order).
@@ -8026,6 +8059,9 @@ export const save = {
     // Success or supersession owns 'loading' from here — the pending finalizer (or the newer
     // route) drives the exit, so the stranded-mode channel for THIS session is spent.
     this._restoreModeBeforeLoading = null;
+    if (s.superseded) {
+      return { restored: false, stale: true, superseded: true, slot, drained: drainedRunTransition };
+    }
     return { restored: true, slot, drained: drainedRunTransition,
       ...(hadPendingRunTransition ? { superseded: true } : null) };
   },

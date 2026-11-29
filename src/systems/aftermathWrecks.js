@@ -936,19 +936,28 @@ function rememberCause(state, bus, payload) {
 // corrupt save may repeat the same id in many buckets; those copies cannot multiply
 // the route's at-most-three-record overflow. Unrelated protected rows keep their law.
 function retainedCinderRows(state, bySector, incomingMarker = null) {
-  const canonical = new Map();
-  const normalized = [];
-  for (const [sectorId, rows] of Object.entries(bySector || {})) {
-    for (const row of Array.isArray(rows) ? rows : []) {
-      if (!row || row.sectorId !== sectorId || canonical.has(row.markerId)) continue;
-      const marker = normalizeMarker(row);
-      if (!marker) continue;
-      canonical.set(marker.markerId, row);
-      normalized.push(marker);
+  let canonical;
+  function readCanonicalMarkers() {
+    canonical = new Map();
+    const normalized = [];
+    for (const [sectorId, rows] of Object.entries(bySector || {})) {
+      for (const row of Array.isArray(rows) ? rows : []) {
+        if (!row || row.sectorId !== sectorId || canonical.has(row.markerId)) continue;
+        const marker = normalizeMarker(row);
+        if (!marker) continue;
+        canonical.set(marker.markerId, row);
+        normalized.push(marker);
+      }
     }
+    return normalized;
   }
-  const ids = cinderRetentionIds(state, incomingMarker, normalized);
-  return new Map([...ids].filter(id => canonical.has(id)).map(id => [id, canonical.get(id)]));
+  const ids = cinderRetentionIds(state, incomingMarker, readCanonicalMarkers);
+  const retained = new Map();
+  if (ids.size) {
+    if (!canonical) readCanonicalMarkers();
+    for (const id of ids) if (canonical.has(id)) retained.set(id, canonical.get(id));
+  }
+  return retained;
 }
 
 function isDuplicateRetainedRow(row, retained) {
@@ -966,10 +975,12 @@ function rememberMarker(state, bus, marker, onEvicted = null, { publishNews = tr
   }
   arr.unshift(marker);
   const retained = retainedCinderRows(state, own.bySector, marker);
-  for (const rows of Object.values(own.bySector)) {
-    if (!Array.isArray(rows)) continue;
-    for (let i = rows.length - 1; i >= 0; i--) {
-      if (isDuplicateRetainedRow(rows[i], retained)) rows.splice(i, 1);
+  if (retained.size) {
+    for (const rows of Object.values(own.bySector)) {
+      if (!Array.isArray(rows)) continue;
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (isDuplicateRetainedRow(rows[i], retained)) rows.splice(i, 1);
+      }
     }
   }
   if (arr.length > MAX_PER_SECTOR) {

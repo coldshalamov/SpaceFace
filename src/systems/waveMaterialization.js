@@ -16,10 +16,11 @@ import { findSwarmArrival } from './swarmSafety.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
 import { swarmDoctrineStamp, SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
-import { swarmCharacterFor } from '../data/swarmCharacter.js';
+import { swarmCharacterFor, swarmCharacterStamp } from '../data/swarmCharacter.js';
 import { swarmFeel, SWARM_FEEL_STAMP } from '../data/swarmFeelProfile.js';
 import { swarmFortifyCorridorForGate } from '../data/swarmFortify.js';
-import { contextualAttachmentWorlds } from './tetherGameplay.js';
+import { contextualAttachmentWorlds } from './attachmentWorlds.js';
+import { GATE_BEARINGS, gateBearing } from '../data/swarmArenaLayout.js';
 import { isMasslineObstructed } from '../world/asteroidField.js';
 import { CINDER_BOSS_ROLE } from './cinderSluiceArena.js';
 import { LAGRANGE_BOSS_ROLE } from './lagrangeCrucible.js';
@@ -29,28 +30,14 @@ import { STORM_BOSS_ROLE } from './stormLatticeArena.js';
 // authored bossRole rows live on the library itself (arenaModuleLibrary.js).
 import { HIVE_BOSS_ROLE, MILL_BOSS_ROLE } from '../data/arenaModuleLibrary.js';
 
+export { GATE_BEARINGS, gateBearing } from '../data/swarmArenaLayout.js';
+
 /** Ring radius for a gate. C1 engagement scale: enemies arrive inside the frame envelope. */
 export const SURVIVAL_SPAWN_DISTANCE = 260;
 
 /** Marker written onto every hostile this module creates. Reward owners branch on it. */
 export const SURVIVAL_COHORT_TAG = 'survival';
 
-// Eight distinct bearings, 45 degrees apart, for the eight gate ids in survivalWaves.js.
-// Bearings are player-relative at dispatch time: the arena follows the player, so a plan
-// reproduces the same fight from the same seed without pinning world coordinates.
-const R2 = Math.SQRT1_2;
-export const GATE_BEARINGS = Object.freeze({
-  front: Object.freeze({ x: 0, z: -1 }),
-  ne: Object.freeze({ x: R2, z: -R2 }),
-  diagonal_b: Object.freeze({ x: 1, z: 0 }),
-  se: Object.freeze({ x: R2, z: R2 }),
-  rear: Object.freeze({ x: 0, z: 1 }),
-  sw: Object.freeze({ x: -R2, z: R2 }),
-  diagonal_a: Object.freeze({ x: -1, z: 0 }),
-  nw: Object.freeze({ x: -R2, z: -R2 }),
-});
-
-const GATE_FALLBACK = GATE_BEARINGS.front;
 // Half of one 45-degree gate sector, so bodies from one gate spread but never wander into the next.
 const GATE_SPREAD_RAD = Math.PI / 8;
 const RADIUS_JITTER = 0.18;
@@ -81,12 +68,6 @@ export function batchStreamSeed(seed, wave, packageIndex, batchIndex) {
 export function levelForWave(wave) {
   void wave;
   return 1;
-}
-
-/** Unit bearing for a gate id, falling back to `front` for an unknown id. */
-export function gateBearing(gateGroup) {
-  const bearing = GATE_BEARINGS[gateGroup];
-  return bearing || GATE_FALLBACK;
 }
 
 function emptyReceipt(requested) {
@@ -252,14 +233,7 @@ export function applySwarmFeelSpec(spec, enemyId, feel) {
     if (Number.isFinite(spec.combatSpeed) && spec.combatSpeed > row.speed) {
       spec.combatSpeed = row.speed;
     }
-    spec.data.swarmCharacter = {
-      silhouette: row.silhouette,
-      scale: row.scale,
-      hue: row.hue,
-      tier: row.tier,
-      abilityId: row.abilityId,
-      tellId: row.tellId,
-    };
+    spec.data.swarmCharacter = swarmCharacterStamp(row);
     // S7 — cohort telegraphs hold the 0.6 s tell floor: the doctrine executor reads the
     // flattened flag and stretches every cue beat it owns for this hull only.
     if (spec.data.ai && typeof spec.data.ai === 'object') spec.data.ai.swarmTellFloor = true;

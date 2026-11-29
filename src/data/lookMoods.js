@@ -224,17 +224,17 @@ export const LOOK_MOODS = deepFreeze({
     rig: { keyHex: 0xffc98f, rimHex: 0x2fe0d0, fillHex: 0xd0703a, ambientHex: 0x3a2c34 },
   },
 
-  // Swarm's Ricochet Foundry: dirty steel under a high warm key, with neutral hull fill.
+  // Swarm's Ricochet Foundry: dirty steel under a high warm shop key, with restrained cool fill.
   foundry: {
     surface: {
-      shadowTint: [0.78, 0.89, 1.06],
-      lightTint: [1.10, 1.01, 0.91],
-      rim: [0.45, 0.72, 0.92],
-      rimStrength: 0.53,
+      shadowTint: [0.58, 0.72, 1.10],
+      lightTint: [1.08, 1.01, 0.93],
+      rim: [0.34, 0.72, 1.00],
+      rimStrength: 0.58,
       // Over the lit Foundry deck, rocks already separate by form and cast shadow; keeping rockRim
       // and rockFill tight stops boulders from wearing a pale fuzzy halo over the steel floor.
-      rockFill: 0.14,
-      rockRim: 0.06,
+      rockFill: 0.12,
+      rockRim: 0.08,
     },
     post: {
       grade: 0.27, vignette: 0.13,
@@ -242,7 +242,7 @@ export const LOOK_MOODS = deepFreeze({
       shadowTint: [0.90, 0.98, 1.06],
       bloomTint: [1.12, 0.95, 0.79],
     },
-    rig: { keyHex: 0xffddaf, rimHex: 0x9ec9ed, fillHex: 0xaebdd1, ambientHex: 0x98908b },
+    rig: { keyHex: 0xffddaf, rimHex: 0x82c7ff, fillHex: 0x84a9d2, ambientHex: 0x5b6b84 },
   },
 
   // Pallas Drift: ice. Blue-white key, violet edge, steel shadows, the highest gloss.
@@ -486,7 +486,7 @@ export const FOUNDRY_LIGHT = deepFreeze({
   keyOffset: { x: -195, y: 425, z: -316 },
   shadowExtent: 515,
   shadowFar: 1050,
-  rig: { key: 1.55, rim: 0.66, fill: 0.52, ambient: 0.36 },
+  rig: { key: 1.55, rim: 0.72, fill: 0.32, ambient: 0.22 },
   furnaceCore: 0xff8638,
   lampCore: 0xffd5a0,
   furnace: { color: 0xff8439, intensity: 4200, range: 118, priority: 3 },

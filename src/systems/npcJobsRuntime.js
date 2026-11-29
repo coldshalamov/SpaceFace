@@ -188,20 +188,9 @@ function prospectPose(owner, entity) {
   if (owner.state.settings?.gameplay?.physicsBackend !== 'rapier-dynamic') {
     return { pos: entity.pos, vel: entity.vel, rot: entity.rot || 0 };
   }
-  const physics = owner.registry?.get('physics'), native = physics?._sg02;
-  const record = native?.records?.get(entity.id), body = record?.body;
-  if (physics?._nativeRestorePending || physics?._nativeRestoreDeferred || !physicsBodyNativeReady(entity)
-      || record?.entity !== entity || !body || native.world.getRigidBody(body.handle) !== body
-      || !Number.isInteger(native._simTick) || owner.state.tick - native._simTick < 0
-      || owner.state.tick - native._simTick > 2
-      || (record.spec.dynamic !== false && record._postStepReadTick !== native.tick)) return null;
-  try {
-    if (!body.isEnabled()) return null;
-    const p = body.translation(), v = body.linvel(), q = body.rotation(), origin = native._frameOrigin || { x: 0, z: 0 };
-    if (![p.x, p.z, v.x, v.z, q.y, q.w].every(Number.isFinite)) return null;
-    return { pos: { x: p.x + origin.x, z: p.z + origin.z }, vel: { x: v.x, z: v.z },
-      rot: Math.atan2(-2 * q.y * q.w, 1 - 2 * q.y * q.y) };
-  } catch { return null; }
+  const physics = owner.registry?.get('physics');
+  if (physics?._nativeRestorePending || physics?._nativeRestoreDeferred) return null;
+  return physics?._sg02?.committedBodyPose(entity, owner.state) ?? null;
 }
 // SF-080: a berth-class stop ('home:', 'origin:', 'dest:', 'yard:', 'berth:', 'client:') is one
 // physical dock — one job hull works it at a time. A job arriving inside the apron while the

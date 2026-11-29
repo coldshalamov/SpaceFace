@@ -149,7 +149,10 @@ export function restoreMemory(input, fallbackConfig, now = 0) {
 // campaign's archive. Validation is read-only on `m`, so a yield between groups can't
 // reorder anything; throws surface at the same check in the same order on both lanes.
 export function* restoreMemoryChunked(input, fallbackConfig, now = 0) {
-  if (input === null || input === undefined) { yield freshMemory(fallbackConfig, now); return; }
+  // Saves written without the Chronicler owner used an empty object for missing memory.
+  const missing = input == null || (typeof input === 'object'
+    && Object.getPrototypeOf(input) === Object.prototype && Reflect.ownKeys(input).length === 0);
+  if (missing) { yield freshMemory(fallbackConfig, now); return; }
   check(typeof input === 'object' && input.schemaVersion === CHRONICLER_VERSION, 'unsupported schemaVersion');
   // Reject giant/cyclic input before traversal. This path runs only at a load boundary.
   const json = JSON.stringify(input);

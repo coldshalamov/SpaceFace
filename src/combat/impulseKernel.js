@@ -492,11 +492,18 @@ export function readRecentImpulseProvenanceHistory(entity, tick, maxAgeTicks = I
   if (history.length === 0) return history;
   const now = nonNegativeInteger(tick);
   const maxAge = nonNegativeInteger(maxAgeTicks);
-  const recent = history.filter((record) => {
+  let recent = null;
+  for (let i = 0; i < history.length; i++) {
+    const record = history[i];
     const age = now - record.appliedTick;
-    return age >= 0 && age <= maxAge;
-  });
-  if (recent.length === history.length) return history;
+    if (age >= 0 && age <= maxAge) {
+      if (recent) recent.push(record);
+    } else if (recent === null) {
+      // The eligible prefix already lives in history. Copy only when a record must be omitted.
+      recent = history.slice(0, i);
+    }
+  }
+  if (recent === null) return history;
   if (observeOnly) return recent.length > 0 ? Object.freeze(recent) : EMPTY_IMPULSE_HISTORY;
   if (recent.length === 0) {
     RECENT_IMPULSE_HISTORY.delete(entity);

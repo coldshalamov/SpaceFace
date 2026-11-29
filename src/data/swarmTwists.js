@@ -13,7 +13,7 @@
 // (the events consults in swarmEvents.js return null for a non-card twistId).
 
 import { swarmCourseFor } from './swarmCourse.js';
-import { FOUNDRY_ARENA_ID } from '../systems/swarmArena.js';
+import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 
 /** Round 29 — the hold before every gate opens at once. 40 s at the 60 Hz sim clock. */
 export const SWARM_QUIET_HOLD_TICKS = 40 * 60;
@@ -35,8 +35,6 @@ export const SWARM_RIDER_STILL_TICKS = 30;
 export const SWARM_RIDER_CARRY_EXIT_SCALE = 1.3;
 
 export const SWARM_TWIST_BY_ID = Object.freeze({
-  // `arenas` stays a lazy getter: swarmArena.js sits upstream of this module in the
-  // import cycle, so an eager read hits FOUNDRY_ARENA_ID before its initialization.
   delivery: Object.freeze({ id: 'delivery', name: 'Delivery', get arenas() { return [FOUNDRY_ARENA_ID]; } }),
   lights_out: Object.freeze({ id: 'lights_out', name: 'Lights Out' }),
   highway_robbery: Object.freeze({ id: 'highway_robbery', name: 'Highway Robbery' }),

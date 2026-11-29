@@ -264,6 +264,7 @@ export function createSwarmEventDirector(ctx) {
             damping: spec.damping,
             falloff: spec.falloff,
             halfAngleRad: spec.halfAngleRad,
+            ...(spec.kind === 'well' ? { wellConsequences: { grindPriming: false, exitHitstun: false } } : {}),
             createdAt: simTimeOf(state),
           });
           if (record != null) live.fieldId = SWARM_EVENT_FIELD_ID;
@@ -271,18 +272,21 @@ export function createSwarmEventDirector(ctx) {
           break;
         }
         case 'mines': {
-          // The drift rides 'across' — sweeping the lane the wave poured out of.
+          // Flank berms alongside the arrival lane: leaves the spawn corridor open so mines
+          // survive long enough for the player to grab, throw, or shove enemies into them.
           if (!this._bus || !this._frame) break;
           const count = Math.max(1, Math.min(4, Math.trunc(event.count) || 4));
-          const mouth = bearingPoint(this._frame, 'lane', 260);
+          const flank = bearingPoint(this._frame, 'lane', 185);
+          const flankOffsets = [-185, -125, 125, 185];
           const team = this._playerTeam(state);
           for (let i = 0; i < count; i++) {
-            const offset = (i - (count - 1) / 2) * 62;
+            const offset = count === 4 ? flankOffsets[i]
+              : (i % 2 === 0 ? -1 : 1) * (125 + Math.floor(i / 2) * 60);
             this._bus.emit('mines:placeRequest', {
               ownerId: SWARM_EVENT_MINE_OWNER,
               pos: {
-                x: mouth.x + this._frame.across.x * offset,
-                z: mouth.z + this._frame.across.z * offset,
+                x: flank.x + this._frame.across.x * offset,
+                z: flank.z + this._frame.across.z * offset,
               },
               team,
               armDelayS: 3,

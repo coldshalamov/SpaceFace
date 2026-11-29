@@ -18,10 +18,32 @@ import { racingAsteroidSpec } from './racingCorridor.js';
 import { markAuxRowDirty, markAuxRowRemoved } from './auxRowJournal.js';
 
 export const ASTEROID_FIELD_SCHEMA = 'spaceface.asteroidField.v1';
-const promotedFieldRocks = new WeakSet();
+// A projectile sweep may mint this many dormant bodies before deferring
+// the remaining intersections to the next covering sweep.
+export const PROJECTILE_FIELD_PROMOTION_LIMIT = 8;
+const nativeFieldLives = new WeakMap();
+const promotedFieldRocks = new WeakMap();
+let nextFieldLife = 0;
 
 export function isPromotedFieldRock(entity) {
   return promotedFieldRocks.has(entity);
+}
+
+export function promotedFieldRockSourceLife(entity) {
+  return promotedFieldRocks.get(entity) ?? 0;
+}
+
+export function nativeFieldRockLife(row) {
+  let life = nativeFieldLives.get(row);
+  if (!life) {
+    life = ++nextFieldLife;
+    nativeFieldLives.set(row, life);
+  }
+  return life;
+}
+
+export function fieldRockPresentationLife(row) {
+  return nativeFieldLives.get(row) ?? row?.fieldRockLife ?? 0;
 }
 export const ASTEROID_FIELD_CELL = 220;
 const CANONICAL_OPTIC_STRUCTURES = new Set(OPTIC_STRUCTURES.map(spec => spec.id));
@@ -175,6 +197,7 @@ export function insertAsteroidFieldRock(state, spec = {}) {
     homeSectorId: spec.homeSectorId || (spec.data && spec.data.homeSectorId) || null,
     data: spec.data && typeof spec.data === 'object' ? spec.data : {},
   };
+  nativeFieldRockLife(rec);
   field.rocks.push(rec);
   field.byId.set(id, rec);
   gridAdd(field, rec);
@@ -231,6 +254,8 @@ export function applyAsteroidFieldPresentationDelta(state, upserts = [], removal
     const nextCell = cellKey(x, z);
     const changedCell = row._cell !== nextCell;
     if (changedCell) gridRemove(field, row);
+    row.fieldRockLife = Number.isSafeInteger(update.fieldRockLife) && update.fieldRockLife > 0
+      ? update.fieldRockLife : 0;
     row.pos.x = x;
     row.pos.z = z;
     row.vel.x = finite(update.vx);
@@ -798,7 +823,7 @@ export function promoteAsteroidFieldRock(state, id, helpers, reason = 'promote')
   // dormant record drifted. A promote on approach is near-tier and honest awake physics;
   // the ram path's own contact is the touch that wakes it.
   markFieldRockAtRest(ent, { simTime });
-  promotedFieldRocks.add(ent);
+  promotedFieldRocks.set(ent, nativeFieldRockLife(rec));
   if (rec.homeSectorId) {
     ent.homeSectorId = rec.homeSectorId;
     if (ent.data) ent.data.homeSectorId = rec.homeSectorId;

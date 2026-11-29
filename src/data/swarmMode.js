@@ -147,6 +147,15 @@ export const SWARM_DEBUT_DISTANCE = 230;
  */
 export const SWARM_REINFORCE_SURGE_MAX = 7;
 
+export function swarmStreamSeed(seed, wave, index) {
+  const label = `swarm-reinforce-v1|w${wave}|n${index}`;
+  let h = (seed >>> 0) ^ 0x85ebca6b;
+  for (let i = 0; i < label.length; i++) {
+    h = Math.imul(h ^ label.charCodeAt(i), 0x01000193);
+  }
+  return (h >>> 0) || 1;
+}
+
 /**
  * EARNED BREATHING ROOM (PQ-174.08).
  *

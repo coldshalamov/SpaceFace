@@ -120,6 +120,7 @@ for (const ore of ORES) {
 export const ASTEROIDS = [
   {
     id: 'ast_common_rock', hp: [120, 520], yieldU: [8, 22], spawnWeight: 45, sizeRange: [6, 14], tierCap: 0,
+    signature: Object.freeze({ id: 'fractured_shell', label: 'Fractured Shell', hint: 'Steady seams, predictable cut', coolMult: 1, volatileChance: 0 }),
     oreTable: { cmdty_silicate: 0.7, cmdty_ore_iron: 0.3 },
     surfaceCut: { seamWidth: 0.22, shellYield: 0.35, shellSpeed: 0.7 },
     authoredPlaceId: 'place_asteroid_seamed',
@@ -127,6 +128,7 @@ export const ASTEROIDS = [
   },
   {
     id: 'ast_metallic', hp: [320, 900], yieldU: [14, 32], spawnWeight: 22, sizeRange: [7, 16], tierCap: 2,
+    signature: Object.freeze({ id: 'dense_veins', label: 'Dense Veins', hint: 'Tight seams, heavy payout on line', coolMult: 0.92, volatileChance: 0.25 }),
     oreTable: { cmdty_ore_iron: 0.45, cmdty_ore_copper: 0.35, cmdty_ore_titanium: 0.20 },
     surfaceCut: { seamWidth: 0.17, shellYield: 0.30, shellSpeed: 0.65 },
     authoredPlaceId: 'place_asteroid_rock_a',
@@ -134,6 +136,7 @@ export const ASTEROIDS = [
   },
   {
     id: 'ast_icy', hp: [180, 640], yieldU: [12, 26], spawnWeight: 14, sizeRange: [8, 18], tierCap: 1,
+    signature: Object.freeze({ id: 'cryo_crust', label: 'Cryo Crust', hint: 'Wide seams, cools beam faster', coolMult: 1.25, volatileChance: 0.40 }),
     oreTable: { cmdty_ice_water: 0.75, cmdty_volatiles: 0.25 },
     surfaceCut: { seamWidth: 0.26, shellYield: 0.42, shellSpeed: 0.8 },
     authoredPlaceId: 'place_asteroid_rock_b',
@@ -141,6 +144,7 @@ export const ASTEROIDS = [
   },
   {
     id: 'ast_crystalline', hp: [260, 720], yieldU: [9, 20], spawnWeight: 9, sizeRange: [5, 12], tierCap: 2,
+    signature: Object.freeze({ id: 'resonant_lattice', label: 'Resonant Lattice', hint: 'Crisp seams, rich vent bursts', coolMult: 1, volatileChance: 0.50 }),
     oreTable: { cmdty_crystal_silica: 0.7, cmdty_crystal_lumin: 0.3 },
     surfaceCut: { seamWidth: 0.16, shellYield: 0.28, shellSpeed: 0.68 },
     authoredPlaceId: 'place_asteroid_rock_c',
@@ -148,12 +152,14 @@ export const ASTEROIDS = [
   },
   {
     id: 'ast_gas_cloud', hp: [90, 300], yieldU: [16, 30], spawnWeight: 7, sizeRange: [14, 30], tierCap: 2,
+    signature: Object.freeze({ id: 'pressurized_plume', label: 'Pressurized Plume', hint: 'Soft cut, volatile pockets flare hot', coolMult: 1.1, volatileChance: 0.55 }),
     oreTable: { cmdty_gas_hydrogen: 0.75, cmdty_gas_helium3: 0.25 },
     surfaceCut: { seamWidth: 0.32, shellYield: 0.55, shellSpeed: 0.9 },
     look: 'soft additive billboard puff, no hard mesh',
   },
   {
     id: 'ast_rare_exotic', hp: [480, 1200], yieldU: [7, 18], spawnWeight: 3, sizeRange: [6, 13], tierCap: 4,
+    signature: Object.freeze({ id: 'exotic_core', label: 'Exotic Core', hint: 'Razor seams, high-yield pockets', coolMult: 0.85, volatileChance: 0.65 }),
     oreTable: { cmdty_ore_platinoid: 0.6, cmdty_crystal_lumin: 0.25, cmdty_exotic_xenium: 0.15 },
     surfaceCut: { seamWidth: 0.13, shellYield: 0.15, shellSpeed: 0.58 },
     look: 'dark dense rock, slow xenium glow',
@@ -259,6 +265,22 @@ export function oreTableByWeight(oreTable) {
 export function oreTableForAsteroidType(typeId) {
   const def = ASTEROIDS.find((row) => row && row.id === typeId);
   return (def && def.oreTable) || null;
+}
+
+/** The authored signature for an asteroid type id, or null. */
+export function asteroidSignatureFor(typeId) {
+  const def = ASTEROIDS.find((row) => row && row.id === typeId);
+  return (def && def.signature) || null;
+}
+
+// Volatile pockets (WS-F): some rock types carry a pressurized pocket the beam can crack for
+// bonus ore — or rupture under an overheated peg, blowing loose ore out and venting the beam.
+// The roll is a pure hash of (seed, asteroidId): a given rock in a given world either has the
+// pocket or it does not, forever, and the target panel can read the same answer the beam uses.
+export function hasVolatilePocket(seed, asteroidId, typeId) {
+  const sig = asteroidSignatureFor(typeId);
+  if (!sig || !(sig.volatileChance > 0) || asteroidId == null) return false;
+  return fallbackHash32(seed || 1, asteroidId, 'volatile_pocket') / 4294967296 < sig.volatileChance;
 }
 
 /** Aggregate ore weights across a sector's authored fields. Normal fields contribute by

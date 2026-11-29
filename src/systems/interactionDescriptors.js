@@ -20,11 +20,10 @@ import { isMassSeedTetherEligible } from './massSeed.js';
 import { COMBAT_PROFILES, SUBSYSTEM_DEFS, DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
 import { actionForWreck } from '../data/salvageActions.js';
 import { dockDenyReason } from '../data/dockDeny.js';
-import { worldSiteManifestById } from '../data/worldSiteManifests.js';
+import { projectOrchardSockets, readAuthoredSiteComponentBinding } from './orchardSocketProjection.js';
 import { worldSiteOperationReadiness } from './worldSiteKernel.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
-import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardPhase } from '../data/anvilOrchard.js';
-import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
+import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 import { readPlayerOrchardFeed } from './planetRuntime.js';
 import {
   VERB_TYPE_MEMBERSHIP, verbAcceptsType, DENIAL,
@@ -263,17 +262,9 @@ function phaseOf(entity) {
 }
 
 function siteComponentForEntity(state, entity, stableKey) {
-  const data = entity && entity.data || {};
-  const siteId = data.worldSiteId;
-  const componentId = data.worldSiteComponentId;
-  if (!siteId || !componentId) return null;
-  const record = state && state.sites && state.sites.worldById && state.sites.worldById[siteId];
-  if (!record || record.worldObjectId !== siteId && record.manifestId !== siteId) return null;
-  const manifest = worldSiteManifestById(record.manifestId || siteId);
-  if (!manifest) return null;
-  const def = manifest.components.find((component) => component.id === componentId);
-  const live = record.components && record.components[componentId];
-  if (!def || !live) return null;
+  const binding = readAuthoredSiteComponentBinding(state, entity);
+  if (!binding) return null;
+  const { data, siteId, componentId, record, manifest, def, live } = binding;
   const readiness = worldSiteOperationReadiness(manifest, record, componentId);
   const operation = readiness.operation;
   const inactiveReason = operation ? null : readiness.reason;
@@ -304,36 +295,20 @@ function siteComponentForEntity(state, entity, stableKey) {
 // authored frame. Their display is a pure projection of the saveable finite ledger; neither
 // enumeration nor selection writes a motor request, changes weather, or reserves the pod.
 function orchardSocketComponents(state, entity, stableKey) {
-  if (!isOrchardFrame(entity)) return null;
-  const row = normalizeOrchardRecord(state && state.sites && state.sites.anvilOrchard);
-  if (!row) return [];
-  const phase = orchardPhase(row, state && state.tick);
-  return row.sockets.map((slot, socket) => {
-    const lot = slot.lotId && row.lots.find((candidate) => candidate.id === slot.lotId);
-    const opening = slot.status === 'releasing'
-      && slot.handoff === 'fixed'
-      && ['opening', 'open'].includes(slot.operation);
-    const stowed = slot.status === 'stowed'
-      && slot.operation === 'closed'
-      && slot.progress === 0
-      && slot.handoff === 'fixed'
-      && !!lot;
-    const phaseReady = phase && phase.phase === 'calm';
+  const sockets = projectOrchardSockets(state, entity);
+  if (!sockets) return null;
+  return sockets.map(({ componentId, socket, slot, lot, phase, active, inactiveReason }) => {
     const feed = readPlayerOrchardFeed(state, entity, socket);
-    let inactiveReason = null;
-    if (row.frameStatus !== 'intact') inactiveReason = 'frame-destroyed';
-    else if (!phaseReady) inactiveReason = 'phase-ineligible';
-    else if (!stowed && !opening) inactiveReason = slot.status === 'empty' ? 'empty-socket' : 'already-released';
     const statusLabel = inactiveReason === 'phase-ineligible'
-      ? `${slot.status} · ${phase?.phase || 'unavailable'}`
+      ? `${slot.status} · ${phase || 'unavailable'}`
       : slot.status;
     return {
-      componentId: `orchard_socket_${socket}`,
+      componentId,
       kind: COMPONENT_KINDS.MACHINE,
       verb: COMPONENT_KIND_VERB.machine,
       operationId: 'release',
       label: `POD SOCKET ${socket + 1} · ${String(statusLabel).toUpperCase()}`,
-      key: `${stableKey}::orchard_socket_${socket}`,
+      key: `${stableKey}::${componentId}`,
       socket,
       siteId: ANVIL_ORCHARD.id,
       status: slot.status,
@@ -345,8 +320,8 @@ function orchardSocketComponents(state, entity, stableKey) {
       workThreshold: ANVIL_ORCHARD.openingSteps,
       workRemaining: Math.max(0, ANVIL_ORCHARD.openingSteps - slot.progress),
       handoff: slot.handoff,
-      phase: phase && phase.phase || null,
-      active: !!(phaseReady && row.frameStatus === 'intact' && (stowed || opening)),
+      phase,
+      active,
       inactiveReason,
       feedEligible: feed.eligible,
       feedReason: feed.reason,

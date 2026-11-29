@@ -32,7 +32,8 @@ import { LAGRANGE_ARENA_ID, LAGRANGE_PYLON_SEP } from '../systems/lagrangeCrucib
 import { STORM_ARENA_ID } from '../systems/stormLatticeArena.js';
 import { MILL_ARENA_ID } from '../systems/asteroidMillArena.js';
 import { HIVE_ARENA_ID } from '../systems/theHiveArena.js';
-import { debrisLayoutForArena, FOUNDRY_ARENA_ID } from '../systems/swarmArena.js';
+import { debrisLayoutForArena } from '../systems/swarmArena.js';
+import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 import { planArenaInstall } from '../systems/survivalArena.js';
 import { compactRunResult } from '../systems/survivalRecords.js';
 import { buildCodeFor, buildNameFor } from '../systems/survivalResults.js';

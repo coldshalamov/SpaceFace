@@ -1,44 +1,30 @@
-// Pure massline target-scoring helpers (massline rung 07; extended by packet T03).
+// Pure massline target-scoring helpers (massline rung 07; extended by packet T03 and the
+// continuous telepathic latch ranker).
 //
-// Single owner of "which target is the best massline (tether/slingshot) candidate?" — a PURE
-// scoring function over (player, target, options) with NO state, NO bus, NO side effects. The
-// caller resolves anything stateful (hostility, obstruction, ownership, tether def range) and
-// passes the result in via options, so this module stays deterministic and unit-testable without
-// a harness.
+// Single owner of "which target is the best massline (tether/slingshot) candidate?" — PURE
+// scoring functions over (player, target, options) with NO state, NO bus, NO side effects. The
+// caller resolves anything stateful (hostility, obstruction, ownership, cursor/heading, tether
+// range) and passes the result in via options, so this module stays deterministic and
+// unit-testable without a harness.
 //
-// Consumed by rung 08 (combat/autoTargetMode.js auto-target wire): when the player is in massline
-// mode (tether out / slingshot intent), the auto-target picker uses rankMasslineTargets() instead
-// of the weapon "hostiles first, then distance" sort — it favors SWING POTENTIAL.
+// Two surfaces live in this single pure module:
+//   1. scoreMasslineTarget / rankMasslineTargets — the T03 swing-potential scorer. Legacy path
+//      stays byte-identical when no T03 axis is supplied (pinned by check:massline:target-scoring
+//      and test/massline-target-scoring-contract.test.mjs).
+//   2. createAimField / aimAffinity / rankMasslineIntent / stabilizeMasslineSelection — the live
+//      telepathic latch acquisition ranker consumed by tetherGameplay.js. It blends cursor point
+//      precision, pointing-cone alignment (with depth compatibility), surface proximity, flyby
+//      approach, and gentle designations (Focus, route, manual turn-pivot, hostile) with a
+//      continuous aim-decisiveness weight (kappa) instead of brittle discrete profile switches:
+//        - Decisive cursor aim (one body cleanly under or near the cursor) dominates even over a
+//          closer body off to the side.
+//        - Vague or open-space aim (flying past targets with the cursor idling ahead) hands weight
+//          continuously to proximity and flyby trajectory so the nearby body you are passing wins.
+//        - With no cursor (keyboard/idle stick), the steering heading stands in at lower
+//          confidence so proximity, approach, and deliberate turns lead naturally.
 //
-// Massline scoring favors a target you can actually whip: moving across your line (tangential),
-// in the right mass band (not so light it flies away, not so heavy it won't budge), at a
-// comfortable range (room to swing, not edge-of-break), with a hostility bonus so combat-relevant
-// targets win ties. Geometry is 2D on the XZ plane (y=0), matching the sim.
-//
-// T03 AXES (03_SIGNATURE_SYSTEMS.md T03 row: intent, range, closing geometry, obstruction,
-// ownership). All three additions are STRICTLY OPT-IN and the legacy path is byte-identical when
-// none of them is supplied — that is what keeps rung-08 consumers and check:massline:target-scoring
-// provably unchanged until a T04+ consumer chooses to pass them:
-//   • PLAYER INTENT (opts.intentDir {x,z}, opts.preferredId): alignment between the line to the
-//     target and the direction the player is pointing blends in at W_INTENT; an explicitly painted
-//     preferredId gets an additive bonus sized to beat the latched tiebreak. Intent is a pure
-//     function of THIS call's arguments — flip the intent vector and the very next ranking flips
-//     with it (immediate reversal; no hysteresis beyond the documented latched bonus).
-//   • OBSTRUCTION (opts.obstructed / opts.isObstructed): a latch cannot pass through terrain, so
-//     an obstructed target GATES to score 0, rating 'blocked' — physics honesty, not a penalty.
-//   • OWNERSHIP (opts.ownership / opts.ownershipOf -> 'own'|'station'|'ally'|'neutral'|'hostile'):
-//     the player's own deployables and station structure GATE to rating 'protected' (you cannot
-//     throw what you are); an ally is ELIGIBLE (rescue/tow, T11) but damped by ALLY_FACTOR so it
-//     never outranks a comparable hostile; neutral/hostile multiply by 1 (the existing hostility
-//     BONUS stays the separate axis it always was).
-//   • REACH ALLOWANCE (opts.reachAllowance / opts.reachAllowanceOf -> non-negative WU): optional
-//     extra latch range per candidate so a caller can restore surface-reach contracts
-//     (centerDistance <= maxRange + radius) without changing range-comfort semantics. Absent or
-//     zero allowance keeps the legacy center-distance gate byte-identical. Comfort still uses
-//     raw distance / maxRange (clamped), never (distance - allowance).
-//   • NO WEAPON-AIM COUPLING: this module reads no weapon or reticle state of any kind. A locked
-//     gun must never steer massline target choice — pinned by the contract suite, which also
-//     forbids this file from even naming those seams.
+// NO WEAPON-AIM COUPLING: this module reads no weapon or reticle state of any kind. A locked gun
+// must never steer massline target choice — pinned by the contract suite.
 
 // Defaults mirror the live tether def (src/data/combatDefs.js: tether_standard.maxLength = 390).
 const DEFAULT_MAX_RANGE = 390;
@@ -79,72 +65,71 @@ const PREFERRED_BONUS = 0.15;
 const ALLY_FACTOR = 0.35;
 const OWNERSHIP_GATED = Object.freeze(new Set(['own', 'station']));
 
-// PQ-004 contextual profiles. Closeness, turn direction, and cursor precision are the three
-// strongest authored signals in every profile; the remaining axes explain *why this use* of the
-// Massline is likely without turning selection into one universal weighted soup.
-const PRECISE_CURSOR_THRESHOLD = 0.82;
-// A cursor paint is explicit only when it separates one candidate from its nearest overlap.
-// Otherwise the named context (hostile, route, tow, etc.) must break the ambiguity truthfully.
-const PRECISE_CURSOR_SEPARATION = 0.08;
+// Anchor floor: a rock or station at or above this mass is a pivot you can swing around.
 export const MASSIVE_ANCHOR_MIN_MASS = 1800;
-const CONTEXT_PROFILES = Object.freeze({
-  // 'precision-pick' is the FALLBACK profile — no focus lease, no unambiguous paint, no route, no
-  // strong turn, no hostile, no towable. That is ordinary straight-line flight, i.e. the commonest
-  // acquisition context in the game, and it used to be the only profile with no mass axis at all.
-  // With cursor contributing 0 (nothing painted) and category pinned at 0.5 for every candidate
-  // here, proximity was the only live discriminator and the nearest pebble won against the freighter
-  // you were flying at: measured 0.4646 (12-mass pebble at 70wu) vs 0.3426 (4200-mass hull at
-  // 300wu), and axes.mass was computed at 1.0 for the hull and then multiplied by zero. mass 0.12
-  // matches the sibling 'massive-anchor-sling' weight (route-anchor carries 0.05), and its cost is
-  // taken mostly out of proximity — which stays ABOVE mass, so closeness is still the stronger
-  // authored signal, just no longer the only one. category/base give up 0.02 each: category is a
-  // constant 0.5 for every candidate in this profile (contextCategoryMatch's default arm) and so
-  // discriminates nothing, and base re-reads the legacy blend that already fed this score.
-  'precision-pick': Object.freeze({
-    label: 'PICK',
-    weights: Object.freeze({ cursor: 0.34, proximity: 0.15, turn: 0.19, mass: 0.12, authority: 0.10, approach: 0.06, category: 0.02, base: 0.02 }),
-  }),
-  'massive-anchor-sling': Object.freeze({
-    label: 'ORBIT',
-    weights: Object.freeze({ turn: 0.30, proximity: 0.23, cursor: 0.19, mass: 0.12, approach: 0.06, category: 0.04, base: 0.03, authority: 0.03 }),
-  }),
-  'hostile-flyby': Object.freeze({
-    label: 'INTERCEPT',
-    weights: Object.freeze({ turn: 0.26, proximity: 0.23, cursor: 0.20, approach: 0.11, authority: 0.08, category: 0.07, base: 0.05 }),
-  }),
-  'tow/salvage': Object.freeze({
-    label: 'TOW',
-    weights: Object.freeze({ cursor: 0.31, proximity: 0.24, turn: 0.19, category: 0.10, authority: 0.08, approach: 0.05, base: 0.03 }),
-  }),
-  'route-anchor': Object.freeze({
-    label: 'ROUTE',
-    weights: Object.freeze({ turn: 0.26, proximity: 0.23, cursor: 0.20, authority: 0.14, approach: 0.07, mass: 0.05, category: 0.03, base: 0.02 }),
-  }),
-});
 const TOW_TYPES = Object.freeze(new Set(['wreck', 'payload', 'pickup']));
 
+// --- Telepathic acquisition constants -----------------------------------------------------------
+// Cursor miss (world units from the body's surface) at which point-affinity falls to 0.5. Larger
+// bodies are easier to point at, so tolerance widens slightly with radius.
+export const AIM_POINT_SIGMA = 38;
+const AIM_POINT_SIGMA_PER_RADIUS = 0.14;
+const AIM_POINT_SIGMA_RADIUS_CAP = 150;
+// Angular miss (radians beyond the body's own angular radius) at which cone-affinity falls to 0.5.
+export const AIM_RAY_SIGMA_RAD = 0.18;
+export const HEADING_SIGMA_RAD = 0.45;
+// Radial gap (between cursor depth and target depth) at which cone depth-compatibility halves.
+const MOUSE_DEPTH_SIGMA = 190;
+const STICK_DEPTH_SIGMA = 320;
+// Fraction of the Line's reach (surface distance) at which proximity falls to 0.5.
+export const NEAR_SCALE = 0.28;
+// Without a cursor the ship's nose is only a coarse direction cue, never a laser pointer: cap both
+// its aim amplitude and its decisiveness so a body at the edge of range cannot beat a close rock.
+const HEADING_AS_AIM_CONFIDENCE = 0.44;
+const NO_CURSOR_KAPPA_SCALE = 0.45;
+// A mouse cursor parked right on top of your own ship gives a noisy bearing; fade the cone in.
+const RAY_MIN_CURSOR_DIST = 18;
+const RAY_FULL_CURSOR_DIST = 75;
+const RAY_BLEND_MOUSE = 0.34;
+const RAY_BLEND_STICK = 0.88;
+const RAY_MAX_ANGLE = 1.35;
+// Direct point affinity >= this (or stick cursor affinity >= this) reads as 'cursor-paint'.
+export const CURSOR_PAINT_AIM = 0.48;
+// Substance discounts only passive proximity/closing on tiny non-ship, non-towable debris below
+// the real-rock band (e.g. a 12-mass pebble), never ships, towables, real rocks, or cursor aim.
+const SUBSTANCE_FLOOR = 0.18;
+const SUBSTANCE_FULL_MASS = 48;
+// Soft designations: worth more than a minor geometric edge, never enough to beat a direct cursor
+// paint on another body.
+const PRIOR_FOCUS = 0.28;
+const PRIOR_ROUTE = 0.22;
+const PRIOR_HOSTILE = 0.04;
+const PRIOR_TURN_PIVOT = 0.28;
+const TURN_PIVOT_MIN_TURN = 0.20;
+const TURN_PIVOT_MIN_ALIGNMENT = 0.62;
+const ALLY_PAINTED_FACTOR = 0.82;
+
+const CONTEXT_LABELS = Object.freeze({
+  'precision-pick': 'PICK',
+  'massive-anchor-sling': 'ORBIT',
+  'hostile-flyby': 'INTERCEPT',
+  'tow/salvage': 'TOW',
+  'route-anchor': 'ROUTE',
+});
+
 /**
- * Score one candidate target as a massline (tether/slingshot) anchor.
- *
- * Pure: reads only the arguments, writes nothing. Caller resolves hostility + max range.
- *
- * @param {object} player   - { pos:{x,z}, vel?:{x,z} }
- * @param {object} target   - { id, pos:{x,z}, vel?:{x,z}, radius?, mass?, type? }
- * @param {object} [opts]
- * @param {number} [opts.maxRange=390]        - tether latch range (caller passes def.maxLength).
- * @param {number} [opts.reachAllowance=0]    - non-negative extra range (surface reach); opt-in.
- * @param {boolean} [opts.hostile=false]      - caller-resolved isHostileToPlayer flag.
- * @param {boolean} [opts.currentlyLatched=false] - small bonus to hold the target you already have.
- * @returns {{ id, score:0..1, rating:'clean'|'good'|'rough'|'poor'|'out', reasons:object }}
- *   Out-of-range targets return score 0, rating 'out' (they are not massline candidates).
+ * The physical gates every massline ranking shares: ownership protection, obstruction, line-tier
+ * and reach. Pure. Returns { gate, dx, dz, distance } where gate is null when the body is a legal
+ * candidate and otherwise a ready-made score record (score 0, rating 'protected' | 'blocked' |
+ * 'immovable' | 'out') so every ranker explains a refusal the same way.
  */
-export function scoreMasslineTarget(player, target, opts = {}) {
+export function gateMasslineTarget(player, target, opts = {}) {
   const maxRange = positiveFinite(opts.maxRange, DEFAULT_MAX_RANGE);
   const reachAllowance = nonNegativeFinite(opts.reachAllowance, 0);
   const id = target && target.id != null ? target.id : null;
 
   if (!player || !player.pos || !target || !target.pos) {
-    return zero(id, 'missing geometry');
+    return { gate: zero(id, 'missing geometry'), dx: 0, dz: 0, distance: 0 };
   }
 
   // T03 hard gates run before any scoring. Order is deliberate: ownership protection outranks
@@ -152,10 +137,10 @@ export function scoreMasslineTarget(player, target, opts = {}) {
   // and both outrank the range gate so the caller's reasons are the most actionable ones.
   const ownership = typeof opts.ownership === 'string' ? opts.ownership : null;
   if (ownership && OWNERSHIP_GATED.has(ownership)) {
-    return gated(id, 'protected', `ownership ${ownership}`);
+    return { gate: gated(id, 'protected', `ownership ${ownership}`), dx: 0, dz: 0, distance: 0 };
   }
   if (opts.obstructed === true) {
-    return gated(id, 'blocked', 'line of sight obstructed');
+    return { gate: gated(id, 'blocked', 'line of sight obstructed'), dx: 0, dz: 0, distance: 0 };
   }
 
   // Row 483 (ROCK-KATAMARI) opt-in gate: when the caller passes the Line rating tier
@@ -169,7 +154,7 @@ export function scoreMasslineTarget(player, target, opts = {}) {
       ? NaN
       : Number(opts.throwTierOf(target));
     if (Number.isFinite(need) && need > opts.lineTier) {
-      return gated(id, 'immovable', `line tier ${need} required`);
+      return { gate: gated(id, 'immovable', `line tier ${need} required`), dx: 0, dz: 0, distance: 0 };
     }
   }
 
@@ -181,8 +166,35 @@ export function scoreMasslineTarget(player, target, opts = {}) {
   // Comfort still uses raw center distance / maxRange so allowance does not inflate "ideal mid-band".
   const reachLimit = maxRange + reachAllowance;
   if (!(distance <= reachLimit) || !(distance > 1e-6)) {
-    return zero(id, distance > reachLimit ? 'out of range' : 'degenerate distance');
+    return { gate: zero(id, distance > reachLimit ? 'out of range' : 'degenerate distance'), dx, dz, distance };
   }
+  return { gate: null, dx, dz, distance };
+}
+
+/**
+ * Score one candidate target as a massline (tether/slingshot) anchor.
+ *
+ * Pure: reads only the arguments, writes nothing. Caller resolves hostility + max range.
+ * This is the T03 swing-potential scorer; live latch acquisition uses rankMasslineIntent() below,
+ * which shares gateMasslineTarget() with this scorer.
+ *
+ * @param {object} player   - { pos:{x,z}, vel?:{x,z} }
+ * @param {object} target   - { id, pos:{x,z}, vel?:{x,z}, radius?, mass?, type? }
+ * @param {object} [opts]
+ * @param {number} [opts.maxRange=390]        - tether latch range (caller passes def.maxLength).
+ * @param {number} [opts.reachAllowance=0]    - non-negative extra range (surface reach); opt-in.
+ * @param {boolean} [opts.hostile=false]      - caller-resolved isHostileToPlayer flag.
+ * @param {boolean} [opts.currentlyLatched=false] - small bonus to hold the target you already have.
+ * @returns {{ id, score:0..1, rating:'clean'|'good'|'rough'|'poor'|'out', reasons:object }}
+ *   Out-of-range targets return score 0, rating 'out' (they are not massline candidates).
+ */
+export function scoreMasslineTarget(player, target, opts = {}) {
+  const maxRange = positiveFinite(opts.maxRange, DEFAULT_MAX_RANGE);
+  const ownership = typeof opts.ownership === 'string' ? opts.ownership : null;
+  const id = target && target.id != null ? target.id : null;
+
+  const { gate, dx, dz, distance } = gateMasslineTarget(player, target, opts);
+  if (gate) return gate;
 
   const swing = scoreSwingGeometry(player, target, dx, dz, distance);
   const mass = scoreMass(target);
@@ -211,13 +223,6 @@ export function scoreMasslineTarget(player, target, opts = {}) {
     score = legacyWeighted + latchedBonus + preferredBonus;
   }
 
-  const context = normalizeContext(opts.context);
-  let contextReason = null;
-  if (context) {
-    contextReason = scoreContext(player, target, opts, context, intent, distance, reachLimit, score);
-    score = contextReason.score;
-  }
-
   const ownershipFactor = ownership === 'ally' ? ALLY_FACTOR : 1;
   score = clamp01(score * ownershipFactor);
 
@@ -225,148 +230,421 @@ export function scoreMasslineTarget(player, target, opts = {}) {
   if (intent.present) reasons.intent = intent.alignment;
   if (preferredBonus > 0) reasons.preferredBonus = preferredBonus;
   if (ownership) reasons.ownership = ownership;
-  if (contextReason) reasons.context = contextReason.reason;
 
   return { id, score, rating: ratingFor(score), reasons };
 }
 
-function scoreContext(player, target, opts, context, intent, distance, reachLimit, legacyScore) {
-  const profile = CONTEXT_PROFILES[context.id];
-  const surfaceDistance = Math.max(0, distance - nonNegativeFinite(target && target.radius, 0));
-  const axes = {
-    cursor: clamp01(finite(opts.cursorPrecision, 0)),
-    proximity: clamp01(1 - surfaceDistance / Math.max(1, reachLimit)),
-    turn: intent.present ? intent.alignment : 0.5,
-    approach: scoreApproach(player, target, distance),
-    mass: scoreAnchorMass(target),
-    category: contextCategoryMatch(context.id, target, opts),
-    authority: contextAuthorityMatch(context, target),
-    base: clamp01(legacyScore),
-  };
-  let score = 0;
-  const contributions = {};
-  for (const [axis, weight] of Object.entries(profile.weights)) {
-    const contribution = weight * clamp01(finite(axes[axis], 0));
-    contributions[axis] = contribution;
-    score += contribution;
-  }
-  const leadingSignals = Object.entries(profile.weights)
-    .sort((a, b) => (b[1] - a[1]) || (a[0] < b[0] ? -1 : 1))
-    .slice(0, 3)
-    .map(([axis]) => axis);
-  return {
-    score: clamp01(score),
-    reason: {
-      id: context.id,
-      label: profile.label,
-      source: context.source,
-      axes,
-      contributions,
-      leadingSignals,
-      explicit: context.explicitId != null && target.id === context.explicitId,
-    },
-  };
-}
-
-function scoreApproach(player, target, distance) {
-  const px = finite(player && player.pos && player.pos.x, 0);
-  const pz = finite(player && player.pos && player.pos.z, 0);
-  const tx = finite(target && target.pos && target.pos.x, 0);
-  const tz = finite(target && target.pos && target.pos.z, 0);
-  const rvx = finite(target && target.vel && target.vel.x, 0)
-    - finite(player && player.vel && player.vel.x, 0);
-  const rvz = finite(target && target.vel && target.vel.z, 0)
-    - finite(player && player.vel && player.vel.z, 0);
-  const dx = tx - px;
-  const dz = tz - pz;
-  const closing = distance > 1e-6 ? -(dx * rvx + dz * rvz) / distance : 0;
-  const relSpeedSq = rvx * rvx + rvz * rvz;
-  const tca = relSpeedSq > 1e-6 ? -(dx * rvx + dz * rvz) / relSpeedSq : Infinity;
-  const closingScore = clamp01(closing / 120);
-  const timeScore = tca >= 0 && tca <= 4 ? 1 - tca / 4 : 0;
-  return clamp01(closingScore * 0.55 + timeScore * 0.45);
-}
-
-function scoreAnchorMass(target) {
-  const mass = positiveFinite(target && target.mass, 0);
-  if (!(mass > 0)) return 0.35;
-  if (mass >= MASSIVE_ANCHOR_MIN_MASS) return 1;
-  return clamp01(Math.sqrt(mass / MASSIVE_ANCHOR_MIN_MASS));
-}
-
-function contextCategoryMatch(contextId, target, opts) {
-  if (contextId === 'tow/salvage') return isTowCandidate(target) ? 1 : 0;
-  if (contextId === 'hostile-flyby') return opts.hostile ? 1 : 0;
-  if (contextId === 'massive-anchor-sling') return isMassiveAnchor(target) ? 1 : 0.15;
-  if (contextId === 'route-anchor') return target && target.type === 'asteroid' ? 1 : 0.6;
-  return 0.5;
-}
-
-function contextAuthorityMatch(context, target) {
-  if (!context || !target) return 0;
-  if (context.explicitId != null) return target.id === context.explicitId ? 1 : 0;
-  if (context.focusId != null) return target.id === context.focusId ? 1 : 0;
-  if (context.routeId != null) return target.id === context.routeId ? 1 : 0;
-  return 0;
-}
-
-function normalizeContext(value) {
-  const id = typeof value === 'string' ? value : value && value.id;
-  const profile = CONTEXT_PROFILES[id];
-  if (!profile) return null;
-  const source = value && typeof value === 'object' ? value.source : null;
-  return {
-    id,
-    label: profile.label,
-    source: typeof source === 'string' ? source : 'context',
-    explicitId: value && typeof value === 'object' ? value.explicitId : null,
-    focusId: value && typeof value === 'object' ? value.focusId : null,
-    routeId: value && typeof value === 'object' ? value.routeId : null,
-    forceId: value && typeof value === 'object' ? value.forceId : null,
-  };
-}
-
-function contextRecord(id, exactId, source) {
-  const profile = CONTEXT_PROFILES[id] || CONTEXT_PROFILES['precision-pick'];
-  return Object.freeze({
-    id,
-    label: profile.label,
-    source,
-    explicitId: source === 'cursor-paint' ? exactId : null,
-    focusId: source === 'flyby-focus' ? exactId : null,
-    routeId: source === 'route-anchor' ? exactId : null,
-    forceId: exactId,
-  });
-}
-
-function candidateById(candidates, id) {
-  if (id == null) return null;
-  return candidates.find((candidate) => candidate && candidate.id === id) || null;
-}
-
-function candidateIntentAlignment(player, target, intentDir) {
-  if (!player || !player.pos || !target || !target.pos) return 0.5;
-  const dx = finite(target.pos.x, 0) - finite(player.pos.x, 0);
-  const dz = finite(target.pos.z, 0) - finite(player.pos.z, 0);
-  const distance = Math.hypot(dx, dz);
-  if (!(distance > 1e-6)) return 0;
-  const intent = readIntentAlignment(intentDir, dx, dz, distance);
-  return intent.present ? intent.alignment : 0.5;
-}
-
-function isMassiveAnchor(target) {
+/** A rock, station or flagged body heavy enough to swing around. */
+export function isMassiveAnchor(target) {
   if (!target) return false;
   const anchorType = target.type === 'asteroid' || target.type === 'station'
     || target.data?.masslineAnchor === true;
   return anchorType && positiveFinite(target.mass, 0) >= MASSIVE_ANCHOR_MIN_MASS;
 }
 
-function isTowCandidate(target) {
+/** A wreck, payload, pickup or flagged salvage body: something you tow rather than orbit. */
+export function isTowCandidate(target) {
   if (!target) return false;
   return TOW_TYPES.has(target.type)
     || target.data?.towable === true
     || target.data?.fractureChunk === true
     || target.data?.bulkHaul === true;
+}
+
+// --- Telepathic latch acquisition ---------------------------------------------------------------
+
+/**
+ * Normalise the player's pointing into one pure field that per-target affinities read.
+ *
+ * @param {object} player            - { pos:{x,z} }
+ * @param {object} [aim]
+ * @param {boolean} [aim.active]     - genuine pointer/stick aim (never a gun-synthesised lead)
+ * @param {{x:number,z:number}} [aim.point] - world point under the cursor
+ * @param {boolean} [aim.fromStick]  - synthetic point along a gamepad/touch stick bearing
+ * @param {number} [aim.scale=1]     - tolerance scale (e.g. Flyby Focus latchScale)
+ * @param {{x:number,z:number}} [aim.heading] - steering/flight heading; fallback without cursor
+ */
+export function createAimField(player, aim) {
+  const src = aim || {};
+  const scale = Number.isFinite(src.scale) && src.scale > 0 ? src.scale : 1;
+  const px = finite(player && player.pos && player.pos.x, 0);
+  const pz = finite(player && player.pos && player.pos.z, 0);
+  const hasPoint = src.point && Number.isFinite(src.point.x) && Number.isFinite(src.point.z);
+  const cursor = !!(src.active && hasPoint);
+  let bearing = null;
+  let cursorDistance = 0;
+  let reliability = 0;
+  if (cursor) {
+    const bx = src.point.x - px;
+    const bz = src.point.z - pz;
+    const len = Math.hypot(bx, bz);
+    cursorDistance = len;
+    if (len > 1e-6) {
+      bearing = { x: bx / len, z: bz / len };
+      reliability = src.fromStick
+        ? 1
+        : clamp01((len - RAY_MIN_CURSOR_DIST) / (RAY_FULL_CURSOR_DIST - RAY_MIN_CURSOR_DIST));
+    }
+  }
+  const heading = unitOrNull(src.heading);
+  return {
+    cursor,
+    point: cursor ? { x: src.point.x, z: src.point.z } : null,
+    fromStick: !!src.fromStick,
+    bearing,
+    cursorDistance,
+    reliability,
+    heading,
+    scale,
+  };
+}
+
+/**
+ * Aim affinities of one body against an aim field. Pure and strictly per-target: moving the cursor
+ * farther away from a body always reduces its affinity monotonically.
+ *
+ * @returns {{point:number, ray:number, cursor:number, heading:number, aim:number}}
+ *   `point`   - direct cursor proximity to the body's surface/center (0..1)
+ *   `ray`     - pointing-cone alignment along ship->cursor modulated by depth match (0..1)
+ *   `cursor`  - combined cursor affinity (0..1)
+ *   `heading` - alignment along the steering heading (0..1)
+ *   `aim`     - active aim axis: `cursor` when pointing, else `heading * HEADING_AS_AIM_CONFIDENCE`
+ */
+export function aimAffinity(field, player, target) {
+  const px = finite(player && player.pos && player.pos.x, 0);
+  const pz = finite(player && player.pos && player.pos.z, 0);
+  const tx = finite(target && target.pos && target.pos.x, 0);
+  const tz = finite(target && target.pos && target.pos.z, 0);
+  const radius = Math.max(0, finite(target && target.radius, 0));
+  const dx = tx - px;
+  const dz = tz - pz;
+  const distance = Math.hypot(dx, dz);
+
+  let point = 0;
+  let ray = 0;
+  if (field.cursor) {
+    point = cursorPointAffinity(field, tx, tz, radius);
+    if (field.bearing && field.reliability > 0 && distance > 1e-6) {
+      const ang = angularAffinity(dx, dz, distance, radius, field.bearing, AIM_RAY_SIGMA_RAD * field.scale);
+      const radialGap = Math.max(0, Math.abs(distance - field.cursorDistance) - radius);
+      const depthSigma = (field.fromStick ? STICK_DEPTH_SIGMA : MOUSE_DEPTH_SIGMA) * field.scale;
+      const depthFactor = 1 / (1 + (radialGap / depthSigma) * (radialGap / depthSigma));
+      ray = ang * depthFactor * field.reliability;
+    }
+  }
+  const rayBlend = field.fromStick ? RAY_BLEND_STICK : RAY_BLEND_MOUSE;
+  // Monotonic probabilistic-OR: both partial derivatives (d/d point and d/d ray) are >= 0, so
+  // moving the cursor away from a body can never make its affinity climb.
+  const cursor = field.cursor
+    ? clamp01(point + (1 - point) * rayBlend * ray)
+    : 0;
+  const heading = field.heading && distance > 1e-6
+    ? angularAffinity(dx, dz, distance, radius, field.heading, HEADING_SIGMA_RAD)
+    : 0;
+  const aim = field.cursor ? cursor : heading * HEADING_AS_AIM_CONFIDENCE;
+  return { point, ray, cursor, heading, aim };
+}
+
+function cursorPointAffinity(field, tx, tz, radius) {
+  const dc = Math.hypot(field.point.x - tx, field.point.z - tz);
+  const miss = Math.max(0, dc - radius);
+  const sigma = (AIM_POINT_SIGMA + AIM_POINT_SIGMA_PER_RADIUS * Math.min(radius, AIM_POINT_SIGMA_RADIUS_CAP))
+    * field.scale;
+  const lorentz = 1 / (1 + (miss / sigma) * (miss / sigma));
+  // Among bodies whose discs both cover the cursor, the one whose center is nearer wins cleanly.
+  const centre = 1 - 0.30 * clamp01(dc / (radius + sigma));
+  // Mild compactness preference only above small-hull radii (r > 14) so a small ship inside a
+  // giant station's disc beats the station cleanly, while a lone station painted anywhere on its
+  // hull still reads as a strong paint (0.76..0.84).
+  const compact = 1 - 0.20 * clamp01(Math.max(0, radius - 14) / 140);
+  return clamp01(lorentz * centre * compact);
+}
+
+function angularAffinity(dx, dz, distance, radius, dir, sigmaRad) {
+  const cos = clamp((dx * dir.x + dz * dir.z) / distance, -1, 1);
+  const angle = Math.acos(cos);
+  if (angle > RAY_MAX_ANGLE) return 0;
+  const half = Math.asin(Math.min(1, radius / distance));
+  const miss = Math.max(0, angle - half);
+  const lorentz = 1 / (1 + (miss / sigmaRad) * (miss / sigmaRad));
+  // A body spanning a huge angular wedge is a less specific ray hit than a compact body.
+  const specificity = 1 - 0.28 * clamp01(half / 0.35);
+  return lorentz * specificity;
+}
+
+/** Surface-distance affinity: 1 touching, 0.5 at NEAR_SCALE of reach, smooth long tail. */
+export function proximityAffinity(distance, radius, maxRange) {
+  const surface = Math.max(0, finite(distance, 0) - Math.max(0, finite(radius, 0)));
+  const scale = Math.max(1, NEAR_SCALE * positiveFinite(maxRange, DEFAULT_MAX_RANGE));
+  return 1 / (1 + Math.pow(surface / scale, 1.4));
+}
+
+/**
+ * Flyby / approach affinity: closing speed gated by how imminent the pass is (time to closest
+ * approach). A body you are passing in 0.5 s is urgent; a body 2+ seconds ahead can wait until
+ * you get closer or point right at it.
+ */
+export function closingAffinity(player, target, distance) {
+  const px = finite(player && player.pos && player.pos.x, 0);
+  const pz = finite(player && player.pos && player.pos.z, 0);
+  const tx = finite(target && target.pos && target.pos.x, 0);
+  const tz = finite(target && target.pos && target.pos.z, 0);
+  const rvx = finite(target && target.vel && target.vel.x, 0) - finite(player && player.vel && player.vel.x, 0);
+  const rvz = finite(target && target.vel && target.vel.z, 0) - finite(player && player.vel && player.vel.z, 0);
+  const dx = tx - px;
+  const dz = tz - pz;
+  const closing = distance > 1e-6 ? -(dx * rvx + dz * rvz) / distance : 0;
+  if (!(closing > 0)) return 0;
+  const relSpeedSq = rvx * rvx + rvz * rvz;
+  const tca = relSpeedSq > 1e-6 ? -(dx * rvx + dz * rvz) / relSpeedSq : Infinity;
+  const closingScore = clamp01(closing / 120);
+  const imminent = tca >= 0 && Number.isFinite(tca) ? 1 / (1 + (tca / 1.1) * (tca / 1.1)) : 0;
+  return clamp01(closingScore * (0.25 + 0.75 * imminent));
+}
+
+/**
+ * Substance discount on passive proximity/closing only: a tiny pebble asteroid is still latchable
+ * if you point at it, but during blind flyby flight a 12-mass pebble loses to a real anchor or
+ * freighter. Ships, drones, stations, and towable salvage are never treated as pebbles.
+ */
+function substanceOf(target) {
+  if (!target) return 1;
+  if (target.type === 'ship' || target.type === 'drone' || target.type === 'station' || isTowCandidate(target)) {
+    return 1;
+  }
+  const mass = positiveFinite(target.mass, 0);
+  if (!(mass > 0) || mass >= SUBSTANCE_FULL_MASS) return 1;
+  return SUBSTANCE_FLOOR + (1 - SUBSTANCE_FLOOR) * clamp01(mass / SUBSTANCE_FULL_MASS);
+}
+
+/**
+ * Rank candidate bodies by how likely each is the one the pilot means. Best first. Pure.
+ *
+ * Uses continuous dynamic weighting driven by aim decisiveness `kappa = clamp01(a1 - 0.55 * a2)`:
+ *   - High kappa (one body clearly aimed at): aim weight climbs to ~0.80, proximity drops to ~0.12.
+ *   - Low kappa (cursor idling in empty space, split between rivals, or no cursor): proximity and
+ *     flyby trajectory dominate so the close body you are flying past wins naturally.
+ *
+ * @param {object} player       - { pos, vel? }
+ * @param {Array<object>} candidates
+ * @param {object} [opts]
+ * @param {number} [opts.maxRange=390]
+ * @param {object} [opts.aim]           - see createAimField
+ * @param {object} [opts.aimField]      - pre-built field from createAimField
+ * @param {number} [opts.turnIntent]    - genuine manual yaw (NOT helm-assist cursor slew)
+ * @param {*} [opts.focusId] [opts.routeId] [opts.selectedId]
+ * @param {Function} [opts.isHostile] [opts.isObstructed] [opts.ownershipOf] [opts.reachAllowanceOf]
+ * @param {number} [opts.lineTier] [opts.throwTierOf]
+ * @returns {Array<{id, score, rating, reasons}>}
+ */
+export function rankMasslineIntent(player, candidates, opts = {}) {
+  if (!Array.isArray(candidates) || !candidates.length) return [];
+  const maxRange = positiveFinite(opts.maxRange, DEFAULT_MAX_RANGE);
+  const field = opts.aimField || createAimField(player, opts.aim);
+  const isHostile = typeof opts.isHostile === 'function' ? opts.isHostile : null;
+  const isObstructed = typeof opts.isObstructed === 'function' ? opts.isObstructed : null;
+  const ownershipOf = typeof opts.ownershipOf === 'function' ? opts.ownershipOf : null;
+  const reachAllowanceOf = typeof opts.reachAllowanceOf === 'function' ? opts.reachAllowanceOf : null;
+
+  const refDir = field.cursor && field.bearing && field.reliability > 0.3
+    ? field.bearing
+    : field.heading;
+
+  const rows = [];
+  for (const target of candidates) {
+    if (!target || !target.pos) continue;
+    const gateOpts = { maxRange };
+    if (isObstructed) gateOpts.obstructed = !!isObstructed(target);
+    if (ownershipOf) {
+      const o = ownershipOf(target);
+      if (typeof o === 'string') gateOpts.ownership = o;
+    }
+    if (reachAllowanceOf) {
+      const a = reachAllowanceOf(target);
+      if (Number.isFinite(a) && a >= 0) gateOpts.reachAllowance = a;
+    }
+    if (Number.isFinite(opts.lineTier) && typeof opts.throwTierOf === 'function') {
+      gateOpts.lineTier = opts.lineTier;
+      gateOpts.throwTierOf = opts.throwTierOf;
+    }
+    const { gate } = gateMasslineTarget(player, target, gateOpts);
+    const dx = finite(target.pos.x, 0) - finite(player.pos && player.pos.x, 0);
+    const dz = finite(target.pos.z, 0) - finite(player.pos && player.pos.z, 0);
+    const distance = Math.hypot(dx, dz);
+    const radius = Math.max(0, finite(target.radius, 0));
+    // Gentle hemisphere modulation on passive proximity: ahead/abeam keeps 79-100%, directly
+    // behind drops to 58%, so a rock behind your back does not steal from a target ahead along
+    // your aim line while still remaining grab-able when nothing lies ahead.
+    let hemisphere = 1;
+    if (refDir && distance > 1e-6) {
+      const forwardDot = (dx * refDir.x + dz * refDir.z) / distance;
+      hemisphere = 0.58 + 0.42 * clamp01((forwardDot + 1) / 2);
+    }
+    rows.push({
+      target,
+      gate,
+      ownership: gateOpts.ownership || null,
+      hostile: isHostile ? !!isHostile(target) : false,
+      distance,
+      aff: aimAffinity(field, player, target),
+      near: proximityAffinity(distance, radius, maxRange) * hemisphere,
+      closing: closingAffinity(player, target, distance),
+    });
+  }
+
+  // Aim decisiveness over the reachable pool (falls back to all rows when everything is gated so
+  // refusal receipts still identify the body the player was pointing at). A direct cursor-on-body
+  // hit (p1 >= 0.72) keeps decisiveness high even when a giant overlapping body shares the cursor,
+  // preventing the huge body's smaller surface distance from stealing an explicit click.
+  let a1 = 0;
+  let a2 = 0;
+  let p1 = 0;
+  const live = rows.some((row) => !row.gate) ? rows.filter((row) => !row.gate) : rows;
+  for (const row of live) {
+    const a = row.aff.aim;
+    if (a > a1) { a2 = a1; a1 = a; } else if (a > a2) a2 = a;
+    if (field.cursor && row.aff.point > p1) p1 = row.aff.point;
+  }
+  const directPaintFloor = field.cursor ? clamp01((p1 - 0.72) / 0.28) * 0.85 : 0;
+  const rawKappa = clamp01(Math.max(a1 - 0.55 * a2, directPaintFloor));
+  const kappa = field.cursor ? rawKappa : rawKappa * NO_CURSOR_KAPPA_SCALE;
+  const wAim = 0.20 + 0.62 * kappa;
+  const wNear = 0.44 - 0.34 * kappa;
+  const wHead = field.cursor ? 0.06 * (1 - kappa) : 0;
+  const wClose = 0.14 * (1 - 0.6 * kappa);
+  const wSum = wAim + wNear + wHead + wClose;
+
+  const turnIntent = finite(opts.turnIntent, 0);
+  const out = [];
+  for (const row of rows) {
+    const { target, aff } = row;
+    const id = target.id != null ? target.id : null;
+    const substance = substanceOf(target);
+    const axes = {
+      aim: aff.aim,
+      proximity: row.near * substance,
+      heading: field.cursor ? aff.heading : 0,
+      closing: row.closing * substance,
+    };
+    const contributions = {
+      aim: (wAim / wSum) * axes.aim,
+      proximity: (wNear / wSum) * axes.proximity,
+      heading: (wHead / wSum) * axes.heading,
+      closing: (wClose / wSum) * axes.closing,
+    };
+    let prior = 0;
+    if (opts.focusId != null && id === opts.focusId) prior += PRIOR_FOCUS;
+    if (opts.routeId != null && id === opts.routeId) prior += PRIOR_ROUTE;
+    if (row.hostile) prior += PRIOR_HOSTILE;
+    const turnPivot = Math.abs(turnIntent) >= TURN_PIVOT_MIN_TURN
+      && isMassiveAnchor(target)
+      && headingAlignment(field, row, player) >= TURN_PIVOT_MIN_ALIGNMENT;
+    if (turnPivot) {
+      // A decisive cursor on another body dims the broad manual turn-pivot bias.
+      prior += PRIOR_TURN_PIVOT * (field.cursor ? (1 - 0.55 * kappa) : 1);
+    }
+    contributions.prior = prior;
+    let score = contributions.aim + contributions.proximity + contributions.heading
+      + contributions.closing + prior;
+    if (row.ownership === 'ally') {
+      // Allies stay damped during vague/flyby flight so they never steal dogfight latches, but a
+      // direct cursor paint on a wingman/ally softens the damping so rescue towing works cleanly.
+      const allyFactor = field.cursor
+        ? lerp(ALLY_FACTOR, ALLY_PAINTED_FACTOR, aff.point * aff.point)
+        : ALLY_FACTOR;
+      score *= allyFactor;
+    }
+    score = clamp01(score);
+
+    const explicit = opts.selectedId != null && id === opts.selectedId;
+    const context = describeContext(row, field, aff, a1, explicit, opts, turnPivot);
+    context.axes = axes;
+    context.contributions = contributions;
+    context.leadingSignals = Object.entries(contributions)
+      .sort((x, y) => (y[1] - x[1]) || (x[0] < y[0] ? -1 : 1))
+      .slice(0, 3)
+      .map(([name]) => name);
+    context.explicit = explicit;
+    context.hostile = row.hostile;
+
+    if (row.gate) {
+      const reasons = {
+        ...row.gate.reasons,
+        shadowScore: score,
+        distance: row.distance,
+        ...(row.ownership ? { ownership: row.ownership } : {}),
+        context,
+      };
+      out.push({ id, score: 0, rating: row.gate.rating, reasons });
+    } else {
+      out.push({
+        id,
+        score,
+        rating: ratingFor(score),
+        reasons: {
+          aim: aff.aim,
+          proximity: axes.proximity,
+          kappa,
+          distance: row.distance,
+          hostile: row.hostile ? 1 : 0,
+          ...(row.ownership ? { ownership: row.ownership } : {}),
+          context,
+        },
+      });
+    }
+  }
+
+  out.sort((a, b) => (b.score - a.score)
+    || (finite(b.reasons.shadowScore, 0) - finite(a.reasons.shadowScore, 0))
+    || compareId(a.id, b.id));
+  return out;
+}
+
+/**
+ * Name the intent a pick represents, in the receipt's long-standing vocabulary (id, label, source).
+ * Pure description: it never changes the ranking.
+ */
+function describeContext(row, field, aff, aimBest, explicit, opts, turnPivot) {
+  const target = row.target;
+  const id = target.id != null ? target.id : null;
+  const tow = isTowCandidate(target);
+  let source;
+  let contextId;
+  if (explicit) {
+    source = 'scanner-selection';
+    contextId = tow ? 'tow/salvage' : 'precision-pick';
+  } else if (field.cursor && (field.fromStick ? aff.cursor : aff.point) >= CURSOR_PAINT_AIM
+      && aff.cursor >= aimBest - 1e-9) {
+    source = 'cursor-paint';
+    contextId = tow ? 'tow/salvage' : 'precision-pick';
+  } else if (opts.focusId != null && id === opts.focusId) {
+    source = 'flyby-focus';
+    contextId = 'hostile-flyby';
+  } else if (opts.routeId != null && id === opts.routeId) {
+    source = 'route-anchor';
+    contextId = 'route-anchor';
+  } else if (turnPivot) {
+    source = 'turn-side-anchor';
+    contextId = 'massive-anchor-sling';
+  } else if (row.hostile) {
+    source = 'closing-hostile';
+    contextId = 'hostile-flyby';
+  } else if (tow) {
+    source = 'towable-present';
+    contextId = 'tow/salvage';
+  } else {
+    source = 'general-pick';
+    contextId = 'precision-pick';
+  }
+  return { id: contextId, label: CONTEXT_LABELS[contextId], source };
+}
+
+/** Loose "which side is it on" read of the heading: 1 dead ahead, 0.5 abeam, 0 astern. */
+function headingAlignment(field, row, player) {
+  if (!field.heading || !(row.distance > 1e-6)) return 0.5;
+  const dx = finite(row.target.pos.x, 0) - finite(player.pos && player.pos.x, 0);
+  const dz = finite(row.target.pos.z, 0) - finite(player.pos && player.pos.z, 0);
+  return clamp01(((dx * field.heading.x + dz * field.heading.z) / row.distance + 1) / 2);
 }
 
 function selectNow(record, time) {
@@ -382,84 +660,11 @@ function selectNow(record, time) {
 }
 
 /**
- * Pure PQ-004 intent classifier. It names the selection grammar before ranking so callers and the
- * HUD can explain the same decision. The narrow World Site payload selection is an explicit
- * delivery command; otherwise a genuinely precise cursor paint leads, followed by Focus bias,
- * route, turn-side anchor, hostile flyby, and tow context.
- */
-export function classifyMasslineIntent(player, candidates, opts = {}) {
-  const list = Array.isArray(candidates) ? candidates.filter(Boolean) : [];
-  const selected = candidateById(list, opts.selectedId);
-  if (selected) {
-    const id = isTowCandidate(selected) ? 'tow/salvage' : 'precision-pick';
-    return contextRecord(id, selected.id, 'scanner-selection');
-  }
-
-  const cursorPrecisionOf = typeof opts.cursorPrecisionOf === 'function'
-    ? opts.cursorPrecisionOf : () => 0;
-  let precise = null;
-  let preciseValue = -Infinity;
-  let runnerUpPrecision = -Infinity;
-  for (const candidate of list) {
-    const value = clamp01(finite(cursorPrecisionOf(candidate), 0));
-    if (value > preciseValue || (value === preciseValue && precise && compareId(candidate.id, precise.id) < 0)) {
-      runnerUpPrecision = preciseValue;
-      precise = candidate;
-      preciseValue = value;
-    } else if (value > runnerUpPrecision) {
-      runnerUpPrecision = value;
-    }
-  }
-  // A reticle on a candidate's center is stronger intent than a neighbor merely overlapping
-  // its body. The ordinary separation still handles imprecise edge paints; the narrow direct
-  // center case lets a ship win over a large asteroid whose radius also covers the cursor.
-  const directCenterPaint = preciseValue >= 0.99
-    && (runnerUpPrecision < 0 || preciseValue - runnerUpPrecision >= 0.01);
-  const isUnambiguousPaint = precise
-    && (directCenterPaint || (preciseValue >= PRECISE_CURSOR_THRESHOLD
-      && (runnerUpPrecision < 0 || preciseValue - runnerUpPrecision >= PRECISE_CURSOR_SEPARATION)));
-  if (isUnambiguousPaint) {
-    const id = isTowCandidate(precise) ? 'tow/salvage' : 'precision-pick';
-    return contextRecord(id, precise.id, 'cursor-paint');
-  }
-
-  const focus = candidateById(list, opts.focusId);
-  if (focus) return contextRecord('hostile-flyby', focus.id, 'flyby-focus');
-
-  const route = candidateById(list, opts.routeId);
-  if (route) return contextRecord('route-anchor', route.id, 'route-anchor');
-
-  const turnIntent = finite(opts.turnIntent, 0);
-  if (Math.abs(turnIntent) >= 0.2) {
-    let bestAnchor = null;
-    let bestAlignment = -Infinity;
-    for (const candidate of list) {
-      if (!isMassiveAnchor(candidate)) continue;
-      const alignment = candidateIntentAlignment(player, candidate, opts.intentDir);
-      if (alignment > bestAlignment
-          || (alignment === bestAlignment && bestAnchor && compareId(candidate.id, bestAnchor.id) < 0)) {
-        bestAnchor = candidate;
-        bestAlignment = alignment;
-      }
-    }
-    if (bestAnchor && bestAlignment >= 0.62) {
-      return contextRecord('massive-anchor-sling', null, 'turn-side-anchor');
-    }
-  }
-
-  const isHostile = typeof opts.isHostile === 'function' ? opts.isHostile : () => false;
-  const hostile = list.find((candidate) => isHostile(candidate));
-  if (hostile) return contextRecord('hostile-flyby', null, 'closing-hostile');
-
-  const tow = list.find(isTowCandidate);
-  if (tow) return contextRecord('tow/salvage', null, 'towable-present');
-  return contextRecord('precision-pick', null, 'general-pick');
-}
-
-/**
  * Pure Schmitt-style candidate memory. A challenger must beat the visible candidate by a margin
- * for 200 ms. Exact leases, precise paint, invalidation, and deliberate reversal may force an
- * immediate switch so hysteresis never feels like input lag.
+ * for holdS (default 200 ms). Exact leases, invalidation, deliberate reversal, and opt-in
+ * landslide leads (instantMargin) switch immediately — and between switchMargin and instantMargin
+ * the required hold scales smoothly down toward zero so decisive aim shifts feel instant without
+ * introducing near-tie flicker.
  */
 export function stabilizeMasslineSelection(ranked, previousMemory, now, opts = {}) {
   const list = Array.isArray(ranked) ? ranked.filter(Boolean) : [];
@@ -488,9 +693,15 @@ export function stabilizeMasslineSelection(ranked, previousMemory, now, opts = {
     };
   }
 
+  const lead = best.score - previous.score;
+  const instantMargin = Number.isFinite(opts.instantMargin) && opts.instantMargin >= 0
+    ? opts.instantMargin : Infinity;
+  if (lead >= instantMargin) {
+    return selectNow(best, time);
+  }
   const margin = nonNegativeFinite(opts.switchMargin, 0.08);
   const holdS = nonNegativeFinite(opts.holdS, 0.2);
-  if (!(best.score >= previous.score + margin)) {
+  if (!(lead >= margin)) {
     return {
       selected: previous,
       memory: {
@@ -502,11 +713,17 @@ export function stabilizeMasslineSelection(ranked, previousMemory, now, opts = {
     };
   }
 
+  // When instantMargin is configured, smoothly shorten the hold as the challenger's margin grows
+  // from switchMargin up toward instantMargin.
+  const effectiveHoldS = Number.isFinite(instantMargin) && instantMargin > margin
+    ? holdS * (1 - clamp01((lead - margin) / (instantMargin - margin)))
+    : holdS;
+
   const sameChallenger = previousMemory.challengerId === best.id;
   const challengerSince = sameChallenger
     ? finite(previousMemory.challengerSince, time)
     : time;
-  if (time - challengerSince >= holdS) return selectNow(best, time);
+  if (time - challengerSince >= effectiveHoldS) return selectNow(best, time);
   return {
     selected: previous,
     memory: {
@@ -550,7 +767,6 @@ export function rankMasslineTargets(player, candidates, opts = {}) {
   const isObstructedFn = typeof opts.isObstructed === 'function' ? opts.isObstructed : null;
   const ownershipOfFn = typeof opts.ownershipOf === 'function' ? opts.ownershipOf : null;
   const reachAllowanceOfFn = typeof opts.reachAllowanceOf === 'function' ? opts.reachAllowanceOf : null;
-  const cursorPrecisionOfFn = typeof opts.cursorPrecisionOf === 'function' ? opts.cursorPrecisionOf : null;
   const out = [];
   for (const c of candidates) {
     const subOpts = { ...opts };
@@ -565,7 +781,6 @@ export function rankMasslineTargets(player, candidates, opts = {}) {
       const a = reachAllowanceOfFn(c);
       if (Number.isFinite(a) && a >= 0) subOpts.reachAllowance = a;
     }
-    if (cursorPrecisionOfFn) subOpts.cursorPrecision = clamp01(finite(cursorPrecisionOfFn(c), 0));
     const rec = scoreMasslineTarget(player, c, subOpts);
     if (rec) out.push(rec);
   }
@@ -643,7 +858,15 @@ function gated(id, rating, reason) {
   return { id, score: 0, rating, reasons: { gate: reason } };
 }
 
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+function unitOrNull(v) {
+  if (!v || !Number.isFinite(v.x) || !Number.isFinite(v.z)) return null;
+  const len = Math.hypot(v.x, v.z);
+  return len > 1e-9 ? { x: v.x / len, z: v.z / len } : null;
+}
+
+function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+function clamp01(v) { return Number.isFinite(v) ? (v < 0 ? 0 : v > 1 ? 1 : v) : 0; }
 
 function lerp(a, b, t) { return a + (b - a) * clamp01(t); }
 
@@ -658,10 +881,13 @@ function nonNegativeFinite(v, fb) {
 }
 
 function compareId(a, b) {
-  // Stable, type-tolerant comparison so the sort is deterministic regardless of id type.
+  // Stable numeric-first comparison (id 2 before id 10), falling back to strings for non-numeric ids.
   if (a === b) return 0;
   if (a == null) return -1;
   if (b == null) return 1;
+  if (Number.isFinite(a) && Number.isFinite(b)) return a - b;
+  if (Number.isFinite(a)) return -1;
+  if (Number.isFinite(b)) return 1;
   const sa = String(a), sb = String(b);
   return sa < sb ? -1 : sa > sb ? 1 : 0;
 }

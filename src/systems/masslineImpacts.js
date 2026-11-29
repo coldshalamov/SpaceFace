@@ -70,8 +70,8 @@ export const masslineImpacts = {
     // _latch tracks the mass while it is on the line; _sling tracks the last released mass for a
     // bounded ballistic window. Both carry per-victim throttles; the sling inherits them so a
     // same-mass relatch remains one run rather than re-arming damage during a cut/regrab exploit.
-    this._latch = null;   // { massId, warned:Set, sweepWarned:Set }
-    this._sling = null;   // { massId, until, warned:Set, sweepWarned:Set }
+    this._latch = null;
+    this._sling = null;
     this._impactScratch = [];
     this._sweepScratch = [];
     this._sweepQueryCenter = { x: 0, z: 0 };
@@ -93,38 +93,42 @@ export const masslineImpacts = {
       : (Number.isFinite(state.tick) ? state.tick / 60 : null);
     const tether = playerState.tether;
     const latchedId = tether && tether.active && tether.targetId != null ? tether.targetId : null;
+    const latchedMass = latchedId == null ? null : getEntity(state, latchedId);
+    const massGeneration = latchedMass?.occupantGeneration;
 
     // Latch transitions. tetherGameplay mirrored BEFORE us this tick, so on the release tick the
     // mirror already reads inactive while the freed mass still carries its post-cut velocity —
     // exactly the moment to decide whether it left the line as a genuine sling.
-    if (this._latch && this._latch.massId !== latchedId) {
+    if (this._latch && (this._latch.massId !== latchedId || this._latch.massGeneration !== massGeneration)) {
       this._armSling(state, now, this._latch);
       this._latch = null;
     }
-    if (latchedId != null && !this._latch) {
+    if (latchedMass && !this._latch) {
       // A relatch onto the mass we are still sling-tracking resumes the same run: the line is back
       // on the same body, so its warned set carries over and the sling slot frees up.
-      if (this._sling && this._sling.massId === latchedId) {
+      if (this._sling && this._sling.massId === latchedId && this._sling.massGeneration === massGeneration) {
         this._latch = {
           massId: latchedId,
+          massGeneration,
           warned: this._sling.warned,
           sweepWarned: this._sling.sweepWarned,
         };
         this._sling = null;
       } else {
-        this._latch = { massId: latchedId, warned: new Set(), sweepWarned: new Set() };
+        this._latch = { massId: latchedId, massGeneration, warned: new Set(), sweepWarned: new Set() };
       }
     }
 
     // Sling expiry: window over, or the mass died/vanished.
     if (this._sling) {
       const mass = getEntity(state, this._sling.massId);
-      if ((now != null && now > this._sling.until) || !mass || !mass.alive) this._sling = null;
+      if ((now != null && now > this._sling.until) || !mass?.alive
+          || mass.occupantGeneration !== this._sling.massGeneration) this._sling = null;
     }
 
     // Detection passes — the latched mass and a still-flying earlier sling are independent whips.
     if (this._latch) {
-      const mass = getEntity(state, this._latch.massId);
+      const mass = latchedMass;
       if (mass && mass.alive && mass.pos && mass.vel) {
         this._scanForSweep(runtime, state, dt, now, tether, mass, this._latch.sweepWarned);
         this._scanForImpacts(runtime, state, dt, now, mass, this._latch.warned, false);
@@ -150,13 +154,14 @@ export const masslineImpacts = {
   _armSling(state, now, endedLatch) {
     if (now == null) return;
     const mass = getEntity(state, endedLatch.massId);
-    if (!mass || !mass.alive || !mass.pos || !mass.vel) return;
+    if (!mass || !mass.alive || !mass.pos || !mass.vel || mass.occupantGeneration !== endedLatch.massGeneration) return;
     const speed = Math.hypot(finite(mass.vel.x, 0), finite(mass.vel.z, 0));
     if (speed < WHIP_IMPACT_MIN_SPEED) return;
     // Single sling slot: a newer release supersedes an older one still in flight (two live slings
     // inside one 6 s window is a corner we trade away for one tracker's worth of state).
     this._sling = {
       massId: endedLatch.massId,
+      massGeneration: endedLatch.massGeneration,
       until: now + WHIP_SLING_WINDOW_S,
       warned: endedLatch.warned,
       sweepWarned: endedLatch.sweepWarned,
@@ -321,7 +326,11 @@ export const masslineImpacts = {
     if (runtime.impacts.length > WHIP_LOG_CAP) runtime.impacts.shift();
     runtime.latest = record;
     if (this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit('tether:whipImpact', record);
+      this.bus.emit('tether:whipImpact', {
+        ...record,
+        targetGeneration: mass.occupantGeneration,
+        victimGeneration: victim.occupantGeneration,
+      });
       // The tether's drumbeat (F5 — creatures that react to Massline vibration): a solid-or-worse
       // whip impact is physical vibration, the same stimulus class the ecology's mining noise
       // answers. The resonant module's dead-matter signature stays the player's quiet-work

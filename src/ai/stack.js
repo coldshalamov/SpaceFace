@@ -20,6 +20,7 @@ import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
 import { shouldOwnerThink } from '../core/activityScheduler.js';
 import { TABLE_AI_AUTHORITY_WU } from '../render/tabletopPolicy.js';
 import { simCoreFlag } from '../core/simCoreFlags.js';
+import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 
 const NORMALIZED_ROSTER_FLAG = '__spacefaceNormalizedAIRoster';
 const ROSTER_SIGNATURE_FLAG = '__spacefaceRosterSignature';
@@ -118,6 +119,7 @@ export class TacticalAIStack {
     this.orderedMemberScratch = [];
     this.refreshMemberIdsScratch = [];
     this.liveSensorBatchOptions = { ephemeral: true };
+    this.sensorRefreshScratch = [];
     this.seenMemberScratch = new Set();
     this.activeMemberScratch = new Set();
     this.resultSquadsScratch = [];
@@ -145,6 +147,9 @@ export class TacticalAIStack {
     this.lastTick = tick;
     // Read per call, not at construction: the schedule must follow the flag as it stands now.
     const phasedThink = simCoreFlag('aiPhasedThink') && this.thinkPeriodTicks > 1;
+    const profiler = getSimStepProfiler();
+    const profiling = profiler.active;
+    let phaseStart = profiling ? nowNs() : 0;
 
     const rosterSource = !this.freezeResults && typeof this.ports.roster.liveListSquads === 'function'
       ? this.ports.roster.liveListSquads(tick)
@@ -159,19 +164,37 @@ export class TacticalAIStack {
     // Combat members beyond FAR_DOCTRINE_WU of the player refresh perception/doctrine at half rate
     // (decisions are replayed from cache in between), staggered by id so the load stays flat.
     const farOrigin = this.memberBatchEnabled ? this._farOrigin() : null;
+    if (profiling) {
+      profiler.record('tacticalAI.stack.roster', nowNs() - phaseStart);
+      phaseStart = nowNs();
+    }
     let liveFrames = null;
+    let batchRefresh = null;
     if (!this.freezeResults && typeof this.ports.sensors.liveFramesFor === 'function') {
       const refreshIds = this.refreshMemberIdsScratch;
       refreshIds.length = 0;
-      for (const member of orderedMembers) {
-        const cached = this.memberBatchEnabled ? this.perceptionCache.get(member.id) : null;
-        if (!this.memberBatchEnabled || !cached || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick)) refreshIds.push(member.id);
+      batchRefresh = this.sensorRefreshScratch;
+      batchRefresh.length = orderedMembers.length;
+      for (let index = 0; index < orderedMembers.length; index++) {
+        const member = orderedMembers[index];
+        const refresh = !this.memberBatchEnabled || !this.perceptionCache.get(member.id)
+          || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick);
+        batchRefresh[index] = refresh;
+        if (refresh) refreshIds.push(member.id);
       }
       liveFrames = this.ports.sensors.liveFramesFor(refreshIds, tick, this.liveSensorBatchOptions);
     }
-    for (const member of orderedMembers) {
+    if (profiling) {
+      profiler.record('tacticalAI.stack.sensorBatch', nowNs() - phaseStart);
+      phaseStart = nowNs();
+    }
+    for (let index = 0; index < orderedMembers.length; index++) {
+      const member = orderedMembers[index];
       let perception = this.memberBatchEnabled ? this.perceptionCache.get(member.id) : null;
-      if (!this.memberBatchEnabled || !perception || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick)) {
+      // The synchronous batch already selected this exact roster's fresh observations.
+      const refresh = batchRefresh ? batchRefresh[index] : !this.memberBatchEnabled || !perception
+        || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick);
+      if (refresh) {
         const frame = liveFrames && liveFrames.has(member.id)
           ? liveFrames.get(member.id)
           : !this.freezeResults && typeof this.ports.sensors.liveFrameFor === 'function'
@@ -181,6 +204,10 @@ export class TacticalAIStack {
         if (this.memberBatchEnabled) this.perceptionCache.set(member.id, perception);
       }
       perceptionsByEntity.set(member.id, perception);
+    }
+    if (profiling) {
+      profiler.record('tacticalAI.stack.observe', nowNs() - phaseStart);
+      phaseStart = nowNs();
     }
 
     const freeze = this.freezeResults ? Object.freeze : identity;
@@ -224,6 +251,10 @@ export class TacticalAIStack {
       }
       mindPlans = this.lastMindPlans = this.enemyMind.update({ tick, roster, perceptionsByEntity, directivesByEntity });
       this.lastMindTick = tick;
+    }
+    if (profiling) {
+      profiler.record('tacticalAI.stack.directorAndMind', nowNs() - phaseStart);
+      phaseStart = nowNs();
     }
 
     for (const squadDef of roster) {
@@ -392,6 +423,7 @@ export class TacticalAIStack {
       decisions: freeze(resultDecisions),
     });
     this.lastResult = result;
+    if (profiling) profiler.record('tacticalAI.stack.decisionsAndManeuvers', nowNs() - phaseStart);
     return result;
   }
 

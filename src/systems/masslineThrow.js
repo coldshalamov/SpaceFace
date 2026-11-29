@@ -248,6 +248,15 @@ export const masslineThrow = {
     // even if the pilot's held-button assist normally waits for a release arc.
     const mode = touchRelease && assist === 'arm' ? 'snap' : assist;
     const identity = releasePredictionIdentity(payload.id, runtime.releaseTarget);
+    const pendingAction = this._pendingSnap?.lineActionReceipt;
+    if (pendingAction && pendingAction.context !== this.registry?.get?.('input')?.getFlightActionContext?.()) {
+      this.bus.emit('massline:releaseCancelled', { sourceId: player.id, payloadId: payload.id,
+        reason: 'input_context_changed', tick: state.tick, lineActionReceipt: pendingAction });
+      this._pendingSnap = null;
+      this._armAuthorized = false;
+      runtime.armed = armed;
+      return;
+    }
     // THROW-01: a queued click is a promise to throw. When only the pointer's target changed (a
     // swarm reshuffles the body under the cursor every few frames) the click releases NOW along the
     // current swing instead of being dropped; nothing is re-aimed. A replaced attachment or a lost
@@ -263,8 +272,9 @@ export const masslineThrow = {
     }
     if (this._pendingSnap && (this._pendingSnap.identity !== identity
         || this._pendingSnap.attachmentId !== tether.attachmentId || !aim)) {
+      const lineActionReceipt = this._pendingSnap.lineActionReceipt;
       this.bus.emit('massline:releaseCancelled', { sourceId: player.id, payloadId: payload.id,
-        reason: 'release_identity_changed', tick: state.tick });
+        reason: 'release_identity_changed', tick: state.tick, ...(lineActionReceipt ? { lineActionReceipt } : {}) });
       this._pendingSnap = null;
       runtime.armed = armed;
       this._armAuthorized = false;
@@ -378,11 +388,18 @@ export const masslineThrow = {
     const bufferS = trainingWheelsOn(state, payload) ? Infinity : Math.max(SNAP_WINDOW_MS, SNAP_BUFFER_MS) / 1000;
     if (window.reliable && window.enterS > 0 && window.enterS <= bufferS) {
       this._pendingSnap = { identity, attachmentId: tether.attachmentId, touch: flickPressed,
+        lineActionReceipt: !flickPressed ? this._readTapReceipt(state) : null,
         deadlineTick: state.tick + Math.ceil(window.enterS * 60 - 1e-6) + SNAP_DEADLINE_SLACK_TICKS };
       runtime.armed = true;
       return;
     }
     this._executeThrow(state, player, payload, aim, solution, 'snap-manual');
+  },
+
+  _readTapReceipt(state) {
+    if (state.input?.actions?.throwTap !== true || state.input.actions.touchThrow) return null;
+    const receipt = this.registry?.get?.('input')?.currentLineActionReceipt?.();
+    return receipt?.phase === 'throw' && receipt.tick === state.tick ? receipt : null;
   },
 
   // Build a pure field-acceleration sampler for the release predictor, or null when no field
@@ -656,6 +673,7 @@ export const masslineThrow = {
     const attachments = combatAttachments(this);
     const attachmentId = state.player.tether.attachmentId;
     if (!attachments || attachmentId == null) return false;
+    const lineActionReceipt = this._pendingSnap ? this._pendingSnap.lineActionReceipt : this._readTapReceipt(state);
     // INF-050 — snapshot the line's tension BEFORE the cut releases it; the throw whoosh
     // bends with the strain/load the sling actually let go with, not a flat authored voice.
     const tetherSnapshot = state.player && state.player.tether ? state.player.tether : null;
@@ -740,7 +758,7 @@ export const masslineThrow = {
       releasePosition: { x: finite(payload.pos && payload.pos.x), z: finite(payload.pos && payload.pos.z) },
     };
 
-    this.bus.emit('massline:throw', { ...runtime.lastThrow });
+    this.bus.emit('massline:throw', { ...runtime.lastThrow, ...(lineActionReceipt ? { lineActionReceipt } : {}) });
     this.bus.emit('audio:cue', {
       id: 'massline.throw',
       position: { x: payload.pos.x, z: payload.pos.z },

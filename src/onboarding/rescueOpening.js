@@ -13,6 +13,7 @@
 // Sim-safe by construction: the 47-A slice harness (game:started with a scenario payload)
 // never activates this rail, so its golden snapshot is untouched.
 
+import { applyRockSubstance, authoredRockPlaceId } from '../data/rockSubstances.js';
 import { RESCUE_BEAT_LINES, RANGE_POINTER_LINE } from '../ui/hudAttention.js';
 
 export const RESCUE_SEED_SALT = 'rescue-opening';
@@ -126,21 +127,28 @@ export function makeRescueCastSpecs(playerPos, rng, opts = {}) {
   const alongZ = rockPos.z + dir.z * wreckGap;
   const asteroidPos = at(420, 0.6);
   const drift = drawRng(rng) * Math.PI * 2;
+  const rescueRockRadius = 12;
+  const rescueRockData = {
+    onboarding: true, rescue: true, rescueRole: 'rock',
+    typeId: 'ast_rescue_rock',
+    throwable: true,   // THROW-01: the opening's first rock is the first thing thrown; a tap must throw it, not cut it
+    size: rescueRockRadius,
+    authoredGeologySkin: true,
+    placeId: authoredRockPlaceId('silicate', rescueRockRadius),
+    placeTargetRadius: rescueRockRadius,
+  };
+  applyRockSubstance(rescueRockData, 'silicate');
 
   return {
     rock: {
       type: 'asteroid',
       pos: { ...rockPos },
       vel: { x: 0, z: 0 },
-      radius: 12,
+      radius: rescueRockRadius,
       mass: 220,
       hull: 120,
       hullMax: 120,
-      data: {
-        onboarding: true, rescue: true, rescueRole: 'rock',
-        typeId: 'ast_rescue_rock',
-        throwable: true,   // THROW-01: the opening's first rock is the first thing thrown; a tap must throw it, not cut it
-      },
+      data: rescueRockData,
     },
     derelict: {
       type: 'wreck',

@@ -140,10 +140,9 @@ export function planMillInstall({
         halfAngleRad: 0.55,
         edgeSoftRad: 0.14,
       });
-      const mouth = along(at, lane, 250);
-      for (let i = 0; i < 4; i++) {
-        const offset = (i - 1.5) * 60;
-        out.mines.push({ x: mouth.x + across.x * offset, z: mouth.z + across.z * offset });
+      const flank = along(at, lane, 185);
+      for (const offset of [-185, -125, 125, 185]) {
+        out.mines.push({ x: flank.x + across.x * offset, z: flank.z + across.z * offset });
       }
       break;
     }

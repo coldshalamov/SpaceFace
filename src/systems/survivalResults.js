@@ -16,7 +16,7 @@ import { SURVIVAL_ARC_LENGTH } from '../data/survivalActs.js';
 import { noteAdventureDeath, recordRulesFor, settleCrucibleRun } from './survivalRecords.js';
 import { circuitSummaryFor } from './survivalCircuit.js';
 import { challengeFromRun } from './survivalMutators.js';
-import { currentStuntRunRules, stuntAssistProfile } from '../combat/stuntRunRules.js';
+import { currentStuntRunRules, recordSimulationAssistProfile } from '../combat/stuntRunRules.js';
 import { normalizeGameSpeed } from '../core/timeEffects.js';
 import { TRICK_DEFINITIONS } from '../combat/stuntRecognition.js';
 import { captureKillReplay } from './killReplay.js';
@@ -719,7 +719,9 @@ export const survivalResults = {
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run.wave;
     this._highestEntered=Math.max(this._highestEntered,wave);
     if(!this._stuntRules)this._stuntRules=currentStuntRunRules(this.state,run.ruleset===SWARM_RULESET?'swarm':run.ruleset??'arc');
-    else if(this._stuntRules.simulationAssistProfile!==stuntAssistProfile(this.state))this._stuntRules.simulationAssistProfile='mixed';
+    else if (this._stuntRules.simulationAssistProfile !== recordSimulationAssistProfile(this.state, run.ruleset)) {
+      this._stuntRules.simulationAssistProfile = 'mixed';
+    }
     this._latchSpeedAssist(normalizeGameSpeed(this.state.settings?.gameplay?.gameSpeed));
     this._waveStartSimTime = this._simNow();
     this._waveStartWave = Number.isInteger(wave) ? wave : 0;
@@ -749,9 +751,14 @@ export const survivalResults = {
   // O42: the speed setting changing mid-round. Before the first wave starts the stamp does not
   // exist yet and the first wave's own sample covers it; after that every change is latched.
   _onSettingsChanged(payload) {
-    if (!payload || payload.key !== 'gameSpeed' || !this._stuntRules) return;
-    if (!liveSurvivalRun(this.state)) return;
-    this._latchSpeedAssist(normalizeGameSpeed(payload.value));
+    if (!payload || !this._stuntRules) return;
+    const run = liveSurvivalRun(this.state);
+    if (!run) return;
+    if (payload.key === 'gameSpeed') this._latchSpeedAssist(normalizeGameSpeed(payload.value));
+    if (payload.key === 'adaptiveCombatPace'
+      && this._stuntRules.simulationAssistProfile !== recordSimulationAssistProfile(this.state, run.ruleset, payload.value)) {
+      this._stuntRules.simulationAssistProfile = 'mixed';
+    }
   },
 
   _onTelegraph(payload) {

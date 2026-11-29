@@ -265,7 +265,11 @@ export function createPl178SlingshotHour() {
       const player = this._get(s.playerId);
       if (player && player.pos) {
         const { t: pt, w } = laneWidthAt(player.pos, stream);
-        if (w <= t.laneHalfWidthWu && pt >= 0 && pt <= 1 && !hullHoldsBrake(s, player)) {
+        const target = s.input?.autopilot?.target;
+        // The terminal berth leg alternates counter-thrust and low-speed creep. Letting the
+        // stream push during creep can carry a ship past the pocket even under the speed gate.
+        const parking = s.nav?.autopilot?.active === true && target?.dockingStage === 'berth';
+        if (w <= t.laneHalfWidthWu && pt >= 0 && pt <= 1 && !parking && !hullHoldsBrake(s, player)) {
           if (player.mass > 0) {
             queuePhysicsImpulse(player, {
               x: stream.flow.x * t.rideDvPerS * player.mass * step,

@@ -62,6 +62,7 @@ export const PROFILE_GAMEPLAY_PICKERS = Object.freeze({
   damageNumbers: (g) => g.damageNumbers === true,
   stuntMoments: (g) => (g.stuntMoments === 'flow' ? 'flow' : 'cinematic'),
   gameSpeed: (g) => normalizeGameSpeed(g.gameSpeed),
+  adaptiveCombatPace: (g) => g.adaptiveCombatPace === true,
   velocityVectoring: (g) => g.velocityVectoring !== false,
   pauseOnFocusLoss: (g) => g.pauseOnFocusLoss !== false,
   // Settings → Gameplay → "Aim first". Powers act on press; only 'aim' opts into hold-to-preview

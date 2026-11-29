@@ -27,6 +27,7 @@ import {
 } from './activityClassification.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
 import { hasNearWorkSlot, shouldOwnerThink } from '../core/activityScheduler.js';
+import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 import { ballisticDrift, consumeScheduledWorldWake } from './worldCatchup.js';
 import {
   captureEntityRecord,
@@ -941,27 +942,22 @@ export function admitSameTickProjectiles(state, runtime, membership, allowStride
   if (!allowStride && runtime.classifiedTick !== (state.tick | 0)) return false;
   const list = state.entityList || [];
   const lastN = runtime.lastLiveCount | 0;
-  if (list.length < lastN) return false;
-  const unseen = runtime.unstampedScratch || (runtime.unstampedScratch = []);
-  unseen.length = 0;
-  const index = state.entityIndex;
-  const projectiles = index && index.__spacefaceEntityIndexV1 && index.ready === true
-    && Array.isArray(index.projectiles)
-    ? index.projectiles
-    : list;
-  for (let i = 0; i < projectiles.length; i++) {
-    const entity = projectiles[i];
-    if (!entity || entity.alive === false) continue;
-    if (runtime.seenEntityIds.has(entity.id)) continue;
-    if (entity.type !== 'projectile') return false;
-    unseen.push(entity);
+  const added = list.length - lastN;
+  // The live index advances on every insertion and removal. A matching positive
+  // length and version delta proves the owner only appended to this list. A
+  // recycled ID can otherwise make births minus deaths look like a pure append.
+  if (added <= 0 || list !== runtime.lastEntityList || membership == null
+      || runtime.classifiedMembership == null || membership !== entityIndexVersion(state)
+      || membership - runtime.classifiedMembership !== added
+      || runtime.classifiedStaticAuthority !== entityIndexPhysicsStaticVersion(state)) return false;
+  for (let i = lastN; i < list.length; i++) {
+    const entity = list[i];
+    if (!entity || entity.alive === false || entity.type !== 'projectile'
+        || runtime.seenEntityIds.has(entity.id) || state.entities?.get?.(entity.id) !== entity) return false;
   }
-  if (unseen.length === 0) return false;
-  if (unseen.length !== list.length - lastN) return false;
-  for (let i = 0; i < unseen.length; i++) {
-    const entity = unseen[i];
+  for (let i = lastN; i < list.length; i++) {
+    const entity = list[i];
     runtime.seenEntityIds.add(entity.id);
-    runtime.currentEntityIds.add(entity.id);
     const partitionBefore = entity._physicsPartition;
     entity._physicsPartition = 2;
     if (partitionBefore !== 2) PHYSICS_PARTITION_EPOCH += 1;
@@ -986,6 +982,11 @@ export function admitSameTickProjectiles(state, runtime, membership, allowStride
 // can stall rediscovery, and membership/partition movement forces an immediate rebuild.
 const CLASSIFY_DISCOVERY_CELL_WU = 2048;
 const CLASSIFY_DISCOVERY_AUDIT_EVERY = 8;
+let unstampedScanProfile = null;
+
+export function setUnstampedClassifyScanProfile(counters) {
+  unstampedScanProfile = counters;
+}
 
 function selectClassifyEntities(state, runtime, list, origin, reach, discoverWu) {
   if (!runtime.ready || runtime.seenEntityIds.size === 0) {
@@ -997,6 +998,8 @@ function selectClassifyEntities(state, runtime, list, origin, reach, discoverWu)
   const unstamped = runtime.unstampedScratch || (runtime.unstampedScratch = []);
   unstamped.length = 0;
   if (!skipUnstampedRescan(entityIndexClassifiableVersion(state), runtime.classifiedClassifiableMembership)) {
+    const scanProfile = unstampedScanProfile;
+    const scanStart = scanProfile ? nowNs() : 0;
     for (let i = 0; i < list.length; i++) {
       const entity = list[i];
       // Entity ids are recycled through state.freeIds, so a live entity can carry an id that
@@ -1008,6 +1011,14 @@ function selectClassifyEntities(state, runtime, list, origin, reach, discoverWu)
         && (!runtime.seenEntityIds.has(entity.id) || entity.activity == null)) {
         unstamped.push(entity);
       }
+    }
+    if (scanProfile) {
+      const elapsed = nowNs() - scanStart;
+      scanProfile.scans++;
+      scanProfile.visits += list.length;
+      scanProfile.candidates += unstamped.length;
+      if (unstamped.length > 48) scanProfile.fullFallbacks++;
+      getSimStepProfiler().record('activity.unstampedMembershipScan', elapsed);
     }
     if (unstamped.length > 48) return { mode: 'full', entities: list };
   }
@@ -1447,8 +1458,8 @@ function armRockVisitRetain(runtime, origin, glass, submit, prefetchR, facts) {
   return retain;
 }
 
-function publishRetainedRockVisit(runtime, entity, stamp, statics, dynamics, counts) {
-  runtime.currentEntityIds.add(entity.id);
+function publishRetainedRockVisit(runtime, entity, stamp, statics, dynamics, counts, currentEntityIds) {
+  currentEntityIds?.add(entity.id);
   runtime.seenEntityIds.add(entity.id);
   pushActivityIds(runtime, entity, stamp);
   countTier(counts, stamp.simTier);
@@ -1657,7 +1668,7 @@ function flyingRockRetainEligible(runtime, entity, stamp, collisionIds, player, 
   return stamp.simTier === expectedSim;
 }
 
-function tryFlyingRockRetain(runtime, entity, stamp, collisionIds, player, origin, glass, submit, prefetchR, facts, reach, simTime, statics, dynamics, counts) {
+function tryFlyingRockRetain(runtime, entity, stamp, collisionIds, player, origin, glass, submit, prefetchR, facts, reach, simTime, statics, dynamics, counts, currentEntityIds) {
   if (CLASSIFY_FLYING_ROCK_RETAIN === false) return false;
   const retain = runtime._rockVisitRetain;
   if (!retain) return false;
@@ -1668,7 +1679,7 @@ function tryFlyingRockRetain(runtime, entity, stamp, collisionIds, player, origi
   if (!flyingRockRetainEligible(
     runtime, entity, stamp, collisionIds, player, origin, glass, submit, prefetchR, facts, reach, simTime,
   )) return false;
-  publishRetainedRockVisit(runtime, entity, stamp, statics, dynamics, counts);
+  publishRetainedRockVisit(runtime, entity, stamp, statics, dynamics, counts, currentEntityIds);
   return true;
 }
 
@@ -1736,7 +1747,6 @@ function classifyWorld(state, runtime) {
     const pvz = finite(player && player.vel && player.vel.z);
     if ((pvx * pvx + pvz * pvz) <= 0.25) {
       armRockVisitRetain(runtime, origin, glass, submit, prefetchR, facts);
-      armClassifyFrameVisit(runtime, visit);
       armEarlyQuietClassifyLatch(state, runtime, player, origin);
     } else if (runtime._rockVisitRetain) {
       runtime._rockVisitRetain.primed = false;
@@ -1791,7 +1801,10 @@ function classifyWorld(state, runtime) {
   runtime.wakeEventsById.clear();
   runtime.wakeBoundaryTick = -1;
   runtime.changedIds.length = 0;
-  runtime.currentEntityIds.clear();
+  // Only a full visit is the liveness authority for record pruning. Incremental
+  // passes prune against the entity index, so avoid rebuilding a second id set.
+  const currentEntityIds = selection.mode === 'full' ? runtime.currentEntityIds : null;
+  currentEntityIds?.clear();
   runtime.glassIds.clear();
   runtime.runwayIds.clear();
   counts.s0 = 0;
@@ -1863,7 +1876,7 @@ function classifyWorld(state, runtime) {
         && !gracePending
         && rockRetain.poseKeys.get(entity.id) === rockPoseRetainKey(entity)
       ) {
-        publishRetainedRockVisit(runtime, entity, stamp, statics, dynamics, counts);
+        publishRetainedRockVisit(runtime, entity, stamp, statics, dynamics, counts, currentEntityIds);
         continue;
       }
     }
@@ -1872,7 +1885,7 @@ function classifyWorld(state, runtime) {
       const stamp = entity.activity;
       if (tryFlyingRockRetain(
         runtime, entity, stamp, collisionIds, player, origin, glass, submit, prefetchR,
-        facts, reach, simTime, statics, dynamics, counts,
+        facts, reach, simTime, statics, dynamics, counts, currentEntityIds,
       )) {
         continue;
       }
@@ -1889,7 +1902,7 @@ function classifyWorld(state, runtime) {
     const prefetchKeep = dist2 <= (prefetchR + visual) * (prefetchR + visual);
     const onRunway = submitRunway || prefetchKeep;
     const ai = rockBody ? null : ownerAiRecord(entity);
-    runtime.currentEntityIds.add(eid);
+    currentEntityIds?.add(eid);
     const firstActivityObservation = !runtime.seenEntityIds.has(eid);
     runtime.seenEntityIds.add(eid);
     ctx.visibleOnGlass = onGlass;
@@ -2215,7 +2228,10 @@ export function ensureActivityClassified(state) {
     publishScalars(state, runtime);
     return runtime;
   }
+  const scanProfile = unstampedScanProfile;
+  const classifyStart = scanProfile ? nowNs() : 0;
   classifyWorld(state, runtime);
+  if (scanProfile) getSimStepProfiler().record('activity.classifyWorld', nowNs() - classifyStart);
   runtime.physicsInterestWithdrawals?.clear();
   runtime.classifiedTick = tick;
   runtime.classifiedMembership = membership;

@@ -55,7 +55,7 @@ import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { ensureCombatant } from '../combat/runtime.js';
-import { publishHitstunImpulse, recordImpulseProvenance, signedHitSide } from '../combat/impulseKernel.js';
+import { publishHitstunImpulse, readRecentImpulseProvenance, recordImpulseProvenance, signedHitSide } from '../combat/impulseKernel.js';
 import { GRAVITY_MARK_STATUS_ID, PINNED_STATUS_ID, STATUS_DEFS, UNMOORED_STATUS_ID } from '../data/combatDefs.js';
 import { bombDef, resolvedBombDef } from '../data/bombs.js';
 import { bombFieldEnvelope, bombSurfaceFalloff, fillBombViscosityImpulse } from '../combat/bombDynamics.js';
@@ -102,6 +102,52 @@ const NPC_FIELD_PLAN_PERIOD_TICKS = 4;
 // trigger, or damage it; the mines owner keeps that law). Displaced mines keep their owner,
 // arm clock and trigger eligibility because those ride the entity's own data.
 const FIELD_LOOSE_TYPES = new Set(['asteroid', 'pickup', 'wreck', 'payload', 'mine', 'cargo_pod', 'debris']);
+// Passive room-wide ambient fields (tag: 'environmental', ownerId == null) drift loose terrain
+// gently rather than accelerating resting rocks into 150+ WU/s projectiles across the room.
+// Player powers, NPC fields, tethered bodies, and player-thrown bodies bypass this completely.
+const AMBIENT_TERRAIN_TYPES = new Set(['asteroid', 'wreck', 'debris', 'payload', 'cargo_pod']);
+const AMBIENT_TERRAIN_DRIFT_CAP_WU_S = 14;
+const AMBIENT_TERRAIN_CONE_DRIFT_CAP_WU_S = 24;
+
+function fieldEnergisesBody(field, targetEntity = null, playerId = null) {
+  if (!field) return false;
+  if (field.ownerId != null) {
+    if (playerId != null && field.ownerId === playerId) return true;
+    // An enemy's own anchor/snare well must not energise loose cover rocks into lethal
+    // self-destruct missiles that shatter its own hull and teammates.
+    if (targetEntity && AMBIENT_TERRAIN_TYPES.has(targetEntity.type)) return false;
+    return true;
+  }
+  return field.tag !== 'environmental' && field.tag !== 'external';
+}
+
+function allPassiveOrEnemyTerrainFields(mf, playerId) {
+  if (!mf || mf.length === 0) return false;
+  for (let i = 0; i < mf.length; i++) {
+    const f = mf[i];
+    if (!f || f.kind === FIELD_KINDS.LANE) return false;
+    if (f.ownerId != null) {
+      if (playerId != null && f.ownerId === playerId) return false;
+      continue;
+    }
+    if (f.tag !== 'environmental') return false;
+  }
+  return true;
+}
+
+function passiveEnvironmentalHasCone(mf) {
+  for (let i = 0; i < mf.length; i++) {
+    if (mf[i] && mf[i].kind === FIELD_KINDS.CONE) return true;
+  }
+  return false;
+}
+
+function passiveEnvironmentalHasDamping(mf) {
+  for (let i = 0; i < mf.length; i++) {
+    if (mf[i] && mf[i].damping > 0) return true;
+  }
+  return false;
+}
 // THE WORLD ANSWERS C5 — a PLAYER well that drags a loaded route hauler off the line it was
 // flying is a fact the world reads (traffic bunches the escorts, the destination's trade dips).
 // The measure is how far the hull sits from its own dead-reckoned line since it entered the well
@@ -2180,7 +2226,7 @@ export const fields = {
         // queryPhysicalBodies drops non-dynamic bodies upstream of the force loop, so the
         // kinematic refusal never reaches the gather below. Noting it here — inside the
         // pre-eligibility predicate — keeps the pin read's 'kinematic' row honest.
-        if (inside) this._noteFamilyPin(field, e);
+        if (inside) this._noteFamilyPin(field, e, true);
         return inside;
       },
     });
@@ -2387,7 +2433,7 @@ export const fields = {
           const e = unionOut[k];
           const dx = e.pos.x - fcx, dz = e.pos.z - fcz;
           if (dx * dx + dz * dz <= envSq && fieldContainsPoint(field, e.pos.x, e.pos.z)) {
-            this._noteFamilyPin(field, e);
+            this._noteFamilyPin(field, e, true);
             perFieldOut.push(e);
           }
         }
@@ -2486,13 +2532,16 @@ export const fields = {
     // ~0 this tick. The field owns their motion until they leave the radius; the classifier pin
     // keeps their physics body alive for exactly that window.
     const affectedIds = this._affectedIds || (this._affectedIds = new Set());
-    // R11 / 03 §5: anything a field moves (the player's powers, hazards, an arena's planted well)
-    // is energised for 3 s — what it then slams into is a consequence, not a bump.
+    // R11 / 03 §5: bodies moved by active player/combat fields are energised for 3 s so
+    // what they slam into is a consequence. Passive ambient room fields (tag: 'environmental',
+    // zero-strength occupancy markers, gentle sags) do NOT energise the entire arena.
     const energisedUntil = nowOf(state) + 3;
     const playerId = state.playerId;
+    const playerTether = state.player && state.player.tether;
+    const tetheredId = playerTether && playerTether.active ? playerTether.targetId : null;
+    const conveyorRuleset = state.run && state.run.ruleset === 'powered_conveyor';
     for (const [e, mf] of affected) {
       affectedIds.add(e.id);
-      if (e.data && e.id !== playerId) { e.data.energisedUntil = energisedUntil; e.data.energisedHop = 0; }
       // OVH-01c2 conjurer_combo — field membership is the power's touch, equilibrium or not.
       this._noteFieldComboTouches(state, rt, e, mf);
     }
@@ -2512,8 +2561,37 @@ export const fields = {
         ? fieldBodyProfile(e, state, cachedMember, true)
         : fieldBodyProfile(e, state, this._bodyProfile);
       profile.primed = this._isPrimedLight(e, state);
-      const velSample = fieldVelocityTermApplies(e, profile) ? e.vel : null;
+      const passiveEnv = allPassiveOrEnemyTerrainFields(mf, playerId);
+      const ambientTerrain = passiveEnv && !conveyorRuleset && AMBIENT_TERRAIN_TYPES.has(e.type);
+      const playerHandledTerrain = ambientTerrain && (
+        (tetheredId != null && e.id === tetheredId)
+        || (playerId != null && readRecentImpulseProvenance(e, state.tick)?.actorId === playerId)
+      );
+      const velSample = (fieldVelocityTermApplies(e, profile)
+        || (ambientTerrain && !playerHandledTerrain && passiveEnvironmentalHasDamping(mf)))
+        ? e.vel : null;
       sampleFieldAcceleration(e.pos, velSample, mf, now, profile, accel, this._wellContributions);
+      if (ambientTerrain && !playerHandledTerrain && (accel.ax !== 0 || accel.az !== 0)) {
+        const amag = Math.hypot(accel.ax, accel.az);
+        if (amag > 1e-6) {
+          const driftCap = passiveEnvironmentalHasCone(mf)
+            ? AMBIENT_TERRAIN_CONE_DRIFT_CAP_WU_S
+            : AMBIENT_TERRAIN_DRIFT_CAP_WU_S;
+          const vx = finite(e.vel && e.vel.x);
+          const vz = finite(e.vel && e.vel.z);
+          const ux = accel.ax / amag;
+          const uz = accel.az / amag;
+          const vAlong = vx * ux + vz * uz;
+          if (vAlong >= driftCap) {
+            accel.ax = 0;
+            accel.az = 0;
+          } else if (dt > 0 && vAlong + amag * dt > driftCap) {
+            const capped = Math.max(0, (driftCap - vAlong) / dt);
+            accel.ax = ux * capped;
+            accel.az = uz * capped;
+          }
+        }
+      }
       if (accel.ax === 0 && accel.az === 0) continue;
       // p = a·m·dt, where m must be the mass the SOLVER will use this tick — not the authored one.
       // A Well pins the very bodies it pulls (massScale 6) and a Repulsor unmoors the ones it shoves
@@ -2541,6 +2619,15 @@ export const fields = {
         const delivered = deliverPhysicalImpulseDetailed(state, e, impulse, evidence, impulseOpts);
         if (!delivered.accepted) continue;
         deliveredX = delivered.impulse.x; deliveredZ = delivered.impulse.z;
+      }
+      if (e.data && e.id !== playerId) {
+        for (let fi = 0; fi < mf.length; fi++) {
+          if (fieldEnergisesBody(mf[fi], e, playerId)) {
+            e.data.energisedUntil = energisedUntil;
+            e.data.energisedHop = 0;
+            break;
+          }
+        }
       }
       let feedback = this._acceptedFieldAccel.get(e);
       if (!feedback) { feedback = {}; this._acceptedFieldAccel.set(e, feedback); }
@@ -2736,7 +2823,11 @@ export const fields = {
   // small to satisfy the existing impulse-to-tumble law on its own.
   _applyFieldTumble(entity, fieldsList, profile, accel, dt, state) {
     if (entity.id === state.playerId || isAnchoredPhysicalBody(entity)) return;
+    // Only active combat/player fields (ownerId != null or non-environmental) break ship helms
+    // via sustained hitstun; passive ambient room fields still gently roll loose rubble.
+    const loose = FIELD_LOOSE_TYPES.has(entity.type);
     const field = fieldsList.find(f => (f.kind === FIELD_KINDS.CONE || f.kind === FIELD_KINDS.REPULSOR)
+      && (loose || fieldEnergisesBody(f, entity, state.playerId))
       && fieldAffectsBody(f, profile) && fieldContainsPoint(f, entity.pos.x, entity.pos.z));
     if (!field) return;
     const magnitude = Math.hypot(accel.ax, accel.az);
@@ -3230,14 +3321,14 @@ export const fields = {
 
   // Bodies already gathered for the force pass. Kinematic and other refusals stay in the
   // watch so the pin read can say why they were not held. This does not write a force.
-  _noteFamilyPin(field, entity) {
+  _noteFamilyPin(field, entity, knownInside = false) {
     if (!field || field.tag != null || field.ownerId == null) return;
     if (field.kind !== FIELD_KINDS.WELL && field.kind !== FIELD_KINDS.REPULSOR) return;
     if (!entity || entity.alive === false || !entity.pos) return;
     if (!MASS_STATE_TYPES.has(entity.type) && entity.type !== 'station') return;
     if (this._pinWatch.length >= FIELD_FAMILY_READ.maxPinWatch) return;
     if (this._pinWatchSeen.has(entity)) return;
-    if (!fieldContainsPoint(field, entity.pos.x, entity.pos.z)) return;
+    if (!knownInside && !fieldContainsPoint(field, entity.pos.x, entity.pos.z)) return;
     this._pinWatchSeen.add(entity);
     this._pinWatch.push(entity);
   },

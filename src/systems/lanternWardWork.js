@@ -94,19 +94,9 @@ function entityFor(owner, role) {
 function nativePose(owner, e) {
   if (!e || !e.pos || !e.vel || e.alive === false || !physicsBodyNativeReady(e)) return null;
   if (owner.state.settings?.gameplay?.physicsBackend !== 'rapier-dynamic') return { pos: e.pos, vel: e.vel, rot: e.rot || 0 };
-  const physics = owner.registry?.get?.('physics'), native = physics?._sg02;
-  const rec = native?.records?.get(e.id), body = rec?.body;
-  if (physics?._nativeRestorePending || physics?._nativeRestoreDeferred || rec?.entity !== e
-      || !body || native.world.getRigidBody(body.handle) !== body
-      || !Number.isInteger(native._simTick) || tick(owner) - native._simTick < 0
-      || tick(owner) - native._simTick > 2 || (rec.spec.dynamic !== false && rec._postStepReadTick !== native.tick)) return null;
-  try {
-    if (!body.isEnabled()) return null;
-    const p = body.translation(), v = body.linvel(), q = body.rotation(), o = native._frameOrigin || { x: 0, z: 0 };
-    if (![p.x, p.z, v.x, v.z, q.y, q.w].every(Number.isFinite)) return null;
-    return { pos: { x: p.x + o.x, z: p.z + o.z }, vel: { x: v.x, z: v.z },
-      rot: Math.atan2(-2 * q.y * q.w, 1 - 2 * q.y * q.y) };
-  } catch { return null; }
+  const physics = owner.registry?.get?.('physics');
+  if (physics?._nativeRestorePending || physics?._nativeRestoreDeferred) return null;
+  return physics?._sg02?.committedBodyPose(e, owner.state) ?? null;
 }
 
 function attachments(owner) { return owner._combatAttachments?.() || owner.registry?.get?.('combat')?.kernel?.attachments || null; }

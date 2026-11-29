@@ -374,11 +374,11 @@ export class ManeuverPlanner {
     };
     let intent = choreo ? applyChoreographyIntent(baseIntent, choreo, selfPose) : baseIntent;
     const contacts = Array.isArray(perception.contacts) ? perception.contacts : [];
-    const contactIndex = this.contactIndexing ? this._contactIndexFor(perception) : null;
+    const contactIndex = this.contactIndexing ? this._contactIndexFor(perception, intent.targetId) : null;
     const target = intent.targetId == null
       ? null
       : contactIndex
-        ? contactIndex.byId.get(intent.targetId) || null
+        ? contactIndex.target
         : findContactById(contacts, intent.targetId, this.workCounters);
     const contactSource = contactIndex || { ships: contacts, tethers: contacts, obstacles: contacts };
     // Two unequal hulls holding one slot behind a narrow gap queue by hull clearance.
@@ -888,7 +888,7 @@ export class ManeuverPlanner {
     return this.workCounters ? { ...this.workCounters } : null;
   }
 
-  _contactIndexFor(perception) {
+  _contactIndexFor(perception, targetId) {
     const contacts = perception && Array.isArray(perception.contacts) ? perception.contacts : [];
     // PerceptionMemory owns this monotonic revision. It is the only reliable way to notice a
     // same-array, same-tick update (including contact replacement/reclassification) without
@@ -898,6 +898,18 @@ export class ManeuverPlanner {
     const cacheable = revision !== null && perception && typeof perception === 'object';
     let index = cacheable ? this.contactIndexes.get(perception) : null;
     if (index && index.contacts === contacts && index.tick === perception.tick && index.self === perception.self && index.revision === revision) {
+      if (!sameContactId(index.targetId, targetId)) {
+        index.targetId = targetId;
+        index.target = null;
+        if (targetId != null) {
+          for (const contact of contacts) {
+            if (this.workCounters) this.workCounters.indexedContactVisits++;
+            if (!sameContactId(contact.id, targetId)) continue;
+            index.target = contact;
+            break;
+          }
+        }
+      }
       return index;
     }
     if (!index) {
@@ -906,7 +918,8 @@ export class ManeuverPlanner {
         tick: null,
         self: null,
         revision: null,
-        byId: new Map(),
+        targetId: null,
+        target: null,
         ships: [],
         tethers: [],
         obstacles: [],
@@ -917,16 +930,22 @@ export class ManeuverPlanner {
     index.tick = perception && perception.tick;
     index.self = perception && perception.self;
     index.revision = revision;
-    index.byId.clear();
+    index.targetId = targetId;
+    index.target = null;
     index.ships.length = 0;
     index.tethers.length = 0;
     index.obstacles.length = 0;
     if (this.workCounters) this.workCounters.contactIndexBuilds++;
+    // A plan looks up one target. Resolve its first matching row in the existing lane scan.
+    let seekTarget = targetId != null;
     for (const contact of contacts) {
       if (this.workCounters) {
         this.workCounters.indexedContactVisits++;
       }
-      if (!index.byId.has(contact.id)) index.byId.set(contact.id, contact);
+      if (seekTarget && sameContactId(contact.id, targetId)) {
+        index.target = contact;
+        seekTarget = false;
+      }
       if (contact.kind === ContactKind.SHIP) index.ships.push(contact);
       if (contact.kind === ContactKind.TETHER) index.tethers.push(contact);
       if (contact.kind === ContactKind.HAZARD || contact.tags.includes('solid')) index.obstacles.push(contact);
@@ -1045,6 +1064,10 @@ function findContactById(contacts, targetId, counters) {
     if (contact.id === targetId) return contact;
   }
   return null;
+}
+
+function sameContactId(a, b) {
+  return a === b || (Number.isNaN(a) && Number.isNaN(b));
 }
 
 function intercept(self, target, horizonTicks, lateralSign = 0, commitSpeed = 72, config = null, intent = null) {

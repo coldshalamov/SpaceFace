@@ -3,23 +3,29 @@
 // service into player flight. SG-02 owns momentum exchange; this system only targets,
 // reels, cuts, and emits player-facing gameplay events.
 //
-// T04/PQ-004: latch eligibility and the visible pre-latch receipt consume the existing T03 scorer.
+// T04/PQ-004: latch eligibility and the visible pre-latch receipt consume one pure ranking in
+// combat/masslineTargetScoring.js — which body does the pilot MEAN: cursor aim (point and
+// depth-compatible pointing cone) weighted continuously against surface proximity and flyby
+// approach by aim decisiveness, with physical gates always enforced.
 // AL-HF-08: rock obstruction is answered by the production provider in world/asteroidField.js for
 // ADMISSION only (selection and the fresh press both fail closed with the same blocked reason the
 // latch will consume). A physics/terrain owner may still override isMasslineObstructed. A line
 // already carried is never severed because a rock crosses it.
 import { openingBeforeClaim } from "../onboarding/openingQuiet.js";
 import {
-  classifyMasslineIntent,
+  aimAffinity,
+  createAimField,
   MASSIVE_ANCHOR_MIN_MASS,
-  rankMasslineTargets,
+  rankMasslineIntent,
   stabilizeMasslineSelection,
 } from '../combat/masslineTargetScoring.js';
 import { automaticMasslineBreakAllowed, resolveWinchBrace, tetherReachScale, WINCH_BRACE } from '../combat/attachments.js';
+import { tickLineHeadBehaviors, tryCouplerTie, tryBarbHook, trySealMark } from '../combat/lineHeadBehaviors.js';
 import { stepLatchRepair } from '../combat/latchRepair.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { modelTruthRopeEnd } from '../data/modelTruth.js';
+import { contextualAttachmentWorlds, towAnchorAtCenterOfMass } from './attachmentWorlds.js';
+export { contextualAttachmentWorlds } from './attachmentWorlds.js';
 import { publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
 import { createMasslineRuntime } from '../core/constraints/masslineController.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
@@ -29,7 +35,7 @@ import {
   promoteAsteroidFieldRock,
   queryAsteroidField,
 } from '../world/asteroidField.js';
-import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
+import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
 import { isHostileToPlayer } from './scanner.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { combatFlag, massline2Flag } from '../data/featureFlags.js';
@@ -143,6 +149,18 @@ const ACQUISITION_REFRESH_S = 0.08;
 const ACQUISITION_VALID_S = 0.28;
 const INTENT_HISTORY_S = 0.28;
 const STRONG_TURN_THRESHOLD = 0.42;
+// A Swarm body counts as "in the aim" for the throwable-hostile preference at this cursor
+// affinity (about two ship-lengths of cursor miss). Below it the cursor is pointing elsewhere.
+const SWARM_AIM_FLOOR = 0.25;
+const SWARM_PAINT_MARGIN = 0.30;
+// Margin-scaled preview stability: near-ties wait briefly to avoid HUD flicker; a decisive aim
+// shift (or flying clearly past a body) switches on the spot.
+const ACQUISITION_SWITCH_MARGIN = 0.06;
+const ACQUISITION_HOLD_S = 0.14;
+const ACQUISITION_INSTANT_MARGIN = 0.16;
+// Moving the cursor at least this far wakes the preview on the next tick instead of waiting out
+// the idle ACQUISITION_REFRESH_S throttle.
+const ACQUISITION_CURSOR_WAKE_WU = 10;
 const SLINGSHOT_STATE_S = 1.0;
 const SLINGSHOT_SPEED_MULT = 1.4;
 const DRILL_APPROACH_CLEARANCE_WU = 12;
@@ -182,7 +200,6 @@ const ESTIMATE_RELEASE_TAU_S = 0.35;
 // collidable-only spatial hash cannot be their sole acquisition source.
 const NON_COLLIDING_ACQUISITION_TYPES = new Set(['payload', 'pickup']);
 const TRANSIENT_NON_TETHERABLE_TYPES = new Set(['projectile', 'fx']);
-const TOW_TARGET_COM_TYPES = new Set(['wreck', 'ship', 'drone', 'payload', 'pickup']);
 const LARGE_BRIDLE_ENDPOINT_TYPES = new Set(['station', 'asteroid', 'massSeed', 'fieldEmitter', 'planet']);
 const LINE_CONTROL_DENIAL_COPY = Object.freeze({
   load_limit: 'line load too high',
@@ -378,6 +395,42 @@ export const tetherGameplay = {
           this.bus.on('sector:exit', () => endForSectorBoundary('sector_exit')),
           this.bus.on('sector:enter', () => endForSectorBoundary('sector_enter')),
           this.bus.on('tether:broken', onAuthorityBroken),
+          this.bus.on('tether:latched', (payload) => {
+            try {
+              const st = this.state;
+              if (!st || !payload || payload.targetId == null) return;
+              const pl = st.entities && st.entities.get ? st.entities.get(st.playerId) : null;
+              const target = st.entities.get(payload.targetId);
+              if (!pl || !target) return;
+              // Barb and Seal resolve on the latch itself; Coupler/Clamp convert the latch into a
+              // body-to-body tie when the player already holds a first body.
+              tryBarbHook(st, pl, target, this.bus);
+              trySealMark(st, pl, target, this.bus);
+              const kernel = combatKernel(this);
+              tryCouplerTie(st, kernel && kernel.attachments, pl, target, this.bus);
+            } catch (_) { /* head behavior never blocks a latch */ }
+          }),
+          this.bus.on('tether:releaseRated', (payload) => {
+            try {
+              const st = this.state;
+              if (!st || !payload || payload.targetId == null) return;
+              const target = st.entities.get(payload.targetId);
+              if (target) {
+                target.data = target.data || {};
+                // Canonical player-throw attribution for every player release — the gong, the
+                // box seat and every future plant read this regardless of fitted line head.
+                target.data.thrownByPlayerUntil = (Number(st.simTime) || 0) + 4;
+                target.data.lastThrowerId = st.playerId;
+              }
+              const headId = st.player && st.player.lineHeadId;
+              const pl = st.entities && st.entities.get ? st.entities.get(st.playerId) : null;
+              const head = headId || (pl && pl.data && pl.data.lineHeadId);
+              if (head !== 'head_breaker' && head !== 'head_bell') return;
+              if (target) {
+                target.data.thrownByLineHead = head;
+              }
+            } catch (_) { /* stamp best-effort */ }
+          }),
           this.bus.on('drill:approachRequested', (payload) => this._requestDrillApproach(payload)),
           this.bus.on('combat:tumbled', (payload) => this._shareHelmLoss(payload)),
           this.bus.on('ai:doctrinePhase', (payload) => this._handleNPCBridleCounterplay(payload)),
@@ -402,6 +455,12 @@ export const tetherGameplay = {
       // tick still delivers the receipt, and inside the flag so a nested tether:broken
       // still meets the update's own emit protocol.
       this._flushDeferredLineEcho(state);
+      // OVH-07 Line heads: tie TTLs, magnet accretion, spore rot damping. Runs even when the
+      // ordinary tether flow early-outs so world-to-world ties still expire on schedule.
+      try {
+        const kernel = combatKernel(this);
+        tickLineHeadBehaviors(state, kernel && kernel.attachments, dt, this.bus);
+      } catch (_) { /* line-head behavior never stalls the tether tick */ }
       this._updateTetherGameplay(dt, state);
     }
     finally { this._insideTetherUpdate = false; }
@@ -462,7 +521,10 @@ export const tetherGameplay = {
       this._cancelDrillApproach('attachment_authority_unavailable');
       // Readable failure: missing attachment authority must not swallow a latch press silently.
       if (state.input?.actions?.tetherFire) {
-        this.bus.emit('tether:latchDenied', { reason: 'attachment_authority_unavailable' });
+        this.bus.emit('tether:latchDenied', {
+          reason: 'attachment_authority_unavailable',
+          ...this._lineActionFields(state, 'latch'),
+        });
       }
       this._clearAcquisitionPreview(state);
       return;
@@ -505,7 +567,8 @@ export const tetherGameplay = {
     if (!this._active) this._roundBoundaryCut = false;
     if (this._active && !this._drillApproach && ((masslineCommand && masslineCommand.cut) || this._roundBoundaryCut)) {
       this._roundBoundaryCut = false;
-      this._cutActive(attachments, state, player, now);
+      const lineActionFields = masslineCommand?.cut ? this._lineActionFields(state, 'cut') : null;
+      this._cutActive(attachments, state, player, now, lineActionFields);
       return;
     }
 
@@ -549,7 +612,7 @@ export const tetherGameplay = {
           const offer = { targetId: second.id, ownerId: player.id, accepted: false };
           this.bus.emit('massline:flailOffer', offer);
           if (offer.accepted === true) {
-            this.bus.emit('tether:latched', { attachmentId: null, targetId: second.id, flail: true });
+            this.bus.emit('tether:latched', { attachmentId: null, targetId: second.id, flail: true, ...this._lineActionFields(state, 'latch') });
             return;
           }
         }
@@ -649,8 +712,9 @@ export const tetherGameplay = {
     this._mirror(state, null, 0);
     const drillIntent = this._takeDrillLatchIntent(now);
     const wantsLatch = !!(actions && actions.tetherFire) || !!drillIntent;
+    const lineActionFields = actions?.tetherFire && !drillIntent ? this._lineActionFields(state, 'latch') : null;
     if (wantsLatch && playerTetherSpoolOut(state, player)) {
-      this.bus.emit('tether:latchDenied', { reason: 'spool_out' });
+      this.bus.emit('tether:latchDenied', { reason: 'spool_out', ...lineActionFields });
       return;
     }
     // OVH-01c2 rigger_second_line — the run grants the existing twin_bridle capability: the
@@ -686,15 +750,14 @@ export const tetherGameplay = {
     }
     if (this.helpers?.masslineSnares?.clearPreview) this.helpers.masslineSnares.clearPreview();
     const def = attachmentDef(kernel, TETHER_DEF_ID);
-    // Ctrl-nearest (src/systems/input.js:1074) is an explicit manual override of the scored pick:
-    // "not that one — the one I am closest to". It bypasses the receipt entirely, so it must not
-    // publish or consume one either.
+    // The nearest-only programmatic mode and the rover's exact request bypass the scored preview.
     const nearestOnly = state.input?.tetherMode === 'nearest' || !!drillIntent;
-    // Keyboard input can arrive after the worker has stepped or the camera has reprojected the
-    // cursor. Resolve the press against its sampled preview and revalidate that body's current life.
-    const keyboardReceipt = wantsLatch && !nearestOnly ? actions.tetherPreview : null;
+    const captured = wantsLatch && !nearestOnly ? actions.tetherPreview : null;
+    const marked = captured?.selected;
+    const submittedPicture = captured?.submittedPicture === true;
+    let selectionReceipt = marked || submittedPicture ? captured : null;
     const tickNow = Math.trunc(finite(state.tick));
-    const publishedReceipt = nearestOnly ? null : keyboardReceipt || state.masslineAcquisition;
+    const publishedReceipt = nearestOnly ? null : selectionReceipt || state.masslineAcquisition;
     const publishedTargetId = publishedReceipt && publishedReceipt.selected
       ? publishedReceipt.selected.targetId
       : null;
@@ -703,11 +766,11 @@ export const tetherGameplay = {
       && publishedReceipt.validUntil >= now;
     if (!def || nearestOnly) {
       this._clearAcquisitionPreview(state);
-    } else if (!keyboardReceipt) {
-      const pressOwnsCurrentAim = wantsLatch && acquisitionCursorActive(state);
-      if (pressOwnsCurrentAim) {
-        this._refreshAcquisitionPreview(player, def, state, now, true, true);
-      } else if (!wantsLatch || !standingWasRendered) {
+    } else if (wantsLatch && !marked && !submittedPicture && (captured || acquisitionCursorActive(state))) {
+      selectionReceipt = this._refreshAcquisitionPreview(player, def, state, now, true, true, null, captured?.aim);
+      this._lastPreviewTick = tickNow;
+    } else if (!marked && !submittedPicture) {
+      if (!wantsLatch || !standingWasRendered) {
         this._refreshAcquisitionPreview(player, def, state, now, !standingWasRendered);
       }
       // Whatever stands now is what masslineHud renders at the end of THIS tick, refreshed or not.
@@ -720,18 +783,18 @@ export const tetherGameplay = {
     const commandLatch = !nearestOnly || !def ? null
       : drillIntent ? this._acquireDrillTarget(player, def, state, drillIntent.asteroidId)
         : this._acquireCommandTarget(player, def, state);
-    const selectionReceipt = nearestOnly ? null : keyboardReceipt || state.masslineAcquisition;
+    if (!nearestOnly && !selectionReceipt) selectionReceipt = state.masslineAcquisition;
     const candidate = nearestOnly ? commandLatch?.entity
       : state.entities.get(selectionReceipt?.selected?.targetId);
     if (now < this._noRelatchUntil && (this._noRelatchTargetId == null
         || !candidate || candidate.id === this._noRelatchTargetId)) {
-      this.bus.emit('tether:latchDenied', { reason: 'cooldown' });
+      this.bus.emit('tether:latchDenied', { reason: 'cooldown', ...lineActionFields });
       this._sayRoverRefused(drillIntent, 'cooldown');
       return;
     }
     if (!def) {
       // Attachment authority's established reason when the def is absent from the catalog.
-      this.bus.emit('tether:latchDenied', { reason: 'unknown_attachment_def' });
+      this.bus.emit('tether:latchDenied', { reason: 'unknown_attachment_def', ...lineActionFields });
       this._sayRoverRefused(drillIntent, 'unknown_attachment_def');
       return;
     }
@@ -741,7 +804,7 @@ export const tetherGameplay = {
     let target = latch && latch.entity;
     if (!target) {
       const denial = this._lastLatchDenial || { reason: 'no-target' };
-      this.bus.emit('tether:latchDenied', denial);
+      this.bus.emit('tether:latchDenied', lineActionFields ? { ...denial, ...lineActionFields } : denial);
       this._sayRoverRefused(drillIntent, denial.reason);
       return;
     }
@@ -750,7 +813,7 @@ export const tetherGameplay = {
     let swappedToRock = false;
     // (Not gated on the rail being 'active': the latch can land in the first seconds, before the rail speaks.)
     const obState = state.onboarding;
-    if (obState && obState.finished !== true && !(obState.beatDoneAt && (obState.beatDoneAt.tether != null || obState.beatDoneAt.raid != null))
+    if (!marked && obState && obState.finished !== true && !(obState.beatDoneAt && (obState.beatDoneAt.tether != null || obState.beatDoneAt.raid != null))
         && !(target.data && target.data.rescueRole === 'rock')) {
       const rock = (state.entityList || []).find((e) => e && e.alive !== false && e.data && e.data.rescueRole === 'rock');
       if (rock && rock.pos && player.pos && Math.hypot(rock.pos.x - player.pos.x, rock.pos.z - player.pos.z) <= 240) {
@@ -778,7 +841,7 @@ export const tetherGameplay = {
         const offer = { targetId: target.id, ownerId: player.id, accepted: false };
         this.bus.emit('massline:flailOffer', offer);
         if (offer.accepted === true) {
-          this.bus.emit('tether:latched', { attachmentId: null, targetId: target.id, flail: true });
+          this.bus.emit('tether:latched', { attachmentId: null, targetId: target.id, flail: true, ...lineActionFields });
           return;
         }
       }
@@ -786,6 +849,7 @@ export const tetherGameplay = {
       this.bus.emit('tether:latchDenied', {
         reason: (result && result.reason) || 'create_failed',
         targetId: target.id,
+        ...lineActionFields,
       });
       this._sayRoverRefused(drillIntent, (result && result.reason) || 'create_failed');
       return;
@@ -815,6 +879,7 @@ export const tetherGameplay = {
     this.bus.emit('tether:latched', {
       sourceId: player.id,
       targetId: target.id,
+      ...lineActionFields,
       massRatio,
       type: TETHER_DEF_ID,
       selectionReceiptId: (selectionReceipt && selectionReceipt.id) || null,
@@ -1322,19 +1387,22 @@ export const tetherGameplay = {
     }
   },
 
-  _refreshAcquisitionPreview(player, def, state, now, force = false, pressOverride = false, admissionSource = null) {
+  _refreshAcquisitionPreview(player, def, state, now, force = false, pressOverride = false, admissionSource = null, capturedAim = null) {
     const intent = rememberAcquisitionIntent(this, state, player, now);
-    if (!force && !intent.reversed && now - this._lastAcquisitionRefreshT < ACQUISITION_REFRESH_S) {
+    const cursorMoved = acquisitionCursorMoved(this, state, capturedAim);
+    if (!force && !intent.reversed && !cursorMoved && now - this._lastAcquisitionRefreshT < ACQUISITION_REFRESH_S) {
       return state.masslineAcquisition || null;
     }
     this._lastAcquisitionRefreshT = now;
-    const snapshot = buildAcquisitionSnapshot(this, player, def, state, intent, admissionSource);
+    const snapshot = buildAcquisitionSnapshot(this, player, def, state, intent, admissionSource, capturedAim);
+    recordAcquisitionAim(this, state, snapshot.aim, capturedAim);
     if (!snapshot.ranked.length) {
       this._acquisitionMemory = null;
       state.masslineAcquisition = emptyAcquisitionReceipt(this, state, now, snapshot.denial || 'no-target');
       return state.masslineAcquisition;
     }
 
+    const quickNear = quickLatchChallengerNear(state, player, snapshot);
     const stable = stabilizeMasslineSelection(
       snapshot.ranked,
       this._acquisitionMemory,
@@ -1344,9 +1412,9 @@ export const tetherGameplay = {
         forceSwitch: intent.reversed || pressOverride,
         // OVH-01c2 rigger_quick_latch — a challenger inside 120 WU owns the selection on its
         // first ranked tick: no acquisition hold to wait out before the press can take it.
-        ...(quickLatchChallengerNear(state, player, snapshot)
-          ? { holdS: 0, switchMargin: 0 }
-          : {}),
+        switchMargin: quickNear ? 0 : ACQUISITION_SWITCH_MARGIN,
+        holdS: quickNear ? 0 : ACQUISITION_HOLD_S,
+        instantMargin: quickNear ? 0 : ACQUISITION_INSTANT_MARGIN,
       },
     );
     this._acquisitionMemory = stable.memory;
@@ -1370,7 +1438,11 @@ export const tetherGameplay = {
       this._lastLatchDenial = { reason: receipt?.reason || 'no-target' };
       return null;
     }
-    if (!(receipt.validUntil >= now)) {
+    // A mark can still be on the glass after the worker's provisional preview expires.
+    // Revalidate the life and physical reach chosen on that frame.
+    const displayedByThisLife = receipt.displayed === true && receipt.sourceId === player.id
+      && (receipt.sourceGeneration == null || receipt.sourceGeneration === occupantGenerationOf(player));
+    if (receipt.displayed === true ? !displayedByThisLife : !(receipt.validUntil >= now)) {
       this._lastLatchDenial = { reason: 'preview-stale', targetId: selected.targetId };
       if (state.masslineAcquisition?.id === receipt.id) invalidateAcquisitionReceipt(state, 'preview-stale');
       return null;
@@ -1434,6 +1506,7 @@ export const tetherGameplay = {
     if (state && state.masslineAcquisition) state.masslineAcquisition = null;
     this._acquisitionMemory = null;
     this._lastAcquisitionRefreshT = -Infinity;
+    this._lastAcquisitionAim = null;
     // Nothing stands, so nothing was rendered: the next press is a cold press and must rebuild.
     this._lastPreviewTick = null;
   },
@@ -1443,6 +1516,7 @@ export const tetherGameplay = {
     this._acquisitionMemory = null;
     this._acquisitionReceiptSeq = 0;
     this._lastAcquisitionRefreshT = -Infinity;
+    this._lastAcquisitionAim = null;
     this._lastPreviewTick = null;
     this._recentIntent = { turn: 0, moveX: 0, moveZ: 0, at: -Infinity };
     this._lastStrongTurn = { sign: 0, at: -Infinity };
@@ -2228,7 +2302,14 @@ export const tetherGameplay = {
     if (this._active) this._roundBoundaryCut = true;
   },
 
-  _cutActive(attachments, state, player, now) {
+  _lineActionFields(state, phase) {
+    const input = this.registry?.get?.('input');
+    const receipt = input?.currentLineActionReceipt?.();
+    if (receipt?.phase !== phase || receipt.tick !== state.tick) return null;
+    return { lineActionReceipt: { sequence: receipt.sequence, tick: receipt.tick, phase } };
+  },
+
+  _cutActive(attachments, state, player, now, lineActionFields = null) {
     if (!this._active) return false;
     const targetId = this._active.targetId;
     const cutPayload = this._cutPayload(state, player, targetId);
@@ -2239,7 +2320,7 @@ export const tetherGameplay = {
       this._pendingCut = null;
       const reason = result && result.reason || 'cut_rejected';
       this.bus.emit('tether:cutDenied', { targetId, attachmentId: this._active.attachmentId,
-        reason });
+        reason, ...lineActionFields });
       const key = `${this._active.attachmentId || 'missing'}:${reason}`;
       if (this._lastCutDenial !== key) {
         this._lastCutDenial = key;
@@ -2254,7 +2335,7 @@ export const tetherGameplay = {
     if (result && result.ok) {
       this._emitWhipSnapIfStored(state, targetId);
       if (cutPayload.slingshot) this._grantSlingshotState(state, SLINGSHOT_STATE_S);
-      this.bus.emit('tether:cut', cutPayload);
+      this.bus.emit('tether:cut', lineActionFields ? { ...cutPayload, ...lineActionFields } : cutPayload);
       this.bus.emit('tether:released', { targetId });
       this.bus.emit('tether:releaseRated', releaseRating);
     }
@@ -3038,18 +3119,6 @@ function contextualRemoteAttachmentWorlds(source, target) {
   };
 }
 
-/** Does this body anchor a tow line at its center of mass? COM exists to keep the joint off a
- * lever arm: a hull-offset anchor torques a body the constraint can actually rotate and quietly
- * becomes an attitude controller. A COM-type body that cannot rotate under the joint — an
- * authored-static placed slab/cradle (`physicsBody.dynamic === false`), or `physicsBody: false`
- * (no live body at all) — keeps the readable hull endpoint the player latched, the same rule
- * terrain and stations already follow. */
-function towAnchorAtCenterOfMass(entity) {
-  if (!entity || !TOW_TARGET_COM_TYPES.has(entity.type)) return false;
-  if (entity.physicsBody === false) return false;
-  return isDynamicPhysicsBodyEntity(entity);
-}
-
 function remoteAttachmentWorld(entity, toward) {
   if (!entity || !entity.pos) return { x: 0, y: 0, z: 0 };
   // Moving payloads/craft attach through COM. A hull-offset world-to-world rope would apply yaw
@@ -3200,7 +3269,10 @@ function activeAttachmentPathExists(state, sourceId, targetId) {
 
 function rememberAcquisitionIntent(host, state, player, now) {
   const inp = state && state.input || {};
-  const turn = clamp(finite(inp.turnIntent), -1, 1);
+  // In helm-assist and twin-stick, input.js derives turnIntent from nose-to-cursor lag
+  // (turnIntentFromAim: true). That is the nose slewing behind the cursor, never a manual turn
+  // asking for a sideways orbit anchor — only genuine hand yaw drives turn-side bias and reversals.
+  const turn = inp.turnIntentFromAim === true ? 0 : clamp(finite(inp.turnIntent), -1, 1);
   const moveX = clamp(finite(inp.moveX), -1, 1);
   const moveZ = clamp(finite(inp.moveZ), -1, 1);
   const active = Math.abs(turn) > 0.06 || Math.abs(moveX) > 0.06 || Math.abs(moveZ) > 0.06;
@@ -3245,7 +3317,7 @@ function intentWorldDirection(player, intent) {
   return length > 1e-6 ? { x: x / length, z: z / length } : { x: fx, z: fz };
 }
 
-function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSource = null) {
+function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSource = null, capturedAim = null) {
   const maxLength = positive(def && def.maxLength, positive(def && def.break && def.break.maxLength, 390))
     * tetherReachScale(state, player);
   const focus = state.player && state.player.flybyFocus;
@@ -3309,15 +3381,9 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   }
   physicallyEligible.sort(compareEntityIds);
   deniedCandidates.sort(compareEntityIds);
-  // AIM-01 (Swarm ruleset only): a throwable hostile anywhere in the cone is the throw the pilot
-  // means — it outranks room solids, payloads and pickups. Those still win when no throwable
-  // hostile is in the cone, so anchor swings and pickups keep working; every other mode keeps the
-  // full eligible pool.
-  const swarmAmmunition = swarmThrowableHostiles(physicallyEligible, player, state);
-  const scoringPool = swarmAmmunition.length ? swarmAmmunition : physicallyEligible;
   // Priority is allowed to choose only inside the physically valid set. Retain invalid records
   // solely when no valid body exists so the receipt can still explain blocked/out-of-range truth.
-  const rankingCandidates = scoringPool.length ? scoringPool : deniedCandidates;
+  let rankingCandidates = physicallyEligible.length ? physicallyEligible : deniedCandidates;
   if (!rankingCandidates.length) return emptyAcquisitionSnapshot('no-target', intent);
 
   const physicallyEligibleIds = new Set(physicallyEligible.map((entity) => entity.id));
@@ -3341,54 +3407,88 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
     : autoAimId;
   const eligibleRouteId = physicallyEligibleIds.has(routeId) ? routeId : null;
 
-  const aim = aimWorldFor(player, state, maxLength);
-  const cursorActive = physicallyEligible.length > 0 && acquisitionCursorActive(state);
-  const cursorPrecisionOf = (entity) => cursorActive ? preciseCursorScore(entity, aim) : 0;
-  const hostileOf = (entity) => isHostileToPlayer(entity, player.team, state);
-  const context = classifyMasslineIntent(player, rankingCandidates, {
-    focusId,
-    selectedId: eligibleSelectedPayloadId,
-    routeId: eligibleRouteId,
-    turnIntent: intent.turn,
-    moveZ: intent.moveZ,
-    intentDir: intent.dir,
-    cursorPrecisionOf,
-    isHostile: hostileOf,
+  const aimPoint = capturedAim || aimWorldFor(player, state, maxLength);
+  const cursorActive = capturedAim ? capturedAim.active === true : acquisitionCursorActive(state);
+  const aimField = createAimField(player, {
+    active: cursorActive,
+    point: aimPoint,
+    fromStick: state.input?.aimFromStick === true,
+    scale: latchGraceScale(state),
+    heading: intent.dir,
   });
-  const hostileContextTargetId = context.source === 'cursor-paint'
-    && context.forceId != null
-    && byId.has(context.forceId)
-    && hostileOf(byId.get(context.forceId))
-    ? context.forceId
-    : null;
-  const ranked = rankMasslineTargets(player, rankingCandidates, {
+  const hostileOf = (entity) => isHostileToPlayer(entity, player.team, state);
+  // The scanner's explicit choice (and the Swarm gun lock) is a command, not a guess: it leases the
+  // pick. Everything else — cursor, nose, closeness, focus, route — is weighed, never forced.
+  const forceId = eligibleSelectedPayloadId;
+  if (cursorActive && physicallyEligible.length > 0 && forceId == null) {
+    const aimed = swarmCursorCandidates(physicallyEligible, player, state, aimField);
+    if (aimed.length) rankingCandidates = aimed;
+  }
+  const ranked = rankMasslineIntent(player, rankingCandidates, {
     maxRange: maxLength,
-    context,
-    intentDir: intent.dir,
-    cursorPrecisionOf,
+    aimField,
+    turnIntent: intent.turn,
+    focusId,
+    routeId: eligibleRouteId,
+    selectedId: eligibleSelectedPayloadId,
     isHostile: hostileOf,
     isObstructed: (entity) => denialById.get(entity.id) === 'blocked',
     ownershipOf: (entity) => masslineScoringOwnership(entity, player, state),
     reachAllowanceOf: (entity) => Math.max(0, Number(entity && entity.radius) || 0),
   });
-  return { ranked, byId, context, intent, aim, maxLength, denial: null, hostileContextTargetId };
+  const lead = ranked.find((record) => record.score > 0) || ranked[0];
+  const leadContext = lead && lead.reasons && lead.reasons.context;
+  const context = {
+    id: leadContext ? leadContext.id : 'precision-pick',
+    label: leadContext ? leadContext.label : 'PICK',
+    source: leadContext ? leadContext.source : 'general-pick',
+    forceId,
+  };
+  return { ranked, byId, context, intent, aim: aimPoint, maxLength, denial: null };
+}
+
+function acquisitionCursorMoved(host, state, capturedAim) {
+  const prev = host._lastAcquisitionAim;
+  if (!prev) return false;
+  const active = capturedAim ? capturedAim.active === true : acquisitionCursorActive(state);
+  if (active !== prev.active) return true;
+  if (!active) return false;
+  const point = capturedAim || state?.input?.aimWorld;
+  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) return false;
+  return Math.hypot(point.x - prev.x, point.z - prev.z) >= ACQUISITION_CURSOR_WAKE_WU;
+}
+
+function recordAcquisitionAim(host, state, aimPoint, capturedAim) {
+  const active = capturedAim ? capturedAim.active === true : acquisitionCursorActive(state);
+  if (!active || !aimPoint || !Number.isFinite(aimPoint.x) || !Number.isFinite(aimPoint.z)) {
+    host._lastAcquisitionAim = { active: false, x: 0, z: 0 };
+    return;
+  }
+  host._lastAcquisitionAim = { active: true, x: aimPoint.x, z: aimPoint.z };
 }
 
 /**
- * AIM-01 — the Swarm-only ammunition preference. In a survival run under the swarm ruleset the
- * Line is a thrower first: a hostile the Line can actually throw is the body's answer to "slightly
- * off the pointer". The wave planner's ammunition class decides "throwable" — an authored
- * physicalClass 'ammunition' hull, or any hostile at or below THROW_CLASS_MAX_MASS. When at least
- * one is in the cone only throwable hostiles rank, so room solids, payloads, pickups and heavier
- * hulls all yield to the ammunition. Returns [] outside the swarm ruleset so Adventure selection
- * is byte-identical.
+ * AIM-01 helps a slightly missed throw in Swarm after clear intent has been resolved. Rank local
+ * bodies with the normal cursor affinity. If that group includes throwable hostiles, let them win
+ * ambiguous paints on nearby scenery. Away from that group, ordinary contextual aim still works.
  */
-function swarmThrowableHostiles(eligible, player, state) {
+function swarmCursorCandidates(eligible, player, state, aimField) {
   const run = state && state.run;
   if (!(run && run.kind === 'survival' && run.ruleset === 'swarm')) return [];
-  if (!Array.isArray(eligible) || !eligible.length) return [];
   const team = player && player.team;
-  return eligible.filter((entity) => isThrowableSwarmHostile(entity, team, state));
+  let bestThrowable = 0;
+  let bestOther = 0;
+  const throwable = [];
+  for (const entity of eligible) {
+    const aim = aimAffinity(aimField, player, entity).cursor;
+    if (isThrowableSwarmHostile(entity, team, state)) {
+      if (aim >= SWARM_AIM_FLOOR) throwable.push(entity);
+      if (aim > bestThrowable) bestThrowable = aim;
+    } else if (aim > bestOther) bestOther = aim;
+  }
+  // A deliberate paint on a room solid, pickup or anchor stands: the preference only fires when the
+  // cursor is about as near a throwable hostile as it is to whatever else it covers.
+  return throwable.length && bestThrowable >= bestOther - SWARM_PAINT_MARGIN ? throwable : [];
 }
 
 function isThrowableSwarmHostile(entity, team, state) {
@@ -3407,7 +3507,6 @@ function emptyAcquisitionSnapshot(denial, intent) {
     aim: null,
     maxLength: 390,
     denial,
-    hostileContextTargetId: null,
   };
 }
 
@@ -3429,8 +3528,9 @@ function buildAcquisitionReceipt(host, state, now, snapshot, selectedRecord, ove
       turn: snapshot.intent.turn,
       moveX: snapshot.intent.moveX,
       moveZ: snapshot.intent.moveZ,
-      source: snapshot.context.source,
-      hostileContext: snapshot.hostileContextTargetId != null,
+      source: selectedRecord && selectedRecord.reasons && selectedRecord.reasons.context
+        ? selectedRecord.reasons.context.source : snapshot.context.source,
+      hostileContext: selected ? selected.hostileContext : false,
     },
     reason: selected ? selected.reason : 'no-target',
   };
@@ -3457,7 +3557,10 @@ function acquisitionReceiptEntry(snapshot, record, overrideReason) {
   const statusReason = overrideReason || reasonForScoringRecord(record);
   const nextReady = snapshot.ranked.find((candidate) => candidate.id !== record.id && candidate.score > 0);
   const gap = record.score > 0 ? record.score - finite(nextReady && nextReady.score) : 0;
-  const exact = snapshot.context.forceId != null && snapshot.context.forceId === record.id;
+  const pickContext = contextReason || snapshot.context;
+  const exact = (snapshot.context.forceId != null && snapshot.context.forceId === record.id)
+    || !!(contextReason && (contextReason.explicit
+      || (contextReason.source === 'cursor-paint' && contextReason.axes && contextReason.axes.aim >= 0.8)));
   const seedPreview = target && target.type === 'massSeed' ? massSeedLatchPreview(target) : null;
   const entry = {
     targetId: record.id,
@@ -3466,9 +3569,10 @@ function acquisitionReceiptEntry(snapshot, record, overrideReason) {
     occupantGeneration: occupantGenerationOf(target),
     targetType: target && target.type || 'unknown',
     targetLabel: masslineTargetLabel(target),
-    context: snapshot.context.id,
-    hostileContext: snapshot.hostileContextTargetId === record.id,
-    intentLabel: snapshot.context.label,
+    context: pickContext.id,
+    // The cursor owns this pick and it is a hostile: downstream assist weighting reads this.
+    hostileContext: !!(contextReason && contextReason.source === 'cursor-paint' && contextReason.hostile),
+    intentLabel: pickContext.label,
     confidence: clamp01((exact ? 0.62 : 0.42) + record.score * 0.32 + Math.max(0, gap) * 0.7),
     score: record.score,
     rating: record.rating,
@@ -3679,9 +3783,9 @@ function collectAcquisitionObstacles(host, state, player, candidates, maxLength,
   return collectMasslineObstructionRocks(state, bounds, scratch);
 }
 
-// A GUN SOLUTION IS NOT A CURSOR. masslineTargetScoring.js:39-41 forbids weapon-aim coupling BY
-// CONTRACT — cursor proximity is opt-in player intent, never reticle state — and the precision-pick
-// profile puts 0.34 on the cursor axis, enough to decide the pick on its own.
+// A GUN SOLUTION IS NOT A CURSOR. The latch ranking forbids weapon-aim coupling BY CONTRACT —
+// cursor proximity is opt-in player intent, never reticle state — and the aim axis carries enough
+// weight to decide the pick on its own.
 //
 // G draw mode writes a weapon lead point into aimWorld and marks it with autoAim. It must not
 // turn that gun solution into a Massline cursor paint. Ordinary Tab assist leaves aimWorld at
@@ -3705,22 +3809,6 @@ function acquisitionCursorActive(state) {
   }
   const pointer = input.pointerScreen;
   return pointer && pointer.active === true;
-}
-
-export function preciseCursorScore(entity, aim) {
-  if (!entity || !entity.pos || !aim) return 0;
-  const centerDistance = Math.hypot(aim.x - entity.pos.x, aim.z - entity.pos.z);
-  const radius = Math.max(0, finite(entity.radius));
-  const surfaceMiss = Math.max(0, centerDistance - radius);
-  // A large asteroid used to earn a perfect 1 everywhere inside its radius. That made it tie
-  // with a small ship directly under the reticle, then size/context could steal the latch.
-  // Surface grace still helps acquire large bodies, but the closest center breaks overlap.
-  const surfaceScore = clamp01(1 - surfaceMiss / CURSOR_LATCH_GRACE);
-  const centerPenalty = 0.35 * clamp01(centerDistance / (radius + CURSOR_LATCH_GRACE));
-  // THROW-01: a small body the cursor is on beats a huge one whose radius merely also covers the cursor
-  // (a hostile inside a station's reach). Size only orders overlapping bodies; it never lowers a lone pick.
-  const sizeFactor = 1 - 0.25 * clamp01(radius / 150);
-  return clamp01(surfaceScore * (1 - centerPenalty) * sizeFactor);
 }
 
 function masslineRouteTargetId(state) {
@@ -3802,24 +3890,6 @@ function masslineTargetLabel(target) {
   if (typeof label === 'string' && label.trim()) return label.trim();
   const type = target && target.type || 'target';
   return type === 'asteroid' ? 'Anchor' : type.charAt(0).toUpperCase() + type.slice(1);
-}
-
-/** Resolve physical world anchors once at latch time. Both ends of a dynamic attachment are
- * the bodies' centers of mass — the standing remoteAttachmentWorld contract: a constraint
- * hung on a hull socket applies steering torque by itself and becomes an accidental attitude
- * controller. A COM-type body the joint cannot rotate (authored-static socket-less wrecks —
- * placed aftermath slabs, the salvage cradle) falls back to the measured hardpoint or the
- * acquired surface endpoint, so the line lands on the hull instead of floating at body center.
- * Static/terrain anchors keep the readable surface endpoint the player latched. */
-export function contextualAttachmentWorlds(player, target, acquiredTargetWorld) {
-  const source = modelTruthRopeEnd(player);
-  const sourceWorld = towAnchorAtCenterOfMass(player) && player.pos
-    ? { x: player.pos.x, y: 0, z: player.pos.z }
-    : (source ? { x: source.x, y: 0, z: source.z } : { x: player.pos.x, y: 0, z: player.pos.z });
-  const targetWorld = target && towAnchorAtCenterOfMass(target) && target.pos
-    ? { x: target.pos.x, y: 0, z: target.pos.z }
-    : (modelTruthRopeEnd(target) || acquiredTargetWorld);
-  return { sourceWorld, targetWorld };
 }
 
 function combatKernel(host) {

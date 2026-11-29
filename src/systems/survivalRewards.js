@@ -92,6 +92,22 @@ function rewardCausePhrase(payload, victim, tick) {
   return (provenanceTag(receipt) || directTag || directCause) ? 'A weapon' : null;
 }
 
+function isPlayerAttributedKill(state, payload, victim) {
+  const playerId = state && state.playerId;
+  if (playerId == null) return false;
+  const killerId = payload && (payload.killerId ?? payload.provenance?.actorId);
+  if (killerId === playerId) return true;
+  if (killerId != null && state.entities && typeof state.entities.get === 'function') {
+    const killer = state.entities.get(killerId);
+    if (killer && (killer.ownerId === playerId || killer.data?.ownerId === playerId
+      || killer.data?.playerOwned === true || killer.data?.swarmDropTurret === true
+      || killer.data?.swarmFortify != null)) return true;
+  }
+  const onBody = victim ? readRecentImpulseProvenance(victim, state && state.tick) : null;
+  if (onBody && onBody.actorId === playerId) return true;
+  return false;
+}
+
 function liveRun(state) {
   const run = state?.run;
   return run?.kind === 'survival' && run.phase !== 'inactive' && validateRunStateForTick(run, state?.tick).ok ? run : null;
@@ -190,28 +206,32 @@ export const survivalRewards = {
     const lifeId = threat.lifeId;
     if (r.deaths[lifeId]) return;
     r.deaths[lifeId] = true;
-    const playerId = this.state.playerId;
-    const killerId = payload.killerId ?? payload.provenance?.actorId;
-    const playerOwned = playerId != null && killerId === playerId;
+    const playerOwned = isPlayerAttributedKill(this.state, payload, victim);
     const causePhrase = rewardCausePhrase(payload, victim, this.state && this.state.tick);
     const swarm = isSwarmRuleset(run.ruleset);
-    const roomKill = swarm && ROOM_KILL_PHRASES.has(causePhrase);
+    // Only player-caused room kills earn the 2.5x room-pay bonus and chain multiplier;
+    // unowned accidents or self-destructs never grant unearned level-up XP in Swarm.
+    const roomKill = swarm && playerOwned && ROOM_KILL_PHRASES.has(causePhrase);
     const bossKill = swarm && (victim.data?.swarmChampion === true || threat.threatClass === 'boss');
     // The chain meter multiplies this kill's base Scrap and XP (04_SWARM §4). The tier is the
     // one already showing — swarmChain steps this kill afterwards. Room pay (2.5×) stacks with
     // that tier only up to ×6. A boss's 5× scrap and flat XP sit outside that cap. Adventure
     // and a chain owned by some other state pay ×1.
-    const chainMult = swarm && swarmChain.state === this.state ? swarmChain.livePayMultiplier() : 1;
+    const chainMult = swarm && playerOwned && swarmChain.state === this.state ? swarmChain.livePayMultiplier() : 1;
     const payMult = swarmKillPayMultiplier(chainMult, roomKill ? SWARM_ROOM_KILL_PAY : 1);
-    const xp = Math.round(killXpFor(victim.data?.level) * payMult)
-      + (bossKill ? SWARM_BOSS_KILL_XP : 0);
-    this._emit('run:awardRequested', {
-      xp,
-      score: playerOwned ? threat.baseScore : 0,
-      reason: 'kill',
-      wave: run.wave,
-      ...(causePhrase ? { causePhrase } : {}),
-    });
+    const xp = (swarm && !playerOwned)
+      ? 0
+      : Math.round(killXpFor(victim.data?.level) * payMult) + (bossKill ? SWARM_BOSS_KILL_XP : 0);
+    const score = playerOwned ? threat.baseScore : 0;
+    if (xp > 0 || score > 0) {
+      this._emit('run:awardRequested', {
+        xp,
+        score,
+        reason: 'kill',
+        wave: run.wave,
+        ...(causePhrase ? { causePhrase } : {}),
+      });
+    }
     // SWARM-06: Bounty Hunter pays triple on champions — the perk's whole contract. The scale
     // rides the same entitlement, so the chip the body drops IS the triple, not a side award.
     const bountyMult = runHasPerk(run, 'bounty_hunter') && victim.data?.swarmChampion === true ? 3 : 1;

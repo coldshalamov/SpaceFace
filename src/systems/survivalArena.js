@@ -60,7 +60,6 @@
 // registers them on install and applies crusher/current force in update. Cinder machinery is a
 // cheap no-op unless that law is live.
 
-import { mulberry32 } from '../core/rng.js';
 import { validateRunStateForTick } from '../core/runState.js';
 import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
@@ -84,7 +83,6 @@ import {
   ARENA_TOY_LIGHT_MASS,
   ARENA_TOY_LIGHT_RADIUS,
   ARENA_TOY_MAX,
-  CRUSHER_CYCLE,
   SHUTTER_MASS,
   SHUTTER_SERVO,
   currentCarry,
@@ -96,8 +94,11 @@ import {
   stepCrusher,
 } from '../data/arenaModuleLibrary.js';
 import { SURVIVAL_ARENA_PHASES as CANONICAL_ARENA_PHASES } from '../data/survivalWaves.js';
-import { gateBearing } from './waveMaterialization.js';
-import { FOUNDRY_ARENA_ID } from './swarmArena.js';
+import { FOUNDRY_ARENA_ID, gateBearing } from '../data/swarmArenaLayout.js';
+import {
+  ARENA_ROOM_OWNER, FOUNDRY_GATE_NOCTURNE,
+  alongBearing, planArenaFurnitureFrame, planFoundryFurniture, planFoundryRim, planFoundryToys, point,
+} from '../data/foundryArenaPlan.js';
 import {
   createFoundryReturnGuide, foundryPlateShape, foundryPlateProxy, foundryReturnCourse, predictFoundryPlateContact,
 } from '../data/foundryPlate.js';
@@ -160,6 +161,11 @@ function finiteOf(value, fallback = 0) {
 }
 
 export { CINDER_ARENA_ID, CRYO_ARENA_ID, LAGRANGE_ARENA_ID, STORM_ARENA_ID, MILL_ARENA_ID, HIVE_ARENA_ID };
+export {
+  ARENA_ROOM_OWNER, FOUNDRY_CRUSHER_WAVE_PERIOD, FOUNDRY_RIM_COUNT,
+  FOUNDRY_RIM_HALF_WIDTH_WU, FOUNDRY_RIM_RADIUS_WU, arenaStreamSeed, planFoundryRim,
+} from '../data/foundryArenaPlan.js';
+
 export const LAW_ARENA_IDS = Object.freeze([
   LAGRANGE_ARENA_ID,
   CINDER_ARENA_ID,
@@ -202,16 +208,7 @@ const _heldBodyScratch = new Set();
 const ARENA_MINE_ARM_DELAY_S = 3;
 const TAU = Math.PI * 2;
 
-/** Mix (seed, wave) into a uint32 stream seed — same idiom as wavePlanStreamSeed/batchStreamSeed. */
-export function arenaStreamSeed(seed, wave) {
-  const label = `survival-arena-v1|w${wave}`;
-  let h = (seed >>> 0) ^ 0x9e3779b9;
-  for (let i = 0; i < label.length; i++) {
-    h = Math.imul(h ^ label.charCodeAt(i), 0x01000193);
-  }
-  h = (h ^ Math.imul(Number.isInteger(wave) ? wave : 0, 0x85ebca6b)) >>> 0;
-  return h || 1;
-}
+
 
 /**
  * The gate the wave leans on — the gate group of its largest scheduled batch, ties broken by the
@@ -237,14 +234,6 @@ export function dominantGate(plan) {
     }
   }
   return best ? best.gateGroup : 'front';
-}
-
-function point(anchor, dx, dz) {
-  return { x: anchor.x + dx, z: anchor.z + dz };
-}
-
-function alongBearing(anchor, bearing, distance) {
-  return point(anchor, bearing.x * distance, bearing.z * distance);
 }
 
 function finalizeInstall(out) {
@@ -293,39 +282,6 @@ function isLawArena(arenaId) {
     || arenaId === HIVE_ARENA_ID;
 }
 
-/** Non-null so release bookkeeping can tag-check: only our own room solids ever die by tag. */
-export const ARENA_ROOM_OWNER = 'survival-arena';
-
-/** Foundry toys draw on their own seeded stream so the per-phase field draws stay byte-identical. */
-const FOUNDRY_TOY_SALT = 0x1cd3e17;
-
-/**
- * PURE authored Foundry furniture (PQ-133.04 R3). Foundry — helios_core — is the room that
- * teaches the bank: three reflective bank plates (material 'plate') in every authored phase,
- * gate posts marking the dominant arrival lane, the furnace block on the fire phases, and the
- * moving shutters on the shutter phases. `solid: true` toys materialize as immovable room
- * bodies; the shutters materialize dynamic and are commanded only through the SG-02 membrane.
- */
-// Lamps where a working yard would hang them (render-only, `data.nocturne`): a sodium floodlight over
-// each bank plate and a lamp on each arrival-gate post. Small pools on the floor, shade between.
-const FOUNDRY_PLATE_NOCTURNE = Object.freeze({
-  profile: 'dock',
-  lights: Object.freeze([Object.freeze({ id: 'flood', profile: 'shop_amber', offset: Object.freeze([0, 30, 0]), intensity: 12000, range: 170, priority: 1 })]),
-  medium: false,
-});
-const FOUNDRY_GATE_NOCTURNE = Object.freeze({
-  profile: 'dock',
-  lights: Object.freeze([Object.freeze({ id: 'post', profile: 'shop_amber', offset: Object.freeze([0, 30, 0]), intensity: 9000, range: 140, priority: 1 })]),
-  medium: false,
-});
-const FOUNDRY_FURNACE_NOCTURNE = Object.freeze({
-  profile: 'industrial',
-  lights: Object.freeze([Object.freeze({ id: 'pour', profile: 'pour_orange', offset: Object.freeze([0, 14, 0]), intensity: 36000, range: 230, priority: 3, importance: 1.8 })]),
-  // A soft warm pall hugging the furnace, not a disc: the old 3.2-radius, 0.0026 medium scattered a 36000 point
-  // light into one flat red plate over a third of the screen. The light itself still lands on hulls and rocks.
-  medium: Object.freeze({ radii: Object.freeze([2.0, 0.9, 2.0]), density: 0.0006, color: 0xff9a5a, anisotropy: 0.4, extinction: 1, noise: 0.45 }),
-});
-
 function planSideRoomToys(arenaId, at, lane) {
   const toys = [];
   const add = (id, kind, x, z, radius, extra = {}) => toys.push({
@@ -363,159 +319,11 @@ function planSideRoomToys(arenaId, at, lane) {
   return toys;
 }
 
-// 12_SWARM_THE_PIT: every tenth Foundry round is a room-changing round — "the crusher wakes
-// and the conveyor carries bodies toward it." The press parks just inside the freight lane's
-// west mouth (the lane runs east→west through `at`), inside the rim ring, facing the flow.
-export const FOUNDRY_CRUSHER_WAVE_PERIOD = 10;
-const FOUNDRY_CRUSHER_MOUTH_WU = 330;
-const FOUNDRY_CRUSHER_ANVIL_WU = 366;
-
-function planFoundryToys({ phase, at, lane, across, spin, wave, seed }) {
-  const rng = mulberry32((arenaStreamSeed(seed, wave) ^ FOUNDRY_TOY_SALT) >>> 0);
-  const toys = [];
-  for (let i = 0; i < 3; i++) {
-    const bearing = spin + (i / 3) * TAU + (rng() - 0.5) * 0.5;
-    const distance = 240 + rng() * 70;
-    const pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
-    const length = Math.hypot(pos.x - at.x, pos.z - at.z) || 1;
-    toys.push({
-      id: `foundry_plate_${i + 1}`,
-      kind: 'plate',
-      verb: 'bank',
-      material: 'plate',
-      hazardType: 'debris',
-      solid: true,
-      pos,
-      nocturne: FOUNDRY_PLATE_NOCTURNE,
-      normal: { x: (at.x - pos.x) / length, z: (at.z - pos.z) / length },
-      halfWidth: 48,
-      referenceRadius: 26,
-      radius: foundryPlateShape({ halfWidth: 48, referenceRadius: 26 }).radius,
-    });
-  }
-  const mouth = alongBearing(at, lane, 320);
-  for (let i = 0; i < 2; i++) {
-    const side = i === 0 ? -1 : 1;
-    toys.push({
-      id: `foundry_gate_${i === 0 ? 'a' : 'b'}`,
-      kind: 'gate',
-      material: 'gate',
-      hazardType: 'debris_current',
-      solid: true,
-      pos: point(mouth, across.x * 110 * side, across.z * 110 * side),
-      radius: 16,
-      nocturne: FOUNDRY_GATE_NOCTURNE,
-    });
-  }
-  if (phase === 'furnace_active' || phase === 'boss') {
-    toys.push({
-      id: 'foundry_furnace',
-      kind: 'furnace',
-      verb: 'consume',
-      material: 'furnace',
-      hazardType: 'nebula',
-      solid: true,
-      pos: { x: at.x, z: at.z },
-      radius: 34,
-      // The furnace is the hottest thing in the room: its own light and a short pall of haze
-      // (render-only; src/render/nocturne reads `data.nocturne`). Phones skip it.
-      nocturne: FOUNDRY_FURNACE_NOCTURNE,
-    });
-  }
-  // The room-changing round's own machine. Non-solid like every law toy — the jaws are a
-  // field verdict (stepCrusher), not a wall, and whatever the pilot throws down the lane is
-  // what gets crumpled.
-  if (Number.isInteger(wave) && wave > 0 && wave % FOUNDRY_CRUSHER_WAVE_PERIOD === 0) {
-    toys.push({
-      id: 'foundry_crusher',
-      kind: 'crusher',
-      verb: 'kill',
-      hazardType: 'debris',
-      usable: true,
-      throwable: false,
-      pos: { x: at.x + FOUNDRY_CRUSHER_MOUTH_WU, z: at.z },
-      anvil: { x: at.x + FOUNDRY_CRUSHER_ANVIL_WU, z: at.z },
-      dir: { x: 1, z: 0 },
-      radius: 72,
-      strength: 720,
-      anvilRadius: 22,
-      falloff: 1.08,
-      halfAngleRad: 0.42,
-      edgeSoftRad: 0.1,
-      cycle: { ...CRUSHER_CYCLE },
-    });
-  }
-  if (phase === 'shutter_slow' || phase === 'shutter_alternating') {
-    for (let i = 0; i < 2; i++) {
-      const side = i === 0 ? -1 : 1;
-      const center = point(at, across.x * 230 * side, across.z * 230 * side);
-      const dir = { x: across.x * -side, z: across.z * -side };
-      const tangent = { x: -dir.z, z: dir.x };
-      const half = 60;
-      toys.push({
-        id: `foundry_shutter_${i === 0 ? 'a' : 'b'}`,
-        kind: 'shutter',
-        verb: 'cut',
-        material: 'shutter',
-        hazardType: 'debris',
-        solid: true,
-        dynamic: true,
-        pos: center,
-        a: point(center, tangent.x * -half, tangent.z * -half),
-        b: point(center, tangent.x * half, tangent.z * half),
-        dir,
-        surgeDistance: 96,
-        radius: 20,
-      });
-    }
-  }
-  return toys;
-}
-
-/**
- * The Ricochet Foundry's edge (design/game/15_ARENA_FLOORS, composition rules): a ring of twelve bank
- * plates standing where the room ends, so the player always sees the rim and a thrown body visibly
- * rebounds off it. Spacing leaves a ship-wide gap between plates (a rail, not a sealed drum), the
- * ring sits beyond the seeded rock band (340 + 44) and the shops, and inside the spawn leash, so no
- * arrival, rock or pad is touched. These are room solids, not toys: they stay out of the toy cap and
- * out of the camera frame the toys define.
- */
-export const FOUNDRY_RIM_COUNT = 12;
-export const FOUNDRY_RIM_RADIUS_WU = 410;
-export const FOUNDRY_RIM_HALF_WIDTH_WU = 70;
 const FOUNDRY_APPROACH_KEY = 'foundry-plate-approach';
 const FOUNDRY_APPROACH_INTERVAL_TICKS = 4;
 const FOUNDRY_APPROACH_HORIZON_S = 1.5;
 const FOUNDRY_RETURN_KEY = 'foundry-return';
 const FOUNDRY_RETURN_ARROWS = ['←', '↖', '↑', '↗', '→', '↘', '↓', '↙'];
-export function planFoundryRim({ at } = {}) {
-  const ax = at && Number.isFinite(at.x) ? at.x : 0;
-  const az = at && Number.isFinite(at.z) ? at.z : 0;
-  const shape = foundryPlateShape({ halfWidth: FOUNDRY_RIM_HALF_WIDTH_WU, referenceRadius: 26 });
-  const rim = [];
-  for (let i = 0; i < FOUNDRY_RIM_COUNT; i++) {
-    // Offset half a step so no plate sits dead on a compass gate lane (the lanes are the doors).
-    const bearing = (i + 0.5) * TAU / FOUNDRY_RIM_COUNT;
-    const cx = Math.cos(bearing);
-    const cz = Math.sin(bearing);
-    rim.push({
-      id: `foundry_rim_${i + 1}`,
-      kind: 'plate',
-      verb: 'bank',
-      material: 'plate',
-      hazardType: 'debris',
-      solid: true,
-      rim: true,
-      pos: { x: ax + cx * FOUNDRY_RIM_RADIUS_WU, z: az + cz * FOUNDRY_RIM_RADIUS_WU },
-      normal: { x: -cx, z: -cz },
-      halfWidth: FOUNDRY_RIM_HALF_WIDTH_WU,
-      referenceRadius: 26,
-      radius: shape.radius,
-    });
-  }
-  return rim;
-}
-
 /** Authored frame extent over the live toys — camera-law inputs; the renderer stays with its controller. */
 function authoredRoomFrame(toys) {
   if (!Array.isArray(toys) || toys.length === 0) return null;
@@ -632,35 +440,20 @@ function planArenaInstallBody({
     // (three reflective plates plus gate posts marking the arrival lane). Every other non-law
     // arena keeps the honest nothing.
     if (arenaId === FOUNDRY_ARENA_ID) {
-      const lane = gateBearing(laneGate);
       return decorateBossRoom(finalizeInstall({
         phase,
         note: 'three bank plates around the quiet room, and the arrival gate marked',
         fields: [],
         mines: [],
         cover: false,
-        toys: planFoundryToys({
-          phase,
-          at,
-          lane,
-          across: { x: -lane.z, z: lane.x },
-          spin: 0,
-          wave,
-          seed,
-        }),
+        toys: planFoundryFurniture({ arenaPhase: phase, at, wave, seed, laneGate }),
       }), bossRoom);
     }
     return empty;
   }
   if (isLawArena(arenaId) && !SURVIVAL_ARENA_PHASES.includes(phase)) return empty;
 
-  const rng = mulberry32(arenaStreamSeed(seed, wave));
-  const spin = rng() * TAU;                                  // the room's own bearing
-  const lean = { x: Math.cos(spin), z: Math.sin(spin) };
-  const lane = gateBearing(laneGate);                        // the bearing the fight arrives on
-  const across = rng() < 0.5
-    ? { x: -lane.z, z: lane.x }
-    : { x: lane.z, z: -lane.x };                             // which way the lane gets swept
+  const { spin, lean, lane, across } = planArenaFurnitureFrame({ seed, wave, laneGate });
 
   const out = { phase, note: '', fields: [], mines: [], cover: false };
 
@@ -704,7 +497,8 @@ function planArenaInstallBody({
         kind: 'well',
         center: alongBearing(at, lean, 300),
         radius: 520,
-        strength: 96,
+        strength: 62,
+        damping: 0.45,
         falloff: 1.25,
       });
       break;
@@ -717,7 +511,8 @@ function planArenaInstallBody({
         kind: 'repulsor',
         center: { x: at.x, z: at.z },
         radius: 430,
-        strength: 170,
+        strength: 105,
+        damping: 0.4,
         falloff: 1.55,
       });
       break;
@@ -731,8 +526,8 @@ function planArenaInstallBody({
         kind: 'well',
         center: alongBearing(at, lean, 340),
         radius: 470,
-        strength: 58,
-        damping: 0.85,
+        strength: 34,
+        damping: 1.0,
         falloff: 1.15,
       });
       break;
@@ -758,7 +553,8 @@ function planArenaInstallBody({
       break;
 
     // The flood lane closes: a directed current runs ACROSS the gate the wave pours out of, raking
-    // arrivals sideways, and the mouth of that lane is salted with mines. Wading in costs something.
+    // arrivals sideways, and the flanks of that lane are salted with mines so the center corridor
+    // stays open for arrivals while shoves and throws pay into either mined berm.
     case 'shutter_lane_close': {
       out.note = 'a cross-current sweeps the arrival lane, and the mouth is mined';
       out.fields.push({
@@ -766,29 +562,30 @@ function planArenaInstallBody({
         center: alongBearing(at, lane, 300),
         dir: { x: across.x, z: across.z },
         radius: 560,
-        strength: 145,
+        strength: 95,
         falloff: 1.15,
         halfAngleRad: 0.5,
         edgeSoftRad: 0.14,
       });
-      const mouth = alongBearing(at, lane, 260);
+      const flank = alongBearing(at, lane, 185);
+      const flankOffsets = [-185, -125, 125, 185];
       for (let i = 0; i < ARENA_MINE_MAX; i++) {
-        const offset = (i - (ARENA_MINE_MAX - 1) / 2) * 62;
-        out.mines.push(point(mouth, across.x * offset, across.z * offset));
+        const offset = flankOffsets[i] ?? ((i - (ARENA_MINE_MAX - 1) / 2) * 62);
+        out.mines.push(point(flank, across.x * offset, across.z * offset));
       }
       break;
     }
 
-    // An absorbent screen: near-zero pull, heavy velocity damping. Inside it every dash, charge and
-    // shot bleeds speed — the room takes the momentum out of the fight rather than steering it.
+    // An absorbent screen: near-zero pull, steady velocity damping. Inside it loose drift cushions
+    // down rather than accelerating across the floor, while committed charges stay readable.
     case 'absorbent_screen':
       out.note = 'the whole room drinks momentum';
       out.fields.push({
         kind: 'well',
         center: { x: at.x, z: at.z },
         radius: 620,
-        strength: 26,
-        damping: 2.6,
+        strength: 10,
+        damping: 1.15,
         falloff: 1.05,
       });
       break;
@@ -1143,6 +940,10 @@ function liveSurvivalRun(state) {
 
 // Seconds a later round's field law waits after the round is planned: the intro plus the arrivals.
 const ROUND_FIELD_BREATH_S = 4;
+
+// Ambient arena wells steer the room without grind-priming ships into sympathetic bombs or
+// exit-tumbling ships on boundary crossing. Player-deployed Wells keep full grind & exit hitstun.
+const AMBIENT_WELL_CONSEQUENCES = Object.freeze({ grindPriming: false, exitHitstun: false });
 
 function simTimeOf(state) {
   return Number.isFinite(state && state.simTime)
@@ -1803,7 +1604,14 @@ export const survivalArena = {
     if (!system || typeof system.registerEnvironmental !== 'function') return;
     const createdAt = simTimeOf(this.state);
     for (const spec of specs) {
-      const record = system.registerEnvironmental({ ...spec, createdAt });
+      // Ambient arena wells (loose_plate, shutter_slow, absorbent_screen, etc.) steer the room
+      // without grind-priming ships into sympathetic bombs or exit-tumbling ships on boundary crossing.
+      // Player-deployed Wells keep full grind priming and exit hitstun.
+      const record = system.registerEnvironmental({
+        ...spec,
+        ...(spec.kind === 'well' && !spec.wellConsequences ? { wellConsequences: AMBIENT_WELL_CONSEQUENCES } : {}),
+        createdAt,
+      });
       if (record === null || record === undefined) continue;
       if (!this._fieldIds.includes(spec.id)) this._fieldIds.push(spec.id);
     }

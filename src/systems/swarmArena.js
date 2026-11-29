@@ -49,7 +49,8 @@ export function environmentFamiliesFor(arenaId) {
   return ENVIRONMENT_FAMILIES.filter(m => m !== 'crystal');
 }
 import { ROCK_PLACE_SUBSTANCES, ROCK_SUBSTANCES, applyRockSubstance, authoredRockPlaceId } from '../data/rockSubstances.js';
-import { swarmArenaTierForRun, swarmArenaDebrisLayout, planOpeningThrowables } from '../data/swarmArenaLadder.js';
+import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js';
+import { SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmArenaDebrisLayout, planOpeningThrowables } from '../data/swarmArenaLadder.js';
 import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_TAG } from '../data/swarmMawOffcut.js';
 import { swarmOpeningTerrainStage, planSwarmOpeningTerrain } from '../data/swarmOpeningTerrain.js';
 import { swarmFloorKeepClear } from '../data/swarmFloor.js';
@@ -216,17 +217,6 @@ const SWARM_RELEASE_HOLD_EVERY_S = 0.5;
  * still reads as open space rather than a cave.
  */
 export const SWARM_DEBRIS_TARGET = 14;
-/**
- * A ceiling on the field AROUND THE FIGHT, so a long run drifting across the sector can never
- * accumulate a rock garden.
- *
- * It counts in-fight rocks only. Ones the fight has left behind are already released and on a
- * twenty-second clock, so counting them here would starve the new field of exactly the rocks it is
- * being built to replace. The live total can therefore sit briefly above this during a drift, and
- * that is bounded by the release clock rather than by luck.
- */
-export const SWARM_DEBRIS_MAX = 20;
-
 /**
  * The band the monoliths sit in.
  *
@@ -412,18 +402,95 @@ export const DEBRIS_SUBSTANCE_BY_MATERIAL = Object.freeze({
   volatile: Object.freeze(['cooked_rock']),
   cryo: Object.freeze(['ice']),
 });
+function debrisSubstanceTable(material) {
+  return DEBRIS_SUBSTANCE_BY_MATERIAL[material] || DEBRIS_SUBSTANCE_BY_MATERIAL.rock;
+}
+
+// A material with a physics stamp but no place GLB must use a built rock skin.
+function builtDebrisSubstance(substance) {
+  return ROCK_PLACE_SUBSTANCES.includes(substance) ? substance : 'silicate';
+}
+
 export function pickDebrisSubstance(material, rng) {
-  const table = DEBRIS_SUBSTANCE_BY_MATERIAL[material] || DEBRIS_SUBSTANCE_BY_MATERIAL.rock;
+  const table = debrisSubstanceTable(material);
   const pick = table[Math.floor((rng ? rng() : 0) * table.length) % table.length];
   // Gate on the family-BUILT substance set, not ROCK_SUBSTANCES membership: a valid substance
   // without a place GLB (vethari_bone, bloom_husk, or a future env-material row) must fall back
   // to silicate rather than minting a placeId the census has never heard of.
-  return ROCK_PLACE_SUBSTANCES.includes(pick) ? pick : 'silicate';
+  return builtDebrisSubstance(pick);
 }
+const DEBRIS_BOULDER_MIN = 14;
+const DEBRIS_MONOLITH_MIN = 24;
 /** ROCK_SIZE_CLASSES band for a spawn radius: <14 wu pebble, <24 wu boulder, else monolith. */
 export function rockSizeClassForRadius(radius) {
   const r = Number(radius) || 0;
-  return r < 14 ? 'pebble' : r < 24 ? 'boulder' : 'monolith';
+  return r < DEBRIS_BOULDER_MIN ? 'pebble' : r < DEBRIS_MONOLITH_MIN ? 'boulder' : 'monolith';
+}
+
+function debrisRockPlaceId(substance, sizeClass) {
+  return `place_rock_${substance}_${sizeClass}`;
+}
+
+function debrisSizeBand(layout) {
+  return {
+    min: Number.isFinite(layout?.sizeMinWu) ? layout.sizeMinWu : SWARM_DEBRIS_SIZE_MIN,
+    max: Number.isFinite(layout?.sizeMaxWu) ? layout.sizeMaxWu : SWARM_DEBRIS_SIZE_MAX,
+  };
+}
+
+const DEBRIS_REFILL_SHOULDER = Object.freeze({
+  inner: 265, outer: 390, safeRadius: 120, separation: 32,
+});
+
+function debrisLadderTier(wave, ratingT) {
+  return swarmArenaTierForRun({
+    wave: Number.isInteger(wave) ? wave : 1,
+    ratingT: Number(ratingT) || 0,
+  });
+}
+
+/**
+ * Reachable authored rock stock for a single ordinary Foundry refill batch.
+ * Only call for an unmodified run. The authored opening court has its own plan.
+ * Per-recipe limits overlap because all recipes share the layout's batch cap.
+ */
+export function planSwarmTerrainStock({ arenaId, wave } = {}) {
+  if (arenaId !== FOUNDRY_ARENA_ID) return [];
+  const waveTier = debrisLadderTier(wave, 0);
+  const families = environmentFamiliesFor(arenaId);
+  const sizeLimits = new Map();
+  // The live rating can rise or fall during a wave, so keep the greatest allowance
+  // for each class from every ordinary tier the current wave can enter.
+  for (const tier of SWARM_ARENA_LADDER) {
+    if (tier.step < waveTier.step) continue;
+    if (swarmOpeningTerrainStage({ arenaId, wave, lineTier: tier.ratingTierMin })) continue;
+    const layout = swarmArenaDebrisLayout(tier) || debrisLayoutForArena(arenaId);
+    const batchCap = Math.min(layout.target, SWARM_DEBRIS_MAX);
+    // Missing families take one slot each before the indexed rotation's remaining tail.
+    const familyLimit = 1 + Math.ceil((batchCap - 1) / families.length);
+    for (const band of [layout, DEBRIS_REFILL_SHOULDER]) {
+      const { min, max } = debrisSizeBand(band);
+      const classes = [rockSizeClassForRadius(min)];
+      for (const threshold of [DEBRIS_BOULDER_MIN, DEBRIS_MONOLITH_MIN]) {
+        if (min < threshold && threshold < max) classes.push(rockSizeClassForRadius(threshold));
+      }
+      for (const sizeClass of classes) {
+        sizeLimits.set(sizeClass, Math.max(sizeLimits.get(sizeClass) || 0, familyLimit));
+      }
+    }
+  }
+  const limits = new Map();
+  for (const material of families) {
+    if (material === 'debris') continue;
+    const substances = new Set(debrisSubstanceTable(material).map(builtDebrisSubstance));
+    for (const substance of substances) {
+      for (const [sizeClass, familyLimit] of sizeLimits) {
+        const placeId = debrisRockPlaceId(substance, sizeClass);
+        limits.set(placeId, (limits.get(placeId) || 0) + familyLimit);
+      }
+    }
+  }
+  return Array.from(limits, ([placeId, refillLimit]) => ({ placeId, refillLimit }));
 }
 
 /**
@@ -462,11 +529,10 @@ export function swarmDebrisLiveMassT(radius, densityMult) {
   return Math.round(band.min + t * (band.max - band.min));
 }
 
+export { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js';
+
 /** Nothing spawns closer than this to the player, whatever the roll says. */
 export const SWARM_DEBRIS_SAFE_RADIUS = 120;
-
-/** Foundry (Helios) default: dense banks to shove into. Other arenas retune the band, not HP. */
-export const FOUNDRY_ARENA_ID = 'helios_core';
 
 /**
  * The Foundry's shops are landmarks (15_ARENA_FLOORS composition rules): whichever layout the room
@@ -717,12 +783,10 @@ export function planSwarmDebris({ anchor, existing = [], want = 0, rng, layout =
   }
   const out = [];
   const n = Math.max(0, Math.trunc(want));
+  // Ladder tiers set their own size band. The outer shoulder keeps the default band.
+  const { min: sizeMin, max: sizeMax } = debrisSizeBand(layout);
 
   for (let i = 0; i < n; i++) {
-    // §33 row 485 — a layout may carry its own size band (the arena-ladder tiers do: the room
-    // grows with the line rating); the fixed monolith band stays the default.
-    const sizeMin = Number.isFinite(layout && layout.sizeMinWu) ? layout.sizeMinWu : SWARM_DEBRIS_SIZE_MIN;
-    const sizeMax = Number.isFinite(layout && layout.sizeMaxWu) ? layout.sizeMaxWu : SWARM_DEBRIS_SIZE_MAX;
     const size = sizeMin + roll() * Math.max(0, sizeMax - sizeMin);
     let chosen = null;
     for (let attempt = 0; attempt < PLACEMENT_TRIES; attempt++) {
@@ -1597,10 +1661,7 @@ export const swarmArena = {
     const reef = runHasMutator(run, 'reef');
     // §33 row 485 — the ladder tier (deepest rung the wave band or line rating unlocks) owns the
     // debris room's band and size; authored arena layouts stay the fallback and the reef override.
-    const ladderTier = swarmArenaTierForRun({
-      wave: Number.isInteger(wave) ? wave : 1,
-      ratingT: Number(state && state.rockCore && state.rockCore.ratingT) || 0,
-    });
+    const ladderTier = debrisLadderTier(wave, state.rockCore?.ratingT);
     const layout = withShopAprons((reef ? null : swarmArenaDebrisLayout(ladderTier)) || debrisLayoutForArena(run && run.arenaId), run && run.arenaId);
     // The fight band follows the room this tier actually builds. The fixed census radius (400)
     // sat inside the wider ladder rooms (outer 391 / 459 / 544): rocks the top-up placed past it
@@ -1723,7 +1784,7 @@ export const swarmArena = {
       // a safe outer shoulder rather than silently disappearing from this arena's grammar.
       spots.push(...planSwarmDebris({ anchor, existing: nearbySolids.concat(spots),
         want: Math.min(want, missingMaterials.length) - spots.length, rng,
-        layout: { inner: 265, outer: 390, safeRadius: 120, separation: 32 } }));
+        layout: DEBRIS_REFILL_SHOULDER }));
     }
     let materialIndex = 0;
     for (const spot of spots.slice(0, want)) {
@@ -2026,9 +2087,7 @@ export const swarmArena = {
     // An occupied growth site stays open for this ring. Roll its appearance first so that
     // rejecting one site does not reroll later nubs or shift the seeded sac berths.
     if (requireClear && !swarmPlacementIsClear(this.state, pos, Math.max(size, colliderRadius))) return null;
-    const placeId = substance
-      ? `place_rock_${substance}_${rockSizeClassForRadius(size)}`
-      : null;
+    const placeId = substance ? debrisRockPlaceId(substance, rockSizeClassForRadius(size)) : null;
     const data = environmentSurfaceData(material, {
       typeId,
       tier: 0,

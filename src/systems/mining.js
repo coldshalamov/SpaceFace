@@ -23,7 +23,7 @@ import { isCeresWorkfleetHardware } from '../data/ceresWorkfleetIdentity.js';
 // Determinism (§0.5): all weighted ore rolls use state.rng() — never Math.random().
 // Single-writer (§0.6): cargo is owned by the cargo module; we route ore through its addCargo
 // helper / pickup:collected event and only fall back to a direct write while cargo is a stub.
-import { ORES, ASTEROIDS, deriveAsteroidSeams } from '../data/mining.js';
+import { ORES, ASTEROIDS, deriveAsteroidSeams, asteroidSignatureFor, hasVolatilePocket } from '../data/mining.js';
 import { magnetMultiplier } from '../data/swarmHangar.js';
 import { swarmMagnetPickupBonus } from './playerModifiers.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
@@ -920,10 +920,35 @@ export const mining = {
         prev + (beam.heatRate > 0 ? beam.heatRate : BEAM_HEAT_RATE) * heatMult * prospectorBeamHeatScale(state) * dt,
       );
     } else {
-      const cool = beam.coolRate > 0 ? beam.coolRate : BEAM_COOL_RATE;
+      let cool = beam.coolRate > 0 ? beam.coolRate : BEAM_COOL_RATE;
+      // Rock signature cooling (WS-F): cryo crust wicks heat faster, dense veins hold it.
+      // ast_common_rock reads exactly 1, so a plain rock cools bit-identically to before.
+      if (this._lockTargetId != null && state.entities && typeof state.entities.get === 'function') {
+        const lockedTarget = state.entities.get(this._lockTargetId);
+        if (lockedTarget && lockedTarget.type === 'asteroid') {
+          cool *= asteroidSignatureFor(lockedTarget.data?.typeId)?.coolMult || 1;
+        }
+      }
       heat = Math.max(0, prev - cool * dt);
     }
     beam.heat = heat;
+    // Volatile pocket rupture: an overheated peg held on a pocketed rock blows the pocket
+    // open — loose ore scatters outward and the blowback vents the beam to half heat.
+    if (this._beamPegged && (this._pulsePeggedS || 0) >= 1.5 && this._lockTargetId != null
+      && state.entities && typeof state.entities.get === 'function') {
+      const volatileTarget = state.entities.get(this._lockTargetId);
+      if (volatileTarget && volatileTarget.type === 'asteroid' && volatileTarget.data
+        && !volatileTarget.data._volatileResolved
+        && hasVolatilePocket(state.world?.seed, volatileTarget.id, volatileTarget.data.typeId)) {
+        volatileTarget.data._volatileResolved = 'ruptured';
+        const volatileDef = AST_BY_ID.get(volatileTarget.data.typeId) || AST_BY_ID.get('ast_common_rock');
+        this._spawnPickup(volatileTarget, volatileTarget.data.commodityId || this._dominantOre(volatileDef), 2, null, { tight: false });
+        beam.heat = heatMax * 0.5;
+        this._pulsePeggedS = 0;
+        this.bus.emit('mining:volatileRuptured', { asteroidId: volatileTarget.id, pos: volatileTarget.pos });
+        this.bus.emit('alert', { key: 'mining-volatile', sev: 'warn', text: 'VOLATILE POCKET RUPTURED — SCOOP LOOSE ORE!', ttl: 2.8 });
+      }
+    }
     const pct = heatMax > 0 ? heat / heatMax : 0;
     const prevPct = heatMax > 0 ? prev / heatMax : 0;
 
@@ -1000,8 +1025,20 @@ export const mining = {
     const occupant = targetId != null ? this.state.entities.get(targetId) : null;
     const rock = source && source !== occupant?.data ? null : occupant;
     const pos = rock && rock.pos ? { x: rock.pos.x, z: rock.pos.z } : (player.pos ? { x: player.pos.x, z: player.pos.z } : null);
-    const accepted = this._giveCargo(id, bonusU, player.id);
-    const rejected = Math.max(0, bonusU - accepted);
+    // Volatile pocket crack (WS-F): a perfectly clean vent on a pocketed rock splits the
+    // pocket along the cut — half again the banked bonus, delivered through the same
+    // hold/spill/park path so a full hold loses nothing.
+    let deliverU = bonusU;
+    if (clean === true && rock && rock.data && !rock.data._volatileResolved
+      && hasVolatilePocket(this.state.world?.seed, rock.id, rock.data.typeId)) {
+      rock.data._volatileResolved = 'cracked';
+      const pocketBonus = Math.max(2, Math.round(bonusU * 0.5));
+      deliverU = bonusU + pocketBonus;
+      this.bus.emit('mining:volatileCracked', { asteroidId: rock.id, commodityId: id, bonusU: pocketBonus });
+      this.bus.emit('toast', { text: `VOLATILE POCKET CRACKED — +${pocketBonus} bonus ore`, kind: 'good', ttl: 3 });
+    }
+    const accepted = this._giveCargo(id, deliverU, player.id);
+    const rejected = Math.max(0, deliverU - accepted);
     let spilled = 0;
     if (rejected > 0 && rock) spilled = this._spawnPickup(rock, id, rejected, null, { tight: true });
     const parked = rejected - spilled;

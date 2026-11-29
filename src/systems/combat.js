@@ -723,6 +723,7 @@ export const combat = {
     if (payload.rating !== 'solid' && payload.rating !== 'crushing') return null;
     const victim = this.state.entities.get(payload.victimId);
     if (!victim || victim.alive === false || !WHIP_DAMAGE_TYPES.has(victim.type)) return null;
+    if (payload.victimGeneration != null && victim.occupantGeneration !== payload.victimGeneration) return null;
     const momentum = Number.isFinite(payload.momentum) ? Math.max(0, payload.momentum) : 0;
     const damage = Math.min(WHIP_DAMAGE_MAX, momentum * WHIP_DAMAGE_MOMENTUM_SCALE);
     if (damage <= 0) return null;
@@ -737,7 +738,16 @@ export const combat = {
       pos: contact,
       approach: payload.approach,
       normal: payload.normal,
-      source: { kind: 'massline_whip', massId: payload.targetId ?? null },
+      source: {
+        kind: 'massline_whip',
+        massId: payload.targetId ?? null,
+        collisionPresentation: {
+          targetGeneration: payload.victimGeneration ?? null,
+          otherId: payload.targetId ?? null,
+          otherGeneration: payload.targetGeneration ?? null,
+          tick: payload.tick ?? this.state.tick,
+        },
+      },
     });
     packet.flags = { ignoreFriendlyFire: true, allowAnyTarget: true };
     return this.ensureKernel().routeDamage({
@@ -1520,7 +1530,8 @@ export const combat = {
     for (const beam of beams) {
       if (!beam?.twinThermal) continue;
       this.bus?.emit('combat:fire', {
-        ownerId: beam.ownerId, weaponId: beam.weaponId, hardpointIdx: beam.hardpointIdx,
+        ownerId: beam.ownerId, ownerGeneration: beam.sourceLife ?? null, beamBurst: beam.beamBurst ?? null,
+        tick: state.tick, weaponId: beam.weaponId, hardpointIdx: beam.hardpointIdx,
         beamKey: beam.beamKey, from: beam.from, origin: beam.from, to: beam.to,
         continuous: true, phase: beam.phase, dir: beam.dir, range: beam.range,
         damageType: beam.dmgType, thermalContact: beam.thermalContact || null,

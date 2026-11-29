@@ -48,7 +48,8 @@ import { BORROWED_SUN as C, BORROWED_SUN_BERTHS as BERTHS,
   freshBorrowedSun, normalizeBorrowedSun } from '../data/borrowedSun.js';
 import { SECTORS } from '../data/sectors.js';
 import { COMMODITIES } from '../data/commodities.js';
-import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { BORROWED_SUN_STATION_ARCHETYPE as CARRIER_ARCHETYPE, makeBorrowedSunStationSpawnSpec } from './catalogStationSpawnSpec.js';
 import { physicsBodyNativeReady, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { hash32 } from '../core/rng.js';
@@ -56,7 +57,6 @@ import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { pluralWord } from '../core/numberFormat.js';
 
 
-const CARRIER_ARCHETYPE = 'place_station_trade_hub';
 const owners = new WeakMap();
 const labels = new Map(COMMODITIES.map(c => [c.id, c.name]));
 const clone = v => structuredClone(v);
@@ -486,21 +486,7 @@ export const borrowedSun = {
     // Reuse the shipped trade-hub visual and declared ring-hub proxy used by ordinary ports.
     // Core resolves that declaration to the measured skin used for this silhouette. The visual
     // radius is the authored outer ring; the fallback fixed body radius matches the proxy core.
-    const pos = this._pos(), origin = sectorGlobalOrigin(this._berth().sectorId);
-    const corridorBearingDeg = origin
-      ? Math.atan2(origin.z - pos.z, origin.x - pos.x) * (180 / Math.PI) : 135;
-    const dockRadius = C.radius;
-    const collisionRadius = dockRadius * 0.46;
-    const e = this.helpers.spawnEntity({ type: 'station', team: 0, factionId: 'faction_mts', pos: this._pos(),
-      radius: collisionRadius, visualRadius: dockRadius, mass: 1e6,
-      hull: 1000000, hullMax: 1000000, collides: true, flags: { persistent: true },
-      data: { stationId: C.stationId, stationTypeId: 'trade_hub', borrowedSunCarrierId: C.carrierId,
-        persistenceOwner: C.owner, homeSectorId: this._berth().sectorId, sectorId: this._berth().sectorId,
-        name: 'The Borrowed Sun', services: [...C.services], size: 'L',
-        archetypeGlb: CARRIER_ARCHETYPE, placeTargetRadius: dockRadius,
-        factionId: 'faction_mts', placeScale: dockRadius / 14, renderScale: 1,
-        dockRadius, collisionRadius, collisionProxy: 'station_ring_hub', corridorBearingDeg,
-        landmark: true, scannable: true, chartNote: 'Nemi’s visiting market. Reflectors are outside its service approach.' } });
+    const e = this.helpers.spawnEntity(makeBorrowedSunStationSpawnSpec(this._berth()));
     if (!e) { budget.release(C.carrierId); return; }
     budget.bindEntity(e.id, C.carrierId); this._binding = { entity: e, life: e.occupantGeneration };
     const stations = this.state.world?.activeSector?.stations;

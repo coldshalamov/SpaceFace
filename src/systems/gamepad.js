@@ -711,6 +711,22 @@ export function shapePadVector(x, y, curve = 'linear', sensitivity = 1) {
 }
 
 const PAD_SLOT_LIMIT = 8;
+export const GAMEPAD_LANE_TRANSITION_LIMIT = 16;
+
+function laneFrameChanged(a, b, deadzone) {
+  if (!a || a.captureMode !== b.captureMode) return true;
+  const length = Math.min(PAD_SLOT_LIMIT, Math.max(a.pads.length, b.pads.length));
+  for (let index = 0; index < length; index++) {
+    const prior = a.pads[index];
+    const next = b.pads[index];
+    if (prior?.connected !== next?.connected || prior?.id !== next?.id) return true;
+    if (!next?.connected) continue;
+    // Active-device arbitration also uses a left-stick threshold crossing.
+    if (stickOutOf(prior, deadzone) !== stickOutOf(next, deadzone)) return true;
+    for (const name in STD) if (buttonDown(prior, name) !== buttonDown(next, name)) return true;
+  }
+  return false;
+}
 
 function buttonDown(pad, name) {
   const idx = STD[name];
@@ -908,9 +924,15 @@ function observeHapticCompletion(request) {
   if (request && typeof request.catch === 'function') request.catch(ignoreHapticFailure);
 }
 
+function gamepadSampleWallMs() {
+  const clock = globalThis.performance;
+  return Number.isFinite(clock?.timeOrigin) && typeof clock.now === 'function'
+    ? clock.timeOrigin + clock.now() : null;
+}
+
 // The Gamepad API belongs to the main realm. Ship only cloneable physical samples;
 // both realms keep the existing reducer for deadzones, remaps and device generations.
-export function sampleGamepadFrame(captureMode = false) {
+export function sampleGamepadFrame(captureMode = false, { nativeHaptics = false } = {}) {
   const list = typeof navigator !== 'undefined' && navigator.getGamepads
     ? (navigator.getGamepads() || []) : [];
   const pads = [];
@@ -918,6 +940,7 @@ export function sampleGamepadFrame(captureMode = false) {
     const pad = list[i];
     pads.push(pad && pad.connected ? {
       id: pad.id || '', connected: true, index: pad.index, mapping: pad.mapping,
+      ...(nativeHaptics ? { vibrationActuator: pad.vibrationActuator, hapticActuators: pad.hapticActuators } : null),
       axes: Array.from(pad.axes || []).slice(0, 4),
       buttons: Array.from(pad.buttons || []).slice(0, 17).map(button => ({
         pressed: !!button.pressed,
@@ -925,7 +948,7 @@ export function sampleGamepadFrame(captureMode = false) {
       })),
     } : null);
   }
-  return { pads, captureMode: captureMode === true };
+  return { pads, captureMode: captureMode === true, sampledAtMs: gamepadSampleWallMs() };
 }
 
 export function createGamepad(ctx, { connectionEvents = true, laneHaptics = false } = {}) {
@@ -1267,12 +1290,167 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       return this.actions[name] || { held: false, pressed: false, released: false, value: 0 };
     },
 
-    applyLaneFrame(frame) {
-      this._laneFrame = frame && Array.isArray(frame.pads) ? frame : { pads: [] };
-      this.captureMode = this._laneFrame.captureMode === true;
+    _laneSamples: [],
+    _laneGroups: [],
+    _laneResync: false,
+    _laneMasslineHeld: false,
+    _laneMasslineTransition: null,
+    _laneTransitionGroup: null,
+
+    applyLaneFrame(frame, tetherAttachment) {
+      const next = frame && Array.isArray(frame.pads) ? frame : { pads: [] };
+      const configuredDeadzone = state?.settings?.controls?.gamepad?.deadzone;
+      const dz = typeof configuredDeadzone === 'number' ? configuredDeadzone : DEFAULT_DEADZONE;
+      if (this._laneFrame && !!this._laneFrame.captureMode !== !!next.captureMode) this.cancelLaneTransitions();
+      const changed = laneFrameChanged(this._laneFrame, next, dz);
+      this._laneFrame = next;
+      if (!changed || this._laneResync) return;
+      if (this._laneSamples.length >= GAMEPAD_LANE_TRANSITION_LIMIT) {
+        this.cancelLaneTransitions();
+        return false;
+      }
+      this._laneSamples.push({ frame: next,
+        tetherAttachment: typeof tetherAttachment === 'function' ? tetherAttachment() : tetherAttachment });
     },
 
-    tick(/* dt */ _dt, tickState = null, inputHost = null) {
+    clearLaneFrame() {
+      if (!this._laneFrame) return;
+      this.cancelLaneTransitions();
+      this._laneFrame = null;
+      this._laneResync = false;
+    },
+
+    cancelLaneTransitions() {
+      this._laneSamples.length = 0;
+      this._laneGroups.length = 0;
+      this._laneMasslineTransition = null;
+      this._laneTransitionGroup = null;
+      this._laneMasslineHeld = false;
+      this._laneResync = !!this._laneFrame;
+      if (this._laneFrame) this._resetLaneActions();
+    },
+
+    /** Normalized edges accepted for this tick, in the order the source reported them. */
+    laneActionTransitions() {
+      return this._laneTransitionGroup;
+    },
+
+    takeLaneMasslineTransition() {
+      const transition = this._laneMasslineTransition;
+      this._laneMasslineTransition = null;
+      return transition;
+    },
+
+    getLaneMasslineHeld() {
+      return this._laneFrame ? this._laneMasslineHeld : this.actions.massline?.held === true;
+    },
+
+    hasPendingLaneMasslineRelease() {
+      return this._laneGroups.length > 0
+        && this._laneGroups.some(group => group.edges.some(edge => edge.action === 'massline' && edge.released));
+    },
+
+    tick(dt, tickState = null, inputHost = null) {
+      this._laneMasslineTransition = null;
+      if (!this._laneFrame) {
+        this._tickSample(dt, tickState, inputHost);
+        const line = this.actions.massline;
+        // The in-process game polls the hardware here. Synthetic and headless
+        // reducers without a live sample keep the simulation-clock contract.
+        if ((line?.pressed || line?.released) && ctx?.simLane === 'main'
+            && typeof globalThis.navigator?.getGamepads === 'function') {
+          this._laneMasslineTransition = { pressed: line.pressed, sampledAtMs: gamepadSampleWallMs() };
+        }
+        return;
+      }
+      this._laneTransitionGroup = null;
+      const live = tickState || state;
+      const cfg = live?.settings?.controls?.gamepad || {};
+      const latest = this._laneFrame;
+      if (this._laneResync || cfg.enabled === false) {
+        this._laneResync = false;
+        this._laneSamples.length = 0;
+        this._laneGroups.length = 0;
+        this._laneMasslineHeld = false;
+        this.captureMode = latest.captureMode === true;
+        this._tickSample(dt, live, null, latest);
+        if (this._active && cfg.enabled !== false) {
+          const pad = latest.pads[this._active.index];
+          if (pad) {
+            beginPadGesture(this, pad, null, cfg.deadzone ?? DEFAULT_DEADZONE);
+            this.helmGestureEdge = false;
+            this._resetLaneActions();
+          }
+        }
+        return;
+      }
+      const samples = this._laneSamples;
+      let finalSample = null;
+      let gesture = false;
+      for (const sample of samples) {
+        finalSample = sample.frame;
+        const previousDevice = this._active;
+        this.captureMode = finalSample.captureMode === true;
+        this._tickSample(dt, live, inputHost, finalSample, finalSample === latest);
+        if (this.deviceLostThisFrame) {
+          this.cancelLaneTransitions();
+          return;
+        }
+        if (previousDevice && previousDevice !== this._active) {
+          this._laneGroups.length = 0;
+          this._laneMasslineHeld = false;
+        }
+        gesture ||= this.helmGestureEdge;
+        const edges = Object.keys(this.actions).filter(action => this.actions[action].pressed || this.actions[action].released);
+        if (!edges.length) continue;
+        if (this._laneGroups.length >= GAMEPAD_LANE_TRANSITION_LIMIT) {
+          this.cancelLaneTransitions();
+          return false;
+        }
+        this._laneGroups.push({
+          edges: edges.map(action => ({ action, pressed: this.actions[action].pressed, released: this.actions[action].released })),
+          tetherAttachment: sample.tetherAttachment,
+          sampledAtMs: finalSample.sampledAtMs ?? null,
+        });
+      }
+      samples.length = 0;
+      if (finalSample !== latest) {
+        this.captureMode = latest.captureMode === true;
+        this._tickSample(dt, live, inputHost, latest);
+      }
+      if (this.deviceLostThisFrame) {
+        this.cancelLaneTransitions();
+        return;
+      }
+      this.helmGestureEdge ||= gesture;
+      // Held state and axes come from the newest physical sample. Discrete verbs
+      // receive at most one ordered sample group on each due simulation tick.
+      this._resetLaneActions(false);
+      const group = this._laneGroups.shift();
+      this._laneTransitionGroup = group ?? null;
+      for (const edge of group?.edges ?? []) {
+        const action = this.actions[edge.action];
+        if (!action) continue;
+        action.pressed = edge.pressed;
+        action.released = edge.released;
+        if (edge.action === 'massline') {
+          this._laneMasslineHeld = edge.pressed;
+          this._laneMasslineTransition = { pressed: edge.pressed, tetherAttachment: group.tetherAttachment,
+            sampledAtMs: group.sampledAtMs };
+        }
+      }
+    },
+
+    _resetLaneActions(resetHeld = true) {
+      for (const action in this.actions) {
+        const sample = this.actions[action];
+        if (resetHeld) { sample.held = false; sample.value = 0; }
+        sample.pressed = false;
+        sample.released = false;
+      }
+    },
+
+    _tickSample(/* dt */ _dt, tickState = null, inputHost = null, laneFrame = null, haptics = true) {
       // Prefer live state passed from input.update so tick stamps stay authoritative.
       const live = tickState || state;
       const cfg =
@@ -1285,7 +1463,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       const dzRight = typeof cfg.deadzoneRight === 'number' ? cfg.deadzoneRight : dz;
       const invertY = !!cfg.invertY;
 
-      const padList = !enabled ? [] : this._laneFrame ? this._laneFrame.pads
+      const padList = !enabled ? [] : laneFrame ? laneFrame.pads
         : (typeof navigator !== 'undefined' && navigator.getGamepads)
           ? (navigator.getGamepads() || []) : [];
       const pad = selectActivePad(this, padList, dz);
@@ -1591,7 +1769,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         this._wasActive = false;
       }
 
-      this._stepHaptics(pad, live, cfg);
+      if (haptics) this._stepHaptics(pad, live, cfg);
     },
 
     // PQ-164.03 + FB-005: resolve the frame from live momentum/tether/boost, the latched slam
@@ -1785,6 +1963,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     },
 
     destroy() {
+      this.cancelLaneTransitions();
       for (const off of unsubs) if (typeof off === 'function') off();
       unsubs.length = 0;
     },

@@ -22,7 +22,7 @@ import { mulberry32 } from '../core/rng.js';
 import { WEAPONS } from '../data/weapons.js';
 import { validateRunStateForTick } from '../core/runState.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { HEAVY_AS_TERRAIN_MASS } from '../combat/impulseKernel.js';
+import { HEAVY_AS_TERRAIN_MASS, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { runOwnsReward, createRewardDeathLedger } from '../combat/rewardEligibility.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { isHostileToPlayer } from './scanner.js';
@@ -213,6 +213,23 @@ export const swarmDrops = {
       ? this.state.entities.get(id)
       : null;
     if (!runOwnsReward(victim) || !this._deathLedger.claim(victim)) return;
+    // Drops only accrue from kills the player (or their turrets/throws/shoves) caused;
+    // unowned suicides or ambient hazard deaths never shower unearned power-ups.
+    const playerId = this.state.playerId;
+    if (playerId == null) return;
+    const killerId = payload && (payload.killerId ?? payload.provenance?.actorId);
+    let playerOwned = killerId === playerId;
+    if (!playerOwned && killerId != null && this.state.entities && typeof this.state.entities.get === 'function') {
+      const killer = this.state.entities.get(killerId);
+      playerOwned = !!(killer && (killer.ownerId === playerId || killer.data?.ownerId === playerId
+        || killer.data?.playerOwned === true || killer.data?.swarmDropTurret === true
+        || killer.data?.swarmFortify != null));
+    }
+    if (!playerOwned) {
+      const onBody = readRecentImpulseProvenance(victim, this.state.tick);
+      playerOwned = !!(onBody && onBody.actorId === playerId);
+    }
+    if (!playerOwned) return;
 
     this._advanceDrops(run, 1, victim, payload);
   },

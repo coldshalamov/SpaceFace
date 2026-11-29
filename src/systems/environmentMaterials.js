@@ -228,6 +228,30 @@ export function queueEnvironmentImpact(state, entity, closingSpeed, origin = {})
   return true;
 }
 
+function swarmImpactHasCause(state, a, b, p, provA, provB) {
+  const run = state && state.run;
+  if (!run || run.kind !== 'survival' || run.ruleset !== 'swarm') return true;
+  const playerId = state.playerId;
+  if ((a && a.id === playerId) || (b && b.id === playerId)) return true;
+  if (p && p.actorId != null && p.actorId === playerId) return true;
+  const now = Number(state.simTime) || 0;
+  if ((a && a.data && Number(a.data.energisedUntil) > now)
+    || (b && b.data && Number(b.data.energisedUntil) > now)) return true;
+  const line = state.player && state.player.tether;
+  const impacts = state.player && state.player.masslineImpacts;
+  const lineId = line && line.active ? line.targetId : null;
+  const impactId = impacts && impacts.tracking ? impacts.massId : null;
+  if ((lineId != null && ((a && a.id === lineId) || (b && b.id === lineId)))
+    || (impactId != null && ((a && a.id === impactId) || (b && b.id === impactId)))) return true;
+  for (const prov of [provA, provB]) {
+    if (!prov) continue;
+    if (prov.actorId === playerId) return true;
+    if (prov.tag && prov.tag !== 'direct_contact' && prov.tag !== 'environment'
+      && prov.tag !== 'starter_pulse_plink') return true;
+  }
+  return false;
+}
+
 export const environmentMaterials = {
   name: 'environmentMaterials',
   init(ctx) {
@@ -244,6 +268,7 @@ export const environmentMaterials = {
       const tick = this.state.tick;
       const provA = readRecentImpulseProvenance(a, tick);
       const provB = readRecentImpulseProvenance(b, tick);
+      if (!swarmImpactHasCause(this.state, a, b, p, provA, provB)) return;
       const closingSpeed = num(p.preSolveClosingSpeed);
       const causeForA = provB || provA;
       queueEnvironmentImpact(this.state, a, closingSpeed, {

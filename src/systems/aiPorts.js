@@ -43,7 +43,6 @@ import { isRecovering, isTumbling } from '../combat/tumbleStatus.js';
 import { playerFixFor } from '../ai/playerAwareness.js';
 import { turretPhaseEdges as turretPhaseEdgesFor, turretLossCount } from '../combat/turretSubsystems.js';
 import {
-  ensureActivityClassified,
   entityNeedsAiThink,
   getActivityOwnerEntities,
   getActivityTransitionEntities,
@@ -617,7 +616,6 @@ export const aiPorts = {
 
   _listSquads(tick, options = {}) {
     const state = this.state;
-    ensureActivityClassified(state);
     const live = options.freezeResults === false;
     const freeze = live ? identity : Object.freeze;
     const squads = this._rosterSquadsScratch || (this._rosterSquadsScratch = new Map());
@@ -1922,15 +1920,27 @@ function subsystemFractions(runtime) {
 }
 
 function tagsFor(entity, runtime, freeze = Object.freeze) {
-  if ((!runtime || !runtime.capabilities) && entity && entity.collides === true && !entity.factionId) return SOLID_TAGS;
-  const tags = new Set();
-  if (entity.collides) tags.add('solid');
-  if (entity.data && Array.isArray(entity.data.weapons) && entity.data.weapons.length) tags.add('armed');
-  if (entity.factionId) tags.add(String(entity.factionId));
-  for (const capability of Object.keys(runtime && runtime.capabilities || {})) {
-    if (runtime.capabilities[capability] !== false) tags.add(capability);
+  const capabilities = runtime && runtime.capabilities;
+  if (!capabilities && entity && entity.collides === true && !entity.factionId) return SOLID_TAGS;
+  const solid = entity.collides;
+  const armed = entity.data && Array.isArray(entity.data.weapons) && entity.data.weapons.length;
+  const faction = entity.factionId ? String(entity.factionId) : null;
+  const tags = [];
+  if (solid) tags.push('solid');
+  if (armed) tags.push('armed');
+  if (faction !== null && (!solid || faction !== 'solid') && (!armed || faction !== 'armed')) {
+    tags.push(faction);
   }
-  return freeze([...tags].sort());
+  if (capabilities) {
+    // Own capability keys are unique. Only the solid, armed and faction tags can overlap them.
+    for (const capability of Object.keys(capabilities)) {
+      if (capabilities[capability] !== false && capability !== faction
+        && (!solid || capability !== 'solid') && (!armed || capability !== 'armed')) {
+        tags.push(capability);
+      }
+    }
+  }
+  return freeze(tags.sort());
 }
 
 function nearbyEntities(state, pos, range, helpers = null, scratch = null) {

@@ -63,9 +63,10 @@ export function createMasslineInputGrammar() {
       if (!attached) { command.phase = 'preview'; command.latch = true; }
     }
     let justEntered = false;
+    const canControl = attached && raw.holdEligible !== false;
     if (held) {
-      heldS += tickS;
-      if (attached && heldS + 1e-10 >= MASSLINE_HOLD_S && !enteredLineControl) {
+      heldS = Number.isFinite(raw.holdElapsedS) ? raw.holdElapsedS : heldS + tickS;
+      if (canControl && heldS + 1e-10 >= MASSLINE_HOLD_S && !enteredLineControl) {
         enteredLineControl = true;
         justEntered = true;
       }
@@ -75,17 +76,16 @@ export function createMasslineInputGrammar() {
       releaseSource = pressSource;
       // A device vanishing is not a tap. The rope does not cut or latch because the pad left.
       if (raw.silentRelease !== true) {
-        // THROW-01: tap vs hold is the REAL press length when the device reports one (mouse down/up
-        // timestamps), so a frame hitch cannot turn a quick click into a hold. Sim time is the
-        // fallback for devices without timestamps (pad, touch, keys) and for replays.
+        // Keyboard press duration comes from the input events so a frame hitch cannot turn a
+        // quick tap into a hold. Devices and replays without timestamps use simulation time.
         const pressS = Number.isFinite(raw.pressS) && raw.pressS >= 0 ? raw.pressS : heldS;
         command.cut = attached && pressStartedAttached && pressS < MASSLINE_HOLD_S - 1e-10;
       }
       heldS = 0; pressStartedAttached = false; enteredLineControl = false; pressSource = null;
       rememberedLineLength = 0; rememberedOrbit = 0;
     }
-    if (attached) command.phase = enteredLineControl && held ? 'line-control' : 'latched';
-    if (attached && enteredLineControl && held) {
+    if (attached) command.phase = enteredLineControl && held && canControl ? 'line-control' : 'latched';
+    if (canControl && enteredLineControl && held) {
       // Pre-gesture memory is consumed ONCE. Neutral/reversal then reaches the winch this tick.
       const resolvedLine = justEntered && !lineLength ? rememberedLineLength : lineLength;
       const resolvedOrbit = justEntered && !orbit ? rememberedOrbit : orbit;

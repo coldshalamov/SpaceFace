@@ -1357,6 +1357,20 @@ function finishAuthoredMotionBind(checked, nodesByName) {
       });
     },
 
+    /** Return a resident rig to the same state as a newly bound controller. */
+    resetForNewLife() {
+      if (disposed) return false;
+      state.clips.clear();
+      trimParkedSettles();
+      state.latest = null;
+      state.generation = -1;
+      state.parked = true;
+      settleSerial = 0;
+      startSeqCounter = 0;
+      restAll();
+      return true;
+    },
+
     /** Restore every bound node to its rest pose and release the controller. */
     dispose() {
       if (disposed) return;

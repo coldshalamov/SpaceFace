@@ -16,7 +16,7 @@ export const SWARM_FLIGHT_ACTIONS = Object.freeze([
   'boost', 'fire',
   'pull', 'shove', 'pin', 'bomb', 'rig',
   'tether', 'reelIn', 'reelOut',
-  'massline', // the pad's Line hold — the gamepad side of the RMB verb
+  'massline', // the pad's Line hold
   'callIn',
   // G18-02b: the wheel is in BOTH doors — hold Q opens it here too (brake, winch and strafe
   // latch slices, and the stocked Call-in). Without this admission the run's own overflow
@@ -35,7 +35,7 @@ export const FLIGHT_CORE_KEYS = Object.freeze({
 });
 export const SWARM_DEFAULT_BINDINGS = FLIGHT_CORE_KEYS;
 
-// The six-icon power bar: the five powers on 1–5 plus the Line on RMB — rail slot indexes.
+// The six-icon power bar: the five powers on 1–5 plus the Line on F — rail slot indexes.
 export const SWARM_RAIL_SLOTS = Object.freeze([1, 2, 3, 4, 5, 6]);
 export function swarmRailSlotAllowed(state, slotIndex) {
   return !isSwarmControls(state) || SWARM_RAIL_SLOTS.includes(slotIndex);
@@ -45,7 +45,7 @@ export const SWARM_HELP_ROWS = Object.freeze([
   ['W A S D', 'Move'],
   ['Mouse', 'Aim'],
   ['LMB', 'Fire'],
-  ['F / RMB', 'Line: hook, swing, throw', 'tether'],
+  ['F', 'Line: hook, swing, throw', 'tether'],
   ['1–5', 'Pull · Shove · Pin · Bomb · Plow'],
   ['Shift', 'Boost / dash', 'boost'],
   ['Q', 'Wheel — hold · aim · release'],  // Call-in lives on the wheel (G18-02b)

@@ -109,7 +109,9 @@ const isNodeRuntime = typeof process !== 'undefined'
   && import.meta.url.startsWith('file:')
   && Boolean(process.versions?.node);
 function installCensusJson(jsonText) {
-  const parsed = JSON.parse(jsonText);
+  let parsed;
+  try { parsed = JSON.parse(jsonText); }
+  catch (error) { throw new Error('Model truth census contains invalid JSON', { cause: error }); }
   if (!parsed || !Array.isArray(parsed.rows)) throw new Error('Model truth census JSON has no rows array');
   censusData = parsed;
   // Warm exactly once after parsing, matching the former generated-module first-use behavior.
@@ -129,16 +131,22 @@ export function loadModelTruthCensus(assetUrl = null) {
       jsonText = await readFile(new URL('./modelTruthCensus.json', import.meta.url), 'utf8');
     } else {
       const url = assetUrl || new URL('./modelTruthCensus.json', import.meta.url);
-      const signal = AbortSignal.timeout(CENSUS_DOWNLOAD_TIMEOUT_MS);
-      try {
-        const response = await fetch(url, { signal });
-        if (!response.ok) throw new Error(`Model truth census fetch failed (${response.status})`);
-        jsonText = await response.text();
-      } catch (error) {
-        if (signal.aborted) {
-          throw new Error(`Model truth census download timed out after ${CENSUS_DOWNLOAD_TIMEOUT_MS} ms`, { cause: error });
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const signal = AbortSignal.timeout(CENSUS_DOWNLOAD_TIMEOUT_MS);
+        try {
+          const response = await fetch(url, { signal });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          jsonText = await response.text();
+          break;
+        } catch (error) {
+          if (!signal.aborted) {
+            const detail = error?.message ?? String(error);
+            throw new Error(`Model truth census download failed (${detail})`, { cause: error });
+          }
+          if (attempt === 1) {
+            throw new Error(`Model truth census download timed out after ${CENSUS_DOWNLOAD_TIMEOUT_MS} ms on both attempts`, { cause: error });
+          }
         }
-        throw error;
       }
     }
     return installCensusJson(jsonText);

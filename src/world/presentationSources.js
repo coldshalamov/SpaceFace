@@ -352,7 +352,7 @@ const _ledgerCollectOrigin = { x: 0, z: 0 };
 // key flips — the per-row verdicts below filter against the live origin, so a stale
 // disc under-collects (a subset) but never mis-collects; the next non-tolerating
 // call refills.
-function _nearbyLedgerWalkPlan(state, opts = null) {
+function _nearbyLedgerWalkPlan(state, opts = null, farOnly = false) {
   const player = state && state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId)
     : null;
@@ -425,6 +425,11 @@ function _nearbyLedgerWalkPlan(state, opts = null) {
         + walkRadius <= (_meshFarKey.collectRadius || _meshFarKey.radius || 0);
   const ridesFar = hasLiveFarDisc
     && (toleration === true || (toleration === 'covered' && farCovered));
+  const farPlan = {
+    player, origin, playerX, playerZ, simTime, radius, walkX, walkZ, walkRadius,
+    collectOverlap, toleration, far, hasLiveFarDisc, farCovered, ridesFar, farVersionNow,
+  };
+  if (farOnly) return farPlan;
   // Field rocks build procedurally on the collect horizon — they never ride the
   // authored decode runway — so their walk disc needs only the collect radius
   // plus the closing/staleness margin, not the far scan disc. Never larger than
@@ -446,38 +451,22 @@ function _nearbyLedgerWalkPlan(state, opts = null) {
         + rockWalkRadius <= (_meshRockKey.collectRadius || _meshRockKey.radius || 0);
   const ridesRock = hasLiveRockDisc
     && (toleration === true || (toleration === 'covered' && rockCovered));
-  return {
-    player,
-    origin,
-    playerX,
-    playerZ,
-    simTime,
-    radius,
-    walkX,
-    walkZ,
-    walkRadius,
-    collectOverlap,
-    toleration,
+  return Object.assign(farPlan, {
     field,
-    far,
-    hasLiveFarDisc,
     hasLiveRockDisc,
-    farCovered,
-    ridesFar,
     rockWalkRadius,
     rockBucket,
     rockCovered,
     ridesRock,
-    farVersionNow,
     fieldVersionNow,
-  };
+  });
 }
 
 // Executes the plan's two refill verdicts synchronously and returns the collect's
 // pinned context. Shared by the sync and chunked drains (the stepped twin below
 // walks the same verdicts behind a slice clock).
-function _nearbyLedgerRowsContext(state, opts = null) {
-  const plan = _nearbyLedgerWalkPlan(state, opts);
+function _nearbyLedgerRowsContext(state, opts = null, farOnly = false) {
+  const plan = _nearbyLedgerWalkPlan(state, opts, farOnly);
   if (!plan) return null;
   const {
     player,
@@ -515,7 +504,7 @@ function _nearbyLedgerRowsContext(state, opts = null) {
       rememberMeshFarKey(state, walkX, walkZ, walkRadius, walkRadius + collectOverlap, farVersionNow);
     }
   }
-  if (!meshRockKeyMatches(state, walkX, walkZ, rockWalkRadius, rockBucket) && !ridesRock) {
+  if (!farOnly && !meshRockKeyMatches(state, walkX, walkZ, rockWalkRadius, rockBucket) && !ridesRock) {
     if (toleration === true && !hasLiveRockDisc) {
       _meshRockScratch.length = 0;
     } else {
@@ -694,6 +683,16 @@ function appendNearbyLedgerRows(state, out) {
   if (!ctx) return;
   for (let i = 0; i < _meshRockScratch.length; i++) _appendLedgerRockRow(_meshRockScratch[i], ctx, out);
   for (let i = 0; i < _meshFarScratch.length; i++) _appendLedgerFarRow(_meshFarScratch[i], ctx, out);
+}
+
+// The worker picture owns a separate live journal and field layer. Reuse the
+// normal far ledger disc and admission verdict without collecting either layer.
+export function collectNearbyFarPresentationRows(state, out = []) {
+  out.length = 0;
+  const ctx = _nearbyLedgerRowsContext(state, null, true);
+  if (!ctx) return null;
+  for (let i = 0; i < _meshFarScratch.length; i++) _appendLedgerFarRow(_meshFarScratch[i], ctx, out);
+  return out;
 }
 
 // Driver-side warm step for the chunked collect: the memo-miss refill inside

@@ -1,3 +1,4 @@
+import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../runtime/requiredCombatOutcomes.js';
 import { HELIOS_CLAIM_OPENING, heliosClaimVisualEpoch } from './heliosClaimOpening.js';
 import { richSeamOpportunityReadout } from './fieldDepletion.js';
 import { getPresentationRecipe } from '../presentation/cueRecipes.js';
@@ -168,9 +169,9 @@ export const presentationOrchestrator = {
       this.bus.on('tether:releaseRated', (payload) => this._onReleaseRated(payload || {})),
       this.bus.on('massline:releaseValidated', (payload) => this._onMasslineReleaseValidated(payload || {})),
       this.bus.on('combat:damage', (payload) => this._onCombatDamage(payload || {}), { presentation: true }),
-      this.bus.on('ai:telegraph', (payload) => this._onDoctrineTelegraph(payload || {})),
+      this.bus.on('ai:telegraph', (payload) => this._onDoctrineTelegraph(payload || {}), { committedPresentation: true }),
       this.bus.on('ai:counterTether', (payload) => this._onCounterTether(payload || {})),
-      this.bus.on('ai:doctrinePhase', (payload) => this._onDoctrinePhase(payload || {})),
+      this.bus.on('ai:doctrinePhase', (payload) => this._onDoctrinePhase(payload || {}), { committedPresentation: true }),
       this.bus.on('ai:flee', (payload) => this._onDoctrineWithdraw(payload || {})),
       // CW-TELLS (INV-21 item 5): the Enemy Mind's decisions speak through the same cue
       // family as doctrine telegraphs — the mind becomes legible instead of debug-only.
@@ -421,8 +422,12 @@ export const presentationOrchestrator = {
     const doctrineId = payload.doctrineId || null;
     if (sourceId == null || targetId == null || !isLiveDoctrineId(doctrineId)) return;
     const grammar = grammarForDoctrine(doctrineId);
-    const source = this.state && this.state.entities && this.state.entities.get(sourceId);
-    const enriched = { ...payload, position: source && source.pos || payload.position || null };
+    const exact = isRequiredDoctrineDangerTell(payload, this.state?.playerId);
+    if (exact && doctrineTellPresentationTick(this.state, payload) > payload.tick + payload.durationTicks) return;
+    const current = this.state?.entities?.get(sourceId);
+    const source = exact ? resolveDoctrineDangerTellSource(this.state, payload) : current;
+    const enriched = { ...payload, position: source?.pos ?? payload.position ?? null,
+      ...(exact ? { direction: { x: payload.targetX - source.pos.x, z: payload.targetZ - source.pos.z } } : {}) };
     const cycle = {
       sourceId, targetId, doctrineId, grammar,
       actionEmitted: false,
@@ -430,9 +435,12 @@ export const presentationOrchestrator = {
       breakEmitted: false,
       withdrawEmitted: false,
       lastPhase: payload.phase || null,
-      startedTick: currentTick(this.state),
+      startedTick: exact ? payload.tick : currentTick(this.state),
+      dangerTell: exact ? payload : null,
     };
-    this._doctrineCycles.set(sourceId, cycle);
+    if (!exact || !current || current.occupantGeneration === payload.sourceGeneration) {
+      this._doctrineCycles.set(sourceId, cycle);
+    }
     const common = {
       sourceEvent: 'ai:telegraph',
       sourceId,
@@ -467,11 +475,13 @@ export const presentationOrchestrator = {
     const sourceId = payload.entityId ?? payload.sourceId ?? null;
     const cycle = sourceId == null ? null : this._doctrineCycles.get(sourceId);
     if (!cycle || cycle.doctrineId !== payload.doctrineId || cycle.targetId !== payload.targetId) return;
+    const end = isDoctrineDangerTellEnd(payload, this.state?.playerId);
+    if (end && (!cycle.dangerTell || !doctrineDangerTellEnds(cycle.dangerTell, payload))) return;
     const stage = doctrinePhaseStage(cycle.doctrineId, payload.phase);
     cycle.lastPhase = payload.phase || cycle.lastPhase;
     if (stage === 'break' && !cycle.breakEmitted) {
       cycle.breakEmitted = true;
-      const source = this.state && this.state.entities && this.state.entities.get(sourceId);
+      const source = end ? resolveDoctrineDangerTellSource(this.state, payload) : this.state?.entities?.get(sourceId);
       this._emitCue('combat.doctrine.break', { ...payload, position: source && source.pos || payload.position || null }, {
         sourceEvent: 'ai:doctrinePhase',
         sourceId,

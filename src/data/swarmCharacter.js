@@ -187,6 +187,17 @@ export function swarmCharacterFor(enemyId) {
   return null;
 }
 
+export function swarmCharacterStamp(row) {
+  return {
+    silhouette: row.silhouette,
+    scale: row.scale,
+    hue: row.hue,
+    tier: row.tier,
+    abilityId: row.abilityId,
+    tellId: row.tellId,
+  };
+}
+
 /** The brood surface row for a swarmBrood family id, or null. Pure. */
 export function swarmBroodCharacterFor(familyId) {
   if (typeof familyId !== 'string') return null;

@@ -338,7 +338,7 @@ export function deserializeResourceBodyBag(data, opts = {}) {
   return normalizeResourceBodyBag(data, opts);
 }
 
-// Derive protection at the compaction boundary from the actual live or saved job bag.
+// Derive protection from the actual live or saved job bag.
 // This is not written onto the resource and disappears as soon as the job is released.
 function resourceRetentionOptions(bag, opts) {
   if (opts.activeResourceBodyIds instanceof Set) return opts;
@@ -358,6 +358,10 @@ function resourceRetentionOptions(bag, opts) {
         && (record.sourceSeed ?? null) === (source.sourceSeed ?? null)) ids.add(record.recordId);
   }
   return { ...opts, activeResourceBodyIds: ids };
+}
+
+export function resourceBodyHasActiveBooking(bag, record, opts = {}) {
+  return resourceRetentionOptions(bag, opts).activeResourceBodyIds?.has(record.recordId) === true;
 }
 
 export function captureResourceBodyRecord(entity, opts = {}) {

@@ -463,15 +463,12 @@ const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   thrust: 'forward',            // Thrust until speed passes forty.
   tether: (state, line) => latchTaughtLine(state, line),
   'tether:target:acquired': (state, line) => latchTaughtLine(state, line),
-  // SEED-ST-05 — "Hold tether to reel" taught only the modifier, so a stranger holding just the
-  // tether key reels nothing. The first-hold line names the whole chord: the hold that gives line
-  // control and the two axis ends that reel, all live labels.
+  // Holding the Line reels in. Reverse with the Line held pays it out.
   'tether:tether:latched': (state) => {
     const hold = verbBindingLabel(state, 'tether');
     if (!hold) return null;
-    const reelIn = verbBindingLabel(state, 'forward');
     const reelOut = verbBindingLabel(state, 'reverse', undefined, { keyboardFallback: false });
-    return `Winch in. Hold ${hold} — ${reelIn || 'forward'} reels in${reelOut ? `, ${reelOut} pays out` : ''}.`;
+    return `Winch in. Hold ${hold} to reel in${reelOut ? ` or hold ${reelOut} with it to pay out` : ''}.`;
   },
   raid: (state) => {
     const latch = taughtLatchKey(state);
@@ -479,9 +476,7 @@ const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   },
   'raid:raid:latched': (state, line) => {
     const device = state?.input?.promptDevice || getPromptDevice();
-    let action = MOUSE_ACTION_LABELS.tether;
-    if (device === 'touch') action = 'Flick';
-    else if (device === 'gamepad') action = verbBindingLabel(state, 'tether', device, { keyboardFallback: false });
+    const action = device === 'touch' ? 'Flick' : taughtLatchKey(state, device);
     return action ? `${line} (${action})` : line;
   },
   burst: 'fire',                // Fire a short burst into the raider.
@@ -2183,10 +2178,12 @@ export const onboarding = {
     ob.beatAction = taughtVerbLine(this.state, beat.key, beat.line);
     this._enterBeat(beat);
     const waypoint = this.state.nav && this.state.nav.waypoint;
+    // The tracked line is the plain verb: the tether's own authored line also counts, so the
+    // first latch still recognizes its own waypoint when the beat speaks the taught key.
     const persistentObjectiveOwnsLine = !!(waypoint && waypoint.onboarding
       && (String(waypoint.reason || '').trim() === String(ob.beatAction || '').trim()
         || (beat.key === 'tether'
-          && String(waypoint.reason || '').trim() === `Optional: ${String(ob.beatAction || '').trim()}`)));
+          && String(waypoint.reason || '').trim() === String(beat.line || '').trim())));
     this._sayTutorial(ob.beatAction, { visual: !persistentObjectiveOwnsLine });
     this._refreshBeatPanel();
   },
@@ -3641,9 +3638,10 @@ export const onboarding = {
     }
     if (device === 'gamepad' || !massline2Flag('throw')) return rescueBeatLine(key);
     if (device === 'touch') return 'Flick the rock toward the wreck.';
-    return releaseAssistMode(st) === 'arm'
-      ? 'Aim at the wreck. Hold RMB to throw.'
-      : 'Aim at the wreck. Tap RMB to throw.';
+    const lineKey = taughtLatchKey(st, device);
+    if (!lineKey) return rescueBeatLine(key);
+    const gesture = releaseAssistMode(st) === 'arm' ? 'Hold' : 'Tap';
+    return `Aim at the wreck. ${gesture} ${lineKey} to throw.`;
   },
 
   // The marker identity stays beat-stable while onboarding owns nav; active player courses win.
@@ -5964,7 +5962,7 @@ export const onboarding = {
     }
 
     if (this._titleEl) {
-      const line = tetherYields ? 'Optional: practice Massline on the derelict.' : beat ? (beat.line || '') : '';
+      const line = tetherYields ? 'Practice Massline on the derelict.' : beat ? (beat.line || '') : '';
       // Keep textContent in sync for beat tests while hiding the duplicate verb from the visual and
       // assistive trees. The one transient tutorial line already routes through _sayTutorial().
       if (this._titleEl.textContent !== line) this._titleEl.textContent = line;
@@ -6042,11 +6040,13 @@ function onboardingRandom(state) {
 }
 
 function masslineThrowHint(state) {
-  const mode = state && state.settings && state.settings.gameplay
-    && state.settings.gameplay.masslineReleaseAssist;
-  if (mode === 'snap') return 'Tap RIGHT MOUSE near the white diamond to snap the release.';
-  if (mode === 'off') return 'Tap RIGHT MOUSE to release on the current vector.';
-  return 'Hold RIGHT MOUSE; release waits for the white diamond.';
+  const device = state?.input?.promptDevice || getPromptDevice();
+  if (device === 'touch') return 'Flick toward the target to release.';
+  const key = taughtLatchKey(state, device) || 'the Line';
+  const mode = releaseAssistMode(state);
+  if (mode === 'snap') return `Tap ${key} when the throw cue lights.`;
+  if (mode === 'off') return `Tap ${key} to release on the current vector.`;
+  return `Hold ${key} for automatic release when the throw cue lights.`;
 }
 
 // The mass the line actually feels: the physics body's authored mass, else the record's.

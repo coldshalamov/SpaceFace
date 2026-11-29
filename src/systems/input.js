@@ -1,5 +1,7 @@
 import { isPlayerSaucer } from '../data/saucer.js';
+import { createInputEdgeBuffer, BUFFERED_FLIGHT_VERBS } from './inputEdgeBuffer.js';
 import { projectSaucerControls } from '../core/flight/saucerControl.js';
+import { createFlightActionLedger } from '../runtime/flightActionLedger.js';
 // Input system: samples keyboard + mouse, projects the cursor to the world plane, and writes
 // state.input each tick. THREE control schemes, picked by settings.gameplay.controlScheme
 // ('pilot' default | 'helm-assist' | 'classic'):
@@ -22,10 +24,8 @@ import { projectSaucerControls } from '../core/flight/saucerControl.js';
 //   mouse aims weapons independently, LMB fires. The arrow cluster keeps the same flight split:
 //   bare ←/→ yaw, W/↑ + ←/→ strafe.
 //
-//   ALL schemes: RMB mining beam (group 2) · Shift boost/dash · X countermeasure · G auto-target
-//   toggle (owned by autoTargetAssist — guns lead the lock and relative motion becomes a dynamic combat stick) ·
-//   Space/F Massline (tap latch/cut, hold line control) · Q charge throw (helm) · R detonate
-//   charges · C scanner pulse · V cruise.
+//   ALL schemes: G mining beam (group 2) · Shift boost/dash · X full stop ·
+//   F Massline (tap to latch or release, hold for line control) · C scanner pulse.
 //   New verbs land on state.input.actions.* as edge-triggered flags (the LOCKED input contract in
 //   BUILD_PLAN_2_0 §0) — consumer systems (tetherGameplay, impulseCharges, scanner, cruise) read
 //   them; input never calls those systems directly.
@@ -48,6 +48,7 @@ import {
   createGamepad,
   normalizePadCurve,
   normalizePadSensitivity,
+  sampleGamepadFrame,
   shapePadAxis,
   shapePadVector,
 } from './gamepad.js';
@@ -56,7 +57,7 @@ import { createMasslineInputGrammar } from './masslineInputGrammar.js';
 import { wrapAngle } from '../core/rng.js';
 import { massline2Flag, travelFlag } from '../data/featureFlags.js';
 import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
-import { isThrowArmPayload } from './masslineThrow.js';
+import { isThrowArmPayload, releaseAssistMode } from './masslineThrow.js';
 import { isBeamTargetEligible } from './miningBeamTargetingRead.js';
 import { interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
@@ -274,7 +275,7 @@ function stepTravelLatch(host, state, inp, dt, lineOwnsAxis = false) {
 // each: 1 PULL · 2 SHOVE · 3 PIN · 4 BOMB · 5 RIG. The rank on the HUD (powerRail.js / the ORRERY
 // Cluster's ordnance crescent) reads the same five in the same order, so the shelf is one hotbar.
 // G18-02: the digits are the only power seats — the old letter aliases moved to the wheel, and
-// the Line is RMB (its old Digit3 alias went to Pin).
+// the Line has its own key outside the power row.
 //
 // The old verb names are still the internal action flags the owners consume; input turns each
 // power press into them below. They are also lookup aliases (see binding()), so every surface
@@ -285,7 +286,7 @@ function stepTravelLatch(host, state, inp, dt, lineOwnsAxis = false) {
 // modals (`modalInputActive`) — the same slot-claim contract the rail was designed around.
 const VERB_BINDINGS = {
   // G18-02 one set of keys: six inputs are the taught set — WASD move, mouse aim, LMB fire,
-  // F/RMB for the Line, Shift to boost, 1–5 for powers (E interact, M map stay UI-owned). Other verbs
+  // F for the Line, Shift to boost, 1–5 for powers (E interact, M map stay UI-owned). Other verbs
   // ships unbound by default and lives on the one context wheel held on Q (hold-Y on a pad);
   // each is still rebindable, so a player who wants a dedicated key can put one back.
   contextWheel:   ['KeyQ'],   // hold: the overflow wheel — tap slices are edges, level slices latch
@@ -347,8 +348,7 @@ const DEFAULT_BINDINGS = {   // CLASSIC scheme (1.x) + the new verbs
   reelIn:  [],
   reelOut: [],
   ...VERB_BINDINGS,
-  // Mouse buttons (LMB=fire, RMB=the Line) are not remappable in this pass — they're ergonomic
-  // constants. Keyboard equivalents ARE remappable.
+  // LMB fires; keyboard bindings are remappable.
 };
 
 const HELM_BINDINGS = {      // HELM ASSIST: mouse owns the nose, so A/D stay strafe here
@@ -468,7 +468,7 @@ const ARROW_WORDS = Object.freeze({
 });
 
 /** Mouse buttons are not remappable; empty `fire` still means the left mouse button. */
-export const MOUSE_ACTION_LABELS = Object.freeze({ fire: 'LMB', tether: 'RMB' });
+export const MOUSE_ACTION_LABELS = Object.freeze({ fire: 'LMB' });
 
 /** Flight actions the default route teaches. Interface keys live in `src/ui/bindings.js`. */
 export const TAUGHT_FLIGHT_ACTIONS = Object.freeze([
@@ -540,7 +540,7 @@ export function formatBindingCode(code, { arrows = 'glyph' } = {}) {
   if (code === 'Pause') return 'Pause';
   if (code === 'ContextMenu') return 'Menu';
   if (code === 'Mouse0' || code === 'mouse0') return MOUSE_ACTION_LABELS.fire;
-  if (code === 'Mouse2' || code === 'mouse2') return MOUSE_ACTION_LABELS.tether;
+  if (code === 'Mouse2' || code === 'mouse2') return 'RMB';
   // Last resort is never the raw DOM code: strip the mechanical prefix and split the camel case
   // ('NumpadEnter' never reaches here, 'IntlRo' → 'Ro', 'LaunchApp1' → 'Launch App').
   return code.replace(/^(Key|Digit|Numpad)/, '').replace(/([a-z])([A-Z])/g, '$1 $2') || code;
@@ -548,14 +548,12 @@ export function formatBindingCode(code, { arrows = 'glyph' } = {}) {
 
 /**
  * The label every HUD / help / prompt surface must print for a flight action.
- * Empty `fire` is LMB and empty `tether` is RMB (the mouse buttons are not remappable);
- * a key rebound onto the Line overrides the RMB label, same as a fire key.
+ * An empty `fire` binding still has its fixed left mouse button.
  */
 export function resolveActionLabel(state, action, { sep = '/', arrows = 'glyph', empty = '' } = {}) {
   const codes = binding(state, action);
   if (!codes.length) {
     if (action === 'fire') return MOUSE_ACTION_LABELS.fire;
-    if (action === 'tether') return MOUSE_ACTION_LABELS.tether;
     return empty;
   }
   if (codes.length === 2 && codes.includes('ShiftLeft') && codes.includes('ShiftRight')) return 'Shift';
@@ -666,7 +664,7 @@ function applyFlightKeyTransition(keys, nextKeys) {
 
 // Verbs that must not collapse into the key map. Movement stays on the map itself.
 const SAMPLED_EDGE_ACTIONS = new Set([
-  'tether', 'pull', 'shove', 'pin', 'bomb', 'rig', 'scanPulse', 'cruise', 'deployBeacon',
+  'tether', 'fire', 'pull', 'shove', 'pin', 'bomb', 'rig', 'scanPulse', 'cruise', 'deployBeacon',
   'cycleBomb', 'cloak', 'travelBurn', 'jettisonLot', 'deployShieldPylon',
 ]);
 
@@ -740,32 +738,66 @@ function resetHoldToggleLatches(latches, edges) {
 const KEY_EDGE_CAP = 64;
 // Touch snapshots can include a whole tap between fixed steps. Preserve discrete action presses
 // in the same bounded queue as keyboard edges; their final held levels alone cannot carry a tap.
-const SAMPLED_TOUCH_PRESS_ACTIONS = new Set([...POWER_VERBS, 'deployShieldPylon', 'scanPulse']);
+const SAMPLED_TOUCH_PRESS_ACTIONS = new Set([...POWER_VERBS, 'fire', 'deployShieldPylon', 'scanPulse']);
 
 function flightEdgeQueue(host) {
   return host._keyEdgeQueue || (host._keyEdgeQueue = []);
 }
 
+function rejectFlightEdge(host, edge, reason) {
+  host._flightActions?.reject(edge.actionSequence, host.state?.tick ?? 0, reason);
+}
+
+function clearFlightEdges(host, reason) {
+  if (!host._keyEdgeQueue) return;
+  for (const edge of host._keyEdgeQueue) rejectFlightEdge(host, edge, reason);
+  host._keyEdgeQueue.length = 0;
+}
+
+function issueFlightEdge(host, edge) {
+  const targetId = edge.attachment?.targetId ?? edge.tetherPreview?.selected?.targetId ?? null;
+  const targetGeneration = edge.attachment?.targetGeneration
+    ?? edge.tetherPreview?.selected?.occupantGeneration ?? null;
+  return host._flightActions?.issue({
+    action: edge.action, pressed: edge.pressed, source: edge.source || 'keyboard',
+    capturedAt: edge.capturedAt ?? null, targetId, targetGeneration,
+  });
+}
+
+function faultFlightActions(host, message) {
+  host._flightEdgeFault = new RangeError(message);
+  host.releaseHeldControls?.('input-overflow');
+}
+
+function appendFlightEdge(host, edge) {
+  if (host._flightEdgeFault) return false;
+  const queue = flightEdgeQueue(host);
+  edge.actionSequence = issueFlightEdge(host, edge);
+  if (queue.length === KEY_EDGE_CAP || edge.actionSequence === 0) {
+    rejectFlightEdge(host, edge, 'input-overflow');
+    faultFlightActions(host, `Flight action capacity exceeded at ${edge.action}`);
+    return false;
+  }
+  queue.push(edge);
+  return true;
+}
+
 /**
  * One keyboard transition in the order it was sampled. Repeat packets and a press that
- * started under a modal, text field, or button are not flight edges. timeStamp is ignored.
+ * started under a modal, text field, or button are not flight edges.
  */
 export function applyFlightKeyEvent(host, event = {}) {
-  if (!host || !host._keys) return false;
+  if (!host || !host._keys || host._flightEdgeFault) return false;
   const code = event.code;
   if (typeof code !== 'string' || code.length === 0) return false;
   const keys = host._keys;
   const pressed = event.pressed === true;
   const blocked = event.blocked === true;
   const swallowed = host._swallowedFlightKeys || (host._swallowedFlightKeys = Object.create(null));
-  // Repeats are not edges. A held movement key still has to mark the keyboard live, or a
-  // quiet pad steals the helm for the rest of the hold. One repeat is an edge: a key the
-  // game holds UP that the OS keeps repeating is a key released under blur (focus loss
-  // clears held controls) and still physically down — the refocused window only ever sees
-  // repeats for it, so the repeat re-arms it as the press it is. Ruling 2026-11-21: a key
-  // still held works again without re-pressing.
+  // A held movement key can resume after blur. Discrete actions need a new press to
+  // sample the current input context and displayed target or attachment.
   const repeatRearmsHeldKey = pressed && event.repeat === true && !blocked
-    && !swallowed[code] && !keys[code];
+    && !swallowed[code] && !keys[code] && !SAMPLED_EDGE_ACTIONS.has(actionForCode(host.state, code));
   if (pressed && event.repeat === true && !repeatRearmsHeldKey) {
     if (!blocked && !swallowed[code]) host._kbmActivityPending = true;
     return false;
@@ -789,33 +821,69 @@ export function applyFlightKeyEvent(host, event = {}) {
   const action = actionForCode(host.state, code);
   if (!SAMPLED_EDGE_ACTIONS.has(action)) return true;
   if (!pressed && action !== 'tether') return true;
-  const queue = flightEdgeQueue(host);
-  const edge = { code, pressed, action };
-  if (pressed && action === 'tether' && event.tetherPreview) edge.tetherPreview = event.tetherPreview;
-  queue.push(edge);
-  if (queue.length > KEY_EDGE_CAP) queue.splice(0, queue.length - KEY_EDGE_CAP);
-  return true;
+  const edge = { code, pressed, action, capturedAt: event.capturedAt };
+  if (action === 'tether') {
+    const downTimes = host._lineKeyDownTimes || (host._lineKeyDownTimes = Object.create(null));
+    const timeStamp = event.timeStamp;
+    if (pressed) {
+      edge.attachment = event.tetherAttachment === undefined
+        ? captureLineIdentity(host.state) : event.tetherAttachment;
+      edge.pressWallMs = event.pressWallMs;
+      downTimes[code] = { timeStamp, attachment: edge.attachment };
+      if (event.tetherPreview) edge.tetherPreview = event.tetherPreview;
+    } else {
+      const down = downTimes[code];
+      if (Number.isFinite(down?.timeStamp) && Number.isFinite(timeStamp) && timeStamp >= down.timeStamp) {
+        edge.pressS = (timeStamp - down.timeStamp) / 1000;
+      }
+      edge.attachment = down?.attachment;
+      delete downTimes[code];
+    }
+  }
+  // T15: a discrete verb pressed while flight input is momentarily neutralized (dock beat,
+  // overlay transition) is buffered for a short window instead of dying silently — it replays
+  // the first tick flight owns input again. The clock is simTime: deterministic, never wall.
+  if (pressed && BUFFERED_FLIGHT_VERBS.includes(action) && host.state
+      && shouldNeutralizeFlightInput(host.state, modalInputActive())) {
+    const nowS = Number.isFinite(host.state.simTime) ? host.state.simTime : 0;
+    if (!host._edgeBuffer) host._edgeBuffer = createInputEdgeBuffer();
+    host._edgeBuffer.record(action, nowS, code);
+    return true;
+  }
+  return appendFlightEdge(host, edge);
 }
 
 // Touch power and pylon presses share the bounded sampled queue with keys. A worker can drain
 // both the tap and its neutral frame before stepping; the final hold alone loses that tap.
-function discardSampledTouchPresses(host, action = null) {
+function discardDeviceFlightEdges(host, source, reason, action = null) {
   const queue = host._keyEdgeQueue;
   if (queue) for (let i = queue.length - 1; i >= 0; i--) {
     const edge = queue[i];
-    if (edge.source === 'touch' && (action == null || edge.action === action)) queue.splice(i, 1);
+    if (edge.source === source && (action == null || edge.action === action)) {
+      rejectFlightEdge(host, edge, reason);
+      queue.splice(i, 1);
+    }
   }
+}
+
+function discardSampledTouchPresses(host, action = null) {
+  discardDeviceFlightEdges(host, 'touch', 'touch-canceled', action);
 }
 
 function takeSampledPress(host, state, action) {
   const queue = host._keyEdgeQueue;
   if (!queue || queue.length === 0 || action === 'tether') return false;
   for (let i = queue.length - 1; i >= 0; i--) {
-    if (queue[i].source === 'touch' && queue[i].sector !== state.world?.currentSectorId) queue.splice(i, 1);
+    const edge = queue[i];
+    if (edge.source === 'touch' && edge.sector !== state.world?.currentSectorId) {
+      rejectFlightEdge(host, edge, 'sector-changed');
+      queue.splice(i, 1);
+    }
   }
   const index = queue.findIndex((edge) => edge.pressed && edge.action === action);
   if (index < 0) return false;
-  queue.splice(index, 1);
+  const [edge] = queue.splice(index, 1);
+  host._flightActions?.take(edge.actionSequence, state.tick);
   return true;
 }
 
@@ -837,18 +905,22 @@ function takeOldestTetherEdge(host, state) {
   for (let i = queue.length - 1; i >= 0; i--) {
     const edge = queue[i];
     if (edge.action === 'tether' && edge.source === 'touch' && edge.sector !== state.world?.currentSectorId) {
+      rejectFlightEdge(host, edge, 'sector-changed');
       queue.splice(i, 1);
     }
   }
   const index = queue.findIndex((edge) => edge.action === 'tether');
   if (index < 0) return null;
-  return queue.splice(index, 1)[0];
+  const [edge] = queue.splice(index, 1);
+  host._flightActions?.take(edge.actionSequence, state.tick);
+  return edge;
 }
 
 // Focus loss releases keys that are still down. Drop only the unmatched press for those
 // keys so the hold cannot latch after the window is gone. A tap that already released
 // stays queued and still reaches the next sim step.
-function dropUnreleasedHeldEdges(queue, keys) {
+function dropUnreleasedHeldEdges(host, keys, reason) {
+  const queue = host._keyEdgeQueue;
   if (!queue || queue.length === 0 || !keys) return;
   const lastPress = Object.create(null);
   for (let i = 0; i < queue.length; i += 1) {
@@ -866,7 +938,10 @@ function dropUnreleasedHeldEdges(queue, keys) {
   const skip = new Set(drop);
   let write = 0;
   for (let i = 0; i < queue.length; i += 1) {
-    if (skip.has(i)) continue;
+    if (skip.has(i)) {
+      rejectFlightEdge(host, queue[i], reason);
+      continue;
+    }
     queue[write] = queue[i];
     write += 1;
   }
@@ -945,7 +1020,8 @@ function neutralAutoTargetVector() {
 export function shouldNeutralizeFlightInput(state, modalActive = false) {
   const stack = state && state.ui && state.ui.screenStack;
   return !state || state.mode !== 'flight' || !!(stack && stack.length)
-    || modalActive === true || !!(state.input && state.input.blocked);
+    || modalActive === true || !!(state.input && state.input.blocked) || state.render?.contextRecovery?.simPaused === true
+    || state.render?.workerPictureRecovering === true;
 }
 
 function writeAutoTargetVector(
@@ -1074,53 +1150,125 @@ function findPadAimAssistTarget(host, state, player, stickAngle) {
 // path (descriptors shipped to the sim's realm via ingestLaneDomEvent). Field
 // names are the wire contract. `uiCommand`/`offCanvas`/`neutralize` are computed
 // on the realm that owns the DOM — the sim realm replays them verbatim.
-export function flightKeyDownDescriptor(state, e) {
+const EMPTY_SUBMITTED_LINE_PREVIEW = Object.freeze({
+  submittedPicture: true, selected: null, aim: Object.freeze({ active: false }),
+});
+
+function captureLineIdentity(state) {
+  const line = activePlayerLine(state);
+  if (line?.targetId == null) return null;
+  const attachment = state.combat?.attachments?.byId?.[line.attachmentId];
+  const sourceId = attachment?.ownerId ?? line.sourceId ?? state.playerId;
+  return {
+    targetId: line.targetId, attachmentId: line.attachmentId, sourceId,
+    sourceGeneration: attachment?.ownerGeneration ?? state.entities?.get?.(sourceId)?.occupantGeneration,
+    targetGeneration: attachment?.targetGeneration ?? state.entities?.get?.(line.targetId)?.occupantGeneration,
+  };
+}
+
+export function displayedPlayerLine(state) {
+  const committed = state?.render?.combatLine;
+  return committed?.managed === true ? committed.tether : activePlayerLine(state);
+}
+
+export function captureDisplayedLineIdentity(state) {
+  const picture = state?.render?.workerPicture;
+  if (picture) return picture.receipt?.lineFrame?.attachment ?? null;
+  const line = displayedPlayerLine(state);
+  if (state?.render?.combatLine?.managed !== true) return captureLineIdentity(state);
+  if (!line) return null;
+  const { attachmentId, sourceId, sourceGeneration, targetId, targetGeneration, worldEpoch, remote } = line;
+  return { attachmentId, sourceId, sourceGeneration, targetId, targetGeneration, worldEpoch, remote };
+}
+
+function eventCaptureWallMs(event) {
+  const origin = globalThis.performance?.timeOrigin;
+  return event.isTrusted === true && Number.isFinite(origin) && Number.isFinite(event.timeStamp)
+    ? origin + event.timeStamp : null;
+}
+
+export function flightKeyDownDescriptor(state, e, aimSample) {
   const d = {
     type: 'keydown',
     code: eventCode(e),
     pressed: true,
     repeat: e.repeat === true,
-    blocked: modalInputActive() || isTextEntryTarget(e.target) || isUiCommandTarget(e.target),
+    timeStamp: e.timeStamp,
+    capturedAt: eventCaptureWallMs(e),
+    blocked: modalInputActive() || isTextEntryTarget(e.target) || isUiCommandTarget(e.target)
+      || state?.render?.contextRecovery?.simPaused === true || state?.render?.workerPictureRecovering === true,
   };
-  const preview = state?.masslineAcquisition;
-  const selected = preview?.selected;
-  // A keyboard press commits the same named body the presentation can show. Keep
-  // the identity on that edge through any later worker steps or cursor projections.
-  if (!d.blocked && !d.repeat && !e.ctrlKey && !state?.player?.tether?.active
-      && selected?.targetId != null && selected.occupantGeneration != null
-      && Number.isFinite(preview.validUntil) && actionForCode(state, d.code) === 'tether') {
-    d.tetherPreview = {
-      id: preview.id,
-      validUntil: preview.validUntil,
-      selected: {
-        targetId: selected.targetId,
-        occupantGeneration: selected.occupantGeneration,
-        status: selected.status,
-        reason: selected.reason,
-        context: selected.context,
-      },
-    };
+  if (!d.blocked && !d.repeat && actionForCode(state, d.code) === 'tether') {
+    d.tetherAttachment = captureDisplayedLineIdentity(state);
+    if (d.capturedAt !== null) d.pressWallMs = d.capturedAt;
+    if (!d.tetherAttachment) {
+      // An empty submission is also authoritative for the press. Preserve it across the input lane.
+      if (massline2Flag('enabled') && typeof state?.render?.getSubmittedLineMark === 'function') {
+        d.tetherPreview = state.render.getSubmittedLineMark() ?? EMPTY_SUBMITTED_LINE_PREVIEW;
+        return d;
+      }
+      const preview = aimSample === undefined ? state?.masslineAcquisition : null;
+      const input = state?.input;
+      const aim = (typeof aimSample === 'function' ? aimSample() : aimSample) || (input?.aimWorld && {
+        ...input.aimWorld,
+        active: (input.aimIntentActive ?? input.pointerScreen?.active === true)
+          && !(input.autoFire && input.autoAim?.targetId != null),
+      });
+      d.tetherPreview = {
+        ...preview,
+        selected: preview?.selected ? { ...preview.selected } : null,
+        aim: Number.isFinite(aim?.x) && Number.isFinite(aim?.z) ? { ...aim } : { active: false },
+      };
+    }
   }
   return d;
 }
 
-// The presenting picker and the flight adapter share this exact DOM press.
-// Nothing is left in state for a later click or a resumed save to inherit.
-const servicePicksByPress = new WeakMap();
-
-export function recordMouseDownServicePick(event, targetId, occupantGeneration) {
-  if (!Number.isSafeInteger(targetId) || !Number.isSafeInteger(occupantGeneration)) return;
-  servicePicksByPress.set(event, { targetId, occupantGeneration });
+export function flightKeyUpDescriptor(event) {
+  return { type: 'keyup', code: eventCode(event), pressed: false,
+    timeStamp: event.timeStamp, capturedAt: eventCaptureWallMs(event) };
 }
 
 export function flightMouseDownDescriptor(event, canvas, pointer) {
-  const servicePick = servicePicksByPress.get(event);
   return {
     ...pointer,
     type: 'mousedown',
     offCanvas: !!(canvas && event.target !== canvas),
     button: event.button,
-    ...(servicePick ? { servicePick } : {}),
+    capturedAt: eventCaptureWallMs(event),
+  };
+}
+
+export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDown, onCanvasChanged, suppressContextMenu }) {
+  let disposed = false;
+  const mouseDown = (event) => {
+    onMouseDown(event, canvas);
+    if (event.button === 1 && typeof event.preventDefault === 'function') event.preventDefault();
+  };
+  const contextMenu = (event) => event.preventDefault();
+  const attach = () => {
+    const surface = canvas || windowTarget;
+    surface.addEventListener?.('mousedown', mouseDown);
+    if (suppressContextMenu) surface.addEventListener?.('contextmenu', contextMenu);
+  };
+  const detach = () => {
+    const surface = canvas || windowTarget;
+    surface.removeEventListener?.('mousedown', mouseDown);
+    if (suppressContextMenu) surface.removeEventListener?.('contextmenu', contextMenu);
+  };
+  // Keep the binding on the node so Orrery's non-bubbling redispatch also reaches flight input.
+  attach();
+  const off = bus?.on?.('render:canvas-replaced', ({ previousCanvas, canvas: replacement }) => {
+    if (disposed || previousCanvas !== canvas || !replacement || replacement === canvas) return;
+    detach();
+    canvas = replacement;
+    onCanvasChanged?.(canvas);
+    attach();
+  });
+  return () => {
+    disposed = true;
+    if (typeof off === 'function') off();
+    detach();
   };
 }
 
@@ -1130,12 +1278,28 @@ export function domKeyEvent(host, d = {}) {
     pressed: d.pressed === true,
     repeat: d.repeat === true,
     blocked: d.blocked === true,
+    tetherAttachment: d.tetherAttachment,
     tetherPreview: d.tetherPreview,
+    pressWallMs: d.pressWallMs,
+    timeStamp: d.timeStamp,
+    capturedAt: d.capturedAt,
   });
 }
 
+function projectMouseAim(host, state) {
+  const mouse = state.settings?.controls?.mouse || {};
+  const sens = normalizePadSensitivity(mouse.sensitivity);
+  const ndc = host._aimNdc || (host._aimNdc = { x: 0, y: 0 });
+  ndc.x = host._ndc.x * sens;
+  ndc.y = host._ndc.y * sens * (mouse.invertY ? -1 : 1);
+  return host.helpers?.raycastToPlane
+    ? host.helpers.raycastToPlane(ndc, host._rayHit || (host._rayHit = { x: 0, z: 0 }))
+    : host._laneCursorProjection;
+}
+
 export function domPointerMoveEvent(host, d = {}) {
-  if (!host || !Number.isFinite(d.clientX) || !Number.isFinite(d.clientY)) return;
+  if (!host || host.state?.render?.workerPictureRecovering === true
+    || !Number.isFinite(d.clientX) || !Number.isFinite(d.clientY)) return;
   const geometry = centeredPointer();
   if (host.state && host.state.input && host.state.input.autoFire) {
     if (d.neutralize === true || d.uiCommand === true) return;
@@ -1175,30 +1339,19 @@ export function domPointerMoveEvent(host, d = {}) {
 }
 
 export function domMouseDownEvent(host, d = {}) {
-  if (!host) return;
+  if (!host || host.state?.render?.workerPictureRecovering === true) return;
   domPointerMoveEvent(host, d);
   if (d.offCanvas === true || (!host._canvas && d.uiCommand === true)) {
-    host._m0 = false; host._m1 = false; host._m2 = false;
-    host._throwLineAtPress = null;
-    host._pendingThrowLineAtPress = null;
-    host._pendingMouseLinePress = false;
+    host._m0 = false; host._m1 = false;
     return;
   }
-  if (d.button === 0) host._m0 = true;
-  if (d.button === 1) host._m1 = true;
-  if (d.button === 2 && host._m2 !== true) {
-    const line = host.state?.player?.tether;
-    // A captured service pick is selection-only while idle. If that pictured life
-    // retired on the way to the worker, this press still cannot latch a different body.
-    if (d.servicePick && !line?.active && !host.state?.player?.remoteMassline?.active) return;
-    host._m2 = true;
-    host._throwLineAtPress = line?.active && line.targetId != null
-      ? { targetId: line.targetId, attachmentId: line.attachmentId } : null;
-    host._pendingThrowLineAtPress = host._throwLineAtPress;
-    host._pendingMouseLinePress = true;
-    host._m2DownMs = mouseEventMs(d);
-    host._m2PressS = null;
+  if (d.button === 0) {
+    if (!host._m0 && d.neutralize !== true && d.uiCommand !== true) {
+      if (!appendFlightEdge(host, { action: 'fire', pressed: true, source: 'mouse', capturedAt: d.capturedAt })) return;
+    }
+    host._m0 = true;
   }
+  if (d.button === 1) host._m1 = true;
   host._kbmActivityPending = true;
 }
 
@@ -1206,24 +1359,23 @@ export function domMouseUpEvent(host, d = {}) {
   if (!host) return;
   if (d.button === 0) host._m0 = false;
   if (d.button === 1) host._m1 = false;
-  if (d.button === 2) {
-    host._m2 = false; host._throwLineAtPress = null;
-    // THROW-01: the real press length (event timestamps), carried to the release step.
-    if (Number.isFinite(host._m2DownMs)) {
-      const up = mouseEventMs(d);
-      host._m2PressS = Number.isFinite(up) && up >= host._m2DownMs ? (up - host._m2DownMs) / 1000 : null;
-    }
-    host._m2DownMs = null;
-  }
 }
 
-function mouseEventMs(d) {
-  return Number.isFinite(d && d.timeStamp) ? d.timeStamp : null;
+function activePlayerLine(state) {
+  const player = state?.player;
+  return player?.tether?.active ? player.tether : (player?.remoteMassline?.active ? player.remoteMassline : null);
 }
 
-function isCurrentMouseLine(line, tether) {
-  return !!line && !!tether?.active
-    && line.targetId === tether.targetId && line.attachmentId === tether.attachmentId;
+function isCurrentAttachment(line, tether, state) {
+  if (!line || !tether?.active || line.targetId !== tether.targetId || line.attachmentId !== tether.attachmentId) return false;
+  const attachment = state.combat?.attachments?.byId?.[line.attachmentId];
+  const sourceId = attachment?.ownerId ?? tether.sourceId ?? state.playerId;
+  const sourceGeneration = state.entities?.get?.(sourceId)?.occupantGeneration;
+  const targetGeneration = state.entities?.get?.(line.targetId)?.occupantGeneration;
+  return (line.sourceGeneration == null || (line.sourceId === sourceId && line.sourceGeneration === sourceGeneration
+    && line.sourceGeneration === (attachment?.ownerGeneration ?? sourceGeneration)))
+    && (line.targetGeneration == null || (line.targetGeneration === targetGeneration
+      && line.targetGeneration === (attachment?.targetGeneration ?? targetGeneration)));
 }
 
 export const input = {
@@ -1234,6 +1386,8 @@ export const input = {
       this.destroy();
     }
     this._initialized = true;
+    this._flightEdgeFault = null;
+    this._flightActions = createFlightActionLedger();
     this._inputContext = ctx;
     this.state = ctx.state;
     this.bus = ctx.bus;
@@ -1291,6 +1445,23 @@ export const input = {
     this._attachDomInputAdapter(keys);
   },
 
+  sampleLocalGamepadFrame(captureMode) {
+    const gp = this.gamepad;
+    if (!gp || typeof globalThis.navigator?.getGamepads !== 'function') return;
+    const state = this.state;
+    if (captureMode || !(state.timeScale > 0) || state.ui?.cargoPanelOpen || state.ui?.docked
+        || state.render?.flightVeilHoldsSim || shouldNeutralizeFlightInput(state, modalInputActive())) {
+      // Menus still poll their native pad for navigation and remapping while flight is fenced.
+      gp.clearLaneFrame();
+      gp.captureMode = captureMode;
+      return;
+    }
+    const frame = sampleGamepadFrame(false, { nativeHaptics: true });
+    if (gp.applyLaneFrame(frame, () => captureDisplayedLineIdentity(state)) === false) {
+      faultFlightActions(this, 'Gamepad input sample capacity exceeded');
+    }
+  },
+
   /**
    * simLane=worker: apply one DOM-event descriptor shipped from the main lane.
    * The descriptor is built by the same normalized functions the main adapter uses,
@@ -1323,8 +1494,7 @@ export const input = {
         this.releaseHeldControls('window-blur');
         break;
       case 'gestureCancel':
-        // worldObjectInteraction's main-side cancel call — the m2 gesture
-        // state lives on this (sim-owned) input system under the lane.
+        // worldObjectInteraction's main-side cancel call clears the selected world gesture.
         if (typeof this.cancelWorldObjectGesture === 'function') {
           this.cancelWorldObjectGesture(typeof d.reason === 'string' ? d.reason : 'lane');
         }
@@ -1364,8 +1534,11 @@ export const input = {
         this.applyWheelVerb(d);
         break;
       case 'gamepadFrame':
+        this._padLineSample = d.tetherAttachment;
         if (this.gamepad && typeof this.gamepad.applyLaneFrame === 'function') {
-          this.gamepad.applyLaneFrame(d.frame);
+          if (this.gamepad.applyLaneFrame(d.frame, d.tetherAttachment) === false) {
+            faultFlightActions(this, 'Gamepad input sample capacity exceeded');
+          }
         }
         if (this.state && this.state.input) {
           this.state.input.promptDevice = d.promptDevice === 'gamepad' || d.promptDevice === 'touch'
@@ -1392,10 +1565,8 @@ export const input = {
             } else if (d.frame?.active === false || !held) {
               quarantine[action] = false;
             } else if (!wasHeld[action] && !quarantine[action]) {
-              const queue = flightEdgeQueue(this);
-              queue.push({ action, pressed: true, source: 'touch',
-                sector: this.state.world?.currentSectorId });
-              if (queue.length > KEY_EDGE_CAP) queue.splice(0, queue.length - KEY_EDGE_CAP);
+              appendFlightEdge(this, { action, pressed: true, source: 'touch',
+                sector: this.state.world?.currentSectorId, capturedAt: d.capturedAt });
             }
           }
           if (d.frame?.active === false || d.frame?.cancelledRoles?.includes?.('tether')) {
@@ -1403,10 +1574,9 @@ export const input = {
           } else if (tetherWasHeld !== tetherHeld) {
             // The worker may apply several complete touch snapshots before one
             // fixed step. Keep both edges of a quick tap for the Line grammar.
-            const queue = flightEdgeQueue(this);
-            queue.push({ action: 'tether', pressed: tetherHeld, source: 'touch',
-              sector: this.state.world?.currentSectorId });
-            if (queue.length > KEY_EDGE_CAP) queue.splice(0, queue.length - KEY_EDGE_CAP);
+            appendFlightEdge(this, { action: 'tether', pressed: tetherHeld, source: 'touch',
+              attachment: d.tetherAttachment === undefined ? captureLineIdentity(this.state) : d.tetherAttachment,
+              sector: this.state.world?.currentSectorId, capturedAt: d.capturedAt });
           }
           if (d.frame?.active === false || d.frame?.cancelledRoles?.includes?.('stick')) {
             this._touchThrow = null;
@@ -1419,6 +1589,7 @@ export const input = {
         const length = Math.hypot(d.x, d.z);
         if (length > 0.001 && length < 2) {
           this._touchThrow = { targetId: d.targetId, attachmentId: d.attachmentId,
+            tetherAttachment: d.tetherAttachment,
             sector: this.state.world?.currentSectorId, x: d.x / length, z: d.z / length };
         }
         break;
@@ -1447,14 +1618,18 @@ export const input = {
     // Re-evaluate on resize (phone rotate / tablet dock) unless the player set an explicit choice.
     listen(windowTarget, 'resize', () => this.touch.autoDetect());
 
-    listen(windowTarget, 'keydown', (e) => domKeyEvent(this, flightKeyDownDescriptor(this.state, e)));
+    listen(windowTarget, 'keydown', (e) => domKeyEvent(this, flightKeyDownDescriptor(this.state, e, () => {
+      if (this.state.input?.aimFromStick) return null;
+      const hit = projectMouseAim(this, this.state);
+      return hit && { ...hit, active: this._screen.active === true
+        && !(this.state.input?.autoFire && this.state.input.autoAim?.targetId != null) };
+    })));
     // Physical releases must reach the owner even when a modal consumes the event below
     // window. Otherwise frozen menu ticks preserve a held thrust/fire command on resume.
     listen(windowTarget, 'keyup', (e) => {
-      domKeyEvent(this, { type: 'keyup', code: eventCode(e), pressed: false });
+      domKeyEvent(this, flightKeyUpDescriptor(e));
     }, { capture: true });
     listen(windowTarget, 'blur', () => this.releaseHeldControls('window-blur'));
-    const pointerSurface = this._canvas || windowTarget;
     const pointerDescriptor = (e) => ({
       type: e.type,
       clientX: e.clientX,
@@ -1469,23 +1644,31 @@ export const input = {
     // otherwise leave the software cursor at its fallback center until a later unhandled move.
     listen(windowTarget, 'mousemove', handlePointerMove, { capture: true });
     listen(windowTarget, 'pointermove', handlePointerMove, { capture: true });
-    listen(pointerSurface, 'mousedown', (e) => {
-      domMouseDownEvent(this, flightMouseDownDescriptor(e, this._canvas, pointerDescriptor(e)));
-      if (e.button === 1 && typeof e.preventDefault === 'function') e.preventDefault(); // no autoscroll cursor
+    this._disposePointerSurface = bindFlightPointerSurface({
+      bus: this.bus,
+      canvas: this._canvas,
+      windowTarget,
+      onMouseDown: (e, canvas) => domMouseDownEvent(this, flightMouseDownDescriptor(e, canvas, pointerDescriptor(e))),
+      onCanvasChanged: (canvas) => { this._canvas = canvas; },
+      suppressContextMenu: true,
     });
     listen(windowTarget, 'mouseup', (e) => domMouseUpEvent(this, { type: 'mouseup', button: e.button }), { capture: true });
     listen(windowTarget, 'pointercancel', () => this.releaseHeldControls('pointercancel'));
     const pointerLockTarget = typeof document !== 'undefined' ? document : null;
+    listen(pointerLockTarget, 'visibilitychange', () => {
+      if (pointerLockTarget.visibilityState === 'hidden') this.releaseHeldControls('visibility-hidden');
+    });
     listen(pointerLockTarget, 'pointerlockchange', () => {
       if (!pointerLockTarget || !pointerLockTarget.pointerLockElement) {
         this.releaseHeldControls('pointerlock-released');
       }
     });
-    listen(pointerSurface, 'contextmenu', (e) => e.preventDefault());
   },
 
   destroy() {
     this._releaseInterruptControlSubs();
+    this._disposePointerSurface?.();
+    this._disposePointerSurface = null;
     const bindings = this._domBindings;
     if (Array.isArray(bindings)) {
       for (const { target, type, listener, options } of bindings) {
@@ -1503,7 +1686,7 @@ export const input = {
     // A tap already released before teardown is preserved by the lifecycle release path so a
     // focus blur cannot eat an input between fixed ticks. Destroy has no old-owner tick left to
     // consume it, so never carry that pending edge into a later init of this input instance.
-    if (this._keyEdgeQueue) this._keyEdgeQueue.length = 0;
+    clearFlightEdges(this, 'destroy');
     const touch = this.touch;
     if (touch && typeof touch.setEnabled === 'function') {
       try { touch.setEnabled(false); } catch (_) {}
@@ -1533,12 +1716,22 @@ export const input = {
       try { this.bus.emit('input:worldGestureCancelled', { reason }); } catch (_) {}
     }
     this._m2 = false;
-    this._throwLineAtPress = null;
-    this._pendingThrowLineAtPress = null;
-    this._pendingMouseLinePress = false;
-    this._sampledMouseCutLine = null;
-    this._throwTapGuard = null;
     if (hadField) delete inp.worldObjectTargetId;
+  },
+
+  _clearKeyboardLineGesture() {
+    this._keyThrowLineAtPress = undefined;
+    this._keyReelLine = undefined;
+    this._keyLatchIssued = false;
+    this._linePressSource = null;
+    this._padLineSample = undefined;
+    this._padLineAtPress = undefined;
+    this._padReelLine = undefined;
+    this._padLinePressWallMs = null;
+    this._padLatchIssued = false;
+    this._linePressWallMs = null;
+    this._lineKeyDownTimes = null;
+    this._throwTapGuard = false;
   },
 
   /**
@@ -1562,10 +1755,7 @@ export const input = {
       else latches[action] = true;
       return true;
     }
-    const queue = flightEdgeQueue(this);
-    queue.push({ action, pressed: true, source: 'wheel', sector: st && st.world && st.world.currentSectorId });
-    if (queue.length > KEY_EDGE_CAP) queue.splice(0, queue.length - KEY_EDGE_CAP);
-    return true;
+    return appendFlightEdge(this, { action, pressed: true, source: 'wheel', sector: st && st.world && st.world.currentSectorId });
   },
 
   /** Live wheel-latch read for the UI's ON lamps — context-gated the same as the tick merge. */
@@ -1584,7 +1774,7 @@ export const input = {
     const offs = [];
     const releaseHullControls = (reason) => {
       if (!this._initialized) return;
-      if (this._keyEdgeQueue) this._keyEdgeQueue.length = 0;
+      clearFlightEdges(this, reason);
       this._travel = null;
       const inp = this.state?.input;
       if (inp?.travelDrive) delete inp.travelDrive;
@@ -1596,10 +1786,12 @@ export const input = {
     const offPause = bus.on('sim:pause', () => {
       // A modal can open and close between fixed ticks. Retire the old edges
       // here as well as in the modal update, without inventing a line release.
-      if (this._keyEdgeQueue) this._keyEdgeQueue.length = 0;
+      clearFlightEdges(this, 'paused');
+      this.gamepad?.cancelLaneTransitions?.();
       this._touchThrow = null;
       this._cancelPowerHolds(this.state);
       this.cancelWorldObjectGesture('neutralize');
+      this._clearKeyboardLineGesture();
       this._m0 = this._m1 = false;
       const gp = this.gamepad;
       const lineHeld = this._held(this.state, 'tether')
@@ -1635,7 +1827,12 @@ export const input = {
 
   releaseHeldControls(_reason = 'lifecycle') {
     const keys = this._keys;
-    dropUnreleasedHeldEdges(this._keyEdgeQueue, keys);
+    if (_reason === 'input-context-changed' || _reason === 'graphics-context-lost'
+        || _reason === 'graphics-context-restored' || _reason === 'input-overflow' || _reason === 'new-game') {
+      clearFlightEdges(this, _reason);
+    } else dropUnreleasedHeldEdges(this, keys, _reason);
+    this.gamepad?.cancelLaneTransitions?.();
+    discardDeviceFlightEdges(this, 'mouse', _reason);
     discardSampledTouchPresses(this);
     this._touchThrow = null;
     // Only a real neutral touch descriptor re-arms the worker deck after interruption.
@@ -1648,6 +1845,7 @@ export const input = {
       for (const code in keys) keys[code] = false;
     }
     this.cancelWorldObjectGesture(_reason);
+    this._clearKeyboardLineGesture();
     this._m0 = false;
     this._m1 = false;
     this._m2 = false;
@@ -1892,7 +2090,43 @@ export const input = {
     return { seq: this._inputActivitySeq | 0, wallMs: this._lastInputWallMs || 0 };
   },
 
+  currentLineActionReceipt() { return this._lineActionReceipt ?? null; },
+  getFlightActionContext() { return this._flightActions?.context ?? 0; },
+  commitFlightActions(tick) { return this._flightActions?.commit(tick) ?? 0; },
+  takeFlightActionReceipts() { return this._flightActions?.pull() ?? null; },
+  peekFlightActionReceipts() { return this._flightActions?.peek() ?? null; },
+  acknowledgeFlightActions(sequence) { this._flightActions?.acknowledge(sequence); },
+  setFlightActionContext(context, reason = 'input-context-changed') {
+    this._flightActions?.reset(context, this.state?.tick ?? 0, reason);
+  },
+
   update(dt, state) {
+    if (this._flightEdgeFault) throw this._flightEdgeFault;
+    // T15: drain or retire buffered edge-verbs. Docked, dead, or a fresh sector clears the
+    // buffer outright — a press must never leap across a scene change.
+    if (!this._edgeBuffer) this._edgeBuffer = createInputEdgeBuffer();
+    {
+      const player = state.entities && typeof state.entities.get === 'function'
+        ? state.entities.get(state.playerId) : null;
+      const sectorId = state.world && state.world.currentSectorId;
+      const dockedOrDead = (state.ui && state.ui.docked) || (player && player.alive === false);
+      const sectorChanged = this._edgeBufferSector !== undefined && sectorId !== this._edgeBufferSector;
+      this._edgeBufferSector = sectorId;
+      if (dockedOrDead || sectorChanged) {
+        this._edgeBuffer.clear();
+      } else if (!shouldNeutralizeFlightInput(state, modalInputActive())) {
+        const nowS = Number.isFinite(state.simTime) ? state.simTime : 0;
+        // verbs already queued as live edges this tick must not double-fire
+        const activeSet = new Set();
+        const queue = this._keyEdgeQueue;
+        if (Array.isArray(queue)) for (const e of queue) { if (e && e.action) activeSet.add(e.action); }
+        const due = this._edgeBuffer.consumeDue(nowS, activeSet);
+        for (const press of due) {
+          appendFlightEdge(this, { code: press.code || '', pressed: true, action: press.action, buffered: true });
+        }
+      }
+    }
+    this._lineActionReceipt = null;
     const combatStickPilotRun = this._combatStickPilotRun;
     const combatStickPilotWave = this._combatStickPilotWave;
     this._combatStickPilotRun = null;
@@ -1907,7 +2141,10 @@ export const input = {
     const cargoCapturesPad = state.ui?.cargoPanelOpen === true || (sampledGamepad?._laneFrame?.captureMode === true
       && !shouldNeutralizeFlightInput(state, modalInputActive()));
     if (sampledGamepad) {
-      sampledGamepad.tick(dt, state, this);
+      if (sampledGamepad.tick(dt, state, this) === false) {
+        faultFlightActions(this, 'Gamepad action capacity exceeded');
+        throw this._flightEdgeFault;
+      }
       if (sampledGamepad._laneFrame) state.input.gamepadHaptics = sampledGamepad.haptics;
       if (cargoCapturesPad) {
         const quarantine = this._gamepadLifecycleQuarantine || (this._gamepadLifecycleQuarantine = freshGamepadLifecycleQuarantine());
@@ -1965,6 +2202,7 @@ export const input = {
       // mode/modal transitions as well as the presentation runner's blur release, and leaves the
       // raw gamepad actions/axes untouched for UI ownership and reconnect detection.
       this._quarantineContinuousGamepadControls();
+      sampledGamepad?.cancelLaneTransitions?.();
       this._screen.active = false;
       if (inp.pointerScreen) inp.pointerScreen.active = false;
       // No flight input while docked/modal: zero thrust/turn/fire but keep aim so the reticle rests.
@@ -2004,11 +2242,12 @@ export const input = {
       resetAutoTargetPath(this, state);
       discardCombatStick(this);
       this.cancelWorldObjectGesture('neutralize');
+      this._clearKeyboardLineGesture();
       this._m0 = false; this._m1 = false; this._m2 = false;
       this._edgePrev = this._edgePrev || {};
       // A tap sampled in the same gap the screen opened must not wait in the queue and fire
       // on the way out. A key that stays down is already held, so it is not a new press later.
-      if (this._keyEdgeQueue) this._keyEdgeQueue.length = 0;
+      clearFlightEdges(this, 'flight-unavailable');
       for (const action of SAMPLED_EDGE_ACTIONS) {
         if (action === 'tether') continue;
         this._edgePrev[action] = this._held(state, action);
@@ -2086,19 +2325,28 @@ export const input = {
     } else {
       const arrowLeftHeld = legacySteeringArrowHeld(state, this._keys, 'ArrowLeft', 'yawLeft', 'strafeLeft');
       const arrowRightHeld = legacySteeringArrowHeld(state, this._keys, 'ArrowRight', 'yawRight', 'strafeRight');
-      const arrowYaw = !up && (arrowLeftHeld || arrowRightHeld);
-      const arrowStrafe = up;
+      // On an attached Line, holding forward and a side key asks Flight V3 to track the swing.
+      // The keyboard chord owns yaw and the cursor can still aim the weapons independently.
+      const line = state.player?.tether;
+      const helmOrbit = helm && up && !down && !kbdBrakeHeld
+        && line?.active === true && line.targetId != null;
+      const arrowYaw = !up || helmOrbit;
+      const arrowStrafe = up && !helmOrbit;
+      const helmStrafeRight = helm && this._heldExcept(state, 'strafeRight', 'ArrowRight');
+      const helmStrafeLeft = helm && this._heldExcept(state, 'strafeLeft', 'ArrowLeft');
       const right = helm
-        ? (arrowYaw && arrowRightHeld)
+        ? ((arrowYaw && arrowRightHeld) || (helmOrbit
+          && (helmStrafeRight || this._heldExcept(state, 'yawRight', 'ArrowRight'))))
         : (this._heldExcept(state, 'yawRight', 'ArrowRight') || (arrowYaw && arrowRightHeld));
       const left = helm
-        ? (arrowYaw && arrowLeftHeld)
+        ? ((arrowYaw && arrowLeftHeld) || (helmOrbit
+          && (helmStrafeLeft || this._heldExcept(state, 'yawLeft', 'ArrowLeft'))))
         : (this._heldExcept(state, 'yawLeft', 'ArrowLeft') || (arrowYaw && arrowLeftHeld));
       const strafeRight = helm
-        ? (this._heldExcept(state, 'strafeRight', 'ArrowRight') || (arrowStrafe && arrowRightHeld))
+        ? ((!helmOrbit && helmStrafeRight) || (arrowStrafe && arrowRightHeld))
         : (this._held(state, 'strafeRight') || (arrowStrafe && arrowRightHeld)) || wheelOn('strafeRight');
       const strafeLeft = helm
-        ? (this._heldExcept(state, 'strafeLeft', 'ArrowLeft') || (arrowStrafe && arrowLeftHeld))
+        ? ((!helmOrbit && helmStrafeLeft) || (arrowStrafe && arrowLeftHeld))
         : (this._held(state, 'strafeLeft') || (arrowStrafe && arrowLeftHeld)) || wheelOn('strafeLeft');
       const arrowTurn = arrowYaw
         ? ((arrowRightHeld ? 1 : 0) - (arrowLeftHeld ? 1 : 0))
@@ -2111,7 +2359,8 @@ export const input = {
       ? pilotProjection.moveZ
       : (up ? 1 : 0) - (down ? 1 : 0);
     let kbdBoost = pilotProjection ? pilotProjection.boost : kbdBoostHeld;
-    const kbdFire = this._m0 || this._held(state, 'fire');
+    const sampledFire = takeSampledPress(this, state, 'fire');
+    const kbdFire = this._m0 || this._held(state, 'fire') || sampledFire;
 
     // --- gamepad merge (drive: left stick = yaw/throttle; twinstick: left = world-frame
     //     drive vector; right stick = aim, RT/LT/RB fire/mine/boost) ---
@@ -2159,7 +2408,7 @@ export const input = {
       gpBoost = this._gamepadLifecycleActionAllowed('boost')
         && gp.actions.boost && gp.actions.boost.held;
       gpFire = this._gamepadLifecycleActionAllowed('fire')
-        && gp.actions.fire && gp.actions.fire.held;
+        && gp.actions.fire && (gp.actions.fire.held || gp.actions.fire.pressed);
       gpMine = this._gamepadLifecycleActionAllowed('mine')
         && gp.actions.mine && gp.actions.mine.held;
       gpBrake = this._gamepadLifecycleActionAllowed('brake')
@@ -2267,9 +2516,8 @@ export const input = {
       inp.drawFlightManual = !!(inp.brake || kbdTurn || kbdMoveX || kbdMoveZ
         || gpTurn || gpMoveZ || gpMoveX || tpTurn || tpMoveX || tpMoveZ);
     }
-    // G18-02 one set of keys: RMB IS the Line in every context — the world-tool hold lanes
-    // (beam/sling/inspect) are retired. Mining rides the pad trigger, touch, and the context
-    // wheel's MINE BEAM latch; a site beam keeps its own key and pad chord plus a wheel latch.
+    // The keyboard Line and mining have separate bindings. The pad and wheel keep their
+    // selected-site routing, and touch can aim ordinary mining.
     const swarmLive = isSwarmControls(state);
     const selectedSite = selectedWorldSiteTarget(state);
     const contextualSiteBeam = (this._held(state, 'siteBeam') || wheelOn('siteBeam')) && !!selectedSite;
@@ -2286,53 +2534,46 @@ export const input = {
     acts.siteBeam = siteBeamHeld;
     acts.aimedMine = aimedMineHeld;
     const tether = state.player?.tether;
-    const tetherActive = !!(tether?.active || state.player?.remoteMassline?.active);
-    // Massline throw-arm (§3.3, flag massline2.throw): while latched to a throwable payload
-    // (hostile ship/drone, fracture chunk, cargo mass), the RMB press arms the throw and
-    // masslineThrow owns the solution/auto-cut — "RMB throws THEM". The same RMB hold feeds the
-    // Line grammar below. The press that grabbed a body belongs to the latch,
-    // even when the new attachment becomes active before the mouse lifts.
-    // Both pointer edges can reach the worker before the next tick. The pending press keeps
-    // that click actionable for snap/off without pretending the button is still held for arm.
-    // R17: F and the right mouse button are the same button. The keyboard Line key stamps the line
-    // it was pressed on exactly like an RMB press, so a tap while latched throws the body toward the
-    // cursor (or, on an anchor, lets you go) from either input — "F frees YOU, RMB throws THEM" is gone.
+    const activeLine = activePlayerLine(state);
+    const tetherActive = !!activeLine;
+    // A press belongs to the attachment present when it was sampled. The press that latches
+    // a body can reel it, and must be released before a new tap can throw it.
     const tetherEdge = takeOldestTetherEdge(this, state);
     const keyLineHeld = tetherEdge
       ? (tetherEdge.pressed || (tetherEdge.source === 'touch'
         ? input._held.call(this, state, 'tether')
         : this._heldExcept(state, 'tether', tetherEdge.code)))
       : this._held(state, 'tether');
-    if (tetherEdge && tetherEdge.pressed && tetherEdge.source !== 'touch') {
-      this._keyThrowLineAtPress = tether?.active && tether.targetId != null
-        ? { targetId: tether.targetId, attachmentId: tether.attachmentId } : null;
+    const localTouchPress = !tetherEdge && keyLineHeld && this.touch?.actions?.tether?.held;
+    if ((tetherEdge?.pressed || localTouchPress) && this._keyThrowLineAtPress === undefined) {
+      const line = localTouchPress ? captureDisplayedLineIdentity(state) : tetherEdge.attachment;
+      this._keyThrowLineAtPress = line;
+      this._keyReelLine = line;
+      this._linePressSource = localTouchPress ? 'touch' : tetherEdge.source;
+      this._linePressWallMs = tetherEdge?.pressWallMs;
     }
-    let keyPendingThrowLine = null;
+    if (this._keyLatchIssued) {
+      this._keyReelLine = captureLineIdentity(state);
+      this._keyLatchIssued = false;
+    }
+    let releasedKeyLine;
+    const keyPressSource = this._linePressSource;
     if (!keyLineHeld && this._keyThrowLineAtPress !== undefined) {
-      keyPendingThrowLine = this._keyThrowLineAtPress;
+      releasedKeyLine = this._keyThrowLineAtPress;
       this._keyThrowLineAtPress = undefined;
+      this._keyReelLine = undefined;
+      this._linePressSource = null;
+      this._linePressWallMs = null;
     }
-    const keyLineStamped = keyLineHeld && this._keyThrowLineAtPress !== undefined;
-    const mouseHeld = this._m2 === true || keyLineStamped;
-    const throwLine = this._m2 === true ? this._throwLineAtPress
-      : (keyLineStamped ? this._keyThrowLineAtPress : (this._pendingThrowLineAtPress || keyPendingThrowLine));
-    const currentMouseLine = isCurrentMouseLine(throwLine, tether);
-    // An entire tap between ticks still feeds the ordinary latch/cut grammar for one
-    // step. A tap stamped for an older attachment cannot start a gesture on its replacement.
-    const sampledMouseTap = !mouseHeld && this._pendingMouseLinePress === true
-      && (throwLine ? currentMouseLine : !tetherActive);
-    const mouseLineHeld = mouseHeld || sampledMouseTap;
-    this._pendingThrowLineAtPress = null;
-    this._pendingMouseLinePress = false;
-    if (sampledMouseTap && throwLine) this._sampledMouseCutLine = throwLine;
-    const throwInput = currentMouseLine && canAimAttachedThrow(state);
-    const throwArmHeld = mouseHeld && throwInput;
-    if (throwInput && !mouseHeld) acts.throwTap = true;
+    const throwMode = releaseAssistMode(state);
+    const throwInput = keyLineHeld && keyPressSource !== 'touch'
+      && isCurrentAttachment(this._keyThrowLineAtPress, tether, state)
+      && canAimAttachedThrow(state);
+    // Explicit Arm mode still waits for a solution while held. A completed tap queued between
+    // worker ticks has no physical hold to authorize that mode.
+    const throwArmHeld = throwMode === 'arm' && throwInput && input._held.call(this, state, 'tether');
+    if (throwArmHeld) this._throwTapGuard = true;
     inp.fireGroup = (mineHeld && !throwInput) ? 2 : (inp.fire ? 1 : null);
-    // THROW-01: a press that armed a throw owns its own release. The short-press tap grammar below
-    // would read the click-up as a tap-to-cut and fling the PLAYER; remember the press so that cut
-    // can be withheld (F still frees the player; non-throwable payloads never set this).
-    if (throwInput) this._throwTapGuard = true;
 
     // Countermeasure deploy (P1-7): edge-triggered flag consumed by systems/countermeasures.js.
     // We set a flag (not deploy directly) so the countermeasures system owns the cooldown/equip
@@ -2392,14 +2633,8 @@ export const input = {
       // FB-004: the raw _ndc stays the device truth; sensitivity and Y inversion apply to the
       // derived aim channel only (amplified or flipped NDC still raycasts — the aim just points
       // further out or mirrored across the horizon).
-      const mouseCfg = (state.settings && state.settings.controls && state.settings.controls.mouse) || {};
-      const mouseSens = normalizePadSensitivity(mouseCfg.sensitivity);
-      const aimNdc = this._aimNdc || (this._aimNdc = { x: 0, y: 0 });
-      aimNdc.x = this._ndc.x * mouseSens;
-      aimNdc.y = this._ndc.y * mouseSens * (mouseCfg.invertY ? -1 : 1);
-      const hit = this.helpers && this.helpers.raycastToPlane
-        ? this.helpers.raycastToPlane(aimNdc, this._rayHit || (this._rayHit = { x: 0, z: 0 }))
-        : this._laneCursorProjection;
+      const hit = projectMouseAim(this, state);
+      const aimNdc = this._aimNdc;
       const w = hit && Number.isFinite(hit.x) && Number.isFinite(hit.z) ? hit : { x: 0, z: 0 };
       aimWorld.x = w.x; aimWorld.z = w.z;
       if (p && p.pos) inp.aimAngle = Math.atan2(w.z - p.pos.z, w.x - p.pos.x);
@@ -2449,15 +2684,59 @@ export const input = {
       return sampled || (held && !was);
     };
     // One alias releasing must not drop a second held seat while it is still down (the edge's own
-    // code is excluded above). RMB, the Line key and the pad trigger share one hold/release grammar.
-    const tetherHeld = mouseLineHeld || keyLineHeld;
+    // code is excluded above). The legacy trackpad gesture also uses this held-state seam.
+    const tetherHeld = keyLineHeld || this._m2 === true;
     const gpMassline = gp && gp.isConnected() && gp.actions.massline;
     // Dock is its own button (§22 E1). A stay on the rope even while the dock prompt is up.
-    const gpMasslineHeld = !!(this._gamepadLifecycleActionAllowed('massline')
-      && gpMassline && gpMassline.held);
+    const sampledPadLine = gp?.takeLaneMasslineTransition?.();
+    const gamepadLineAllowed = this._gamepadLifecycleActionAllowed('massline');
+    const gpMasslineHeld = !!(gamepadLineAllowed && gpMassline
+      && (gp.getLaneMasslineHeld?.() ?? gpMassline.held));
+    if (gpMasslineHeld && this._padLineAtPress === undefined) {
+      const attachment = sampledPadLine ? sampledPadLine.tetherAttachment : this._padLineSample;
+      this._padLineAtPress = attachment === undefined ? captureDisplayedLineIdentity(state) : attachment;
+      this._padReelLine = this._padLineAtPress;
+      this._padLinePressWallMs = sampledPadLine?.sampledAtMs ?? null;
+    }
+    if (this._padLatchIssued) {
+      this._padReelLine = captureLineIdentity(state);
+      this._padLatchIssued = false;
+    }
+    let releasedPadLine;
+    let padPressS;
+    if (!gpMasslineHeld && this._padLineAtPress !== undefined) {
+      releasedPadLine = this._padLineAtPress;
+      if (sampledPadLine?.pressed === false && Number.isFinite(sampledPadLine.sampledAtMs)
+          && Number.isFinite(this._padLinePressWallMs)) {
+        padPressS = Math.max(0, sampledPadLine.sampledAtMs - this._padLinePressWallMs) / 1000;
+      }
+      this._padLineAtPress = undefined;
+      this._padReelLine = undefined;
+      this._padLinePressWallMs = null;
+    }
+    const padTransitions = gp?.laneActionTransitions?.();
+    let padLineSequence = 0;
+    if (padTransitions && this._flightActions) {
+      for (const edge of padTransitions.edges) {
+        const action = edge.action === 'massline' ? 'tether' : edge.action;
+        if (!SAMPLED_EDGE_ACTIONS.has(action)) continue;
+        const sequence = issueFlightEdge(this, { action, pressed: edge.pressed, source: 'gamepad',
+          capturedAt: padTransitions.sampledAtMs,
+          attachment: edge.pressed ? padTransitions.tetherAttachment : releasedPadLine });
+        if (sequence === 0) {
+          faultFlightActions(this, 'Flight action receipt capacity exceeded');
+          throw this._flightEdgeFault;
+        }
+        if (this._gamepadLifecycleActionAllowed(edge.action)) {
+          this._flightActions.take(sequence, state.tick);
+          if (action === 'tether') padLineSequence = sequence;
+        } else this._flightActions.reject(sequence, state.tick, 'input-context-changed');
+      }
+    }
     // FB-113: the Massline hold is itself a toggleable verb — press once to stay on the line,
     // press again to come off. The grammar still sees honest held/release edges on the merged
     // value, so tap-to-cut physics never changes for players who leave the toggle off.
+    const masslineWasHeld = !!(holdEdges.massline || holdLatches.massline);
     const masslineHeld = applyHoldToggle(holdLatches, holdEdges, 'massline',
       tetherHeld || gpMasslineHeld, toggleLive('massline'));
     const reelInHeld = applyHoldToggle(holdLatches, holdEdges, 'reelIn',
@@ -2470,36 +2749,63 @@ export const input = {
     const rawLineLength = dedicatedLineLength || (inp.moveZ < -0.1 ? 1 : -1);
     // In twin-stick, strafe is the orbit direction analog of the drive scheme's yaw stick.
     const rawOrbitDirection = kbdLineOrbit || gpTurn || gpMoveX || tpTurn;
+    const masslineSource = tetherHeld ? (tetherEdge?.source || 'keyboard')
+      : (gpMasslineHeld ? 'gamepad' : (masslineHeld ? 'latch' : null));
+    const holdSource = (masslineWasHeld && masslineGrammar.command.source) || masslineSource;
+    let holdElapsedS;
+    if (holdSource === 'gamepad' && Number.isFinite(this._padLinePressWallMs)) {
+      // Unchanged pad samples are coalesced. Advance a live press with the local
+      // epoch clock, but never age a tap whose release is already in the queue.
+      const physicallyHeld = gpMassline?.held && !gp.hasPendingLaneMasslineRelease?.();
+      holdElapsedS = physicallyHeld
+        ? Math.max(0, performance.timeOrigin + performance.now() - this._padLinePressWallMs) / 1000 : 0;
+    } else if (holdSource === 'keyboard' && Number.isFinite(this._linePressWallMs)) {
+      holdElapsedS = this._held(state, 'tether')
+        ? Math.max(0, performance.timeOrigin + performance.now() - this._linePressWallMs) / 1000 : 0;
+    }
     const masslineCommand = masslineGrammar.step(dt, {
         attached: tetherActive,
         held: masslineHeld,
         lineLength: rawLineLength,
         orbitDirection: rawOrbitDirection,
         pump: inp.boost,
-        source: tetherHeld ? (tetherEdge?.source || 'keyboard')
-          : (gpMasslineHeld ? 'gamepad' : (masslineHeld ? 'latch' : null)),
+        source: masslineSource,
         silentRelease: !masslineHeld && (!!gp?.deviceLostThisFrame
           || (cargoCapturesPad && masslineGrammar.command.source === 'gamepad')),
-        pressS: this._m2PressS,
+        pressS: tetherEdge?.pressS ?? padPressS,
+        holdElapsedS,
+        holdEligible: (this._keyReelLine === undefined || isCurrentAttachment(this._keyReelLine, activeLine, state))
+          && (this._padReelLine === undefined || isCurrentAttachment(this._padReelLine, activeLine, state)),
       });
-    if (!mouseLineHeld) this._m2PressS = null;
-    if (!mouseLineHeld) {
-      const sampled = this._sampledMouseCutLine;
-      // R17: a Line-key release that armed a throw is the throw, exactly like RMB — never a cut.
-      if (masslineCommand.cut && ((tetherEdge?.pressed !== false
-          && (this._throwTapGuard || (sampled && !isCurrentMouseLine(sampled, tether))))
-          || (keyPendingThrowLine && this._throwTapGuard))) {
+    if (!tetherHeld) {
+      // Snap and Off release only after a short F tap. Waiting for the key-up lets the same
+      // press reel and orbit once it becomes a hold, even with a throwable on the line.
+      if (masslineCommand.cut && releasedKeyLine !== undefined) {
+        const currentLine = isCurrentAttachment(releasedKeyLine, activeLine, state);
+        const throwable = currentLine && keyPressSource !== 'touch' && activeLine === tether && canAimAttachedThrow(state);
+        if (throwable && throwMode !== 'arm') acts.throwTap = true;
+        if (!currentLine || throwable || this._throwTapGuard) masslineCommand.cut = false;
+      } else if (masslineCommand.cut && this._throwTapGuard) {
         masslineCommand.cut = false;
       }
-      this._throwTapGuard = null;
-      this._sampledMouseCutLine = null;
+      this._throwTapGuard = false;
     }
+    if (masslineCommand.cut && releasedPadLine !== undefined
+        && !isCurrentAttachment(releasedPadLine, activeLine, state)) masslineCommand.cut = false;
+    if (masslineCommand.latch && (this._keyThrowLineAtPress || this._padLineAtPress)) masslineCommand.latch = false;
+    if (masslineCommand.latch && this._keyThrowLineAtPress === null) this._keyLatchIssued = true;
+    if (masslineCommand.latch && this._padLineAtPress === null) this._padLatchIssued = true;
     // R17: no hidden modifier. The Line always picks what the cursor is on (the old Ctrl = nearest
     // switch is gone; acquisition's own fallback still helps a near miss).
     const nearestTetherMode = false;
     acts.massline = masslineCommand;
     acts.tetherFire = masslineCommand.latch;
     acts.tetherCut = masslineCommand.cut;
+    const lineSequence = tetherEdge?.actionSequence || padLineSequence;
+    const actionPhase = acts.throwTap ? 'throw' : acts.tetherFire ? 'latch' : acts.tetherCut ? 'cut' : null;
+    if (lineSequence && actionPhase) this._lineActionReceipt = {
+      sequence: lineSequence, tick: state.tick, phase: actionPhase, context: this.getFlightActionContext(),
+    };
     inp.tetherMode = masslineCommand.latch && nearestTetherMode ? 'nearest' : null;
     if (masslineCommand.latch && !nearestTetherMode) acts.tetherPreview = tetherEdge?.tetherPreview || null;
     // FB-003: every verb below also listens on its pad binding (stock chords or a player remap)
@@ -2577,7 +2883,7 @@ export const input = {
     acts.callIn = edge('callIn') || this._padEdge(gp, 'callIn');
     // Massline Wave M2 verbs. bulletTime is a LEVEL (hold-to-dilate; the system owns the meter and
     // may refuse when empty); cloakToggle is an edge; throwArm was resolved above where the mining
-    // beam routing is decided (single owner for the RMB arbitration). FB-003: RB+D-pad-down is the
+    // beam routing is decided. FB-003: RB+D-pad-down is the
     // pad cloak edge; FB-113: bulletTime joins the hold-to-toggle verbs.
     acts.bulletTime = applyHoldToggle(holdLatches, holdEdges, 'bulletTime',
       this._held(state, 'bulletTime') || this._padHeld(gp, 'bulletTime'), toggleLive('bulletTime'))
@@ -2585,6 +2891,7 @@ export const input = {
     acts.cloakToggle = edge('cloak') || this._padEdge(gp, 'cloak');
     acts.throwArm = throwArmHeld;
     if (touchThrow && tether?.active && touchThrow.targetId === tether.targetId
+      && (touchThrow.tetherAttachment === undefined || isCurrentAttachment(touchThrow.tetherAttachment, tether, state))
       && touchThrow.attachmentId === tether.attachmentId
       && touchThrow.sector === state.world?.currentSectorId
       && canAimAttachedThrow(state)) {
@@ -2733,7 +3040,7 @@ function canAimAttachedThrow(state) {
 }
 
 export function initialMouseToolLane(state, id) {
-  // The existing line owns RMB regardless of which object lies at the aim point.
+  // The active line offers an aimed release regardless of the object at the aim point.
   if (canAimAttachedThrow(state)) return 'sling';
   if (id != null) {
     const entity = resolveWorldPresentationEntity(state, id);

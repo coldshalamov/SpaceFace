@@ -545,8 +545,8 @@ export const BROOD_SPAWN_ROCK_CLEARANCE = 8;
 /** The whip line sweeps brood aside (and shreds when the swing is solid). */
 export const BROOD_WHIP_KILL_SPEED = 60;
 export const BROOD_WHIP_BAT_SPEED = 34;
-/** Player ram: hull contact shreds mites — the ship is a plow too. */
-export const BROOD_PLAYER_RAM_SPEED = 12;
+/** Player ram: active flight/boost shreds mites — well above gentle ambient room drift. */
+export const BROOD_PLAYER_RAM_SPEED = 28;
 
 /** Explosion receipts the engine listens to (the shared blast seams, mines/darts included). */
 export const BROOD_EXPLOSION_EVENTS = Object.freeze(['charge:detonated', 'bombs:detonated', 'detonator:detonated']);

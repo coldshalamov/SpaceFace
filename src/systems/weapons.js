@@ -24,8 +24,9 @@ import { DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
 import { swarmChainFireRateScale, swarmChainDamageScale, swarmRunOwnsLegendary } from './swarmChain.js';
 import {
   swarmModFireRateScale, swarmModHeatScale, swarmWeaponDamageScale,
-  swarmWeaponImpulseScale, swarmWeaponPierceRank,
+  swarmWeaponImpulseScale, swarmWeaponPierceRank, swarmForgeRecord,
 } from './playerModifiers.js';
+import { swarmForgeTraits } from '../data/swarmMods.js';
 import { mothlightAllowsFire } from '../data/mothlight.js';
 import {
   modelTruthBoltRadius,
@@ -119,6 +120,25 @@ import {
   refreshFlightAfterBounce,
   reserveProjectileCapacity,
 } from '../combat/projectileFlight.js';
+
+// OVH-07 Orbit-Fire (03_COMBAT §2.2/§2.3): latched to an ANCHOR — a fixed body or one at least
+// three times the player's mass — a fixed mount swings inside ±110° instead of its narrow cone.
+export const ORBIT_FIRE_GIMBAL_RAD = 110 * (Math.PI / 180);
+
+export function isAnchoredOrbitShooter(state, entity) {
+  if (!state || !entity || entity.id !== state.playerId) return false;
+  const tether = state.player && state.player.tether;
+  if (!tether || tether.active !== true || tether.targetId == null) return false;
+  const target = state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(tether.targetId) : null;
+  if (!target) return false;
+  if (target.physicsBody && target.physicsBody.dynamic === false) return true;
+  const playerMass = Number.isFinite(entity.mass) ? entity.mass
+    : (entity.physicsBody && Number.isFinite(entity.physicsBody.mass) ? entity.physicsBody.mass : 0);
+  const targetMass = Number.isFinite(target.mass) ? target.mass
+    : (target.physicsBody && Number.isFinite(target.physicsBody.mass) ? target.physicsBody.mass : 0);
+  return playerMass > 0 && targetMass >= playerMass * 3;
+}
 
 const RAD = Math.PI / 180;
 const TWO_PI = Math.PI * 2;
@@ -548,8 +568,8 @@ function applyPilotHeatDrum(state, e, w, def) {
 // stores the envelope itself, so one refilled record per site shape replaces the
 // per-shot literal. Nested children (origin/from/to) stay FRESH literals per
 // emit — the deferred-cue contract keeps them emit-unique, so they are never
-// pooled. The deploy site (_spawnVectorMine) keeps its literal on purpose: its
-// `origin` aliases the mine entity's live pos, a different contract entirely.
+// pooled. The deploy site (_spawnVectorMine) keeps its literal and captures a
+// separate origin for the fire receipt.
 //
 // Re-entrancy: a combat:fire listener can synchronously produce another shot's
 // receipt (impulseCharges' detonator commit nests one inside entity:killed
@@ -571,13 +591,13 @@ function armFirePayloadSnapshot(bus) {
   }
 }
 function createFireGunPayload() {
-  return { ownerId: null, weaponId: null, hardpointIdx: null, origin: null, dir: null };
+  return { ownerId: null, ownerGeneration: null, tick: null, weaponId: null, hardpointIdx: null, origin: null, dir: null };
 }
 function createFireBeamPayload() {
   return {
-    ownerId: null, weaponId: null, hardpointIdx: null, origin: null, from: null,
+    ownerId: null, ownerGeneration: null, tick: null, weaponId: null, hardpointIdx: null, origin: null, from: null,
     to: null, dir: null, range: 0, damageType: null, beamKey: null,
-    continuous: false, phase: null,
+    continuous: false, phase: null, beamBurst: null,
   };
 }
 const _fireGunEmitPool = [createFireGunPayload()];
@@ -632,6 +652,7 @@ export const weapons = {
     this._beamFiring = new Set();
     this._beamFiringPrev = new Set();
     this._beamActiveMeta = new Map();
+    this._beamBurstSequence = 0;
     this._opticBeamSeq = 0;
     this._diag = {
       autoFireSpatialQueries: 0,
@@ -718,6 +739,9 @@ export const weapons = {
     this._playerIncomingLock = false;
     this._opticSpent = new Set();
     on('game:new', () => { this._playerIncomingLock = false; this._opticSpent = collectOpticSpentIds(this.state); this._weaponsQuiet = null; });
+    // The new run seed is installed before this event. The app's boot seed
+    // must not carry weapon spread into a seeded run.
+    on('game:newGame', () => this._bindWeaponsRng(null));
     on('game:started', () => { this._playerIncomingLock = false; this._opticSpent = collectOpticSpentIds(this.state); this._weaponsQuiet = null; });
     on('save:loaded', () => { this._playerIncomingLock = false; this._opticSpent = collectOpticSpentIds(this.state); this._weaponsQuiet = null; });
   },
@@ -920,7 +944,7 @@ export const weapons = {
     }
 
     // 3) beam release → one precise stop receipt for each mount that stopped firing.
-    this._emitStoppedBeams();
+    this._emitStoppedBeams(state);
     // 4) physics-weapon consequences (SF-10): tick deployed vector mines (arm → proximity → radial
     // impulse). Helm-loss and RCS disruption are owned by tumbleStates so there is one control
     // writer. Strict no-op in the node golden — they gate on weaponImpulseConsequences, which the
@@ -1006,7 +1030,7 @@ export const weapons = {
     }
 
     // beamsIdle — prev/current empty; emit is a no-op Set walk
-    this._emitStoppedBeams();
+    this._emitStoppedBeams(state);
     state.weaponRuntime = state.weaponRuntime || {};
     state.weaponRuntime.diagnostics = this._diag;
     state.weaponRuntime.attack = this._attackMetrics;
@@ -1614,6 +1638,8 @@ export const weapons = {
     armFirePayloadSnapshot(this.bus);
     const fp = acquireFireGunEmitPayload();
     fp.ownerId = e.id;
+    fp.ownerGeneration = occupantGenerationOf(e);
+    fp.tick = state?.tick;
     fp.weaponId = w.defId;
     fp.hardpointIdx = w.slotIndex;
     fp.origin = origin;
@@ -1690,12 +1716,17 @@ export const weapons = {
     const damage = (w.dmg != null ? w.dmg : def.dmg || 0) * dt
       * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
       * swarmWeaponDamageScale(state, e, w.defId);
-    const knockScale = swarmWeaponImpulseScale(state, e, w.defId);
+    // W1: a forged beam hero form (Sunlance) burns wider and hotter through shields.
+    const beamForgeTraits = e.id === state.playerId && swarmForgeRecord(state, w.defId)
+      ? swarmForgeTraits(w.defId) : null;
+    const knockScale = swarmWeaponImpulseScale(state, e, w.defId)
+      * (beamForgeTraits ? beamForgeTraits.impulseMult : 1);
     const wForPacket = knockScale !== 1
       ? { ...w, impulsePerHit: (w.impulsePerHit != null ? w.impulsePerHit : def.impulsePerHit || 0) * knockScale }
       : w;
     const damageType = w.damageType || def.damageType || 'energy';
     const beamKey = `${String(e.id)}:${Number.isFinite(w.slotIndex) ? w.slotIndex : 0}`;
+    const ownerGeneration = occupantGenerationOf(e);
     if (twinThermal) {
       // A battery spends heat/cap once. Two parallel rays each own half of the advertised DPS
       // and their own independent first-skin contact and release key. Never aim at the mouse.
@@ -1710,19 +1741,26 @@ export const weapons = {
       const nose = modelTruthSocketWorld(e, 'SOCKET_Weapon_Front') || origin;
       const origins = incineratorBeamOrigins(e, nose, ordinal, count || 1);
       for (let side = 0; side < origins.length; side++) {
-        const key = beamKey + ':incinerator:' + String(occupantGenerationOf(e) ?? 'fixture') + ':' + side;
+        const key = beamKey + ':incinerator:' + String(ownerGeneration ?? 'fixture') + ':' + side;
         const phase = this._beamFiringPrev.has(key) ? 'update' : 'begin';
         this._beamFiring.add(key);
-        if (!this._beamActiveMeta.has(key)) this._beamActiveMeta.set(key, {
-          beamKey: key, ownerId: e.id, weaponId: w.defId, hardpointIdx: w.slotIndex,
-        });
+        let twinMeta = this._beamActiveMeta.get(key);
+        if (!twinMeta) {
+          twinMeta = {
+            beamKey: key, ownerId: e.id, ownerGeneration, weaponId: w.defId, hardpointIdx: w.slotIndex,
+          };
+          this._beamActiveMeta.set(key, twinMeta);
+        }
+        if (phase === 'begin') {
+          twinMeta.beamBurst = this._beamBurstSequence = (this._beamBurstSequence || 0) + 1;
+        }
         const from = origins[side];
         const endpoint = { x: from.x + Math.cos(dir) * range, z: from.z + Math.sin(dir) * range };
         if (state.combat && Array.isArray(state.combat.beams)) state.combat.beams.push({
-          ownerId: e.id, sourceLife: occupantGenerationOf(e), sourceTeam: e.team, factionId: e.factionId,
+          ownerId: e.id, sourceLife: ownerGeneration, sourceTeam: e.team, factionId: e.factionId,
           weaponId: w.defId, from, to: endpoint, dmgType: damageType, dpsThisTick: damage / 2,
           damagePacket: beamDamagePacket(wForPacket, def, damage / 2, damageType, dt),
-          beamKey: key, twinThermal: true, hardpointIdx: w.slotIndex, dir, range, phase,
+          beamKey: key, beamBurst: twinMeta.beamBurst, twinThermal: true, hardpointIdx: w.slotIndex, dir, range, phase,
           rayRadius: 0.45,
           sourceLocalForward: (from.x - e.pos.x) * Math.cos(dir) + (from.z - e.pos.z) * Math.sin(dir),
           sourceLocalSide: -(from.x - e.pos.x) * Math.sin(dir) + (from.z - e.pos.z) * Math.cos(dir),
@@ -1731,13 +1769,22 @@ export const weapons = {
       // Combat publishes each final ray on the existing fire channel after resolving cover.
       return capLeft;
     }
-    const phase = this._beamFiringPrev.has(beamKey) ? 'update' : 'begin';
     this._beamFiring.add(beamKey);
     let beamMeta = this._beamActiveMeta.get(beamKey);
+    const replacedLife = beamMeta && beamMeta.ownerGeneration !== ownerGeneration;
+    if (replacedLife) {
+      this.bus.emit('combat:beamStop', {
+        ...beamMeta, tick: state.tick, continuous: true, phase: 'end', ownerStillFiring: false,
+      });
+      beamMeta.ownerGeneration = ownerGeneration;
+      beamMeta.weaponId = w.defId;
+    }
+    const phase = !replacedLife && this._beamFiringPrev.has(beamKey) ? 'update' : 'begin';
     if (!beamMeta) {
       beamMeta = {
         beamKey,
         ownerId: e.id,
+        ownerGeneration,
         weaponId: w.defId,
         hardpointIdx: w.slotIndex,
         // §24: one mount-hold is ONE optic "shot" — a diamond throws its ring on the first
@@ -1747,20 +1794,35 @@ export const weapons = {
       };
       this._beamActiveMeta.set(beamKey, beamMeta);
     }
+    if (phase === 'begin') {
+      // A replaceable packet can skip the empty interval between two holds.
+      // This presentation token is independent of the optic damage family.
+      beamMeta.beamBurst = this._beamBurstSequence = (this._beamBurstSequence || 0) + 1;
+    }
     if (state.combat && Array.isArray(state.combat.beams)) {
+      const beamPacket = beamDamagePacket(wForPacket, def, damage, damageType, dt);
+      if (beamForgeTraits && beamForgeTraits.shieldBurnBonus > 0) {
+        beamPacket.shieldMult = 1 + beamForgeTraits.shieldBurnBonus;
+      }
       state.combat.beams.push({
         ownerId: e.id, sourceLife: occupantGenerationOf(e), sourceTeam: e.team, factionId: e.factionId, weaponId: w.defId,
         from: { x: origin.x, z: origin.z }, to,
         dmgType: damageType,
         dpsThisTick: damage,
-        damagePacket: beamDamagePacket(wForPacket, def, damage, damageType, dt),
-        beamKey,
+        damagePacket: beamPacket,
+        beamKey, beamBurst: beamMeta.beamBurst,
         opticFamilyId: beamMeta.opticFamilyId,
+        ...(beamForgeTraits && beamForgeTraits.forgedStyle ? {
+          forgedStyle: beamForgeTraits.forgedStyle,
+          beamWidthMult: beamForgeTraits.beamWidthMult,
+        } : null),
       });
     }
     armFirePayloadSnapshot(this.bus);
     const bp = acquireFireBeamEmitPayload();
     bp.ownerId = e.id;
+    bp.ownerGeneration = ownerGeneration;
+    bp.tick = state.tick;
     bp.weaponId = w.defId;
     bp.hardpointIdx = w.slotIndex;
     bp.origin = origin;
@@ -1772,7 +1834,12 @@ export const weapons = {
     bp.range = range;
     bp.damageType = damageType;
     bp.beamKey = beamKey;
+    bp.beamBurst = beamMeta.beamBurst;
     bp.continuous = true;
+    if (beamForgeTraits && beamForgeTraits.forgedStyle) {
+      bp.forgedStyle = beamForgeTraits.forgedStyle;
+      if (beamForgeTraits.beamWidthMult !== 1) bp.beamWidthMult = beamForgeTraits.beamWidthMult;
+    }
     bp.phase = phase;
     try {
       this.bus.emit('combat:fire', bp);
@@ -1782,7 +1849,7 @@ export const weapons = {
     return capLeft;
   },
 
-  _emitStoppedBeams() {
+  _emitStoppedBeams(state = this.state) {
     for (const beamKey of this._beamFiringPrev) {
       if (this._beamFiring.has(beamKey)) continue;
       const meta = this._beamActiveMeta.get(beamKey);
@@ -1790,12 +1857,12 @@ export const weapons = {
         let ownerStillFiring = false;
         for (const activeKey of this._beamFiring) {
           const active = this._beamActiveMeta.get(activeKey);
-          if (active && active.ownerId === meta.ownerId) {
+          if (active && active.ownerId === meta.ownerId && active.ownerGeneration === meta.ownerGeneration) {
             ownerStillFiring = true;
             break;
           }
         }
-        this.bus.emit('combat:beamStop', { ...meta, continuous: true, phase: 'end', ownerStillFiring });
+        this.bus.emit('combat:beamStop', { ...meta, tick: state?.tick, continuous: true, phase: 'end', ownerStillFiring });
         this._beamActiveMeta.delete(beamKey);
         const book = this._opticFamilies?.get(meta.opticFamilyId);
         if (book) {
@@ -2042,6 +2109,8 @@ export const weapons = {
     armFirePayloadSnapshot(this.bus);
     const fp = acquireFireGunEmitPayload();
     fp.ownerId = e.id;
+    fp.ownerGeneration = occupantGenerationOf(e);
+    fp.tick = state.tick;
     fp.weaponId = w.defId;
     fp.hardpointIdx = w.slotIndex;
     fp.origin = origin;
@@ -2080,16 +2149,33 @@ export const weapons = {
     // A01-05 — a forged gun injects its pierce rank on the player's own ledger
     // record (Wrecking Ball passes through up to two bodies). The trait stack is
     // re-normalized inside compileAttackSpec, so a plain pair appends cleanly.
-    const forgePierce = entity && entity.id === (state && state.playerId)
-      ? swarmWeaponPierceRank(state, entity, w && w.defId || (def && def.id)) : 0;
-    const stacks = forgePierce > 0 ? [...modifiers, ['mod_piercing_core', forgePierce]] : modifiers;
-    const key = `${def && def.id || w.defId}|${stacks.map((row) => `${row[0]}:${row[1]}`).join(',')}`;
+    const forgeDefId = w && w.defId || (def && def.id);
+    const isPlayerGun = !!(entity && entity.id === (state && state.playerId));
+    const forgePierce = isPlayerGun ? swarmWeaponPierceRank(state, entity, forgeDefId) : 0;
+    // W1: a forged hero form carries its bespoke traits into the compile — extra bounces
+    // ride the ordinary bank-shot trait stack; speed and impulse scale the weapon view.
+    const forgeTraits = isPlayerGun && swarmForgeRecord(state, forgeDefId)
+      ? swarmForgeTraits(forgeDefId) : null;
+    let stacks = forgePierce > 0 ? [...modifiers, ['mod_piercing_core', forgePierce]] : modifiers;
+    if (forgeTraits && forgeTraits.extraBounces > 0) {
+      stacks = [...stacks, ['mod_bank_shot', forgeTraits.extraBounces]];
+    }
+    const key = `${def && def.id || w.defId}|${forgeTraits ? 'forged' : 'plain'}|${stacks.map((row) => `${row[0]}:${row[1]}`).join(',')}`;
     let compiled = this._attackSpecCache.get(key);
     if (compiled) {
       this._attackMetrics.cacheHits += 1;
       return armoryVolleySpecView(compiled.spec, def);
     }
-    compiled = compileAttackSpec({ weapon: mergeWeaponView(w, def), modifiers: stacks });
+    const mergedView = mergeWeaponView(w, def);
+    if (forgeTraits && mergedView) {
+      if (forgeTraits.speedMult !== 1 && Number.isFinite(mergedView.projSpeed)) {
+        mergedView.projSpeed *= forgeTraits.speedMult;
+      }
+      if (forgeTraits.impulseMult !== 1 && Number.isFinite(mergedView.impulsePerHit)) {
+        mergedView.impulsePerHit *= forgeTraits.impulseMult;
+      }
+    }
+    compiled = compileAttackSpec({ weapon: mergedView, modifiers: stacks });
     this._attackSpecCache.set(key, compiled);
     this._attackMetrics.specsCompiled += 1;
     return armoryVolleySpecView(compiled && compiled.spec, def);
@@ -2227,6 +2313,15 @@ export const weapons = {
     if (def && def.mortarShell && typeof def.mortarShell === 'object') {
       data.mortar = { ...def.mortarShell };
     }
+    // W1: forged hero forms stamp their presentation key on the round and scale the
+    // mortar's pull radius (Event Horizon) at the one spawn seam.
+    if (e && state && e.id === state.playerId && def && swarmForgeRecord(state, def.id)) {
+      const traits = swarmForgeTraits(def.id);
+      if (traits && traits.forgedStyle) data.forgedStyle = traits.forgedStyle;
+      if (traits && traits.fieldRadiusMult !== 1 && data.mortar && Number.isFinite(data.mortar.pullRadius)) {
+        data.mortar.pullRadius *= traits.fieldRadiusMult;
+      }
+    }
     if (def && def.returnArc && typeof def.returnArc === 'object') {
       data.returnArc = { ...def.returnArc, phase: 'out' };
     }
@@ -2344,6 +2439,17 @@ export const weapons = {
       suppressHitPayload(payload);
     } else if (result.payload && Number.isFinite(result.payload.scale) && result.payload.scale !== 1) {
       scaleHitPayload(payload, result.payload.scale);
+    }
+    // W1 pierce visibility: the bolt punched through a live hull and flies on (tryPierce spent a
+    // pierce rank with continue:true). Tag the contact so the hit presentation draws the same
+    // entry-to-exit blow-through a mortal kill gets — a non-lethal skewer is still a skewer.
+    if (result.pierce && result.pierce.reason === 'pierce' && payload) {
+      payload.pierceThrough = true;
+      const pv = payload.projectileVelocity || (projectile && projectile.vel) || null;
+      if (pv && (Number.isFinite(pv.x) || Number.isFinite(pv.z))) {
+        const mag = Math.hypot(Number(pv.x) || 0, Number(pv.z) || 0) || 1;
+        payload.pierceDir = { x: (Number(pv.x) || 0) / mag, z: (Number(pv.z) || 0) / mag };
+      }
     }
     // SEED-SW-18 hull ricochet: a surface target's bounce is resolved inside
     // resolveLiveAttackHit; a ship/drone contact consumes the shot instead. A disc spends the
@@ -2484,7 +2590,11 @@ export const weapons = {
       },
     });
     if (this.bus) {
-      this.bus.emit('combat:fire', { ownerId: e.id, weaponId: w.defId, hardpointIdx: w.slotIndex, origin: pos, dir, deploy: true });
+      this.bus.emit('combat:fire', {
+        ownerId: e.id, ownerGeneration: occupantGenerationOf(e), tick: state.tick,
+        weaponId: w.defId, hardpointIdx: w.slotIndex, origin: { ...pos }, dir, deploy: true,
+        deployId: mine?.id ?? null, deployGeneration: occupantGenerationOf(mine),
+      });
       this.bus.emit('weapons:mineDeployed', { ownerId: e.id, mineId: mine && mine.id, weaponId: w.defId, pos });
       if (isWell) {
         this.bus.emit('presentation:vfxCue', {
@@ -3044,7 +3154,11 @@ export const weapons = {
   _hardpointDir(e, w, aimAngle, spreadDeg) {
     const facingAngle = w.facingAngle || 0;
     const base = e.rot + facingAngle;            // where the gun physically points
-    const arc = (w.gimbalArc != null ? w.gimbalArc : 0);
+    // OVH-07 Orbit-Fire: an anchored-orbit shooter swings fixed mounts inside ±110°.
+    // Latched to an ordinary TOW/TUG mass or unlatched, the authored cone is unchanged.
+    const authoredArc = (w.gimbalArc != null ? w.gimbalArc : 0);
+    const arc = isAnchoredOrbitShooter(this.state, e)
+      ? Math.max(authoredArc, ORBIT_FIRE_GIMBAL_RAD) : authoredArc;
     let dir = base;
     if (arc > 0) {
       const diff = wrapAngle(aimAngle - base);   // signed shortest delta toward the aim
@@ -3323,8 +3437,12 @@ export function applyProjectilePhysicalContact(host, payload) {
     iz = vz / length * (Number(impulse?.magnitude) || 0);
   }
   const source = packet?.source || {};
-  if (Math.hypot(ix || 0, iz || 0) > 0 && (!source.impulseProvenance || combatFlag('weaponImpulseConsequences'))) {
-    const provenance = { actorId: payload.ownerId ?? projectile.ownerId, weaponId: data.weaponId, tag: source.impulseProvenance || 'weapon_hit', appliedTick: state.tick };
+  const actorId = payload.ownerId ?? projectile.ownerId;
+  const swarmAllyPlink = actorId !== state.playerId
+    && target.team != null && projectile.team != null && target.team === projectile.team
+    && target.data && target.data.runCohort === 'survival';
+  if (!swarmAllyPlink && Math.hypot(ix || 0, iz || 0) > 0 && (!source.impulseProvenance || combatFlag('weaponImpulseConsequences'))) {
+    const provenance = { actorId, weaponId: data.weaponId, tag: source.impulseProvenance || 'weapon_hit', appliedTick: state.tick };
     // OVH-01c1 bruiser_heavy_slugs — a Thump-family shot from the player carries 30 % more kick
     // (impulse, never damage): scale the delivered momentum before the physics read.
     if (provenance.actorId === state.playerId

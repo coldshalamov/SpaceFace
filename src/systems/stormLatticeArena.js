@@ -566,12 +566,11 @@ export function planStormInstall({
       break;
     case 'shutter_lane_close': {
       out.note = 'the arrival is mined; the lattice still has to be wired';
-      const mouth = { x: at.x + lane.x * 260, z: at.z + lane.z * 260 };
-      for (let i = 0; i < 4; i++) {
-        const offset = (i - 1.5) * 62;
+      const flank = { x: at.x + lane.x * 185, z: at.z + lane.z * 185 };
+      for (const offset of [-185, -125, 125, 185]) {
         out.mines.push({
-          x: mouth.x + across.x * offset,
-          z: mouth.z + across.z * offset,
+          x: flank.x + across.x * offset,
+          z: flank.z + across.z * offset,
         });
       }
       break;

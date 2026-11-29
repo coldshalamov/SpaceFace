@@ -43,7 +43,7 @@ import { driveJumpMassLocked } from './jumpMassLock.js';
 import { CHART_FILING, chartFilingBounty } from '../data/surveyCharts.js';
 import { sectorExplorationProgress } from '../world/explorationJournal.js';
 import { FACTION_META } from '../data/factions.js';
-import { stationMinRepFor } from '../data/dockDeny.js';
+import { makeCatalogStationSpawnSpec } from './catalogStationSpawnSpec.js';
 import { separateSkinOverlaps } from '../data/modelTruth.js';
 import { createSectorArranger } from '../world/arranger.js';
 import { ARRANGEMENT_VERSION, readArrangementVersion } from '../data/sectorCompositions.js';
@@ -88,7 +88,6 @@ import {
   orrinWitnessRecordId,
   orrinWitnessSource,
 } from '../data/orrinWitnessCase.js';
-import { collisionProxyIdForStation } from '../data/collisionProxyManifests.js';
 import { spawnRestoredCatalogStation } from '../save/catalogStationRestore.js';
 import { effectiveSectorFor } from './sectorSim.js';   // V2 §33 — live (drifted) hazard for spawn sizing
 import { regionalEcologyReadout, regionalResourceYieldMultiplier } from './regionalEcology.js';
@@ -153,7 +152,6 @@ import {
 } from '../data/environmentalMachinery.js';
 import {
   EVERYDAY_SPACE_KIT_SALT,
-  POSTCARD_LANDMARK_PLACE_FILE_BY_ID,
   everydaySpaceKitDressingForSector,
 } from '../data/everydaySpaceKitDressing.js';
 import {
@@ -299,6 +297,7 @@ import {
   findResourceBodyForEntity,
   isFullyRecoveredResourceBody,
   regrowthVerdict,
+  resourceBodyHasActiveBooking,
   resourceBodyPinned,
   resourceBodyRestockAt,
   restockResourceBody,
@@ -3269,57 +3268,13 @@ export const world = {
         ? { x: st.pos.x, z: st.pos.z }
         : { x: Math.cos(ang) * ringR, z: Math.sin(ang) * ringR };
       const pos = this._toGlobal(local, sector.id);
-      const size = st.size || 'M';
-      const dockRadius = size === 'L' ? 90 : size === 'S' ? 60 : 72;
-      const collisionRadius = size === 'L' ? 42 : size === 'S' ? 26 : 34;
-      // PQ-008 compound collision proxies: every procedural station shares the ring-hub
-      // silhouette (buildStation), so every station gets the compound proxy — a single ball
-      // let ships fly through the drawn rings and spars. The corridor bearing faces the sector
-      // origin (the natural traffic approach), stamped in station-local degrees (station rot is
-      // 0); the manifest snaps it to an inter-spar lane.
-      const collisionProxyId = collisionProxyIdForStation(st.id) || 'station_ring_hub';
-      const sectorOrigin = this._sectorOrigin(sector.id);
-      const corridorBearingDeg = sectorOrigin && Number.isFinite(sectorOrigin.x)
-        ? Math.atan2(sectorOrigin.z - pos.z, sectorOrigin.x - pos.x) * (180 / Math.PI)
-        : null;
       // During Continue the envelope may carry earned station recoil/attachment state.
       // Materialize that exact carrier at the catalog's normal slot, so its bag/anchors
       // and the later persistent pass all refer to one body rather than a fresh twin.
       const ent = spawnRestoredCatalogStation(this.state, this.helpers, st.id, sector.id, pos)
-        || this.helpers.spawnEntity({
-        type: 'station', factionId: st.factionId || sector.factionId, pos,
-        radius: collisionRadius, mass: 1e6, hull: 1e6, hullMax: 1e6, collides: true,
-        data: {
-          stationId: st.id, stationTypeId: st.type, dockRadius,
-          ...(st.id === TETHYS_BLACK_MARKET_RUN.stationId && !hasTethysBlackMarketAccess(this.state)
-            ? { dockDeny: 'private' } : {}),
-          placeScale: dockRadius / 14,
-          collisionRadius,
-          ...(collisionProxyId ? { collisionProxy: collisionProxyId, corridorBearingDeg } : {}),
-          services: st.services || [], factionId: st.factionId || sector.factionId,
-          name: st.name, size,
-          // Chart note travels onto the live entity: the star chart's station lookup prefers live
-          // entity data over the static catalog, so a catalog-only note would vanish once the
-          // sector spawns. See src/ui/galaxyMap.js `findStationRecord`.
-          chartNote: st.chartNote || null,
-          // LOOK-05A: authored local lights for the station body (a Nocturne descriptor; render-only).
-          ...(st.nocturne && typeof st.nocturne === 'object' ? { nocturne: st.nocturne } : {}),
-          contested: !!st.contested, repGated: !!st.repGated,
-          // The authored repGated flag means positive standing, not merely "not attack-on-sight".
-          // An explicit minRep remains available for stations with a stricter local contract.
-          ...(Number.isFinite(stationMinRepFor(st)) ? { minRep: stationMinRepFor(st) } : {}),
-          sectorId: sector.id,
-          homeSectorId: sector.id,
-          archetypeGlb: st.archetypeGlb || null,
-          landmark: !!st.landmark,
-          landmarkGlb: st.landmarkGlb || null,
-          // Stations are not authored set pieces, so a postcard body resolves only
-          // when the live station is marked as kit dressing. Other station types stay unmarked.
-          ...(st.archetypeGlb && POSTCARD_LANDMARK_PLACE_FILE_BY_ID[st.archetypeGlb]
-            ? { everydaySpaceKit: true }
-            : {}),
-        },
-      });
+        || this.helpers.spawnEntity(makeCatalogStationSpawnSpec(st, sector, pos, this._sectorOrigin(sector.id), {
+          privateDock: st.id === TETHYS_BLACK_MARKET_RUN.stationId && !hasTethysBlackMarketAccess(this.state),
+        }));
       this._stampHomeSector(ent, sector.id);
       active.stations.push({ id: ent.id, stationId: st.id, pos: { x: ent.pos.x, z: ent.pos.z } });
     });
@@ -3716,7 +3671,8 @@ export const world = {
     // Rock regrowth (WORLD slice 3, src/data/rockRegrowth.js). This read happens only while the
     // sector is being built — off-screen by construction — so a restock here never pops in on view.
     const verdict = regrowthVerdict(rec, simTime, ROCK_REGROWTH, { early: this._beltFloorEarly(bag, rec, simTime) });
-    if (verdict === 'restock' || verdict === 'stock') {
+    // A recovered rock can return to stock once its exact survey booking is released.
+    if (verdict === 'restock' || (verdict === 'stock' && !resourceBodyHasActiveBooking(bag, rec, opts))) {
       // The slot returns to its exact stock rock: the generator just built it; forget the ledger row.
       restockResourceBody(bag, rec.recordId, { simTime, reason: verdict === 'stock' ? 'recovered' : 'regrowth' });
       if (ent.data) delete ent.data.resourceBodyId;
@@ -3748,7 +3704,8 @@ export const world = {
       // Pinned rocks (built in, towed, mission) never heal; worn ones heal on the regrowth clock.
       ...(verdict === 'worn' ? { regrowth: ROCK_REGROWTH } : {}),
     }) || rec;
-    if (verdict === 'worn' && isFullyRecoveredResourceBody(advanced)) {
+    if (verdict === 'worn' && isFullyRecoveredResourceBody(advanced)
+      && !resourceBodyHasActiveBooking(bag, rec, opts)) {
       restockResourceBody(bag, rec.recordId, { simTime, reason: 'recovered' });
       if (ent.data) delete ent.data.resourceBodyId;
       return ent;

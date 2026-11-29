@@ -15,6 +15,7 @@
 import { massline2Flag } from '../data/featureFlags.js';
 import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '../core/timeEffects.js';
 import { stuntAssistProfile } from '../combat/stuntRunRules.js';
+import { createCombatPaceController } from './combatPace.js';
 
 const TIME_SOURCE = 'player:bullet-time';
 // --- Dials (design doc §12) -----------------------------------------------------------------
@@ -111,6 +112,7 @@ export const bulletTime = {
     this.bus = ctx.bus;
     this.helpers=ctx.helpers;
     this.timeEffects = ctx.timeEffects || createTimeEffects(ctx.state);
+    this._combatPace = createCombatPaceController(this.timeEffects);
     this._gameSpeedApplied = null;
     // Depletion latch: once the meter runs dry the verb must be RELEASED before it can engage
     // again — otherwise a held key stutters on/off around the engage floor.
@@ -118,7 +120,11 @@ export const bulletTime = {
     this._unsubs = [];
     const clearOn = (event, resetHistory) => {
       if (!this.bus || typeof this.bus.on !== 'function') return;
-      this._unsubs.push(this.bus.on(event, () => { this._disengage(true); this._clearMoment(resetHistory); }));
+      this._unsubs.push(this.bus.on(event, () => {
+        this._disengage(true);
+        this._clearMoment(resetHistory);
+        this._combatPace.reset();
+      }));
     };
     // Same lease-safety set flybyFocus uses: a restore/new-game/death/dock must never leave a
     // stale slow-time request behind.
@@ -129,8 +135,19 @@ export const bulletTime = {
     clearOn('run:started', true);
     clearOn('dock:docked', false);
     clearOn('player:death', false);
-    // The moment detector consumes physics receipts, never button presses.
     if (this.bus && typeof this.bus.on === 'function') {
+      const resetCombatPace = this._combatPace.reset;
+      for (const event of ['sector:exit', 'jump:chargeStart', 'run:transitioned', 'run:ended', 'game:exitToMenu']) {
+        this._unsubs.push(this.bus.on(event, resetCombatPace));
+      }
+      this._unsubs.push(this.bus.on('mode:changed', ({ mode } = {}) => {
+        if (mode !== 'flight') resetCombatPace();
+      }));
+      this._unsubs.push(this.bus.on('settings:changed', ({ section, key, value } = {}) => {
+        if ((section === 'gameplay' && key === 'adaptiveCombatPace' && value !== true)
+          || this.state.settings?.gameplay?.adaptiveCombatPace !== true) resetCombatPace();
+      }));
+      // The moment detector consumes physics receipts, never button presses.
       this._onTrickBound = (trick) => this._onTrickDetected(trick);
       this._unsubs.push(this.bus.on('stunt:trickDetected', this._onTrickBound));
       this._unsubs.push(this.bus.on('stunt:trickAmended', this._onTrickBound));
@@ -140,6 +157,8 @@ export const bulletTime = {
   destroy() {
     this._disengage(true);
     this._clearMoment();
+    this._combatPace?.reset();
+    this._combatPace = null;
     for (const off of this._unsubs || []) { if (typeof off === 'function') off(); }
     this._unsubs = [];
     this._onTrickBound = null;
@@ -163,6 +182,7 @@ export const bulletTime = {
     }
     const runtime = ensureBulletTime(state);
     this._updateMomentPulse(state);
+    this._combatPace?.update(dt, state);
     if (!massline2Flag('bulletTime', state.runtime && state.runtime.features) || state.mode !== 'flight') {
       if (runtime.active) this._disengage(false);
       // Meter recovers even while the flag path idles so a menu detour is never punished.

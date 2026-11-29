@@ -8,8 +8,6 @@ import { validateRunStateForTick } from '../core/runState.js';
 import {
   SURVIVAL_ARC_LENGTH,
   SURVIVAL_TEMPLATE_BLOCK,
-  actIndexForWave,
-  difficultyForWave,
 } from '../data/survivalActs.js';
 import { SURVIVAL_ENDLESS_WAVE_MAX } from '../data/survivalWaves.js';
 import {
@@ -41,8 +39,7 @@ import {
   isSwarmRuleset,
 } from './survivalSwarm.js';
 import { isExtractionWindow, partialBankOffer } from './survivalExtraction.js';
-import { summarizeRunBuild } from '../data/runModifiers.js';
-import { planWave } from './survivalWavePlanner.js';
+import { planSurvivalRound } from '../runtime/survivalRoundPlan.js';
 import {
   compileChallenge,
   consumeQueuedGhostHash,
@@ -987,7 +984,6 @@ export const survivalRun = {
       this._waveIntroHandled = true;
       return;
     }
-    const act = (circuit || swarm) ? 0 : actIndexForWave(nextWave);
     // SWARM-08 B5 — the finite journey descriptor for this round, or null for ordinary Swarm,
     // the older Boss Circuit, and Circuit Overtime (waves 17+ plan as ordinary Swarm).
     // The ring belongs to the fight the ship is in. A later stage changes the arena
@@ -1000,35 +996,7 @@ export const survivalRun = {
       && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z)
       ? { x: player.pos.x, z: player.pos.z }
       : null;
-    const journey = swarm && !circuit ? circuitRoundFor(run, nextWave, origin) : null;
-    const plan = planWave({
-      seed: run.seed,
-      arenaId: run.arenaId,
-      wave: nextWave,
-      act,
-      difficulty: endless ? 3 : difficultyForWave(nextWave),
-      mutators: normalizeMutators(run.arenaMutators),
-      // SF-072: the picks the run has already made tell the next wave what to lean on.
-      buildSummary: summarizeRunBuild(run.modifiers),
-      mode: swarm ? 'swarm' : (endless ? 'endless' : (circuit ? 'boss_circuit' : undefined)),
-      ruleset: run.ruleset,
-      // The run's stake is the swarm's pressure/earn contract; the planner scales the block
-      // off it. Telemetry holds it because run state is closed schema and stakes never save.
-      swarmStake: run.telemetry && typeof run.telemetry.swarmStake === 'string'
-        ? run.telemetry.swarmStake
-        : null,
-      // SWARM-06: the Threat wager rides the same seam — the planner multiplies pressure and
-      // trims the purse off it, and the swarm-elites runtime reads the same list for the
-      // per-body stamps.
-      swarmThreats: swarm && run.telemetry && Array.isArray(run.telemetry.threats)
-        ? run.telemetry.threats
-        : null,
-      // SWARM-08 B5 — objective and boss ownership for a Circuit round. Omitted for every
-      // ordinary swarm wave, so its plan stays byte-identical.
-      circuitRound: journey,
-      // The first-run lesson belongs to the ordinary opening, never to a Circuit round.
-      teachOpening: swarm && !journey && nextWave === 1 && this._openingLesson === true,
-    });
+    const { act, plan } = planSurvivalRound(run, nextWave, { playerOrigin: origin, teachOpening: this._openingLesson });
     if (isPlanError(plan)) {
       this._planFailed = true;
       this._emit('run:wavePlanFailed', {

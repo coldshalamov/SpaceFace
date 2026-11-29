@@ -1,5 +1,6 @@
 import { bindSpectrumWorld, observeSpectrumTow } from './model.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { forEachSpectrumBody, spectrumBodyVisualData } from '../../data/spectrum/liveBodies.js';
 
 function pose(entity) {
   return entity?.alive !== false && Number.isFinite(entity?.pos?.x) && Number.isFinite(entity?.pos?.z)
@@ -7,60 +8,36 @@ function pose(entity) {
 }
 
 function bodySpec(model, key, at, radius, velocity, kind) {
-  const immobile = kind === 'occluder' || kind === 'reflector';
-  const placeId = kind === 'reflector' || kind === 'slab' ? 'place_aftermath_aft_armor_slab'
-    : kind.startsWith('occluder') ? 'place_container_rack_abandoned' : 'place_lane_beacon';
+  const data = spectrumBodyVisualData(model.sectorId, model.caseId, key, kind);
+  const immobile = data.isLandmark;
   return { type: 'fx', team: 2, pos: { x: at.x, y: 0, z: at.z },
     vel: { x: velocity?.x || 0, y: 0, z: velocity?.z || 0 }, radius, mass: immobile ? 80 : 8,
     hull: 200, hullMax: 200, collides: true,
     physicsBody: { shape: 'ball', radius, mass: immobile ? 80 : 8, dynamic: !immobile, material: 'debris', ccd: true },
-    data: { persistenceOwner: 'spectrum', spectrumKey: key, spectrumCaseId: model.caseId,
-      sectorId: model.sectorId, placeId, isLandmark: immobile, landmarkId: key,
-      masslineTetherable: !immobile,
-      combatProfileId: 'combat_profile_tether_anchor',
-      scanLabel: kind.startsWith('occluder') ? 'Survey obstruction · move around the shadow'
-        : kind === 'reflector' ? 'Charted reflector · folded return'
-          : kind === 'slab' ? 'Towable screening slab · Massline changes its shadow'
-            : `${kind === 'relay' ? 'Towable survey relay' : 'Unclassified survey return'} · pulse from separated bearings`,
-    } };
+    data };
+}
+
+export function visitSpectrumBodyCandidates(def, caseId, state, saved, visit) {
+  const records = new Map(saved.map((row) => [row.key, row]));
+  const keys = new Set();
+  forEachSpectrumBody(def, (key, at, radius, velocity, kind) => {
+    if (!at || keys.has(key)) return;
+    keys.add(key);
+    const entity = state.entityList.find((e) => e.alive !== false && e.data?.persistenceOwner === 'spectrum'
+      && e.data.spectrumKey === key && e.data.spectrumCaseId === caseId);
+    const prior = records.get(key);
+    if (prior?.missing) return;
+    visit(key, at, radius, velocity, kind, entity, prior);
+  });
 }
 
 export function materializeSpectrum(model, state, helpers, saved = []) {
   if (!model?.liveBound || !helpers?.spawnEntity) return;
-  const def = model.liveDefinition, records = new Map(saved.map((row) => [row.key, row]));
-  const rows = [], keys = new Set();
-  const add = (key, at, radius, velocity, kind) => {
-    if (!at || keys.has(key)) return;
-    keys.add(key);
-    let entity = state.entityList.find((e) => e.alive !== false && e.data?.persistenceOwner === 'spectrum'
-      && e.data.spectrumKey === key && e.data.spectrumCaseId === model.caseId);
-    const prior = records.get(key);
-    if (prior?.missing) return;
+  const rows = [];
+  visitSpectrumBodyCandidates(model.liveDefinition, model.caseId, state, saved, (key, at, radius, velocity, kind, entity, prior) => {
     if (!entity) entity = helpers.spawnEntity(bodySpec(model, key, prior?.pos || at, radius, prior?.vel || velocity, kind));
     if (entity) rows.push({ key, entityId: entity.id, generation: entity.occupantGeneration });
-  };
-  for (const prop of def.props) add(`prop:${prop.id}`, prop.pos, prop.kind === 'slab' ? 30 : 8, null, prop.kind);
-  for (const emitter of def.emitters) {
-    if (emitter.propId) continue;
-    let at = emitter.pos, vel = emitter.vel;
-    if (emitter.motion === 'arc') {
-      const a = emitter.phase || 0;
-      at = { x: emitter.center.x + Math.cos(a) * emitter.orbit, z: emitter.center.z + Math.sin(a) * emitter.orbit };
-      vel = { x: -Math.sin(a) * emitter.orbit * emitter.omega, z: Math.cos(a) * emitter.orbit * emitter.omega };
-    }
-    add(`emitter:${emitter.id}`, at, 8, vel, emitter.role === 'jammer' ? 'jammer' : 'beacon');
-  }
-  for (const occ of def.occluders) {
-    if (occ.propId) continue;
-    const at = occ.pos || { x: occ.center.x + Math.cos(occ.phase || 0) * occ.orbit,
-      z: occ.center.z + Math.sin(occ.phase || 0) * occ.orbit };
-    const a = occ.phase || 0;
-    const vel = occ.motion === 'sweep' ? { x: -Math.sin(a) * occ.orbit * occ.omega, z: Math.cos(a) * occ.orbit * occ.omega } : null;
-    add(`occluder:${occ.id}`, at, occ.r, vel, occ.motion === 'sweep' ? 'occluder-moving' : 'occluder');
-  }
-  for (const wall of def.reflectors) add(`reflector:${wall.id}`,
-    { x: (wall.a.x + wall.b.x) / 2, z: (wall.a.z + wall.b.z) / 2 }, 24, null, 'reflector');
-  if (def.bodyId === 'sled') add('body:sled', def.sled, 12, null, 'beacon');
+  });
   model.bindings = rows;
   refreshSpectrumBodies(model, state);
 }

@@ -155,16 +155,15 @@ export function planLagrangeInstall({
       break;
     }
 
-    // Arrival lane is the throw axis, and the mouth is mined. Wading in is a commitment.
+    // Arrival lane is the throw axis, and the flanks of the mouth are mined.
     case 'shutter_lane_close': {
       out.note = 'the arrival is the throw axis, and the mouth is mined';
       out.fields.push(wellSpec(pylons.a), wellSpec(pylons.b));
-      const mouth = along(at, lane, 260);
-      for (let i = 0; i < 4; i++) {
-        const offset = (i - 1.5) * 62;
+      const flank = along(at, lane, 185);
+      for (const offset of [-185, -125, 125, 185]) {
         out.mines.push({
-          x: mouth.x + across.x * offset,
-          z: mouth.z + across.z * offset,
+          x: flank.x + across.x * offset,
+          z: flank.z + across.z * offset,
         });
       }
       break;

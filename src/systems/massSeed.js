@@ -811,6 +811,7 @@ export function massSeedLatchPreview(entity) {
   const eligible = isMassSeedTetherEligible(entity);
   return {
     targetId: entity.id,
+    occupantGeneration: entity.occupantGeneration ?? null,
     isMassSeedTetherEligible: eligible,
     phase,
     word: seedStateWord(phase, eligible),

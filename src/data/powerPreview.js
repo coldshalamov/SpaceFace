@@ -390,6 +390,10 @@ function planBombDetonate(state, player) {
     const d = b && b.data;
     if (!b || !b.alive || b.type !== 'bomb' || !d || d.ownerId !== player.id || d.phase !== 'drift' || d.retired) continue;
     if (!(now >= d.armedAt)) continue;
+    // A capsule at/past its fuze detonates on its own this tick whether or not the key is pressed
+    // — the live tick retires it before a press could ever see it, so it is never detonate-preview
+    // ordnance. Counting it let a long-expired shell hijack the plan radius (swarm-forge-taps r6).
+    if (!(now < finite(d.detonateAt, Infinity))) continue;
     const def = resolvedBombDef(d);
     const t = Math.max(0, Math.min(finite(d.detonateAt, now + BOMB_DRIFT.warningS), now + BOMB_DRIFT.warningS) - now);
     integrateBombDrift(drift, b.pos.x, b.pos.z, finite(b.vel && b.vel.x), finite(b.vel && b.vel.z), t, BOMB_DRIFT.dragPerS);

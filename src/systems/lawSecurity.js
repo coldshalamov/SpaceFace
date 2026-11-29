@@ -10,6 +10,8 @@ import { massDiscrepancy } from './cargoCustody.js';
 // shared. Credits/cargo/rep/heat remain with their canonical owners.
 
 import { hash32 } from '../core/rng.js';
+import { pilotHas } from '../data/pilotTree.js';
+import { removeCargo } from './cargo.js';
 import { shouldSkipFullTickSystems } from '../core/presentationFreeze.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -712,8 +714,13 @@ export const lawSecurity = {
     ledger.sequence = sequence;
     const patrolWorldRecordId = patrol.data.worldRecordId;
     const now = inspectionNow(state);
+    const offer = inspectionOfferOptions(state, this._economy());
     const activeCase = {
       id: `lawful-inspection:${patrolWorldRecordId}:${sequence}`,
+      hasIllicit: offer.hasIllicit,
+      estFine: offer.estFine,
+      bribeCost: offer.bribeCost,
+      spoofChance: offer.spoofChance,
       patrolWorldRecordId,
       stationId: LAWFUL_INSPECTION_STATION_ID,
       sectorId: LAWFUL_INSPECTION_SECTOR_ID,
@@ -780,8 +787,71 @@ export const lawSecurity = {
   _chooseInspection(payload) {
     const activeCase = activeLawfulInspection(this.state);
     if (!activeCase || !payload || payload.caseId !== activeCase.id
-      || payload.choice !== 'comply' || activeCase.phase !== 'offered') return false;
-    return this._beginLawfulInspectionScan(activeCase, payload.source || 'ui');
+      || activeCase.phase !== 'offered') return false;
+    const choice = payload.choice;
+    if (choice === 'comply') return this._beginLawfulInspectionScan(activeCase, payload.source || 'ui');
+    if (choice === 'bribe') {
+      if (!activeCase.hasIllicit || !(activeCase.estFine > 0)) return false;
+      const payment = { fine: activeCase.estFine, factionId: activeCase.factionId, result: null };
+      this._emit('contraband:bribe', payment);
+      if (payment.result && payment.result.ok) {
+        this._say('bark', 'CONCORD PATROL: manifest looks square from here. Move along.',
+          `lawful-inspection:bribed:${activeCase.id}`, activeCase.factionId);
+        return this._resolveLawfulInspection(activeCase, 'bribed');
+      }
+      this._emit('faction:repDelta', {
+        factionId: activeCase.factionId,
+        delta: -2,
+        reason: 'lawful_inspection_bribe_failed',
+      });
+      return this._beginLawfulInspectionScan(activeCase, 'bribe_failed');
+    }
+    if (choice === 'spoof') {
+      const h = hash32(this.state.world?.seed || 1, activeCase.id, 'customs_spoof');
+      const roll = (h >>> 0) / 4294967296;
+      if (roll < (Number(activeCase.spoofChance) || 0.35)) {
+        this._say('bark', 'CONCORD PATROL: transponder papers check out. Clear the lane.',
+          `lawful-inspection:spoofed:${activeCase.id}`, activeCase.factionId);
+        return this._resolveLawfulInspection(activeCase, 'spoofed');
+      }
+      this._emit('faction:repDelta', {
+        factionId: activeCase.factionId,
+        delta: -2,
+        reason: 'lawful_inspection_spoof_failed',
+      });
+      this._say('bark', 'CONCORD PATROL: forged manifest detected — hold for full scan!',
+        `lawful-inspection:spoof-fail:${activeCase.id}`, activeCase.factionId);
+      return this._beginLawfulInspectionScan(activeCase, 'spoof_failed');
+    }
+    if (choice === 'dump') {
+      if (!activeCase.hasIllicit) return false;
+      const econ = this._economy();
+      const illicit = econ && typeof econ.illicitCargo === 'function' ? econ.illicitCargo(this.state) : [];
+      const dumped = [];
+      for (const stack of illicit) {
+        const holdQty = Math.max(0, Math.floor(Number(stack && stack.holdQty) || 0));
+        if (!(holdQty > 0) || !stack || typeof stack.commodityId !== 'string') continue;
+        const removed = removeCargo(this.state, stack.commodityId, holdQty);
+        if (removed > 0) dumped.push({ commodityId: stack.commodityId, amount: removed });
+      }
+      this._emit('customs:scanAborted', {
+        reason: 'dumped_before_scan',
+        factionId: activeCase.factionId,
+        stationId: activeCase.stationId,
+        dumped,
+        suspicion: true,
+        tick: this.state.tick | 0,
+      });
+      this._emit('faction:repDelta', {
+        factionId: activeCase.factionId,
+        delta: -1,
+        reason: 'lawful_inspection_dump',
+      });
+      this._say('bark', 'CONCORD PATROL: cargo jettison logged — suspicion noted on your manifest.',
+        `lawful-inspection:dumped:${activeCase.id}`, activeCase.factionId);
+      return this._resolveLawfulInspection(activeCase, 'dumped');
+    }
+    return false;
   },
 
   _beginLawfulInspectionScan(activeCase, source) {
@@ -7500,9 +7570,43 @@ function inspectionEventMatchesPatrol(state, payload, worldRecordId) {
   return !!(eventEntity && eventEntity.data?.worldRecordId === worldRecordId);
 }
 
+// The choice ladder a lawful inspection offer carries (WS-F). Pure read: what the hold would
+// cost as a fine, what a bribe asks, and how good the forged papers are. Stealth gear or the
+// right pilot training makes the spoof worth the risk; a clean hold never sees the ladder.
+const INSPECTION_FINE_MULT = Object.freeze({ legal: 0, restricted: 0.8, illegal: 1.2, contraband: 1.5 });
+
+function playerHasSpoofGear(state) {
+  const owned = state?.player?.ownedShips?.[state?.player?.activeShipIndex];
+  const fittings = owned?.fittings;
+  if (Array.isArray(fittings)
+    && (fittings.includes('mod_quiet_intrusion_s') || fittings.includes('mod_decoy_buoy_s'))) return true;
+  return pilotHas(state, 'ghost_cloak') || pilotHas(state, 'ghost_cold_drift') || pilotHas(state, 'trader_market_sense');
+}
+
+function inspectionOfferOptions(state, econ) {
+  const illicit = econ && typeof econ.illicitCargo === 'function' ? econ.illicitCargo(state) : [];
+  const hasIllicit = illicit.length > 0;
+  let estFine = 0;
+  for (const stack of illicit) {
+    const def = stack && stack.def;
+    const mult = INSPECTION_FINE_MULT[def && def.legality] ?? 1;
+    estFine += Math.round((Number(def && def.basePrice) || 0) * (Number(stack && stack.qty) || 0) * mult);
+  }
+  return {
+    hasIllicit,
+    estFine,
+    bribeCost: hasIllicit ? Math.max(50, Math.round(estFine * 0.30)) : 0,
+    spoofChance: playerHasSpoofGear(state) ? 0.75 : 0.35,
+  };
+}
+
 function publicLawfulInspection(activeCase) {
   return {
     id: activeCase.id,
+    hasIllicit: activeCase.hasIllicit === true,
+    estFine: Number(activeCase.estFine) || 0,
+    bribeCost: Number(activeCase.bribeCost) || 0,
+    spoofChance: Number(activeCase.spoofChance) || 0.35,
     patrolWorldRecordId: activeCase.patrolWorldRecordId,
     stationId: activeCase.stationId,
     sectorId: activeCase.sectorId,

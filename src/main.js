@@ -12,6 +12,7 @@ import { createPresentationJournal } from './core/presentationJournal.js';
 import { entityIsJournaled } from './world/presentationSources.js';
 import { configureRacingCorridorSession } from './world/racingCorridor.js';
 import { SWARM_RULESET } from './data/swarmMode.js';
+import { FOUNDRY_ARENA_ID } from './data/survivalArenas.js';
 import { createPresentationRuntimeCloser } from './core/presentationRunner.js';
 import { canonicalStringify } from './core/simSnapshot.js';
 import { installLiveClipDirector } from './ui/clipCaptureRuntime.js';
@@ -26,6 +27,7 @@ import { createTimeEffects } from './core/timeEffects.js';
 
 import { createRunTransitionGuard } from './core/runTransitionGuard.js';
 import { installGameStartRecovery } from './core/gameStartRecovery.js';
+import { installWorkerContinueTransition } from './runtime/workerContinueTransition.js';
 import { installStartupJournal } from './core/startupJournal.js';
 import { laneCommandSink, laneInputWrite, laneRemoveEntity, laneRpc, laneSetMode } from './core/simLaneCommands.js';
 import {
@@ -135,6 +137,27 @@ async function boot() {
     attachErrorBoundary({ getState: () => state });
     let retryPreparedOpeningRoom = null;
     installGameStartRecovery(bus, { retryPreparedRun: () => retryPreparedOpeningRoom?.() === true });
+    const trackWorkerContinue = installWorkerContinueTransition(bus, {
+      workerActive: () => !!laneCommandSink(),
+      isCurrent: runTransitionGuard.isCurrent,
+      finalize(payload, transitionToken) {
+        // Local restores call the same finalizer directly from the save owner.
+        Promise.resolve(helpers.finalizeLoadedGame({ ...payload, transitionToken }))
+          .catch((error) => console.error('[SpaceFace] lane finalizeLoadedGame failed', error));
+      },
+      fail(payload, transitionToken) {
+        const originalMessage = payload.originalMessage ?? payload.error ?? payload.message ?? payload.reason;
+        const error = new Error(originalMessage || 'The saved flight could not be restored.');
+        failGameStart(state, bus, error, payload.text || 'The saved flight could not be restored.',
+          runTransitionGuard, transitionToken, {
+            ...payload,
+            error: error.message,
+            originalMessage: error.message,
+            code: payload.code || 'SAVE_LOAD_FAILED',
+            stage: payload.stage || 'save-restore',
+          });
+      },
+    });
     // PQ-160.01: rated moments mark clip windows on the live bus so Pause → Clips lists them.
     // Production entity:killed has no tick; stamp sim tick + world seed onto the receipt.
     installLiveClipDirector(bus, {
@@ -244,6 +267,15 @@ async function boot() {
     // under the lane it must read the transport journal, not the in-process
     // one (which the worker's journal replaces wholesale).
     if (simLaneRuntime) ctx.presentationJournal = simLaneRuntime.journal;
+    const pictureOptions = new URLSearchParams(window.location.search);
+    const pictureHost = pictureOptions.get('pictureHost');
+    const windowPacketOpening = pictureHost === 'window-packet' || pictureHost === 'adventure-window-packet';
+    const adventureWorkerOpening = pictureHost === 'adventure-worker' || pictureHost === 'adventure-window-packet';
+    const workerOpeningRequested = !!simLaneRuntime && (pictureHost === 'worker' || windowPacketOpening || adventureWorkerOpening);
+    const windowPacketHandback = workerOpeningRequested && !windowPacketOpening && pictureOptions.get('packetHandback') === '1';
+    const driveFlightFromWindowFrame = (windowPacketOpening || windowPacketHandback)
+      && pictureOptions.get('driveFlightFromWindowFrame') === '1';
+    state.render.workerOpeningPreferred = workerOpeningRequested;
     const bootInitMetrics = await registry.initAsync({
       // Each yield costs a rAF+task hop (~a frame); the loading shell owns the picture, so
       // larger slices convert that scheduling overhead back into time-to-title.
@@ -279,6 +311,8 @@ async function boot() {
     let earlyContinuePhysicsPrep = null;
     let earlyContinueKickPending = false;
     const kickEarlyContinuePhysicsPrep = () => {
+      // The worker restore owns native staging. The main facade's prepare RPC cannot warm it here.
+      if (laneCommandSink()) return;
       // An emit landing while a doomed prep pends skips its re-mint; flag it so the
       // settle-clear re-kicks instead of waiting on the next emit or finalize.
       if (earlyContinuePhysicsPrep) { earlyContinueKickPending = true; return; }
@@ -336,7 +370,7 @@ async function boot() {
       });
       return true;
     };
-    helpers.beginLoadedGameTransition = () => {
+    const reserveLoadedGameTransition = () => {
       retryPreparedOpeningRoom = null;
       // Reserve the load token BEFORE any reentrant lifecycle event. bus.emit is synchronous, so a
       // listener on game:loadingProgress that starts a new-game transition would otherwise take the
@@ -347,6 +381,16 @@ async function boot() {
       // whose generation never advances, and waitForOpeningGpuResources' owned-run bareStamp
       // short-circuits to false → the save throws unreachable until another New Game.
       if (state.render) state.render.admissionRunGeneration = token.generation;
+      return token;
+    };
+    helpers.reserveWorkerContinueTransition = () => {
+      const token = reserveLoadedGameTransition();
+      if (adventureWorkerOpening && state.render) state.render.workerOpening = token.generation;
+      trackWorkerContinue(token);
+      return token.generation;
+    };
+    helpers.beginLoadedGameTransition = () => {
+      const token = reserveLoadedGameTransition();
       bus.emit('game:loadingProgress', {
         id: 'restoring-save',
         progress: 0.05,
@@ -365,6 +409,7 @@ async function boot() {
         registry,
         runTransitionGuard,
         { ...(payload || {}), physicsPrep: inherited },
+        (isCurrent, restore) => loopController?.prepareWorkerOpening(isCurrent, restore),
       );
     };
     let loopController = null;
@@ -417,21 +462,6 @@ async function boot() {
     bus.on('save:loaded', () => applyAccessibility(state.settings));
     bus.on('save:restoring', () => configureRacingCorridorSession(state, false));
     bus.on('game:started', () => bootMark('game-started'));
-    // Worker lane: the sim realm's save.load restores state off-thread, so the
-    // restore generator's own helpers.finalizeLoadedGame call never fires
-    // there. The bridged save:loaded is the same signal — drive the identical
-    // main-side finalization (visual gates, enterFlightMode, ui:closeAll) here.
-    // On the main lane this listener is inert: finalizeLoadedGame already ran
-    // inside the save generator before save:loaded emitted.
-    bus.on('save:loaded', (payload) => {
-      if (!(laneCommandSink && laneCommandSink())) return;
-      try {
-        // The shared finalizer owns menu recovery and failure receipts. Observe its
-        // rejection here as the save generator does on the main simulation lane.
-        Promise.resolve(helpers.finalizeLoadedGame(payload || {}))
-          .catch((err) => console.error('[SpaceFace] lane finalizeLoadedGame failed', err));
-      } catch (err) { console.error('[SpaceFace] lane finalizeLoadedGame failed', err); }
-    });
     // Ledger D15: the station sheet set used to arrive at first dock, so every screen rendered
     // differently before vs after docking once. Loading it at boot keeps the cascade identical
     // regardless of dock history; stationStyles positions it after the Deckplate sheet, matching
@@ -456,6 +486,8 @@ async function boot() {
           state, helpers, bus, registry, runTransitionGuard, transitionToken, opts || {},
           {
             loadingPresenter, preparedOpeningRoom,
+            prepareWorkerOpening: workerOpeningRequested ? isCurrent => loopController?.prepareWorkerOpening(isCurrent) : null,
+            adventureWorkerOpening,
             workerIsUsable: () => !!laneCommandSink() && simLaneRuntime?.runner.isClosed() === false,
             onOpeningRoomFailure(readPreparedRoom) {
               retryPreparedOpeningRoom = () => {
@@ -489,7 +521,13 @@ async function boot() {
       // Returning to the menu also owns outstanding readiness work. Without a new generation,
       // an old Launch/Continue can settle afterward and put the player straight back in flight.
       const cancelledToken = runTransitionGuard.begin('exit-to-menu');
-      if (state.render) state.render.admissionRunGeneration = cancelledToken.generation;
+      if (state.render) {
+        state.render.admissionRunGeneration = cancelledToken.generation;
+        if (state.render.workerOpening) {
+          delete state.render.workerOpening;
+          setWorkerOpeningVeil(state.render, false);
+        }
+      }
       const previousMode = state.mode;
       laneSetMode(state, bus, 'menu');
       if (previousMode !== 'menu') bus.emit('mode:changed', { mode: 'menu', previousMode });
@@ -506,12 +544,24 @@ async function boot() {
     // High performance preset as a receipt button, once per session. Never applied on its own.
     const slowFrameOffer = installSlowFrameOffer({ state, bus });
     registerToastAction(SLOW_OFFER_ACTION_ID, () => slowFrameOffer.accept());
+    const createWorkerPicture = workerOpeningRequested
+      ? (await import('./render/ordinaryFlightPicture.js')).createOrdinaryFlightPicture : null;
+    const prepareWindowPacketPicture = createWorkerPicture && (windowPacketOpening || windowPacketHandback)
+      ? (await import('./render/windowPacketPictureCandidate.js')).preparePictureWindowCandidate : undefined;
     loopController = startLoop(state, registry, {
       bus,
       // Under the flip the presentation lane reads the transport journal and
       // steps the worker-backed runner; identical shapes on the main lane.
       presentationJournal: simLaneRuntime ? simLaneRuntime.journal : presentationJournal,
       simulationRunner: simLaneRuntime ? simLaneRuntime.runner : undefined,
+      createWorkerPicture: createWorkerPicture && (deps => createWorkerPicture({
+        ...deps, allowLateStage: false, adventureOpening: adventureWorkerOpening,
+        prepare: windowPacketOpening ? prepareWindowPacketPicture : undefined,
+        hostKind: windowPacketOpening ? 'window-packet' : 'worker',
+        prepareWindowHandback: windowPacketHandback ? prepareWindowPacketPicture : undefined,
+        driveFlightFromWindowFrame,
+      })),
+      modelTruthCensusUrl,
       // Gates that pay a paint boundary only need one when nothing has drawn
       // recently — the runner's accepted presents are exactly that evidence,
       // while its suspended/restoring window correctly stops stamping. The same present also
@@ -528,6 +578,7 @@ async function boot() {
       getLifecycleState: () => loopController.getLifecycleState(),
       isSuspended: () => loopController.isSuspended(),
       simStep: () => loopController.stepOnce(),
+      openCombatPictureSource: () => loopController.simulationRunner.openCombatPictureSource?.() ?? null,
     };
     SF_DEBUG_ONLY: if (SF_DEBUG) window.SF = Object.assign(window.SF || {}, {
       state, bus, registry, ctx, helpers, timeEffects, THREE, telemetry, eventTrace, loop: loopDebug,
@@ -565,7 +616,7 @@ async function boot() {
     // A mid-warm New Game press does not strand the work: the queue finishes
     // alongside the cook and both write the same program cache, so remaining
     // bursts are still useful admission rather than duplication.
-    if (state.render?.renderer && state.render.scene && state.render.camera) {
+    if (!workerOpeningRequested && state.render?.renderer && state.render.scene && state.render.camera) {
       const warmOwner = state.render;
       const MAX_WARM_UNIT_MATERIALS = 4;
       const titlePipelineWarm = async () => {
@@ -883,7 +934,6 @@ async function boot() {
     }
   } catch (err) {
     showBootError(err);
-    throw err;
   }
 }
 
@@ -892,7 +942,8 @@ const SIM_WORKER_INIT_WINDOW_MS = 180_000;
 
 // Start a fresh game from the main menu: clear any prior world, build the new one, enter flight.
 async function startNewGame(state, helpers, bus, registry, runTransitionGuard, transitionToken, opts, {
-  loadingPresenter, preparedOpeningRoom, workerIsUsable, onOpeningRoomFailure,
+  loadingPresenter, preparedOpeningRoom, workerIsUsable, onOpeningRoomFailure, prepareWorkerOpening,
+  adventureWorkerOpening,
 }) {
   // The dynamic authority's bring-up (Rapier WASM compile + world construction) is pure CPU
   // work with no dependency on authored assets or the GPU cook. Kicked at scenePrepared it
@@ -903,6 +954,15 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
   let acceptedOpeningRoom = preparedOpeningRoom;
   let roomAdmitted = false;
   const isCurrent = () => runTransitionGuard.isCurrent(transitionToken);
+  const setup = opts.crucibleSetup;
+  const foundry = setup?.survivalRuleset === SWARM_RULESET && setup.survivalSetup?.arenaId === FOUNDRY_ARENA_ID;
+  const adventure = adventureWorkerOpening && opts.crucibleLaunch !== true && !setup;
+  const workerOpening = !!prepareWorkerOpening && !preparedOpeningRoom && workerIsUsable()
+    && (foundry || adventure) && state.settings?.video?.renderGraph === true;
+  const ownsWorkerOpening = () => state.render.workerOpening === transitionToken.generation;
+  function endWorkerOpening() {
+    clearWorkerOpening(state.render, transitionToken);
+  }
   const liveOpeningRoom = () => {
     const room = acceptedOpeningRoom;
     const player = state.entities.get(state.playerId);
@@ -916,6 +976,14 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
     guard: runTransitionGuard,
     token: transitionToken,
     async prepareRun() {
+      if (workerOpening) state.render.workerOpening = transitionToken.generation;
+      else {
+        state.render.startWindowAssetLibraries?.();
+        if (state.render.workerOpening) {
+          delete state.render.workerOpening;
+          setWorkerOpeningVeil(state.render, false);
+        }
+      }
       // The veil goes up before the roster clear: a populated sector's entity:destroyed fan-out
       // is a multi-hundred-ms stretch, and it must not brick on the previous screen.
       enterLoadingMode(state, bus);
@@ -981,7 +1049,30 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       });
       if (!bootResult || bootResult.aborted) return;
     },
+    async prepareReplacementPicture() {
+      if (!workerOpening || !ownsWorkerOpening()) return false;
+      state.render.workerPictureStatus = { status: 'waiting-authority', reason: null };
+      setWorkerOpeningVeil(state.render, true);
+      if (await requestOpeningAuthorityMode(state, bus, 'flight', isCurrent)) {
+        const ready = await prepareWorkerOpening(isCurrent);
+        if (ready && state.render.workerPicture) return true;
+      }
+      if (!isCurrent()) return false;
+      if (state.render.workerPictureStatus?.status === 'waiting-authority') {
+        state.render.workerPictureStatus = { status: 'window', reason: 'worker-opening-not-prepared' };
+      }
+      const windowPreparing = await requestOpeningAuthorityMode(state, bus, 'loading', isCurrent);
+      endWorkerOpening();
+      if (!isCurrent()) return false;
+      if (!windowPreparing) {
+        throw new GameStartReadinessError('OPENING_ROOM_UNAVAILABLE', 'preparing-run',
+          'The flight authority could not return to the loading room.');
+      }
+      state.render.resumeWindowOpening?.();
+      return false;
+    },
     discardRun() {
+      endWorkerOpening();
       if (liveOpeningRoom()) {
         onOpeningRoomFailure(liveOpeningRoom);
         return true;
@@ -1077,9 +1168,10 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       });
     },
     yieldForPresentation: nextPaintSliced,
-    enterFlight() {
+    enterFlight({ replacementPicture = false } = {}) {
       roomAdmitted = true;
-      enterFlightMode(state, bus, { runTransitionGuard, transitionToken });
+      if (replacementPicture && ownsWorkerOpening()) delete state.render.workerOpening;
+      enterFlightMode(state, bus, { runTransitionGuard, transitionToken, replacementPicture });
       if (!runTransitionGuard.isCurrent(transitionToken)) return;
       // Worker lane: the receipt is generated inside the worker — the newGameBoot
       // rpc stages the payload and the post-boot 'flight' mode apply emits
@@ -1194,13 +1286,19 @@ function withLoadingGatePulse(bus, runTransitionGuard, transitionToken, transiti
   return Promise.resolve(result).finally(done);
 }
 
-async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payload = {}) {
+async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payload = {}, prepareWorkerOpening = null) {
   const transitionToken = payload.transitionToken || runTransitionGuard.begin('load');
-  if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
+  const isCurrent = () => runTransitionGuard.isCurrent(transitionToken);
+  if (!isCurrent()) return { stale: true };
+  const render = state.render;
+  const workerOpening = render?.workerOpening === transitionToken.generation;
   resetCombatInputMode(state, registry);
   enterLoadingMode(state, bus);
-  if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
-  Promise.resolve(state.render?.beginOpeningLoadingAdmission?.()).catch(() => {});
+  if (!isCurrent()) return { stale: true };
+  if (!workerOpening) {
+    render?.startWindowAssetLibraries?.();
+    Promise.resolve(render?.beginOpeningLoadingAdmission?.()).catch(() => {});
+  }
   const startGatePulse = (id, progress, label, detailOf) => startLoadingGatePulse(
     bus, runTransitionGuard, transitionToken, 'continue', id, progress, label, detailOf,
   );
@@ -1224,6 +1322,44 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
         () => physicsSystem.prepareBackend(state, { initTimeoutMs: openingGateBudgetMs() }));
     continuePhysicsPrep.catch(() => {});
   }
+
+  async function waitForPhysics() {
+    if (!continuePhysicsPrep) return;
+    const stopPulse = startGatePulse('physics-authority', 0.94, 'Preparing flight dynamics',
+      () => 'Waking the flight authority');
+    let timer;
+    try {
+      const physicsReady = await Promise.race([
+        continuePhysicsPrep,
+        new Promise(resolve => { timer = setTimeout(() => resolve(false), openingGateBudgetMs()); }),
+      ]);
+      if (physicsReady !== false || !isCurrent()) return;
+      throw new Error('The dynamic physics backend did not initialize after save load.');
+    } catch (cause) {
+      if (!isCurrent()) return;
+      const error = new GameStartReadinessError('PHYSICS_BACKEND_UNAVAILABLE', 'physics-authority',
+        'The dynamic physics backend did not initialize after save load; refusing to enter flight frozen in place.');
+      error.cause = cause;
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      stopPulse();
+    }
+  }
+
+  function finishRestore(replacementPicture) {
+    runTransitionGuard.commit(transitionToken, () => {
+      if (replacementPicture && render.workerOpening === transitionToken.generation) delete render.workerOpening;
+      enterFlightMode(state, bus, {
+        runTransitionGuard, transitionToken, continueSlot: payload.slot || 'latest', replacementPicture,
+      });
+      if (!isCurrent()) return;
+      bus.emit('ui:closeAll', {});
+      SF_DEBUG_ONLY: if (SF_DEBUG) console.log('[SpaceFace] loaded game entered flight. slot=%s', payload.slot || 'unknown');
+    });
+    return { stale: !isCurrent() };
+  }
+
   try {
     const restoredSettings = state.settings;
     let localeTimer;
@@ -1241,6 +1377,35 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
       throw new GameStartReadinessError('LOCALE_UNAVAILABLE', 'language', 'The language catalog did not finish loading.');
     }
     applyAccessibility(restoredSettings);
+    if (workerOpening) {
+      const restore = render.continueAdmission;
+      if (prepareWorkerOpening && restore?.admission === transitionToken.generation && state.run?.kind === 'adventure'
+          && state.settings?.video?.renderGraph === true) {
+        const stopPulse = startGatePulse('gpu-resources', 0.78, 'Preparing the saved sector',
+          () => 'Restoring the first flight picture');
+        try {
+          await waitForPhysics();
+          if (!isCurrent()) return { stale: true };
+          setWorkerOpeningVeil(render, true);
+          const until = nowMs() + 5000;
+          while (isCurrent() && !restore.picture && nowMs() < until) await nextFrame();
+          if (isCurrent() && restore.picture && await requestOpeningAuthorityMode(state, bus, 'flight', isCurrent)
+              && await prepareWorkerOpening(isCurrent, restore) && isCurrent() && render.workerPicture) {
+            return finishRestore(true);
+          }
+        } finally {
+          stopPulse();
+        }
+        if (!isCurrent()) return { stale: true };
+        if (!await requestOpeningAuthorityMode(state, bus, 'loading', isCurrent)) {
+          if (!isCurrent()) return { stale: true };
+          throw new GameStartReadinessError('RESTORED_FRAME_UNAVAILABLE', 'first-picture',
+            'The flight authority could not return to the loading room.');
+        }
+      }
+      clearWorkerOpening(render, transitionToken);
+      render.resumeWindowOpening?.();
+    }
     bus.emit('game:loadingProgress', {
       id: 'authored-library',
       progress: 0.25,
@@ -1339,43 +1504,8 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
       }
     }
     if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
-    {
-      // Same D26 gate as New Game: the loaded world must enter flight only after the
-      // SG-02 authority exists. No reset — save:loaded already rebound the retained
-      // player record; the promise kicked at function top just resolves here. This
-      // gate needs the same pulse loop New Game runs under 'physics-authority' —
-      // an un-pulsed await reads as a frozen shell while a slow WASM bring-up
-      // settles, and an unbounded one freezes the transition forever on a wedge.
-      if (continuePhysicsPrep) {
-        const stopPhysicsPulse = startGatePulse('physics-authority', 0.94, 'Preparing flight dynamics',
-          () => 'Waking the flight authority');
-        try {
-          // The prepare has overlapped the whole GPU chain by now — whatever is
-          // still outstanding 20 s later is a wedged bring-up, not a slow one.
-          // A rejected prepare used to fold into the same false as a timeout —
-          // capture its reason so the readiness error carries the real cause
-          // instead of an opaque wedge.
-          let physicsPrepError = null;
-          const physicsReady = await Promise.race([
-            continuePhysicsPrep.catch((err) => { physicsPrepError = err || null; return false; }),
-            new Promise((resolve) => setTimeout(() => resolve(false), openingGateBudgetMs())),
-          ]);
-          if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
-          if (physicsReady === false) {
-            const readinessError = new GameStartReadinessError(
-              'PHYSICS_BACKEND_UNAVAILABLE',
-              'physics-authority',
-              'The dynamic physics backend did not initialize after save load; refusing to enter flight frozen in place.',
-            );
-            if (physicsPrepError != null) readinessError.cause = physicsPrepError;
-            throw readinessError;
-          }
-        } finally {
-          stopPhysicsPulse();
-        }
-      }
-    }
-    if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
+    await waitForPhysics();
+    if (!isCurrent()) return { stale: true };
     bus.emit('game:loadingProgress', {
       id: 'entering-flight',
       progress: 0.96,
@@ -1383,17 +1513,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
       detail: 'Final checks',
       transition: 'continue',
     });
-    runTransitionGuard.commit(transitionToken, () => {
-      enterFlightMode(state, bus, {
-        runTransitionGuard,
-        transitionToken,
-        continueSlot: payload.slot || 'latest',
-      });
-      if (!runTransitionGuard.isCurrent(transitionToken)) return;
-      bus.emit('ui:closeAll', {});
-      SF_DEBUG_ONLY: if (SF_DEBUG) console.log('[SpaceFace] loaded game entered flight. slot=%s', payload.slot || 'unknown');
-    });
-    return { stale: false };
+    return finishRestore(false);
   } catch (error) {
     if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
     console.error('[SpaceFace] loaded game startup failed', error);
@@ -1419,6 +1539,24 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
 
 
 const _loadingClearColor = new THREE.Color();
+
+function setWorkerOpeningVeil(render, held) {
+  render.flightVeilHoldsSim = held;
+  render.onFlightVeilHoldChanged?.(held);
+}
+
+function clearWorkerOpening(render, token) {
+  if (!token || render?.workerOpening !== token.generation) return;
+  delete render.workerOpening;
+  setWorkerOpeningVeil(render, false);
+}
+
+async function requestOpeningAuthorityMode(state, bus, mode, isCurrent) {
+  laneSetMode(state, bus, mode);
+  const until = nowMs() + 5000;
+  while (isCurrent() && state.mode !== mode && nowMs() < until) await nextFrame();
+  return isCurrent() && state.mode === mode;
+}
 
 function enterLoadingMode(state, bus) {
   state.render?.cancelOpeningPresentationHold?.();
@@ -1479,18 +1617,27 @@ function enterFlightMode(state, bus, options = {}) {
   };
   const timeEffects = createTimeEffects(state);
   const previousMode = state.mode;
-  holdOpeningPresentationUntilPaint(state, timeEffects, handleLateFailure, holdOptions);
-  laneSetMode(state, bus, 'flight');
+  const continueAdmission = state.render?.continueAdmission;
+  if (continueSlot != null && continueAdmission && continueAdmission.admission === transitionToken?.generation) {
+    continueAdmission.fail = () => handleLateFailure(new GameStartReadinessError(
+      'RESTORED_FRAME_UNAVAILABLE', 'first-picture', 'The restored flight could not show its committed frame.',
+    ));
+  }
+  if (!options.replacementPicture) {
+    holdOpeningPresentationUntilPaint(state, timeEffects, handleLateFailure, holdOptions);
+    laneSetMode(state, bus, 'flight');
+  }
   timeEffects.clear('runtime:boot-menu');
   timeEffects.clear('runtime:loading');
   timeEffects.clear('runtime:start-failed');
   bootMark('flight-entered');
   armFlightFrameMarks();
-  if (previousMode !== 'flight') bus.emit('mode:changed', { mode: 'flight', previousMode });
+  if (previousMode !== 'flight' || options.replacementPicture) bus.emit('mode:changed', { mode: 'flight', previousMode });
 }
 
 function failGameStart(state, bus, error, text, runTransitionGuard = null, transitionToken = null, failure = null) {
   if (runTransitionGuard && !runTransitionGuard.isCurrent(transitionToken)) return false;
+  clearWorkerOpening(state.render, transitionToken);
   state.render?.cancelOpeningPresentationHold?.();
   const timeEffects = createTimeEffects(state);
   timeEffects.set('runtime:start-failed', { scale: 0 });
@@ -1512,6 +1659,7 @@ function failGameStart(state, bus, error, text, runTransitionGuard = null, trans
 }
 
 async function waitForAuthoredPartLibrary(state, timeoutMs = 20000) {
+  state.render?.startWindowAssetLibraries?.();
   const ready = state && state.render && state.render.authoredPartLibraryReady;
   if (!ready || typeof ready.then !== 'function') return false;
   const settlement = await Promise.race([

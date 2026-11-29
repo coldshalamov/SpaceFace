@@ -26,6 +26,7 @@ import {
 } from './swarmSafety.js';
 import { catalogQuestionIssues } from '../data/survivalWaves.js';
 import { WAVE_30_FINALE_ENEMY_ID, WAVE_30_SYSTEM_EVENT } from '../data/survivalActs.js';
+import { arenaBossIdentityFor } from '../data/arenaBossIdentities.js';
 import { CAPITAL_BOSS_REGENT_ENCOUNTER_ID } from '../data/encounters/capital-boss.js';
 import {
   SWARM_BOSS_ENEMY_ID,
@@ -33,6 +34,8 @@ import {
   SWARM_LAST_THREE_DOCTRINE,
   SWARM_LAST_THREE_MAX,
   SWARM_LAST_THREE_OFFSCREEN_WU,
+  SWARM_REINFORCE_BATCH,
+  SWARM_REINFORCE_SURGE_MAX,
   SWARM_RULESET,
   SWARM_WAVE_DURATION_TICKS,
   expireSwarmPressureHold,
@@ -42,8 +45,10 @@ import {
   swarmGateFor,
   swarmLevel,
   swarmPressureAt,
+  swarmPressureIsHolding,
   swarmPressureSuppressing,
   swarmReinforceCount,
+  swarmStreamSeed,
   tickSwarmPressureHold,
 } from '../data/swarmMode.js';
 import { validateCombatChoreography } from '../presentation/combatChoreography.js';
@@ -132,15 +137,6 @@ const SWARM_PACK_CALL_SEED_OFFSET = 0x4000;
  * Both use materializeWaveBatch and the same physical enemy/weapon builders. Legacy timed
  * plans remain readable, but the current ruleset never ends a round over a living champion.
  */
-function swarmStreamSeed(seed, wave, index) {
-  const label = `swarm-reinforce-v1|w${wave}|n${index}`;
-  let h = (seed >>> 0) ^ 0x85ebca6b;
-  for (let i = 0; i < label.length; i++) {
-    h = Math.imul(h ^ label.charCodeAt(i), 0x01000193);
-  }
-  return (h >>> 0) || 1;
-}
-
 function liveSurvivalRun(state) {
   if (!state) return null;
   const run = state.run;
@@ -344,6 +340,22 @@ export const survivalWave = {
         commanderMarked: false,
         commanderDown: false,
       };
+    }
+    // Arena boss identity: outside the Foundry the champion belongs to the room's physical
+    // law — the Quarry Overseer in the belt, the Tidal Engine at the saddle. The base rotation
+    // stays arena-blind; here the plan block's label, entrance line and trick are overlaid with
+    // the arena's own identity for this act. helios_core resolves null and is never touched.
+    if (swarm && swarm.boss) {
+      const arenaIdentity = arenaBossIdentityFor(run && run.arenaId, wave);
+      if (arenaIdentity) {
+        swarm.bossLabel = arenaIdentity.label;
+        swarm.bossLine = arenaIdentity.line;
+        // FB-024/FB-027: a capital row carries a score, a compositional row a trick — never
+        // both. The arena trick only overlays a row that was compositional to begin with.
+        if (arenaIdentity.trickId && swarm.bossTrickId && !swarm.bossScoreId) {
+          swarm.bossTrickId = arenaIdentity.trickId;
+        }
+      }
     }
     this._swarm = swarm;
     this._circuitCores = [];
@@ -1566,6 +1578,41 @@ export const survivalWave = {
     }
   },
 
+  _swarmReinforcementPick(run, index, forStock = false) {
+    const seed = run && Number.isInteger(run.seed) ? run.seed : 1;
+    const roster = this._swarm?.roster;
+    const newcomer = this._swarm?.newcomer?.enemyId;
+    // The stream cannot debut a specialist while its scheduled debut is still owed.
+    const heldNewcomer = newcomer && Array.isArray(roster)
+      && this._pending.some(it => it?.entry?.debut === true) ? newcomer : null;
+    const cached = this._reinforcementPick;
+    if (forStock && cached?.seed === seed && cached.wave === this._wave && cached.index === index
+      && cached.roster === roster && cached.heldNewcomer === heldNewcomer) return cached;
+    const remainingRoster = heldNewcomer ? roster.filter(entry => entry.enemyId !== heldNewcomer) : null;
+    const rng = mulberry32(swarmStreamSeed(seed, this._wave, index));
+    const archetype = pickSwarmArchetype(this._wave, rng(), remainingRoster?.length ? remainingRoster : roster);
+    const pick = { seed, wave: this._wave, index, roster, heldNewcomer, archetype };
+    if (forStock) this._reinforcementPick = pick;
+    return pick;
+  },
+
+  readNextSwarmReinforcementStock(run) {
+    if (!run || run.wave !== this._wave || !this._swarm || !this._plan || this._cleared
+      || !Number.isSafeInteger(this._reinforceIndex)) return null;
+    // When a breath begins the next grant can grow into a surge. Advertise the capacity
+    // before spending it, without consulting (and thereby advancing) the pressure ledger.
+    const finiteRemaining = this._swarm.killTarget
+      ? this._plannedBodies - this._admittedTotal : this._concurrent;
+    const batchLimit = Math.min(this._concurrent, finiteRemaining,
+      swarmPressureIsHolding() ? SWARM_REINFORCE_SURGE_MAX : SWARM_REINFORCE_BATCH);
+    if (!(batchLimit > 0)) return null;
+    const pick = this._swarmReinforcementPick(run, this._reinforceIndex, true);
+    if (pick.stock?.batchLimit !== batchLimit) {
+      pick.stock = Object.freeze({ nextStreamIndex: pick.index, enemyId: pick.archetype.enemyId, batchLimit });
+    }
+    return pick.stock;
+  },
+
   /**
    * Hold the room at strength. Runs only for a swarm wave; a no-op everywhere else, including on
    * ticks where the room is already full — the common case, and the cheap one.
@@ -1625,20 +1672,7 @@ export const survivalWave = {
 
     this._lastReinforceTick = this._cursor;
     const index = this._reinforceIndex++;
-    const seed = run && Number.isInteger(run.seed) ? run.seed : 1;
-    const rng = mulberry32(swarmStreamSeed(seed, this._wave, index));
-    // The plan's roster may carry build-pressure shares (SF-072); an unbent plan roster is
-    // weight-identical to the static one, so an unpressured run picks exactly as before.
-    let roster = this._swarm && this._swarm.roster;
-    // SF-064: while a debut is still owed, the stream must not field the specialist early —
-    // the fresh-silhouette boost would otherwise make its first sighting a mid-room batch.
-    const newcomerId = this._swarm && this._swarm.newcomer && this._swarm.newcomer.enemyId;
-    if (newcomerId && Array.isArray(roster)
-      && this._pending.some((it) => it && it.entry && it.entry.debut === true)) {
-      const held = roster.filter((entry) => entry.enemyId !== newcomerId);
-      if (held.length > 0) roster = held;
-    }
-    const archetype = pickSwarmArchetype(this._wave, rng(), roster);
+    const { seed, archetype } = this._swarmReinforcementPick(run, index);
     const gateGroup = swarmGateFor(this._wave, index + 4);
     const ownerId = waveOwnerId(this._wave);
     if (!this._owners.includes(ownerId)) this._owners.push(ownerId);
@@ -2037,7 +2071,13 @@ export const survivalWave = {
         ? this._swarm.roster.find((row) => row && row.enemyId === type) : null;
       this._emit('alert', { key: 'swarm-pack-call', sev: 'danger',
         text: 'ENEMY CALLING REINFORCEMENTS', ttl: 3 });
-      this._emit('ai:telegraph', { entityId: id, kind: 'pack_call',
+      // The caller's own coordinates ride the telegraph so the presentation layer can put the
+      // signal flare and beacon ring on the calling hull, and packCallUntil lets the target
+      // panel read CALLING PACK for exactly the reinforcement lead time.
+      const callNowS = Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : 0;
+      if (entity.data) entity.data.packCallUntil = callNowS + (SWARM_PACK_CALL_LEAD_TICKS / 60);
+      this._emit('ai:telegraph', { entityId: id, kind: 'pack_call', doctrineId: 'pack_call',
+        x: entity.pos && entity.pos.x, z: entity.pos && entity.pos.z,
         durationTicks: SWARM_PACK_CALL_LEAD_TICKS, tick: this._cursor });
       this._pending.push({ entry: {
         atTick: this._cursor + SWARM_PACK_CALL_LEAD_TICKS,
@@ -2278,6 +2318,7 @@ export const survivalWave = {
     this._reinforceGap = 24;
     this._reinforceBatch = 3;
     this._reinforceIndex = 0;
+    this._reinforcementPick = null;
     this._lastReinforceTick = -9999;
     this._lessonReleased = false;
     this._lessonOpenedAt = null;

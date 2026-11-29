@@ -143,6 +143,7 @@ import {
   swarmBroodPlan,
   swarmBroodSacReserve,
 } from '../data/swarmBrood.js';
+import { swarmChain, swarmKillPayMultiplier } from './swarmChain.js';
 import { HIVE_SAC_PERIOD_S } from './theHiveArena.js';
 import { circleHitRadius, corridorHalfWidth } from '../combat/telegraphFootprint.js';
 import {
@@ -164,6 +165,10 @@ import {
 
 const DT = 1 / 60;
 const CAP = SWARM_BROOD_MAX;
+// 02_INSPECTION_LEDGER.md B28 / OVH-03: a brood body is not a ship, so survivalRewards never
+// sees its death — the engine's own flush is the only award path, and it paid Scrap and score
+// but no XP. Base run XP per player-credited brood kill; the live chain multiplier scales it.
+export const SWARM_BROOD_KILL_XP = 3;
 export const BROOD_ATTACK_GAP_S = 0.45;
 export const BROOD_ATTACK_ARRIVAL_S = 1.25;
 export const BROOD_LEECHER_STACK_MAX = 3;
@@ -1938,14 +1943,18 @@ export function createBroodEngine(deps = {}) {
           emitRemainSpent(m);
           break;
         }
+        const movSpeed2 = movVX[m] * movVX[m] + movVZ[m] * movVZ[m];
         const relx = movVX[m] - vx[i];
         const relz = movVZ[m] - vz[i];
         const relSpeed2 = relx * relx + relz * relz;
         const isPlayer = movIsPlayer[m] === 1;
         const ramSpeed = isPlayer ? BROOD_PLAYER_RAM_SPEED : BROOD_PLOW_MIN_SPEED;
+        // The mover itself must be moving at plow/ram speed so mites diving into a parked hull
+        // never suicide-farm the player into unearned chains and power-up drops.
         // The mass gate keeps ambient pebbles from shredding the brood; a remain is a thrown
         // weapon the kill authored, so speed alone decides whether it lands.
-        if (relSpeed2 >= ramSpeed * ramSpeed && (isPlayer || movMass[m] >= BROOD_PLOW_MIN_MASS || movRemainId[m] >= 0)) {
+        if (movSpeed2 >= ramSpeed * ramSpeed && relSpeed2 >= ramSpeed * ramSpeed
+          && (isPlayer || movMass[m] >= BROOD_PLOW_MIN_MASS || movRemainId[m] >= 0)) {
           const credited = !!movCredited[m] || creditUntil[i] > simTime;
           kill(i, 'collision', px[i], pz[i], credited);
           // W-BLOOM-LOW burst remains: an acid sac or a glass shard shatters on impact and
@@ -3187,14 +3196,17 @@ export function createBroodEngine(deps = {}) {
         const dz = segZ[i] - movZ[m];
         const rr = movRad[m] + TENDRIL_SEG_RADIUS;
         if (dx * dx + dz * dz > rr * rr) continue;
+        const movSpeed2 = movVX[m] * movVX[m] + movVZ[m] * movVZ[m];
         const relx = movVX[m] - segVX[i];
         const relz = movVZ[m] - segVZ[i];
         const relSpeed2 = relx * relx + relz * relz;
         const isPlayer = movIsPlayer[m] === 1;
         const ramSpeed = isPlayer ? BROOD_PLAYER_RAM_SPEED : BROOD_PLOW_MIN_SPEED;
+        // Require mover speed itself so a drifting segment brushing a parked hull does not plow-kill.
         // The mass gate keeps ambient pebbles from shredding the brood; a remain is a thrown
         // weapon the kill authored, so speed alone decides whether it lands.
-        if (relSpeed2 >= ramSpeed * ramSpeed && (isPlayer || movMass[m] >= BROOD_PLOW_MIN_MASS || movRemainId[m] >= 0)) {
+        if (movSpeed2 >= ramSpeed * ramSpeed && relSpeed2 >= ramSpeed * ramSpeed
+          && (isPlayer || movMass[m] >= BROOD_PLOW_MIN_MASS || movRemainId[m] >= 0)) {
           killSeg(i, 'collision', segX[i], segZ[i], !!movCredited[m]);
           break;
         }
@@ -4128,10 +4140,15 @@ export function createBroodEngine(deps = {}) {
           wave,
         });
       }
-      if (canPay && (killCredits[c] > 0 || killScore[c] > 0)) {
+      // B28: player-credited brood kills pay run XP on the same gate as their Scrap — the
+      // chain multiplier steps them exactly like an ordinary room kill's XP.
+      const chainMult = canPay && swarmChain.state === state ? swarmChain.livePayMultiplier() : 1;
+      const killXp = canPay ? Math.round(creditedCount[c] * SWARM_BROOD_KILL_XP * swarmKillPayMultiplier(chainMult, 1)) : 0;
+      if (canPay && (killCredits[c] > 0 || killScore[c] > 0 || killXp > 0)) {
         bus.emit('run:awardRequested', {
           credits: killCredits[c],
           score: killScore[c],
+          xp: killXp,
           reason: 'brood',
           wave,
         });

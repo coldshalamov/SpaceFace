@@ -447,15 +447,21 @@ export function driveCinderRoute(owner, m) {
 // A read-only priority request to the existing aftermath owner, not a new pin/record owner.
 // Select one unresolved route, maximum three canonical marker identities, including the
 // incoming real target death before rememberMarker emits its recorded event.
-export function cinderRetentionIds(state, incomingMarker = null, canonicalMarkers = null) {
-  const candidates = canonicalMarkers || markerList(state);
-  const byId = new Map(candidates.filter(Boolean).map(marker => [marker.markerId, marker]));
-  if (incomingMarker) byId.set(incomingMarker.markerId, incomingMarker);
+export function cinderRetentionIds(state, incomingMarker = null, readCanonicalMarkers = null) {
+  let byId;
   for (const m of rows(state)) {
     if (!validEvidence(m) || m.params.cinderEvidenceInvalid) continue;
     const ids = new Set();
     for (const ref of marks(m)) {
-      if (!ref.disposition && ids.size < 3 && canonicalCinderMarker(m, ref, byId.get(ref.markerId))) ids.add(ref.markerId);
+      if (ref.disposition || ids.size >= 3) continue;
+      if (!byId) {
+        byId = new Map();
+        for (const marker of readCanonicalMarkers ? readCanonicalMarkers() : markerList(state)) {
+          if (marker) byId.set(marker.markerId, marker);
+        }
+        if (incomingMarker) byId.set(incomingMarker.markerId, incomingMarker);
+      }
+      if (canonicalCinderMarker(m, ref, byId.get(ref.markerId))) ids.add(ref.markerId);
     }
     const body = incomingMarker && state.entities?.get(incomingMarker.victimId);
     const slot = body && targetSlot(m, body);
