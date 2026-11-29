@@ -50,20 +50,35 @@ test('a re-seat leaps the moment but nothing integrates the leap', () => {
   assert.ok(Math.abs(back.dt - 0.033) < 1e-9);
 });
 
-test('without a fence sample (docked, menus) the frame free-runs on the wall and phase keeps moving', () => {
+test('without a fence sample (pause, held frame, menus) the frame free-runs and t never steps back', () => {
   resetWorldFrame();
   beginWorldFrame({ wallDt: 0.033, presentedS: 5 });
-  const docked = beginWorldFrame({ wallDt: 0.02, free: true, fallbackS: 5.2 });
-  assert.equal(docked.free, true);
-  assert.equal(docked.t, 5.2, 't reports the held sim clock');
-  assert.ok(Math.abs(docked.dt - 0.02) < 1e-9);
+  // The state mirror sits a little AHEAD of the presented moment. A paused frame must not report
+  // it: the next flight frame would then run the clock backwards and clear live effects.
+  const paused = beginWorldFrame({ wallDt: 0.02, free: true, fallbackS: 5.2 });
+  assert.equal(paused.free, true);
+  assert.equal(paused.t, 5, 't holds the last presented moment');
+  assert.ok(Math.abs(paused.dt - 0.02) < 1e-9);
   const before = worldPhase();
   beginWorldFrame({ wallDt: 0.02, free: true, fallbackS: 5.2 });
-  assert.ok(worldPhase() > before);
-  // Returning to flight is a fresh stream, not a leap to integrate.
+  assert.ok(worldPhase() > before, 'phase keeps moving so held-scene decor animates');
+  // Back in flight the stream gained 0.15 s meanwhile: one wall step is integrated, not the gap.
   const flight = beginWorldFrame({ wallDt: 0.033, presentedS: 5.15 });
+  assert.ok(flight.t >= paused.t, 'the clock never ran backwards across the pause');
   assert.ok(Math.abs(flight.dt - 0.033) < 1e-9);
   assert.equal(flight.jumped, false);
+});
+
+test('a different session (new run, load, the dock) moves t to its own clock', () => {
+  resetWorldFrame();
+  beginWorldFrame({ wallDt: 0.033, presentedS: 300 });
+  const docked = beginWorldFrame({ wallDt: 0.02, free: true, fallbackS: 0 });
+  assert.equal(docked.t, 0);
+  const menu = beginWorldFrame({ wallDt: 0.02, free: true });
+  assert.equal(menu.t, 0, 'no sim clock at all holds t');
+  const flight = beginWorldFrame({ wallDt: 0.033, presentedS: 0.4 });
+  assert.equal(flight.t, 0.4);
+  assert.ok(Math.abs(flight.dt - 0.033) < 1e-9, 'a fresh stream integrates one wall step');
 });
 
 test('a stepper hands a module the world seconds since its last call', () => {

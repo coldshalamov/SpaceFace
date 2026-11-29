@@ -32,7 +32,7 @@ export const ALLOW = {
   'vfx.js': { wall: 'opening warm-up budget clock, not animation' },
   // --- diagnostics ---
   'poseAgeRecorder.js': { wall: 'pose age telemetry', sim: 'pose age telemetry', scale: 'pose age telemetry' },
-  'snapshotFence.js': { sim: 'a comment-level reference in the fence, the clock owner itself' },
+  'snapshotFence.js': { sim: 'the pack-stamp accessor inside the fence, the clock owner itself' },
   'ordinaryFlightPicture.js': { wall: 'worker-picture staging budgets and first-playable telemetry', scale: 'forwards the scale to the picture worker' },
   // --- gates and tools that read the sim clock without animating ---
   'authoredAdmissionPolicy.js': { sim: 'admission gate on the sim clock, not animation' },

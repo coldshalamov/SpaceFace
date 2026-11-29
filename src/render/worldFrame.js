@@ -18,6 +18,7 @@
 // with the wall. Render only: the simulation never reads this.
 
 export const WORLD_DT_MAX_S = 0.25; // the fence clamps one presented step to the same bound
+const FREE_SAME_STREAM_S = 10;
 
 const EMPTY = Object.freeze({
   frame: 0, t: 0, dt: 0, leadT: 0, leadDt: 0, phase: 0, wallDt: 0, jumped: false, free: true,
@@ -51,6 +52,10 @@ export function beginWorldFrame({
       // First frame of a stream or a re-seat: the moment leaps, the world integrates one wall step.
       leap = Number.isFinite(lastPresentedS);
       dt = wallStep;
+    } else if (current.free) {
+      // Back from a pause, a held frame or a menu: whatever the stream gained meanwhile is not
+      // integrated in one frame either.
+      dt = Math.min(delta, wallStep);
     } else {
       dt = delta;
     }
@@ -64,10 +69,23 @@ export function beginWorldFrame({
     freeRun = true;
     dt = wallStep;
     leadDt = dt;
-    t = Number.isFinite(fallbackS) ? fallbackS : current.t + dt;
-    leadT = t;
-    lastPresentedS = NaN;
-    lastLeadS = NaN;
+    // t never steps backwards inside a live stream. The state mirror normally sits tens of ms
+    // AHEAD of the presented moment, so reporting it on a pause or a held frame and the presented
+    // moment on the next flight frame would run the clock backwards, and effects that treat a
+    // backwards clock as a new session would clear themselves on every unpause. While a stream
+    // exists a free frame keeps its last presented moment; only `phase` free-runs. A sim clock
+    // far away is a different session (new run, load, the dock's pinned clock): then t follows it.
+    const sameStream = Number.isFinite(lastPresentedS)
+      && (!Number.isFinite(fallbackS) || Math.abs(fallbackS - lastPresentedS) < FREE_SAME_STREAM_S);
+    if (sameStream) {
+      t = lastPresentedS;
+      leadT = Number.isFinite(lastLeadS) ? lastLeadS : t;
+    } else {
+      t = Number.isFinite(fallbackS) ? fallbackS : current.t;
+      leadT = t;
+      lastPresentedS = NaN;
+      lastLeadS = NaN;
+    }
   }
   phaseS += dt;
   frameNo += 1;
