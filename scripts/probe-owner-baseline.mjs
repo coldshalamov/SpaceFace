@@ -520,7 +520,7 @@ const clickButton = (source) => page.evaluate((src) => {
   b.click();
   return String(b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
 }, source).catch(() => null);
-const gamePids = async () => app.evaluate(({ app: a }) => [{ pid: process.pid, type: 'Browser' }, ...a.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, cpu: m.cpu && m.cpu.percentCPUUsage }))]).catch(() => []);
+const gamePids = async () => app.evaluate(({ app: a }) => [{ pid: process.pid, type: 'Browser' }, ...a.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, cpu: m.cpu && m.cpu.percentCPUUsage, privMb: m.memory && Number.isFinite(m.memory.privateBytes) ? Math.round(m.memory.privateBytes / 1024) : null, wsMb: m.memory && Number.isFinite(m.memory.workingSetSize) ? Math.round(m.memory.workingSetSize / 1024) : null }))]).catch(() => []);
 async function schedule(tag) {
   const procs = (await gamePids()).filter((x, i, all) => Number.isInteger(x.pid) && all.findIndex((y) => y.pid === x.pid) === i);
   const pids = procs.map((x) => x.pid);
@@ -612,7 +612,9 @@ function createPilot(vp) {
 }
 
 // ------------------------------------------------------------------ run
-let cpu0 = null; let appCpuSamples = [];
+let cpu0 = null; let appCpuSamples = []; const memSamples = [];
+// Per-process memory every 10 s (Electron app metrics; private bytes on Windows): peak per process type and total.
+const sampleMemory = (p) => { const by = {}; let total = 0; for (const m of p) { if (!Number.isFinite(m.privMb)) continue; by[m.type] = (by[m.type] || 0) + m.privMb; total += m.privMb; } memSamples.push({ at: Date.now(), total, by }); };
 try {
   const { _electron: electron } = await loadPlaywright({ disposableScratch: !PROFILE });
   const launchedAt = Date.now();
@@ -674,7 +676,8 @@ try {
   const pilot = createPilot(vp);
   await shot('title');
   const drainTimer = setInterval(() => { drain().catch(() => {}); }, 60_000);
-  const schedTimer = setInterval(() => { schedule('recheck').catch(() => {}); gamePids().then((p) => appCpuSamples.push({ at: Date.now(), cpu: p.reduce((s, m) => s + (Number(m.cpu) || 0), 0) })).catch(() => {}); }, 60_000);
+  const schedTimer = setInterval(() => { schedule('recheck').catch(() => {}); }, 60_000);
+  const memTimer = setInterval(() => { gamePids().then((p) => { appCpuSamples.push({ at: Date.now(), cpu: p.reduce((s, m) => s + (Number(m.cpu) || 0), 0) }); sampleMemory(p); }).catch(() => {}); }, 10_000);
   const readConfig = () => page.evaluate(() => {
     const S = window.SF.state; const v = (S.settings && S.settings.video) || {}; const r = S.render && S.render.renderer;
     return { gpu: S.render.gpu || null, canvas: r && r.domElement ? [r.domElement.width, r.domElement.height] : null, pixelRatio: r && r.getPixelRatio ? r.getPixelRatio() : null,
@@ -914,7 +917,7 @@ try {
       await drain();
     }
   }
-  clearInterval(drainTimer); clearInterval(schedTimer);
+  clearInterval(drainTimer); clearInterval(schedTimer); clearInterval(memTimer);
   report.statusLagMs = { n: statusLag.length, p50: pct(statusLag, 0.5), p95: pct(statusLag, 0.95), max: statusLag.length ? Math.max(...statusLag) : null };
   report.shotFailures = shotFailures;
   hand.releaseAll(); hand.stop();
@@ -928,6 +931,11 @@ try {
   const gameAvg = appCpuSamples.length ? appCpuSamples.reduce((s, x) => s + x.cpu, 0) / appCpuSamples.length : 0;
   report.machine = { cores: os.cpus().length, cpu: os.cpus()[0]?.model, busyFraction: total > 0 ? +(1 - idle / total).toFixed(3) : null,
     gameShareOfMachine: +(gameAvg / 100).toFixed(3), otherLoadFraction: total > 0 ? +Math.max(0, (1 - idle / total) - gameAvg / 100).toFixed(3) : null, gameCpuSamples: appCpuSamples.length };
+  { const peak = memSamples.reduce((a, x) => (x.total > (a?.total ?? -1) ? x : a), null); const peakBy = {};
+    for (const x of memSamples) for (const [k, v] of Object.entries(x.by)) peakBy[k] = Math.max(peakBy[k] || 0, v);
+    const last = memSamples[memSamples.length - 1] || null;
+    report.memory = { samples: memSamples.length, peakTotalMb: peak?.total ?? null, peakByTypeMb: peakBy, lastTotalMb: last?.total ?? null, lastByTypeMb: last?.by ?? null,
+      series: memSamples.map((x) => [Math.round((x.at - memSamples[0].at) / 1000), x.total]) }; }
   report.ok = true;
 } catch (e) {
   report.ok = false;
@@ -1161,6 +1169,7 @@ function summaryText(rep) {
   if (A.clock) L.push(`world clock spread (max-min across layers, per frame; one clock = 0): ${JSON.stringify(A.clock)}`);
   L.push(`world: ${JSON.stringify({ pace: A.world.pace, liveSeconds: A.world.liveSeconds, worst10s: A.world.worst10s, holds250: A.world.holdsCount, holds1000: A.world.holdsOver1000ms })}`);
   L.push(`worker: ${JSON.stringify({ ...A.worker, byWave: undefined })}`);
+  L.push(`memory (private MB, all game processes): ${JSON.stringify(rep.memory ? { peakTotalMb: rep.memory.peakTotalMb, peakByTypeMb: rep.memory.peakByTypeMb, lastTotalMb: rep.memory.lastTotalMb, samples: rep.memory.samples } : null)}`);
   L.push(`kill facts: ${JSON.stringify(A.killFacts ? { ...A.killFacts, worst: undefined, first: undefined } : null)}`);
   L.push(`zero-speed held thrust: ${JSON.stringify(A.zeroSpeedHeldThrust ? { episodes: A.zeroSpeedHeldThrust.episodes, longestMs: A.zeroSpeedHeldThrust.longestMs } : null)}`);
   L.push(`long frames: ${JSON.stringify({ over50: A.longTasks.loafOver50Live, over100: A.longTasks.loafOver100Live, duringObserver: A.longTasks.loafDuringObserverWindows, longestTask: A.longTasks.longestTaskMs })}`);
