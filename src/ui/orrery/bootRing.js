@@ -1,6 +1,7 @@
 // The existing ORRERY face, with a small worker-owned progress layer. The cinematic is untouched.
 import { createLoadingProgressModel } from '../loadingProgressModel.js';
 import { createBootRingWorker } from './bootRingWorker.js';
+import { insignia } from './insignia.js';
 const mounted = new WeakMap();
 const NS = 'http://www.w3.org/2000/svg';
 const noop = () => {};
@@ -15,10 +16,6 @@ function element(doc, name, attrs) {
 function point(r, degrees) {
   const a = degrees * Math.PI / 180;
   return [88 + r * Math.sin(a), 88 - r * Math.cos(a)];
-}
-function arc(r, a, b) {
-  const p = point(r, a), q = point(r, b);
-  return `M${p.join(' ')}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${q.join(' ')}`;
 }
 
 /** One instance is shared by the lightweight entry and the full loading presenter. */
@@ -43,19 +40,26 @@ export function mountBootRing(document, overlay) {
   const emblem = document.createElement('img');
   emblem.className = 'boot-ring__emblem boot-ring__emblem-layer';
   emblem.alt = ''; emblem.setAttribute('aria-hidden', 'true');
-  try { emblem.src = new URL('assets/ui/generated/emblem/emblem.thumb.webp', document.baseURI).href; } catch { /* probes */ }
-  const engraving = [];
+  try { emblem.src = new URL('assets/ui/emblem/orrery-emblem.svg', document.baseURI).href; } catch { /* probes */ }
+  // The bezel is one instrument with the emblem face: cut by the same hand, from the same centre
+  // (design/frontend/ORRERY.md §5). A graduation band closed by two rings, every eighth cut long, and
+  // the four cardinal cuts given over to sight bubbles. It replaces four unrelated rings — ticks, two
+  // sets of arcs, diamonds — that were placed by eye and never quite met the face they framed.
+  const bezel = insignia(88, 88), majors = [], minors = [];
   for (let i = 0; i < 96; i++) {
-    const a = i * 3.75, major = i % 8 === 0;
-    engraving.push(`M${point(major ? 72 : 74, a).join(' ')}L${point(major ? 79 : 77, a).join(' ')}`);
+    if (i % 24 === 0) continue; // the cardinal sight takes this cut's place
+    const a = i * 3.75, long = i % 8 === 0;
+    (long ? majors : minors).push(bezel.path([bezel.at(long ? 70.5 : 74.5, a), bezel.at(79, a)]));
   }
-  const grad = element(document, 'path', { class: 'boot-ring__grad', d: engraving.join(' ') });
-  const filigree = element(document, 'g', { class: 'boot-ring__filigree' });
+  const grad = element(document, 'g', { class: 'boot-ring__grad' });
+  grad.append(element(document, 'path', { d: minors.join(' '), 'stroke-width': '.5' }),
+    element(document, 'path', { d: majors.join(' '), 'stroke-width': '.9' }));
+  const rim = element(document, 'g', { class: 'boot-ring__bezel' });
+  rim.append(element(document, 'circle', { cx: 88, cy: 88, r: 82.5, 'stroke-width': '1.3' }),
+    element(document, 'circle', { cx: 88, cy: 88, r: 70.5, 'stroke-width': '.9' }));
   for (let i = 0; i < 4; i++) {
-    filigree.append(element(document, 'path', { d: arc(82, i * 90 + 9, i * 90 + 65) }),
-      element(document, 'path', { d: arc(53, i * 90 + 5, i * 90 + 73) }));
-    const [x, y] = point(82, i * 90);
-    filigree.append(element(document, 'path', { d: `M${x} ${y - 2.4}l2.4 2.4 -2.4 2.4 -2.4 -2.4Z` }));
+    const [x, y] = bezel.at(74.8, i * 90);
+    rim.append(element(document, 'circle', { cx: x.toFixed(2), cy: y.toFixed(2), r: 2.5 }));
   }
   const track = element(document, 'circle', { cx: 88, cy: 88, r: 60, class: 'boot-ring__track' });
   const live = element(document, 'g', { class: 'boot-ring__fallback' });
@@ -67,7 +71,7 @@ export function mountBootRing(document, overlay) {
   const percent = element(document, 'text', { x: 88, y: 198, class: 'boot-ring__percent', 'text-anchor': 'middle' });
   percent.textContent = '0%';
   live.append(bloom, fill, marks, head, percent);
-  svg.append(grad, filigree, track, live);
+  svg.append(grad, rim, track, live);
   const canvas = document.createElement('canvas');
   canvas.className = 'boot-ring-layer'; canvas.setAttribute('aria-hidden', 'true');
   shell.append(emblem, svg, canvas); row.insertBefore(shell, row.firstChild);

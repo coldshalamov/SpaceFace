@@ -428,7 +428,7 @@ html.sf-reduce-motion ${S} #sf-settings-pane .sf-bind-btn { animation:none !impo
 }
 `;
 
-const EMBLEM = new URL('../../../assets/ui/generated/emblem/emblem.webp', import.meta.url).href;
+const EMBLEM = new URL('../../../assets/ui/emblem/orrery-emblem.svg', import.meta.url).href;
 
 const CREDITS_CSS = `
 /* ------------------------------------------------ credits: the frame ---------------------------- */

@@ -11,6 +11,7 @@ import {
   readOrdnanceModel,
 } from '../src/ui/orrery/hudAdapter.js';
 import { arsenalIcon } from '../src/ui/orrery/arsenalGlyphs.js';
+import { LINE } from '../src/ui/orrery/insignia.js';
 import { resolveHudAttention } from '../src/ui/hudAttention.js';
 import { hasNearbyClaimableOrOwnedBody } from '../src/ui/fieldBuild/fieldBuildMode.js';
 
@@ -49,7 +50,8 @@ test('HUD-POWER-BAR: six tiles share one plain-word grammar with no forbidden ja
   const ord = readOrdnanceModel(state, createCooldownTracker(), bindings);
   assert.deepEqual(
     ['1', '2', '3', '4', '5', '6'].map((id) => [ord[id].key, ord[id].label]),
-    [['1', 'Pull'], ['2', 'Shove'], ['3', 'Pin'], ['4', 'Bomb'], ['5', 'Plow'], ['F', 'Line']],
+    // The Line is on right mouse as well as its key (cf6b598875), so its tile names both.
+    [['1', 'Pull'], ['2', 'Shove'], ['3', 'Pin'], ['4', 'Bomb'], ['5', 'Plow'], ['RMB / F', 'Line']],
   );
   for (const id of ['1', '2', '3', '4', '5', '6']) {
     const copy = FLIGHT_POWER_COPY[Number(id)];
@@ -104,7 +106,10 @@ test('HUD-POWER-BAR: planetary scoop never claims the independent Plow socket', 
   assert.equal(readOrdnanceModel(state, createCooldownTracker(), bindings)['5'].running, true);
 });
 
-test('HUD-POWER-BAR: flight glyphs use one precise stroke and distinct geometry at compact size', () => {
+test('HUD-POWER-BAR: every power verb draws a distinct mark in the instrument hand', () => {
+  // The hand (src/ui/orrery/insignia.js): square caps and mitred joins at the root, and a part may
+  // thicken only to one of the hand's three declared weights — structure, form, hairline. One flat
+  // stroke for everything was the rule this replaced: it left no primary shape and dissolved at 24 px.
   const ids = [
     'field_well_standard', 'field_repulsor_standard', 'field_seed_standard',
     'power_charge', 'field_cone_standard', 'power_massline',
@@ -112,31 +117,42 @@ test('HUD-POWER-BAR: flight glyphs use one precise stroke and distinct geometry 
   ];
   // Strip the outer SVG: data-arsenal alone must not make duplicate drawings pass.
   const geometry = svg => svg.slice(svg.indexOf('>') + 1, -6);
+  const weights = Object.values(LINE).map(Number);
   const marks = ids.map(id => {
-    const svg = arsenalIcon(id, 32, '', true);
+    const svg = arsenalIcon(id, 32);
     assert.match(svg, /viewBox="0 0 24 24" width="32" height="32"/, id);
-    assert.match(svg, /stroke="currentColor" stroke-width="1.62" stroke-linecap="butt" stroke-linejoin="bevel"/, id);
+    assert.match(svg, /stroke="currentColor" stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter"/, id);
     assert.match(svg, /aria-hidden="true" focusable="false"/, id);
     const inner = geometry(svg);
     assert.ok(inner.length > 0, id);
-    assert.doesNotMatch(inner, /stroke-width=|stroke-linecap=|stroke-linejoin=|<image|<text|<filter|<animate/, id);
+    // A stroked point may soften its own joins to bevel (a mitred needle tip would overshoot); nothing else.
+    assert.doesNotMatch(inner, /stroke-linecap=|stroke-linejoin="(?!bevel")|<image|<text|<filter|<animate/, id);
+    for (const [, width] of inner.matchAll(/stroke-width="([\d.]+)"/g)) {
+      assert.ok(weights.includes(Number(width)), `${id}: stroke ${width} is not one of the hand's weights`);
+    }
     return inner;
   });
   assert.equal(new Set(marks).size, ids.length, 'different verbs have different drawings, not just different IDs');
 
   // Pull and Shove must remain distinguishable even without their HUD state colors.
-  assert.match(marks[0], /fill="currentColor" stroke="none"/, 'Pull has a solid accumulation point');
-  assert.match(marks[1], /<circle cx="12" cy="12" r="[\d.]+"\/>/, 'Shove has a hollow origin');
-  assert.doesNotMatch(marks[1], /fill="currentColor"/, 'Shove does not share Pull’s filled center');
+  assert.match(marks[0], /<circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"\/>/, 'Pull gathers onto a solid point');
+  assert.match(marks[1], /<circle cx="12" cy="12" r="2.5" stroke-width="1.7"\/>/, 'Shove leaves its origin hollow');
+  // The hand is generated from a centre: every ring of a mark shares it, and nothing leaves the grid.
+  for (const [i, id] of ids.entries()) {
+    const axes = [...marks[i].matchAll(/<[a-z]+ cx="([\d.]+)" cy="([\d.]+)"/g)].flatMap((m) => [Number(m[1]), Number(m[2])]);
+    if (axes.length) assert.ok(axes.every((v) => v > 0 && v < 24), `${id}: every centre sits inside the 24 grid`);
+  }
 
   const bomb = arsenalIcon('power_charge', 44, '', true);
   assert.match(bomb, /arsenal-fuse-lamp/);
   assert.match(bomb, /arsenal-fuse-rays/);
   for (const id of ['bomb_frag', 'bomb_emp', 'bomb_thermite']) {
     assert.equal(geometry(arsenalIcon(id, 44, '', true)), geometry(bomb), id + ' keeps the Bomb socket and fuse');
+    assert.notEqual(geometry(arsenalIcon(id, 44)), geometry(bomb), `${id} keeps its own payload drawing in the armory`);
   }
   for (const id of ['mod_cloak_mk2', 'unique_quietcloak']) {
-    assert.equal(geometry(arsenalIcon(id, 32, '', true)), marks[9], id + ' keeps the Cloak verb');
+    // A tier keeps its verb's drawing and adds only the rank mark after it.
+    assert.ok(geometry(arsenalIcon(id, 32, '', true)).startsWith(marks[9]), id + ' keeps the Cloak verb');
   }
   const labeled = arsenalIcon('field_well_standard', 44, 'Pull & gather', true);
   assert.match(labeled, /role="img" aria-label="Pull &amp; gather"/);
@@ -146,9 +162,11 @@ test('HUD-POWER-BAR: flight glyphs use one precise stroke and distinct geometry 
   assert.equal(arsenalIcon({ defId: 'field_well_standard' }, 32, '', true), arsenalIcon('field_well_standard', 32, '', true));
   assert.equal(arsenalIcon({ id: 'bomb_emp' }, 44, '', true), arsenalIcon('bomb_emp', 44, '', true));
 
-  // The armory/outfit glyphs keep their established drawing style and fallback behavior.
-  assert.match(arsenalIcon('field_well_standard', 24), /stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/);
-  assert.notEqual(geometry(arsenalIcon('field_well_standard', 32)), marks[0]);
+  // One verb, one mark: the flight socket draws what the armory draws.
+  for (const id of ids) {
+    assert.equal(arsenalIcon(id, 32, '', true), arsenalIcon(id, 32), `${id} wears the same mark on the flight socket`);
+  }
+  assert.match(arsenalIcon('field_well_standard', 24), /stroke-width="1.25" stroke-linecap="butt" stroke-linejoin="miter"/);
   assert.equal(arsenalIcon('wpn_railgun_m', 24, '', true), arsenalIcon('wpn_railgun_m', 24));
 });
 

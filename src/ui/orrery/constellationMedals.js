@@ -21,7 +21,7 @@
 import { svg, polar, arcD, ticksD } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { createSpring, reducedMotion } from './motion.js';
-import { solveLabels, wordCut } from './constellation.js';
+import { solveLabels } from './constellation.js';
 
 const STYLE_ID = 'orr-medal-orrery-style';
 const BONE = '236 230 216';
@@ -43,7 +43,6 @@ const GAP = 14;
 const LM = 22;
 /** Each orbit's rest, turned from the Hand's way by this share of the room it has (fixed: the rests never drift). */
 const STAGGER = [0.9, 0, -0.45, 0.5];
-let cutSeq = 0;
 const wrap180 = (a) => { let x = a % 360; if (x > 180) x -= 360; if (x <= -180) x += 360; return x; };
 
 const CSS = `
@@ -60,24 +59,21 @@ const CSS = `
 .con-morr > svg.con-morr__svg { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:1; }
 .con-morr__medals, .con-morr__labels { position:absolute; inset:0; pointer-events:none; z-index:2; }
 .con-morr__labels { z-index:3; }
-/* the orbits: a track of light, a fine scale that turns with the orbit, the category engraved on it */
+/* the orbits: each one unbroken — a track of light with the category engraved inside it. An orbit
+   carries no scale (the gauge keeps the only one) and no hole is cut for a name: a label stands on its
+   own plate. Six rings each stopped where a label happened to fall read as six lopsided arcs. */
 .orr-svg .con-morr__track { fill:none; stroke:rgb(${BONE} / .58); stroke-width:1.6; }
 /* the orbit's body: a band of light the core rides on */
 .orr-svg .con-morr__trackbloom { fill:none; stroke:rgb(${BONE} / .31); stroke-width:7; }
-/* tick voices follow the grammar's hierarchy (tokens.js .orr-tick .42 / .orr-tick--major .72) */
-.orr-svg .con-morr__ticks { fill:none; stroke:rgb(${BONE} / .42); stroke-width:1.2; }
 .orr-svg .con-morr__ring.is-front .con-morr__track { stroke:rgb(${WARM} / .95); stroke-width:2.2; }
 .orr-svg .con-morr__ring.is-front .con-morr__trackbloom { stroke:rgb(${WARM} / .5); stroke-width:8; }
-.orr-svg .con-morr__ring.is-front .con-morr__ticks { stroke:rgb(${WARM} / .72); }
 .orr-svg .con-morr__ring.is-dim .con-morr__track { stroke:rgb(${BONE} / .42); }
-.orr-svg .con-morr__ring.is-dim .con-morr__ticks { stroke:rgb(${BONE} / .2); }
 .orr-svg .con-morr__ring.is-dim text.con-morr__ringname { fill:rgb(${BONE} / .62); }
 .orr-svg .con-morr__ring.is-dim text.con-morr__ringname tspan { fill:rgb(${BONE} / .72); }
 .orr-svg text.con-morr__ringname { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size:max(12px, var(--mo-rn, 10px)); letter-spacing:.08em;
   text-transform:uppercase; fill:rgb(${BONE} / .72); }
 .orr-svg text.con-morr__ringname tspan { fill:rgb(${WARM}); letter-spacing:.1em; }
 .orr-svg text.con-morr__ringname { opacity:0; transition:opacity .2s linear; }
-.orr-svg .con-morr__cutg { animation:con-morr-cut .35s linear var(--mo-ld, 460ms) both; }
 .orr-svg .con-morr__leader { fill:none; stroke:rgb(${WARM} / .72); stroke-width:1.4; stroke-linecap:round; animation:con-morr-cut .35s linear var(--mo-ld, 460ms) both; }
 @keyframes con-morr-cut { from { opacity:0; } to { opacity:1; } }
 .orr-svg text.con-morr__ringname.is-on { opacity:1; transition:opacity .35s linear var(--mo-ld, 420ms); }
@@ -133,17 +129,18 @@ const CSS = `
 .con-medal[data-state="locked"]:is(:hover, :focus-visible, [aria-current="true"]) .con-medal__glyph:has(.con-medal__emblem) { opacity:.75; }
 .con-medal__scramble { display:block; font-family:var(--dp-face-code, "Spline Sans Mono"), ui-monospace, monospace; font-size:calc(var(--ms, 90px) * .12); line-height:1.08; letter-spacing:.1em; color:rgb(${BONE} / .6); text-align:center; white-space:nowrap; }
 .con-medal__q { font-family:var(--dp-face-numeral, "Archivo"); font-weight:250; font-size:calc(var(--ms, 90px) * .3); line-height:1; }
-.orr-svg .con-medal__ghost { fill:none; stroke:rgb(${BONE} / .8); stroke-width:1.6; stroke-dasharray:1.4 3.2; stroke-linecap:round; vector-effect:non-scaling-stroke; }
-/* the ring every medal stands in: a band with body under its dotted light */
-.orr-svg .con-medal__ghostband { fill:none; stroke:rgb(${BONE} / .31); stroke-width:5; vector-effect:non-scaling-stroke; }
+/* the ring every medal stands in: one clean rim. It was a dotted line, and forty dotted rims read as
+   forty blurred coins at medal size. A medal not yet earned says so with its dim face, not its rim. */
+.orr-svg .con-medal__ghost { fill:none; stroke:rgb(${BONE} / .42); stroke-width:1.2; vector-effect:non-scaling-stroke; }
+.orr-svg .con-medal__ghostband { fill:none; stroke:rgb(${BONE} / .2); stroke-width:3; vector-effect:non-scaling-stroke; }
 .orr-svg .con-medal__arc { fill:none; stroke:rgb(${WARM}); stroke-width:4.5; stroke-linecap:butt; }
 .orr-svg .con-medal__bloom { fill:none; stroke:rgb(${WARM}); stroke-width:13; opacity:.2; stroke-linecap:butt; }
 .orr-svg .con-medal__head { fill:rgb(255 252 245); }
 .orr-svg .con-medal__head-bloom { fill:rgb(255 252 245); opacity:.3; }
 .orr-svg .con-medal__focus { fill:none; stroke:rgb(${WARM} / .95); stroke-width:1.6; opacity:0; transition:opacity .15s linear; vector-effect:non-scaling-stroke; }
 .con-medal:focus-visible .con-medal__focus, html.sf-gamepad-focus .con-medal:focus .con-medal__focus { opacity:1; }
-.con-medal[data-state="earned"] .orr-svg .con-medal__ghost { stroke-dasharray:none; stroke:rgb(${WARM} / .5); }
-.con-medal[data-state="going"] .orr-svg .con-medal__ghost { stroke-dasharray:none; stroke:rgb(${BONE} / .24); }
+.con-medal[data-state="earned"] .orr-svg .con-medal__ghost { stroke:rgb(${WARM} / .9); }
+.con-medal[data-state="going"] .orr-svg .con-medal__ghost { stroke:rgb(${BONE} / .62); }
 /* a medal off the front orbit is quieter, never gone: its face and its light step down, its ring stays */
 .con-medal.is-dim:not(:hover):not(:focus-visible) .con-medal__art { opacity:.1; }
 .con-medal.is-dim:not(:hover):not(:focus-visible)[data-state="going"] .con-medal__art { opacity:.26; }
@@ -156,9 +153,10 @@ const CSS = `
 /* a medal struck while the screen is open: it flares where it stands */
 .con-medal.is-struck .con-medal__art { animation:con-medal-strike 900ms cubic-bezier(.3, 1.4, .5, 1) both; }
 @keyframes con-medal-strike { 0% { transform:scale(.6); opacity:.2; } 40% { transform:scale(1.25); opacity:1; } 100% { transform:none; opacity:1; } }
-/* the front orbit's names, resolving once it has come to rest */
+/* the front orbit's names, resolving once it has come to rest: each on its own plate, so the orbit it
+   crosses is covered by one clean edge instead of being cut into a ragged gap */
 .con-morr__label { position:absolute; display:flex; flex-direction:column; gap:3px; white-space:nowrap; opacity:0; transition:opacity .2s linear;
-  text-shadow:0 0 2px rgb(4 6 9), 0 0 5px rgb(4 6 9), 0 0 10px rgb(4 6 9 / .9); }
+  padding:3px 8px; border-radius:4px; background:rgb(4 6 9 / .93); }
 .con-morr__label.is-on { opacity:1; transition:opacity .35s linear var(--mo-ld, 420ms); }
 /* a name that could not stand at rest shows while its own medal is pointed at or focused */
 .con-morr__label.is-peek.is-shown { opacity:1; transition:opacity .15s linear; }
@@ -313,9 +311,7 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
       return g2.measureText(t).width * 1.14 + t.length * px * 0.12;
     } catch (_) { return t.length * px * 0.84; }
   };
-  let labelCuts = null;
   let leaderG = null;
-  let maskId = '';
 
   const rowOf = (id) => rows.find((r) => r.id === id) || null;
   const ringOf = (id) => rings.find((r) => r.ids.includes(id)) || null;
@@ -344,7 +340,6 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
       const [x, y] = polar(geo.cx, geo.cy, ring.r, ring.off + step * i);
       b.style.transform = `translate(${f(x)}px, ${f(y)}px)`;
     });
-    if (ring.ticksG) ring.ticksG.setAttribute('transform', `rotate(${f(ring.off)} ${f(geo.cx)} ${f(geo.cy)})`);
   }
 
   /** An orbit's rest when it is not the chosen one: its medals either side of the Hand's way, a fixed turn off it. */
@@ -418,9 +413,7 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
     }
     const wordRects = points.map((pt) => ({ x: pt.x - 12, y: pt.y - 12, w: 24, h: 24 }));
     const solved = solveLabels(items, { discs, segs, rects: [...(geo.avoid || []), ...wordRects], points, bounds: { x: 4, y: 4, w: geo.W - 8, h: geo.H - 8 } });
-    if (labelCuts) labelCuts.textContent = '';
     if (leaderG) leaderG.textContent = '';
-    const shown = [];
     for (const [id, sol] of Object.entries(solved)) {
       const el = labels.get(id);
       if (!el || !sol) continue;
@@ -435,7 +428,6 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
       el.classList.toggle('is-peek', !!sol.dropped);
       if (sol.dropped) continue;
       el.classList.add('is-on');
-      shown.push(...el.querySelectorAll('.con-morr__lname, .con-morr__lsub'));
       if (sol.leader && leaderG) {
         // the tick runs from the medal's halo out to its name
         const [mx, my] = posOf.get(id);
@@ -450,22 +442,6 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
         t.style.setProperty('--mo-ld', instant ? '0ms' : '460ms');
         leaderG.appendChild(t);
       }
-    }
-    // the orbits fade out round each name, in the words' own shape
-    if (labelCuts && shown.length) {
-      const hb = host.getBoundingClientRect();
-      const g = wordCut(doc, shown, (r) => ({ x: r.left - hb.left, y: r.top - hb.top, w: r.width, h: r.height }));
-      // the glyph-shaped cut alone left the orbit and its ticks running between the letters ("0 / 10"
-      // read as struck through at 1280x720): each name and count also clears a padded plate, so the orbit
-      // stops cleanly short of the words (ui-polish-537)
-      for (const el of shown) {
-        const r = el.getBoundingClientRect();
-        if (!r || r.width < 1 || r.height < 1) continue;
-        g.appendChild(svg('rect', { x: f(r.left - hb.left - 6), y: f(r.top - hb.top - 3), width: f(r.width + 12), height: f(r.height + 6), rx: 4, fill: '#000', stroke: 'none' }));
-      }
-      g.classList.add('con-morr__cutg');
-      g.style.setProperty('--mo-ld', instant ? '0ms' : '460ms');
-      labelCuts.appendChild(g);
     }
   }
 
@@ -637,14 +613,6 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
     if (layer) {
       layer.textContent = '';
       layer.setAttribute('viewBox', `0 0 ${W} ${H}`);
-      maskId = `con-morr-cut-${++cutSeq}`;
-      const defs = svg('defs');
-      const mask = svg('mask', { id: maskId, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: W, height: H });
-      mask.appendChild(svg('rect', { x: 0, y: 0, width: W, height: H, fill: '#fff' }));
-      labelCuts = svg('g');
-      mask.appendChild(labelCuts);
-      defs.appendChild(mask);
-      layer.appendChild(defs);
       // the hero gauge: the medals held, one tick per medal round it
       const total = rows.length || 1;
       const earned = rows.filter((r) => r.unlocked).length;
@@ -667,16 +635,13 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
       rings.forEach((ring, i) => {
         const g = svg('g', { class: 'con-morr__ring', 'data-ring': ring.id });
         g.style.setProperty('--mo-d', `${60 + i * 90}ms`);
-        const body = svg('g', { mask: `url(#${maskId})` });
+        // one unbroken orbit: nothing is masked out of it (a label stands on its own plate above)
+        const body = svg('g', { class: 'con-morr__body' });
         body.append(
           svg('circle', { cx: f(cx), cy: f(cy), r: f(ring.r), class: 'con-morr__trackbloom', pathLength: 1 }),
           svg('circle', { cx: f(cx), cy: f(cy), r: f(ring.r), class: 'con-morr__track', pathLength: 1 }),
         );
-        const ticksG = svg('g');
-        ticksG.appendChild(svg('path', { d: ticksD(cx, cy, ring.r + 5, 120, { len: 2.5, major: 10, majorLen: 6, inward: false }), class: 'con-morr__ticks' }));
-        body.appendChild(ticksG);
         g.appendChild(body);
-        ring.ticksG = ticksG;
         // the category engraved at the foot of its orbit, reading upright
         const word = String(typeof label === 'function' ? label(ring.id) : ring.id).toUpperCase();
         const held = ring.ids.filter((id) => (rowOf(id) || {}).unlocked).length;

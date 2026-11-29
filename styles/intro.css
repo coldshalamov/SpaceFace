@@ -509,7 +509,9 @@ body.sf-boot-open :is(#hud, #screens) * { animation-play-state:paused !important
 .boot-ring__emblem { opacity:.5; transform-box:fill-box; transform-origin:center; animation:boot-ring-turn 28s linear infinite; }
 /* 28s is a liveness floor, not decoration: the emblem is compositor-owned, so it is the one
    motion source that survives a main-thread stall on every host. 60s read as a frozen frame. */
-.boot-ring__grad { fill:none; stroke:rgb(232 226 212 / .28); stroke-width:1; }
+/* The graduation's two weights are on its elements (the long cuts .9, the rest .5). */
+.boot-ring__grad path { fill:none; stroke:rgb(232 226 212 / .28); }
+.boot-ring__bezel { fill:none; stroke:rgb(232 226 212 / .28); }
 .boot-ring__track { fill:none; stroke:rgb(232 226 212 / .14); stroke-width:1.5; }
 .boot-ring__bloom { fill:none; stroke:rgb(143 203 255 / .28); stroke-width:6; stroke-linecap:round; }
 .boot-ring__fill { fill:none; stroke:#8fcbff; stroke-width:2; stroke-linecap:round; }
@@ -562,9 +564,11 @@ html.sf-reduce-motion .boot-dest__art.is-ready { animation:none; transform:none;
   display:block; order:2; margin:8px 0 0; font:500 16px/1.4 "Instrument Sans", system-ui, sans-serif;
   color:rgb(236 230 216 / .88); text-shadow:0 1px 6px rgb(0 0 0 / .8); }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-dest__line:empty { display:none; }
+/* The stage line and the controls card's title read in the menus' voice: sentence case, untracked
+   (the scene title above them stays a display word). */
 #boot-overlay#boot-overlay[data-loading-scene] .boot-label {
-  order:3; margin:24px 0 0; font:600 12px/1.3 "Instrument Sans", system-ui, sans-serif; letter-spacing:.14em;
-  text-transform:uppercase; color:rgb(236 230 216 / .8); }
+  order:3; margin:24px 0 0; font:500 13px/1.3 "Instrument Sans", system-ui, sans-serif; letter-spacing:0;
+  text-transform:none; color:rgb(236 230 216 / .8); }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-detail:not([data-loading-destination]) {
   order:5; display:block; margin:6px 0 0; min-height:17px;
   font:500 12px/1.4 "Instrument Sans", system-ui, sans-serif;
@@ -576,17 +580,17 @@ html.sf-reduce-motion .boot-dest__art.is-ready { animation:none; transform:none;
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress {
   display:block; position:relative; flex:1; height:2px; border-radius:1px; overflow:hidden; background:rgb(236 230 216 / .18); }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress > span {
-  display:block; height:100%; width:0; background:var(--dp-hand, #f2b950); box-shadow:0 0 8px rgb(242 185 80 / .6); }
+  display:block; height:100%; width:0; background:var(--dp-hand, #f2b950); box-shadow:none; }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress-pct {
   display:block; position:static; inset:auto; transform:none; min-width:40px; text-align:right; font:600 13px/1 "Instrument Sans", system-ui, sans-serif;
   font-variant-numeric:tabular-nums; letter-spacing:.02em; color:rgb(236 230 216 / .86); text-shadow:none; }
 /* the one controls card: lower right */
 .boot-dest__keys {
   position:absolute; right:48px; bottom:clamp(40px, 8vh, 72px); z-index:2; box-sizing:border-box;
-  min-width:256px; padding:16px 20px; border-radius:4px;
-  background:rgb(8 10 14 / .78); border:1px solid rgb(236 230 216 / .18); box-shadow:0 12px 32px rgb(0 0 0 / .45); }
-.boot-dest__keys-title { margin:0 0 12px; font:600 12px/1 "Instrument Sans", system-ui, sans-serif; letter-spacing:.14em;
-  text-transform:uppercase; color:rgb(236 230 216 / .7); }
+  min-width:256px; padding:16px 20px; border-radius:8px;
+  background:rgb(20 20 22 / .92); border:1px solid rgb(242 240 234 / .14); box-shadow:0 8px 24px rgb(0 0 0 / .4); }
+.boot-dest__keys-title { margin:0 0 12px; font:600 13px/1.2 "Instrument Sans", system-ui, sans-serif; letter-spacing:0;
+  text-transform:none; color:rgb(236 230 216 / .7); }
 .boot-dest__keys-list { display:grid; grid-template-columns:auto 1fr; gap:8px 16px; align-items:center; margin:0; padding:0; list-style:none; }
 .boot-dest__key { display:contents; }
 .boot-dest__caps { display:flex; gap:4px; align-items:center; }
@@ -597,7 +601,7 @@ html.sf-reduce-motion .boot-dest__art.is-ready { animation:none; transform:none;
 .boot-dest__caps kbd {
   display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-width:24px; height:24px; padding:0 6px;
   font:500 12px/1 "Spline Sans Mono", ui-monospace, monospace; color:rgb(248 244 234);
-  background:rgb(236 230 216 / .08); border:1px solid rgb(236 230 216 / .34); border-bottom-width:2px; border-radius:4px; }
+  background:rgb(236 230 216 / .07); border:1px solid rgb(236 230 216 / .28); border-radius:5px; }
 .boot-dest__verb { font:500 14px/1.3 "Instrument Sans", system-ui, sans-serif; color:rgb(236 230 216 / .92); }
 /* a touch phone has its own controls, and a narrow screen has no room for the card beside the name */
 :root[data-sf-mobile="1"] .boot-dest__keys { display:none; }

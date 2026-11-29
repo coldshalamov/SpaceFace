@@ -22,8 +22,9 @@
 #boot-overlay.boot-overlay--orrery .boot-progress-row > [data-loading-pct] { display:none; }
 .boot-instrument .boot-ring__emblem { opacity:.56; }
 .boot-instrument .boot-ring__emblem-layer { position:absolute; left:38px; top:38px; width:100px; height:100px; object-fit:contain; will-change:transform; }
-.boot-instrument .boot-ring__grad { fill:none; stroke:color-mix(in srgb, var(--dp-ink) 34%, transparent); stroke-width:.65; }
-.boot-ring__filigree { fill:none; stroke:color-mix(in srgb, var(--dp-ink) 36%, transparent); stroke-width:.6; }
+/* Weights sit on the elements (majors .9, minors .5), so the graduation keeps its rhythm here too. */
+.boot-instrument .boot-ring__grad path { fill:none; stroke:color-mix(in srgb, var(--dp-ink) 34%, transparent); }
+.boot-ring__bezel { fill:none; stroke:color-mix(in srgb, var(--dp-ink) 36%, transparent); }
 .boot-instrument .boot-ring__track { fill:none; stroke:color-mix(in srgb, var(--dp-ink) 20%, transparent); stroke-width:1; }
 .boot-instrument .boot-ring__bloom { fill:none; stroke:color-mix(in srgb, var(--dp-ice) 32%, transparent); stroke-width:7; stroke-linecap:round; }
 .boot-instrument .boot-ring__fill { fill:none; stroke:var(--dp-ice, #8fcbff); stroke-width:1.8; stroke-linecap:round; }
@@ -41,8 +42,8 @@ html.sf-reduce-motion .boot-instrument .boot-ring__emblem { animation:none; }
   .boot-instrument .boot-ring-layer { display:none; }
   .boot-instrument .boot-ring__fallback { visibility:visible; }
   .boot-instrument .boot-ring__emblem, .boot-instrument .boot-ring__bloom { display:none; }
-  .boot-instrument .boot-ring__track, .boot-instrument .boot-ring__grad,
-  .boot-ring__filigree, .boot-instrument .boot-ring__marks path { stroke:CanvasText; }
+  .boot-instrument .boot-ring__track, .boot-instrument .boot-ring__grad path,
+  .boot-ring__bezel, .boot-instrument .boot-ring__marks path { stroke:CanvasText; }
   .boot-instrument .boot-ring__fill { stroke:Highlight; }
   .boot-instrument .boot-ring__head, .boot-ring__percent { fill:CanvasText; }
 }
