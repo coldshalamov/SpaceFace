@@ -30,6 +30,7 @@ import { massline2Flag } from '../data/featureFlags.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isHostileToPlayer } from './scanner.js';
+import { stampAssistChain } from '../combat/impulseKernel.js';
 
 const WHIP_IMPACT_MIN_SPEED = 25;   // wu/s — mirrors SNAP_CATCH_MIN_SPEED ("genuinely moving")
 export const WHIP_IMPACT_SOLID = 55; // wu/s relSpeed — rating floor for a 'solid' hit
@@ -157,6 +158,18 @@ export const masslineImpacts = {
     if (!mass || !mass.alive || !mass.pos || !mass.vel || mass.occupantGeneration !== endedLatch.massGeneration) return;
     const speed = Math.hypot(finite(mass.vel.x, 0), finite(mass.vel.z, 0));
     if (speed < WHIP_IMPACT_MIN_SPEED) return;
+    // The throw is the player's verb: stamp the released mass hop 0 on the one assist chain, so
+    // what it hits keeps paying and staying caused (Swarm's causality gate reads this) even when a
+    // second throw takes the single sling slot below while this one is still flying.
+    if (state.playerId != null) {
+      stampAssistChain(mass, {
+        rootActorId: state.playerId,
+        rootVerb: 'tether_throw',
+        startedAt: now,
+        startedTick: Number.isFinite(state.tick) ? state.tick | 0 : null,
+        hops: 0,
+      });
+    }
     // Single sling slot: a newer release supersedes an older one still in flight (two live slings
     // inside one 6 s window is a corner we trade away for one tracker's worth of state).
     this._sling = {

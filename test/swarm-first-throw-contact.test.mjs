@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { stampAssistChain } from '../src/combat/impulseKernel.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -100,6 +101,8 @@ function harness({ runPatch = {}, planPatch = {}, rockPatch = {}, victimPatch = 
     // OVH-01c2 — masslineImpacts now reads the pilot record (rigger_crane); this fixture is a
     // pilot-less run, so the port answers the tree's "off means identical" leg.
     pilotHas: () => false,
+    // A released throw stamps the player's assist chain on the mass (the real kernel owns it).
+    stampAssistChain,
   });
   impacts.init({ state, bus });
   return { state, bus, announce, impacts, player, rock, victim, plan,
