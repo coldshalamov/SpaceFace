@@ -187,6 +187,7 @@ const THREE_DEFAULT_PROGRAM_KEY_PARTS = new Set([
 ]);
 const PACKED_ORM_FAMILY_TOKEN = 'spaceface-packed-orm-single-sample-v1';
 const ROUGHNESS_BREAKUP_FAMILY_TOKEN = 'spaceface-surface-breakup-v4-file-scope';
+const COMMON_ROCK_FAMILY_TOKEN = 'spaceface-common-rock-geology-pbr-v5';
 const FAMILY_TOKEN_MAX_LENGTH = 96;
 
 function isLeftoverProgramKeyNoise(token) {
@@ -204,6 +205,10 @@ function receiptFamilyTokens(material) {
   const tokens = [];
   if (data.spacefacePackedOrmSingleSample === true) tokens.push(PACKED_ORM_FAMILY_TOKEN);
   if (data.spacefaceRoughnessBreakup === true) tokens.push(ROUGHNESS_BREAKUP_FAMILY_TOKEN);
+  // Cloning preserves userData even when a legacy path drops the own-property cache-key
+  // function. The geology hook is part of this material identity, so recover its family token
+  // instead of splitting one shader into keyed and keyless spellings.
+  if (data.spacefacePbrAttribute === 'sfGeologyPbr') tokens.push(COMMON_ROCK_FAMILY_TOKEN);
   if (data.spacefaceIllustratedSurface) tokens.push(String(data.spacefaceIllustratedSurface));
   if (data.spacefaceTriplanarRock) tokens.push('spaceface-rock-triplanar-v1');
   return tokens;
@@ -261,6 +266,7 @@ function surfaceFamilyFlags(material) {
     packedOrm: !!data && data.spacefacePackedOrmSingleSample === true,
     breakup: !!data && data.spacefaceRoughnessBreakup === true,
     triplanar: !!data && !!data.spacefaceTriplanarRock,
+    commonRock: !!data && data.spacefacePbrAttribute === 'sfGeologyPbr',
     // receiptFamilyTokens stringifies the version, so compare what it would push.
     illustrated: data && data.spacefaceIllustratedSurface ? String(data.spacefaceIllustratedSurface) : '',
   };
@@ -270,7 +276,8 @@ function memoDescribes(memo, material, keyFunction, compileHook) {
   if (memo.compileHook !== compileHook) return false;
   const flags = surfaceFamilyFlags(material);
   if (memo.packedOrm !== flags.packedOrm || memo.breakup !== flags.breakup
-      || memo.triplanar !== flags.triplanar || memo.illustrated !== flags.illustrated) return false;
+      || memo.triplanar !== flags.triplanar || memo.commonRock !== flags.commonRock
+      || memo.illustrated !== flags.illustrated) return false;
   if (memo.keyFunction !== keyFunction) return false;
   // The installed closure is a constant: it answers `memo.current` for any receiver.
   if (memo.constant === true) return true;
