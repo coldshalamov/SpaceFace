@@ -1,0 +1,281 @@
+// In-flight overlays for the UI bench: the small surfaces that rise over the flight HUD — and the
+// two docked-station strips. Each is mounted through the module the game mounts, fed one event in
+// the shape its emitter sends, and held still. tools/ui-bench.js openOverlay() hands over every
+// kind named here; a shot picks one with `overlay:` in scripts/lib/uiBenchCatalog.mjs.
+
+const KINDS = new Map();
+export const isOverlayKind = (kind) => KINDS.has(kind);
+
+const raf = (n = 2) => new Promise((resolve) => {
+  let i = 0;
+  const step = () => { if (i++ < n) requestAnimationFrame(step); else resolve(); };
+  requestAnimationFrame(step);
+});
+
+/** The Stage, as the game has one: the banner, feed and prompt slots seat what mounts into them. */
+async function stage(B) {
+  if (B.ctx.stage) return B.ctx.stage;
+  const { createStage } = await import('../src/ui/stage.js');
+  B.ctx.stage = createStage(B.ctx);
+  if (!B.state.ui) B.state.ui = {};
+  return B.ctx.stage;
+}
+
+/** Past the opening rail: the one-voice window that holds arrival plates and cards until the first dock. */
+function flownBefore(B) {
+  B.state.simTime = 400;
+  if (B.state.onboarding) B.state.onboarding = { ...B.state.onboarding, active: false, finished: true };
+}
+
+/** Ten seconds after the fight frame's FLYBY tell has burned out, and with its danger card cleared:
+ *  either outranks a card on the one-voice seat and would hold the still's surface yielded. */
+function quietVoice(B) {
+  B.state.tick = (Number.isInteger(B.state.tick) ? B.state.tick : 0) + 601;
+  B.bus.emit('voice:clear', { id: 'alert:shield-down' });
+}
+
+/** Let the clock run `seconds` so an entrance that animates on simTime lands mid-display. */
+function advance(B, seconds) {
+  B.state.simTime = (Number(B.state.simTime) || 0) + seconds;
+  const steps = 8;
+  for (let i = 0; i < steps; i++) {
+    try { B.benchHud?.frame?.(seconds / steps); } catch { /* a still; the live route owns reactions */ }
+  }
+}
+
+/** The Swarm announcer over the Crucible HUD, the way `?hudState=headlines` mounts it. */
+async function juice(B) {
+  const { swarmJuiceHud } = await import('../src/ui/swarmJuiceHud.js');
+  swarmJuiceHud.init({
+    state: B.state, bus: B.bus,
+    helpers: { worldToScreen: (w, o = {}) => { o.x = window.innerWidth / 2 + (w?.x || 0) * 0.4; o.y = window.innerHeight * 0.62 + (w?.z || 0) * 0.4; o.onScreen = true; return o; } },
+  });
+  swarmJuiceHud.update(1 / 60, B.state);
+  B.release(() => swarmJuiceHud.destroy());
+  return swarmJuiceHud;
+}
+
+// ── Swarm ─────────────────────────────────────────────────────────────────────────────────────
+
+KINDS.set('teach', async (B) => {
+  // The round brief, then the first-sighting lesson waiting behind it (the lane seats one card).
+  const { mountSwarmTeaching } = await import('../src/ui/swarmTeaching.js');
+  const lane = mountSwarmTeaching({ bus: B.bus, state: B.state, ttlMs: 120000 });
+  lane.offer({ id: 'bench:teach:brief', mechanic: 'line', kicker: 'Round 1', title: 'A rushing pack',
+    line: 'Catch one Wasp on the Line and whip it through the pack', repeat: true });
+  lane.offer({ id: 'bench:teach:wasp', mechanic: 'line', kicker: 'New contact', title: 'Wasp Swarmer',
+    line: 'Breaks off when hit. Hook it before it runs.' });
+  await raf();
+  const card = document.querySelector('#sf-teach-lane .sf-teach');
+  if (card) B.el(card);
+  B.release(() => lane.destroy());
+  return card ? 'teaching card up' : 'teaching card did not seat';
+});
+
+KINDS.set('swarm-chain', async (B) => {
+  const hud = await juice(B);
+  B.bus.emit('swarm:chain', { chain: 12, best: 24, cause: 'rock', step: 3, at: 1, wave: 4 });
+  B.bus.emit('swarm:announce', { kind: 'multikill', text: 'DOUBLE KILL', count: 2 });
+  advance(B, 0.35);
+  hud.update(0.35, B.state);
+  const col = document.querySelector('#hud .sf-sj');
+  if (col) B.el(col);
+  return col ? 'chain hero up' : 'announcer column missing';
+});
+
+KINDS.set('swarm-slam', async (B) => {
+  const hud = await juice(B);
+  B.bus.emit('swarm:roundSlam', { wave: 5 });
+  advance(B, 0.4);
+  hud.update(0.4, B.state);
+  B.bus.emit('run:waveStarted', { wave: 5 });
+  advance(B, 1.6);
+  hud.update(0.4, B.state);
+  const col = document.querySelector('#hud .sf-sj');
+  if (col) B.el(col);
+  return col ? 'round slam up' : 'announcer column missing';
+});
+
+KINDS.set('swarm-clear', async (B) => {
+  const hud = await juice(B);
+  B.bus.emit('swarm:roundClear', { wave: 4, tally: [
+    { label: 'Kills', value: 31 }, { label: 'Best chain', value: 24 }, { label: 'Scrap', value: 640 }, { label: 'Time', value: '58s' },
+  ] });
+  advance(B, 0.5);
+  hud.update(0.5, B.state);
+  const col = document.querySelector('#hud .sf-sj');
+  if (col) B.el(col);
+  return col ? 'round clear card up' : 'announcer column missing';
+});
+
+KINDS.set('swarm-boss', async (B) => {
+  const hud = await juice(B);
+  B.bus.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It opens its mouth to charge. Feed it a rock.', wave: 5 });
+  advance(B, 0.6);
+  hud.update(0.6, B.state);
+  B.bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: 0.62, alive: true, total: 1 });
+  advance(B, 0.1);
+  hud.update(0.1, B.state);
+  const col = document.querySelector('#hud .sf-sj');
+  if (col) B.el(col);
+  return col ? 'boss card up' : 'announcer column missing';
+});
+
+KINDS.set('feed', async (B) => {
+  // The stunt column and the kill feed over one fight: both mount with createHud and light on their events.
+  const p = B.state.playerId;
+  B.bus.emit('stunt:trickDetected', { trickId: 'razor_bolas', name: 'Razor Bolas', modifiers: ['collateral'], rarity: 'rare', actorId: p });
+  B.bus.emit('entity:killed', { id: 9101, type: 'ship', victimClass: 'Corsair Raider', killerId: p, cause: 'thrown' });
+  B.bus.emit('entity:killed', { id: 9102, type: 'ship', victimClass: 'Wasp Swarmer', killerId: p, cause: 'collision' });
+  B.bus.emit('stunt:trickDetected', { trickId: 'well_cue', name: 'Well Cue', modifiers: [], rarity: 'common', actorId: p });
+  B.bus.emit('entity:killed', { id: 9103, type: 'ship', victimClass: 'Kite', killerId: 55, cause: 'generic' });
+  B.bus.emit('tether:latched', { sourceId: p, targetId: 9104 });
+  B.bus.emit('entity:killed', { id: 9104, type: 'ship', victimClass: 'Hornet', killerId: p, cause: 'crush' });
+  advance(B, 0.3);
+  const call = document.querySelector('#hud .sf-stuntcall');
+  const feed = document.querySelector('#hud .sf-killfeed');
+  if (call) B.el(call); else if (feed) B.el(feed);
+  return `${call && !call.hidden ? 'stunt column up' : 'stunt column hidden'} · ${feed?.children.length || 0} feed rows`;
+});
+
+// ── Flight (either door) ──────────────────────────────────────────────────────────────────────
+
+KINDS.set('alerts', async (B) => {
+  // Standing lamps and one floor: the pills a first-hour pilot meets in a bad minute.
+  B.bus.emit('alert', { key: 'shield-low', sev: 'warn', text: 'SHIELDS LOW', ttl: Infinity });
+  B.bus.emit('alert', { key: 'wanted', sev: 'danger', text: 'WANTED', ttl: Infinity });
+  B.bus.emit('alert', { key: 'lock', sev: 'warn', text: 'MISSILE LOCK', ttl: Infinity });
+  quietVoice(B);
+  B.bus.emit('voice:surface', { id: 'alert:taking-fire', channel: 'alert', priority: 2, kind: 'danger', text: 'TAKING FIRE', ttl: Infinity });
+  advance(B, 0.2);
+  await raf();
+  const pills = [...document.querySelectorAll('#alerts .sf-alert')];
+  if (pills[0]) B.el(pills[0].parentElement);
+  return `${pills.length} alert pill(s) up`;
+});
+
+KINDS.set('jettison', async (B) => {
+  const cargo = B.state.player.cargo;
+  const { addCargo } = await import('../src/systems/cargo.js');
+  cargo.items = {}; cargo.slots = []; cargo.usedVolume = 0; cargo.usedMass = 0;
+  addCargo(B.state, 'cmdty_ore_iron', 4);
+  addCargo(B.state, 'cmdty_fuel_cells', 3);
+  B.bus.emit('ui:toggleCargo');
+  // The bag's Jettison key asks through the shared confirm (hud.js createCargoBag).
+  const { confirm } = await import('../src/ui/confirm.js');
+  confirm({ title: 'Confirm Jettison', body: 'Are you sure you want to jettison 4× Iron Ore?\nJettisoned cargo is lost.', confirmLabel: 'Jettison', danger: true });
+  await raf();
+  B.release(() => { B.bus.emit('ui:closeCargo'); });
+  const dialog = document.querySelector('.sf-confirm');
+  if (dialog) B.el(dialog);
+  return dialog ? 'jettison confirm open' : 'jettison confirm did not open';
+});
+
+KINDS.set('postcard', async (B) => {
+  await stage(B);
+  flownBefore(B);
+  const { sectorPostcard } = await import('../src/ui/sectorPostcard.js');
+  const { sectorArrivalPlate } = await import('../src/ui/sectorArrivalPlate.js');
+  sectorPostcard.init({ state: B.state, bus: B.bus });
+  sectorArrivalPlate.init({ state: B.state, bus: B.bus });
+  B.bus.emit('sector:enter', { sectorId: 'sector_helios_prime' });
+  await raf();
+  B.release(() => { sectorPostcard._hide?.(); sectorArrivalPlate._hide?.(); });
+  const card = document.getElementById('sf-sector-postcard');
+  const plate = document.getElementById('sf-sector-arrival');
+  if (card) B.el(card.closest('.sf-stage__item') || card); else if (plate) B.el(plate);
+  return `${card ? 'postcard up' : 'postcard did not open'} · ${plate ? 'arrival plate up' : 'no arrival plate'}`;
+});
+
+KINDS.set('tutorial-card', async (B) => {
+  await stage(B);
+  // The first free flight of a new game: the opening's one-instruction window has closed.
+  B.state.simTime = 400;
+  B.state.onboarding = { ...(B.state.onboarding || {}), active: true, finished: false, pace: {} };
+  B.state.world = { ...(B.state.world || {}), currentSectorId: 'sector_helios_prime' };
+  B.state.player.hints = {};
+  const { syncTutorialFlightCard } = await import('../src/ui/hudAttention.js');
+  const card = syncTutorialFlightCard(B.state, document, null);
+  await raf();
+  const shown = document.getElementById('sf-tutorial-flight-card');
+  if (shown) B.el(shown.closest('.sf-stage__item') || shown);
+  return shown && !shown.hidden ? 'tutorial card up' : `tutorial card did not open (${card ? 'returned hidden' : 'not the moment'})`;
+});
+
+KINDS.set('prompt-inspection', async (B) => {
+  await stage(B);
+  flownBefore(B);
+  const { createPromptDeck } = await import('../src/ui/promptDeck.js');
+  const { createLawfulInspectionPrompt } = await import('../src/ui/lawfulInspectionPrompt.js');
+  const deck = createPromptDeck(B.ctx);
+  const prompt = createLawfulInspectionPrompt({ state: B.state, bus: B.bus });
+  B.bus.emit('lawfulInspection:offered', { id: 'case-1', patrolWorldRecordId: 'rec-1', deadlineAt: B.state.simTime + 30, hasIllicit: true });
+  await raf();
+  B.release(() => { prompt.destroy(); deck.destroy(); });
+  const card = document.querySelector('#sf-prompt-deck .sf-prompt');
+  if (card) B.el(card);
+  return card ? 'inspection prompt up' : 'inspection prompt did not open';
+});
+
+KINDS.set('prompt-tow', async (B) => {
+  await stage(B);
+  flownBefore(B);
+  const { createPromptDeck } = await import('../src/ui/promptDeck.js');
+  const { stuckTowPrompt } = await import('../src/ui/stuckTowPrompt.js');
+  const deck = createPromptDeck(B.ctx);
+  stuckTowPrompt.init({ state: B.state, bus: B.bus });
+  B.bus.emit('world:stuckTowOffer', { quotedCr: 180, stationName: 'Helios Station', stuckS: 14 });
+  await raf();
+  B.release(() => deck.destroy());
+  const card = document.querySelector('#sf-prompt-deck .sf-prompt');
+  if (card) B.el(card);
+  return card ? 'tow prompt up' : 'tow prompt did not open';
+});
+
+KINDS.set('first-use', async (B) => {
+  // A first-use hint anchored to a body in the world (one anchored only to the pilot is a receipt).
+  B.bus.emit('hud:firstUse', { text: 'LATCH · F', verbId: 'latch', entityId: 14 });
+  advance(B, 0.1);
+  const hint = document.querySelector('#hud .sf-firstuse');
+  if (hint) B.el(hint);
+  return hint && !hint.hidden ? 'first-use hint up' : 'first-use hint hidden';
+});
+
+KINDS.set('focus-loss', async (B) => {
+  const { setFocusPausePlate } = await import('../src/ui/focusPausePlate.js');
+  setFocusPausePlate(true);
+  await raf();
+  B.release(() => setFocusPausePlate(false));
+  const plate = document.getElementById('sf-focus-pause');
+  if (plate) B.el(plate);
+  return plate ? 'focus-loss plate up' : 'focus-loss plate did not open';
+});
+
+KINDS.set('world-hold', async (B) => {
+  const { prepareWorldHoldPicture, clearWorldHoldPlate } = await import('../src/ui/focusPausePlate.js');
+  prepareWorldHoldPicture(true);
+  await raf();
+  B.release(() => clearWorldHoldPlate());
+  const plate = document.getElementById('sf-world-hold');
+  if (plate) B.el(plate);
+  return plate ? 'world hold plate up' : 'world hold plate did not open';
+});
+
+// ── Docked ────────────────────────────────────────────────────────────────────────────────────
+
+KINDS.set('trade-cleared', async (B) => {
+  // The station's trade strip (stationApp showReceipt): a sale clears while the pilot stands at the counter.
+  B.bus.emit('economy:tradeCompleted', { commodityId: 'cmdty_ore_iron', side: 'sell', qty: 12, total: 240, stationId: 'station_helios', receiptId: 'bench-trade-1' });
+  await raf();
+  const strip = document.querySelector('.sx-receipt');
+  if (strip) B.el(strip);
+  return strip && !strip.hidden ? `trade strip up (${strip.className})` : 'trade strip did not open';
+});
+
+/** Mount one overlay. `B` is the bench's live handles: ctx, state, bus, the HUD, and three hooks —
+ *  release(fn) to tear the overlay down, el(node) to name what the still is of, done(status). */
+export async function mountOverlay(kind, B) {
+  const run = KINDS.get(kind);
+  if (!run) return null;
+  return run(B);
+}

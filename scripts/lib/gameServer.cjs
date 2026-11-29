@@ -273,8 +273,10 @@ const SOURCE_OVERLAY_SCHEMA = 'spaceface.sourceBaseline.v1';
 const SOURCE_OVERLAY_RUNTIME_PATH_POLICY = 'index.html + vendor/three.module.js + src/**/*.{js,json} + scripts/lib/**/*.{js,mjs,cjs} + styles/**/*';
 // Probe-only source overlays may pin the complete runtime map (index + src/**/*.js and JSON,
 // plus worker mirror modules and explicit asset snapshots). Keep the validator bounded while leaving room for the current
-// checkout's measured ~68 MiB map; ordinary launches never use this path.
-const SOURCE_OVERLAY_MAX_FILES = 4096;
+// checkout's measured ~68 MiB map; ordinary launches never use this path. The cap is a sanity
+// bound on a request body, not a budget: the runtime map measured 4100 files on 2026-11-29, so
+// 4096 began refusing a legitimate full-tree capture.
+const SOURCE_OVERLAY_MAX_FILES = 16384;
 const SOURCE_OVERLAY_MAX_FILE_BYTES = 8 * 1024 * 1024;
 const SOURCE_OVERLAY_MAX_TOTAL_BYTES = 128 * 1024 * 1024;
 // The JSON carries base64 plus paths and hashes for each allowed entry.

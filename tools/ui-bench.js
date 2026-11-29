@@ -35,6 +35,7 @@ import { createComboState } from '../src/systems/stuntCombo.js';
 import { injectHudCss } from '../src/ui/views/hudStyles.js';
 import { ensureStylesheet as ensureStationStylesheet } from '../src/ui/station/stationStyles.js';
 import { BACKDROPS, resolveShot, UI_BENCH_SHOTS } from '../scripts/lib/uiBenchCatalog.mjs';
+import { isOverlayKind, mountOverlay } from './ui-bench-overlays.js';
 import { createBenchSaveSystem } from './ui-bench-saves.js';
 import {
   measureControlReachability, resolveBenchControl, snapshotBenchControls,
@@ -1535,6 +1536,17 @@ async function goto(rawId) {
 
 async function openOverlay(kind) {
   const ctx = { state, bus, screenManager: manager, registry, screenMemory, writeStorePage() {}, publishStoreStill() {} };
+  // The in-flight overlays — teaching card, chain and round words, feeds, alert pills, postcards,
+  // prompts, the hold plates, the station's trade strip — are mounted in ui-bench-overlays.js,
+  // each through the module the game mounts.
+  if (isOverlayKind(kind)) {
+    window.__BENCH_OVERLAY = await mountOverlay(kind, {
+      ctx, state, bus, benchHud: window.__benchHud,
+      release(fn) { releaseFlightPopup = fn; },
+      el(node) { window.__BENCH_OVERLAY_EL = node; },
+    });
+    return;
+  }
   if (kind === 'speaker') {
     // OPENING-3: Kessler's first line (comms.47a.b0.primary) through the real comms listener and the
     // Stage's speaker slot, over the flight HUD; a second cast line queues behind it.
@@ -1659,8 +1671,13 @@ async function openOverlay(kind) {
   if (kind === 'cargo') {
     const cargo = state.player.cargo;
     const before = structuredClone(cargo);
-    cargo.items = { cmdty_ore_iron: 4, cmdty_fuel_cells: 3 };
-    cargo.usedVolume = 6.4;
+    // The hold is stacks over slots (src/systems/cargo.js). Load it through the owner's own add, so
+    // the bag's grid, its worth line and its mass all read one hold: the old hand-written items
+    // mirror left the grid empty ("Slots 0/12 · Mass 0.0 t") beside a worth figure.
+    const { addCargo } = await import('../src/systems/cargo.js');
+    cargo.items = {}; cargo.slots = []; cargo.usedVolume = 0; cargo.usedMass = 0;
+    addCargo(state, 'cmdty_ore_iron', 4);
+    addCargo(state, 'cmdty_fuel_cells', 3);
     bus.emit('ui:toggleCargo');
     releaseFlightPopup = () => { bus.emit('ui:closeCargo'); state.player.cargo = before; };
     // CARGO-BAG-UI: the cargo key opens the bag (hud.js createCargoBag) — the old full-screen
@@ -1675,6 +1692,13 @@ async function openOverlay(kind) {
     if (!lane) { lane = document.createElement('div'); lane.id = 'toasts'; hudEl.appendChild(lane); }
     const { createToasts } = await import('../src/ui/toasts.js');
     const receipts = createToasts(ctx);
+    // As for the speaker card below: ten seconds after the fight frame's FLYBY tell has burned out,
+    // and with the fight frame's SHIELDS DOWN danger card cleared. A live tell or a danger card
+    // outranks a receipt on the one-voice seat (hudAttention.resolveVoiceSeat: both sit above feed),
+    // so a still holding either hides the receipt — it is created, carries its "in" class, and
+    // waits yielded with its clock held.
+    state.tick = (Number.isInteger(state.tick) ? state.tick : 0) + 601;
+    bus.emit('voice:clear', { id: 'alert:shield-down' });
     bus.emit('toast', { text: 'Port Authority requests a cargo inspection.', kind: 'warn', ttl: 30 });
     releaseFlightPopup = () => receipts.destroy();
     window.__BENCH_OVERLAY = lane.querySelector('.sf-toast') ? 'receipt visible' : 'receipt did not open';
@@ -1701,10 +1725,17 @@ async function openOverlay(kind) {
   }
   if (kind === 'tooltip') {
     const { showWhyTip } = await import('../src/ui/whyReveal.js');
-    const anchor = [...document.querySelectorAll('#screens button')].find((b) => b.getBoundingClientRect().width > 40) || document.body;
+    // Seat the tip at the first explained word inside the page (past the header row), the way a
+    // pointer hovering a data-why word does. The first wide button of the screen was the header's
+    // own Hold readout, so the tip always opened over the stage's top-right corner.
+    const seat = (el) => { const r = el.getBoundingClientRect(); return r.width > 40 && r.height > 10 && r.top > 110; };
+    const anchor = [...document.querySelectorAll('#screens [data-why]')].find(seat)
+      || [...document.querySelectorAll('#screens button')].find(seat)
+      || [...document.querySelectorAll('#screens button')].find((b) => b.getBoundingClientRect().width > 40) || document.body;
     const r = anchor.getBoundingClientRect();
     showWhyTip('Prices here run 8% over the sector average: the Ledger Compact is short on fuel cells and the last convoy was turned back at the border.', r.left + 24, r.bottom - 8, 'data-why');
     window.__BENCH_OVERLAY = document.getElementById('sf-why-tip') ? 'tooltip open' : 'tooltip did not open';
+    window.__BENCH_OVERLAY_EL = anchor;
     return;
   }
   if (kind === 'dossier') {

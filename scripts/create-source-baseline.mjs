@@ -8,7 +8,7 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, createReadStream, readFileSync, statSync } from 'node:fs';
 import { mkdir, readFile, readdir, stat, writeFile, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -171,15 +171,28 @@ async function captureCandidateAssetPins(listPath, embeddedPaths) {
   if (new Set(paths).size !== paths.length || paths.some((file) => embeddedPaths.has(file))) {
     throw new Error('a candidate asset path must appear only once');
   }
+  // A pin is {path, bytes, sha256}: the asset body is hashed and discarded, never embedded in the
+  // manifest. So there is no reason to hold it in memory or to cap its size — a 40 MB wholesale ship
+  // hashes exactly as reliably as a 40 KB prop. This used to read whole bodies and refuse anything
+  // over SOURCE_OVERLAY_MAX_FILE_BYTES, which rejected real shipped assets (a 9.2 MB place GLB) from
+  // a path whose only job is hashing it. Streaming keeps memory flat regardless of asset size.
   const pins = [];
   for (const file of paths.sort()) {
-    const info = await stat(path.join(ROOT, file));
-    if (!info.isFile() || info.size < 1 || info.size > SOURCE_OVERLAY_MAX_FILE_BYTES) {
+    const absolute = path.join(ROOT, file);
+    const info = await stat(absolute);
+    if (!info.isFile() || info.size < 1) {
       throw new Error(`invalid candidate asset size or type: ${file}`);
     }
-    const body = bytesAtWorkingTree(file);
-    if (body.length !== info.size) throw new Error(`candidate asset changed while reading: ${file}`);
-    pins.push({ path: file, bytes: body.length, sha256: createHash('sha256').update(body).digest('hex') });
+    const hash = createHash('sha256');
+    let bytes = 0;
+    await new Promise((resolve, reject) => {
+      const stream = createReadStream(absolute, { highWaterMark: 1 << 20 });
+      stream.on('data', (chunk) => { bytes += chunk.length; hash.update(chunk); });
+      stream.once('error', reject);
+      stream.once('end', resolve);
+    });
+    if (bytes !== info.size) throw new Error(`candidate asset changed while reading: ${file}`);
+    pins.push({ path: file, bytes, sha256: hash.digest('hex') });
   }
   return pins;
 }

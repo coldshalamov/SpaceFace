@@ -19,7 +19,6 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // TITLE-01: the title with a life on file (the Adventure door reads Continue; New Game stands on it).
   { id: 'title-save', screen: 'mainMenu', backdrop: 'title', saves: 'filed' },
   { id: 'mainMenu', screen: 'mainMenu', backdrop: 'title' },
-  { id: 'motionAsk', screen: 'motionAsk', backdrop: 'title' },
   { id: 'new-game', screen: 'newGame', backdrop: 'title' },
   { id: 'newGame', screen: 'newGame', backdrop: 'title' },
   { id: 'pause', screen: 'pause', backdrop: 'title' },
@@ -98,6 +97,26 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'popup-find', screen: 'station', overlay: 'find', backdrop: 'shell' },
   { id: 'popup-tooltip', screen: 'station', overlay: 'tooltip', backdrop: 'shell' },
   { id: 'popup-dossier', screen: 'station', overlay: 'dossier', backdrop: 'shell' },
+  // In-flight overlays (tools/ui-bench-overlays.js): the small surfaces a first-hour pilot meets over
+  // the HUD — Swarm's teaching card, chain and round words, stunt column and kill feed; the alert
+  // pills, the jettison confirm, the sector postcard, the tutorial card, the two prompt-deck
+  // adapters, the hold plates; and the station's trade strip.
+  { id: 'swarm-teach', screen: 'crucibleHud', overlay: 'teach', backdrop: 'world' },
+  { id: 'swarm-chain', screen: 'crucibleHud', overlay: 'swarm-chain', backdrop: 'world' },
+  { id: 'swarm-slam', screen: 'crucibleHud', overlay: 'swarm-slam', backdrop: 'world' },
+  { id: 'swarm-clear', screen: 'crucibleHud', overlay: 'swarm-clear', backdrop: 'world' },
+  { id: 'swarm-boss', screen: 'crucibleHud', overlay: 'swarm-boss', backdrop: 'world' },
+  { id: 'swarm-feed', screen: 'crucibleHud', overlay: 'feed', backdrop: 'world' },
+  { id: 'flight-alerts', screen: 'flight', overlay: 'alerts', backdrop: 'world' },
+  { id: 'flight-jettison', screen: 'flight', overlay: 'jettison', backdrop: 'world' },
+  { id: 'flight-postcard', screen: 'flight', overlay: 'postcard', backdrop: 'world' },
+  { id: 'flight-tutorial-card', screen: 'flight', overlay: 'tutorial-card', backdrop: 'world' },
+  { id: 'flight-first-use', screen: 'flight', overlay: 'first-use', backdrop: 'world' },
+  { id: 'popup-inspection', screen: 'flight', overlay: 'prompt-inspection', backdrop: 'world' },
+  { id: 'popup-tow', screen: 'flight', overlay: 'prompt-tow', backdrop: 'world' },
+  { id: 'flight-focus-loss', screen: 'flight', overlay: 'focus-loss', backdrop: 'world' },
+  { id: 'flight-world-hold', screen: 'flight', overlay: 'world-hold', backdrop: 'world' },
+  { id: 'station-trade-cleared', screen: 'station', tab: 'market', overlay: 'trade-cleared', backdrop: 'shell' },
 
   { id: 'ship', screen: 'ship', backdrop: 'world' },
   // Footprint over a lived-in record (tools/ui-bench-footprint.js): wanted by default (heat T3 outside the
