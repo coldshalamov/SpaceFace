@@ -15,3 +15,12 @@ the laptop cannot draw hundreds and the owner withdrew the full-horde target.
    Difficulty past that point comes from composition (other kinds), not Brood volume.
 3. Add a test asserting every round's Brood total <= 40 and that rounds 1-6 keep their current values.
 Run test/swarm-causality.test.mjs, any test importing swarmBrood, and `npm run check:sim`.
+
+## Continuation (2026-11-29 08:20Z)
+A previous attempt ran out its 45-minute limit before committing. Its UNCOMMITTED work in
+src/data/swarmBrood.js is good and should be kept: SWARM_BROOD_MAX 40 by wave 20, the authored opening
+SWARM_BROOD_OPENING [12,14,16,18,12,26], cohort numbers read as a SHARE of the old 400-body room
+(swarmBroodCohortCount), a cast cap of 8 kinds (swarmBroodCastFor, newest kinds win), boss waves keep the
+full room. Read `git diff -- src/data/swarmBrood.js`, finish wiring (src/systems/swarmBrood.js callers,
+any test pinning 400 / FULL_WAVE 21 / boss fraction), add the <= 40 test, run the tests, COMMIT, write the
+receipt. Commit early, then polish.
