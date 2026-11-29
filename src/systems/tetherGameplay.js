@@ -240,10 +240,14 @@ export function playerTetherSpoolOut(state, player) {
 // Ctrl-nearest command latch, the winch pay-out bound, the bridle pair check) agree by
 // construction — PT-FIX-C item 2.
 
-// rigger_quick_latch — inside 120 WU the latch is instant: no acquisition hold. A challenger
-// that close takes the selection on its first ranked tick instead of holding the 200 ms Schmitt
-// window (the press path already consumes a fresh snapshot on its own tick).
+// rigger_quick_latch — inside 120 WU the latch answers immediately: the acquisition hold is dropped
+// for a challenger that close, instead of waiting out the 200 ms Schmitt window (the press path
+// already consumes a fresh snapshot on its own tick). The switch margin is only halved, never
+// removed: with no margin at all two near-equal close targets traded the preview every tick and the
+// reticle flickered (LATCH-2).
 export const QUICK_LATCH_RANGE_WU = 120;
+export const QUICK_LATCH_SWITCH_MARGIN = ACQUISITION_SWITCH_MARGIN * 0.5;
+export const QUICK_LATCH_INSTANT_MARGIN = ACQUISITION_INSTANT_MARGIN * 0.5;
 function quickLatchChallengerNear(state, player, snapshot) {
   if (!pilotHas(state, 'rigger_quick_latch')) return false;
   const best = snapshot.ranked.find((record) => record.score > 0) || snapshot.ranked[0];
@@ -1419,10 +1423,12 @@ export const tetherGameplay = {
         forceId: snapshot.context.forceId,
         forceSwitch: intent.reversed || pressOverride,
         // OVH-01c2 rigger_quick_latch — a challenger inside 120 WU owns the selection on its
-        // first ranked tick: no acquisition hold to wait out before the press can take it.
-        switchMargin: quickNear ? 0 : ACQUISITION_SWITCH_MARGIN,
+        // first ranked tick: no acquisition hold to wait out before the press can take it. The
+        // switch margin shrinks (half the normal one) rather than vanishing, so two near-equal
+        // close targets cannot trade the preview every tick (LATCH-2).
+        switchMargin: quickNear ? QUICK_LATCH_SWITCH_MARGIN : ACQUISITION_SWITCH_MARGIN,
         holdS: quickNear ? 0 : ACQUISITION_HOLD_S,
-        instantMargin: quickNear ? 0 : ACQUISITION_INSTANT_MARGIN,
+        instantMargin: quickNear ? QUICK_LATCH_INSTANT_MARGIN : ACQUISITION_INSTANT_MARGIN,
       },
     );
     this._acquisitionMemory = stable.memory;

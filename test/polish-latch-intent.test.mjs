@@ -78,7 +78,15 @@ function buildLiveHarness(contacts, options = {}) {
     entityList,
     spatialHash: null,
     nav: { route: null, waypoint: null, autopilot: { targetEntityId: null } },
-    run: options.swarm ? { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 2 } : null,
+    run: options.swarm
+      ? {
+        kind: 'survival',
+        ruleset: 'swarm',
+        phase: 'active',
+        wave: 2,
+        ...(options.pilot ? { pilot: options.pilot } : {}),
+      }
+      : null,
     input: {
       aimWorld: options.aimWorld || { x: 200, z: 0 },
       aimAngle: options.aimAngle ?? 0,
@@ -427,4 +435,197 @@ test('POLISH-LATCH-1: zero-allocation selectBestMasslineIntent matches rankMassl
       `point (${point.x},${point.z}): zero-alloc selector must match rankMasslineIntent`);
     assert.equal(best.bestScore, rankedBest ? rankedBest.score : 0);
   }
+});
+
+// ── LATCH-2 gap 1: the fly-by grab reaches the wing ───────────────────────────────────────────
+
+const deg = (d) => (d * Math.PI) / 180;
+
+// A hostile hull at `bearingDeg` from the ship, `dist` wu out. The fly-by cases use the same
+// shape the live acquisition sees: an ammunition-class raider hunting the player.
+function mkRaider(id, bearingDeg, dist = 100) {
+  return mkBody(id, 'ship', Math.cos(deg(bearingDeg)) * dist, Math.sin(deg(bearingDeg)) * dist, {
+    radius: 12,
+    mass: 260,
+    team: 1,
+    data: { physicalClass: 'ammunition', ai: { huntPlayer: true }, combat: { targetId: 1 } },
+  });
+}
+
+test('LATCH-2: a fast pass grabs the body right off the wing (80 deg off aim) on the aim side', () => {
+  const raider = mkRaider(200, 80);
+  const aim = { active: true, point: { x: 260, z: 0 }, heading: { x: 1, z: 0 } };
+
+  // Fast: 190 wu/s, the body 100 wu out (surface 88, well inside 1.5x the fly-by close range).
+  const ranked = rankMasslineIntent(mkPlayer({ vel: { x: 190, z: 0 } }), [raider], {
+    maxRange: 390,
+    aim,
+    isHostile: (e) => e.team === 1,
+    reachAllowanceOf: (e) => e.radius,
+  });
+  assert.equal(ranked[0].id, raider.id, 'the wing body is ranked, not gated out');
+  assert.ok(ranked[0].score > 0, `the wing body must be grabbable: score ${ranked[0].score}`);
+  assert.ok(ranked[0].reasons.angleRad > deg(75), 'the fixture really is a wing pass, not a near-ray body');
+  assert.ok(ranked[0].reasons.context.axes.wing > 0, 'the wing axis records the admission');
+
+  // The same geometry at a crawl stays outside the ordinary cone: this is a fast-pass behaviour.
+  const slow = rankMasslineIntent(mkPlayer({ vel: { x: 0, z: 0 } }), [raider], {
+    maxRange: 390,
+    aim,
+    isHostile: (e) => e.team === 1,
+    reachAllowanceOf: (e) => e.radius,
+  });
+  assert.equal(slow[0].score, 0, 'a stationary pilot does not grab bodies 80 deg off the aim');
+  assert.equal(slow[0].reasons.gate, 'outside aim cone');
+
+  // Live: the same fast pass previews and latches the raider.
+  const h = buildLiveHarness([mkRaider(200, 80)], {
+    player: { vel: { x: 190, z: 0 } },
+    aimWorld: { x: 260, z: 0 },
+    aimIntentActive: true,
+  });
+  const res = previewAndFire(h);
+  assert.equal(res.previewId, 200, 'the preview shows the wing raider');
+  assert.equal(res.latchedId, 200, 'the press latches the wing raider');
+});
+
+test('LATCH-2: fast pass while aiming >30 deg to the far side of the ship velocity does not grab the wing body', () => {
+  // Travel +x, raider off the +z wing at 80 deg from the aim ray when the aim is +x.
+  const raider = mkRaider(210, 80);
+
+  for (const aimDeg of [-35, -60, -90]) {
+    const aim = {
+      active: true,
+      point: { x: Math.cos(deg(aimDeg)) * 260, z: Math.sin(deg(aimDeg)) * 260 },
+      heading: { x: 1, z: 0 },
+    };
+    const ranked = rankMasslineIntent(mkPlayer({ vel: { x: 190, z: 0 } }), [raider], {
+      maxRange: 390,
+      aim,
+      isHostile: (e) => e.team === 1,
+      reachAllowanceOf: (e) => e.radius,
+    });
+    assert.equal(ranked[0].score, 0, `aim ${aimDeg} deg (far side of travel): the wing body must not be grabbed`);
+    assert.equal(ranked[0].reasons.gate, 'outside aim cone');
+
+    const h = buildLiveHarness([mkRaider(210, 80)], {
+      player: { vel: { x: 190, z: 0 } },
+      aimWorld: { x: Math.cos(deg(aimDeg)) * 260, z: Math.sin(deg(aimDeg)) * 260 },
+      aimIntentActive: true,
+    });
+    const res = previewAndFire(h);
+    assert.equal(res.previewId, null, `aim ${aimDeg} deg: preview must stay empty`);
+    assert.equal(res.latchedId, null, `aim ${aimDeg} deg: the Line must stay cold`);
+    assert.equal(res.denialReason, 'no-target');
+  }
+
+  // The decisive contrast: the same travel and the same wing body are grabbed while the aim stays
+  // on the body's side of the travel vector (aim 5 deg, body 80 deg -> 75 deg off aim).
+  const onSide = buildLiveHarness([mkRaider(210, 80)], {
+    player: { vel: { x: 190, z: 0 } },
+    aimWorld: { x: Math.cos(deg(5)) * 260, z: Math.sin(deg(5)) * 260 },
+    aimIntentActive: true,
+  });
+  const onSideRes = previewAndFire(onSide);
+  assert.equal(onSideRes.latchedId, 210, 'aiming on the body side of travel grabs the wing body');
+});
+
+test('LATCH-2: a body at 120 deg off the aim ray is never grabbed, fast pass or not', () => {
+  const behindWing = mkRaider(220, 120);
+  for (const vel of [{ x: 190, z: 0 }, { x: 0, z: 0 }]) {
+    const ranked = rankMasslineIntent(mkPlayer({ vel }), [behindWing], {
+      maxRange: 390,
+      aim: { active: true, point: { x: 260, z: 0 }, heading: { x: 1, z: 0 } },
+      isHostile: (e) => e.team === 1,
+      reachAllowanceOf: (e) => e.radius,
+    });
+    assert.ok(Math.abs(ranked[0].reasons.angleRad - deg(120)) < deg(2), 'the fixture really is 120 deg off aim');
+    assert.equal(ranked[0].score, 0, `vel=${vel.x}: more than ~100 deg off the aim is never admitted`);
+    assert.equal(ranked[0].reasons.gate, 'outside aim cone');
+
+    const h = buildLiveHarness([mkRaider(220, 120)], {
+      player: { vel },
+      aimWorld: { x: 260, z: 0 },
+      aimIntentActive: true,
+    });
+    const res = previewAndFire(h);
+    assert.equal(res.previewId, null, `vel=${vel.x}: 120 deg off aim must not preview`);
+    assert.equal(res.latchedId, null, `vel=${vel.x}: 120 deg off aim must never latch`);
+    assert.equal(res.denialReason, 'no-target');
+  }
+});
+
+// ── LATCH-2 gap 2: quick-latch keeps a reduced hysteresis ─────────────────────────────────────
+
+const QUICK_LATCH_PILOT = Object.freeze({
+  points: { rigger: 1 },
+  nodes: ['rigger_quick_latch'],
+  banked: 0,
+  offer: null,
+});
+
+test('LATCH-2: quick-latch pilot between two near-equal close targets does not flicker across 10 frames', () => {
+  // Two asteroids either side of the aim line, 70 wu out (inside the 120 wu quick-latch band), with
+  // scores that cross by ~0.02-0.05 under hand jitter — the case the perk used to flicker.
+  const top = mkBody(230, 'asteroid', 70, 12, { radius: 10, mass: 500 });
+  const bot = mkBody(231, 'asteroid', 70, -12, { radius: 10, mass: 500 });
+  const jitterZ = [1.5, -1.0, 2.0, -0.8, 1.6, -0.6, 1.8, -1.2, 1.4, -0.9];
+
+  const run = (swarm, pilot) => {
+    const h = buildLiveHarness([mkBody(230, 'asteroid', 70, 12, { radius: 10, mass: 500 }),
+      mkBody(231, 'asteroid', 70, -12, { radius: 10, mass: 500 })], {
+      swarm,
+      pilot,
+      aimWorld: { x: 200, z: 1.4 },
+      aimIntentActive: true,
+    });
+    step(h);
+    const first = h.state.masslineAcquisition?.selected?.targetId ?? null;
+    const seq = [];
+    for (let i = 0; i < jitterZ.length; i++) {
+      step(h, (s) => { s.input.aimWorld = { x: 200, z: jitterZ[i] }; });
+      seq.push(h.state.masslineAcquisition?.selected?.targetId ?? null);
+    }
+    return { first, seq };
+  };
+
+  const quick = run(true, QUICK_LATCH_PILOT);
+  assert.equal(quick.first, top.id, 'the quick-latch pilot starts on the top body');
+  for (let i = 0; i < quick.seq.length; i++) {
+    assert.equal(quick.seq[i], top.id,
+      `quick-latch frame ${i}: jitter must not trade the preview (got ${quick.seq[i]})`);
+  }
+  assert.equal(new Set(quick.seq).size, 1, 'one target for all ten frames, no flicker');
+
+  // Without the perk the same jitter is equally steady, so the perk is not what holds the pick.
+  const plain = run(true, null);
+  assert.equal(new Set(plain.seq).size, 1, `no-perk pilot stays steady too (got ${plain.seq.join(',')})`);
+
+  // A decisive move still switches at once: the perk costs near-tie flicker, not responsiveness.
+  const h = buildLiveHarness([mkBody(230, 'asteroid', 70, 12, { radius: 10, mass: 500 }),
+    mkBody(231, 'asteroid', 70, -12, { radius: 10, mass: 500 })], {
+    swarm: true,
+    pilot: QUICK_LATCH_PILOT,
+    aimWorld: { x: 70, z: -12 },
+    aimIntentActive: true,
+  });
+  step(h);
+  assert.equal(h.state.masslineAcquisition?.selected?.targetId, bot.id,
+    'the quick-latch pilot still switches on a decisive dead-centre aim');
+
+  // And it still answers a fresh close challenger immediately: inside 120 wu the acquisition hold
+  // is dropped (the perk's reason to exist), so a new near body takes the pick on its first tick.
+  const far = mkBody(240, 'asteroid', 340, 0, { radius: 16, mass: 50 });
+  const challenger = mkBody(241, 'asteroid', 100, 40, { radius: 16, mass: 50 });
+  const live = buildLiveHarness([far, challenger], {
+    swarm: true,
+    pilot: QUICK_LATCH_PILOT,
+    aimWorld: { x: 340, z: 0 },
+    aimIntentActive: true,
+  });
+  for (let i = 0; i < 12; i++) step(live);
+  assert.equal(live.state.masslineAcquisition?.selected?.targetId, far.id, 'the far body owns the preview first');
+  step(live, (s) => { s.input.aimWorld = { x: challenger.pos.x, z: challenger.pos.z }; });
+  assert.equal(live.state.masslineAcquisition?.selected?.targetId, challenger.id,
+    'a decisive aim on the close challenger switches on the same tick');
 });

@@ -16,8 +16,10 @@
 //        - Aim ray from the ship toward the cursor (mouse), stick direction (pad), or touch point
 //          (falling back to steering/ship nose when no pointer or stick is active).
 //        - Hard cone gate: candidates more than ~38 deg off the aim ray (edge angle from the ship)
-//          are never chosen, unless the direct cursor sits inside the candidate's silhouette/radius
-//          or a fast fly-by widens acceptance for a close pass strictly on the aim side.
+//          are never chosen, unless the direct cursor sits inside the candidate's silhouette/radius,
+//          a fast fly-by widens acceptance for a close pass strictly on the aim side, or a very
+//          close wing pass admits a fast body off the wing (LATCH-2) while the pilot is not
+//          clearly aiming to the other side of the ship's travel.
 //        - Inside the cone: angular error normalised by apparent angular radius (big rocks are
 //          easier to point at) plus a small distance-from-ship preference so nearer wins between
 //          two close targets; a direct dead-centre cursor hit (within its radius) beats a nearer
@@ -109,6 +111,24 @@ const FLYBY_CENTER_CAP_RAD = (89.5 * Math.PI) / 180;
 const FLYBY_MIN_AIM_DOT = 0;
 const FLYBY_SIGMA_WIDEN = 1.15;
 
+// Wing pass (LATCH-2). The owner: "if I'm flying by an enemy ship really fast sometimes I do want
+// to hitch the thing near me ... but if I'm aiming totally off to the left side I clearly don't want
+// to latch what's on the right side." The ordinary fly-by widening above is halved near abeam, so
+// a fast pass of a body right off the wing used to lose its window ~0.1 s before abeam. A very
+// close, fast body therefore gets its own admission out to ~100 deg off the aim ray — but only
+// while the pilot is not clearly aiming away: an aim that sits on the far side of the ship's own
+// velocity vector by more than ~30 deg refuses the wing grab outright.
+export const FLYBY_WING_MAX_RAD = (100 * Math.PI) / 180;
+export const FLYBY_WING_CLOSE_RANGE = FLYBY_CLOSE_RANGE * 1.5;
+export const FLYBY_WING_AIM_AWAY_MIN_RAD = (30 * Math.PI) / 180;
+// Cosine forms of the two angles above: the per-candidate hot path compares dots, never acos.
+const FLYBY_WING_MAX_COS = Math.cos(FLYBY_WING_MAX_RAD);
+const FLYBY_WING_AIM_AWAY_MIN_COS = Math.cos(FLYBY_WING_AIM_AWAY_MIN_RAD);
+// Wing lift at the aim cone's edge vs at the 100 deg boundary (the band tapers as the body falls
+// behind the wing). Scaled by the same fast ramp and closeness as the ordinary fly-by.
+const FLYBY_WING_BASE = 0.35;
+const FLYBY_WING_SPAN = 1 - FLYBY_WING_BASE;
+
 // Intent weights inside the cone (clamped to [0, 1]).
 const W_RAY = 0.46;
 const W_NEAR = 0.16;
@@ -163,6 +183,7 @@ const _metricsScratch = {
   rayScore: 0,
   deadCentre: 0,
   flyby: 0,
+  wing: 0,
   near: 0,
   point: 0,
   ray: 0,
@@ -177,6 +198,7 @@ const _scoreScratch = {
   nearContrib: 0,
   deadCentreContrib: 0,
   flybyContrib: 0,
+  wingContrib: 0,
   prior: 0,
   turnPivot: false,
 };
@@ -195,6 +217,8 @@ function makeEmptyAimField() {
     shipForward: null,
     rayDir: null,
     shipSpeed: 0,
+    shipVelX: 0,
+    shipVelZ: 0,
     scale: 1,
     _point: { x: 0, z: 0 },
     _bearing: { x: 0, z: 0 },
@@ -442,8 +466,53 @@ export function createAimField(player, aim, out = null) {
   field.shipForward = shipForward;
   field.rayDir = rayDir;
   field.shipSpeed = shipSpeed;
+  field.shipVelX = pvx;
+  field.shipVelZ = pvz;
   field.scale = scale;
   return field;
+}
+
+/**
+ * Wing-pass admission (LATCH-2). Returns a 0..1 lift: > 0 only when the ship is fast, the body is
+ * inside ~1.5x the fly-by close range, the body is within ~100 deg of the aim ray, and the pilot is
+ * not aiming away. "Aiming away" means the aim ray points more than ~30 deg to the far side of the
+ * ship's velocity vector, measured from the ship: a wing-side body is on the velocity side, so an
+ * aim that has crossed to the other side is a deliberate look elsewhere and refuses the grab.
+ *
+ * The band starts at the aim cone's edge and tapers to ~0.35 at 100 deg, so a body off the wing is
+ * admitted and worth grabbing, but never outranks a body the pilot is actually pointing at.
+ */
+function wingPassLift(field, dx, dz, distance, angleRad, surfaceDist, fastFactor) {
+  if (!(fastFactor > 0) || !field.rayDir || !(distance > 1e-6)) return 0;
+  // Inside the ordinary cone the base fly-by widening already owns this band.
+  if (angleRad <= AIM_CONE_MAX_RAD || angleRad > FLYBY_WING_MAX_RAD) return 0;
+  const closeFactor = clamp01(1 - surfaceDist / FLYBY_WING_CLOSE_RANGE);
+  if (!(closeFactor > 0)) return 0;
+  const vx = finite(field.shipVelX, 0);
+  const vz = finite(field.shipVelZ, 0);
+  const speed = Math.hypot(vx, vz);
+  if (speed > 1e-6) {
+    const toX = dx / distance;
+    const toZ = dz / distance;
+    // A wing pass is a body you are about to fly PAST: it must sit inside the same ~100 deg
+    // forward half of the ship's travel. A body behind the travel vector is behind you, whatever
+    // the coarse keyboard heading says.
+    const bodyVelDot = (toX * vx + toZ * vz) / speed;
+    if (bodyVelDot < FLYBY_WING_MAX_COS) return 0;
+    // Which side of the ship's travel is the body on, and which side is the aim on? Opposite
+    // sides with the aim more than ~30 deg off the travel line is "the pilot is clearly aiming
+    // away" (the owner: aiming off to the left does not mean grabbing what is on the right).
+    const bodyCross = vx * toZ - vz * toX;
+    const aimCross = vx * field.rayDir.z - vz * field.rayDir.x;
+    if (bodyCross * aimCross < 0) {
+      const aimVelDot = (field.rayDir.x * vx + field.rayDir.z * vz) / speed;
+      if (aimVelDot < FLYBY_WING_AIM_AWAY_MIN_COS) return 0;
+    }
+  }
+  // Taper from the cone edge out to the 100 deg boundary.
+  const t = (angleRad - AIM_CONE_MAX_RAD) / Math.max(1e-6, FLYBY_WING_MAX_RAD - AIM_CONE_MAX_RAD);
+  const band = 1 - FLYBY_WING_SPAN * clamp01(t);
+  return fastFactor * Math.sqrt(closeFactor) * band;
 }
 
 /**
@@ -513,8 +582,15 @@ function evaluateAimMetrics(field, player, target, maxRange, out) {
     : 0;
   const flybyConeExtra = FLYBY_CONE_EXTRA_RAD * flyby;
 
+  // 3b. Wing pass (LATCH-2): the body is very close and the ship is fast, so the pilot's hand is
+  //     on the line even though the aim ray is off to one side. Admitted out to ~100 deg off the
+  //     aim ray, but only while the pilot is not clearly aiming away — an aim more than ~30 deg to
+  //     the far side of the ship's velocity vector refuses the grab (they are looking elsewhere).
+  const wing = fastFactor > 0 ? wingPassLift(field, dx, dz, distance, angleRad, surfaceDist, fastFactor) : 0;
+
   // 4. Hard cone gate: never pick candidates outside the aim cone (or behind the ship) unless the
-  //    direct cursor sits on the candidate's silhouette/radius or a fast close pass admits it.
+  //    direct cursor sits on the candidate's silhouette/radius, a fast close pass admits it, or the
+  //    wing-pass band admits a very close body off the wing while the pilot is not aiming away.
   let inCone;
   if (!field.rayDir || distance <= 1e-6) {
     inCone = true;
@@ -523,7 +599,8 @@ function evaluateAimMetrics(field, player, target, maxRange, out) {
   } else if (field.cursor) {
     const coneLimit = AIM_CONE_MAX_RAD * scale + flybyConeExtra;
     const centerCap = flyby > 0 ? FLYBY_CENTER_CAP_RAD : AIM_CONE_CENTER_CAP_RAD;
-    inCone = edgeAngle <= coneLimit && angleRad <= centerCap && aimDot > 0;
+    inCone = (edgeAngle <= coneLimit && angleRad <= centerCap && aimDot > 0)
+      || (wing > 0 && angleRad <= FLYBY_WING_MAX_RAD);
   } else {
     // Keyboard-only (no active cursor/stick): accept inside the forward cone (relative to steering
     // heading or ship nose), and NEVER anything behind the ship's beam.
@@ -534,7 +611,8 @@ function evaluateAimMetrics(field, player, target, maxRange, out) {
     const bestEdge = edgeAngle < fwdEdge ? edgeAngle : fwdEdge;
     const coneLimit = NO_CURSOR_CONE_MAX_RAD * scale + flybyConeExtra;
     const minFwdDot = flyby > 0 ? 0 : NO_CURSOR_FORWARD_MIN_DOT;
-    inCone = fwdDot > minFwdDot && bestEdge <= coneLimit;
+    inCone = (fwdDot > minFwdDot && bestEdge <= coneLimit)
+      || (wing > 0 && angleRad <= FLYBY_WING_MAX_RAD);
   }
 
   // 5. Normalised angular error & ray score inside the cone.
@@ -575,6 +653,7 @@ function evaluateAimMetrics(field, player, target, maxRange, out) {
   out.rayScore = rayScore;
   out.deadCentre = deadCentre;
   out.flyby = flyby;
+  out.wing = wing;
   out.near = proximityAffinity(distance, radius, maxRange);
   out.point = point;
   out.ray = ray;
@@ -592,7 +671,7 @@ export function aimAffinity(field, player, target, out = null) {
   const dest = out || {
     point: 0, ray: 0, cursor: 0, heading: 0, aim: 0,
     inCone: false, onSilhouette: false, deadCentre: 0, rayScore: 0,
-    flyby: 0, angleRad: 0, apparentRad: 0, normAngErr: 0,
+    flyby: 0, wing: 0, angleRad: 0, apparentRad: 0, normAngErr: 0,
   };
   evaluateAimMetrics(field, player, target, DEFAULT_MAX_RANGE, _metricsScratch);
   dest.point = _metricsScratch.point;
@@ -605,6 +684,7 @@ export function aimAffinity(field, player, target, out = null) {
   dest.deadCentre = _metricsScratch.deadCentre;
   dest.rayScore = _metricsScratch.rayScore;
   dest.flyby = _metricsScratch.flyby;
+  dest.wing = _metricsScratch.wing;
   dest.angleRad = _metricsScratch.angleRad;
   dest.apparentRad = _metricsScratch.apparentRad;
   dest.normAngErr = _metricsScratch.normAngErr;
@@ -738,6 +818,7 @@ function scoreCandidateFromMetrics(field, target, m, dx, dz, distance, opts, hos
   const nearContrib = wNear * m.near * substance;
   const deadCentreContrib = W_DEAD_CENTRE * m.deadCentre;
   const flybyContrib = W_FLYBY * m.flyby * substance;
+  const wingContrib = W_FLYBY * m.wing * substance;
   let prior = 0;
   if (opts.focusId != null && id === opts.focusId) prior += PRIOR_FOCUS;
   if (opts.routeId != null && id === opts.routeId) prior += PRIOR_ROUTE;
@@ -750,7 +831,7 @@ function scoreCandidateFromMetrics(field, target, m, dx, dz, distance, opts, hos
     // cursor paint on another body always wins cleanly.
     prior += PRIOR_TURN_PIVOT * (field.cursor ? 0.35 : 1);
   }
-  let score = rayContrib + nearContrib + deadCentreContrib + flybyContrib + prior;
+  let score = rayContrib + nearContrib + deadCentreContrib + flybyContrib + wingContrib + prior;
   if (ownership === 'ally') {
     const paintStrength = m.deadCentre > 0 ? m.deadCentre : m.point * m.point;
     const allyFactor = field.directCursor
@@ -764,6 +845,7 @@ function scoreCandidateFromMetrics(field, target, m, dx, dz, distance, opts, hos
   out.nearContrib = nearContrib;
   out.deadCentreContrib = deadCentreContrib;
   out.flybyContrib = flybyContrib;
+  out.wingContrib = wingContrib;
   out.prior = prior;
   out.turnPivot = turnPivot;
   return out;
@@ -822,7 +904,8 @@ export function selectBestMasslineIntent(player, candidates, opts = {}, out = nu
       prior += PRIOR_TURN_PIVOT * (field.cursor ? 0.35 : 1);
     }
     let score = wRay * m.rayScore + wNear * m.near * substance
-      + W_DEAD_CENTRE * m.deadCentre + W_FLYBY * m.flyby * substance + prior;
+      + W_DEAD_CENTRE * m.deadCentre + W_FLYBY * m.flyby * substance
+      + W_FLYBY * m.wing * substance + prior;
     if (ownStr === 'ally') {
       const paintStrength = m.deadCentre > 0 ? m.deadCentre : m.point * m.point;
       const allyFactor = field.directCursor
@@ -938,6 +1021,7 @@ export function rankMasslineIntent(player, candidates, opts = {}) {
       proximity: m.near * evaluated.substance,
       deadCentre: m.deadCentre,
       flyby: m.flyby * evaluated.substance,
+      wing: m.wing * evaluated.substance,
       heading: field.cursor ? m.heading : 0,
     };
     context.contributions = {
@@ -945,6 +1029,7 @@ export function rankMasslineIntent(player, candidates, opts = {}) {
       proximity: evaluated.nearContrib,
       deadCentre: evaluated.deadCentreContrib,
       flyby: evaluated.flybyContrib,
+      wing: evaluated.wingContrib,
       prior: evaluated.prior,
     };
     context.explicit = explicit;
@@ -975,6 +1060,7 @@ export function rankMasslineIntent(player, candidates, opts = {}) {
           proximity: m.near * evaluated.substance,
           deadCentre: m.deadCentre,
           flyby: m.flyby * evaluated.substance,
+          wing: m.wing * evaluated.substance,
           angleRad: m.angleRad,
           normAngErr: m.normAngErr,
           distance: g.distance,

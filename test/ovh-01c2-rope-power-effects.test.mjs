@@ -335,30 +335,54 @@ test('conjurer_echo: a rack bomb echoes past the bay cooldown at half strength, 
 });
 
 test('rigger_quick_latch: a challenger inside 120 WU takes the selection the tick it appears', () => {
+  // The node's one line: inside 120 WU the acquisition hold is dropped, so a challenger that close
+  // takes the pick on its first ranked tick. LATCH-2 keeps that and only halves the switch margin,
+  // so a near-tie cannot buy the pick: the challenger here leads by ~0.043, less than the ordinary
+  // 0.06 margin and more than the node's 0.03, which is exactly the band the node is for.
   const run = (pilotNodes) => {
     const h = ropeHarness({ pilotNodes });
     const far = h.spawn(2, 'asteroid', 340, 0);   // 87% of reach: rankable, poor comfort
     const near = h.spawn(3, 'asteroid', 460, 240); // out of reach until it moves
     for (let i = 0; i < 12; i++) h.step({});      // the standing receipt settles on the far body
     assert.equal(h.state.masslineAcquisition.selected.targetId, far.id, 'the far body owns the preview first');
-    // A better body appears inside 120 WU — OFF the player→far axis so it obstructs nothing.
-    near.pos.x = 78;
-    near.pos.z = 92;
+    // A marginally better body appears inside 120 WU, inside the nose's forward cone.
+    near.pos.x = 88;
+    near.pos.z = 32;
     for (let i = 0; i < 6; i++) h.step({});       // 0.1 s — inside the shipped 0.2 s challenger hold
     return { h, far, near };
   };
 
   const slow = run(null);
   assert.equal(slow.h.state.masslineAcquisition.selected.targetId, slow.far.id,
-    'without the node the 0.2 s acquisition hold keeps the old pick');
+    'without the node a 0.043 lead is under the 0.06 switch margin, so the far body keeps the pick');
   slow.h.step({ latch: true });
   assert.equal(slow.h.events.find((e) => e.type === 'tether:latched').payload.targetId, slow.far.id);
 
   const quick = run(['rigger_quick_latch']);
   assert.equal(quick.h.state.masslineAcquisition.selected.targetId, quick.near.id,
-    'with the node the near challenger is selected the moment it ranks');
+    'with the node the 0.043 lead clears the halved margin and the challenger takes the pick at once');
   quick.h.step({ latch: true });
   assert.equal(quick.h.events.find((e) => e.type === 'tether:latched').payload.targetId, quick.near.id);
+
+  // Hysteresis is reduced, never removed: a lead under the halved margin still holds the pick.
+  const tie = (pilotNodes) => {
+    const h = ropeHarness({ pilotNodes });
+    const a = h.spawn(2, 'asteroid', 70, 12);
+    const b = h.spawn(3, 'asteroid', 460, 240);
+    for (let i = 0; i < 12; i++) h.step({});
+    b.pos.x = 70;
+    b.pos.z = -12;
+    h.state.input.aimIntentActive = true;
+    for (let i = 0; i < 6; i++) {
+      h.state.input.aimWorld = { x: 200, z: 0.6 };
+      h.step({});
+    }
+    assert.ok(a && b);
+    return h.state.masslineAcquisition.selected.targetId;
+  };
+  assert.equal(tie(null), 2, 'a near-tie between two close bodies holds the standing pick without the node');
+  assert.equal(tie(['rigger_quick_latch']), 2,
+    'a near-tie under the halved margin still holds the standing pick with the node');
 });
 
 test('rigger_sweet_spot: the release window doubles and an in-window release adds 25% speed', () => {
