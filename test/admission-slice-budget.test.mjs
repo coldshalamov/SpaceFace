@@ -119,7 +119,18 @@ test('live drain and upgrade consult the late-present gate', async () => {
   assert.match(renderer, /shouldStartHeavyAdmissionEventually\(/);
   assert.match(renderer, /_meshBuildLateSkips/);
   assert.match(parts, /shouldStartHeavyAdmissionEventually\(/);
-  assert.match(parts, /lateSkips/);
+});
+
+test('the upgrade queue admits on a fixed per-frame slice, not on how late the last present was', async () => {
+  // Owner rule: nothing reacts to frame time at runtime. The pick starts whenever this frame's
+  // forced wallet has room; a slow present no longer skips a streak of picks.
+  const { readFile } = await import('node:fs/promises');
+  const parts = await readFile(new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8');
+  const start = parts.indexOf('function admitNextUpgradeJob(state) {');
+  assert.ok(start > 0);
+  const block = parts.slice(start, parts.indexOf('state.jobs.sort(', start));
+  assert.doesNotMatch(block, /shouldStartHeavyAdmissionEventually\(|lastPresentDtMs|lateSkips/);
+  assert.match(block, /forcedFrameSpend\(\) >= FORCED_FRAME_BUDGET_MS/);
 });
 
 test('the loading-shell mesh-build drain bypasses the late-present gate', async () => {

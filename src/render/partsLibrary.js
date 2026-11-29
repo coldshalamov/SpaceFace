@@ -8520,30 +8520,17 @@ function admitNextUpgradeJob(state) {
   };
   const live = authoredRuntimeState(state.scene);
   if (live && live.mode === 'flight') {
-    const lastDt = live.render && live.render.lastPresentDtMs;
-    const baselineMs = updatePresentDtBaselineMs(lastDt);
-    const gate = shouldStartHeavyAdmissionEventually(
-      lastDt,
-      state.lateSkips,
-      { baselineMs },
-    );
-    // A forced start still needs room on the forced wallet â€” the same consult
-    // the mesh-build gates carry. Forced-but-broke defers without resetting
-    // the streak, so the next consult re-earns the start at once.
-    const startAllowed = gate.start && forcedFrameSpend() < FORCED_FRAME_BUDGET_MS;
-    if (!startAllowed) {
-      if (!gate.start) state.lateSkips = gate.skippedCount;
+    // One fixed slice per frame: a pick starts whenever this frame's forced wallet has room.
+    // The queue no longer reads how late the last present was (owner rule: nothing reacts to
+    // frame time at runtime) - a slow frame used to skip up to a streak of picks, so the same
+    // queue drained at a different rate on every machine and stalled exactly when a fight was busy.
+    if (forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS) {
       // A queued job whose owner sits on the readable glass is a hole in the
-      // picture, not discretionary work: the late-present throttle exists to
-      // keep background admissions off a struggling frame, and a body the
-      // player is already looking at is exactly the trade the hole-filling law
-      // makes. Let the pick proceed â€” the R0 rung puts it first.
+      // picture, not discretionary work: let the pick proceed - the R0 rung puts it first.
       if (!state.jobs.some((job) => pickVerdict(job, 'glass', (j) => entityIsOnReadableGlass(j && j.entity)))) {
         scheduleNextUpgradeFrame(state);
         return null;
       }
-    } else {
-      state.lateSkips = gate.skippedCount;
     }
   }
   // The consult that released this pick honored the forced wallet â€” debit the
