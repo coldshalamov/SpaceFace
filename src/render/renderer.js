@@ -25478,6 +25478,45 @@ export const render = {
       ? openingHullFiles
       : scopedHullFiles && scopedHullFiles.size > 0 ? scopedHullFiles : null;
     warm.launchHullFiles = launchHullFiles;
+    // Deferred place props are part of the arena's first fight, not optional scenery. The
+    // post-picture specimen lane can start too late to hold the veil, so decode the bounded
+    // place files the sector can actually mount into the crucible census itself. This mirrors
+    // the first-picture specimen census: explicit geology rows cover rocks materialized at the
+    // loading seam; the entity scan covers props already present when the warm begins.
+    const cruciblePlaceFiles = [];
+    const seenCruciblePlaceFiles = new Set();
+    if (profile === 'crucible' && swarmScoped === true) {
+      const addCruciblePlaceFile = (file) => {
+        const normalized = normalizeFile(file);
+        if (!normalized || seenCruciblePlaceFiles.has(normalized)) return;
+        seenCruciblePlaceFiles.add(normalized);
+        cruciblePlaceFiles.push(normalized);
+      };
+      const scanWarmEntity = (entity) => {
+        if (!entity || entity.alive === false) return;
+        try { addCruciblePlaceFile(resolvePlaceFileForEntity(entity)); } catch (_) { /* best-effort census */ }
+      };
+      if (state.entities && typeof state.entities.values === 'function') {
+        for (const entity of state.entities.values()) scanWarmEntity(entity);
+      }
+      for (const entity of state.entityList || []) scanWarmEntity(entity);
+      const geoSector = (state.world && state.world.sectors
+          && state.world.sectors[state.world.currentSectorId])
+        || (state.world && state.world.currentSector) || null;
+      const geoSeed = state.meta && state.meta.seed;
+      for (const fdef of (geoSector && geoSector.fields) || []) {
+        const def = fdef && ASTEROIDS.find((a) => a && a.id === fdef.type);
+        if (!def || !def.authoredPlaceId) continue;
+        const substance = rockSubstanceForSlot(geoSeed, fdef.id, 0);
+        if (!ROCK_PLACE_SUBSTANCES.includes(substance)) continue;
+        const [szLo, szHi] = def.sizeRange || [6, 14];
+        const classes = new Set();
+        if (szLo < 14) classes.add('pebble');
+        if (szLo < 24 && szHi >= 14) classes.add('boulder');
+        if (szHi >= 24) classes.add('monolith');
+        for (const sizeClass of classes) addCruciblePlaceFile(`places/place_rock_${substance}_${sizeClass}.glb`);
+      }
+    }
     const explicitFiles = [
       ...PQ_193_05_WRECK_PACKAGED_FILES.map((file) => ({ file, slot: 'place' })),
       { file: PQ_193_05_DRONE_PACKAGED_FILE, slot: 'place' },
@@ -25488,6 +25527,7 @@ export const render = {
       // records into the warm root in the same cook.
       { file: 'places/place_47a_rescue_capsule.glb', slot: 'place' },
       { file: 'places/place_lane_beacon.glb', slot: 'place' },
+      ...cruciblePlaceFiles.slice(0, 14).map((file) => ({ file, slot: 'place' })),
       // Swarm's arena gates are room toys; the world transit ring belongs to campaign scenes.
       ...(profile === 'crucible' && swarmScoped ? [] : [{ file: PQ_193_05_GATE_PACKAGED_FILE, slot: 'place' }]),
       // Gun bodies mount when a fitted ship first appears, not when its hull package decodes.
