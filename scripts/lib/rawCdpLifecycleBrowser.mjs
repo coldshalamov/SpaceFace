@@ -74,7 +74,7 @@ export class RawCdpSession extends EventEmitter {
     socket.addEventListener('error', (event) => this.emit('protocolerror', event));
   }
 
-  send(method, params = {}) {
+  send(method, params = {}, sessionId = null) {
     if (this.closed) return Promise.reject(new Error(`raw CDP session closed before ${method}`));
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
@@ -83,7 +83,7 @@ export class RawCdpSession extends EventEmitter {
         reject(new Error(`raw CDP command ${method} timed out`));
       }, this.timeoutMs);
       this.pending.set(id, { method, resolve, reject, timer });
-      this.socket.send(JSON.stringify({ id, method, params }));
+      this.socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : null) }));
     });
   }
 

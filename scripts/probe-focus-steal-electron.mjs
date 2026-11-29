@@ -21,7 +21,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { requireGameLock } from './lib/gameLockOwnership.mjs';
 
+requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/probe-focus-steal-electron.mjs');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
   const m = a.match(/^--([^=]+)(?:=(.*))?$/);

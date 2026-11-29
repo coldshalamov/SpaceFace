@@ -32,7 +32,8 @@ import {
   readPostTeardownGlDeleteTrapConsoleMessage,
 } from './lib/releaseSoakProbe.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
-import { installCspSafePlaywrightPolling, installFrameKeepalive } from './lib/playwrightCspPolling.mjs';
+import { requireGameLock } from './lib/gameLockOwnership.mjs';
+import { consumePageConditionValue, installCspSafePlaywrightPolling, installFrameKeepalive } from './lib/playwrightCspPolling.mjs';
 import { bootToAuthoredFlight } from './lib/professionalTravelPublicRoute.mjs';
 import { installFirstLightPromptHandler } from './player-truth/routes.mjs';
 
@@ -374,6 +375,25 @@ async function waitForReleasedPlayableFlight(page, { deadline, minimumTick = nul
   return readPageState(page);
 }
 
+export function publicSaveActionTerminalInPage({ counter, previous, errors }) {
+  const events = window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__;
+  if (!events) return false;
+  if (events.errorRevision > errors) return { error: events.lastError };
+  return events[counter] > previous ? { ok: true } : false;
+}
+
+async function pressAndWaitForPublicSaveAction(page, key, counter, timeout) {
+  const baseline = await page.evaluate((field) => {
+    const events = window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__;
+    return { counter: field, previous: events[field], errors: events.errorRevision };
+  }, counter);
+  await page.keyboard.press(key);
+  const terminal = await consumePageConditionValue(await page.waitForFunction(
+    publicSaveActionTerminalInPage, baseline, { timeout },
+  ));
+  if (terminal.error) throw new Error(`${key} failed: ${terminal.error}`);
+}
+
 async function runPublicSaveLoadBeforeContext(page, {
   saveTimeoutMs = 30_000,
   loadTimeoutMs = 120_000,
@@ -399,13 +419,10 @@ async function runPublicSaveLoadBeforeContext(page, {
   }
   await page.evaluate(() => {
     if (window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__) return;
-    const events = { saves: 0, loads: 0, errors: [] };
+    const events = { saves: 0, loads: 0, commits: 0, errorRevision: 0, errors: [] };
     window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__ = events;
     const bus = window.SF?.bus;
-    if (!bus || typeof bus.on !== 'function') {
-      events.errors.push('SF event bus unavailable');
-      return;
-    }
+    if (!bus || typeof bus.on !== 'function') throw new Error('SF event bus unavailable');
     bus.on('save:completed', (payload = {}) => {
       if (payload.autosave === true) return;
       events.saves++;
@@ -414,27 +431,27 @@ async function runPublicSaveLoadBeforeContext(page, {
     bus.on('save:loaded', (payload = {}) => {
       events.loads++;
       events.loadedSlot = payload.slot || null;
-      events.loadedTick = Number(window.SF?.state?.tick) || 0;
-      events.loadedSimTime = Number(window.SF?.state?.simTime) || 0;
+    });
+    bus.on('save:restoreCommitted', (payload = {}) => {
+      if (payload.slot !== 'quick') return;
+      events.commits++;
+      events.loadedSlot = payload.slot;
+      events.loadedTick = Number(payload.restoredMotion?.tick ?? window.SF?.state?.tick) || 0;
+      events.loadedSimTime = Number(payload.restoredMotion?.simTime ?? window.SF?.state?.simTime) || 0;
     });
     bus.on('save:error', (payload = {}) => {
-      if (events.errors.length < 8) events.errors.push(String(payload.reason || payload.failure || 'save-error').slice(0, 180));
+      if (payload.slot && payload.slot !== 'quick') return;
+      events.errorRevision++;
+      events.lastError = String(payload.error || payload.reason || payload.failure || 'save-error').slice(0, 240);
+      if (events.errors.length < 8) events.errors.push(events.lastError);
     });
   });
   const before = await readPageState(page);
-  const saveCount = await page.evaluate(() => Number(window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__?.saves) || 0);
-  await page.keyboard.press('F5');
-  await page.waitForFunction((baseline) => {
-    const events = window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__;
-    return !!events && events.saves > baseline;
-  }, saveCount, { timeout: saveTimeoutMs });
-  const loadCount = await page.evaluate(() => Number(window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__?.loads) || 0);
+  await pressAndWaitForPublicSaveAction(page, 'F5', 'saves', saveTimeoutMs);
   const loadDeadline = Date.now() + loadTimeoutMs;
-  await page.keyboard.press('F9');
-  await page.waitForFunction((baseline) => {
-    const events = window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__;
-    return !!events && events.loads > baseline;
-  }, loadCount, { timeout: Math.max(1, loadDeadline - Date.now()) });
+  // save:loaded starts visual/semantic rebinding. Only the commit signal means the native
+  // restore finished, so a later save failure must still end this wait with its own cause.
+  await pressAndWaitForPublicSaveAction(page, 'F9', 'commits', loadTimeoutMs);
   const loaded = await page.evaluate(() => ({
     tick: Number(window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__?.loadedTick) || 0,
     simTime: Number(window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__?.loadedSimTime) || 0,
@@ -458,6 +475,7 @@ async function runPublicSaveLoadBeforeContext(page, {
   const events = await page.evaluate(() => ({
     saves: Number(window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__?.saves) || 0,
     loads: Number(window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__?.loads) || 0,
+    commits: Number(window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__?.commits) || 0,
     savedSlot: window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__?.savedSlot || null,
     loadedSlot: window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__?.loadedSlot || null,
     loadedTick: Number(window.__SF_CONTEXT_SAVE_LOAD_TRIGGER__?.loadedTick) || 0,
@@ -683,7 +701,7 @@ export async function runContextRecoveryElectronDiagnostic({
   });
 
   try {
-    const { _electron: electron } = await loadPlaywright();
+    const { _electron: electron } = await loadPlaywright({ disposableScratch: true });
     isolatedLaunch = createIsolatedElectronLaunch({ root: ROOT, taskId: normalizedTaskId });
     electronApp = await launchIsolatedElectronApplication(electron, isolatedLaunch);
     childProcess = electronApp.process();
@@ -940,9 +958,11 @@ function isEntrypoint() {
 
 if (isEntrypoint()) {
   const args = parseArgs();
+  const command = 'node scripts/fleet/game-lock.mjs run -- node scripts/probe-context-recovery-electron.mjs';
   if (args.help) {
-    console.log('Usage: node scripts/probe-context-recovery-electron.mjs [--out DIR] [--flight-timeout-ms N] [--load-timeout-ms N] [--task-id ID] [--attribute-delete-errors] [--public-save-load-before-context] [--flight-before-save-seconds N]');
+    console.log(`Usage: ${command} [--out DIR] [--flight-timeout-ms N] [--load-timeout-ms N] [--task-id ID] [--attribute-delete-errors] [--public-save-load-before-context] [--flight-before-save-seconds N]`);
   } else {
+    requireGameLock(command);
     const report = await runContextRecoveryElectronDiagnostic({
       outputDir: args.out ? path.resolve(ROOT, args.out) : undefined,
       taskId: args.taskId || TASK_ID,

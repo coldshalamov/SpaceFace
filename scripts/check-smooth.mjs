@@ -43,6 +43,7 @@ const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));
 const QUICK = argv.quick === true;
+const REFERENCE = argv.reference === true;
 const CAP = Number(argv.cap ?? 60);
 // The Foundry (helios_core) is the default room and the only room in the owner's 199 recorded runs.
 const ROUTES = {
@@ -54,7 +55,12 @@ const ROUTES = {
   'adventure-helios': { label: 'Adventure, Helios + sector edge', args: ['--route=adventure', '--sector=sector_helios_prime', '--seed=4242'] },
 };
 const DEFAULT_ROUTES = ['swarm-r2', 'swarm-r6', 'swarm-r12', 'swarm-r6-mill', 'adventure-helios'];
-const names = argv.routes ? String(argv.routes).split(',').filter(Boolean) : QUICK ? ['swarm-r6'] : DEFAULT_ROUTES;
+const REFERENCE_ROUTES = ['swarm-r6', 'swarm-r12', 'adventure-helios'];
+const names = argv.routes ? String(argv.routes).split(',').filter(Boolean)
+  : QUICK ? ['swarm-r6'] : REFERENCE ? REFERENCE_ROUTES : DEFAULT_ROUTES;
+if (REFERENCE && names.some((name) => !REFERENCE_ROUTES.includes(name))) {
+  throw new Error('--reference routes are swarm-r6, swarm-r12 and adventure-helios');
+}
 const SECONDS = Number(argv.seconds || (QUICK ? 45 : 75));
 const BAR = { p50: 16.7, p95: 33, over100: 0, longTask: 50, world: 0.97, freeze: 0 };
 const LIVE_AGE_LIMIT_MS = 100;
@@ -74,6 +80,9 @@ for (const name of names) {
   console.log(`[smooth] ${route.label}: ${SECONDS} s of dense input (waiting for the game lock)...`);
   const run = spawnSync(process.execPath, ['scripts/fleet/game-lock.mjs', 'run', '--', process.execPath, 'scripts/probe-smooth-electron.mjs',
     ...route.args, `--seconds=${SECONDS}`, `--cap=${CAP}`, ...(argv.trace ? [`--trace${argv.trace === true ? '' : `=${argv.trace}`}`] : []),
+    ...(REFERENCE ? ['--reference'] : []),
+    ...(REFERENCE && typeof argv['display-witness'] === 'string' ? [`--display-witness=${argv['display-witness']}`] : []),
+    ...(REFERENCE && name.startsWith('swarm-') && typeof argv.seed === 'string' ? [`--seed=${argv.seed}`] : []),
     ...(typeof argv.scheduling === 'string' ? [`--scheduling=${argv.scheduling}`] : []),
     ...(argv.census === true ? ['--census'] : []), ...(typeof argv['eval-file'] === 'string' ? [`--eval-file=${argv['eval-file']}`] : []),
     ...(argv.profile ? [`--profile${argv.profile === true ? '' : `=${argv.profile}`}`] : []), ...(argv['profile-interval'] ? [`--profile-interval=${argv['profile-interval']}`] : []), `--out=${out}`],
@@ -105,6 +114,22 @@ function judge(report) {
   const asis = report.modes.asis || null;
   const checks = [];
   const add = (what, value, limit, pass, unit = '') => checks.push({ what, value, limit, pass, unit });
+  if (report.reference) {
+    const submitted = asis?.all;
+    const display = report.display;
+    const stepP99 = report.authorityWindow?.completeStepMsP99;
+    const qualifiedStepWindow = report.authorityWindow?.timingWindowTruncated === 0 && Number.isFinite(stepP99);
+    add('worst 10 s world pace', report.world.worst10s, '>= 0.99', report.world.worst10s >= 0.99);
+    add('submission intervals >= 50 ms', submitted?.atLeast50, '0', submitted?.atLeast50 === 0);
+    add('complete authoritative step p99', stepP99, '<= 8', qualifiedStepWindow && stepP99 <= 8, ' ms');
+    add('display frame coverage', display?.ok === true ? 'complete' : 'incomplete', 'complete', display?.ok === true);
+    add('foreground displayed FPS', display?.displayedFps?.toFixed(2), '60 nominal',
+      display?.ok === true && display.displayedFps >= Math.min(60, display.refreshHz) - 0.1);
+    add('display gaps >= 50 ms', display?.gaps50, '0', display?.ok === true && display.gaps50 === 0);
+    add('display motion holds >= 50 ms', display?.motionHolds50, '0', display?.ok === true && display.motionHolds50 === 0);
+    add('owned Electron quit', report.cleanup?.pass === true ? 'completed' : 'incomplete', 'completed', report.cleanup?.pass === true);
+    return { pass: checks.every((check) => check.pass), checks };
+  }
   if (lift) {
     add('frame p50 (cap lifted)', lift.all.p50, `<= ${BAR.p50}`, lift.all.p50 <= BAR.p50, ' ms');
     add('frame p95 (cap lifted)', lift.all.p95, `<= ${BAR.p95}`, lift.all.p95 <= BAR.p95, ' ms');
@@ -141,6 +166,7 @@ const lines = [];
 let failed = false;
 let m1Failed = false;
 lines.push('');
+if (REFERENCE) lines.push('Reference output lists draw submission cadence and checks foreground DXGI display coverage separately. Physical input-to-display action latency requires its own capture.');
 const sched = [...new Set(results.map((r) => r.report && r.report.scheduling && r.report.scheduling.judgedAs).filter(Boolean))];
 lines.push(sched.includes('unfocused') && sched.length === 1 ? 'Scheduling: judged as an UNFOCUSED window (normal priority, Windows free to throttle): not what a focused player gets.'
   : 'Scheduling: judged rows have a focused player\'s scheduling (above-normal priority, no Windows power throttling), as the shell applies while his window is focused.');
@@ -158,7 +184,8 @@ for (const r of results) {
   r.m1 = judgeMilestone1(rep);
   if (!verdict.pass) failed = true;
   if (!r.m1.pass) m1Failed = true;
-  for (const [mode, word] of [['asis', 'as he has it'], ['lift', `cap lifted ${rep.liftCap}`]]) {
+  if (rep.reference) lines.push(`${pad('', 31)}seed ${rep.launch.seed}; input started at tick ${rep.inputFixture?.start.tick}`);
+  for (const [mode, word] of [['asis', rep.reference ? 'reference 60' : 'as he has it'], ['lift', `cap lifted ${rep.liftCap}`]]) {
     const m = rep.modes[mode]; if (!m) continue;
     const a = m.all;
     lines.push(`${pad(mode === 'asis' ? r.label : '', 31)}${pad(word, 14)}${pad(a.fps, 7)}${pad(a.p50, 7)}${pad(a.p95, 7)}${pad(a.p99, 7)}${pad(a.max, 8)}${pad(a.over50, 5)}${pad(a.over100, 6)}${pad(`${a.cbP50}/${a.cbP95}`, 12)}${pad(m.busy ? Math.round(m.busy.fraction * 100) + '%' : '-', 6)}${mode === 'asis' ? capWord(rep) : ''}`);
@@ -175,14 +202,14 @@ for (const r of results) {
 }
 for (const r of results) for (const n of (r.report && r.report.notes) || []) lines.push(`note (${r.label}): ${n}`);
 lines.push('');
-lines.push('MILESTONE 1: A LOCKED 30 (as he has it: p95 <= 33 ms as presented, no frame over 100 ms, world >= 0.97, no freeze)');
+if (!REFERENCE) lines.push('MILESTONE 1: A LOCKED 30 (p95 <= 33 ms between submissions, no frame over 100 ms, world >= 0.97, no freeze)');
 for (const r of results) {
-  if (!r.m1) continue;
+  if (REFERENCE || !r.m1) continue;
   lines.push(`${pad(r.label, 31)}${r.m1.pass ? 'PASS' : 'FAIL'}`);
   for (const c of r.m1.checks) lines.push(`   ${c.pass ? 'pass' : 'FAIL'}  ${pad(c.what, 30)}${c.value}${c.unit}  (bar ${c.limit})`);
 }
 lines.push('');
-lines.push('THE SHIP BAR: 60 (cap-lifted row)');
+lines.push(REFERENCE ? 'REFERENCE WORLD PACE AND SUBMISSION CHECKS' : 'THE SHIP BAR: 60 (cap-lifted row)');
 for (const r of results) {
   if (!r.verdict) continue;
   lines.push(`${pad(r.label, 31)}${r.verdict.pass ? 'PASS' : 'FAIL'}`);
@@ -233,17 +260,18 @@ for (const r of results) {
   for (const t of tb.threads.slice(0, 5)) lines.push(`   ${String(t.busyMsPerFrame).padStart(7)} busy  ${t.thread}: ${t.self.slice(0, 9).map((x) => `${x.name} ${x.ms}`).join(', ')}`);
 }
 lines.push('');
-lines.push(`MILESTONE 1 (locked 30): ${results.some((r) => !r.m1) || m1Failed ? 'NOT MET' : 'MET'}    SHIP BAR (60): ${failed ? 'NOT MET' : 'MET'}`);
+if (!REFERENCE) lines.push(`MILESTONE 1 (locked 30): ${results.some((r) => !r.m1) || m1Failed ? 'NOT MET' : 'MET'}    SHIP BAR (60): ${failed ? 'NOT MET' : 'MET'}`);
 if (results.some((r) => r.report && r.report.machine && r.report.machine.otherLoadFraction > 0.4)) lines.push('LOADED: other work was using more than 40 % of the machine during at least one route. Worst case, not a verdict.');
 if (results.some((r) => r.report && r.report.experiment)) lines.push(`EXPERIMENT RUN: ${results.map((r) => r.report && r.report.experiment && r.report.experiment.file).filter(Boolean)[0]} was run in the page. Not the shipped game; not a scoreboard row.`);
 if (results.some((r) => r.report && (r.report.profiled || r.report.traced))) lines.push('PROFILED OR TRACED RUN: the instrument was on. Use it to find owners; judge the bars on a run without --profile or --trace.');
-lines.push(failed ? 'IS IT SMOOTH: NO' : 'IS IT SMOOTH: YES');
+lines.push(REFERENCE ? `REFERENCE CHECKS: ${failed ? 'NOT MET' : 'MET'}` : failed ? 'IS IT SMOOTH: NO' : 'IS IT SMOOTH: YES');
 console.log(lines.join('\n'));
 try { writeFileSync(join(SMOOTH, `${STAMP}-summary.txt`), lines.join('\n')); } catch (_) { /* evidence only */ }
 
 for (const r of results) {
   const rep = r.report;
-  const row = { at: new Date().toISOString(), commit, dirty, route: r.name, seconds: SECONDS, evidence: r.out.replace(ROOT, '').replace(/\\/g, '/') };
+  const row = { at: new Date().toISOString(), commit, dirty, route: r.name, seconds: SECONDS,
+    reference: REFERENCE, seed: rep?.launch?.seed ?? null, evidence: r.out.replace(ROOT, '').replace(/\\/g, '/') };
   if (!rep || rep.ok !== true) Object.assign(row, { ok: false, why: rep ? rep.failed : 'no report' });
   else {
     const pick = (m) => (m ? { fps: m.all.fps, p50: m.all.p50, p95: m.all.p95, p99: m.all.p99, max: m.all.max, over50: m.all.over50, over100: m.all.over100,

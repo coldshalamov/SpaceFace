@@ -198,9 +198,12 @@ const evidence = {
   screenshots: Object.values(TRAVEL_SCREENSHOTS),
   route: {
     steps: routeResult.steps,
+    launchSnapshot: routeResult.launchSnapshot,
     jumpReceipts: routeResult.jumpReceipts,
+    returnJumpReceipts: routeResult.returnJumpReceipts,
     arrivalSnapshot: routeResult.arrivalSnapshot,
     continueSnapshot: routeResult.continueSnapshot,
+    returnSnapshot: routeResult.returnSnapshot,
   },
   cleanup: cleanupReport,
   fingerprints: { start: startFp, route: routeFp, cleanup: cleanupFp },

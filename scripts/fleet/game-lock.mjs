@@ -7,24 +7,33 @@
 //   node scripts/fleet/game-lock.mjs status
 //
 // The lock records the holder's pid and start time. A live holder keeps ownership for the
-// full command, including long capture batches. Recover the lock after the holder exits.
+// full command, including long capture batches. Windows jobs also protect a dead holder's
+// descendants until their termination completes.
 //
 // Waiters are served first come, first served (lead 2026-11-13: with a dozen agents queued the old
 // free-for-all left one run waiting 50+ minutes and timed others out). Each waiter drops a ticket
 // in .devshots/fleet/game-queue/; only the oldest live ticket may take a free lock. Tickets of dead
 // processes are ignored and swept.
 
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
-import { join, resolve, dirname } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, writeFileSync, unlinkSync } from 'node:fs';
+import { basename, join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { GAME_LOCK_DIR as DIR, GAME_LOCK_PATH as LOCK, GAME_LOCK_OWNER_ENV as OWNER_ENV,
+  inheritedOwnerHoldsLock, readClaim, readLock, samePath, stale } from '../lib/gameLockOwnership.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIR = join(REPO, '.devshots', 'fleet');
-const LOCK = join(DIR, 'game.lock');
 const QUEUE = join(DIR, 'game-queue');
-const OWNER_ENV = 'SPACEFACE_GAME_LOCK_OWNER';
+const SCRATCH_ENV = 'SPACEFACE_GAME_LOCK_SCRATCH';
+const SCRATCH_RETRY_PREFIX = 'game-scratch-retry-';
+const windows = process.platform === 'win32';
+const SYSTEM32 = join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+const WINDOWS_HOST = join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const WINDOWS_ARGS = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+  '-File', fileURLToPath(new URL('./game-lock-win.ps1', import.meta.url))];
+const WINDOWS_ENV = 'SPACEFACE_GAME_LOCK_WINDOWS';
 // FIFO bounds a wait by the queue ahead of you, so a long queue is not a reason to give up.
 const WAIT_MAX_MIN = 240;
 // The owner playing the game outranks any test: a launch waits while his window is focused
@@ -48,23 +57,144 @@ async function yieldToPlayer() {
   }
 }
 
-function alive(pid) {
-  try { process.kill(pid, 0); return true; } catch { return false; }
+function publishClaim(path, source) {
+  // A hard link publishes a complete immutable record and fails if the name already exists.
+  try { linkSync(source, path); return true; } catch (error) {
+    if (error.code === 'EEXIST') return false;
+    throw error;
+  }
 }
-function readLock() {
-  if (!existsSync(LOCK)) return null;
-  try { return JSON.parse(readFileSync(LOCK, 'utf8')); } catch { return null; }
+function removeClaim(path) {
+  try { unlinkSync(path); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
-function stale(l) {
-  return !l || !alive(l.pid);
+function tryClaim(path, source) {
+  if (publishClaim(path, source)) return true;
+  const observed = readClaim(path);
+  if (!observed || !stale(observed.owner)) return false;
+  // Only one live process may reap this exact record. A guard left by a dead reaper
+  // follows the same rule, using its own generation-specific guard.
+  const key = createHash('sha256').update(basename(path)).update('\0').update(observed.text).digest('hex');
+  const guard = join(DIR, `game-reap-${key}`);
+  if (!tryClaim(guard, source)) return false;
+  try {
+    const current = readClaim(path);
+    if (current?.text !== observed.text || !stale(current.owner)) return false;
+    const abandonedJob = path === LOCK ? jobPathFor(current.owner) : null;
+    if (abandonedJob && existsSync(abandonedJob) && !nativeJobIsIdle(current.owner.nonce)) return false;
+    try {
+      if (path === LOCK) retainScratchClaim(current.owner);
+      removeClaim(path);
+    } catch (error) {
+      // The Windows job has the lock file open while it drains a dead owner's processes.
+      if (windows && path === LOCK && ['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) return false;
+      throw error;
+    }
+    if (path === LOCK) {
+      const abandonedStop = stopPathFor(current.owner);
+      if (abandonedStop) removeClaim(abandonedStop);
+      if (abandonedJob) removeClaim(abandonedJob);
+    }
+    return publishClaim(path, source);
+  } finally {
+    removeClaim(guard);
+  }
+}
+function stopPathFor(owner) {
+  if (!/^[\da-f-]{36}$/i.test(owner?.nonce ?? '')) return null;
+  return join(DIR, 'game-stop-' + owner.nonce);
+}
+function jobPathFor(owner) {
+  if (!windows || !/^[\da-f-]{36}$/i.test(owner?.nonce ?? '')) return null;
+  return join(DIR, 'game-job-' + owner.nonce);
+}
+function scratchPathFor(owner) {
+  if (!windows || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(owner?.nonce ?? '')) return null;
+  return join(DIR, 'game-scratch-' + owner.nonce);
+}
+
+function scratchRetryPathFor(owner) {
+  return scratchPathFor(owner) && join(DIR, SCRATCH_RETRY_PREFIX + owner.nonce);
+}
+
+function retainScratchClaim(owner) {
+  const scratch = scratchPathFor(owner);
+  if (scratch && lstatSync(scratch, { throwIfNoEntry: false })) {
+    // Keep the exact immutable owner's record before releasing its lock.
+    publishClaim(scratchRetryPathFor(owner), LOCK);
+  }
+}
+
+async function cleanupScratch(owner) {
+  const path = scratchPathFor(owner);
+  if (!path) return true;
+  for (let attempt = 0; ; attempt++) {
+    let empty = false;
+    try {
+      const stat = lstatSync(path, { throwIfNoEntry: false });
+      if (!stat) break;
+      if (!stat.isDirectory() || stat.isSymbolicLink() || !samePath(realpathSync.native(path), path)) {
+        throw new Error('scratch directory redirects outside its run path');
+      }
+      empty = readdirSync(path).length === 0;
+      if (empty) rmdirSync(path);
+      else rmSync(path, { recursive: true, force: true });
+      break;
+    } catch (error) {
+      if (error.code === 'ENOENT') break;
+      const retryable = ['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'].includes(error.code);
+      if (retryable && attempt < 2) {
+        await new Promise((done) => setTimeout(done, 100 * (attempt + 1)));
+        continue;
+      }
+      console.error(`[game-lock] could not remove test scratch ${path}: ${error.message}; will retry on the next launch`);
+      // An ordinary empty directory with a lingering OS handle need not fail the command.
+      return empty && retryable && error.code !== 'ENOTEMPTY';
+    }
+  }
+  try {
+    removeClaim(scratchRetryPathFor(owner));
+  } catch (error) {
+    console.error(`[game-lock] could not remove the retry claim for ${path}: ${error.message}`);
+  }
+  return true;
+}
+
+async function retryRetiredScratch() {
+  for (const name of readdirSync(DIR)) {
+    if (!name.startsWith(SCRATCH_RETRY_PREFIX)) continue;
+    const path = join(DIR, name);
+    try {
+      const marker = lstatSync(path, { throwIfNoEntry: false });
+      if (!marker?.isFile() || marker.isSymbolicLink()) continue;
+      const claim = readClaim(path);
+      if (scratchRetryPathFor(claim?.owner) !== path) continue;
+      await cleanupScratch(claim.owner);
+    } catch (error) {
+      console.error(`[game-lock] could not read the scratch retry claim ${path}: ${error.message}`);
+    }
+  }
+}
+function nativeJobIsIdle(nonce) {
+  // Consult the kernel only when a dead owner left a marker for a possibly live job.
+  const probe = spawnSync(WINDOWS_HOST, WINDOWS_ARGS, {
+    windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', timeout: 5_000, maxBuffer: 16_384,
+    env: { ...process.env, [WINDOWS_ENV]: JSON.stringify({ probe: nonce }) },
+  });
+  if (probe.status === 0) return true;
+  if (probe.status === 2) return false;
+  const reason = probe.error?.message || probe.stderr?.trim() || 'exit ' + probe.status;
+  throw new Error('Could not check the previous Windows job: ' + reason);
 }
 function tryTake(label) {
   const l = readLock();
   if (l && !stale(l)) return false;
-  mkdirSync(DIR, { recursive: true });
-  writeFileSync(LOCK, JSON.stringify({ pid: process.pid, at: Date.now(), label }));
-  const back = readLock();
-  return !!back && back.pid === process.pid;
+  const source = `${ticketPath()}.claim`;
+  writeFileSync(source, JSON.stringify({ pid: process.pid, at: Date.now(), label, nonce: randomUUID() }), { flag: 'wx' });
+  try {
+    return tryClaim(LOCK, source);
+  } finally {
+    removeClaim(source);
+  }
 }
 // SF_LOCK_URGENT=1 (lead-granted, for a blocking demo defect) queues ahead of ordinary tickets; urgent
 // tickets still serve each other first come, first served. It never interrupts a running holder.
@@ -85,9 +215,11 @@ function headOfQueue() {
   let names = [];
   try { names = readdirSync(QUEUE).filter((n) => n.endsWith('.json')).sort(); } catch { return null; }
   for (const name of names) {
-    const pid = Number(name.slice(name.indexOf('-') + 1, -5));
-    if (Number.isFinite(pid) && alive(pid)) return pid;
-    try { unlinkSync(join(QUEUE, name)); } catch { /* raced */ }
+    const ticketName = /^(?:000|1)(\d{14})-(\d+)\.json$/.exec(name);
+    const pid = Number(ticketName?.[2]);
+    if (ticketName && !stale({ pid, at: Number(ticketName[1]) })) return pid;
+    const ticket = join(QUEUE, name);
+    try { removeClaim(`${ticket}.claim`); removeClaim(ticket); } catch { /* raced */ }
   }
   return null;
 }
@@ -95,22 +227,6 @@ function release() {
   const l = readLock();
   if (l && l.pid === process.pid) { try { unlinkSync(LOCK); } catch { /* gone */ } }
 }
-function samePath(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string') return false;
-  const left = resolve(a), right = resolve(b);
-  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
-}
-
-// This inherited marker only rejects nested acquisitions; it never grants access to a lock.
-// Match the current holder and timestamp so stale child environments cannot block later runs.
-function inheritedOwnerHoldsLock() {
-  let inherited;
-  try { inherited = JSON.parse(process.env[OWNER_ENV] || 'null'); } catch { return false; }
-  const current = readLock();
-  return !!inherited && samePath(inherited.path, LOCK) && !!current && !stale(current)
-    && inherited.pid === current.pid && inherited.at === current.at;
-}
-
 // `npm run gate` already invokes this lock. If an outer lock was explicitly requested for
 // that exact checked-in script, run its gate body directly under the outer owner instead.
 // Check the package script and lifecycle hooks so other npm scripts keep npm's normal behavior.
@@ -140,6 +256,18 @@ const label = cmd.join(' ').slice(0, 120);
 // The no-argument bench serves static pages indefinitely and starts no browser.
 // A bench capture (--shot) still launches its browser under the same gate.
 const serverOnlyBench = cmd.length === 2 && cmd[0] === 'node' && cmd[1] === 'scripts/ui-bench.mjs';
+// Windows always bounds the command tree. A caller can request a tighter limit.
+const requestedCommitLimit = process.env.SF_LOCK_MAX_COMMIT_MIB;
+const commitLimitMiB = requestedCommitLimit === undefined ? 0 : Number(requestedCommitLimit);
+if (requestedCommitLimit !== undefined &&
+    (!/^[1-9]\d*$/.test(requestedCommitLimit) || !Number.isSafeInteger(commitLimitMiB * 1024 * 1024))) {
+  console.error('[game-lock] SF_LOCK_MAX_COMMIT_MIB must be a positive integer in MiB.');
+  process.exit(2);
+}
+if (commitLimitMiB > 0 && (!windows || serverOnlyBench)) {
+  console.error('[game-lock] SF_LOCK_MAX_COMMIT_MIB requires a Windows job.');
+  process.exit(2);
+}
 const t0 = Date.now();
 if (!serverOnlyBench) {
   if (inheritedOwnerHoldsLock()) {
@@ -163,40 +291,124 @@ if (!serverOnlyBench) {
     await new Promise((r) => setTimeout(r, headOfQueue() === process.pid ? 2_000 : 10_000));
   }
   dequeue();
+  if (windows) await retryRetiredScratch();
   await yieldToPlayer();
 }
 const childEnv = { ...process.env };
+delete childEnv[SCRATCH_ENV];
 let executionCmd = cmd;
+let stopPath;
+let jobPath;
+let held;
 if (!serverOnlyBench) {
-  const held = readLock();
+  held = readLock();
   if (!held || held.pid !== process.pid) {
     console.error('[game-lock] ownership changed before the command could start.');
     process.exit(5);
   }
   childEnv[OWNER_ENV] = JSON.stringify({ path: LOCK, pid: held.pid, at: held.at });
+  const scratchPath = scratchPathFor(held);
+  if (scratchPath) childEnv[SCRATCH_ENV] = scratchPath;
   executionCmd = commandForHeldLock(cmd);
 }
-// npm/npx are .cmd shims on Windows and need a shell; everything else runs directly so arguments
-// are passed untouched. Shell arguments are quoted for cmd.exe.
-const needsShell = process.platform === 'win32' && /^(npm|npx|pnpm|yarn)(\.cmd)?$/i.test(executionCmd[0]);
+// npm/npx are .cmd shims on Windows and need a shell. Keep ordinary argv intact on the native path.
+const needsShell = windows && /^(npm|npx|pnpm|yarn)(\.cmd)?$/i.test(executionCmd[0]);
 const q = (a) => (/^[\w.\/:=@-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`);
-const child = needsShell
-  ? spawn(executionCmd.map(q).join(' '), { cwd: process.cwd(), env: childEnv, stdio: 'inherit', shell: true })
-  : spawn(executionCmd[0] === 'node' ? process.execPath : executionCmd[0], executionCmd.slice(1),
-    { cwd: process.cwd(), env: childEnv, stdio: 'inherit' });
-const done = (code) => { clearTimeout(holdTimer); release(); process.exit(code ?? 1); };
+const childOptions = { cwd: process.cwd(), env: childEnv, stdio: 'inherit' };
+if (windows) childOptions.windowsHide = true;
+
+function quoteWindowsArg(value) {
+  if (value && !/[\s"]/.test(value)) return value;
+  const escaped = value.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, '$&$&');
+  return '"' + escaped + '"';
+}
+const executable = executionCmd[0] === 'node' ? process.execPath : executionCmd[0];let child;
+// SF_LOCK_NO_JOB=1 runs the command under this lock's exclusivity but outside the Windows job object.
+//
+// The job exists to stop one test from committing the host into swap. Its guard samples every second
+// and aborts the whole command when *host-wide* commit headroom falls under a fixed reserve - so a
+// neighbour process spiking 24-36 GiB for a second kills a capture that itself peaks near 1.4 GiB.
+// That is the wrong instrument for a long read-only capture on a shared machine: the capture is not
+// the consumer, and aborting it only means re-running it into the same spike.
+//
+// This is deliberately not the default and not a weakening of the guard: every boot, probe and gate
+// still runs inside the job. A caller asks for it explicitly, keeps the queue and the exclusive lock
+// (nothing else may boot a game meanwhile), and still gets the hold cap below.
+const noJob = process.env.SF_LOCK_NO_JOB === '1' && !serverOnlyBench;
+if (windows && held && !noJob) {
+  stopPath = stopPathFor(held);
+  jobPath = jobPathFor(held);
+  const shell = process.env.ComSpec || join(SYSTEM32, 'cmd.exe');
+  const commandLine = needsShell
+    ? [quoteWindowsArg(shell), '/d /s /c', '"' + executionCmd.map(q).join(' ') + '"'].join(' ')
+    : [executable, ...executionCmd.slice(1)].map(quoteWindowsArg).join(' ');
+  childEnv[WINDOWS_ENV] = JSON.stringify({ path: LOCK, owner: held, stopPath, jobPath, commandLine, commitLimitMiB });
+  child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);
+} else {
+  if (windows) childOptions.detached = true;
+  // Node is launched through the resolved interpreter path, so its own argv starts at index 1. Any
+  // other command keeps all of its arguments, since executable IS the command.
+  const args = executionCmd[0] === 'node' ? executionCmd.slice(1) : executionCmd;
+  child = spawn(executable, args, childOptions);
+}
+
+let stopCode = null;
+let childClosed = false;
+let spawnFailed = false;
+let forceTimer;
+child.once('close', async (code) => {
+  childClosed = true;
+  clearTimeout(holdTimer);
+  clearTimeout(forceTimer);
+  if (stopPath) removeClaim(stopPath);
+  const jobNeedsRecovery = jobPath && existsSync(jobPath);
+  let scratchCleaned = true;
+  if (jobNeedsRecovery) {
+    console.error('[game-lock] the Windows job ended without confirming cleanup; checking the job before another launch');
+  } else if (!serverOnlyBench) {
+    try {
+      retainScratchClaim(held);
+      scratchCleaned = await cleanupScratch(held);
+      release();
+    } catch (error) {
+      console.error(`[game-lock] could not retire test scratch ownership: ${error.message}`);
+      scratchCleaned = false;
+    }
+  }
+  process.exitCode = stopCode ?? (spawnFailed || jobNeedsRecovery || !scratchCleaned ? 1 : code ?? 1);
+});
+child.on('error', (error) => {
+  spawnFailed = true;
+  console.error(`[game-lock] ${error.message}`);
+});
+
+function stop(code, reason) {
+  if (stopCode !== null || childClosed || child.exitCode !== null || child.signalCode !== null || !child.pid) return;
+  clearTimeout(holdTimer);
+  console.error(`[game-lock] ${reason}; ending the command`);
+  try {
+    if (stopPath) {
+      // The job owner waits for all descendants before closing the lease.
+      writeFileSync(stopPath, '');
+    } else {
+      child.kill(code === 124 ? 'SIGKILL' : 'SIGTERM');
+      if (!windows && code !== 124) forceTimer = setTimeout(() => child.kill('SIGKILL'), 3_000);
+    }
+    stopCode = code;
+  } catch (error) {
+    console.error(`[game-lock] could not signal cancellation: ${error.message}`);
+    // The Windows job owner watches us directly and keeps the lock file open until cleanup.
+    if (stopPath) process.exit(code);
+  }
+}
+
 // A hung holder starves every queued job (lead, 2026-11-17: an edge probe held the lock 54 min with 10 jobs behind it).
-// Hard cap on one hold; the whole child tree is ended and the lock released. SF_LOCK_MAX_HOLD_MIN overrides (0 = off),
+// Hard cap on one hold. SF_LOCK_MAX_HOLD_MIN overrides (0 = off),
 // e.g. for a long gate or a multi-run measurement that legitimately needs more.
 const MAX_HOLD_MIN = Number(process.env.SF_LOCK_MAX_HOLD_MIN ?? 45);
-const holdTimer = MAX_HOLD_MIN > 0 ? setTimeout(() => {
-  console.error(`[game-lock] holder exceeded ${MAX_HOLD_MIN} min; ending it and releasing the lock`);
-  try {
-    if (process.platform === 'win32') spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-    else child.kill('SIGKILL');
-  } catch { /* already gone */ }
-  setTimeout(() => done(124), 3000);
-}, MAX_HOLD_MIN * 60_000) : null;
-child.on('close', done);
-child.on('error', (e) => { console.error(`[game-lock] ${e.message}`); done(1); });
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { child.kill(); release(); process.exit(1); });
+const holdTimer = MAX_HOLD_MIN > 0
+  ? setTimeout(() => { void stop(124, `holder exceeded ${MAX_HOLD_MIN} min`); }, MAX_HOLD_MIN * 60_000)
+  : null;
+for (const signal of windows ? ['SIGINT', 'SIGTERM', 'SIGBREAK'] : ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => { void stop(1, `received ${signal}`); });
+}

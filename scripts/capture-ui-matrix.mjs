@@ -1965,15 +1965,17 @@ async function firstVisibleHandle(page, selectors) {
  * and the new-game screens are on screen — that is the only moment those two surfaces exist, so
  * pre-launch capture and measurement hook in there rather than trying to reach them from flight.
  */
-export async function openBoot({ browser, baseUrl, viewport, locale = null, menuPhase = null, hideSelectors = null, simLane = null, bootRoute = null }) {
+export async function openBoot({ browser, baseUrl, viewport, locale = null, menuPhase = null, hideSelectors = null,
+  simLane = null, bootRoute = null, stopAtMenu = null }) {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     screen: { width: viewport.width, height: viewport.height },
     deviceScaleFactor: 1,
     colorScheme: 'dark',
   });
-  const page = await context.newPage();
   try {
+    const page = await context.newPage();
+    const opened = { page, close: () => context.close().catch(() => {}) };
     // TEST-ONLY workaround for an upstream boot blocker: master's elementaryVoices.js
     // statically imports bare '@elemaudio/core' which index.html's importmap does not
     // map (its real dist also needs unmapped CJS deps). SF_CAPTURE_ELEMAUDIO_STUB=<path>
@@ -2275,6 +2277,7 @@ export async function openBoot({ browser, baseUrl, viewport, locale = null, menu
     }
     await waitForAnyVisible(page, ['[data-screen="mainMenu"]'], MAIN_MENU_TIMEOUT_MS, 'main menu');
     if (menuPhase) await menuPhase(page, 'title');
+    if (stopAtMenu === 'title') return opened;
 
     if (bootRoute === 'practice') {
       // The Crucible lab exists only in the room the Crucible door launches. That launch is the
@@ -2292,6 +2295,7 @@ export async function openBoot({ browser, baseUrl, viewport, locale = null, menu
       const seeded = await setUniverseSeed(page, UI_MATRIX_SEED);
       if (!seeded) throw new Error('could not set the universe seed; every boot would build a different galaxy');
       if (menuPhase) await menuPhase(page, 'new-game');
+      if (stopAtMenu === 'new-game') return opened;
       if (!(await clickNewGameLaunch(page))) throw new Error('new game Launch button missing or disabled');
     }
 
@@ -2322,12 +2326,7 @@ export async function openBoot({ browser, baseUrl, viewport, locale = null, menu
 
     await waitForSimTicks(page, 120, 60_000, 2000);
 
-    return {
-      page,
-      close: async () => {
-        await context.close().catch(() => {});
-      },
-    };
+    return opened;
   } catch (error) {
     await context.close().catch(() => {});
     throw error;

@@ -83,7 +83,7 @@ plan = recommendBaseBuildPlan({
 assert.equal(plan.state, 'locked');
 assert.equal(plan.kind, 'warn');
 assert.equal(plan.moduleId, 'mod_depot');
-assert.equal(plan.label, 'PILOT SKILL NEXT');
+assert.equal(plan.label, 'Pilot skill next');
 assert.match(plan.body, /Foundations/);
 
 plan = recommendBaseBuildPlan({
@@ -93,7 +93,7 @@ plan = recommendBaseBuildPlan({
 assert.equal(plan.state, 'funding');
 assert.equal(plan.kind, 'bad');
 assert.equal(plan.moduleId, 'mod_depot');
-assert.equal(plan.label, 'PREP NEXT');
+assert.equal(plan.label, 'Prep next');
 assert.match(plan.body, /need 3,500 more credits/i);
 
 plan = recommendBaseBuildPlan({

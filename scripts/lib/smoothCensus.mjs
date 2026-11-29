@@ -245,9 +245,9 @@ export function collectSmoothCensus() {
   return out;
 }
 
-export function formatSmoothCensus(c, { title = '' } = {}) {
+export function formatSmoothCensus(c, { title = '', windowName = 'tail' } = {}) {
   if (!c) return 'CENSUS NOT MADE\n';
-  const L = [`DRAW CENSUS${title ? `: ${title}` : ''}`, `per presented world frame, over ${c.frames} frames in a tail window (the wrappers distort timing; counts only)`, ''];
+  const L = [`DRAW CENSUS${title ? `: ${title}` : ''}`, `per presented world frame, over ${c.frames} frames during ${windowName} (the wrappers distort timing; counts only)`, ''];
   L.push(`draws ${c.drawsPerFrame}; material changes between consecutive draws ${c.materialChangesPerFrame}; program changes ${c.programChangesPerFrame}; geometry changes ${c.geometryChangesPerFrame}`);
   L.push(`distinct in the window: ${c.distinct.materials} materials, ${c.distinct.programs} programs, ${c.distinct.geometries} geometries; three.js holds ${c.three ? `${c.three.programs} programs, ${c.three.geometries} geometries, ${c.three.textures} textures` : '?'}`);
   L.push(`uniform calls ${c.uniformCallsPerFrame}`);

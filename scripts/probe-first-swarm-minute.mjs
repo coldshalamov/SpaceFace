@@ -2,10 +2,10 @@
 // probe-first-swarm-minute.mjs — the first minute of a Swarm run, played the way a stranger plays it.
 //
 //   node scripts/fleet/game-lock.mjs run -- node scripts/probe-first-swarm-minute.mjs
-//     [--out=dir] [--stamp=<id>]
+//     [--out=dir] [--stamp=<id>] [--opening-only] [--line-only]
 //
 // The real desktop build (isolated Electron profile) opens at the title in an inactive window that
-// never takes focus. One press on the focused Swarm door (its PLAY) starts round 1. Then the probe
+// never takes focus. The probe opens the Swarm door and uses the preparation screen to launch round 1. It
 // thrusts and turns in bursts, aims the mouse at the nearest hostile, fires in bursts, and ropes a
 // loose rock and throws it at the pack (at least three tries). The first level-up card is left up
 // 1.5 s before 1 is pressed. The ship is then allowed to die; Run Over is captured, Enter (Again) is
@@ -20,11 +20,12 @@
 // game state. All input goes through the real keyboard and mouse.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { createElectronProcessMonitor } from './lib/alphaLiveBaselineElectronContracts.mjs';
+import { requireGameLock } from './lib/gameLockOwnership.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { createIsolatedElectronLaunch, buildIsolatedElectronEnv } from './lib/electronTestIsolation.mjs';
 import launchProtocol from './lib/electronLaunchProtocol.cjs';
@@ -39,10 +40,12 @@ import {
 } from './player-truth/routes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/probe-first-swarm-minute.mjs');
 const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
   const m = a.match(/^--([^=]+)(?:=(.*))?$/);
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));
+const lineOnly = argv['line-only'] === true;
 const STAMP = String(argv.stamp || new Date().toISOString().replace(/\.\d+Z$/, '').replace(/:/g, '-'));
 const OUT = path.resolve(ROOT, String(argv.out || `.devshots/demo/swarm-minute/${STAMP}`));
 mkdirSync(OUT, { recursive: true });
@@ -55,6 +58,7 @@ let app = null;
 let iso = null;
 let page = null;
 let runtimeClosed = false;
+let processMonitor = null;
 
 const facts = {
   schema: 'spaceface.swarmMinuteProbe.v1',
@@ -151,6 +155,9 @@ const readScene = () => page.evaluate(() => {
       return { x: Math.round(s.x), y: Math.round(s.y), onScreen: s.onScreen === true && s.behind !== true };
     } catch (_) { return null; }
   };
+  const submittedMarkReader = st.render?.getSubmittedLineMark;
+  const acquisition = typeof submittedMarkReader === 'function'
+    ? submittedMarkReader() : st.masslineAcquisition;
   const snapshot = {
     ready: true,
     mode: st.mode || null,
@@ -170,13 +177,11 @@ const readScene = () => page.evaluate(() => {
     hostiles: null,
     loose: null,
     targetId: st.player && st.player.targetId != null ? st.player.targetId : null,
-    acquisition: st.masslineAcquisition ? {
-      targetId: st.masslineAcquisition.selected?.targetId ?? null,
-      targetType: st.masslineAcquisition.selected?.targetType ?? null,
-      reason: st.masslineAcquisition.reason || null,
-      alternatives: (st.masslineAcquisition.alternatives || []).slice(0, 3).map((a) => a && a.targetId).filter((v) => v != null),
-      validUntil: st.masslineAcquisition.validUntil ?? null,
-      publishedAt: st.masslineAcquisition.publishedAt ?? null,
+    acquisition: acquisition ? {
+      targetId: acquisition.selected?.targetId ?? null,
+      targetType: acquisition.selected?.targetType ?? null,
+      status: acquisition.selected?.status ?? null,
+      reason: acquisition.selected?.reason ?? acquisition.reason ?? null,
     } : null,
     ui,
   };
@@ -267,8 +272,19 @@ const readScene = () => page.evaluate(() => {
 
 // ---------- observers ----------
 async function installObservers() {
-  await page.evaluate(() => {
+  await page.evaluate((watchLine) => {
     const host = window.__swarmMinute = window.__swarmMinute || { seen: new Map(), events: [], frames: 0, raf: false };
+    if (watchLine) {
+      host.linePresses = [];
+      window.addEventListener('keydown', event => {
+        if (event.code !== 'KeyF' || event.repeat || !event.isTrusted) return;
+        const mark = window.SF?.state?.render?.getSubmittedLineMark?.();
+        host.linePresses.push({ at: event.timeStamp, id: mark?.id ?? null,
+          targetId: mark?.selected?.targetId ?? null, generation: mark?.selected?.occupantGeneration ?? null,
+          status: mark?.selected?.status ?? null });
+        if (host.linePresses.length > 32) host.linePresses.shift();
+      }, { capture: true });
+    }
     const bus = window.SF && window.SF.bus;
     if (bus && typeof bus.on === 'function' && !host.eventsBound) {
       host.eventsBound = true;
@@ -276,7 +292,8 @@ async function installObservers() {
         'tether:latched', 'tether:released', 'tether:broken', 'tether:thrown', 'tether:latchDenied',
         'massline:throw', 'massline:releaseValidated', 'massline:releaseWindow', 'massline:releaseCancelled',
         'massline:selfSling', 'massline:flailOffer', 'player:death', 'run:levelUp', 'level:up', 'xp:levelUp',
-        'run:waveCleared', 'run:roundCleared', 'survival:waveCleared', 'run:ended', 'toast', 'hud:firstUse',
+        'run:wavePlanned', 'run:waveStarted', 'run:waveCleared', 'run:roundCleared',
+        'survival:waveCleared', 'run:ended', 'toast', 'hud:firstUse',
         'tutorial:say', 'onboarding:say', 'ui:pushScreen', 'game:loadingProgress', 'game:new',
       ];
       for (const name of names) {
@@ -288,6 +305,8 @@ async function installObservers() {
               at: Math.round(performance.now()),
               text: p.text || p.line || p.message || p.title || p.reason || p.verbId || null,
               targetId: p.targetId ?? null,
+              selectionReceiptId: p.selectionReceiptId ?? null,
+              previewMatched: p.previewMatched ?? null,
               payloadId: p.payloadId ?? null,
               open: p.open ?? null,
               mode: p.mode ?? null,
@@ -309,7 +328,7 @@ async function installObservers() {
       const loop = () => { host.frames += 1; requestAnimationFrame(loop); };
       requestAnimationFrame(loop);
     }
-  });
+  }, lineOnly);
 }
 
 const sampleWords = () => page.evaluate(() => {
@@ -420,6 +439,8 @@ const readDiag = () => page.evaluate(() => {
     workerApplyMs: d.workerApplyMs ?? null,
     readModelEntities: d.readModelEntities ?? null,
     error: d.error || null,
+    combatDrawPackets: d.combatDrawPackets ?? null,
+    flightStep: d.workerClockLastDiagnostics?.flightStep ?? null,
     pose: {
       mode: pose.mode || null,
       simTime: pose.simTime ?? null,
@@ -454,7 +475,6 @@ const readVisibleButtons = () => page.evaluate(() => {
 // ---------- input ----------
 const held = new Set();
 let mouseLeftDown = false;
-let mouseRightDown = false;
 
 async function keyDown(code) {
   if (held.has(code)) return;
@@ -473,14 +493,13 @@ async function leftButton(on) {
   if (on && !mouseLeftDown) { mouseLeftDown = true; await page.mouse.down({ button: 'left' }).catch(() => {}); }
   else if (!on && mouseLeftDown) { mouseLeftDown = false; await page.mouse.up({ button: 'left' }).catch(() => {}); }
 }
-async function rightButton(on) {
-  if (on && !mouseRightDown) { mouseRightDown = true; await page.mouse.down({ button: 'right' }).catch(() => {}); }
-  else if (!on && mouseRightDown) { mouseRightDown = false; await page.mouse.up({ button: 'right' }).catch(() => {}); }
+async function lineKey(on) {
+  if (on) await keyDown('KeyF');
+  else await keyUp('KeyF');
 }
 async function releaseAll() {
   await releaseKeys();
   await leftButton(false);
-  await rightButton(false);
 }
 async function aimAt(point) {
   if (!point) return;
@@ -496,7 +515,7 @@ async function pump() {
   const snap = await readScene();
   const now = Date.now();
   await sampleLoading(now);
-  if (now >= nextWordsAt) {
+  if (!lineOnly && now >= nextWordsAt) {
     nextWordsAt = now + 500;
     const rows = await sampleWords();
     for (const r of rows) {
@@ -505,7 +524,7 @@ async function pump() {
       wordCount += 1;
     }
   }
-  if (now >= nextPeriodicAt) {
+  if (!lineOnly && now >= nextPeriodicAt) {
     nextPeriodicAt = now + 2000;
     const secs = Math.max(0, Math.round((now - (pressAt || now)) / 1000));
     await shot(`s${String(secs).padStart(3, '0')}`);
@@ -851,7 +870,7 @@ async function startThrow(snap, chosen = null) {
   facts.throws.rows.push(row);
   facts.throws.attempted += 1;
   await leftButton(false);
-  await rightButton(false);
+  await lineKey(false);
   await releaseKeys();
   await aimAt(target.screen);
   await sleep(420);
@@ -876,7 +895,9 @@ async function startThrow(snap, chosen = null) {
     // without the throwable flag, a civilian hull). Pressing there latches a dead end.
     if (acqRow || (acqType === 'asteroid' || acqType === 'wreck' || acqType === 'ship' || acqType === 'drone')) {
       const armable = await entityArmable(acqId);
-      if (armable === false) {
+      // The first eligible latch also exercises the Line and its winch on bodies that can be
+      // towed. A later attempt still needs a body that can be thrown.
+      if (armable === false && throwIndex !== 1) {
         row.phase = 'blocked';
         step(`throw-${throwIndex}`, false, `the line would take ${acqType || 'a body'}#${acqId} — it rides but never throws`);
         await releaseAll();
@@ -933,9 +954,23 @@ async function startThrow(snap, chosen = null) {
     await releaseAll();
     return { row, phase: 'done' };
   }
-  await rightButton(true);
+  if (lineOnly && facts.throws.latched > 0 && (gate.acquisition?.status !== 'ready'
+      || !await entityArmable(gate.acquisition.targetId))) {
+    row.phase = 'no-throw-mark';
+    row.beforePress = gate.acquisition;
+    step(`throw-${throwIndex}`, false, 'the displayed mark does not name a throwable body');
+    return { row, phase: 'done' };
+  }
+  if (throwIndex === 1) {
+    await page.mouse.click(aim.point.x, aim.point.y, { button: 'right' });
+    await sleep(160);
+    const rightLatched = (await readTetherEvents(row.startedPageAt))
+      .some((event) => event.name === 'tether:latched');
+    step('right-click-leaves-line-idle', !rightLatched);
+  }
+  await lineKey(true);
   await sleep(90);
-  await rightButton(false); // the press that grabs is a click; the next press arms the throw
+  await lineKey(false);
   row.phase = 'latch';
   return { row, phase: 'latch', until: Date.now() + 2400, retryAt: Date.now() + 900, retried: false };
 }
@@ -951,9 +986,7 @@ function findTargetRow(snap, id) {
 }
 
 const readTetherEvents = (since) => page.evaluate((from) => (window.__swarmMinute?.events || [])
-  .filter((e) => e.at >= from && /^(tether|massline):/.test(e.name))
-  .map((e) => ({ name: e.name, at: e.at, targetId: e.targetId ?? null, payloadId: e.payloadId ?? null,
-    open: e.open ?? null, mode: e.mode ?? null, reason: e.reason ?? null, text: e.text ?? null })), since).catch(() => []);
+  .filter((e) => e.at >= from && /^(tether|massline):/.test(e.name)), since).catch(() => []);
 
 const projectEntity = (id) => page.evaluate((entityId) => {
   const st = window.SF && window.SF.state;
@@ -1075,6 +1108,17 @@ async function tickThrow(state, snap) {
       row.latchedTargetId = latchEv.targetId;
       row.latchPageAt = latchEv.at;
       facts.throws.latched += 1;
+      if (lineOnly) {
+        row.submittedPress = await page.evaluate(({ started, ended }) =>
+          (window.__swarmMinute?.linePresses || [])
+            .filter(press => press.at >= started && press.at <= ended + 1).at(-1) ?? null,
+          { started: row.startedPageAt, ended: latchEv.at });
+        row.markMatched = row.submittedPress?.status === 'ready' && row.submittedPress.id != null
+          && row.submittedPress.id === latchEv.selectionReceiptId
+          && row.submittedPress.targetId === latchEv.targetId && latchEv.previewMatched === true;
+        step('f-latches-submitted-mark', row.markMatched, JSON.stringify({ press: row.submittedPress,
+          actual: { targetId: latchEv.targetId, receipt: latchEv.selectionReceiptId, matched: latchEv.previewMatched } }));
+      }
       // What the line actually took, and whether it can arm a throw at all — the acquisition
       // preview can shift under a moving cursor, so record the truth the sim attached.
       row.latchedBody = await page.evaluate((id) => {
@@ -1086,12 +1130,32 @@ async function tickThrow(state, snap) {
       }, latchEv.targetId).catch(() => null);
       beat(`throw-${throwIndex}-latch`, `${row.target} at ${row.d} m${latchEv.targetId !== row.targetId ? ` (the line took ${latchEv.targetId}${row.latchedBody ? `, a ${row.latchedBody.type}` : ''})` : ''}`);
       await shot(`throw-${throwIndex}-latch`);
-      if (!helm) await keyDown('KeyW');
-      else await keyUp('KeyW');
+      await keyDown('KeyW');
       await keyDown(rnd() < 0.5 ? 'KeyA' : 'KeyD');
-      // The throw in the shipped 'snap' assist is a TAP on the lit cue — the press edge is what
-      // throws, and a press with no window near still throws 'snap-manual'. Holding the button
-      // does nothing here, so swing first and tap when the window opens (or when it never does).
+      if (facts.throws.latched === 1) {
+        const readLine = () => page.evaluate(() => {
+          const st = window.SF?.state;
+          const tether = st?.player?.tether;
+          return tether?.active ? { id: tether.targetId, length: tether.restLength } : null;
+        });
+        const before = await readLine();
+        await lineKey(true);
+        await sleep(480);
+        const during = await readLine();
+        await lineKey(false);
+        step('held-f-reels-existing-line', !!before && before.id === latchEv.targetId && during?.id === before.id
+          && during.length < before.length, JSON.stringify({ before, during }));
+      }
+      if (row.latchedBody?.armable === false) {
+        await lineKey(true);
+        await sleep(65);
+        await lineKey(false);
+        await releaseAll();
+        row.phase = 'towed';
+        step(`throw-${throwIndex}`, false, `${row.latchedBody.type} was latched for the winch check`);
+        return { ...state, phase: 'done' };
+      }
+      // With Snap assist, a short tap throws and a sustained hold reels. Swing first.
       state.phase = 'swing';
       state.until = now + 3800;
       return state;
@@ -1113,9 +1177,9 @@ async function tickThrow(state, snap) {
       if (current?.screen) {
         await aimAt(current.screen);
         await sleep(120);
-        await rightButton(true);
+        await lineKey(true);
         await sleep(90);
-        await rightButton(false);
+        await lineKey(false);
       }
       state.until = now + 1600;
     }
@@ -1135,9 +1199,9 @@ async function tickThrow(state, snap) {
       // the mirrored tether, which can trail the bus event by a frame or two.
       if (!snap.tether?.active && !state.waitedMirror) { state.waitedMirror = true; await sleep(260); }
       await sleep(90);
-      await rightButton(true);
+      await lineKey(true);
       await sleep(90);
-      await rightButton(false);
+      await lineKey(false);
       row.tapAt = rel();
       state.phase = 'await-throw';
       state.until = now + 1400;
@@ -1148,7 +1212,7 @@ async function tickThrow(state, snap) {
     if (now > state.until) {
       // The tap found no throw. Hold the button now: under the authored 'arm' assist the hold is
       // what auto-throws on the next solution, and a press edge that arrived early still counts.
-      await rightButton(true);
+      await lineKey(true);
       state.phase = 'hold';
       state.until = now + 4500;
     }
@@ -1207,7 +1271,7 @@ async function deathInput(snap, elapsedMs, now) {
 // ---------- run ----------
 async function runProbe() {
   provisionElectronRuntime({ root: ROOT });
-  const { _electron: electron } = await loadPlaywright();
+  const { _electron: electron } = await loadPlaywright({ disposableScratch: !argv.profile });
   if (!electron) throw new Error('this Playwright build has no _electron; cannot drive the desktop build');
   const profileArg = argv.profile ? String(argv.profile) : '';
   const baseEnv = {
@@ -1243,6 +1307,7 @@ async function runProbe() {
   }
   log(`launching isolated Electron (${iso.mode}${iso.persistent ? ` persistent:${iso.userDataDir}` : ''})`);
   app = await electron.launch(iso.options);
+  processMonitor = createElectronProcessMonitor({ electronApp: app, childProcess: app.process(), maxMessages: 32 });
   page = await app.firstWindow({ timeout: 120_000 });
   page.setDefaultTimeout(30_000);
   page.on('console', (m) => {
@@ -1273,7 +1338,7 @@ async function runProbe() {
   await installObservers();
   await shot('title');
 
-  // ONE PRESS: the Swarm door (its PLAY) from the title.
+  // The ordinary door opens the setup screen with the authored defaults.
   const focus = await focusSwarmDoor();
   pressAt = Date.now();
   facts.times.pressAt = new Date(pressAt).toISOString();
@@ -1294,6 +1359,10 @@ async function runProbe() {
   step('swarm-press', true, `one press (${focus.method}) from the title`);
   await sleep(250);
   await shot('swarm-press');
+  const launch = page.getByRole('button', { name: 'Launch round 1', exact: true });
+  await launch.click({ timeout: 15_000 });
+  facts.times.launchRoundAt = new Date().toISOString();
+  step('launch-round-1', true, 'launched from the Swarm setup screen');
 
   // ---- 10 s sampling: fps (rAF), main-thread world speed, worker-pose world speed ----
   let sampleWallStart = Date.now();
@@ -1394,13 +1463,18 @@ async function runProbe() {
   const PLAY_TARGET_S = 60;
   const PLAY_EXTEND_S = 105;
   const playStartSim = roundStartedAt;
+  const playDeadline = lineOnly ? Date.now() + 45_000 : argv['opening-only'] ? Date.now() + 90_000 : Infinity;
   nextThrowAtSim = playStartSim + 3;
   let throwState = null;
   let playEnded = null;
   sampleWallStart = Date.now();
   sampleSimStart = playStartSim;
 
-  while (true) {
+  while (Date.now() < playDeadline) {
+    if (lineOnly && facts.throws.rows.some(row => row.markMatched && row.released)) {
+      playEnded = 'line-check';
+      break;
+    }
     snap = await pump();
     if (!firstHostile && !snap.ui?.bootOverlay && !snap.ui?.top && snap.hostiles && snap.hostiles.visibleCount > 0) {
       firstHostile = { at: Date.now(), ...snap.hostiles.nearestVisible, count: snap.hostiles.visibleCount };
@@ -1453,9 +1527,20 @@ async function runProbe() {
     await sleep(90);
   }
   await releaseAll();
-  step('play', true, `${playEnded === 'time' ? '60 s of world time played' : 'the run ended during play'} · sim ${Math.round((snap.simTime || 0) - playStartSim)} s · throws ${facts.throws.attempted}/${facts.throws.latched}/${facts.throws.released}`);
+  step('play', true, `${playEnded || 'wall-time limit'} · sim ${Math.round((snap.simTime || 0) - playStartSim)} s · throws ${facts.throws.attempted}/${facts.throws.latched}/${facts.throws.released}`);
   facts.times.playWorldS = Number.isFinite(snap.simTime) && Number.isFinite(playStartSim) ? Math.round((snap.simTime - playStartSim) * 10) / 10 : null;
   await shot('play-end');
+  if (lineOnly) {
+    facts.events = await page.evaluate(() => (window.__swarmMinute?.events || []).slice(-200)).catch(() => []);
+    if (!facts.throws.rows.some(row => row.markMatched && row.released)) {
+      throw new Error('the focused flight did not complete a submitted-mark latch and throw');
+    }
+    return;
+  }
+  if (argv['opening-only']) {
+    facts.events = await page.evaluate(() => (window.__swarmMinute?.events || []).slice(-500)).catch(() => []);
+    return;
+  }
 
   // Death and Run Over. Stop dodging; alternate drifting and flying into the nearest body.
   let deathSeen = false;
@@ -1675,26 +1760,12 @@ async function closeRuntime() {
   if (!app) return;
   const target = app;
   app = null;
-  const pid = target.process()?.pid || null;
-  try {
-    await Promise.race([
-      target.close(),
-      new Promise((resolve) => setTimeout(resolve, 20_000)),
-    ]);
-    runtimeClosed = true;
-    log('Electron closed');
-  } catch (e) {
-    log(`Electron close failed: ${e.message}`);
-  }
-  if (!runtimeClosed && pid) {
-    // The close did not resolve: this probe owns the process and must not leave Electron running.
-    try {
-      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', timeout: 15_000 });
-      log(`killed owned Electron pid ${pid}`);
-    } catch (e) {
-      log(`owned Electron kill failed: ${e.message}`);
-    }
-  }
+  processMonitor.markClosing();
+  void target.close().catch(error => log(`Electron close request failed: ${error.message}`));
+  facts.runtimeClose = await processMonitor.waitForClose(15_000);
+  runtimeClosed = facts.runtimeClose.closed === true;
+  processMonitor.stop();
+  log(runtimeClosed ? 'Electron process closed' : 'Electron process close timed out; game-lock will drain the job');
 }
 
 async function main() {
@@ -1708,8 +1779,10 @@ async function main() {
     if (page && !page.isClosed()) await shot('failure').catch(() => {});
   } finally {
     await releaseAll().catch(() => {});
-    await captureLoadingFinal('exit');
-    await closeRuntime().catch(() => {});
+    await captureLoadingFinal('exit').catch(error => { facts.loading.exitError = error.message; });
+    try { await closeRuntime(); }
+    catch (error) { failure ??= error; facts.runtimeCloseError = error.message; }
+    if (facts.runtimeClose && !runtimeClosed) failure ??= new Error('Electron process close was not observed');
     if (iso) {
       try {
         if (runtimeClosed) iso.cleanup({ runtimeClosed: true });
@@ -1721,7 +1794,7 @@ async function main() {
     facts.finishedAt = new Date().toISOString();
     let contact = null;
     try {
-      contact = await buildContactSheet();
+      if (!lineOnly && runtimeClosed) contact = await buildContactSheet();
     } catch (e) {
       log(`contact sheet failed: ${e.message}`);
       facts.sheetError = String(e.message || e);

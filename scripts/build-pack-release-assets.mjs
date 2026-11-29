@@ -669,7 +669,23 @@ function stampPackReleaseIdentity(document, asset, {
     ormChannels: 'R=AO,G=Roughness,B=Metallic',
     textureCompression: 'KTX2/BasisU+mips',
     textureProfiles: 'ETC1S-color+ORM/UASTC-normal',
-    ...(textureCount === 0 ? { factorOnlyMaterials: materialNames } : {}),
+    ...(textureCount === 0 ? { factorOnlyMaterials: materialNames }
+      : asset.id === 'place_inspection_platform' ? { factorOnlyMaterials: materialNames.filter((name) => !['esk_deck_grate', 'esk_paint_authority_navy'].includes(name)) }
+      : asset.id === 'place_cargo_pod_hazmat' ? { factorOnlyMaterials: materialNames.filter((name) => !['esk_tank_shell', 'esk_struct_alloy'].includes(name)) }
+      : asset.id === 'place_cargo_pod_standard_breached' ? { factorOnlyMaterials: materialNames.filter((name) => !['esk_paint_logistics_teal', 'esk_struct_alloy'].includes(name)) }
+      : asset.id === 'place_customs_pylon' ? { factorOnlyMaterials: materialNames.filter((name) => name !== 'esk_paint_authority_navy') }
+      : ['place_repair_scaffold', 'place_repair_scaffold_bent'].includes(asset.id) ? { factorOnlyMaterials: materialNames.filter((name) => !['esk_deck_grate', 'esk_paint_service_blue'].includes(name)) }
+      : asset.id === 'place_tanker_coupling' ? { factorOnlyMaterials: materialNames.filter((name) => name !== 'esk_deck_grate') }
+      : asset.id === 'place_welding_drone' ? { factorOnlyMaterials: materialNames.filter((name) => name !== 'esk_paint_service_blue') }
+      : asset.id === 'place_utility_module' ? { factorOnlyMaterials: materialNames.filter((name) => name !== 'esk_paint_civic_bone') }
+      : asset.id === 'place_construction_frame' ? { factorOnlyMaterials: materialNames.filter((name) => name !== 'esk_paint_civic_bone') }
+      : asset.id === 'place_crusher_module' ? { factorOnlyMaterials: materialNames.filter((name) => !['esk_paint_industrial_ochre', 'esk_armor_plate'].includes(name)) }
+      : asset.id === 'place_drill_platform_cold' ? { factorOnlyMaterials: materialNames.filter((name) => name !== 'esk_paint_industrial_ochre') }
+      : asset.id === 'place_passenger_platform' ? { factorOnlyMaterials: materialNames.filter((name) => name !== 'esk_paint_civic_bone') }
+      : asset.id === 'place_shuttle_dock' ? { factorOnlyMaterials: materialNames.filter((name) => !['esk_paint_civic_bone', 'esk_deck_grate'].includes(name)) }
+      : ['place_habitat_pod', 'place_habitat_pod_derelict'].includes(asset.id) ? { factorOnlyMaterials: materialNames.filter((name) => !['esk_paint_civic_bone', 'esk_solar_cell'].includes(name)) }
+      : asset.id === 'place_comms_array' ? { factorOnlyMaterials: materialNames.filter((name) => name !== 'esk_paint_civic_bone') }
+      : asset.id === 'place_solar_array' ? { factorOnlyMaterials: materialNames.filter((name) => name !== 'esk_solar_cell') } : {}),
     legacyPart: true,
     deliverableRole: exportedLods.length > 1
       ? 'production_multi_lod'

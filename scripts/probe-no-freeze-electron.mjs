@@ -22,14 +22,20 @@ import * as nodeModule from 'node:module';
 const require_ = () => nodeModule;
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startBoundedDiagnosticTrace } from './lib/boundedDiagnosticTrace.mjs';
+import { requireGameLock } from './lib/gameLockOwnership.mjs';
 
+requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/probe-no-freeze-electron.mjs');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
   const m = a.match(/^--([^=]+)(?:=(.*))?$/);
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));
 const ROUTE = String(argv.route || 'swarm');
-const SECONDS = Number(argv.seconds || 180);
+const SECONDS = Number(argv.seconds ?? 180);
+if (!Number.isFinite(SECONDS) || SECONDS <= 0 || SECONDS > 900) {
+  throw new RangeError('--seconds must be greater than zero and at most 900');
+}
 const FORCED = argv.forced === true || argv.forced === '1';
 const LEGACY = argv.legacy === true || argv.legacy === '1';
 const ROUND = Number(argv.round || 3);
@@ -44,8 +50,12 @@ const VISIBLE = argv.visible === true;
 const PROFILE = argv.profile === true;
 // --ab=detail [--ab-seg=30] [--ab-rounds=4]: interleaved A/B segments inside one dense run.
 const AB = argv.ab ? String(argv.ab) : null;
-const AB_SEG_S = Number(argv['ab-seg'] || 30);
-const AB_ROUNDS = Number(argv['ab-rounds'] || 4);
+const AB_SEG_S = Number(argv['ab-seg'] ?? 30);
+const AB_ROUNDS = Number(argv['ab-rounds'] ?? 4);
+if (AB === 'detail' && (!Number.isFinite(AB_SEG_S) || AB_SEG_S <= 0
+    || !Number.isInteger(AB_ROUNDS) || AB_ROUNDS < 1 || AB_ROUNDS > 12 || AB_ROUNDS * 2 * AB_SEG_S > 900)) {
+  throw new RangeError('A/B needs 1 to 12 pairs of positive segments and at most 900 seconds of input');
+}
 // --alloc: garbage-collector trace (every isolate) and a heap-sampling profile of the SIM WORKER.
 const ALLOC = argv.alloc === true;
 // --gctrace: a DevTools performance trace (v8 GC categories) over the dense phase; every minor and
@@ -431,13 +441,9 @@ try {
     }
     phases.push(['ab reset', async () => { await force({ detailEveryCommand: false }); }]);
   } else phases.push(['dense input', async () => play(SECONDS * 1000)]);
-  const traceChunks = [];
-  if (GCTRACE || WORST) {
-    cdp.on('Tracing.dataCollected', (ev) => { for (const e of ev.value || []) traceChunks.push(e); });
-    await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: {
-      includedCategories: ['__metadata', 'v8', 'devtools.timeline', 'disabled-by-default-v8.gc', 'blink.user_timing', 'v8.compile', 'disabled-by-default-v8.compile'],
-      excludedCategories: ['*'] } }).catch((e) => console.log('tracing start', String(e)));
-  }
+  const stopTrace = GCTRACE || WORST ? await startBoundedDiagnosticTrace(cdp,
+    ['__metadata', 'v8', 'devtools.timeline', 'disabled-by-default-v8.gc', 'blink.user_timing',
+      'v8.compile', 'disabled-by-default-v8.compile']) : null;
   for (const [name, run] of phases) {
     await ensureFlight();
     await setPhase(name);
@@ -454,6 +460,18 @@ try {
     report.phases.push({ name, age, freezeEpisodes: freezeAfter.slice(freezeBefore), clockEnd });
   }
   hand.stop();
+  let traceChunks;
+  if (stopTrace) {
+    try {
+      const { events, bytes } = await stopTrace();
+      traceChunks = events;
+      report.traceCapture = { ok: true, events: events.length, bytes };
+    } catch (error) {
+      report.traceCapture = { ok: false, reason: error.message };
+      console.log(`no-freeze probe trace incomplete: ${error.message}`);
+      process.exitCode = 2;
+    }
+  }
   {
     const loaf = await page.evaluate(() => ({ ok: window.__nfLoafOk, frames: window.__nfLoaf || [] })).catch(() => ({ ok: 'read failed', frames: [] }));
     report.longFrames = loaf;
@@ -542,10 +560,7 @@ try {
       }
     } else console.log('cpu profile failed', JSON.stringify(res).slice(0, 200));
   }
-  if (GCTRACE || WORST) {
-    const done = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve));
-    await cdp.send('Tracing.end').catch((e) => console.log('tracing end', String(e)));
-    await Promise.race([done, new Promise((r) => setTimeout(r, 20000))]);
+  if (traceChunks) {
     const threadNames = new Map();
     for (const e of traceChunks) if (e.ph === 'M' && e.name === 'thread_name') threadNames.set(e.pid + ':' + e.tid, e.args && e.args.name);
     const gcByThread = new Map();

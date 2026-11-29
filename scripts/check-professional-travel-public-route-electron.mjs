@@ -70,12 +70,18 @@ try {
   log(`fingerprint start ${startFp.id}`);
 
   const { _electron: electron } = await loadPlaywright();
-  isolatedLaunch = createIsolatedElectronLaunch({ root: ROOT, taskId: TASK_ID_ELECTRON });
+  isolatedLaunch = createIsolatedElectronLaunch({
+    root: ROOT, taskId: TASK_ID_ELECTRON,
+    baseEnv: { ...process.env, SPACEFACE_EVIDENCE_PLAYER_STORE: '1', SPACEFACE_EVIDENCE_PLAYER_WORKER_BUNDLE: '1' },
+  });
   electronApp = await electron.launch(isolatedLaunch.options);
   processMonitor = createElectronProcessMonitor({ electronApp, childProcess: electronApp.process() });
   childProcess = processMonitor.childProcess;
   assert(childProcess, 'Electron launch must expose child process');
-  pageIssueTracker = createStrictElectronApplicationIssueTracker(electronApp);
+  pageIssueTracker = createStrictElectronApplicationIssueTracker(electronApp, {
+    playerStoreMounted: true,
+    allowCancelledMedia: true,
+  });
   log(`electron pid=${childProcess.pid || 'unknown'}`);
 
   page = await electronApp.firstWindow({ timeout: 90_000 });
@@ -104,6 +110,8 @@ try {
     expectedRootUrl: rootUrl,
     log,
     issues: pageIssueTracker,
+    requireSharedSave: true,
+    requireCommittedGate: true,
   });
 
   const pageErrors = pageIssueTracker.errors();
@@ -118,6 +126,15 @@ try {
 } catch (error) {
   primaryError = error;
   if (page && !page.isClosed()) {
+    const loading = await page.evaluate(async () => {
+      const { state, simLaneDiag } = window.SF ?? {};
+      if (!state) return null;
+      const render = state.render;
+      const { describeAuthoredUpgradeQueue } = await import('/src/render/partsLibrary.js');
+      return { mode: state.mode, tick: state.tick, epoch: render.combatActors?.epoch,
+        admission: render.authoredVisualReadiness?.(), queue: describeAuthoredUpgradeQueue(render.scene),
+        cook: render.openingCookLedger?.slice(-12), laneError: simLaneDiag()?.error };
+    }).catch(() => null);
     await page.screenshot({
       path: path.join(STAGING, 'failure-screenshot.png'),
       type: 'png',
@@ -130,6 +147,13 @@ try {
         stack: error.stack,
         phase: error.routePhase || null,
         progress: error.routeProgress || null,
+        loading,
+        route: routeResult?.pass ? {
+          launchSnapshot: routeResult.launchSnapshot,
+          continueSnapshot: routeResult.continueSnapshot,
+          returnSnapshot: routeResult.returnSnapshot,
+          returnJumpReceipts: routeResult.returnJumpReceipts,
+        } : null,
       }, null, 2)}\n`,
       'utf8',
     ).catch(() => {});
@@ -205,9 +229,12 @@ const evidence = {
   screenshots: Object.values(TRAVEL_SCREENSHOTS),
   route: {
     steps: routeResult.steps,
+    launchSnapshot: routeResult.launchSnapshot,
     jumpReceipts: routeResult.jumpReceipts,
+    returnJumpReceipts: routeResult.returnJumpReceipts,
     arrivalSnapshot: routeResult.arrivalSnapshot,
     continueSnapshot: routeResult.continueSnapshot,
+    returnSnapshot: routeResult.returnSnapshot,
   },
   cleanup: cleanupReport,
   fingerprints: { start: startFp, route: routeFp, cleanup: cleanupFp },

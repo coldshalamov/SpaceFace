@@ -65,6 +65,7 @@ export function parseGitCatFileBatch(output, requestedPaths, {
 export function readGitCatFileBatch(commit, relativePaths, {
   cwd,
   maxBlobBytes = DEFAULT_MAX_BLOB_BYTES,
+  maxOutputBytes = Infinity,
   windowsHide = true,
 } = {}) {
   const paths = Array.isArray(relativePaths) ? relativePaths : [];
@@ -78,15 +79,28 @@ export function readGitCatFileBatch(commit, relativePaths, {
     const child = spawn('git', ['cat-file', '--batch'], { cwd, windowsHide });
     const stdout = [];
     const stderr = [];
+    let stdoutBytes = 0;
     let settled = false;
     const fail = (error) => {
       if (settled) return;
       settled = true;
+      stdout.length = 0;
+      stderr.length = 0;
       try { child.kill(); } catch (_) { /* process may already have exited */ }
       reject(error instanceof Error ? error : new Error(String(error)));
     };
-    child.stdout.on('data', (chunk) => stdout.push(Buffer.from(chunk)));
-    child.stderr.on('data', (chunk) => stderr.push(Buffer.from(chunk)));
+    child.stdout.on('data', (chunk) => {
+      if (settled) return;
+      if (stdoutBytes + chunk.length > maxOutputBytes) {
+        fail(new Error(`git cat-file --batch output exceeds the ${maxOutputBytes}-byte limit`));
+        return;
+      }
+      stdoutBytes += chunk.length;
+      stdout.push(chunk);
+    });
+    child.stderr.on('data', (chunk) => {
+      if (!settled) stderr.push(chunk);
+    });
     child.stdin.on('error', fail);
     child.on('error', fail);
     child.on('close', (code, signal) => {
@@ -97,7 +111,7 @@ export function readGitCatFileBatch(commit, relativePaths, {
         return;
       }
       try {
-        const output = Buffer.concat(stdout);
+        const output = Buffer.concat(stdout, stdoutBytes);
         const bodies = parseGitCatFileBatch(output, paths, { maxBlobBytes });
         settled = true;
         resolve(bodies);

@@ -5,7 +5,7 @@
 //   node scripts/fleet/run.mjs --list            (packets and their queue status)
 //
 // Backends:
-//   devin1 | devin2 | devin3   Devin CLI, SWE-2 Max, one Windows profile each (acct1..acct3)
+//   devin1 | devin2 | devin3   Devin CLI, SWE-2.1 Max (owner 2026-11-28), one Windows profile each (acct1..acct3)
 //   sonnet1 | sonnet2          Devin CLI on acct1/acct2 with Claude Sonnet 5.5 High — frontend packets ([FE]).
 //                              Never on acct3: that account is the lead's and only its free SWE-2 is used.
 //   deepseek                   OpenCode 2.x, opencode-go/deepseek-v4.1-flash#max
@@ -113,7 +113,7 @@ const env = {
 };
 const devin = /^(?:devin([1-4])|sonnet([12]))$/.exec(backend);
 const devinAcct = devin ? (devin[1] || devin[2]) : null;
-const devinModel = devin && devin[2] ? 'claude-sonnet-5-5-high' : 'swe-2-max';
+const devinModel = devin && devin[2] ? 'claude-sonnet-5-5-high' : 'swe-2-1-max';
 if (devin) {
   cmd = BASH;
   cmdArgs = ['-lc', `devin-acct acct${devinAcct} -p "$FLEET_PROMPT" --model ${devinModel} --permission-mode dangerous --respect-workspace-trust false --export "$FLEET_EXPORT"`];

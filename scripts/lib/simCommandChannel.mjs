@@ -106,6 +106,15 @@ export function createSimCommandRing() {
     pushRpc(id, op, payload, meta) { return this.push(SIM_COMMAND_TYPES.RPC, { id, op, payload }, meta); },
     /** input.* fold from the lane layer: buffered until the next input envelope. */
     pushInputWrite(path, value) { foldBuffer.push({ path, value }); },
+    discardFlightInput() {
+      foldBuffer.length = 0;
+      let kept = 0;
+      for (const envelope of pending) {
+        if (envelope.t !== SIM_COMMAND_TYPES.INPUT && envelope.t !== SIM_COMMAND_TYPES.DOM
+            && envelope.t !== SIM_COMMAND_TYPES.CAMERA) pending[kept++] = envelope;
+      }
+      pending.length = kept;
+    },
     /**
      * Drain the wire batch. Any fold buffer that never rode an input envelope is
      * appended as a trailing writes-only INPUT envelope so it still applies this
@@ -174,7 +183,9 @@ export function applySimCommandEnvelope(env, ctx) {
         ? p.input
         : (p && p.input === null ? null : p);
       if (input) applyInput(state, input, inputOptions || {});
-      const foldCount = applyLaneInputWrites(state, p && p.writes);
+      const writes = p?.writes;
+      const foldCount = applyLaneInputWrites(state, ctx.suppressInputWrite && Array.isArray(writes)
+        ? writes.filter((write) => !ctx.suppressInputWrite(write?.path)) : writes);
       return { type: SIM_COMMAND_TYPES.INPUT, inputSeq: env.seq, inputWallMs: env.wallMs, foldCount };
     }
     case SIM_COMMAND_TYPES.BUS:

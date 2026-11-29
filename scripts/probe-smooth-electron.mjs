@@ -1,5 +1,5 @@
 // SMOOTHNESS probe (referee, 2026-11-22). Plays the DESKTOP build the way the owner does and
-// measures what he feels: presented frames, not simulation counters.
+// measures draw submission intervals and simulation timing.
 //
 //   his configuration: the player's ONE-file sim worker bundle, a 1920x1080 drawing buffer
 //   (1536x864 CSS px @1.25), his saved video settings (copied read-only; never his saves), a window
@@ -9,7 +9,7 @@
 // different GPU tier or a route that is not the fight it claims exits non-zero with no numbers.
 //
 // What is recorded, from before the run is launched (so run starts and post-pause moments count):
-//   - every presented frame (state.render.worldSubmittedFrames moving), tagged live / transition /
+//   - each observed world submission (state.render.worldSubmittedFrames moving), tagged live / transition /
 //     menu. "Live" = flight, time scale > 0, not docked, no reveal veil. A "transition" is the first
 //     3 s after the world becomes live (run start, level-up pick, shop, pause) and any frame that
 //     straddles the change;
@@ -19,15 +19,23 @@
 //   - world speed (simulation seconds per wall second), worker step times, the freeze criteria.
 // The judged window alternates 10 s segments "as he has it" (the game's own frame cap) and "cap
 // lifted" (--cap, default 60) in ONE run, so the two are measured under the same load.
-// GPU timer queries run only in a tail window after the judged one (his build has them off).
+// GPU timer queries normally run after the judged window. --gpu-pass-diagnostic instead
+// captures the first active frames and excludes the run from performance acceptance.
 //
 //   node scripts/fleet/game-lock.mjs run -- node scripts/probe-smooth-electron.mjs \
 //     --route=swarm|adventure [--round=6] [--arena=helios_core] [--hull=ship_hornet] \
 //     [--sector=sector_helios_prime] [--seed=4242] [--seconds=60] [--cap=60] [--trace] [--profile] --out=<dir>
+// --reference: foreground native-scale High quality at 60, isolated settings, pinned Foundry
+// seed and input schedule. --trace=display captures compositor events for separate inspection.
+// --display-witness=<exe>: Windows DXGI frame and pose witness for the foreground reference run.
+// --reference-tape=<json>: schedule the exact same authority inputs on each reference run.
+// --reference-worker=<js>: capture the isolated launch's worker bundle once and reuse exact bytes.
+// --gpu-frame-limit=1|2: compare bounded unfinished WebGL world submissions with a pinned tape and worker.
+// --depth-normals-replay: after measurement, compare normal sources on one paused Foundry frame.
 //
 // --profile: a sampling CPU profile of the main thread across the judged window, counted only while
 // the world is live, written as <out>/profile.txt (+ profile.json, main.cpuprofile): self, by-file,
-// inclusive and entry-point tables in ms per presented frame, for all frames and split by display
+// inclusive and entry-point tables in ms per submission, for all frames and split by expected refresh
 // refreshes taken (scripts/lib/smoothProfile.mjs). The sampler costs a few percent, so a profiled
 // run is for finding owners, not for the scoreboard.
 //
@@ -39,7 +47,7 @@
 // unfocused window it really is, printed beside them; "unfocused" judges the whole run that way
 // (the referee before 2026-11-22).
 // --census: after the judged window, a few seconds with the renderer wrapped: WebGL calls by name,
-// every draw with its owner, material, program and geometry, and the scene-graph size, per presented
+// every draw with its owner, material, program and geometry, and the scene-graph size, per submitted
 // frame (<out>/census.txt; scripts/lib/smoothCensus.mjs).
 // --eval-file=<path>: JavaScript run in the page before the route starts, for an on/off experiment
 // in the referee's own setup (a live switch, a style rule). The run is marked as an experiment.
@@ -52,46 +60,108 @@
 // table, per-pair ratios and each side's dynamic-resolution scale.
 //
 // Writes <out>/report.json (+ frames.json, loaf.json, samples.json). npm run check:smooth judges.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startBoundedDiagnosticTrace } from './lib/boundedDiagnosticTrace.mjs';
+import { requireGameLock } from './lib/gameLockOwnership.mjs';
 
+requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/probe-smooth-electron.mjs');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
   const m = a.match(/^--([^=]+)(?:=(.*))?$/);
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));
 const ROUTE = String(argv.route || 'swarm');
+const REFERENCE = argv.reference === true;
 const ROUND = Number(argv.round || 6);
 const ARENA = argv.arena ? String(argv.arena) : '';
 const HULL = argv.hull ? String(argv.hull) : '';
 const SECTOR = String(argv.sector || 'sector_helios_prime');
-const SEED = Number(argv.seed || 4242);
-const SECONDS = Number(argv.seconds || 60);
-const LIFT_CAP = Number(argv.cap ?? 60);
+const SEED = Number(argv.seed ?? (REFERENCE && ROUTE === 'swarm' ? 73311 : 4242));
+if (REFERENCE && (!Number.isSafeInteger(SEED) || SEED < 1 || SEED > 0xffffffff)) {
+  throw new RangeError('--reference requires a positive 32-bit seed');
+}
+const SECONDS = Number(argv.seconds ?? 60);
+if (!Number.isFinite(SECONDS) || SECONDS <= 0 || SECONDS > 900) {
+  throw new RangeError('--seconds must be greater than zero and at most 900');
+}
+const REFERENCE_TAPE_PATH = typeof argv['reference-tape'] === 'string'
+  ? resolve(ROOT, argv['reference-tape']) : null;
+const REFERENCE_WORKER_PATH = typeof argv['reference-worker'] === 'string'
+  ? resolve(ROOT, argv['reference-worker']) : null;
+if (argv['reference-worker'] && !(REFERENCE_WORKER_PATH && REFERENCE_TAPE_PATH)) {
+  throw new Error('--reference-worker requires a bundle file path and --reference-tape');
+}
+let referenceTape = null;
+let referenceTapeSha256 = null;
+if (REFERENCE_TAPE_PATH) {
+  if (!REFERENCE || ROUTE !== 'swarm' || statSync(REFERENCE_TAPE_PATH).size > 256 * 1024) {
+    throw new Error('--reference-tape requires a bounded tape file and the reference Swarm route');
+  }
+  referenceTape = JSON.parse(readFileSync(REFERENCE_TAPE_PATH, 'utf8'));
+  if (referenceTape?.schema !== 'spaceface.reference-input-tape.v1'
+      || referenceTape.arenaId !== 'helios_core' || referenceTape.seed !== SEED || referenceTape.wave !== ROUND
+      || !Array.isArray(referenceTape.commands) || !referenceTape.commands.length) {
+    throw new Error('Reference tape must match the requested Foundry seed and round');
+  }
+  referenceTapeSha256 = createHash('sha256').update(JSON.stringify(referenceTape)).digest('hex');
+}
+const LIFT_CAP = REFERENCE ? 0 : Number(argv.cap ?? 60);
 const SEGMENT_S = Number(argv.segment || (typeof argv.ab === 'string' ? 4 : 10));
 const TRACE = argv.trace === true || typeof argv.trace === 'string';
 // --trace=deep also records the compositor's own events and which DOM nodes had their style,
 // layout or paint invalidated and why (heavy: use short runs).
 const TRACE_DEEP = argv.trace === 'deep';
+const TRACE_DISPLAY = argv.trace === 'display';
+const ACTIVE_AUTHORED_CHUNKS = argv['active-authored-chunks'] === true;
+const DISPLAY_WITNESS = typeof argv['display-witness'] === 'string' ? resolve(ROOT, argv['display-witness']) : '';
+if (argv['display-witness'] && (!DISPLAY_WITNESS || !REFERENCE || process.platform !== 'win32')) {
+  throw new Error('--display-witness requires a Windows recorder path and --reference');
+}
+const GPU_FRAME_LIMIT = argv['gpu-frame-limit'] === undefined ? 0 : Number(argv['gpu-frame-limit']);
+if (argv['gpu-frame-limit'] !== undefined && (!(GPU_FRAME_LIMIT === 1 || GPU_FRAME_LIMIT === 2)
+    || !DISPLAY_WITNESS || !REFERENCE_WORKER_PATH)) {
+  throw new Error('--gpu-frame-limit requires 1 or 2, a display recorder, and a pinned reference worker');
+}
 const PROFILE = argv.profile === true || (typeof argv.profile === 'string' && argv.profile !== '0');
 const PROFILE_INTERVAL_US = Math.max(100, Number(argv['profile-interval'] || 500));
 const CENSUS = argv.census === true;
-const SCHEDULING = ['both', 'focused', 'unfocused'].includes(argv.scheduling) ? argv.scheduling : 'both';
+const ACTIVE_CENSUS = argv.census === 'active';
+const GPU_PASS_DIAGNOSTIC = argv['gpu-pass-diagnostic'] === true;
+const POINT_GUARD_REPLAY = argv['deck-point-guard-replay'] === true;
+const ACTIVE_CHUNKS_REPLAY = argv['active-chunks-replay'] === true;
+const DEPTH_NORMAL_REPLAY = argv['depth-normals-replay'] === true;
+const DECK_REPLAY = argv['deck-order-replay'] === true || POINT_GUARD_REPLAY || ACTIVE_CHUNKS_REPLAY;
+if (DECK_REPLAY && (!REFERENCE || ROUTE !== 'swarm' || CENSUS || ACTIVE_CENSUS || GPU_PASS_DIAGNOSTIC)) {
+  throw new Error('Frozen picture comparisons require an otherwise uninstrumented reference Swarm route');
+}
+if (ACTIVE_CENSUS && (!REFERENCE || ROUTE !== 'swarm')) {
+  throw new Error('--census=active requires the reference Swarm route');
+}
+if (DEPTH_NORMAL_REPLAY && (!REFERENCE || ROUTE !== 'swarm' || DECK_REPLAY || CENSUS || ACTIVE_CENSUS || GPU_PASS_DIAGNOSTIC)) {
+  throw new Error('Depth-normal replay requires the reference Swarm route without other draw diagnostics');
+}
+const SCHEDULING = REFERENCE ? 'focused'
+  : ['both', 'focused', 'unfocused'].includes(argv.scheduling) ? argv.scheduling : 'both';
 const UNFOCUSED_STRETCH_S = 15;
 const EVAL_FILE = typeof argv['eval-file'] === 'string' ? resolve(ROOT, argv['eval-file']) : '';
 // Groups separated by ';' are measured one after another in the same boot (the judged time is split
 // between them); names inside a group (comma list) flip together.
 const AB = typeof argv.ab === 'string'
   ? argv.ab.split(';').map((g) => g.split(',').map((x) => x.trim()).filter(Boolean)).filter((g) => g.length) : null;
+if (REFERENCE && (AB || EVAL_FILE || argv.hand || ARENA || HULL)) {
+  throw new Error('--reference uses the default Foundry arena, starter fit and fixed input. Use --seed for a held-out fixture.');
+}
 // Settle before each judged segment: long enough for a flipped switch's first frames (and dynamic
 // resolution's reaction) to fall outside the judged window.
 // --hand=turret: no held thrust (fire held, turning in place) so the fight comes to the ship. A
 // round-6 pilot holding W meets the Foundry rim and the run ends in ~20 s; an on/off measurement
 // needs minutes of the same fight.
-const TURRET = argv.hand === 'turret';
+const TURRET = REFERENCE && ROUTE === 'swarm' || argv.hand === 'turret';
 const SETTLE_MS = AB ? Number(argv['ab-settle'] || 1200) : 300;
 const WANT = { w: 1536, h: 864, dpr: 1.25 };
 const TRANSITION_S = 3;
@@ -99,7 +169,9 @@ const OUT = resolve(ROOT, String(argv.out || `.devshots/smooth/adhoc-${ROUTE}`))
 mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const { createIsolatedElectronLaunch } = await import('./lib/electronTestIsolation.mjs');
+const { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch } = await import('./lib/electronTestIsolation.mjs');
+const { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker,
+  createElectronProcessMonitor } = await import('./lib/alphaLiveBaselineElectronContracts.mjs');
 const { loadPlaywright } = await import('./lib/load-playwright.mjs');
 const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
 const { installFirstLightPromptHandler } = await import('./player-truth/routes.mjs');
@@ -107,7 +179,7 @@ const { createHand, PRESS_THROUGH_SCREENS } = await import('./lib/playHand.mjs')
 const { summarizeSmoothProfile, formatSmoothProfile, summarizeSmoothTrace, formatSmoothTrace, summarizeSmoothInvalidations, formatSmoothInvalidations, SMOOTH_PROFILE_SYNC_FN } = await import('./lib/smoothProfile.mjs');
 const { installSmoothCensus, collectSmoothCensus, formatSmoothCensus } = await import('./lib/smoothCensus.mjs');
 const processScheduling = createRequire(import.meta.url)('./lib/processScheduling.cjs');
-const { _electron: electron } = await loadPlaywright();
+const { _electron: electron } = await loadPlaywright({ disposableScratch: true });
 
 // His video settings, read-only. Only the settings profile is copied; saves are never touched.
 function readOwnerSettings() {
@@ -119,20 +191,57 @@ function readOwnerSettings() {
     return { text, video: (parsed.settings && parsed.settings.video) || null };
   } catch (_) { return null; }
 }
-const ownerSettings = readOwnerSettings();
+const ownerSettings = REFERENCE ? null : readOwnerSettings();
+
+let referenceWorker = null;
+if (REFERENCE_WORKER_PATH) {
+  const byteLimit = 96 * 1024 * 1024;
+  const reused = existsSync(REFERENCE_WORKER_PATH);
+  let bytes;
+  let sourceBuildDigest = null;
+  if (reused) {
+    if (statSync(REFERENCE_WORKER_PATH).size > byteLimit) throw new RangeError('Reference worker bundle exceeds the byte limit');
+    bytes = readFileSync(REFERENCE_WORKER_PATH);
+  } else {
+    const { createDevSimWorkerBundleProvider } = await import('./lib/devSimWorkerBundle.mjs');
+    const bundle = await createDevSimWorkerBundleProvider({ root: ROOT }).getBundle();
+    bytes = bundle.bytes;
+    sourceBuildDigest = bundle.digest;
+  }
+  if (!(bytes.length > 0 && bytes.length <= byteLimit)) throw new RangeError('Invalid reference worker bundle size');
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  if (!reused) {
+    mkdirSync(dirname(REFERENCE_WORKER_PATH), { recursive: true });
+    writeFileSync(REFERENCE_WORKER_PATH, bytes, { flag: 'wx' });
+  }
+  referenceWorker = { digest, sourceBuildDigest, bytes: bytes.length, reused };
+}
 
 const launch = createIsolatedElectronLaunch({ root: ROOT, taskId: `smooth-${ROUTE}`, timeout: 180000, baseEnv: {
   ...process.env,
-  SPACEFACE_EVIDENCE_SHOW_INACTIVE: '1',
-  SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: '1',
+  ...(REFERENCE ? { SPACEFACE_TEST_VISIBLE: '1', SPACEFACE_EVIDENCE_HIDE_WINDOW: '0' } : {}),
+  SPACEFACE_EVIDENCE_SHOW_INACTIVE: REFERENCE ? '0' : '1',
+  SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: REFERENCE ? '0' : '1',
   SPACEFACE_EVIDENCE_PLAYER_WORKER_BUNDLE: '1',
+  SPACEFACE_EVIDENCE_PINNED_WORKER_BUNDLE: REFERENCE_WORKER_PATH ?? '',
   SPACEFACE_EVIDENCE_CONTENT_SIZE: `${WANT.w}x${WANT.h}`,
 } });
 
 const report = { schema: 'spaceface.smooth.v1', route: ROUTE, round: ROUTE === 'swarm' ? ROUND : null,
   arena: ARENA || null, hull: HULL || null, sector: ROUTE === 'adventure' ? SECTOR : null,
-  seconds: SECONDS, liftCap: LIFT_CAP, errors: [], notes: [] };
+  seconds: SECONDS, liftCap: LIFT_CAP, reference: REFERENCE,
+  frameEvidence: 'world draw submissions sampled by requestAnimationFrame',
+  errors: [], notes: [] };
+if (referenceWorker) report.referenceWorker = referenceWorker;
+if (GPU_PASS_DIAGNOSTIC || ACTIVE_CENSUS || DECK_REPLAY || DEPTH_NORMAL_REPLAY) {
+  report.diagnostic = DEPTH_NORMAL_REPLAY ? 'frozen-depth-normals' : ACTIVE_CHUNKS_REPLAY ? 'frozen-active-authored-chunks'
+    : POINT_GUARD_REPLAY ? 'frozen-deck-point-guard' : DECK_REPLAY ? 'frozen-deck-order'
+    : ACTIVE_CENSUS ? 'active-draw-census' : 'gpu-pass-diagnostic';
+  report.acceptanceEligible = false;
+}
 let app = null;
+let displayWitness = null;
+let ownedRuntime = null;
 const fail = (why) => { const e = new Error(why); e.smoothAssert = true; throw e; };
 const pct = (values, p) => {
   const a = values.filter(Number.isFinite).sort((x, y) => x - y);
@@ -146,26 +255,78 @@ function cpuTimes() {
 
 try {
   app = await electron.launch(launch.options);
+  ownedRuntime = { electronApp: app };
+  ownedRuntime.childProcess = app.process();
+  ownedRuntime.processMonitor = createElectronProcessMonitor(ownedRuntime);
   const page = await app.firstWindow({ timeout: 180000 });
+  ownedRuntime.page = page;
+  const canonicalUrlTracker = createElectronCanonicalUrlTracker(page, { bootstrapTimeoutMs: 90_000, allowAnyLoopbackPort: true });
+  ownedRuntime.canonicalUrlTracker = canonicalUrlTracker;
+  ownedRuntime.rootUrl = assertIsolatedElectronRootUrl(await canonicalUrlTracker.waitForCanonicalRoot(90_000));
   installCspSafePlaywrightPolling(page);
   await installFirstLightPromptHandler(page, () => {});
   page.on('pageerror', (e) => { if (report.errors.length < 30) report.errors.push(String(e.message || e).slice(0, 300)); });
   await page.waitForLoadState('domcontentloaded', { timeout: 180000 });
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 240000 });
-  await page.evaluate((settingsText) => {
+  await page.evaluate(async ({ settingsText, reference }) => {
+    if (reference) {
+      const { applyQualityPreset } = await import('/src/render/adaptiveQuality.js');
+      const settings = { video: { ...window.SF.state.settings.video }, gameplay: { gameSpeed: 1 } };
+      applyQualityPreset(settings, 'high');
+      Object.assign(settings.video, { frameCap: 60, vsync: true, renderScale: 1, dynamicResolution: false });
+      localStorage.setItem('sf.settings.profile.v1', JSON.stringify({ version: 1, settings }));
+    }
     try {
       sessionStorage.setItem('sf.cinematicSeen', '1');
       if (settingsText) localStorage.setItem('sf.settings.profile.v1', settingsText);
     } catch { /* storage gated */ }
-  }, ownerSettings ? ownerSettings.text : null);
+  }, { settingsText: ownerSettings?.text ?? null, reference: REFERENCE });
+  if (referenceTape) {
+    // Attach the tape to the one production worker initialization. The shipped scenario
+    // document keeps its normal schema, validation and content identity.
+    await page.addInitScript((tape) => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (message, ...options) {
+        if (message?.kind === 'init' && message.profile === 'production' && message.clockMode === 'worker-local') {
+          Worker.prototype.postMessage = post;
+          message = { ...message, referenceInputTape: tape };
+          globalThis.__smReferenceTapeSent = true;
+        }
+        return Reflect.apply(post, this, [message, ...options]);
+      };
+    }, referenceTape);
+    report.referenceTape = { sha256: referenceTapeSha256, commands: referenceTape.commands.length,
+      lastRelativeTick: referenceTape.commands.at(-1).tick, physicalInput: false };
+  }
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 240000 });
-  await page.waitForFunction(() => typeof window.SF.simLaneDiag === 'function', null, { timeout: 240000 });
+  await page.waitForFunction(() => (window.SF?.state && window.SF?.bus)
+    || document.querySelector('.sf-state[data-failure-message]'), null, { timeout: 240000 });
+  const bootFailure = await page.evaluate(() => document.querySelector('.sf-state[data-failure-message]')?.dataset.failureMessage);
+  if (bootFailure) fail(`The game reported a boot failure (${bootFailure})`);
+  await page.waitForFunction(() => typeof window.SF.simLaneDiag === 'function'
+    || (window.SF.ctx?.simLane === 'main' && document.getElementById('boot-overlay')?.style.display === 'none'),
+  null, { timeout: 240000 });
+  if (!await page.evaluate(() => typeof window.SF.simLaneDiag === 'function')) fail('The native launch fell back to the local simulation');
+  if (referenceTape && !await page.evaluate(() => globalThis.__smReferenceTapeSent === true)) {
+    fail('The production worker did not receive the input tape');
+  }
+  if (ACTIVE_AUTHORED_CHUNKS) {
+    await page.evaluate(() => { (globalThis.__sfRfx ||= {}).activeAuthoredChunks = true; });
+    report.activeAuthoredChunks = true;
+  }
   const readVideo = () => page.evaluate(() => { const v = (window.SF.state.settings && window.SF.state.settings.video) || {}; return { qualityMode: v.qualityMode, qualityPreset: v.qualityPreset, frameCap: v.frameCap, renderScale: v.renderScale, dynamicResolution: v.dynamicResolution, bloom: v.bloom, shadows: v.shadows, pixelRatioCap: v.pixelRatioCap, vsync: v.vsync }; });
   const bootVideo = await readVideo();
   const cdp = await page.context().newCDPSession(page);
-  // The window is never activated; tell the page it has focus, as a player's window does.
-  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+  // The ordinary probe keeps its inactive window. The reference route uses actual focus.
+  if (REFERENCE) {
+    await app.evaluate(({ BrowserWindow }, fullScreen) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      window.show();
+      if (fullScreen) window.setFullScreen(true);
+      window.focus();
+    }, Boolean(DISPLAY_WITNESS));
+    await page.waitForFunction(() => document.hasFocus() && document.visibilityState === 'visible', null, { timeout: 15000 });
+  } else await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
   await cdp.send('Performance.enable').catch(() => {});
   if (EVAL_FILE) {
     // An experiment: run the file's JavaScript in the page (through the debugger, so the page's
@@ -199,10 +360,11 @@ try {
     } catch (_) { return null; }
   }).catch(() => null);
   if (!report.realm.workerBundleDigest) fail('this launch is not running the player\'s bundled sim worker (no bundle digest)');
+  if (referenceWorker && report.realm.workerBundleDigest !== referenceWorker.digest) fail('The server worker differs from the saved bundle');
   console.log('realm', JSON.stringify(report.realm));
 
   // ---- recorder: installed BEFORE the run is launched ----
-  await page.evaluate(() => {
+  await page.evaluate((gpuDiagnosticMs) => {
     const N = 90000;
     const R = { n: 0, t: new Float64Array(N), tn: new Float64Array(N), scr: new Uint8Array(N), pres: new Uint32Array(N), flags: new Uint8Array(N), cb: new Float32Array(N),
       rnd: new Float32Array(N), ui: new Float32Array(N), sim: new Float64Array(N), poseClockFrames: 0,
@@ -212,8 +374,103 @@ try {
     const renderOwner = window.SF.registry?.get('render');
     const live = () => S.mode === 'flight' && S.timeScale > 0 && !(S.ui && S.ui.docked === true)
       && !(S.render && S.render.flightVeilHoldsSim === true);
+    const gpuBoundary = () => ({
+      pageMs: performance.now(), tick: S.tick, simTime: S.simTime,
+      worldSubmittedFrames: S.render.worldSubmittedFrames ?? null,
+      mode: S.mode, phase: S.run?.phase ?? null, wave: S.run?.wave ?? null,
+    });
+    R.startGpuCapture = () => {
+      const g = S.render.gpuTimers;
+      if (!g?.setEnabled) return null;
+      if (renderOwner) {
+        renderOwner._lastTimedPostRoute = null;
+        renderOwner._lastGpuTimingPolicy = null;
+      }
+      const enabledBefore = g.enabled;
+      g.reset();
+      if (!g.setEnabled(true)) return null;
+      const start = gpuBoundary();
+      let routeEvidence;
+      const sampleRoute = () => {
+        if (renderOwner?._lastTimedPostRoute || !routeEvidence) {
+          routeEvidence = {
+            activePath: renderOwner?._lastRenderPath ?? null,
+            timedPath: renderOwner?._lastTimedPostRoute ?? null,
+            timerPolicy: renderOwner?._lastGpuTimingPolicy ?? null,
+            graphAvailable: !!renderOwner?._renderGraph,
+            configuredDynamicResolution: S.settings?.video?.dynamicResolution ?? null,
+            dynamicResolutionEnabled: S.render.dynResEnabled ?? null,
+            dynamicResolutionEligible: S.render.dynResEligible ?? null,
+            gpuGovernorArmed: renderOwner?._gpuDrsArmed ?? null,
+          };
+        }
+      };
+      const snapshot = (end, reason, drain) => {
+        sampleRoute();
+        const rep = g.getReport();
+        const passes = {};
+        for (const [key, value] of Object.entries(rep.passes || {})) {
+          if (value.samples > 0) passes[key] = { avg: +value.avg.toFixed(2), max: +value.max.toFixed(2), samples: value.samples };
+        }
+        return { status: rep.status, captureValid: rep.captureValid, routeEvidence,
+          queryCounts: rep.queryCounts, passes, start, end, reason, drain };
+      };
+      const reset = g.reset;
+      let finishing;
+      let interrupted;
+      const finish = (reason) => {
+        if (finishing) return finishing;
+        const end = gpuBoundary();
+        finishing = (async () => {
+          const drain = await g.drainPending({ maxPolls: 60, timeoutMs: 250 });
+          if (gpuDiagnosticMs) g.reset = reset;
+          const result = interrupted ?? snapshot(end, reason, drain);
+          g.setEnabled(enabledBefore);
+          return result;
+        })();
+        return finishing;
+      };
+      if (gpuDiagnosticMs) {
+        g.reset = (...args) => {
+          // Teardown may reset synchronously between callbacks. Take the final
+          // available sample before it destroys queries, and mark any loss.
+          interrupted ??= snapshot(gpuBoundary(), 'timer-reset', null);
+          void finish('timer-reset');
+          return reset(...args);
+        };
+      }
+      return { start, sampleRoute, finish };
+    };
+    let activeGpu;
     const loop = (now) => {
       if (!R.on) return;
+      const combatReady = S.run?.kind !== 'survival' || (S.run.phase === 'active' && S.tick >= 150);
+      if (gpuDiagnosticMs && R.gpuDiagnosticArmed && combatReady && live() && Number.isFinite(S.render?.firstPlayableFrameAt)) {
+        R.gpuDiagnosticArmed = false;
+        const capture = R.startGpuCapture();
+        activeGpu = capture;
+        R.finishGpuDiagnostic = () => capture?.finish('probe-end') ?? { status: 'unavailable' };
+      }
+      if (activeGpu) {
+        activeGpu.sampleRoute();
+        const boundary = gpuBoundary();
+        const phaseChanged = boundary.phase !== activeGpu.start.phase || boundary.wave !== activeGpu.start.wave;
+        if (!live() || phaseChanged || boundary.pageMs - activeGpu.start.pageMs >= gpuDiagnosticMs) {
+          void activeGpu.finish(!live() || phaseChanged ? 'active-phase-ended' : 'diagnostic-window-ended');
+          activeGpu = null;
+        }
+      }
+      if (R.referenceArmed && live() && Number.isFinite(S.render?.firstPlayableFrameAt)) {
+        R.referenceArmed = false;
+        R.seg = 1;
+        const player = S.entities.get(S.playerId);
+        void window.__smStartReference({
+          pageMs: performance.now(), firstPlayableFrameAt: S.render.firstPlayableFrameAt,
+          tick: S.tick, simTime: S.simTime, worldSeed: S.meta?.seed ?? null, wave: S.run?.wave ?? null,
+          playerId: S.playerId, position: player?.pos ? { x: player.pos.x, z: player.pos.z } : null,
+          rotation: player?.rot ?? null, entities: S.entities.size,
+        });
+      }
       const i = R.n;
       if (i < N) {
         R.t[i] = now;
@@ -267,9 +524,24 @@ try {
         sim: pt && pt.active ? pt.simTime : S.simTime, cap: (S.render && S.render.frameCap) || 0,
         pw: pw ? pw.index : null, workP50: pw ? pw.workMsP50 : null, workP95: pw ? pw.workMsP95 : null,
         stepP50: pw ? pw.stepMsP50 : null, stepP95: pw ? pw.stepMsP95 : null, screens: (S.ui && S.ui.screenStack && S.ui.screenStack.length) || 0,
+        authoritativeTiming: pw?.completeStepSamples == null ? null : {
+          timeOriginMs: pw.timeOriginMs, fromMs: pw.startedAtMs, toMs: pw.endedAtMs, wallMs: pw.wallMs,
+          samples: pw.completeStepSamples, p50: pw.completeStepMsP50, p95: pw.completeStepMsP95,
+          p99: pw.completeStepMsP99, max: pw.completeStepMsMax,
+          budgetMs: pw.completeStepBudgetMs, overBudget: pw.completeStepOverBudget,
+          unpublished: pw.unpublishedSteps, sampleLimit: pw.timingSampleLimit,
+          truncated: pw.timingWindowTruncated === 1,
+          keepaliveSamples: pw.keepaliveSamples, keepaliveP95: pw.keepaliveMsP95,
+          projectionSamples: pw.projectionSamples, projectionP95: pw.projectionMsP95,
+        },
         dyn: S.render && Number.isFinite(S.render.dynResScale) ? S.render.dynResScale : null };
       if (window.__smAb) { const d = window.__THREE_GAME_DIAGNOSTICS__; row.calls = d && d.info ? d.info.calls : null; }
       if (k++ % 10 === 0) {
+        row.flightStep = c.flightStep ?? g?.flightStep ?? null;
+        row.laneError = g?.error ?? null;
+        row.outcomeProducer = c.requiredOutcomes ?? null;
+        row.combatDrawPackets = g?.combatDrawPackets ?? null;
+        row.foreground = document.hasFocus() && document.visibilityState === 'visible';
         let hostile = 0;
         try { for (const e of S.entities.values()) if (e && e.type === 'ship' && e.id !== S.playerId && e.alive !== false) hostile++; } catch (_) {}
         row.ships = hostile; row.ents = S.entities && S.entities.size;
@@ -282,7 +554,7 @@ try {
       }
       R.samples.push(row);
     }, 50);
-  });
+  }, GPU_PASS_DIAGNOSTIC ? Math.min(3000, SECONDS * 1000) : 0);
 
   // ---- how fast is this thread right now? A fixed arithmetic loop, timed on the main thread at the
   // menu (machine nearly idle) and again in the fight. A fight figure well under the menu figure
@@ -299,67 +571,105 @@ try {
   // ---- start the route on the game's own launch seam (Electron forbids query strings) ----
   const launchRoute = async () => {
     if (ROUTE === 'swarm') {
-      return page.evaluate(async ([round, arena, hull]) => {
+      return page.evaluate(async ([round, arena, hull, fixtureSeed]) => {
         const { swarmStartAtRound, swarmArcadeSeedFor } = await import('/src/data/swarmLadder.js');
         const L = await import('/src/ui/crucibleLaunch.js');
         const { SWARM_RULESET } = await import('/src/data/swarmMode.js');
         const start = swarmStartAtRound(String(round));
         const arenaId = (arena && L.crucibleArenaIdForName(arena)) || L.CRUCIBLE_ARENA_ID;
-        const args = { seed: swarmArcadeSeedFor(arenaId) || L.freshSeed(), arenaId, ruleset: SWARM_RULESET, startWave: start.startWave };
+        const seed = fixtureSeed ?? (swarmArcadeSeedFor(arenaId) || L.freshSeed());
+        const args = { seed, arenaId, ruleset: SWARM_RULESET, startWave: start.startWave };
         const setup = hull ? L.crucibleHullSetupFor({ hullId: hull, ...args }) : L.crucibleSetupFor({ starterId: L.CRUCIBLE_DEFAULT_STARTER_ID, ...args });
         if (!setup.ok) return { ok: false, issues: (setup.issues || []).map((i) => i.message) };
         const access = window.SF.state.settings && window.SF.state.settings.accessibility;
         if (access) access.firstLightOffered = true;
+        if (fixtureSeed != null) window.__sm.referenceArmed = true;
         L.requestCrucibleRun(window.SF.bus, setup, SWARM_RULESET);
-        return { ok: true, wave: start.startWave, arenaId };
-      }, [ROUND, ARENA, HULL]).catch((e) => ({ ok: false, error: String(e).slice(0, 200) }));
+        return { ok: true, wave: start.startWave, arenaId, seed: setup.value.seed,
+          hull: setup.value.hullId, loadout: setup.value.loadout };
+      }, [ROUND, ARENA, HULL, REFERENCE ? SEED : null]).catch((e) => ({ ok: false, error: String(e).slice(0, 200) }));
     }
-    return page.evaluate(async ([sector, seed]) => {
+    return page.evaluate(async ([sector, seed, reference]) => {
       const { applyDevSectorJump } = await import('/src/systems/devSectorJump.js');
+      if (reference) window.__sm.referenceArmed = true;
       const r = await applyDevSectorJump({ searchParams: new URLSearchParams(`sector=${sector}&seed=${seed}`),
         state: window.SF.state, bus: window.SF.bus, registry: window.SF.registry });
-      return { ok: !!r.launched || !!r.targetSectorId, ...r };
-    }, [SECTOR, SEED]).catch((e) => ({ ok: false, error: String(e).slice(0, 200) }));
+      return { ok: !!r.launched || !!r.targetSectorId, seed, ...r };
+    }, [SECTOR, SEED, REFERENCE]).catch((e) => ({ ok: false, error: String(e).slice(0, 200) }));
   };
-  const t0 = Date.now();
-  if (ROUTE === 'swarm') {
-    await page.waitForFunction(() => {
-      const ui = window.SF.registry && window.SF.registry.get && window.SF.registry.get('ui');
-      const m = ui && (ui.screenManager || ui.manager);
-      return !!(m && typeof m.hasScreen === 'function' && m.hasScreen('crucibleDraft'));
-    }, null, { timeout: 120000 }).catch(() => {});
-  }
-  report.launch = await launchRoute();
-  console.log('launch', JSON.stringify(report.launch));
-  if (!report.launch || report.launch.ok === false) fail(`route did not launch: ${JSON.stringify(report.launch)}`);
   const isLive = () => page.evaluate(() => {
     const s = window.SF.state;
     return s.mode === 'flight' && Number.isFinite(s.render && s.render.firstPlayableFrameAt) && s.timeScale > 0;
   }).catch(() => false);
-  for (;;) {
-    if (await isLive()) break;
-    await page.evaluate(PRESS_THROUGH_SCREENS).catch(() => {});
-    if (Date.now() - t0 > 300000) {
-      await page.screenshot({ path: join(OUT, 'no-flight.png') }).catch(() => {});
-      fail(`no live flight after 300 s (mode ${await page.evaluate(() => window.SF.state.mode).catch(() => '?')})`);
+  const beginRoute = async (referenceStarted = null, confirmForeground = null) => {
+    const t0 = Date.now();
+    if (ROUTE === 'swarm') {
+      await page.waitForFunction(() => {
+        const ui = window.SF.registry && window.SF.registry.get && window.SF.registry.get('ui');
+        const m = ui && (ui.screenManager || ui.manager);
+        return !!(m && typeof m.hasScreen === 'function' && m.hasScreen('crucibleDraft'));
+      }, null, { timeout: 120000 }).catch(() => {});
     }
-    await sleep(500);
-  }
-  report.loadS = +((Date.now() - t0) / 1000).toFixed(1);
+    if (GPU_PASS_DIAGNOSTIC) await page.evaluate(() => { window.__sm.gpuDiagnosticArmed = true; });
+    await confirmForeground?.();
+    report.launch = await launchRoute();
+    console.log('launch', JSON.stringify(report.launch));
+    if (!report.launch || report.launch.ok === false) fail(`route did not launch: ${JSON.stringify(report.launch)}`);
+    while (!(referenceStarted ? report.inputFixture : await isLive())) {
+      await page.evaluate(PRESS_THROUGH_SCREENS).catch(() => {});
+      if (Date.now() - t0 > 300000) {
+        await page.screenshot({ path: join(OUT, 'no-flight.png') }).catch(() => {});
+        fail(`no live flight after 300 s (mode ${await page.evaluate(() => window.SF.state.mode).catch(() => '?')})`);
+      }
+      if (referenceStarted) {
+        const failure = await Promise.race([referenceStarted, sleep(500)]);
+        if (failure) throw failure;
+      } else await sleep(500);
+    }
+    report.loadS = +((Date.now() - t0) / 1000).toFixed(1);
+  };
+  if (!REFERENCE) await beginRoute();
 
   // ---- assert the configuration before a single number is judged ----
-  report.config = await page.evaluate(() => {
+  const readFlightConfig = () => page.evaluate(() => {
     const S = window.SF.state; const v = (S.settings && S.settings.video) || {};
     const r = S.render && S.render.renderer;
-    return { gpu: S.render.gpu || null, canvas: r && r.domElement ? [r.domElement.width, r.domElement.height] : null,
+    return { gpu: S.render.gpu || null, backend: r?.backend?.constructor?.name ?? r?.constructor?.name ?? null,
+      focused: document.hasFocus(), visibility: document.visibilityState, renderGraphUnavailable: S.render.renderGraphUnavailable === true,
+      canvas: r && r.domElement ? [r.domElement.width, r.domElement.height] : null,
       pixelRatio: r && r.getPixelRatio ? r.getPixelRatio() : null, frameCap: S.render.frameCap, displayHz: S.render.displayHz || null,
       video: { qualityMode: v.qualityMode, qualityPreset: v.qualityPreset, frameCap: v.frameCap, renderScale: v.renderScale,
-        dynamicResolution: v.dynamicResolution, bloom: v.bloom, shadows: v.shadows, pixelRatioCap: v.pixelRatioCap, vsync: v.vsync },
+        dynamicResolution: v.dynamicResolution, bloom: v.bloom, shadows: v.shadows, pixelRatioCap: v.pixelRatioCap, vsync: v.vsync,
+        renderGraph: v.renderGraph, particleQuality: v.particleQuality, postFx: v.postFx, nocturne: v.nocturne,
+        engineTrails: v.engineTrails, energyMaterials: v.energyMaterials },
       gpuTimersOn: !!(S.render.gpuTimers && S.render.gpuTimers.getCapability && S.render.gpuTimers.getCapability().enabled) };
   });
+  report.config = await readFlightConfig();
   console.log('config', JSON.stringify(report.config));
-  if (!report.config.gpu || report.config.gpu.tier !== 'integrated') fail(`GPU tier is ${report.config.gpu && report.config.gpu.tier}, his is integrated`);
-  if (ownerSettings && ownerSettings.video) {
+  if (!REFERENCE && report.config.gpu?.tier !== 'integrated') fail(`GPU tier is ${report.config.gpu?.tier}, his is integrated`);
+  const validateReferenceConfig = () => {
+    if (report.config.gpu?.tier !== 'integrated') fail(`reference GPU tier is ${report.config.gpu?.tier}, expected integrated`);
+    const expected = { qualityMode: 'manual', qualityPreset: 'high', frameCap: 60, renderScale: 1, dynamicResolution: false,
+      bloom: true, shadows: true, vsync: true, renderGraph: true, particleQuality: 'high', postFx: true,
+      nocturne: true, engineTrails: true, energyMaterials: true };
+    const mismatches = Object.entries(expected).filter(([key, value]) => report.config.video[key] !== value);
+    if (mismatches.length) fail(`reference video settings differ: ${JSON.stringify(mismatches)}`);
+    if (report.config.canvas?.join('x') !== '1920x1080' || report.config.pixelRatio !== WANT.dpr || report.config.frameCap !== 60) {
+      fail(`reference drawing buffer, pixel ratio or effective cap differs: ${JSON.stringify(report.config)}`);
+    }
+    if (!report.config.focused || report.config.visibility !== 'visible') fail('reference window must be focused and visible');
+    if (report.config.renderGraphUnavailable) fail('reference render graph is unavailable');
+    report.config.ownerSettings = 'isolated reference profile';
+  };
+  if (REFERENCE) {
+    report.config.panel = await app.evaluate(({ BrowserWindow, screen }) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      const display = screen.getDisplayMatching(window.getBounds());
+      return { width: Math.round(display.size.width * display.scaleFactor),
+        height: Math.round(display.size.height * display.scaleFactor),
+        scaleFactor: display.scaleFactor, nominalHz: display.displayFrequency ?? null };
+    });
+  } else if (ownerSettings && ownerSettings.video) {
     for (const k of ['qualityMode', 'qualityPreset', 'frameCap', 'renderScale', 'dynamicResolution', 'bloom', 'shadows']) {
       if (ownerSettings.video[k] !== undefined && bootVideo[k] !== ownerSettings.video[k]) {
         // Not a refusal: on integrated graphics with the Auto policy the renderer itself applies the
@@ -400,7 +710,7 @@ try {
   const vp = { w: WANT.w, h: WANT.h };
   const hand = createHand(cdp, vp);
   if (ROUTE === 'adventure') hand.setAim(() => ({ x: vp.w * 0.86, y: vp.h * 0.5 })); // fly one way: out across the sector edge
-  hand.start();
+  if (!REFERENCE) hand.start();
   // --ab: every switch of every group is set (the active group to on/off, the others ON, the
   // shipped game); returns the page clock so segments can be matched to frames.
   const setSeg = (seg, cap, abOn = null, abGroup = 0) => page.evaluate(([s, c, groups, on, g]) => {
@@ -440,16 +750,14 @@ try {
       await sleep(200);
     } catch (e) { report.notes.push(`profile could not start: ${String(e).slice(0, 120)}`); }
   }
-  const cpu0 = cpuTimes();
+  let cpu0 = REFERENCE ? null : cpuTimes();
   await app.evaluate(({ app: a }) => a.getAppMetrics().length).catch(() => 0);
-  const judgedEnd = Date.now() + SECONDS * 1000;
-  // 'As he has it' is whatever the game holds when the fight starts (it may have set a cap itself).
-  const ownerCap = Number.isFinite(report.config.video.frameCap) ? report.config.video.frameCap : 0;
   const segments = [];
   const speedSamples = [];
-  let pauseDone = false; let relaunches = 0; let notFlying = 0;
-  const pauseAt = Date.now() + SECONDS * 1000 * 0.42;
-  const playing = (async () => {
+  let relaunches = 0;
+  const playTape = async (inputStart, judgedEnd) => {
+    let pauseDone = false; let notFlying = 0;
+    const pauseAt = inputStart + SECONDS * 1000 * 0.42;
     let beat = 0;
     while (Date.now() < judgedEnd) {
       const phase = beat % 6;
@@ -458,11 +766,20 @@ try {
         if (phase === 1 || phase === 2) hand.down('KeyA'); else hand.up('KeyA');
         if (phase === 3) hand.down('KeyD'); else hand.up('KeyD');
       }
-      hand.trigger(phase !== 4);
-      if (phase === 2) hand.tap(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'][Math.floor(beat / 6) % 5]);
+      const fire = phase !== 4 && (!REFERENCE || ROUTE !== 'swarm' || phase !== 5);
+      hand.trigger(fire);
+      const powerKey = phase === 2 ? ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'][Math.floor(beat / 6) % 5] : null;
+      if (powerKey) hand.tap(powerKey);
       if (phase === 5 && ROUTE !== 'adventure') hand.releaseAll();
+      if (REFERENCE) report.inputFixture.beats.push({
+        beat, atMs: Date.now() - inputStart, thrust: !TURRET,
+        turn: ROUTE === 'swarm' ? [0, -1, -1, 1, 0, 0][phase] : 0,
+        fire, powerKey,
+      });
       beat++;
-      await sleep(Math.min(1200, Math.max(0, judgedEnd - Date.now())));
+      const beatEnd = REFERENCE ? Math.min(inputStart + beat * 1200, judgedEnd) : judgedEnd;
+      await sleep(Math.min(1200, Math.max(0, beatEnd - Date.now())));
+      if (REFERENCE) continue;
       // One deliberate pause and resume (Esc, two seconds, Esc), like a player checking something.
       if (!pauseDone && Date.now() >= pauseAt && await isLive()) {
         pauseDone = true;
@@ -502,23 +819,161 @@ try {
       }
     }
     hand.releaseAll();
-  })();
-  if (TRACE) {
-    report.__trace = [];
-    cdp.on('Tracing.dataCollected', (ev) => { for (const e of ev.value || []) report.__trace.push(e); });
-    await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: {
-      includedCategories: ['__metadata', 'toplevel', 'devtools.timeline', 'v8', 'disabled-by-default-v8.gc', 'gpu', 'viz', 'blink.user_timing',
-        ...(TRACE_DEEP ? ['cc', 'disabled-by-default-devtools.timeline.invalidationTracking'] : [])],
-      excludedCategories: ['*'] } }).catch((e) => console.log('tracing start', String(e)));
+  };
+  let stopTrace;
+  let traceSyncPageMs;
+  const startTrace = async () => {
+    stopTrace = await startBoundedDiagnosticTrace(cdp, [
+      '__metadata', 'toplevel', 'devtools.timeline', 'v8', 'disabled-by-default-v8.gc',
+      'gpu', 'viz', 'blink.user_timing',
+      ...(TRACE_DEEP ? ['cc', 'disabled-by-default-devtools.timeline.invalidationTracking'] : []),
+    ]);
     // A named mark at a known page time ties the trace clock to the page clock.
     const mark = await cdp.send('Runtime.evaluate', { returnByValue: true, expression: "performance.mark('__smTraceSync').startTime" }).catch(() => null);
-    report.__traceSyncPageMs = mark && mark.result ? Number(mark.result.value) : NaN;
+    traceSyncPageMs = mark && mark.result ? Number(mark.result.value) : NaN;
+  };
+  let inputStart;
+  let judgedEnd;
+  let playing;
+  let referenceMetricsStart;
+  let displayTrace;
+  const startPlaying = () => {
+    if (TRACE_DISPLAY) {
+      displayTrace = import('./lib/chromiumDisplayTrace.mjs')
+        .then(({ startChromiumDisplayTrace }) => startChromiumDisplayTrace(cdp, {
+          out: OUT, durationMs: Math.max(250, Math.min(6000, SECONDS * 1000)),
+        }))
+        .catch(error => {
+          report.displayTrace = { ok: false, reason: String(error?.message || error) };
+          return null;
+        });
+    }
+    inputStart = Date.now();
+    judgedEnd = inputStart + SECONDS * 1000;
+    playing = referenceTape ? sleep(SECONDS * 1000) : playTape(inputStart, judgedEnd);
+  };
+  if (REFERENCE) {
+    if (TRACE && !TRACE_DISPLAY) await startTrace();
+    let displayActivator;
+    if (DISPLAY_WITNESS) {
+      const { armSmoothDisplayWitness } = await import('./lib/smoothDisplayWitness.mjs');
+      const hwnd = await app.evaluate(({ BrowserWindow }) => {
+        const window = BrowserWindow.getAllWindows()[0];
+        window.setAlwaysOnTop(true);
+        window.show();
+        window.focus();
+        const handle = window.getNativeWindowHandle();
+        return `0x${handle.readBigUInt64LE().toString(16)}`;
+      });
+      const { OwnedNativeWindowActivator } = await import('./lib/performanceLifecycleProbe.mjs');
+      displayActivator = await OwnedNativeWindowActivator.create(app.process(), {
+        label: 'reference game', nativeWindowHandle: BigInt(hwnd).toString(),
+      });
+      try {
+        report.displayForeground = await displayActivator.activate();
+        displayWitness = await armSmoothDisplayWitness(page, { exe: DISPLAY_WITNESS, hwnd, out: OUT, seconds: SECONDS });
+      } catch (error) {
+        await displayActivator.close();
+        throw error;
+      }
+    }
+    if (GPU_FRAME_LIMIT) {
+      const { installGpuFrameAdmissionProbe } = await import('./lib/gpuFrameAdmissionProbe.mjs');
+      const installed = await page.evaluate(installGpuFrameAdmissionProbe, { maxOutstanding: GPU_FRAME_LIMIT });
+      report.gpuFrameAdmission = { installed };
+      if (!installed?.installed) fail(`GPU frame admission did not install (${installed?.reason ?? 'unknown'})`);
+    }
+    let signalStarted;
+    let starting = false;
+    const referenceStarted = new Promise((resolve) => { signalStarted = resolve; });
+    await page.exposeFunction('__smStartReference', async (start) => {
+      if (playing || starting) return;
+      starting = true;
+      let startBoundary = 'first playable frame callback';
+      try {
+        if (displayActivator) {
+          report.displayForegroundAtFlight = await displayActivator.activate();
+          start.firstPlayableCallbackMs = start.pageMs;
+          start.pageMs = await page.evaluate(() => performance.now());
+          startBoundary = 'first playable frame with native foreground confirmed';
+        }
+      } catch (error) {
+        signalStarted(error);
+        return;
+      }
+      report.inputFixture = referenceTape ? { start, startBoundary,
+        clock: 'authoritative gameplay tick', tapeSha256: referenceTapeSha256, beats: [] }
+        : { start, startBoundary,
+        approach: ROUTE === 'swarm' ? 'turn-in-place' : 'forward',
+        aim: ROUTE === 'swarm' ? 'orbiting cursor from a fresh hand clock' : 'fixed sector-edge aim',
+        cadenceMs: 1200, clock: 'wall time', beats: [] };
+      if (!referenceTape) hand.start();
+      startPlaying();
+      cpu0 = cpuTimes();
+      referenceMetricsStart = metrics();
+      signalStarted();
+    });
+    try {
+      await beginRoute(referenceStarted, displayActivator ? async () => {
+        report.displayForegroundAtLaunch = await displayActivator.activate();
+      } : null);
+    } finally {
+      await displayActivator?.close();
+    }
+    report.config = { ...await readFlightConfig(), panel: report.config.panel };
+    validateReferenceConfig();
+  } else {
+    startPlaying();
+    if (TRACE && !TRACE_DISPLAY) await startTrace();
   }
+  // The ordinary probe reads the cap chosen by the game. The reference row stays pinned at 60.
+  const ownerCap = Number.isFinite(report.config.video.frameCap) ? report.config.video.frameCap : 0;
+  const takeCensus = async (windowName, duration = 3500) => {
+    await page.evaluate(installSmoothCensus);
+    await sleep(duration);
+    const census = await page.evaluate(collectSmoothCensus);
+    writeFileSync(join(OUT, 'census.json'), JSON.stringify(census, null, 1));
+    writeFileSync(join(OUT, 'census.txt'), formatSmoothCensus(census, { title: `${ROUTE}${ROUTE === 'swarm' ? ` round ${ROUND}` : ''}`, windowName }));
+    report.census = census ? { file: 'census.txt', window: windowName, drawsPerFrame: census.drawsPerFrame, materialChangesPerFrame: census.materialChangesPerFrame, programChangesPerFrame: census.programChangesPerFrame,
+      uniformCallsPerFrame: census.uniformCallsPerFrame, bufferSubDataPerFrame: census.gl.bufferSubData || 0, sceneNodes: census.scene.nodes, visibleNodes: census.scene.visibleNodes } : null;
+    console.log(`smooth probe census in ${join(OUT, 'census.txt')}`);
+  };
+  const activeCensus = ACTIVE_CENSUS && (async () => {
+    try {
+      await page.waitForFunction((round) => {
+        const s = window.SF.state;
+        if (s.mode !== 'flight' || s.timeScale <= 0 || s.run?.phase !== 'active' || s.run.wave !== round) return false;
+        let ships = 0;
+        for (const e of s.entities.values()) {
+          if (e.type === 'ship' && e.id !== s.playerId && e.alive !== false && ++ships >= 4) return true;
+        }
+        return false;
+      }, ROUND, { timeout: 9000 });
+      await takeCensus('active flight', 1800);
+    } catch (e) { report.notes.push(`active census failed: ${String(e).slice(0, 200)}`); }
+  })();
+  const deckReplay = DECK_REPLAY && (async () => {
+    try {
+      const { compareFoundryDeckOrder, compareFoundryActiveChunks } = await import('./lib/foundryDeckReplay.mjs');
+      await page.waitForFunction((round) => {
+        const s = window.SF.state;
+        return s.mode === 'flight' && s.run?.phase === 'active' && s.run.wave === round && s.tick >= 240;
+      }, ROUND, { timeout: 10000 });
+      if (ACTIVE_CHUNKS_REPLAY) {
+        await page.screenshot({ path: join(OUT, 'chunk-replay-before.png') });
+        report.deckReplay = await page.evaluate(compareFoundryActiveChunks);
+        await page.screenshot({ path: join(OUT, 'chunk-replay-after.png') });
+      } else {
+        report.deckReplay = await page.evaluate(compareFoundryDeckOrder, { pointGuard: POINT_GUARD_REPLAY });
+      }
+    } catch (e) { report.deckReplay = { ok: false, reason: String(e).slice(0, 240) }; }
+  })();
   let which = 0;
   if (AB) await page.evaluate(() => { window.__smAb = true; }).catch(() => {});
   if (AB) report.ab = { groups: AB, off: 'asis', on: 'lift', cap: LIFT_CAP || ownerCap, settleMs: SETTLE_MS, segmentS: SEGMENT_S, windows: [] };
   const judgedStart = Date.now();
   let lastAbGroup = -1;
+  let firstJudgedPageMs = report.inputFixture?.start?.pageMs ?? null;
   while (Date.now() < judgedEnd) {
     // --ab: OFF segments ride the 'asis' slot and ON segments the 'lift' slot, both at one cap;
     // the groups take the judged time in turn (each starts on an OFF segment).
@@ -526,13 +981,16 @@ try {
     if (AB && lastAbGroup !== abGroup) { lastAbGroup = abGroup; which = 0; }
     const lifted = AB ? which % 2 === 1 : LIFT_CAP > 0 && which % 2 === 1;
     const segCap = AB ? (LIFT_CAP || ownerCap) : lifted ? LIFT_CAP : ownerCap;
-    await setSeg(3, segCap, AB ? lifted : null, abGroup); // settle: not judged
-    await sleep(SETTLE_MS);
-    // The thread-speed loop, in the unjudged settle between segments, only while the fight is live.
-    if (await isLive()) { const sp = await cpuSpeed(); if (sp > 0 && await isLive()) speedSamples.push(sp); }
-    const pageT0 = await setSeg(lifted ? 2 : 1, null);
-    const m0 = await metrics();
-    const segEnd = Math.min(judgedEnd, Date.now() + SEGMENT_S * 1000);
+    if (!REFERENCE) {
+      await setSeg(3, segCap, AB ? lifted : null, abGroup); // settle: not judged
+      await sleep(SETTLE_MS);
+      // Only run the CPU speed loop in an unjudged settle.
+      if (await isLive()) { const sp = await cpuSpeed(); if (sp > 0 && await isLive()) speedSamples.push(sp); }
+    }
+    const pageT0 = REFERENCE ? null : await setSeg(lifted ? 2 : 1, null);
+    firstJudgedPageMs ??= pageT0;
+    const m0 = REFERENCE ? await referenceMetricsStart : await metrics();
+    const segEnd = REFERENCE ? judgedEnd : Math.min(judgedEnd, Date.now() + SEGMENT_S * 1000);
     await sleep(Math.max(0, segEnd - Date.now()));
     const m1 = await metrics();
     segments.push({ mode: lifted ? 'lift' : 'asis', m0, m1 });
@@ -540,14 +998,100 @@ try {
     which++;
   }
   // Every switch back on (the shipped game) for the tail: pictures, GPU timers, census.
+  await activeCensus;
+  await deckReplay;
+  if (GPU_PASS_DIAGNOSTIC) {
+    report.gpu = await page.evaluate(() => window.__sm.finishGpuDiagnostic?.() ?? { status: 'never-armed' })
+      .catch((error) => ({ status: String(error).slice(0, 120) }));
+    const endPageMs = REFERENCE && firstJudgedPageMs !== null ? firstJudgedPageMs + SECONDS * 1000
+      : await page.evaluate(() => performance.now()).catch(() => null);
+    report.gpu.judgedWindow = { startPageMs: firstJudgedPageMs, endPageMs };
+  }
   await setSeg(0, ownerCap, AB ? true : null, -1);
   await playing;
+  if (GPU_FRAME_LIMIT) {
+    report.gpuFrameAdmission.measured = await page.evaluate(() => {
+      const gate = globalThis.__SF_GPU_FRAME_ADMISSION__;
+      const final = gate?.read();
+      gate?.stop();
+      return final ?? null;
+    });
+  }
+  const referenceBounds = REFERENCE && {
+    start: report.inputFixture.start.pageMs, end: report.inputFixture.start.pageMs + SECONDS * 1000,
+  };
+  if (referenceTape) {
+    const result = await page.evaluate(async () => {
+      const reply = await window.SF.laneRpc('probeState', {});
+      return { authority: reply?.result?.referenceInputTape ?? null, pageTimeOrigin: performance.timeOrigin };
+    }).catch(() => null);
+    const proof = report.referenceTape.authority = result?.authority ?? null;
+    if (proof?.status === 'complete' && Number.isFinite(result.pageTimeOrigin)) {
+      const start = proof.start?.wallMs - result.pageTimeOrigin;
+      const end = proof.comparison?.wallMs - result.pageTimeOrigin;
+      if (start >= referenceBounds.start && end <= referenceBounds.end && end > start) {
+        report.referenceTape.measuredWindow = { start, end };
+        Object.assign(referenceBounds, { start, end });
+      }
+    }
+    console.log('reference tape', JSON.stringify(report.referenceTape));
+  }
+  if (displayWitness) {
+    report.display = await displayWitness.finish(referenceBounds);
+    console.log('display witness', JSON.stringify({ ok: report.display.ok, reason: report.display.reason,
+      fps: report.display.displayedFps, gaps50: report.display.gaps50, unobserved: report.display.unobserved }));
+  }
+  if (displayTrace) {
+    const recorder = await displayTrace;
+    if (recorder) report.displayTrace = await recorder.finish(displayWitness ? {
+      dxgiPath: join(OUT, 'display-dxgi.ndjson'), browserPath: join(OUT, 'display-world-frames.json'),
+    } : {});
+  }
+  if (REFERENCE) {
+    report.authorityWindow = await page.evaluate(([a, b]) => window.__SF_LANE_FLIGHT_TIMING__?.(a, b),
+      [referenceBounds.start, referenceBounds.end]).catch(() => null);
+    report.referenceEnd = await page.evaluate(() => {
+      const { state } = window.SF;
+      return { tick: state.tick, simTime: state.simTime, mode: state.mode, phase: state.run?.phase ?? null,
+        wave: state.run?.wave ?? null, playerAlive: state.entities.get(state.playerId)?.alive ?? null,
+        runOver: Boolean(document.querySelector('.sf-runover__again')?.offsetParent) };
+    }).catch(() => null);
+  }
   // A picture of the fight with enemies on the field, straight after the judged window (never inside it).
   {
     const enemies = () => page.evaluate(() => { const S = window.SF.state; let n = 0; try { for (const e of S.entities.values()) if (e && e.type === 'ship' && e.id !== S.playerId && e.alive !== false) n++; } catch (_) {} return S.mode === 'flight' && S.timeScale > 0 ? n : -1; }).catch(() => -1);
-    if (!TURRET) hand.down('KeyW'); hand.trigger(true);
+    if (!referenceTape) {
+      if (!TURRET) hand.down('KeyW');
+      hand.trigger(true);
+    }
     for (let i = 0; i < 16 && (await enemies()) < 3; i++) await sleep(500);
-    if ((await enemies()) >= 1) await page.screenshot({ path: join(OUT, 'fight.png') }).catch(() => {});
+    if ((await enemies()) >= 1) {
+      report.packetPicture = await page.evaluate(() => {
+        const { state, registry } = window.SF;
+        const { render } = state;
+        const view = render.combatActors;
+        const foundry = registry.get('render')._foundrySet?.root;
+        const deck = foundry?.getObjectByName('Foundry steel plating');
+        const matches = [];
+        for (const actor of view?.entities.values() ?? []) {
+          if (!actor.data?.trafficRole) continue;
+          const mesh = render.meshes?.get(actor.id);
+          matches.push({ id: actor.id, generation: actor.occupantGeneration, role: actor.data.trafficRole,
+            recipe: actor.visualRecipe?.key, status: mesh?.userData?.authoredAssetState,
+            preparedRecipe: mesh?.userData?.foundryPreparedRecipeKey ?? null,
+            drawn: mesh?.visible === true && mesh.userData?.combatActorEpoch === view.epoch });
+        }
+        return { frame: render.worldSubmittedFrames, epoch: view?.epoch, traffic: matches,
+          foundrySet: { arenaId: state.run?.arenaId, attached: foundry?.parent === render.scene,
+            visible: foundry?.visible === true, deckVisible: deck?.visible === true, deckCount: deck?.count ?? null },
+          beams: render.combatBeams?.beams.length ?? 0, graphPrep: render.startupGpuResidency?.post ?? null,
+          foundryReserve: render.foundryFlightReserve ?? null,
+          adventureReserve: render.adventureFlightReserve ?? null,
+          reserveCook: render.openingCookLedger?.find(row => row.step === 'live.foundryFlightReserve'
+            || row.step === 'live.adventureFlightReserve') ?? null };
+      });
+      await page.screenshot({ path: join(OUT, 'fight.png') }).catch(() => {});
+    }
   }
   if (SCHEDULING === 'both') {
     // The same fight for a few seconds more, scheduled as the unfocused window this really is.
@@ -580,14 +1124,23 @@ try {
   const age = await page.evaluate(() => (window.__SF_POSE_AGE__ ? window.__SF_POSE_AGE__.read() : null)).catch(() => null);
   const freezeAfter = await page.evaluate(() => JSON.parse(JSON.stringify(window.__SF_FREEZE_LOG__ || []))).catch(() => []);
   await page.screenshot({ path: join(OUT, 'end.png') }).catch(() => {});
-  if (TRACE) {
-    const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
-    await cdp.send('Tracing.end').catch(() => {});
-    await Promise.race([done, sleep(30000)]);
+  let traceEvents;
+  if (stopTrace) {
+    try {
+      const { events, bytes } = await stopTrace();
+      traceEvents = events;
+      report.traceCapture = { ok: true, events: events.length, bytes };
+    } catch (error) {
+      report.traceCapture = { ok: false, reason: error.message };
+      console.log(`smooth probe trace incomplete: ${error.message}`);
+    }
   }
 
   // ---- tail window: GPU time per pass (timer queries are OFF in his build, so never in the judged window) ----
-  if (!TURRET) hand.down('KeyW'); hand.trigger(true);
+  if (!referenceTape) {
+    if (!TURRET) hand.down('KeyW');
+    hand.trigger(true);
+  }
   // Median of the in-fight samples (one every segment); the single tail reading is the fallback.
   if (!speedSamples.length) { const sp = await cpuSpeed(); if (sp > 0) speedSamples.push(sp); }
   report.cpuSpeed.samples = speedSamples.slice();
@@ -598,17 +1151,14 @@ try {
   // the judged window, so the capture's own stall is never measured.
   for (let i = 0; i < 12 && !(await isLive()); i++) { await page.evaluate(PRESS_THROUGH_SCREENS).catch(() => {}); await sleep(500); }
   if (await isLive()) { await sleep(1200); await page.screenshot({ path: join(OUT, 'live.png') }).catch(() => {}); }
-  report.gpu = await page.evaluate(async () => {
-    const g = window.SF.state.render.gpuTimers;
-    if (!g || !g.setEnabled) return { status: 'unavailable' };
-    try { g.reset && g.reset(); g.setEnabled(true); } catch (e) { return { status: String(e) }; }
-    await new Promise((r) => setTimeout(r, 5000));
-    const rep = g.getReport();
-    try { g.setEnabled(false); } catch (_) {}
-    const passes = {};
-    for (const [k, v] of Object.entries(rep.passes || {})) if (v.samples > 0) passes[k] = { avg: +v.avg.toFixed(2), max: +v.max.toFixed(2), samples: v.samples };
-    return { status: rep.status, passes };
-  }).catch((e) => ({ status: String(e).slice(0, 120) }));
+  if (!GPU_PASS_DIAGNOSTIC && !DEPTH_NORMAL_REPLAY) {
+    report.gpu = await page.evaluate(async () => {
+      const capture = window.__sm.startGpuCapture();
+      if (!capture) return { status: 'unavailable' };
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      return capture.finish('tail-window-ended');
+    }).catch((error) => ({ status: String(error).slice(0, 120) }));
+  }
   if (CENSUS) {
     try {
       // Count a fight, not an empty room: wait (up to 25 s) until the world is live with enemies on the field.
@@ -618,17 +1168,34 @@ try {
         if (busy < 0) await page.evaluate(PRESS_THROUGH_SCREENS).catch(() => {});
         await sleep(500);
       }
-      await page.evaluate(installSmoothCensus);
-      await sleep(3500);
-      const census = await page.evaluate(collectSmoothCensus);
-      writeFileSync(join(OUT, 'census.json'), JSON.stringify(census, null, 1));
-      writeFileSync(join(OUT, 'census.txt'), formatSmoothCensus(census, { title: `${ROUTE}${ROUTE === 'swarm' ? ` round ${ROUND}` : ''}` }));
-      report.census = census ? { file: 'census.txt', drawsPerFrame: census.drawsPerFrame, materialChangesPerFrame: census.materialChangesPerFrame, programChangesPerFrame: census.programChangesPerFrame,
-        uniformCallsPerFrame: census.uniformCallsPerFrame, bufferSubDataPerFrame: census.gl.bufferSubData || 0, sceneNodes: census.scene.nodes, visibleNodes: census.scene.visibleNodes } : null;
-      console.log(`smooth probe census in ${join(OUT, 'census.txt')}`);
+      await takeCensus('tail');
     } catch (e) { report.notes.push(`census failed: ${String(e).slice(0, 200)}`); }
   }
   hand.releaseAll(); hand.stop();
+  if (DEPTH_NORMAL_REPLAY) {
+    try {
+      if (!await isLive()) throw new Error('No mounted live fight for the depth-normal replay');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => {
+        const { state } = window.SF;
+        return state.mode === 'paused' || state.ui?.screenStack?.at(-1) === 'pause';
+      }, null, { timeout: 8000 });
+      const { frames, ...comparison } = await page.evaluate(async () => {
+        const { compareDepthNormals } = await import('/scripts/lib/depthNormalReplay.mjs');
+        return compareDepthNormals();
+      });
+      report.depthNormalsReplay = { ...comparison, pictures: {} };
+      for (const variant of ['baseline', 'candidate']) for (const crop of ['frame', 'floor', 'player']) {
+        const url = frames?.[variant]?.[crop];
+        if (!url) continue;
+        const path = `depth-normals-${variant}-${crop}.png`;
+        writeFileSync(join(OUT, path), Buffer.from(url.slice('data:image/png;base64,'.length), 'base64'));
+        (report.depthNormalsReplay.pictures[variant] ||= {})[crop] = path;
+      }
+    } catch (error) {
+      report.depthNormalsReplay = { ok: false, reason: String(error?.message || error).slice(0, 300) };
+    }
+  }
 
   // ---- collect ----
   const raw = await page.evaluate(() => {
@@ -642,13 +1209,45 @@ try {
   report.end = await page.evaluate(() => {
     const g = window.SF.simLaneDiag(); const S = window.SF.state;
     return { clock: g.workerClockLastDiagnostics ? { perfWindow: g.workerClockLastDiagnostics.perfWindow, staleAckRecoveries: g.workerClockLastDiagnostics.staleAckRecoveries } : null,
+      laneError: g.error ?? null, outcomeProducer: g.workerClockLastDiagnostics?.requiredOutcomes ?? null,
       maxApplyMs: g.workerApplyMaxMs, dynResScale: S.render.dynResScale ?? null, frameCap: S.render.frameCap,
       canvas: S.render.renderer && S.render.renderer.domElement ? [S.render.renderer.domElement.width, S.render.renderer.domElement.height] : null };
   }).catch(() => null);
 
   // ---- is this the fight it claims to be? ----
-  const judgedSamples = raw.samples.filter((s) => s.seg === 1 || s.seg === 2);
+  const inReferenceBounds = (ms) => !REFERENCE || (ms >= referenceBounds.start && ms <= referenceBounds.end);
+  const judgedSamples = raw.samples.filter((s) => (s.seg === 1 || s.seg === 2) && inReferenceBounds(s.t));
+  if (REFERENCE) for (let i = 0; i < raw.n; i++) {
+    if (!inReferenceBounds(raw.t[i])) raw.flags[i] = 0;
+  }
   const rich = judgedSamples.filter((s) => s.ships !== undefined);
+  const refuseFight = (why) => {
+    if (REFERENCE) {
+      writeFileSync(join(OUT, 'samples.json'), JSON.stringify(raw.samples));
+      if (cpuProfile) writeFileSync(join(OUT, 'main.cpuprofile'), JSON.stringify(cpuProfile));
+      if (traceEvents) writeFileSync(join(OUT, 'trace.json'), JSON.stringify(traceEvents));
+    }
+    fail(why);
+  };
+  const laneError = report.end?.laneError ?? rich.find((sample) => sample.laneError)?.laneError;
+  if (laneError) refuseFight(`simulation lane failed during capture (${laneError})`);
+  if (referenceTape) {
+    const proof = report.referenceTape.authority;
+    if (proof?.status !== 'complete' || proof.appliedCommands !== report.referenceTape.commands
+        || proof.comparison?.relativeTick !== report.referenceTape.lastRelativeTick
+        || !proof.start?.sha256 || !proof.comparison?.sha256 || !report.referenceTape.measuredWindow) {
+      refuseFight('the authority did not commit the complete input tape');
+    }
+  }
+  report.authority = {
+    firstFlightStep: rich.find((sample) => sample.flightStep)?.flightStep ?? null,
+    lastFlightStep: rich.findLast((sample) => sample.flightStep)?.flightStep ?? null,
+    firstCombatDrawPackets: rich.find((sample) => sample.combatDrawPackets)?.combatDrawPackets ?? null,
+    lastCombatDrawPackets: rich.findLast((sample) => sample.combatDrawPackets)?.combatDrawPackets ?? null,
+  };
+  if (REFERENCE && (report.display?.foregroundLostUpdates > 0 || rich.some((sample) => sample.foreground === false))) {
+    refuseFight('reference window lost foreground during the comparison');
+  }
   report.fight = {
     wave: [Math.min(...rich.map((s) => s.wave ?? Infinity)), Math.max(...rich.map((s) => s.wave ?? -Infinity))],
     arenas: [...new Set(rich.map((s) => s.arena).filter(Boolean))], sectors: [...new Set(rich.map((s) => s.sector).filter(Boolean))],
@@ -657,10 +1256,10 @@ try {
     liveFraction: (() => { let a = 0; let b = 0; for (let i = 1; i < raw.n; i++) { const sg = (raw.flags[i] >> 1) & 3; if (sg !== 1 && sg !== 2) continue; const d = raw.t[i] - raw.t[i - 1]; b += d; if (raw.flags[i] & 1) a += d; } return b > 0 ? +(a / b).toFixed(2) : 0; })(),
   };
   console.log('fight', JSON.stringify(report.fight));
-  if (!(report.fight.drawCallsMax > 0 || report.fight.drawCallsMedian > 0)) fail('the scene drew nothing (0 draw calls): not a fight');
+  if (!(report.fight.drawCallsMax > 0 || report.fight.drawCallsMedian > 0)) refuseFight('the scene drew nothing (0 draw calls): not a fight');
   // An --ab run compares live frames only, OFF against ON in adjacent segments; a round-6 pilot dies
   // and relaunches, so it asks for less live time (its pairs need live frames on both sides).
-  if (report.fight.liveFraction < (AB ? 0.25 : 0.5)) fail(`the world was live only ${Math.round(report.fight.liveFraction * 100)} % of the judged window`);
+  if (report.fight.liveFraction < (AB ? 0.25 : 0.5)) refuseFight(`the world was live only ${Math.round(report.fight.liveFraction * 100)} % of the judged window`);
   if (ROUTE === 'swarm') {
     const wantArena = report.launch.arenaId;
     if (!report.fight.arenas.includes(wantArena)) fail(`arena is ${report.fight.arenas.join(',') || 'unknown'}, wanted ${wantArena}`);
@@ -671,7 +1270,7 @@ try {
     report.fight.crossedBoundary = report.fight.sectors.length > 1;
   }
 
-  // ---- presented frames ----
+  // ---- observed submission intervals ----
   const { t, pres, flags } = raw;
   const liveAt = new Uint8Array(raw.n);
   for (let i = 0; i < raw.n; i++) liveAt[i] = flags[i] & 1;
@@ -684,9 +1283,10 @@ try {
   }
   const liveSpans = []; // [start, end] in page ms
   let becameLiveAt = -Infinity;
-  const frames = []; // presented intervals
+  const frames = [];
   let prev = -1;
   for (let i = 1; i < raw.n; i++) {
+    if (!inReferenceBounds(t[i])) { prev = -1; continue; }
     if (liveAt[i] && !liveAt[i - 1]) { becameLiveAt = t[i]; liveSpans.push([t[i], t[i]]); }
     if (liveAt[i] && liveSpans.length) liveSpans.at(-1)[1] = t[i];
     if (i === 1 && liveAt[0]) liveSpans.push([t[0], t[1]]);
@@ -707,7 +1307,7 @@ try {
     prev = i;
   }
   const inLive = (ms) => liveSpans.some(([a, b]) => ms >= a - 20 && ms <= b + 20);
-  // ---- owners: the long animation frame under each long presented frame ----
+  // ---- owners: the long animation frame under each long submission interval ----
   const ownerOf = (f) => {
     const a = f.at; const b = f.at + f.ms;
     let best = null; let bestOv = 0;
@@ -736,6 +1336,7 @@ try {
     const total = ms.reduce((s, v) => s + v, 0);
     return { frames: rows.length, seconds: +(total / 1000).toFixed(1), fps: total > 0 ? +(rows.length / (total / 1000)).toFixed(1) : null,
       p50: pct(ms, 0.5), p95: pct(ms, 0.95), p99: pct(ms, 0.99), max: ms.length ? +Math.max(...ms).toFixed(1) : null,
+      atLeast50: ms.filter((v) => v >= 50).length,
       over50: ms.filter((v) => v > 50).length, over100: ms.filter((v) => v > 100).length,
       cbP50: pct(rows.map((f) => f.cb), 0.5), cbP95: pct(rows.map((f) => f.cb), 0.95) };
   };
@@ -827,8 +1428,7 @@ try {
   }
   // ---- world speed and worker step ----
   {
-    // Use the presented pose clock so a late reliable reply cannot make the
-    // world appear slower in the report than it was on screen.
+    // Use the pose clock consumed by the renderer, independent of late reliable replies.
     const acc = [{ w: 0, sim: 0 }]; let w = 0; let sim = 0;
     const ok = (k) => liveAt[k] && (((flags[k] >> 1) & 3) === 1 || ((flags[k] >> 1) & 3) === 2);
     for (let k = 1; k < raw.n; k++) {
@@ -849,12 +1449,19 @@ try {
       }
     }
     const windows = new Map();
-    for (const s of judgedSamples) if (s.pw != null && s.stepP50 != null) windows.set(s.pw, s);
+    for (const s of judgedSamples) if (s.pw != null && (s.stepP50 != null || s.authoritativeTiming)) windows.set(s.pw, s);
     const ws = [...windows.values()];
+    const timingWindows = ws.filter((s) => s.authoritativeTiming).map((s) => s.authoritativeTiming);
+    const validP99 = timingWindows.filter((window) => !window.truncated && Number.isFinite(window.p99));
     report.world = { speed: w > 0 ? +(sim / w).toFixed(3) : null, worst10s: worst == null ? null : +worst.toFixed(3),
       liveSeconds: +w.toFixed(1), poseClockFrames: raw.poseClockFrames };
+    const exact = report.authorityWindow;
+    const exactP99 = exact?.timingWindowTruncated === 0 ? exact.completeStepMsP99 : null;
     report.worker = { windows: ws.length, stepP50: pct(ws.map((s) => s.stepP50), 0.5), stepP95: ws.length ? +Math.max(...ws.map((s) => s.stepP95)).toFixed(1) : null,
-      workP50: pct(ws.map((s) => s.workP50), 0.5), workP95: ws.length ? +Math.max(...ws.map((s) => s.workP95)).toFixed(1) : null };
+      workP50: pct(ws.map((s) => s.workP50), 0.5), workP95: ws.length ? +Math.max(...ws.map((s) => s.workP95)).toFixed(1) : null,
+      completeStepWorstWindowP99: exactP99 ?? (validP99.length ? Math.max(...validP99.map((window) => window.p99)) : null),
+      timingScope: exactP99 == null ? 'completed worker windows observed during the judged interval' : 'exact judged interval',
+      authoritativeTimingWindows: timingWindows };
   }
   report.freeze = { logEntries: Math.max(0, freezeAfter.length - freezeBefore), episodes: freezeAfter.slice(freezeBefore),
     dataAgeMaxMs: age ? age.worstDataAgeMs : null, silentHoldMs: age ? age.worstSilentHoldMs : null,
@@ -868,9 +1475,9 @@ try {
     report.machine = { cores, busyFraction: total > 0 ? +(1 - idle / total).toFixed(3) : null, gameShareOfMachine: +(game / 100).toFixed(3),
       otherLoadFraction: total > 0 ? +Math.max(0, (1 - idle / total) - game / 100).toFixed(3) : null };
   }
-  if (TRACE) {
+  if (traceEvents) {
     // Main-thread tasks over 50 ms: wall time against thread CPU time (a large gap = descheduled or blocked, not working).
-    const ev = report.__trace; delete report.__trace;
+    const ev = traceEvents;
     const names = new Map();
     for (const e of ev) if (e.ph === 'M' && e.name === 'thread_name') names.set(`${e.pid}:${e.tid}`, e.args && e.args.name);
     const main = [...names.entries()].filter(([, n]) => n === 'CrRendererMain').map(([k]) => k);
@@ -890,16 +1497,15 @@ try {
         return { wallMs: +(tk.dur / 1000).toFixed(0), cpuMs: tk.tdur != null ? +(tk.tdur / 1000).toFixed(0) : null, parts: kids };
       });
     }
-    // What the browser does around the game's JavaScript, per presented frame, live world only.
+    // What the browser does around the game's JavaScript, per submission, live world only.
     try {
       const sync = ev.find((e) => e.name === '__smTraceSync' && Number.isFinite(e.ts));
-      const tb = summarizeSmoothTrace({ events: ev, syncTs: sync ? sync.ts : NaN, syncPageMs: report.__traceSyncPageMs, ticks: { tn: raw.tn, flags }, liveAt, frames });
+      const tb = summarizeSmoothTrace({ events: ev, syncTs: sync ? sync.ts : NaN, syncPageMs: traceSyncPageMs, ticks: { tn: raw.tn, flags }, liveAt, frames });
       writeFileSync(join(OUT, 'trace-breakdown.txt'), formatSmoothTrace(tb, { title: `${ROUTE}${ROUTE === 'swarm' ? ` round ${ROUND}` : ''}, ${SECONDS} s` })
-        + (TRACE_DEEP ? formatSmoothInvalidations(summarizeSmoothInvalidations({ events: ev, frames: frames.length, syncTs: sync ? sync.ts : NaN, syncPageMs: report.__traceSyncPageMs, ticks: { tn: raw.tn, flags }, liveAt, frameList: frames })) : ''));
+        + (TRACE_DEEP ? formatSmoothInvalidations(summarizeSmoothInvalidations({ events: ev, frames: frames.length, syncTs: sync ? sync.ts : NaN, syncPageMs: traceSyncPageMs, ticks: { tn: raw.tn, flags }, liveAt, frameList: frames })) : ''));
       report.traceBreakdown = tb.ok ? { ok: true, file: 'trace-breakdown.txt', threads: tb.threads.map((t) => ({ thread: t.thread, busyMsPerFrame: t.busyMsPerFrame, self: t.self.slice(0, 12) })) } : { ok: false, why: tb.why };
       console.log(tb.ok ? `smooth probe trace breakdown in ${join(OUT, 'trace-breakdown.txt')}` : `smooth probe trace breakdown NOT MADE: ${tb.why}`);
     } catch (e) { report.notes.push(`trace breakdown failed: ${String(e).slice(0, 160)}`); }
-    delete report.__traceSyncPageMs;
     report.traced = true;
     writeFileSync(join(OUT, 'trace.json'), JSON.stringify(ev));
   }
@@ -910,7 +1516,7 @@ try {
       .map((l) => JSON.parse(l)).filter((r) => r.fps != null).map((r) => ({ fps: r.fps, p50: r.p50, p95: r.p95, worst: r.worst, world: r.world, cap: r.cap }));
   } catch (_) { report.gameFrameRateLog = null; }
   if (PROFILE) {
-    // ---- per-function tables, live world only, ms per presented frame ----
+    // ---- per-function tables, live world only, ms per submission ----
     let prof = { ok: false, why: 'the profiler returned nothing' };
     if (cpuProfile) {
       try {
@@ -934,21 +1540,48 @@ try {
   writeFileSync(join(OUT, 'frames.json'), JSON.stringify(frames));
   writeFileSync(join(OUT, 'loaf.json'), JSON.stringify({ ok: raw.loafOk, frames: raw.loaf, tasks: raw.tasks }));
   writeFileSync(join(OUT, 'samples.json'), JSON.stringify(raw.samples));
-  report.ok = true;
+  report.ok = !GPU_PASS_DIAGNOSTIC && !ACTIVE_CENSUS && !DECK_REPLAY && !TRACE_DISPLAY;
+  if (!report.ok) report.failed = 'This render diagnostic is excluded from performance acceptance.';
+  if (report.traceCapture?.ok === false) {
+    report.ok = false;
+    report.failed = report.traceCapture.reason;
+    process.exitCode = 2;
+  }
   writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 1));
   for (const [mode, m] of Object.entries(report.modes)) {
-    console.log(`smooth probe ${mode === 'asis' ? 'as he has it' : `cap lifted to ${LIFT_CAP}`}: ${m.all.fps} fps, frame p50 ${m.all.p50} p95 ${m.all.p95} p99 ${m.all.p99} max ${m.all.max} ms, >50 ms x${m.all.over50}, >100 ms x${m.all.over100}, callback p50 ${m.all.cbP50} p95 ${m.all.cbP95}, busy ${m.busy && m.busy.fraction}`);
+    console.log(`smooth probe ${mode === 'asis' ? (REFERENCE ? 'reference 60' : 'as he has it') : `cap lifted to ${LIFT_CAP}`}: ${m.all.fps} submissions/s, interval p50 ${m.all.p50} p95 ${m.all.p95} p99 ${m.all.p99} max ${m.all.max} ms, >50 ms x${m.all.over50}, >100 ms x${m.all.over100}, callback p50 ${m.all.cbP50} p95 ${m.all.cbP95}, busy ${m.busy && m.busy.fraction}`);
   }
   if (report.unfocused) console.log(`smooth probe as an unfocused window (${UNFOCUSED_STRETCH_S} s, his cap): ${report.unfocused.fps} fps, frame p50 ${report.unfocused.p50} p95 ${report.unfocused.p95}, callback p50 ${report.unfocused.cbP50} p95 ${report.unfocused.cbP95}`);
-  console.log(`smooth probe world x${report.world.speed} (worst 10 s ${report.world.worst10s}), worker step p50 ${report.worker.stepP50} p95 ${report.worker.stepP95}, longest task ${report.longTasks.longestMs} ms, freeze log ${report.freeze.logEntries}, load ${report.loadS} s, page errors ${report.errors.length}`);
+  const completeP99 = report.worker.completeStepWorstWindowP99;
+  console.log(`smooth probe world x${report.world.speed} (worst 10 s ${report.world.worst10s}), worker batch mean p50 ${report.worker.stepP50} p95 ${report.worker.stepP95}, complete-step worst window p99 ${completeP99 ?? 'unavailable'} ms, longest task ${report.longTasks.longestMs} ms, freeze log ${report.freeze.logEntries}, load ${report.loadS} s, page errors ${report.errors.length}`);
 } catch (e) {
   console.log(e && e.smoothAssert ? `PROBE REFUSED: ${e.message}` : `PROBE FAILED ${String((e && e.stack) || e).slice(0, 800)}`);
   report.ok = false;
   report.failed = String((e && e.message) || e);
-  delete report.__trace; delete report.__traceSyncPageMs;
   writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 1));
   process.exitCode = 2;
 } finally {
-  try { if (app) await app.close(); } catch { /* already gone */ }
-  try { launch.cleanup({ runtimeClosed: true }); } catch { /* profile cleanup best-effort */ }
+  try {
+    if (GPU_FRAME_LIMIT) await ownedRuntime?.page?.evaluate(() => globalThis.__SF_GPU_FRAME_ADMISSION__?.stop()).catch(() => {});
+    await displayWitness?.finish().catch(() => {});
+  } finally {
+    if (ownedRuntime) {
+      const cleanup = await closeOwnedElectronRuntime(ownedRuntime).catch(error => ({ pass: false, failures: [error.message] }));
+      const quitReceipt = cleanup.processMonitor?.messages?.find(row => row.text?.startsWith('[spaceface.quit-prepared]'))?.text;
+      report.cleanup = { pass: cleanup.pass, fallback: cleanup.forceClose?.attempted === true, quitReceipt, failures: cleanup.failures };
+      if (cleanup.processCloseConfirmed) {
+        try {
+          launch.cleanup({ runtimeClosed: true });
+        } catch (error) {
+          report.cleanup.pass = false;
+          report.cleanup.failures.push(`isolated Electron profile cleanup failed: ${error.message}`);
+        }
+      }
+      if (!report.cleanup.pass) {
+        console.log('isolated runtime cleanup', JSON.stringify(report.cleanup));
+        process.exitCode = 2;
+      }
+      writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 1));
+    }
+  }
 }

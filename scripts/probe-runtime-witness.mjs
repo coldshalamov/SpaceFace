@@ -3398,7 +3398,7 @@ let productionRecorder = null;
 let productionRouteManifest = null;
 
 try {
-  const { _electron: electron } = await loadPlaywright();
+  const { _electron: electron } = await loadPlaywright({ disposableScratch: true });
   launch = createIsolatedElectronLaunch({
     root: ROOT,
     taskId: 'runtime-witness',
@@ -4335,8 +4335,13 @@ try {
       cleanupError = error;
     }
   }
-  if (launch && typeof launch.cleanup === 'function' && cleanupReport?.pass === true) {
-    try { launch.cleanup({ runtimeClosed: true }); } catch (error) { cleanupError = error; }
+  if (launch && typeof launch.cleanup === 'function' && cleanupReport?.processCloseConfirmed === true) {
+    try {
+      launch.cleanup({ runtimeClosed: true });
+    } catch (error) {
+      log(`isolated profile cleanup failed: ${error.message}`);
+      cleanupError ??= error;
+    }
   }
 }
 

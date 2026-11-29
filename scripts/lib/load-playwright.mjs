@@ -1,10 +1,17 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 import { quietElectronOptions, quietLaunchOptions } from './quietLaunch.mjs';
 
-export async function loadPlaywright() {
+export async function loadPlaywright({ disposableScratch = false } = {}) {
+  const scratch = disposableScratch && process.env.SPACEFACE_GAME_LOCK_SCRATCH;
+  if (scratch) {
+    // This probe owns only disposable profiles. Keep browser profiles and bench temp files
+    // together so the lock can reclaim them after a crash, once the Windows job has drained.
+    mkdirSync(scratch, { recursive: true });
+    process.env.TEMP = process.env.TMP = process.env.TMPDIR = scratch;
+  }
   const attempts = [];
 
   try {

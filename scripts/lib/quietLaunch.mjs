@@ -35,7 +35,6 @@ const BACKGROUND_ARGS = [
 const GPU_ARGS = [
   '--use-angle=d3d11',
   '--enable-gpu',
-  '--ignore-gpu-blocklist',
 ];
 // A script that picked its own rendering backend (software on purpose, a specific GL) keeps it.
 const OWN_RENDERER = /^--(disable-gpu\b|use-gl\b|use-angle\b|use-gl=|enable-unsafe-swiftshader|enable-gpu\b)/;
@@ -63,12 +62,14 @@ export function quietChromiumOptions({ gpu = true, env = process.env } = {}) {
 /** Merge quiet defaults under a script's own launch options (the script's args and viewport win). */
 export function quietLaunchOptions(options, { env = process.env } = {}) {
   const source = options && typeof options === 'object' ? options : {};
-  if (!quietWanted(env)) return source;
-  // Already headless (Playwright's default): no window exists, so there is nothing to quiet.
-  if (source.headless !== false) return source;
-  const ownRenderer = (source.args || []).some((a) => OWN_RENDERER.test(String(a)));
+  const originalArgs = Array.isArray(source.args) ? source.args : [];
+  const scriptArgs = originalArgs.filter((a) => !/^--ignore-gpu-blocklist(?:=|$)/.test(String(a)));
+  // The shared automation launcher follows Chromium policy even for old callers that bypassed it.
+  if (!quietWanted(env) || source.headless !== false) {
+    return scriptArgs.length === originalArgs.length ? source : { ...source, args: scriptArgs };
+  }
+  const ownRenderer = scriptArgs.some((a) => OWN_RENDERER.test(String(a)));
   const quiet = quietChromiumOptions({ gpu: !ownRenderer, env });
-  const scriptArgs = Array.isArray(source.args) ? source.args : [];
   const have = new Set(scriptArgs.map((a) => String(a).split('=')[0]));
   const extra = quiet.args.filter((a) => !have.has(a.split('=')[0]));
   const merged = { ...source, headless: quiet.headless, args: [...scriptArgs, ...extra] };

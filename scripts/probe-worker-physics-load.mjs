@@ -49,7 +49,7 @@ function summarizeCpuProfile(profile) {
   return { totalMs: Math.round(totalUs / 1000), topSelf: top(bySite, 'site'), topFiles: top(byFile, 'file') };
 }
 
-const { _electron: electron } = await loadPlaywright();
+const { _electron: electron } = await loadPlaywright({ disposableScratch: true });
 const launch = createIsolatedElectronLaunch({
   root: ROOT,
   taskId: 'worker-physics-probe',
@@ -227,5 +227,7 @@ const spikes = series.filter((s) => Number.isFinite(s.workMs) && s.workMs > 30);
 log(`workMs >30ms samples: ${spikes.length}`);
 for (const s of spikes.slice(0, 20)) log(`  t=${s.t}ms workMs=${s.workMs.toFixed(1)} packMs=${s.packMs?.toFixed(1)} entities=${s.entities} tether=${s.tether}`);
 
-await closeOwnedElectronRuntime({ electronApp: app, processMonitor, childProcess });
+const cleanup = await closeOwnedElectronRuntime({ electronApp: app, processMonitor, childProcess });
+if (!cleanup.processCloseConfirmed) throw new Error('Could not confirm the worker probe Electron process closed');
+launch.cleanup({ runtimeClosed: true });
 log('done');

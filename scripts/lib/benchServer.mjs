@@ -52,6 +52,9 @@ export async function startBenchServer({ sourceOverlay = null } = {}) {
             try {
               await new Promise((resolve, reject) => {
                 server.close((error) => error ? reject(error) : resolve());
+                // The probe owns this server. A broken browser can leave an
+                // active asset request behind even after its close rejected.
+                server.closeAllConnections();
               });
             } finally {
               await rm(playerStoreDir, { recursive: true, force: true });

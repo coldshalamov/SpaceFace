@@ -14,12 +14,13 @@
 //        [--off=<flag>,..]      single arm with these flags off
 //        [--hash]               print a state hash (run twice: the same seed must give the same hash)
 //        [--mortal]             let the player die (default: the hull is refilled so the fight lasts)
+//        [--reference-tape=<json>] reuse one recorded Swarm input tape through the live input owner
 //        [--on=<flag>,..]       single arm with these flags on (complement of --off)
 //        [--emit-result]        arm-run output for the --ab parent: no banner, result JSON last line
 //
 // For a function-level profile:  node --cpu-prof --cpu-prof-dir=.devshots/sim-bench scripts/bench-sim-fight.mjs ...
-// Writes nothing but .devshots/sim-bench/<scene>.json.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Writes the report to .devshots/sim-bench by default, or the requested --out file.
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -32,8 +33,15 @@ const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));
 const SCENE = String(argv.scene || 'swarm6');
-const STEPS = Number(argv.steps || 3600);
-const WARM = Number(argv.warm || 900);
+const TAPE_PATH = typeof argv['reference-tape'] === 'string' ? resolve(ROOT, argv['reference-tape']) : null;
+if (TAPE_PATH && statSync(TAPE_PATH).size > 256 * 1024) throw new RangeError('Reference input tape is too large');
+const TAPE = TAPE_PATH ? JSON.parse(readFileSync(TAPE_PATH, 'utf8')) : null;
+if (TAPE_PATH && (TAPE?.schema !== 'spaceface.reference-input-tape.v1'
+    || SCENE !== `swarm${TAPE.wave}` || !TAPE.commands?.length)) {
+  throw new Error('Reference tape must match the requested Swarm round');
+}
+const STEPS = TAPE ? TAPE.commands.at(-1).tick + 1 : Number(argv.steps || 3600);
+const WARM = TAPE ? 0 : Number(argv.warm || 900);
 const PROFILE = argv.profile === true;
 const HASH = argv.hash === true;
 const MORTAL = argv.mortal === true;
@@ -43,12 +51,16 @@ const OFF = typeof argv.off === 'string' ? argv.off.split(',').filter(Boolean) :
 const ON = typeof argv.on === 'string' ? argv.on.split(',').filter(Boolean) : [];
 const EMIT_RESULT = argv['emit-result'] === true;
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
+const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
+  : join(ROOT, '.devshots/sim-bench', `${SCENE}${AB ? '-ab' : ''}.json`);
 const TOP = Number(argv.top || 34);
 const RESULT_SENTINEL = 'BENCH_RESULT_JSON ';
 
 const { createSimHost } = await import('./lib/simWorkerHost.mjs');
 const { createSimCommandRing, pushLaneCommand } = await import('./lib/simCommandChannel.mjs');
 const { createBus } = await import('../src/core/eventBus.js');
+const { COMBAT_PACE_TIME_SOURCE, readTimeEffectScale } = await import('../src/core/timeEffects.js');
+const { isHostileToPlayer } = await import('../src/systems/scannerReadModel.js');
 const { SWARM_RULESET } = await import('../src/data/swarmMode.js');
 const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } = await import('../src/ui/crucibleLaunch.js');
 const { swarmStartAtRound, swarmArcadeSeedFor } = await import('../src/data/swarmLadder.js');
@@ -66,7 +78,7 @@ function swarmOptions(round) {
   bus.on('game:new', (payload) => { opts = structuredClone(payload); });
   const start = swarmStartAtRound(String(round));
   const setup = crucibleSetupFor({ starterId: CRUCIBLE_DEFAULT_STARTER_ID, arenaId: CRUCIBLE_ARENA_ID,
-    ruleset: SWARM_RULESET, seed: swarmArcadeSeedFor(CRUCIBLE_ARENA_ID) || 73311, startWave: start.startWave });
+    ruleset: SWARM_RULESET, seed: TAPE?.seed ?? (swarmArcadeSeedFor(CRUCIBLE_ARENA_ID) || 73311), startWave: start.startWave });
   if (!setup || !setup.ok || !requestCrucibleRun(bus, setup, SWARM_RULESET)) throw new Error('swarm setup refused');
   return opts;
 }
@@ -79,12 +91,15 @@ function fnv(h, v) {
 }
 
 async function runArm(label, flags) {
-  setSimCoreFlags(flags);
+  const { adaptiveCombatPace, ...simFlags } = flags;
+  setSimCoreFlags(simFlags);
   const swarmRound = SCENE.startsWith('swarm') ? Number(SCENE.slice(5) || 6) : 0;
   const lane = createSimHost();
   const out = { label, flags, scene: SCENE };
   try {
-    const ready = await lane.init({ profile: 'production', seed: swarmRound ? 73311 : 4242, scenarioContract, systemProfile: PROFILE });
+    const ready = await lane.init({ profile: 'production', seed: TAPE?.seed ?? (swarmRound ? 73311 : 4242),
+      scenarioContract, systemProfile: PROFILE,
+      ...(TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {}) });
     const ring = createSimCommandRing();
     let ackEnd = ready && ready.initRebuild ? ready.initRebuild.end : 0;
     let tick = 0;
@@ -94,6 +109,9 @@ async function runArm(label, flags) {
       ackEnd = (reply && reply.journal && reply.journal.end) ?? (reply && reply.rebuild && reply.rebuild.end) ?? ackEnd;
       return reply;
     };
+    if (typeof adaptiveCombatPace === 'boolean') {
+      await send(0, { kind: 'settings', key: 'settings.gameplay.adaptiveCombatPace', value: adaptiveCombatPace });
+    }
     const opts = swarmRound ? swarmOptions(swarmRound) : { seed: 4242 };
     const boot = await send(0, { kind: 'mode', mode: 'loading' }, { kind: 'rpc', id: 'bench-boot', op: 'newGameBoot', args: { opts } });
     const ack = boot && boot.rpcAcks && boot.rpcAcks.find((row) => row.id === 'bench-boot');
@@ -103,7 +121,9 @@ async function runArm(label, flags) {
     await send(1, { kind: 'mode', mode: 'flight' });
     // Let asynchronous owners (the Rapier authority) finish starting.
     for (let i = 0; i < 40; i++) { await new Promise((ok) => setImmediate(ok)); await send(1); }
-    if (swarmRound) for (let i = 0; i < 240 && state.run && state.run.phase !== 'active'; i++) await send(4);
+    if (swarmRound) for (let i = 0; i < (TAPE ? 960 : 240) && state.run && state.run.phase !== 'active'; i++) {
+      await send(TAPE ? 1 : 4);
+    }
 
     const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
     const player = () => state.entities.get(state.playerId);
@@ -126,12 +146,14 @@ async function runArm(label, flags) {
       if (Number.isFinite(p.hullMax) && p.hull < p.hullMax) p.hull = p.hullMax;
       if (Number.isFinite(p.shieldMax) && p.shield < p.shieldMax * 0.5) p.shield = p.shieldMax;
     };
-    await send(0, key('keydown', 'KeyW'), { kind: 'domEvent', d: { type: 'mousedown', button: 0 } });
+    if (!TAPE) await send(0, key('keydown', 'KeyW'), { kind: 'domEvent', d: { type: 'mousedown', button: 0 } });
     const powers = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
     const times = [];
     // Process CPU per step beside wall time: on a machine shared with other agents a step's wall
     // time swings with their load, its CPU time much less.
     const cpuTimes = [];
+    const paceSamples = typeof adaptiveCombatPace === 'boolean' ? new Map() : null;
+    const crowdSamples = [];
     const ents = []; const ships = [];
     let deaths = 0; let spawned = 0;
     lane.host.bus.on('entity:destroyed', () => { deaths++; });
@@ -144,12 +166,14 @@ async function runArm(label, flags) {
       const beat = Math.floor(i / 12);
       const sub = i % 12;
       const commands = [];
-      if (sub === 0 || sub === 6) commands.push(aim());
-      const turn = beat % 4 === 0 ? 'KeyA' : beat % 4 === 2 ? 'KeyD' : null;
-      const power = powers[beat % powers.length];
-      if (sub === 0) { if (turn) commands.push(key('keydown', turn)); if (beat % 3 === 0) commands.push(key('keydown', power)); }
-      if (sub === 6) { if (turn) commands.push(key('keyup', turn)); if (beat % 3 === 0) commands.push(key('keyup', power)); }
-      keepAlive();
+      if (!TAPE) {
+        if (sub === 0 || sub === 6) commands.push(aim());
+        const turn = beat % 4 === 0 ? 'KeyA' : beat % 4 === 2 ? 'KeyD' : null;
+        const power = powers[beat % powers.length];
+        if (sub === 0) { if (turn) commands.push(key('keydown', turn)); if (beat % 3 === 0) commands.push(key('keydown', power)); }
+        if (sub === 6) { if (turn) commands.push(key('keyup', turn)); if (beat % 3 === 0) commands.push(key('keyup', power)); }
+        keepAlive();
+      }
       const t0 = now();
       const c0 = process.cpuUsage();
       await send(1, ...commands);
@@ -158,14 +182,48 @@ async function runArm(label, flags) {
       if (i >= WARM) {
         times.push(dt);
         cpuTimes.push((c1.user + c1.system) / 1000);
+        if (paceSamples) {
+          const scale = readTimeEffectScale(state, COMBAT_PACE_TIME_SOURCE);
+          paceSamples.set(scale, (paceSamples.get(scale) || 0) + 1);
+        }
         if (i % 30 === 0) {
           ents.push(state.entityList.length);
           let s = 0; for (const e of state.entityList) if (e && e.alive !== false && e.type === 'ship') s++;
           ships.push(s);
+          const p = paceSamples ? player() : null;
+          if (p?.pos && state.entityIndex?.ready) {
+            const ranges = [192, 320, 480, 640];
+            const nearby = ranges.map(() => 0);
+            let hostiles = 0;
+            for (const e of state.entityIndex.shipLike) {
+              if (!e?.pos || e.alive === false || !isHostileToPlayer(e, p.team, state)) continue;
+              hostiles++;
+              const square = (e.pos.x - p.pos.x) ** 2 + (e.pos.z - p.pos.z) ** 2;
+              for (let k = 0; k < ranges.length; k++) if (square <= ranges[k] ** 2) nearby[k]++;
+            }
+            crowdSamples.push({ step: i - WARM, ranges, nearby, hostiles, projectiles: state.entityIndex.projectiles.length });
+          }
         }
       }
       // Yield a macrotask now and then so timers and async owners run as they do in the worker.
       if (i % 60 === 59) await new Promise((ok) => setImmediate(ok));
+    }
+    if (TAPE) out.referenceTape = lane.host.referenceInputTape.readProgress();
+    if (paceSamples) {
+      let wallTicks = 0;
+      let slowedWallTicks = 0;
+      for (const [scale, steps] of paceSamples) {
+        wallTicks += steps / scale;
+        if (scale < 1) slowedWallTicks += steps / scale;
+      }
+      out.combatPace = {
+        enabled: state.settings.gameplay.adaptiveCombatPace === true,
+        minScale: Math.min(...paceSamples.keys()),
+        stepsByScale: Object.fromEntries(paceSamples),
+        modeledRequestedScale: Number((times.length / wallTicks).toFixed(4)),
+        modeledSlowedWallShare: Number((slowedWallTicks / wallTicks).toFixed(4)),
+        crowdSamples,
+      };
     }
     const sorted = times.slice().sort((a, b) => a - b);
     out.ticks = times.length;
@@ -232,6 +290,13 @@ function line(o) {
   return `${String(o.label).padEnd(10)} step mean ${String(o.meanMs).padStart(6)} cpu ${String(o.cpuMeanMs).padStart(6)}  p50 ${String(o.p50).padStart(6)}  p95 ${String(o.p95).padStart(6)}  p99 ${String(o.p99).padStart(6)}  max ${String(o.max).padStart(6)}  worst10s ${String(o.worst10sMeanMs).padStart(6)}  >16.7ms ${String(o.over16).padStart(4)}/${o.ticks}  ents ${o.entsMean}/${o.entsMax} ships ${o.shipsMean}/${o.shipsMax} deaths ${o.deaths} spawned ${o.spawned} wave ${o.run ? o.run.wave : '-'} ${o.physics ? `bodies ${o.physics.bodies} dyn ${o.physics.dynamic}` : ''}${o.hash ? ' hash ' + o.hash : ''}${o.census ? ' | census: ' + o.census.map(([k, n]) => k + ' ' + n).join(', ') : ''}`;
 }
 
+function referenceFightKey(result) {
+  const tape = result.referenceTape;
+  if (tape?.status !== 'complete') return null;
+  return JSON.stringify([tape.start.tick, tape.start.sha256,
+    tape.comparison.tick, tape.comparison.sha256, tape.comparison.census]);
+}
+
 const results = [];
 const flagSet = (names, on) => Object.fromEntries(names.map((n) => [n, on]));
 if (AB) {
@@ -243,6 +308,7 @@ if (AB) {
   const self = fileURLToPath(import.meta.url);
   const armArgs = (on) => {
     const args = [self, `--scene=${SCENE}`, `--steps=${STEPS}`, `--warm=${WARM}`, '--emit-result'];
+    if (TAPE_PATH) args.push(`--reference-tape=${TAPE_PATH}`);
     if (HASH) args.push('--hash');
     if (MORTAL) args.push('--mortal');
     if (PROFILE) args.push('--profile');
@@ -253,7 +319,7 @@ if (AB) {
     return args;
   };
   for (let r = 0; r < ROUNDS; r++) {
-    for (const on of [false, true]) {
+    for (const on of r % 2 === 0 ? [false, true] : [true, false]) {
       const arm = spawnSync(process.execPath, armArgs(on), {
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024,
@@ -277,10 +343,15 @@ if (AB) {
     }
   }
   const med = (arr) => { const s = arr.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
-  for (const k of ['meanMs', 'cpuMeanMs', 'p50', 'p95', 'worst10sMeanMs']) {
-    const off = med(results.filter((x) => x.label === 'OFF').map((x) => x[k]));
-    const on = med(results.filter((x) => x.label === 'ON').map((x) => x[k]));
-    console.log(`  ${k.padEnd(16)} OFF ${off}  ON ${on}  (${r2((on - off) / off * 100)} %)`);
+  const firstFight = TAPE && referenceFightKey(results[0]);
+  if (TAPE && (!firstFight || !results.every(result => referenceFightKey(result) === firstFight))) {
+    console.log('Reference fight state or census diverged. Timing comparison withheld.');
+  } else {
+    for (const k of ['meanMs', 'cpuMeanMs', 'p50', 'p95', 'p99', 'worst10sMeanMs']) {
+      const off = med(results.filter((x) => x.label === 'OFF').map((x) => x[k]));
+      const on = med(results.filter((x) => x.label === 'ON').map((x) => x[k]));
+      console.log(`  ${k.padEnd(16)} OFF ${off}  ON ${on}  (${r2((on - off) / off * 100)} %)`);
+    }
   }
 } else {
   const res = await runArm(LABEL, { ...flagSet(OFF, false), ...flagSet(ON, true) });
@@ -295,6 +366,8 @@ if (AB) {
     console.log(`  (${rest.length} more top-level rows: ${r2(rest.reduce((a, s) => a + s.msPerTick, 0))} ms)`);
   }
 }
-mkdirSync(join(ROOT, '.devshots/sim-bench'), { recursive: true });
-writeFileSync(join(ROOT, '.devshots/sim-bench', `${SCENE}${AB ? '-ab' : ''}.json`), JSON.stringify(results, null, 1));
+if (!EMIT_RESULT) {
+  mkdirSync(dirname(OUTPUT), { recursive: true });
+  writeFileSync(OUTPUT, JSON.stringify(results, null, 1));
+}
 process.exit(0);

@@ -327,7 +327,9 @@ export function applyWeaponVfxProjectiles(readModel, projectileInfos) {
   }
 }
 
-export function applySpawnInfos(readModel, spawnInfos, state = null, worldGeneration = null) {
+const dressingSourceIdentities = new WeakMap();
+
+export function applySpawnInfos(readModel, spawnInfos, state = null, worldGeneration = null, notePoseChanged = null) {
   for (const info of spawnInfos || []) {
     if (!info || !Number.isSafeInteger(info.entityId)) continue;
     const row = {
@@ -344,6 +346,7 @@ export function applySpawnInfos(readModel, spawnInfos, state = null, worldGenera
       isPlayer: info.isPlayer === true,
       farResident: info.farResident === true,
       fieldResident: info.fieldResident === true,
+      ...(info.dressingResident === true ? { dressingResident: true } : {}),
       _noMesh: info.noMesh === true,
       sectorId: info.sectorId || null,
       flags: info.flags || {},
@@ -399,14 +402,23 @@ export function applySpawnInfos(readModel, spawnInfos, state = null, worldGenera
     // entityList swap semantics preserve row identity on the main lane.
     const existing = readModel.entities.get(info.entityId);
     const life = Number.isSafeInteger(info.occupantGeneration) ? info.occupantGeneration : null;
-    const newOccupant = existing && life != null && existing.occupantGeneration != null
-      && existing.occupantGeneration !== life;
+    const wasDressing = existing?.dressingResident === true;
+    const isDressing = info.dressingResident === true;
+    const dressingIdentity = isDressing && Number.isSafeInteger(info.dressingSourceIdentity)
+      && info.dressingSourceIdentity > 0 ? info.dressingSourceIdentity : null;
+    const newOccupant = existing && (
+      (Object.hasOwn(info, 'occupantGeneration') && (existing.occupantGeneration ?? null) !== life)
+      || wasDressing !== isDressing
+      || (isDressing && (dressingSourceIdentities.get(existing) !== dressingIdentity
+        || existing.sectorId !== row.sectorId))
+    );
     if (newOccupant) existing.alive = false; // Captured admissions now lose their old owner.
     const target = existing && typeof existing === 'object' && !newOccupant ? existing : row;
     if (existing && newOccupant) bindCeresWorkfleetPublicActuation(existing, state, null, worldGeneration);
     if (life != null) Object.defineProperty(target, 'occupantGeneration', {
       value: life, writable: true, configurable: true, enumerable: false,
     });
+    if (isDressing) dressingSourceIdentities.set(target, dressingIdentity);
     if (target === existing) {
       delete row.prevPos;
       // A renderer-owned failure latch stays with this occupant across a journal rebuild.
@@ -432,6 +444,7 @@ export function applySpawnInfos(readModel, spawnInfos, state = null, worldGenera
     if (target.data?.ceresWorkfleetRole === 'breaker' || target.data?.ceresWorkfleetRole === 'cutterHead') {
       bindCeresWorkfleetPublicActuation(target, state, null, worldGeneration);
     }
+    if (notePoseChanged) notePoseChanged(target, info);
   }
 }
 
@@ -472,16 +485,22 @@ export function applyFacadePose(readModel, entityId, pose, knownRow = null) {
  * named scalar fields on the facade row (null entity ids / unknown facades skip).
  */
 // 0 = plain scalar assigned onto the row; 1 = fold family key that is also
-// assigned; 2 = fold-only key (never assigned). The fold functions read only
+// assigned; 2 = fold-only key (never assigned); 4 = mirrored pose scalar.
+// The fold functions read only
 // names under these prefixes plus vx/vz, so any other key can skip them.
 const VITAL_KEY_KIND = new Map();
+const VITAL_POSE = 4;
 const VITAL_FOLD_ONLY = new Set(['ceresCradlePublic', 'ceresWorkfleetPublic', 'orchardPodPublic',
   'heliosCuttingActive', 'heliosCuttingLife', 'heliosCuttingJobId', 'heliosCuttingRecordId',
   'heliosCuttingSlotId', ...NINTH_MOUTH_LIGHT_VITAL_KEYS, ...CREATURE_VISUAL_VITAL_KEYS]);
 const LANTERN_WARD_VITAL_SET = new Set(LANTERN_WARD_VITAL_KEYS);
 const VITAL_FOLD_PREFIXES = ['boost', 'machine', 'mine', 'swarm', 'data', 'ecology', 'cm', 'aiFsm',
   'seeker', 'pallas', 'lanternWard', 'orchard', 'ceres', 'nemesis'];
+const VITAL_POSE_KEYS = new Set([
+  'alive', 'occupantGeneration', 'pos', 'prevPos', 'vel', 'rot', 'prevRot', 'bank', 'pitch', 'angVel',
+]);
 function classifyVitalKey(key) {
+  if (VITAL_POSE_KEYS.has(key)) return VITAL_POSE;
   if (VITAL_FOLD_ONLY.has(key) || LANTERN_WARD_VITAL_SET.has(key)) return 2;
   if (key === 'vx' || key === 'vz') return 1;
   for (let i = 0; i < VITAL_FOLD_PREFIXES.length; i++) {
@@ -490,7 +509,7 @@ function classifyVitalKey(key) {
   return 0;
 }
 
-export function applyEntityVitals(readModel, vitals, state = null, worldGeneration = null) {
+export function applyEntityVitals(readModel, vitals, state = null, worldGeneration = null, notePoseChanged = null) {
   if (!Array.isArray(vitals) || !vitals.length) return;
   for (const entry of vitals) {
     if (!Array.isArray(entry) || entry.length < 2) continue;
@@ -507,21 +526,28 @@ export function applyEntityVitals(readModel, vitals, state = null, worldGenerati
     // Nemesis decode compares against the row's previous JSON, so it runs before assignment.
     if (fields.nemesisLivingHullJson !== undefined) foldNemesisHullVitals(row, fields);
     let needsFold = false;
+    let poseChanged = false;
     for (const key in fields) {
       let kind = VITAL_KEY_KIND.get(key);
       if (kind === undefined) {
         kind = classifyVitalKey(key);
         VITAL_KEY_KIND.set(key, kind);
       }
-      if (kind !== 0) {
+      if ((kind & 3) !== 0) {
         needsFold = true;
         if (kind === 2) continue;
       }
       const v = fields[key];
+      if (notePoseChanged && !poseChanged && kind === VITAL_POSE && !Object.is(row[key], v)) {
+        poseChanged = true;
+      }
       if (v === undefined) delete row[key];
       else row[key] = v;
     }
-    if (!needsFold) continue;
+    if (!needsFold) {
+      if (poseChanged) notePoseChanged(row);
+      continue;
+    }
     foldBoostVitals(row, fields);
     foldMachineVitals(row, fields);
     foldMachineVisualVitals(row, fields);
@@ -558,10 +584,16 @@ export function applyEntityVitals(readModel, vitals, state = null, worldGenerati
     // tape, playable checks) consume the nested `vel` vector the live entity
     // carries — refold so both views stay coherent.
     if (fields.vx !== undefined || fields.vz !== undefined) {
+      if (notePoseChanged && !poseChanged) {
+        poseChanged = !row.vel || typeof row.vel !== 'object'
+          || (fields.vx !== undefined && !Object.is(row.vel.x, fields.vx))
+          || (fields.vz !== undefined && !Object.is(row.vel.z, fields.vz));
+      }
       if (!row.vel || typeof row.vel !== 'object') row.vel = { x: 0, y: 0, z: 0 };
       if (fields.vx !== undefined) row.vel.x = fields.vx;
       if (fields.vz !== undefined) row.vel.z = fields.vz;
     }
+    if (poseChanged) notePoseChanged(row);
   }
 }
 
@@ -1104,7 +1136,7 @@ export const DOMAIN_CADENCE = Object.freeze({
   'counterweightCircuitGhost': 60,
   // Native phase identity shares the body reply's clock. A paced intro label over already-live
   // field motion misrepresents the public round; score/history retain the run root cadence.
-  'run.kind': 1, 'run.ruleset': 1, 'run.phase': 1, 'run.wave': 1, 'run.retireToken': 1,
+  'run.kind': 1, 'run.ruleset': 1, 'run.arenaId': 1, 'run.phase': 1, 'run.wave': 1, 'run.retireToken': 1,
   // The completion census is sampled alongside phase by player-truth and the HUD. Keep the
   // resolved count on the same reply as cleanup so a finished wave cannot present a stale kill
   // total after its phase has already advanced.
@@ -2760,8 +2792,10 @@ export function createDomainDiffer(options = {}) {
     // before their staggered leaf slots are due. Urgent-sign only the existing
     // leaves under that owner; signatures remain authoritative, so equal values
     // do not ship, and the next successful sign restores the ordinary cadence.
+    // Republish when the receiver discarded its previous input context, even
+    // if the newest value equals the last value sent to that context.
     // Unseen children need no special treatment: their first sign is already eager.
-    invalidateSubtree(path) {
+    invalidateSubtree(path, { republish = false } = {}) {
       const node = paths.get(path);
       if (!node) return 0;
       let invalidated = 0;
@@ -2770,6 +2804,7 @@ export function createDomainDiffer(options = {}) {
         if (!current.kids) {
           if (current.leaf) {
             current.urgentSign = true;
+            if (republish) current.lastSign = -1;
             invalidated++;
           }
           return;
@@ -2792,6 +2827,7 @@ export function createDomainDiffer(options = {}) {
           rootNode = getOrCreateNode(key, [key]);
           rootNodes[rootIndex] = rootNode;
         }
+        if (key === options.omitRoot) continue;
         let walkSegs = rootNode.segs;
         if (walkSegs.length !== 1 || walkSegs[0] !== key) {
           walkSegs = rootAliasSegs[rootIndex];

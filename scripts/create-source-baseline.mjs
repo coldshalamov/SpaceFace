@@ -6,10 +6,10 @@
 // An explicit working-tree candidate can also pin asset hashes without embedding the assets.
 // All unlisted working-tree files stay outside the capture.
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, readFile, readdir, stat, writeFile, rename } from 'node:fs/promises';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { mkdir, readFile, readdir, stat, writeFile, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -17,7 +17,11 @@ import { gzipSync } from 'node:zlib';
 import { readGitCatFileBatch } from './lib/gitCatFileBatch.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { normalizeSourceOverlayPath, sourceOverlayDigest, SOURCE_OVERLAY_MAX_FILE_BYTES } = createRequire(import.meta.url)('./lib/gameServer.cjs');
+const {
+  normalizeSourceOverlayPath, sourceOverlayDigest,
+  SOURCE_OVERLAY_MAX_FILES, SOURCE_OVERLAY_MAX_FILE_BYTES, SOURCE_OVERLAY_MAX_TOTAL_BYTES,
+  SOURCE_OVERLAY_MAX_JSON_BYTES,
+} = createRequire(import.meta.url)('./lib/gameServer.cjs');
 
 // Historical performance write set. Keep this list deliberately explicit: the baseline is meant
 // to pin the files owned by the performance campaign while every other source, asset, and package
@@ -146,8 +150,14 @@ async function listStylesPathsAtWorkingTree() {
   return listWorkingTreePaths('styles');
 }
 
-function bytesAtWorkingTree(relativePath) {
-  return readFileSync(path.join(ROOT, relativePath));
+function bytesAtWorkingTree(relativePath, budget) {
+  const file = path.join(ROOT, relativePath);
+  const info = statSync(file);
+  if (!info.isFile() || info.size > SOURCE_OVERLAY_MAX_FILE_BYTES) {
+    throw new Error(`source overlay file is not a supported file size: ${relativePath}`);
+  }
+  if (info.size > budget) throw new Error('source overlay manifest exceeds the total byte limit');
+  return readFileSync(file);
 }
 
 async function captureCandidateAssetPins(listPath, embeddedPaths) {
@@ -180,8 +190,7 @@ const allRuntime = process.argv.includes('--all-runtime');
 const candidateAssetsFile = value('--candidate-assets-file');
 const outputArg = value('--out');
 const name = value('--name') || `baseline-${commitRef.replace(/[^a-z0-9_-]+/gi, '-').toLowerCase().slice(0, 32)}`;
-const outputExtension = allRuntime ? '.json.gz' : '.json';
-const output = path.resolve(ROOT, outputArg || path.join('.devshots', 'source-baselines', name + outputExtension));
+const output = path.resolve(ROOT, outputArg || path.join('.devshots', 'source-baselines', `${name}.json.gz`));
 const outputRel = path.relative(ROOT, output).replace(/\\/g, '/');
 if (!outputRel.startsWith('.devshots/') || outputRel.includes('/../') || outputRel === '.devshots') {
   usage('--out must remain inside the ignored .devshots directory');
@@ -227,6 +236,9 @@ if (!outputRel.startsWith('.devshots/') || outputRel.includes('/../') || outputR
           usage('duplicate source paths are not allowed');
         } else {
           const missingPaths = [];
+          if (uniquePaths.length > SOURCE_OVERLAY_MAX_FILES) {
+            throw new Error(`source overlay capture exceeds ${SOURCE_OVERLAY_MAX_FILES} files`);
+          }
           let presentPaths;
           let historicalBodies = null;
           let historicalBodyByPath = null;
@@ -242,7 +254,13 @@ if (!outputRel.startsWith('.devshots/') || outputRel.includes('/../') || outputR
               return false;
             });
           } else {
-            historicalBodies = await readGitCatFileBatch(sourceCommit, uniquePaths, { cwd: ROOT });
+            // A missing object echoes its requested path. Leave room for either frame header.
+            const frameBytes = uniquePaths.reduce((sum, file) => sum + Buffer.byteLength(file) + 96, 0);
+            historicalBodies = await readGitCatFileBatch(sourceCommit, uniquePaths, {
+              cwd: ROOT,
+              maxBlobBytes: SOURCE_OVERLAY_MAX_FILE_BYTES,
+              maxOutputBytes: SOURCE_OVERLAY_MAX_TOTAL_BYTES + frameBytes,
+            });
             historicalBodyByPath = new Map(uniquePaths.map((relativePath, index) => [
               relativePath, historicalBodies[index],
             ]));
@@ -258,10 +276,14 @@ if (!outputRel.startsWith('.devshots/') || outputRel.includes('/../') || outputR
             }
           }
           if (!presentPaths.length) throw new Error('none of the requested source paths exist at the frozen commit');
+          let budget = SOURCE_OVERLAY_MAX_TOTAL_BYTES;
           const files = presentPaths.map((relativePath) => {
             const body = workingTree
-              ? bytesAtWorkingTree(relativePath)
+              ? bytesAtWorkingTree(relativePath, budget)
               : historicalBodyByPath.get(relativePath);
+            if (body.length > SOURCE_OVERLAY_MAX_FILE_BYTES) throw new Error(`source overlay file is too large: ${relativePath}`);
+            if (body.length > budget) throw new Error('source overlay manifest exceeds the total byte limit');
+            budget -= body.length;
             const sha256 = createHash('sha256').update(body).digest('hex');
             return {
               path: relativePath,
@@ -291,10 +313,18 @@ if (!outputRel.startsWith('.devshots/') || outputRel.includes('/../') || outputR
             ...(assetPins.length ? { assetPins } : {}),
           };
           await mkdir(path.dirname(output), { recursive: true });
-          const temporary = `${output}.tmp-${process.pid}`;
+          const temporary = `${output}.tmp-${randomUUID()}`;
           const text = `${JSON.stringify(manifest, null, 2)}\n`;
-          await writeFile(temporary, path.extname(output).toLowerCase() === '.gz' ? gzipSync(text) : text);
-          await rename(temporary, output);
+          if (Buffer.byteLength(text) > SOURCE_OVERLAY_MAX_JSON_BYTES) {
+            throw new Error('source overlay manifest exceeds the JSON byte limit');
+          }
+          try {
+            await writeFile(temporary, path.extname(output).toLowerCase() === '.gz' ? gzipSync(text) : text);
+            await rename(temporary, output);
+          } catch (error) {
+            await unlink(temporary).catch(() => {});
+            throw error;
+          }
           console.log(JSON.stringify({
             manifest: output,
             sourceCommit,

@@ -14,17 +14,24 @@ import v8 from 'node:v8';
 
 export const SAB_V8_CODEC = Object.freeze({
   code: 1,
-  into(msg, dest) {
+  prepare(msg, budget, scope = 'cell') {
     const bytes = v8.serialize(msg); // Buffer — a Uint8Array subclass
-    if (bytes.byteLength > dest.byteLength) {
-      throw new Error(`sab envelope: v8 payload ${bytes.byteLength} exceeds ${dest.byteLength}-byte cell`);
+    if (bytes.byteLength > budget) {
+      throw new Error(`sab envelope: v8 payload ${bytes.byteLength} exceeds ${budget}-byte ${scope}`);
     }
+    return bytes;
+  },
+  into(msg, dest) {
+    const bytes = this.prepare(msg, dest.byteLength);
     dest.set(bytes, 0);
     return bytes.byteLength;
   },
   from(buf) {
-    // v8.deserialize accepts Buffer/TypedArray — a Uint8Array view over the SAB
-    // cell reads straight through (no copy).
-    return v8.deserialize(Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength));
+    // Aligned decoded columns can borrow the input buffer. Own the bytes if
+    // they came from a recyclable SAB cell; a private reassembled span is safe.
+    const input = buf.buffer instanceof ArrayBuffer
+      ? Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength)
+      : Buffer.from(buf);
+    return v8.deserialize(input);
   },
 });

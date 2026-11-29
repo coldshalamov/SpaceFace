@@ -42,7 +42,30 @@ import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs'
 import { isExpectedNavigationTextureAbort } from './lib/browser-issues.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { constants as osConstants } from 'node:os';
+import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
 const requireCjs = createRequire(import.meta.url);
+
+if (!inheritedOwnerHoldsLock()) {
+  const lockScript = fileURLToPath(new URL('./fleet/game-lock.mjs', import.meta.url));
+  const playableScript = fileURLToPath(import.meta.url);
+  const lock = spawn(process.execPath, [
+    lockScript, 'run', '--', 'node', ...process.execArgv, playableScript, ...process.argv.slice(2),
+  ], { stdio: 'inherit', windowsHide: true });
+
+  // Windows console control events also reach the lock's console process. Let that
+  // process request job cleanup, since ChildProcess.kill forcibly terminates it there.
+  const signals = process.platform === 'win32' ? ['SIGINT', 'SIGBREAK'] : ['SIGINT', 'SIGTERM'];
+  const forwardSignal = (signal) => {
+    if (process.platform !== 'win32') lock.kill(signal);
+  };
+  for (const signal of signals) process.on(signal, forwardSignal);
+  lock.once('error', (error) => console.error(`[game-lock] ${error.message}`));
+  const [code, signal] = await new Promise((resolve) => lock.once('close', (...result) => resolve(result)));
+  for (const signal of signals) process.off(signal, forwardSignal);
+  if (signal && process.platform !== 'win32') process.kill(process.pid, signal);
+  process.exit(code ?? (signal ? 128 + (osConstants.signals[signal] ?? 0) : 1));
+}
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const VERBOSE = process.argv.includes('--verbose');

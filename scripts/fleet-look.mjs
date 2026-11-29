@@ -19,9 +19,12 @@
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { existsSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { navigateToFleetLookReady } from './lib/fleetLookReadiness.mjs';
+import { killProcessTree } from './lib/validationProcessControl.mjs';
+import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const args = Object.fromEntries(process.argv.slice(2).map((a) => {
@@ -82,14 +85,55 @@ async function startServer() {
   const port = await findFreePort(8420 + Math.floor(Math.random() * 600));
   const url = `http://127.0.0.1:${port}/`;
   const child = spawn(process.execPath, ['server.js', String(port)], {
-    cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, SPACEFACE_PLAYER_STORE_DIR: '' },
+    cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true,
+    detached: process.platform !== 'win32',
+    env: { ...process.env, SPACEFACE_PLAYER_STORE_DIR: '' },
   });
-  for (let i = 0; i < 120; i++) {
-    try { const r = await fetch(url); if (r.ok) return { url, kill: () => child.kill() }; } catch (_) {}
-    await new Promise((r) => setTimeout(r, 250));
+  const closed = new Promise((resolve) => child.once('close', resolve));
+  let onData;
+  const ready = new Promise((resolve, reject) => {
+    let stdout = '';
+    onData = (chunk) => {
+      stdout = (stdout + chunk).slice(-4096);
+      if (stdout.includes(`SpaceFace dev server running -> ${url}`)) resolve();
+    };
+    child.stdout.on('data', onData);
+    child.on('error', reject);
+    child.once('exit', (code, signal) => reject(new Error(`fleet-look server exited at startup (${signal || code})`)));
+  });
+  const server = {
+    url,
+    async close() {
+      if (child.pid && child.exitCode === null && child.signalCode === null) {
+        await within(() => killProcessTree(child.pid), 5000, 'server process tree termination');
+      }
+      await within(() => closed, 5000, 'server exit');
+    },
+  };
+  try {
+    await within(() => ready, 30_000, 'server startup');
+    return server;
+  } catch (error) {
+    try { await server.close(); }
+    catch (cleanupError) { throw new AggregateError([error, cleanupError], error.message); }
+    throw error;
+  } finally {
+    child.stdout.off('data', onData);
+    child.stdout.resume();
   }
-  child.kill();
-  throw new Error('server unreachable');
+}
+
+async function within(operation, timeoutMs, label) {
+  const controller = new AbortController();
+  try {
+    return await Promise.race([
+      Promise.resolve().then(operation),
+      delay(timeoutMs, undefined, { signal: controller.signal })
+        .then(() => { throw new Error(`fleet-look ${label} timed out after ${timeoutMs}ms`); }),
+    ]);
+  } finally {
+    controller.abort();
+  }
 }
 
 function cropBox(buf, PNG, pad = 24) {
@@ -126,19 +170,51 @@ async function contactSheet(view, entries) {
     .composite(composites).png().toFile(`${OUT}_sheet_${view}.png`);
 }
 
-const { chromium } = await loadPlaywright();
-const server = await startServer();
-const browser = await chromium.launch({
-  headless: true,
-  executablePath: process.env.SF_CHROMIUM || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined),
-  // SF_GL=d3d11 shoots on the machine's real GPU (seconds per frame, the shipping driver path);
-  // the default stays the software rasterizer so captures work on a GPU-less host.
-  args: process.env.SF_GL === 'd3d11'
-    ? ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-background-timer-throttling']
-    : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
-      '--disable-background-timer-throttling'],
-});
-const report = [];
+export async function runFleetLookPreview({ chromium, start = startServer, env = process.env, lifecycleMs = 30_000, closeMs = 5000 }, capture) {
+  let server;
+  let browserServer;
+  let operationError;
+  try {
+    server = await start();
+    // BrowserServer owns this Chromium process even if connecting or creating the page fails.
+    browserServer = await chromium.launchServer({
+      headless: true,
+      host: '127.0.0.1',
+      timeout: lifecycleMs,
+      executablePath: env.SF_CHROMIUM || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined),
+      args: ['--mute-audio', '--disable-background-timer-throttling',
+        ...(env.SF_GL === 'd3d11'
+          ? ['--use-angle=d3d11', '--enable-gpu']
+          : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])],
+    });
+    const browser = await chromium.connect(browserServer.wsEndpoint(), { timeout: lifecycleMs });
+    const page = await within(
+      () => browser.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 }),
+      lifecycleMs, 'page creation',
+    );
+    return await capture(page, server);
+  } catch (error) {
+    operationError = error;
+    throw error;
+  } finally {
+    const cleanup = [];
+    if (browserServer) {
+      try { await within(() => browserServer.close(), closeMs, 'browser shutdown'); }
+      catch (closeError) {
+        try { await within(() => browserServer.kill(), closeMs, 'browser termination'); }
+        catch (killError) { cleanup.push(closeError, killError); }
+      }
+    }
+    if (server) {
+      try { await server.close(); }
+      catch (error) { cleanup.push(error); }
+    }
+    if (cleanup.length) {
+      if (operationError) cleanup.unshift(operationError);
+      throw new AggregateError(cleanup, operationError?.message || 'fleet-look cleanup failed');
+    }
+  }
+}
 
 export function withFleetLookShotDeadline(operation, { timeoutMs, name, view, state, onTimeout } = {}) {
   if (typeof operation !== 'function') throw new TypeError('fleet-look shot operation must be a function');
@@ -165,14 +241,20 @@ export function withFleetLookShotDeadline(operation, { timeoutMs, name, view, st
   });
 }
 
-try {
+async function captureFleetLook(page, server) {
   mkdirSync(OUT, { recursive: true });
-  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 });
+  const report = [];
   const logs = [];
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') logs.push(m.text().slice(0, 300)); });
-  page.on('pageerror', (e) => logs.push('PAGEERROR ' + String(e).slice(0, 300)));
-  if (args.illustrated === '0') await page.addInitScript(() => { globalThis.__SF_FORGE_ILLUSTRATED__ = false; });
-  if (args.init) await page.addInitScript(String(args.init));
+  page.on('console', (m) => {
+    if (logs.length < 80 && (m.type() === 'error' || m.type() === 'warning')) logs.push(m.text().slice(0, 300));
+  });
+  page.on('pageerror', (e) => {
+    if (logs.length < 80) logs.push('PAGEERROR ' + String(e).slice(0, 300));
+  });
+  if (args.illustrated === '0') {
+    await within(() => page.addInitScript(() => { globalThis.__SF_FORGE_ILLUSTRATED__ = false; }), 30_000, 'illustrated preset');
+  }
+  if (args.init) await within(() => page.addInitScript(String(args.init)), 30_000, 'init script');
   // 'commit' not 'load': the game's asset preload can hold the load event for minutes under
   // SwiftShader; scripts run fine once navigation commits (same workaround as flight-look).
   try {
@@ -180,18 +262,18 @@ try {
   } catch (error) {
     writeFileSync(PARTIAL_REPORT_PATH, `${JSON.stringify({
       runId: RUN_ID, startedAtUtc: RUN_STARTED_AT_UTC,
-      error: String(error), code: error?.code || null, stage: 'startup', logs: logs.slice(0, 80),
+      error: String(error), code: error?.code || null, stage: 'startup', logs,
     }, null, 2)}\n`);
     throw error;
   }
   // --sector=<id> applies that sector's authored light rig (sectorVisualProfiles) to the live
   // lights so bodies can be judged under e.g. Vesta's hot key or Pallas's cold one.
   if (args.sector) {
-    const ok = await page.evaluate((id) => window.SF_fleetLook.setSector(id), String(args.sector));
+    const ok = await within(() => page.evaluate((id) => window.SF_fleetLook.setSector(id), String(args.sector)), SHOT_TIMEOUT_MS, 'sector setup');
     console.log('sector', args.sector, ok ? 'rig applied' : 'UNKNOWN SECTOR — Helios rig kept');
   }
   // let env map bake
-  await page.waitForTimeout(3000);
+  await delay(3000);
   // Look bench switches. They apply on the first shot's isolate(), so prime one frame first.
   //   --mood=<id>            snap to a mood from src/data/lookMoods.js
   //   --tune='{"surface":{"coat":1.4},"post":{"ink":0}}'   overwrite single Look values
@@ -417,7 +499,7 @@ try {
               completedShotCount: completed.size,
               pendingShots,
               report: [...report, failure],
-              logs: logs.slice(0, 80),
+              logs,
             };
             try { writeFileSync(PARTIAL_REPORT_PATH, `${JSON.stringify(partial, null, 2)}\n`); }
             catch (writeError) { error.partialReportError = String(writeError?.message || writeError).slice(0, 300); }
@@ -430,7 +512,9 @@ try {
       } catch (err) {
         let innerStage = null;
         if (err?.code === 'FLEET_LOOK_SHOT_TIMEOUT') {
-          try { innerStage = await page.evaluate(() => window.__SF_fleetLookStage || null); } catch (_) {}
+          try {
+            innerStage = await within(() => page.evaluate(() => window.__SF_fleetLookStage || null), 1000, 'shot stage diagnostic');
+          } catch (_) {}
         }
         report.push({ name, view, error: String(err).slice(0, 500), ...(err?.code === 'FLEET_LOOK_SHOT_TIMEOUT' ? { timedOut: true, stage: shotState.stage, innerStage, timeoutMs: SHOT_TIMEOUT_MS } : {}) });
         console.log('FAIL', name, view, String(err).slice(0, 200), innerStage ? `(innerStage=${innerStage})` : '');
@@ -441,10 +525,31 @@ try {
   }
   if (targets.length > 1) for (const v of views) await contactSheet(v, report);
   let assetRuntime = null;
-  try { assetRuntime = await page.evaluate(() => window.SF_fleetLook.assetDiagnostics()); }
+  try { assetRuntime = await within(() => page.evaluate(() => window.SF_fleetLook.assetDiagnostics()), 5000, 'asset diagnostics'); }
   catch (error) { assetRuntime = { error: String(error) }; }
-  writeFileSync(OUT + 'report.json', JSON.stringify({ report, logs: logs.slice(0, 80), assetRuntime }, null, 2));
-} finally {
-  try { await browser.close(); }
-  finally { server.kill(); }
+  writeFileSync(OUT + 'report.json', JSON.stringify({ report, logs, assetRuntime }, null, 2));
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  if (inheritedOwnerHoldsLock()) {
+    const { chromium } = await loadPlaywright({ disposableScratch: true });
+    await runFleetLookPreview({ chromium }, captureFleetLook);
+  } else {
+    const lock = fileURLToPath(new URL('./fleet/game-lock.mjs', import.meta.url));
+    const child = spawn(process.execPath, [lock, 'run', '--', 'node', ...process.execArgv, ...process.argv.slice(1)], {
+      cwd: ROOT, stdio: 'inherit', windowsHide: true,
+    });
+    const windows = process.platform === 'win32';
+    const signals = windows ? ['SIGINT', 'SIGBREAK'] : ['SIGINT', 'SIGTERM'];
+    const forward = signal => { if (!windows) child.kill(signal); };
+    for (const signal of signals) process.on(signal, forward);
+    try {
+      process.exitCode = await new Promise((resolve, reject) => {
+        child.once('error', reject);
+        child.once('close', code => resolve(code ?? 1));
+      });
+    } finally {
+      for (const signal of signals) process.off(signal, forward);
+    }
+  }
 }

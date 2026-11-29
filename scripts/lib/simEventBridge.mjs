@@ -57,7 +57,7 @@ function isPlainObject(value) {
 // decode runway, without putting the planner's full schedule/ledger on the wire.
 const waveText = value => typeof value === 'string' ? value.slice(0, 160) : null;
 const waveNumber = value => Number.isFinite(value) ? value : null;
-const waveIdFields = Object.freeze(['enemyId', 'factionId', 'trafficRole']);
+const waveIdFields = Object.freeze(['enemyId', 'factionId', 'trafficRole', 'characterScoreId']);
 function wavePoint(value) {
   if (!value || typeof value !== 'object'
     || !Number.isFinite(value.x) || !Number.isFinite(value.z)
@@ -75,12 +75,13 @@ function waveRows(value, cap = 256) {
     for (const key of ['role', 'gateGroup']) {
       if (typeof row[key] === 'string') out[key] = row[key].slice(0, 80);
     }
-    for (const key of ['count', 'atTick', 'packageIndex']) {
+    for (const key of ['count', 'atTick', 'packageIndex', 'fromWave']) {
       if (Number.isSafeInteger(row[key])) out[key] = row[key];
     }
-    for (const key of ['champion', 'debut']) {
+    for (const key of ['champion', 'debut', 'wall', 'rideFreight']) {
       if (typeof row[key] === 'boolean') out[key] = row[key];
     }
+    if (Number.isFinite(row.weight)) out.weight = row.weight;
     return out;
   }).filter(Boolean);
 }
@@ -108,6 +109,9 @@ function projectSurvivalWavePlan(raw) {
     } : null;
     const actSource = sourceSwarm.act && typeof sourceSwarm.act === 'object' ? sourceSwarm.act : null;
     swarm = {
+      wave: waveNumber(sourceSwarm.wave),
+      concurrent: waveNumber(sourceSwarm.concurrent),
+      spawnCap: waveNumber(sourceSwarm.spawnCap),
       killTarget: waveNumber(sourceSwarm.killTarget), boss: sourceSwarm.boss === true,
       bossLabel: waveText(sourceSwarm.bossLabel), bossLine: waveText(sourceSwarm.bossLine),
       bossScoreId: waveText(sourceSwarm.bossScoreId), newcomer,

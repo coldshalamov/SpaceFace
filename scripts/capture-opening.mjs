@@ -3,7 +3,8 @@
 // and writes a folder of evidence a stranger's verdict can be read from.
 //
 //   node scripts/fleet/game-lock.mjs run -- node scripts/capture-opening.mjs \
-//     --mode=adventure|swarm [--minutes=N] [--out=<dir>] [--seed=<n>]
+//     --mode=adventure|swarm [--minutes=N (up to 30)] [--out=<dir>] [--seed=<n>] [--headless-hardware]
+//     [--frame-cost-candidate=<name>]
 //
 // Boots the real game through public controls (routes.mjs), plays with trusted keyboard/mouse
 // input only (never writes game state), and records frames/, trace.json, words.json,
@@ -15,8 +16,10 @@ import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { requireGameLock } from './lib/gameLockOwnership.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { launchChromium, keepHeadedWindowNormal, installSessionSignalGuard } from './player-truth/browser.mjs';
+import { quietLaunchOptions } from './lib/quietLaunch.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
 import { bootToMenu, adventureToFlight, crucibleToArmory, waitForPreparationLaunch,
   armoryLaunchWord, clickText, waitBootOverlayGone, waitUntilFlight, readLaunchedRunSeed, T } from './player-truth/routes.mjs';
@@ -30,9 +33,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
   const m = a.match(/^--([^=]+)(?:=(.*))?$/); return m ? [m[1], m[2] ?? true] : [a, true];
 }));
+const maxMinutes = 30;
+const duration = argv.minutes;
 const MODE = String(argv.mode || 'adventure');
 if (!['adventure', 'swarm'].includes(MODE)) throw new Error('--mode must be adventure or swarm');
-const MINUTES = Number(argv.minutes ?? (MODE === 'adventure' ? 12 : 8));
+const HEADLESS = argv['headless-hardware'] === true;
+const FRAME_COST_CANDIDATE = argv['frame-cost-candidate'] ?? null;
+if (FRAME_COST_CANDIDATE !== null && (typeof FRAME_COST_CANDIDATE !== 'string'
+    || !/^[a-z][a-zA-Z0-9]+$/.test(FRAME_COST_CANDIDATE))) {
+  throw new Error('--frame-cost-candidate requires a named rendering experiment');
+}
+const MINUTES = Number(duration ?? (MODE === 'adventure' ? 12 : 8));
+if (duration === true || !Number.isFinite(MINUTES) || MINUTES <= 0 || MINUTES > maxMinutes) {
+  console.error(`[capture] --minutes requires a finite number greater than 0 and at most ${maxMinutes}.`);
+  process.exit(2);
+}
+requireGameLock('npm run capture:opening -- --mode=adventure');
+// The play budget starts at the menu. Leave time for startup and a final read.
+const CAPTURE_TIMEOUT_MS = Math.ceil((MINUTES + 15) * 60_000);
+const MAX_SCREENSHOTS = 512;
 const STAMP = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const OUT = path.resolve(String(argv.out || `.devshots/capture/${MODE}-${STAMP}`));
 const SEED = argv.seed != null ? Number(argv.seed) : 4242;
@@ -73,6 +92,7 @@ function badTokenHit(text) {
 
 // ---------- run record ----------
 const frames = [];        // {file, t, label, sim, step}
+const frameNames = new Set();
 const trace = [];         // one row per sampled second
 const words = new Map();  // text -> {text, step, t, frame}
 const findings = [];      // mechanical stranger-trip findings
@@ -87,6 +107,7 @@ let pressesNow = 0;
 let menuReadyMs = null;
 let flightReadyMs = null;
 let bootTimeline = null;
+let openingCook = null;
 let navT0 = null;
 let runSeed = null;
 let page = null;
@@ -94,10 +115,18 @@ let browser = null;
 let server = null;
 let stopWindowTimer = null;
 let sampleTimer = null;
+let sampling = false;
 let sessionOver = false;
 
 const relOut = (p) => path.relative(ROOT, p).replace(/\\/g, '/');
 const readPresses = () => page.evaluate(() => window.__cap?.presses || 0).catch(() => pressesNow);
+const readOpeningCook = () => page.evaluate(() => {
+  const render = window.SF?.state?.render;
+  return {
+    phase: render?.openingFirstPicturePhase ?? null,
+    ledger: render?.openingCookLedger ?? [],
+  };
+}).catch(() => null);
 const mmss = (t) => {
   const s = Math.max(0, Math.round(t / 1000));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}-${String(s % 60).padStart(2, '0')}`;
@@ -111,12 +140,14 @@ function addFinding(f) {
 }
 
 async function shoot(label, { boundary = true } = {}) {
-  if (!page || page.isClosed()) return null;
+  if (!page || page.isClosed() || frameNames.size >= MAX_SCREENSHOTS) return null;
   const t = Date.now() - navT0;
-  let name = `${mmss(t)}-${String(label).replace(/[^a-z0-9-]+/gi, '_')}.png`;
-  if (frames.some((f) => f.name === name)) name = name.replace(/\.png$/, `-${++frameN}.png`);
+  const base = `${mmss(t)}-${String(label).replace(/[^a-z0-9-]+/gi, '_')}.png`;
+  let name = base;
+  while (frameNames.has(name)) name = base.replace(/\.png$/, `-${++frameN}.png`);
+  frameNames.add(name);
   const file = path.join(OUT, 'frames', name);
-  try { await page.screenshot({ path: file }); } catch { return null; }
+  try { await page.screenshot({ path: file, timeout: 12000 }); } catch { return null; }
   const sim = await simNow(page).catch(() => null);
   frames.push({ name, file, t, sim, label, step: currentStep });
   lastFrameFile = `frames/${name}`;
@@ -149,10 +180,11 @@ async function collectOnceInner() {
       addFinding({ kind: 'low-fps', key: `s${row.t}`, text: `${row.fps} fps`, t: row.t });
     }
     for (const s of row.standIns?.list || []) {
-      if (s.ageS > 3 && !seenStandin.has(s.id)) {
-        seenStandin.add(s.id);
-        addFinding({ kind: 'standin', key: String(s.id), t: row.t,
-          text: `stand-in ${s.def || s.id} on screen ${s.ageS}s${s.d != null ? ` at ${s.d}m` : ''}` });
+      const life = `${s.id}:${s.occupantGeneration ?? 0}`;
+      if (s.ageS > 3 && !seenStandin.has(life)) {
+        seenStandin.add(life);
+        addFinding({ kind: 'standin', key: life, t: row.t,
+          text: `stand-in ${s.def || s.id} projected on screen for ${s.ageS}s${s.d != null ? ` at ${s.d}m` : ''}` });
       }
     }
     if (row.freezeLane === true) {
@@ -161,6 +193,7 @@ async function collectOnceInner() {
   }
   for (const f of d.freezes) {
     addFinding({ kind: 'freeze', key: `still${Math.round(f.t)}`, t: f.t,
+      ms: Math.round(f.ms),
       text: `no entity moved for ${Math.round(f.ms)}ms while frames ran` });
   }
   // word walk: every distinct visible text item, once a second
@@ -940,7 +973,8 @@ async function buildSheet() {
 function writeReport() {
   writeFileSync(path.join(OUT, 'trace.json'), JSON.stringify({
     mode: MODE, seed: SEED, runSeed, generatedAt: new Date().toISOString(),
-    samplesPerSecond: true, bootTimeline, rows: trace,
+    headlessHardware: HEADLESS, frameCostCandidate: FRAME_COST_CANDIDATE,
+    samplesPerSecond: true, bootTimeline, openingCook, rows: trace,
   }, null, 1));
   writeFileSync(path.join(OUT, 'words.json'), JSON.stringify([...words.values()], null, 1));
   writeFileSync(path.join(OUT, 'findings.json'), JSON.stringify(findings, null, 1));
@@ -952,6 +986,7 @@ function writeSummary(sheetFile) {
   const avgFps = fpsRows.length ? fpsRows.reduce((a, r) => a + r.fps, 0) / fpsRows.length : 0;
   const minFps = fpsRows.length ? Math.min(...fpsRows.map((r) => r.fps)) : null;
   const freezes = findings.filter((f) => f.kind === 'freeze');
+  const measuredFreezes = freezes.filter((f) => Number.isFinite(f.ms));
   const byKind = {};
   for (const f of findings) byKind[f.kind] = (byKind[f.kind] || 0) + 1;
   const lines = [
@@ -965,7 +1000,7 @@ function writeSummary(sheetFile) {
       ? [`- Boot timeline: ${bootTimeline.map((m) => `${m.name}=${m.ms}ms`).join(' · ')}`]
       : []),
     `- Session sampled: ${trace.length}s · avg fps ${avgFps.toFixed(0)} · min ${minFps ?? '?'} · seconds under 30 fps: ${under30.length}`,
-    `- Freezes (no positions moving >0.35s while frames ran): ${freezes.length}${freezes.length ? ` — worst ${Math.max(...freezes.map((f) => f.ms || 0))}ms` : ''}`,
+    `- Freezes (no positions moving >0.35s while frames ran): ${freezes.length}${measuredFreezes.length ? ` — worst ${Math.max(...measuredFreezes.map((f) => f.ms))}ms` : ''}`,
     `- Words seen: ${words.size} distinct · Findings: ${findings.length}${Object.keys(byKind).length ? ` (${Object.entries(byKind).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}`,
     `- Contact sheet: sheet.png · frames: frames/ (${frames.length})`,
     ``,
@@ -1073,7 +1108,18 @@ async function installSampler() {
         row.shipsNear1k = shipsNear;
         const c = st.render?.streamingCensus;
         if (c) row.standIns = { onScreen: c.onScreenStandIns || 0,
-          list: (c.standIns || []).map((s) => ({ id: s.id, def: s.def, ageS: s.ageS, d: s.d })) };
+          list: (c.standIns || []).map((s) => {
+            const mesh = st.render.meshes?.get?.(s.id)?.userData;
+            return { id: s.id, occupantGeneration: s.occupantGeneration, def: s.def, ageS: s.ageS, d: s.d,
+              recipe: mesh?.presentationShipRecipeKey ?? null, assetState: mesh?.authoredAssetState ?? null,
+              retries: mesh?.authoredAdmissionRetryCount ?? 0 };
+          }) };
+        const reserve = st.render?.foundryFlightReserve;
+        if (reserve && (reserve.wave === st.run?.wave || row.standIns?.onScreen > 0)) {
+          row.shipStock = { wave: reserve.wave, startedPhase: reserve.startedPhase, bound: reserve.bound,
+            finishedPhase: reserve.finishedPhase, parked: reserve.parked, reused: reserve.reused,
+            rows: reserve.rows.filter(item => item.enemyId) };
+        }
         row.run = st.run ? { phase: st.run.phase, wave: st.run.wave } : null;
         row.waypoint = st.nav?.waypoint?.label || null;
         row.docked = !!st.ui?.docked;
@@ -1129,6 +1175,7 @@ async function swarmSession(deadline) {
   runSeed = await readLaunchedRunSeed(page).catch(() => null);
   pressesAtPlay = (await readPresses()) - pressesStart;
   flightReadyMs = Date.now() - navT0;
+  openingCook = await readOpeningCook();
   steps.push({ id: 'title-to-round1', ok: true, detail: `${pressesAtPlay} presses (${SWARM_ROUTE} route)`, startS: 0, elapsedS: flightReadyMs / 1000 });
   let beat = 0; let round = 1;
   const tether = await tetherCode();
@@ -1195,23 +1242,35 @@ async function swarmSession(deadline) {
 // ---------- main ----------
 async function main() {
   installSessionSignalGuard(process);
+  const { chromium } = await loadPlaywright({ disposableScratch: true });
   server = await startBenchServer(argv['source-overlay']
     ? { sourceOverlay: path.resolve(String(argv['source-overlay'])) }
     : {});
-  const { chromium } = await loadPlaywright();
-  ({ browser } = await launchChromium(chromium, {
-    headless: false,
+  const launchOptions = quietLaunchOptions({
+    headless: HEADLESS,
+    ...(HEADLESS ? { channel: 'chromium' } : {}),
     args: ['--window-size=1680,960', '--mute-audio', '--disable-background-timer-throttling',
-      '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
-  }));
+      '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+      ...(HEADLESS ? ['--enable-gpu', '--use-gl=angle',
+        ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []),
+        '--disable-software-rasterizer'] : [])],
+  });
+  ({ browser } = await launchChromium(chromium, launchOptions));
   const context = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
   page = await context.newPage();
-  stopWindowTimer = await keepHeadedWindowNormal(page, { headed: true });
+  if (launchOptions.headless === false) {
+    stopWindowTimer = await keepHeadedWindowNormal(page, { headed: true });
+  }
   page.on('pageerror', (e) => addFinding({ kind: 'page-error', key: String(e.message || e).slice(0, 80), text: String(e.stack || e.message).slice(0, 400) }));
   page.on('console', (m) => {
     if (m.type() === 'error') addFinding({ kind: 'console-error', key: m.text().slice(0, 80), text: m.text().slice(0, 400) });
   });
   await page.addInitScript(INIT_SCRIPT);
+  if (FRAME_COST_CANDIDATE) {
+    await page.addInitScript(name => {
+      globalThis.__sfRfx = { ...globalThis.__sfRfx, [name]: true };
+    }, FRAME_COST_CANDIDATE);
+  }
   const stepLog = (name, ok, detail) => console.log(`[route] ${ok ? 'ok ' : 'NO '} ${name}${detail ? ` - ${detail}` : ''}`);
   navT0 = Date.now();
   await bootToMenu(page, server.baseUrl, stepLog);
@@ -1220,11 +1279,18 @@ async function main() {
   // 10 s cadence frames + per-second collection run beside the scripted session
   let lastCadence = 0;
   sampleTimer = setInterval(async () => {
-    if (sessionOver) return;
-    await collectOnce();
-    if (Date.now() - navT0 - lastCadence >= 10000) {
-      lastCadence = Date.now() - navT0;
-      await shoot(currentStep);
+    if (sessionOver || sampling) return;
+    sampling = true;
+    try {
+      await collectOnce();
+      if (!sessionOver && Date.now() - navT0 - lastCadence >= 10000) {
+        lastCadence = Date.now() - navT0;
+        await shoot(currentStep);
+      }
+    } catch (error) {
+      if (!sessionOver) addFinding({ kind: 'harness', key: 'sample', text: error.message });
+    } finally {
+      sampling = false;
     }
   }, 1000);
 
@@ -1238,6 +1304,7 @@ async function main() {
     runSeed = info.runSeed;
     pressesAtPlay = (await readPresses()) - pressesStart;
     flightReadyMs = Date.now() - navT0;
+    openingCook = await readOpeningCook();
     steps.push({ id: 'title-to-launch', ok: true,
       detail: `${pressesAtPlay} presses · seed ${runSeed}`, startS: 0, elapsedS: flightReadyMs / 1000 });
     await adventureSession(flightDeadline());
@@ -1255,25 +1322,70 @@ function window_line(rows) {
   return rows.map((m) => `${m.name}=${m.ms}ms`).join(' ');
 }
 
-main().then(async () => {
+async function closeCapture() {
   sessionOver = true;
+  if (sampleTimer) clearInterval(sampleTimer);
+  const close = [
+    ['window guard', stopWindowTimer],
+    ['browser', browser && (() => browser.close())],
+    ['server', server && (() => server.close())],
+  ];
+  let closed = true;
+  for (const [name, stop] of close) {
+    if (!stop) continue;
+    let timer;
+    try {
+      await Promise.race([
+        Promise.resolve().then(stop),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`${name} close timed out after 5000 ms`)), 5000);
+        }),
+      ]);
+    } catch (error) {
+      closed = false;
+      addFinding({ kind: 'harness-teardown', key: name, text: String(error?.message ?? error) });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  stopWindowTimer = null;
+  browser = null;
+  server = null;
+  return closed;
+}
+
+let failed = false;
+let timedOut = false;
+let captureTimer;
+try {
+  const watchdog = new Promise((_, reject) => {
+    captureTimer = setTimeout(() => {
+      timedOut = true;
+      reject(new Error(`Capture exceeded its ${CAPTURE_TIMEOUT_MS / 60_000} minute wall-clock limit`));
+    }, CAPTURE_TIMEOUT_MS);
+  });
+  await Promise.race([main(), watchdog]);
+} catch (error) {
+  failed = true;
+  console.error('[capture] harness failure:', error);
+  addFinding({ kind: 'harness', text: String(error?.message ?? error).slice(0, 300) });
+} finally {
+  clearTimeout(captureTimer);
+}
+const closed = await closeCapture();
+try {
   writeReport();
-  const sheet = await buildSheet().catch((e) => { console.error('sheet failed:', e.message); return null; });
+  const sheet = closed && !failed
+    ? await buildSheet().catch((error) => { console.error('sheet failed:', error.message); return null; })
+    : null;
   writeSummary(sheet);
   console.log(`[capture] wrote ${relOut(OUT)}`);
   console.log(`[capture] findings ${findings.length} · words ${words.size} · frames ${frames.length}`);
-  process.exitCode = 0;
-}).catch(async (err) => {
-  sessionOver = true;
-  console.error('[capture] harness failure:', err);
-  addFinding({ kind: 'harness', text: String(err?.message || err).slice(0, 300) });
-  try { writeReport(); } catch { /* output dir may not exist */ }
-  try { writeSummary(null); } catch { /* ignore */ }
-  process.exitCode = 1;
-}).finally(async () => {
-  sessionOver = true;
-  if (sampleTimer) clearInterval(sampleTimer);
-  if (stopWindowTimer) await stopWindowTimer().catch(() => {});
-  if (browser) await browser.close().catch(() => {});
-  if (server) await server.close().catch(() => {});
-});
+} catch (error) {
+  failed = true;
+  console.error('[capture] report failure:', error);
+}
+// Exit even if the unresponsive browser still holds Node handles. On Windows game-lock drains
+// the rest of the owned job before allowing another launch.
+if (!closed || timedOut) process.exit(1);
+process.exitCode = failed ? 1 : 0;

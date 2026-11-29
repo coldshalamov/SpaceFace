@@ -276,6 +276,11 @@ export function normalizeFinWedgeRuntimeDefaults(document, assetId) {
   }
   for (const material of marked) {
     material.setOcclusionTexture(null);
+    // The source binds a 4x4 neutral normal at scale 0 on the two non-accent materials. A normal map
+    // multiplied by zero contributes nothing to any pixel, but it still occupies a texture unit, a
+    // KTX2 decode and its mip chain. With scale 0 the slot is a constant, so drop it: the surface is
+    // exactly as lit, and the draw loses one sample it never used.
+    if (material.getNormalScale() === 0) material.setNormalTexture(null);
     if (material.getName() === 'Material_Accent') {
       material.setNormalTexture(null);
       material.setMetallicRoughnessTexture(null);

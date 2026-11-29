@@ -21,7 +21,7 @@ export function createPq024H3PerformanceManifest(overrides = {}) {
       'node --test test/pq024-h3-performance.test.mjs',
       'node --test test/pq024-asteroid-claim-manifest.test.mjs',
       'node --test test/station-docking-corridor.test.mjs',
-      'node --test test/authored-admission-no-visible-fallback.test.mjs',
+      'node --max-old-space-size=512 --test test/authored-admission-no-visible-fallback.test.mjs',
       'node --test test/pq022-relay-collar-admission.test.mjs',
       'node --test test/performance-scene-metrics.test.mjs test/render-target-pipeline-warmup.test.mjs',
       'npm run check:pq024:survey-claim',

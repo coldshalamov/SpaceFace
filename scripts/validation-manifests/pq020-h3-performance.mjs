@@ -18,7 +18,7 @@ export function createPq020H3PerformanceManifest(overrides = {}) {
     commandArgs: ['scripts/capture-pq020-h3-performance.mjs'],
     mode: 'acceptance',
     fastGateCommands: [
-      'node --test test/authored-admission-no-visible-fallback.test.mjs',
+      'node --max-old-space-size=512 --test test/authored-admission-no-visible-fallback.test.mjs',
       'node --test test/pq020-h3-performance.test.mjs',
       'node --test test/pq020-ceres-topology-manifest.test.mjs',
       'node --test test/performance-scene-metrics.test.mjs test/render-target-pipeline-warmup.test.mjs',

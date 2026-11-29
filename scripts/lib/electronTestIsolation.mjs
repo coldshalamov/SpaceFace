@@ -76,26 +76,38 @@ export function createIsolatedElectronLaunch({
   if (!profile.pass || path.dirname(profile.resolved) !== profileRoot) {
     throw new Error(`created Electron evidence profile escaped its root: ${profile.failures.join('; ')}`);
   }
-  const env = buildIsolatedElectronEnv({ baseEnv, userDataDir, port });
   let cleaned = false;
+  function cleanup({ runtimeClosed = false } = {}) {
+    if (cleaned) return true;
+    if (runtimeClosed !== true) {
+      throw new Error('isolated Electron profile cleanup requires owned runtime shutdown proof');
+    }
+    const current = inspectElectronEvidenceProfilePath(userDataDir);
+    if (!current.pass || path.dirname(current.resolved) !== profileRoot) {
+      throw new Error(`refusing to delete an unowned Electron profile: ${current.failures.join('; ')}`);
+    }
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+    cleaned = true;
+    return true;
+  }
+
+  let env;
+  try {
+    env = buildIsolatedElectronEnv({ baseEnv, userDataDir, port });
+  } catch (error) {
+    try {
+      cleanup({ runtimeClosed: true });
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], `${error.message}\n${cleanupError.message}`);
+    }
+    throw error;
+  }
 
   return {
     options: { args: ['.'], cwd: root, timeout, env },
     mode: ELECTRON_ISOLATED_EVIDENCE_MODE,
     requestedPort: port,
     userDataDir,
-    cleanup({ runtimeClosed = false } = {}) {
-      if (cleaned) return true;
-      if (runtimeClosed !== true) {
-        throw new Error('isolated Electron profile cleanup requires owned runtime shutdown proof');
-      }
-      const current = inspectElectronEvidenceProfilePath(userDataDir);
-      if (!current.pass || path.dirname(current.resolved) !== profileRoot) {
-        throw new Error(`refusing to delete an unowned Electron profile: ${current.failures.join('; ')}`);
-      }
-      fs.rmSync(userDataDir, { recursive: true, force: true });
-      cleaned = true;
-      return true;
-    },
+    cleanup,
   };
 }

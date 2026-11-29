@@ -550,7 +550,7 @@ async function waitForOwnedChromeTarget({ browserChildProcess, userDataDir, time
   throw new Error(`owned Chrome DevTools target did not appear: ${latestError?.message || 'no target'}`);
 }
 
-class OwnedNativeWindowActivator {
+export class OwnedNativeWindowActivator {
   static async create(browserChildProcess, { label = 'runtime', nativeWindowHandle = null } = {}) {
     const pid = Number(browserChildProcess?.pid);
     if (!Number.isSafeInteger(pid) || pid <= 0) {

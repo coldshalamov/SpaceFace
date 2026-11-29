@@ -57,7 +57,7 @@ try {
     const report = await auditAllSurfaces(selected);
     printReport(report);
     if (args.json) writeJson(args.json, report);
-    process.exitCode = report.surfacesWithFindings > 0 ? 1 : 0;
+    process.exitCode = report.surfacesWithFindings > 0 || report.surfacesOpened < selected.length ? 1 : 0;
   }
 } catch (error) {
   console.error(error && error.stack ? error.stack : String(error));
@@ -91,7 +91,7 @@ async function auditAllSurfaces(surfaces) {
     startFreshServer,
   } = await import('./capture-ui-matrix.mjs');
   const { loadPlaywright } = await import('./lib/load-playwright.mjs');
-  const { chromium } = await loadPlaywright();
+  const { chromium } = await loadPlaywright({ disposableScratch: true });
 
   // --viewport=WxH audits another window size (RC-49 audits the station at 1280x720). Default
   // stays the 1080p pass every existing gate and receipt was recorded at.
@@ -100,6 +100,12 @@ async function auditAllSurfaces(surfaces) {
   const preLaunchIds = new Set(ordered.filter((s) => s.entry.kind === 'boot' || s.entry.kind === 'boot-nested').map((s) => s.id));
   const destructive = ordered.filter((s) => s.destructive || s.isolatedBoot);
   const mainRun = ordered.filter((s) => !preLaunchIds.has(s.id) && !s.destructive && !s.isolatedBoot);
+  let stopAtMenu = null;
+  if (mainRun.length === 0) {
+    const checksNewGame = ordered.some(s => preLaunchIds.has(s.id)
+      && (s.id === 'new-game' || s.entry.parent === 'new-game'));
+    stopAtMenu = checksNewGame ? 'new-game' : 'title';
+  }
 
   const results = {};
   const record = (surface, result) => {
@@ -264,13 +270,15 @@ async function auditAllSurfaces(surfaces) {
 
     let boot = null;
     try {
-      boot = await openBootWithRetry({
-        browser, baseUrl: await serverUrl(), viewport, menuPhase,
-      });
+      if (preLaunchIds.size > 0 || mainRun.length > 0) {
+        boot = await openBootWithRetry({
+          browser, baseUrl: await serverUrl(), viewport, menuPhase, stopAtMenu,
+        }, stopAtMenu ? 1 : undefined);
+      }
     } catch (error) {
       // A diagnostic audit reports what it saw — a failed boot is a row, not the end of the run.
-      console.warn(`  !! main boot failed: ${error.message} — in-flight surfaces unaudited`);
-      for (const surface of mainRun) {
+      console.warn(`  !! main boot failed: ${error.message}`);
+      for (const surface of [...ordered.filter(s => preLaunchIds.has(s.id)), ...mainRun]) {
         if (!results[surface.id]) {
           record(surface, { surfaceId: surface.id, found: false, error: `boot failed: ${error.message}`, findings: [] });
         }

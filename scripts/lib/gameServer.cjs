@@ -19,6 +19,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
@@ -28,6 +29,99 @@ const { attachPlayerStore } = require('./playerSaveStore.cjs');
 const { buildUserContentScript } = require('./userContentStore.cjs');
 // Launch-policy contract: mutable documents keep this exact header token.
 const MUTABLE_DOCUMENT_CACHE = { 'Cache-Control': 'no-cache' };
+const PICTURE_MODULE_QUERY = '__sf_picture';
+const SOURCE_MODULE_BASE = 'http://source.spaceface';
+
+function isPictureModulePath(file) {
+  return /^(?:src|vendor|node_modules|test\/fixtures)\/.+\.[cm]?js$/i.test(file);
+}
+
+function readPictureImportMap(html) {
+  const match = html.match(/<script\s+type="importmap"[^>]*>([\s\S]*?)<\/script>/);
+  if (!match) throw new Error('Missing source document import map');
+  const map = JSON.parse(match[1]);
+  if (Object.keys(map.scopes || {}).length) throw new Error('Scoped picture imports are unsupported');
+  return map.imports || {};
+}
+
+function pictureImportUrl(specifier, importer, imports) {
+  const isLocal = value => /^(?:\.\.?\/|\/(?!\/))/.test(value)
+    && !value.includes('\\') && !/%(?:2f|5c|00)/i.test(value);
+  let target;
+  if (isLocal(specifier)) {
+    target = new URL(specifier, importer);
+  } else {
+    const exact = Object.hasOwn(imports, specifier);
+    const prefix = exact ? null : Object.keys(imports)
+      .filter(key => key.endsWith('/') && specifier.startsWith(key))
+      .sort((a, b) => b.length - a.length)[0];
+    const mapped = exact ? imports[specifier] : imports[prefix];
+    if (typeof mapped !== 'string' || !isLocal(mapped)) {
+      throw new Error(`No local picture import-map target for '${specifier}'`);
+    }
+    const base = new URL(mapped, SOURCE_MODULE_BASE);
+    target = base;
+    if (prefix) {
+      const suffix = specifier.slice(prefix.length);
+      if (!mapped.endsWith('/') || suffix.startsWith('/') || !isLocal(`./${suffix}`)) {
+        throw new Error(`Invalid picture import-map prefix for '${specifier}'`);
+      }
+      target = new URL(`./${suffix}`, base);
+      if (!target.pathname.startsWith(base.pathname)) throw new Error(`Picture import-map prefix escape: '${specifier}'`);
+    }
+  }
+  if (target.origin !== SOURCE_MODULE_BASE) throw new Error(`Non-local picture import: '${specifier}'`);
+  const targetPath = decodeRequestPath(target.pathname)?.slice(1);
+  if (!targetPath) throw new Error(`Invalid picture import path: '${specifier}'`);
+  if (isPictureModulePath(targetPath)) target.searchParams.set(PICTURE_MODULE_QUERY, '1');
+  else if (!targetPath.endsWith('.json')) throw new Error(`Unsupported picture module path: '${targetPath}'`);
+  return target.pathname + target.search + target.hash;
+}
+
+function rewritePictureModule(source, file, imports) {
+  // Packaged Electron serves the bundled graph and never loads the source lexer.
+  const { parse } = require('es-module-lexer/minimal');
+  const [specifiers] = parse(source, file);
+  const importer = new URL(`/${file.split('/').map(encodeURIComponent).join('/')}`, SOURCE_MODULE_BASE);
+  const edits = [];
+  for (const { n, s, e, d } of specifiers) {
+    if (d === -2) continue; // import.meta
+    let value = n;
+    let start = s;
+    let end = e;
+    if (d === -1) {
+      // Static ranges omit the quotes. Dynamic ranges include them.
+      start--;
+      end++;
+    } else if (value === undefined && source[s] === '(') {
+      // Parentheses can wrap a string literal without changing the import.
+      const { parseExpression } = require('@babel/parser');
+      let expression;
+      try {
+        expression = parseExpression(source.slice(s, e), { sourceType: 'module', createImportExpressions: true });
+      } catch {
+        // A computed argument can depend on the enclosing scope (e.g. yield).
+        continue;
+      }
+      if (expression.type !== 'StringLiteral') continue;
+      value = expression.value;
+      start = s + expression.start;
+      end = s + expression.end;
+    } else if (source[s] === '`') {
+      continue; // Keep template imports for the browser, including constant templates.
+    }
+    if (value !== undefined) {
+      edits.push({ start, end, text: JSON.stringify(pictureImportUrl(value, importer, imports)) });
+    }
+  }
+  let offset = 0;
+  let rewritten = '';
+  for (const { start, end, text } of edits) {
+    rewritten += source.slice(offset, start) + text;
+    offset = end;
+  }
+  return rewritten + source.slice(offset);
+}
 
 // MIME types — ONE table for browser + Electron + every asset the game ships.
 // If you add a new asset format (texture, font, model), add it HERE only.
@@ -173,7 +267,7 @@ const devReleaseReceiptCache = new Map(); // ordinary root or strict root + serv
 // the client's seen digest; a mismatched cookie means its HTTP cache still holds the PREVIOUS
 // build's module bytes, so the response clears the origin cache before the fresh HTML can
 // drive a new module graph. localStorage and cookies are untouched (cache directive only).
-const APP_SOURCE_BUILD_RECEIPT = 'build/web/spaceface-release-build.json';
+const APP_SOURCE_BUILD_RECEIPT = 'spaceface-release-build.json';
 const APP_SOURCE_BUILD_COOKIE = 'sf-build';
 const SOURCE_OVERLAY_SCHEMA = 'spaceface.sourceBaseline.v1';
 const SOURCE_OVERLAY_RUNTIME_PATH_POLICY = 'index.html + vendor/three.module.js + src/**/*.{js,json} + scripts/lib/**/*.{js,mjs,cjs} + styles/**/*';
@@ -215,7 +309,7 @@ function normalizeSourceOverlayPath(value) {
   if (raw.split('/').includes('..')) return null;
   const normalized = path.posix.normalize(raw);
   if (normalized === '.' || normalized === '..' || normalized.startsWith('../') || normalized.includes('/../')) return null;
-  if (normalized === 'index.html' || normalized === 'vendor/three.module.js'
+  if (normalized === 'index.html' || normalized === 'vendor/three.module.js' || normalized === 'vendor/three.core.js'
     || normalized.startsWith('src/') || normalized.startsWith('scripts/lib/') || normalized.startsWith('styles/')
     || normalized.startsWith('assets/')) {
     return normalized;
@@ -254,6 +348,9 @@ function loadSourceOverlayManifest(sourceOverlay) {
   let manifest = sourceOverlay;
   if (typeof sourceOverlay === 'string') {
     const file = path.resolve(sourceOverlay);
+    if (fs.statSync(file).size > SOURCE_OVERLAY_MAX_JSON_BYTES) {
+      throw new Error('source overlay manifest exceeds the JSON byte limit');
+    }
     const text = path.extname(file).toLowerCase() === '.gz'
       ? gunzipSync(fs.readFileSync(file), { maxOutputLength: SOURCE_OVERLAY_MAX_JSON_BYTES }).toString('utf8')
       : fs.readFileSync(file, 'utf8');
@@ -422,6 +519,417 @@ function isAllowedStateChangingRequest(req) {
   }
 }
 
+const AGENT_FEEDBACK_MAX_JSON_BYTES = 24 * 1024 * 1024;
+const AGENT_FEEDBACK_PNG_RE = /^data:image\/png;base64,([A-Za-z0-9+/=\r\n]+)$/;
+
+function readJsonlTail(filePath, maxLines = 12) {
+  try {
+    const text = fs.readFileSync(filePath, 'utf8');
+    const lines = text.split(/\r?\n/).filter(Boolean);
+    const tail = lines.slice(-Math.max(1, maxLines));
+    const parsed = [];
+    for (const line of tail) {
+      try {
+        parsed.push(JSON.parse(line));
+      } catch { /* ignore partial/corrupt tail line */ }
+    }
+    return parsed;
+  } catch {
+    return [];
+  }
+}
+
+function defaultSpaceFaceUserDataDir() {
+  if (process.platform === 'win32') {
+    return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'SpaceFace');
+  }
+  if (process.platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Application Support', 'SpaceFace');
+  }
+  return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'SpaceFace');
+}
+
+function readRecentHostLogs() {
+  const userData = defaultSpaceFaceUserDataDir();
+  const frameRatePath = path.join(userData, 'frame-rate-log.jsonl');
+  const freezePath = path.join(userData, 'freeze-log.jsonl');
+  const launcherDir = path.join(os.tmpdir(), 'spaceface-launcher');
+  let latestLauncherPath = null;
+  try {
+    const files = fs.readdirSync(launcherDir).filter((f) => f.endsWith('.jsonl')).sort();
+    if (files.length) latestLauncherPath = path.join(launcherDir, files[files.length - 1]);
+  } catch { /* launcher dir optional */ }
+  return {
+    frameRateLog: { path: frameRatePath, rows: readJsonlTail(frameRatePath, 10) },
+    freezeLog: { path: freezePath, rows: readJsonlTail(freezePath, 10) },
+    launcherLog: { path: latestLauncherPath, rows: latestLauncherPath ? readJsonlTail(latestLauncherPath, 15) : [] },
+  };
+}
+
+function sanitizeFeedbackSlug(raw) {
+  const slug = String(raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return slug || 'frame';
+}
+
+function formatFeedbackTimestamp(date = new Date()) {
+  const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+}
+
+function fmtCoord(v) {
+  return Number.isFinite(Number(v)) ? String(Math.round(Number(v) * 100) / 100) : 'n/a';
+}
+
+function formatWorldPoint(pt) {
+  if (!pt || !Number.isFinite(Number(pt.x)) || !Number.isFinite(Number(pt.z))) return 'n/a';
+  return `(${fmtCoord(pt.x)}, ${fmtCoord(pt.z)})`;
+}
+
+function formatNearestEntitiesLines(list) {
+  if (!Array.isArray(list) || !list.length) return ['  - Nearest entities: none in range'];
+  return list.slice(0, 5).map((e) => {
+    const parts = [
+      e.name || e.defId || e.type || `entity#${e.id}`,
+      e.type ? `type=${e.type}` : null,
+      e.defId ? `def=${e.defId}` : null,
+      e.factionId ? `faction=${e.factionId}` : null,
+      `id=${e.id}`,
+      `world=${formatWorldPoint(e.pos)}`,
+      Number.isFinite(e.distanceWorld) ? `distWorld=${Math.round(e.distanceWorld)}` : null,
+      Number.isFinite(e.distanceScreen) ? `distPx=${Math.round(e.distanceScreen)}` : null,
+    ].filter(Boolean);
+    return `  - ${parts.join(' | ')}`;
+  });
+}
+
+function buildAgentFeedbackBrief(packet, paths = {}) {
+  const t = (packet && packet.telemetry) || {};
+  const annotations = (packet && packet.annotations) || {};
+  const notes = Array.isArray(annotations.notes) ? annotations.notes : [];
+  const strokes = Array.isArray(annotations.strokes) ? annotations.strokes : [];
+  const kind = String(packet?.kind || 'note');
+  const summary = String(packet?.summary || '').trim()
+    || (notes[0]?.text ? String(notes[0].text).trim().split(/\r?\n/)[0].slice(0, 120) : 'Visual frame annotation');
+  const lines = [];
+
+  lines.push(`# Agent Feedback Packet: ${packet?.id || 'capture'}`);
+  lines.push('');
+  lines.push(`- **Captured:** ${t.capturedAt || new Date().toISOString()}`);
+  lines.push(`- **Kind:** \`${kind}\``);
+  lines.push(`- **Summary:** ${summary}`);
+  if (paths.imagePath) lines.push(`- **Annotated screenshot:** \`${paths.imagePath}\``);
+  if (paths.telemetryPath) lines.push(`- **Full telemetry JSON:** \`${paths.telemetryPath}\``);
+  lines.push('');
+
+  lines.push('## Player Annotations');
+  if (!notes.length && !strokes.length) {
+    lines.push('_No marker strokes or text callouts were placed._');
+  }
+  for (const note of notes) {
+    lines.push(`### Note #${note.index ?? '?'}: ${JSON.stringify(String(note.text || '').trim())}`);
+    lines.push(`- **Screen:** (${Math.round(note.x || 0)}, ${Math.round(note.y || 0)}) px (norm ${fmtCoord(note.nx)}, ${fmtCoord(note.ny)})`);
+    lines.push(`- **World (XZ):** ${formatWorldPoint(note.world)}`);
+    if (note.fromPlayer && Number.isFinite(note.fromPlayer.distance)) {
+      lines.push(`- **From player:** dist=${Math.round(note.fromPlayer.distance)} wu, dx=${fmtCoord(note.fromPlayer.dx)}, dz=${fmtCoord(note.fromPlayer.dz)}, bearingDeg=${fmtCoord(note.fromPlayer.bearingDeg)}`);
+    }
+    lines.push(...formatNearestEntitiesLines(note.nearestEntities));
+    if (Array.isArray(note.nearestFeatures) && note.nearestFeatures.length) {
+      lines.push(`- **Nearest landmarks:** ${note.nearestFeatures.map((f) => `${f.kind}:${f.name || f.id} (${Math.round(f.distanceWorld)} wu)`).join(', ')}`);
+    }
+    lines.push('');
+  }
+  for (const stroke of strokes) {
+    lines.push(`### Red Marker Stroke #${stroke.index ?? '?'}`);
+    lines.push(`- **Screen center:** (${Math.round(stroke.centerScreen?.x || 0)}, ${Math.round(stroke.centerScreen?.y || 0)}) px (${stroke.pointCount || 0} pts)`);
+    if (stroke.bboxScreen) {
+      lines.push(`- **Screen bbox:** [${Math.round(stroke.bboxScreen.minX)}, ${Math.round(stroke.bboxScreen.minY)}] -> [${Math.round(stroke.bboxScreen.maxX)}, ${Math.round(stroke.bboxScreen.maxY)}]`);
+    }
+    lines.push(`- **World center (XZ):** ${formatWorldPoint(stroke.centerWorld)}`);
+    if (stroke.fromPlayer && Number.isFinite(stroke.fromPlayer.distance)) {
+      lines.push(`- **From player:** dist=${Math.round(stroke.fromPlayer.distance)} wu, dx=${fmtCoord(stroke.fromPlayer.dx)}, dz=${fmtCoord(stroke.fromPlayer.dz)}, bearingDeg=${fmtCoord(stroke.fromPlayer.bearingDeg)}`);
+    }
+    lines.push(...formatNearestEntitiesLines(stroke.nearestEntities));
+    lines.push('');
+  }
+
+  lines.push('## Game State & Camera');
+  lines.push(`- **Mode / Screen:** mode=\`${t.mode || 'unknown'}\`, activeScreen=\`${t.ui?.activeScreen || 'none'}\`, screenStack=\`${JSON.stringify(t.ui?.screenStack || [])}\`, docked=${t.ui?.docked === true ? (t.ui?.dockedStationId || 'yes') : 'no'}`);
+  if (t.run && t.run.kind && t.run.phase !== 'inactive') {
+    lines.push(`- **Run:** kind=\`${t.run.kind}\`, phase=\`${t.run.phase}\`, arena=\`${t.run.arenaId || 'n/a'}\`, wave=${t.run.wave ?? 'n/a'}, score=${t.run.score ?? 'n/a'}`);
+  }
+  lines.push(`- **Sim:** tick=${t.sim?.tick ?? 'n/a'}, simTime=${fmtCoord(t.sim?.simTime)}s, lane=\`${t.sim?.simLane || 'n/a'}\`, timeScaleBeforeFreeze=${fmtCoord(t.sim?.timeScaleBeforeFreeze)}`);
+  if (t.sector) {
+    lines.push(`- **Sector:** \`${t.sector.id || 'none'}\` (${t.sector.name || 'unnamed'}), coordSchema=\`${t.sector.coordinateSchema || 'n/a'}\`, frameOrigin=${formatWorldPoint(t.sector.frameOrigin)}`);
+  }
+  if (t.camera) {
+    const corners = t.camera.viewportWorldCorners || {};
+    lines.push(`- **Camera:** zoom=${fmtCoord(t.camera.zoom)}, tilt=${fmtCoord(t.camera.tilt)}, fov=${fmtCoord(t.camera.fov)}, view=\`${t.camera.steeringView || 'default'}\`, centerWorld=${formatWorldPoint(corners.center)}`);
+    if (corners.topLeft && corners.bottomRight) {
+      lines.push(`- **Visible World Corners:** TL=${formatWorldPoint(corners.topLeft)}, TR=${formatWorldPoint(corners.topRight)}, BL=${formatWorldPoint(corners.bottomLeft)}, BR=${formatWorldPoint(corners.bottomRight)}`);
+    }
+  }
+  if (t.player) {
+    const p = t.player;
+    lines.push(`- **Player:** id=${p.entityId}, ship=\`${p.defId || 'unknown'}\`, pos=${formatWorldPoint(p.pos)}, speed=${fmtCoord(p.speed)}, rot=${fmtCoord(p.rot)}, hp=${fmtCoord(p.hp)}/${fmtCoord(p.maxHp)}, shield=${fmtCoord(p.shield)}/${fmtCoord(p.maxShield)}, fuel=${fmtCoord(p.fuel)}, credits=${p.credits ?? 'n/a'}, targetId=${p.targetId ?? 'none'}`);
+    if (Array.isArray(p.activeMissions) && p.activeMissions.length) {
+      lines.push(`- **Active Missions:** ${p.activeMissions.map((m) => `${m.id || m.type} (${m.title || m.type})`).join('; ')}`);
+    }
+  }
+  lines.push('');
+
+  if (Array.isArray(t.codePointers) && t.codePointers.length) {
+    lines.push('## Likely Code Entrypoints');
+    for (const ptr of t.codePointers) lines.push(`- \`${ptr}\``);
+    lines.push('');
+  }
+
+  const events = Array.isArray(t.recentEvents) ? t.recentEvents.slice(-25) : [];
+  if (events.length) {
+    lines.push(`## Recent Events (last ${events.length})`);
+    for (const ev of events) {
+      const payloadText = ev.data ? JSON.stringify(ev.data).slice(0, 180) : '';
+      lines.push(`- [${fmtCoord(ev.simTime)}s] \`${ev.type}\` ${payloadText}`);
+    }
+    lines.push('');
+  }
+
+  const witnessVerdict = t.recentWitness?.verdict;
+  const witnessSamples = Array.isArray(t.recentWitness?.samples) ? t.recentWitness.samples.slice(-6) : [];
+  if (witnessVerdict || witnessSamples.length) {
+    lines.push('## Performance & Witness (Last Few Seconds)');
+    if (witnessVerdict) {
+      lines.push(`- **Verdict:** ok=${witnessVerdict.ok} — ${witnessVerdict.summary || witnessVerdict.next || ''}`);
+    }
+    for (const s of witnessSamples) {
+      lines.push(`- [tick ${s.tick}, sim ${fmtCoord(s.simTime)}s] pos=(${fmtCoord(s.posX)}, ${fmtCoord(s.posZ)}) speed=${fmtCoord(s.speed)} drawCalls=${s.drawCalls} simMs=${fmtCoord(s.simMs)} renderMs=${fmtCoord(s.renderMs)} hitch=${!!s.hitch}`);
+    }
+    lines.push('');
+  }
+
+  const errors = Array.isArray(t.recentErrors) ? t.recentErrors : [];
+  const consoleRows = Array.isArray(t.recentConsole) ? t.recentConsole.slice(-15) : [];
+  if (errors.length || consoleRows.length) {
+    lines.push('## Recent Errors & Console');
+    for (const e of errors.slice(-10)) {
+      lines.push(`- [error] ${e.label || 'runtime'}: ${e.message || ''}`);
+    }
+    for (const c of consoleRows) {
+      lines.push(`- [${c.level || 'log'}] ${c.text || ''}`);
+    }
+    lines.push('');
+  }
+
+  const hostLogs = t.hostLogs || {};
+  const freezeRows = Array.isArray(hostLogs.freezeLog?.rows) ? hostLogs.freezeLog.rows.slice(-5) : [];
+  const fpsRows = Array.isArray(hostLogs.frameRateLog?.rows) ? hostLogs.frameRateLog.rows.slice(-5) : [];
+  if (freezeRows.length || fpsRows.length) {
+    lines.push('## Host Logs Tail');
+    for (const r of fpsRows) {
+      if (r.kind === 'session-start') continue;
+      lines.push(`- [frame-rate] fps=${r.fps} p50=${r.p50}ms p95=${r.p95}ms worst=${r.worst}ms world=${r.world} scale=${r.scale}`);
+    }
+    for (const r of freezeRows) {
+      if (r.kind === 'session-start') continue;
+      lines.push(`- [freeze-log] ${r.at || ''} kind=${r.kind || 'hold'} ${String(r.message || '').slice(0, 200)}`);
+    }
+    lines.push('');
+  }
+
+  return lines.join('\n');
+}
+
+function readRequestBodyBounded(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    let settled = false;
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+    req.on('data', (chunk) => {
+      if (settled) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        req.destroy();
+        const err = new Error('Payload too large');
+        err.statusCode = 413;
+        fail(err);
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+    req.on('error', fail);
+  });
+}
+
+async function handleAgentFeedbackCapture(req, res, devCapturePage) {
+  if (!isAllowedStateChangingRequest(req)) {
+    req.resume();
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
+    return;
+  }
+  req.resume();
+  if (typeof devCapturePage !== 'function') {
+    const body = JSON.stringify({ ok: false, reason: 'no-native-capture' });
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(body);
+    return;
+  }
+  try {
+    const pngBuffer = await devCapturePage();
+    if (!Buffer.isBuffer(pngBuffer) || pngBuffer.length === 0) {
+      const body = JSON.stringify({ ok: false, reason: 'capture-empty' });
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(body);
+      return;
+    }
+    const body = JSON.stringify({
+      ok: true,
+      source: 'electron-capturePage',
+      dataUrl: `data:image/png;base64,${pngBuffer.toString('base64')}`,
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(body);
+  } catch (err) {
+    const body = JSON.stringify({ ok: false, reason: err && err.message ? err.message : 'capture-failed' });
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(body);
+  }
+}
+
+async function handleAgentFeedbackSave(req, res, { root }) {
+  if (!isAllowedStateChangingRequest(req)) {
+    req.resume();
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
+    return;
+  }
+  let raw;
+  try {
+    raw = await readRequestBodyBounded(req, AGENT_FEEDBACK_MAX_JSON_BYTES);
+  } catch (err) {
+    const status = err && err.statusCode === 413 ? 413 : 400;
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, error: err && err.message ? err.message : 'bad body' }));
+    return;
+  }
+  let payload;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, error: 'invalid JSON' }));
+    return;
+  }
+  const dataUrl = payload && typeof payload.annotatedPngDataUrl === 'string' ? payload.annotatedPngDataUrl.trim() : '';
+  const pngMatch = AGENT_FEEDBACK_PNG_RE.exec(dataUrl);
+  if (!pngMatch) {
+    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, error: 'annotatedPngDataUrl must be a PNG data URL' }));
+    return;
+  }
+  const pngBytes = Buffer.from(pngMatch[1].replace(/\s+/g, ''), 'base64');
+  if (!pngBytes.length) {
+    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, error: 'empty PNG payload' }));
+    return;
+  }
+
+  const telemetry = payload.telemetry && typeof payload.telemetry === 'object' ? { ...payload.telemetry } : {};
+  telemetry.hostLogs = readRecentHostLogs();
+
+  const annotations = payload.annotations && typeof payload.annotations === 'object' ? payload.annotations : {};
+  const notes = Array.isArray(annotations.notes) ? annotations.notes : [];
+  const kind = typeof payload.kind === 'string' && payload.kind.trim() ? payload.kind.trim().slice(0, 32) : 'note';
+  const summary = typeof payload.summary === 'string' ? payload.summary.trim().slice(0, 240) : '';
+  const slugSource = summary || (notes[0] && notes[0].text) || kind || 'frame';
+  const slug = sanitizeFeedbackSlug(slugSource);
+  const stamp = formatFeedbackTimestamp(new Date());
+  const folderName = `${stamp}_${slug}`;
+
+  const feedbackRoot = path.join(root, 'agent-feedback');
+  const targetDir = path.join(feedbackRoot, folderName);
+  if (!isInsideRoot(feedbackRoot, root) || !isInsideRoot(targetDir, root)) {
+    res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, error: 'Forbidden' }));
+    return;
+  }
+
+  const relDir = `agent-feedback/${folderName}`;
+  const imageRel = `${relDir}/annotated.png`;
+  const telemetryRel = `${relDir}/telemetry.json`;
+  const briefRel = `${relDir}/brief.md`;
+  const packet = {
+    schema: 'spaceface.agentFeedbackPacket.v1',
+    id: folderName,
+    kind,
+    summary,
+    annotations,
+    telemetry,
+    files: {
+      image: imageRel,
+      telemetry: telemetryRel,
+      brief: briefRel,
+    },
+  };
+  const briefText = buildAgentFeedbackBrief(packet, {
+    imagePath: imageRel,
+    telemetryPath: telemetryRel,
+    briefPath: briefRel,
+  });
+  const packetJson = JSON.stringify(packet, null, 2);
+
+  await fsp.mkdir(targetDir, { recursive: true });
+  await Promise.all([
+    fsp.writeFile(path.join(targetDir, 'annotated.png'), pngBytes),
+    fsp.writeFile(path.join(targetDir, 'telemetry.json'), packetJson, 'utf8'),
+    fsp.writeFile(path.join(targetDir, 'brief.md'), briefText, 'utf8'),
+    fsp.writeFile(path.join(feedbackRoot, 'latest.png'), pngBytes),
+    fsp.writeFile(path.join(feedbackRoot, 'latest.json'), packetJson, 'utf8'),
+    fsp.writeFile(path.join(feedbackRoot, 'latest.md'), briefText, 'utf8'),
+  ]);
+  const indexEntry = JSON.stringify({
+    id: folderName,
+    capturedAt: telemetry.capturedAt || new Date().toISOString(),
+    kind,
+    summary: summary || (notes[0]?.text ? String(notes[0].text).trim().slice(0, 120) : ''),
+    mode: telemetry.mode || null,
+    sectorId: telemetry.sector?.id || null,
+    noteCount: notes.length,
+    strokeCount: Array.isArray(annotations.strokes) ? annotations.strokes.length : 0,
+    relDir,
+    briefPath: briefRel,
+    imagePath: imageRel,
+    telemetryPath: telemetryRel,
+  });
+  await fsp.appendFile(path.join(feedbackRoot, 'index.jsonl'), `${indexEntry}\n`, 'utf8');
+
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify({
+    ok: true,
+    id: folderName,
+    relDir,
+    absDir: targetDir,
+    briefPath: briefRel,
+    imagePath: imageRel,
+    telemetryPath: telemetryRel,
+    latestBriefPath: 'agent-feedback/latest.md',
+  }));
+}
+
 /**
  * Create the canonical SpaceFace static game server.
  *
@@ -440,6 +948,7 @@ function isAllowedStateChangingRequest(req) {
  * @param {string|object} [opts.sourceOverlay] Optional probe-only immutable source manifest. Only
  *                                      index.html, vendor/three.module.js, src/**, scripts/lib/**
  *                                      styles/** and assets/** entries are eligible.
+ * @param {boolean} [opts.appSourceImmutable] Pin packaged app source when the served root has a valid release receipt.
  * @param {object} [opts.devSimWorkerBundleProvider] Explicit source-dev-only provider for the
  *                                      canonical whole-sim worker URL; ignored for overlays or
  *                                      immutable app-source routes.
@@ -463,11 +972,13 @@ function createGameServer(opts) {
   const staticHeadersByPath = Object.fromEntries(Object.entries(opts.staticHeadersByPath || {})
     .map(([key, headers]) => [String(key).replace(/\\/g, '/').replace(/^\//, ''), Object.freeze({ ...headers })]));
   const devDiagnostics = opts.devDiagnostics !== false;
+  const devCapturePage = devDiagnostics && typeof opts.devCapturePage === 'function' ? opts.devCapturePage : null;
   const devFreshnessPayload = makeFreshnessTracker(root, { async: useAsync });
-  const appSourceBuildDigest = opts.appSourceImmutable === true
+  const packagedAppSource = opts.appSourceImmutable === true;
+  const appSourceBuildDigest = packagedAppSource
     ? readAppSourceBuildDigest(root)
     : null;
-  const devSimWorkerBundleProvider = !sourceOverlay && opts.appSourceImmutable !== true
+  const devSimWorkerBundleProvider = !sourceOverlay && !packagedAppSource
     ? opts.devSimWorkerBundleProvider || null
     : null;
   const appSourceIndexHeaders = (requestHeaders) => {
@@ -534,6 +1045,16 @@ function createGameServer(opts) {
         return;
       }
 
+      if (devDiagnostics && method === 'POST' && url.startsWith('/__agent_feedback/capture')) {
+        await handleAgentFeedbackCapture(req, res, devCapturePage);
+        return;
+      }
+
+      if (devDiagnostics && method === 'POST' && url.startsWith('/__agent_feedback/save')) {
+        await handleAgentFeedbackSave(req, res, { root });
+        return;
+      }
+
       // Historical performance baselines may pin a small, explicitly owned source set. This
       // read-only identity endpoint lets a probe bind its receipt to the bytes the server loaded;
       // it is absent on ordinary launches and never exposes source contents.
@@ -556,6 +1077,54 @@ function createGameServer(opts) {
 
       const overlayPath = sourceOverlayRequestPath(decodedPath);
       const overlayEntry = overlayPath ? sourceOverlay?.entries.get(overlayPath) : null;
+      // A native module worker has no document import map. Request its source
+      // graph using the original module paths with a query selecting worker
+      // resolution. The computed recipe import opts into the same graph.
+      if ((method === 'GET' || method === 'HEAD') && url.includes('?')
+          && new URLSearchParams(url.slice(url.indexOf('?') + 1)).get(PICTURE_MODULE_QUERY) === '1') {
+        const indexEntry = sourceOverlay?.entries.get('index.html');
+        if (packagedAppSource || !overlayPath || !isPictureModulePath(overlayPath)
+            || (sourceOverlay?.strictRuntime && (!indexEntry || (!overlayEntry && isSourceOverlayRuntimePath(overlayPath))))) {
+          res.writeHead(404, { ...staticHeaders, 'Cache-Control': 'no-store' });
+          res.end('Not Found');
+          return;
+        }
+        let source;
+        let html;
+        try {
+          [source, html] = await Promise.all([
+            overlayEntry?.body?.toString('utf8') ?? fsp.readFile(file, 'utf8'),
+            indexEntry?.body?.toString('utf8') ?? fsp.readFile(path.join(root, 'index.html'), 'utf8'),
+          ]);
+        } catch (error) {
+          if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR' && error.code !== 'EISDIR') throw error;
+          res.writeHead(404, { ...staticHeaders, 'Cache-Control': 'no-store' });
+          res.end('Not Found');
+          return;
+        }
+        let body;
+        try {
+          body = Buffer.from(rewritePictureModule(source, overlayPath, readPictureImportMap(html)), 'utf8');
+        } catch (error) {
+          console.error('[picture-worker] Could not resolve the source module %s: %s', overlayPath, error.message);
+          res.writeHead(500, { ...staticHeaders, 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Picture worker source module could not be resolved');
+          return;
+        }
+        const etag = `"sf-picture-${crypto.createHash('sha256').update(body).digest('hex')}"`;
+        const headers = {
+          ...staticHeaders,
+          ...(staticHeadersByPath[overlayPath] || {}),
+          'Cache-Control': sourceOverlay ? 'no-store' : 'no-cache',
+          'Content-Type': MIME[path.extname(overlayPath).toLowerCase()],
+          'ETag': etag,
+        };
+        if (sourceOverlay) headers['X-SpaceFace-Source-Overlay-Digest'] = sourceOverlay.identity.sourceOverlayDigest;
+        const notModified = !sourceOverlay && ifNoneMatchSatisfied(requestHeaders['if-none-match'], etag);
+        res.writeHead(notModified ? 304 : 200, headers);
+        res.end(notModified || method === 'HEAD' ? undefined : body);
+        return;
+      }
       if (overlayEntry) {
         const body = overlayEntry.assetPin ? await readPinnedAsset(root, file, overlayEntry) : overlayEntry.body;
         if (body === null) {
@@ -642,10 +1211,10 @@ function createGameServer(opts) {
         return;
       }
 
-      // Packaged builds place the release receipt at the app root; a dev tree keeps it under
+      // Packaged builds place the release receipt at the served root; a dev tree keeps it under
       // build/web/. Serve the generated bytes at the packaged URL so the version label and any
       // receipt consumers resolve one path on both hosts.
-      if (decodedPath === '/spaceface-release-build.json') {
+      if (decodedPath === `/${APP_SOURCE_BUILD_RECEIPT}`) {
         if (sourceOverlay?.strictRuntime) {
           const body = JSON.stringify(devReleaseReceipt(root, sourceOverlay.identity));
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
@@ -653,11 +1222,12 @@ function createGameServer(opts) {
           return;
         }
         let resolvedReceipt = false;
-        const packaged = resolveContainedFile(root, '/build/web/spaceface-release-build.json');
-        if (packaged) {
+        const devBuildReceipt = packagedAppSource
+          ? null : resolveContainedFile(root, `/build/web/${APP_SOURCE_BUILD_RECEIPT}`);
+        if (devBuildReceipt) {
           try {
-            const packagedStats = useAsync ? await fsp.stat(packaged) : fs.statSync(packaged);
-            if (packagedStats.isFile()) { file = packaged; resolvedReceipt = true; }
+            const devBuildStats = useAsync ? await fsp.stat(devBuildReceipt) : fs.statSync(devBuildReceipt);
+            if (devBuildStats.isFile()) { file = devBuildReceipt; resolvedReceipt = true; }
           } catch { /* fall through to the root path */ }
         }
         if (!resolvedReceipt) {
@@ -809,9 +1379,14 @@ module.exports = {
   decodeRequestPath,
   resolveContainedFile,
   normalizeSourceOverlayPath,
+  SOURCE_OVERLAY_MAX_FILES,
   SOURCE_OVERLAY_MAX_FILE_BYTES,
+  SOURCE_OVERLAY_MAX_TOTAL_BYTES,
+  SOURCE_OVERLAY_MAX_JSON_BYTES,
   sourceOverlayDigest,
   loadSourceOverlayManifest,
   maxMtimeMsSync,
   maxMtimeMsAsync,
+  buildAgentFeedbackBrief,
+  readRecentHostLogs,
 };

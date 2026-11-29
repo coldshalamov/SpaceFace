@@ -1,5 +1,25 @@
 const CSP_POLLING_INSTALLED = Symbol('spaceface.playwrightCspPollingInstalled');
 
+/** Bound a browser protocol wait even when the page never services its command. */
+export async function withPlaywrightDeadline(timeout, createError, operation) {
+  const controller = new AbortController();
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(createError());
+    }, timeout);
+  });
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => operation(controller.signal)),
+      deadline,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function installCspSafePlaywrightPolling(page, { pollingMs = 50 } = {}) {
   if (!page || typeof page.evaluate !== 'function' || typeof page.waitForTimeout !== 'function') {
     throw new TypeError('CSP-safe Playwright polling requires a live Page');
@@ -71,7 +91,6 @@ export async function installFrameKeepalive(page) {
 
 /** Timer-polled replacement for Page.waitForSelector on frameless (event-rendered) pages. */
 async function waitForSelectorCondition(page, selector, { state = 'visible', timeout = 30_000, pollingMs = 50 } = {}) {
-  const deadline = Date.now() + timeout;
   const query = ([sel, wanted]) => {
     const el = document.querySelector(sel);
     const attached = !!el;
@@ -83,22 +102,32 @@ async function waitForSelectorCondition(page, selector, { state = 'visible', tim
     if (wanted === 'hidden') return !visible;
     return !attached; // 'detached'
   };
-  for (;;) {
-    let matched = false;
-    try {
-      matched = await page.evaluate(query, [selector, state]);
-    } catch (_) { /* navigation mid-wait: keep polling until the deadline */ }
-    if (matched) {
-      if (state === 'hidden' || state === 'detached') return null;
-      const handle = await page.evaluateHandle((sel) => document.querySelector(sel), selector);
-      return handle && handle.asElement ? handle.asElement() : handle;
+  const timeoutError = () => {
+    const error = new Error(`page.waitForSelector: Timeout ${timeout}ms exceeded.\nwaiting for selector "${selector}" to be ${state}`);
+    error.name = 'TimeoutError';
+    return error;
+  };
+  const deadline = Date.now() + timeout;
+  return withPlaywrightDeadline(timeout, timeoutError, async (signal) => {
+    while (!signal.aborted) {
+      let matched = false;
+      try {
+        matched = await page.evaluate(query, [selector, state]);
+      } catch (_) { /* navigation mid-wait: keep polling until the deadline */ }
+      if (signal.aborted) return;
+      if (matched) {
+        if (state === 'hidden' || state === 'detached') return null;
+        const handle = await page.evaluateHandle((sel) => document.querySelector(sel), selector);
+        if (signal.aborted) {
+          try { await handle?.dispose?.(); } catch (_) { /* late handle after timeout */ }
+          return;
+        }
+        return handle && handle.asElement ? handle.asElement() : handle;
+      }
+      if (Date.now() >= deadline) throw timeoutError();
+      await page.waitForTimeout(Math.min(pollingMs, Math.max(1, deadline - Date.now())));
     }
-    if (Date.now() >= deadline) break;
-    await page.waitForTimeout(Math.min(pollingMs, Math.max(1, deadline - Date.now())));
-  }
-  const error = new Error(`page.waitForSelector: Timeout ${timeout}ms exceeded.\nwaiting for selector "${selector}" to be ${state}`);
-  error.name = 'TimeoutError';
-  throw error;
+  });
 }
 
 export async function consumePageConditionValue(valueOrHandle) {
@@ -120,22 +149,26 @@ export async function waitForPageCondition(
 ) {
   if (typeof predicate !== 'function') throw new TypeError('page condition must be a function');
   if (!Number.isFinite(timeout) || timeout < 0) throw new TypeError('page condition timeout must be non-negative');
-  const deadline = Date.now() + timeout;
   let lastError = null;
-  do {
-    try {
-      const value = await page.evaluate(predicate, argument);
-      if (value) return value;
-      lastError = null;
-    } catch (error) {
-      lastError = error;
+  const timeoutError = () => {
+    const detail = lastError?.message ? `; last evaluation failed: ${lastError.message}` : '';
+    const error = new Error(`CSP-safe page condition timed out after ${timeout}ms${detail}`);
+    error.name = 'TimeoutError';
+    return error;
+  };
+  const deadline = Date.now() + timeout;
+  return withPlaywrightDeadline(timeout, timeoutError, async (signal) => {
+    while (!signal.aborted) {
+      try {
+        const value = await page.evaluate(predicate, argument);
+        if (value) return value;
+        lastError = null;
+      } catch (error) {
+        lastError = error;
+      }
+      if (signal.aborted) return;
+      if (Date.now() >= deadline) throw timeoutError();
+      await page.waitForTimeout(Math.min(pollingMs, Math.max(1, deadline - Date.now())));
     }
-    if (Date.now() >= deadline) break;
-    await page.waitForTimeout(Math.min(pollingMs, Math.max(1, deadline - Date.now())));
-  } while (true);
-
-  const detail = lastError?.message ? `; last evaluation failed: ${lastError.message}` : '';
-  const error = new Error(`CSP-safe page condition timed out after ${timeout}ms${detail}`);
-  error.name = 'TimeoutError';
-  throw error;
+  });
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Headed or headless Playwright tool to capture a full WebGL frame using Spector.js.
-// Outputs .devshots/spector/spector-capture.json and an analyzed summary report.
+// Outputs an analyzed report and a raw capture when it fits the export budget.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -10,8 +10,10 @@ import { fileURLToPath } from 'node:url';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { bootToMenu, adventureToFlight } from './player-truth/routes.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
+import { requireGameLock } from './lib/gameLockOwnership.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const MAX_RAW_BYTES = 16 * 1024 * 1024;
 const { loadSourceOverlayManifest } = createRequire(import.meta.url)('./lib/gameServer.cjs');
 // Use the shared validated source overlay; assets and the public flight route stay canonical.
 const baselineSourceArg = process.argv.find(a => a.startsWith('--baseline-source='))?.slice('--baseline-source='.length);
@@ -48,6 +50,18 @@ if (!Number.isInteger(WIDTH) || WIDTH <= 0 || !Number.isInteger(HEIGHT) || HEIGH
 }
 
 export function analyzeSpectorCapture(capture) {
+  // Keep these sets local so Playwright can run the reducer in the page.
+  const draws = new Set([
+    'drawArrays', 'drawElements', 'drawRangeElements',
+    'drawArraysInstanced', 'drawElementsInstanced',
+    'drawArraysInstancedANGLE', 'drawElementsInstancedANGLE',
+    'drawArraysInstancedBaseInstanceWEBGL', 'drawElementsInstancedBaseVertexBaseInstanceWEBGL',
+  ]);
+  const multiDraws = new Set([
+    'multiDrawArraysWEBGL', 'multiDrawElementsWEBGL',
+    'multiDrawArraysInstancedWEBGL', 'multiDrawElementsInstancedWEBGL',
+    'multiDrawArraysInstancedBaseInstanceWEBGL', 'multiDrawElementsInstancedBaseVertexBaseInstanceWEBGL',
+  ]);
   const commands = capture.commands || [];
   let drawCalls = 0;
   let instancedDrawCalls = 0;
@@ -67,17 +81,18 @@ export function analyzeSpectorCapture(capture) {
       const program = cmd.commandArguments?.[0];
       currentProgram = program?.__SPECTOR_Object_TAG?.displayText
         || (typeof program === 'string' ? program : 'program_' + useProgramCalls);
-    } else if (name.startsWith('draw') || name.startsWith('multiDraw')) {
+    } else if (draws.has(name) || multiDraws.has(name)) {
       drawCalls++;
       if (name.includes('Instanced')) instancedDrawCalls++;
-      if (name.startsWith('multiDraw')) {
+      if (multiDraws.has(name)) {
         multiDrawCalls++;
         logicalDrawCalls += Number(cmd.commandArguments?.at(-1)) || 0;
       } else logicalDrawCalls++;
       callsByProgram.set(currentProgram, (callsByProgram.get(currentProgram) || 0) + 1);
     } else if (name === 'bindTexture') {
       textureBinds++;
-    } else if (name === 'enable' || name === 'disable' || name === 'blendFunc' || name === 'depthMask') {
+    } else if (name === 'drawBuffers' || name === 'drawBuffersWEBGL' ||
+        name === 'enable' || name === 'disable' || name === 'blendFunc' || name === 'depthMask') {
       stateChanges++;
     }
   }
@@ -188,14 +203,26 @@ async function main() {
       stable: null,
     } : null;
     await writeFile(path.join(OUT_DIR, 'metadata.json'), JSON.stringify(metadata, null, 2));
-    const capture = await page.evaluate(async () => {
+    const capture = await page.evaluateHandle(async () => {
       if (!window.SF || !window.SF.perf || !window.SF.perf.spector) {
         throw new Error('Spector integration not found on window.SF');
       }
       return await window.SF.perf.spector.capture({ download: false, timeoutMs: 15000 });
     });
 
-    console.log(`[perf:spector] Frame capture successful! (${capture.commands?.length || 0} GL commands)`);
+    let analysis, boundary, raw;
+    try {
+      analysis = await capture.evaluate(analyzeSpectorCapture);
+      boundary = await capture.evaluate(value => value.spacefaceBoundary);
+      raw = await capture.evaluate((value, limit) => {
+        const json = JSON.stringify(value);
+        return json.length <= limit && new Blob([json]).size <= limit ? json : null;
+      }, MAX_RAW_BYTES);
+    } finally {
+      await capture.dispose();
+    }
+
+    console.log(`[perf:spector] Captured ${analysis.totalCommands} GL commands`);
     if (metadata.sourceOverlay) {
       metadata.sourceOverlay.servedEnd = await readOverlayIdentity();
       metadata.sourceOverlay.stable = JSON.stringify(servedOverlayStart)
@@ -203,13 +230,14 @@ async function main() {
       await writeFile(path.join(OUT_DIR, 'metadata.json'), JSON.stringify(metadata, null, 2));
     }
 
-    const jsonPath = path.join(OUT_DIR, 'spector-capture.json');
-    await writeFile(jsonPath, JSON.stringify(capture, null, 2), 'utf8');
-    console.log(`[perf:spector] Saved raw capture to ${jsonPath}`);
+    if (raw !== null) {
+      const jsonPath = path.join(OUT_DIR, 'spector-capture.json');
+      await writeFile(jsonPath, raw, 'utf8');
+      console.log(`[perf:spector] Saved raw capture to ${jsonPath}`);
+    }
 
-    const analysis = analyzeSpectorCapture(capture);
-    const completeFrame = capture.spacefaceBoundary?.successfulWorldDraw === true
-      && capture.spacefaceBoundary.truncated === false;
+    const completeFrame = boundary?.successfulWorldDraw === true && boundary.truncated === false;
+    await writeFile(path.join(OUT_DIR, 'analysis.json'), JSON.stringify({ ...analysis, boundary }, null, 2));
     if (!completeFrame) process.exitCode = 2;
 
     const reportMd = [
@@ -218,6 +246,7 @@ async function main() {
       `- **Date**: ${new Date().toISOString()}`,
       `- **Route**: ${ROUTE}`,
       `- **Frame coverage**: ${completeFrame ? 'complete successful world draw' : 'INCOMPLETE; command limit or submission boundary unobserved'}`,
+      `- **Raw capture**: ${raw !== null ? 'spector-capture.json' : 'omitted because it exceeds 16 MiB'}`,
       `- **Total WebGL Commands**: ${analysis.totalCommands}`,
       `- **Total Draw Calls**: **${analysis.drawCalls}** (${analysis.instancedDrawCalls} instanced)`,
       `- **Multi-draw Calls**: ${analysis.multiDrawCalls}; logical subdraws including ordinary calls: ${analysis.logicalDrawCalls}`,
@@ -258,6 +287,7 @@ async function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  requireGameLock('npm run perf:spector -- [options]');
   main().catch((err) => {
     console.error('[perf:spector] Execution failed:', err);
     process.exit(1);

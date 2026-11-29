@@ -128,7 +128,7 @@ const { chromium } = await loadPlaywright();
 const browser = await chromium.launch({
   headless: HEADLESS,
   ...(browserPath ? { executablePath: browserPath } : {}),
-  args: ['--ignore-gpu-blocklist', '--enable-webgl', '--use-angle=default'],
+  args: ['--enable-webgl', '--use-angle=default'],
 });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 const page = await context.newPage();

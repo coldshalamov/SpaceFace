@@ -6,7 +6,7 @@
 //   → flight/cruise approach → gate:range
 //   → open map → Set Course & Jump (world:requestJump via public UI)
 //   → observe align / commit / no-return / arrival + destination sector
-//   → F5 save → cold Continue → restored destination sector
+//   → F5 save → cold Continue → restored destination sector → return through its gate
 //
 // Instrumentation may OBSERVE state/events only. Forbidden: mid-chain bus.emit of
 // jump/sector transitions, teleport, direct mode/sector/jump writes, internal
@@ -31,6 +31,8 @@ export const TRAVEL_SCREENSHOTS = Object.freeze({
   preSave: '08-pre-save.png',
   mainMenuContinue: '09-main-menu-continue.png',
   postContinue: '10-post-continue-destination.png',
+  returnApproach: '11-return-gate-approach.png',
+  returnArrival: '12-return-arrival.png',
 });
 
 export const TRAVEL_REQUIRED_MARKS = Object.freeze([
@@ -51,6 +53,8 @@ export const TRAVEL_REQUIRED_MARKS = Object.freeze([
   'save-written',
   'title-continue',
   'continue-destination-restored',
+  'return-gate-range-reached',
+  'return-arrived',
 ]);
 
 export const TRAVEL_DESTINATION = Object.freeze({
@@ -158,6 +162,7 @@ export function evaluateJumpReceipts(events = [], {
 
   const jumpStart = list.find((e) => (e.event || e.ev) === 'jump:start'
     && e.payload?.via === 'gate'
+    && e.payload?.from === fromSectorId
     && e.payload?.to === toSectorId);
   if (!jumpStart) failures.push('missing jump:start committed receipt');
 
@@ -210,6 +215,8 @@ export async function runProfessionalTravelPublicRoute({
   continueTimeoutMs = 150_000,
   destination: destinationArg = TRAVEL_DESTINATION,
   issues = null,
+  requireSharedSave = false,
+  requireCommittedGate = false,
 } = {}) {
   let destination = { ...destinationArg };
   assert(page, 'travel public route requires a Playwright page');
@@ -245,8 +252,24 @@ export async function runProfessionalTravelPublicRoute({
           phase = 'launch';
         }
         if (name === 'authored-flight-ready') {
+          const openingTraffic = await page.evaluate(() => {
+            const render = window.SF.state.render;
+            const view = render.combatActors;
+            const rows = [];
+            for (const actor of view?.entities.values() || []) {
+              if (!actor.data?.trafficRole || !view.owns(actor.id, actor.occupantGeneration)) continue;
+              const root = render.meshes?.get(actor.id);
+              rows.push({ id: actor.id, life: actor.occupantGeneration, recipe: actor.visualRecipe?.key,
+                role: actor.data.trafficRole, boundary: root?.userData?.authoredAssetState,
+                preparedRecipe: root?.userData?.foundryPreparedRecipeKey,
+                authoredRoot: root?.userData?.authoredVisualRoot, attached: !!root?.parent,
+                visible: root?.visible === true, exact: root?.userData?.combatActorEpoch === view.epoch
+                  && root?.userData?.presentationOccupantGeneration === actor.occupantGeneration });
+            }
+            return { epoch: view?.epoch, frame: render.worldSubmittedFrames, rows };
+          });
           screenshots.push(await shot(page, outputDir, TRAVEL_SCREENSHOTS.flightAuthored));
-          mark(name, detail);
+          mark(name, { ...detail, openingTraffic });
         }
       },
     });
@@ -368,6 +391,50 @@ export async function runProfessionalTravelPublicRoute({
     }
     assert.equal(gateRange, true,
       `did not reach physical gate within ${approachTimeoutMs}ms; last=${JSON.stringify(approachSnap)}`);
+    let gatePicture = null;
+    if (requireCommittedGate) {
+      const handle = await page.waitForFunction((destinationId) => {
+        const render = window.SF?.state?.render;
+        const actors = render?.combatActors;
+        if (!actors?.active) return null;
+        for (const actor of actors.entities.values()) {
+          if (!actor.data?.isGate || actor.data.gateTo !== destinationId
+              || !actors.owns(actor.id, actor.occupantGeneration)) continue;
+          const mesh = render.meshes?.get(actor.id);
+          if (mesh?.parent && mesh.visible && mesh.userData?.authoredAssetState === 'authored'
+              && mesh.userData?.combatActorEpoch === actors.epoch
+              && mesh.userData?.presentationOccupantGeneration === actor.occupantGeneration) {
+            return { id: actor.id, life: actor.occupantGeneration, epoch: actors.epoch,
+              recipe: actor.visualRecipe.key, frame: render.worldSubmittedFrames };
+          }
+        }
+        return null;
+      }, destSectorId, { timeout: 6_000 }).catch(() => null);
+      if (handle) {
+        gatePicture = await handle.jsonValue();
+        await handle.dispose();
+      } else {
+        const gateState = await page.evaluate(async (destinationId) => {
+          const state = window.SF?.state;
+          const render = state?.render;
+          const actors = render?.combatActors;
+          const gate = state.entityList.find(row => row.data?.isGate && row.data.gateTo === destinationId);
+          const actor = actors?.entities?.get(gate?.id);
+          const root = render?.meshes?.get(gate?.id);
+          const { inspectAuthoredBoundaryRegistrations } = await import('/src/render/partsLibrary.js');
+          const registration = inspectAuthoredBoundaryRegistrations(render.scene, root);
+          return { epoch: actors?.epoch, active: actors?.active, tick: actors?.coverageTick,
+            gate: gate && { id: gate.id, life: gate.occupantGeneration, data: gate.data },
+            actor: actor && { id: actor.id, life: actor.occupantGeneration, recipe: actor.visualRecipe?.key,
+              owned: actors.owns(actor.id, actor.occupantGeneration) },
+            root: root && { attached: !!root.parent, visible: root.visible, life: root.userData?.presentationOccupantGeneration,
+              epoch: root.userData?.combatActorEpoch, status: root.userData?.authoredAssetState,
+              visual: root.userData?.authoredVisualRoot || root.name,
+              marker: root.userData?.resolvingMarker?.name }, registration };
+        }, destSectorId);
+        throw new Error(`The approached gate had no matching authored packet picture. ${JSON.stringify(gateState)}`);
+      }
+    }
     screenshots.push(await shot(page, outputDir, TRAVEL_SCREENSHOTS.approach));
     mark('gate-range-reached', {
       gateDistance: approachSnap?.gateDistance,
@@ -375,6 +442,7 @@ export async function runProfessionalTravelPublicRoute({
       sectorId: approachSnap?.sectorId,
       cruisePhase: approachSnap?.cruisePhase,
       startSectorId,
+      gatePicture,
     });
     mark('cruise-engaged', {
       note: approachSnap?.cruiseHadEngaged
@@ -402,6 +470,8 @@ export async function runProfessionalTravelPublicRoute({
     let sawAlign = false;
     let sawCommit = false;
     let sawArrive = false;
+    let destinationFrame = null;
+    let lastJumpReceipts = null;
     while (Date.now() < jumpDeadline) {
       jumpSnap = await readTravelSnapshot(page);
       const events = await readTravelEvents(page);
@@ -409,6 +479,7 @@ export async function runProfessionalTravelPublicRoute({
         fromSectorId: launchSnapshot.sectorId || 'sector_helios_prime',
         toSectorId: destination.sectorId,
       });
+      lastJumpReceipts = receipts.summary;
       if (jumpSnap.jumpState === 'CHARGING' || receipts.summary.chargeStart) {
         if (!sawAlign) {
           sawAlign = true;
@@ -432,8 +503,12 @@ export async function runProfessionalTravelPublicRoute({
       if (jumpSnap.sectorId === destination.sectorId
         && (jumpSnap.jumpState === 'IDLE' || jumpSnap.jumpState === 'COOLDOWN' || jumpSnap.jumpState == null
           || receipts.summary.arrive)) {
-        sawArrive = true;
-        break;
+        destinationFrame ??= jumpSnap.worldSubmittedFrames;
+        if (receipts.summary.arrive && receipts.summary.sectorEnter && jumpSnap.player?.visibleAuthoredMesh
+          && jumpSnap.worldSubmittedFrames > destinationFrame && !jumpSnap.sectorShellAdmission) {
+          sawArrive = true;
+          break;
+        }
       }
       await page.waitForTimeout(150);
     }
@@ -441,7 +516,7 @@ export async function runProfessionalTravelPublicRoute({
     assert.equal(sawAlign, true, 'never observed jump align/CHARGING');
     assert.equal(sawCommit, true, 'never observed commit window');
     assert.equal(sawArrive, true,
-      `never arrived at ${destination.sectorId}; last=${JSON.stringify(jumpSnap)}`);
+      `never showed a committed arrival at ${destination.sectorId}; last=${JSON.stringify(jumpSnap)}; receipts=${JSON.stringify(lastJumpReceipts)}`);
     const finalEvents = await readTravelEvents(page);
     const receiptEval = evaluateJumpReceipts(finalEvents, {
       fromSectorId: 'sector_helios_prime',
@@ -475,15 +550,23 @@ export async function runProfessionalTravelPublicRoute({
       return !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable));
     });
     assert.equal(saveFocusIsTextEntry, false, 'F5 must leave hidden map text-entry focus first');
+    const sharedWrite = requireSharedSave ? page.waitForResponse((response) => {
+      const request = response.request();
+      if (request.method() !== 'PUT' || !response.ok()
+          || new URL(response.url()).pathname !== '/__spaceface_player_store') return false;
+      try { return typeof request.postDataJSON()?.keys?.['sf.save.quick'] === 'string'; }
+      catch { return false; }
+    }, { timeout: 25_000 }).catch(() => null) : null;
     await page.keyboard.press('F5');
     await page.waitForFunction(
       () => window.__TRAVEL_ROUTE__?.saved === true && !!localStorage.getItem('sf.save.quick'),
       null,
       { timeout: 20_000 },
     );
+    if (sharedWrite) assert(await sharedWrite, 'F5 must commit the quick save to the isolated shared store');
     const preReloadSector = await page.evaluate(() => window.SF?.state?.world?.currentSectorId || null);
     assert.equal(preReloadSector, destination.sectorId, 'save must capture destination sector');
-    mark('save-written', { sectorId: preReloadSector });
+    mark('save-written', { sectorId: preReloadSector, sharedStore: requireSharedSave });
 
     // The cold Continue reload aborts in-flight shared player-store PUTs/GETs (queued mirror
     // flushes around the F5 save). That is the expected-navigation class, not a page error.
@@ -508,23 +591,19 @@ export async function runProfessionalTravelPublicRoute({
     await continueBtn.click({ timeout: 20_000 });
     mark('title-continue');
 
-    // Third and last instance of the same stale condition (see `flightReadyInPage`). Continue
-    // restores into the DESTINATION sector, where "every ship is authored" is even less reachable
-    // than at launch: the arrival sector is populated and its distant NPCs are dormant by design.
-    // Ask the engine its own readiness question instead.
+    // The readiness sweep can complete before the loading shell leaves the displayed frame.
+    // Capture the destination only after its authored player is visible and flight is advancing.
+    await page.waitForFunction(flightReadyInPage, destination.sectorId, { timeout: continueTimeoutMs });
+    const firstContinueFrame = await readTravelSnapshot(page);
+    assert.equal(firstContinueFrame.sectorId, destination.sectorId);
     await page.waitForFunction((destId) => {
       const state = window.SF?.state;
-      const player = state?.entities?.get(state.playerId);
-      const readiness = typeof window.SF?.authoredVisualReadiness === 'function'
-        ? window.SF.authoredVisualReadiness()
-        : null;
-      return state?.mode === 'flight'
-        && state?.world?.currentSectorId === destId
-        && player && player.alive !== false
-        && !!readiness?.ready;
-    }, destination.sectorId, { timeout: continueTimeoutMs });
-
-    const continueSnap = await readTravelSnapshot(page);
+      const { sectorId, frame, tick } = destId;
+      return state?.mode === 'flight' && state?.world?.currentSectorId === sectorId
+        && state.render?.worldSubmittedFrames > frame && state.tick > tick;
+    }, { sectorId: destination.sectorId, frame: firstContinueFrame.worldSubmittedFrames,
+      tick: firstContinueFrame.tick }, { timeout: continueTimeoutMs });
+    const continueSnap = await readTravelSnapshot(page, true);
     assert.equal(continueSnap.sectorId, destination.sectorId,
       `Continue must restore destination sector; got ${continueSnap.sectorId}`);
     assert.equal(continueSnap.authored?.ready, true,
@@ -534,6 +613,89 @@ export async function runProfessionalTravelPublicRoute({
       sectorId: continueSnap.sectorId,
       tick: continueSnap.tick,
     });
+
+    phase = 'return-gate';
+    const returnGate = await readNearestGate(page, startSectorId);
+    assert(returnGate?.name, `Continue must expose a live gate back to ${startSectorId}`);
+    if (!returnGate.inRange) {
+      await page.keyboard.press('KeyN');
+      await waitVisible(page, '[data-screen="galaxyMap"]', 20_000, 'galaxy map return gate');
+      await searchAndSelect(page, returnGate.name, /gate/i);
+      const selectedGate = await readNearestGate(page, startSectorId);
+      if (selectedGate?.entityId === returnGate.entityId && selectedGate.inRange) {
+        await page.keyboard.press('Escape');
+      } else {
+        await clickPersistentButton(page, setWaypoint);
+      }
+      await page.locator('[data-screen="galaxyMap"]').waitFor({ state: 'hidden', timeout: 10_000 });
+    }
+    await page.locator('#gl-canvas').focus();
+
+    const returnApproach = await page.waitForFunction(({ gateId, sectorId }) => {
+      const state = window.SF?.state;
+      const player = state?.entities?.get(state.playerId);
+      const gate = state?.entities?.get(gateId);
+      if (state?.world?.currentSectorId !== sectorId || !player?.pos || !gate?.pos
+          || player.alive === false || gate.alive === false) return null;
+      const dist = Math.hypot(gate.pos.x - player.pos.x, gate.pos.z - player.pos.z);
+      const range = ((gate.data.dockRadius || gate.radius || 70) + (player.radius || 0)) * 1.5 + 28;
+      const render = state.render;
+      const actors = render?.combatActors;
+      const actor = actors?.entities.get(gateId);
+      const mesh = render?.meshes?.get(gateId);
+      if (dist > range || !actor || !actors.owns(gateId, actor.occupantGeneration)
+          || !mesh?.parent || !mesh.visible || mesh.userData?.authoredAssetState !== 'authored'
+          || mesh.userData.combatActorEpoch !== actors.epoch
+          || mesh.userData.presentationOccupantGeneration !== actor.occupantGeneration) return null;
+      return { gateId, dist, tick: state.tick, recipe: actor.visualRecipe?.key,
+        preparedRecipe: mesh.userData.foundryPreparedRecipeKey };
+    }, { gateId: returnGate.entityId, sectorId: destination.sectorId }, { timeout: approachTimeoutMs });
+    mark('return-gate-range-reached', await returnApproach.jsonValue());
+    await returnApproach.dispose();
+    screenshots.push(await shot(page, outputDir, TRAVEL_SCREENSHOTS.returnApproach));
+
+    phase = 'return-jump';
+    await clearTravelEventWindow(page);
+    await page.keyboard.press('KeyM');
+    await waitVisible(page, '[data-screen="galaxyMap"]', 20_000, 'galaxy map return jump');
+    await searchAndSelect(page, returnGate.gateToName, /sector|ceres/i);
+    const returnJumpStart = await readTravelSnapshot(page);
+    await clickPersistentButton(page, jumpBtn);
+    await page.waitForFunction(sectorId => {
+      const state = window.SF?.state;
+      const player = state?.entities?.get(state.playerId);
+      const mesh = state?.render?.meshes?.get(state.playerId) ?? player?.mesh;
+      return state?.mode === 'flight' && state.world?.currentSectorId === sectorId
+        && state.timeScale > 0 && player?.alive !== false && Number(player?.hull) > 0
+        && mesh?.visible === true && mesh.userData?.authoredAssetState === 'authored';
+    }, startSectorId, { timeout: jumpTimeoutMs });
+    const firstReturnFrame = await readTravelSnapshot(page);
+    await page.waitForFunction(({ sectorId, frame, tick }) => {
+      const state = window.SF?.state;
+      const events = window.__TRAVEL_ROUTE__?.events || [];
+      const arrived = events.some(entry => entry.event === 'jump:arrive' && entry.payload?.sectorId === sectorId);
+      const entered = events.some(entry => entry.event === 'sector:enter' && entry.payload?.sectorId === sectorId
+        && entry.payload?.continuous !== true);
+      return state?.mode === 'flight' && state?.world?.currentSectorId === sectorId
+        && state.render?.worldSubmittedFrames > frame && state.tick > tick
+        && arrived && entered && state.render.sectorShellAdmission !== true
+        && state.ui?.fulfillmentBlackoutActive !== true;
+    }, { sectorId: startSectorId, frame: firstReturnFrame.worldSubmittedFrames,
+      tick: firstReturnFrame.tick }, { timeout: jumpTimeoutMs });
+    const returnSnapshot = await readTravelSnapshot(page, true);
+    const returnEvents = await readTravelEvents(page);
+    const returnJumpReceipts = evaluateJumpReceipts(returnEvents, {
+      fromSectorId: destination.sectorId,
+      toSectorId: startSectorId,
+    });
+    assert(returnJumpReceipts.pass, `return jump receipts incomplete: ${JSON.stringify(returnJumpReceipts)}`);
+    assert.equal(returnSnapshot.sectorId, startSectorId, 'return must enter the exact opening sector');
+    assert.equal(returnSnapshot.player?.id, continueSnap.player?.id, 'return must preserve player identity');
+    assert.equal(returnSnapshot.player?.life, continueSnap.player?.life, 'return must preserve the same player life');
+    assert(returnSnapshot.tick > returnJumpStart.tick && returnSnapshot.player?.alive
+      && returnSnapshot.player?.visibleAuthoredMesh, 'return must resume live authored flight on an advancing tick');
+    screenshots.push(await shot(page, outputDir, TRAVEL_SCREENSHOTS.returnArrival));
+    mark('return-arrived', { sectorId: returnSnapshot.sectorId, tick: returnSnapshot.tick });
 
     const markNames = steps.map((s) => s.name);
     for (const required of TRAVEL_REQUIRED_MARKS) {
@@ -550,7 +712,9 @@ export async function runProfessionalTravelPublicRoute({
       approachSnapshot: approachSnap,
       arrivalSnapshot,
       continueSnapshot: continueSnap,
+      returnSnapshot,
       jumpReceipts: receiptEval,
+      returnJumpReceipts,
       events: finalEvents.slice(-120),
       expectedRootUrl,
     };
@@ -565,8 +729,8 @@ export async function runProfessionalTravelPublicRoute({
 // Page helpers (Playwright)
 // ---------------------------------------------------------------------------
 
-async function readNearestGate(page) {
-  return page.evaluate(() => {
+async function readNearestGate(page, destinationId = null) {
+  return page.evaluate((destinationId) => {
     const state = window.SF?.state;
     const player = state?.entities?.get(state.playerId);
     if (!player?.pos || !Array.isArray(state?.entityList)) return null;
@@ -574,6 +738,7 @@ async function readNearestGate(page) {
     let bestD = Infinity;
     for (const e of state.entityList) {
       if (!e || e.alive === false || e.type !== 'station' || !e.data?.isGate || !e.pos) continue;
+      if (destinationId != null && e.data.gateTo !== destinationId) continue;
       const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
       if (d < bestD) {
         bestD = d;
@@ -585,12 +750,13 @@ async function readNearestGate(page) {
           gateTo: to,
           gateToName: sector?.name || to,
           dist: d,
+          inRange: d <= ((e.data.dockRadius || e.radius || 70) + (player.radius || 0)) * 1.5 + 28,
           pos: { x: e.pos.x, z: e.pos.z },
         };
       }
     }
     return best;
-  });
+  }, destinationId);
 }
 
 async function installTravelObservers(page) {
@@ -670,7 +836,7 @@ async function armSaveObservers(page) {
 // deliberate, test-covered, newer invariant wins, and the harness aligns to the engine contract.
 // Note the replacement is STRICTER where it matters — it demands `authored`, not merely staged,
 // for everything the player can actually see on the first frame.
-function flightReadyInPage() {
+function flightReadyInPage(destinationSectorId = null) {
   const state = window.SF?.state;
   const player = state?.entities?.get(state.playerId);
   const readiness = typeof window.SF?.authoredVisualReadiness === 'function'
@@ -683,14 +849,23 @@ function flightReadyInPage() {
   const splashStyle = splash ? getComputedStyle(splash) : null;
   const splashVisible = !!(splash && !splash.hidden && splashStyle?.display !== 'none'
     && splashStyle?.visibility !== 'hidden');
-  return state?.mode === 'flight' && player && player.alive !== false && Number(player.hull) > 0
-    && visualsReady && !modalOpen && !splashVisible;
+  const overlay = document.getElementById('boot-overlay');
+  const overlayStyle = overlay ? getComputedStyle(overlay) : null;
+  const overlayVisible = !!(overlay && !overlay.hidden && overlay.getClientRects().length > 0
+    && overlayStyle.visibility === 'visible' && Number(overlayStyle.opacity) > 0.01);
+  const mesh = state?.render?.meshes?.get(state.playerId) ?? player?.mesh;
+  return state?.mode === 'flight' && (!destinationSectorId || state.world?.currentSectorId === destinationSectorId)
+    && player && player.alive !== false && Number(player.hull) > 0 && state.timeScale > 0
+    && visualsReady && !modalOpen && !splashVisible && !overlayVisible
+    && state.render?.worldSubmittedFrames > 0 && mesh?.visible === true
+    && mesh.userData?.authoredAssetState === 'authored';
 }
 
-async function readTravelSnapshot(page) {
-  return page.evaluate(() => {
+async function readTravelSnapshot(page, captureReserve = false) {
+  return page.evaluate((captureReserve) => {
     const state = window.SF?.state;
     const player = state?.entities?.get(state.playerId);
+    const playerMesh = state?.render?.meshes?.get(state.playerId) ?? player?.mesh;
     const ships = Array.isArray(state?.entityList)
       ? state.entityList.filter((item) => item?.type === 'ship' && item.alive !== false)
       : [];
@@ -721,18 +896,48 @@ async function readTravelSnapshot(page) {
     const cruise = state?.player?.cruise || null;
     const events = window.__TRAVEL_ROUTE__?.events || [];
     const cruiseHadEngaged = events.some((e) => e.event === 'cruise:engaged');
+    const stagedReserve = captureReserve ? state?.render?.adventureFlightReserve : null;
+    const reserve = stagedReserve?.sectorId === sectorId && stagedReserve?.enterSerial === state?.world?.enterSerial
+      ? stagedReserve : null;
+    const preparedActors = [];
+    const trafficActors = [];
+    if (captureReserve) {
+      const actors = state?.render?.combatActors;
+      for (const actor of actors?.entities.values() || []) {
+        const mesh = state.render.meshes?.get(actor.id);
+        const preparedRecipe = mesh?.userData?.foundryPreparedRecipeKey;
+        if ((!preparedRecipe && !actor.data.trafficRole) || !actors.owns(actor.id, actor.occupantGeneration)) continue;
+        const life = { id: actor.id, life: actor.occupantGeneration, role: actor.data.trafficRole,
+          recipe: actor.visualRecipe?.key, preparedRecipe, visible: mesh?.visible === true,
+          attached: !!mesh?.parent, boundary: mesh?.userData?.authoredAssetState,
+          exact: mesh?.userData?.combatActorEpoch === actors.epoch
+            && mesh?.userData?.presentationOccupantGeneration === actor.occupantGeneration };
+        if (preparedRecipe) preparedActors.push(life);
+        if (life.role) trafficActors.push(life);
+      }
+    }
     return {
       mode: state?.mode || null,
       tick: Number(state?.tick || 0),
       simTime: Number(state?.simTime || 0),
       sectorId,
       sectorName: sector?.name || null,
+      worldSubmittedFrames: state?.render?.worldSubmittedFrames ?? 0,
+      sectorShellAdmission: state?.render?.sectorShellAdmission === true || state?.ui?.fulfillmentBlackoutActive === true,
       player: player ? {
+        id: player.id,
+        life: player.occupantGeneration,
         alive: player.alive !== false && Number(player.hull) > 0,
+        visibleAuthoredMesh: playerMesh?.visible === true && playerMesh.userData?.authoredAssetState === 'authored',
         hull: Number(player.hull || 0),
         pos: { x: Number(player.pos?.x || 0), z: Number(player.pos?.z || 0) },
         speed: Math.hypot(Number(player.vel?.x || 0), Number(player.vel?.z || 0)),
       } : null,
+      ...(captureReserve ? { adventureFlightReserve: reserve ? {
+        target: reserve.target, staged: reserve.staged, missing: reserve.missing,
+        bound: reserve.bound, parked: reserve.parked, reused: reserve.reused, rows: reserve.rows,
+      } : null, preparedActors, trafficActors, adventureReserveCook: state?.render?.openingCookLedger
+        ?.find(row => row.step === 'exact.adventureFlightReserve' || row.step === 'jump.adventureFlightReserve') ?? null } : {}),
       authored: {
         // Same correction as `flightReadyInPage`: ask the engine its own question. `ready` is
         // `authoredCriticalVisualReadiness().ready` — player + critical starting hub + the whole
@@ -766,7 +971,7 @@ async function readTravelSnapshot(page) {
       gateTo,
       screenStack: Array.isArray(state?.ui?.screenStack) ? state.ui.screenStack.slice() : [],
     };
-  });
+  }, captureReserve);
 }
 
 async function readNavSnapshot(page) {
@@ -956,7 +1161,7 @@ export async function bootToAuthoredFlight({
   await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: 30_000 });
   await page.waitForFunction(flightReadyInPage, null, { timeout: flightTimeoutMs });
 
-  const snapshot = await readTravelSnapshot(page);
+  const snapshot = await readTravelSnapshot(page, true);
   assert.equal(snapshot.mode, 'flight', 'Launch must enter flight');
   assert.equal(snapshot.player?.alive, true, 'Launch must leave player alive');
   assert.equal(snapshot.authored?.ready, true, 'Launch must show authored ships only');

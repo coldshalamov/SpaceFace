@@ -699,6 +699,9 @@ function deriveStaticOpaqueMergeGroups(pilot, entries, mergeGroups, { crossParen
   for (const { record, node } of entries) {
     if (!record || claimed.has(record.id)) continue;
     if (record.role !== 'immutable' || record.pipelineKey !== 'opaque' || record.transparency !== 'opaque') continue;
+    // Some runtime-controlled meshes are animated by the consumer rather than a motion
+    // bank. Preserve their names and geometry without generating a dynamic-surface wrapper.
+    if ((pilot.preserveNameIncludes || []).some((token) => record.node.includes(token))) continue;
     if (/^LOD\d+_/i.test(record.node)) continue;
     const mesh = node.getMesh();
     if (!mesh || mesh.getWeights().length > 0) continue;

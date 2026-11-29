@@ -4,13 +4,24 @@
 // node commands. The runner validates every entry before running anything so a moved test or
 // a renamed npm script fails as drift instead of silently shrinking coverage.
 
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export const TIER_NAMES = Object.freeze(['fast', 'route', 'reference']);
 export const DEFAULT_TIMEOUT_MS = 120_000;
-const MAX_CAPTURE = 4 * 1024 * 1024;
+const OUTPUT_TAIL_BYTES = 16 * 1024;
+const FAILURE_TAIL_LINES = 40;
+const WINDOWS_CLEANUP_TIMEOUT_MS = 15_000;
+const windows = process.platform === 'win32';
+// Detached cmd.exe loses its pipe handles when it starts an external command. Keep
+// the detached process-group root in Node and let its hidden shell inherit the pipes.
+const WINDOWS_SHELL_RELAY = `
+  const { spawn } = require('node:child_process');
+  const shell = spawn(process.argv[1], { shell: true, windowsHide: true, stdio: 'inherit' });
+  shell.once('error', error => { console.error(error); process.exitCode = 1; });
+  shell.once('close', code => { process.exitCode ??= code ?? 1; });
+`;
 
 export function parseTierText(text) {
   return String(text || '')
@@ -130,39 +141,111 @@ function readTimeout(value) {
   return Math.round(seconds * 1000);
 }
 
-function runChild(command, { cwd, timeoutMs, shell }) {
-  return new Promise((resolveRun) => {
-    const started = Date.now();
-    const child = shell
-      ? spawn(command, { cwd, shell: true, windowsHide: true, env: process.env })
-      : spawn(process.execPath, command.slice(1), { cwd, windowsHide: true, env: process.env });
-    let stdout = '';
-    let stderr = '';
-    let settled = false;
-    let timedOut = false;
-    const append = (current, chunk) => (current.length >= MAX_CAPTURE ? current : current + chunk.toString());
-    child.stdout?.on('data', (chunk) => { stdout = append(stdout, chunk); });
-    child.stderr?.on('data', (chunk) => { stderr = append(stderr, chunk); });
-    const timer = setTimeout(() => {
-      timedOut = true;
-      if (process.platform === 'win32' && child.pid) {
-        spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+async function stopWindowsChild(child, closed) {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) {
+    throw new Error('the entry exited before tree termination could be confirmed');
+  }
+  const taskkill = resolve(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+  await new Promise((resolveKill, reject) => {
+    execFile(taskkill, ['/PID', String(child.pid), '/T', '/F'], {
+      windowsHide: true, timeout: WINDOWS_CLEANUP_TIMEOUT_MS,
+    }, (error) => {
+      if (error) reject(error);
+      else resolveKill();
+    });
+  });
+  let timer;
+  try {
+    return await Promise.race([
+      closed,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('the entry did not close after taskkill')), WINDOWS_CLEANUP_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function createOutputTail() {
+  const buffer = Buffer.allocUnsafe(OUTPUT_TAIL_BYTES);
+  let size = 0;
+  let cursor = 0;
+
+  return {
+    append(chunk) {
+      if (chunk.length >= buffer.length) {
+        chunk.copy(buffer, 0, chunk.length - buffer.length);
+        size = buffer.length;
+        cursor = 0;
+        return;
+      }
+      const first = Math.min(chunk.length, buffer.length - cursor);
+      chunk.copy(buffer, cursor, 0, first);
+      if (first < chunk.length) chunk.copy(buffer, 0, first);
+      cursor = (cursor + chunk.length) % buffer.length;
+      size = Math.min(size + chunk.length, buffer.length);
+    },
+    read() {
+      // Decode once so pipe boundaries cannot split UTF-8 characters in the retained tail.
+      if (size < buffer.length || cursor === 0) return buffer.toString('utf8', 0, size);
+      return Buffer.concat([buffer.subarray(cursor), buffer.subarray(0, cursor)], size).toString('utf8');
+    },
+  };
+}
+
+async function runChild(command, { cwd, timeoutMs, cancellation }) {
+  const started = Date.now();
+  const options = { cwd, windowsHide: true, env: process.env };
+  // Keep Windows console signals on the runner so its detached entry can be terminated as a tree.
+  const child = windows
+    ? spawn(process.execPath, ['--input-type=commonjs', '-e', WINDOWS_SHELL_RELAY, '--', command], { ...options, detached: true })
+    : spawn(command, { ...options, shell: true });
+  const stdout = createOutputTail();
+  const stderr = createOutputTail();
+  child.stdout?.on('data', (chunk) => stdout.append(chunk));
+  child.stderr?.on('data', (chunk) => stderr.append(chunk));
+  child.on('error', (error) => stderr.append(Buffer.from(String(error.stack || error))));
+  const closed = new Promise((resolveClose) => {
+    child.once('close', (code, signal) => resolveClose({ code, signal }));
+  });
+  let timer;
+  let cancel;
+  const stopRequested = new Promise((resolveStop) => {
+    timer = setTimeout(() => resolveStop({ timedOut: true }), timeoutMs);
+    cancel = () => resolveStop({ interruptedBy: cancellation.reason });
+    cancellation.addEventListener('abort', cancel, { once: true });
+    if (cancellation.aborted) cancel();
+  });
+  const outcome = await Promise.race([closed, stopRequested]);
+  clearTimeout(timer);
+  cancellation.removeEventListener('abort', cancel);
+
+  let exit = outcome;
+  let cleanupError;
+  if (outcome.timedOut || outcome.interruptedBy) {
+    try {
+      if (windows) {
+        exit = await stopWindowsChild(child, closed);
       } else {
         child.kill('SIGKILL');
+        exit = await closed;
       }
-    }, timeoutMs);
-    const finish = (code, signal) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolveRun({ code, signal, timedOut, durationMs: Date.now() - started, stdout, stderr });
-    };
-    child.on('error', (error) => {
-      stderr = append(stderr, String(error && error.stack || error));
-      finish(null, null);
-    });
-    child.on('close', finish);
-  });
+    } catch (error) {
+      exit = { code: child.exitCode, signal: child.signalCode };
+      cleanupError = `could not confirm cleanup for entry PID ${child.pid}: ${error.message.trim()}`;
+      child.stdin?.destroy();
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      child.unref();
+    }
+  }
+  return {
+    ...exit, timedOut: Boolean(outcome.timedOut), durationMs: Date.now() - started,
+    stdout: stdout.read(), stderr: stderr.read(),
+    ...(cancellation.aborted ? { interruptedBy: cancellation.reason } : {}),
+    ...(cleanupError ? { cleanupError } : {}),
+  };
 }
 
 export async function runEntries(entries, {
@@ -170,30 +253,42 @@ export async function runEntries(entries, {
   log = (line) => process.stderr.write(`${line}\n`),
 } = {}) {
   const results = [];
-  for (const entry of entries) {
-    const command = entry.command;
-    const display = command;
-    if (!json) log(`\n$ ${display}`);
-    else log(`run ${display}`);
-    const run = await runChild(command, { cwd: root, timeoutMs, shell: true });
-    const ok = !run.timedOut && run.code === 0;
-    results.push({ ...entry, ...run, ok });
-    if (!json) {
-      log(`${ok ? 'PASS' : 'FAIL'}  ${(run.durationMs / 1000).toFixed(1)}s  ${display}`);
-      if (!ok) printFailureTail(log, run);
+  const cancellation = new AbortController();
+  const signals = windows ? ['SIGINT', 'SIGTERM', 'SIGBREAK'] : [];
+  const interrupt = (signal) => cancellation.abort(signal);
+  for (const signal of signals) process.on(signal, interrupt);
+  try {
+    for (const entry of entries) {
+      const command = entry.command;
+      if (!json) log(`\n$ ${command}`);
+      else log(`run ${command}`);
+      const run = await runChild(command, { cwd: root, timeoutMs, cancellation: cancellation.signal });
+      const ok = !run.timedOut && !run.interruptedBy && !run.cleanupError && run.code === 0;
+      results.push({ ...entry, ...run, ok });
+      if (!json) {
+        log(`${ok ? 'PASS' : 'FAIL'}  ${(run.durationMs / 1000).toFixed(1)}s  ${command}`);
+        if (!ok) printFailureTail(log, run);
+      }
+      if (run.interruptedBy || run.cleanupError || (!ok && failFast)) break;
     }
-    if (!ok && failFast) break;
+    return results;
+  } finally {
+    for (const signal of signals) process.off(signal, interrupt);
   }
-  return results;
 }
 
 function printFailureTail(log, run) {
-  const text = `${run.stdout || ''}\n${run.stderr || ''}`.trim();
-  if (!text) return;
-  const lines = text.split(/\r?\n/);
-  const tail = lines.slice(-40);
+  const stdout = run.stdout?.trim();
+  const stderr = run.stderr?.trim();
+  if (!stdout && !stderr) return;
+  const outLines = stdout ? stdout.split(/\r?\n/) : [];
+  const errLines = stderr ? stderr.split(/\r?\n/) : [];
+  const streamShare = FAILURE_TAIL_LINES / 2;
+  const outBudget = FAILURE_TAIL_LINES - Math.min(streamShare, errLines.length);
+  const errBudget = FAILURE_TAIL_LINES - Math.min(streamShare, outLines.length);
   log('  --- failure tail ---');
-  for (const line of tail) log(`  ${line}`);
+  for (const line of outLines.slice(-outBudget)) log(`  ${line}`);
+  for (const line of errLines.slice(-errBudget)) log(`  ${line}`);
   log('  --- end failure tail ---');
 }
 
@@ -209,6 +304,8 @@ export function summarize(results) {
     failures: failures.map((result) => ({
       line: result.line, command: result.command, timedOut: result.timedOut,
       code: result.code, signal: result.signal, durationMs: result.durationMs,
+      ...(result.interruptedBy ? { interruptedBy: result.interruptedBy } : {}),
+      ...(result.cleanupError ? { cleanupError: result.cleanupError } : {}),
     })),
   };
 }
@@ -223,7 +320,9 @@ export function formatSummary(summary, { tier = null, shard = null } = {}) {
   if (summary.failed) {
     lines.push(`  ${summary.failed} failed:`);
     for (const failure of summary.failures) {
-      lines.push(`    - ${failure.command}${failure.timedOut ? ' (timeout)' : ` (exit ${failure.code})`}`);
+      const status = failure.timedOut ? 'timeout' : failure.interruptedBy || `exit ${failure.code}`;
+      lines.push(`    - ${failure.command} (${status})`);
+      if (failure.cleanupError) lines.push(`      ${failure.cleanupError}`);
     }
   }
   return lines.join('\n');

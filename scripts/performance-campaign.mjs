@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { comparePerformanceRuns, selectPerformanceDiagnostic } from './lib/performanceCampaignComparison.mjs';
 import { formatPresentedCanvasContentSummary } from './lib/presentedCanvasContent.mjs';
+import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const value = key => process.argv.find(a => a.startsWith(key + '='))?.slice(key.length + 1);
@@ -75,9 +76,11 @@ for (const cell of cells.filter(c => !requested || requested.includes(c.id))) {
   await writeFile(path.join(out, 'results.json'), JSON.stringify(results, null, 2));
 }
 const workflow = [];
-if (process.argv.includes('--spector')) workflow.push({ kind: 'spector',
-  exit: await execute('spector', ['scripts/capture-spector-frame.mjs', '--headful',
-    '--out=' + path.relative(root, path.join(out, 'spector'))], 600_000) });
+if (process.argv.includes('--spector')) {
+  const capture = ['scripts/capture-spector-frame.mjs', '--out=' + path.relative(root, path.join(out, 'spector'))];
+  const command = inheritedOwnerHoldsLock() ? capture : ['scripts/fleet/game-lock.mjs', 'run', '--', 'node', ...capture];
+  workflow.push({ kind: 'spector', exit: await execute('spector', command, 600_000) });
+}
 if (process.argv.includes('--diagnose')) {
   const worst = selectPerformanceDiagnostic(results);
   if (worst) {

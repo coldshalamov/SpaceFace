@@ -789,9 +789,16 @@ function isCancelledCinematicMediaRequest(request, failure) {
   let resourceType = '';
   try { resourceType = String(readMaybeFunction(request, 'resourceType') || '').toLowerCase(); } catch (_) { /* best effort */ }
   if (resourceType !== 'media') return false;
-  let pathname = '';
-  try { pathname = new URL(String(readMaybeFunction(request, 'url') || '')).pathname; } catch (_) { return false; }
-  return pathname.startsWith('/assets/cinematics/');
+  try {
+    const media = new URL(String(readMaybeFunction(request, 'url') || ''));
+    if (media.pathname.startsWith('/assets/cinematics/')) return true;
+    // The boot movie now uses a same-document blob. Seeking or leaving that movie can
+    // cancel a media range before Chromium opens the next one.
+    const frame = readMaybeFunction(request, 'frame');
+    return media.protocol === 'blob:' && /^https?:\/\//.test(media.origin)
+      && readMaybeFunction(request, 'method') === 'GET'
+      && media.origin === new URL(String(readMaybeFunction(frame, 'url') || '')).origin;
+  } catch (_) { return false; }
 }
 
 export function createElectronCanonicalUrlTracker(targetPage, options = {}) {
@@ -1470,7 +1477,16 @@ export async function closeOwnedElectronRuntime(resources, {
     report.failures.push('live Electron page or canonical URL tracker was unavailable immediately before close');
   }
 
-  report.quitPreparedObserver = await installElectronQuitPreparedObserver(resources.electronApp);
+  try {
+    report.quitPreparedObserver = await withTimeout(
+      installElectronQuitPreparedObserver(resources.electronApp),
+      Math.min(1000, appCloseTimeoutMs),
+      'Electron quit observer installation',
+    );
+  } catch (error) {
+    // A wedged Electron-main CDP call is missing telemetry, not a reason to leave the app open.
+    report.quitPreparedObserver = { installed: false, timedOut: true, reason: error.message };
+  }
   report.quitRequestedAt = new Date().toISOString();
   resources.processMonitor?.markClosing();
   if (!resources.electronApp || typeof resources.electronApp.close !== 'function') {
