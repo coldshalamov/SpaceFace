@@ -23233,49 +23233,6 @@ export const render = {
         || (event === 'swarm:arenaEntered'
           && isCoveredSwarmWindowRecovery(state, { sectorId: exactSectorId, enterEpoch, arenaId }))
       );
-      if (!windowArrivalFallback && event === 'sector:enter'
-          && state.mode === 'flight' && state.run?.kind === 'adventure'
-          && !!exactSectorId && state.world?.currentSectorId === exactSectorId
-          && continuous !== true && noTeleport !== true
-          && Number.isSafeInteger(enterEpoch) && Number.isSafeInteger(enterTick)) {
-        const request = render.prepareWorkerAdventureArrival?.({
-          sectorId: exactSectorId, enterSerial: enterEpoch, minimumTick: enterTick,
-        });
-        if (request != null) {
-          const world = state.world;
-          const admission = render.admissionRunGeneration;
-          render.sectorShellAdmission = true;
-          render.sectorShellAdmissionSerial = enterEpoch;
-          if (this._windowOpeningSector?.admission === admission) this._windowOpeningSector = null;
-          const preparation = Promise.resolve(request).catch((error) => {
-            console.warn('[render] worker Adventure arrival rejected', error);
-            return null;
-          }).then((mounted) => {
-            const ownsGate = state.render === render && render.pipelinePrecompileReady === preparation;
-            const current = lifecycle.isActive() && ownsGate
-              && render.admissionRunGeneration === admission
-              && state.world === world && world.enterSerial === enterEpoch
-              && world.currentSectorId === exactSectorId
-              && state.mode === 'flight' && state.run?.kind === 'adventure';
-            if (!current || mounted !== false) {
-              if (ownsGate && render.sectorShellAdmissionSerial === enterEpoch) {
-                render.sectorShellAdmission = false;
-                render.sectorShellAdmissionSerial = null;
-              }
-              return current && mounted === true
-                ? { skipped: false, sectorId: exactSectorId }
-                : { skipped: true, reason: current ? 'worker-adventure-arrival-unavailable' : 'worker-adventure-arrival-superseded' };
-            }
-            onSectorEntered({
-              sectorId: exactSectorId, sector, continuous, noTeleport, enterEpoch, enterTick, arenaId,
-            }, event, true);
-            if (render.pipelinePrecompileReady !== preparation) return render.pipelinePrecompileReady;
-          });
-          render.pipelinePrecompileReady = preparation;
-          preparation.catch(() => {});
-          return;
-        }
-      }
       if (!windowArrivalFallback && (render.workerOpening || render.workerPicture || render.windowGpuParked)) {
         const admission = state.render.admissionRunGeneration;
         if (event === 'swarm:arenaEntered' || this._windowOpeningSector?.admission !== admission

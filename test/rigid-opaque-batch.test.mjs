@@ -12,7 +12,6 @@ import {
   retireDisposedRigidOpaqueBatchBeforeSceneDraw,
 } from '../src/render/rigidOpaqueBatch.js';
 import { touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
-import { syncFoundryRigidBatchPose } from '../src/render/worker/pictureAuthoredActors.js';
 import { warmScenePipelinesForRenderTarget } from '../src/render/bloom.js';
 import { createShadowDepthStagingSession } from '../src/render/shadowDepthAdmission.js';
 import { createPackageDetachManifest, detachPackageGeometry, rehydrateDetachedGeometries,
@@ -268,6 +267,12 @@ test('only active suppressed sources expose their own slots, and maintenance nev
     controller.dispose();
   }
 });
+
+// Refresh only the retained leaves and their parents, then maintain the batch from them.
+function syncFoundryRigidBatchPose(controller, roots) {
+  controller.visitActiveSources(source => source.updateWorldMatrix(true, false));
+  return controller.sync(roots, { maintainOnly: true });
+}
 
 test('Foundry batch sync consumes the accepted root pose and a nested leaf pose before the world draw', async () => {
   const scene = new THREE.Scene();

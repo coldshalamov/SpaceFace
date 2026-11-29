@@ -21,7 +21,7 @@ import { createCommittedCombatPictureHost } from '../runtime/committedCombatFram
 import { PRESENTATION_LISTENER_DRAIN_BUDGET, SECTOR_ENTER_DRAIN_BUDGET, SECTOR_ENTER_LISTENER_BUDGET } from './eventBus.js';
 import { syncFocusLossHold } from './focusLossHold.js';
 import { noteFrameRatePresent } from './frameRateLog.js';
-import { prepareWorldHoldPicture, setFocusPausePlate, submitWorldHoldPicture, worldHoldPlateVisible } from '../render/focusPausePlate.js';
+import { setFocusPausePlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
 import { createTimeEffects, readTimeEffectsRequests } from './timeEffects.js';
 import { getGamepadCaptureHandler } from '../ui/bindings.js';
 
@@ -228,17 +228,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     || registry?.ctx?.presentationJournal
     || null;
   const bus = registry?.ctx?.bus || null;
-  const workerPicture = typeof deps.createWorkerPicture === 'function' && typeof simulationRunner.openCombatPictureSource === 'function'
-    ? deps.createWorkerPicture({ state, bus, render: registry.get('render'), simulationRunner,
-      isPresentationActive: () => isPresentingState(requestedState()),
-      modelTruthCensusUrl: deps.modelTruthCensusUrl, releaseControls: releaseHeldControls,
-      setRecoveryHold: syncWorkerPictureRecoveryHold,
-      setArrivalTimeHold(held) {
-        const timeEffects = createTimeEffects(state);
-        if (held) timeEffects.set('worker-picture-sector-arrival', { scale: 0 });
-        else timeEffects.clear('worker-picture-sector-arrival');
-      },
-      onRecoveryFailure: message => notifyPresentationFailure('GRAPHICS_RECOVERY_FAILED', message) }) : null;
   if (bus && typeof bus.setEmitSliceBudget === 'function') {
     bus.setEmitSliceBudget('sector:enter', SECTOR_ENTER_LISTENER_BUDGET);
   }
@@ -321,8 +310,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   let pendingJournalEnd = 0;
   let pendingJournalFullRebuild = false;
   let pendingJournalRebuildGeneration = 0;
-  let windowJournalParked = false;
-  let windowJournalReturnGeneration = null;
   let postRestoreFramePending = false;
   let lastPresentedMoment = NaN;
   let acknowledgedJournalSequence = presentationJournal
@@ -346,10 +333,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     committedPicture: null,
     pictureReceipt: null,
     lineAcquisition: null,
-    workerPicture: null,
     recordPictureSubmitted,
-    recordWorkerPictureSubmitted,
-    recordWindowPicture,
     // Called once the renderer has sampled its playout clock for this frame, before VFX reads bolts.
     presentCombatOnDrawnClock: () => simulationRunner.presentCombatOnDrawnClock?.(),
     alpha: 0,
@@ -585,11 +569,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   const flightVeilHeld = () => !!(state.render && state.render.flightVeilHoldsSim === true);
   let veilClockHeld = false;
   let graphicsClockHeld = false;
-  let workerPictureClockHeld = false;
   let workerClockWanted = false;
   function applyWorkerClock(reason) {
     if (workerPumpOwnsClock) {
-      simulationRunner.setClockActive?.(!destroyed && workerClockWanted && !veilClockHeld && !graphicsClockHeld && !workerPictureClockHeld, reason);
+      simulationRunner.setClockActive?.(!destroyed && workerClockWanted && !veilClockHeld && !graphicsClockHeld, reason);
     }
   }
   function syncFlightVeilClock() {
@@ -598,16 +581,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     veilClockHeld = held;
     applyWorkerClock(held ? 'flight-veil' : 'flight-veil-lift');
   }
-  function syncWorkerPictureRecoveryHold(held) {
-    if (held === workerPictureClockHeld) return;
-    workerPictureClockHeld = held;
-    applyWorkerClock(held ? 'worker-picture-recovery' : 'worker-picture-restored');
-  }
   function syncGraphicsFlightHold(held) {
     if (destroyed || held === graphicsClockHeld) return;
     graphicsClockHeld = held;
     const reason = held ? 'graphics-context-lost' : 'graphics-context-restored';
-    if (held) workerPicture?.retire(reason);
     diagnostics.lifecycleGeneration = ++lifecycleGeneration;
     clearSubmittedLineMark();
     simulationRunner.setLifecycleGeneration?.(lifecycleGeneration, { discardFlightInput: true });
@@ -615,13 +592,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     last = nowMs();
     applyWorkerClock(reason);
   }
-  const prepareWorkerAdventureArrival = destination => workerPicture?.prepareArrival?.(destination, lifecycleGeneration) ?? null;
   function bindFlightHoldHooks() {
     const render = state.render;
     if (render) {
       render.onFlightVeilHoldChanged = syncFlightVeilClock;
       render.onGraphicsFlightHoldChanged = syncGraphicsFlightHold;
-      if (workerPicture?.prepareArrival) render.prepareWorkerAdventureArrival = prepareWorkerAdventureArrival;
       syncGraphicsFlightHold(render.contextRecovery?.simPaused === true);
     }
   }
@@ -657,8 +632,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     diagnostics.destroyed = true;
     diagnostics.stopCount++;
     const errors = [];
-    try { workerPicture?.close(); }
-    catch (error) { recordTeardownError('closeWorkerPicture', error, errors); }
     try {
       if (lineMarkRender?.getSubmittedLineMark === readSubmittedLineMark) delete lineMarkRender.getSubmittedLineMark;
       lineMarkRender = null;
@@ -668,9 +641,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     catch (error) { recordTeardownError('stopSimulationClock', error, errors); }
     if (state.render?.onGraphicsFlightHoldChanged === syncGraphicsFlightHold) {
       delete state.render.onGraphicsFlightHoldChanged;
-    }
-    if (state.render?.prepareWorkerAdventureArrival === prepareWorkerAdventureArrival) {
-      delete state.render.prepareWorkerAdventureArrival;
     }
     witness.stop();
 
@@ -790,7 +760,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     cancelScheduledFrame();
     if (!wasSuspended) {
       diagnostics.suspendCount++;
-      workerPicture?.retire(reason);
       releaseHeldControls(reason);
       setAudioLifecycle('suspendForLifecycle', reason);
     }
@@ -1033,18 +1002,13 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       return;
     }
     const waitingForPicture = recovery?.simPaused === true && recovery.awaitingWorldSubmit != null;
-    const waitingForWorkerHandback = render?.workerPictureRecovering === true
-      && render.workerPictureStatus?.status === 'recovering'
-      && state.mode === 'flight' && !shouldFreezeFlightSubmit(state) && !shouldSkipFlightDraw(state);
-    if (render?.contextLost !== true && recovery?.pending !== true && !waitingForPicture && !waitingForWorkerHandback) {
+    if (render?.contextLost !== true && recovery?.pending !== true && !waitingForPicture) {
       contextOutageStartedAt = null;
       return;
     }
     if (contextOutageStartedAt === null) contextOutageStartedAt = now;
     if (now - contextOutageStartedAt >= GRAPHICS_RECOVERY_TIMEOUT_MS) {
-      const message = waitingForWorkerHandback
-        ? 'The window renderer never displayed a recovered flight frame'
-        : waitingForPicture ? 'The rebuilt graphics never displayed a flight frame' : 'Graphics recovery timed out';
+      const message = waitingForPicture ? 'The rebuilt graphics never displayed a flight frame' : 'Graphics recovery timed out';
       notifyPresentationFailure('GRAPHICS_RECOVERY_TIMED_OUT', recovery?.lastError || message);
     }
   }
@@ -1060,50 +1024,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     pendingJournalEnd = acknowledgedJournalSequence;
     pendingJournalFullRebuild = false;
     pendingJournalRebuildGeneration = 0;
-  }
-
-  function windowJournalIsParked() {
-    const render = state.render;
-    return !!(workerPicture && (render?.workerPicture || render?.workerOpening || render?.windowGpuParked));
-  }
-
-  function drainParkedWindowJournal(completedTickCount) {
-    windowJournalParked = true;
-    windowJournalReturnGeneration = null;
-    steppedJournalRebuild = null;
-    // Consumed replies have already applied their entity, UI, and event mirrors.
-    // Their remaining retention is solely for the parked window renderer.
-    const end = completedTickCount > 0
-      ? Math.max(pendingJournalEnd, latestCompletedTick.journalEnd) : pendingJournalEnd;
-    if (Number.isSafeInteger(end) && end > acknowledgedJournalSequence) {
-      presentationJournal?.discardThrough?.(end);
-      acknowledgedJournalSequence = end;
-      diagnostics.acknowledgedJournalSequence = end;
-    }
-    resetPendingJournal();
-  }
-
-  function resumeWindowJournal() {
-    if (!windowJournalParked) return;
-    windowJournalParked = false;
-    if (!presentationJournal) return;
-    windowJournalReturnGeneration = (presentationJournal.getRebuildGeneration?.() ?? 0) + 1;
-    requestJournalRebuild('window-picture-returned');
-  }
-
-  function noteWindowJournalApplied() {
-    if (windowJournalReturnGeneration !== null && presentationJournal.needsRebuild?.() !== true
-        && presentationFrame.journalValid && presentationFrame.journalFullRebuild
-        && presentationFrame.journalRebuildGeneration >= windowJournalReturnGeneration
-        && Number.isSafeInteger(presentationFrame.journalAppliedSequence)
-        && presentationFrame.journalAppliedSequence >= presentationFrame.journalEnd) {
-      windowJournalReturnGeneration = null;
-    }
-  }
-
-  function recordWindowPicture() {
-    noteWindowJournalApplied();
-    if (windowJournalReturnGeneration === null) workerPicture?.recordWindowPicture();
   }
 
   function mergeJournalRange(start, end) {
@@ -1380,7 +1300,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       receipt = pictureHost.submit(Number.isFinite(origin) ? origin + measureNow() : Date.now());
       if (!receipt) return;
       presentationFrame.pictureReceipt = receipt;
-      workerPicture?.recordWindowReceipt(receipt);
     }
     if (typeof lineMarkHud?.paintSubmittedLineMark === 'function') {
       attachLineMarkReader();
@@ -1390,22 +1309,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       submittedLineMarkAdmission = admission;
     }
     if (receipt) simulationRunner.onPictureSubmitted?.(receipt);
-  }
-
-  function recordWorkerPictureSubmitted(receipt) {
-    if (destroyed || suspended || !receipt || receipt.lifecycleGeneration !== lifecycleGeneration
-        || receipt.admissionGeneration !== (state.render?.admissionRunGeneration ?? 0)) return;
-    if (Number.isSafeInteger(state.render.workerOpeningPaints)) state.render.workerOpeningPaints++;
-    prepareWorldHoldPicture(false);
-    submitWorldHoldPicture();
-    presentationFrame.pictureReceipt = receipt;
-    if (typeof lineMarkHud?.paintSubmittedLineMark === 'function') {
-      attachLineMarkReader();
-      submittedLineMark = lineMarkHud.paintSubmittedLineMark(state, readSubmittedLineMark(), receipt.lineFrame?.acquisition ?? null);
-      submittedLineMarkLifecycle = lifecycleGeneration;
-      submittedLineMarkAdmission = receipt.admissionGeneration;
-    }
-    simulationRunner.onPictureSubmitted?.(receipt);
   }
 
   function queueCompatibilityTask({ reply = false, tailMs = 0 }) {
@@ -1463,19 +1366,14 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     diagnostics.completedTicksConsumed += completedTickCount;
     if (completedTickCount > 1) diagnostics.skippedPresentationTicks += completedTickCount - 1;
 
-    if (windowJournalIsParked()) {
-      drainParkedWindowJournal(completedTickCount);
-    } else {
-      resumeWindowJournal();
-      const rebuiltJournal = windowJournalReturnGeneration === null && rebuildJournalIfNeeded();
-      if (!rebuiltJournal && presentationJournal?.needsRebuild?.() !== true && completedTickCount > 0) {
-        // The replacement supersedes a partially applied range and its old cursor.
-        if (latestCompletedTick.fullRebuild === true) resetPendingJournal();
-        if (mergeJournalRange(latestCompletedTick.journalStart, latestCompletedTick.journalEnd)
-          && latestCompletedTick.fullRebuild === true) {
-          pendingJournalFullRebuild = true;
-          pendingJournalRebuildGeneration = latestCompletedTick.rebuildGeneration || 0;
-        }
+    const rebuiltJournal = rebuildJournalIfNeeded();
+    if (!rebuiltJournal && presentationJournal?.needsRebuild?.() !== true && completedTickCount > 0) {
+      // The replacement supersedes a partially applied range and its old cursor.
+      if (latestCompletedTick.fullRebuild === true) resetPendingJournal();
+      if (mergeJournalRange(latestCompletedTick.journalStart, latestCompletedTick.journalEnd)
+        && latestCompletedTick.fullRebuild === true) {
+        pendingJournalFullRebuild = true;
+        pendingJournalRebuildGeneration = latestCompletedTick.rebuildGeneration || 0;
       }
     }
 
@@ -1541,15 +1439,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     presentationFrame.lifecycleGeneration = lifecycleGeneration;
     // A window packet host may submit while choosing the frame used by the HUD.
     const presentationStart = measureNow();
-    const previouslyWorker = presentationFrame.workerPicture != null;
-    presentationFrame.workerPicture = workerPicture?.select(presentationFrame) ?? null;
-    if (previouslyWorker !== (presentationFrame.workerPicture != null)) clearSubmittedLineMark();
-    if (!presentationFrame.workerPicture) {
-      // A worker can mount and hand back before the runner ever selected it.
-      simulationRunner.presentPendingWindowProjectiles?.();
-    }
-    // A stale worker can hand back synchronously during selection.
-    if (windowJournalParked && !windowJournalIsParked()) resumeWindowJournal();
+    simulationRunner.presentPendingWindowProjectiles?.();
     presentationFrame.completedTickCount = completedTickCount;
     presentationFrame.completedTick = hasCompletedTick ? latestCompletedTick : null;
     populateJournalFrame();
@@ -1562,15 +1452,14 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       diagnostics.lastPresentMs = presentationMs;
       perf.recordPresentationFrame?.(presentationMs);
     }
-    const worldSubmitted = presentationFrame.workerPicture ? presentationFrame.worldSubmitted === true
-      : presentationAccepted && presentationFrame.worldSubmitted !== false;
+    const worldSubmitted = presentationAccepted && presentationFrame.worldSubmitted !== false;
     if (worldSubmitted && typeof deps.onPresented === 'function') {
       try { deps.onPresented(); } catch { /* the paint-freshness hook is best-effort */ }
     }
     // P7: the first presented frame whose completed tick consumed a newer input command is that
     // command's photon. The stamp arrived wall-timed at the input boundary; the subtraction is
     // measurement only and never enters sim state.
-    if (!presentationFrame.workerPicture && worldSubmitted && completedTickCount > 0
+    if (worldSubmitted && completedTickCount > 0
       && latestCompletedTick.inputCommandSeq > lastPhotonInputSeq
       && latestCompletedTick.inputWallMs > 0) {
       perf.recordInputToPhoton?.(Math.max(0, measureNow() - latestCompletedTick.inputWallMs),
@@ -1587,10 +1476,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       frame._errs = 0;
     }
     if (presentationJournal?.isClosed?.() === true) resetPendingJournal();
-    else if (presentationAccepted) {
-      noteWindowJournalApplied();
-      acknowledgePresentedJournal();
-    }
+    else if (presentationAccepted) acknowledgePresentedJournal();
     else if (hasPendingJournal) diagnostics.journalRetainedFrameCount++;
     return worldSubmitted;
   }
@@ -1604,8 +1490,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     if (shouldSkipFullTickSystems(state)) return false;
     if (!(Number(state.timeScale) > 0)) return false;
     const r = state.render;
-    if (!r || r.workerOpening || Number.isSafeInteger(r.workerOpeningPaints)
-        || !Number.isFinite(r.firstPlayableFrameAt)) return false;
+    if (!r || !Number.isFinite(r.firstPlayableFrameAt)) return false;
     return true;
   }
 
@@ -1855,7 +1740,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       // band the owner's iGPU lives in during a fight, and the cost its worst freezes are made of.
       const remainMs = Math.max(0, frameBudgetMs - (measureNow() - callbackStart));
       diagnostics.lastLeftoverMs = remainMs;
-      if (!state.render?.workerPicture && !state.render?.workerOpening && !skipPresentation && !capSkip && remainMs >= 2
+      if (!skipPresentation && !capSkip && remainMs >= 2
           && presentationMs < frameBudgetMs && presentationMs <= fixedDt * 2000) {
         const drain = state.render && state.render.drainAfterPresentCompile;
         if (typeof drain === 'function') {
@@ -2167,7 +2052,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
   return {
     simulationRunner,
-    prepareWorkerOpening: (isCurrent, restore) => workerPicture?.prepareOpening(isCurrent, lifecycleGeneration, restore) ?? false,
     stop,
     close,
     destroy: close,
@@ -2177,7 +2061,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     getWitness: () => witness,
     getDiagnostics: () => ({
       ...diagnostics,
-      windowRecoveryJournalGeneration: windowJournalReturnGeneration,
       simulation: simulationRunner.getDiagnostics?.() || null,
     }),
     stepOnce: () => simulationRunner.stepOnce?.(),

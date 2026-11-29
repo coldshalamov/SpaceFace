@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PerspectiveCamera, Scene } from 'three';
 import { RETRY_WORLD_DRAW, SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
-import { confirmFoundryWorldDraw } from '../src/render/worker/foundryPacketPicture.js';
 
 function fixture({ ao, shadows, fail = false, capture = 'saved draw list' } = {}) {
   const events = [];
@@ -137,35 +136,6 @@ test('a second incomplete world never reaches the composite', () => {
     assert.deepEqual(events.map(([pass]) => pass), ['scene', 'normal', 'scene', 'normal']);
     assert.equal(checks, 2);
     checkRestored();
-  }
-});
-
-test('Foundry retries a missing required draw even when retained slots pass', () => {
-  for (const scenario of ['direct-complete', 'direct-incomplete', 'context-lost']) {
-    const { graph, scene, camera, events } = fixture({ ao: true });
-    let active = true;
-    let current = true;
-    const checked = [];
-    const retried = [];
-    const confirmWorld = () => confirmFoundryWorldDraw({
-      isCurrent: () => current,
-      confirmBatch: () => true,
-      requiredFailure() {
-        checked.push(active ? 'batch' : 'direct');
-        if (scenario === 'context-lost') current = false;
-        return active || scenario === 'direct-incomplete' ? { kind: 'line', lineSubmitted: false } : null;
-      },
-      hasActiveBatch: () => active,
-      retryDirect(failure) {
-        retried.push(failure);
-        active = false;
-      },
-    });
-    const complete = scenario === 'direct-complete';
-    assert.equal(graph.render(scene, camera, { confirmWorld }), complete);
-    assert.deepEqual(checked, scenario === 'context-lost' ? ['batch'] : ['batch', 'direct']);
-    assert.deepEqual(retried, scenario === 'context-lost' ? [] : [{ kind: 'line', lineSubmitted: false }]);
-    assert.equal(events.filter(([pass]) => pass === 'composite').length, complete ? 1 : 0);
   }
 });
 

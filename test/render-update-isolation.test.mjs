@@ -162,10 +162,7 @@ test('window GPU handback keeps overlay clocks running until the restored resour
   ctx.state.render = { windowGpuParked: true, workerPictureRecovering: true, contextLost: false };
   ctx.render._contextLost = true;
   ctx.render.drawPreparedFrame = () => { ctx.calls.push('draw'); return true; };
-  const frame = {
-    presentElapsedS: 0.03,
-    recordWindowPicture() { ctx.calls.push('handback'); },
-  };
+  const frame = { presentElapsedS: 0.03 };
   ctx.feel.frame = (dt) => { assert.equal(dt, frame.presentElapsedS); ctx.calls.push('feel'); };
   ctx.ui.frame = (dt) => { assert.equal(dt, frame.presentElapsedS); ctx.calls.push('ui'); };
   const paint = () => runRenderUpdatePhase({ ...ctx, presentationFrame: frame, frameDt: 1 / 60 });
@@ -190,7 +187,7 @@ test('window GPU handback keeps overlay clocks running until the restored resour
   ctx.render._contextLost = false;
   assert.equal(paint(), true);
   assert.equal(frame.worldSubmitted, true);
-  assert.deepEqual(ctx.calls, ['prepare', 'vfx', 'draw', 'handback', 'feel', 'ui']);
+  assert.deepEqual(ctx.calls, ['prepare', 'vfx', 'draw', 'feel', 'ui']);
 });
 
 test('context loss during prepare skips subsequent GPU-facing updates', () => {

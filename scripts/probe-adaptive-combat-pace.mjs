@@ -75,6 +75,12 @@ const arrivalWitness = args.includes('--arrival-witness');
 if (rigidNormalWitness && (!baselineSource || !candidateSource || arrivalWitness || renderReplay || liveProfile)) {
   throw new Error('--rigid-normal-witness requires two explicit steady source arms');
 }
+// The worker-picture render route was deleted (doc 23 R20). These flags drove it.
+{
+  const removed = ['--worker-picture-comparison', '--worker-picture-source-pair', '--deep-stream-witness', '--packet-window', '--packet-frame-owner-pair', '--swarm-window-handback', '--packet-handback', '--trace-window-handback', '--worker-picture-profile', '--worker-picture-profile-proto', '--profile-worker-picture', '--prepare-worker-shadow-depth', '--prepare-worker-normal-programs']
+    .filter(flag => args.includes(flag));
+  if (removed.length) throw new Error(`${removed.join(', ')}: the worker-picture route no longer exists`);
+}
 const exactProgramComparison = args.includes('--exact-program-comparison');
 const compiledWorldComparison = args.includes('--compiled-world-comparison');
 const coveredReplyComparison = args.includes('--covered-reply-comparison');
@@ -1344,8 +1350,7 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     await writeReport();
     if (swarmWindowHandback) {
       arm.stage = 'swarm-window-handback';
-      const { exerciseSwarmWindowHandback } = await import('./lib/swarmWindowHandback.mjs');
-      await exerciseSwarmWindowHandback(page, output, arm, { traceWindow: traceWindowHandback, packetHandback });
+      throw new Error('The worker-picture route no longer exists');
       arm.stage = 'handback-captured';
       return arm;
     }

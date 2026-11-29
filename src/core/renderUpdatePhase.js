@@ -59,17 +59,14 @@ export function runRenderUpdatePhase({
 
   // The renderer keeps this flag set from deliberate context park through resource rehydration.
   // The parked state clears as soon as the browser restores its GL context, before that rebuild.
-  if (presentationFrame?.workerPicture || state?.render?.workerOpening || state?.render?.windowGpuParked
-      || render?._contextLost === true) {
-    const receipt = presentationFrame?.workerPicture?.receipt;
+  if (state?.render?.windowGpuParked || render?._contextLost === true) {
     beginFreeWorldFrame(state, presentDt);
-    if (presentationFrame) presentationFrame.worldSubmitted = !!receipt;
+    if (presentationFrame) presentationFrame.worldSubmitted = false;
     record('render', 0);
     record('vfx', 0);
     const { feelError, uiError } = runFeelAndUi({ feel, ui, frameDt: presentDt, state, record, clock });
     if (feelError) throw feelError;
     if (uiError) throw uiError;
-    if (receipt) presentationFrame.recordWorkerPictureSubmitted?.(receipt);
     // Only a world prepared on this surface can acknowledge its renderer's journal.
     return false;
   }
@@ -187,7 +184,6 @@ export function runRenderUpdatePhase({
         const submitted = render.drawPreparedFrame();
         if (presentationFrame) presentationFrame.worldSubmitted = submitted === true;
         if (submitted === true) {
-          presentationFrame?.recordWindowPicture?.();
           presentationFrame?.recordPictureSubmitted?.();
           publishSceneTruthPlayStep(render);
         }

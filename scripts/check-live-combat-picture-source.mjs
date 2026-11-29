@@ -11,6 +11,12 @@ import { createGameState } from '../src/core/gameState.js';
 import { applyQualityPreset } from '../src/render/adaptiveQuality.js';
 
 requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/check-live-combat-picture-source.mjs');
+// The worker-picture render route was deleted (doc 23 R20). These flags drove it.
+{
+  const removed = ['--worker-presentation', '--adventure', '--adventure-arrival', '--line', '--adventure-spatial-live-actors', '--adventure-memory-dump']
+    .filter(flag => process.argv.includes(flag));
+  if (removed.length) throw new Error(`${removed.join(', ')}: the worker-picture route no longer exists`);
+}
 const transport = process.argv.includes('--transfer') ? 'transfer' : 'shared';
 const software = process.argv.includes('--software');
 const firstPicture = process.argv.includes('--first-picture');

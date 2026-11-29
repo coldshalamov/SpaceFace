@@ -11,7 +11,6 @@ import { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker, createEle
 import { flightReadyInPage } from './lib/alphaLiveBaselineRoute.mjs';
 import { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch } from './lib/electronTestIsolation.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
-import { exercisePictureWorkerFault } from './lib/continuePictureFault.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling, installFrameKeepalive } from './lib/playwrightCspPolling.mjs';
 import {
   awaitElectronInitialCanonicalLoad, cleanupIsolatedElectronProfile, launchIsolatedElectronApplication,
@@ -27,6 +26,13 @@ const fixturePath = 'test/fixtures/saves/continue-v17-tether.json';
 const exactFixtureBytes = await readFile(path.join(root, fixturePath), 'utf8');
 const fixture = JSON.parse(exactFixtureBytes);
 assert.equal(fixture.checksum, fnv1a(JSON.stringify(fixture.data)), 'fixture checksum');
+// The worker-picture render route was deleted (doc 23 R20). These flags drove it.
+{
+  const removed = ['--worker-presentation', '--worker-memory-infra', '--worker-heap-usage', '--picture-worker-fault', '--packet-handback']
+    .filter(flag => process.argv.includes(flag));
+  if (removed.length) throw new Error(`${removed.join(', ')}: the worker-picture route no longer exists`);
+}
+const exercisePictureWorkerFault = () => { throw new Error('The worker-picture route no longer exists'); };
 const preparedImpact = process.argv.includes('--prepared-impact');
 const forceLocal = process.argv.includes('--local');
 const exerciseWorkerFault = process.argv.includes('--worker-fault');
@@ -777,7 +783,7 @@ async function sampleIsolatedElectronWorkerHeaps(userDataDir, pageUrl) {
   try {
     const { targetInfos } = await session.send('Target.getTargets');
     const workers = targetInfos.filter(target => target.type === 'worker' && target.url.startsWith(origin + '/'));
-    const roles = RUNTIME_WORKERS.filter(worker => worker.id === 'simLane' || worker.id === 'flightPicture');
+    const roles = RUNTIME_WORKERS.filter(worker => worker.id === 'simLane');
     const at = new Date().toISOString();
     const rows = await Promise.all(roles.map(async ({ id, source, output }) => {
       const matching = workers.filter(target => {

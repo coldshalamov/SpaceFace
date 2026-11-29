@@ -179,13 +179,6 @@ test('every await in finalizeLoadedGame is a bounded wait', () => {
     // openingGateBudgetMs() deadline and throws a typed GameStartReadinessError on expiry, so a
     // never-settling backend cannot hold mode:'loading' open (D35).
     'waitForPhysics',
-    // Bounded by its own 5000 ms deadline (`nowMs() < until`) around the nextFrame() loop, so a
-    // lane that never adopts the requested mode cannot hold mode:'loading' open either.
-    'requestOpeningAuthorityMode',
-    // Injected by the caller; every production path resolves to ordinaryFlightPicture's
-    // prepareOpening(), which retires its job at `expires = now() + stagingBudgetMs` and returns
-    // false on timeout instead of hanging the finalizer.
-    'prepareWorkerOpening',
   ]);
   for (const callee of awaited) {
     assert(allowed.has(callee),

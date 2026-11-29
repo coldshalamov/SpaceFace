@@ -20,7 +20,6 @@ const failureAt = source.indexOf('function failGameStart(');
 const failure = source.slice(failureAt, source.indexOf('\nasync function waitForAuthoredPartLibrary', failureAt));
 const enterFlightAt = source.indexOf('function enterFlightMode(');
 const enterFlightSource = source.slice(enterFlightAt, failureAt);
-const workerOpeningSource = source.slice(source.indexOf('function setWorkerOpeningVeil('), source.indexOf('function enterLoadingMode('));
 assert.ok(bootWiring && finalizerAt >= 0 && failureAt >= 0 && enterFlightAt >= 0);
 
 function deferred() {
@@ -34,12 +33,12 @@ function createEnterFlightMode(hold = holdOpeningPresentationUntilPaint,
   return new Function(
     'createTimeEffects', 'holdOpeningPresentationUntilPaint', 'laneSetMode', 'describeGameStartFailure',
     'bootMark', 'armFlightFrameMarks',
-    `${failure}\n${enterFlightSource}\n${workerOpeningSource}\nreturn enterFlightMode;`,
+    `${failure}\n${enterFlightSource}\nreturn enterFlightMode;`,
   )(createTimeEffects, hold, setMode, describeGameStartFailure, () => {}, () => {});
 }
 
 function fixture(t, { worker = true, library = true, visuals = true, picture = async () => true,
-  realFlight = false, holdOptions = {}, prepareWorkerOpening = null } = {}) {
+  realFlight = false, holdOptions = {} } = {}) {
   const state = {
     mode: 'menu', timeScale: 0,
     render: realFlight ? { admissionRunGeneration: 1, worldSubmittedFrames: 0 } : {},
@@ -78,16 +77,16 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
     laneCommandSink: () => worker ? () => {} : null,
     SF_DEBUG: false, console: { error: (...args) => logs.push(args) },
   };
-  const finalize = new Function(...Object.keys(deps), `${failure}\n${finalizer}\n${workerOpeningSource}\nreturn finalizeLoadedGame;`)(...Object.values(deps));
+  const finalize = new Function(...Object.keys(deps), `${failure}\n${finalizer}\nreturn finalizeLoadedGame;`)(...Object.values(deps));
   let pending = null;
   let finalizerCalls = 0;
   const helpers = { finalizeLoadedGame(payload) {
     finalizerCalls++;
-    return pending = finalize(state, bus, { get: () => null }, guard, payload, prepareWorkerOpening);
+    return pending = finalize(state, bus, { get: () => null }, guard, payload);
   } };
   const track = new Function(
     'installWorkerContinueTransition', 'state', 'bus', 'runTransitionGuard', 'helpers',
-    ...Object.keys(deps), `${failure}\n${workerOpeningSource}\n${bootWiring}\nreturn trackWorkerContinue;`,
+    ...Object.keys(deps), `${failure}\n${bootWiring}\nreturn trackWorkerContinue;`,
   )(
     installWorkerContinueTransition, state, bus, guard, helpers, ...Object.values(deps),
   );
@@ -102,12 +101,6 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
   const commitWorkerRestore = () => {
     const token = guard.begin('load');
     state.render.admissionRunGeneration = token.generation;
-    if (prepareWorkerOpening) {
-      state.render.workerOpening = token.generation;
-      state.render.continueAdmission = { admission: token.generation, picture: { tick: 120 } };
-      state.run = { kind: 'adventure' };
-      state.settings = { video: { renderGraph: true } };
-    }
     track(token);
     const receipt = { slot: 'quick', continueAdmission: token.generation };
     bus.emit('save:loaded', receipt);
@@ -118,44 +111,6 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
     finalize: payload => finalize(state, bus, { get: () => null }, guard, payload),
     pending: () => pending, finalizerCalls: () => finalizerCalls, commitWorkerRestore };
 }
-
-test('Continue selects the held worker before allocating the window libraries', async (t) => {
-  const f = fixture(t, {
-    prepareWorkerOpening(isCurrent, restore) {
-      assert.ok(isCurrent());
-      assert.equal(restore, f.state.render.continueAdmission);
-      assert.equal(f.state.mode, 'flight');
-      assert.equal(f.state.render.flightVeilHoldsSim, true);
-      f.state.render.workerPicture = {};
-      return true;
-    },
-    picture: async () => assert.fail('The alternate presenter already covered the saved frame'),
-  });
-  f.state.render.startWindowAssetLibraries = () => assert.fail('The window libraries would duplicate the worker residency');
-  f.commitWorkerRestore();
-  assert.deepEqual(await f.pending(), { stale: false });
-  assert.equal(f.state.render.workerOpening, undefined);
-  assert.equal(f.state.render.flightVeilHoldsSim, true);
-});
-
-test('a declined Continue worker lets the window cover the same saved frame', async (t) => {
-  let resumed;
-  const f = fixture(t, {
-    prepareWorkerOpening: async () => false,
-    picture: async () => {
-      assert.equal(f.state.mode, 'loading');
-      assert.equal(f.state.render.continueAdmission, resumed);
-    },
-  });
-  f.state.render.resumeWindowOpening = () => {
-    assert.equal(f.state.render.workerOpening, undefined);
-    resumed = f.state.render.continueAdmission;
-  };
-  f.commitWorkerRestore();
-  assert.deepEqual(await f.pending(), { stale: false });
-  assert.equal(f.state.mode, 'flight');
-  assert.equal(resumed.picture.tick, 120);
-});
 
 test('worker Continue observes an async graphics rejection and retains its classified title failure', async (t) => {
   const gate = deferred();

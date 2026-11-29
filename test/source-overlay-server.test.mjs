@@ -45,60 +45,6 @@ async function listen(t, root, sourceOverlay) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-test('picture source modules rewrite literal dependencies and preserve browser-resolved expressions', async (t) => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'spaceface-picture-source-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(path.join(root, 'src'));
-  const importMap = target => `<script type="importmap">${JSON.stringify({ imports: { three: target } })}</script>`;
-  await writeFile(path.join(root, 'index.html'), importMap('/vendor/live.js'));
-  const source = String.raw`import three from 'three';
-export { value } from './export.js';
-export * from './all.js';
-import(/* before */ './d\u0065p.js' /* after */, options);
-import(('./wrapped.js'));
-import('./' + name);
-function* dynamic() { import((yield name)); }
-import.meta.url;
-` + "import(`./${name}.js`);\nimport(`./constant.js`);\n";
-  await writeFile(path.join(root, 'src', 'worker.js'), source);
-  await writeFile(path.join(root, 'src', 'remote.js'), "import('https://example.com/remote.js');");
-  const expected = source
-    .replace("'three'", '"/vendor/live.js?__sf_picture=1"')
-    .replace("'./export.js'", '"/src/export.js?__sf_picture=1"')
-    .replace("'./all.js'", '"/src/all.js?__sf_picture=1"')
-    .replace(String.raw`'./d\u0065p.js'`, '"/src/dep.js?__sf_picture=1"')
-    .replace("'./wrapped.js'", '"/src/wrapped.js?__sf_picture=1"');
-
-  const base = await listen(t, root);
-  const url = `${base}/src/worker.js?__sf_picture=1`;
-  const response = await fetch(url);
-  assert.equal(response.status, 200);
-  assert.equal(await response.text(), expected);
-  assert.equal(response.headers.get('cache-control'), 'no-cache');
-  assert.ok(response.headers.get('etag'));
-  assert.equal((await fetch(url, {
-    headers: { 'If-None-Match': response.headers.get('etag') },
-  })).status, 304);
-  const remote = await fetch(`${base}/src/remote.js?__sf_picture=1`);
-  assert.equal(remote.status, 500);
-  assert.equal(remote.headers.get('cache-control'), 'no-store');
-
-  const pinned = manifest([
-    ['index.html', importMap('/vendor/frozen.js')],
-    ['src/worker.js', source.replace('./all.js', './frozen-all.js')],
-  ]);
-  const overlay = await listen(t, root, pinned);
-  const frozen = await fetch(`${overlay}/src/worker.js?__sf_picture=1`, {
-    headers: { 'If-None-Match': '*' },
-  });
-  assert.equal(frozen.status, 200);
-  assert.equal(frozen.headers.get('cache-control'), 'no-store');
-  assert.equal(frozen.headers.get('x-spaceface-source-overlay-digest'), pinned.sourceOverlayDigest);
-  assert.equal(await frozen.text(), expected
-    .replace('/vendor/live.js', '/vendor/frozen.js')
-    .replace('/src/all.js', '/src/frozen-all.js'));
-});
-
 test('source overlay replaces only explicitly pinned runtime files and publishes identity', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'spaceface-source-overlay-'));
   await mkdir(path.join(root, 'src'), { recursive: true });

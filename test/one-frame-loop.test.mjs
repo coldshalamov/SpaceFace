@@ -54,7 +54,6 @@ const ALLOW = new Map([
   ['src/render/npuLab.js', [2, RENDER]],
   ['src/render/npuLiveLab.js', [4, RENDER]],
   ['src/render/npuPlayground.js', [2, RENDER]],
-  ['src/render/ordinaryFlightPicture.js', [2, RENDER]],
   ['src/render/partsLibrary.js', [1, RENDER]],
   ['src/render/pipelineReadiness.js', [1, RENDER]],
   ['src/render/poseAgeRecorder.js', [1, RENDER]],

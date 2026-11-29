@@ -7,11 +7,17 @@ import { join } from 'node:path';
 import { startBenchServer } from './lib/benchServer.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { startBoundedDiagnosticTrace } from './lib/boundedDiagnosticTrace.mjs';
-import { exercisePictureWorkerFault } from './lib/continuePictureFault.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
 import { bootToMenu, waitBootOverlayGone } from './player-truth/routes.mjs';
 import { FIRST_ADVENTURE_PLAYER_RECIPE_KEY } from '../src/runtime/adventurePlayerPictureRecipe.js';
 
+// The worker-picture render route was deleted (doc 23 R20). These flags drove it.
+{
+  const removed = ['--worker-presentation', '--exercise-line', '--trace-worker-stall', '--native-source-fault', '--picture-worker-fault', '--packet-handback']
+    .filter(flag => process.argv.includes(flag));
+  if (removed.length) throw new Error(`${removed.join(', ')}: the worker-picture route no longer exists`);
+}
+const exercisePictureWorkerFault = () => { throw new Error('The worker-picture route no longer exists'); };
 const transport = process.argv.includes('--transfer') ? 'transfer' : 'shared';
 const headless = process.argv.includes('--headless');
 const workerPresentation = process.argv.includes('--worker-presentation');

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { acquireSharedKtx2Loader, releaseSharedKtx2Loader } from './assetLoader.js';
+import { acquireSharedKtx2Loader } from './assetLoader.js';
 
 export const ROCK_SURFACE_ASSETS = Object.freeze({
   baseColor: '/assets/ships/release/surfaces/common-rock/rock_basecolor.png',
@@ -55,58 +55,6 @@ export function preloadRockSurfaceLibrary(renderer, options = {}) {
     throw error;
   });
   return readyPromise;
-}
-
-/** An independently owned set of raster maps for a worker scene and its renderer. */
-export function createOwnedRockSurfaceLibrary(renderer, loadTexture) {
-  const controller = new AbortController();
-  let textures = null;
-  let pending = null;
-  return {
-    get textures() { return textures; },
-    preload() {
-      if (controller.signal.aborted) return Promise.reject(controller.signal.reason);
-      pending ??= loadOwnedRockSurfaces(renderer, loadTexture, controller.signal).then(loaded => {
-        if (controller.signal.aborted) {
-          disposeRockTextures(Object.values(loaded));
-          controller.signal.throwIfAborted();
-        }
-        textures = loaded;
-        return loaded;
-      });
-      return pending;
-    },
-    dispose() {
-      controller.abort();
-      if (textures) disposeRockTextures(Object.values(textures));
-      textures = null;
-      pending = null;
-    },
-  };
-}
-
-async function loadOwnedRockSurfaces(renderer, loadTexture, signal) {
-  const ktx2 = typeof renderer?.extensions?.has === 'function' && typeof globalThis.Worker === 'function'
-    ? await acquireSharedKtx2Loader(renderer) : null;
-  try {
-    signal.throwIfAborted();
-    return await loadRockSurfaces(renderer, {
-      signal,
-      loadTexture: url => loadTexture(url, signal),
-      loadCompressedTexture: async url => {
-        if (!ktx2) return null;
-        const response = await fetch(url, { signal });
-        if (!response.ok) return null;
-        // Give each scene its own buffer. FileLoader coalesces overlapping
-        // URL requests, which can make KTX2Loader return the same Texture.
-        const bytes = await response.arrayBuffer();
-        signal.throwIfAborted();
-        return new Promise((resolve, reject) => ktx2.parse(bytes, resolve, reject));
-      },
-    });
-  } finally {
-    if (ktx2) releaseSharedKtx2Loader(ktx2);
-  }
 }
 
 function disposeRockTextures(textures) {

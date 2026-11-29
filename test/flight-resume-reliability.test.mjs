@@ -160,39 +160,6 @@ test('a rebuilt context that never presents the world still reaches graphics rec
   } finally { h.loop.close(); }
 });
 
-test('the graphics deadline covers a worker handback after GPU rebuild', () => {
-  const failures = [];
-  const h = harness({ onPresentationFailure: failure => failures.push(failure) });
-  try {
-    h.state.render = { workerPictureRecovering: true, workerPictureStatus: { status: 'recovering' },
-      contextRecovery: { pending: true } };
-    createTimeEffects(h.state).set('worker-picture-recovery', { scale: 0 });
-    h.frame(1017);
-    h.state.render.contextRecovery.pending = false;
-    h.frame(62017);
-    assert.equal(failures[0]?.code, 'GRAPHICS_RECOVERY_TIMED_OUT');
-    assert.match(failures[0].message, /window renderer never displayed a recovered flight frame/);
-    assert.equal(h.state.tick, 0);
-  } finally { h.loop.close(); }
-});
-
-test('an intentional pause does not spend the worker handback graphics deadline', () => {
-  const failures = [];
-  const h = harness({ onPresentationFailure: failure => failures.push(failure) });
-  try {
-    h.state.render = { workerPictureRecovering: true, workerPictureStatus: { status: 'recovering' } };
-    h.frame(1017);
-    h.state.ui = { screenStack: ['pause'] };
-    h.frame(62017);
-    assert.equal(failures.length, 0);
-    h.state.ui.screenStack = [];
-    h.frame(62034);
-    assert.equal(failures.length, 0);
-    h.frame(122035);
-    assert.equal(failures[0]?.code, 'GRAPHICS_RECOVERY_TIMED_OUT');
-  } finally { h.loop.close(); }
-});
-
 test('repeated draw failures reach recovery while a transient failure can still retry', () => {
   const failures = [];
   const h = harness({ onPresentationFailure: failure => failures.push(failure) });

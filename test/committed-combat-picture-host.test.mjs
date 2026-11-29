@@ -30,12 +30,11 @@ test('a picture receipt preserves the packet selected for the world draw', () =>
   assert.equal(receipt.sequence, 3);
 });
 
-test('the first window draw flushes pending projectiles when a new worker is rejected on its first selection', () => {
+test('every window draw flushes pending projectiles before the renderer runs', () => {
   const frames = [];
   const state = { mode: 'flight', timeScale: 1, accumulator: 0, ui: {},
-    render: { workerPicture: {}, windowGpuParked: true }, settings: { video: {} } };
+    render: {}, settings: { video: {} } };
   let pending = false;
-  let selected = 0;
   let drew = false;
   const runner = createPresentationRunner(state, {
     get: () => null,
@@ -45,125 +44,21 @@ test('the first window draw flushes pending projectiles when a new worker is rej
       return true;
     },
   }, {
-    openCombatPictureSource() {},
     advance() {
-      pending = !!state.render.workerPicture && state.render.windowGpuParked;
+      pending = true;
       return { steps: 0 };
     },
     interpolationAlpha: () => 0,
     consumeLatestCompletedTick: () => 0,
     presentPendingWindowProjectiles() { pending = false; },
   }, {
-    createWorkerPicture: () => ({
-      select() {
-        selected++;
-        assert.equal(pending, true);
-        delete state.render.workerPicture;
-        state.render.windowGpuParked = false;
-        return null;
-      },
-      close() {},
-    }),
     requestFrame(callback) { frames.push(callback); return frames.length; },
     nowMs: () => 0, perfNow: () => 0,
     visibilityTarget: null, focusTarget: null, lifecyclePort: null, inputResumeTarget: null,
   });
   try {
     frames.shift()(1000 / 60);
-    assert.equal(selected, 1);
     assert.equal(drew, true);
-  } finally {
-    runner.close();
-  }
-});
-
-test('worker-owned flight releases consumed window history and requires a fresh applied roster to hand back', () => {
-  const frames = [];
-  const discarded = [];
-  const requested = [];
-  const returned = [];
-  const state = {
-    mode: 'flight', timeScale: 1, accumulator: 0, simTime: 10, ui: {},
-    render: { workerPicture: {} }, settings: { video: {} },
-  };
-  let now = 0;
-  let generation = 3;
-  let rebuilding = false;
-  let completed;
-  let applied;
-  let drawSucceeds = true;
-  let retireOnSelection = false;
-  const journal = {
-    discardThrough(end) { discarded.push(end); },
-    getRebuildGeneration: () => generation,
-    hasRange: () => true,
-    needsRebuild: () => rebuilding,
-    requestRebuild(reason) { requested.push(reason); rebuilding = true; },
-  };
-  const runner = createPresentationRunner(state, {
-    get() { return null; },
-    renderUpdate(_alpha, _dt, frame) {
-      if (state.render.workerPicture) {
-        assert.equal(frame.journalRecordCount, 0);
-        return false;
-      }
-      frame.journalAppliedSequence = applied;
-      if (drawSucceeds) frame.recordWindowPicture();
-      return true;
-    },
-  }, {
-    openCombatPictureSource() {},
-    advance: () => ({ steps: 0 }),
-    interpolationAlpha: () => 0,
-    consumeLatestCompletedTick(out) {
-      if (!completed) return 0;
-      Object.assign(out, { fullRebuild: false, rebuildGeneration: 0 }, completed);
-      completed = null;
-      return 1;
-    },
-  }, {
-    presentationJournal: journal,
-    createWorkerPicture: () => ({
-      select() {
-        if (retireOnSelection) delete state.render.workerPicture;
-        return state.render.workerPicture ?? null;
-      },
-      recordWindowPicture() { returned.push(applied); },
-      close() {},
-    }),
-    requestFrame(callback) { frames.push(callback); return frames.length; },
-    nowMs: () => now, perfNow: () => now,
-    visibilityTarget: null, focusTarget: null, lifecyclePort: null, inputResumeTarget: null,
-  });
-  const pump = () => frames.shift()(now += 1000 / 60);
-  try {
-    completed = { journalStart: 0, journalEnd: 20 };
-    pump();
-    completed = { journalStart: 20, journalEnd: 40 };
-    pump();
-    assert.deepEqual(discarded, [20, 40]);
-    assert.deepEqual(requested, []);
-
-    retireOnSelection = true;
-    applied = 40;
-    pump();
-    assert.deepEqual(requested, ['window-picture-returned']);
-    assert.deepEqual(returned, []);
-
-    generation++;
-    rebuilding = false;
-    completed = { journalStart: 40, journalEnd: 46, fullRebuild: true, rebuildGeneration: generation };
-    applied = 44;
-    pump();
-    assert.deepEqual(returned, []);
-    applied = 46;
-    drawSucceeds = false;
-    pump();
-    assert.deepEqual(discarded, [20, 40, 44, 46]);
-    assert.deepEqual(returned, []);
-    drawSucceeds = true;
-    pump();
-    assert.deepEqual(returned, [46]);
   } finally {
     runner.close();
   }

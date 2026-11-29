@@ -33,7 +33,6 @@ export const ALLOW = {
   // --- diagnostics ---
   'poseAgeRecorder.js': { wall: 'pose age telemetry', sim: 'pose age telemetry', scale: 'pose age telemetry' },
   'snapshotFence.js': { sim: 'the pack-stamp accessor inside the fence, the clock owner itself' },
-  'ordinaryFlightPicture.js': { wall: 'worker-picture staging budgets and first-playable telemetry', scale: 'forwards the scale to the picture worker' },
   // --- gates and tools that read the sim clock without animating ---
   'authoredAdmissionPolicy.js': { sim: 'admission gate on the sim clock, not animation' },
   'partsLibrary.js': { wall: 'admission escalation throttles and load-cost measurement', sim: 'admission gate on the sim clock' },
