@@ -94,28 +94,13 @@ function roleWord(entity) {
 }
 
 // The flat system sets its words in sentence case. Hail receipts arrive from the simulation with shouty
-// words ("CIVILIAN FREIGHT", "HIRE TOW · 120CR"); both contact popups case what they show and leave the
-// receipt, and any string its author already wrote with lower case ("Freight Seal Clerk"), as it is.
-export function isShouty(text) {
-  const letters = String(text).replace(/[^A-Za-z]/g, '');
-  return letters.length > 0 && letters === letters.toUpperCase();
-}
-export function shoutyToSentence(text) {
-  return String(text).toLowerCase()
-    .replace(/(^|[.!?]\s+)([^\p{L}]*)(\p{L})/gu, (_, lead, gap, letter) => lead + gap + letter.toUpperCase())
-    .replace(/(?<![a-z])cr(?![a-z])/g, 'CR');
-}
-export function hailCaseWord(text) { return isShouty(text) ? shoutyToSentence(text) : String(text); }
-// A receipt line leads with its speaker's name or its tag, which the popups cannot tell apart, and may
-// follow with the message: 'MIRA · YARD REGISTRY', 'DISTRESS · DRIVE DEAD · MANIFEST ABOARD.' The lead
-// stays as the simulation wrote it; a shouty message is shown in sentence case. A line with no separator
-// is a name ('HAULER 12') unless it carries sentence punctuation, which no name does.
-export function hailCaseLine(line) {
-  const text = String(line);
-  const at = text.indexOf(' · ');
-  if (at >= 0) return isShouty(text.slice(at + 3)) ? text.slice(0, at + 3) + shoutyToSentence(text.slice(at + 3)) : text;
-  return /[.!?](\s|$)/.test(text) ? hailCaseWord(text) : text;
-}
+// words ("CIVILIAN FREIGHT", "HIRE TOW · 120CR"); both contact popups case what they show (labelCase.js)
+// and leave the receipt, and any string its author already wrote with lower case ("Freight Seal Clerk"),
+// as it is.
+import { isShouty, shoutyToSentence, labelCase, labelCaseLine } from './labelCase.js';
+export { isShouty, shoutyToSentence };
+export function hailCaseWord(text) { return labelCase(text); }
+export function hailCaseLine(line) { return labelCaseLine(line); }
 
 function callsign(entity, seed = 0) {
   const data = entity && entity.data || {};

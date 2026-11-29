@@ -9,18 +9,20 @@
 // the shared sheet. This module applies the standard where it can be measured: after a screen's
 // elements exist, from their computed style.
 //
-// The rules only ever NARROW or CALM type (less tracking, normal width, sentence case for running
-// text), so they cannot push a layout into a new overflow. They never touch SVG text, form fields,
-// or anything marked `data-type-ink="keep"`. The flight HUD lives outside `#screens` and is untouched.
+// The rules only ever NARROW or CALM type (no tracking, normal width, the words as written), so they
+// cannot push a layout into a new overflow. They never touch SVG text, form fields, or anything marked
+// `data-type-ink="keep"`. The flight HUD lives outside `#screens` and is untouched.
 //
-//   tracking   uppercase label <=17px  -> letter-spacing <= .075em
-//              uppercase 18-27px       -> <= .06em;   28px and up -> <= .04em
+//   case       every label a sheet forces into capitals is shown as written — sentence case, untracked
+//              (the flat system, owner 2026-11-28: tracked capitals read as a poster from another decade).
+//              A word the author wrote in capitals, or in lower case, stays exactly as written: the rule
+//              lifts the transform and the tracking and rewrites no text. Titles included.
 //   width      STATIC uppercase <22px with a wide axis (wdth > 105) -> wdth 100, weight kept (<= 800).
 //              Interactive elements (buttons, links, tabs, anything focusable) keep their own width
 //              and weight: their selected / hover states often change exactly those axes, and an
 //              inline value would freeze the state styling (seen on the Credits and Settings tabs).
 //   sentence   uppercase running text (>= 7 words or >= 44 chars, <= 17px, not a chain joined by
-//              separators such as "SECTOR · CONCORD") -> Instrument Sans, sentence case, 13px floor
+//              separators such as "SECTOR · CONCORD") -> Instrument Sans, 500, 13px floor
 //
 // Cost. Writing styles needs a measure per text element (getComputedStyle): ~5ms on a simple screen
 // and 10-30ms on the densest station/armory screens. That must never be one long task at boot, when
@@ -34,9 +36,6 @@ import { afterLayout } from '../hudAvoidRects.js';
 import { loadingShellVisible } from '../../localization/idleWarmPolicy.js';
 
 export const TYPE_GOVERNOR = Object.freeze({
-  trackingSmall: 0.075,   // em, labels up to 17px
-  trackingMedium: 0.06,   // em, 18-27px
-  trackingLarge: 0.04,    // em, 28px and up
   wideAxisCeiling: 105,   // wdth above this is "poster width" at label sizes
   labelCeilingPx: 22,     // below this the width rule applies
   sentenceMaxPx: 17,
@@ -62,19 +61,21 @@ export function typeGovernorStats() { return { ...stats }; }
 
 /**
  * Pure rule: given the measured style of one uppercase text element, return the declarations to
- * apply (property -> value) or null when it already meets the standard.
+ * apply (property -> value). A label a sheet forces into capitals always carries the case rule, so
+ * the result is never empty; only text no sheet uppercases (never measured) meets the standard.
  * @param {{fontSize:number, letterSpacingPx:number, words:number, chars:number, chain?:boolean, interactive?:boolean, wdth:number, weight:number, variation:string}} m
  */
 export function governType(m, cfg = TYPE_GOVERNOR) {
   const fs = m.fontSize > 0 ? m.fontSize : 12;
   const out = {};
+  // The words as written, untracked: the sheet's capitals and tracking come off together.
+  out['text-transform'] = 'none';
+  out['letter-spacing'] = '0';
   // A chain joined by separators ("SECTOR · CONCORD · YOU ARE HERE") is a row of labels, not a sentence:
-  // it keeps its capitals and only has its tracking governed.
+  // it keeps its own face and size.
   const isSentence = fs <= cfg.sentenceMaxPx && !m.chain
     && (m.words >= cfg.sentenceWords || m.chars >= cfg.sentenceChars);
   if (isSentence) {
-    out['text-transform'] = 'none';
-    out['letter-spacing'] = '.005em';
     out['font-family'] = READ_FACE;
     out['font-stretch'] = '100%';
     out['font-variation-settings'] = 'normal';
@@ -82,15 +83,12 @@ export function governType(m, cfg = TYPE_GOVERNOR) {
     if (fs < cfg.sentenceMinPx) out['font-size'] = `${cfg.sentenceMinPx}px`;
     return out;
   }
-  const trackingEm = (m.letterSpacingPx || 0) / fs;
-  const cap = fs >= 28 ? cfg.trackingLarge : fs >= 18 ? cfg.trackingMedium : cfg.trackingSmall;
-  if (trackingEm > cap + 0.002) out['letter-spacing'] = `${cap}em`;
   if (!m.interactive && fs < cfg.labelCeilingPx && m.wdth > cfg.wideAxisCeiling) {
     const weight = Math.min(cfg.maxWeight, Math.round(m.weight || 650));
     out['font-stretch'] = '100%';
     out['font-variation-settings'] = `"wdth" 100, "wght" ${weight}`;
   }
-  return Object.keys(out).length ? out : null;
+  return out;
 }
 
 function measure(el, win, cfg) {

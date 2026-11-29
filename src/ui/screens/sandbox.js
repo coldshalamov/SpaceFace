@@ -10,6 +10,7 @@
 // if IS_DEV is false. Gameplay itself never forks.
 
 import { IS_DEV } from '../../core/devMode.js';
+import { labelCase } from '../labelCase.js';
 import { SHIPS } from '../../data/ships.js';
 import { SECTORS } from '../../data/sectors.js';
 import { WEAPONS } from '../../data/weapons.js';
@@ -267,7 +268,7 @@ export const sandboxScreen = {
     // screen's instrument — riding the name row's right end. One display element, one reading.
     const crest = el('div', 'sf-crest');
     rise(crest, 0);
-    crest.appendChild(el('div', 'dp-title__eyebrow', 'DEV HARNESS · TEST ROUTES'));
+    crest.appendChild(el('div', 'dp-title__eyebrow', 'Dev harness · test routes'));
     const nameBar = el('div', 'sf-sandbox-namebar');
     nameBar.appendChild(el('h1', 'sf-sandbox-name', 'Sandbox'));
     const choiceDial = buildChoiceDial(SCENARIO_PRESETS.length);
@@ -315,11 +316,11 @@ export const sandboxScreen = {
       }
       if (focus && tileBtns[next] && typeof tileBtns[next].focus === 'function') tileBtns[next].focus();
     };
-    cardGrid.appendChild(groupHead('QUICK SETUPS'));
+    cardGrid.appendChild(groupHead('Quick setups'));
     let stagedHeadAdded = false;
     SCENARIO_PRESETS.forEach((preset, presetIndex) => {
       if (!stagedHeadAdded && preset.config && preset.config.scenarioId) {
-        cardGrid.appendChild(groupHead('STAGED SCENARIOS'));
+        cardGrid.appendChild(groupHead('Staged scenarios'));
         stagedHeadAdded = true;
       }
       const tile = el('button', 'sf-sandbox-tile');
@@ -345,7 +346,7 @@ export const sandboxScreen = {
     // F4: the rail foot lands right below the fold-limited ladder — count plus position bead.
     const railFoot = el('div', 'sf-sandbox-railfoot');
     railFoot.setAttribute('aria-hidden', 'true');
-    railFoot.appendChild(el('span', 'sf-sandbox-railfoot__label', SCENARIO_PRESETS.length + ' SETUPS'));
+    railFoot.appendChild(el('span', 'sf-sandbox-railfoot__label', SCENARIO_PRESETS.length + ' setups'));
     const railTrack = el('div', 'sf-sandbox-railfoot__track');
     railBead = el('div', 'sf-sandbox-railfoot__bead');
     railTrack.appendChild(railBead);
@@ -361,7 +362,7 @@ export const sandboxScreen = {
 
     // --- Combat Lab ---
     // F3: the lab header ticks on its own panel rail, the same grammar as the ladder groups.
-    const labHead = el('div', 'sf-section-h sf-section-h--rail', COMBAT_LAB_SURFACE.title.toUpperCase());
+    const labHead = el('div', 'sf-section-h sf-section-h--rail', COMBAT_LAB_SURFACE.title);
     rise(labHead, 240);
     stage.appendChild(labHead);
     const labPanel = panel({ cut: true });

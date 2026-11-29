@@ -35,6 +35,7 @@ import { escapeHtml } from '../comms.js';
 import { injectDeckplate } from '../deckplate/index.js';
 import { selectLatestOccupiedSlot } from '../../save/saveSystem.js';
 import { confirm } from '../confirm.js';
+import { labelCaseChain } from '../labelCase.js';
 import { loadConfirmBody } from './saveLoad.js';
 import { rangeRungIndex } from './range.js';
 import { killcamStageRequestFor } from '../../sim/killcamTape.js';
@@ -1023,7 +1024,8 @@ export const gameOverScreen = {
       dock: recovery.stationName || 'No recovery route',
       cost: recovery.costCr != null ? costText : '-',
       cargo: cargoText,
-      insurance: recovery.coverageNote || recovery.insuranceStatus || 'No recovery coverage',
+      // a table's note arrives in its own capitals ("STARTER RECOVERY · 500 CR DEDUCTIBLE · hull insurance"): shown as written
+      insurance: labelCaseChain(recovery.coverageNote || recovery.insuranceStatus || 'No recovery coverage'),
     };
     for (const key in values) {
       if (key === 'cause') continue; // the title carries the cause (below)

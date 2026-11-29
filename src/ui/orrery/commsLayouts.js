@@ -6,8 +6,13 @@ const F = 'html body #sf-commsfan';
 const D = 'html body .sf-drawer--haildeck';
 
 const CSS = `
-${F} { box-sizing:border-box; width:min(380px,calc(100vw - 32px)); bottom:clamp(100px,16vh,150px);
-  max-height:calc(95dvh - 110px); padding:0; isolation:isolate; overflow:hidden; pointer-events:auto;
+${F} { box-sizing:border-box; width:min(380px,calc(100vw - 32px));
+  /* Seated above the vitals row (speed, HULL, SHIELD, HEAT), never on it: the block's top edge sits
+     252–273px up from the bottom at every desktop size, and the old 100–150px seat laid the card's
+     corner over the heat bar's number ("22%" read as a lone "2"). Short and narrow frames recentre
+     the card below. */
+  bottom:max(270px, 28vh);
+  max-height:calc(95dvh - 270px); padding:0; isolation:isolate; overflow:hidden; pointer-events:auto;
   border:1px solid var(--sf-pop-seam) !important; border-radius:8px;
   background:var(--sf-pop-glass) !important; box-shadow:var(--sf-pop-shadow) !important; }
 ${F}[hidden] { display:none; }

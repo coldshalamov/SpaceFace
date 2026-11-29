@@ -144,11 +144,11 @@ test('typeGovernor: a veiled governTree writes nothing and identical !important 
   assert.equal(governTree(covered.screen, winCovered), 0, 'a covered tree is left for the next pass');
   assert.equal(covered.writes.length, 0);
 
-  // letter-spacing already holds the cap at !important; font-stretch holds '100%' at normal
-  // priority (a stylesheet !important could beat it, so it must still be written).
+  // The case rule (text-transform none, zero tracking) already holds at !important; font-stretch
+  // holds '100%' at normal priority (a stylesheet !important could beat it, so it must still be written).
   const fixture = governorFixture({
-    inline: { 'letter-spacing': '0.075em', 'font-stretch': '100%' },
-    priorities: { 'letter-spacing': 'important' },
+    inline: { 'text-transform': 'none', 'letter-spacing': '0', 'font-stretch': '100%' },
+    priorities: { 'text-transform': 'important', 'letter-spacing': 'important' },
   });
   const win = { getComputedStyle: (el) => el.computed };
   assert.equal(governTree(fixture.screen, win), 1);

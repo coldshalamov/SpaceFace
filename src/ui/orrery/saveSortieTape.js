@@ -13,6 +13,7 @@
 // on its own. No SVG (the node tests' document): it stands down.
 import { svg } from './svg.js';
 import { injectOrrery } from './tokens.js';
+import { labelCaseLine } from '../labelCase.js';
 
 const STYLE_ID = 'sf-orrery-sortie-tape-style';
 const BONE = '236 230 216';
@@ -24,8 +25,8 @@ const CSS = `
 .orr-tape__stop { all:unset; position:absolute; width:22px; height:22px; margin:-11px 0 0 -11px; pointer-events:auto; cursor:pointer; border-radius:50%; }
 .orr-tape__stop:focus-visible { outline:none; box-shadow:0 0 0 1.5px rgb(255 217 140 / .75); }
 .orr-tape__svg { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; display:block; }
-.orr-tape__legend { font-family:var(--dp-face-label, "Archivo"); font-size:max(12px, calc(10.5px * var(--tape-k, 1))); font-weight:650; letter-spacing:.24em; fill:rgb(${BONE} / .72); }
-.orr-tape__legend--sub { font-size:max(12px, calc(10px * var(--tape-k, 1))); letter-spacing:.2em; fill:rgb(${BONE} / .56); }
+.orr-tape__legend { font-family:var(--dp-face-label, "Archivo"); font-size:max(12px, calc(10.5px * var(--tape-k, 1))); font-weight:650; letter-spacing:0; fill:rgb(${BONE} / .72); }
+.orr-tape__legend--sub { font-size:max(12px, calc(10px * var(--tape-k, 1))); letter-spacing:0; fill:rgb(${BONE} / .56); }
 .orr-tape__base { fill:none; stroke:rgb(${BONE} / .34); stroke-width:1.6; }
 .orr-tape__played-bloom { fill:none; stroke:rgb(${BONE} / .13); stroke-linecap:round; }
 .orr-tape__played-band { fill:none; stroke:rgb(${BONE} / .3); stroke-linecap:round; }
@@ -35,7 +36,7 @@ const CSS = `
 .orr-tape__time { font-family:var(--dp-face-numeral, "Archivo"); font-size:max(12px, calc(11px * var(--tape-k, 1))); font-weight:560; letter-spacing:.06em; fill:rgb(${BONE} / .7); }
 .orr-tape__mark { fill:none; stroke:rgb(${BONE} / .7); stroke-width:2; stroke-linecap:round; }
 .orr-tape__dot { fill:rgb(${BONE} / .9); }
-.orr-tape__label { font-family:var(--dp-face-label, "Archivo"); font-size:max(12px, calc(10.5px * var(--tape-k, 1))); font-weight:650; letter-spacing:.14em; fill:rgb(${BONE} / .82);
+.orr-tape__label { font-family:var(--dp-face-label, "Archivo"); font-size:max(12px, calc(10.5px * var(--tape-k, 1))); font-weight:650; letter-spacing:0; fill:rgb(${BONE} / .82);
   paint-order:stroke; stroke:rgb(4 5 8 / .9); stroke-width:4px; stroke-linejoin:round; }
 .orr-tape__label.is-at { fill:rgb(250 247 240); }
 .orr-tape__label--threat.is-at { fill:#ff9a82; }
@@ -44,7 +45,7 @@ const CSS = `
 .orr-tape__label--threat { fill:var(--dp-danger-hot, #ff7a5c); }
 .orr-tape__kill { fill:none; stroke:var(--dp-danger, #ff5038); stroke-width:3.4; stroke-linecap:round; }
 .orr-tape__kill-bloom { fill:none; stroke:rgb(255 80 56 / .3); stroke-width:14; stroke-linecap:round; }
-.orr-tape__kill-word { font-family:var(--dp-face-label, "Archivo"); font-size:max(12px, calc(10.5px * var(--tape-k, 1))); font-weight:700; letter-spacing:.24em; fill:var(--dp-danger-hot, #ff7a5c); }
+.orr-tape__kill-word { font-family:var(--dp-face-label, "Archivo"); font-size:max(12px, calc(10.5px * var(--tape-k, 1))); font-weight:700; letter-spacing:0; fill:var(--dp-danger-hot, #ff7a5c); }
 .orr-tape__hand-needle { fill:none; stroke:var(--dp-hand, #f2b950); stroke-width:2.4; stroke-linecap:round; }
 .orr-tape__hand-bloom { fill:none; stroke:rgb(242 185 80 / .26); stroke-width:10; stroke-linecap:round; }
 .orr-tape__hand-bead { fill:var(--dp-hand-hot, #ffd98c); }
@@ -54,9 +55,9 @@ const CSS = `
   display:flex; align-items:baseline; gap:12px; }
 .orr-tape__read-t { font-family:var(--dp-face-numeral, "Archivo"); font-weight:300; font-size:calc(22px * var(--tape-k, 1)); line-height:1; letter-spacing:-.01em; color:var(--dp-phos, rgb(223 238 255));
   font-variant-numeric:tabular-nums; }
-.orr-tape__read-w { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size:max(12px, calc(11px * var(--tape-k, 1))); letter-spacing:.16em; text-transform:uppercase; color:rgb(${BONE} / .82); }
+.orr-tape__read-w { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size:max(12px, calc(11px * var(--tape-k, 1))); letter-spacing:0; text-transform:none; font-stretch:100%; color:rgb(${BONE} / .82); }
 .orr-tape__read-w.is-threat { color:var(--dp-danger-hot, #ff7a5c); }
-.orr-tape__empty { font-family:var(--dp-face-label, "Archivo"); font-size:max(12px, calc(10.5px * var(--tape-k, 1))); font-weight:650; letter-spacing:.24em; fill:rgb(${BONE} / .62); }
+.orr-tape__empty { font-family:var(--dp-face-label, "Archivo"); font-size:max(12px, calc(10.5px * var(--tape-k, 1))); font-weight:650; letter-spacing:0; fill:rgb(${BONE} / .62); }
 @media (forced-colors: active) { .orr-tape__svg { forced-color-adjust:auto; } }
 `;
 
@@ -164,10 +165,10 @@ export function createSortieTape({ host, onScrub = null } = {}) {
     const bandBot = bandTop + bandH;
     const mid = bandTop + bandH / 2;
     geo = { W, H, x0, x1, bandTop, bandBot, mid, k };
-    const legendX = narrow ? textW('LAST SORTIE', 'orr-tape__legend', 11 * 9.6 * k) + 22 * k : 0;
+    const legendX = narrow ? textW('Last sortie', 'orr-tape__legend', 11 * 9.6 * k) + 22 * k : 0;
     staticG.append(
-      Object.assign(svg('text', { x: 0, y: narrow ? 13 : bandTop + 4, class: 'orr-tape__legend' }), { textContent: 'LAST SORTIE' }),
-      Object.assign(svg('text', { x: f(legendX), y: narrow ? 13 : bandTop + 20, class: 'orr-tape__legend orr-tape__legend--sub' }), { textContent: 'BLACK BOX' }),
+      Object.assign(svg('text', { x: 0, y: narrow ? 13 : bandTop + 4, class: 'orr-tape__legend' }), { textContent: 'Last sortie' }),
+      Object.assign(svg('text', { x: f(legendX), y: narrow ? 13 : bandTop + 20, class: 'orr-tape__legend orr-tape__legend--sub' }), { textContent: 'Black box' }),
     );
     // the ruler: a baseline the length of the sortie; the played length is drawn over it as light
     staticG.appendChild(svg('path', { class: 'orr-tape__base', d: `M ${f(x0)} ${f(mid)} L ${f(x1)} ${f(mid)}` }));
@@ -176,7 +177,7 @@ export function createSortieTape({ host, onScrub = null } = {}) {
     if (empty()) {
       for (const p of [playedBloom, playedBand, playedCore]) p.setAttribute('d', 'M 0 0');
       const emptyText = Object.assign(svg('text', { x: f((x0 + x1) / 2), y: bandTop - 12, 'text-anchor': 'middle', class: 'orr-tape__empty' }),
-        { textContent: 'NO FLIGHT RECORD FOR THIS SORTIE' });
+        { textContent: 'No flight record for this sortie' });
       staticG.appendChild(emptyText);
       // a grown locale's label lands after the text is first drawn — bind the drawn text to the
       // band's own ends and re-bind whenever its copy is rewritten
@@ -211,9 +212,9 @@ export function createSortieTape({ host, onScrub = null } = {}) {
     const tickTime = (t) => (t % 60 === 0 && t >= 60 ? (t >= 3600 ? fmtSortieTime(t) : `${Math.round(t / 60)}m`) : fmtSortieTime(t));
     const minor = major / (major >= 60 ? 6 : 5);
     // the kill's word stands under the channel's far end, in the time row
-    const killText = `LOST · ${fmtSortieTime(L)}`;
+    const killText = `Lost · ${fmtSortieTime(L)}`;
     const killW = textW(killText, 'orr-tape__kill-word', killText.length * 7.6 * k) + 12 * k;
-    const launchW = textW('LAUNCH', 'orr-tape__time', 6 * 7.6 * k);
+    const launchW = textW('Launch', 'orr-tape__time', 6 * 7.6 * k);
     let lastTimeHi = x0 + launchW;
     const minD = [];
     const majD = [];
@@ -223,8 +224,8 @@ export function createSortieTape({ host, onScrub = null } = {}) {
       if (isMajor) majD.push(`M ${xx} ${f(mid)} L ${xx} ${f(bandBot + 11 * k)}`);
       else minD.push(`M ${xx} ${f(mid)} L ${xx} ${f(mid + 7 * k)}`);
       if (isMajor) {
-        // a minute's word stands only where it clears LAUNCH, the word before it and LOST at the far end
-        const word = t === 0 ? 'LAUNCH' : tickTime(t);
+        // a minute's word stands only where it clears Launch, the word before it and Lost at the far end
+        const word = t === 0 ? 'Launch' : tickTime(t);
         const tw = t === 0 ? launchW : textW(word, 'orr-tape__time', word.length * 7.6 * k);
         const lo = t === 0 ? x(t) : x(t) - tw / 2;
         const hi = lo + tw;
@@ -247,8 +248,9 @@ export function createSortieTape({ host, onScrub = null } = {}) {
     for (const ev of model.events) {
       const xx = x(ev.t);
       if (foldsIntoLoss(ev)) continue; // the killing blow is the loss's own mark
-      const upper = String(ev.label).toUpperCase();
-      const w = textW(upper, 'orr-tape__label', upper.length * 7.4 * k) + 8 * k;
+      // the moment's words as written: "Docked · HELIOS STATION" (a catalog's capitals) reads "Docked · Helios Station"
+      const shown = labelCaseLine(String(ev.label));
+      const w = textW(shown, 'orr-tape__label', shown.length * 7.4 * k) + 8 * k;
       // the word slides along its row to stay inside the tape; its mark stays on the moment
       const cx = Math.max(w / 2 - 4 * k, Math.min(W - w / 2, xx));
       const lo = cx - w / 2;
@@ -269,7 +271,7 @@ export function createSortieTape({ host, onScrub = null } = {}) {
         rows[row].push([lo, hi]);
         placed.push(ev);
         const word = Object.assign(svg('text', { x: f(cx), y: top, 'text-anchor': 'middle', class: `orr-tape__label${ev.threat ? ' orr-tape__label--threat' : ''}` }),
-          { textContent: upper });
+          { textContent: shown });
         labelFor.set(ev, word);
         staticG.appendChild(word);
       }
@@ -279,9 +281,9 @@ export function createSortieTape({ host, onScrub = null } = {}) {
     staticG.appendChild(svg('path', { class: 'orr-tape__kill-bloom', d: `M ${kx} ${bandTop - 14} L ${kx} ${bandBot + 12}` }));
     staticG.appendChild(svg('path', { class: 'orr-tape__kill', d: `M ${kx} ${bandTop - 14} L ${kx} ${bandBot + 12}` }));
     staticG.appendChild(Object.assign(svg('text', { x: kx, y: f(bandBot + 26 * k), 'text-anchor': 'end', class: 'orr-tape__kill-word' }),
-      { textContent: `LOST · ${fmtSortieTime(L)}` }));
+      { textContent: killText }));
     // the Hand
-    // the needle stops above the time row (it never touches LOST or a minute's word)
+    // the needle stops above the time row (it never touches Lost or a minute's word)
     const needleBot = f(mid + 10 * k);
     handG.appendChild(svg('path', { class: 'orr-tape__hand-bloom', d: `M 0 ${bandTop - 12} L 0 ${needleBot}` }));
     handG.appendChild(svg('path', { class: 'orr-tape__hand-needle', d: `M 0 ${bandTop - 12} L 0 ${needleBot}` }));
@@ -354,7 +356,7 @@ export function createSortieTape({ host, onScrub = null } = {}) {
     if (litLabel && litLabel !== above) litLabel.classList.remove('is-at');
     if (above) above.classList.add('is-at');
     litLabel = above || null;
-    readW.textContent = ev && !above ? ev.label : '';
+    readW.textContent = ev && !above ? labelCaseLine(ev.label) : '';
     read.hidden = !(ev && !above);
     readW.classList.toggle('is-threat', !!(ev && ev.threat));
     read.style.top = `${f(geo.bandBot + 32 * geoK)}px`;

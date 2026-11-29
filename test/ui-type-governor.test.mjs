@@ -1,26 +1,33 @@
-// The type governor (src/ui/orrery/typeGovernor.js) applies STATION_STANDARD §2 to every UPPERCASE
-// label on the 2D screens: tracking <= .075em at label sizes, normal width instead of poster width,
-// and sentence case for running text. These tests pin the rules and the two properties that make the
-// governor safe to run on any screen: it only ever narrows type, and it leaves compliant type alone.
+// The type governor (src/ui/orrery/typeGovernor.js) applies one voice to every label a sheet forces
+// into UPPERCASE on the 2D screens: the words as written (sentence case), untracked; normal width
+// instead of poster width; the reading face for running text. These tests pin the rules and the two
+// properties that make the governor safe to run on any screen: it only ever narrows or calms type, it
+// rewrites no text, and it leaves text no sheet uppercases alone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { governType, governTree, installTypeGovernor, TYPE_GOVERNOR } from '../src/ui/orrery/typeGovernor.js';
 
 const label = (over = {}) => ({ fontSize: 12, letterSpacingPx: 0, words: 2, chars: 12, wdth: 100, weight: 650, variation: '', ...over });
+const asWritten = (patch) => { assert.equal(patch['text-transform'], 'none'); assert.equal(patch['letter-spacing'], '0'); };
 
-test('a 12px label tracked at .24em is brought to the .075em label cap', () => {
+test('a 12px label tracked at .24em reads as written: the capitals and the tracking come off together', () => {
   const patch = governType(label({ letterSpacingPx: 12 * 0.24 }));
-  assert.equal(patch['letter-spacing'], `${TYPE_GOVERNOR.trackingSmall}em`);
+  asWritten(patch);
+  assert.equal(patch['font-family'], undefined, 'a short label keeps its face');
 });
 
-test('tracking caps scale with size: labels .075, 18-27px .06, display .04', () => {
-  assert.equal(governType(label({ fontSize: 20, letterSpacingPx: 20 * 0.2 }))['letter-spacing'], '0.06em');
-  assert.equal(governType(label({ fontSize: 56, letterSpacingPx: 56 * 0.2 }))['letter-spacing'], '0.04em');
+test('a title forced into capitals keeps its face and width and reads as written, untracked', () => {
+  for (const fontSize of [28, 56]) {
+    const patch = governType(label({ fontSize, wdth: 125, letterSpacingPx: fontSize * 0.2 }));
+    asWritten(patch);
+    assert.equal(patch['font-variation-settings'], undefined, `${fontSize}px: display sizes keep their width`);
+    assert.equal(patch['font-stretch'], undefined);
+  }
 });
 
-test('type already inside the standard is left alone', () => {
-  assert.equal(governType(label({ letterSpacingPx: 12 * 0.06 })), null);
-  assert.equal(governType(label({ fontSize: 56, letterSpacingPx: 56 * 0.02 })), null);
+test('the case rule is the whole patch for a label already narrow and at normal width', () => {
+  const patch = governType(label({ letterSpacingPx: 12 * 0.0 }));
+  assert.deepEqual(Object.keys(patch).sort(), ['letter-spacing', 'text-transform']);
 });
 
 test('a poster-width label (wdth 112+) is set at normal width and keeps its weight', () => {
@@ -31,7 +38,7 @@ test('a poster-width label (wdth 112+) is set at normal width and keeps its weig
 
 test('an interactive label keeps its own width and weight (its hover/selected state changes them)', () => {
   const patch = governType(label({ wdth: 125, weight: 900, interactive: true, letterSpacingPx: 12 * 0.2 }));
-  assert.equal(patch['letter-spacing'], `${TYPE_GOVERNOR.trackingSmall}em`);
+  assert.equal(patch['letter-spacing'], '0');
   assert.equal(patch['font-variation-settings'], undefined);
   assert.equal(patch['font-stretch'], undefined);
 });
@@ -41,36 +48,30 @@ test('a static label at wght 900 keeps most of its weight (cap is 800)', () => {
   assert.match(patch['font-variation-settings'], /"wght" 800/);
 });
 
-test('wide axes at display sizes are not touched (the screen title keeps its width)', () => {
-  assert.equal(governType(label({ fontSize: 56, wdth: 125, letterSpacingPx: 56 * 0.02 })), null);
-});
-
-test('running text in capitals becomes sentence case in the reading face, at least 13px', () => {
+test('running text in capitals is set as written in the reading face, untracked, at least 13px', () => {
   const patch = governType(label({ words: 8, chars: 43, letterSpacingPx: 12 * 0.2 }));
-  assert.equal(patch['text-transform'], 'none');
+  asWritten(patch);
   assert.match(patch['font-family'], /Instrument Sans/);
   assert.equal(patch['font-size'], '13px');
-  assert.equal(patch['letter-spacing'], '.005em');
 });
 
-test('a label chain joined by separators keeps its capitals, however long', () => {
+test('a label chain joined by separators keeps its face, however long: the case rule only', () => {
   const patch = governType(label({ words: 8, chars: 41, chain: true, letterSpacingPx: 12 * 0.2 }));
-  assert.equal(patch['text-transform'], undefined);
-  assert.equal(patch['letter-spacing'], `${TYPE_GOVERNOR.trackingSmall}em`);
+  asWritten(patch);
+  assert.equal(patch['font-family'], undefined);
 });
 
-test('a short label is never turned into a sentence', () => {
+test('a short label is never set in the reading face', () => {
   const patch = governType(label({ words: 3, chars: 17, letterSpacingPx: 12 * 0.2 }));
-  assert.equal(patch['text-transform'], undefined);
+  assert.equal(patch['font-family'], undefined);
 });
 
-test('the governor never widens: every declared tracking is at or below the cap', () => {
+test('the governor never widens: every declared tracking is zero', () => {
   for (const fs of [12, 13, 16, 18, 24, 28, 40, 80]) {
     for (const em of [0.1, 0.14, 0.2, 0.3]) {
       const patch = governType(label({ fontSize: fs, letterSpacingPx: fs * em }));
       assert.ok(patch, `${fs}px at ${em}em must be governed`);
-      const declared = parseFloat(patch['letter-spacing']);
-      assert.ok(declared <= em, `${fs}px: ${declared}em must not exceed the measured ${em}em`);
+      assert.equal(parseFloat(patch['letter-spacing']), 0, `${fs}px: tracking must come off, never widen`);
     }
   }
 });
@@ -99,7 +100,8 @@ test('governTree writes important inline declarations only on measured uppercase
   const win = { getComputedStyle: (el) => el.computed || { textTransform: 'none', fontSize: '16px', letterSpacing: '0px', fontVariationSettings: 'normal', fontStretch: '100%', fontWeight: '400' } };
   const changed = governTree(root, win);
   assert.equal(changed, 1);
-  assert.match(caps.inline.get('letter-spacing'), /^0\.075em !important$/);
+  assert.match(caps.inline.get('letter-spacing'), /^0 !important$/);
+  assert.match(caps.inline.get('text-transform'), /^none !important$/);
   assert.equal(plain.inline.size, 0, 'mixed-case text is not touched');
   assert.equal(glyph.inline.size, 0, 'SVG text is not touched');
   // idempotent: a second pass over the same tree finds nothing left to do

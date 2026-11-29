@@ -18,6 +18,7 @@ import { SHIP, COLD_START, REFS, FIGURES, COMMS, GRAFFITI, BEAT_CONTENT, ENDGAME
 import { writtenEndingArchive } from '../../story/endings/index.js';
 import { TETHYS_BLACK_MARKET_DISCOVERY } from '../../data/frontierRumors.js';
 import { CANONICAL_PORTRAITS, PORTRAIT_ASSET_ROOT } from '../../data/portraits.js';
+import { labelCase } from '../labelCase.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { explorationDiscoveryPlates, galaxyExplorationSummary } from '../../world/explorationJournal.js';
 import { lossesFor } from '../../systems/lossLedger.js';
@@ -2379,7 +2380,7 @@ export const codexScreen = {
       if (query && !section.entries.length) continue;
       const header = el('li', 'k-row k-row--static');
       header.setAttribute('role', 'presentation');
-      header.appendChild(el('span', 'k-caps', sectionTitle(section.label)));
+      header.appendChild(el('span', 'k-caps', labelCase(sectionTitle(section.label))));
       // a section's running count ("12/19") is a reading beside its name
       const count = /\((\d+\/\d+)\)\s*$/.exec(String(section.label || ''));
       if (count) header.appendChild(el('span', 'cx-count', count[1]));

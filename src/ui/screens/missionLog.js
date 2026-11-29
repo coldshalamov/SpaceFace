@@ -28,6 +28,7 @@ import {
 export { objectiveText, continueRecap } from '../sim/missionRecap.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { starterRamSentence } from '../../data/starterJobs.js';
+import { labelCase } from '../labelCase.js';
 import { COMMODITIES } from '../../data/commodities.js';
 import { confirm } from '../confirm.js';
 import { FACTION_META } from '../../data/factions.js';
@@ -430,7 +431,9 @@ function wordText(label) {
   return (text.charAt(0).toUpperCase() + text.slice(1).toLowerCase())
     // Route letters keep their case: "After 47-A", "Ending C".
     .replace(/-([a-z])(?![a-z0-9])/g, (whole, letter) => '-' + letter.toUpperCase())
-    .replace(/\b(ending|route) ([a-e])(?![a-z0-9])/g, (whole, word, letter) => word + ' ' + letter.toUpperCase());
+    .replace(/\b(ending|route) ([a-e])(?![a-z0-9])/g, (whole, word, letter) => word + ' ' + letter.toUpperCase())
+    // Roman numerals keep their case: "Act I", "Act IV".
+    .replace(/\b(i|ii|iii|iv|v|vi|vii|viii|ix|x)\b/g, (whole) => whole.toUpperCase());
 }
 
 function getManager(ctx) {
@@ -3371,7 +3374,7 @@ export const missionLogScreen = {
       const strip = journalJourneyActStrip(state);
       if (strip) {
         if (this._storySub) {
-          this._storySub.textContent = strip.label;
+          this._storySub.textContent = labelCase(strip.label);
           this._storySub.hidden = false;
         }
         this._storyEl.hidden = false;
