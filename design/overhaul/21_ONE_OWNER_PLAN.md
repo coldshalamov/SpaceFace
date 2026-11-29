@@ -35,9 +35,11 @@ sensing, candidate queries). Deterministic: `npm run check:sim` must hold unless
 1. **Stop the bleeding (in flight):** ONE-WORLD-CLOCK (landed, live check pending), FRAME-COST measurement,
    SWARM-RAMP-2 (Brood ≤ 40).
 2. **renderer.js single-writer queue** (one agent at a time owns src/render/renderer.js and vfx.js):
-   NO-WHIPSAW-1 → POPIN-RENDERER-1 → draw-owner work chosen by the FRAME-COST ranking. Each packet
-   EXTRACTS the area it touches out of renderer.js (36k lines) into its own module with its own timing
-   scope — the split happens by extraction as work lands, never as a separate rewrite.
+   POPIN-RENDERER-1 (narrowed: no marker/stand-in on glass for any type, the cast's programs linked behind
+   the veil, Again rebuilds) → NO-WHIPSAW-1 → the render core (RENDER-CORE-0 scout, then a spike with a
+   pass bar). The render core is a structural REPLACEMENT, category by category, deleting the old path in
+   the same change (no flag left behind). The earlier "extraction only, never a rewrite" line is withdrawn:
+   the frame-cost split showed no hot spot to extract around.
 3. **In parallel, outside renderer.js:** SIM-STEP-1 (#5); asset cooking (gltf-transform material and
    texture consolidation per family — 237 packages carry >6 materials; shared texture sets for sibling
    parts; KTX2 everywhere; emissive surfaces that bind albedo+normal for nothing) — measured with
@@ -52,6 +54,46 @@ sensing, candidate queries). Deterministic: `npm run check:sim` must hold unless
    for its shader system. If, after steps 2–4, the frame is still bound by draw submission on the owner's
    laptop, port. The cleanup shrinks the port (one particle system, fewer custom materials), so it is
    not wasted either way. FRAME-COST includes a side-by-side benchmark on this laptop.
+
+## Measured 2026-11-29 (FRAME-COST, owner's laptop: Core Ultra 7 155U hybrid CPU, Intel iGPU, ANGLE D3D11)
+Evidence: .devshots/director/polish/frame-cost-1..3, scripts/probe-frame-cost.mjs.
+- Main-thread callback ~23.5 ms + ~8 ms browser-native per frame, against 33 ms at the fixed 30 cap.
+  **It is a floor, not per enemy:** ~24 ms at 6–9 ships and 23.5 ms at 21. No hot spot (top self-time
+  0.8 ms); slow frames are every bucket ×1.8 together. Late frames are overruns, not stalls (<5% hold a
+  link/decode/batch build).
+- Callback split (untraced): draw submission 5.3 (program/uniform setup 3.3) · scene walk 1.2 ·
+  updateMatrixWorld 0.9 · prepare 7.2 (entity view sync 1.8, residency service 1.05, instance-pool sync +
+  representative actors + mesh rebind 2.4 — `_bindPresentationMesh` re-walks each ship for
+  `warmHullHitFlash` every frame, ~1 ms; camera + rest 2.0) · VFX 2.9 · HUD/DOM 2.8 · sim reply 1.3.
+- **HUD is the biggest single lever:** hiding all DOM cut native time 6.5 → 2.5 ms; HUD ≈ 3 ms script +
+  ~4 ms style/paint/layout. (HUD-RATE-1.)
+- **Draws (157): VFX 38, enemy pools 34, player ship un-pooled parts 28, arena/props/rocks 26, backdrop 21,
+  post 4, other 6.** Instancing by kind buys almost nothing here (only 8 draws repeat geometry+material);
+  the count comes from 114 distinct materials and single-instance pools. The draw levers are shared
+  materials with per-instance parameters, merging the player ship by material (−24), the arena static set
+  (−20), VFX by shader (−20), single-instance pools (−10), and a flat draw list instead of walking ~3,300
+  Object3Ds. Hiding the whole world cut draw 11 → 3 ms but the callback stayed ~24 ms: **a draw core
+  alone reaches at most about a third of the callback.**
+- GPU 18–29 ms at full resolution depending on scene (world 80%, post 18%). Dynamic resolution at the 30
+  cap bought nothing (callback p50 24.5 at 1.0 vs 26.3 at 0.6).
+- Sim worker step p50 10–14.5 ms, p95 20–31 ms against 16.7 ms.
+
+## The owner's symptoms (each row: mechanism, the counter that shows it, seen gone on the current build?)
+
+| Symptom (his words) | Mechanism | Counter | Gone? |
+|---|---|---|---|
+| "10 things at different speeds", VFX faster/slower than ships | ~5 clocks | probe `worldClockSpreadMs` | Spread 0 since ea6cbef2f4; not yet seen by him |
+| VFX "snapping forward in pumps like a lower framerate" | 30/45/24/20/12 Hz stepped updates | `check:one-clock` | Removed in ea6cbef2f4; not yet seen by him |
+| Positions freeze while effects animate in place, then blip | Under investigation (MIRROR-FEED): things drawn from the main mirror, which lags 2 s p95 / 10.5 s max | probe mirror age + drawn-vs-pose count (to build) | Open |
+| Whole battle slows ("adrenaline slowdown") | Sim step over budget → uniform world slowdown since ba1c4c76b9 | probe world pace, worst 10 s (0.585 in clock-after) | Open (SIM-STEP-1) |
+| Frames taking 1–4 s in battles | Not reproduced by bot captures (worst ~1.1 s). Suspects: host memory paging (Cursor 36 GB spikes), hybrid-CPU scheduling, his route | HITCH-RECORDER-1 reports | Open |
+| Things appear out of nowhere / white diamonds | Pool misses, run-scoped reserve not rebuilt on Again, stowaways with no recipe drawn as resolving markers | probe bodies/late/stand-in lines (to extend to all types) | Partly (578d9b47c2); open (POPIN-RENDERER-1) |
+| Choppy at a "30 fps" game | 23–32 ms of main-thread work against 33 ms → 12–19% of frames at 50 ms+ | probe frame over50, callback p95 | Open (HUD, prepare, draw core, VFX) |
+| Fights go blurry | Dynamic resolution 0.6 at no gain | probe `dynResMin` | Open (NO-WHIPSAW-1) |
+
+**Reference scene for every before/after:** Swarm round 6, Foundry, start-round seam, same stop time; print
+the ship count beside every number (ship median drifted 21 → 24 → 44 across today's captures; the stowaway
+leak inflates long runs).
 
 ## Deletion ledger (each duplicate: who survives, who removes it)
 
