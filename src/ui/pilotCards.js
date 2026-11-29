@@ -318,10 +318,12 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (fresh) {
       // Rebuilding the hand removes the card that held focus, which drops focus to the page: after
       // taking the first of two banked picks, the pad's accept and Enter had nothing to press. A
-      // focus that was on a card (or already lost) moves to the new hand's first card; a focus on
-      // Re-roll or Later stays where the player put it.
+      // focus that was on a card moves to the new hand's first card, and so does a focus already
+      // lost to the page on the modal screen; a focus on Re-roll or Later stays where the player
+      // put it, and the in-flight overlay never pulls a lost focus back off the ship.
       const active = doc && doc.activeElement;
-      const focusInHand = !current || !active || active === doc.body || cards.includes(active);
+      const focusInHand = !current || cards.includes(active)
+        || (mode === 'screen' && (!active || active === doc.body));
       generation += 1;
       hand.replaceChildren();
       cardTakes = [];
