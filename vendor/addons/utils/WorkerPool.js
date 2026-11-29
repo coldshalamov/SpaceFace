@@ -151,6 +151,31 @@ export class WorkerPool {
 	}
 
 	/**
+	 * Retire idle workers without changing capacity, queued jobs or active jobs.
+	 * A later post creates a fresh worker in the released slot.
+	 */
+	trimIdleWorkers() {
+
+		let instantiated = 0;
+		let retired = 0;
+		for ( let i = 0; i < this.workers.length; i ++ ) {
+
+			const worker = this.workers[ i ];
+			if ( ! worker ) continue;
+			instantiated ++;
+			if ( this.workerStatus & ( 1 << i ) ) continue;
+
+			worker.terminate();
+			delete this.workers[ i ];
+			delete this.workersResolve[ i ];
+			retired ++;
+
+		}
+		return { instantiated, retired };
+
+	}
+
+	/**
 	 * Terminates all Workers of this pool. Call this  method whenever this
 	 * Worker pool is no longer used in your app.
 	 */
