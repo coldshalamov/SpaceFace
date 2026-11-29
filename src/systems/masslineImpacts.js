@@ -321,16 +321,17 @@ export const masslineImpacts = {
       // velocity with its unit approach. Port, starboard, head-on, and glancing contacts all
       // differ here; consumers must not re-derive them.
       ...whipContactGeometry(mass, victim),
+      targetGeneration: mass.occupantGeneration,
+      victimGeneration: victim.occupantGeneration,
     };
     runtime.impacts.push(record);
     if (runtime.impacts.length > WHIP_LOG_CAP) runtime.impacts.shift();
     runtime.latest = record;
     if (this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit('tether:whipImpact', {
-        ...record,
-        targetGeneration: mass.occupantGeneration,
-        victimGeneration: victim.occupantGeneration,
-      });
+      // The emitted payload IS the mirrored record. A spread copy made the announcer's
+      // `latest === payload` identity check fail, so the court-rock bark never spoke and a
+      // restored receipt could replay after a fresh announcer start.
+      this.bus.emit('tether:whipImpact', record);
       // The tether's drumbeat (F5 — creatures that react to Massline vibration): a solid-or-worse
       // whip impact is physical vibration, the same stimulus class the ecology's mining noise
       // answers. The resonant module's dead-matter signature stays the player's quiet-work

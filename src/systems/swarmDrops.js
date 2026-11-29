@@ -437,10 +437,9 @@ export const swarmDrops = {
         for (const w of player.data.weapons) {
           w._cooldown = 0;
           w._heat = 0;
+          w._lockUntil = 0;
         }
       }
-      // weapons' forced-vent lockout (weapons.js _tickVent) reads these off the ship's data.
-      player.data.weaponVentUntil = 0;
       player.data._weaponVenting = false;
     }
     // Pull / Shove: fields' runtime clock (state.fields.cooldowns).
