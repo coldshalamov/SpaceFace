@@ -84,7 +84,7 @@ Evidence: .devshots/director/polish/frame-cost-1..3, scripts/probe-frame-cost.mj
 |---|---|---|---|
 | "10 things at different speeds", VFX faster/slower than ships | ~5 clocks | probe `worldClockSpreadMs` | Spread 0 since ea6cbef2f4; not yet seen by him |
 | VFX "snapping forward in pumps like a lower framerate" | 30/45/24/20/12 Hz stepped updates | `check:one-clock` | Removed in ea6cbef2f4; not yet seen by him |
-| Positions freeze while effects animate in place, then blip | Under investigation (MIRROR-FEED): things drawn from the main mirror, which lags 2 s p95 / 10.5 s max | probe mirror age + drawn-vs-pose count (to build) | Open |
+| Positions freeze while effects animate in place, then blip | Chromium starves worker `message` tasks for seconds under heavy frames; spawns/deaths/mirror arrived 3–15 s late (MIRROR-FEED). Fixed by the pull model: the frame drains the shared reply ring (b65679f39a) | probe mirror age; `--page-hook=scripts/probe-mirror-feed-hook.js` drawn-vs-pose | Mirror age p95 12.3 s → ~0, max 201 ms; 0 stale, 0 unborn/orphan (transport-after-2); not yet seen by him |
 | Whole battle slows ("adrenaline slowdown") | Sim step over budget → uniform world slowdown since ba1c4c76b9 | probe world pace, worst 10 s (0.585 in clock-after) | Open (SIM-STEP-1) |
 | Frames taking 1–4 s in battles | Not reproduced by bot captures (worst ~1.1 s). Suspects: host memory paging (Cursor 36 GB spikes), hybrid-CPU scheduling, his route | HITCH-RECORDER-1 reports | Open |
 | Things appear out of nowhere / white diamonds | Pool misses, run-scoped reserve not rebuilt on Again, stowaways with no recipe drawn as resolving markers | probe bodies/late/stand-in lines (to extend to all types) | Partly (578d9b47c2); open (POPIN-RENDERER-1) |
