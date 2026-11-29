@@ -163,3 +163,14 @@ Landed this afternoon:
 Still open, in order: re-measure late bodies/stand-ins; T7; GPU per pass on the iGPU (post chain ~4.3 ms, scene
 ~14 ms at native) → R19 post merge and R17 render world; T3 bind-on-change (lower priority now that the callback
 is ~13 ms); R13/R14 one feed + run manifest; sim step p99 26 → 8 ms (R9); the three-way kill count (R1).
+
+**Measured after the fixes (ec0da7303e, `.devshots/perf/check-backend-20261129-140111`, quiet machine):** 28.5 fps,
+callback p50 12.1 ms, late bodies 3 (was 11), stand-ins 0, after-veil programs 1, frameCapSeen [30], memory 5.4 GB;
+`npm run check:backend` passes and its budgets are ratcheted (c631f6bec3). Long frames cluster in the busy first
+~140 s of the round (≈25 % of frames there present at 50 ms), then the round is smooth. Breakdown
+(`.devshots/perf/owner-ab-lead2`, diagnostic run, numbers inflated by the profiler): GPU on a held fight frame
+15 ms (world 8.6, post/bloom chain 5.8) — not the limit at 30; hiding the HUD removes ~5 ms of native
+style/layout/paint per frame; the renderer's `prepare` stays ~7–8 ms even with the whole world hidden (bookkeeping
+→ T3, in flight). Remaining late bodies: one stowaway on the direct path, an ambient tanker (Atlas) and a faction
+Warden whose hulls are not in the run's stock (in flight). Next after T3: the HUD's native cost (W3 canvas HUD or
+fewer live DOM nodes), then R17.
