@@ -1,126 +1,190 @@
 // OVH-01b — the Pilot Tree cards' stylesheet. Owned by src/ui/pilotCards.js; every selector is
-// `.pc-*` so nothing here can reach another screen. Surfaces follow the console standard's lit
-// elevations (a key-light pool from the card's own top corner, a vertical ramp, a machined rim) —
-// no backdrop blur, no glow filter, no live shadow on a moving value.
+// `.pc-*` so nothing here can reach another screen. Machined arcade-industrial hardware plates:
+// top-lit dark iron, branch crown bars, bespoke tactical schematic art stage, tactile commit rail,
+// crisp focus and press response — no glow blobs, no rings, no backdrop blur.
 export const PILOT_CARDS_STYLE_ID = 'sf-pilot-cards-css';
 
 export const PILOT_CARDS_CSS = `
-.pc { --pc-ink:#f4f5f7; --pc-mute:#9a9da4; --pc-dim:#a3a6ad;
-  --pc-lamp:var(--dp-lamp, #f2b950); --pc-rule:rgb(255 255 255 / .12);
+.pc { --pc-ink:#f6f4ee; --pc-mute:#a8acb5; --pc-dim:#d4d7df;
+  --pc-lamp:var(--dp-lamp, #f2b950); --pc-rule:rgb(242 240 234 / .14);
   position:relative; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center;
-  gap:clamp(14px, 3vh, 26px); width:100%; height:100%; padding:clamp(18px, 4vh, 44px) 24px;
-  color:var(--pc-ink); font-family:var(--dp-face-read, var(--sf-data-face, system-ui, sans-serif)); }
+  gap:clamp(12px, 2.4vh, 22px); width:100%; height:100%; padding:clamp(16px, 3.2vh, 38px) 24px;
+  color:var(--pc-ink); font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); }
 .pc-screen { flex:1 1 auto; align-self:stretch; width:100%; height:100%; }
-/* One flat dim over the paused fight. It was a radial pool with a vertical ramp, which darkened the
-   middle of the frame less than its edges for no reason the cards needed. */
-.pc--screen, .pc--overlay { background:rgb(5 6 8 / .8); }
+.pc--screen, .pc--overlay { background:rgb(5 6 9 / .84); }
 .pc--overlay { position:fixed; inset:0; z-index:60; height:auto; }
 
-.pc__head { display:flex; flex-direction:column; align-items:center; gap:6px; text-align:center; }
-.pc__kicker { font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
-  font-weight:600; font-size:14px; letter-spacing:0; text-transform:none; color:var(--pc-lamp); }
+.pc__head { display:flex; flex-direction:column; align-items:center; gap:6px; text-align:center;
+  animation:pc-head-in 200ms cubic-bezier(.16, 1, .3, 1) both; }
+.pc__kicker { display:inline-flex; align-items:center; gap:7px; padding:4px 12px; border-radius:4px;
+  background:#151820; border:1px solid rgb(242 185 80 / .42);
+  font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
+  font-weight:700; font-size:13px; letter-spacing:.02em; text-transform:none; color:#ffd98c; }
+.pc__kicker::before { content:""; width:6px; height:6px; border-radius:1px; background:#f2b950; }
 .pc__title { margin:0; font-family:var(--dp-face-display, "Archivo", sans-serif);
-  font-weight:800; font-size:clamp(26px, 4.4vh, 40px); line-height:1.05; letter-spacing:-.01em; text-transform:none; color:var(--pc-ink); }
-.pc__sub { margin:0; font-size:15px; color:var(--pc-dim); }
+  font-weight:800; font-size:clamp(28px, 4.2vh, 42px); line-height:1.02; letter-spacing:-.02em; text-transform:none; color:var(--pc-ink); }
+.pc__sub { margin:0; font-size:14px; font-weight:500; color:var(--pc-mute); }
 
-.pc__hand { display:flex; justify-content:center; align-items:stretch; gap:clamp(12px, 1.6vw, 22px); width:100%; max-width:1080px; }
-/* A card is as tall as its words. It used to be pinned at 250–310px whatever it held, so a card with
-   a one-line description had a 100px hole between the description and its Take key. The row stretches
-   every card to the tallest one, which keeps the three key rows on one line. */
+.pc__hand { display:flex; justify-content:center; align-items:stretch; gap:clamp(14px, 1.8vw, 22px); width:100%; max-width:1090px; }
 .pc__card { --pc:#f2b950; --pc-bar:var(--pc);
-  position:relative; box-sizing:border-box; flex:1 1 0; min-width:0; max-width:340px; min-height:0;
-  display:grid; grid-template-rows:auto auto 1fr auto; row-gap:8px; justify-items:start; text-align:left;
-  padding:20px 20px 18px; cursor:pointer; color:inherit; font:inherit; border:1px solid rgb(255 255 255 / .1); border-radius:10px;
-  background:#16161a;
-  box-shadow:none;
-  transition:border-color 140ms ease-out, background-color 140ms ease-out;
-  animation:pc-rise .46s cubic-bezier(.2,.8,.24,1) both; animation-delay:calc(var(--pc-i, 0) * 70ms); }
-.pc__card:hover { background:#1c1c20; border-color:rgb(255 255 255 / .26); }
-.pc__card:focus-visible { outline:2px solid var(--pc-lamp); outline-offset:2px; }
-.pc__card:active { transform:translateY(1px); }
+  position:relative; box-sizing:border-box; flex:1 1 0; min-width:0; max-width:348px; min-height:0;
+  display:grid; grid-template-rows:auto auto 1fr auto; row-gap:0; justify-items:stretch; text-align:left;
+  padding:0; overflow:hidden; cursor:pointer; color:inherit; font:inherit;
+  border:1px solid rgb(242 240 234 / .15); border-radius:6px;
+  background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 9%, #1d2028) 0%, #14161c 42%, #0f1116 100%);
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 18px 44px rgb(0 0 0 / .62), 0 4px 12px rgb(0 0 0 / .42);
+  transition:transform 140ms cubic-bezier(.16, 1, .3, 1), border-color 140ms ease-out, opacity 160ms ease-out;
+  animation:pc-rise 260ms cubic-bezier(.16, 1, .3, 1) both; animation-delay:calc(var(--pc-i, 0) * 55ms); }
+.pc__card::before { content:""; position:absolute; inset:0 0 auto 0; height:3px; background:var(--pc-bar); pointer-events:none; }
+
+.pc__card:hover { transform:translateY(-4px); border-color:var(--pc);
+  background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 14%, #222630) 0%, #171a21 44%, #111319 100%); }
+/* Silence legacy ui.css white button border and consoleStandard 2px-radius ring so focus is one clean frame. */
+html body #screens .pc__card:focus-visible,
+html body .pc__card:focus-visible {
+  transform:translateY(-4px); border-color:color-mix(in srgb, var(--pc) 38%, rgb(242 240 234 / .2)) !important;
+  border-radius:6px !important;
+  outline:2px solid #f2b950 !important; outline-offset:2px !important; }
+.pc__card:active { transform:translateY(-1px) scale(.992); }
 .pc__card[aria-disabled="true"] { cursor:default; }
 
-/* The rare variants speak with a gold top bar and a lit edge — the same card, dressed up. The old
-   clip-path corners cut the card's own focus ring off, so a keyboard player could not see focus
-   land on a capstone card at all. */
-.pc__card[data-frame="capstone"] { border-color:rgb(242 185 80 / .55); }
-.pc__card[data-frame="capstone"]::before { content:""; position:absolute; inset:0 0 auto 0; height:3px;
-  border-radius:10px 10px 0 0; background:var(--pc-bar); }
-.pc__card[data-frame="evolution"] { --pc-bar:linear-gradient(90deg, var(--pc), var(--pc2, var(--pc)));
-  border-color:rgb(242 185 80 / .55); }
-.pc__card[data-frame="evolution"]::before { content:""; position:absolute; inset:0 0 auto 0; height:3px;
-  border-radius:10px 10px 0 0; background:var(--pc-bar); }
+/* Card press response: chosen card locks upward with its rail lit; siblings step back cleanly. */
+.pc__card[data-chosen="1"] {
+  transform:translateY(-6px) scale(1.014); border-color:var(--pc) !important;
+  box-shadow:0 0 0 1px var(--pc), 0 22px 48px rgb(0 0 0 / .72);
+  animation:pc-lock 180ms cubic-bezier(.16, 1, .3, 1) both; }
+.pc__card[data-dimmed="1"] { opacity:.34; transform:scale(.98); pointer-events:none; }
 
-.pc__top { display:flex; align-items:center; gap:12px; width:100%; }
-.pc__icon { flex:0 0 auto; display:grid; place-items:center; width:48px; height:48px; color:var(--pc);
-  background:#1e1e23; box-shadow:inset 0 0 0 1px rgb(242 185 80 / .4); border-radius:8px; }
+/* Capstone & Evolution: stronger branch crown, richer header wash and distinct frame hierarchy. */
+.pc__card[data-frame="capstone"] {
+  border-color:color-mix(in srgb, var(--pc) 54%, rgb(242 240 234 / .16));
+  background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 15%, #1f232c) 0%, #151820 46%, #101218 100%); }
+.pc__card[data-frame="capstone"]::before { height:4px; }
+.pc__card[data-frame="evolution"] {
+  --pc-bar:linear-gradient(90deg, var(--pc), var(--pc2, var(--pc)));
+  border-color:color-mix(in srgb, var(--pc) 52%, rgb(242 240 234 / .18));
+  background:linear-gradient(135deg, color-mix(in srgb, var(--pc) 14%, #1d2028) 0%, color-mix(in srgb, var(--pc2, var(--pc)) 11%, #151820) 44%, #101218 100%); }
+.pc__card[data-frame="evolution"]::before { height:4px; }
+
+/* Band 1: branch emblem, rank pips and tier chip — one fixed row so card titles always align. */
+.pc__top { display:flex; align-items:center; gap:10px; width:100%; min-height:54px;
+  padding:14px 16px 10px; box-sizing:border-box; }
+.pc__icon { flex:0 0 auto; display:grid; place-items:center; width:34px; height:34px; color:var(--pc);
+  background:color-mix(in srgb, var(--pc) 12%, #0d0f14);
+  border:1px solid color-mix(in srgb, var(--pc) 42%, transparent); border-radius:5px; }
 .pc__icon .dp-icon { display:block; }
-.pc__where { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.pc__where { display:flex; flex-direction:column; gap:4px; min-width:0; }
 .pc__branch { font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
-  font-weight:600; font-size:13px; letter-spacing:0; text-transform:none; color:var(--pc); white-space:nowrap; }
-.pc__branch b { font-variant-numeric:tabular-nums; font-weight:700; color:var(--pc-ink); margin-left:.4em; }
-.pc__pips { display:flex; gap:4px; }
-.pc__pip { width:14px; height:4px; border-radius:2px; background:rgb(255 255 255 / .16); }
+  font-weight:700; font-size:13px; line-height:1.15; letter-spacing:0; text-transform:none; color:var(--pc); white-space:nowrap; }
+.pc__branch b { font-variant-numeric:tabular-nums; font-weight:700; color:var(--pc-ink); margin-left:.38em; }
+.pc__pips { display:flex; gap:3px; }
+.pc__pip { width:14px; height:4px; border-radius:1px; background:rgb(255 255 255 / .14); }
 .pc__pip[data-held="1"] { background:var(--pc); }
-.pc__pip[data-next="1"] { background:transparent; box-shadow:inset 0 0 0 1px var(--pc); }
-/* every variant tag is the same chip; only the rare cards' bar fills it gold */
-.pc__tag { margin-left:auto; align-self:start; font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-weight:600;
-  font-size:12px; letter-spacing:0; text-transform:none; color:var(--pc-mute);
-  padding:3px 8px; border-radius:6px; background:rgb(255 255 255 / .08); white-space:nowrap; }
-.pc__card[data-frame="capstone"] .pc__tag, .pc__card[data-frame="evolution"] .pc__tag { color:#16130b; background:var(--pc-bar); padding:3px 8px; }
-.pc__name { font-family:var(--dp-face-display, "Archivo", sans-serif);
-  font-weight:800; font-size:clamp(22px, 3.2vh, 28px); line-height:1.08; letter-spacing:-.01em; text-transform:none; color:var(--pc-ink); }
-.pc__text { font-size:15px; line-height:1.45; letter-spacing:0; text-transform:none; font-weight:400; color:var(--pc-dim); align-self:start; }
-.pc__foot { display:flex; align-items:center; gap:10px; width:100%; margin-top:2px; }
-.pc__key { display:inline-grid; place-items:center; min-width:30px; height:30px; padding:0 6px; box-sizing:border-box;
-  font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-weight:700; font-size:15px; font-variant-numeric:tabular-nums;
-  color:var(--pc-ink); background:#1e1e23; box-shadow:inset 0 0 0 1px rgb(242 185 80 / .55); border-radius:6px; }
-.pc__take { font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-weight:600;
-  font-size:13px; letter-spacing:0; text-transform:none; color:var(--pc-mute); }
-.pc__card:hover .pc__take, .pc__card:focus-visible .pc__take { color:var(--pc); }
+.pc__pip[data-next="1"] { background:color-mix(in srgb, var(--pc) 26%, transparent); box-shadow:inset 0 0 0 1px var(--pc); }
 
-.pc__bar { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:14px 22px; width:100%; max-width:1080px; }
-.pc__key2 { display:inline-flex; align-items:center; gap:10px; min-height:44px; padding:0 18px; box-sizing:border-box; cursor:pointer;
-  font-family:var(--dp-face-etch, var(--sf-subhead-face, inherit)); font-weight:700; font-variation-settings:"wght" 740, "wdth" 66;
-  font-size:14px; letter-spacing:0; text-transform:none; color:var(--pc-ink); border:1px solid rgb(255 255 255 / .14); border-radius:8px;
-  background:#1a1a1d; box-shadow:none; }
-.pc__key2:hover { background:#242428; border-color:rgb(255 255 255 / .3); }
-.pc__key2:focus-visible { outline:2px solid var(--pc-lamp); outline-offset:2px; }
-.pc__key2[aria-disabled="true"] { color:var(--pc-mute); cursor:not-allowed; background:#16161a;
-  border-color:rgb(255 255 255 / .08); }
-.pc__key2 kbd { font:inherit; font-size:13px; padding:2px 6px; background:rgb(0 0 0 / .25); box-shadow:none; border-radius:6px; }
-.pc__price { font-variant-numeric:tabular-nums; color:var(--pc-lamp); }
-.pc__key2[aria-disabled="true"] .pc__price { color:var(--pc-mute); }
-.pc__purse { font-size:14px; color:var(--pc-mute); font-variant-numeric:tabular-nums; }
-.pc__purse--short { color:var(--dp-danger-hot, #ff7a5c); }
+.pc__tag { margin-left:auto; align-self:center; font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-weight:700;
+  font-size:12px; line-height:1; letter-spacing:0; text-transform:none; color:var(--pc-dim);
+  padding:4px 8px; border-radius:4px; background:rgb(255 255 255 / .08); border:1px solid rgb(255 255 255 / .12); white-space:nowrap; }
+.pc__card[data-frame="capstone"] .pc__tag:not(.pc__tag--bend),
+.pc__card[data-frame="evolution"] .pc__tag:not(.pc__tag--bend) {
+  color:#101216; background:var(--pc-bar); border-color:transparent; padding:4px 9px; }
+
+/* Band 2: bespoke tactical schematic art stage — fixed height gives presence and level rhythm. */
+.pc__art { display:block; margin:0 16px; height:clamp(78px, 11.4vh, 96px); box-sizing:border-box;
+  border-radius:5px; overflow:hidden; color:var(--pc);
+  background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 8%, #0c0e13) 0%, #090b0f 100%);
+  border:1px solid color-mix(in srgb, var(--pc) 28%, rgb(255 255 255 / .08)); }
+.pc__card[data-frame="capstone"] .pc__art {
+  border-color:color-mix(in srgb, var(--pc) 46%, rgb(255 255 255 / .1));
+  background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 13%, #0c0e13) 0%, #090b0f 100%); }
+.pc__card[data-frame="evolution"] .pc__art {
+  border-color:color-mix(in srgb, var(--pc) 42%, var(--pc2, var(--pc)));
+  background:linear-gradient(135deg, color-mix(in srgb, var(--pc) 12%, #0c0e13) 0%, color-mix(in srgb, var(--pc2, var(--pc)) 11%, #090b0f) 100%); }
+.pc__art-svg { display:block; width:100%; height:100%; }
+
+/* Band 3: card title, plain description and optional power-bend callout — cleanly aligned. */
+.pc__body { display:flex; flex-direction:column; align-items:flex-start; gap:7px; padding:14px 16px 15px; box-sizing:border-box; }
+.pc__name { font-family:var(--dp-face-display, "Archivo", sans-serif);
+  font-weight:800; font-size:clamp(21px, 3vh, 27px); line-height:1.08; letter-spacing:-.015em; text-transform:none; color:var(--pc-ink); }
+.pc__text { font-size:14.5px; line-height:1.45; letter-spacing:0; text-transform:none; font-weight:450; color:var(--pc-dim); }
+/* Power-bend note sits inside the body below the description so it never breaks the header row or clips into siblings. */
+.pc__tag--bend { margin:4px 0 0; align-self:flex-start;
+  padding:4px 9px; border-radius:4px;
+  background:color-mix(in srgb, var(--pc) 12%, #0e1016);
+  border:1px solid color-mix(in srgb, var(--pc) 36%, transparent);
+  border-left:2px solid var(--pc); color:#e4dcff; font-weight:600; font-size:12px; }
+
+/* Band 4: full-width tactile arcade commit rail — lights decisively on hover, focus, or press. */
+.pc__foot { display:flex; align-items:center; gap:10px; width:100%; box-sizing:border-box;
+  padding:11px 16px; background:#0d0f14; border-top:1px solid rgb(242 240 234 / .1);
+  transition:background-color 140ms ease-out, border-color 140ms ease-out; }
+.pc__key { display:inline-grid; place-items:center; min-width:26px; height:26px; padding:0 6px; box-sizing:border-box;
+  font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-weight:700; font-size:13px; font-variant-numeric:tabular-nums;
+  color:var(--pc-ink); background:#181b23; border:1px solid rgb(242 240 234 / .22); border-radius:4px;
+  box-shadow:inset 0 -1px 0 rgb(0 0 0 / .55); }
+.pc__take { font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-weight:700;
+  font-size:13.5px; letter-spacing:0; text-transform:none; color:var(--pc-dim); }
+.pc__arrow { margin-left:auto; font-size:15px; font-weight:700; color:var(--pc-mute);
+  transition:transform 140ms cubic-bezier(.16, 1, .3, 1), color 140ms ease-out; }
+
+.pc__card:is(:hover, :focus-visible, [data-chosen="1"]) .pc__foot {
+  background:var(--pc-bar); border-top-color:transparent; }
+.pc__card:is(:hover, :focus-visible, [data-chosen="1"]) .pc__key {
+  background:rgb(16 18 22 / .22); border-color:rgb(16 18 22 / .48); color:#101216; box-shadow:none; }
+.pc__card:is(:hover, :focus-visible, [data-chosen="1"]) .pc__take { color:#101216; }
+.pc__card:is(:hover, :focus-visible, [data-chosen="1"]) .pc__arrow { color:#101216; transform:translateX(3px); }
+
+/* Footer bar: normal-width reading face, tactile hardware keycaps, clear short-purse state. */
+.pc__bar { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px 20px; width:100%; max-width:1090px; }
+.pc__key2 { display:inline-flex; align-items:center; gap:10px; min-height:42px; padding:0 16px; box-sizing:border-box; cursor:pointer;
+  font-family:var(--dp-face-read, "Instrument Sans"), sans-serif; font-weight:600; font-variation-settings:normal;
+  font-size:14px; letter-spacing:0; text-transform:none; color:var(--pc-ink);
+  border:1px solid rgb(242 240 234 / .16); border-radius:5px;
+  background:#1a1d24; box-shadow:inset 0 1px 0 rgb(255 255 255 / .06);
+  transition:background-color 140ms ease-out, border-color 140ms ease-out; }
+.pc__key2:hover { background:#252933; border-color:rgb(242 240 234 / .32); }
+html body #screens .pc__key2:focus-visible,
+html body .pc__key2:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; border-color:rgb(242 185 80 / .6) !important; border-radius:5px !important; }
+.pc__key2[aria-disabled="true"] { color:rgb(242 240 234 / .5); cursor:not-allowed; background:#13151b;
+  border-color:rgb(255 255 255 / .1); box-shadow:none; }
+.pc__key2 kbd { font:inherit; font-size:12px; font-weight:700; padding:3px 6px; line-height:1;
+  background:#0c0e12; border:1px solid rgb(242 240 234 / .2); border-radius:4px;
+  box-shadow:inset 0 -1px 0 rgb(0 0 0 / .55); color:rgb(242 240 234 / .82); }
+.pc__key2[aria-disabled="true"] kbd { color:rgb(242 240 234 / .45); border-color:rgb(255 255 255 / .1); }
+.pc__price { font-variant-numeric:tabular-nums; font-weight:700; color:var(--pc-lamp); }
+.pc__key2[aria-disabled="true"] .pc__price { color:rgb(242 240 234 / .48); }
+.pc__purse { font-size:14px; font-weight:500; color:var(--pc-mute); font-variant-numeric:tabular-nums; }
+.pc__purse--short { color:var(--dp-danger-hot, #ff8670); }
 .pc__timer { display:flex; align-items:center; gap:10px; min-width:200px; font-size:14px; color:var(--pc-mute); font-variant-numeric:tabular-nums; }
 .pc__track { position:relative; flex:1 1 auto; height:4px; min-width:96px; background:var(--pc-rule); }
 .pc__fill { position:absolute; inset:0 auto 0 0; width:100%; background:var(--pc-lamp); }
-.pc__status { min-height:20px; margin:0; font-size:15px; color:var(--dp-danger-hot, #ff7a5c); text-align:center; }
+.pc__status { min-height:20px; margin:0; font-size:14px; font-weight:500; color:var(--dp-danger-hot, #ff8670); text-align:center; }
 
-@keyframes pc-rise { from { opacity:0; transform:translateY(34px); } to { opacity:1; transform:none; } }
-html.sf-reduce-motion .pc__card, .sf-reduce-motion .pc__card { animation:none; }
-@media (prefers-reduced-motion: reduce) { .pc__card { animation:none; } }
+@keyframes pc-head-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
+@keyframes pc-rise { from { opacity:0; transform:translateY(18px) scale(.975); } to { opacity:1; transform:none; } }
+@keyframes pc-lock { 0% { transform:translateY(-4px) scale(1); } 45% { transform:translateY(-8px) scale(1.022); } 100% { transform:translateY(-6px) scale(1.014); } }
+html.sf-reduce-motion .pc__card, .sf-reduce-motion .pc__card { animation:none; transition:none; }
+html.sf-reduce-motion .pc__head, .sf-reduce-motion .pc__head { animation:none; }
+html.sf-reduce-motion .pc__card:is(:hover, :focus-visible, :active, [data-chosen="1"], [data-dimmed="1"]),
+.sf-reduce-motion .pc__card:is(:hover, :focus-visible, :active, [data-chosen="1"], [data-dimmed="1"]) { transform:none; animation:none; }
+html.sf-reduce-motion .pc__arrow, .sf-reduce-motion .pc__arrow { transform:none; transition:none; }
+@media (prefers-reduced-motion: reduce) { .pc__card { animation:none; transition:none; }
+  .pc__head { animation:none; }
+  .pc__card:is(:hover, :focus-visible, :active, [data-chosen="1"], [data-dimmed="1"]) { transform:none; animation:none; }
+  .pc__arrow { transform:none; transition:none; } }
 @media (max-width: 760px) {
-  /* A phone stacks the hand in its own scroll well between the head and the bar: every card keeps
-     its own height (flex-basis 0 in a column collapsed them onto each other), and no card ever
-     sits under Re-roll and Later, whatever the phone's height. */
-  .pc { justify-content:flex-start; overflow:hidden; gap:12px; padding:16px 16px 0; }
+  .pc { justify-content:flex-start; overflow:hidden; gap:10px; padding:14px 14px 0; }
   .pc__head, .pc__bar, .pc__status { flex:0 0 auto; }
   .pc__head { gap:4px; }
-  /* The well starts at the top: the desktop row centres the hand, and a centred column that
-     overflows clips card 1's head where no scroll can reach it. */
   .pc__hand { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
     flex-direction:column; justify-content:flex-start; align-items:stretch; gap:12px; max-width:428px; overflow-anchor:none;
     padding:6px 6px 12px; margin:-6px 0 0; box-sizing:border-box; scroll-padding:8px 0 12px; }
-  .pc__card { flex:0 0 auto; max-width:none; min-height:0; row-gap:8px; padding:14px 16px 12px; }
-  .pc__icon { width:44px; height:44px; }
-  .pc__name { font-size:22px; }
-  .pc__text { font-size:16px; }
-  /* Re-roll and Later sit on a solid foot under the well: the purse is one quiet line above the
-     two keys, and a short shadow on the foot's top edge says the hand runs on below it. */
-  .pc__bar { position:relative; z-index:1; gap:8px 12px; width:calc(100% + 32px); max-width:none; margin:0 -16px;
-    padding:12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box;
+  .pc__card { flex:0 0 auto; max-width:none; min-height:0; }
+  .pc__art { height:68px; }
+  .pc__name { font-size:21px; }
+  .pc__text { font-size:15px; }
+  .pc__bar { position:relative; z-index:1; gap:8px 12px; width:calc(100% + 28px); max-width:none; margin:0 -14px;
+    padding:12px 14px calc(16px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box;
     background:rgb(5 6 9); box-shadow:0 -1px 0 rgb(232 226 212 / .12), 0 -14px 18px rgb(3 4 7 / .78); }
   .pc__purse { order:-1; flex:0 0 100%; text-align:center; font-size:13px; }
   .pc__key2 { padding:0 12px; gap:8px; }
@@ -128,7 +192,9 @@ html.sf-reduce-motion .pc__card, .sf-reduce-motion .pc__card { animation:none; }
 }
 @media (forced-colors: active) {
   .pc__card { border:1px solid CanvasText; background:Canvas; forced-color-adjust:none; color:CanvasText; box-shadow:none; }
-  .pc__card:focus-visible { outline:3px solid Highlight; }
+  .pc__card:focus-visible { outline:3px solid Highlight !important; }
+  .pc__art { border-color:CanvasText; background:Canvas; }
+  .pc__foot { background:Canvas; border-top-color:CanvasText; }
   .pc__fill { background:Highlight; }
 }
 `;

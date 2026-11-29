@@ -20,6 +20,7 @@ import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pi
 import { createTimeEffects } from '../core/timeEffects.js';
 import { dpIcon } from './deckplate/icons.js';
 import { cue } from './kit/index.js';
+import { pilotCardArtSvg } from './pilotCardArt.js';
 import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
 
 export const PILOT_CARDS_SCREEN_ID = 'pilotCards';
@@ -198,6 +199,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
 
   let current = null;       // the hand last drawn
   let cards = [];           // the card buttons, in the hand's order
+  let cardTakes = [];       // each card's footer action word (updated on press, reset on refuse)
   let pending = null;       // { signature, at, kind }
   let deadline = 0;
   let breathMs = 0;
@@ -227,9 +229,10 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (face.color2) card.style.setProperty('--pc2', face.color2);
     card.style.setProperty('--pc-i', String(index));
     card.setAttribute('aria-label', `${index + 1}. ${face.name}. ${face.branchLine}. ${face.text}`);
+
     const top = make(doc, 'span', 'pc__top');
     const icon = make(doc, 'span', 'pc__icon');
-    icon.innerHTML = dpIcon(face.icon, 40);
+    icon.innerHTML = dpIcon(face.icon, 24);
     const where = make(doc, 'span', 'pc__where');
     const branchLine = make(doc, 'span', 'pc__branch');
     if (face.kind === 'evolution') {
@@ -251,14 +254,35 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       where.appendChild(pips);
     }
     top.append(icon, where, make(doc, 'span', 'pc__tag', face.tag));
-    if (face.bend) top.appendChild(make(doc, 'span', 'pc__tag pc__tag--bend', 'Power bend · pick one'));
+
+    const art = make(doc, 'span', 'pc__art');
+    art.setAttribute('aria-hidden', 'true');
+    art.innerHTML = pilotCardArtSvg(face);
+
+    const body = make(doc, 'span', 'pc__body');
     const name = make(doc, 'strong', 'pc__name', face.name);
     const text = make(doc, 'span', 'pc__text', face.text);
+    body.append(name, text);
+    if (face.bend) body.appendChild(make(doc, 'span', 'pc__tag pc__tag--bend', 'Power bend · pick one'));
+
     const foot = make(doc, 'span', 'pc__foot');
-    foot.append(make(doc, 'span', 'pc__key', String(index + 1)), make(doc, 'span', 'pc__take', 'Take'));
-    card.append(top, name, text, foot);
+    const takeEl = make(doc, 'span', 'pc__take', 'Take');
+    const arrow = make(doc, 'span', 'pc__arrow', '→');
+    arrow.setAttribute('aria-hidden', 'true');
+    foot.append(make(doc, 'span', 'pc__key', String(index + 1)), takeEl, arrow);
+
+    card.append(top, art, body, foot);
     card.addEventListener('click', () => choose(index));
+    cardTakes[index] = takeEl;
     return card;
+  }
+
+  function clearChosenState() {
+    for (let i = 0; i < cards.length; i += 1) {
+      delete cards[i].dataset.chosen;
+      delete cards[i].dataset.dimmed;
+      if (cardTakes[i]) cardTakes[i].textContent = 'Take';
+    }
   }
 
   function startBreath(hand0) {
@@ -294,6 +318,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (fresh) {
       generation += 1;
       hand.replaceChildren();
+      cardTakes = [];
       cards = next.faces.map((face, index) => buildCard(face, index));
       for (const card of cards) hand.appendChild(card);
       hand.dataset.count = String(cards.length);
@@ -329,6 +354,17 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (closed || !current || !Number.isInteger(index) || index < 0 || index >= current.faces.length) return false;
     if (pending) return false;
     sendPending('card');
+    // Answer the press right away: chosen card locks in while siblings step back.
+    for (let i = 0; i < cards.length; i += 1) {
+      if (i === index) {
+        cards[i].dataset.chosen = '1';
+        delete cards[i].dataset.dimmed;
+        if (cardTakes[i]) cardTakes[i].textContent = 'Taken';
+      } else {
+        delete cards[i].dataset.chosen;
+        cards[i].dataset.dimmed = '1';
+      }
+    }
     cue('confirm');
     emit(PILOT_CARD_INTENT, { index });
     return true;
@@ -365,6 +401,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     listen('run:pilotCardRejected', (p) => {
       if (closed || !pending || pending.kind !== 'card') return;
       pending = null;
+      clearChosenState();
       status.textContent = CARD_REFUSAL[p && p.reason] || 'That pick was refused.';
       cue('deny');
     });
@@ -400,6 +437,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       status.textContent = pending.kind === 'card'
         ? 'That pick did not register — press it again.'
         : 'The re-roll did not go through. No Scrap was spent.';
+      if (pending.kind === 'card') clearChosenState();
       pending = null;
     }
     if (mode === 'screen' && deadline) {
