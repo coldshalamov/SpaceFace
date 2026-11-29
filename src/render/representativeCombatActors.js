@@ -51,6 +51,11 @@ export function representativePlayer(state) {
 export function structuralActorIsSuperseded(state, entity) {
   if (!entity || state?.render?.combatActors?.active !== true) return false;
   if (representativeActorForId(state, entity.id)) return true;
+  // In a Swarm run every representable hostile is packet-owned from birth. Treat the
+  // structural mirror as superseded before its first row lands too; otherwise the legacy
+  // mesh queue races the packet and spends the pop-in window composing a direct hull the
+  // packet owner immediately replaces.
+  if (state?.run?.kind === 'survival' && entity.type === 'ship' && entity.isPlayer !== true && entity.team === 1) return true;
   const retiredLife = ledgers.get(state)?.retired.get(entity.id);
   return retiredLife != null && Number.isSafeInteger(entity.occupantGeneration)
     && entity.occupantGeneration <= retiredLife;

@@ -12,7 +12,7 @@ import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { presentationMeshMatchesEntity, render } from '../src/render/renderer.js';
-import { syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
+import { structuralActorIsSuperseded, syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
 import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
 import { foundryFieldGeologyStockRecipe } from '../src/runtime/foundryVisualReservePlan.js';
@@ -150,6 +150,18 @@ test('packet-first hull keeps its exact binding through delayed SPAWN and remap 
   const beforeStructuralBind = bindCount;
   for (const _ of owner._rebindPresentationMeshesSteps()) { /* drain */ }
   assert.equal(bindCount, beforeStructuralBind + 1, 'compatibility still binds a structural owner');
+});
+
+test('a Swarm hostile structural mirror waits for packet ownership from birth', () => {
+  const state = {
+    run: { kind: 'survival' },
+    render: { combatActors: { active: true, entities: new Map(), owns: () => false, handedBack: () => false } },
+  };
+  const hostile = { id: 91, type: 'ship', team: 1, occupantGeneration: 1, data: {} };
+  assert.equal(structuralActorIsSuperseded(state, hostile), true,
+    'a team-1 Swarm hull is packet-owned before its first row arrives; the legacy mesh queue must not race it');
+  assert.equal(structuralActorIsSuperseded(state, { ...hostile, team: 0 }), false,
+    'the packet-only suppression never hides a non-hostile ship');
 });
 
 test('a retained structural hull binds to the accepted actor without replacing its mesh', () => {

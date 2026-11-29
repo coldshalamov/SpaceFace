@@ -1569,6 +1569,16 @@ function foundryGeologyReserveOptions(owner) {
   return { fieldCandidates, fieldBudget: PROJECTILE_FIELD_PROMOTION_LIMIT, residentCandidates };
 }
 
+// PL-61 can hide up to two small Wasps inside the freight string. They use the
+// swarm Wasp stock body but sit outside the wave owner's spawn budget, so the
+// family carries two extra idle roots in every round rather than stealing the
+// reinforcement batch's seats.
+function withFoundryStowawayReserve(rows) {
+  return rows.map((row) => row?.enemyId === 'wasp_swarmer'
+    ? { ...row, capacity: row.capacity + 2, warmCount: row.warmCount + 2 }
+    : row);
+}
+
 function isAdventureEntryTraffic(entity, state) {
   if (entity?.type !== 'ship' || entity.isPlayer || entity.alive === false
       || entity.data?.homeSectorId !== state.world?.currentSectorId || !entity.data?.trafficRole) return false;
@@ -3125,7 +3135,14 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
     if (!entity || entity.alive === false || entity.id === state.playerId) continue;
     // A body riding inside another one has no picture yet: it is neither late nor a stand-in.
     // Its record starts when it comes out, which is when a hull is first owed to the glass.
-    if (entityRidesConcealed(entity)) continue;
+    if (entityRidesConcealed(entity)) {
+      // A rider link can land after the first loose-ship census. Concealment means no hull
+      // was ever owed for that hidden interval, so drop the partial record instead of letting
+      // it expire as a never-drawn late ship.
+      shipTrack.delete(entity.id);
+      standInTrack.delete(entity.id);
+      continue;
+    }
     const ex = Number(entity.pos && entity.pos.x);
     const ez = Number(entity.pos && entity.pos.z);
     const d = Number.isFinite(ex) && Number.isFinite(ez) ? Math.hypot(ex - px, ez - pz) : null;
@@ -27196,10 +27213,10 @@ export const render = {
     const wavePlan = actual?.swarm?.wave === launchWave && actual ? actual
       : planOrdinarySwarmRound(run, launchWave);
     const foundryPlan = wavePlan && planFoundryVisualReserve(wavePlan, { arenaId: run?.arenaId, seed: run?.seed, oneFamilyRootBudget: 64 });
-    const rows = [
+    const rows = withFoundryStowawayReserve([
       ...planFoundryGeologyReserve(undefined, foundryGeologyReserveOptions(this)),
       ...(foundryPlan?.rows ?? []),
-    ];
+    ]);
     const wave = wavePlan?.swarm?.wave ?? Math.max(1, run.wave || 0);
     const reserveStarted = performance.now();
     let done = false;
@@ -27361,7 +27378,7 @@ export const render = {
       arenaId: run.arenaId, seed: run.seed, carried, carriedSharesWaveBudget, oneFamilyRootBudget: 64,
     });
     if (!plan) return null;
-    const rows = [...planFoundryGeologyReserve(carriedGeology, foundryGeologyReserveOptions(this)), ...plan.rows];
+    const rows = withFoundryStowawayReserve([...planFoundryGeologyReserve(carriedGeology, foundryGeologyReserveOptions(this)), ...plan.rows]);
     const admission = state.render.admissionRunGeneration;
     const context = state.contextRestoreSeq;
     const enterSerial = state.world?.enterSerial;
@@ -27392,7 +27409,8 @@ export const render = {
   _noteFoundryFlightStockClaim(entity, key) {
     const { state } = this;
     const run = state?.run;
-    const enemyId = entity?.data?.lootTableId;
+    const enemyId = entity?.data?.lootTableId
+      ?? representativeCombatActorRecipe(key)?.data?.lootTableId;
     if (!enemyId || state?.mode !== 'flight' || run?.ruleset !== SWARM_RULESET
         || !['wave_intro', 'active'].includes(run.phase)) return;
     const pending = this._foundryStreamRefillPending || (this._foundryStreamRefillPending = new Map());
@@ -27452,7 +27470,7 @@ export const render = {
     const plannedRow = plan?.rows.find((row) => row.enemyId === enemyId);
     const batchDepth = useHint ? Math.min(hint.batchLimit, plannedRow?.batchDepth ?? hint.batchLimit) : plannedRow?.batchDepth;
     if (!plannedRow || !(batchDepth > 0)) return null;
-    const rows = [...planFoundryGeologyReserve(carriedGeology, foundryGeologyReserveOptions(this)), ...plan.rows];
+    const rows = withFoundryStowawayReserve([...planFoundryGeologyReserve(carriedGeology, foundryGeologyReserveOptions(this)), ...plan.rows]);
     const admission = state.render.admissionRunGeneration;
     const context = state.contextRestoreSeq;
     const enterSerial = state.world?.enterSerial;
@@ -28891,8 +28909,13 @@ export const render = {
       || this.state.render.flightVeilHoldsSim === true;
     const openingPlaceholder = mesh && preparingPicture && isAdventureEntryTraffic(actor, this.state)
       && mesh.userData.authoredAssetState !== 'authored' ? mesh : null;
-    if (!mesh || openingPlaceholder) {
-      if (this._tryMountPreparedFlightStock(actor, openingPlaceholder)) return;
+    // A reinforcement can reach the legacy mesh queue while its wave's stock is still cooking.
+    // That pending direct root is only a bridge: when the prepared exact hull becomes available,
+    // hand the slot to stock instead of letting the bridge finish as a second visual path.
+    const pendingDirectRoot = mesh && mesh.userData?.foundryPreparedRecipeKey == null
+      && mesh.userData.authoredAssetState !== 'authored' ? mesh : null;
+    if (!mesh || openingPlaceholder || pendingDirectRoot) {
+      if (this._tryMountPreparedFlightStock(actor, openingPlaceholder || pendingDirectRoot)) return;
       mesh = this._meshes.get(actor.id);
     }
     if (!mesh || needsPacketCargoMesh(actor, mesh)) {
@@ -30888,7 +30911,10 @@ export const render = {
         && (!forcedBySkips || meshBuildQueueHasInFrameGlassWork(this, this.state))
         && forcedFrameSpend() < FORCED_FRAME_BUDGET_MS;
       if (!gate.start || lateStartAllowed) this._meshBuildLateSkips = gate.skippedCount;
-      deadlineGlassOnly = !lateStartAllowed;
+      // A skip-streak release exists to close an already visible hole, not to open
+      // the ambient tail inside the same late present. Ordinary recovered frames
+      // drain everything; forced frames drain the hoisted readable-glass prefix only.
+      deadlineGlassOnly = !lateStartAllowed || forcedBySkips;
     }
     let simNow = Number(this.state && this.state.simTime) || 0;
     let drainBeatSeen = this._residencySweepBeatStamp | 0;
@@ -31014,7 +31040,7 @@ export const render = {
           if (!resumedGate.start || resumedStartAllowed) {
             this._meshBuildLateSkips = resumedGate.skippedCount;
           }
-          deadlineGlassOnly = !resumedStartAllowed;
+          deadlineGlassOnly = !resumedStartAllowed || resumedForcedBySkips;
         }
       }
       if (recoveryMesh && (examined || this._windowRecoveryWaitScope !== recoveryScope)) break;

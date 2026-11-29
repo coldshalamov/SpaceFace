@@ -26,6 +26,11 @@ test('steady flight stays serial; only loading and opening may overlap two jobs'
     firstPlayableFrameAt: 1000,
     nowMs: 1400,
   }), AUTHORED_UPGRADE_STEADY_LIMIT);
+  // The width never reads frame time: a fast last present does not widen the lane, a slow one
+  // does not narrow it (owner rule: nothing reacts to frame time at runtime).
+  for (const lastPresentDtMs of [8, 16.7, 33.3, 120]) {
+    assert.equal(authoredUpgradeConcurrencyLimit({ mode: 'flight', lastPresentDtMs }), AUTHORED_UPGRADE_STEADY_LIMIT);
+  }
   assert.equal(AUTHORED_UPGRADE_SETTLE_MS, 0);
 });
 

@@ -74,6 +74,16 @@ test('a rider inside another body is not in the census until it emerges; a recyc
   state.simTime = 40.1;
   assert.equal(updateStreamingCensus(owner, 32.1).ships[0].spawnToRealS, 0.1);
 
+  // A link that lands after a loose ship was already counted erases that partial record:
+  // the hidden interval is not a late hull. Emerging starts a fresh record.
+  stowaway.data.ridingContainerId = 3;
+  state.simTime = 56;
+  assert.deepEqual(updateStreamingCensus(owner, 48).ships, []);
+  stowaway.data.ridingContainerId = null;
+  state.simTime = 57;
+  const emerged = updateStreamingCensus(owner, 49).ships[0];
+  assert.equal(emerged.spawnS, 57);
+
   // The id is reused by a new life: its hull is owed again from its own spawn.
   stowaway.occupantGeneration = 2;
   visual.remove(hull);

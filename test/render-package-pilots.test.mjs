@@ -1317,7 +1317,8 @@ test('repeated package-backed ship roots promote only eligible rigid surfaces in
       const results = [];
       const count = visitAuthoredInstancePoolOwnerSlots(scene, owner, (...slot) => results.push(slot));
       assert.equal(count, results.length);
-      return results;
+      for (const slot of results) assert.equal(slot[5]?.mesh, slot[0], 'the owning chunk is named with the slot');
+      return results.map(slot => slot.slice(0, 5));
     };
     const [[firstMesh, firstProxy, firstIndex, firstSubmitted, firstEligibleForDraw]] = ownerSlots(first);
     assert.deepEqual([firstMesh, firstProxy, firstSubmitted, firstEligibleForDraw], [pools[0], firstEligible, true, true]);

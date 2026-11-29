@@ -19,19 +19,15 @@ import { entityVisualCullRadius } from './visualCullRadius.js';
 export const AUTHORED_UPGRADE_STEADY_LIMIT = 3;
 export const AUTHORED_UPGRADE_OPENING_LIMIT = 6;
 export const AUTHORED_UPGRADE_SETTLE_MS = 0;
-// Steady flight runs up to 3 concurrent upgrades (6 under loading/opening or when frame time
-// has headroom) so pockets of ships/stations/rocks never serialize into a 30-60s single-file
-// queue behind one station decode.
-export const AUTHORED_UPGRADE_HEADROOM_FRAME_MS = 36;
-
+// Steady flight runs 3 concurrent upgrades (6 under loading/opening) so pockets of
+// ships/stations/rocks never serialize into a 30-60s single-file queue behind one station decode.
+// The width is fixed: it used to widen to 6 whenever the last present was fast and fall back to
+// 3 when it was slow, so the queue narrowed exactly when a fight was busy and its drain rate
+// differed on every machine (owner rule: nothing reacts to frame time at runtime). The live
+// pipeline cap in the queue was already 3, so the fixed width is what a loaded fight always got.
 export function authoredUpgradeConcurrencyLimit(runtime = {}) {
   if (runtime.mode === 'loading') return AUTHORED_UPGRADE_OPENING_LIMIT;
   if (runtime.opening === true || runtime.deferNoncriticalMeshStreaming === true) {
-    return AUTHORED_UPGRADE_OPENING_LIMIT;
-  }
-  if (runtime.mode === 'flight'
-      && Number.isFinite(runtime.lastPresentDtMs)
-      && runtime.lastPresentDtMs <= AUTHORED_UPGRADE_HEADROOM_FRAME_MS) {
     return AUTHORED_UPGRADE_OPENING_LIMIT;
   }
   return AUTHORED_UPGRADE_STEADY_LIMIT;

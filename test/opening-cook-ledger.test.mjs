@@ -146,6 +146,10 @@ test('the live-sector cook flushes the admission lane while it waits', async () 
   const cook = renderer.slice(start, end);
   assert.match(cook, /const flushPipelinesBehindShell = \(\) =>/);
   assert.match(cook, /if \(cookStale\(\) \|\| recook \|\| liveSectorPipelineFlush/);
+  // Again takes the keep-GPU recook path: the sector is cooked but the run is new, so the run's
+  // flight stock is rebuilt there too, behind the shell, before the rehearsal pass.
+  const keepGpu = cook.slice(cook.indexOf('reattachResidentGpuMeshes(this);'), cook.indexOf("reason: 'session-recook-keep-gpu'"));
+  assert.match(keepGpu, /await this\._buildRunFlightReserve\(recookStale,/);
   // Both waits share the openingLoadPolicy ceiling (COMPOSITION_SETTLE_MS=12000 — PR #444's
   // A/B kept the 12 s settle), still bounded by the cook's own remaining window.
   const settleWaits = cook.match(/timeoutMs: Math\.min\(loadPolicy\.compositionSettleMs, remainingMs\(\)\),\s*yieldToMain: yieldAndFlushLiveSectorGpu/g);

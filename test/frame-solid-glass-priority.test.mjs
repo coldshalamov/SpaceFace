@@ -631,11 +631,10 @@ test('authored upgrade queue: an R0_GLASS owner is admitted ahead of target, hos
   }
 });
 
-test('authored upgrade queue: an R0_GLASS owner is admitted through a refused late-present gate', async () => {
-  // Same escape the mesh-build drain uses: when every present is late the
-  // heavy-admission throttle parks ambient dressing for ~8 beats, but a body
-  // on the readable glass is a hole — its admission may not wait the throttle
-  // out.
+test('authored upgrade queue keeps a fixed per-frame pick with R0_GLASS first', async () => {
+  // Owner rule: the authored queue does not adapt its pick rate to frame time.
+  // Even when every present is late it admits one job per frame; readable-glass
+  // priority only decides which job goes first.
   const scheduledFrames = [];
   const previousRaf = globalThis.requestAnimationFrame;
   const previousWindow = globalThis.window;
@@ -688,20 +687,20 @@ test('authored upgrade queue: an R0_GLASS owner is admitted through a refused la
       await new Promise((resolve) => setImmediate(resolve));
     };
 
-    // Beat one: the gate refuses, but a queued R0 owner overrides it.
+    // Beat one: the fixed pick still runs, and the queued R0 owner wins ordering.
     await runNextFrame();
     assert.deepEqual(starts, ['on-glass-arrival'],
-      'the on-glass job is admitted inside the refused start');
+      'the fixed per-frame pick admits readable-glass work first');
 
     // The queue is serial — release the in-flight job so the next beat arms.
     releases.get('on-glass-arrival')();
     await new Promise((resolve) => setImmediate(resolve));
 
-    // Beat two: nothing on the glass remains queued, so the ambient job waits
-    // the throttle out instead of draining behind the priority work.
+    // Beat two: nothing on the glass remains queued, so the same fixed pick
+    // admits the ambient head rather than consulting the late-present streak.
     await runNextFrame();
-    assert.deepEqual(starts, ['on-glass-arrival'],
-      'ambient dressing still waits while presents stay late');
+    assert.deepEqual(starts, ['on-glass-arrival', 'ambient-dressing'],
+      'ambient dressing keeps the fixed one-pick-per-frame rate while presents stay late');
   } finally {
     if (previousRaf === undefined) delete globalThis.requestAnimationFrame;
     else globalThis.requestAnimationFrame = previousRaf;
