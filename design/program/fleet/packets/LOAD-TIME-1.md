@@ -37,3 +37,8 @@ Baseline it measured: round-6 seam `.devshots/perf/load-time-1-before-r6` playTo
 8.24 s, 0 late, 0 stand-ins (door-route baseline did not finish). Its unfinished edits to openingGpuAdmission.js and
 openingSubmissionPlan.js are saved as `.devshots/fleet/crash-2026-11-29/LOAD-TIME-1.partial.patch` (untested; read,
 don't trust).
+
+## Also required (added 2026-11-30 02:20)
+`node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` must pass all 18 checks (it does on
+4cec48b59b) — New Game and Continue go through the same opening code you are changing, and the Swarm gate never runs
+them. Ship counts in check:backend vary 29–53 per run; compare like with like and report ships.
