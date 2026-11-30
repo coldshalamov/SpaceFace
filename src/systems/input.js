@@ -1851,6 +1851,21 @@ export const input = {
       this.cancelWorldObjectGesture('neutralize');
       this._clearKeyboardLineGesture();
       this._m0 = this._m1 = false;
+      // The pause is a context boundary that can outlive any fixed step (timeScale 0 means the
+      // input tick may not run again before the screen closes). Publish the neutral command now,
+      // not at the next sampled tick: a held W/LMB captured on the frame before Escape must not
+      // keep reading as thrust/fire on the paused picture, and a presentation consumer that
+      // samples state.input during the pause must see the menu's truth. `_keys` stays honest so
+      // a still-held key resumes after the screen closes (ruling 2026-11-21).
+      const committed = this.state && this.state.input;
+      if (committed) {
+        committed.moveX = 0;
+        committed.moveZ = 0;
+        committed.turnIntent = 0;
+        committed.fire = false;
+        committed.boost = false;
+        committed.brake = false;
+      }
       const gp = this.gamepad;
       const lineHeld = this._held(this.state, 'tether')
         || !!(gp?.isConnected() && gp.actions.massline?.held);

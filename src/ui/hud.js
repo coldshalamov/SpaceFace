@@ -53,6 +53,7 @@ import { evaluateArrivalCue, isEarnedSpeed, resolveThrusterCap } from '../core/f
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { previewBrakeStop, resolveTravelCeiling, TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
 import { travelFlag } from '../data/featureFlags.js';
+import { formatDistance, formatEta, formatTravelReadout } from './units.js';
 import { BINDINGS, promptLabel } from './bindings.js';
 import { plottedRouteEngageTeach } from './map/mapRouteRibbon.js';
 import { coreText } from './localizedCoreCopy.js';
@@ -446,16 +447,8 @@ export function objectiveTravelReadout(state, wp, out = null) {
   const closingSpeed = dist > 0
     ? ((Number(vel.x) || 0) * (pos.x - player.pos.x) + (Number(vel.z) || 0) * (pos.z - player.pos.z)) / dist
     : 0;
-  const etaS = closingSpeed > 5 ? dist / closingSpeed : null;
-  const distanceText = dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist)} m`;
-  const etaText = etaS == null
-    ? 'ETA —'
-    : `ETA ${etaS < 60 ? `${Math.max(1, Math.round(etaS))}s` : `${Math.round(etaS / 60)}m`}`;
+  formatTravelReadout({ distance: dist, closingSpeed }, result);
   result.distanceWu = dist;
-  result.closingSpeed = closingSpeed;
-  result.etaS = etaS;
-  result.distanceText = distanceText;
-  result.etaText = etaText;
   return result;
 }
 
@@ -7123,12 +7116,12 @@ export function createHud(ctx, alerts) {
       if (slow || phoneTape !== travelTapePhone) {
         travelTapePhone = phoneTape;
         const arcText = phoneTape
-          ? (cue.overshoot ? 'OVERSHOOT · STOP ' + Math.round(cue.stopDistance) + ' m'
-            : 'STOP ' + Math.round(cue.stopDistance) + ' m · ' + brakeModeWords(cue.bestMode).toUpperCase())
+          ? (cue.overshoot ? 'OVERSHOOT · STOP ' + formatDistance(cue.stopDistance)
+            : 'STOP ' + formatDistance(cue.stopDistance) + ' · ' + brakeModeWords(cue.bestMode).toUpperCase())
           : cue.overshoot
-          ? 'OVERSHOOT · STOP ' + Math.round(cue.stopDistance) + ' m / ARRIVAL ' + Math.round(cue.distance) + ' m'
-          : 'STOP ' + Math.round(cue.stopDistance) + ' m · ARRIVAL ' + Math.round(cue.distance)
-            + ' m · ' + brakeModeWords(cue.bestMode).toUpperCase();
+          ? 'OVERSHOOT · STOP ' + formatDistance(cue.stopDistance) + ' / ARRIVAL ' + formatDistance(cue.distance)
+          : 'STOP ' + formatDistance(cue.stopDistance) + ' · ARRIVAL ' + formatDistance(cue.distance)
+            + ' · ' + brakeModeWords(cue.bestMode).toUpperCase();
         setText(vt.arcLabel, arcText);
         applyDistanceSpeech(vt.arcLabel, arcText);
       }
@@ -7139,7 +7132,7 @@ export function createHud(ctx, alerts) {
       setStyle(vt.arcRing, 'left', endPct);
       setClass(vt.root, 'sf-vtape--overshoot', false);
       if (slow) {
-        const brakeText = 'BRAKING · SETTLES ~' + Math.round(brakeStop.stopDistance) + ' m';
+        const brakeText = 'BRAKING · SETTLES ~' + formatDistance(brakeStop.stopDistance);
         setText(vt.arcLabel, brakeText);
         applyDistanceSpeech(vt.arcLabel, brakeText);
       }
@@ -7936,8 +7929,8 @@ export function createHud(ctx, alerts) {
       }
     }
     if (slow || !lastNavDist) {
-      const distText = Math.round(dist) + ' m';
-      const etaText = isFinite(etaS) ? (etaS < 60 ? Math.round(etaS) + 's' : Math.round(etaS / 60) + 'm') : '—';
+      const distText = formatDistance(dist);
+      const etaText = formatEta(etaS);
       if (distText !== lastNavDist) {
         setText(elNavDist, distText);
         applyDistanceSpeech(elNavDist, distText);

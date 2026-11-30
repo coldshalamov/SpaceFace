@@ -12,6 +12,7 @@ import { svg, arcD, ticksD, polar, circularText } from './svg.js';
 import { orbitRing, ring, hand, arcGauge } from './instruments.js';
 import { createCounter, decrypt } from './text.js';
 import { hullPosterUrl } from '../hullPosters.js';
+import { formatDistance } from '../units.js';
 
 const STYLE_ID = 'sf-orrery-flight-style';
 const CSS = `
@@ -183,7 +184,7 @@ export function createObjectiveTape({ width = 640, field = 150 } = {}) {
   tapeWrap.style.position = 'relative';
   tapeWrap.append(s, marker);
   root.append(title, tapeWrap);
-  const distCounter = createCounter(distNum, { format: (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)} km` : `${Math.round(n)} m`).toUpperCase() });
+  const distCounter = createCounter(distNum, { format: (n) => formatDistance(n).toUpperCase() });
 
   let heading = 0;
   function drawTicks() {
@@ -258,7 +259,7 @@ export function createLockRing({ hostile = false } = {}) {
   meta.append(dist, detail);
   label.append(name, meta);
   root.appendChild(label);
-  const distCounter = createCounter(dist, { format: (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)} km` : `${Math.round(n)} m`).toUpperCase() });
+  const distCounter = createCounter(dist, { format: (n) => formatDistance(n).toUpperCase() });
   return {
     el: root,
     set({ x = 0, y = 0, name: n = '', detail: d = '', distance = 0, hull = 1, lead: leadAt = null } = {}) {

@@ -338,10 +338,13 @@ function convoyProgress(state, convoy) {
 /** A survey candidate's range: live distance in-sector, else its sector short name. */
 function candidateRange(state, site) {
   const cur = state && state.world && state.world.currentSectorId;
-  const p = (state && state.player) || {};
-  if (cur && site && site.sectorId === cur && Number.isFinite(p.x) && Number.isFinite(p.z)
+  // The live hull is the entity; state.player is the profile record and has no position.
+  const p = (state && state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(state.playerId)
+    : null) || (state && state.player) || {};
+  if (cur && site && site.sectorId === cur && Number.isFinite(p.pos?.x) && Number.isFinite(p.pos?.z)
     && site.pos && Number.isFinite(site.pos.x) && Number.isFinite(site.pos.z)) {
-    const d = Math.hypot(site.pos.x - p.x, site.pos.z - p.z);
+    const d = Math.hypot(site.pos.x - p.pos.x, site.pos.z - p.pos.z);
     return formatDistance(d);
   }
   return String((site && site.sectorId) || '').replace(/^sector_/, '').replace(/_/g, ' ')

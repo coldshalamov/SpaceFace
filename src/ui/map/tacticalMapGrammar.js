@@ -3,6 +3,7 @@ import { ENEMY_TYPES } from '../../data/enemies.js';
 import { enemyJobFor } from '../../data/enemyJobs.js';
 import { PACK_ARCHETYPES } from '../../data/packArchetypes.js';
 import { SHIPS } from '../../data/ships.js';
+import { formatDistance } from '../units.js';
 
 const ENEMY_DEF_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));
 const SHIP_ROLE_BY_ID = new Map(SHIPS.map((row) => [row.id, String(row.role || '').toLowerCase()]));
@@ -180,11 +181,7 @@ function legacyContactJob(entity, enemyId) {
 export function formatMinimapDistance(worldUnits) {
   const d = Number(worldUnits);
   if (!Number.isFinite(d) || d < 0) return '';
-  if (d >= 1000) {
-    const digits = d >= 10000 ? 0 : 1;
-    return `${(d / 1000).toFixed(digits)} km`;
-  }
-  return `${Math.round(d)} m`;
+  return formatDistance(d);
 }
 
 /**
@@ -847,11 +844,7 @@ export function sanitizeMapLabel(value, max = 22, fallback = 'OBJECTIVE') {
 export function formatRadarDistance(worldUnits) {
   const d = Number(worldUnits);
   if (!Number.isFinite(d) || d < 0) return 'ROUTE PENDING';
-  if (d >= 1000) {
-    const digits = d >= 10000 ? 0 : 1;
-    return `${(d / 1000).toFixed(digits)} km`;
-  }
-  return `${Math.round(d)} m`;
+  return formatDistance(d);
 }
 
 export function relativeLuminance(hex) {

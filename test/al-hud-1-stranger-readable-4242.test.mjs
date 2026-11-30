@@ -53,7 +53,7 @@ test('a selected physical work-site remains named and ranged during its active w
     const panel = fx.document.querySelector('.sf-target');
     assert.notEqual(panel.style.display, 'none');
     assert.match(panel.querySelector('.sf-target__name').textContent, /44-C LOOSE LANE BUOY/i);
-    assert.equal(panel.querySelector('.sf-target__dist').textContent, '135');
+    assert.equal(panel.querySelector('.sf-target__dist').textContent, '135 m');
 
     buoy.data.worldSiteTargetable = false;
     fx.step(60);

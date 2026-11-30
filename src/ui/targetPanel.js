@@ -38,6 +38,7 @@ import { interactionClassLine, interactionDisplayName, interactionProfileForEnti
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
 import { initialMouseToolLane, resolveActionLabel } from '../systems/input.js';
+import { formatDistance } from './units.js';
 import { throwActionCue } from './throwCue.js';
 import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { oreTableByWeight, oreTableForAsteroidType } from '../data/mining.js';
@@ -1429,7 +1430,7 @@ export function createTargetPanel(ctx) {
       const rangeFrac = Math.max(0, Math.min(1, 1 - dist / SCANNER_CONTACT_RANGE));
       const rangeScale = 'scaleX(' + rangeFrac.toFixed(3) + ')';
       if (rangeScale !== lastRangeScale) { elRangeFill.style.transform = rangeScale; lastRangeScale = rangeScale; }
-      const distText = dist > 1000 ? (dist / 1000).toFixed(1) + 'k' : String(Math.round(dist));
+      const distText = formatDistance(dist);
       if (distText !== lastDistText) { elDist.textContent = distText; lastDistText = distText; }
       // closing speed = -dot(relVel, normalize(relPos)); positive = approaching
       const tv = t.vel || ZERO_VEL;

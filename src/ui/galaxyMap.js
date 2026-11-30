@@ -152,6 +152,7 @@ import {
   formatDistanceWU,
   NAV_ROW_TONE,
 } from './map/mapNavContext.js';
+import { formatSpeed } from './units.js';
 // Slice C — the route ribbon's model. Pure: it joins the plotted route (world.computeRoute) to
 // live execution (nav.executor) so the ribbon, the Travel tab and the engage control cannot
 // disagree about which leg is live. It publishes `visible:false` when there is no route, which is
@@ -6528,7 +6529,7 @@ _stepAnimation(now) {
       html += `
         <div class="gm-ins-section">
           <div class="gm-ins-title">Navigation</div>
-          <div class="gm-ins-row"><span>Distance</span><span class="gm-ins-row-val">${stationDist != null ? stationDist + ' m' : 'Unknown'}</span></div>
+          <div class="gm-ins-row"><span>Distance</span><span class="gm-ins-row-val">${stationDist != null ? formatDistanceWU(stationDist) : 'Unknown'}</span></div>
         </div>
       `;
 
@@ -6666,7 +6667,7 @@ _stepAnimation(now) {
           </div>
           <div class="gm-ins-row">
             <span>Range</span>
-            <span class="gm-ins-row-val">${dist != null ? dist + ' m' : 'Unknown'}</span>
+            <span class="gm-ins-row-val">${dist != null ? formatDistanceWU(dist) : 'Unknown'}</span>
           </div>
         </div>
 
@@ -6699,8 +6700,8 @@ _stepAnimation(now) {
           <div class="gm-ins-row"><span>Type</span><span class="gm-ins-row-val">${workLoad ? escapeMapHtml(workLoad.classLine) : t.kind ? t.kind.toUpperCase() : 'UNKNOWN'}</span></div>
           <div class="gm-ins-row"><span>Faction</span><span class="gm-ins-row-val" style="color:${factionColorOf(t.factionId)}"><span${entityAttr('faction:' + t.factionId)}>${escapeMapHtml(contactFaction)}</span></span></div>
           <div class="gm-ins-row"><span>Hostile</span><span class="gm-ins-row-val" style="color:${t.hostile ? INK.red : INK.good}">${t.hostile ? 'YES' : 'NO'}</span></div>
-          <div class="gm-ins-row"><span>Distance</span><span class="gm-ins-row-val">${contactDist != null ? contactDist + ' m' : 'Unknown'}</span></div>
-          <div class="gm-ins-row"><span>Speed</span><span class="gm-ins-row-val">${contactSpeed} m/s</span></div>
+          <div class="gm-ins-row"><span>Distance</span><span class="gm-ins-row-val">${contactDist != null ? formatDistanceWU(contactDist) : 'Unknown'}</span></div>
+          <div class="gm-ins-row"><span>Speed</span><span class="gm-ins-row-val">${formatSpeed(contactSpeed)}</span></div>
         </div>
       `;
       buttonLabel = 'Track Target';
