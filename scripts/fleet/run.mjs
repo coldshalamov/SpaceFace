@@ -109,7 +109,7 @@ const prompt = [
   `Step 1: read AGENTS.md, then design/program/fleet/PROTOCOL.md in full.`,
   `Step 2: read design/program/fleet/packets/${packetId}.md in full. It is your whole job: do all of it.`,
   `Step 3: write your receipt to ${receiptRel} using the protocol's headings.`,
-  `MACHINE SAFETY: anything that starts the game, a browser or Electron (check:playable, player-truth, probes, ui-bench, the gate) must run through the lock: node scripts/fleet/game-lock.mjs run -- <command>. Never run two at once. Never run the whole test suite.`,
+  `MACHINE SAFETY: anything that starts the game, a browser or Electron (check:playable, player-truth, probes, ui-bench, the gate) must run through the lock: node scripts/fleet/game-lock.mjs run -- <command>. Never run two at once. Never run the whole test suite. Never search git history with -S/-G/--all or git grep over old revisions (the history holds ~5 GB of binary assets; it exhausts the machine's memory) — read the working tree and recent 'git log -n 20' instead.`,
   `Work until the packet is finished or genuinely blocked. Do not ask questions; nobody will answer.`,
 ].join('\n');
 writeFileSync(join(runDir, 'PROMPT.txt'), prompt);
