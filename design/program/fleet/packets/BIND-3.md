@@ -30,3 +30,8 @@ is what broke BIND-2.
    over-50 ms share (first 140 s; raw.ndjson rows of 7 numbers [wallMs, worldSubmittedFrames, liveFlags,
    presentedTime, callbackMs, renderMs, uiMs]; count live presented frames whose gap > 50 ms). Open 3 PNGs.
 Commit only if all three pass; otherwise write the receipt and leave the tree as HEAD (revert your files).
+
+## Note (2026-11-30 06:00): the gate is pinned now (GATE-PIN-1, dd22ba1ff8)
+`npm run check:backend` replays a fixed input tape over sim seconds 10–120 of round 6 (21 ships in window, three quiet
+runs: cbP50 21.6–22.2 ms, fps 27.1–28.3). A capture outside the ship band is NOT_SCORED (exit 2). Judge your change
+by cbP50 on this pinned capture; the first run after a fresh checkout regenerates the tape (several minutes).
