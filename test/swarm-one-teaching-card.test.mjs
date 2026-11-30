@@ -475,6 +475,38 @@ test('the three emitters all go through the one lane; nothing draws its own card
     'the lane draws on its own seat — one teaching card at a time, owner demo 2026-11-23');
 });
 
+test('round one shoots first, then the Line lesson lands on a rock or canister', () => {
+  const state = createState();
+  state.playerId = 1;
+  withLane(({ lane, bus }) => {
+    lane.offer({
+      id: 'swarm:brief:1', mechanic: SWARM_TEACH_MECHANIC.shoot, repeat: true,
+      kicker: 'ROUND 1', title: 'A rushing pack', line: 'Shoot the nearest Wasp first',
+      followUp: {
+        id: 'swarm:brief:1:line-object', mechanic: SWARM_TEACH_MECHANIC.lineObject,
+        kicker: 'Line', title: 'Use the Line', line: 'Aim at a rock or canister, then use the Line',
+      },
+    });
+    assert.equal(lane.visibleId(), 'swarm:brief:1');
+    bus.emit('combat:fire', { ownerId: 1 });
+    assert.equal(lane.visibleId(), 'swarm:brief:1:line-object',
+      'the first shot retires the gun lesson and hands over the object-Line lesson');
+    bus.emit('tether:latched', { sourceId: 1, targetId: 10 });
+    assert.equal(lane.visibleId(), null, 'catching a rock proves the object lesson');
+  }, { state });
+});
+
+test('Run Over empties the teaching lane with every other combat callout', () => {
+  withLane(({ lane, bus }) => {
+    lane.offer(BRIEF);
+    lane.offer(CODEX);
+    assert.equal(lane.visibleId(), BRIEF.id);
+    bus.emit('run:ended', { outcome: 'defeat' });
+    assert.equal(lane.visibleId(), null);
+    assert.deepEqual(lane.liveIds(), [], 'nothing prints through the results sheet');
+  });
+});
+
 test('every hull the lane teaches on a mechanic exists in the roster and names a real token', () => {
   const ids = new Set(ENEMY_TYPES.map((def) => def.id));
   for (const [enemyId, mechanic] of Object.entries(SWARM_TEACH_MECHANIC_BY_ENEMY)) {

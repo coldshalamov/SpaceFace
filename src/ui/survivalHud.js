@@ -1426,16 +1426,25 @@ export const survivalHud = {
       // A veteran profile omits the tactical answer (`shouldShowCastAnswer`), so the card falls back
       // to the plain-words line alone rather than offering an empty card.
       const answer = model.answer || '';
+      // Round one's order is a player's order: shoot first; once the gun has spoken, teach the
+      // Line on a rock or canister before asking them to catch a moving hull.
+      const shootFirst = wave === 1 && /^shoot/i.test(String(answer || ''));
       teaching.offer({
         id: `swarm:brief:${wave}`,
-        // The brief's opening lesson IS the Line ("Catch one Wasp on the Line…") — the same verb
-        // the first-sighting card teaches, so one catch retires whichever of the two is up
-        // (XR-DEMO-SWARM-TUTOR-1). `repeat` still lets it announce each new round on Again.
-        mechanic: SWARM_TEACH_MECHANIC.line,
+        mechanic: shootFirst ? SWARM_TEACH_MECHANIC.shoot : SWARM_TEACH_MECHANIC.line,
         kicker: formatSwarmRoundKicker(run || { wave }),
         title: answer ? model.line : '',
         line: answer || model.line,
         repeat: true,
+        ...(shootFirst ? {
+          followUp: {
+            id: 'swarm:brief:1:line-object',
+            mechanic: SWARM_TEACH_MECHANIC.lineObject,
+            kicker: 'Line',
+            title: 'Use the Line',
+            line: 'Aim at a rock or canister, then use the Line',
+          },
+        } : {}),
       });
       return;
     }

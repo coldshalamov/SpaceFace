@@ -11,7 +11,9 @@ export const SWARM_TEACHING_TTL_S = 6;
 
 /** The mechanic tokens a card can teach. */
 export const SWARM_TEACH_MECHANIC = Object.freeze({
+  shoot: 'shoot',
   line: 'line',
+  lineObject: 'line_object',
   power: (name) => (typeof name === 'string' && name ? `power:${name}` : ''),
 });
 

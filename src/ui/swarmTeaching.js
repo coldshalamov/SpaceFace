@@ -74,6 +74,7 @@ function wallNow() {
 // ── session state (survives every ui.init; only a page reload clears it) ────────────────────────
 const seen = new Set();            // card ids already offered this session
 const usedMechanics = new Set();   // mechanics the player has actually performed
+const followUps = new Map();         // mechanic -> the card that lesson hands over next
 // card id -> { card, status, el, timer, exitTimer, shownAt, until } in offer order (Map order):
 //   'queued'  waiting behind the card on the glass (or behind the loading veil)
 //   'visible' on the glass now, read clock running
@@ -93,6 +94,7 @@ export function resetSwarmTeachingSession() {
     if (rec.exitTimer) clearTimeout(rec.exitTimer);
   }
   cards.clear();
+  followUps.clear();
   if (veilRecheck) { clearInterval(veilRecheck); veilRecheck = null; }
 }
 /** Test seam: compatibility no-op — the veil is read from the overlay itself now. */
@@ -251,8 +253,13 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     if (targetId == null || !state || !state.entities || typeof state.entities.get !== 'function') return '';
     const body = state.entities.get(targetId);
     const enemyId = body && body.data && typeof body.data.lootTableId === 'string' ? body.data.lootTableId : '';
-    if (!enemyId) return '';
-    return SWARM_TEACH_MECHANIC_BY_ENEMY[enemyId] || '';
+    if (enemyId) return SWARM_TEACH_MECHANIC_BY_ENEMY[enemyId] || '';
+    // Round one's follow-up lesson teaches the Line on big, slow bodies before enemies:
+    // rocks and canisters only exercise that object lesson, never a hostile-hull lesson.
+    if (body && (body.type === 'asteroid' || body.type === 'pickup' || body.type === 'payload' || body.type === 'container')) {
+      return SWARM_TEACH_MECHANIC.lineObject;
+    }
+    return '';
   }
 
   /** Remove a card's element (now or after its exit fade) and forget it. Never promotes. */
@@ -357,6 +364,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       status: 'queued',
       el: null, timer: null, exitTimer: null, shownAt: null, until: null,
     };
+    if (raw.followUp && typeof raw.followUp === 'object') followUps.set(rec.card.mechanic, raw.followUp);
     cards.set(rec.card.id, rec);
     seatNext();
     return 'shown';
@@ -416,7 +424,18 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       spend(mechanic);
       used(mechanic);
     }));
+    // Round one teaches the gun first: the first player shot itself is the proof, and its
+    // follow-up immediately teaches the Line on a rock or canister.
+    unsubs.push(bus.on('combat:fire', (p) => {
+      const shooter = p && (p.ownerId ?? p.sourceId);
+      if (shooter == null || shooter !== state.playerId) return;
+      const firstUse = spend(SWARM_TEACH_MECHANIC.shoot);
+      used(SWARM_TEACH_MECHANIC.shoot);
+      if (firstUse && followUps.has(SWARM_TEACH_MECHANIC.shoot)) offer(followUps.get(SWARM_TEACH_MECHANIC.shoot));
+    }));
     unsubs.push(bus.on('run:started', clearGlass));
+    unsubs.push(bus.on('run:ended', clearGlass));
+    unsubs.push(bus.on('run:resultsReady', clearGlass));
     unsubs.push(bus.on('game:exitToMenu', clearGlass));
     // The player can finally see the arena: seat everything that was offered behind the veil.
     unsubs.push(bus.on('ui:loadingHidden', () => seatNext()));
