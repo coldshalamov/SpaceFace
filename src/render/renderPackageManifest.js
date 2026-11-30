@@ -1516,42 +1516,42 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.helios-span",
-    "expectedContentHash": "d9dad04d6e96a3e4549f97ac1f489b9cc071bdf9cb471f7fe028d30d054e4117",
+    "expectedContentHash": "10b4af8e67ce23e8f77613d796e9842d9dfeb60d63023119c5603f1749191e7e",
     "key": "helios-span",
     "metadataUrl": "assets/ships/release/render-packages/helios-span/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_SPAN",
     "slot": "hull",
-    "sourceSha256": "4d7213c8faacbe826bee9f296849abcef563979677453453b38972e57b02c271",
+    "sourceSha256": "ba2fbee7f1dcc6f49771e2e498f289765a3662f8b44004e97ea84424a2fc600a",
     "sourceUrl": "assets/ships/release/parts/wholeships/helios_span.glb"
   },
   {
     "assetId": "sf.render.helios-span-dmc",
-    "expectedContentHash": "0dffea3f28e0fec8b64e52c1b188d6c1d1bf30cac1852ce9d69f0f079d2ee063",
+    "expectedContentHash": "c82f4bdf619ff7c158bbe1517f0641707074e6177f77362816a8c2e674e8a6be",
     "key": "helios-span-dmc",
     "metadataUrl": "assets/ships/release/render-packages/helios-span-dmc/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_SPAN_DMC",
     "slot": "hull",
-    "sourceSha256": "f6f91ae8079eaed5217f1a55548fed5c3d929397a5d3d49abb7a5dba1e315109",
+    "sourceSha256": "ec6bfc0aabc64b111bb33ff55ca6be2a584a2a70b583e6f4199f894550d92245",
     "sourceUrl": "assets/ships/release/parts/wholeships/helios_span_dmc.glb"
   },
   {
     "assetId": "sf.render.helios-span-mts",
-    "expectedContentHash": "626283d301a5874d31cca1ec0b961ffb352da9b5a50ff04e60eb803dc20fa23e",
+    "expectedContentHash": "8d842fc98adaa60ce163985dd5cb0250162f48247fbae939a1cc5b5c23a06fca",
     "key": "helios-span-mts",
     "metadataUrl": "assets/ships/release/render-packages/helios-span-mts/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_SPAN_MTS",
     "slot": "hull",
-    "sourceSha256": "171d0120501fd1762f0eba7b1a72160b4057061d7a62fbf705e929c32c3bc6df",
+    "sourceSha256": "5d9375b4a789c193e0e16fa82bedb69881ea5e876788df9b47f9baf3a3002641",
     "sourceUrl": "assets/ships/release/parts/wholeships/helios_span_mts.glb"
   },
   {
     "assetId": "sf.render.helios-span-reach",
-    "expectedContentHash": "781fdf565bbc3bc43ae7b21fdddb3bed0a595a876e9ffd86549e1eb3a45c2a12",
+    "expectedContentHash": "0d3d2d97f55a9280374b4940285aa0c398d9ab344ad7859e3bea1c2762dc2af1",
     "key": "helios-span-reach",
     "metadataUrl": "assets/ships/release/render-packages/helios-span-reach/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_SPAN_REACH",
     "slot": "hull",
-    "sourceSha256": "75b27ee6640f8a25450c471f59ee96d01b1b30cd3ac42e003a7d021f514caf4a",
+    "sourceSha256": "403b03f7dd671406d86f130cd2c917540deff76204587208612daba0dd46367f",
     "sourceUrl": "assets/ships/release/parts/wholeships/helios_span_reach.glb"
   },
   {
@@ -1878,32 +1878,32 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.kestrel",
-    "expectedContentHash": "f44cdc6df8e525c181a81a90d68aaece5c23acd86b3589ebc7f62b6c3b801304",
+    "expectedContentHash": "da43aacda9acb816b817b0281541676d4d73f46348e508289522bfc6bea8fffc",
     "key": "kestrel",
     "metadataUrl": "assets/ships/release/render-packages/kestrel/render-package.json",
     "runtimeAssetId": "SF_K0_KESTREL_BORROWED_TIME_V4",
     "slot": "hull",
-    "sourceSha256": "7f687fb1de2ee7cc190e1b600d4917eebcc905ba3f3f6bb4b93eb29930f84fbd",
+    "sourceSha256": "73b207d9a5118fe4da708c389a60c544b9cc147c930cd78c69d114c146730e54",
     "sourceUrl": "assets/ships/release/parts/wholeships/kestrel.glb"
   },
   {
     "assetId": "sf.render.kestrel-lod1",
-    "expectedContentHash": "06d51bad5fa6110d21a56ef0d1038fe0f9a297bac01fb5d0e7fe444728b72f7c",
+    "expectedContentHash": "ae3df7f660052b25a28e4fa721f181f90234e8d2c77a50d0d023ce5957ff94a4",
     "key": "kestrel-lod1",
     "metadataUrl": "assets/ships/release/render-packages/kestrel-lod1/render-package.json",
     "runtimeAssetId": "SF_K0_KESTREL_BORROWED_TIME_V4",
     "slot": "hull",
-    "sourceSha256": "b291ce010982bdbffea39bdbe69c55959c3b713ea9a8d689258468c2d1c4368e",
+    "sourceSha256": "765ce39b4d6159677fc8717ea6d9b5bb6bfbe61fb4b811ae238256caa8d69be5",
     "sourceUrl": "assets/ships/release/parts/wholeships/kestrel_lod1.glb"
   },
   {
     "assetId": "sf.render.kestrel-lod2",
-    "expectedContentHash": "89ab2d2738b7ec3b6709fae509cf74c162eaded5da5b2a232131dd6d7d17fa35",
+    "expectedContentHash": "c6f45230e531e66844336b96eac30508472b584a54f41b01fe2b0f40ff1108c1",
     "key": "kestrel-lod2",
     "metadataUrl": "assets/ships/release/render-packages/kestrel-lod2/render-package.json",
     "runtimeAssetId": "SF_K0_KESTREL_BORROWED_TIME_V4",
     "slot": "hull",
-    "sourceSha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
+    "sourceSha256": "393a322ec833e3f322c1b7a4c69c70e9e39a447e4fe4ea978e77c13ff20bf113",
     "sourceUrl": "assets/ships/release/parts/wholeships/kestrel_lod2.glb"
   },
   {
@@ -3980,12 +3980,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.kestrel-understory-growth",
-    "expectedContentHash": "11377d0be8792e8efe9af2456c5ee86485c66a3b4f39172d51dac6f98ba7c4a7",
+    "expectedContentHash": "68502a63eb9efcf990a3234c48280b8cabe8274a0c8a915038ebc82c7ee153a4",
     "key": "kestrel-understory-growth",
     "metadataUrl": "assets/ships/release/render-packages/kestrel-understory-growth/render-package.json",
     "runtimeAssetId": "SF_KESTREL_UNDERSTORY_GROWTH",
     "slot": "hull",
-    "sourceSha256": "5103fadd8b5ddd3b6d862b99dcba79cfd05243f42f757c560a7ed3e5f59df455",
+    "sourceSha256": "5b932db97f605ba8b8854cf95ec9dc0d8c05ab528a3314051253409717964ddc",
     "sourceUrl": "assets/ships/release/parts/wholeships/kestrel_understory_growth.glb"
   },
   {
