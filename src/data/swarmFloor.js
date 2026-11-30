@@ -98,7 +98,7 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
     wallGuns: Object.freeze([
       // PIT-01 — `wave` is the pad's debut round ('Second Helpings' lights the first gun;
       // the second follows a round later): a spec with no wave sells from round 1.
-      Object.freeze({ id: 'foundry-gun-south', defId: 'wpn_pulse_laser_s', dx: -470, dz: 220, wave: 2 }),
+      Object.freeze({ id: 'foundry-gun-south', defId: 'wpn_pulse_laser_s', dx: -470, dz: 40, wave: 2 }),
       Object.freeze({ id: 'foundry-gun-ne', defId: 'wpn_concussion_cannon_s', dx: 470, dz: -290, wave: 3 }),
     ]),
     crateSpots: Object.freeze([

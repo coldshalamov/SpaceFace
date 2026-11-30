@@ -65,8 +65,11 @@ test('the hall is authored, closed at every bearing, and its floor is one named 
         `a line out of the room at ${(a * 180 / Math.PI).toFixed(2)} deg from ${start.x},${start.z} escapes`);
     }
   }
-  // One blast door per Swarm gate, on the inner face, facing the room.
-  assert.deepEqual(hall.doors.map((door) => door.gate).sort(), Object.keys(GATE_BEARINGS).sort());
+  // A blast door for every Swarm gate but 'rear' (the south wall is the camera-side bulwark with
+  // the freight line along it, so it carries none), on the inner face, facing the room.
+  assert.deepEqual(hall.doors.map((door) => door.gate).sort(),
+    Object.keys(GATE_BEARINGS).filter((gate) => gate !== 'rear').sort());
+  assert.ok(hall.doors.every((door) => door.side !== 'south'), 'no door opens onto the freight line');
   for (const door of hall.doors) {
     const lx = door.pos.x - at.x;
     const lz = door.pos.z - at.z;
@@ -75,7 +78,7 @@ test('the hall is authored, closed at every bearing, and its floor is one named 
     assert.ok(foundryHallContains(hall, door.pos.x + door.normal.x * 30, door.pos.z + door.normal.z * 30, 0),
       `${door.id} opens into the room`);
   }
-  assert.equal(FOUNDRY_HALL_DOORS.length, 8);
+  assert.equal(FOUNDRY_HALL_DOORS.length, 7);
   assert.ok(FOUNDRY_WALL_HALF_DEPTH >= 12, 'walls are thick enough to bank off');
 });
 
@@ -85,8 +88,9 @@ test('a gate is answered by its own door unless the pilot is standing in front o
   for (const gate of Object.keys(GATE_BEARINGS)) {
     const b = GATE_BEARINGS[gate];
     const ranked = rankFoundryDoors(hall, pilot, { x: pilot.x + b.x * 220, z: pilot.z + b.z * 220 }, gate);
-    assert.equal(ranked[0].gate, gate);
-    assert.equal(ranked.length, 8);
+    if (gate === 'rear') assert.ok(['sw', 'se'].includes(ranked[0].gate), 'the rear gate comes in low on a side wall');
+    else assert.equal(ranked[0].gate, gate);
+    assert.equal(ranked.length, 7);
   }
 });
 

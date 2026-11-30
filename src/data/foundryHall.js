@@ -52,18 +52,20 @@ const HX = FOUNDRY_HALL_HALF_X;
 const HZ = FOUNDRY_HALL_HALF_Z;
 
 /**
- * Eight blast doors, one per Swarm gate group. A gate group names a side of the room; the door
- * is where that side opens. Sides are world-fixed (front = north = screen up).
+ * Seven blast doors. A gate group names a side of the room; the door is where that side opens.
+ * Sides are world-fixed (front = north = screen up). The south wall is the camera-side bulwark
+ * with the freight line running along it, so it carries no doors: the south-west and south-east
+ * gates open low on the side walls, and the rear gate's packs take whichever of those two (or
+ * any other door) best matches their bearing from the pilot.
  */
 export const FOUNDRY_HALL_DOORS = Object.freeze([
   Object.freeze({ id: 'door_front', gate: 'front', side: 'north', along: 0 }),
   Object.freeze({ id: 'door_ne', gate: 'ne', side: 'north', along: 330 }),
   Object.freeze({ id: 'door_nw', gate: 'nw', side: 'north', along: -330 }),
-  Object.freeze({ id: 'door_rear', gate: 'rear', side: 'south', along: 0 }),
-  Object.freeze({ id: 'door_se', gate: 'se', side: 'south', along: 330 }),
-  Object.freeze({ id: 'door_sw', gate: 'sw', side: 'south', along: -330 }),
   Object.freeze({ id: 'door_west', gate: 'diagonal_a', side: 'west', along: -140 }),
   Object.freeze({ id: 'door_east', gate: 'diagonal_b', side: 'east', along: -140 }),
+  Object.freeze({ id: 'door_sw', gate: 'sw', side: 'west', along: 200 }),
+  Object.freeze({ id: 'door_se', gate: 'se', side: 'east', along: 200 }),
 ]);
 
 export const FOUNDRY_HALL_PORTALS = Object.freeze([
@@ -229,6 +231,12 @@ export function foundryHallAnchorForStart(pos) {
   return { x: x - FOUNDRY_HALL_START.x, z: z - FOUNDRY_HALL_START.z };
 }
 
+/** True when a disc of `radius` at world (x, z) touches the freight lane's strip. */
+export function foundryHallOnFreightStrip(hall, z, radius = 0) {
+  return !!hall && Math.abs(z - hall.at.z - FOUNDRY_FREIGHT_LANE_Z)
+    < FOUNDRY_FREIGHT_STRIP_HALF + Math.max(0, Number(radius) || 0) + 12;
+}
+
 /** True when a disc of `radius` at world (x, z) lies wholly inside the hall interior. */
 export function foundryHallContains(hall, x, z, radius = 0, margin = 0) {
   if (!hall || !hall.at || !Number.isFinite(x) || !Number.isFinite(z)) return false;
@@ -271,7 +279,7 @@ export function foundryHallFieldSpot(hall, x, z, radius = 0) {
   const lx = x - hall.at.x;
   const lz = z - hall.at.z;
   const r = Math.max(0, Number(radius) || 0);
-  if (Math.abs(lz - FOUNDRY_FREIGHT_LANE_Z) < FOUNDRY_FREIGHT_STRIP_HALF + r + 12) return false;
+  if (foundryHallOnFreightStrip(hall, z, r)) return false;
   for (const door of hall.doors) {
     const dx = x - door.pos.x;
     const dz = z - door.pos.z;

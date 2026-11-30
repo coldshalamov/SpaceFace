@@ -4,7 +4,7 @@
 import { resolvePhysicsBodySpec, physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
-import { foundryHallContains, rankFoundryDoors } from '../data/foundryHall.js';
+import { foundryHallContains, foundryHallOnFreightStrip, rankFoundryDoors } from '../data/foundryHall.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 
 export const SWARM_ARRIVAL_GRACE_S = 2.5;
@@ -163,7 +163,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
         x: mouthX + door.normal.x * depth + door.along.x * lane * across,
         z: mouthZ + door.normal.z * depth + door.along.z * lane * across,
       };
-      if (!foundryHallContains(hall, pos.x, pos.z, r, 4)) continue;
+      if (!foundryHallContains(hall, pos.x, pos.z, r, 4) || foundryHallOnFreightStrip(hall, pos.z, r)) continue;
       if (pilot && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) < pilotFloor + r) continue;
       if (!swarmPlacementIsClear(state, pos, r, clearOptions)) continue;
       if (predicate && !predicate(pos)) continue;
