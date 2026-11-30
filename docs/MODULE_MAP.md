@@ -21,6 +21,20 @@
 
 ---
 
+## Plan of record & gates
+
+Design truth: the [rulings](../design/overhaul/00_RULINGS.md) (owner's words settled into law),
+[01 The game](../design/overhaul/01_THE_GAME.md), the [engine spec](../design/overhaul/10_ENGINE.md),
+[23 backend program](../design/overhaul/23_BACKEND_PROGRAM.md), [24 finish program](../design/overhaul/24_FINISH_PROGRAM.md),
+[25 first-hour plan](../design/overhaul/25_FIRST_HOUR_PLAN.md), [26 directions ledger](../design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md),
+[27 duplicate systems](../design/overhaul/27_DUPLICATE_SYSTEMS.md), [28 performance targets](../design/overhaul/28_PERFORMANCE_TARGETS.md).
+Open work: [build_map.md](../build_map.md) (big chunks) + the INFERENCE board. Worker lanes run from
+`design/program/fleet/packets/` under the [fleet PROTOCOL](../design/program/fleet/PROTOCOL.md).
+Gates (through the lock, never two game boots at once): `npm run gate`,
+`npm run check:backend` (targets in doc 28),
+`node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs`,
+`npm run check:sim`, `npm run check:src-syntax`, `npm run check:src-imports`.
+
 ## Boot & core
 
 | File | Role | Notes |

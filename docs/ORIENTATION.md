@@ -10,11 +10,11 @@ document below is section-addressable, so read the section the task names, not w
 | Layer | Where | What it is |
 |---|---|---|
 | The rule | [`AGENTS.md`](../AGENTS.md) | The one rule (make a good game), the engineering facts, the shared-checkout contract. The only rulebook. |
-| Design truth | [`design/overhaul/`](../design/overhaul/README.md) | What the game is: the [rulings](../design/overhaul/00_RULINGS.md) (owner's words settled into law), [01 The game](../design/overhaul/01_THE_GAME.md), the per-area design pages (combat, swarm, adventure, progression, look, interface, sound), the [engine spec](../design/overhaul/10_ENGINE.md), the [inspection ledger](../design/overhaul/02_INSPECTION_LEDGER.md). |
+| Design truth | [`design/overhaul/`](../design/overhaul/README.md) | What the game is: the [rulings](../design/overhaul/00_RULINGS.md) (owner's words settled into law), [01 The game](../design/overhaul/01_THE_GAME.md), the per-area design pages (combat, swarm, adventure, progression, look, interface, sound), the [engine spec](../design/overhaul/10_ENGINE.md), the [inspection ledger](../design/overhaul/02_INSPECTION_LEDGER.md), the [backend program 23](../design/overhaul/23_BACKEND_PROGRAM.md), [finish program 24](../design/overhaul/24_FINISH_PROGRAM.md), [first-hour plan 25](../design/overhaul/25_FIRST_HOUR_PLAN.md), [directions ledger 26](../design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md), [duplicate systems 27](../design/overhaul/27_DUPLICATE_SYSTEMS.md), [performance targets 28](../design/overhaul/28_PERFORMANCE_TARGETS.md). Worker lanes run from [`design/program/fleet/packets/`](../design/program/fleet/packets/) under the [fleet protocol](../design/program/fleet/PROTOCOL.md). |
 | Current design depth | [`design/game/`](../design/game/README.md) | Docs 09–20: creative direction, the Armory, the Pit, jobs and heists, outposts, arenas, the story, the ladder, the acceptance standard, what players expect, the first hour. The [rulings](../design/overhaul/00_RULINGS.md) amend these where they say so. |
 | Work | [`build_map.md`](../build_map.md) | The plan of work: big chunks for powerful agents, stage-two chunks, the reservoir of smaller ideas, and the chores factory. |
 | Small work | [`design/inference-workflows/`](../design/inference-workflows/README.md) + [`design/program/INFERENCE_*.md`](../design/program/INFERENCE_LANES.md) | The INFERENCE board: the execution contract, the 19 domain workflows, the [plants](../design/program/INFERENCE_PLANTS.md) (small authored world reactions) and the [idea catalog](../design/program/INFERENCE_IDEAS.md) (small exact chores). |
-| Live status | [`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md) | Who is building what, the measure, and what landed. The only status board. |
+| Live status | [ledger 26](../design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) + [plan 25](../design/overhaul/25_FIRST_HOUR_PLAN.md) | Owner directions and first-hour status; the only status board (docs 12/13/15/16 retired). |
 | Engineering contracts | [`ARCHITECTURE.md`](../ARCHITECTURE.md), [`docs/MODULE_MAP.md`](./MODULE_MAP.md), [`docs/COMMON_BUGS.md`](./COMMON_BUGS.md), [`docs/VALIDATION_WORKFLOW.md`](./VALIDATION_WORKFLOW.md) | Technical law, module ownership, known traps, how to verify. |
 | Agent conduct | [`docs/AGENT_OPERATIONS.md`](./AGENT_OPERATIONS.md), [`docs/AGENT_LESSONS.md`](./AGENT_LESSONS.md) | The shared-checkout working agreement and the owner's durable preferences. |
 | Canon | [`docs/worldbuilding/`](./worldbuilding/README.md) | Narrative canon, character sheets, the world's facts. |
@@ -61,7 +61,7 @@ contracts and [`docs/SYSTEM_REGISTRY.md`](./SYSTEM_REGISTRY.md) /
 
 | Need | Read |
 |---|---|
-| Current work and where things stand | [`build_map.md`](../build_map.md) → [`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md) |
+| Current work and where things stand | [`build_map.md`](../build_map.md) → [ledger 26](../design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) |
 | A big chunk of work (strong agent) | [`build_map.md`](../build_map.md) — pick a chunk, follow "How to take a chunk" |
 | Small polish, chores, plants (small agent) | [`design/program/INFERENCE_LANES.md`](../design/program/INFERENCE_LANES.md) → [`design/inference-workflows/README.md`](../design/inference-workflows/README.md) → the PLANTS/IDEAS row you take |
 | What the game is, or what any system should do | [`design/overhaul/01_THE_GAME.md`](../design/overhaul/01_THE_GAME.md) → the named design page (`03`–`09`) |
@@ -70,6 +70,7 @@ contracts and [`docs/SYSTEM_REGISTRY.md`](./SYSTEM_REGISTRY.md) /
 | Trace state or update order | [`ARCHITECTURE.md`](../ARCHITECTURE.md) → generated `SYSTEM_REGISTRY.md` / `EVENT_ROUTING.md` |
 | Diagnose a recurring defect | [`COMMON_BUGS.md`](./COMMON_BUGS.md) |
 | Validate a change | [`VALIDATION_WORKFLOW.md`](./VALIDATION_WORKFLOW.md) |
+| Gates (must stay green) | `npm run gate` (quick: `-- --quick`), `npm run check:backend` (targets: [28](../design/overhaul/28_PERFORMANCE_TARGETS.md)), `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs`, `npm run check:sim` — always through the game lock, never two game boots at once |
 | Screens, HUD, menus | [`UI_VISUAL_ITERATION.md`](./UI_VISUAL_ITERATION.md), [`design/frontend/STATION_STANDARD.md`](../design/frontend/STATION_STANDARD.md) + [`ORRERY.md`](../design/frontend/ORRERY.md) |
 | Ships, stations, props (Blender, GLB) | [`visual-assets/README.md`](./visual-assets/README.md), `tools/blender/forge/FORGE.md` |
 | Narrative/setting facts | [`worldbuilding/`](./worldbuilding/README.md) |
