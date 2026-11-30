@@ -174,3 +174,14 @@ style/layout/paint per frame; the renderer's `prepare` stays ~7–8 ms even with
 → T3, in flight). Remaining late bodies: one stowaway on the direct path, an ambient tanker (Atlas) and a faction
 Warden whose hulls are not in the run's stock (in flight). Next after T3: the HUD's native cost (W3 canvas HUD or
 fewer live DOM nodes), then R17.
+
+**Evening, quiet machine (86eda6f20a, `.devshots/perf/check-backend-20261129-203441`, other load 0.02):** 29.6 fps at
+the 30 cap, frame p95 33.4 ms, 0.15 frames over 100 ms per minute, callback p50 11.4 ms, late bodies 0, stand-ins 0,
+on-glass programs 0, memory peak 5.2 GB, world pace 0.997. Busy-fight window (first 140 s): 8.1 % of frames over
+50 ms (was 22.5 % at ec0da7303e); the thinned-out tail 0.1 %. Landed since the afternoon: faction presence gated out
+of Swarm + stowaway stock claim (005e5d5467), bind memo (b9ca932925), spawn reconcile gate (ad270ca0c2), HUD glance
+chrome by one stylesheet rule (4973d5178b), shared-texture refill draws (0719282cb3), census credits ready off-glass
+hulls (34eec020e2), transmission targets released (8439c93a8f), lean worker source (daa3d8c5fb).
+On a loaded machine the round-6 seam start still builds its stock during the intro countdown and loses the race
+(POPIN-4). A host crash at ~20:00 (five agents + a capture) killed the first lane wave; at most three agents now.
+In flight: POPIN-4, BIND-2, MEMORY-2. Queued: HUD-NATIVE-1, ROUTE-RESIDUE-1.
