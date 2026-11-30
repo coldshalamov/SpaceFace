@@ -4411,8 +4411,12 @@ export const vfx = {
     // answers with its own ripple instead). One slot write, no allocation.
     if (tgt && (p.hullHit || p.armorHit) && p.weaponId !== 'wpn_incinerator_m' && bodyHitEnabled()) {
       const maxHull = Number(tgt.hullMax) || 0;
-      const power = maxHull > 0 ? Math.min(1, 0.45 + ((Number(p.amount) || 0) / maxHull) * 4) : 0.7;
-      hullHitFlashBook.noteHit(tgt.id, Number(this.state && worldNowFor(this.state)) || 0, power);
+      const share = maxHull > 0 ? Math.min(1, 0.45 + ((Number(p.amount) || 0) / maxHull) * 4) : 0.7;
+      // One bolt on a hull the size of a building does not light the whole building: the flash
+      // fades with body size (radius past ~40 WU), so heavies and big plates only warm.
+      const radius = Number(tgt.radius) || 0;
+      const sizeScale = radius > 40 ? Math.max(0.25, 40 / radius) : 1;
+      hullHitFlashBook.noteHit(tgt.id, Number(this.state && worldNowFor(this.state)) || 0, share * sizeScale);
     }
     const fid = (tgt && tgt.factionId) || p.factionId || null;
     const impactProfile = resolveImpactPresentationProfile(p && p.weaponId, p);

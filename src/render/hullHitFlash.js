@@ -16,11 +16,14 @@ import { createHitFlashBook } from './vfx/bodyHitRead.js';
 /** One book for the renderer's lifetime; vfx.js feeds it, the renderer pass reads it. */
 export const hullHitFlashBook = createHitFlashBook(64);
 
-// Warm white-hot: a struck plate reads as light on metal, not as a tint.
+// Warm brighten: a struck plate reads as light on metal, not as a tint. Owner, 2026-11-30: at 2.4
+// the whole body went flat white through bloom and its texture vanished ("janky ... monochrome
+// white"). The surface must stay readable under the flash; the heat of the hit belongs at the
+// impact point (sparks, glow), so the body itself only warms.
 const FLASH_R = 1.0;
 const FLASH_G = 0.82;
 const FLASH_B = 0.55;
-export const HULL_FLASH_INTENSITY = 2.4;
+export const HULL_FLASH_INTENSITY = 0.7;
 
 const records = new WeakMap();
 

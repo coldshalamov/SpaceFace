@@ -142,7 +142,7 @@ test('the struck hull flashes on a private clone and the shared material is neve
   assert.notEqual(h.a.material, h.shared, 'the struck mesh draws a clone');
   assert.equal(h.shared.emissiveIntensity, 1, 'the shared material is untouched');
   assert.equal(h.shared.emissive.getHex(), 0x000000);
-  assert.ok(h.a.material.emissiveIntensity > 3, 'brighter while the flash is live');
+  assert.ok(h.a.material.emissiveIntensity > 1, 'brighter while the flash is live');
   assert.equal(h.l.material, h.lamp, 'the lamp keeps its own driver');
   assert.equal(h.s.material, h.shell, 'a transparent shell is never flashed');
   const clone = h.a.material;
