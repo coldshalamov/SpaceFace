@@ -34771,6 +34771,11 @@ export const render = {
       const rebindStart = typeof performance !== 'undefined' && typeof performance.now === 'function'
         ? performance.now()
         : Date.now();
+      // The paced wallet is shared by the fence pack and the frame-task drain.
+      // Debit happens after the slice, so consult it up front as a cap on THIS
+      // slice too; otherwise three nominally small drains can still sum a frame.
+      const rebindBudgetMs = Math.min(4,
+        Math.max(0, PACED_FRAME_BUDGET_MS - pacedFrameSpend()));
       for (;;) {
         const iter = this._presentationRebindIter;
         let step;
@@ -34799,7 +34804,7 @@ export const render = {
         // The shared ledger consult sits post-step: every presented pass still
         // advances >=1 leg step, so an armed latch can never wedge on a wallet
         // an earlier debiter spent (restart-livelock class, zero-step floor).
-        if (rebindNow - rebindStart >= 4
+        if (rebindNow - rebindStart >= rebindBudgetMs
             || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
       }
       notePacedFrameSpend(
@@ -34865,6 +34870,11 @@ export const render = {
         if (pendingPack.iter) {
           const packStart = typeof performance !== 'undefined' && typeof performance.now === 'function'
             ? performance.now() : Date.now();
+          // Same shared-wallet cap as the rebind drain: the ledger is debited
+          // only after this slice, so the slice must size itself from the
+          // remainder rather than owning an independent four-millisecond box.
+          const packBudgetMs = Math.min(4,
+            Math.max(0, PACED_FRAME_BUDGET_MS - pacedFrameSpend()));
           for (;;) {
             let step;
             try {
@@ -34901,7 +34911,7 @@ export const render = {
               ? performance.now() : Date.now();
             // Ledger consult post-step (>=1 step per pass floor): a parked
             // pack can never starve indefinitely behind the rebind drain.
-            if (packNow - packStart >= 4
+            if (packNow - packStart >= packBudgetMs
                 || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
           }
           notePacedFrameSpend(
@@ -34995,9 +35005,17 @@ export const render = {
         tasks.request('residency-service');
       }
       // One deferred-work budget a frame, shared with the lane: what this frame boundary already
-      // spent applying worker replies (past 4 ms) comes out of the frame tasks' 2 ms.
+      // spent applying worker replies (past 4 ms) comes out of the frame tasks' 2 ms. The paced
+      // wallet is the outer box too — rebind and fence-pack work earlier in this same prepare
+      // pass debit it, so these tasks receive only the remainder instead of a private 2 ms slice.
       const replySpentMs = Number(this.state.render && this.state.render.replyApplySpentMs) || 0;
-      tasks.run(Math.max(0.5, FRAME_TASK_BUDGET_MS - Math.max(0, replySpentMs - 4)));
+      const taskLaneBudgetMs = Math.max(0.5, FRAME_TASK_BUDGET_MS - Math.max(0, replySpentMs - 4));
+      const frameTaskBudgetMs = Math.min(taskLaneBudgetMs,
+        Math.max(0, PACED_FRAME_BUDGET_MS - pacedFrameSpend()));
+      if (frameTaskBudgetMs >= 0.5) {
+        const frameTaskSpentMs = tasks.run(frameTaskBudgetMs);
+        if (frameTaskSpentMs > 0) notePacedFrameSpend(frameTaskSpentMs);
+      }
     } else if (this.state && this.state.mode !== 'flight' && !this._openingFirstPicturePrepared) {
       // Loading may replace the entity table while retaining IDs and a saved tick. Classification
       // is a flight authority; publishing it here would turn optional restored actors into false
