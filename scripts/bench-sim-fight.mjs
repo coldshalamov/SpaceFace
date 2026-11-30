@@ -17,6 +17,7 @@
 //        [--reference-tape=<json>] reuse one recorded Swarm input tape through the live input owner
 //        [--on=<flag>,..]       single arm with these flags on (complement of --off)
 //        [--emit-result]        arm-run output for the --ab parent: no banner, result JSON last line
+//        [--arena=<id>]         Swarm arena (default the Foundry, helios_core); e.g. cryo_drift for a space room
 //
 // For a function-level profile:  node --cpu-prof --cpu-prof-dir=.devshots/sim-bench scripts/bench-sim-fight.mjs ...
 // Writes the report to .devshots/sim-bench by default, or the requested --out file.
@@ -51,6 +52,7 @@ const OFF = typeof argv.off === 'string' ? argv.off.split(',').filter(Boolean) :
 const ON = typeof argv.on === 'string' ? argv.on.split(',').filter(Boolean) : [];
 const EMIT_RESULT = argv['emit-result'] === true;
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
+const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
 const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
   : join(ROOT, '.devshots/sim-bench', `${SCENE}${AB ? '-ab' : ''}.json`);
 const TOP = Number(argv.top || 34);
@@ -77,8 +79,9 @@ function swarmOptions(round) {
   let opts = null;
   bus.on('game:new', (payload) => { opts = structuredClone(payload); });
   const start = swarmStartAtRound(String(round));
-  const setup = crucibleSetupFor({ starterId: CRUCIBLE_DEFAULT_STARTER_ID, arenaId: CRUCIBLE_ARENA_ID,
-    ruleset: SWARM_RULESET, seed: TAPE?.seed ?? (swarmArcadeSeedFor(CRUCIBLE_ARENA_ID) || 73311), startWave: start.startWave });
+  const arenaId = ARENA || CRUCIBLE_ARENA_ID;
+  const setup = crucibleSetupFor({ starterId: CRUCIBLE_DEFAULT_STARTER_ID, arenaId,
+    ruleset: SWARM_RULESET, seed: TAPE?.seed ?? (swarmArcadeSeedFor(arenaId) || 73311), startWave: start.startWave });
   if (!setup || !setup.ok || !requestCrucibleRun(bus, setup, SWARM_RULESET)) throw new Error('swarm setup refused');
   return opts;
 }
@@ -361,6 +364,7 @@ if (AB) {
   const armArgs = (on) => {
     const args = [self, `--scene=${SCENE}`, `--steps=${STEPS}`, `--warm=${WARM}`, '--emit-result'];
     if (TAPE_PATH) args.push(`--reference-tape=${TAPE_PATH}`);
+    if (ARENA) args.push(`--arena=${ARENA}`);
     if (HASH) args.push('--hash');
     if (MORTAL) args.push('--mortal');
     if (PROFILE) args.push('--profile');

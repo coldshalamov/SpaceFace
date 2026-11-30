@@ -34,6 +34,8 @@ import {
 } from './pickupAcceptance.js';
 import { pickupCustodyAllowsCollector } from './pickupCustody.js';
 import { combatFlag } from '../data/featureFlags.js';
+import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
+import { activeFoundryHall } from '../systems/foundryHallRuntime.js';
 import {
   ensureActivityClassified,
   entityNeedsPhysics,
@@ -1125,6 +1127,9 @@ export const physics = {
     const owner = this._sg02, world = owner.world, epoch = this._sg02Token, tick = state.tick;
     owner.publishTelemetry = shouldPublishSg02Telemetry(state);
     this._syncSg02FrameOrigin(state);
+    // FLOOR-GRAVITY-1: the arena's floor law (one per arena; open space has none). Set before
+    // the sync so a law change re-mints its loose bodies in this same tick.
+    if (typeof owner.setFloorLaw === 'function') owner.setFloorLaw(resolveArenaFloorLaw(state));
     this._queueSectorFenceImpulses(dt, state);
     if (this._syncSg02DynamicAuthorityEntities(state, nativeSyncOptions) === false) {
       this._diag.rapierReady = false;
@@ -1147,6 +1152,10 @@ export const physics = {
       || state.tick !== tick || this._nativeRestorePending || this._nativeRestoreDeferred) return;
     const impactProfile = phPreOn ? { busNs: 0, fresh: 0, carried: 0, emitted: 0, listeners: null } : null;
     const sg02ImpactCount = owner.publishCompletedOrchardContacts(tail,()=>this._emitSg02ContactImpacts(state, impactProfile));
+    const landings = typeof owner.drainFloorLandings === 'function' ? owner.drainFloorLandings() : null;
+    if (landings && this.bus && typeof this.bus.emit === 'function') {
+      for (const landing of landings) this.bus.emit('physics:floorLanding', landing);
+    }
     if (impactProfile) {
       phPre.record('physics.impacts', nowNs() - phPreT);
       phPre.record('physics.impacts.fanout', impactProfile.busNs);
@@ -3409,4 +3418,22 @@ function segmentCircleHitInto(out, start, end, center, radius) {
 
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+// FLOOR-GRAVITY-1: the live arena's floor law with the hall's anchor and extents, or null. The
+// Foundry's law applies only inside a live Foundry Swarm run with its hall fixed, and only while
+// the floorGravity switch is on; every other place (open space) has no law.
+const FLOOR_LAW_CACHE = new WeakMap();
+export function resolveArenaFloorLaw(state) {
+  if (!simCoreFlag('floorGravity')) return null;
+  const hall = activeFoundryHall(state);
+  if (!hall || !hall.at) return null;
+  const base = arenaFloorLawFor(state.run && state.run.arenaId);
+  if (!base) return null;
+  const cached = FLOOR_LAW_CACHE.get(hall);
+  if (cached && cached.base === base) return cached.law;
+  const law = Object.freeze({ ...base, floorTopY: hall.floorTopY ?? base.floorTopY,
+    at: Object.freeze({ x: hall.at.x, z: hall.at.z }), halfX: hall.halfX, halfZ: hall.halfZ });
+  FLOOR_LAW_CACHE.set(hall, { base, law });
+  return law;
 }

@@ -206,6 +206,14 @@ const DEFAULTS = Object.freeze({
    * 16 payloads vanished from the round). DEFAULT ON. Off restores station/projectile only.
    */
   swarmClassifyInertStride: true,
+  /**
+   * FLOOR-GRAVITY-1: the Foundry's floor law (src/data/arenaFloorLaw.js) — loose bodies fall to
+   * a real floor collider with real rigid-body physics; ships hover. The law ships ON only when
+   * every item of the packet's no-jank bar holds, measured (see the packet's receipt); until then
+   * DEFAULT OFF and the Foundry runs zero-g exactly as before. Space arenas never have a law, so
+   * this switch cannot change them.
+   */
+  floorGravity: false,
 });
 
 let overrides = null;

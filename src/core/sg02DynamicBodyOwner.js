@@ -36,6 +36,7 @@ import {
   resolveCollisionProxyManifest,
 } from '../data/collisionProxyManifests.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
+import { FLOOR_LAW_LOOSE_TYPES } from '../data/arenaFloorLaw.js';
 import { oneFeelContact } from '../data/swarmFeelProfile.js';
 import { isAnchoredPhysicalBody } from './physicalResponse.js';
 import { resolveCraftProportions } from './craftProportions.js';
@@ -503,6 +504,12 @@ export class Sg02DynamicBodyOwner {
     this._reboundEntityIds = new Set();
     this._sleepHeld = new Set();
     this._sleepReeled = new Set();
+    // FLOOR-GRAVITY-1: the arena's floor law (null in open space: Y locked, gravity 0, exactly
+    // the planar owner). setFloorLaw owns these four fields.
+    this._floorLaw = null;
+    this._floorLawKey = null;
+    this._floorStatic = null;
+    this._floorConversions = null;
     this._adoptedJoints = null;
     this._staticLayerVersion = null;
     this._frameOrigin = {
@@ -606,6 +613,7 @@ export class Sg02DynamicBodyOwner {
     this._frameOriginSeq = nseq;
     this._diagnostics.frameOriginSeq = nseq;
     this._reprojectAllBodiesToFrame();
+    if (this._floorStatic) this._placeFloorStatic();
     return true;
   }
 
@@ -1790,6 +1798,11 @@ export class Sg02DynamicBodyOwner {
       if (input.point) rec._playerOffCentreImpulsesCentred = (rec._playerOffCentreImpulsesCentred || 0) + 1;
       rec.body.applyImpulse(impulse, true);
     }
+    if (rec.floorBody === true && this._floorLaw && input.reason !== 'swarm_round_settle') {
+      // FLOOR-GRAVITY-1: a hit on a body sitting on the floor kicks it up as well as out (the
+      // floor takes the blast's downward half). Bounded, so nothing leaves the hall.
+      applyFloorLift(rec, impulse, this._floorLaw);
+    }
     if (evidenceBefore) observeAppliedImpulse(rec.entity, evidenceBefore, rec.body.linvel(), input.provenance, input.tick, input.reason);
     return true;
   }
@@ -1999,6 +2012,12 @@ export class Sg02DynamicBodyOwner {
     observeRelease(attachment.id, input.tick ?? this.tick, loadBreak ? 'break' : reason);
     this._removeAttachmentJoints(attachment);
     this.attachments.delete(attachment.id);
+    if (this._floorLaw) {
+      // FLOOR-GRAVITY-1: a body let go off a line leaves with a low loft, like any throw under
+      // gravity, so it flies to its mark instead of dropping onto the floor at the ship's feet.
+      if (attachment.target && attachment.target.floorBody === true) loftFloorBodyOnRelease(attachment.target, this._floorLaw);
+      if (attachment.owner && attachment.owner.floorBody === true) loftFloorBodyOnRelease(attachment.owner, this._floorLaw);
+    }
     return true;
   }
 
@@ -2270,7 +2289,7 @@ export class Sg02DynamicBodyOwner {
         continue;
       }
       this._readPostStepKinematics(rec);
-      this._applyStructuralGive(rec);
+      if (rec.floorBody !== true) this._applyStructuralGive(rec);
     }
     this._stepContactReceipts = null;
 
@@ -2310,9 +2329,10 @@ export class Sg02DynamicBodyOwner {
       // _wakeSleepingBody) skipped the post-step read; its scratch must be fresh before
       // _enforcePlane/_clampSpeed consult it, not residue from an earlier step.
       if (rec._postStepReadTick !== this.tick) this._readPostStepKinematics(rec);
-      const kinematics = this._enforcePlane(rec);
-      this._clampSpeed(rec, kinematics);
-      if (this._sleepReeled.has(rec)) this._canonicalizeManualSpringBody(rec, kinematics);
+      const floorBody = rec.floorBody === true;
+      const kinematics = floorBody ? this._floorKinematics(rec) : this._enforcePlane(rec);
+      if (!floorBody) this._clampSpeed(rec, kinematics);
+      if (!floorBody && this._sleepReeled.has(rec)) this._canonicalizeManualSpringBody(rec, kinematics);
       this._syncEntityFromKinematics(rec, kinematics);
       this._publishTelemetry(rec);
       // Contact wakes already invalidated the first verdict, and corrections and
@@ -2324,7 +2344,7 @@ export class Sg02DynamicBodyOwner {
         this._stampIslandSleep(rec, sleeping);
       }
     }
-    for (const rec of recoilRecords) this._syncEntityFromKinematics(rec, this._enforcePlane(rec));
+    for (const rec of recoilRecords) this._syncEntityFromKinematics(rec, rec.floorBody === true ? this._floorKinematics(rec) : this._enforcePlane(rec));
     preStepRecords.length = 0;
     if (sphOn) { sph.record('sg02.publish', nowNs() - sphT); }
     } catch (error) {
@@ -2437,7 +2457,7 @@ export class Sg02DynamicBodyOwner {
       }
     }
     for (const rec of this.dynamicRecords) {
-      const allow = mayRapierIslandSleep(rec.entity, rec.spec) && !held.has(rec)
+      const allow = (rec.floorBody === true || mayRapierIslandSleep(rec.entity, rec.spec)) && !held.has(rec)
         && !(rec.entity && rec.entity.flags && rec.entity.flags.noInterp);
       if (rec._sleepAllowed !== allow) {
         rec._sleepAllowed = allow;
@@ -2533,6 +2553,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   _captureExpectedKinematics(rec) {
+    if (rec.floorBody === true) return this._captureFloorExpected(rec);
     const v = rec.body.linvel();
     // A controlled body was sampled while its command torque was clamped, and queued yaw
     // impulses update that retained sample. Reusing it removes a second Rapier vector wrapper in
@@ -3358,7 +3379,8 @@ export class Sg02DynamicBodyOwner {
       : base.restitutionCombine === 'max' ? rules.Max
       : rules.Average);
     if (rec.body && typeof rec.body.setAngularDamping === 'function') {
-      rec.body.setAngularDamping(tumbling ? tumbleAngularDampingFor(rec) : base.angularDamping);
+      const damping = tumbling ? tumbleAngularDampingFor(rec) : base.angularDamping;
+      rec.body.setAngularDamping(rec.floorBody === true && this._floorLaw ? Math.max(damping, this._floorLaw.angularDamping) : damping);
     }
     for (const collider of rec.colliders) {
       if (typeof collider.setRestitution === 'function') collider.setRestitution(restitution);
@@ -3392,17 +3414,25 @@ export class Sg02DynamicBodyOwner {
     let proxyManifest;
     let poolGeo;
     let poolKey;
+    // FLOOR-GRAVITY-1: under an arena floor law a loose body is a free 3D rigid body that falls to
+    // the floor; a craft keeps its plane and grows a keel that reaches floor-level bodies.
+    const law = this._floorLaw;
+    let floorBody = false;
+    let keel = false;
     try {
       local = globalToFrame(entity.pos, this._frameOrigin, this._frameScratch);
       vel = vector3(entity.vel);
       yawRate = boundedYawRate(entity.angVel);
       material = contactMaterialFor(entity, spec);
       proxyManifest = proxyManifestForBody(entity, spec);
+      floorBody = law !== null && floorLawLooseEligible(law, entity, spec, material);
+      keel = law !== null && !floorBody && spec.dynamic === true && !material.ghost
+        && (entity.type === 'ship' || entity.type === 'drone');
     // The retired-body pool covers every single-collider dynamic mint, ghost or solid. A
     // pool hit skips the createRigidBody + createCollider WASM burst entirely; a pool miss
     // still mints, but only while the per-sync budget has room. Deferral returns BEFORE any
     // entity.pos writeback — the authored pose is retried with the next sync's nudge pass.
-      poolGeo = poolGeometryFor(entity, spec, proxyManifest, orchardPreparation);
+      poolGeo = floorBody || keel ? null : poolGeometryFor(entity, spec, proxyManifest, orchardPreparation);
       poolKey = poolGeo ? this._bodyPoolKey(entity, spec, material, poolGeo) : null;
     } catch (error) {
       // Nothing above has entered the native world. Unless the WASM module itself trapped,
@@ -3443,6 +3473,18 @@ export class Sg02DynamicBodyOwner {
     const globalZ = finite(entity.pos && entity.pos.z);
     let desc;
     try {
+      if (floorBody) {
+        desc = R.RigidBodyDesc.dynamic()
+          .setTranslation(posX, floorSpawnY(entity, law), posZ)
+          .setRotation(floorSpawnQuat(entity))
+          .setLinvel(vel.x, finite(vel.y), vel.z)
+          .setAngvel({ x: 0, y: -yawRate, z: 0 })
+          .setCcdEnabled(true)
+          .setCanSleep(true)
+          .setAngularDamping(law.angularDamping)
+          .setLinearDamping(law.linearDamping)
+          .setAdditionalMassProperties(spec.mass, vector3(spec.centerOfMass), floorBodyInertia(entity, spec), { x: 0, y: 0, z: 0, w: 1 });
+      } else {
       desc = (spec.dynamic ? R.RigidBodyDesc.dynamic() : entity.physicsBody?.anchorRecoil ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed())
         .setTranslation(posX, 0, posZ)
         .setRotation(quatFromYaw(finite(entity.rot)))
@@ -3464,6 +3506,7 @@ export class Sg02DynamicBodyOwner {
           { x: 1, y: spec.inertiaY, z: 1 },
           { x: 0, y: 0, z: 0, w: 1 },
         );
+      }
       }
     } catch (error) {
       // A desc can allocate binding-side storage, but it is not inserted into the world and
@@ -3502,13 +3545,16 @@ export class Sg02DynamicBodyOwner {
         if(recovery){recovery.body=body;recovery.bodyHandle=body.handle;}
         assertConstructionCurrent();
         let colliderDescs;
-        if (proxyManifest) {
+        if (floorBody) {
+          colliderDescs = [buildFloorBodyColliderDesc(this.RAPIER, entity, spec, material, law, this.captureContactImpacts)];
+        } else if (proxyManifest) {
           colliderDescs = buildCompoundProxyColliderDescs(this.RAPIER, entity, proxyManifest, material, spec, this.captureContactImpacts, this.world.integrationParameters);
         } else if (spec.shape === 'capsule' || (!spec.shape && (entity.type === 'ship' || entity.type === 'drone'))) {
           colliderDescs = [buildCraftCapsuleColliderDesc(this.RAPIER, entity, spec, material, this.captureContactImpacts)];
         } else {
           colliderDescs = [buildBallColliderDesc(this.RAPIER, spec, material, this.captureContactImpacts, entity)];
         }
+        if (keel) colliderDescs.push(buildKeelColliderDesc(this.RAPIER, entity, spec, material, law, this.captureContactImpacts));
         colliders = [];
         for (const colliderDesc of colliderDescs) {
           assertConstructionCurrent();
@@ -3535,7 +3581,7 @@ export class Sg02DynamicBodyOwner {
           body.setAdditionalMassProperties(
             spec.mass,
             vector3(spec.centerOfMass),
-            { x: 1, y: spec.inertiaY, z: 1 },
+            floorBody ? floorBodyInertia(entity, spec) : { x: 1, y: spec.inertiaY, z: 1 },
             { x: 0, y: 0, z: 0, w: 1 },
             true,
           );
@@ -3547,7 +3593,7 @@ export class Sg02DynamicBodyOwner {
       // Rapier sleep clears velocities. A minted body with authored spin must not be put to sleep
       // before its first solve: with s0BodySleep on, a spinning rock (a fracture shard, a thrown
       // payload) would lose its spin and hang in place. Only an exactly resting body starts asleep.
-      if (entity.physicsSleeping === true && mayRapierIslandSleep(entity, spec)
+      if (!floorBody && entity.physicsSleeping === true && mayRapierIslandSleep(entity, spec)
         && yawRate === 0
         && typeof body.sleep === 'function') {
         body.sleep();
@@ -3586,7 +3632,9 @@ export class Sg02DynamicBodyOwner {
       // capsules, centre points for balls/offset primitives). Captured at creation, then
       // updated in place when an explicitly articulated compound changes its local pose.
       coincidentSpines: orchardPreparation ? orchardFrameSpines(orchardPreparation) : colliders.map((owned) => coincidentSpineForCollider(owned)),
-      _createdCanSleep: spec.dynamic === true && mayRapierIslandSleep(entity, spec) === true,
+      _createdCanSleep: spec.dynamic === true && (floorBody || mayRapierIslandSleep(entity, spec) === true),
+      floorBody,
+      keel,
       _postStepSleepSkip: false,
       _postStepReadTick: -1,
       _poseLife: occupantGenerationOf(entity),
@@ -4275,7 +4323,8 @@ export class Sg02DynamicBodyOwner {
       // when the body can tunnel: it travels more than half its own radius in one fixed step
       // (hysteresis at a third, so a body near the line does not flip every step).
       const vel = entity && entity.vel;
-      const speed = vel ? Math.hypot(finite(vel.x), finite(vel.z)) : 0;
+      // A floor body also falls and bounces: its sweep test is its full 3D speed.
+      const speed = vel ? Math.hypot(finite(vel.x), rec.floorBody === true ? finite(vel.y) : 0, finite(vel.z)) : 0;
       const radius = Math.max(0.5, finite(entity && entity.radius, 1));
       const travel = speed * this.fixedDt;
       desired = rec.ccdEnabled ? travel >= radius / 3 : travel > radius / 2;
@@ -4504,23 +4553,29 @@ export class Sg02DynamicBodyOwner {
     const vx = finite(entity.vel && entity.vel.x);
     const vz = finite(entity.vel && entity.vel.z);
     const wy = boundedYawRate(entity.angVel);
+    // FLOOR-GRAVITY-1: a gameplay move of a floor body moves it across the floor; its height,
+    // attitude, fall and tumble stay the solver's.
+    const floorBody = rec.floorBody === true;
     _vecWriteScratch.x = resyncX;
-    _vecWriteScratch.y = 0;
+    _vecWriteScratch.y = floorBody ? finite(rec.body.translation().y) : 0;
     _vecWriteScratch.z = resyncZ;
     rec.body.setTranslation(_vecWriteScratch, true);
     rec._bodyPoseX = Math.fround(resyncX);
     rec._bodyPoseZ = Math.fround(resyncZ);
     if (rec.postStep) rec.postStep.pDirty = true;
-    rec.body.setRotation(quatFromYawInto(yaw, _quatWriteScratch), true);
+    if (!floorBody) rec.body.setRotation(quatFromYawInto(yaw, _quatWriteScratch), true);
     invalidatePreStepYaw(rec);
+    const vyKeep = floorBody ? finite(rec.body.linvel().y) : 0;
     _vecWriteScratch.x = vx;
-    _vecWriteScratch.y = 0;
+    _vecWriteScratch.y = vyKeep;
     _vecWriteScratch.z = vz;
     rec.body.setLinvel(_vecWriteScratch, true);
-    _vecWriteScratch.x = 0;
-    _vecWriteScratch.y = -wy;
-    _vecWriteScratch.z = 0;
-    rec.body.setAngvel(_vecWriteScratch, true);
+    if (!floorBody) {
+      _vecWriteScratch.x = 0;
+      _vecWriteScratch.y = -wy;
+      _vecWriteScratch.z = 0;
+      rec.body.setAngvel(_vecWriteScratch, true);
+    }
     if (typeof rec.body.wakeUp === 'function') rec.body.wakeUp();
     if (rec.entity) rec.entity.physicsSleeping = false;
     const kin = rec.kinematics || (rec.kinematics = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, wy: 0 });
@@ -4548,7 +4603,7 @@ export class Sg02DynamicBodyOwner {
       if (!rec.entity || !rec.body) continue;
       const local = globalToFrame(rec.entity.pos, this._frameOrigin, this._frameScratch);
       _vecWriteScratch.x = local.x;
-      _vecWriteScratch.y = 0;
+      _vecWriteScratch.y = rec.floorBody === true ? finite(rec.body.translation().y) : 0;
       _vecWriteScratch.z = local.z;
       rec.body.setTranslation(_vecWriteScratch, true);
       rec._bodyPoseX = Math.fround(local.x);
@@ -4701,6 +4756,192 @@ export class Sg02DynamicBodyOwner {
     return true;
   }
 
+  // ---- FLOOR-GRAVITY-1: the arena floor law -------------------------------------------------
+  // One law per arena (src/data/arenaFloorLaw.js). Null keeps the planar owner exactly as it was:
+  // world gravity 0, every body's Y locked, no floor. A law turns on world gravity (Y-locked
+  // bodies cannot feel it), lays a static floor slab under the hall, rebuilds loose bodies as free
+  // 3D bodies and gives every craft a keel down to the floor. Returns true when the law changed.
+  setFloorLaw(law) {
+    const next = law && Number.isFinite(law.gravity) && law.gravity > 0 && law.at
+      && Number.isFinite(law.at.x) && Number.isFinite(law.at.z) ? law : null;
+    const key = next ? [next.id, next.at.x, next.at.z, next.gravity].join('|') : null;
+    if (key === this._floorLawKey) {
+      if (next && (!this._floorStatic || this.world.getRigidBody(this._floorStatic.body.handle) !== this._floorStatic.body)) {
+        this._floorStatic = null;
+        this._buildFloorStatic();
+      }
+      if (this._floorConversions && this._floorConversions.size) this._convertFloorRecords();
+      return false;
+    }
+    this._floorLawKey = key;
+    this._floorLaw = next;
+    this.world.gravity = { x: 0, y: next ? -next.gravity : 0, z: 0 };
+    this._removeFloorStatic();
+    if (next) this._buildFloorStatic();
+    // Every record whose shape depends on the law converts: loose bodies are re-minted by the
+    // next sync (their mirrored pose and velocity carry over); craft gain or lose a keel in place.
+    const pending = this._floorConversions || (this._floorConversions = new Set());
+    for (const rec of this.records.values()) pending.add(rec);
+    this._convertFloorRecords();
+    return true;
+  }
+
+  floorLaw() { return this._floorLaw; }
+
+  _convertFloorRecords() {
+    const law = this._floorLaw;
+    for (const rec of Array.from(this._floorConversions)) {
+      const entity = rec.entity;
+      if (!entity || this.records.get(entity.id) !== rec) { this._floorConversions.delete(rec); continue; }
+      const material = contactMaterialFor(entity, rec.spec);
+      const wantFloor = law !== null && floorLawLooseEligible(law, entity, rec.spec, material);
+      const wantKeel = law !== null && !wantFloor && rec.spec.dynamic === true && !material.ghost
+        && (entity.type === 'ship' || entity.type === 'drone');
+      if ((rec.floorBody === true) !== wantFloor) {
+        // Re-mint as the other kind. A tethered body waits for its line to go (retried each step).
+        if (!wantFloor && entity.pos) entity.pos.y = 0;
+        if (this._removeRecord(entity.id, rec)) this._floorConversions.delete(rec);
+        continue;
+      }
+      if ((rec.keel === true) !== wantKeel) this._setRecordKeel(rec, wantKeel, material);
+      this._floorConversions.delete(rec);
+    }
+  }
+
+  _setRecordKeel(rec, on, material) {
+    const R = this.RAPIER;
+    if (on) {
+      const collider = this.world.createCollider(
+        buildKeelColliderDesc(R, rec.entity, rec.spec, material, this._floorLaw, this.captureContactImpacts), rec.body);
+      rec.colliders = Array.isArray(rec.colliders) && rec.colliders.length ? rec.colliders.concat([collider]) : [rec.collider, collider];
+      rec.coincidentSpines = rec.colliders.map((owned) => coincidentSpineForCollider(owned));
+      this._colliderOwners.set(collider.handle, { rec, collider });
+      rec.keel = true;
+      return;
+    }
+    const kept = [];
+    for (const collider of rec.colliders || []) {
+      if (((collider.collisionGroups() >>> 16) & COLLISION_GROUP_KEEL) !== 0) {
+        this._colliderOwners.delete(collider.handle);
+        this.world.removeCollider(collider, true);
+      } else kept.push(collider);
+    }
+    rec.colliders = kept;
+    rec.collider = kept[0] || rec.collider;
+    rec.coincidentSpines = kept.map((owned) => coincidentSpineForCollider(owned));
+    rec.keel = false;
+  }
+
+  _buildFloorStatic() {
+    const law = this._floorLaw;
+    if (!law) return;
+    const R = this.RAPIER;
+    const body = this.world.createRigidBody(R.RigidBodyDesc.fixed());
+    const halfX = positive(law.halfX, 2600) + 400;
+    const halfZ = positive(law.halfZ, 2000) + 400;
+    const depth = 60;
+    const desc = R.ColliderDesc.cuboid(halfX, depth, halfZ)
+      .setTranslation(0, law.floorTopY - depth, 0)
+      .setFriction(law.floorFriction)
+      .setFrictionCombineRule(R.CoefficientCombineRule.Multiply)
+      .setRestitution(law.restitution)
+      .setCollisionGroups((COLLISION_GROUP_FLOOR << 16) | COLLISION_GROUP_FLOOR_BODY);
+    const collider = this.world.createCollider(desc, body);
+    this._floorStatic = { body, collider };
+    this._placeFloorStatic();
+  }
+
+  _placeFloorStatic() {
+    const law = this._floorLaw;
+    const floor = this._floorStatic;
+    if (!law || !floor) return;
+    const local = globalToFrame(law.at, this._frameOrigin, this._frameScratch);
+    floor.body.setTranslation({ x: local.x, y: 0, z: local.z }, true);
+  }
+
+  _removeFloorStatic() {
+    const floor = this._floorStatic;
+    this._floorStatic = null;
+    if (!floor) return;
+    if (this.world.getRigidBody(floor.body.handle) === floor.body) this.world.removeRigidBody(floor.body);
+  }
+
+  _captureFloorExpected(rec) {
+    const v = rec.body.linvel();
+    const w = rec.body.angvel();
+    const p = rec.body.translation();
+    const e = rec.expected || (rec.expected = { vx: 0, vz: 0, wy: 0, x: 0, z: 0 });
+    const dt = this.fixedDt;
+    const mass = positive(rec.effectiveMass, rec.spec.mass);
+    e.vx = finite(v.x) + rec.controlForce.x / mass * dt;
+    e.vz = finite(v.z) + rec.controlForce.z / mass * dt;
+    e.wy = -finite(w.y);
+    e.yaw = wrapAngle(yawFromQuat(rec.body.rotation()) + e.wy * dt);
+    e.x = finite(p.x) + e.vx * dt;
+    e.z = finite(p.z) + e.vz * dt;
+    closePreStepAngular(rec);
+    closePreStepYaw(rec);
+  }
+
+  // The floor body's post-step publication: full 3D pose from the solver, no plane. The entity's
+  // rot stays its heading (gameplay reads x/z and heading); pos.y and quat carry the picture.
+  _floorKinematics(rec) {
+    const law = this._floorLaw;
+    const post = rec.postStep;
+    const p = post && post.pDirty !== true && rec._postStepReadTick === this.tick ? post.p : rec.body.translation();
+    const v = post && post.vDirty !== true ? post.v : rec.body.linvel();
+    const w = post && post.wDirty !== true ? post.w : rec.body.angvel();
+    const q = rec.body.rotation();
+    let vx = finite(v.x);
+    let vy = finite(v.y);
+    let vz = finite(v.z);
+    const ceiling = law ? law.maxSpeed : Infinity;
+    const speed = Math.hypot(vx, vy, vz);
+    if (speed > ceiling) {
+      const k = ceiling / speed;
+      vx *= k; vy *= k; vz *= k;
+      _vecWriteScratch.x = vx; _vecWriteScratch.y = vy; _vecWriteScratch.z = vz;
+      rec.body.setLinvel(_vecWriteScratch, true);
+    }
+    rec._bodyPoseX = p.x;
+    rec._bodyPoseZ = p.z;
+    invalidatePreStepYaw(rec);
+    const out = rec.kinematics || (rec.kinematics = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, wy: 0 });
+    out.x = finite(p.x);
+    out.z = finite(p.z);
+    out.vx = vx;
+    out.vz = vz;
+    out.yaw = wrapAngle(yawFromQuat(q));
+    out.wy = -finite(w.y) || 0;
+    const entity = rec.entity;
+    if (entity) {
+      const y = finite(p.y);
+      if (entity.pos) entity.pos.y = y;
+      if (entity.vel) entity.vel.y = vy;
+      const quat = entity.quat || (entity.quat = { x: 0, y: 0, z: 0, w: 1 });
+      quat.x = q.x; quat.y = q.y; quat.z = q.z; quat.w = q.w;
+      // A landing: the body was falling hard and the floor stopped it this step.
+      const prevVy = finite(rec._floorPrevVy);
+      if (law && prevVy < -law.landingMinSpeed && vy > prevVy * 0.4) {
+        const list = this._floorLandings || (this._floorLandings = []);
+        if (list.length < 32) {
+          list.push({ entityId: entity.id, type: entity.type, x: finite(entity.pos && entity.pos.x), z: finite(entity.pos && entity.pos.z),
+            y, speed: -prevVy, mass: positive(rec.effectiveMass, rec.spec.mass), radius: positive(rec.spec.radius, 1) });
+        }
+      }
+      rec._floorPrevVy = vy;
+    }
+    return out;
+  }
+
+  /** Landings since the last drain (FLOOR-GRAVITY-1): the presentation's dust, sparks and clang. */
+  drainFloorLandings() {
+    const list = this._floorLandings;
+    if (!list || !list.length) return null;
+    this._floorLandings = [];
+    return list;
+  }
+
   _applyBodyResponse(rec, response) {
     if (!rec || !rec.spec || !rec.spec.dynamic || !rec.body
       || typeof rec.body.setAdditionalMassProperties !== 'function') return false;
@@ -4715,7 +4956,7 @@ export class Sg02DynamicBodyOwner {
       rec.body.setAdditionalMassProperties(
         mass,
         vector3(rec.spec.centerOfMass),
-        { x: 1, y: inertiaY, z: 1 },
+        rec.floorBody === true ? floorBodyInertia(rec.entity, rec.spec, inertiaScale) : { x: 1, y: inertiaY, z: 1 },
         { x: 0, y: 0, z: 0, w: 1 },
         true,
       );
@@ -6295,6 +6536,145 @@ function buildBallColliderDesc(R, spec, material, captureContactImpacts = true, 
   }
   if (captureContactImpacts) configureContactEvents(R, colliderDesc, material);
   return colliderDesc;
+}
+
+// ---- FLOOR-GRAVITY-1 helpers ------------------------------------------------------------------
+// Collision groups the floor law adds. A loose body joins FLOOR_BODY and also meets the floor
+// slab and craft keels; a keel meets only floor bodies (craft-craft contact is unchanged); the
+// floor slab meets only floor bodies (craft fly in the plane above it).
+const COLLISION_GROUP_FLOOR_BODY = 0x0010;
+const COLLISION_GROUP_KEEL = 0x0020;
+const COLLISION_GROUP_FLOOR = 0x0040;
+// Rounded-box extents as a fraction of the body radius. A box settles flat on its face (a ball
+// rolls forever on a plane); rocks are near-cubic, hull wreckage and debris flat plates.
+const FLOOR_BOX_ROCK = Object.freeze({ hx: 0.78, hy: 0.8, hz: 0.86, border: 0.12 });
+const FLOOR_BOX_PLATE = Object.freeze({ hx: 0.82, hy: 0.34, hz: 0.56, border: 0.08 });
+// A hit lifts a floor body by this fraction of its horizontal kick, up to the ceiling (WU/s).
+const FLOOR_LIFT_FRACTION = 0.3;
+const FLOOR_LIFT_MAX = 150;
+
+function floorLawLooseEligible(law, entity, spec, material) {
+  if (!law || !entity || !spec || spec.dynamic !== true) return false;
+  if (!FLOOR_LAW_LOOSE_TYPES.has(entity.type)) return false;
+  if (material && material.ghost) return false;
+  if (spec.material === 'projectile' || spec.material === 'sensor') return false;
+  if (entity.isPlayer === true) return false;
+  if (claimsOrchardFrame(entity) || claimsOrchardPod(entity)) return false;
+  return true;
+}
+
+function floorBoxFor(entity) {
+  const type = entity && entity.type;
+  return type === 'wreck' || type === 'debris' ? FLOOR_BOX_PLATE : FLOOR_BOX_ROCK;
+}
+
+function floorBodyHalfExtents(entity, spec) {
+  const r = positive(spec && spec.radius, 1);
+  const box = floorBoxFor(entity);
+  return { hx: box.hx * r, hy: box.hy * r, hz: box.hz * r, border: box.border * r };
+}
+
+/** Principal inertia of the body's box, keeping the authored yaw inertia (gameplay-tuned spin). */
+function floorBodyInertia(entity, spec, inertiaScale = 1) {
+  const e = floorBodyHalfExtents(entity, spec);
+  const iy = positive(spec && spec.inertiaY, 1) * positive(inertiaScale, 1);
+  const boxY = e.hx * e.hx + e.hz * e.hz;
+  return {
+    x: iy * (e.hy * e.hy + e.hz * e.hz) / boxY,
+    y: iy,
+    z: iy * (e.hx * e.hx + e.hy * e.hy) / boxY,
+  };
+}
+
+/** Spawn height: a body keeps a known height; anything new starts in the ships' plane and falls. */
+function floorSpawnY(entity, law) {
+  const y = entity && entity.pos && entity.pos.y;
+  const floor = law.floorTopY;
+  if (!Number.isFinite(y) || y < floor || y > law.hoverY + 400) return law.hoverY;
+  return y;
+}
+
+function floorSpawnQuat(entity) {
+  const q = entity && entity.quat;
+  if (q && [q.x, q.y, q.z, q.w].every(Number.isFinite)) {
+    const n = Math.hypot(q.x, q.y, q.z, q.w);
+    if (n > 0.5) return { x: q.x / n, y: q.y / n, z: q.z / n, w: q.w / n };
+  }
+  return quatFromYaw(finite(entity && entity.rot));
+}
+
+function floorLawCollisionGroups(entity, spec, material) {
+  const base = computeCollisionGroups(entity, spec, material);
+  const member = ((base >>> 16) & 0xffff) | COLLISION_GROUP_FLOOR_BODY;
+  const filter = (base & 0xffff) | COLLISION_GROUP_FLOOR_BODY | COLLISION_GROUP_KEEL | COLLISION_GROUP_FLOOR;
+  return (member << 16) | filter;
+}
+
+function buildFloorBodyColliderDesc(R, entity, spec, material, law, captureContactImpacts = true) {
+  const e = floorBodyHalfExtents(entity, spec);
+  const desc = R.ColliderDesc.roundCuboid(
+    Math.max(0.05, e.hx - e.border), Math.max(0.05, e.hy - e.border), Math.max(0.05, e.hz - e.border), e.border)
+    .setDensity(0);
+  applyColliderContactMaterial(R, desc, material);
+  // Body-body and body-floor contacts carry Coulomb friction (Multiply: body x body, body x floor);
+  // a craft's hull and keel are frictionless, so ship-on-rock contact is unchanged.
+  desc.setFriction(law.bodyFriction);
+  desc.setFrictionCombineRule(R.CoefficientCombineRule.Multiply);
+  desc.setCollisionGroups(floorLawCollisionGroups(entity, spec, material));
+  if (captureContactImpacts) configureContactEvents(R, desc, material);
+  return desc;
+}
+
+/**
+ * A hovering craft's reach down to the floor: a box under the hull's footprint from the floor to
+ * the flight plane. It meets only loose floor bodies, so a crate on the floor still smashes into a
+ * ship and a skidding slab still hits, while craft-craft contact keeps the hull alone.
+ */
+function buildKeelColliderDesc(R, entity, spec, material, law, captureContactImpacts = true) {
+  const proportions = resolveCraftProportions(entity, spec);
+  const R_ref = positive(spec && spec.radius, positive(entity && entity.radius, 14));
+  const length = Math.max(0.1, positive(proportions && proportions.length, 1.35) * R_ref);
+  const halfWidth = Math.max(0.1, positive(proportions && proportions.halfWidth, 0.42) * R_ref);
+  const com = (spec && spec.centerOfMass) || {};
+  const top = law.hoverY;
+  const bottom = law.floorTopY + 0.5;
+  const half = Math.max(0.5, (top - bottom) * 0.5);
+  const desc = R.ColliderDesc.cuboid(length * 0.5, half, halfWidth)
+    .setTranslation(finite(com.x, 0), (bottom + top) * 0.5 - law.hoverY, finite(com.z, 0))
+    .setDensity(0)
+    .setFriction(0)
+    .setFrictionCombineRule(R.CoefficientCombineRule.Min)
+    .setRestitution(finite(material && material.restitution, 0.2))
+    .setCollisionGroups((COLLISION_GROUP_KEEL << 16) | COLLISION_GROUP_FLOOR_BODY);
+  if (captureContactImpacts) configureContactEvents(R, desc, material);
+  return desc;
+}
+
+function loftFloorBodyOnRelease(rec, law) {
+  if (!rec || !rec.body) return;
+  const v = rec.body.linvel();
+  const planar = Math.hypot(finite(v.x), finite(v.z));
+  if (!(planar >= 25)) return;
+  const loft = Math.min(positive(law.throwLoft, 60), planar * FLOOR_LIFT_FRACTION);
+  if (finite(v.y) >= loft) return;
+  _vecWriteScratch.x = finite(v.x);
+  _vecWriteScratch.y = loft;
+  _vecWriteScratch.z = finite(v.z);
+  rec.body.setLinvel(_vecWriteScratch, true);
+}
+
+function applyFloorLift(rec, impulse, law) {
+  const mass = positive(rec.effectiveMass, rec.spec && rec.spec.mass);
+  if (!(mass > 0)) return;
+  const kick = Math.hypot(finite(impulse && impulse.x), finite(impulse && impulse.z)) / mass;
+  if (!(kick > 1)) return;
+  const v = rec.body.linvel();
+  const lift = Math.min(FLOOR_LIFT_MAX, kick * FLOOR_LIFT_FRACTION);
+  if (finite(v.y) >= lift) return;
+  _vecWriteScratch.x = 0;
+  _vecWriteScratch.y = (lift - Math.max(0, finite(v.y))) * mass;
+  _vecWriteScratch.z = 0;
+  rec.body.applyImpulse(_vecWriteScratch, true);
 }
 
 // Compound planar collision proxies (PQ-008 / SF-08 → F18). Manifest primitives are authored in

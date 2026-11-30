@@ -1,0 +1,263 @@
+// FLOOR-GRAVITY-1 — the Foundry's floor law, measured against the owner's no-jank bar.
+//
+// Real SG-02 owner, real Rapier, the law's own numbers (src/data/arenaFloorLaw.js). Each test is
+// one item of the packet's bar; the measured numbers print as diagnostics for the receipt.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
+import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
+
+const DT = 1 / 60;
+const LAW = Object.freeze({ ...FOUNDRY_FLOOR_LAW, at: { x: 0, z: 0 }, halfX: 2600, halfZ: 2000 });
+const FLOOR = LAW.floorTopY;
+
+function rock(id, r, x, z, extra = {}) {
+  const mass = Math.max(1, Math.round(0.25 * r * r * r));
+  return {
+    id, type: 'asteroid', alive: true, radius: r, mass,
+    pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0,
+    physicsBody: { schemaVersion: 1, radius: r, mass, inertiaY: 0.4 * mass * r * r, dynamic: true, ccd: true, revision: 0 },
+    data: {}, ...extra,
+  };
+}
+
+function ship(id, x, z, extra = {}) {
+  const radius = 14;
+  const mass = 24;
+  return {
+    id, type: 'ship', alive: true, radius, mass, combatSpeed: 200, maxSpeed: 400,
+    pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0,
+    physicsBody: { schemaVersion: 1, radius, mass, inertiaY: 48, dynamic: true, ccd: true, revision: 0 },
+    data: { defId: 'ship_kestrel' }, ...extra,
+  };
+}
+
+function wall(id, x, z, hx, hz) {
+  const radius = Math.hypot(hx, hz);
+  return {
+    id, type: 'station', alive: true, radius, mass: 1e6, pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0,
+    physicsBody: {
+      schemaVersion: 1, radius, mass: 1e6, inertiaY: 1e6, dynamic: false, ccd: false, revision: 0,
+      collisionProxyManifest: {
+        schemaVersion: 1, id: `test:wall:${hx}:${hz}`, referenceRadius: 'radius',
+        flags: { collides: true, renderable: false, targetable: false, radarVisible: false },
+        primitives: [{ kind: 'obb', id: 'body', x: 0, z: 0, angleDeg: 0, hx: hx / radius, hz: hz / radius }],
+      },
+    },
+    data: {},
+  };
+}
+
+async function world(entities, law = LAW) {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
+  owner.setFloorLaw(law);
+  owner.syncFromEntities(entities);
+  return owner;
+}
+
+function run(owner, entities, seconds, each = null) {
+  const steps = Math.round(seconds / DT);
+  for (let i = 0; i < steps; i++) {
+    owner.syncFromEntities(entities);
+    owner.step(DT);
+    if (each) each(i, (i + 1) * DT);
+  }
+}
+
+const halfHeight = (r) => 0.8 * r;
+
+test('law off: no floor, no gravity, every body stays in the plane', async () => {
+  const r = rock(1, 10, 0, 0);
+  const owner = await world([r], null);
+  try {
+    assert.equal(owner.world.gravity.y, 0);
+    run(owner, [r], 1);
+    assert.equal(owner.records.get(1).floorBody, false);
+    assert.equal(r.pos.y ?? 0, 0);
+  } finally { owner.dispose(); }
+});
+
+test('bodies at rest are AT REST: land, no jitter, no sinking, asleep within ~2 s of settling', async (t) => {
+  const radii = [6, 12, 20, 26];
+  const rocks = radii.map((r, i) => rock(10 + i, r, i * 120, 0));
+  const owner = await world(rocks);
+  try {
+    const land = new Map(); const sleep = new Map(); const ys = new Map();
+    run(owner, rocks, 6, (i, t) => {
+      for (const e of rocks) {
+        const v = Math.hypot(e.vel.x, e.vel.y ?? 0, e.vel.z);
+        if (!land.has(e.id) && (e.pos.y ?? 0) < -1 && Math.abs(e.vel.y ?? 0) < 1) land.set(e.id, t);
+        if (!sleep.has(e.id) && e.physicsSleeping === true) sleep.set(e.id, t);
+        if (t > 5) (ys.get(e.id) || ys.set(e.id, []).get(e.id)).push(e.pos.y);
+        if (t > 5) assert.ok(v < 0.05, `rock ${e.id} still moving at ${v} WU/s at t=${t.toFixed(2)}`);
+      }
+    });
+    const rows = [];
+    for (const e of rocks) {
+      const y = ys.get(e.id);
+      const jitter = Math.max(...y) - Math.min(...y);
+      const bottom = e.pos.y - halfHeight(e.radius);
+      const settleToSleep = sleep.get(e.id) - land.get(e.id);
+      rows.push({ r: e.radius, landed: +land.get(e.id).toFixed(2), asleep: +sleep.get(e.id).toFixed(2), settleToSleep: +settleToSleep.toFixed(2), jitter, sinkWU: +(FLOOR - bottom).toFixed(3) });
+      assert.ok(land.has(e.id), `rock r=${e.radius} never landed`);
+      assert.ok(sleep.has(e.id), `rock r=${e.radius} never slept`);
+      assert.ok(settleToSleep <= 2.6, `rock r=${e.radius} slept ${settleToSleep.toFixed(2)} s after landing`);
+      assert.ok(jitter < 1e-3, `rock r=${e.radius} jittered ${jitter} WU at rest`);
+      assert.ok(Math.abs(FLOOR - bottom) < 0.25, `rock r=${e.radius} rests ${(FLOOR - bottom).toFixed(2)} WU into the floor`);
+    }
+    t.diagnostic(`rest ${JSON.stringify(rows)}`);
+  } finally { owner.dispose(); }
+});
+
+test('nothing rolls or spins forever, nothing slides like ice: a shoved slab stops like steel on steel', async (t) => {
+  const a = rock(20, 12, 0, 0);
+  const b = rock(21, 12, 0, 300);
+  const owner = await world([a, b]);
+  try {
+    run(owner, [a, b], 1.5);
+    queuePhysicsImpulse(a, { x: 100 * a.mass, z: 0 });                 // a 100 WU/s shove
+    owner.records.get(21).body.setAngvel({ x: 9, y: 6, z: 4 }, true);  // a hard spin
+    const x0 = a.pos.x;
+    let stopT = null; let spinT = null;
+    run(owner, [a, b], 8, (i, t) => {
+      if (stopT == null && t > 0.2 && Math.hypot(a.vel.x, a.vel.z) < 0.5) stopT = t;
+      const w = owner.records.get(21).body.angvel();
+      if (spinT == null && Math.hypot(w.x, w.y, w.z) < 0.05) spinT = t;
+    });
+    const skid = a.pos.x - x0;
+    t.diagnostic(`skid from 100 WU/s: ${skid.toFixed(1)} WU in ${stopT?.toFixed(2)} s; spin 11.7 rad/s stops in ${spinT?.toFixed(2)} s`);
+    assert.ok(stopT != null && stopT < 2.5, `shoved slab still sliding after ${stopT} s (ice)`);
+    assert.ok(skid > 20 && skid < 150, `skid ${skid} WU`);
+    assert.ok(spinT != null && spinT < 6, `spin lasted ${spinT} s`);
+  } finally { owner.dispose(); }
+});
+
+test('no tunnelling at the extremes: a max blast into a wall and a slam into the floor', async (t) => {
+  const w = wall(30, 400, 0, 24, 160);
+  const fast = rock(31, 6, 0, 0);
+  const owner = await world([w, fast]);
+  try {
+    run(owner, [w, fast], 1);
+    queuePhysicsImpulse(fast, { x: 4000 * fast.mass, z: 0 });         // 4000 WU/s, far past any weapon
+    let maxX = -Infinity; let minBottom = Infinity;
+    run(owner, [w, fast], 3, () => {
+      maxX = Math.max(maxX, fast.pos.x);
+      minBottom = Math.min(minBottom, fast.pos.y - halfHeight(6));
+    });
+    const face = 400 - 24;
+    t.diagnostic(`wall face x=${face}, deepest x=${maxX.toFixed(2)}; floor ${FLOOR}, lowest bottom ${minBottom.toFixed(2)}`);
+    assert.ok(maxX < face, `body crossed the wall face (x=${maxX})`);
+    assert.ok(fast.pos.x < face, 'body ended past the wall');
+    assert.ok(minBottom > FLOOR - 1, `body went through the floor (${minBottom})`);
+  } finally { owner.dispose(); }
+});
+
+test('a body dropped hard onto the floor stays above it (max-speed slam)', async (t) => {
+  const r = rock(40, 6, 0, 0);
+  r.vel.y = -4000;
+  const owner = await world([r]);
+  try {
+    let minBottom = Infinity;
+    run(owner, [r], 2, () => { minBottom = Math.min(minBottom, r.pos.y - halfHeight(6)); });
+    t.diagnostic(`4000 WU/s slam: lowest bottom ${minBottom.toFixed(2)} vs floor ${FLOOR}`);
+    assert.ok(minBottom > FLOOR - 1);
+  } finally { owner.dispose(); }
+});
+
+test('a crate on the floor still smashes into a hovering ship (the keel)', async (t) => {
+  const crate = rock(50, 6, 0, 0);
+  const hull = ship(51, -120, 0);
+  const owner = await world([crate, hull]);
+  try {
+    run(owner, [crate, hull], 2);
+    assert.ok(crate.pos.y < -15, `crate should rest on the floor (y=${crate.pos.y})`);
+    owner.records.get(51).body.setLinvel({ x: 160, y: 0, z: 0 }, true);
+    let hit = false;
+    run(owner, [crate, hull], 1.5, () => {
+      for (const c of owner.drainContactImpacts()) if ((c.aId === 50 && c.bId === 51) || (c.aId === 51 && c.bId === 50)) hit = true;
+    });
+    t.diagnostic(`crate pushed to ${Math.hypot(crate.pos.x, crate.pos.z).toFixed(1)} WU, contact receipt ${hit}`);
+    assert.ok(hit, 'no contact receipt between the ship and the floor crate');
+    assert.ok(Math.hypot(crate.pos.x, crate.pos.z) > 20, 'the crate did not move');
+  } finally { owner.dispose(); }
+});
+
+async function throwAt(law, speed, distance) {
+  // A rope throw is a release: the body rides the line at the swing's speed, then the line is cut.
+  const thrown = rock(60, 10, 0, 0);
+  const holder = ship(62, -60, 0);
+  const target = ship(61, distance, 0);
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
+  try {
+    owner.setFloorLaw(law);
+    owner.syncFromEntities([thrown, holder, target]);
+    owner.step(DT);
+    const made = owner.createAttachment({ attachmentId: 'throw', ownerId: 62, targetId: 60, defId: 'tether_standard',
+      sourceWorld: { x: -60, z: 0 }, targetWorld: { x: 0, z: 0 }, restLength: 60 });
+    assert.ok(made, 'line attached');
+    owner.records.get(60).body.setLinvel({ x: speed, y: 0, z: 0 }, true);
+    thrown.vel.x = speed;
+    assert.ok(owner.cutAttachment({ attachmentId: 'throw', reason: 'tether_cut' }), 'line cut');
+    let arrival = null;
+    let apex = -Infinity;
+    const reach = 10 + 14;
+    run(owner, [thrown, holder, target], 4, (i, t) => {
+      if (arrival) return;
+      apex = Math.max(apex, thrown.pos.y ?? 0);
+      if (target.pos.x - thrown.pos.x <= reach + 6) arrival = { t, speed: Math.hypot(thrown.vel.x, thrown.vel.z), apex };
+    });
+    return arrival;
+  } finally { owner.dispose(); }
+}
+
+test('throws still work as weapons: speed at the target, law vs zero-g', async (t) => {
+  const rows = [];
+  for (const speed of [200, 350, 500]) {
+    for (const distance of [160, 240, 300]) {
+      const zeroG = await throwAt(null, speed, distance);
+      const floor = await throwAt(LAW, speed, distance);
+      rows.push({ speed, distance, zeroG: zeroG && +zeroG.speed.toFixed(0), floor: floor && +floor.speed.toFixed(0),
+        frac: floor && zeroG ? +(floor.speed / zeroG.speed).toFixed(2) : 0, apex: floor && +floor.apex.toFixed(1) });
+    }
+  }
+  t.diagnostic(`throw ${JSON.stringify(rows)}`);
+  for (const row of rows) {
+    assert.ok(row.floor != null, `throw ${row.speed} WU/s never reached ${row.distance} WU`);
+    // The arc never clears a hovering hull's top (hull half-height ~6 WU, rock half-height 8 WU).
+    assert.ok(row.apex - 8 < 6, `throw ${row.speed} WU/s sails over the target (apex ${row.apex})`);
+  }
+});
+
+test('a pile settles and stays put: no explosion, no creep, all asleep', async (t) => {
+  const pile = [];
+  for (let i = 0; i < 12; i++) pile.push(rock(70 + i, 8 + (i % 3) * 3, (i % 4) * 16, Math.floor(i / 4) * 16 + (i % 2) * 4));
+  for (const [i, e] of pile.entries()) e.pos.y = -6 + Math.floor(i / 4) * 22;
+  const owner = await world(pile);
+  try {
+    let maxSpeed = 0;
+    run(owner, pile, 4, () => { for (const e of pile) maxSpeed = Math.max(maxSpeed, Math.hypot(e.vel.x, e.vel.y ?? 0, e.vel.z)); });
+    const before = pile.map((e) => ({ x: e.pos.x, y: e.pos.y, z: e.pos.z }));
+    run(owner, pile, 6);
+    const creep = Math.max(...pile.map((e, i) => Math.hypot(e.pos.x - before[i].x, e.pos.y - before[i].y, e.pos.z - before[i].z)));
+    const asleep = pile.filter((e) => e.physicsSleeping === true).length;
+    t.diagnostic(`pile: peak speed while settling ${maxSpeed.toFixed(1)} WU/s, creep 4-10 s ${creep.toFixed(3)} WU, asleep ${asleep}/12`);
+    assert.ok(maxSpeed < 400, `pile exploded (${maxSpeed} WU/s)`);
+    assert.ok(creep < 0.5, `pile crept ${creep} WU`);
+    assert.equal(asleep, 12);
+  } finally { owner.dispose(); }
+});
+
+test('a wreck spawned at hover height crashes to the floor and reports the landing', async (t) => {
+  const wreck = rock(90, 16, 0, 0, { type: 'wreck' });
+  wreck.vel.x = 60;
+  const owner = await world([wreck]);
+  try {
+    const landings = [];
+    run(owner, [wreck], 3, () => { const l = owner.drainFloorLandings(); if (l) landings.push(...l); });
+    t.diagnostic(`wreck landings ${JSON.stringify(landings.map((l) => ({ speed: +l.speed.toFixed(0), y: +l.y.toFixed(1) })))} rest y ${wreck.pos.y.toFixed(2)}`);
+    assert.ok(landings.length >= 1, 'no landing reported');
+    assert.ok(Math.abs(wreck.pos.y - 0.34 * 16 - FLOOR) < 0.3, `wreck rests at ${wreck.pos.y}`);
+  } finally { owner.dispose(); }
+});
