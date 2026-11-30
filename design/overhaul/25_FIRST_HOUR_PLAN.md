@@ -53,8 +53,10 @@ gates, startup residency, instance pools, LOD) — four can hide the same object
 - B3 ☐ BIND-3 matched A/B on the gate (landed 8a34455b9a; claimed ~2.5 ms, unmeasured pair).
 - B4 ☐ HUD native cost (~6.5 ms/frame browser style/layout/paint): contact rows and instruments write only on
   change at fixed rates; move remaining per-frame movers to the marker canvas.
-- B5 ☐ Sim worst step 29–38 ms ⇒ world pace 0.93–0.97: attribute the spikes, stagger AI cohorts, share spatial
-  queries (doc 23 R9).
+- B5 ◐ SIM-COST-1 (deepseek, queued): world pace tracks machine load, not a commit (same commit 0.967 and 0.92):
+  worker step p50 13–15 ms of the 16.7 ms slot sheds steps under any load. Profile (swarm6): physics 37 %
+  (worldStep, impacts fan-out, projectile sweep), tactical AI 31 % (think ~1.4 ms/hull already phased ×3,
+  sensorBatch), fields 11 %. Target −30 % step p50, hash unchanged.
 - B6 ☐ First 10 s after the veil: profile the 1–2 s early-fight freeze (doc 23 R3).
 - B7 ☐ Memory 5.3 GB: drop detached texture records (packageCpuDetach.js:633–690 leak), release CPU copies after
   upload, census the biggest buckets (paging is the suspected 1–4 s frame cause).
@@ -83,8 +85,9 @@ gates, startup residency, instance pools, LOD) — four can hide the same object
 - D6 ☐ Shove / Bomb / Pin reworks accepted at real frame rate.
 - D7 ☐ Camera framing and player-ship findability at 50 bodies (the density test) — Foundry reads as flat blocks.
 - D8 ☐ Run over → Again → next run, five times: no leak, no stall, no stale state (wave-stock hold fix live).
-- D9 ◐ SWARM-SURVIVE-1 (wonder) — BLOCKER: newcomers die in 18–35 s on Easy (rim hits 150+ dmg at boost, shield
-  100→43 in 9 s idle, round 2 after 17 s).
+- D9 ☑ SWARM-SURVIVE-1 (deepseek, 765e08551b): player wall law (bites above 150 WU/s, capped 20/30/40/50 % hull by
+  stake, bounce); Easy rounds 1–3 incoming ×0.35/0.55/0.75; pilot harm held each round until the first act (room
+  teeth exempt). Idle pilot dead 27 s → whole at 45 s; crude bot 30 s → 80 s. Hash unchanged, playable 18/18.
 - D10 ☐ Teaching order: round 1 asks for the Line before a shot is fired; Wasps are 40 px slivers; F gave "NO BODY
   AIMED" with the cursor on a Wasp. Shoot first, then the Line on something big.
 
