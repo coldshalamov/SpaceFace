@@ -1,46 +1,59 @@
-# FLOOR-GRAVITY-1 — things fall to the floor in the Foundry (a reusable per-arena gravity law)
+# FLOOR-GRAVITY-1 — things fall to the Foundry floor with REAL rigid-body physics (a reusable per-arena law)
 
-Seat: the FOUNDRY-HALL-1 builder (continue with its context) or Devin. Runs AFTER FOUNDRY-HALL-1 lands. Files: a new
-sim module for the law and the height channel (src/systems/ or src/sim/), the arena law declaration (src/data/ —
-Foundry on, every space arena off), the impulse/throw/explosion/slam seams that pop a body (src/combat/impulseKernel.js,
-src/systems/survivalArena.js), the wreck spawn on a ship kill, the presented pose for loose bodies (snapshot/pose table:
-find the one owner; small Edit-tool hunks in src/render/renderer.js only — other lanes edit it), a floor contact-shadow
-layer (instanced, one draw), the landing effect + sound cue, plus tests.
+Seat: the FOUNDRY-HALL-1 builder (continue with its context) or Devin. Runs AFTER FOUNDRY-HALL-1 lands. Files: the
+physics owner (src/core/sg02DynamicBodyOwner.js — world, body build `enabledTranslations(true, false, true)` ~:3435,
+colliders), src/core/physicsAuthority.js, the pose transport worker → main for loose bodies (src/core/simPoseTable.js and
+its reader; find the one owner of presented pose; small Edit-tool hunks in src/render/renderer.js only — other lanes edit
+it), the arena law declaration (src/data/), the wreck spawn on a ship kill, a floor contact-shadow layer (instanced, one
+draw), the landing effect + sound cue, plus tests.
 
 ## The owner's words (2026-11-30)
-"It would even be cool ... if the foundry level wasn't as much zero g. Obviously the ships are zero G but it wouldn't look
-out of place if you blasted things and they fell back down to the floor, especially when there's machines and conveyor
-belts already which don't make sense in zero G ... flying things are hovering ... if there was a way to make that level
-or perhaps other levels in which we want it to be downward gravity, we could reuse those systems if we have levels where
-we go down to a planet ... Foundry can be a good introduction to that."
+"It would even be cool ... if the foundry level wasn't as much zero g. Obviously the ships are zero G but it wouldn't
+look out of place if you blasted things and they fell back down to the floor, especially when there's machines and
+conveyor belts ... we could reuse those systems if we have levels where we go down to a planet ... Foundry can be a good
+introduction to that." Then: **"It can't be janky physics though, this game is entirely based on physics and using
+physics to one's advantage in combat, so we can't do janky physics that isn't satisfying in that context."**
 
-## Design (lead) — keep the physics core, add height
-- **One law, per arena:** `floor: { gravity, floorTopY, restitution, slideFriction, popPerImpulse, hoverHeight }` on the
-  arena/sector physical-law data. Foundry has it; space arenas do not (zero-g stays exactly as today there). Planet
-  surfaces will reuse the same law later — no Foundry-specific code paths in the law itself.
-- **Collisions stay planar.** The Rapier world keeps colliding on the play plane, so throws, slams, banks and "the room
-  is a weapon" behave as today. Height is an extra channel, not a 3D physics world.
-- **Loose non-flying bodies** (crates, ore, slag, rocks, wrecks/hulks, cargo) carry height `h` and vertical speed `vh`
-  in a compact table (typed arrays keyed by entity slot; zero allocation per step). A big impulse (weapon hit, slam,
-  explosion, throw release) pops `vh` up in proportion to the impulse; gravity pulls it down; landing bounces with
-  restitution, emits one `floor:landed` fact (position, speed, mass) and takes planar speed loss. Grounded bodies get
-  floor friction so they slide to a stop instead of drifting forever; airborne bodies have none (a thrown crate still
-  flies its full throw, then lands and skids).
-- **Ships hover** on antigrav (no change to flight). A killed ship's wreck spawns at hover height and falls: a crash
-  landing (sparks, clang, dust) — the payoff moment.
-- **Presentation:** each loose body drawn at floorTopY + its own half-height + h; ships at the hover height; a soft
-  contact shadow on the floor under every body, sized/softened by height (the depth cue that sells it — one instanced
-  draw, no shadow maps needed); landing dust + clang scaled by mass and speed. All on the one world clock (presented
-  with the same interpolation as planar position — no separate timer).
-- **Deterministic:** state.simTime / fixed step only; the 47-A golden (Adventure, zero-g) must not move.
+## Design (lead): real physics, no fake height layer
+The sim already runs Rapier **3D** (`@dimforge/rapier3d-compat`) with world gravity 0 and every body's Y translation
+locked. A fake visual height on a planar body would show a crate flying over a ship while still colliding with it —
+exactly the jank the owner forbids. So: **what you see is what collides.**
+- **One law per arena:** `floor: { gravity, floorTopY, hoverY, restitution, friction, ... }` on the arena/sector physics
+  data. Foundry on; every space arena off and **bit-identical to today** (Y locked, gravity 0). Planet surfaces reuse it.
+- **Floor:** a static floor collider at `floorTopY` (FOUNDRY-HALL-1 exports the constant), plus the hall walls as
+  colliders tall enough that nothing escapes over them.
+- **Loose non-flying bodies** (crates, ore, slag, rocks, wrecks/hulks, cargo): Y translation and full rotation enabled,
+  gravity applied (world gravity with gravityScale 0 on ships, or per-body gravityScale), collider shapes that SETTLE
+  (convex hulls / cuboids — a pure ball rolls forever on a plane), tuned friction/restitution, angular damping, sleep
+  thresholds, CCD on fast bodies so a full-power blast or throw never tunnels the floor or a wall.
+- **Ships hover:** Y locked at `hoverY`, no gravity, colliders whose vertical extent reaches the floor-level bodies, so
+  a crate resting on the floor still smashes into a ship and a thrown slab still hits. Something flying above a ship's
+  top genuinely passes over it. A killed ship's wreck becomes a loose dynamic body at hover height and CRASHES onto the
+  floor (sparks, clang, dust) — the payoff moment.
+- **Gameplay systems that read x/z only** (tether latch, fields, AI sensors, damage reach, room kills) keep working on
+  the projected position; check each for a case where height matters (e.g. latching a body flying overhead is fine; a
+  room-kill slam must still count when the body hits a wall in mid-air).
+- **Presentation:** loose bodies need y + full quaternion in the pose transport (zero-allocation, same interpolation and
+  world clock as x/z — no second timer). A soft contact shadow under every body sized by height (one instanced draw).
+- **Deterministic:** fixed step, state.rng only. The 47-A golden (Adventure, zero-g) must not move.
+
+## The "not janky" bar (all must hold, measured, before the law is ON for players)
+- Bodies at rest are AT REST: no visible jitter, no sinking into the floor; they sleep within ~2 s of settling.
+- Nothing rolls or spins forever; nothing slides like ice — a skid reads as heavy steel on a steel floor.
+- No tunnelling: a max-power weapon blast, a max-speed throw and a boost slam never push a body through the floor or a
+  wall (test it at the extremes).
+- Throws still work as weapons: a thrown body still reaches and damages a target at the old throw distance (±10 %);
+  room kills (wall slams) still count and still pay 2.5×.
+- Stacks/piles don't explode or creep; conveyors carry bodies resting on them smoothly.
+- Frame cost: physics step in swarm6 no worse than +10 % (`node scripts/bench-sim-fight.mjs --scene=swarm6 --profile`).
+If any item fails before tomorrow 15:00 ET, leave the law OFF for the Foundry (the hall ships zero-g) and report what
+failed. Never ship a janky version.
 
 ## Check (all required)
-- Focused tests: law off ⇒ bit-identical behaviour to today (hash a short Swarm run in a space arena before/after);
-  law on ⇒ a popped crate rises, lands, bounces less each time, skids to rest; a thrown body still travels its throw
-  distance (±10 %); a killed ship's wreck lands; zero allocation per step in the height table.
+- Focused tests for each bar item + law-off ⇒ identical hash for a short Swarm run in a space arena.
 - `npm run check:sim` unchanged. `node scripts/check-swarm-causality.mjs --waves=3 --seconds=30` passes.
-- LOOK: a Foundry capture through the lock (`node scripts/fleet/game-lock.mjs run -- node scripts/probe-owner-baseline.mjs --capture=swarm --minutes=2 --out=<run>/probe`)
+- LOOK: Foundry capture through the lock (`node scripts/fleet/game-lock.mjs run -- node scripts/probe-owner-baseline.mjs --capture=swarm --minutes=2 --out=<run>/probe`)
   and `npm run check:backend` (takes the lock itself): open frames of a blast popping debris, a wreck crashing down,
-  shadows under hovering ships, bodies at rest on the floor. Describe each in the receipt.
+  bodies at rest, a throw hitting a ship, shadows. Describe each in the receipt.
 - Gate budgets no worse (cbP50 22.2 ± 3.3, programsOnGlass 0, standIns 0). Playable 18/18.
 - Commit by exact paths.
