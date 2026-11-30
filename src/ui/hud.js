@@ -151,6 +151,7 @@ import { verbChipKey } from './controlPrompts.js';
 import { taughtLatchKey } from '../onboarding/verbSpeech.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { requestUiFrame } from './uiFrameClock.js';
+import { createMarkerCanvas, drawFlightMarkers } from './markerCanvas.js';
 
 
 // ---- Aerospace Optical G-Lag & G-LOC simulation helpers (Blueprint Category D) ----
@@ -2413,6 +2414,9 @@ export function createHud(ctx, alerts) {
     return unsubscribe;
   };
   root.innerHTML = '';
+  const sharedMarkerCanvas = ctx.markerCanvas || null;
+  const markerCanvas = sharedMarkerCanvas || createMarkerCanvas(root);
+  const ownsMarkerCanvas = !sharedMarkerCanvas && !!markerCanvas;
   root.dataset.objectiveHierarchy = 'one-objective-one-action-one-threat';
   injectTravelTapeStyle();
 
@@ -2561,7 +2565,6 @@ export function createHud(ctx, alerts) {
     + '<path class="sf-threat-ring__tether" d="' + threatArcPath(Math.PI / 2, 48, 0.7) + '" stroke-dasharray="0 200"></path>'
     + '<path class="sf-threat-ring__arc" d=""></path><path class="sf-threat-ring__arc" d=""></path>'
     + '<path class="sf-threat-ring__arc" d=""></path></svg>';
-  root.appendChild(threatRing);
   const threatArcs = threatRing.querySelectorAll('.sf-threat-ring__arc');
   const tetherArc = threatRing.querySelector('.sf-threat-ring__tether');
 
@@ -2856,7 +2859,6 @@ export function createHud(ctx, alerts) {
       <line class="sf-arc-hull" x1="0" y1="0" x2="1" y2="0" />
     </svg>
   `;
-  root.appendChild(targetArcs);
   const targetArcsSvg = targetArcs.querySelector('svg');
   const targetArcShield = targetArcs.querySelector('.sf-arc-shield');
   const targetArcArmor = targetArcs.querySelector('.sf-arc-armor');
@@ -2982,7 +2984,6 @@ export function createHud(ctx, alerts) {
       '<path class="sf-objarrow__chev" d="M9 3.8 17.8 12 9 20.2 5.6 16.8 11 12 5.6 7.2Z"/>' +
     '</svg>' +
     '<span class="sf-objarrow__label mono"></span>';
-  root.appendChild(arrow);
   const arrowLabel = arrow.querySelector('.sf-objarrow__label');
   // Selected contacts keep their own named bearing when they leave the picture, including
   // unarmed targets behind the ship. Reuse the shared navigation chevron's material/shape.
@@ -2991,7 +2992,6 @@ export function createHud(ctx, alerts) {
   targetEdge.style.display = 'none';
   targetEdge.setAttribute('role', 'img');
   targetEdge.innerHTML = arrow.innerHTML;
-  root.appendChild(targetEdge);
   const targetEdgeLabel = targetEdge.querySelector('.sf-objarrow__label');
   const targetMarkerRecord = {};
   const firstUse = document.createElement('div');
@@ -3070,7 +3070,6 @@ export function createHud(ctx, alerts) {
     `</svg>` +
     `</div>` +
     `<div class="sf-lockring__label"></div>`;
-  root.appendChild(lockRing);
   const lockFill = lockRing.querySelector('.sf-lockring__fill');
   const lockLabel = lockRing.querySelector('.sf-lockring__label');
   const lockBrackets = lockRing.querySelector('.sf-lockring__brackets');
@@ -3204,7 +3203,6 @@ export function createHud(ctx, alerts) {
       '<path class="sf-protick__bloom" d="M3 12h6M15 12h6"/>' +
       '<path class="sf-protick__tick" d="M3 12h6M15 12h6"/>' +
     '</svg>';
-  root.appendChild(proTick);
   let _proAlpha = 0;   // smooth-damped opacity so it eases in/out, never pops
   // The moving-flight path projects two points every visible frame. Keep both input and output
   // records per HUD instance so high-refresh play does not manufacture four short-lived objects
@@ -3245,7 +3243,6 @@ export function createHud(ctx, alerts) {
     '<path d="M14 8.5 19.5 14 14 19.5 8.5 14Z"/>' +
     '</g>' +
     '</svg></div>';
-  root.appendChild(lockDiamond);
   // A selected target is projected five times per visible frame: once for the lock diamond, once
   // for the arc center, and once for each of the three arc radii. Keep one center pair and one edge
   // pair per mounted HUD so the renderer can fill them in place without changing call order or
@@ -3287,7 +3284,6 @@ export function createHud(ctx, alerts) {
     marker.innerHTML = '<div class="sf-gravity-mark__ring" aria-hidden="true"></div>'
       + '<div class="sf-gravity-mark__core" aria-hidden="true"></div>'
       + '<div class="sf-gravity-mark__label mono">GRAVITY MARK</div>';
-    root.appendChild(marker);
     gravityMarkOverlays.push(marker);
   }
   const gravityMarkTargets = [];
@@ -3351,7 +3347,6 @@ export function createHud(ctx, alerts) {
       + '<div class="sf-momentum-sink__label mono">MOMENTUM SINK · '
       + '<span class="sf-momentum-sink__src">YOUR FRAME</span> · '
       + '<span class="sf-momentum-sink__t">0s</span></div>';
-    root.appendChild(marker);
     momentumSinkOverlays.push({ marker, source: marker.querySelector('.sf-momentum-sink__src'),
       remaining: marker.querySelector('.sf-momentum-sink__t'), seconds: -1,
       sourceText: null, hostile: null, aria: null });
@@ -3419,7 +3414,6 @@ export function createHud(ctx, alerts) {
       // Packet 02: drawn only while the shot line is BLOCKED (shape, not colour: a struck-through pip)
       `<line class="sf-leadpip__deny" x1="3.6" y1="18.4" x2="18.4" y2="3.6"/>` +
     `</svg>`;
-  root.appendChild(leadPip);
   // W2: Adventure sense pips — a fixed pool of six lightweight badges riding the nearest
   // sensed hostiles: ? with a filling suspicion fuse, ! on the fresh spot, RET on the walk home.
   const sensePips = [];
@@ -3439,7 +3433,6 @@ export function createHud(ctx, alerts) {
       background: 'rgba(8,10,14,0.72)',
     });
     pip._sfDisplay = 'none';
-    root.appendChild(pip);
     sensePips.push(pip);
   }
   function hideSensePips() {
@@ -3507,7 +3500,6 @@ export function createHud(ctx, alerts) {
     '<svg class="sf-aimtag__mark" viewBox="0 0 16 10" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
     '<path d="M0 5H9.5"/><path d="M9.5 5 12.5 2 15.5 5 12.5 8Z"/></svg>' +
     '<span class="sf-aimtag__text">GUNS</span>';
-  root.appendChild(lineTargetTag);
   const lineTargetText = lineTargetTag.querySelector('.sf-aimtag__text');
   // A world tag's box, estimated from its words (no layout read): the mark, the gap and the
   // tracked capitals of the data face. Clear means inside the screen's safe margin and off every
@@ -3559,7 +3551,6 @@ export function createHud(ctx, alerts) {
       '<circle class="sf-cmark__core" cx="7" cy="7" r="1.5"/></svg>';
     el._sfShapePath = el.querySelector('.sf-cmark__shape');
     el._sfBackPath = el.querySelector('.sf-cmark__back');
-    root.appendChild(el);
     contactMarkEls.push(el);
   }
   const contactMarkNear = Array.from({ length: CONTACT_MARK_POOL }, () => ({ e: null, d2: 0 }));
@@ -3581,6 +3572,35 @@ export function createHud(ctx, alerts) {
   // no-target path below runs every frame and never mutates the verdict (visible/x/y reads).
   const leadPipHidden = Object.freeze({ visible: false });
   const threatHalo = createThreatHalo(root, ctx.bus);
+  const flightMarkerSource = {
+    root,
+    threatArcs,
+    tetherArc,
+    targetArcs,
+    targetArcsSvg,
+    targetArcShield,
+    targetArcArmor,
+    targetArcHull,
+    arrow,
+    arrowLabel,
+    targetEdge,
+    targetEdgeLabel,
+    lockRing,
+    lockFill,
+    lockLabel,
+    lockBrackets,
+    proTick,
+    lockDiamond,
+    gravityMarkOverlays,
+    momentumSinkOverlays,
+    leadPip,
+    leadPipArc,
+    sensePips,
+    lineTargetTag,
+    lineTargetText,
+    contactMarkEls,
+    reducedMotion: false,
+  };
 
   // ---- death / respawn feedback banner ----
   injectDeathStyle();
@@ -7755,6 +7775,8 @@ export function createHud(ctx, alerts) {
 
     // --- Target Arcs: update every frame for smooth 3D tracking ---
     updateTargetArcs();
+    flightMarkerSource.reducedMotion = isMotionReduced || getFlashReduced() || !!(state.settings && state.settings.video && state.settings.video.flashReduce);
+    drawFlightMarkers(markerCanvas, flightMarkerSource);
 
     // --- Overview Strip: elapsed-time cadence stays at <=5 Hz at any render refresh rate. ---
     if (overviewTick) updateOverview();
@@ -7763,6 +7785,7 @@ export function createHud(ctx, alerts) {
   }
 
   function tickHidden(dt) {
+    if (markerCanvas) markerCanvas.clear();
     syncSwarmHudClass(false);
     // The flight HUD is off the glass (dock, pause, a menu): the glance pass's inline hides have
     // to be released too, or a chip the player dismissed a run with would stay invisible after
@@ -9676,6 +9699,7 @@ export function createHud(ctx, alerts) {
     registerExternalFlightCaption, refreshExternalFlightCaption, releaseExternalFlightCaption,
     getFlightTextObstacles,
     getFloorPadLabelRects: floatingText.getFloorPadLabelRects,
+    getWorldMarkerState: () => ({ canvas: markerCanvas, source: flightMarkerSource }),
     getGLagOffset: () => ({ x: opticalGLag.x, y: opticalGLag.y }),
     getGLocVignetteOpacity: () => Number(glocVignette ? glocVignette.style.opacity || 0 : 0),
     triggerElectronicDisruption,
@@ -9703,6 +9727,10 @@ export function createHud(ctx, alerts) {
       if (radar && typeof radar.destroy === 'function') radar.destroy();
       if (floatingText && typeof floatingText.destroy === 'function') floatingText.destroy();
       if (hudMeta && typeof hudMeta.destroy === 'function') hudMeta.destroy();
+      if (markerCanvas) {
+        if (ownsMarkerCanvas) markerCanvas.destroy();
+        else markerCanvas.clear();
+      }
       if (orreryCluster) orreryCluster.dispose();
       forkInstrument.destroy();
       ionStormHud.destroy();

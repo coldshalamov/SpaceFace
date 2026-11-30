@@ -164,6 +164,7 @@ export function padAimReticlePosition(host, state, width, height) {
 // (Removed PILOT_AVATAR_SVG — the helmet/visor pilot circle violated the standing no-visor/no-
 //  cockpit HUD rule (00_MASTER_TASTE §3). The splash now uses a clean non-diegetic signal slate.)
 import { createHud } from './hud.js';
+import { createMarkerCanvas } from './markerCanvas.js';
 import { createBandHud } from './bandHud.js';
 import { createWorldObjectInteraction } from './worldObjectInteraction.js';
 import { createAftermathChoicePrompt } from './aftermathChoicePrompt.js';
@@ -713,6 +714,9 @@ export const ui = {
     this.stage = null;
     if (this.hud && typeof this.hud.destroy === 'function') this.hud.destroy();
     this.hud = null;
+    if (this.markerCanvas && typeof this.markerCanvas.destroy === 'function') this.markerCanvas.destroy();
+    this.markerCanvas = null;
+    if (this.ctx) delete this.ctx.markerCanvas;
     if (this.bandHud && typeof this.bandHud.destroy === 'function') this.bandHud.destroy();
     this.bandHud = null;
     if (this.fieldBuild && typeof this.fieldBuild.destroy === 'function') this.fieldBuild.destroy();
@@ -990,6 +994,11 @@ export const ui = {
     this.wingmanRadial = createWingmanRadial(ctx);
 
     // the always-mounted flight HUD
+    const markerHost = typeof document !== 'undefined' ? document.getElementById('ui-root') : null;
+    const markerBefore = typeof document !== 'undefined' ? document.getElementById('hud') : null;
+    this.markerCanvas = createMarkerCanvas(markerHost, { before: markerBefore });
+    if (this.markerCanvas) ctx.markerCanvas = this.markerCanvas;
+    else delete ctx.markerCanvas;
     this.hud = createHud(ctx, this.alerts);
     this.bandHud = createBandHud(ctx);
     this.fieldBuild = createFieldBuildMode(ctx);
@@ -2475,6 +2484,9 @@ export const ui = {
     this.stage = null;
     if (this.hud && typeof this.hud.destroy === 'function') this.hud.destroy();
     this.hud = null;
+    if (this.markerCanvas && typeof this.markerCanvas.destroy === 'function') this.markerCanvas.destroy();
+    this.markerCanvas = null;
+    if (this.ctx) delete this.ctx.markerCanvas;
     if (this.bandHud && typeof this.bandHud.destroy === 'function') this.bandHud.destroy();
     this.bandHud = null;
     if (this.fieldBuild && typeof this.fieldBuild.destroy === 'function') this.fieldBuild.destroy();

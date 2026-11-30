@@ -5,6 +5,10 @@ import { readFileSync } from 'node:fs';
 import * as hud from '../src/ui/hud.js';
 import { createBus } from '../src/core/eventBus.js';
 
+function hudMarkerSource(fixture) {
+  return fixture.hud.getWorldMarkerState().source;
+}
+
 function overlaps(a, b) {
   return a.x < b.x + b.width
     && a.x + a.width > b.x
@@ -92,7 +96,7 @@ test('the live HUD mounts only its active ORRERY instruments and retains flight 
     hostile.pos.x = 2000;
     fixture.hud.frame(0.2);
     assert.equal(fixture.document.getElementById('hud').dataset.threat, 'near', 'approaching hostiles still raise the threat channel');
-    assert.ok(fixture.document.querySelector('.sf-threat-ring__arc').getAttribute('d'), 'the visible threat ring still points at the hostile');
+    assert.ok(hudMarkerSource(fixture).threatArcs[0].getAttribute('d'), 'the visible threat ring still points at the hostile');
     fixture.state.player.tether.active = false;
     // HUD-RATE-1: the tether block is one of the packet's 4-5 Hz readout families, not a 10 Hz
     // one, so a release shows on the next readout tick rather than the very next frame. Half a
@@ -218,7 +222,7 @@ test('moving prograde projection retains exact per-HUD records at high refresh',
           output: { x: 1060, y: 796, onScreen: true },
         },
       ], `${fps} FPS republishes the moved/turned A and B scalar coordinates`);
-      const prograde = fixture.document.querySelector('.sf-protick');
+      const prograde = hudMarkerSource(fixture).proTick;
       const presentation = {
         transform: prograde.style.transform,
         opacity: prograde.style.opacity,
@@ -309,8 +313,8 @@ test('selected-target projections retain exact per-HUD center and radius records
         { input: { x: 340, y: 0, z: 40 }, output: { x: 440, y: 240, onScreen: true } },
       ], `${fps} FPS republishes exact moved/resized center and radius coordinates in shipped order`);
 
-      const lockDiamond = fixture.document.querySelector('.sf-lockdiamond');
-      const targetArcs = fixture.document.querySelector('.sf-target-arcs');
+      const lockDiamond = hudMarkerSource(fixture).lockDiamond;
+      const targetArcs = hudMarkerSource(fixture).targetArcs;
       const svg = targetArcs.querySelector('svg');
       assert.equal(lockDiamond.style.transform,
         'translate3d(420.0px,240.0px,0) translate(-50%,-50%)');
@@ -353,8 +357,8 @@ test('selected-target projections retain exact per-HUD center and radius records
     fixture.player.vel.z = 0;
     fixture.hud.frame(1 / 60);
     assert.equal(calls, 5, 'legacy helpers that ignore the output record remain supported');
-    assert.match(fixture.document.querySelector('.sf-lockdiamond').style.transform, /^translate3d\(/);
-    assert.match(fixture.document.querySelector('.sf-target-arcs').style.transform, /^translate3d\(/);
+    assert.match(hudMarkerSource(fixture).lockDiamond.style.transform, /^translate3d\(/);
+    assert.match(hudMarkerSource(fixture).targetArcs.style.transform, /^translate3d\(/);
   } finally {
     fixture.restore();
   }
@@ -410,7 +414,7 @@ test('moving waypoint marker retains its projection record and exact edge presen
       }
       assert.deepEqual(waypointCalls.at(-1) && (({ src, dst, ...rest }) => rest)(waypointCalls.at(-1)), { x: 0, y: 0, z: -1000, onScreen: false });
 
-      const arrow = fixture.document.querySelector('.sf-objarrow');
+      const arrow = hudMarkerSource(fixture).arrow;
       const presentation = {
         transform: arrow.style.transform,
         edge: arrow.dataset.edge,
@@ -450,8 +454,8 @@ test('selected offscreen cue survives mesh culling without borrowing an unseen h
     const dock = fixture.document.querySelector('.sf-rightdock');
     dock.getBoundingClientRect = () => ({ left: 1700, right: 1920, top: 200, bottom: 900, width: 220, height: 700 });
     fixture.hud.frame(0.2);
-    const edge = fixture.document.querySelector('.sf-target-edge');
-    const bracket = fixture.document.querySelector('.sf-lockdiamond');
+    const edge = hudMarkerSource(fixture).targetEdge;
+    const bracket = hudMarkerSource(fixture).lockDiamond;
     assert.equal(edge.style.display, 'block', 'culled selected target keeps its offscreen cue');
     assert.match(edge.getAttribute('aria-label'), /TARGET.*Threat One/);
     assert.match(edge.style.transform, /^translate3d\(1682px,/, 'right HUD dock does not cover the cue');

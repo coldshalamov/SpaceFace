@@ -1,0 +1,675 @@
+// One full-screen 2D canvas for non-interactive flight world markers.
+// The HUD writes CSS-pixel geometry; this module owns resizing, DPR scaling and the palette.
+export function createMarkerCanvas(host, { before = null, label = 'Flight world markers' } = {}) {
+  if (!host || typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'sf-marker-canvas';
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', label);
+  if (before && before.parentNode === host) host.insertBefore(canvas, before);
+  else host.appendChild(canvas);
+  const ctx = canvas.getContext && canvas.getContext('2d', { alpha: true });
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+  let paletteAt = 0;
+  const colors = Object.create(null);
+  let dataFont = 'monospace';
+  let readFont = 'sans-serif';
+
+  function refreshPalette(force = false) {
+    const now = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
+    if (!force && now - paletteAt < 500) return;
+    paletteAt = now;
+    const style = typeof getComputedStyle === 'function' ? getComputedStyle(document.documentElement) : null;
+    const read = (name, fallback) => {
+      const value = style && typeof style.getPropertyValue === 'function' ? style.getPropertyValue(name).trim() : '';
+      return value || fallback;
+    };
+    colors.paper = read('--hud-paper', 'rgb(236 244 253 / .97)');
+    colors.muted = read('--hud-muted', 'rgb(178 199 222 / .8)');
+    colors.cyan = read('--hud-cyan', '#7fd8ff');
+    colors.amber = read('--hud-amber', '#f2b950');
+    colors.signal = read('--k-signal', '#e6b478');
+    colors.red = read('--k-red', '#ff4d3d');
+    colors.hostile = read('--sf-hostile', '#ff5038');
+    colors.friendly = read('--sf-friendly', '#c9c4b6');
+    colors.neutral = read('--sf-neutral', '#8f8d88');
+    colors.phos = read('--dp-phos', '#dfeeff');
+    colors.lamp = read('--dp-lamp', '#f2b950');
+    colors.lampHot = read('--dp-lamp-hot', '#ffd98c');
+    colors.lampDim = read('--dp-lamp-dim', '#8a6b3a');
+    colors.lampBloom = read('--dp-lamp-bloom', 'rgb(242 185 80 / .34)');
+    colors.danger = read('--dp-danger', '#ff5038');
+    colors.dangerBloom = read('--dp-danger-bloom', 'rgb(255 80 56 / .38)');
+    colors.void = read('--dp-void', '#07090d');
+    colors.ink = read('--dp-ink', '#e8e2d4');
+    colors.hair = read('--k-hair', 'rgb(240 229 207 / .18)');
+    colors.bone38 = read('--k-bone-38', 'rgb(240 229 207 / .38)');
+    colors.bone62 = read('--k-bone-62', 'rgb(240 229 207 / .62)');
+    colors.good = '#78f096';
+    colors.readFont = readFont;
+    colors.dataFont = dataFont;
+    const size = Number.parseFloat(read('--k-fs-data', '12px'));
+    colors.dataSize = Number.isFinite(size) ? Math.max(12, size) : 12;
+    dataFont = read('--hud-data', 'monospace') || 'monospace';
+    readFont = read('--k-text', 'sans-serif') || 'sans-serif';
+  }
+
+  function resize() {
+    const w = Math.max(1, Math.round((typeof window !== 'undefined' && window.innerWidth) || host.clientWidth || 1280));
+    const h = Math.max(1, Math.round((typeof window !== 'undefined' && window.innerHeight) || host.clientHeight || 720));
+    const nextDpr = Math.max(1, Math.min(3, (typeof window !== 'undefined' && window.devicePixelRatio) || 1));
+    if (w === width && h === height && nextDpr === dpr) return;
+    width = w; height = h; dpr = nextDpr;
+    canvas.width = Math.max(1, Math.round(w * dpr));
+    canvas.height = Math.max(1, Math.round(h * dpr));
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+  }
+
+  function begin() {
+    if (!ctx) return null;
+    resize();
+    refreshPalette();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    return ctx;
+  }
+
+  function font(size = 12, weight = 700, family = dataFont) {
+    return `${weight} ${size}px ${family}`;
+  }
+
+  function inkText(context, text, x, y, { fill = colors.paper, size = 12, weight = 700, align = 'left', baseline = 'middle', family = dataFont, alpha = 1 } = {}) {
+    if (!context || !text) return;
+    context.save();
+    context.globalAlpha *= alpha;
+    context.font = font(size, weight, family);
+    context.textAlign = align;
+    context.textBaseline = baseline;
+    context.fillStyle = 'rgba(0,0,0,.82)';
+    context.fillText(text, x + 1, y + 1);
+    context.fillStyle = fill;
+    context.fillText(text, x, y);
+    context.restore();
+  }
+
+  function setLabel(text) {
+    const next = String(text || label);
+    if (canvas.getAttribute('aria-label') !== next) canvas.setAttribute('aria-label', next);
+  }
+
+  function clear() {
+    if (!ctx) return;
+    resize();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+  }
+
+  return {
+    el: canvas,
+    colors,
+    begin,
+    clear,
+    font,
+    inkText,
+    setLabel,
+    refreshPalette,
+    get width() { return width; },
+    get height() { return height; },
+    destroy() { if (canvas.parentNode) canvas.parentNode.removeChild(canvas); },
+  };
+}
+
+function styleValue(el, prop) {
+  return el && el.style ? (el.style[prop] || '') : '';
+}
+
+function displayVisible(el, className = 'visible') {
+  if (!el) return false;
+  if (styleValue(el, 'display') === 'none' || el.hidden) return false;
+  return className ? !!(el.classList && el.classList.contains(className)) : true;
+}
+
+function hudPosition(el, lagEl = null) {
+  if (!el) return null;
+  let x = Number.isFinite(el._sfHudTx) ? el._sfHudTx / 10 : NaN;
+  let y = Number.isFinite(el._sfHudTy) ? el._sfHudTy / 10 : NaN;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    const m = /translate3d\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/.exec(styleValue(el, 'transform') || el._sfHudTransform || '');
+    if (m) { x = Number(m[1]); y = Number(m[2]); }
+  }
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (lagEl) {
+    if (Number.isFinite(lagEl._sfLagQx)) x += lagEl._sfLagQx / 100;
+    if (Number.isFinite(lagEl._sfLagQy)) y += lagEl._sfLagQy / 100;
+  }
+  return { x, y, rotateDeg: Number.isFinite(el._sfHudTr) ? el._sfHudTr / 10 : 0 };
+}
+
+function directTranslatePosition(el) {
+  const m = /translate3d\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/.exec(styleValue(el, 'transform') || '');
+  return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+}
+
+function parseScale(transform, fallback = 1) {
+  const m = /scale\(\s*(-?[\d.]+)/.exec(transform || '');
+  return m ? Number(m[1]) : fallback;
+}
+
+function parseSvgArc(d) {
+  const m = /M\s*(-?[\d.]+)\s+(-?[\d.]+)\s*A\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)/.exec(d || '');
+  if (!m) return null;
+  return {
+    x0: Number(m[1]), y0: Number(m[2]), r: Number(m[3]),
+    x1: Number(m[8]), y1: Number(m[9]),
+    a0: Math.atan2(Number(m[2]), Number(m[1])),
+    a1: Math.atan2(Number(m[9]), Number(m[8])),
+  };
+}
+
+function line(ctx, x0, y0, x1, y1, color, width = 1, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y1);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function tracePoly(ctx, points, scale = 1, close = true) {
+  ctx.beginPath();
+  points.forEach(([x, y], i) => {
+    if (i === 0) ctx.moveTo(x * scale, y * scale);
+    else ctx.lineTo(x * scale, y * scale);
+  });
+  if (close) ctx.closePath();
+}
+
+function fillStrokeCurrent(ctx, color, fillAlpha, width) {
+  if (fillAlpha > 0) {
+    ctx.save();
+    ctx.globalAlpha *= fillAlpha;
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+function drawTextPlate(ctx, layer, text, x, y, tint) {
+  if (!text) return;
+  const size = layer.colors.dataSize || 12;
+  ctx.save();
+  ctx.font = layer.font(size, 700);
+  const w = Math.ceil(ctx.measureText(text).width) + 10;
+  const h = 18;
+  const left = x - w / 2;
+  const top = y - h / 2;
+  ctx.fillStyle = 'rgba(8,10,14,.72)';
+  ctx.strokeStyle = tint;
+  ctx.lineWidth = 1;
+  if (typeof ctx.roundRect === 'function') {
+    ctx.beginPath(); ctx.roundRect(left, top, w, h, 3); ctx.fill(); ctx.stroke();
+  } else {
+    ctx.fillRect(left, top, w, h); ctx.strokeRect(left, top, w, h);
+  }
+  ctx.restore();
+  layer.inkText(ctx, text, x, y + .5, { fill: tint, size, align: 'center' });
+}
+
+function drawThreatRing(ctx, layer, source, w, h) {
+  const root = source.root;
+  if (!root || typeof document === 'undefined' || !document.body || !document.body.classList.contains('sf-flight-cursor')) return;
+  const threat = root.getAttribute('data-threat') || 'clear';
+  const tether = root.getAttribute('data-tether') || 'idle';
+  const tetherOn = tether === 'ready' || tether === 'latched' || tether === 'strain';
+  if (threat !== 'near' && !tetherOn) return;
+  const size = Math.max(220, Math.min(420, Math.min(w, h) * .30));
+  const scale = size / 120;
+  const cx = w / 2;
+  const cy = h / 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = 'rgb(232 226 212 / .09)';
+  ctx.lineWidth = .6 * scale;
+  ctx.beginPath(); ctx.arc(0, 0, 48 * scale, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgb(232 226 212 / .24)';
+  ctx.lineWidth = .8 * scale;
+  for (const [x0, y0, x1, y1] of [[0, -51, 0, -45], [51, 0, 45, 0], [0, 51, 0, 45], [-51, 0, -45, 0]]) {
+    ctx.beginPath(); ctx.moveTo(x0 * scale, y0 * scale); ctx.lineTo(x1 * scale, y1 * scale); ctx.stroke();
+  }
+  if (tetherOn) {
+    const a0 = Math.PI / 2 - .7;
+    const a1 = Math.PI / 2 + .7;
+    ctx.strokeStyle = tether === 'ready' ? 'rgb(242 185 80 / .35)' : 'rgb(232 226 212 / .14)';
+    ctx.lineWidth = 1.1 * scale;
+    ctx.beginPath(); ctx.arc(0, 0, 48 * scale, a0, a1); ctx.stroke();
+    const dash = source.tetherArc && source.tetherArc.getAttribute('stroke-dasharray');
+    const load = dash ? Math.max(0, Math.min(1, Number.parseFloat(dash) / 67 || 0)) : 0;
+    if (load > 0) {
+      ctx.save();
+      ctx.shadowColor = tether === 'strain' ? layer.colors.dangerBloom : layer.colors.lampBloom;
+      ctx.shadowBlur = 4 * scale;
+      ctx.strokeStyle = tether === 'strain' ? layer.colors.danger : layer.colors.lamp;
+      ctx.lineWidth = 1.6 * scale;
+      ctx.beginPath(); ctx.arc(0, 0, 48 * scale, a0, a0 + (a1 - a0) * load); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  if (threat === 'near') {
+    ctx.save();
+    ctx.shadowColor = 'rgb(255 80 56 / .6)';
+    ctx.shadowBlur = 4 * scale;
+    ctx.strokeStyle = layer.colors.danger;
+    ctx.lineWidth = 1.6 * scale;
+    for (const arcEl of source.threatArcs || []) {
+      const arc = parseSvgArc(arcEl && arcEl.getAttribute('d'));
+      if (!arc) continue;
+      ctx.beginPath(); ctx.arc(0, 0, arc.r * scale, arc.a0, arc.a1); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawContactMark(ctx, layer, el) {
+  if (!displayVisible(el)) return;
+  const pos = hudPosition(el);
+  if (!pos) return;
+  const relation = el.getAttribute('data-relation') || 'neutral';
+  const color = relation === 'hostile' ? layer.colors.hostile : relation === 'friendly' ? layer.colors.friendly : layer.colors.neutral;
+  const variant = el.getAttribute('data-variant') || '';
+  const shape = el.getAttribute('data-shape') || 'square';
+  const s = 17 / 14;
+  const shapes = {
+    triangle: [[7, 2.6], [11.8, 11], [2.2, 11]],
+    square: [[3, 3], [11, 3], [11, 11], [3, 11]],
+    diamond: [[7, 1.8], [12.2, 7], [7, 12.2], [1.8, 7]],
+  };
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  ctx.scale(s, s);
+  ctx.translate(-7, -7);
+  ctx.globalAlpha *= .88;
+  if (relation !== 'neutral') {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = relation === 'hostile' ? 2.4 : 2.2;
+  }
+  tracePoly(ctx, shapes[shape] || shapes.square, 1);
+  ctx.fillStyle = layer.colors.void;
+  ctx.strokeStyle = layer.colors.void;
+  ctx.lineWidth = 3.6;
+  ctx.globalAlpha *= .78;
+  ctx.fill();
+  ctx.stroke();
+  ctx.globalAlpha /= .78;
+  ctx.shadowBlur = 0;
+  if (variant === 'down') ctx.setLineDash([2, 2]);
+  tracePoly(ctx, shapes[shape] || shapes.square, 1);
+  fillStrokeCurrent(ctx, color, variant === 'down' ? .07 : relation === 'hostile' ? .3 : .16, 1.6);
+  ctx.setLineDash([]);
+  if (variant === 'on-you') {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(7, 7, 2.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawTargetArcs(ctx, layer, source) {
+  const el = source.targetArcs;
+  if (!displayVisible(el)) return;
+  const pos = hudPosition(el, source.targetArcsSvg);
+  if (!pos) return;
+  const rows = [
+    [source.targetArcShield, layer.colors.phos, 2.5, .95],
+    [source.targetArcArmor, layer.colors.bone38, 1.25, .85],
+    [source.targetArcHull, layer.colors.ink, 2, .9],
+  ];
+  for (const [bar, color, width, alpha] of rows) {
+    if (!bar || styleValue(bar, 'display') === 'none') continue;
+    const m = /translate\(\s*(-?[\d.]+)\s+(-?[\d.]+)\s*\)\s*scale\(\s*(-?[\d.]+)/.exec(bar.getAttribute('transform') || '');
+    if (!m) continue;
+    const x0 = pos.x - 48 + Number(m[1]);
+    const y = pos.y - 12 + Number(m[2]);
+    const len = Number(m[3]);
+    if (!(len > 0)) continue;
+    line(ctx, x0, y, x0 + len, y, color, width, alpha);
+  }
+}
+
+function drawGravityMark(ctx, layer, el, now, reduced) {
+  if (!displayVisible(el)) return;
+  const pos = hudPosition(el);
+  if (!pos) return;
+  const phase = reduced ? .72 : ((now / 900) % 1);
+  const scale = reduced ? .95 : 1.18 - .40 * phase;
+  const alpha = reduced ? .9 : .48 + .52 * phase;
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  ctx.rotate(Math.PI / 4);
+  ctx.scale(scale, scale);
+  ctx.globalAlpha *= alpha;
+  ctx.strokeStyle = layer.colors.paper;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-17, -17, 34, 34);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = layer.colors.paper;
+  ctx.fillRect(-3, -3, 6, 6);
+  ctx.restore();
+  layer.inkText(ctx, 'GRAVITY MARK', pos.x, pos.y + 31, { fill: layer.colors.paper, size: layer.colors.dataSize || 12, align: 'center', family: layer.colors.readFont });
+}
+
+function drawMomentumSink(ctx, layer, rec) {
+  const el = rec && rec.marker;
+  if (!displayVisible(el)) return;
+  const pos = hudPosition(el);
+  if (!pos) return;
+  const hostile = el.getAttribute('data-relation') === 'hostile';
+  const color = hostile ? layer.colors.hostile : layer.colors.amber;
+  const x = pos.x, y = pos.y;
+  line(ctx, x - 24, y - 24, x - 24, y + 24, layer.colors.hair, 1);
+  line(ctx, x + 24, y - 24, x + 24, y + 24, color, 3);
+  line(ctx, x - 17, y - 17, x + 17, y - 17, color, 2);
+  line(ctx, x - 17, y + 17, x + 17, y + 17, color, 2);
+  line(ctx, x - 13, y, x + 13, y, color, 1);
+  line(ctx, x - 13, y, x - 8, y - 5, color, 1);
+  line(ctx, x - 13, y, x - 8, y + 5, color, 1);
+  line(ctx, x + 13, y, x + 8, y - 5, color, 1);
+  line(ctx, x + 13, y, x + 8, y + 5, color, 1);
+  const text = `MOMENTUM SINK · ${rec.sourceText || 'YOUR FRAME'} · ${Math.max(0, rec.seconds || 0)}s`;
+  layer.inkText(ctx, text, x, y + 36, { fill: color, size: layer.colors.dataSize || 12, align: 'center' });
+}
+
+function drawSensePip(ctx, layer, pip) {
+  if (!displayVisible(pip, null)) return;
+  const m = /translate3d\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/.exec(styleValue(pip, 'transform') || '');
+  if (!m) return;
+  const text = pip.textContent || '';
+  const tint = styleValue(pip, 'color') || layer.colors.muted;
+  drawTextPlate(ctx, layer, text, Number(m[1]), Number(m[2]) - 8, tint);
+}
+
+function drawObjectiveLike(ctx, layer, el, labelEl) {
+  if (!displayVisible(el, null)) return;
+  const p = directTranslatePosition(el);
+  if (!p) return;
+  const cx = p.x + 8;
+  const cy = p.y + 8;
+  const edge = !!(el.classList && el.classList.contains('sf-objarrow--edge'));
+  const onscreen = !!(el.classList && el.classList.contains('sf-objarrow--onscreen'));
+  if (!edge && !onscreen) return;
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (edge) {
+    const glyph = el._sfGlyph || (el.querySelector && el.querySelector('.sf-objarrow__glyph'));
+    const gm = /rotate\(\s*(-?[\d.]+)rad\s*\)/.exec(styleValue(glyph, 'transform') || '');
+    if (gm) ctx.rotate(Number(gm[1]));
+    const s = 26 / 24;
+    ctx.scale(s, s);
+    ctx.translate(-12, -12);
+    tracePoly(ctx, [[9, 3.8], [17.8, 12], [9, 20.2], [5.6, 16.8], [11, 12], [5.6, 7.2]], 1);
+    ctx.fillStyle = layer.colors.signal;
+    ctx.fill();
+  } else {
+    const s = 22 / 24;
+    ctx.scale(s, s);
+    ctx.translate(-12, -12);
+    tracePoly(ctx, [[12, 3.4], [20.6, 12], [12, 20.6], [3.4, 12]], 1);
+    ctx.strokeStyle = layer.colors.signal;
+    ctx.lineWidth = 5;
+    ctx.globalAlpha *= .24;
+    ctx.stroke();
+    ctx.globalAlpha /= .24;
+    tracePoly(ctx, [[12, 3.4], [20.6, 12], [12, 20.6], [3.4, 12]], 1);
+    ctx.fillStyle = layer.colors.signal;
+    ctx.fill();
+    ctx.strokeStyle = layer.colors.paper;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  ctx.restore();
+  const compact = !!(el.classList && el.classList.contains('sf-objarrow--compact'));
+  const text = labelEl && labelEl.textContent;
+  if (!compact && text) {
+    const side = el.getAttribute('data-edge') || 'left';
+    const size = layer.colors.dataSize || 12;
+    ctx.save();
+    ctx.font = layer.font(size, 700);
+    const tw = ctx.measureText(text).width;
+    ctx.restore();
+    let tx = cx + 27;
+    let ty = cy;
+    let align = 'left';
+    if (side === 'right') { tx = cx - 27; align = 'right'; }
+    else if (side === 'top') { tx = cx; ty = cy + 27; align = 'center'; }
+    else if (side === 'bottom') { tx = cx; ty = cy - 27; align = 'center'; }
+    if (side === 'left' || side === 'right') {
+      const bx = align === 'left' ? tx - 7 : tx + 7;
+      line(ctx, bx, ty - 10, bx, ty + 10, layer.colors.hair, 1);
+    }
+    layer.inkText(ctx, text, tx, ty, { fill: layer.colors.paper, size, align, weight: 700 });
+  }
+}
+
+function drawAimTag(ctx, layer, el, textEl) {
+  if (!displayVisible(el)) return;
+  const pos = hudPosition(el);
+  if (!pos) return;
+  const text = (textEl && textEl.textContent) || 'GUNS';
+  const color = layer.colors.lamp;
+  const size = layer.colors.dataSize || 12;
+  ctx.save();
+  ctx.font = layer.font(size, 700);
+  const tw = ctx.measureText(text).width;
+  ctx.restore();
+  const total = 16 + 6 + tw;
+  const x0 = pos.x - total / 2;
+  const y = pos.y + 5;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + 9.5, y); ctx.stroke();
+  ctx.save();
+  tracePoly(ctx, [[x0 + 9.5, y], [x0 + 12.5, y - 3], [x0 + 15.5, y], [x0 + 12.5, y + 3]], 1);
+  ctx.globalAlpha *= .4; ctx.fill();
+  ctx.globalAlpha /= .4; ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+  layer.inkText(ctx, text, x0 + 22, y, { fill: color, size, align: 'left' });
+}
+
+function drawLeadPip(ctx, layer, source) {
+  const el = source.leadPip;
+  if (!displayVisible(el)) return;
+  const pos = hudPosition(el, el.firstElementChild);
+  if (!pos) return;
+  const solved = !!(el.classList && el.classList.contains('on-solution'));
+  const blocked = el.getAttribute('data-denial') === 'blocked';
+  const color = solved ? layer.colors.good : layer.colors.lamp;
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  ctx.globalAlpha *= .92;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  if (blocked) ctx.globalAlpha *= .5;
+  if (solved) {
+    tracePoly(ctx, [[0, -8], [8, 0], [0, 8], [-8, 0]], 1);
+    ctx.stroke();
+  } else {
+    const tm = /rotate\(\s*(-?[\d.]+)\s+11\s+11\s*\)/.exec(source.leadPipArc && source.leadPipArc.getAttribute('transform') || '');
+    ctx.save();
+    ctx.rotate((tm ? Number(tm[1]) : 0) * Math.PI / 180);
+    ctx.translate(-11, -11);
+    ctx.beginPath();
+    ctx.moveTo(6.5, 4.5); ctx.lineTo(11, 3); ctx.lineTo(17.5, 9.5);
+    ctx.moveTo(17.5, 12.5); ctx.lineTo(11, 19); ctx.lineTo(6.5, 17.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.globalAlpha = Math.min(1, ctx.globalAlpha / .92);
+  if (blocked) ctx.globalAlpha = 1;
+  line(ctx, 0, -8.8, 0, -5.6, color, 1.5);
+  line(ctx, -8.8, 0, -5.6, 0, color, 1.5);
+  if (blocked) line(ctx, -7.4, 7.4, 7.4, -7.4, layer.colors.hostile, 1.8);
+  ctx.restore();
+}
+
+function drawLockDiamond(ctx, layer, el, now, reduced) {
+  if (!displayVisible(el)) return;
+  const inner = el.firstElementChild;
+  const pos = hudPosition(el, inner);
+  if (!pos) return;
+  const shape = el.getAttribute('data-shape') || 'bracket-hostile';
+  const stage = el.getAttribute('data-stage') || '';
+  const lockedTgt = !!(el.classList && el.classList.contains('locked-tgt'));
+  const color = lockedTgt ? layer.colors.red : stage === 'locked' ? layer.colors.lamp : stage === 'tracking' ? layer.colors.phos : layer.colors.bone62;
+  let scale = 1;
+  if (!reduced && stage !== 'locked' && stage !== 'tracking') scale = .98 + .06 * Math.sin(now * Math.PI / 500);
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  ctx.scale(scale, scale);
+  if (shape === 'bracket-friendly') ctx.rotate(Math.PI / 4);
+  ctx.translate(-14, -14);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lockedTgt ? 1.8 : 1.6;
+  ctx.lineJoin = 'round';
+  const fillFirst = (points) => {
+    tracePoly(ctx, points, 1);
+    ctx.save(); ctx.globalAlpha *= lockedTgt ? .18 : .2; ctx.fillStyle = color; ctx.fill(); ctx.restore();
+    ctx.stroke();
+  };
+  if (shape === 'bracket-friendly') {
+    fillFirst([[14, 4], [22.66, 9], [22.66, 19], [14, 24], [5.34, 19], [5.34, 9]]);
+    ctx.beginPath();
+    for (const [x0, y0, x1, y1] of [[14, 10.2, 14, 5.4], [17.29, 12.1, 21.45, 9.7], [17.29, 15.9, 21.45, 18.3], [14, 17.8, 14, 22.6], [10.71, 15.9, 6.55, 18.3], [10.71, 12.1, 6.55, 9.7]]) {
+      ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    }
+    ctx.stroke();
+    tracePoly(ctx, [[19.4, 14], [16.7, 18.68], [11.3, 18.68], [8.6, 14], [11.3, 9.32], [16.7, 9.32]], 1);
+    ctx.stroke();
+  } else if (shape === 'bracket-cargo') {
+    fillFirst([[14, 4], [24, 14], [14, 24], [4, 14]]);
+    tracePoly(ctx, [[6.93, 6.93], [21.07, 6.93], [21.07, 21.07], [6.93, 21.07]], 1); ctx.stroke();
+    tracePoly(ctx, [[14, 8.5], [19.5, 14], [14, 19.5], [8.5, 14]], 1); ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(14, 4); ctx.lineTo(5.34, 19); ctx.lineTo(22.66, 19); ctx.closePath();
+    ctx.moveTo(14, 24); ctx.lineTo(22.66, 9); ctx.lineTo(5.34, 9); ctx.closePath();
+    ctx.save(); ctx.globalAlpha *= lockedTgt ? .18 : .2; ctx.fillStyle = color; ctx.fill(); ctx.restore();
+    ctx.stroke();
+    ctx.beginPath();
+    for (const [x0, y0, x1, y1] of [[3.5, 8.5, 3.5, 3.5], [3.5, 3.5, 8.5, 3.5], [19.5, 3.5, 24.5, 3.5], [24.5, 3.5, 24.5, 8.5], [24.5, 19.5, 24.5, 24.5], [24.5, 24.5, 19.5, 24.5], [8.5, 24.5, 3.5, 24.5], [3.5, 24.5, 3.5, 19.5]]) {
+      ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawProTick(ctx, layer, el) {
+  const opacity = Number.parseFloat(styleValue(el, 'opacity') || '0');
+  if (!(opacity > 0.01)) return;
+  const pos = hudPosition(el);
+  if (!pos) return;
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  ctx.rotate(pos.rotateDeg * Math.PI / 180);
+  ctx.globalAlpha *= opacity;
+  for (const [width, alpha] of [[6, .24], [2, 1]]) {
+    ctx.strokeStyle = layer.colors.phos;
+    ctx.lineWidth = width;
+    ctx.globalAlpha *= alpha;
+    ctx.beginPath();
+    ctx.moveTo(-9, 0); ctx.lineTo(-3, 0);
+    ctx.moveTo(3, 0); ctx.lineTo(9, 0);
+    ctx.stroke();
+    ctx.globalAlpha /= alpha;
+  }
+  ctx.restore();
+}
+
+function drawLockRing(ctx, layer, source) {
+  const el = source.lockRing;
+  if (!displayVisible(el, 'active')) return;
+  const inner = el.firstElementChild;
+  const x = layer.width / 2 + (inner && Number.isFinite(inner._sfLagQx) ? inner._sfLagQx / 100 : 0);
+  const y = layer.height / 2 + (inner && Number.isFinite(inner._sfLagQy) ? inner._sfLagQy / 100 : 0);
+  const stage = el.getAttribute('data-stage') || '';
+  const color = stage === 'locked' || (el.classList && el.classList.contains('locked')) ? layer.colors.lamp
+    : stage === 'tracking' ? layer.colors.phos
+    : stage === 'acquiring' ? layer.colors.lampDim : layer.colors.bone62;
+  const scale = parseScale(styleValue(source.lockBrackets, 'transform'), 1.4);
+  ctx.save();
+  ctx.translate(x, y);
+  const u = (v) => v - 36;
+  ctx.strokeStyle = layer.colors.hair;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2.2, 2.25]);
+  line(ctx, u(15), u(64), u(57), u(64), layer.colors.hair, 1);
+  ctx.setLineDash([]);
+  line(ctx, u(15), u(64), u(57), u(64), layer.colors.hair, stage === 'locked' ? 6 : 2, stage === 'locked' ? .24 : 1);
+  const offset = Number.parseFloat(source.lockFill && source.lockFill.getAttribute('stroke-dashoffset'));
+  const progress = Number.isFinite(offset) ? Math.max(0, Math.min(1, 1 - offset / 42)) : 0;
+  if (progress > 0) line(ctx, u(15), u(64), u(15 + 42 * progress), u(64), stage === 'tracking' ? layer.colors.phos : stage === 'locked' ? layer.colors.lamp : layer.colors.bone38, 3);
+  tracePoly(ctx, [[0, -5], [5, 0], [0, 5], [-5, 0]], 1);
+  if (stage === 'locked') {
+    ctx.fillStyle = layer.colors.lampHot;
+    ctx.fill();
+  }
+  ctx.strokeStyle = stage === 'locked' ? layer.colors.lamp : layer.colors.bone38;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.save();
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = stage === 'locked' ? 2.5 : 2;
+  ctx.beginPath();
+  for (const [x0, y0, x1, y1, x2, y2] of [
+    [13, 24, 13, 13, 24, 13], [48, 13, 59, 13, 59, 24],
+    [59, 48, 59, 59, 48, 59], [24, 59, 13, 59, 13, 48],
+  ]) {
+    ctx.moveTo(x0 - 36, y0 - 36); ctx.lineTo(x1 - 36, y1 - 36); ctx.lineTo(x2 - 36, y2 - 36);
+  }
+  ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+  const text = source.lockLabel && source.lockLabel.textContent;
+  if (text) layer.inkText(ctx, text, x, y + 39, { fill: stage === 'tracking' ? layer.colors.phos : stage === 'locked' ? layer.colors.lampHot : layer.colors.bone62, size: layer.colors.dataSize || 12, align: 'center', weight: stage === 'locked' ? 700 : 500 });
+}
+
+export function drawFlightMarkers(layer, source = {}) {
+  if (!layer) return false;
+  const ctx = layer.begin();
+  if (!ctx) return false;
+  const now = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
+  const reduced = !!source.reducedMotion;
+  drawThreatRing(ctx, layer, source, layer.width, layer.height);
+  for (const el of source.contactMarkEls || []) drawContactMark(ctx, layer, el);
+  for (const el of source.gravityMarkOverlays || []) drawGravityMark(ctx, layer, el, now, reduced);
+  for (const rec of source.momentumSinkOverlays || []) drawMomentumSink(ctx, layer, rec);
+  for (const pip of source.sensePips || []) drawSensePip(ctx, layer, pip);
+  drawObjectiveLike(ctx, layer, source.targetEdge, source.targetEdgeLabel);
+  drawObjectiveLike(ctx, layer, source.arrow, source.arrowLabel);
+  drawTargetArcs(ctx, layer, source);
+  drawAimTag(ctx, layer, source.lineTargetTag, source.lineTargetText);
+  drawLeadPip(ctx, layer, source);
+  drawLockDiamond(ctx, layer, source.lockDiamond, now, reduced);
+  drawProTick(ctx, layer, source.proTick);
+  drawLockRing(ctx, layer, source);
+  const aria = source.arrow && source.arrow.getAttribute && source.arrow.getAttribute('aria-label');
+  layer.setLabel(aria || 'Flight world markers');
+  return true;
+}

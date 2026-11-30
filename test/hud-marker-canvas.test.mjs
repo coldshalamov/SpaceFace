@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import { createMarkerCanvas, drawFlightMarkers } from '../src/ui/markerCanvas.js';
+
+function fakeContext() {
+  const calls = [];
+  const target = {
+    calls,
+    globalAlpha: 1,
+    measureText: (text) => ({ width: String(text).length * 7 }),
+  };
+  return new Proxy(target, {
+    get(obj, prop) {
+      if (prop in obj) return obj[prop];
+      return (...args) => { calls.push([prop, ...args]); };
+    },
+    set(obj, prop, value) {
+      obj[prop] = value;
+      return true;
+    },
+  });
+}
+
+function fakeElement({ classes = [], attrs = {}, style = {}, x = null, y = null, rotate = null } = {}) {
+  const classSet = new Set(classes);
+  return {
+    style,
+    classList: { contains: (name) => classSet.has(name) },
+    getAttribute: (name) => attrs[name] ?? null,
+    setAttribute(name, value) { attrs[name] = String(value); },
+    textContent: attrs.textContent || '',
+    hidden: false,
+    _sfHudTx: x == null ? undefined : Math.round(x * 10),
+    _sfHudTy: y == null ? undefined : Math.round(y * 10),
+    _sfHudTr: rotate == null ? undefined : Math.round(rotate * 10),
+  };
+}
+
+function fakeLayer(ctx) {
+  return {
+    width: 1280,
+    height: 720,
+    colors: {
+      paper: '#eee', muted: '#aaa', cyan: '#7fd8ff', amber: '#f2b950', signal: '#e6b478',
+      red: '#ff4d3d', hostile: '#ff5038', friendly: '#c9c4b6', neutral: '#8f8d88',
+      phos: '#dfeeff', lamp: '#f2b950', lampHot: '#ffd98c', lampDim: '#8a6b3a',
+      lampBloom: '#f2b950', danger: '#ff5038', dangerBloom: '#ff5038', void: '#07090d',
+      ink: '#e8e2d4', hair: '#777', bone38: '#999', bone62: '#bbb', good: '#78f096',
+      dataSize: 12,
+    },
+    begin: () => ctx,
+    font: (size, weight, family = 'monospace') => `${weight} ${size}px ${family}`,
+    inkText(context, text, x, y) { context.fillText(text, x, y); },
+    setLabel(text) { this.label = text; },
+  };
+}
+
+test('the canvas layer sizes backing pixels at device pixel ratio and cleans itself up', () => {
+  const oldDocument = globalThis.document;
+  const oldWindow = globalThis.window;
+  const oldGetComputedStyle = globalThis.getComputedStyle;
+  const canvas = {
+    attrs: {},
+    style: {},
+    parentNode: null,
+    setAttribute(name, value) { this.attrs[name] = String(value); },
+    getAttribute(name) { return this.attrs[name] ?? null; },
+    getContext() { return fakeContext(); },
+  };
+  const host = {
+    clientWidth: 1280,
+    clientHeight: 720,
+    children: [],
+    appendChild(node) { node.parentNode = this; this.children.push(node); },
+    removeChild(node) {
+      const i = this.children.indexOf(node);
+      if (i >= 0) this.children.splice(i, 1);
+      node.parentNode = null;
+    },
+  };
+  globalThis.document = { createElement: () => canvas, documentElement: {} };
+  globalThis.window = { innerWidth: 1000, innerHeight: 500, devicePixelRatio: 2 };
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
+  try {
+    const layer = createMarkerCanvas(host);
+    assert.equal(canvas.attrs.role, 'img');
+    assert.equal(typeof layer.begin(), 'object');
+    assert.equal(layer.width, 1000);
+    assert.equal(layer.height, 500);
+    assert.equal(canvas.width, 2000);
+    assert.equal(canvas.height, 1000);
+    assert.equal(canvas.style.width, '1000px');
+    layer.destroy();
+    assert.equal(canvas.parentNode, null);
+  } finally {
+    globalThis.document = oldDocument;
+    globalThis.window = oldWindow;
+    globalThis.getComputedStyle = oldGetComputedStyle;
+  }
+});
+
+test('flight marker drawing reads detached state records and paints the migrated families', () => {
+  const ctx = fakeContext();
+  const layer = fakeLayer(ctx);
+  const contact = fakeElement({
+    classes: ['visible'],
+    attrs: { 'data-relation': 'hostile', 'data-shape': 'triangle', 'data-variant': 'on-you' },
+    x: 100, y: 50,
+  });
+  const leadPip = fakeElement({ classes: ['visible', 'on-solution'], x: 200, y: 150 });
+  const leadLag = { _sfLagQx: 150, _sfLagQy: -100 };
+  leadPip.firstElementChild = leadLag;
+  const arrow = fakeElement({
+    classes: ['sf-objarrow--edge'],
+    attrs: { 'data-edge': 'bottom', 'aria-label': 'Current objective: test' },
+    style: { transform: 'translate3d(960px,1046px,0)', display: 'block' },
+  });
+  const arrowLabel = { textContent: 'GOAL · TEST · 1.0 km' };
+  assert.equal(drawFlightMarkers(layer, {
+    contactMarkEls: [contact], leadPip, arrow, arrowLabel, reducedMotion: true,
+  }), true);
+  assert.ok(ctx.calls.some((call) => call[0] === 'translate' && call[1] === 100 && call[2] === 50),
+    'the hostile contact lands at its stored screen centre');
+  assert.ok(ctx.calls.some((call) => call[0] === 'translate' && call[1] === 968 && call[2] === 1054),
+    'the edge objective lands at its old visual centre');
+  assert.ok(ctx.calls.some((call) => call[0] === 'fillText'), 'the canvas writes its text labels');
+  assert.equal(layer.label, 'Current objective: test', 'the canvas keeps the objective accessible name');
+});
+
+test('the HUD has one canvas paint path and no mounted DOM copies of migrated markers', () => {
+  const src = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
+  for (const name of [
+    'threatRing', 'targetArcs', 'arrow', 'targetEdge', 'lockRing', 'proTick', 'lockDiamond',
+    'leadPip', 'lineTargetTag',
+  ]) {
+    assert.equal(src.includes(`root.appendChild(${name})`), false,
+      `${name} must not keep a painted DOM path beside the canvas`);
+  }
+  assert.equal((src.match(/drawFlightMarkers\(markerCanvas, flightMarkerSource\)/g) || []).length, 1,
+    'the HUD presents the migrated marker families through one canvas draw call');
+  assert.ok(src.indexOf('drawFlightMarkers(markerCanvas, flightMarkerSource)') > src.indexOf('updateTargetArcs();'),
+    'the canvas draws after the frame positions are current');
+  assert.ok(src.includes('getWorldMarkerState'), 'tests and probes retain a deliberate state seam');
+
+  const uiRootSrc = readFileSync(new URL('../src/ui/uiRoot.js', import.meta.url), 'utf8');
+  assert.ok(uiRootSrc.indexOf('ctx.markerCanvas = this.markerCanvas') < uiRootSrc.indexOf('this.hud = createHud(ctx, this.alerts)'),
+    'uiRoot hands the shared canvas to the HUD before the HUD mounts');
+  assert.ok(uiRootSrc.includes('this.markerCanvas.destroy()'), 'uiRoot destroys the shared canvas with the UI');
+
+  const css = readFileSync(new URL('../styles/hud.css', import.meta.url), 'utf8');
+  assert.match(css, /#ui-root > \.sf-marker-canvas[^{]*\{[^}]*z-index: 9/s,
+    'the shared canvas sits above the 3D canvas and below the HUD panels');
+  assert.ok(css.includes('#ui-root > .sf-marker-canvas,\n#hud > .sf-marker-canvas') && css.includes('pointer-events: none'),
+    'the marker canvas can never intercept HUD input');
+});
