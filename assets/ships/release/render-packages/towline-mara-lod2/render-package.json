@@ -24,7 +24,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        11
+        5
       ],
       "parentNodeId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "worldTransform": [
@@ -70,7 +70,7 @@
       "nodeName": "SOCKET_Engine_Main",
       "nodePath": [
         0,
-        12
+        6
       ],
       "parentNodeId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "worldTransform": [
@@ -116,7 +116,7 @@
       "nodeName": "SOCKET_Massline",
       "nodePath": [
         0,
-        13
+        7
       ],
       "parentNodeId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "worldTransform": [
@@ -162,7 +162,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        14
+        8
       ],
       "parentNodeId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "worldTransform": [
@@ -207,17 +207,17 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0178d476969fcd03503e6fc2d572a3e4ac480d8a846b2776a483450219dff89e",
+  "contentHash": "ef73baed4059e5bc9ef7ddeb89717774291403a3bad3be2ad79ee7a0bf91264f",
   "dynamicGroups": [
     {
-      "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-livery.dynamic",
+      "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-hull.dynamic",
       "kind": "moving-part",
-      "nodeId": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-livery"
+      "nodeId": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-hull"
     },
     {
-      "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-livery.dynamic",
+      "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-hull.dynamic",
       "kind": "moving-part",
-      "nodeId": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-livery"
+      "nodeId": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-hull"
     },
     {
       "id": "sf.render.towline-mara-lod2.node.motion-towline-jaw-port.dynamic",
@@ -309,31 +309,6 @@
     {
       "bounds": {
         "max": [
-          12.493397645071791,
-          1.3394979593624081,
-          7.994026184082031
-        ],
-        "min": [
-          1.0090521058284772,
-          -1.139067566143414,
-          -7.993209362030029
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "88a78f0d85008851c24c00972238705e3e3c0d03d0c578814b8262137a2e11da",
-      "id": "sf.render.towline-mara-lod2.node.lod2-armor.primitive.0",
-      "indexCount": 156,
-      "indexed": true,
-      "materialHash": "9f540323b13d9cdecfc4cca31ac0d5ae3dd8e4b3910b7167b55aa0ae151e247a",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_Armor",
-      "nodeId": "sf.render.towline-mara-lod2.node.lod2-armor",
-      "primitiveIndex": 0,
-      "vertexCount": 74
-    },
-    {
-      "bounds": {
-        "max": [
           -11.916166175356585,
           0.7798735496971784,
           3.1156818866729736
@@ -359,27 +334,27 @@
     {
       "bounds": {
         "max": [
-          4.99616003036499,
-          2.599432733041685,
-          4.389917167865037
+          12.493295669555664,
+          2.6375123439343895,
+          7.993600601053734
         ],
         "min": [
           -11.995991706848145,
-          -1.4973109030551126,
-          -4.389560016833543
+          -1.4969747243436302,
+          -7.992783779001732
         ]
       },
       "drawMode": 4,
-      "geometryHash": "04d6a04a2c2b9a5d0f68976db8b8bf2467025b007fa339c26237991e0769bd6d",
+      "geometryHash": "d81d2fd7fcc3845e1b71a8eeb99917e8b62e752a0640d607ffe462fddb9c3fa4",
       "id": "sf.render.towline-mara-lod2.node.lod2-hull.primitive.0",
-      "indexCount": 504,
+      "indexCount": 804,
       "indexed": true,
-      "materialHash": "5792cbd80e5c98d664f1fa6f6ef9efeacf468abfccc6cf7216e898926ba1566d",
+      "materialHash": "6e131e9daf5c2d47520efb8f6fc6269f455ea1095f3ec1bcc021ac63b05ab07f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.towline-mara-lod2.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 147
+      "vertexCount": 317
     },
     {
       "bounds": {
@@ -405,31 +380,6 @@
       "nodeId": "sf.render.towline-mara-lod2.node.lod2-lights-warm",
       "primitiveIndex": 0,
       "vertexCount": 72
-    },
-    {
-      "bounds": {
-        "max": [
-          3.5983803272247314,
-          2.638564850386365,
-          2.632630706884843
-        ],
-        "min": [
-          -3.1607108116149902,
-          2.601434920731799,
-          -2.842589975454789
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "edac440b409abb8ca8d4b026ea97eccbe7f0aabc7a48e6884cdeb28f444a691e",
-      "id": "sf.render.towline-mara-lod2.node.lod2-livery.primitive.0",
-      "indexCount": 144,
-      "indexed": true,
-      "materialHash": "4d38a4deacf048f5c0f7e15b5e4865c218bb63318456528ad3d8fc2abcccd5fa",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_Livery",
-      "nodeId": "sf.render.towline-mara-lod2.node.lod2-livery",
-      "primitiveIndex": 0,
-      "vertexCount": 96
     },
     {
       "bounds": {
@@ -470,14 +420,14 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "333ea49954e67257e1b9b9d3638e159861aa8f5dec8d2b193efe1092a8edaae4",
-      "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-livery.primitive.0",
+      "geometryHash": "dda5d56e5f22953274cceb5d9c439c82c6225aa96aebf1bae5f7d537b00ac486",
+      "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-hull.primitive.0",
       "indexCount": 96,
       "indexed": true,
-      "materialHash": "4d38a4deacf048f5c0f7e15b5e4865c218bb63318456528ad3d8fc2abcccd5fa",
+      "materialHash": "6e131e9daf5c2d47520efb8f6fc6269f455ea1095f3ec1bcc021ac63b05ab07f",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD2_MOTION_TOWLINE_JAW_PORT_Livery",
-      "nodeId": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-livery",
+      "meshName": "LOD2_MOTION_TOWLINE_JAW_PORT_Hull",
+      "nodeId": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-hull",
       "primitiveIndex": 0,
       "vertexCount": 42
     },
@@ -495,14 +445,14 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "94e960237e928f7cda4f7946cb6fbc61b870be0292c71d33cc93ee7249744dad",
-      "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-livery.primitive.0",
+      "geometryHash": "1250a26bd74018540974323000b151fdddd54883b957c4045df74d275a849bab",
+      "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-hull.primitive.0",
       "indexCount": 96,
       "indexed": true,
-      "materialHash": "4d38a4deacf048f5c0f7e15b5e4865c218bb63318456528ad3d8fc2abcccd5fa",
+      "materialHash": "6e131e9daf5c2d47520efb8f6fc6269f455ea1095f3ec1bcc021ac63b05ab07f",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Livery",
-      "nodeId": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-livery",
+      "meshName": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Hull",
+      "nodeId": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-hull",
       "primitiveIndex": 0,
       "vertexCount": 42
     }
@@ -512,38 +462,6 @@
   "lods": [],
   "materials": [
     {
-      "hash": "4d38a4deacf048f5c0f7e15b5e4865c218bb63318456528ad3d8fc2abcccd5fa",
-      "id": "material:4d38a4deacf048f5c0f7e15b",
-      "name": "Material_Accent",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
       "hash": "57389ed4946f5598885af1092a1cb82c83ff7d828b986fd0447ec327312cfbe8",
       "id": "material:57389ed4946f5598885af109",
       "name": "Material_Thruster",
@@ -551,8 +469,8 @@
       "textures": []
     },
     {
-      "hash": "5792cbd80e5c98d664f1fa6f6ef9efeacf468abfccc6cf7216e898926ba1566d",
-      "id": "material:5792cbd80e5c98d664f1fa6f",
+      "hash": "6e131e9daf5c2d47520efb8f6fc6269f455ea1095f3ec1bcc021ac63b05ab07f",
+      "id": "material:6e131e9daf5c2d47520efb8f",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -588,38 +506,6 @@
       "name": "Material_Emissive_Warm",
       "pipelineKey": "opaque:front",
       "textures": []
-    },
-    {
-      "hash": "9f540323b13d9cdecfc4cca31ac0d5ae3dd8e4b3910b7167b55aa0ae151e247a",
-      "id": "material:9f540323b13d9cdecfc4cca3",
-      "name": "Material_Armor",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
     },
     {
       "hash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
@@ -803,55 +689,6 @@
       ]
     },
     {
-      "id": "sf.render.towline-mara-lod2.node.lod2-armor",
-      "localTransform": [
-        7.99361777305603,
-        0,
-        0,
-        0,
-        0,
-        7.99361777305603,
-        0,
-        0,
-        0,
-        0,
-        7.99361777305603,
-        0,
-        6.751224875450134,
-        0.10021519660949707,
-        0.00040841102600097656,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Armor",
-      "nodeName": "LOD2_Armor",
-      "nodePath": [
-        0,
-        3
-      ],
-      "parentId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.towline-mara-lod2.body",
-      "worldTransform": [
-        7.99361777305603,
-        0,
-        0,
-        0,
-        0,
-        7.99361777305603,
-        0,
-        0,
-        0,
-        0,
-        7.99361777305603,
-        0,
-        6.751224875450134,
-        0.10021519660949707,
-        0.00040841102600097656,
-        1
-      ]
-    },
-    {
       "id": "sf.render.towline-mara-lod2.node.lod2-hook-drive-core",
       "localTransform": [
         3.0793806314468384,
@@ -876,7 +713,7 @@
       "nodeName": "LOD2_HOOK_DRIVE_CORE",
       "nodePath": [
         0,
-        4
+        10
       ],
       "parentId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "role": "immutable",
@@ -903,21 +740,21 @@
     {
       "id": "sf.render.towline-mara-lod2.node.lod2-hull",
       "localTransform": [
-        8.496075868606567,
+        12.244643688201904,
         0,
         0,
         0,
         0,
-        8.496075868606567,
+        12.244643688201904,
         0,
         0,
         0,
         0,
-        8.496075868606567,
+        12.244643688201904,
         0,
-        -3.499915838241577,
-        0.5510609149932861,
-        0.0001785755157470703,
+        0.24865198135375977,
+        0.5702688097953796,
+        0.00040841102600097656,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -925,27 +762,27 @@
       "nodeName": "LOD2_Hull",
       "nodePath": [
         0,
-        5
+        9
       ],
       "parentId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "role": "immutable",
       "spatialClusterId": "sf.render.towline-mara-lod2.body",
       "worldTransform": [
-        8.496075868606567,
+        12.244643688201904,
         0,
         0,
         0,
         0,
-        8.496075868606567,
+        12.244643688201904,
         0,
         0,
         0,
         0,
-        8.496075868606567,
+        12.244643688201904,
         0,
-        -3.499915838241577,
-        0.5510609149932861,
-        0.0001785755157470703,
+        0.24865198135375977,
+        0.5702688097953796,
+        0.00040841102600097656,
         1
       ]
     },
@@ -974,7 +811,7 @@
       "nodeName": "LOD2_Lights_Warm",
       "nodePath": [
         0,
-        6
+        11
       ],
       "parentId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "role": "immutable",
@@ -995,55 +832,6 @@
         3.6999999284744263,
         2.4650001525878906,
         2.9802322387695312e-8,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.towline-mara-lod2.node.lod2-livery",
-      "localTransform": [
-        3.379545569419861,
-        0,
-        0,
-        0,
-        0,
-        3.379545569419861,
-        0,
-        0,
-        0,
-        0,
-        3.379545569419861,
-        0,
-        0.2188347578048706,
-        2.619999885559082,
-        -0.10497963428497314,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Livery",
-      "nodeName": "LOD2_Livery",
-      "nodePath": [
-        0,
-        7
-      ],
-      "parentId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.towline-mara-lod2.body",
-      "worldTransform": [
-        3.379545569419861,
-        0,
-        0,
-        0,
-        0,
-        3.379545569419861,
-        0,
-        0,
-        0,
-        0,
-        3.379545569419861,
-        0,
-        0.2188347578048706,
-        2.619999885559082,
-        -0.10497963428497314,
         1
       ]
     },
@@ -1072,7 +860,7 @@
       "nodeName": "LOD2_MechanicalDark",
       "nodePath": [
         0,
-        8
+        12
       ],
       "parentId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "role": "immutable",
@@ -1097,7 +885,7 @@
       ]
     },
     {
-      "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-livery",
+      "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-hull",
       "localTransform": [
         1.039064884185791,
         0,
@@ -1117,11 +905,11 @@
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_MOTION_TOWLINE_JAW_PORT_Livery",
-      "nodeName": "LOD2_MOTION_TOWLINE_JAW_PORT_Livery",
+      "mergeBoundary": "LOD2_MOTION_TOWLINE_JAW_PORT_Hull",
+      "nodeName": "LOD2_MOTION_TOWLINE_JAW_PORT_Hull",
       "nodePath": [
         0,
-        9,
+        3,
         0
       ],
       "parentId": "sf.render.towline-mara-lod2.node.motion-towline-jaw-port",
@@ -1147,7 +935,7 @@
       ]
     },
     {
-      "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-livery",
+      "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-hull",
       "localTransform": [
         1.0430021286010742,
         0,
@@ -1167,11 +955,11 @@
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Livery",
-      "nodeName": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Livery",
+      "mergeBoundary": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Hull",
+      "nodeName": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Hull",
       "nodePath": [
         0,
-        10,
+        4,
         0
       ],
       "parentId": "sf.render.towline-mara-lod2.node.motion-towline-jaw-starboard",
@@ -1221,7 +1009,7 @@
       "nodeName": "MOTION_TOWLINE_JAW_PORT",
       "nodePath": [
         0,
-        9
+        3
       ],
       "parentId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "role": "dynamic",
@@ -1270,7 +1058,7 @@
       "nodeName": "MOTION_TOWLINE_JAW_STARBOARD",
       "nodePath": [
         0,
-        10
+        4
       ],
       "parentId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "role": "dynamic",
@@ -1367,7 +1155,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        11
+        5
       ],
       "parentId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "role": "immutable",
@@ -1416,7 +1204,7 @@
       "nodeName": "SOCKET_Engine_Main",
       "nodePath": [
         0,
-        12
+        6
       ],
       "parentId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "role": "immutable",
@@ -1465,7 +1253,7 @@
       "nodeName": "SOCKET_Massline",
       "nodePath": [
         0,
-        13
+        7
       ],
       "parentId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "role": "immutable",
@@ -1514,7 +1302,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        14
+        8
       ],
       "parentId": "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",
       "role": "immutable",
@@ -1541,34 +1329,34 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "9493d6bf8765bef8ddf7547b58bae3ce0e4be0541e66699aac360f40c05996a5"
+      "sha256": "47b23272189453784da581c6587f9b7215abe6d8d49f1e68baed2f33a38b7c07"
     },
     "sourceGlb": {
-      "bytes": 354116,
-      "sha256": "d836fe63a9c36a8266e3aa56aaf1780023274ecc5c460407a0197e4727b1a69b",
+      "bytes": 349868,
+      "sha256": "ecd7e08a46c618f57b74419a310d3cc0ed00b8f26235340db2911a65ecb1f00f",
       "uri": "towline_mara_lod2.glb"
     },
     "sourceManifest": {
       "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
+      "sha256": "5c57aa9efc20e2c8d1b73d6570179b2931be895fed793b9391be61791cdf8cd0",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 357040,
-    "sha256": "714d9f8fed2c82574fb225abd1defbdcc2435bdc029f0435ab550560ed360d65",
+    "bytes": 352448,
+    "sha256": "26d218c7e74fda8627a4c9cd71f5615d7756341f101589e67cd365f6dfa94762",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.13589569524707734,
-        0.4692695199139012,
+        0.13584470748901367,
+        0.46874326668791344,
         -1.922794141684392e-7
       ],
       "max": [
-        12.493397645071791,
-        2.638564850386365,
+        12.493295669555664,
+        2.6375123439343895,
         7.9986486062359745
       ],
       "min": [
@@ -1577,8 +1365,8 @@
         -7.998648990794803
       ],
       "size": [
-        24.715003899649428,
-        4.338590660944927,
+        24.7149019241333,
+        4.337538154492952,
         15.997297597030776
       ]
     },
@@ -1609,7 +1397,7 @@
           1
         ],
         "name": "MOTION_TOWLINE_JAW_PORT",
-        "planIndex": 11,
+        "planIndex": 5,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -1677,19 +1465,19 @@
           -5.350000381469727,
           1
         ],
-        "name": "LOD2_MOTION_TOWLINE_JAW_PORT_Livery",
-        "planIndex": 12,
+        "name": "LOD2_MOTION_TOWLINE_JAW_PORT_Hull",
+        "planIndex": 6,
         "tags": {
           "instance": false,
           "lod": "lod2",
           "motionGroup": true
         },
         "userData": {
-          "name": "LOD2_MOTION_TOWLINE_JAW_PORT_Livery",
+          "name": "LOD2_MOTION_TOWLINE_JAW_PORT_Hull",
           "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD2_MOTION_TOWLINE_JAW_PORT_Livery",
+            "rawNodeName": "LOD2_MOTION_TOWLINE_JAW_PORT_Hull",
             "recordIds": [
-              "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-livery"
+              "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-hull"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -1715,7 +1503,7 @@
           1
         ],
         "name": "MOTION_TOWLINE_JAW_STARBOARD",
-        "planIndex": 14,
+        "planIndex": 8,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -1783,19 +1571,19 @@
           5.350000381469727,
           1
         ],
-        "name": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Livery",
-        "planIndex": 15,
+        "name": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Hull",
+        "planIndex": 9,
         "tags": {
           "instance": false,
           "lod": "lod2",
           "motionGroup": true
         },
         "userData": {
-          "name": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Livery",
+          "name": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Hull",
           "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Livery",
+            "rawNodeName": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Hull",
             "recordIds": [
-              "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-livery"
+              "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-hull"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -1821,7 +1609,7 @@
           1
         ],
         "name": "SOCKET_Camera_Focus",
-        "planIndex": 17,
+        "planIndex": 11,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -1873,7 +1661,7 @@
           1
         ],
         "name": "SOCKET_Engine_Main",
-        "planIndex": 18,
+        "planIndex": 12,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -1925,7 +1713,7 @@
           1
         ],
         "name": "SOCKET_Massline",
-        "planIndex": 19,
+        "planIndex": 13,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -1977,7 +1765,7 @@
           1
         ],
         "name": "SOCKET_Trail_Main",
-        "planIndex": 20,
+        "planIndex": 14,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2011,9 +1799,8 @@
       }
     ],
     "materialProfileRoles": {
-      "accent": 3,
       "drive": 1,
-      "hull": 5,
+      "hull": 6,
       "mechanical": 1,
       "signal": 1
     },
@@ -2035,43 +1822,33 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 5,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 6,
-        "role": "drive"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 7,
         "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 8,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 9,
-        "role": "accent"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 10,
-        "role": "mechanical"
+        "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 13,
-        "role": "accent"
+        "planIndex": 15,
+        "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 16,
-        "role": "accent"
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 17,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 18,
+        "role": "mechanical"
       }
     ],
     "motionBank": {
@@ -2080,189 +1857,8 @@
       "sha256": "1783c109bcb8ebc85c2543e7234a6ba01e61b3c9dcf4fb2e3f374c583ada0aee",
       "uri": "assets/ships/motions/towline-mara.motion.json"
     },
-    "nodeCount": 21,
+    "nodeCount": 19,
     "primitives": [
-      {
-        "canopy": false,
-        "matrix": [
-          7.99361777305603,
-          0,
-          0,
-          0,
-          0,
-          7.99361777305603,
-          0,
-          0,
-          0,
-          0,
-          7.99361777305603,
-          0,
-          6.751224875450134,
-          0.10021519660949707,
-          0.00040841102600097656,
-          1
-        ],
-        "name": "LOD2_Armor",
-        "planIndex": 5,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          3.0793806314468384,
-          0,
-          0,
-          0,
-          0,
-          3.0793806314468384,
-          0,
-          0,
-          0,
-          0,
-          3.0793806314468384,
-          0,
-          -12.06878662109375,
-          -0.20172777771949768,
-          0.036301255226135254,
-          1
-        ],
-        "name": "LOD2_HOOK_DRIVE_CORE",
-        "planIndex": 6,
-        "tags": {
-          "canopy": false,
-          "drive": "core",
-          "driveAnchorMatrix": [
-            3.0793806314468384,
-            0,
-            0,
-            0,
-            0,
-            3.0793806314468384,
-            0,
-            0,
-            0,
-            0,
-            3.0793806314468384,
-            0,
-            -12.06878662109375,
-            -0.20172777771949768,
-            0.036301255226135254,
-            1
-          ],
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          8.496075868606567,
-          0,
-          0,
-          0,
-          0,
-          8.496075868606567,
-          0,
-          0,
-          0,
-          0,
-          8.496075868606567,
-          0,
-          -3.499915838241577,
-          0.5510609149932861,
-          0.0001785755157470703,
-          1
-        ],
-        "name": "LOD2_Hull",
-        "planIndex": 7,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.7441706955432892,
-          0,
-          0,
-          0,
-          0,
-          0.7441706955432892,
-          0,
-          0,
-          0,
-          0,
-          0.7441706955432892,
-          0,
-          3.6999999284744263,
-          2.4650001525878906,
-          2.9802322387695312e-8,
-          1
-        ],
-        "name": "LOD2_Lights_Warm",
-        "planIndex": 8,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          3.379545569419861,
-          0,
-          0,
-          0,
-          0,
-          3.379545569419861,
-          0,
-          0,
-          0,
-          0,
-          3.379545569419861,
-          0,
-          0.2188347578048706,
-          2.619999885559082,
-          -0.10497963428497314,
-          1
-        ],
-        "name": "LOD2_Livery",
-        "planIndex": 9,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          11.507889747619629,
-          0,
-          0,
-          0,
-          0,
-          11.507889747619629,
-          0,
-          0,
-          0,
-          0,
-          11.507889747619629,
-          0,
-          -0.7137165069580078,
-          0.4443058967590332,
-          0,
-          1
-        ],
-        "name": "LOD2_MechanicalDark",
-        "planIndex": 10,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
       {
         "canopy": false,
         "matrix": [
@@ -2283,8 +1879,8 @@
           -5.350000381469727,
           1
         ],
-        "name": "LOD2_MOTION_TOWLINE_JAW_PORT_Livery_1",
-        "planIndex": 13,
+        "name": "LOD2_MOTION_TOWLINE_JAW_PORT_Hull_1",
+        "planIndex": 7,
         "tags": {
           "canopy": false,
           "instance": false,
@@ -2312,13 +1908,140 @@
           5.350000381469727,
           1
         ],
-        "name": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Livery_1",
-        "planIndex": 16,
+        "name": "LOD2_MOTION_TOWLINE_JAW_STARBOARD_Hull_1",
+        "planIndex": 10,
         "tags": {
           "canopy": false,
           "instance": false,
           "lod": "lod2",
           "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          12.244643688201904,
+          0,
+          0,
+          0,
+          0,
+          12.244643688201904,
+          0,
+          0,
+          0,
+          0,
+          12.244643688201904,
+          0,
+          0.24865198135375977,
+          0.5702688097953796,
+          0.00040841102600097656,
+          1
+        ],
+        "name": "LOD2_Hull",
+        "planIndex": 15,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          3.0793806314468384,
+          0,
+          0,
+          0,
+          0,
+          3.0793806314468384,
+          0,
+          0,
+          0,
+          0,
+          3.0793806314468384,
+          0,
+          -12.06878662109375,
+          -0.20172777771949768,
+          0.036301255226135254,
+          1
+        ],
+        "name": "LOD2_HOOK_DRIVE_CORE",
+        "planIndex": 16,
+        "tags": {
+          "canopy": false,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            3.0793806314468384,
+            0,
+            0,
+            0,
+            0,
+            3.0793806314468384,
+            0,
+            0,
+            0,
+            0,
+            3.0793806314468384,
+            0,
+            -12.06878662109375,
+            -0.20172777771949768,
+            0.036301255226135254,
+            1
+          ],
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.7441706955432892,
+          0,
+          0,
+          0,
+          0,
+          0.7441706955432892,
+          0,
+          0,
+          0,
+          0,
+          0.7441706955432892,
+          0,
+          3.6999999284744263,
+          2.4650001525878906,
+          2.9802322387695312e-8,
+          1
+        ],
+        "name": "LOD2_Lights_Warm",
+        "planIndex": 17,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          11.507889747619629,
+          0,
+          0,
+          0,
+          0,
+          11.507889747619629,
+          0,
+          0,
+          0,
+          0,
+          11.507889747619629,
+          0,
+          -0.7137165069580078,
+          0.4443058967590332,
+          0,
+          1
+        ],
+        "name": "LOD2_MechanicalDark",
+        "planIndex": 18,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
         }
       }
     ],
@@ -2326,14 +2049,14 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_mara_lod2.glb"
   },
-  "runtimeHash": "98e0e6f1c4e2dc2c477ab5a0112deb792dcb09035f9285618faa80370320ff6a",
+  "runtimeHash": "fde5f2383c7619c4d77b92d4defb9d0ed32477aba48ad720dbce9c86db41d40e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          12.493397645071791,
-          2.638564850386365,
+          12.493295669555664,
+          2.6375123439343895,
           7.9986486062359745
         ],
         "min": [
@@ -2347,14 +2070,12 @@
         "sf.render.towline-mara-lod2.node.collision-towline-mara-core",
         "sf.render.towline-mara-lod2.node.collision-towline-mara-jaw-port",
         "sf.render.towline-mara-lod2.node.collision-towline-mara-jaw-starboard",
-        "sf.render.towline-mara-lod2.node.lod2-armor",
         "sf.render.towline-mara-lod2.node.lod2-hook-drive-core",
         "sf.render.towline-mara-lod2.node.lod2-hull",
         "sf.render.towline-mara-lod2.node.lod2-lights-warm",
-        "sf.render.towline-mara-lod2.node.lod2-livery",
         "sf.render.towline-mara-lod2.node.lod2-mechanicaldark",
-        "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-livery",
-        "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-livery",
+        "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-hull",
+        "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-starboard-hull",
         "sf.render.towline-mara-lod2.node.motion-towline-jaw-port",
         "sf.render.towline-mara-lod2.node.motion-towline-jaw-starboard",
         "sf.render.towline-mara-lod2.node.sf-ship-towline-mara-root",

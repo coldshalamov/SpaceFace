@@ -24,7 +24,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        9
+        3
       ],
       "parentNodeId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "worldTransform": [
@@ -70,7 +70,7 @@
       "nodeName": "SOCKET_Engine_Main",
       "nodePath": [
         0,
-        10
+        4
       ],
       "parentNodeId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "worldTransform": [
@@ -116,7 +116,7 @@
       "nodeName": "SOCKET_Massline",
       "nodePath": [
         0,
-        11
+        5
       ],
       "parentNodeId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "worldTransform": [
@@ -162,7 +162,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        12
+        6
       ],
       "parentNodeId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "worldTransform": [
@@ -202,17 +202,12 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "60a6f8f5e275542e49379057e26a842bc655c5a63e043507683305df1c7389d3",
+  "contentHash": "40950e0d81d52730b871c2dfb35005e48a30ca50fa45f70dc4d2f123ab461863",
   "dynamicGroups": [
     {
-      "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-armor.dynamic",
+      "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-hull.dynamic",
       "kind": "moving-part",
-      "nodeId": "sf.render.towline-odo.node.lod0-motion-towline-winch-armor"
-    },
-    {
-      "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-livery.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.towline-odo.node.lod0-motion-towline-winch-livery"
+      "nodeId": "sf.render.towline-odo.node.lod0-motion-towline-winch-hull"
     },
     {
       "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-mechanicaldark.dynamic",
@@ -279,31 +274,6 @@
     {
       "bounds": {
         "max": [
-          9.599974822229683,
-          1.5500732444227423,
-          1.875
-        ],
-        "min": [
-          8.400025177770317,
-          0.9499267555772576,
-          -1.875
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "6c702c0f363a4048dfd63b9042021e89f96703d6b295959c47b10bd81b619de6",
-      "id": "sf.render.towline-odo.node.lod0-armor.primitive.0",
-      "indexCount": 1128,
-      "indexed": true,
-      "materialHash": "7d5a220262736e3f84aacac6a6fdee51aabf659d576b9e3157d066cb28bef057",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Armor",
-      "nodeId": "sf.render.towline-odo.node.lod0-armor",
-      "primitiveIndex": 0,
-      "vertexCount": 368
-    },
-    {
-      "bounds": {
-        "max": [
           -12.816553818534501,
           0.7636046903213868,
           2.2885000705718994
@@ -330,26 +300,26 @@
       "bounds": {
         "max": [
           12,
-          2.0991482731387707,
+          2.2201854136842405,
           2.8000732444227423
         ],
         "min": [
           -13,
-          -1.1937988993213267,
+          -1.1948357966798457,
           -2.8000732444227423
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1fd6bd61232cc427dbc165f5b34e44629254269f9deebff2ec7fab4c7a9739a8",
+      "geometryHash": "0f899d98e4cc1953091658279fea7e56cc58eebbf17d0bac981bc9dca1d20ffa",
       "id": "sf.render.towline-odo.node.lod0-hull.primitive.0",
-      "indexCount": 1368,
+      "indexCount": 4752,
       "indexed": true,
-      "materialHash": "af166484f5f831557bfa49bfc68e38ce90b0f606de4b844de22711f58007240f",
+      "materialHash": "5fcdcec4c2b2a8338ab6047cf1e0a0a355413eebb907bbb0c57cf74173b45a89",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.towline-odo.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 392
+      "vertexCount": 1457
     },
     {
       "bounds": {
@@ -375,31 +345,6 @@
       "nodeId": "sf.render.towline-odo.node.lod0-lights-warm",
       "primitiveIndex": 0,
       "vertexCount": 504
-    },
-    {
-      "bounds": {
-        "max": [
-          3.5999999046325684,
-          2.2201306249463286,
-          1.7362582353879532
-        ],
-        "min": [
-          -3.1308023929595947,
-          2.179869470421103,
-          -1.8687584070493302
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "f7a3dfefb0a264f58997c940a8e13f9d02530003db09375e368cd384b3e3dbe3",
-      "id": "sf.render.towline-odo.node.lod0-livery.primitive.0",
-      "indexCount": 2256,
-      "indexed": true,
-      "materialHash": "4d38a4deacf048f5c0f7e15b5e4865c218bb63318456528ad3d8fc2abcccd5fa",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Livery",
-      "nodeId": "sf.render.towline-odo.node.lod0-livery",
-      "primitiveIndex": 0,
-      "vertexCount": 697
     },
     {
       "bounds": {
@@ -431,50 +376,25 @@
         "max": [
           -5.599999904632568,
           5.650000095367432,
-          1.7424848862816613
+          1.8749840522876944
         ],
         "min": [
           -10.400000095367432,
           0.8499999046325684,
-          -1.7424848862816613
+          -1.8749840522876944
         ]
       },
       "drawMode": 4,
-      "geometryHash": "832abcd47b3e8328ce32f78d6d2b0b0c8c99a868f9ee51aae3dff88c172d5dd6",
-      "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-armor.primitive.0",
-      "indexCount": 576,
+      "geometryHash": "5c1ab8d140cc365e686a76c34b1696a05c5bf179edd858fbd6cff0e2a79d727d",
+      "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-hull.primitive.0",
+      "indexCount": 2832,
       "indexed": true,
-      "materialHash": "7d5a220262736e3f84aacac6a6fdee51aabf659d576b9e3157d066cb28bef057",
+      "materialHash": "5fcdcec4c2b2a8338ab6047cf1e0a0a355413eebb907bbb0c57cf74173b45a89",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_TOWLINE_WINCH_Armor",
-      "nodeId": "sf.render.towline-odo.node.lod0-motion-towline-winch-armor",
+      "meshName": "LOD0_MOTION_TOWLINE_WINCH_Hull",
+      "nodeId": "sf.render.towline-odo.node.lod0-motion-towline-winch-hull",
       "primitiveIndex": 0,
-      "vertexCount": 216
-    },
-    {
-      "bounds": {
-        "max": [
-          -6.390053254799035,
-          4.859946745200965,
-          1.875
-        ],
-        "min": [
-          -9.609946745200965,
-          1.6400532547990356,
-          -1.875
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "dda72b99d3c37903051ff4b6fd1d3a909576e7d88b41cc3a566333e95e1c73d4",
-      "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-livery.primitive.0",
-      "indexCount": 2256,
-      "indexed": true,
-      "materialHash": "4d38a4deacf048f5c0f7e15b5e4865c218bb63318456528ad3d8fc2abcccd5fa",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_TOWLINE_WINCH_Livery",
-      "nodeId": "sf.render.towline-odo.node.lod0-motion-towline-winch-livery",
-      "primitiveIndex": 0,
-      "vertexCount": 688
+      "vertexCount": 904
     },
     {
       "bounds": {
@@ -507,38 +427,6 @@
   "lods": [],
   "materials": [
     {
-      "hash": "4d38a4deacf048f5c0f7e15b5e4865c218bb63318456528ad3d8fc2abcccd5fa",
-      "id": "material:4d38a4deacf048f5c0f7e15b",
-      "name": "Material_Accent",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
       "hash": "57389ed4946f5598885af1092a1cb82c83ff7d828b986fd0447ec327312cfbe8",
       "id": "material:57389ed4946f5598885af109",
       "name": "Material_Thruster",
@@ -546,47 +434,8 @@
       "textures": []
     },
     {
-      "hash": "6ffa1c89a2535b9be6b18ae340dfee7debe1a4f9d7c12731b07c276cb7389b27",
-      "id": "material:6ffa1c89a2535b9be6b18ae3",
-      "name": "Material_Emissive_Warm",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "7d5a220262736e3f84aacac6a6fdee51aabf659d576b9e3157d066cb28bef057",
-      "id": "material:7d5a220262736e3f84aacac6",
-      "name": "Material_Armor",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "af166484f5f831557bfa49bfc68e38ce90b0f606de4b844de22711f58007240f",
-      "id": "material:af166484f5f831557bfa49bf",
+      "hash": "5fcdcec4c2b2a8338ab6047cf1e0a0a355413eebb907bbb0c57cf74173b45a89",
+      "id": "material:5fcdcec4c2b2a8338ab6047c",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -615,6 +464,13 @@
           "uri": null
         }
       ]
+    },
+    {
+      "hash": "6ffa1c89a2535b9be6b18ae340dfee7debe1a4f9d7c12731b07c276cb7389b27",
+      "id": "material:6ffa1c89a2535b9be6b18ae3",
+      "name": "Material_Emissive_Warm",
+      "pipelineKey": "opaque:front",
+      "textures": []
     },
     {
       "hash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
@@ -749,55 +605,6 @@
       ]
     },
     {
-      "id": "sf.render.towline-odo.node.lod0-armor",
-      "localTransform": [
-        1.875,
-        0,
-        0,
-        0,
-        0,
-        1.875,
-        0,
-        0,
-        0,
-        0,
-        1.875,
-        0,
-        9,
-        1.25,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Armor",
-      "nodeName": "LOD0_Armor",
-      "nodePath": [
-        0,
-        2
-      ],
-      "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.towline-odo.body",
-      "worldTransform": [
-        1.875,
-        0,
-        0,
-        0,
-        0,
-        1.875,
-        0,
-        0,
-        0,
-        0,
-        1.875,
-        0,
-        9,
-        1.25,
-        0,
-        1
-      ]
-    },
-    {
       "id": "sf.render.towline-odo.node.lod0-hook-drive-core",
       "localTransform": [
         2.2885000705718994,
@@ -822,7 +629,7 @@
       "nodeName": "LOD0_HOOK_DRIVE_CORE",
       "nodePath": [
         0,
-        3
+        8
       ],
       "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "role": "immutable",
@@ -862,7 +669,7 @@
         12.5,
         0,
         -0.5,
-        0.4526746869087219,
+        0.5126748085021973,
         0,
         1
       ],
@@ -871,7 +678,7 @@
       "nodeName": "LOD0_Hull",
       "nodePath": [
         0,
-        4
+        7
       ],
       "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "role": "immutable",
@@ -890,7 +697,7 @@
         12.5,
         0,
         -0.5,
-        0.4526746869087219,
+        0.5126748085021973,
         0,
         1
       ]
@@ -920,7 +727,7 @@
       "nodeName": "LOD0_Lights_Warm",
       "nodePath": [
         0,
-        5
+        9
       ],
       "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "role": "immutable",
@@ -941,55 +748,6 @@
         5.599999904632568,
         2.2249999046325684,
         0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.towline-odo.node.lod0-livery",
-      "localTransform": [
-        3.3654011487960815,
-        0,
-        0,
-        0,
-        0,
-        3.3654011487960815,
-        0,
-        0,
-        0,
-        0,
-        3.3654011487960815,
-        0,
-        0.23459875583648682,
-        2.200000047683716,
-        -0.06625008583068848,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Livery",
-      "nodeName": "LOD0_Livery",
-      "nodePath": [
-        0,
-        6
-      ],
-      "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.towline-odo.body",
-      "worldTransform": [
-        3.3654011487960815,
-        0,
-        0,
-        0,
-        0,
-        3.3654011487960815,
-        0,
-        0,
-        0,
-        0,
-        3.3654011487960815,
-        0,
-        0.23459875583648682,
-        2.200000047683716,
-        -0.06625008583068848,
         1
       ]
     },
@@ -1018,7 +776,7 @@
       "nodeName": "LOD0_MechanicalDark",
       "nodePath": [
         0,
-        7
+        10
       ],
       "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "role": "immutable",
@@ -1043,7 +801,7 @@
       ]
     },
     {
-      "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-armor",
+      "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-hull",
       "localTransform": [
         2.4000000953674316,
         0,
@@ -1063,11 +821,11 @@
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_TOWLINE_WINCH_Armor",
-      "nodeName": "LOD0_MOTION_TOWLINE_WINCH_Armor",
+      "mergeBoundary": "LOD0_MOTION_TOWLINE_WINCH_Hull",
+      "nodeName": "LOD0_MOTION_TOWLINE_WINCH_Hull",
       "nodePath": [
         0,
-        8,
+        2,
         0
       ],
       "parentId": "sf.render.towline-odo.node.motion-towline-winch",
@@ -1085,56 +843,6 @@
         0,
         0,
         2.4000000953674316,
-        0,
-        -8,
-        3.25,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-livery",
-      "localTransform": [
-        1.875,
-        0,
-        0,
-        0,
-        0,
-        1.875,
-        0,
-        0,
-        0,
-        0,
-        1.875,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_TOWLINE_WINCH_Livery",
-      "nodeName": "LOD0_MOTION_TOWLINE_WINCH_Livery",
-      "nodePath": [
-        0,
-        8,
-        1
-      ],
-      "parentId": "sf.render.towline-odo.node.motion-towline-winch",
-      "role": "dynamic",
-      "spatialClusterId": "sf.render.towline-odo.body",
-      "worldTransform": [
-        1.875,
-        0,
-        0,
-        0,
-        0,
-        1.875,
-        0,
-        0,
-        0,
-        0,
-        1.875,
         0,
         -8,
         3.25,
@@ -1167,8 +875,8 @@
       "nodeName": "LOD0_MOTION_TOWLINE_WINCH_MechanicalDark",
       "nodePath": [
         0,
-        8,
-        2
+        2,
+        1
       ],
       "parentId": "sf.render.towline-odo.node.motion-towline-winch",
       "role": "dynamic",
@@ -1217,7 +925,7 @@
       "nodeName": "MOTION_TOWLINE_WINCH",
       "nodePath": [
         0,
-        8
+        2
       ],
       "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "role": "dynamic",
@@ -1314,7 +1022,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        9
+        3
       ],
       "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "role": "immutable",
@@ -1363,7 +1071,7 @@
       "nodeName": "SOCKET_Engine_Main",
       "nodePath": [
         0,
-        10
+        4
       ],
       "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "role": "immutable",
@@ -1412,7 +1120,7 @@
       "nodeName": "SOCKET_Massline",
       "nodePath": [
         0,
-        11
+        5
       ],
       "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "role": "immutable",
@@ -1461,7 +1169,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        12
+        6
       ],
       "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
       "role": "immutable",
@@ -1488,22 +1196,22 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "2c4a6bb098b5e473190f54b64d63e270bb889fa84190c959945e3c561bd7bd59"
+      "sha256": "e3e9c8e262a9c3a24e21ddaf96984cd442511a4ffef6dca36449c7bdeccb85d5"
     },
     "sourceGlb": {
-      "bytes": 396624,
-      "sha256": "bea0694016d29e87c5c42c10bd0a59eff38ce8422d828e6c931ec71a48240172",
+      "bytes": 390052,
+      "sha256": "98a57717961aacc9b2e203970d52ab8d1f08d510926b86e519e405945ceeed33",
       "uri": "towline_odo.glb"
     },
     "sourceManifest": {
       "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
+      "sha256": "5c57aa9efc20e2c8d1b73d6570179b2931be895fed793b9391be61791cdf8cd0",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 399828,
-    "sha256": "8a59893e48dc15bd16f021bed42eead9357a060c8f343f40f601dde733570b1e",
+    "bytes": 392700,
+    "sha256": "2dfafaf74e42f92f4bb80bda3fcb23f177769e564aa9a29d6de3c7bc6ab78ec2",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1555,7 +1263,7 @@
           1
         ],
         "name": "MOTION_TOWLINE_WINCH",
-        "planIndex": 10,
+        "planIndex": 4,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -1623,56 +1331,19 @@
           0,
           1
         ],
-        "name": "LOD0_MOTION_TOWLINE_WINCH_Armor",
-        "planIndex": 11,
+        "name": "LOD0_MOTION_TOWLINE_WINCH_Hull",
+        "planIndex": 5,
         "tags": {
           "instance": false,
           "lod": "lod0",
           "motionGroup": true
         },
         "userData": {
-          "name": "LOD0_MOTION_TOWLINE_WINCH_Armor",
+          "name": "LOD0_MOTION_TOWLINE_WINCH_Hull",
           "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_TOWLINE_WINCH_Armor",
+            "rawNodeName": "LOD0_MOTION_TOWLINE_WINCH_Hull",
             "recordIds": [
-              "sf.render.towline-odo.node.lod0-motion-towline-winch-armor"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
-          1.875,
-          0,
-          0,
-          0,
-          0,
-          1.875,
-          0,
-          0,
-          0,
-          0,
-          1.875,
-          0,
-          -8,
-          3.25,
-          0,
-          1
-        ],
-        "name": "LOD0_MOTION_TOWLINE_WINCH_Livery",
-        "planIndex": 13,
-        "tags": {
-          "instance": false,
-          "lod": "lod0",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD0_MOTION_TOWLINE_WINCH_Livery",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_TOWLINE_WINCH_Livery",
-            "recordIds": [
-              "sf.render.towline-odo.node.lod0-motion-towline-winch-livery"
+              "sf.render.towline-odo.node.lod0-motion-towline-winch-hull"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -1698,7 +1369,7 @@
           1
         ],
         "name": "LOD0_MOTION_TOWLINE_WINCH_MechanicalDark",
-        "planIndex": 15,
+        "planIndex": 7,
         "tags": {
           "instance": false,
           "lod": "lod0",
@@ -1735,7 +1406,7 @@
           1
         ],
         "name": "SOCKET_Camera_Focus",
-        "planIndex": 17,
+        "planIndex": 9,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -1787,7 +1458,7 @@
           1
         ],
         "name": "SOCKET_Engine_Main",
-        "planIndex": 18,
+        "planIndex": 10,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -1839,7 +1510,7 @@
           1
         ],
         "name": "SOCKET_Massline",
-        "planIndex": 19,
+        "planIndex": 11,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -1891,7 +1562,7 @@
           1
         ],
         "name": "SOCKET_Trail_Main",
-        "planIndex": 20,
+        "planIndex": 12,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -1925,9 +1596,8 @@
       }
     ],
     "materialProfileRoles": {
-      "accent": 2,
       "drive": 1,
-      "hull": 5,
+      "hull": 4,
       "mechanical": 2,
       "signal": 1
     },
@@ -1944,43 +1614,28 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 4,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 5,
-        "role": "drive"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 6,
         "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 7,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 8,
-        "role": "accent"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 9,
         "role": "mechanical"
       },
       {
         "allowTextures": true,
-        "planIndex": 12,
+        "planIndex": 13,
         "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 14,
-        "role": "accent"
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 15,
+        "role": "signal"
       },
       {
         "allowTextures": true,
@@ -1994,240 +1649,30 @@
       "sha256": "93be3ea9d537bd3e426876cdc48a55f0b96a666ec1fb93b7c9d6a42b89baaf4b",
       "uri": "assets/ships/motions/towline-odo.motion.json"
     },
-    "nodeCount": 21,
+    "nodeCount": 17,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          1.875,
+          2.4000000953674316,
           0,
           0,
           0,
           0,
-          1.875,
+          2.4000000953674316,
           0,
           0,
           0,
           0,
-          1.875,
+          2.4000000953674316,
           0,
-          9,
-          1.25,
-          0,
-          1
-        ],
-        "name": "LOD0_Armor",
-        "planIndex": 4,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          2.2885000705718994,
-          0,
-          0,
-          0,
-          0,
-          2.2885000705718994,
-          0,
-          0,
-          0,
-          0,
-          2.2885000705718994,
-          0,
-          -12.968249797821045,
-          -0.20000001788139343,
+          -8,
+          3.25,
           0,
           1
         ],
-        "name": "LOD0_HOOK_DRIVE_CORE",
-        "planIndex": 5,
-        "tags": {
-          "canopy": false,
-          "drive": "core",
-          "driveAnchorMatrix": [
-            2.2885000705718994,
-            0,
-            0,
-            0,
-            0,
-            2.2885000705718994,
-            0,
-            0,
-            0,
-            0,
-            2.2885000705718994,
-            0,
-            -12.968249797821045,
-            -0.20000001788139343,
-            0,
-            1
-          ],
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          12.5,
-          0,
-          0,
-          0,
-          0,
-          12.5,
-          0,
-          0,
-          0,
-          0,
-          12.5,
-          0,
-          -0.5,
-          0.4526746869087219,
-          0,
-          1
-        ],
-        "name": "LOD0_Hull",
+        "name": "LOD0_MOTION_TOWLINE_WINCH_Hull_1",
         "planIndex": 6,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.75,
-          0,
-          0,
-          0,
-          0,
-          0.75,
-          0,
-          0,
-          0,
-          0,
-          0.75,
-          0,
-          5.599999904632568,
-          2.2249999046325684,
-          0,
-          1
-        ],
-        "name": "LOD0_Lights_Warm",
-        "planIndex": 7,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          3.3654011487960815,
-          0,
-          0,
-          0,
-          0,
-          3.3654011487960815,
-          0,
-          0,
-          0,
-          0,
-          3.3654011487960815,
-          0,
-          0.23459875583648682,
-          2.200000047683716,
-          -0.06625008583068848,
-          1
-        ],
-        "name": "LOD0_Livery",
-        "planIndex": 8,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          12.546454906463623,
-          0,
-          0,
-          0,
-          0,
-          12.546454906463623,
-          0,
-          0,
-          0,
-          0,
-          12.546454906463623,
-          0,
-          -0.573544979095459,
-          0.4125000834465027,
-          0,
-          1
-        ],
-        "name": "LOD0_MechanicalDark",
-        "planIndex": 9,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          2.4000000953674316,
-          0,
-          0,
-          0,
-          0,
-          2.4000000953674316,
-          0,
-          0,
-          0,
-          0,
-          2.4000000953674316,
-          0,
-          -8,
-          3.25,
-          0,
-          1
-        ],
-        "name": "LOD0_MOTION_TOWLINE_WINCH_Armor_1",
-        "planIndex": 12,
-        "tags": {
-          "canopy": false,
-          "instance": false,
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          1.875,
-          0,
-          0,
-          0,
-          0,
-          1.875,
-          0,
-          0,
-          0,
-          0,
-          1.875,
-          0,
-          -8,
-          3.25,
-          0,
-          1
-        ],
-        "name": "LOD0_MOTION_TOWLINE_WINCH_Livery_1",
-        "planIndex": 14,
         "tags": {
           "canopy": false,
           "instance": false,
@@ -2256,12 +1701,139 @@
           1
         ],
         "name": "LOD0_MOTION_TOWLINE_WINCH_MechanicalDark_1",
-        "planIndex": 16,
+        "planIndex": 8,
         "tags": {
           "canopy": false,
           "instance": false,
           "lod": "lod0",
           "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          12.5,
+          0,
+          0,
+          0,
+          0,
+          12.5,
+          0,
+          0,
+          0,
+          0,
+          12.5,
+          0,
+          -0.5,
+          0.5126748085021973,
+          0,
+          1
+        ],
+        "name": "LOD0_Hull",
+        "planIndex": 13,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          2.2885000705718994,
+          0,
+          0,
+          0,
+          0,
+          2.2885000705718994,
+          0,
+          0,
+          0,
+          0,
+          2.2885000705718994,
+          0,
+          -12.968249797821045,
+          -0.20000001788139343,
+          0,
+          1
+        ],
+        "name": "LOD0_HOOK_DRIVE_CORE",
+        "planIndex": 14,
+        "tags": {
+          "canopy": false,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            2.2885000705718994,
+            0,
+            0,
+            0,
+            0,
+            2.2885000705718994,
+            0,
+            0,
+            0,
+            0,
+            2.2885000705718994,
+            0,
+            -12.968249797821045,
+            -0.20000001788139343,
+            0,
+            1
+          ],
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.75,
+          0,
+          0,
+          0,
+          0,
+          0.75,
+          0,
+          0,
+          0,
+          0,
+          0.75,
+          0,
+          5.599999904632568,
+          2.2249999046325684,
+          0,
+          1
+        ],
+        "name": "LOD0_Lights_Warm",
+        "planIndex": 15,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          12.546454906463623,
+          0,
+          0,
+          0,
+          0,
+          12.546454906463623,
+          0,
+          0,
+          0,
+          0,
+          12.546454906463623,
+          0,
+          -0.573544979095459,
+          0.4125000834465027,
+          0,
+          1
+        ],
+        "name": "LOD0_MechanicalDark",
+        "planIndex": 16,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
         }
       }
     ],
@@ -2269,7 +1841,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_odo.glb"
   },
-  "runtimeHash": "e871d30f133f8027f13d6445909c0c1dcbdccdc4cd9cc0a4fa97366701dcf169",
+  "runtimeHash": "47a62bead376c84176fb84cd6c2821f0a9ad151e1b1062985f34b6c75468ca3e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -2289,14 +1861,11 @@
       "nodeIds": [
         "sf.render.towline-odo.node.collision-towline-odo-core",
         "sf.render.towline-odo.node.collision-towline-odo-drum-bed",
-        "sf.render.towline-odo.node.lod0-armor",
         "sf.render.towline-odo.node.lod0-hook-drive-core",
         "sf.render.towline-odo.node.lod0-hull",
         "sf.render.towline-odo.node.lod0-lights-warm",
-        "sf.render.towline-odo.node.lod0-livery",
         "sf.render.towline-odo.node.lod0-mechanicaldark",
-        "sf.render.towline-odo.node.lod0-motion-towline-winch-armor",
-        "sf.render.towline-odo.node.lod0-motion-towline-winch-livery",
+        "sf.render.towline-odo.node.lod0-motion-towline-winch-hull",
         "sf.render.towline-odo.node.lod0-motion-towline-winch-mechanicaldark",
         "sf.render.towline-odo.node.motion-towline-winch",
         "sf.render.towline-odo.node.sf-ship-towline-odo-root",
