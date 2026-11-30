@@ -2500,32 +2500,32 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.ranger-production-v1",
-    "expectedContentHash": "606ce4d241cba4b55123d875d8972c6465c7ada5715563407830e8cf1bb8075b",
+    "expectedContentHash": "c7b65a6d0e06b77c427bf506dd9809abc1f9201160c7a1abb44e0a8741054061",
     "key": "ranger-production-v1",
     "metadataUrl": "assets/ships/release/render-packages/ranger-production-v1/render-package.json",
     "runtimeAssetId": "SF_RANGER_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "9c5f117f81a1a283be149fa820505b3cde0cfdb02bea103eff0cf5ced9d9dc20",
+    "sourceSha256": "9c97801c041c1810f4e670a10d8281cda4e65ab8d3672c8be9a8ee2f74ff9c7b",
     "sourceUrl": "assets/ships/release/parts/wholeships/ranger_production_v1.glb"
   },
   {
     "assetId": "sf.render.ranger-production-v1-lod1",
-    "expectedContentHash": "0f8548a989b6416fc429212bb66b1ce4010114168d4336478c0f5742c5eeb224",
+    "expectedContentHash": "7584ae40b6a561ab982371beecc3d6db82e63031fab9f4e9040b879125e0e6fc",
     "key": "ranger-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/ranger-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_RANGER_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "a6927ef3b8fd80d6f8dd1fb23ec8de8dc222204f579c2c226f8c24274574cd95",
+    "sourceSha256": "270f570a870c979482a7ea9070e7a6399a83cba715d8a873f6655c2101b3a94c",
     "sourceUrl": "assets/ships/release/parts/wholeships/ranger_production_v1_lod1.glb"
   },
   {
     "assetId": "sf.render.ranger-production-v1-lod2",
-    "expectedContentHash": "56088cc685eccb9fbaf48ef524ee818ca76351028059285418fafe46574a6ed0",
+    "expectedContentHash": "c2485b5c5118355b2a08a40caea3ee81b9b2b69b223b046db2f4ac94b70c0fab",
     "key": "ranger-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/ranger-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_RANGER_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "fb2db7278fccd70e42309bde905736c757007c39772904dfa57c687f25853d85",
+    "sourceSha256": "f43ed97b9bffbd113ed996626421dbfb8f7eabf830b8dc8542b2b8f248c21039",
     "sourceUrl": "assets/ships/release/parts/wholeships/ranger_production_v1_lod2.glb"
   },
   {
@@ -3960,22 +3960,22 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.ranger-archive-censor",
-    "expectedContentHash": "2bbd86800763e39e2893b226b64d3aef7b6d3e68d57de54bc253f630e05e1dba",
+    "expectedContentHash": "3fecd4dc8e8e1fbdeb7b329e67bd1f7a27c6053608da9632284d14dcbbf00df2",
     "key": "ranger-archive-censor",
     "metadataUrl": "assets/ships/release/render-packages/ranger-archive-censor/render-package.json",
     "runtimeAssetId": "SF_RANGER_ARCHIVE_CENSOR",
     "slot": "hull",
-    "sourceSha256": "1a14d4a1b215e4a61064a02d7b0968ded8ab8b72abc2ee7636102866f34bd50d",
+    "sourceSha256": "d2084b89764a771a3c573e15254b5008405eba883257979c0b8b618f73cf3f75",
     "sourceUrl": "assets/ships/release/parts/wholeships/ranger_archive_censor.glb"
   },
   {
     "assetId": "sf.render.ranger-verge-surveyor",
-    "expectedContentHash": "c5fe5b8dc87c2c448daf94ec5017a8c421910da75a86169b797a090b4f8964bf",
+    "expectedContentHash": "f8d8b6d0a6c8b5d30b5d6b9ebe38a9d04e4fd594271aeee65737d7dc20cdc465",
     "key": "ranger-verge-surveyor",
     "metadataUrl": "assets/ships/release/render-packages/ranger-verge-surveyor/render-package.json",
     "runtimeAssetId": "SF_RANGER_VERGE_SURVEYOR",
     "slot": "hull",
-    "sourceSha256": "585dbc210a2e1355e08f84d9354200cabe7f05e366f632b559372c83e9ac235f",
+    "sourceSha256": "88a7f279f54e61d2f2ba36735a6952aadf2fc07de7119468c4274cc5a37a68b1",
     "sourceUrl": "assets/ships/release/parts/wholeships/ranger_verge_surveyor.glb"
   },
   {

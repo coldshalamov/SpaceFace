@@ -3682,20 +3682,6 @@
       "contractNodeCount": 59
     },
     {
-      "id": "wholeship_ranger_production_v1",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/ranger_production_v1.glb",
-      "release": "assets/ships/release/parts/wholeships/ranger_production_v1.glb",
-      "sourceSha256": "a931523a8b82a61bd3584187240eb982cf276de2b5ac06b11c75bef94a6552fe",
-      "releaseSha256": "9c5f117f81a1a283be149fa820505b3cde0cfdb02bea103eff0cf5ced9d9dc20",
-      "sourceBytes": 2101692,
-      "releaseBytes": 795624,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 66,
-      "contractNodeCount": 30
-    },
-    {
       "id": "wholeship_rescue_lifter",
       "kind": "part:wholeships",
       "source": "assets/ships/parts/wholeships/rescue_lifter.glb",
@@ -3862,34 +3848,6 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 86,
       "contractNodeCount": 34
-    },
-    {
-      "id": "wholeship_ranger_production_v1_lod1",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/ranger_production_v1_lod1.glb",
-      "release": "assets/ships/release/parts/wholeships/ranger_production_v1_lod1.glb",
-      "sourceSha256": "072fb20241433ffd8fdbee4eebc295554c26df34cb13e7d11cb7091cd16c4f39",
-      "releaseSha256": "a6927ef3b8fd80d6f8dd1fb23ec8de8dc222204f579c2c226f8c24274574cd95",
-      "sourceBytes": 845532,
-      "releaseBytes": 502696,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 66,
-      "contractNodeCount": 30
-    },
-    {
-      "id": "wholeship_ranger_production_v1_lod2",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/ranger_production_v1_lod2.glb",
-      "release": "assets/ships/release/parts/wholeships/ranger_production_v1_lod2.glb",
-      "sourceSha256": "4d9cd4f7b9fbacccf46fe17e6fd5f36446a959eadb66a58ad159a77ab4db97f0",
-      "releaseSha256": "fb2db7278fccd70e42309bde905736c757007c39772904dfa57c687f25853d85",
-      "sourceBytes": 542260,
-      "releaseBytes": 422640,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 62,
-      "contractNodeCount": 29
     },
     {
       "id": "wholeship_warden_production_v1_lod1",
@@ -4691,34 +4649,6 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 229,
       "contractNodeCount": 80
-    },
-    {
-      "id": "wholeship_ranger_archive_censor",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/ranger_archive_censor.glb",
-      "release": "assets/ships/release/parts/wholeships/ranger_archive_censor.glb",
-      "sourceSha256": "1102e217bb320de145f7937b190d73ba41c1973f097195b02ab33643172c4fd5",
-      "releaseSha256": "1a14d4a1b215e4a61064a02d7b0968ded8ab8b72abc2ee7636102866f34bd50d",
-      "sourceBytes": 2984036,
-      "releaseBytes": 1093688,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 179,
-      "contractNodeCount": 65
-    },
-    {
-      "id": "wholeship_ranger_verge_surveyor",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/ranger_verge_surveyor.glb",
-      "release": "assets/ships/release/parts/wholeships/ranger_verge_surveyor.glb",
-      "sourceSha256": "09c917ffcdf544c549d97426bd16e83216825f937ae7d02310de3a57abb3defe",
-      "releaseSha256": "585dbc210a2e1355e08f84d9354200cabe7f05e366f632b559372c83e9ac235f",
-      "sourceBytes": 3081276,
-      "releaseBytes": 1127320,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 191,
-      "contractNodeCount": 68
     },
     {
       "id": "var_station_kit_concord_v01",
@@ -7077,6 +7007,76 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 61,
       "contractNodeCount": 18
+    },
+    {
+      "id": "wholeship_ranger_production_v1",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/ranger_production_v1.glb",
+      "release": "assets/ships/release/parts/wholeships/ranger_production_v1.glb",
+      "sourceSha256": "774b691f1915e7c5147591109a54553207c9b2791bcd33676dc7d0b7e81f6798",
+      "releaseSha256": "9c97801c041c1810f4e670a10d8281cda4e65ab8d3672c8be9a8ee2f74ff9c7b",
+      "sourceBytes": 2495132,
+      "releaseBytes": 775908,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 44,
+      "contractNodeCount": 23
+    },
+    {
+      "id": "wholeship_ranger_archive_censor",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/ranger_archive_censor.glb",
+      "release": "assets/ships/release/parts/wholeships/ranger_archive_censor.glb",
+      "sourceSha256": "a024095693ce4393704cccb753324831315be5812bb5a9b5f00567006eeb12ff",
+      "releaseSha256": "d2084b89764a771a3c573e15254b5008405eba883257979c0b8b618f73cf3f75",
+      "sourceBytes": 3542024,
+      "releaseBytes": 1039728,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 104,
+      "contractNodeCount": 43
+    },
+    {
+      "id": "wholeship_ranger_verge_surveyor",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/ranger_verge_surveyor.glb",
+      "release": "assets/ships/release/parts/wholeships/ranger_verge_surveyor.glb",
+      "sourceSha256": "72041234edf86afef54aa1fe90d59210e70ef53d6e24cd027aad5c5581a919a0",
+      "releaseSha256": "88a7f279f54e61d2f2ba36735a6952aadf2fc07de7119468c4274cc5a37a68b1",
+      "sourceBytes": 3638700,
+      "releaseBytes": 1073276,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 116,
+      "contractNodeCount": 46
+    },
+    {
+      "id": "wholeship_ranger_production_v1_lod1",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/ranger_production_v1_lod1.glb",
+      "release": "assets/ships/release/parts/wholeships/ranger_production_v1_lod1.glb",
+      "sourceSha256": "c8f1e20566d974a0652402d9d4c21ab94f7461af7e3b328b2bfbe9024b76b536",
+      "releaseSha256": "270f570a870c979482a7ea9070e7a6399a83cba715d8a873f6655c2101b3a94c",
+      "sourceBytes": 958952,
+      "releaseBytes": 485772,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 44,
+      "contractNodeCount": 23
+    },
+    {
+      "id": "wholeship_ranger_production_v1_lod2",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/ranger_production_v1_lod2.glb",
+      "release": "assets/ships/release/parts/wholeships/ranger_production_v1_lod2.glb",
+      "sourceSha256": "f7a8312027b2d26222610fd440b651d9ddefa51b27a1ae3df22f455bfb6be12f",
+      "releaseSha256": "f43ed97b9bffbd113ed996626421dbfb8f7eabf830b8dc8542b2b8f248c21039",
+      "sourceBytes": 587736,
+      "releaseBytes": 405416,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 32,
+      "contractNodeCount": 21
     }
   ]
 }
