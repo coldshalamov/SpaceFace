@@ -972,8 +972,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_atlas_production_v1",
       "sourceUrl": "assets/ships/release/parts/wholeships/atlas_production_v1.glb",
-      "releaseSha256": "2fef2a59a023f441b8d5f14c9de4a070582c7bc9829cd991838ec53018eec454",
-      "releaseBytes": 893596,
+      "releaseSha256": "736fbd75a57b9c4a36e689ba3dc809f482b28dcbc0d9ab929daac18ad63d4276",
+      "releaseBytes": 873132,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -1001,8 +1001,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_atlas_production_v1_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb",
-      "releaseSha256": "a39d1dc6c543ac32daf2c849e7a72094d4dbfe3538f6afe9ba2bf5ebb4f819cf",
-      "releaseBytes": 616736,
+      "releaseSha256": "ca0971f69a73293455431202aa4fc69557e45b7712069cafca808e7f7f8d066d",
+      "releaseBytes": 595220,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -1022,8 +1022,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_atlas_production_v1_lod2",
       "sourceUrl": "assets/ships/release/parts/wholeships/atlas_production_v1_lod2.glb",
-      "releaseSha256": "d608c8ea82449f9bb849e0d5ac908b8eea07e1812f243a3366b619438e694e32",
-      "releaseBytes": 491768,
+      "releaseSha256": "dad73c2e83334df3a58cf34b68863bd1b7c6c48d9c5de22f0196d10ace770b87",
+      "releaseBytes": 463612,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",

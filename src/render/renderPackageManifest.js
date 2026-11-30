@@ -564,32 +564,32 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.atlas-production-v1",
-    "expectedContentHash": "4ecac3645305953c59d2f222c1830da332b7a6fc1343fc10c4419c7265c33713",
+    "expectedContentHash": "815343b54d1c986671fbfc3e553db3eab11299961bfb32738bbb726cae0b1ccd",
     "key": "atlas-production-v1",
     "metadataUrl": "assets/ships/release/render-packages/atlas-production-v1/render-package.json",
     "runtimeAssetId": "SF_ATLAS_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "2fef2a59a023f441b8d5f14c9de4a070582c7bc9829cd991838ec53018eec454",
+    "sourceSha256": "736fbd75a57b9c4a36e689ba3dc809f482b28dcbc0d9ab929daac18ad63d4276",
     "sourceUrl": "assets/ships/release/parts/wholeships/atlas_production_v1.glb"
   },
   {
     "assetId": "sf.render.atlas-production-v1-lod1",
-    "expectedContentHash": "90bf6b5a7f1503f84064828955dcba68519602c700d06d46090d0e6dd215af1d",
+    "expectedContentHash": "972dfeb493ca1cb61d59240d666f25a8c839123d6178315cfa6512967058d543",
     "key": "atlas-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/atlas-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_ATLAS_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "a39d1dc6c543ac32daf2c849e7a72094d4dbfe3538f6afe9ba2bf5ebb4f819cf",
+    "sourceSha256": "ca0971f69a73293455431202aa4fc69557e45b7712069cafca808e7f7f8d066d",
     "sourceUrl": "assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb"
   },
   {
     "assetId": "sf.render.atlas-production-v1-lod2",
-    "expectedContentHash": "8ca581da1a90d36baa33bb4b708ee6c6013f353719b3b9f381d083cd4e26b9e5",
+    "expectedContentHash": "d105aa3377d72c495ebe887ab7d9437066a96a0b1519624ff1237ee367cb904c",
     "key": "atlas-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/atlas-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_ATLAS_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "d608c8ea82449f9bb849e0d5ac908b8eea07e1812f243a3366b619438e694e32",
+    "sourceSha256": "dad73c2e83334df3a58cf34b68863bd1b7c6c48d9c5de22f0196d10ace770b87",
     "sourceUrl": "assets/ships/release/parts/wholeships/atlas_production_v1_lod2.glb"
   },
   {

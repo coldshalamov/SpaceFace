@@ -3556,20 +3556,6 @@
       "contractNodeCount": 50
     },
     {
-      "id": "wholeship_atlas_production_v1",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/atlas_production_v1.glb",
-      "release": "assets/ships/release/parts/wholeships/atlas_production_v1.glb",
-      "sourceSha256": "2edb848d43d5ce2901791089c0a49cf09017442bd8661f00ecfe1ca107448d9b",
-      "releaseSha256": "2fef2a59a023f441b8d5f14c9de4a070582c7bc9829cd991838ec53018eec454",
-      "sourceBytes": 2400936,
-      "releaseBytes": 893596,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 88,
-      "contractNodeCount": 35
-    },
-    {
       "id": "wholeship_colossus_production_v1",
       "kind": "part:wholeships",
       "source": "assets/ships/parts/wholeships/colossus_production_v1.glb",
@@ -3736,34 +3722,6 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 78,
       "contractNodeCount": 32
-    },
-    {
-      "id": "wholeship_atlas_production_v1_lod1",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/atlas_production_v1_lod1.glb",
-      "release": "assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb",
-      "sourceSha256": "8d62178a5e1eeff507fb4c3cdca3e03e1d9aa0075818e5bd3ccfac908fc03d70",
-      "releaseSha256": "a39d1dc6c543ac32daf2c849e7a72094d4dbfe3538f6afe9ba2bf5ebb4f819cf",
-      "sourceBytes": 1198648,
-      "releaseBytes": 616736,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 89,
-      "contractNodeCount": 35
-    },
-    {
-      "id": "wholeship_atlas_production_v1_lod2",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/atlas_production_v1_lod2.glb",
-      "release": "assets/ships/release/parts/wholeships/atlas_production_v1_lod2.glb",
-      "sourceSha256": "45a2ac11b8a6fa940ccc5956a90ddb8dfff29bffd5464a58d27f97190286fedb",
-      "releaseSha256": "d608c8ea82449f9bb849e0d5ac908b8eea07e1812f243a3366b619438e694e32",
-      "sourceBytes": 736992,
-      "releaseBytes": 491768,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 87,
-      "contractNodeCount": 35
     },
     {
       "id": "wholeship_colossus_production_v1_lod1",
@@ -7077,6 +7035,48 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 32,
       "contractNodeCount": 21
+    },
+    {
+      "id": "wholeship_atlas_production_v1",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/atlas_production_v1.glb",
+      "release": "assets/ships/release/parts/wholeships/atlas_production_v1.glb",
+      "sourceSha256": "d51b365fc37b0bc2c109ccfc510f4cfdc0b8ceda067b4e057d57eab6d5eb0bf8",
+      "releaseSha256": "736fbd75a57b9c4a36e689ba3dc809f482b28dcbc0d9ab929daac18ad63d4276",
+      "sourceBytes": 2837264,
+      "releaseBytes": 873132,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 54,
+      "contractNodeCount": 25
+    },
+    {
+      "id": "wholeship_atlas_production_v1_lod1",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/atlas_production_v1_lod1.glb",
+      "release": "assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb",
+      "sourceSha256": "7fad1f391f302e08a8a66acd02a3be03a301df36571e6434310b1ebf62675631",
+      "releaseSha256": "ca0971f69a73293455431202aa4fc69557e45b7712069cafca808e7f7f8d066d",
+      "sourceBytes": 1384728,
+      "releaseBytes": 595220,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 55,
+      "contractNodeCount": 25
+    },
+    {
+      "id": "wholeship_atlas_production_v1_lod2",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/atlas_production_v1_lod2.glb",
+      "release": "assets/ships/release/parts/wholeships/atlas_production_v1_lod2.glb",
+      "sourceSha256": "46218c82caf3bd412d15f740bbcc617297547e896bbd49134b62525d1b0cb432",
+      "releaseSha256": "dad73c2e83334df3a58cf34b68863bd1b7c6c48d9c5de22f0196d10ace770b87",
+      "sourceBytes": 820568,
+      "releaseBytes": 463612,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 41,
+      "contractNodeCount": 22
     }
   ]
 }
