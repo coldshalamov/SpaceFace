@@ -170,10 +170,11 @@ test('actual results screen saves, refreshes card, retries refused storage, skip
     assert.equal(card.getAttribute('download'),'spaceface-swarm-4242.svg');
     input.value = 'CD8'; save.click(); assert.equal(loadCrucibleMeta().cabinet.entries.length,1);
     skip.click(); assert.match(textLines(root).join(' '),/Skipped/);
-    assert.ok(findButton(root,/again|retry/i)); assert.ok(findButton(root,/back/i));
+    // Run Over plate contract: Again is the data-action=again button (its text lives in child spans); the way out is Menu.
+    assert.ok(findAll(root,n=>n.tagName==='button' && n.dataset?.action==='again')[0]); assert.ok(findButton(root,'Menu'));
     screen.dispose(); screen.mount(root,ctx);
     assert.equal(root.querySelector('input[aria-label="Your initials"]').value,'CD8');
-    findButton(root,/back/i).click(); assert.ok(emitted.length); screen.dispose();
+    findButton(root,'Menu').click(); assert.ok(emitted.length); screen.dispose();
   });
 });
 

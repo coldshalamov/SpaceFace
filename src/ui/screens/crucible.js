@@ -4815,7 +4815,17 @@ export const crucibleResultsScreen = {
         share.textContent = open ? 'Close share' : 'Share';
       });
     }
+    // GOLD-453: the arcade initials prompt belongs to the Run Over plate. Its own try, so a share-band
+    // failure can never hide it (and it can never hide the share band).
+    let cabinetBand = null;
+    try {
+      cabinetBand = createCabinetEntryBand({ doc, result, onSaved: initials => shareBand?.refreshCard?.(initials) });
+    } catch { cabinetBand = null; }
     plate.appendChild(foot);
+    if (cabinetBand) {
+      if (typeof plate.insertBefore === 'function') plate.insertBefore(cabinetBand, foot);
+      else plate.appendChild(cabinetBand);
+    }
     if (shareBand) {
       if (typeof plate.insertBefore === 'function') plate.insertBefore(shareBand, foot);
       else plate.appendChild(shareBand);
