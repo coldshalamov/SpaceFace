@@ -49,3 +49,14 @@ better one and move callers over). Keep every input path working (keyboard, mous
   order change moves the hash for an intended reason, re-record the golden in the same commit and say so).
 - `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18.
 - Commit each item by exact paths (`git commit -m "..." -- <paths>`).
+
+## Continue from the first attempt (2026-11-30 12:25)
+The first attempt (devin3, 27 min, `.devshots/fleet/runs/COMBAT-READ-1.devin3.2026-11-30T16-04-34/`, read its
+transcript.md) stopped "not done" because the game lock was busy: its edits are UNCOMMITTED in the working tree —
+src/ui/damageIndicators.js, src/ui/hud.js, src/ui/killFeed.js, src/ui/masslineHud.js, src/ui/stuntCallout.js,
+src/data/swarmCourseCast.js, src/systems/tetherGameplay.js, src/render/thruster/ribbon/driveEnvelope.js,
+test/damage-indicator-readability.test.mjs, test/throw-01-tag-matches-latch.test.mjs (other files in `git status` belong
+to other lanes — do not commit them). Start from those edits: fix the timing-sensitive teaching test, then do the
+checks (waiting for the game lock is normal — wait, do not stop), commit each item by exact paths (`git diff -- <file>`
+first: every hunk must be yours), and write the receipt. If the lock is still busy after 30 minutes of waiting, commit
+the items whose focused tests pass and check:sim matches, and list the unlooked frames in the receipt.
