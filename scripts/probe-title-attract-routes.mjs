@@ -74,6 +74,8 @@ try {
   await adventure.waitForTimeout(10_000);
   const before = await mem(adventure);
   await adventure.click('[data-action="newGame"]', { timeout: 15_000 });
+  await adventure.waitForSelector('[data-screen="newGame"]', { timeout: 30_000 });
+  await adventure.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: 15_000 });
   const adv = await waitControl(adventure, 120_000);
   console.log('  Adventure control:', JSON.stringify(adv.c));
   check('Adventure New Game reaches control', !!adv.c?.ok, `${adv.seconds.toFixed(2)}s mode=${adv.c?.mode}`);
