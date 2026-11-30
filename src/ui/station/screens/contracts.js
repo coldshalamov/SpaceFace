@@ -202,6 +202,9 @@ function cargoEntityHtml(cargo, cargoName) {
 
 const OPENING_SALVAGE_IDS = new Set(['cmdty_ore_iron', 'cmdty_ore_copper', 'cmdty_silicate', 'cmdty_ice_water', 'cmdty_volatiles']);
 const OPENING_SALVAGE_CATEGORIES = new Set(['salvage']);
+// "Sell salvage and take the job": how long the accept waits for the sale to settle in the mirror.
+const SALE_SETTLE_TIMEOUT_MS = 2000;
+const SALE_SETTLE_POLL_MS = 50;
 
 /** The sellable field salvage in the hold, quoted at the docked station. Pure. */
 export function openingSalvageLiquidation(state) {
@@ -1784,6 +1787,16 @@ export function createContractsScreen(ctx) {
     select(rows[next].getAttribute('data-mid'), true);
   });
 
+  async function waitForHoldClear(offer, timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const now = missionDossierReadiness(offer, ctx.state || {});
+      if (!now || !openingHoldBlocker(now.blocker)) return true;
+      await new Promise((resolve) => setTimeout(resolve, SALE_SETTLE_POLL_MS));
+    }
+    return false;
+  }
+
   async function acceptMission(acc) {
     if (!acc || acc.disabled) return;
     acc.disabled = true;
@@ -1800,7 +1813,10 @@ export function createContractsScreen(ctx) {
         for (const lot of sale.lots) {
           ctx.bus.emit('ui:sell', { commodityId: lot.commodityId, qty: lot.qty, requireFullQuantity: true });
         }
-        await new Promise((resolve) => setTimeout(resolve, 120));
+        // The sale is settled by the sim and reaches this mirror a reply later; a fixed wait raced
+        // it on a busy machine and the accept then refused on hold space. Accept once the hold
+        // blocker is gone (or give the ordinary accept its own answer after two seconds).
+        await waitForHoldClear(offer, SALE_SETTLE_TIMEOUT_MS);
       }
     }
     const shown = presentSurfaceDecisions(state, stationId, 'contracts');
