@@ -24,7 +24,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        15
+        6
       ],
       "parentNodeId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "worldTransform": [
@@ -70,7 +70,7 @@
       "nodeName": "SOCKET_Engine_Main",
       "nodePath": [
         0,
-        16
+        7
       ],
       "parentNodeId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "worldTransform": [
@@ -116,7 +116,7 @@
       "nodeName": "SOCKET_Engine_Port",
       "nodePath": [
         0,
-        17
+        8
       ],
       "parentNodeId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "worldTransform": [
@@ -162,7 +162,7 @@
       "nodeName": "SOCKET_Engine_Starboard",
       "nodePath": [
         0,
-        18
+        9
       ],
       "parentNodeId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "worldTransform": [
@@ -208,7 +208,7 @@
       "nodeName": "SOCKET_Service_Item",
       "nodePath": [
         0,
-        19
+        10
       ],
       "parentNodeId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "worldTransform": [
@@ -254,7 +254,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        20
+        11
       ],
       "parentNodeId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "worldTransform": [
@@ -309,12 +309,12 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f50fc031917d95ff8e48d526a63edef00f9aa492afc5e4a6269eff120dd858cc",
+  "contentHash": "df982512516380854231fa5ce54c5b63c59a3fd12414296563db002cc6e571d4",
   "dynamicGroups": [
     {
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-armor.dynamic",
+      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-hull.dynamic",
       "kind": "moving-part",
-      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-armor"
+      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-hull"
     },
     {
       "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-mechanicaldark.dynamic",
@@ -322,19 +322,9 @@
       "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-mechanicaldark"
     },
     {
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-warning.dynamic",
+      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-hull.dynamic",
       "kind": "moving-part",
-      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-warning"
-    },
-    {
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-armor.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-armor"
-    },
-    {
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-warning.dynamic",
-      "kind": "moving-part",
-      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-warning"
+      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-hull"
     },
     {
       "id": "sf.render.sable-patchwork-lod1.node.motion-sable-arm-base.dynamic",
@@ -476,31 +466,6 @@
     {
       "bounds": {
         "max": [
-          11.74565601348877,
-          5.631792572550616,
-          11.725239711637721
-        ],
-        "min": [
-          -13.265192985534668,
-          -0.4470795069263782,
-          -11.288832622404323
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "9eb44518760e869ff041f6fe136c0aab171ab9a3c36e1928c9c2dd9dce0854dc",
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-armor.primitive.0",
-      "indexCount": 6021,
-      "indexed": true,
-      "materialHash": "b80445264eaa8aad727c55f76ec3ab3747214dfe2f4f4a591d24099ff1f6c1ae",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Armor",
-      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-armor",
-      "primitiveIndex": 0,
-      "vertexCount": 1941
-    },
-    {
-      "bounds": {
-        "max": [
           7.100027561187744,
           2.359914248811208,
           0.8798721841516197
@@ -602,26 +567,26 @@
       "bounds": {
         "max": [
           16.70003318786621,
-          3.8507860999219123,
+          5.6311802919082625,
           12.050682384122966
         ],
         "min": [
           -16.788619995117188,
-          -1.0958089928738777,
+          -1.093736177223204,
           -12.050682384122966
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a306234ece8cf50d49154801beb97bb32b6054112b17300afa4da761110cce12",
+      "geometryHash": "d1777eab7d22f453643f3a1dd9fddd7e545895eba216298a56fe48678c6b66f5",
       "id": "sf.render.sable-patchwork-lod1.node.lod1-hull.primitive.0",
-      "indexCount": 4575,
+      "indexCount": 11070,
       "indexed": true,
-      "materialHash": "90597e65de887bf6d4aa6c87142efd24cc80205e69c3a6e0571b4d7233ac9f29",
+      "materialHash": "4cb5c347d03b4c8c997fcad46657c60cf616043b9632c1cb6c7a5f57d9b7ff09",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1140
+      "vertexCount": 3246
     },
     {
       "bounds": {
@@ -651,31 +616,6 @@
     {
       "bounds": {
         "max": [
-          6.57865047454834,
-          0.5789546412944605,
-          6.999115114220476
-        ],
-        "min": [
-          -7.5785040855407715,
-          0.46143561177255615,
-          -6.999043111809588
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "23c1a494cb1f16a46cd846e54ff621db554a547f46f9223e1673bd58d2d20473",
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-livery.primitive.0",
-      "indexCount": 474,
-      "indexed": true,
-      "materialHash": "c183f29a8afe9fde01e89747e67431ba5fddc68a7ae616efe3fe67979ef68610",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Livery",
-      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-livery",
-      "primitiveIndex": 0,
-      "vertexCount": 165
-    },
-    {
-      "bounds": {
-        "max": [
           16.694847106933594,
           5.599507240333814,
           11.824445846436076
@@ -701,37 +641,37 @@
     {
       "bounds": {
         "max": [
-          2.8087046146392822,
-          3.508453098353961,
-          11.418776906878742
+          3.033130645751953,
+          3.671317353168413,
+          11.568421196405673
         ],
         "min": [
-          -1.8077470064163208,
-          2.5515470828441593,
-          10.581343256085125
+          -2.0330514907836914,
+          2.3786036825981887,
+          10.431711364324308
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b55f87107cd1a4f4d9fb828a12a1ca1a03e94888823ddf437e63860621104082",
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-armor.primitive.0",
-      "indexCount": 540,
+      "geometryHash": "5b47f2d7ba534762efa91b118152be5e9d43e56c6180de1490664b0dfa4f4ce5",
+      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-hull.primitive.0",
+      "indexCount": 1056,
       "indexed": true,
-      "materialHash": "b80445264eaa8aad727c55f76ec3ab3747214dfe2f4f4a591d24099ff1f6c1ae",
+      "materialHash": "4cb5c347d03b4c8c997fcad46657c60cf616043b9632c1cb6c7a5f57d9b7ff09",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_SABLE_ARM_BASE_Armor",
-      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-armor",
+      "meshName": "LOD1_MOTION_SABLE_ARM_BASE_Hull",
+      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-hull",
       "primitiveIndex": 0,
-      "vertexCount": 215
+      "vertexCount": 399
     },
     {
       "bounds": {
         "max": [
-          3.2787405469432342,
+          3.2787404277339447,
           3.7287584760203827,
           11.57946491241455
         ],
         "min": [
-          2.721259691475345,
+          2.7212595722660553,
           3.1712776205524933,
           10.420466423034668
         ]
@@ -751,77 +691,27 @@
     {
       "bounds": {
         "max": [
-          3.033130407333374,
-          3.6713173227503435,
-          11.568421169658436
-        ],
-        "min": [
-          -2.0330514907836914,
-          2.378603713016258,
-          10.431711391071545
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "960675dc8f1a85e94b2a198fffb742986dac6cf56d56838bbb8fac2fcc8d0ef3",
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-warning.primitive.0",
-      "indexCount": 516,
-      "indexed": true,
-      "materialHash": "c8b142fb2bb04488969046b44f4f3ae92c2ff3b55e0abfe23a71b4ee5f389042",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_SABLE_ARM_BASE_Warning",
-      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-warning",
-      "primitiveIndex": 0,
-      "vertexCount": 184
-    },
-    {
-      "bounds": {
-        "max": [
           3.3773958683013916,
-          3.8120252476964707,
-          11.822567907988681
+          3.9777798256169894,
+          11.82256788808651
         ],
         "min": [
-          -1.5495883226394653,
-          3.387998165007997,
-          10.177433045685635
+          -1.5495882034301758,
+          3.3877506652582547,
+          10.177433065587806
         ]
       },
       "drawMode": 4,
-      "geometryHash": "63389cbadcbeb21c76f17bcab1bea414f397d230b77fe180641902c54e9cea2c",
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-armor.primitive.0",
-      "indexCount": 1212,
+      "geometryHash": "47b9c91a903d56c19fc0888c434513a95dfbc7751fdc8ac7d15cd0def4bd25ec",
+      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-hull.primitive.0",
+      "indexCount": 1392,
       "indexed": true,
-      "materialHash": "b80445264eaa8aad727c55f76ec3ab3747214dfe2f4f4a591d24099ff1f6c1ae",
+      "materialHash": "4cb5c347d03b4c8c997fcad46657c60cf616043b9632c1cb6c7a5f57d9b7ff09",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_SABLE_ARM_ELBOW_Armor",
-      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-armor",
+      "meshName": "LOD1_MOTION_SABLE_ARM_ELBOW_Hull",
+      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-hull",
       "primitiveIndex": 0,
-      "vertexCount": 421
-    },
-    {
-      "bounds": {
-        "max": [
-          2.9986371994018555,
-          3.9775699519891345,
-          11.348655096982604
-        ],
-        "min": [
-          -0.9987900853157043,
-          3.6828287697058117,
-          10.651328690554017
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "b3659b81a12919a471a5f44b1facf7ef2628357738fca4b4b520b4dadf5f6b15",
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-warning.primitive.0",
-      "indexCount": 180,
-      "indexed": true,
-      "materialHash": "c8b142fb2bb04488969046b44f4f3ae92c2ff3b55e0abfe23a71b4ee5f389042",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_SABLE_ARM_ELBOW_Warning",
-      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-warning",
-      "primitiveIndex": 0,
-      "vertexCount": 67
+      "vertexCount": 488
     },
     {
       "bounds": {
@@ -837,14 +727,14 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "68a04c9f35e855c5aec69a39b1cc620ca1a3810740796de84db3cd640735b2f4",
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-port-armor.primitive.0",
+      "geometryHash": "3bf3d219d8e91afddb84921d89fd541e3e72b233f54c77b2bedbbaaa54df129d",
+      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-port-hull.primitive.0",
       "indexCount": 450,
       "indexed": true,
-      "materialHash": "b80445264eaa8aad727c55f76ec3ab3747214dfe2f4f4a591d24099ff1f6c1ae",
+      "materialHash": "4cb5c347d03b4c8c997fcad46657c60cf616043b9632c1cb6c7a5f57d9b7ff09",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_SABLE_CLAMP_PORT_Armor",
-      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-port-armor",
+      "meshName": "LOD1_MOTION_SABLE_CLAMP_PORT_Hull",
+      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-port-hull",
       "primitiveIndex": 0,
       "vertexCount": 176
     },
@@ -862,14 +752,14 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "833ac4b04b82ee6d91cefc754bea955085704d18524eea15ae9ced372a21cb87",
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-starboard-armor.primitive.0",
+      "geometryHash": "9e9db6b35b5026978c9d19d4ce8dd2cd5ee1bbc5c251f3649424c80bdc3360d2",
+      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-starboard-hull.primitive.0",
       "indexCount": 450,
       "indexed": true,
-      "materialHash": "b80445264eaa8aad727c55f76ec3ab3747214dfe2f4f4a591d24099ff1f6c1ae",
+      "materialHash": "4cb5c347d03b4c8c997fcad46657c60cf616043b9632c1cb6c7a5f57d9b7ff09",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD1_MOTION_SABLE_CLAMP_STARBOARD_Armor",
-      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-starboard-armor",
+      "meshName": "LOD1_MOTION_SABLE_CLAMP_STARBOARD_Hull",
+      "nodeId": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-starboard-hull",
       "primitiveIndex": 0,
       "vertexCount": 185
     }
@@ -900,15 +790,8 @@
       "textures": []
     },
     {
-      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
-      "id": "material:6a5417b004bdbc8e05e1f1ee",
-      "name": "Material_Emissive_NavRed",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "90597e65de887bf6d4aa6c87142efd24cc80205e69c3a6e0571b4d7233ac9f29",
-      "id": "material:90597e65de887bf6d4aa6c87",
+      "hash": "4cb5c347d03b4c8c997fcad46657c60cf616043b9632c1cb6c7a5f57d9b7ff09",
+      "id": "material:4cb5c347d03b4c8c997fcad4",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -939,6 +822,13 @@
       ]
     },
     {
+      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "id": "material:6a5417b004bdbc8e05e1f1ee",
+      "name": "Material_Emissive_NavRed",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
       "hash": "b5d6fd5712a92139d6142264ea58ff574790f2cfaf6adf650ccc621b045f516a",
       "id": "material:b5d6fd5712a92139d6142264",
       "name": "Material_MechanicalDark",
@@ -965,102 +855,6 @@
         {
           "colorSpace": "linear",
           "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "b80445264eaa8aad727c55f76ec3ab3747214dfe2f4f4a591d24099ff1f6c1ae",
-      "id": "material:b80445264eaa8aad727c55f7",
-      "name": "Material_Armor",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "c183f29a8afe9fde01e89747e67431ba5fddc68a7ae616efe3fe67979ef68610",
-      "id": "material:c183f29a8afe9fde01e89747",
-      "name": "Material_Accent",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "c8b142fb2bb04488969046b44f4f3ae92c2ff3b55e0abfe23a71b4ee5f389042",
-      "id": "material:c8b142fb2bb04488969046b4",
-      "name": "Material_Warning",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -1321,55 +1115,6 @@
       ]
     },
     {
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-armor",
-      "localTransform": [
-        12.505424499511719,
-        0,
-        0,
-        0,
-        0,
-        12.505424499511719,
-        0,
-        0,
-        0,
-        0,
-        12.505424499511719,
-        0,
-        -0.7597684860229492,
-        2.5923565328121185,
-        0.21820354461669922,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Armor",
-      "nodeName": "LOD1_Armor",
-      "nodePath": [
-        0,
-        5
-      ],
-      "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.sable-patchwork-lod1.body",
-      "worldTransform": [
-        12.505424499511719,
-        0,
-        0,
-        0,
-        0,
-        12.505424499511719,
-        0,
-        0,
-        0,
-        0,
-        12.505424499511719,
-        0,
-        -0.7597684860229492,
-        2.5923565328121185,
-        0.21820354461669922,
-        1
-      ]
-    },
-    {
       "id": "sf.render.sable-patchwork-lod1.node.lod1-canopy",
       "localTransform": [
         1.3250362873077393,
@@ -1394,7 +1139,7 @@
       "nodeName": "LOD1_CANOPY",
       "nodePath": [
         0,
-        6
+        13
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -1443,7 +1188,7 @@
       "nodeName": "LOD1_HOOK_DRIVE_CORE",
       "nodePath": [
         0,
-        7
+        14
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -1492,7 +1237,7 @@
       "nodeName": "LOD1_HOOK_NAV_PORT",
       "nodePath": [
         0,
-        8
+        15
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -1541,7 +1286,7 @@
       "nodeName": "LOD1_HOOK_NAV_STARBOARD",
       "nodePath": [
         0,
-        9
+        16
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -1581,7 +1326,7 @@
         16.7443265914917,
         0,
         -0.04429340362548828,
-        1.3774885535240173,
+        2.2687220573425293,
         0,
         1
       ],
@@ -1590,7 +1335,7 @@
       "nodeName": "LOD1_Hull",
       "nodePath": [
         0,
-        10
+        12
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -1609,7 +1354,7 @@
         16.7443265914917,
         0,
         -0.04429340362548828,
-        1.3774885535240173,
+        2.2687220573425293,
         0,
         1
       ]
@@ -1639,7 +1384,7 @@
       "nodeName": "LOD1_Lights_Warm",
       "nodePath": [
         0,
-        11
+        17
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -1660,55 +1405,6 @@
         -1.149999976158142,
         4.389059543609619,
         0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-livery",
-      "localTransform": [
-        7.078577280044556,
-        0,
-        0,
-        0,
-        0,
-        7.078577280044556,
-        0,
-        0,
-        0,
-        0,
-        7.078577280044556,
-        0,
-        -0.4999268054962158,
-        0.5201951265335083,
-        0.00003600120544433594,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Livery",
-      "nodeName": "LOD1_Livery",
-      "nodePath": [
-        0,
-        12
-      ],
-      "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.sable-patchwork-lod1.body",
-      "worldTransform": [
-        7.078577280044556,
-        0,
-        0,
-        0,
-        0,
-        7.078577280044556,
-        0,
-        0,
-        0,
-        0,
-        7.078577280044556,
-        0,
-        -0.4999268054962158,
-        0.5201951265335083,
-        0.00003600120544433594,
         1
       ]
     },
@@ -1737,7 +1433,7 @@
       "nodeName": "LOD1_MechanicalDark",
       "nodePath": [
         0,
-        13
+        18
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -1762,52 +1458,52 @@
       ]
     },
     {
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-armor",
+      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-hull",
       "localTransform": [
-        2.3082258105278015,
+        2.5330910682678223,
         0,
         0,
         0,
         0,
-        2.3082258105278015,
+        2.5330910682678223,
         0,
         0,
         0,
         0,
-        2.3082258105278015,
+        2.5330910682678223,
         0,
-        2.5004788041114807,
-        0.4300001859664917,
-        0.00006008148193359375,
+        2.500039577484131,
+        0.4249606132507324,
+        0.00006628036499023438,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_SABLE_ARM_BASE_Armor",
-      "nodeName": "LOD1_MOTION_SABLE_ARM_BASE_Armor",
+      "mergeBoundary": "LOD1_MOTION_SABLE_ARM_BASE_Hull",
+      "nodeName": "LOD1_MOTION_SABLE_ARM_BASE_Hull",
       "nodePath": [
         0,
-        14,
-        0
+        5,
+        1
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.motion-sable-arm-base",
       "role": "dynamic",
       "spatialClusterId": "sf.render.sable-patchwork-lod1.body",
       "worldTransform": [
-        2.3082258105278015,
+        2.5330910682678223,
         0,
         0,
         0,
         0,
-        2.3082258105278015,
+        2.5330910682678223,
         0,
         0,
         0,
         0,
-        2.3082258105278015,
+        2.5330910682678223,
         0,
-        0.5004788041114807,
-        3.03000009059906,
-        11.000060081481934,
+        0.5000395774841309,
+        3.024960517883301,
+        11.00006628036499,
         1
       ]
     },
@@ -1826,7 +1522,7 @@
         0,
         0.5794992446899414,
         0,
-        5.0000001192092896,
+        5,
         0.8500181436538696,
         -0.000034332275390625,
         1
@@ -1836,185 +1532,84 @@
       "nodeName": "LOD1_MOTION_SABLE_ARM_BASE_MechanicalDark",
       "nodePath": [
         0,
-        14,
-        1
-      ],
-      "parentId": "sf.render.sable-patchwork-lod1.node.motion-sable-arm-base",
-      "role": "dynamic",
-      "spatialClusterId": "sf.render.sable-patchwork-lod1.body",
-      "worldTransform": [
-        0.5794992446899414,
-        0,
-        0,
-        0,
-        0,
-        0.5794992446899414,
-        0,
-        0,
-        0,
-        0,
-        0.5794992446899414,
-        0,
-        3.0000001192092896,
-        3.450018048286438,
-        10.99996566772461,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-warning",
-      "localTransform": [
-        2.5330909490585327,
-        0,
-        0,
-        0,
-        0,
-        2.5330909490585327,
-        0,
-        0,
-        0,
-        0,
-        2.5330909490585327,
-        0,
-        2.5000394582748413,
-        0.4249606132507324,
-        0.00006628036499023438,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_SABLE_ARM_BASE_Warning",
-      "nodeName": "LOD1_MOTION_SABLE_ARM_BASE_Warning",
-      "nodePath": [
-        0,
-        14,
+        5,
         2
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.motion-sable-arm-base",
       "role": "dynamic",
       "spatialClusterId": "sf.render.sable-patchwork-lod1.body",
       "worldTransform": [
-        2.5330909490585327,
+        0.5794992446899414,
         0,
         0,
         0,
         0,
-        2.5330909490585327,
+        0.5794992446899414,
         0,
         0,
         0,
         0,
-        2.5330909490585327,
+        0.5794992446899414,
         0,
-        0.5000394582748413,
-        3.024960517883301,
-        11.00006628036499,
+        3,
+        3.450018048286438,
+        10.99996566772461,
         1
       ]
     },
     {
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-armor",
+      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-hull",
       "localTransform": [
-        2.4634920954704285,
+        2.4634920358657837,
         0,
         0,
         0,
         0,
-        2.4634920954704285,
+        2.4634920358657837,
         0,
         0,
         0,
         0,
-        2.4634920954704285,
+        2.4634920358657837,
         0,
-        -2.086096227169037,
-        0.15001165866851807,
+        -2.086096167564392,
+        0.23276519775390625,
         4.76837158203125e-7,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_SABLE_ARM_ELBOW_Armor",
-      "nodeName": "LOD1_MOTION_SABLE_ARM_ELBOW_Armor",
+      "mergeBoundary": "LOD1_MOTION_SABLE_ARM_ELBOW_Hull",
+      "nodeName": "LOD1_MOTION_SABLE_ARM_ELBOW_Hull",
       "nodePath": [
         0,
-        14,
-        3,
-        0
+        5,
+        0,
+        2
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.motion-sable-arm-elbow",
       "role": "dynamic",
       "spatialClusterId": "sf.render.sable-patchwork-lod1.body",
       "worldTransform": [
-        2.4634920954704285,
+        2.4634920358657837,
         0,
         0,
         0,
         0,
-        2.4634920954704285,
+        2.4634920358657837,
         0,
         0,
         0,
         0,
-        2.4634920954704285,
+        2.4634920358657837,
         0,
-        0.9139037728309631,
-        3.600011706352234,
+        0.9139038324356079,
+        3.682765245437622,
         11.000000476837158,
         1
       ]
     },
     {
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-warning",
-      "localTransform": [
-        1.99871364235878,
-        0,
-        0,
-        0,
-        0,
-        1.99871364235878,
-        0,
-        0,
-        0,
-        0,
-        1.99871364235878,
-        0,
-        -2.0000764429569244,
-        0.3801993131637573,
-        -0.000008106231689453125,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_SABLE_ARM_ELBOW_Warning",
-      "nodeName": "LOD1_MOTION_SABLE_ARM_ELBOW_Warning",
-      "nodePath": [
-        0,
-        14,
-        3,
-        1
-      ],
-      "parentId": "sf.render.sable-patchwork-lod1.node.motion-sable-arm-elbow",
-      "role": "dynamic",
-      "spatialClusterId": "sf.render.sable-patchwork-lod1.body",
-      "worldTransform": [
-        1.99871364235878,
-        0,
-        0,
-        0,
-        0,
-        1.99871364235878,
-        0,
-        0,
-        0,
-        0,
-        1.99871364235878,
-        0,
-        0.9999235570430756,
-        3.830199360847473,
-        10.99999189376831,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-port-armor",
+      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-port-hull",
       "localTransform": [
         0.6008427143096924,
         0,
@@ -2034,13 +1629,13 @@
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_SABLE_CLAMP_PORT_Armor",
-      "nodeName": "LOD1_MOTION_SABLE_CLAMP_PORT_Armor",
+      "mergeBoundary": "LOD1_MOTION_SABLE_CLAMP_PORT_Hull",
+      "nodeName": "LOD1_MOTION_SABLE_CLAMP_PORT_Hull",
       "nodePath": [
         0,
-        14,
-        3,
-        2,
+        5,
+        0,
+        0,
         0
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.motion-sable-clamp-port",
@@ -2066,7 +1661,7 @@
       ]
     },
     {
-      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-starboard-armor",
+      "id": "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-starboard-hull",
       "localTransform": [
         0.6006883382797241,
         0,
@@ -2086,13 +1681,13 @@
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MOTION_SABLE_CLAMP_STARBOARD_Armor",
-      "nodeName": "LOD1_MOTION_SABLE_CLAMP_STARBOARD_Armor",
+      "mergeBoundary": "LOD1_MOTION_SABLE_CLAMP_STARBOARD_Hull",
+      "nodeName": "LOD1_MOTION_SABLE_CLAMP_STARBOARD_Hull",
       "nodePath": [
         0,
-        14,
-        3,
-        3,
+        5,
+        0,
+        1,
         0
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.motion-sable-clamp-starboard",
@@ -2142,7 +1737,7 @@
       "nodeName": "MOTION_SABLE_ARM_BASE",
       "nodePath": [
         0,
-        14
+        5
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "dynamic",
@@ -2191,8 +1786,8 @@
       "nodeName": "MOTION_SABLE_ARM_ELBOW",
       "nodePath": [
         0,
-        14,
-        3
+        5,
+        0
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.motion-sable-arm-base",
       "role": "dynamic",
@@ -2241,9 +1836,9 @@
       "nodeName": "MOTION_SABLE_CLAMP_PORT",
       "nodePath": [
         0,
-        14,
-        3,
-        2
+        5,
+        0,
+        0
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.motion-sable-arm-elbow",
       "role": "immutable",
@@ -2292,9 +1887,9 @@
       "nodeName": "MOTION_SABLE_CLAMP_STARBOARD",
       "nodePath": [
         0,
-        14,
-        3,
-        3
+        5,
+        0,
+        1
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.motion-sable-arm-elbow",
       "role": "immutable",
@@ -2391,7 +1986,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        15
+        6
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -2440,7 +2035,7 @@
       "nodeName": "SOCKET_Engine_Main",
       "nodePath": [
         0,
-        16
+        7
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -2489,7 +2084,7 @@
       "nodeName": "SOCKET_Engine_Port",
       "nodePath": [
         0,
-        17
+        8
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -2538,7 +2133,7 @@
       "nodeName": "SOCKET_Engine_Starboard",
       "nodePath": [
         0,
-        18
+        9
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -2587,7 +2182,7 @@
       "nodeName": "SOCKET_Service_Item",
       "nodePath": [
         0,
-        19
+        10
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -2636,7 +2231,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        20
+        11
       ],
       "parentId": "sf.render.sable-patchwork-lod1.node.sf-ship-sable-patchwork-root",
       "role": "immutable",
@@ -2663,22 +2258,22 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "2c36aa3d09574f6acd36879b9f0eb560bbdce28c2529766f3a8b5654fe0a94bf"
+      "sha256": "d4f01421dec55efa3744170d85019500357728f2adac0960f8af7607c84f9954"
     },
     "sourceGlb": {
-      "bytes": 510308,
-      "sha256": "9f0964d6a7d3d2c49c093ad1226ce98b1c2152b0d6967b52d7a757529dbe6818",
+      "bytes": 502804,
+      "sha256": "dba85909133df1e2240fb04911533dcfbc8664e565408730279600e7ac38cd8b",
       "uri": "sable_patchwork_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
+      "bytes": 353862,
+      "sha256": "b9761d3753098ad52698232d6ca6b712823558ba6d886967ace3355244fe977f",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 516112,
-    "sha256": "bc8e1844e0affeb6d7d1585ec76893ec54a68eb628d2cef2e39a9b7e3e5e2ca6",
+    "bytes": 507668,
+    "sha256": "3ef606c9db8e2e0ea36c78d17c057e80153e9d11ed4b3632aaa751200bed1e13",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2733,7 +2328,7 @@
           1
         ],
         "name": "MOTION_SABLE_ARM_BASE",
-        "planIndex": 16,
+        "planIndex": 7,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -2785,117 +2380,6 @@
       },
       {
         "matrix": [
-          2.3082258105278015,
-          0,
-          0,
-          0,
-          0,
-          2.3082258105278015,
-          0,
-          0,
-          0,
-          0,
-          2.3082258105278015,
-          0,
-          0.5004788041114807,
-          3.03000009059906,
-          11.000060081481934,
-          1
-        ],
-        "name": "LOD1_MOTION_SABLE_ARM_BASE_Armor",
-        "planIndex": 17,
-        "tags": {
-          "instance": false,
-          "lod": "lod1",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD1_MOTION_SABLE_ARM_BASE_Armor",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD1_MOTION_SABLE_ARM_BASE_Armor",
-            "recordIds": [
-              "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-armor"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
-          0.5794992446899414,
-          0,
-          0,
-          0,
-          0,
-          0.5794992446899414,
-          0,
-          0,
-          0,
-          0,
-          0.5794992446899414,
-          0,
-          3.0000001192092896,
-          3.450018048286438,
-          10.99996566772461,
-          1
-        ],
-        "name": "LOD1_MOTION_SABLE_ARM_BASE_MechanicalDark",
-        "planIndex": 19,
-        "tags": {
-          "instance": false,
-          "lod": "lod1",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD1_MOTION_SABLE_ARM_BASE_MechanicalDark",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD1_MOTION_SABLE_ARM_BASE_MechanicalDark",
-            "recordIds": [
-              "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-mechanicaldark"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
-          2.5330909490585327,
-          0,
-          0,
-          0,
-          0,
-          2.5330909490585327,
-          0,
-          0,
-          0,
-          0,
-          2.5330909490585327,
-          0,
-          0.5000394582748413,
-          3.024960517883301,
-          11.00006628036499,
-          1
-        ],
-        "name": "LOD1_MOTION_SABLE_ARM_BASE_Warning",
-        "planIndex": 21,
-        "tags": {
-          "instance": false,
-          "lod": "lod1",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD1_MOTION_SABLE_ARM_BASE_Warning",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD1_MOTION_SABLE_ARM_BASE_Warning",
-            "recordIds": [
-              "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-warning"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
           1,
           0,
           0,
@@ -2914,7 +2398,7 @@
           1
         ],
         "name": "MOTION_SABLE_ARM_ELBOW",
-        "planIndex": 23,
+        "planIndex": 8,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -2966,80 +2450,6 @@
       },
       {
         "matrix": [
-          2.4634920954704285,
-          0,
-          0,
-          0,
-          0,
-          2.4634920954704285,
-          0,
-          0,
-          0,
-          0,
-          2.4634920954704285,
-          0,
-          0.9139037728309631,
-          3.600011706352234,
-          11.000000476837158,
-          1
-        ],
-        "name": "LOD1_MOTION_SABLE_ARM_ELBOW_Armor",
-        "planIndex": 24,
-        "tags": {
-          "instance": false,
-          "lod": "lod1",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD1_MOTION_SABLE_ARM_ELBOW_Armor",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD1_MOTION_SABLE_ARM_ELBOW_Armor",
-            "recordIds": [
-              "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-armor"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
-          1.99871364235878,
-          0,
-          0,
-          0,
-          0,
-          1.99871364235878,
-          0,
-          0,
-          0,
-          0,
-          1.99871364235878,
-          0,
-          0.9999235570430756,
-          3.830199360847473,
-          10.99999189376831,
-          1
-        ],
-        "name": "LOD1_MOTION_SABLE_ARM_ELBOW_Warning",
-        "planIndex": 26,
-        "tags": {
-          "instance": false,
-          "lod": "lod1",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD1_MOTION_SABLE_ARM_ELBOW_Warning",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD1_MOTION_SABLE_ARM_ELBOW_Warning",
-            "recordIds": [
-              "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-warning"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
           1,
           0,
           0,
@@ -3058,7 +2468,7 @@
           1
         ],
         "name": "MOTION_SABLE_CLAMP_PORT",
-        "planIndex": 28,
+        "planIndex": 9,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -3128,7 +2538,7 @@
           1
         ],
         "name": "MOTION_SABLE_CLAMP_STARBOARD",
-        "planIndex": 30,
+        "planIndex": 11,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -3180,6 +2590,117 @@
       },
       {
         "matrix": [
+          2.4634920358657837,
+          0,
+          0,
+          0,
+          0,
+          2.4634920358657837,
+          0,
+          0,
+          0,
+          0,
+          2.4634920358657837,
+          0,
+          0.9139038324356079,
+          3.682765245437622,
+          11.000000476837158,
+          1
+        ],
+        "name": "LOD1_MOTION_SABLE_ARM_ELBOW_Hull",
+        "planIndex": 13,
+        "tags": {
+          "instance": false,
+          "lod": "lod1",
+          "motionGroup": true
+        },
+        "userData": {
+          "name": "LOD1_MOTION_SABLE_ARM_ELBOW_Hull",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD1_MOTION_SABLE_ARM_ELBOW_Hull",
+            "recordIds": [
+              "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-hull"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          2.5330910682678223,
+          0,
+          0,
+          0,
+          0,
+          2.5330910682678223,
+          0,
+          0,
+          0,
+          0,
+          2.5330910682678223,
+          0,
+          0.5000395774841309,
+          3.024960517883301,
+          11.00006628036499,
+          1
+        ],
+        "name": "LOD1_MOTION_SABLE_ARM_BASE_Hull",
+        "planIndex": 15,
+        "tags": {
+          "instance": false,
+          "lod": "lod1",
+          "motionGroup": true
+        },
+        "userData": {
+          "name": "LOD1_MOTION_SABLE_ARM_BASE_Hull",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD1_MOTION_SABLE_ARM_BASE_Hull",
+            "recordIds": [
+              "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-hull"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.5794992446899414,
+          0,
+          0,
+          0,
+          0,
+          0.5794992446899414,
+          0,
+          0,
+          0,
+          0,
+          0.5794992446899414,
+          0,
+          3,
+          3.450018048286438,
+          10.99996566772461,
+          1
+        ],
+        "name": "LOD1_MOTION_SABLE_ARM_BASE_MechanicalDark",
+        "planIndex": 17,
+        "tags": {
+          "instance": false,
+          "lod": "lod1",
+          "motionGroup": true
+        },
+        "userData": {
+          "name": "LOD1_MOTION_SABLE_ARM_BASE_MechanicalDark",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD1_MOTION_SABLE_ARM_BASE_MechanicalDark",
+            "recordIds": [
+              "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-mechanicaldark"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
           1,
           0,
           0,
@@ -3198,7 +2719,7 @@
           1
         ],
         "name": "SOCKET_Camera_Focus",
-        "planIndex": 32,
+        "planIndex": 19,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3250,7 +2771,7 @@
           1
         ],
         "name": "SOCKET_Engine_Main",
-        "planIndex": 33,
+        "planIndex": 20,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3302,7 +2823,7 @@
           1
         ],
         "name": "SOCKET_Engine_Port",
-        "planIndex": 34,
+        "planIndex": 21,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3354,7 +2875,7 @@
           1
         ],
         "name": "SOCKET_Engine_Starboard",
-        "planIndex": 35,
+        "planIndex": 22,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3406,7 +2927,7 @@
           1
         ],
         "name": "SOCKET_Service_Item",
-        "planIndex": 36,
+        "planIndex": 23,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3458,7 +2979,7 @@
           1
         ],
         "name": "SOCKET_Trail_Main",
-        "planIndex": 37,
+        "planIndex": 24,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3492,13 +3013,11 @@
       }
     ],
     "materialProfileRoles": {
-      "accent": 1,
       "drive": 1,
       "glass": 1,
-      "hull": 11,
+      "hull": 10,
       "mechanical": 2,
-      "signal": 3,
-      "warning": 2
+      "signal": 3
     },
     "materialProfiles": [
       {
@@ -3528,28 +3047,8 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 7,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 8,
-        "role": "glass"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 9,
-        "role": "drive"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 10,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 11,
-        "role": "signal"
+        "role": "hull"
       },
       {
         "allowTextures": true,
@@ -3558,33 +3057,18 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 13,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 14,
-        "role": "accent"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 15,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 18,
         "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 20,
-        "role": "mechanical"
+        "planIndex": 16,
+        "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 22,
-        "role": "warning"
+        "planIndex": 18,
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -3593,50 +3077,210 @@
       },
       {
         "allowTextures": true,
+        "planIndex": 26,
+        "role": "glass"
+      },
+      {
+        "allowTextures": true,
         "planIndex": 27,
-        "role": "warning"
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 28,
+        "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 29,
-        "role": "hull"
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 30,
+        "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 31,
-        "role": "hull"
+        "role": "mechanical"
       }
     ],
     "motionBank": {
       "bytes": 3666,
       "rigId": "sable_patchwork_service_arm",
-      "sha256": "0840eb6338227270f90605f3ebabc7f23253ee4861a701553dd8c33805dceb3c",
+      "sha256": "ab2c5f28e7f9508f5e4dc2425e3508c90636cbef42742b7a490e7e48fc56afde",
       "uri": "assets/ships/motions/sable-patchwork.motion.json"
     },
-    "nodeCount": 38,
+    "nodeCount": 32,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          12.505424499511719,
+          0.6008427143096924,
           0,
           0,
           0,
           0,
-          12.505424499511719,
+          0.6008427143096924,
           0,
           0,
           0,
           0,
-          12.505424499511719,
+          0.6008427143096924,
           0,
-          -0.7597684860229492,
-          2.5923565328121185,
-          0.21820354461669922,
+          -1.2000128030776978,
+          3.0174999237060547,
+          10.422590732574463,
           1
         ],
-        "name": "LOD1_Armor",
-        "planIndex": 7,
+        "name": "LOD1_MOTION_SABLE_CLAMP_PORT_Hull",
+        "planIndex": 10,
+        "tags": {
+          "canopy": false,
+          "instance": false,
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.6006883382797241,
+          0,
+          0,
+          0,
+          0,
+          0.6006883382797241,
+          0,
+          0,
+          0,
+          0,
+          0.6006883382797241,
+          0,
+          -1.2000000476837158,
+          3.0174866914749146,
+          11.577578067779541,
+          1
+        ],
+        "name": "LOD1_MOTION_SABLE_CLAMP_STARBOARD_Hull",
+        "planIndex": 12,
+        "tags": {
+          "canopy": false,
+          "instance": false,
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          2.4634920358657837,
+          0,
+          0,
+          0,
+          0,
+          2.4634920358657837,
+          0,
+          0,
+          0,
+          0,
+          2.4634920358657837,
+          0,
+          0.9139038324356079,
+          3.682765245437622,
+          11.000000476837158,
+          1
+        ],
+        "name": "LOD1_MOTION_SABLE_ARM_ELBOW_Hull_1",
+        "planIndex": 14,
+        "tags": {
+          "canopy": false,
+          "instance": false,
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          2.5330910682678223,
+          0,
+          0,
+          0,
+          0,
+          2.5330910682678223,
+          0,
+          0,
+          0,
+          0,
+          2.5330910682678223,
+          0,
+          0.5000395774841309,
+          3.024960517883301,
+          11.00006628036499,
+          1
+        ],
+        "name": "LOD1_MOTION_SABLE_ARM_BASE_Hull_1",
+        "planIndex": 16,
+        "tags": {
+          "canopy": false,
+          "instance": false,
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.5794992446899414,
+          0,
+          0,
+          0,
+          0,
+          0.5794992446899414,
+          0,
+          0,
+          0,
+          0,
+          0.5794992446899414,
+          0,
+          3,
+          3.450018048286438,
+          10.99996566772461,
+          1
+        ],
+        "name": "LOD1_MOTION_SABLE_ARM_BASE_MechanicalDark_1",
+        "planIndex": 18,
+        "tags": {
+          "canopy": false,
+          "instance": false,
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          16.7443265914917,
+          0,
+          0,
+          0,
+          0,
+          16.7443265914917,
+          0,
+          0,
+          0,
+          0,
+          16.7443265914917,
+          0,
+          -0.04429340362548828,
+          2.2687220573425293,
+          0,
+          1
+        ],
+        "name": "LOD1_Hull",
+        "planIndex": 25,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -3663,7 +3307,7 @@
           1
         ],
         "name": "LOD1_CANOPY",
-        "planIndex": 8,
+        "planIndex": 26,
         "tags": {
           "canopy": true,
           "lod": "lod1"
@@ -3690,7 +3334,7 @@
           1
         ],
         "name": "LOD1_HOOK_DRIVE_CORE",
-        "planIndex": 9,
+        "planIndex": 27,
         "tags": {
           "canopy": false,
           "drive": "core",
@@ -3736,7 +3380,7 @@
           1
         ],
         "name": "LOD1_HOOK_NAV_PORT",
-        "planIndex": 10,
+        "planIndex": 28,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
@@ -3764,37 +3408,10 @@
           1
         ],
         "name": "LOD1_HOOK_NAV_STARBOARD",
-        "planIndex": 11,
+        "planIndex": 29,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          16.7443265914917,
-          0,
-          0,
-          0,
-          0,
-          16.7443265914917,
-          0,
-          0,
-          0,
-          0,
-          16.7443265914917,
-          0,
-          -0.04429340362548828,
-          1.3774885535240173,
-          0,
-          1
-        ],
-        "name": "LOD1_Hull",
-        "planIndex": 12,
-        "tags": {
-          "canopy": false,
           "lod": "lod1"
         }
       },
@@ -3819,34 +3436,7 @@
           1
         ],
         "name": "LOD1_Lights_Warm",
-        "planIndex": 13,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          7.078577280044556,
-          0,
-          0,
-          0,
-          0,
-          7.078577280044556,
-          0,
-          0,
-          0,
-          0,
-          7.078577280044556,
-          0,
-          -0.4999268054962158,
-          0.5201951265335083,
-          0.00003600120544433594,
-          1
-        ],
-        "name": "LOD1_Livery",
-        "planIndex": 14,
+        "planIndex": 30,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -3873,213 +3463,10 @@
           1
         ],
         "name": "LOD1_MechanicalDark",
-        "planIndex": 15,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          2.3082258105278015,
-          0,
-          0,
-          0,
-          0,
-          2.3082258105278015,
-          0,
-          0,
-          0,
-          0,
-          2.3082258105278015,
-          0,
-          0.5004788041114807,
-          3.03000009059906,
-          11.000060081481934,
-          1
-        ],
-        "name": "LOD1_MOTION_SABLE_ARM_BASE_Armor_1",
-        "planIndex": 18,
-        "tags": {
-          "canopy": false,
-          "instance": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.5794992446899414,
-          0,
-          0,
-          0,
-          0,
-          0.5794992446899414,
-          0,
-          0,
-          0,
-          0,
-          0.5794992446899414,
-          0,
-          3.0000001192092896,
-          3.450018048286438,
-          10.99996566772461,
-          1
-        ],
-        "name": "LOD1_MOTION_SABLE_ARM_BASE_MechanicalDark_1",
-        "planIndex": 20,
-        "tags": {
-          "canopy": false,
-          "instance": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          2.5330909490585327,
-          0,
-          0,
-          0,
-          0,
-          2.5330909490585327,
-          0,
-          0,
-          0,
-          0,
-          2.5330909490585327,
-          0,
-          0.5000394582748413,
-          3.024960517883301,
-          11.00006628036499,
-          1
-        ],
-        "name": "LOD1_MOTION_SABLE_ARM_BASE_Warning_1",
-        "planIndex": 22,
-        "tags": {
-          "canopy": false,
-          "instance": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          2.4634920954704285,
-          0,
-          0,
-          0,
-          0,
-          2.4634920954704285,
-          0,
-          0,
-          0,
-          0,
-          2.4634920954704285,
-          0,
-          0.9139037728309631,
-          3.600011706352234,
-          11.000000476837158,
-          1
-        ],
-        "name": "LOD1_MOTION_SABLE_ARM_ELBOW_Armor_1",
-        "planIndex": 25,
-        "tags": {
-          "canopy": false,
-          "instance": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          1.99871364235878,
-          0,
-          0,
-          0,
-          0,
-          1.99871364235878,
-          0,
-          0,
-          0,
-          0,
-          1.99871364235878,
-          0,
-          0.9999235570430756,
-          3.830199360847473,
-          10.99999189376831,
-          1
-        ],
-        "name": "LOD1_MOTION_SABLE_ARM_ELBOW_Warning_1",
-        "planIndex": 27,
-        "tags": {
-          "canopy": false,
-          "instance": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.6008427143096924,
-          0,
-          0,
-          0,
-          0,
-          0.6008427143096924,
-          0,
-          0,
-          0,
-          0,
-          0.6008427143096924,
-          0,
-          -1.2000128030776978,
-          3.0174999237060547,
-          10.422590732574463,
-          1
-        ],
-        "name": "LOD1_MOTION_SABLE_CLAMP_PORT_Armor",
-        "planIndex": 29,
-        "tags": {
-          "canopy": false,
-          "instance": false,
-          "lod": "lod1",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.6006883382797241,
-          0,
-          0,
-          0,
-          0,
-          0.6006883382797241,
-          0,
-          0,
-          0,
-          0,
-          0.6006883382797241,
-          0,
-          -1.2000000476837158,
-          3.0174866914749146,
-          11.577578067779541,
-          1
-        ],
-        "name": "LOD1_MOTION_SABLE_CLAMP_STARBOARD_Armor",
         "planIndex": 31,
         "tags": {
           "canopy": false,
-          "instance": false,
-          "lod": "lod1",
-          "motionGroup": true
+          "lod": "lod1"
         }
       }
     ],
@@ -4087,7 +3474,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/sable_patchwork_lod1.glb"
   },
-  "runtimeHash": "90280cee2ae1a7faa999a1c1572a7c975b976ac3bb31a46903f075aacfccfab3",
+  "runtimeHash": "413f6bd02b8ef4ddd06f623680b2d3441cab3c9998e7f2efc13583622aaa77e6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -4110,22 +3497,18 @@
         "sf.render.sable-patchwork-lod1.node.collision-sable-patchwork-forward-bridge",
         "sf.render.sable-patchwork-lod1.node.collision-sable-patchwork-port-store",
         "sf.render.sable-patchwork-lod1.node.collision-sable-patchwork-starboard-service",
-        "sf.render.sable-patchwork-lod1.node.lod1-armor",
         "sf.render.sable-patchwork-lod1.node.lod1-canopy",
         "sf.render.sable-patchwork-lod1.node.lod1-hook-drive-core",
         "sf.render.sable-patchwork-lod1.node.lod1-hook-nav-port",
         "sf.render.sable-patchwork-lod1.node.lod1-hook-nav-starboard",
         "sf.render.sable-patchwork-lod1.node.lod1-hull",
         "sf.render.sable-patchwork-lod1.node.lod1-lights-warm",
-        "sf.render.sable-patchwork-lod1.node.lod1-livery",
         "sf.render.sable-patchwork-lod1.node.lod1-mechanicaldark",
-        "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-armor",
+        "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-hull",
         "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-mechanicaldark",
-        "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-base-warning",
-        "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-armor",
-        "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-warning",
-        "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-port-armor",
-        "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-starboard-armor",
+        "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-arm-elbow-hull",
+        "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-port-hull",
+        "sf.render.sable-patchwork-lod1.node.lod1-motion-sable-clamp-starboard-hull",
         "sf.render.sable-patchwork-lod1.node.motion-sable-arm-base",
         "sf.render.sable-patchwork-lod1.node.motion-sable-arm-elbow",
         "sf.render.sable-patchwork-lod1.node.motion-sable-clamp-port",

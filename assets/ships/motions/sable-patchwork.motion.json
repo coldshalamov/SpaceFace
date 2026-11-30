@@ -2,7 +2,7 @@
   "schema": "spaceface.rigidMotionBank.v1",
   "rigId": "sable_patchwork_service_arm",
   "sourceAssetId": "SF_SHIP_SABLE_PATCHWORK",
-  "sourceGlbSha256": "65901daa1d913606283b04d4867134583e5e39724a3e4164ed8eedbc317ded1e",
+  "sourceGlbSha256": "44b023b3c084ef3a090cbf749286f45234a6ce47030763526714101ca6c9db3d",
   "fps": 60,
   "bindings": [
     {
