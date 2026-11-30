@@ -63,10 +63,9 @@ test('both variants have one honest head body, no inherited guns, and bounded au
 
 test('ordinary rounds contain at most one scheduled character; special rooms and reinforcement weights remain clear', () => {
   assert.equal(SWARM_ROSTER.some(row => ironKrakenProfileFor(row.enemyId)), false);
-  // S14 moves champion rooms to 5/15/25/... . Wave 55 now belongs to the Quiet Choir,
-  // so the scheduled Colossus candidate yields to the same boss exclusion as every Kraken.
-  const expected = new Map([[7, 'heavy'], [19, 'heavy'], [31, 'colossus'], [37, 'heavy'],
-    [43, 'heavy'], [49, 'heavy']]);
+  // Rule change (4757ab2081): rounds 1-30 are cast rounds that field the cast their name promises,
+  // so the Kraken cameo lives past the 30-round course (first at 31); the Quiet Choir room is wave 60.
+  const expected = new Map([[31, 'colossus'], [37, 'heavy'], [43, 'heavy'], [49, 'heavy'], [55, 'colossus']]);
   for (let wave = 1; wave <= 160; wave++) {
     const plan = planFor(wave);
     assert.equal(plan.error, undefined, `wave ${wave}: ${JSON.stringify(plan.issues)}`);
@@ -87,18 +86,18 @@ test('ordinary rounds contain at most one scheduled character; special rooms and
     if (expected.has(wave)) assert.equal(p.variant, expected.get(wave));
   }
   for (const extra of [{ mutators: ['heavies_only'] }, { circuitRound: { kind: 'survive', durationTicks: 1800 } }]) {
-    assert.equal(planFor(7, extra).schedule.some(row => row.characterScoreId), false);
+    assert.equal(planFor(37, extra).schedule.some(row => row.characterScoreId), false);
   }
   for (const swarmStake of ['exhibition', 'contender', 'veteran', 'ironbound']) {
-    const plan = planFor(7, { swarmStake });
+    const plan = planFor(37, { swarmStake });
     assert.equal(plan.schedule.filter(row => row.characterScoreId).reduce((n, row) => n + row.count, 0), 1,
       'pressure never multiplies the character seat');
   }
 });
 
 
-test('wave 55 preserves the full Quiet Choir room while Colossus remains scheduled in ordinary rooms', () => {
-  const boss = planFor(55);
+test('wave 60 preserves the full Quiet Choir room while Colossus remains scheduled in ordinary rooms', () => {
+  const boss = planFor(60);
   assert.equal(boss.swarm.boss, true);
   assert.equal(boss.swarm.bossId, 'quiet_choir');
   assert.equal(boss.objective.kind, 'boss');
@@ -108,7 +107,7 @@ test('wave 55 preserves the full Quiet Choir room while Colossus remains schedul
   assert.equal(boss.schedule.filter(row => row.characterScoreId).length, 0,
     'a due Kraken cannot add a second character fight to a champion room');
   assert.equal(boss.swarm.character, undefined);
-  for (const wave of [31, 79]) {
+  for (const wave of [31, 55, 79]) {
     const ordinary = planFor(wave);
     const rows = ordinary.schedule.filter(row => row.characterScoreId);
     assert.equal(ordinary.swarm.boss, false);
@@ -118,7 +117,7 @@ test('wave 55 preserves the full Quiet Choir room while Colossus remains schedul
   }
 });
 
-function waveHarness(wave = 7, act = true) {
+function waveHarness(wave = 37, act = true) {
   resetSwarmPressureState();
   const state = createGameState(4242), raw = createBus(), events = [], damage = [], spawned = [];
   const bus = { on: raw.on.bind(raw), off: raw.off.bind(raw), once: raw.once.bind(raw),
@@ -156,13 +155,14 @@ function waveHarness(wave = 7, act = true) {
   return h;
 }
 
-test('real ordinary wave starts one score, gates stock attacks and grants henchmen a readable fire budget', () => {
+test('real ordinary wave starts one score, gates the Kraken's stock attacks and leaves henchmen unfrozen', () => {
   const h = waveHarness();
   try {
-    h.tick(SWARM_DEBUT_TICKS + 5);
+    for (let i = 0; i < 900 && h.krakens().length === 0; i++) h.tick(); // later-wave ingress cadence delays the arrival
+    h.tick(5);
     assert.equal(h.krakens().length, 1);
     const boss = h.krakens()[0], fightId = boss.data.ironKraken.fightId;
-    assert.equal(fightId, 'swarm:w7:kraken');
+    assert.equal(fightId, 'swarm:w37:kraken');
     const fight = h.state.capitalBossEncounters.fights[fightId];
     assert.equal(fight.bossId, boss.id);
     assert.equal(boss.data.missionTag, 'capital_boss');
@@ -179,7 +179,8 @@ test('real ordinary wave starts one score, gates stock attacks and grants henchm
     assert.equal(h.events.filter(e => e.event === 'capitalBoss:start').length, 1);
     const ordinaryShooters = [...h.waveSystem._cohort.values()].filter(m => !m.entity.data.ironKraken
       && m.entity.data.ai.swarmFireHeld === false);
-    assert.ok(ordinaryShooters.length <= 2, 'two henchmen can shoot while the character declares its move');
+    // a19025d7f6: no rule holds enemies waiting a turn, so the henchmen are never frozen by the score.
+    assert.equal(ordinaryShooters.length, h.waveSystem._cohort.size - 1, 'ordinary ships keep their fire while the character declares its move');
     assert.equal(h.damage.some(hit => hit.origin?.kind === 'capital_score'), false, 'no damage during the full first warning');
     const saved = clone(h.capital.serialize());
     const clock = fight.clock;
@@ -194,7 +195,7 @@ test('real ordinary wave starts one score, gates stock attacks and grants henchm
 });
 
 test('idle arrival holds the score, a refused seat stays owed, and repeated lifecycle work does not duplicate it', () => {
-  const h = waveHarness(7, false);
+  const h = waveHarness(37, false);
   try {
     h.budget.setMax(1);
     h.tick(SWARM_DEBUT_TICKS + 100);
@@ -249,7 +250,8 @@ test('colossus role rebind carries the rig/core identity and drops the old bindi
 test('the finite round waits for its living Kraken, death pays once, and next wave detaches its score', () => {
   const h = waveHarness();
   try {
-    h.tick(SWARM_DEBUT_TICKS + 5);
+    for (let i = 0; i < 900 && h.krakens().length === 0; i++) h.tick(); // later-wave ingress cadence delays the arrival
+    h.tick(5);
     const boss = h.krakens()[0]; assert.ok(boss);
     for (let tick = 0; tick < 3000; tick++) {
       for (const member of [...h.waveSystem._cohort.values()]) if (member.entity !== boss) h.kill(member.entity);
@@ -266,8 +268,8 @@ test('the finite round waits for its living Kraken, death pays once, and next wa
     assert.equal(h.events.filter(e => e.event === 'run:waveCleared').length, 1);
     h.bus.emit('entity:killed', { id: boss.id, entity: boss, victim: boss }); h.tick();
     assert.equal(h.events.filter(e => e.event === 'run:waveCleared').length, 1);
-    h.state.run.wave = 8;
-    h.bus.emit('run:wavePlanned', { wave: 8, plan: planFor(8) });
+    h.state.run.wave = 38;
+    h.bus.emit('run:wavePlanned', { wave: 38, plan: planFor(38) });
     assert.deepEqual(h.state.capitalBossEncounters.fights, {});
     assert.deepEqual(h.state.capitalBossEncounters.orders, {});
   } finally { h.close(); }
