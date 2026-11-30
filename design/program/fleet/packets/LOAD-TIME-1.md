@@ -31,3 +31,9 @@ to control eventually.
 - `npm run check:sim` prints 4dac41d0fdfa01057c5226c239f0e7b268065daaa05a3fe259431ab9333838cc.
 - Focused tests incl. test/popin-4-flight-stock-invariants.test.mjs and test/opening-cook-ledger.test.mjs.
 Receipt: the step timeline before/after, playToControl / againToControl before/after, gate summary.
+
+## First attempt (2026-11-30 ~00:40, neon2): ran out of AI credits after ~40 min
+Baseline it measured: round-6 seam `.devshots/perf/load-time-1-before-r6` playToControl 54.24 s, againToControl
+8.24 s, 0 late, 0 stand-ins (door-route baseline did not finish). Its unfinished edits to openingGpuAdmission.js and
+openingSubmissionPlan.js are saved as `.devshots/fleet/crash-2026-11-29/LOAD-TIME-1.partial.patch` (untested; read,
+don't trust).
