@@ -20,9 +20,9 @@
       "note": "Fixed window inside the pinned round-6 Swarm input tape; all measured rows are clipped to this window."
     },
     "shipsInWindow": {
-      "min": 18,
-      "max": 24,
-      "note": "Pinned band for distinct hostile ships overlapping sim seconds 10-120, centered on the median of the three quiet pinned captures with the packet's +/-10% run band; outside it the capture is not scored."
+      "min": 61,
+      "max": 75,
+      "note": "Re-pinned 2026-11-30 for FOUNDRY-HALL-1 (the Foundry is a closed hall: packs come in through its doors, so the same round-6 tape meets more hostiles). Distinct hostile ships overlapping sim seconds 10-120: 68 in .devshots/perf/check-backend-20261130-122619 (hall, south doors removed), 63-68 in VISIBLE-2's captures on the hall (incl. check-backend-20261130-120246); band = 68 +/-10%. The old band 18-24 was the open twelve-plate rim. Re-pin again when the five-times level lands."
     }
   },
   "machine": {
