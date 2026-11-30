@@ -1,6 +1,6 @@
 # PLAYER-BUILD-1 — one lean player build to play and show, one dev build with every tool
 
-Seat: Opus (continue the WASTE hunt agent — it has just inventoried the dev instrumentation) or Devin. Files:
+Seat: Ember (muse) — read the waste-hunt report in the lead resume sheet if present — or Devin. Files:
 scripts/build-bundle.mjs (production bundle, esbuild → build/web), the launchers (SpaceFace.bat, SpaceFace-Desktop.bat,
 scripts/launch-browser.mjs, scripts/launch-electron.mjs), electron/main.cjs (window + Chromium switches), server.js,
 one dev flag module (new, e.g. src/core/devBuild.js) and the call sites that gate dev-only work behind it, plus tests.
