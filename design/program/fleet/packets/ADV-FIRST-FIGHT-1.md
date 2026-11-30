@@ -25,3 +25,9 @@ dust/streaks: src/render/renderer.js ~:10741 — small Edit-tool hunks only), pl
 - `npm run check:sim` — if the 47-A hash moves only because the opening encounter changed on purpose, re-record the
   golden in the same commit and say so. `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18.
 - Keep each lock turn under ~10 minutes. Commit by exact paths.
+
+## Continue (2026-11-30): the first attempt committed the work, not the live check
+Committed: 25d6c0c8bf (first-haul ambush, mass hint, nearby rocks, cruise streaks, arrival framing test) and c5b7de2347
+(probe keeps flying through the opening lesson). Left: the live capture through the lock and LOOKING at the ambush,
+a throw/ram kill, the jump arrival and cruise frames; fix what looks wrong; playable 18/18; receipt. The lock is shared
+by several lanes tonight — waiting your turn is normal (do not stop because it is busy; keep each turn ≤ ~10 min).
