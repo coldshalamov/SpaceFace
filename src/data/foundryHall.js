@@ -14,7 +14,6 @@
 // Frame: hall-local x runs east, z runs south (screen down — the chase camera looks north and
 // never yaws). The interior is the rectangle |x| <= HALF_X, |z| <= HALF_Z.
 
-import { mulberry32 } from '../core/rng.js';
 import { foundryPlateShape } from './foundryPlate.js';
 import { SWARM_FLOOR_PLANS } from './swarmFloor.js';
 
@@ -223,11 +222,14 @@ function planDoors(at) {
 
 // ---- the machinery that fills the floor ------------------------------------------------------
 //
-// Fixed obstacles are convex blocks (OBB colliders), compact enough that disc-based steering
-// reads each one honestly. They are composed per 400-WU cell from a small pattern book with a
-// fixed seed, so the level has lanes, pinch points and open killing floors rather than a uniform
-// scatter, and nothing is placed in a door's mouth, on the freight strip, in a partition gap, in
-// the start pocket, on the optic fuse's berth or on a shop pad.
+// The floor is composed into working bays (a press shop, a furnace bay, rack aisles, conveyor
+// runs, a gantry line) with lanes through them and open killing floors between, the way a level
+// designer lays out a factory rather than a scatter. Each bay is a stamp of fixed machines (OBB
+// colliders, compact enough that disc-based steering reads each one honestly) placed by an
+// authored list; a piece that would land in a door mouth, on the freight strip, in a partition
+// gap, in the start pocket, on the optic fuse berth or on a shop pad is left out, so the bays
+// give way to the routes. At the fight camera (about 650 x 400 WU) a bay shows three to six
+// machines at once.
 
 /** Fixed obstacle kinds: half extents (WU) and visible top (world y). One table for sim and render. */
 export const FOUNDRY_OBSTACLE_KINDS = Object.freeze({
@@ -241,22 +243,80 @@ export const FOUNDRY_OBSTACLE_KINDS = Object.freeze({
   bed: Object.freeze({ hx: 90, hz: 20, top: 4 }),
   // A stack of cast ingots on a pallet.
   ingots: Object.freeze({ hx: 30, hz: 24, top: 8 }),
+  // A row of container racks (the authored rack kit, 91 WU per rack): shelving loaded with cargo,
+  // a wall you fly along. One collider per row; the set stands a rack every 91 WU along it.
+  rack2: Object.freeze({ hx: 91, hz: 25, top: 26 }),
+  rack3: Object.freeze({ hx: 137, hz: 25, top: 26 }),
+  // A maintenance gantry (the authored gantry frame): a narrow portal you weave between.
+  gantry: Object.freeze({ hx: 11, hz: 47, top: 16 }),
+  // A conveyor run (authored truss sections) carrying crates: a low wall with a lane at its ends.
+  conveyor: Object.freeze({ hx: 125, hz: 16, top: 4 }),
 });
 
-const CELL = 400;
-const PATTERNS = Object.freeze([
-  // [kind, dx, dz, yawQuarterTurns]
-  Object.freeze([]), // open killing floor
-  Object.freeze([['press', 0, 0, 0]]),
-  Object.freeze([['pillar', -110, -110, 0], ['pillar', 110, 110, 0]]),
-  Object.freeze([['press', -70, -60, 1], ['ingots', 90, 70, 0]]),
-  Object.freeze([['bed', 0, -80, 0], ['bed', 0, 80, 0]]),
-  Object.freeze([['smelter', 0, 0, 0], ['ingots', 120, -100, 1]]),
-  Object.freeze([['pillar', 0, 0, 0], ['ingots', -120, 90, 0]]),
-  Object.freeze([['press', 0, -90, 0], ['press', 0, 90, 0]]),
-  Object.freeze([]),
-  Object.freeze([['bed', -60, 0, 1], ['pillar', 120, 0, 0]]),
+/** Racks stood along a rack row's long axis (one authored rack every this many WU). */
+export const FOUNDRY_RACK_PITCH = 91;
+
+// Bay stamps: [kind, dx, dz, yawQuarterTurns] about the bay centre. Each fits a 650 x 460 cell.
+const BAY_STAMPS = Object.freeze({
+  // Press shop: four presses in a square with lanes between, pillars at the corners, ingots.
+  P: Object.freeze([
+    ['press', -150, -100, 0], ['press', 150, -100, 0], ['press', -150, 100, 0], ['press', 150, 100, 0],
+    ['pillar', -300, -205, 0], ['pillar', 300, -205, 0], ['pillar', -300, 205, 0], ['pillar', 300, 205, 0],
+    ['ingots', 0, -215, 1], ['ingots', 0, 215, 1],
+  ]),
+  // Furnace bay: two smelters either side of a gantry, a rack row behind, ingots cooling in front.
+  F: Object.freeze([
+    ['smelter', -150, 20, 0], ['smelter', 150, 20, 0], ['gantry', 0, 20, 0],
+    ['rack2', 0, -175, 0],
+    ['ingots', -150, 185, 0], ['ingots', 150, 185, 0],
+  ]),
+  // Rack aisle: two rows of three racks (a 170-WU aisle between), a pillar at each end.
+  R: Object.freeze([
+    ['rack3', 0, -110, 0], ['rack3', 0, 110, 0],
+    ['pillar', -230, 0, 0], ['pillar', 230, 0, 0],
+  ]),
+  // Conveyor runs: two runs with a lane between, beds alongside, ingots at the lane mouths.
+  C: Object.freeze([
+    ['conveyor', -190, 0, 0], ['conveyor', 190, 0, 0],
+    ['bed', -190, 120, 0], ['bed', 190, -120, 0],
+    ['ingots', 0, -150, 1], ['ingots', 0, 150, 1],
+  ]),
+  // Gantry line: three gantry frames (slalom gates) between two machine beds, presses at the ends.
+  G: Object.freeze([
+    ['gantry', -160, 0, 0], ['gantry', 0, 0, 0], ['gantry', 160, 0, 0],
+    ['bed', 0, -150, 0], ['bed', 0, 150, 0],
+    ['press', -290, 0, 1], ['press', 290, 0, 1],
+  ]),
+  // Yard: ingot stacks, a pillar and a bed around open floor.
+  Y: Object.freeze([
+    ['ingots', -180, -120, 0], ['ingots', 150, -150, 1], ['ingots', 30, 160, 0],
+    ['pillar', -200, 150, 0], ['bed', 190, 90, 1],
+  ]),
+});
+
+// The level is a grid of bay cells, seven columns (two per wing, three on the main floor) by
+// seven rows. Each cell names its stamp (P press, F furnace, R rack, C conveyor, G gantry, Y yard,
+// a trailing ' for a quarter turn) or '.' for open floor: the start pocket and hearth, the axis to
+// the Forge, the killing floor north of the hearth, and the wing floors at the partition gaps.
+const BAY_COLUMNS = Object.freeze([-2225, -1525, -750, 0, 750, 1525, 2225]);
+const BAY_ROWS = Object.freeze([-1560, -1060, -560, -60, 440, 940, 1360]);
+const BAY_GRID = Object.freeze([
+  "R' F  P  .  F  G' R'",
+  "P  G  G  R' C  F  . ",
+  "G' R' R  .  G  R' P ",
+  "F  .  F  .  P  .  F ",
+  "C' P  Y  .  Y  G  C'",
+  ".  F  R  C  F  P  G'",
+  "P  R  G  .  R  C  F ",
 ]);
+
+/** The level's bays: { stamp, x, z, yaw } (hall-local), row by row from the north wall. */
+export const FOUNDRY_BAYS = Object.freeze(BAY_GRID.flatMap((line, row) => {
+  const cells = line.trim().split(/\s+/);
+  return cells.map((cell, col) => (cell === '.' ? null : Object.freeze({
+    stamp: cell[0], x: BAY_COLUMNS[col], z: BAY_ROWS[row], yaw: cell.endsWith("'") ? 1 : 0,
+  }))).filter(Boolean);
+}));
 
 /** Spots no fixed obstacle may cover (hall-local discs). */
 function keepClearSpots(doors) {
@@ -284,59 +344,73 @@ function keepClearSpots(doors) {
   return spots;
 }
 
-function obstacleFootprintClear(kind, x, z, yaw, spots) {
+function obstacleExtents(kind, yaw) {
   const k = FOUNDRY_OBSTACLE_KINDS[kind];
-  const ex = yaw % 2 ? k.hz : k.hx;
-  const ez = yaw % 2 ? k.hx : k.hz;
-  const r = Math.hypot(ex, ez);
+  return yaw % 2 ? { ex: k.hz, ez: k.hx } : { ex: k.hx, ez: k.hz };
+}
+
+function obstacleFootprintClear(kind, x, z, yaw, spots) {
+  const { ex, ez } = obstacleExtents(kind, yaw);
   // Clear of the walls (a lane along every wall), the partitions and the freight strip.
   if (Math.abs(x) + ex > HX - 120 || Math.abs(z) + ez > HZ - 120) return false;
   if (Math.abs(Math.abs(x) - PX) < ex + D + 110) return false;
   if (Math.abs(z - FOUNDRY_FREIGHT_LANE_Z) < ez + FOUNDRY_FREIGHT_STRIP_HALF + 110) return false;
-  for (const s of spots) if (Math.hypot(x - s.x, z - s.z) < s.r + r) return false;
+  // A disc test against each keep-clear spot from the box's nearest point (not its circumcircle),
+  // so a long rack or conveyor is not thrown out by a spot it only passes near.
+  for (const s of spots) {
+    const nx = Math.max(x - ex, Math.min(x + ex, s.x));
+    const nz = Math.max(z - ez, Math.min(z + ez, s.z));
+    if (Math.hypot(nx - s.x, nz - s.z) < s.r) return false;
+  }
   return true;
 }
 
+function rotateQuarter(dx, dz, q) {
+  switch (q & 3) {
+    case 1: return { x: -dz, z: dx };
+    case 2: return { x: -dx, z: -dz };
+    case 3: return { x: dz, z: -dx };
+    default: return { x: dx, z: dz };
+  }
+}
+
 function planObstacles(at, doors) {
-  const rng = mulberry32(0x0f0a11);
   const spots = keepClearSpots(doors);
   const out = [];
   let n = 0;
-  for (let cz = -HZ + CELL / 2; cz < HZ; cz += CELL) {
-    for (let cx = -HX + CELL / 2; cx < HX; cx += CELL) {
-      const pattern = PATTERNS[Math.floor(rng() * PATTERNS.length)];
-      const jx = (rng() - 0.5) * 80;
-      const jz = (rng() - 0.5) * 80;
-      for (const [kind, dx, dz, yaw] of pattern) {
-        const x = cx + dx + jx;
-        const z = cz + dz + jz;
-        if (!obstacleFootprintClear(kind, x, z, yaw, spots)) continue;
-        const k = FOUNDRY_OBSTACLE_KINDS[kind];
-        const hx = yaw % 2 ? k.hz : k.hx;
-        const hz = yaw % 2 ? k.hx : k.hz;
-        const radius = Math.hypot(hx, hz);
-        out.push({
-          id: `foundry_obstacle_${++n}`,
-          kind: 'block',
-          obstacle: kind,
-          material: 'station',
-          hazardType: 'debris',
-          solid: true,
-          hall: true,
-          hallPiece: 'obstacle',
-          pos: { x: at.x + x, z: at.z + z },
-          local: { x, z },
-          halfX: hx,
-          halfZ: hz,
-          top: k.top,
-          radius,
-          collisionProxyManifest: {
-            schemaVersion: 1, id: `foundry:obstacle:${kind}:${yaw % 2}`, referenceRadius: 'radius',
-            flags: { collides: true, renderable: false, targetable: false, radarVisible: false },
-            primitives: [{ kind: 'obb', id: 'body', x: 0, z: 0, angleDeg: 0, hx: hx / radius, hz: hz / radius }],
-          },
-        });
-      }
+  for (const { stamp: stampId, x: bx, z: bz, yaw: bayYaw } of FOUNDRY_BAYS) {
+    for (const [kind, dx, dz, yaw0] of BAY_STAMPS[stampId]) {
+      const off = rotateQuarter(dx, dz, bayYaw);
+      const x = bx + off.x;
+      const z = bz + off.z;
+      const yaw = (yaw0 + bayYaw) & 3;
+      if (!obstacleFootprintClear(kind, x, z, yaw, spots)) continue;
+      const k = FOUNDRY_OBSTACLE_KINDS[kind];
+      const { ex: hx, ez: hz } = obstacleExtents(kind, yaw);
+      const radius = Math.hypot(hx, hz);
+      out.push({
+        id: `foundry_obstacle_${++n}`,
+        kind: 'block',
+        obstacle: kind,
+        bay: stampId,
+        material: 'station',
+        hazardType: 'debris',
+        solid: true,
+        hall: true,
+        hallPiece: 'obstacle',
+        pos: { x: at.x + x, z: at.z + z },
+        local: { x, z },
+        yaw,
+        halfX: hx,
+        halfZ: hz,
+        top: k.top,
+        radius,
+        collisionProxyManifest: {
+          schemaVersion: 1, id: `foundry:obstacle:${kind}:${yaw % 2}`, referenceRadius: 'radius',
+          flags: { collides: true, renderable: false, targetable: false, radarVisible: false },
+          primitives: [{ kind: 'obb', id: 'body', x: 0, z: 0, angleDeg: 0, hx: hx / radius, hz: hz / radius }],
+        },
+      });
     }
   }
   return out;

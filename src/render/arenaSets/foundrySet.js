@@ -6,11 +6,13 @@ import {
 import { setBackdropSuppressed } from '../backdropSuppression.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
 import {
-  FOUNDRY_LEVEL_LIGHT_SPOTS, FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows, foundryFloorLight,
+  FOUNDRY_LEVEL_LIGHT_POOLS, FOUNDRY_LEVEL_LIGHT_SPOTS, FOUNDRY_LEVEL_PLAN, FOUNDRY_LEVEL_SCORCH, FOUNDRY_POOL_Y,
+  LEVEL_COLORS, buildFoundryLevelRows, foundryFloorLight,
 } from './foundryLevelArchitecture.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 import { machinedBoxGeometry } from '../arenaFinish.js';
+import { applyArenaSurface } from '../arenaSurface.js';
 import { loadAuthoredPart } from '../assetLoader.js';
 import { getAssetResidency } from '../assetResidency.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
@@ -30,10 +32,11 @@ const FLOOR_APRON_X = 700;
 const FLOOR_APRON_NORTH = 650;
 const FLOOR_APRON_SOUTH = 520;
 
-// Two recessed conveyors in the wings carry cargo past the machines (belt top flush with the
-// floor, so ships hover over them and nothing on them pokes through the play plane).
+// Two recessed conveyors carry cargo across the wing floors at the middle partition gaps (belt
+// top flush with the floor, so ships hover over them and nothing on them pokes through the play
+// plane); the bays' own conveyor runs stand on the floor as solid machines.
 const CONVEYORS = [-1, 1].map(side => ({
-  x: side * 1870, z: side * 520, yaw: Math.PI / 2, fit: BELT_LENGTH,
+  x: side * 1525, z: -60, yaw: Math.PI / 2, fit: BELT_LENGTH,
   y: FOUNDRY_DECK_Y - BELT_HEIGHT + 1, height: BELT_HEIGHT,
 }));
 // Tall authored machinery stands past the north wall, where the camera sees it over the wall.
@@ -147,6 +150,29 @@ function buildDeckPlateGeometry() {
   return geometry;
 }
 
+/** A small radial falloff (white centre, clear rim) shared by the light-pool and scorch decals. */
+function radialFalloffTexture() {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      const dx = (i + 0.5) / size * 2 - 1;
+      const dz = (j + 0.5) / size * 2 - 1;
+      const r = Math.min(1, Math.hypot(dx, dz));
+      const a = Math.round(255 * (1 - r) * (1 - r) * (1 - r * 0.35));
+      const o = (j * size + i) * 4;
+      data[o] = 255; data[o + 1] = 255; data[o + 2] = 255; data[o + 3] = a;
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  texture.name = 'sf-foundry-radial-falloff';
+  return texture;
+}
+
 function blocks(root, name, geometry, material, rows, receives = true, casts = false) {
   const batch = new THREE.InstancedMesh(geometry, material, rows.length);
   batch.name = name;
@@ -224,6 +250,8 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
     for (const edge of [-1, 1]) rows.push([belt.x + edge * 14, y + 0.6, belt.z, 3, 1.2, BELT_LENGTH + 30, LEVEL_COLORS.hazard]);
   }
   blocks(root, 'Foundry machinery and trusses', simpleBox, steel, rows, true, false);
+  // Floor zones: bay outlines, lanes, door chevrons, gap thresholds, smelter grates (flat paint).
+  blocks(root, 'Foundry floor paint', simpleBox, steel, LEVEL_ROWS.paint, true, false);
   blocks(root, 'Foundry door openings', simpleBox, steel, openings, false, false);
   blocks(root, 'Foundry furnace cores', simpleBox, fixtures.hot, hot, false, false);
   blocks(root, 'Foundry work-lamp lenses', simpleBox, fixtures.lamp, lamps, false, false);
@@ -235,6 +263,9 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
 // Pieces that never move are merged into one mesh per material (mountStaticChunksMerged).
 const SET_PIECE_LOD = 'lod1';
 const STATIC_PROP_LOD = 'lod1';
+// The level's bay machines number in the dozens and are seen at 60-150 px: their LOD2 bodies keep
+// the silhouettes and materials at about a third of LOD1's triangles.
+const LEVEL_PROP_LOD = 'lod2';
 
 function primitiveLod(primitive) {
   const tag = primitive && primitive.tags && primitive.tags.lod;
@@ -633,9 +664,15 @@ export function createFoundrySet(scene, {
   const own = resource => { resources.add(resource); return resource; };
   let disposed = false;
   const canLoadDeckTexture = loadDeckTexture !== null || (typeof document !== 'undefined' && typeof Image !== 'undefined');
-  const steel = own(cheapMat
+  // The level's walls, machines and paint wear the shared arena finish (triplanar panel seams and
+  // grime in the set's own frame), so no instanced box reads as a flat greybox slab.
+  const steel = own(applyArenaSurface(cheapMat
     ? new THREE.MeshLambertMaterial({ color: 0xffffff })
-    : new THREE.MeshStandardMaterial({ roughness: 0.76, metalness: 0.22, color: 0xffffff }));
+    : new THREE.MeshStandardMaterial({ roughness: 0.76, metalness: 0.22, color: 0xffffff })));
+  // A closed hall has no sky: the shared deep-space environment (its cool planet-bounce lobe)
+  // washed the level's walls pale blue-white. The steel keeps a trace of it for its metal read;
+  // the practicals, the key and the floor pools do the lighting.
+  if (steel.isMeshStandardMaterial) steel.envMapIntensity = 0.22;
   const floor = shareDeckProgram && !canLoadDeckTexture
     ? steel
     : own(cheapMat
@@ -676,6 +713,30 @@ export function createFoundrySet(scene, {
     texture.colorSpace = THREE.SRGBColorSpace;
   }
   buildMachinery(root, steel, simpleBox, fixtures);
+  // Light pools (additive) and scorch (dark) as flat decals over the plates: the floor reads warm
+  // sodium pools on dark steel without a light per pool. One radial texture, two draws.
+  const poolTexture = own(radialFalloffTexture());
+  const poolGeometry = own(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+  const poolMaterial = own(new THREE.MeshBasicMaterial({
+    map: poolTexture, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  poolMaterial.name = 'sf-foundry-light-pool';
+  const scorchMaterial = own(new THREE.MeshBasicMaterial({
+    map: poolTexture, color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false,
+  }));
+  scorchMaterial.name = 'sf-foundry-scorch';
+  const poolTones = { sodium: new THREE.Color(0xffa24a), furnace: new THREE.Color(0xff5a1c) };
+  const poolRows = FOUNDRY_LEVEL_LIGHT_POOLS.map((p) => {
+    const tint = poolTones[p.tone] || poolTones.sodium;
+    const k = p.k * 0.3;
+    return [p.x, FOUNDRY_POOL_Y, p.z, p.r * 2, 1, p.r * 2,
+      new THREE.Color(tint.r * k, tint.g * k, tint.b * k).getHex()];
+  });
+  const pools = blocks(root, 'Foundry light pools', poolGeometry, poolMaterial, poolRows, false, false);
+  pools.renderOrder = 2;
+  const scorch = blocks(root, 'Foundry scorch', poolGeometry, scorchMaterial,
+    FOUNDRY_LEVEL_SCORCH.map((p) => [p.x, FOUNDRY_POOL_Y - 0.2, p.z, p.r * 2, 1, p.r * 2, 0xffffff]), false, false);
+  scorch.renderOrder = 2;
   root.add(foundation);
   for (const object of root.children) if (object.isInstancedMesh) own(object);
 
@@ -736,6 +797,11 @@ export function createFoundrySet(scene, {
     ['place_conveyor_truss', CONVEYORS, 'Foundry conveyor truss', STATIC_PROP_LOD],
     ['place_container_rack', RACKS, 'Foundry panel racks', STATIC_PROP_LOD],
     ['place_maintenance_gantry', GANTRIES, 'Foundry maintenance gantries', STATIC_PROP_LOD],
+    // The bays' authored machines (racks, gantries, conveyor trusses), at the camera's LOD: dozens
+    // of them merge into the same few per-material draws as the pieces above.
+    ['place_container_rack', LEVEL_ROWS.props.racks, 'Foundry bay racks', LEVEL_PROP_LOD],
+    ['place_maintenance_gantry', LEVEL_ROWS.props.gantries, 'Foundry bay gantries', LEVEL_PROP_LOD],
+    ['place_conveyor_truss', LEVEL_ROWS.props.trusses, 'Foundry bay conveyors', LEVEL_PROP_LOD],
     ['place_cargo_pod_standard', CONVEYORS.flatMap(belt => Array.from({ length: CRATES_PER_BELT }, () =>
       ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + 1, yaw: belt.yaw, fit: 12 }))), 'Foundry cargo', STATIC_PROP_LOD],
   ];

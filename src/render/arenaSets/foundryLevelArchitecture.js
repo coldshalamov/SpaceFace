@@ -9,8 +9,8 @@
 
 import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_FREIGHT_LANE_Z, FOUNDRY_FREIGHT_STRIP_HALF, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
-  FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_PARTITION_X, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH,
-  FOUNDRY_WALL_TOP_Y, planFoundryHall,
+  FOUNDRY_BAYS, FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_PARTITION_GAPS, FOUNDRY_PARTITION_X,
+  FOUNDRY_RACK_PITCH, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y, planFoundryHall,
 } from '../../data/foundryHall.js';
 
 const FLOOR = FOUNDRY_FLOOR_TOP_Y;
@@ -43,7 +43,17 @@ export const LEVEL_COLORS = Object.freeze({
   rail: 0x9da3a8,
   sleeper: 0x2a2623,
   grate: 0x1a1d20,
+  crate: 0x7a5a3a,
+  crateBlue: 0x3d5566,
+  crateRed: 0x6e3328,
+  paint: 0x9a7026,
+  paintPale: 0x6b675d,
 });
+
+/** Authored prop heights in the level (WU): racks and gantries are squat enough to fly beside. */
+export const FOUNDRY_PROP_HEIGHT = Object.freeze({ rack: 50, gantry: 40, truss: 20 });
+/** One authored conveyor truss section per this many WU of a conveyor run. */
+const TRUSS_SECTIONS = 3;
 
 /** One plan at the origin: every row below is hall-local, so the set only moves its root. */
 export const FOUNDRY_LEVEL_PLAN = planFoundryHall({ at: { x: 0, z: 0 } });
@@ -60,7 +70,7 @@ function wallRows(piece, rows) {
   const alongX = Math.abs(piece.normal.z) > 0.5; // the piece runs along x
   const len = piece.halfWidth * 2;
   const thick = piece.halfDepth * 2;
-  const h = top - FLOOR + 6;
+  const h = top - FLOOR + 6 - 0.35; // the cap stands proud of the body top (no shared plane)
   const cy = FLOOR - 6 + h / 2;
   const { x, z } = piece.local;
   const box = (dx, y, dz, along, height, across, hex) => {
@@ -86,7 +96,7 @@ function wallRows(piece, rows) {
   }
 }
 
-function obstacleRows(o, rows, hot, lamps) {
+function obstacleRows(o, rows, hot, lamps, props) {
   const { x, z } = o.local;
   const hx = o.halfX;
   const hz = o.halfZ;
@@ -132,6 +142,57 @@ function obstacleRows(o, rows, hot, lamps) {
       }
       break;
     }
+    case 'rack2':
+    case 'rack3': {
+      // A row of authored racks along the collider's long axis, a lit lamp at each end.
+      const alongX = hx >= hz;
+      const len = Math.max(hx, hz) * 2;
+      const n = Math.max(1, Math.round(len / FOUNDRY_RACK_PITCH));
+      for (let i = 0; i < n; i++) {
+        const t = (-(n - 1) / 2 + i) * (len / n);
+        props.racks.push({ x: alongX ? x + t : x, z: alongX ? z : z + t, yaw: alongX ? 0 : Math.PI / 2,
+          fit: len / n - 1, height: FOUNDRY_PROP_HEIGHT.rack });
+      }
+      for (const s of [-1, 1]) {
+        lamps.push(alongX
+          ? [x + s * (hx - 4), FLOOR + FOUNDRY_PROP_HEIGHT.rack + 1.1, z, 5, 1.2, 6]
+          : [x, FLOOR + FOUNDRY_PROP_HEIGHT.rack + 1.1, z + s * (hz - 4), 6, 1.2, 5]);
+      }
+      break;
+    }
+    case 'gantry': {
+      // The authored maintenance gantry (its long axis along the collider's), a lamp on its beam.
+      const alongX = hx >= hz;
+      props.gantries.push({ x, z, yaw: alongX ? Math.PI / 2 : 0, fit: Math.max(hx, hz) * 2,
+        height: FOUNDRY_PROP_HEIGHT.gantry });
+      lamps.push([x, FLOOR + FOUNDRY_PROP_HEIGHT.gantry + 1.1, z, alongX ? 8 : 5, 1.2, alongX ? 5 : 8]);
+      break;
+    }
+    case 'conveyor': {
+      // Authored truss sections carrying a line of crates; the crates stand proud of the belt.
+      const alongX = hx >= hz;
+      const len = Math.max(hx, hz) * 2;
+      const section = len / TRUSS_SECTIONS;
+      for (let i = 0; i < TRUSS_SECTIONS; i++) {
+        const t = (-(TRUSS_SECTIONS - 1) / 2 + i) * section;
+        props.trusses.push({ x: alongX ? x + t : x, z: alongX ? z : z + t, yaw: alongX ? 0 : Math.PI / 2,
+          fit: section, height: FOUNDRY_PROP_HEIGHT.truss });
+      }
+      const belt = FLOOR + FOUNDRY_PROP_HEIGHT.truss;
+      const tones = [LEVEL_COLORS.crate, LEVEL_COLORS.crateBlue, LEVEL_COLORS.crate, LEVEL_COLORS.crateRed];
+      const crates = Math.floor(len / 46);
+      for (let i = 0; i < crates; i++) {
+        if ((i * 7 + Math.round(x + z)) % 5 === 0) continue; // gaps in the line read as a moving belt
+        const t = -len / 2 + 23 + i * 46;
+        const size = 13 + ((i * 3) % 3) * 2;
+        const height = 6 + (i % 2) * 2;
+        rows.push(alongX
+          ? [x + t, belt + 0.5 + height / 2, z, size, height, size - 2, tones[i % tones.length]]
+          : [x, belt + 0.5 + height / 2, z + t, size - 2, height, size, tones[i % tones.length]]);
+      }
+      lamps.push(alongX ? [x - hx + 3, belt + 1.1, z, 4, 1.2, 4] : [x, belt + 1.1, z - hz + 3, 4, 1.2, 4]);
+      break;
+    }
     case 'ingots':
     default: {
       for (let layer = 0; layer < 3; layer++) {
@@ -164,9 +225,10 @@ function doorRows(door, rows, openings) {
   };
   const w = door.halfWidth;
   const h = top - FLOOR;
-  for (const s of [-1, 1]) box(s * (w + 5), FLOOR + h / 2, 4, 10, h, 8, LEVEL_COLORS.wallDark);
-  box(0, top - 4, 4, w * 2 + 20, 8, 9, LEVEL_COLORS.hazard);
-  for (let i = -3; i <= 3; i++) box(i * (w * 2 + 20) / 7, top - 4, 8.8, 6, 8.2, 0.6, LEVEL_COLORS.hazardDark);
+  // Posts and lintel stand proud of the wall cap (posts 0.4, lintel 0.8): no two faces share a plane.
+  for (const s of [-1, 1]) box(s * (w + 5), FLOOR + (h + 0.4) / 2, 4, 10, h + 0.4, 8, LEVEL_COLORS.wallDark);
+  box(0, top - 3.6, 4, w * 2 + 20, 8.8, 9, LEVEL_COLORS.hazard);
+  for (let i = -3; i <= 3; i++) box(i * (w * 2 + 20) / 7, top - 3.6, 8.8, 6, 8.2, 0.6, LEVEL_COLORS.hazardDark);
   openings.push(alongX
     ? [x + nx * 1.2, FLOOR + (h - 8) / 2, z + nz * 1.2, w * 2, h - 8, 1.6, LEVEL_COLORS.opening]
     : [x + nx * 1.2, FLOOR + (h - 8) / 2, z + nz * 1.2, 1.6, h - 8, w * 2, LEVEL_COLORS.opening]);
@@ -236,6 +298,148 @@ function hearthRows(rows, hot) {
   }
 }
 
+// ---- floor zones and light pools ---------------------------------------------------------------
+//
+// The floor reads as a working shop, not one tile repeated: painted bay outlines, lane lines
+// between the bays, chevrons in every door mouth and across every partition gap, grates in front
+// of the smelters. All are flat paint rows a fraction of a WU proud of the plates (never sharing
+// the plate plane), drawn in their own instanced batch.
+
+const PAINT_Y = FLOOR + 0.15;
+const PAINT_H = 0.3;
+// Each paint class lies on its own layer, so crossing marks never share a plane.
+const LAYER = Object.freeze({ outline: 0, lane: 0.12, chevron: 0.24, threshold: 0.36, grate: 0.48, slat: 0.6 });
+/** Height of the decal pools above the floor: above every paint layer and the freight stripes. */
+export const FOUNDRY_POOL_Y = FLOOR + 1.25;
+
+/** Bay footprints (half extents before the bay's quarter turn), for outlines and light pools. */
+export const FOUNDRY_BAY_EXTENTS = Object.freeze({
+  P: Object.freeze({ hx: 340, hz: 245 }),
+  F: Object.freeze({ hx: 225, hz: 225 }),
+  R: Object.freeze({ hx: 260, hz: 150 }),
+  C: Object.freeze({ hx: 330, hz: 180 }),
+  G: Object.freeze({ hx: 345, hz: 180 }),
+  Y: Object.freeze({ hx: 240, hz: 200 }),
+});
+
+function bayExtents(bay) {
+  const e = FOUNDRY_BAY_EXTENTS[bay.stamp] || FOUNDRY_BAY_EXTENTS.Y;
+  return bay.yaw % 2 ? { hx: e.hz, hz: e.hx } : e;
+}
+
+/** A dashed straight line of paint from (x0, z0) to (x1, z1), axis-aligned. */
+function dashedLine(rows, layer, x0, z0, x1, z1, width, dash, gap, hexA, hexB = hexA) {
+  const alongX = Math.abs(x1 - x0) >= Math.abs(z1 - z0);
+  const len = alongX ? Math.abs(x1 - x0) : Math.abs(z1 - z0);
+  const sign = alongX ? Math.sign(x1 - x0) || 1 : Math.sign(z1 - z0) || 1;
+  let i = 0;
+  for (let t = 0; t + dash <= len; t += dash + gap, i++) {
+    const c = t + dash / 2;
+    const hex = i % 2 ? hexB : hexA;
+    rows.push(alongX
+      ? [x0 + sign * c, PAINT_Y + layer, z0, dash, PAINT_H, width, hex]
+      : [x0, PAINT_Y + layer, z0 + sign * c, width, PAINT_H, dash, hex]);
+  }
+}
+
+function floorZoneRows(plan) {
+  const rows = [];
+  // Bay outlines: a dashed hazard border round each working bay.
+  for (const bay of FOUNDRY_BAYS) {
+    const { hx, hz } = bayExtents(bay);
+    const x0 = bay.x - hx;
+    const x1 = bay.x + hx;
+    const z0 = bay.z - hz;
+    const z1 = bay.z + hz;
+    // Sides along x on the outline layer, sides along z a hair above (their corners cross).
+    dashedLine(rows, LAYER.outline, x0, z0, x1, z0, 5, 34, 14, LEVEL_COLORS.paint, LEVEL_COLORS.hazardDark);
+    dashedLine(rows, LAYER.outline, x0, z1, x1, z1, 5, 34, 14, LEVEL_COLORS.paint, LEVEL_COLORS.hazardDark);
+    dashedLine(rows, LAYER.outline + 0.06, x0, z0, x0, z1, 5, 34, 14, LEVEL_COLORS.paint, LEVEL_COLORS.hazardDark);
+    dashedLine(rows, LAYER.outline + 0.06, x1, z0, x1, z1, 5, 34, 14, LEVEL_COLORS.paint, LEVEL_COLORS.hazardDark);
+  }
+  // Lane lines between the bay rows and columns (each stops at the partitions).
+  const spans = [[-HX + 60, -FOUNDRY_PARTITION_X - 60], [-FOUNDRY_PARTITION_X + 60, FOUNDRY_PARTITION_X - 60],
+    [FOUNDRY_PARTITION_X + 60, HX - 60]];
+  for (const z of [-810, 690]) {
+    for (const [a, b] of spans) dashedLine(rows, LAYER.lane, a, z, b, z, 6, 60, 40, LEVEL_COLORS.paintPale);
+  }
+  for (const x of [-1875, -375, 375, 1875]) {
+    dashedLine(rows, LAYER.lane + 0.06, x, -HZ + 60, x, FOUNDRY_FREIGHT_LANE_Z - 120, 6, 60, 40, LEVEL_COLORS.paintPale);
+  }
+  // Door mouths: chevron bands across the mouth, out from the wall face.
+  for (const door of plan.doors) {
+    const alongX = Math.abs(door.along.x) > 0.5;
+    const w = door.halfWidth * 2 + 20;
+    for (let k = 0; k < 5; k++) {
+      const out = 12 + k * 16;
+      const px = door.local.x + door.normal.x * out;
+      const pz = door.local.z + door.normal.z * out;
+      const hex = k % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.hazard;
+      const y = PAINT_Y + LAYER.chevron;
+      rows.push(alongX ? [px, y, pz, w, PAINT_H, 10, hex] : [px, y, pz, 10, PAINT_H, w, hex]);
+    }
+  }
+  // Partition gaps: a striped threshold across each opening on both faces.
+  for (const gap of FOUNDRY_PARTITION_GAPS) {
+    if (gap.c === FOUNDRY_FREIGHT_LANE_Z) continue;
+    for (const sx of [-1, 1]) {
+      for (const face of [-1, 1]) {
+        const x = sx * FOUNDRY_PARTITION_X + face * (D + 22);
+        let i = 0;
+        for (let t = -gap.h + 10; t < gap.h - 10; t += 26, i++) {
+          rows.push([x, PAINT_Y + LAYER.threshold, gap.c + t + 7, 14, PAINT_H, 14, i % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.hazard]);
+        }
+      }
+    }
+  }
+  // Grates in front of every smelter mouth (south face), slats proud of the grate.
+  for (const piece of plan.solids) {
+    if (piece.obstacle !== 'smelter') continue;
+    const { x, z } = piece.local;
+    const gz = z + piece.halfZ + 34;
+    rows.push([x, PAINT_Y + LAYER.grate, gz, piece.halfX * 2, PAINT_H, 44, LEVEL_COLORS.grate]);
+    for (let t = -piece.halfX + 6; t <= piece.halfX - 6; t += 9) {
+      rows.push([x + t, PAINT_Y + LAYER.slat, gz, 2.4, PAINT_H, 40, LEVEL_COLORS.rib]);
+    }
+  }
+  return rows;
+}
+
+/**
+ * Light pools on the floor (hall-local): warm sodium under each bay's lamps, hot pools at the
+ * smelter mouths and the hearth, dimmer pools on the open floors and in every door mouth. The set
+ * draws them as one additive decal batch; the practical-light budget does not change.
+ */
+export const FOUNDRY_LEVEL_LIGHT_POOLS = Object.freeze((() => {
+  const pools = [{ x: 0, z: 0, r: 400, tone: 'furnace', k: 0.75 }];
+  for (const bay of FOUNDRY_BAYS) {
+    const { hx, hz } = bayExtents(bay);
+    pools.push({ x: bay.x, z: bay.z, r: Math.max(hx, hz) * 1.05, tone: 'sodium', k: 0.62 });
+  }
+  for (const piece of FOUNDRY_LEVEL_PLAN.solids) {
+    if (piece.obstacle === 'smelter') {
+      pools.push({ x: piece.local.x, z: piece.local.z + piece.halfZ + 30, r: 190, tone: 'furnace', k: 0.9 });
+    }
+  }
+  for (const door of FOUNDRY_LEVEL_PLAN.doors) {
+    pools.push({ x: door.local.x + door.normal.x * 80, z: door.local.z + door.normal.z * 80, r: 170, tone: 'sodium', k: 0.5 });
+  }
+  // The open floors between the bays keep a dim pool so a pilot always reads the floor.
+  for (const [x, z] of [[0, -1560], [0, -560], [0, 440], [0, 1360], [-1525, -60], [1525, -60], [-2225, 940], [2225, -1060]]) {
+    pools.push({ x, z, r: 300, tone: 'sodium', k: 0.38 });
+  }
+  return pools.map((p) => Object.freeze(p));
+})());
+
+/** Scorch on the floor round the hearth and each smelter (a dark decal, same batch shape). */
+export const FOUNDRY_LEVEL_SCORCH = Object.freeze((() => {
+  const out = [{ x: 0, z: 0, r: 300 }];
+  for (const piece of FOUNDRY_LEVEL_PLAN.solids) {
+    if (piece.obstacle === 'smelter') out.push({ x: piece.local.x, z: piece.local.z + 10, r: 150 });
+  }
+  return out.map((p) => Object.freeze(p));
+})());
+
 /**
  * Build every static row of the level once. `doors` returns the dynamic seats the set animates
  * (leaf rows and lamp rows per door, hall-local).
@@ -245,8 +449,9 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
   const hot = [];
   const lamps = [];
   const openings = [];
+  const props = { racks: [], gantries: [], trusses: [] };
   for (const piece of plan.solids) {
-    if (piece.hallPiece === 'obstacle') obstacleRows(piece, blocks, hot, lamps);
+    if (piece.hallPiece === 'obstacle') obstacleRows(piece, blocks, hot, lamps, props);
     else wallRows(piece, blocks);
   }
   for (const door of plan.doors) doorRows(door, blocks, openings);
@@ -259,7 +464,8 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
     lamps.push([sx * (HX + D), FOUNDRY_WALL_TOP_Y.east + 1, z, 5, 2, 18]);
     lamps.push([sx * FOUNDRY_PARTITION_X, FOUNDRY_WALL_TOP_Y.partition + 1, z, 5, 2, 18]);
   }
-  return { blocks, hot, lamps, openings };
+  const paint = floorZoneRows(plan);
+  return { blocks, hot, lamps, openings, props, paint };
 }
 
 /** Light spots per area of the level (hall-local); the floor bakes a pool under each. */
@@ -279,14 +485,16 @@ export const FOUNDRY_LEVEL_LIGHT_SPOTS = Object.freeze([
 
 /** Floor tint for a plate at hall-local (x, z): baked sodium pools inside, fading to dark outside. */
 export function foundryFloorLight(x, z, out) {
+  // The plates carry the shade between pools (dark steel); the pools themselves are the set's
+  // additive decal layer, so only a faint warm cast from the light spots is baked here.
   const outside = Math.max(0, Math.abs(x) - HX, Math.abs(z) - HZ);
-  let k = outside > 0 ? Math.max(0.1, 0.62 - outside / 900) : 0.78;
+  let k = outside > 0 ? Math.max(0.08, 0.46 - outside / 900) : 0.56;
   let warm = 0;
   if (outside <= 0) {
     for (const spot of FOUNDRY_LEVEL_LIGHT_SPOTS) {
       const d = Math.hypot(x - spot.x, z - spot.z);
       const R = spot.kind === 'furnace' ? 520 : 460;
-      if (d < R) warm += (1 - d / R) ** 2 * (spot.kind === 'furnace' ? 0.9 : 0.7);
+      if (d < R) warm += (1 - d / R) ** 2 * (spot.kind === 'furnace' ? 0.5 : 0.25);
     }
   }
   out.r = k * (1 + warm * 1.15);

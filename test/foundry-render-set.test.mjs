@@ -140,3 +140,44 @@ test('Foundry set pieces mount their authored LOD1 body, once per source record'
   const lod0Only = { primitives: [prim('LOD0_Hull')] };
   assert.equal(recordAtLod(lod0Only), lod0Only, 'a package without LOD1 is mounted unchanged');
 });
+
+test('the level is composed bays on a zoned, pooled floor, and no two finished faces share a plane', async () => {
+  const arch = await import('../src/render/arenaSets/foundryLevelArchitecture.js');
+  const { FOUNDRY_BAYS, FOUNDRY_OBSTACLE_KINDS } = await import('../src/data/foundryHall.js');
+  const rows = arch.buildFoundryLevelRows();
+  const plan = arch.FOUNDRY_LEVEL_PLAN;
+  const machines = plan.solids.filter((s) => s.hallPiece === 'obstacle');
+  // Bays, not a scatter: every machine belongs to a bay, and every bay has several machines.
+  assert.ok(FOUNDRY_BAYS.length >= 30, `the floor is laid out in bays (${FOUNDRY_BAYS.length})`);
+  assert.ok(machines.every((m) => typeof m.bay === 'string' && FOUNDRY_OBSTACLE_KINDS[m.obstacle]));
+  assert.ok(machines.length >= 150, `the bays are full of machines (${machines.length})`);
+  // Authored machines stand in the bays (racks, gantries, conveyor trusses), one rack per pitch.
+  const rackRows = machines.filter((m) => m.obstacle === 'rack2' || m.obstacle === 'rack3');
+  assert.equal(rows.props.racks.length, rackRows.reduce((n, m) => n + (m.obstacle === 'rack3' ? 3 : 2), 0));
+  assert.equal(rows.props.gantries.length, machines.filter((m) => m.obstacle === 'gantry').length);
+  assert.ok(rows.props.trusses.length > 0);
+  // Floor zones and light pools.
+  assert.ok(rows.paint.length > 500, 'bay outlines, lanes, chevrons, thresholds and grates are painted');
+  assert.ok(arch.FOUNDRY_LEVEL_LIGHT_POOLS.length >= FOUNDRY_BAYS.length + plan.doors.length, 'every bay and door has a pool');
+  for (const row of rows.paint) assert.ok(row[1] - row[4] / 2 > FOUNDRY_DECK_Y - 1e-6, 'paint never sinks into the plates');
+  assert.ok(arch.FOUNDRY_POOL_Y > Math.max(...rows.paint.map((r) => r[1] + r[4] / 2)), 'the pools lie over every paint layer');
+  // HIT-FEEL-1's rule for every row the set draws: two differently coloured faces never share a
+  // top plane where their footprints overlap (that is the striped z-fight hatch).
+  const tops = new Map();
+  for (const row of [...rows.blocks, ...rows.paint]) {
+    const key = (row[1] + row[4] / 2).toFixed(3);
+    if (!tops.has(key)) tops.set(key, []);
+    tops.get(key).push(row);
+  }
+  let clashes = 0;
+  for (const list of tops.values()) {
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        if (a[6] !== b[6] && Math.abs(a[0] - b[0]) < (a[3] + b[3]) / 2 && Math.abs(a[2] - b[2]) < (a[5] + b[5]) / 2) clashes++;
+      }
+    }
+  }
+  assert.equal(clashes, 0, 'no coplanar overlapping faces of different colours');
+});

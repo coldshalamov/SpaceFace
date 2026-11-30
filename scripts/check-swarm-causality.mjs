@@ -349,6 +349,7 @@ export async function runSwarmCausalityScenario(scenario, opts = {}) {
   let sparkStage = 0;
   let sparkStartTick = -1;
   let sparkTargetId = null;
+  let sparkWellTick = -1;
 
   try {
     for (let tick = 0; tick < totalTicks; tick++) {
@@ -391,16 +392,20 @@ export async function runSwarmCausalityScenario(scenario, opts = {}) {
             state.input.aimWorld = { x: target.pos.x, z: target.pos.z };
             state.input.fire = dist <= 420;
             state.input.actions.fire = state.input.fire;
-            if (tick === sparkStartTick + 15) {
+            // The Pull well goes down once, when the pack is close enough for it to catch.
+            if (sparkWellTick < 0 && dist <= 260) {
+              sparkWellTick = tick;
               state.input.actions.deployWell = true;
             } else {
               state.input.actions.deployWell = false;
             }
             metrics.sparkFired = true;
           }
-          // Stop firing once player scored >= 2 credited kills (or >= 1 kill with 1.5s elapsed, or 7s timeout).
+          // Stop firing once player scored >= 2 credited kills (or >= 1 kill with 1.5s elapsed, or a
+          // 15 s timeout). FOUNDRY-HALL-1: round one's pack comes in through the level's blast doors
+          // 1.2-1.5 km from the start pocket, so closing to gun range takes most of the old 7 s.
           const sparkElapsed = tick - sparkStartTick;
-          if (metrics.creditedShipDeaths >= 2 || (metrics.creditedShipDeaths >= 1 && sparkElapsed >= 90) || sparkElapsed >= 420) {
+          if (metrics.creditedShipDeaths >= 2 || (metrics.creditedShipDeaths >= 1 && sparkElapsed >= 90) || sparkElapsed >= 900) {
             clearPlayerInput(state, player);
             sparkStage = 2;
           }
@@ -480,7 +485,7 @@ export async function runAllSwarmCausalityScenarios(opts = {}) {
     results.cruise_nofire.push(await runSwarmCausalityScenario('cruise_nofire', { ...opts, startWave: w, durationS }));
   }
   results.spark_then_cruise = await runSwarmCausalityScenario('spark_then_cruise', {
-    ...opts, startWave: 1, durationS: Math.min(durationS, 18),
+    ...opts, startWave: 1, durationS: Math.min(durationS, 30),
   });
   return results;
 }
