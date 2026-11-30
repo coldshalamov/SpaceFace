@@ -1878,32 +1878,32 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.kestrel",
-    "expectedContentHash": "da43aacda9acb816b817b0281541676d4d73f46348e508289522bfc6bea8fffc",
+    "expectedContentHash": "f44cdc6df8e525c181a81a90d68aaece5c23acd86b3589ebc7f62b6c3b801304",
     "key": "kestrel",
     "metadataUrl": "assets/ships/release/render-packages/kestrel/render-package.json",
     "runtimeAssetId": "SF_K0_KESTREL_BORROWED_TIME_V4",
     "slot": "hull",
-    "sourceSha256": "73b207d9a5118fe4da708c389a60c544b9cc147c930cd78c69d114c146730e54",
+    "sourceSha256": "7f687fb1de2ee7cc190e1b600d4917eebcc905ba3f3f6bb4b93eb29930f84fbd",
     "sourceUrl": "assets/ships/release/parts/wholeships/kestrel.glb"
   },
   {
     "assetId": "sf.render.kestrel-lod1",
-    "expectedContentHash": "ae3df7f660052b25a28e4fa721f181f90234e8d2c77a50d0d023ce5957ff94a4",
+    "expectedContentHash": "06d51bad5fa6110d21a56ef0d1038fe0f9a297bac01fb5d0e7fe444728b72f7c",
     "key": "kestrel-lod1",
     "metadataUrl": "assets/ships/release/render-packages/kestrel-lod1/render-package.json",
     "runtimeAssetId": "SF_K0_KESTREL_BORROWED_TIME_V4",
     "slot": "hull",
-    "sourceSha256": "765ce39b4d6159677fc8717ea6d9b5bb6bfbe61fb4b811ae238256caa8d69be5",
+    "sourceSha256": "b291ce010982bdbffea39bdbe69c55959c3b713ea9a8d689258468c2d1c4368e",
     "sourceUrl": "assets/ships/release/parts/wholeships/kestrel_lod1.glb"
   },
   {
     "assetId": "sf.render.kestrel-lod2",
-    "expectedContentHash": "c6f45230e531e66844336b96eac30508472b584a54f41b01fe2b0f40ff1108c1",
+    "expectedContentHash": "89ab2d2738b7ec3b6709fae509cf74c162eaded5da5b2a232131dd6d7d17fa35",
     "key": "kestrel-lod2",
     "metadataUrl": "assets/ships/release/render-packages/kestrel-lod2/render-package.json",
     "runtimeAssetId": "SF_K0_KESTREL_BORROWED_TIME_V4",
     "slot": "hull",
-    "sourceSha256": "393a322ec833e3f322c1b7a4c69c70e9e39a447e4fe4ea978e77c13ff20bf113",
+    "sourceSha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
     "sourceUrl": "assets/ships/release/parts/wholeships/kestrel_lod2.glb"
   },
   {
@@ -2178,32 +2178,32 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.mule-production-v1",
-    "expectedContentHash": "1f686e8d0337b766a548e3319ebc5df5cbdf326c9875ffbcdb48c5538d8b0c81",
+    "expectedContentHash": "c869eb7a2ebf0220618787f859828552c78343c674838babf1116738637f8fb8",
     "key": "mule-production-v1",
     "metadataUrl": "assets/ships/release/render-packages/mule-production-v1/render-package.json",
     "runtimeAssetId": "SF_MULE_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "dfbfffadffea08673df0d915097a51b9b24bfdb3ab46ea57ef83401bc8783c2c",
+    "sourceSha256": "252961fde9a6485a44cdf1449112229edf4d2986bbb8b93b76c0eeba725981d0",
     "sourceUrl": "assets/ships/release/parts/wholeships/mule_production_v1.glb"
   },
   {
     "assetId": "sf.render.mule-production-v1-lod1",
-    "expectedContentHash": "b2d60f4b63368a7e7e050c06574003e5b994c0fa02a5aa863cffa1aa47af84d1",
+    "expectedContentHash": "b4f0cff08b7164f3ba96fae742ea3c3f81eace2cd09275753bdaeb3b1adc1854",
     "key": "mule-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/mule-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_MULE_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "83d466dcebb0798a9369fdfce10640474b7d1562c99e4b2bc0625e71d27b4dab",
+    "sourceSha256": "bfc1854a9d52307146990a1f902e22c324f615f98be6e8b14795b888df302323",
     "sourceUrl": "assets/ships/release/parts/wholeships/mule_production_v1_lod1.glb"
   },
   {
     "assetId": "sf.render.mule-production-v1-lod2",
-    "expectedContentHash": "0e1b97aecf55562129075db2b9e9466599a00b2a6a73824ae8862bd60c64a641",
+    "expectedContentHash": "00813632f6d8dfb8b8b9eca366c982f3fa0c03b9534577bb233dba21b2faed94",
     "key": "mule-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/mule-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_MULE_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "27cc91cc9a7642f0ff5ab3920b85dcac08917af5449375af07c705fd9f58ef48",
+    "sourceSha256": "8c4cc780b0c725e45c9c3db55b5114e918bdcfa6422b55edca6b136bf0f13f6e",
     "sourceUrl": "assets/ships/release/parts/wholeships/mule_production_v1_lod2.glb"
   },
   {
@@ -3930,22 +3930,22 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.mule-fulfillment-hauler",
-    "expectedContentHash": "ff3947f683a3b7485d02ad57225409a9df09c59030d528c6931127b9986a7294",
+    "expectedContentHash": "73d68ab7dfe1640c6eb15b95933a5048dc8738d941cabbe408ec2d8f2d29f21a",
     "key": "mule-fulfillment-hauler",
     "metadataUrl": "assets/ships/release/render-packages/mule-fulfillment-hauler/render-package.json",
     "runtimeAssetId": "SF_MULE_FULFILLMENT_HAULER",
     "slot": "hull",
-    "sourceSha256": "93cf2b86e34aaf7fd7ec896661ef99c48f10a70bf6eb99c937c84eaa209894e0",
+    "sourceSha256": "6e9e16f173f1b43b3a196005fedc5edc11fb15fe61f61875341f1cf71d7f2a8d",
     "sourceUrl": "assets/ships/release/parts/wholeships/mule_fulfillment_hauler.glb"
   },
   {
     "assetId": "sf.render.mule-pitborn-junk",
-    "expectedContentHash": "c47f50e0c4ba6f26e2211ce275262d766ed1358350f613a58fea3a7182e28e08",
+    "expectedContentHash": "60708e048793762aef2c56882ddc10d582af6ee391a7510b8843ac13ed23e563",
     "key": "mule-pitborn-junk",
     "metadataUrl": "assets/ships/release/render-packages/mule-pitborn-junk/render-package.json",
     "runtimeAssetId": "SF_MULE_PITBORN_JUNK",
     "slot": "hull",
-    "sourceSha256": "4b6a5a23f964d8b5c15ced88b1bb9bd98b2cbfd1efea295d88dd85347d510743",
+    "sourceSha256": "5db2242bc86a1d0de0f3d82dc8d5b7d78d5f03303839735a665d62aefb466286",
     "sourceUrl": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb"
   },
   {
@@ -3980,12 +3980,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.kestrel-understory-growth",
-    "expectedContentHash": "68502a63eb9efcf990a3234c48280b8cabe8274a0c8a915038ebc82c7ee153a4",
+    "expectedContentHash": "11377d0be8792e8efe9af2456c5ee86485c66a3b4f39172d51dac6f98ba7c4a7",
     "key": "kestrel-understory-growth",
     "metadataUrl": "assets/ships/release/render-packages/kestrel-understory-growth/render-package.json",
     "runtimeAssetId": "SF_KESTREL_UNDERSTORY_GROWTH",
     "slot": "hull",
-    "sourceSha256": "5b932db97f605ba8b8854cf95ec9dc0d8c05ab528a3314051253409717964ddc",
+    "sourceSha256": "5103fadd8b5ddd3b6d862b99dcba79cfd05243f42f757c560a7ed3e5f59df455",
     "sourceUrl": "assets/ships/release/parts/wholeships/kestrel_understory_growth.glb"
   },
   {
