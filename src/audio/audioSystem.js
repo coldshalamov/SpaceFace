@@ -65,6 +65,7 @@ import { openingThrowPayoffWait } from '../onboarding/openingQuiet.js';
 /** Remote-engine candidate lanes — hoisted so the 10 Hz census doesn't mint an array
  * per run (ship|drone|freighter members). */
 const REMOTE_CANDIDATE_LANES = ['shipLike', 'freighters'];
+const _impactVoicePerformanceScratch = { force: 1, gainScale: 1, rateScale: 1 };
 import {
   buildElementaryVoiceGraph,
   legacyContinuousGain,
@@ -136,6 +137,7 @@ import {
   admitLayerVoice,
   damageLayer,
   dopplerFactor,
+  impactVoicePerformance,
   layerRecipeId,
   pickRemoteEngines,
   REMOTE_ENGINE_CAP,
@@ -5326,10 +5328,11 @@ export const audio = {
     // the chip into the unknown-surface scrape.
     const materialId = impactMaterialForTarget(target || { type: 'asteroid' }, 'hull');
     const cue = resolveImpactAudioCue({ eventClass: 'pinprick', materialId });
+    const voicePerformance = impactVoicePerformance(p, null, _impactVoicePerformanceScratch);
     this.play(resolveAudioCueRecipeId(cue.cueId) || 'sfx_mining_impact', {
       position: p.pos,
-      gain: 0.5,
-      rate: 1.4,
+      gain: 0.5 * voicePerformance.gainScale,
+      rate: 1.4 * voicePerformance.rateScale,
       entity: target,
       velocity: target && target.vel,
     });
@@ -5365,16 +5368,19 @@ export const audio = {
 
     const playerSignature = p.isPlayer ? resolvePlayerDamageAudioSignature(p, this.state) : null;
     const hitPosition = playerSignature && playerSignature.position || p.pos || p.hitPoint;
+    const voicePerformance = impactVoicePerformance(p, impact, _impactVoicePerformanceScratch);
+    const baseGain = onAsteroid ? 0.5 : (layer === 'armor' ? 0.8 : layer === 'shield' ? 0.7 : 0.9);
     const gain = playerSignature
       ? playerSignature.gain
-      : onAsteroid ? 0.5 : (layer === 'armor' ? 0.8 : layer === 'shield' ? 0.7 : 0.9);
+      : baseGain * voicePerformance.gainScale;
+    const baseRate = onAsteroid ? 1.4 : 1;
     const attacker = p.attackerId != null && entities && typeof entities.get === 'function'
       ? entities.get(p.attackerId)
       : null;
     this.play(recipeId, {
       position: hitPosition,
       gain,
-      rate: playerSignature ? playerSignature.rate : (onAsteroid ? 1.4 : 1),
+      rate: playerSignature ? playerSignature.rate : baseRate * voicePerformance.rateScale,
       detune: playerSignature ? playerSignature.detune : 0,
       pan: playerSignature ? playerSignature.pan : undefined,
       lockRate: !!playerSignature,
@@ -5387,7 +5393,7 @@ export const audio = {
       this.play(recipeId, {
         position: hitPosition,
         gain: gain * 0.5,
-        rate: (onAsteroid ? 1.4 : 1) * 1.55,
+        rate: baseRate * voicePerformance.rateScale * 1.55,
         entity: attacker,
         velocity: attacker && attacker.vel,
       });

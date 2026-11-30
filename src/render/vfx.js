@@ -308,7 +308,7 @@ import {
 // event themselves; they are called from `emitImpact`, which is the sole trigger.
 import {
   createImpactRecordPool,
-  makeImpactRecord,
+  writeImpactRecord,
 } from './combat/impactEventRecord.js';
 import { markKindForMaterial } from './weapons/contactMarks.js';
 import { ArcadeStructuralFx } from './combat/arcadeStructuralFx.js';
@@ -470,7 +470,8 @@ import {
   admitStructuralFxCue,
   STRUCTURAL_FX_CUE_KIND,
 } from '../presentation/cueArbitration.js';
-import { resolveCausalVfxPresentation } from '../presentation/causalVfxGrammar.js';
+import { impactMaterialForTarget, resolveCausalVfxPresentation } from '../presentation/causalVfxGrammar.js';
+import { impactRadiusWU, impactSeverityForAmount } from './vfx/impactFeel.js';
 import { createExplosionPresentationMethods } from './vfx/explosionPresentationVfx.js';
 import { createWeaponImpactVfxMethods } from './vfx/weaponImpactVfx.js';
 import { CauseMarkLayer } from './vfx/causeMarks.js';
@@ -4561,10 +4562,12 @@ export const vfx = {
       _impactOpts.priority = Math.max(0.45, contactPriority);
       _impactOpts.hero = false;
       this._impactPartialAdmission = playerContact;
+      const armorAmount = Number.isFinite(p.armorDamage) ? p.armorDamage : (Number(p.amount) || 0);
       const armored = primaryPicture && this._composeImpact(
         pos.x, 0.18, pos.z, nx, 0, nz, true,
-        Math.max(0.05, Math.min(0.26, 0.05 + (Number(p.amount) || 0) * 0.004)),
-        'armor', Math.max(0.8, ((tgt && tgt.radius) || 6) * 0.22), _impactOpts,
+        impactSeverityForAmount(armorAmount, impactProfile),
+        impactMaterialForTarget(tgt, 'armor'),
+        impactRadiusWU((tgt && tgt.radius) || 6, armorAmount, impactProfile), _impactOpts,
       );
       this._impactPartialAdmission = false;
       if (!armored && primaryPicture && !playerContact && normalSigned) {
@@ -4605,10 +4608,12 @@ export const vfx = {
       _impactOpts.priority = Math.max(0.55, contactPriority);
       _impactOpts.hero = false;
       this._impactPartialAdmission = playerContact;
+      const hullAmount = Number.isFinite(p.hullDamage) ? p.hullDamage : (Number(p.amount) || 0);
       const breached = primaryPicture && this._composeImpact(
         pos.x, 0.2, pos.z, nx, 0, nz, true,
-        Math.max(0.28, Math.min(0.55, 0.28 + (Number(p.amount) || 0) * 0.006)),
-        'hull', Math.max(1.2, ((tgt && tgt.radius) || 6) * 0.3), _impactOpts,
+        impactSeverityForAmount(hullAmount, impactProfile),
+        impactMaterialForTarget(tgt, 'hull'),
+        impactRadiusWU((tgt && tgt.radius) || 6, hullAmount, impactProfile), _impactOpts,
       );
       this._impactPartialAdmission = false;
       if (!breached && primaryPicture && !playerContact && normalSigned) {
@@ -5696,10 +5701,11 @@ export const vfx = {
     // _composeImpact can be reached before _initPools on partial/staged instances, so the pool
     // is created on demand rather than assumed. Same fixed ring of 8 either way.
     const recPool = this._impactRecords || (this._impactRecords = createImpactRecordPool(8));
-    const rec = makeImpactRecord(recPool.acquire(), {
-      x: worldX,
-      y: Number.isFinite(worldY) ? worldY : 0.2,
-      z: worldZ,
+    const rec = writeImpactRecord(
+      recPool.acquire(),
+      worldX,
+      Number.isFinite(worldY) ? worldY : 0.2,
+      worldZ,
       nx,
       ny,
       nz,
@@ -5707,14 +5713,14 @@ export const vfx = {
       severity,
       materialId,
       radiusWU,
-      simTime: Number.isFinite(this.state && worldNowFor(this.state)) ? worldNowFor(this.state) : (this._t || 0),
-      vx: options.vx,
-      vy: options.vy,
-      vz: options.vz,
-      serial: options.serial,
-      targetId: options.targetId,
-      eventClass: options.eventClass,
-    });
+      Number.isFinite(this.state && worldNowFor(this.state)) ? worldNowFor(this.state) : (this._t || 0),
+      options.vx,
+      options.vy,
+      options.vz,
+      options.serial,
+      options.targetId,
+      options.eventClass,
+    );
     const local = this._toLocalXZ(worldX, worldZ, this._spawnLocalXZ);
     const view = this._impactView || (this._impactView = { x: 0, y: 0.4, z: 0, priority: 0.5, reduced: false, forcedColors: false, hero: false });
     view.x = local.x;

@@ -12,6 +12,8 @@ import {
   stopProjectileBody,
 } from './effectsCause.js';
 import { resolveImpactPresentationProfile } from '../vfxProfiles.js';
+import { impactMaterialForTarget } from '../../presentation/causalVfxGrammar.js';
+import { impactForceScale, impactRadiusWU, impactSeverityForAmount } from './impactFeel.js';
 import { recipeUsesSweptMuzzle, resolveWeaponRecipe } from '../weapons/index.js';
 import { gunFamilyOf } from '../../data/gunFamilies.js';
 import { weaponReceiptOwner } from '../../runtime/requiredWeaponOutcomes.js';
@@ -314,6 +316,14 @@ export function createWeaponImpactVfxMethods({
     const profile = resolveImpactPresentationProfile(p && p.weaponId, p);
     const scale = profile.scale || 1;
     const recipe = resolveWeaponRecipe(p && p.weaponId, p);
+    // One contact identity and admission decision for the whole hit: the weapon-family picture,
+    // the material failure, the light, and the later combat:damage residue all read this receipt.
+    const admission = deriveVfxAdmissionMetadata(p, this.state);
+    const playerContact = isPlayerFacingVfxAdmission(admission);
+    const contactPriority = playerContact
+      ? Math.max(admission.admissionPriority, PLAYER_FACING_CONTACT_PRIORITY_FLOOR)
+      : admission.admissionPriority;
+    const contact = this._contactReceipt(p);
     // Kinetic spall: a solid slug biting armor throws 3-4 tumbling metal shards down the impact
     // line. Cosmetic only — no gameplay entities, no colliders, half-second lives.
     if (!hitShield && KINETIC_SPALL_VARIANTS.has(recipe && recipe.variant)) {
@@ -399,6 +409,40 @@ export function createWeaponImpactVfxMethods({
     const shieldColor = this._shieldColor(fid);
     const materialColor = hitShield ? shieldColor : profile.accentColor;
     const burst = this._burst || 1;
+
+    // HIT-FEEL-1 — the surface answers as the material it is. The family branches below make a
+    // pulse bolt, rail spike or missile read as that weapon; this composed contact makes the SAME
+    // point fail as armor plate, pressed hull, rock, ice or ceramic. It is routed through the one
+    // contact receipt, so the later combat:damage handler contributes heat/residue rather than a
+    // second structural burst. Shield is a field and never throws solid ejecta.
+    if (!hitShield && (contact == null || contact.damagePictured !== true)) {
+      const armorNow = tgt && (Number(tgt.armor) || Number(tgt.armorHp) || 0);
+      const layer = armorNow > 0 ? 'armor' : 'hull';
+      const materialId = impactMaterialForTarget(tgt, layer);
+      const amount = Number.isFinite(p && p.damage)
+        ? p.damage
+        : (Number.isFinite(p && p.amount) ? p.amount : 18);
+      const force = impactForceScale(amount, profile);
+      _impactOpts.vx = ax;
+      _impactOpts.vy = 0;
+      _impactOpts.vz = az;
+      _impactOpts.serial = hashVfxId(String(p && p.ownerId) + ':m:' + String(p && p.targetId));
+      _impactOpts.targetId = p && p.targetId != null ? p.targetId : null;
+      _impactOpts.eventClass = undefined;
+      _impactOpts.priority = Math.max(0.42 + force * 0.18, contactPriority);
+      _impactOpts.hero = false;
+      this._impactPartialAdmission = playerContact;
+      const materialPictured = this._composeImpact(
+        surfaceX, 0.2, surfaceZ, nx, 0, nz, true,
+        impactSeverityForAmount(amount, profile),
+        materialId,
+        impactRadiusWU((tgt && tgt.radius) || 6, amount, profile),
+        _impactOpts,
+      );
+      this._impactPartialAdmission = false;
+      if (materialPictured && contact) contact.damagePictured = true;
+    }
+
     this._emitRicochetIfGrazing(pos, p, recipe, scale, hitShield);
 
     switch (profile.mode) {
@@ -707,16 +751,8 @@ export function createWeaponImpactVfxMethods({
       this._spawnProjectileTrailStreak(pos.x, 0.18, pos.z, 0.18, 0.19 * scale, 2.7 * scale,
         0.38, shieldColor, 0, 0, -tx, -tz);
     }
-    // The contact's own receipt decides admission and light ownership. `projectile:hit` carries
-    // ownerId/targetId, so a player shot or a shot into the player/current target derives the high
-    // priority its player deserves; `combat:damage` for the same attacker/target/tick shares this
-    // record and will not light a second contact (see _contactReceipt).
-    const admission = deriveVfxAdmissionMetadata(p, this.state);
-    const playerContact = isPlayerFacingVfxAdmission(admission);
-    const contactPriority = playerContact
-      ? Math.max(admission.admissionPriority, PLAYER_FACING_CONTACT_PRIORITY_FLOOR)
-      : admission.admissionPriority;
-    const contact = this._contactReceipt(p);
+    // The contact receipt resolved above owns the light too: `combat:damage` for the same
+    // attacker/target/tick shares this record and will not light a second contact.
     this._emitContactLight(
       contact,
       { x: pos.x, z: pos.z },

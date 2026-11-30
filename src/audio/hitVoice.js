@@ -1,5 +1,7 @@
 // One physical hit, one voice. Pure. Audio presentation only — no sim writes.
 
+import { classifyWeaponFamily } from '../data/vfxProfiles.js';
+
 export const LAYER_GAP_MS = 40;
 export const REMOTE_ENGINE_CAP = 6;
 export const REMOTE_ENGINE_THROTTLE_MIN = 0.05;
@@ -115,4 +117,61 @@ export function pickRemoteEngines(rows, cap = REMOTE_ENGINE_CAP, out = null, poo
   const n = Math.min(limit, scratch.length);
   for (let i = 0; i < n; i++) chosen.push(scratch[i]);
   return chosen;
+}
+
+// HIT-FEEL-1 — the voice carries the weapon's mass as well as the surface's material. These
+// multipliers mirror the render contact force: a pulse laser is a small bright tick, an
+// autocannon sits at unity, and concussion/torpedo-class hits drop in pitch and gain weight.
+const VARIANT_VOICE_FORCE = Object.freeze({
+  'pulse-bolt': 0.48,
+  'continuous-beam': 0.42,
+  'incinerator-beam': 0.62,
+  autocannon: 1.0,
+  flak: 0.82,
+  railgun: 1.12,
+  'siege-lance': 1.48,
+  'thermal-bolt': 0.92,
+  missile: 1.32,
+  torpedo: 1.55,
+  'concussion-slug': 1.42,
+  'vector-mine': 1.35,
+  disruptor: 0.68,
+});
+const FAMILY_VOICE_FORCE = Object.freeze({
+  beam: 0.48,
+  kinetic: 1.0,
+  rail: 1.12,
+  plasma: 0.9,
+  missile: 1.32,
+  emp: 0.66,
+  concussion: 1.42,
+  mine: 1.28,
+});
+
+function clampNumber(value, lo, hi) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return lo;
+  return n < lo ? lo : n > hi ? hi : n;
+}
+
+/**
+ * Fill `out` with the gain/rate multipliers for one accepted impact voice. Pure and
+ * allocation-free when the caller reuses `out`. `impact` is the resolved material voice (its
+ * severity is layer-relative); `payload` carries the weapon identity and absolute hit amount.
+ */
+export function impactVoicePerformance(payload, impact, out = {}) {
+  const presentation = classifyWeaponFamily(payload && payload.weaponId, payload);
+  const variantForce = VARIANT_VOICE_FORCE[presentation && presentation.variant];
+  const familyForce = FAMILY_VOICE_FORCE[presentation && presentation.family];
+  const weaponForce = variantForce != null ? variantForce : (familyForce != null ? familyForce : 1);
+  const amount = Number.isFinite(payload && payload.amount)
+    ? payload.amount
+    : (Number.isFinite(payload && payload.damage) ? payload.damage : 18);
+  const amount01 = clampNumber(amount / 80, 0, 1);
+  const severity = clampNumber(impact && impact.severity, 0, 1);
+  const force = clampNumber(weaponForce * (0.62 + amount01 * 0.76 + severity * 0.12), 0.24, 1.65);
+  out.force = force;
+  out.gainScale = clampNumber(0.68 + force * 0.34, 0.72, 1.28);
+  out.rateScale = clampNumber(1.16 - force * 0.22, 0.78, 1.12);
+  return out;
 }
