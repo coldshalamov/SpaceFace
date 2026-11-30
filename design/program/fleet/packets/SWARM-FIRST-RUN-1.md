@@ -1,6 +1,6 @@
 # SWARM-FIRST-RUN-1 — the first Swarm run keeps its promises: real rooms, picks in the breath, Kiln hosts
 
-Seat: Ember (muse) or DeepSeek. Files: the Swarm door's arena list (src/ui/screens/crucible.js ~:434–460, ~:2730–2732),
+Seat: Devin SWE-2.1 Max (devin3) for the continuation (Ember timed out on quota); Ember or DeepSeek otherwise. Files: the Swarm door's arena list (src/ui/screens/crucible.js ~:434–460, ~:2730–2732),
 the level-up pick timing owner (grep the Swarm level-up / "Pick one" flow in src/systems and src/ui), the round-clear
 plate (src/ui/survivalHud.js / src/ui/swarmHudLayer.js — small Edit-tool hunks: COMBAT-READ-1 edits these too),
 src/data/swarmCourse.js (round briefs), Kiln's lines (src/ui/screens/crucible.js ~:5141–5153 and wherever combat callouts
