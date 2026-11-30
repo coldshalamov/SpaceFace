@@ -20,9 +20,9 @@
       "note": "Fixed window inside the pinned round-6 Swarm input tape; all measured rows are clipped to this window."
     },
     "shipsInWindow": {
-      "min": 61,
-      "max": 75,
-      "note": "Re-pinned 2026-11-30 for FOUNDRY-HALL-1 (the Foundry is a closed hall: packs come in through its doors, so the same round-6 tape meets more hostiles). Distinct hostile ships overlapping sim seconds 10-120: 68 in .devshots/perf/check-backend-20261130-122619 (hall, south doors removed), 63-68 in VISIBLE-2's captures on the hall (incl. check-backend-20261130-120246); band = 68 +/-10%. The old band 18-24 was the open twelve-plate rim. Re-pin again when the five-times level lands."
+      "min": 16,
+      "max": 26,
+      "note": "Re-pinned 2026-11-30 for the five-times Foundry level (FOUNDRY-HALL-1) on TRUE counts. The earlier 61-75 band (and the 331 that followed) counted freight stowaways once per census sample: the probe keyed ship records on the census's re-stamped spawn time while a rider rode hidden (fixed in c00ae52429, one record per ship life). Distinct hostile ships overlapping sim seconds 10-120: 21 in .devshots/perf/check-backend-20261130-151800 (the level as shipped tonight: gatehouse, bays, camera-frame flip; 15 kills, drawCallsMedian 137); 12 in check-backend-20261130-142915 (before the flip, the taped pilot pinned on a bay machine, 0 kills - not representative). Band = 21 +/-25% (16-26); the open twelve-plate rim read 18-24."
     }
   },
   "machine": {
