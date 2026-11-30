@@ -9936,7 +9936,7 @@
       "priority": "P2",
       "file": "wholeships/volatiles_tanker.glb",
       "tris": 70912,
-      "bytes": 4046544,
+      "bytes": 4818888,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
