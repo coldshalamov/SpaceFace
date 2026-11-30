@@ -29,7 +29,7 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 |---|---|---|---|---|
 | 1 | First hour professional; the show is 2026-12-01 evening | plan 25 | lead | IN PROGRESS |
 | 2 | Swarm's first 15 minutes are the hook; a newcomer must survive Easy | D9 / SWARM-SURVIVE-1 | deepseek | LANDED 765e08551b |
-| 3 | Adventure's opening | E5 ADV-PICTURE-1; K5 ADV-HARBOUR-1 | devin3 | LANDED / IN PROGRESS |
+| 3 | Adventure's opening | E5 ADV-PICTURE-1; K5 ADV-HARBOUR-1; ADV-HARBOUR-2 | devin3 | LANDED (seen live 16:20: station not in first frame, caption on freighter, hub ring → ADV-HARBOUR-2 QUEUED) |
 | 4 | UX, controls, global polish; the dev pill/hitch toast off for players | F rows | various | LANDED F7; rest QUEUED |
 | 5 | Repo cleanup ("5 systems where 1 would do"); refresh ORIENTATION/MODULE_MAP | plan 25 I1–I7 | ember | QUEUED (CLEANUP-1 after PLAYER-BUILD-1) |
 | 6 | The Foundry is an enclosed hall, not a deck that falls off into space | FOUNDRY-HALL-1 | Opus builder | IN PROGRESS (step 1 landed a67e1bc464) |
