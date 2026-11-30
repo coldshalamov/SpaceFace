@@ -73,11 +73,8 @@ export async function runBootstrapScene(state, helpers, bus, registry, options =
 
 // FIRST HOUR (world lead, 2026-11-21; director ruling + R16): a new Adventure game opens in sight of
 // the harbour. The pilot is seated at rest on the start sector's authored opening seat (Helios
-// Station ~340 WU ahead, up-screen), and the camera is asked for one establishing shot: it opens
-// pulled back far enough to show the harbour, then eases in to the ship (render/trailerStaging.js
-// consumes `state.nav.openingEstablishing` once, through the camera gate as cause `establishing`).
-// The flight camera shows ~95 WU ahead at rest (measured 2026-11-21); ×5 shows the station's ~350.
-export const OPENING_ESTABLISHING = Object.freeze({ zoom: 4.5, seconds: 3, holdS: 1.8 });
+// Station ~340 WU ahead, up-screen). The first live frame keeps ordinary chase framing on the ship
+// and the loose rock; the former wide establishing push-in made the opening read as a trailer shot.
 export function seatOpeningPilot(state, world, player) {
   if (!state || !world || !player || !player.pos) return false;
   const sectorId = state.world && state.world.currentSectorId;
@@ -90,10 +87,6 @@ export function seatOpeningPilot(state, world, player) {
   else { player.pos.x = entry.x; player.pos.z = entry.z; }
   if (player.vel) { player.vel.x = 0; player.vel.z = 0; }
   player.angVel = 0;
-  // Rides state.nav: a whole-root mirror, so the presenting thread sees it in the worker lane too.
-  state.nav = state.nav || {};
-  state.nav.openingEstablishing = { sectorId, atSimTime: Number(state.simTime) || 0,
-    zoom: OPENING_ESTABLISHING.zoom, seconds: OPENING_ESTABLISHING.seconds, holdS: OPENING_ESTABLISHING.holdS };
   return true;
 }
 

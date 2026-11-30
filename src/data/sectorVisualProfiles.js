@@ -94,9 +94,9 @@ const SECTOR_FAMILY_PROFILES = Object.freeze({
           // Independent review asked in every round for the planet to read larger and anchor the
           // composition. It also asked for the planet to cross BEHIND the flight path — that part is
           // deliberately NOT done: test/sector-visual-profiles.test.mjs pins screenNdc[0] >= 0.5.
-          kind: 'planet', type: 'gas', ring: true, frac: 0.32,
+          kind: 'planet', type: 'gas', ring: true, frac: 0.08,
           offset: [0.18, 0.16],
-          screenNdc: [0.58, 0.32],
+          screenNdc: [0.68, 0.42],
           // One sun: renderer._aimKeyLightAtSignatureHero places the key on this hero's authored
           // screen side (world x = +ndcX, world z = -ndcY). The 60° chase camera's real screen basis
           // is right = -X, up = +Z, so the key lands on screen (-ndcX, +ndcY) and the painted
@@ -739,7 +739,7 @@ export function resolveBackgroundComposition(profile) {
       kind: 'planet',
       type: ['gas', 'rocky', 'ice'].includes(source.signatureHero.type) ? source.signatureHero.type : 'gas',
       ring: !!source.signatureHero.ring,
-      frac: finiteClamped(source.signatureHero.frac, 0.16, 0.08, 0.34),
+      frac: finiteClamped(source.signatureHero.frac, 0.16, 0.06, 0.34),
       offset: deepFreeze([
         finiteClamped(source.signatureHero.offset && source.signatureHero.offset[0], -0.25, -0.42, 0.42),
         finiteClamped(source.signatureHero.offset && source.signatureHero.offset[1], 0.2, -0.42, 0.42),

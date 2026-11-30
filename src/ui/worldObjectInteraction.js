@@ -640,7 +640,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     if (!lineWord) return '';
     // OPENING-1b's hush: before the first throw lands, a body you would only swing round stays unlabelled
     // so the light lesson rock is the one thing that speaks.
-    const hushed = lineWord === 'ANCHOR' && openingQuiet(state)
+    const hushed = openingQuiet(state)
       && !(state.onboarding && state.onboarding.firstThrowSeen === true) && !lineLessonBody(entity);
     // The world tag names the press: `F · Latch` on any body the Line can take, with the live key.
     // Who moves (TOW / TUG / ANCHOR) is the acquisition bracket's line, not this chip's.

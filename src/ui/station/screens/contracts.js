@@ -15,6 +15,7 @@ import { contractsFrameHtml } from '../../views/stationFrames.js';
 // `.sx-ct-commit[data-accept]`, `.sx-dossier__summary` and `.sx-tag[data-why]` are inert hooks the
 // checks and probes query.
 import { COMMODITIES } from '../../../data/commodities.js';
+import { economyReadView } from '../../../systems/economy.js';
 import { FACTION_META } from '../../../data/factions.js';
 import { MISSION_TYPES } from '../../../data/missions.js';
 import { SECTORS } from '../../../data/sectors.js';
@@ -196,6 +197,32 @@ function clientEntityHtml(m) {
 function cargoEntityHtml(cargo, cargoName) {
   if (!cargo || !cargoName) return '';
   return entitySpanHtml('commodity:' + cargo.commodityId, escapeHtml(cargoName));
+}
+
+
+const OPENING_SALVAGE_IDS = new Set(['cmdty_ore_iron', 'cmdty_ore_copper', 'cmdty_silicate', 'cmdty_ice_water', 'cmdty_volatiles']);
+const OPENING_SALVAGE_CATEGORIES = new Set(['salvage']);
+
+/** The sellable field salvage in the hold, quoted at the docked station. Pure. */
+export function openingSalvageLiquidation(state) {
+  const items = state && state.player && state.player.cargo && state.player.cargo.items || {};
+  const stationId = state && state.ui && state.ui.dockedStationId;
+  const lots = [];
+  let total = 0;
+  if (!stationId) return { lots, total };
+  for (const def of COMMODITIES) {
+    const qty = Math.max(0, Math.floor(Number(items[def.id]) || 0));
+    if (!qty || (!OPENING_SALVAGE_IDS.has(def.id) && !OPENING_SALVAGE_CATEGORIES.has(def.category))) continue;
+    const quote = economyReadView(state).quote(stationId, def.id, 'sell', qty);
+    if (!quote || quote.ok === false || !Number.isFinite(Number(quote.total))) continue;
+    total += Math.max(0, Math.round(Number(quote.total)));
+    lots.push({ commodityId: def.id, qty, total: Math.max(0, Math.round(Number(quote.total))) });
+  }
+  return { lots, total };
+}
+
+function openingHoldBlocker(blocker) {
+  return typeof blocker === 'string' && /^Need .+ units of hold space for this contract/.test(blocker);
 }
 
 /**
@@ -517,9 +544,14 @@ export function missionDossierHtml(m, state, options = {}) {
     : (jumps > 0 ? `${counted(jumps, 'jump', 'jumps')}` : 'Route pending');
   // Restores the guidance the retired hub gave assistive tech: the verb must say what pressing it
   // does AND why it cannot be pressed, without depending on the visual readiness module.
+  const liquidation = options.openingSell && openingHoldBlocker(readiness.blocker)
+    ? openingSalvageLiquidation(state) : null;
+  const liquidationOffered = !!(liquidation && liquidation.lots.length);
   const acceptAria = ready
     ? `Accept ${title} and bind its route. ${readiness.detail}.`
-    : `Cannot accept ${title}. ${readiness.detail}.`;
+    : liquidationOffered
+      ? `Sell opening salvage for ${liquidation.total.toLocaleString('en-US')} credits and accept ${title}.`
+      : `Cannot accept ${title}. ${readiness.detail}.`;
 
   // INF-065: one mission (escort) briefed as a physical situation from its live target,
   // route, and known hazards, paired with a concrete approach — not another flavor paragraph.
@@ -550,7 +582,12 @@ export function missionDossierHtml(m, state, options = {}) {
     clausesHtml: clauses.map((c) => `<li class="k-t-fine k-62"><span class="sx-tag"${clauseWhyAttr(c)}>${escapeHtml(c.label || c.id || 'clause')}</span></li>`).join(''),
     focusAccept,
     action: { id: mid(m), ready, focus: focusAccept && ready,
-      readyLabel: 'Accept', blockedLabel: 'Not ready yet', aria: acceptAria, reason: readiness.detail },
+      readyLabel: 'Accept',
+      blockedLabel: liquidationOffered
+        ? `Sell salvage and take the job (+${liquidation.total.toLocaleString('en-US')} cr)`
+        : 'Not ready yet',
+      blockedActionable: liquidationOffered,
+      aria: acceptAria, reason: readiness.detail },
   }));
 }
 
@@ -1619,9 +1656,11 @@ export function createContractsScreen(ctx) {
       dressDossier();
       return;
     }
+    const recommended = boardRecommendedOfferId(list, state);
     dossierEl.innerHTML = missionDossierHtml(m, state, {
       origin: (ctx.station && ctx.station.name) || 'This station',
       focusAccept,
+      openingSell: !!(recommended && String(recommended.missionId) === String(mid(m))),
     });
     dressDossier();
     composeDossier(m, state);
@@ -1751,6 +1790,19 @@ export function createContractsScreen(ctx) {
     const missionId = acc.getAttribute('data-accept');
     const state = ctx.state || {};
     const stationId = state.ui && state.ui.dockedStationId;
+    const offer = offers(state).find((row) => String(mid(row)) === String(missionId));
+    const readiness = offer ? missionDossierReadiness(offer, state) : null;
+    const recommended = offer ? boardRecommendedOfferId(offers(state), state) : null;
+    if (offer && readiness && openingHoldBlocker(readiness.blocker)
+      && recommended && String(recommended.missionId) === String(missionId)) {
+      const sale = openingSalvageLiquidation(state);
+      if (sale.lots.length && ctx.bus) {
+        for (const lot of sale.lots) {
+          ctx.bus.emit('ui:sell', { commodityId: lot.commodityId, qty: lot.qty, requireFullQuantity: true });
+        }
+        await new Promise((resolve) => setTimeout(resolve, 120));
+      }
+    }
     const shown = presentSurfaceDecisions(state, stationId, 'contracts');
     const match = shown.find((decision) => decision.options.some((option) => (
       option.effect && option.effect.missionId === missionId

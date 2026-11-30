@@ -11,11 +11,11 @@ export function termRow(k, v, sub, { cls = '' } = {}) {
 }
 
 /** The Accept word (or its final-disposition variant); disabled with its reason while blocked. */
-export function commitWordHtml({ id, ready, readyLabel, blockedLabel, aria, focus, reason }) {
+export function commitWordHtml({ id, ready, readyLabel, blockedLabel, aria, focus, reason, blockedActionable = false }) {
   return (
     `<ul class="k-words k-words--row sx-dossier__foot">` +
       `<li><button type="button" class="k-word k-word--emph k-word--primary sx-ct-commit${focus ? ' is-attention' : ''}"` +
-        ` data-accept="${escapeHtml(String(id))}"${ready ? '' : ' disabled'} aria-label="${escapeHtml(aria)}">` +
+        ` data-accept="${escapeHtml(String(id))}"${ready || blockedActionable ? '' : ' disabled'} aria-label="${escapeHtml(aria)}">` +
         `<span>${ready ? readyLabel : blockedLabel}</span>` +
       `</button>` +
       (ready ? '' : `<span class="k-word-sub">${escapeHtml(reason)}</span>`) +

@@ -6,6 +6,7 @@ import { ENEMY_TYPES } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
 import { getMotionReduced } from './accessibility.js';
 import { requestUiFrame } from './uiFrameClock.js';
+import { openingQuiet } from '../onboarding/openingQuiet.js';
 
 const ENEMY_NAME_BY_ID = new Map();
 for (const row of (Array.isArray(ENEMY_TYPES) ? ENEMY_TYPES : [])) {
@@ -125,6 +126,9 @@ export function shouldShowKillFeedEntry(payload, state) {
   const playerCaused = (payload.killerId != null && payload.killerId === state.playerId)
     || !!(presentation && presentation.playerCaused === true);
   if (playerCaused) return true;
+  // The opening minute is a calm lesson: a bystander fight elsewhere in the harbour must not
+  // introduce itself through the combat feed before the player has even undocked.
+  if (openingQuiet(state)) return false;
   const run = state.run;
   if (run && (run.kind === 'survival' || run.kind === 'swarm') && run.phase !== 'inactive') return true;
   const pos = payload.pos || (payload.x != null ? { x: payload.x, z: payload.z } : null);

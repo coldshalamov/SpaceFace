@@ -26,6 +26,13 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Cadence of the lane's corridor resolve (the projection itself runs every overlay frame). */
 const LANE_RESOLVE_S = 0.2;
 
+
+const undockBerthQuiet = new WeakMap();
+const UNDOCK_BERTH_QUIET_S = 8;
+export function noteUndockForBerthOffer(state) {
+  if (state) undockBerthQuiet.set(state, Number(state.simTime) || 0);
+}
+
 const HERO_WORDS = Object.freeze({
   bank: { title: 'Boomerang run', detail: 'banking out for the bomb' },
   return: { title: 'Boomerang run', detail: 'swinging back' },
@@ -82,6 +89,8 @@ export function resolveBerthOffer(state, { fight = false, dockInRange = false } 
   if (!state || state.mode !== 'flight' || (state.ui && state.ui.docked) || dockInRange) return null;
   if (state.run && state.run.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive') return null;
   if (state.nav && state.nav.autopilot && state.nav.autopilot.active === true) return null;
+  const undockAt = undockBerthQuiet.get(state);
+  if (undockAt != null && (Number(state.simTime) || 0) - undockAt < UNDOCK_BERTH_QUIET_S) return null;
   const offer = berthOfferStation(state);
   if (!offer) return null;
   // The nearest station is a suggestion; a fight is not the moment to suggest leaving it, and

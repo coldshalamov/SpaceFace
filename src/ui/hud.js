@@ -66,7 +66,7 @@ import { SEMANTIC_PALETTE, getMotionReduced, getFlashReduced } from './accessibi
 import { enemyMindTell } from '../presentation/enemyMindTells.js';
 import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationPosition, resolveObjectiveGatePresentation } from './navigationWaypoint.js';
 import { createVisorDockCue } from './orrery/visorDockCue.js';
-import { createFlightHelm } from './flightHelm.js';
+import { createFlightHelm, noteUndockForBerthOffer } from './flightHelm.js';
 import { createCargoBag } from './cargoBag.js';
 import { crackerRunEntryGuidance } from './crackerRunGuidance.js';
 import { objectiveIsOffSector } from './objectiveSector.js';
@@ -2805,6 +2805,7 @@ export function createHud(ctx, alerts) {
   let helmDockInRange = false;
   on('dock:range', (p) => { helmDockInRange = !!(p && p.inRange); });
   on('dock:docked', () => { helmDockInRange = false; });
+  on('dock:undocked', () => { helmDockInRange = false; noteUndockForBerthOffer(state); });
   const flightHelm = createFlightHelm(root, state, {
     worldToScreen: (w, o) => (helpers && typeof helpers.worldToScreen === 'function' ? helpers.worldToScreen(w, o) : null),
     dockInRange: () => helmDockInRange,
