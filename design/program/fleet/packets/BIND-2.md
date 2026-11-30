@@ -57,3 +57,14 @@ Find the loop before anything else (likely the dormant-chunk parent moves — `s
 `publishInstanceChunkMesh` — re-adding or re-allocating per call, or the spawn-batch admission re-enqueueing).
 Run that test file alone first. A watchdog (`scripts/fleet/runaway-watchdog.ps1`) kills any node process over 12 GB;
 if your test dies with no output, that is why.
+
+## Third attempt (2026-11-29 ~23:30, devin3): PARTIAL, not committed
+Final edits saved as `.devshots/fleet/crash-2026-11-29/BIND-2.partial-v3.patch` (supersedes v1/v2; dormant chunks fully
+removed from the walked graph instead of a hidden parent; exact spawn-batch admission; skip the safety-net rebind when
+a destroyed entity's mesh is already bound). Still wrong: `test/render-package-pilots.test.mjs` "an authored hull
+publishes before its pending package pool and attaches it on settle" hangs and the file allocates without bound; its
+gate capture read fps 23.6 / cbP50 23.3 ms (worse than HEAD's 29.6 / 11.4). Suggest the next attempt starts from HEAD
+with the smallest piece (dormant chunks out of the walk only), proves it alone, then adds the spawn admission.
+Reading `npm run check:sim`: the result is the TOP-LEVEL `"sha256"` (must equal `baselineSha256`,
+4dac41d0…38cc). `scenarioContract.sha256` (63f86ca9…) is the scenario data file's checksum, not the replay — the third
+attempt misread it as drift.
