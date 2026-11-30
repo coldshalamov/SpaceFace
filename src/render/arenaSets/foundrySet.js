@@ -807,13 +807,12 @@ export function createFoundrySet(scene, {
     ['place_conveyor_truss', CONVEYORS, 'Foundry conveyor truss', STATIC_PROP_LOD],
     ['place_container_rack', RACKS, 'Foundry panel racks', STATIC_PROP_LOD],
     ['place_maintenance_gantry', GANTRIES, 'Foundry maintenance gantries', STATIC_PROP_LOD],
-    // The bays' authored machines (racks, gantries, conveyor trusses), at the camera's LOD, drawn
-    // INSTANCED: one draw per prop primitive for all of them. (Merging them into the static chunk
-    // pool failed whenever the package had released its CPU arrays, which left every primitive of
-    // every placement a mesh of its own: +110 draw calls on the gate fight.)
-    ['place_container_rack', LEVEL_ROWS.props.racks, 'Foundry bay racks', LEVEL_PROP_LOD, true],
-    ['place_maintenance_gantry', LEVEL_ROWS.props.gantries, 'Foundry bay gantries', LEVEL_PROP_LOD, true],
-    ['place_conveyor_truss', LEVEL_ROWS.props.trusses, 'Foundry bay conveyors', LEVEL_PROP_LOD, true],
+    // The bays' authored machines (racks, gantries, conveyor trusses), at the camera's LOD, merged
+    // into the same few per-material static draws as the pieces above. (Measured: instancing them
+    // instead cost +72 draw calls on rounds 1-3, probe-gate2 227 vs probe-dense1 155.)
+    ['place_container_rack', LEVEL_ROWS.props.racks, 'Foundry bay racks', LEVEL_PROP_LOD],
+    ['place_maintenance_gantry', LEVEL_ROWS.props.gantries, 'Foundry bay gantries', LEVEL_PROP_LOD],
+    ['place_conveyor_truss', LEVEL_ROWS.props.trusses, 'Foundry bay conveyors', LEVEL_PROP_LOD],
     ['place_cargo_pod_standard', CONVEYORS.flatMap(belt => Array.from({ length: CRATES_PER_BELT }, () =>
       ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + 1, yaw: belt.yaw, fit: 12 }))), 'Foundry cargo', STATIC_PROP_LOD],
   ];
