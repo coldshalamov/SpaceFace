@@ -63,3 +63,14 @@ the comparison fair (same frame cap, same settings) before choosing; if Chrome s
 player launcher uses Chrome --app (with a clean profile dir and the same switches) and Electron stays available.
 Do: fix the 2 smoke failures, make the comparison fair, choose, commit everything by exact paths (verify each diff is
 this packet's), write the receipt. Keep lock turns ≤ ~10 min.
+
+## Continue #2 (2026-11-30 night): COMMIT FIRST, THEN WAIT
+The second attempt (devin3, 21 min) made the bundle build, stripped dev-only tools from it (witness/frame-truth/pose-age
+hooks, GPU-brick diagnostics, agent feedback, worker freeze rings, live-program probes, perf hooks), folded the dev flag at
+compile time, fixed the runtime probe to measure presented WebGL frames, passed focused tests and check:sim in both flag
+states — then exited "not done" because the game lock was queued. Its work is still UNCOMMITTED.
+1. COMMIT NOW what focused tests + the bundle build already prove (exact paths; `git diff -- <file>` first — commit only
+   this packet's hunks; other lanes edit src/core files too).
+2. Then queue the player smoke, the fair runtime comparison (same 30 fps cap, presented frames), check:backend on the
+   dev build and playable 18/18 — and WAIT for the lock even if it takes 60–90 minutes. Do NOT exit while your runs
+   are queued; exiting loses the turn. Then choose the runtime, wire `Play SpaceFace.bat`, write the receipt.
