@@ -71,8 +71,9 @@ gates, startup residency, instance pools, LOD) — four can hide the same object
   the fast one; warm the Swarm cast while the player sits on the title.
 - C3 ☐ The loading movie never hitches (R25) — verify on the owner's preset.
 - C4 ☐ Again → control ≤ 5 s, stable over five consecutive runs.
-- C5 ◐ FIRST-PICTURE-1 (ember): no second off-brand splash ("SPACE FLIGHT & EXPLORATION · PRESS ANY KEY"), no ring-
-  compass over wireframe, loading bar never parks at 88 % for 30 s, one arena name.
+- C5 ☑ FIRST-PICTURE-1 (ember, 8354293287): one boot to the title (splash deleted), linear bar instead of the ring,
+  counted work fills the band (no 88 % park), plain loading words, "Madame Kiln’s Foundry" everywhere but the Swarm
+  setup screen (crucible.js, landing with the idle Swarm-door work). Playable 18/18. Ember can code.
 
 ## D. Swarm, first fifteen minutes (the hook)
 - D1 ☐ Fresh-eyes findings from the first-hour footage review (folded in below when it reports).
@@ -96,9 +97,11 @@ gates, startup residency, instance pools, LOD) — four can hide the same object
 - E2 ☐ New Game → control time measured and cut.
 - E3 ☐ Dark wedge hides the stars at cruise boost (build_map M.7).
 - E4 ☐ Helios first look: station, traffic and freight all drawn on arrival (A8).
-- E5 ☐ ADV-PICTURE-1 (after ADV-ROUTE-1): opening is wide with a ~20 px ship beside an untextured blue pyramid; the
-  "RMB / F Latch" callout points at the station not the rock; a clip-art ringed planet hangs at ship scale and follows
-  you; the kill feed shows someone else's fight within 4 s (breaks calm start). Hitch hull shows noisy stripes in flight.
+- E5 ☑ ADV-PICTURE-1 (devin3, 9349485e5d + 4623655e11): control starts framed on ship + loose rock; latch caption
+  only on the lesson rock; bystander kills off the feed in the opening; blue pyramid → authored dead hulk; planet a
+  small corner backdrop (still reads a bit like a sticker — revisit); "E Fly to berth" quiet 8 s after undock;
+  full hold → "Sell salvage and take the job (+N cr)" (lead fixed its 120 ms race). NOT yet seen live: full-hold
+  path. Still open: Hitch hull shows noisy stripes in flight.
 
 ## F. Every screen and control
 - F1 ☐ Every first-hour popup at 1920×1080, 1280×720 and phone: fix MASKS/2-picks overlap, cargo third row cut.
