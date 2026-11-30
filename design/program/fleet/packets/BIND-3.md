@@ -35,3 +35,11 @@ Commit only if all three pass; otherwise write the receipt and leave the tree as
 `npm run check:backend` replays a fixed input tape over sim seconds 10–120 of round 6 (21 ships in window, three quiet
 runs: cbP50 21.6–22.2 ms, fps 27.1–28.3). A capture outside the ship band is NOT_SCORED (exit 2). Judge your change
 by cbP50 on this pinned capture; the first run after a fresh checkout regenerates the tape (several minutes).
+
+## Third attempt (2026-11-30 06:00, devin3): correct-looking, not scored, reverted
+Dormancy approach (no reparenting): a chunk is live only when `visibleIndices.size > 0`; zero-live chunks invisible,
+non-shadow-casting, no local matrix recompute. render-package-pilots, the instance-pool tests and check:sim passed; frames
+looked right. All three gate captures were NOT_SCORED (other load 26–31 % — four agents were running). Its receipt and
+transcript: `.devshots/fleet/runs/BIND-3.devin3.2026-11-30T10-32-46//`; the earlier similar patch: `.devshots/fleet/runs/BIND-3.devin3.2026-11-30T05-06-44/BIND-3.unlanded.patch`.
+**Run this packet alone on the machine** (the lead queues it when no other lane runs). Before reverting for any reason,
+save `git diff -- <your files>` to the run folder as BIND-3.patch.
