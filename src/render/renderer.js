@@ -1814,6 +1814,7 @@ export function* enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, qu
 export function isEntityRenderRelevant(entity, state, radius = null, options = null) {
   if (entity && representativeActorForId(state, entity.id) === entity) return true;
   if (!entity || entity.alive === false || entity._noMesh) return false;
+  if (entityInsideNearSolidDeadlineBand(entity, state)) return true;
   const bypassShellGates = !!(options && options.bypassShellGates === true);
   // `options.scan` carries the per-poll hoisted terms (player/look-at/env) the
   // residency loops build once; absent it, the predicates derive them per call.
@@ -3070,7 +3071,7 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
     if (!entity || entity.alive === false || entity.id === state.playerId) continue;
     // A body riding inside another one has no picture yet: it is neither late nor a stand-in.
     // Its record starts when it comes out, which is when a hull is first owed to the glass.
-    if (entityRidesConcealed(entity)) {
+    if (entityRidesConcealed(entity, state)) {
       // A rider link can land after the first loose-ship census. Concealment means no hull
       // was ever owed for that hidden interval, so drop the partial record instead of letting
       // it expire as a never-drawn late ship.
