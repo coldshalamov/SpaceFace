@@ -1456,22 +1456,22 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.helios-cradle",
-    "expectedContentHash": "72f9f7e17bfeda72bfb8e6737c84cdb4d90639a0335a9298dcacefc5da4695c6",
+    "expectedContentHash": "a364e08f4fd270567ada6a3c76cfcb0e08988a241cb5ae81ee0c8b6b05d6caf7",
     "key": "helios-cradle",
     "metadataUrl": "assets/ships/release/render-packages/helios-cradle/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_CRADLE",
     "slot": "hull",
-    "sourceSha256": "b78ca290b80dc9a063911651bad6872251720a68754f39a2659cb3b355e8c297",
+    "sourceSha256": "16e4633cf00757d46969b79714912a807d74e29e60f291c464cd1d075796ccf2",
     "sourceUrl": "assets/ships/release/parts/wholeships/helios_cradle.glb"
   },
   {
     "assetId": "sf.render.helios-cradle-dmc",
-    "expectedContentHash": "6d3ae72b7975525f5d235c56337a8471e163cfacba85362f53b104c21787e9f2",
+    "expectedContentHash": "04cd7d388358312a108a7b371d8a2e41161a6e637ee978d2ee3b45d12f8f66a7",
     "key": "helios-cradle-dmc",
     "metadataUrl": "assets/ships/release/render-packages/helios-cradle-dmc/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_CRADLE_DMC",
     "slot": "hull",
-    "sourceSha256": "6bdaf3274282e16f17256434488c5f451f342002088bb5cbec21bbdcdb0587da",
+    "sourceSha256": "1060eac46c771ed87f7753885d834d85bbfd5d2d6e7184f056a3c8c7be62a218",
     "sourceUrl": "assets/ships/release/parts/wholeships/helios_cradle_dmc.glb"
   },
   {

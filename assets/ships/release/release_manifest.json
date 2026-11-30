@@ -3794,20 +3794,6 @@
       "contractNodeCount": 53
     },
     {
-      "id": "wholeship_helios_cradle",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/helios_cradle.glb",
-      "release": "assets/ships/release/parts/wholeships/helios_cradle.glb",
-      "sourceSha256": "9c036f2e309e78c748838a0a0abc4a7d93722e18e36de5ddc030d39fb89add80",
-      "releaseSha256": "b78ca290b80dc9a063911651bad6872251720a68754f39a2659cb3b355e8c297",
-      "sourceBytes": 3971392,
-      "releaseBytes": 1337268,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 138,
-      "contractNodeCount": 56
-    },
-    {
       "id": "wholeship_inspection_cutter",
       "kind": "part:wholeships",
       "source": "assets/ships/parts/wholeships/inspection_cutter.glb",
@@ -3988,20 +3974,6 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 78,
       "contractNodeCount": 32
-    },
-    {
-      "id": "wholeship_helios_cradle_dmc",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/helios_cradle_dmc.glb",
-      "release": "assets/ships/release/parts/wholeships/helios_cradle_dmc.glb",
-      "sourceSha256": "932a7f1e9508189fe189fa1e136ad9d866a98d1a76d0c511a3686b31476dff37",
-      "releaseSha256": "6bdaf3274282e16f17256434488c5f451f342002088bb5cbec21bbdcdb0587da",
-      "sourceBytes": 3971508,
-      "releaseBytes": 1337384,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 138,
-      "contractNodeCount": 56
     },
     {
       "id": "wholeship_atlas_production_v1_lod1",
@@ -7077,6 +7049,34 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 54,
       "contractNodeCount": 15
+    },
+    {
+      "id": "wholeship_helios_cradle",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/helios_cradle.glb",
+      "release": "assets/ships/release/parts/wholeships/helios_cradle.glb",
+      "sourceSha256": "c1ccd660e9d8701f560da51c8719402975614d132e4e4d7744bee7d189dbc9fd",
+      "releaseSha256": "16e4633cf00757d46969b79714912a807d74e29e60f291c464cd1d075796ccf2",
+      "sourceBytes": 4725572,
+      "releaseBytes": 1304552,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 85,
+      "contractNodeCount": 35
+    },
+    {
+      "id": "wholeship_helios_cradle_dmc",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/helios_cradle_dmc.glb",
+      "release": "assets/ships/release/parts/wholeships/helios_cradle_dmc.glb",
+      "sourceSha256": "4d579479ad62718b853a1cba6fb88900d9f35abecca1c701e49e8dca761df0f6",
+      "releaseSha256": "1060eac46c771ed87f7753885d834d85bbfd5d2d6e7184f056a3c8c7be62a218",
+      "sourceBytes": 4725636,
+      "releaseBytes": 1304628,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 85,
+      "contractNodeCount": 35
     }
   ]
 }

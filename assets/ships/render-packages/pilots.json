@@ -2684,8 +2684,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_helios_cradle",
       "sourceUrl": "assets/ships/release/parts/wholeships/helios_cradle.glb",
-      "releaseSha256": "b78ca290b80dc9a063911651bad6872251720a68754f39a2659cb3b355e8c297",
-      "releaseBytes": 1337268,
+      "releaseSha256": "16e4633cf00757d46969b79714912a807d74e29e60f291c464cd1d075796ccf2",
+      "releaseBytes": 1304552,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -2713,8 +2713,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_helios_cradle_dmc",
       "sourceUrl": "assets/ships/release/parts/wholeships/helios_cradle_dmc.glb",
-      "releaseSha256": "6bdaf3274282e16f17256434488c5f451f342002088bb5cbec21bbdcdb0587da",
-      "releaseBytes": 1337384,
+      "releaseSha256": "1060eac46c771ed87f7753885d834d85bbfd5d2d6e7184f056a3c8c7be62a218",
+      "releaseBytes": 1304628,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
