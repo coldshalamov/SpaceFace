@@ -2,13 +2,11 @@
 //
 // The previous implementation drew wide glowing arcs around the screen edge. That read like a
 // cockpit visor, obscured the playfield, and conveyed every hit as the same red alarm. This pooled
-// replacement is a compact non-diegetic gauge: the kit's damage wedge for direction + a shape-led
-// S/A/H layer mark (ring / diamond / solid square; the letter is fine print, not the signal).
-// Marks are drawn inline SVG in the kit's voice (currentColor over --impact-tone) — no bordered
-// boxes, no mono letterplates.
-// Exact attacker/weapon copy remains in the single anchored LAST IMPACT receipt (commandBar.js),
-// while this surface answers the time-critical question: where did it come from, and which layer
-// is failing? No damage numbers, speech, modal, or sim mutation lives here.
+// replacement is a compact non-diegetic direction cue: one short wedge pointing back at the
+// source. It is not a target marker, a label, or a sentence — no text, no hull-shaped plate, no
+// bordered box. Exact attacker/weapon copy remains in the single anchored LAST IMPACT receipt
+// (commandBar.js), while this surface answers only the time-critical question: where did that
+// come from? No damage numbers, speech, modal, or sim mutation lives here.
 
 import { getFlashReduced, getMotionReduced } from './accessibility.js';
 import { createAvoidRects } from './hudAvoidRects.js';
@@ -19,10 +17,10 @@ const FADE_IN_S = 0.06;
 const MERGE_ANGLE_RAD = 0.52;
 
 const LAYER_CUES = Object.freeze({
-  shield: Object.freeze({ glyph: 'S', tone: 'shield', ttl: 0.75 }),
-  armor: Object.freeze({ glyph: 'A', tone: 'warning', ttl: 0.90 }),
-  // DEMO-SWARM-UX-2: the lone red 'H' had no legend. The word is the legend.
-  hull: Object.freeze({ glyph: 'Hull', tone: 'danger', ttl: 1.10 }),
+  shield: Object.freeze({ glyph: '', tone: 'shield', ttl: 0.65 }),
+  armor: Object.freeze({ glyph: '', tone: 'warning', ttl: 0.75 }),
+  // COMBAT-READ-1: the direction cue is a wedge only. No word, no target-like plate, under a second.
+  hull: Object.freeze({ glyph: '', tone: 'danger', ttl: 0.85 }),
 });
 
 // INF-049 — close-shave tick. Not damage: a neutral dash on the side the round crossed,
@@ -55,16 +53,6 @@ export function buildNearMissCue(payload = {}) {
 // old border-trick chevron and boxed letters.
 const WEDGE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" aria-hidden="true">'
   + '<path fill="currentColor" fill-opacity="0.85" d="M60,60 L60,6 A54,54 0 0,1 98,22 Z"/></svg>';
-
-// One shared layer plate per marker; CSS reveals exactly the shape the cue names, so a pooled
-// marker swaps meaning by class alone (no per-hit DOM mutation). Shapes: shield crest=shield,
-// diamond=armor, solid square=hull, dash=near miss — no rings around marks (owner 2026-11-23).
-const LAYER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">'
-  + '<path class="sf-dmgind-shape sf-dmgind-shape-shield" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" d="M12 3.8 L19.2 6.8 V12.4 C19.2 16.2 16.0 19.0 12 20.4 C8.0 19.0 4.8 16.2 4.8 12.4 V6.8 Z"/>'
-  + '<path class="sf-dmgind-shape sf-dmgind-shape-armor" stroke="currentColor" stroke-width="2.6" d="M12 3.9 L20.1 12 L12 20.1 L3.9 12 Z"/>'
-  + '<rect class="sf-dmgind-shape sf-dmgind-shape-hull" x="4.9" y="4.9" width="14.2" height="14.2" fill="currentColor"/>'
-  + '<rect class="sf-dmgind-shape sf-dmgind-shape-nearmiss" x="4" y="10.8" width="16" height="2.4" rx="1.2" fill="currentColor"/>'
-  + '<path class="sf-dmgind-ring" stroke="currentColor" stroke-width="1.8" d="M2.5 7.5 V2.5 H7.5 M16.5 2.5 H21.5 V7.5 M21.5 16.5 V21.5 H16.5 M7.5 21.5 H2.5 V16.5"/></svg>';
 
 function pct(value, max) {
   return max > 0 ? Math.max(0, Math.min(100, Math.round((Number(value) || 0) / max * 100))) : 0;
@@ -120,40 +108,21 @@ function injectStyle() {
      the hull (threat only) — with the kit's --sf-* trio kept as the deep fallback contract. */
   --impact-tone:var(--dp-danger, var(--sf-danger, #ff5c5c));
   position:absolute; left:0; top:0;
-  display:none; align-items:center; justify-content:center; gap:7px;
+  display:none; align-items:center; justify-content:center;
   pointer-events:none; opacity:0; will-change:transform,opacity;
 }
 /* Direction: the kit damage wedge, rotated onto the attacker by tick(). 17px so the direction
    read survives at arm's length next to the 22px layer shape — the marker's first question is
    "from where", and at 14px the wedge dissolved into the world (bench probe, 2026-10-25). */
 .sf-dmgind-marker__chevron {
-  width:17px; height:17px; flex:0 0 auto;
+  width:24px; height:24px; flex:0 0 auto;
   color:var(--impact-tone);
 }
 .sf-dmgind-marker__chevron > svg { width:100%; height:100%; display:block; }
-/* Layer: drawn shape carries the signal; the letter is fine print in the game's face. */
-.sf-dmgind-marker__layer {
-  display:flex; align-items:center; gap:4px;
-  color:var(--impact-tone);
-}
-.sf-dmgind-marker__layer > svg { width:22px; height:22px; display:block; }
-.sf-dmgind-shape { display:none; }
-.sf-dmgind-marker.layer-shield .sf-dmgind-shape-shield { display:block; }
-.sf-dmgind-marker.layer-armor .sf-dmgind-shape-armor { display:block; }
-.sf-dmgind-marker.layer-hull .sf-dmgind-shape-hull { display:block; }
-.sf-dmgind-marker.layer-nearmiss .sf-dmgind-shape-nearmiss { display:block; }
-.sf-dmgind-marker.layer-nearmiss .sf-dmgind-marker__letter { display:none; }
-.sf-dmgind-marker__letter {
-  font-family:var(--dp-face-etch, var(--dp-face-label, "Archivo", sans-serif));
-  font-stretch:112%; font-size:12px; font-weight:650; line-height:1; letter-spacing:.12em;
-}
 .sf-dmgind-marker.layer-nearmiss { --impact-tone:var(--dp-ink-dim, var(--sf-quiet, #9fb4c8)); }
 .sf-dmgind-marker.layer-shield { --impact-tone:var(--dp-ice, var(--sf-shield, #39d0ff)); }
 .sf-dmgind-marker.layer-armor { --impact-tone:var(--dp-lamp, var(--sf-warn, #ffb35c)); }
 .sf-dmgind-marker.layer-hull { --impact-tone:var(--dp-danger, var(--sf-danger, #ff5c5c)); }
-/* Critical hull: a drawn alert ring around the shape, not an outline around a letterbox. */
-.sf-dmgind-ring { opacity:0; }
-.sf-dmgind-marker.severity-critical .sf-dmgind-ring { opacity:1; }
   `;
   document.head.appendChild(style);
 }
@@ -200,20 +169,13 @@ export function createDamageIndicators() {
     const chevron = document.createElement('div');
     chevron.className = 'sf-dmgind-marker__chevron';
     chevron.innerHTML = WEDGE_SVG;
-    const layer = document.createElement('div');
-    layer.className = 'sf-dmgind-marker__layer';
-    layer.innerHTML = LAYER_SVG;
-    const glyph = document.createElement('span');
-    glyph.className = 'sf-dmgind-marker__letter';
-    layer.appendChild(glyph);
     element.appendChild(chevron);
-    element.appendChild(layer);
     element.style.display = 'none';
     root.appendChild(element);
     markers.push({
       element,
       chevron,
-      glyph,
+      glyph: null,
       cue: null,
       angle: 0,
       age: Infinity,
@@ -227,7 +189,7 @@ export function createDamageIndicators() {
   let activeCount = 0;
 
   function paintCue(marker, cue) {
-    if (marker._sfGlyph !== cue.glyph) {
+    if (marker.glyph && marker._sfGlyph !== cue.glyph) {
       marker._sfGlyph = cue.glyph;
       marker.glyph.textContent = cue.glyph;
     }

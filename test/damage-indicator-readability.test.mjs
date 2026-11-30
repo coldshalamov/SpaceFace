@@ -13,7 +13,7 @@ test('damage cue distinguishes shield, armor, and critical hull without damage n
     dominantLayer: 'shield',
     after: { shield: 42, shieldMax: 55, armor: 30, armorMax: 30, hull: 140, hullMax: 140 },
   }), {
-    layer: 'shield', glyph: 'S', tone: 'shield', severity: 'hit', ttl: 0.75,
+    layer: 'shield', glyph: '', tone: 'shield', severity: 'hit', ttl: 0.65,
     sourceKey: 'environment', remainingPct: 76,
   });
 
@@ -23,7 +23,7 @@ test('damage cue distinguishes shield, armor, and critical hull without damage n
     dominantLayer: 'armor',
     after: { shield: 0, shieldMax: 55, armor: 12, armorMax: 30, hull: 120, hullMax: 140 },
   }), {
-    layer: 'armor', glyph: 'A', tone: 'warning', severity: 'warning', ttl: 0.9,
+    layer: 'armor', glyph: '', tone: 'warning', severity: 'warning', ttl: 0.75,
     sourceKey: 'actor:9', remainingPct: 40,
   });
 
@@ -33,8 +33,8 @@ test('damage cue distinguishes shield, armor, and critical hull without damage n
     dominantLayer: 'hull',
     after: { shield: 0, shieldMax: 55, armor: 0, armorMax: 30, hull: 21, hullMax: 140 },
   }), {
-    // Swarm stranger pass, owner demo 2026-11-23: a lone 'H' had no legend; the word is the legend.
-    layer: 'hull', glyph: 'Hull', tone: 'danger', severity: 'critical', ttl: 1.1,
+    // COMBAT-READ-1: no text or target plate; the red wedge is gone in under one second.
+    layer: 'hull', glyph: '', tone: 'danger', severity: 'critical', ttl: 0.85,
     sourceKey: 'actor:9', remainingPct: 15,
   });
 
@@ -84,7 +84,7 @@ test('impact markers coalesce repeated hits, cap simultaneous sources, and retir
   }
 });
 
-test('refreshing an impact marker does not rewrite unchanged glyph or class', () => {
+test('impact markers are one directional wedge with no text node', () => {
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
   globalThis.document = new FakeDocument();
@@ -92,21 +92,11 @@ test('refreshing an impact marker does not rewrite unchanged glyph or class', ()
   try {
     const indicators = createDamageIndicators().bind(() => ({ pos: { x: 0, z: 0 } }), 1);
     const marker = indicators.el.children[0];
-    const glyph = marker.children[1].children[0];
-    let text = glyph.textContent, markerClass = marker.className, textWrites = 0, classWrites = 0;
-    Object.defineProperty(glyph, 'textContent', { get: () => text, set: value => { text = value; textWrites++; } });
-    Object.defineProperty(marker, 'className', { get: () => markerClass, set: value => { markerClass = value; classWrites++; } });
-    const hit = { targetId: 1, attackerId: 9, applied: 10, dominantLayer: 'shield',
-      after: { shield: 35, shieldMax: 55 }, attackerPos: { x: 80, z: 0 } };
-    assert.equal(indicators.onDamage(hit), true);
-    assert.equal(indicators.onDamage(hit), true);
-    assert.equal(text, 'S');
-    assert.equal(textWrites, 1);
-    assert.equal(classWrites, 1);
-    assert.equal(indicators.onDamage({ ...hit, brokeShield: true }), true);
-    assert.equal(textWrites, 1, 'a severity change retains the same layer glyph');
-    assert.equal(classWrites, 2, 'a severity change still updates the marker');
-    assert.match(markerClass, /severity-warning/);
+    assert.equal(marker.children.length, 1, 'only the direction wedge is mounted');
+    assert.equal(indicators.onDamage({ targetId: 1, attackerId: 9, applied: 10, dominantLayer: 'hull',
+      after: { hull: 35, hullMax: 140 }, attackerPos: { x: 80, z: 0 } }), true);
+    assert.match(marker.className, /layer-hull/);
+    assert.doesNotMatch(marker.className + marker.textContent, /Hull|H/);
   } finally {
     globalThis.document = previousDocument;
     globalThis.window = previousWindow;
