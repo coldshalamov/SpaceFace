@@ -42,3 +42,9 @@ invalidation = a ship that misses a LOD / damage / hit-flash change).
   count live presented frames (worldSubmittedFrames changed, liveFlags&1) whose gap to the previous one is > 50 ms.
 - Open 3 PNGs from the capture frames/ and look (ships, damage states, LODs drawn right).
 - `npm run check:sim` prints 4dac41d0fdfa01057c5226c239f0e7b268065daaa05a3fe259431ab9333838cc.
+
+## Restart after the host crash (2026-11-29 ~20:00)
+A first attempt was killed by a host crash before it committed or wrote a receipt. Its unfinished edits are saved
+as `.devshots/fleet/crash-2026-11-29/BIND-2.partial.patch` (apply with `git apply <patch>`; it applies cleanly to the tree at
+the time of writing). Read it first: keep what is right, finish it, verify it, or drop it with a reason in your
+receipt. Do not assume it was tested — it was not.

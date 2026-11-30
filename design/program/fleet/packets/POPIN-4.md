@@ -42,3 +42,7 @@ deferred path (`_foundryDeferredReserve`, phases cleanup/draft/refit/wave_intro/
 - `npm run check:sim` prints 4dac41d0fdfa01057c5226c239f0e7b268065daaa05a3fe259431ab9333838cc.
 - Focused tests for every file you change.
 Receipt: the cause per route, the fix, late/standIns/playToControl before and after, quiet and loaded.
+
+## Restart after the host crash (2026-11-29 ~20:00)
+A first attempt was killed by a host crash before it changed any file. Start fresh. Host safety: at most three agents
+run at once now; one game at a time through the lock; kill by PID only.

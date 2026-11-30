@@ -32,3 +32,12 @@ what the game does.
 - One boot: `node scripts/fleet/game-lock.mjs run -- node scripts/probe-owner-baseline.mjs --capture=swarm --start-round=6
   --max-min=2 --out=.devshots/perf/route-residue-after` — summary `errors: 0`, reaches round 6.
 Receipt: each flag and the branches removed (file:line), lines deleted, test results, boot result.
+
+## Restart after the host crash (2026-11-29 ~20:00)
+A first attempt was killed by a host crash before it committed or wrote a receipt. Its unfinished edits are saved
+as `.devshots/fleet/crash-2026-11-29/ROUTE-RESIDUE-1.partial.patch` (apply with `git apply <patch>`; it applies cleanly to the tree at
+the time of writing). Read it first: keep what is right, finish it, verify it, or drop it with a reason in your
+receipt. Do not assume it was tested — it was not.
+Careful: `render.workerPictureRecovering` is still SET by src/core/wholeSimBrowserWorker.js (~line 2628, the sim
+worker's own state while it recovers a Continue) — establish who reads that copy before calling the flag dead; only
+flags nothing in the shipped game sets may be removed.

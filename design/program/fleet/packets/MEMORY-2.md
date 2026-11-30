@@ -47,3 +47,9 @@ e.g. sf-flipbook:fire 1024² = 4 MB each).
 - `npm run check:sim` prints 4dac41d0fdfa01057c5226c239f0e7b268065daaa05a3fe259431ab9333838cc.
 - Focused tests: `node --test --test-reporter=dot <files>`.
 Receipt: the attribution, each change with its MB saved, check:backend summary lines before/after.
+
+## Restart after the host crash (2026-11-29 ~20:00)
+A first attempt was killed by a host crash before it committed or wrote a receipt. Its unfinished edits are saved
+as `.devshots/fleet/crash-2026-11-29/MEMORY-2.partial.patch` (apply with `git apply <patch>`; it applies cleanly to the tree at
+the time of writing). Read it first: keep what is right, finish it, verify it, or drop it with a reason in your
+receipt. Do not assume it was tested — it was not.
