@@ -11,15 +11,31 @@
 // packet's hook points do not include stylesheets. Same hand as the other DUST glyph sets:
 // 24×24 grid, single 1.8 stroke, square caps, miter joins, currentColor — the tab's own
 // bone/amber state colors flow through the token layer untouched.
+//
+// Geometry comes from the instrument hand (orrery/insignia.js): a shape is divided off a centre,
+// never typed by eye. The hand's three line weights are not used here — at 16 px they are under a
+// pixel apart — so `cut` keeps a drawing's paths and gives them this set's one stroke.
+
+import { insignia } from '../orrery/insignia.js';
 
 const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"';
+
+/** A drawing's paths, in this set's stroke. */
+const cut = (draw) => { const pen = insignia(12, 12); draw(pen); return pen.parts.map(({ d }) => `<path ${STROKE} d="${d}"/>`).join(''); };
+/** A hull seen from above, nose up: the silhouette every ship in this game is drawn by. */
+const hull = (p, nose, half, tail, notch) => p.stroke(p.path([[12, nose], [12 + half, nose + (tail - nose) * 0.6],
+  [12 + half * 0.78, tail], [12, notch], [12 - half * 0.78, tail], [12 - half, nose + (tail - nose) * 0.6]], true));
 
 /** The berth's destinations (stationApp.js DESTINATIONS), one glyph each. */
 export const STATION_TAB_GLYPHS = Object.freeze({
   // the exchange: four quoted bars on a baseline
   market: `<path ${STROKE} d="M5 19v-7.5M10 19V5.5M15 19v-6M20 19V9"/><path ${STROKE} d="M4 20.5h17" opacity="0.55"/>`,
-  // the yard: a hull in its gantry, deck line across
-  shipworks: `<path ${STROKE} d="M12 3.6c3 2.1 4.6 5.2 4.6 9 0 2.5-.7 4.5-1.7 6.1H9.1c-1-1.6-1.7-3.6-1.7-6.1 0-3.8 1.6-6.9 4.6-9Z"/><path ${STROKE} d="M8.6 11.6h6.8" opacity="0.8"/>`,
+  // the yard: a hull between two posts. (The first drawing was a hull in a gantry typed by eye,
+  // and on the tab bar it read as a padlock.)
+  shipworks: cut((p) => {
+    hull(p, 4, 3.9, 19.6, 17.4);
+    p.line([[3.2, 8], [3.2, 16]]); p.line([[20.8, 8], [20.8, 16]]);
+  }),
   // the works: a roofline of bays, one door open
   industry: `<path ${STROKE} d="M4.5 20V11l5 3.2V11l5 3.2V6.5l5 3.2V20Z"/><path ${STROKE} d="M10.5 20v-3.2" opacity="0.75"/>`,
   // the board: a posted sheet, corner turned, terms lined

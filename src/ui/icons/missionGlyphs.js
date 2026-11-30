@@ -9,25 +9,46 @@
 // Same hand as commodityGlyphs.js: 24×24 grid, single 1.8 stroke, square caps, miter joins,
 // currentColor only. These render at ~13px inside the chip, so each glyph is ONE dominant
 // silhouette plus at most one accent — detail that dissolves at 1× is a defect here.
+//
+// Geometry comes from the instrument hand (orrery/insignia.js): a shape is divided off a centre,
+// never typed by eye. The hand's three line weights are not used here — at 13 px they are under a
+// pixel apart — so `cut` keeps a drawing's paths and gives them this set's one stroke.
+
+import { insignia } from '../orrery/insignia.js';
 
 const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"';
+
+/** A drawing's paths, in this set's stroke. */
+const cut = (draw) => { const pen = insignia(12, 12); draw(pen); return pen.parts.map(({ d }) => `<path ${STROKE} d="${d}"/>`).join(''); };
 
 /** One glyph per mission type in src/data/missions.js MISSION_TYPES (23). */
 export const MISSION_TYPE_GLYPHS = Object.freeze({
   // a crate handed right
   cargo_delivery: `<rect x="4.5" y="7.5" width="9.5" height="9.5" ${STROKE}/><path ${STROKE} d="M16 12h4.3M18.4 9.8 20.6 12l-2.2 2.2"/>`,
-  // a lot on the scales under a window lintel — the tender's weighed offer
-  tender_haul: `<rect x="4.5" y="8" width="8" height="6.5" ${STROKE}/><path ${STROKE} d="M15.5 8.5 12.4 8.5M15.5 8.5 13 13.5M15.5 8.5 18 13.5"/><path ${STROKE} d="M3.5 19.5h17M12 4.5v2.8" opacity="0.85"/>`,
+  // a balance: the tender's weighed offer
+  tender_haul: cut((p) => {
+    p.line([[12, 5.5], [12, 18.5]]); p.line([[5.5, 8.5], [18.5, 8.5]]);
+    for (const x of [5.5, 18.5]) { p.line([[x, 8.5], [x, 11.2]]); p.stroke(p.arcD(2.5, 90, 270, [x, 11.2])); }
+    p.line([[8.5, 18.5], [15.5, 18.5]]);
+  }),
   // two crates, tall and short — the quota is plural
   bulk_trade: `<rect x="4.5" y="5" width="8" height="6" ${STROKE}/><rect x="4.5" y="13" width="8" height="6" ${STROKE}/><path ${STROKE} d="M16.8 6.5v11M14.9 8.4l1.9-1.9 1.9 1.9M14.9 15.6l1.9 1.9 1.9-1.9" opacity="0.85"/>`,
   // a target: ring, pip, four register ticks
   bounty_hunt: `<circle cx="12" cy="12" r="6.8" ${STROKE}/><circle cx="12" cy="12" r="1.4" ${STROKE}/><path ${STROKE} d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6" opacity="0.85"/>`,
-  // a derrick over a cut-away rock: work done inside it
-  works_contract: `<path ${STROKE} d="M3.5 13.5h17v6h-17z"/><path ${STROKE} d="M12 13.5V4.5M9 13.5l3-9 3 9M10.2 9.8h3.6" opacity="0.9"/><path ${STROKE} d="M12 13.5v3.2h4" opacity="0.8"/>`,
+  // a crane letting a block down onto the job
+  works_contract: cut((p) => {
+    p.line([[7, 20], [7, 4.5], [19.5, 4.5]]); p.line([[7, 4.5], [3.5, 8]]);
+    p.line([[16.5, 4.5], [16.5, 8.6]]);
+    p.stroke(p.path([[13.8, 8.6], [19.2, 8.6], [19.2, 13.6], [13.8, 13.6]], true));
+    p.line([[4.5, 20], [12, 20]]);
+  }),
   // a drill stroke into rock
   mining_quota: `<path ${STROKE} d="M4 17 6 11l5-2.2 4.5 2.4 1.5 5.8Z"/><path ${STROKE} d="M20.5 4 12 12.5M17.6 4h2.9v2.9" opacity="0.9"/>`,
-  // a recovery hook over a plate
-  salvage_retrieval: `<path ${STROKE} d="M15.5 3.5v7a3.5 3.5 0 0 1-7 0"/><path ${STROKE} d="M4.5 19.5h15M8.5 19.5 10 14h4l1.5 5.5" opacity="0.85"/>`,
+  // a lifting magnet, and the plate coming up to it
+  salvage_retrieval: cut((p) => {
+    p.stroke('M6.5 13V9.5a5.5 5.5 0 0 1 11 0V13');
+    p.line([[4, 16.5], [20, 16.5]]); p.line([[7.5, 20], [16.5, 20]]);
+  }),
   // a shadowing pair of chevrons — one hull following another
   escort: `<path ${STROKE} d="m6 8 5.5 4L6 16M12.5 8 18 12l-5.5 4"/>`,
   // a passenger under way: head, back, arrow
@@ -58,8 +79,13 @@ export const MISSION_TYPE_GLYPHS = Object.freeze({
   split_manifest: `<path ${STROKE} d="M4.5 5h5.8v14H4.5Z"/><path ${STROKE} d="M13.7 5h5.8v14h-5.8Z"/><path ${STROKE} d="M10.3 8.5 13.7 11M13.7 15 10.3 17.8" opacity="0.7"/>`,
   // a hull inside a return loop
   vessel_recovery: `<path ${STROKE} d="M19.4 12a7.4 7.4 0 1 1-2.2-5.2"/><path ${STROKE} d="M19.8 3.6 17.2 6.8l3.4 1Z" opacity="0.85"/><path ${STROKE} d="M9.5 14.5h5l1.5 3h-8Z"/>`,
-  // a capital: long slab hull, high superstructure
-  capital_boss: `<path ${STROKE} d="M4.5 17 19.5 13.2V17.5H4.5Z"/><path ${STROKE} d="M10 13V9h4v4M9 20h6" opacity="0.85"/>`,
+  // a capital in profile: long hull, high bridge, two turrets
+  capital_boss: cut((p) => {
+    p.stroke(p.path([[2.5, 15.5], [21.5, 15.5], [18.8, 19.5], [5.2, 19.5]], true));
+    p.line([[9.5, 15.5], [9.5, 11.5], [14.5, 11.5], [14.5, 15.5]]);
+    p.line([[11.2, 11.5], [11.2, 8.5], [12.8, 8.5], [12.8, 11.5]]);
+    p.line([[5.5, 15.5], [5.5, 13], [7.5, 13]]); p.line([[16.5, 15.5], [16.5, 13], [18.5, 13]]);
+  }),
   // a plaque star — the authored piece, pinned on the board
   authored_set_piece: `<path ${STROKE} d="m12 4.5 1.7 5.8 5.8 1.7-5.8 1.7L12 19.5l-1.7-5.8L4.5 12l5.8-1.7Z"/>`,
 });

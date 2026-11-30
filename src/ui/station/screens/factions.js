@@ -26,8 +26,8 @@ import { missions } from '../../../systems/missions.js';
 import { offerHistoryTierLabel } from '../../../data/missions.js';
 import { escapeHtml } from '../../comms.js';
 import { entitySpanHtml } from '../../entityResolver.js';
-import { icon, factionIcon } from '../icons.js';
-import { dpMark, factionCrestName } from '../../deckplate/index.js';
+import { icon } from '../icons.js';
+import { crestSvg } from '../../orrery/crests.js';
 import { stationControlAttrs } from '../stationBindingMap.js';
 import { createCrestOrbit, standingScaleSvg, crestUrl } from '../../orrery/crestOrbit.js';
 import { injectOrreryStationFactions } from '../../orrery/station-factionsLayouts.js';
@@ -44,21 +44,10 @@ for (const sector of SECTORS) {
 const REP_MIN = -1000;
 const REP_MAX = 1000;
 
-/** The power's own heraldry.
- *
- *  Fourteen crests were drawn for the fourteen factions -- 240px hex shields, two-tone, one per
- *  power -- and this screen was rendering a generic line glyph from the icon set instead, at 24px,
- *  greyed, tucked behind the title. ONE_PHOTOGRAPH.md section 4.12: a glyph where a mark exists is
- *  a defect. dpMark casts the real thing as relief under the shared key; the icon-set fallback
- *  stays for a power with no crest on disk, which today is none of them.
- */
-function crest(id, variant) {
-  const name = factionCrestName(id);
-  // unlit: this tab draws its crests mono so the arm's amber is the only warm light
-  if (name) return dpMark(name, { size: variant === 'hero' ? 'hero' : 'badge', lit: false });
-  const px = variant === 'hero' ? 240 : 24;
-  const svg = factionIcon(id, px) || icon('factions', px);
-  return svg.replace(/class="sx-ico[^"]*"/, `class="k-crest k-crest--${variant} sx-ico"`);
+/** The power's own crest at row size, the one every screen draws (orrery/crests.js). A power with no
+ *  crest gets a neutral mark: a wrong crest on a power is worse than a plain one. */
+function crest(id) {
+  return crestSvg(id, 24, 'k-crest k-crest--row sx-ico') || icon('info', 24);
 }
 
 function tierIndex(rep) {
@@ -239,7 +228,7 @@ export function createFactionsScreen(ctx) {
             `<span class="sx-fac-row__body">` +
               // The crest rides the row. Fifteen names at identical weight was a spreadsheet;
               // a power is recognisable by its mark before its name is read.
-              `<span class="sx-fac-row__crest" aria-hidden="true">${crest(f.id, 'badge')}</span>` +
+              `<span class="sx-fac-row__crest" aria-hidden="true">${crest(f.id)}</span>` +
               `<span class="k-row__name sx-fac-row__name">${authority ? '<span class="k-62">Authority</span>' : ''}${escapeHtml(f.name)}</span>` +
               `<span class="k-bar sx-fac-row__bar" aria-hidden="true"><span class="k-bar__fill sx-fac-row__fill" style="width:${(frac * 100).toFixed(1)}%"></span><span class="sx-fac-row__zero"></span></span>` +
             `</span>` +

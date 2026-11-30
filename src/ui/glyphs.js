@@ -15,12 +15,27 @@
 //   * 12px canvas / 16px DOM legibility: no parallel strokes closer than ~3 grid units.
 //
 // This module is deliberately DEPENDENCY-FREE (same rule as station/icons.js) so probes and
-// galleries can import it directly.
+// galleries can import it directly. The one import is the instrument hand (orrery/insignia.js),
+// which is pure maths: the four bodies below are divided off a centre with it, not typed by eye.
+
+import { insignia } from './orrery/insignia.js';
 
 const STROKE_ATTRS = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
 // Unconfirmed-contact dash cadence (tuned for 12px canvas). Stored as a numeric array because
 // canvas setLineDash needs numbers; strokesToMarkup joins it for the SVG attribute.
 const DASH = [3.4, 2.2];
+
+// A body is one closed outline apiece, with at most one mark inside: at 12 px a second line is a
+// speck. The geometry is the hand's; the stroke is this module's (one weight, round caps), so a
+// rock sits on a radar next to a ship silhouette in the same line.
+/** A closed path through `points`. */
+const shape = (points) => { const pen = insignia(12, 12); return pen.path(points, true); };
+/** A rock: `ragged.length` corners round (cx, cy), each out or in by its share of the radius. */
+const rock = (cx, cy, r, ragged, rot = 0) => {
+  const pen = insignia(12, 12);
+  return pen.path(ragged.map((k, i) => pen.on(cx, cy, r * k, rot + (360 / ragged.length) * i)), true);
+};
+const ring = (cx, cy, r) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 
 // name -> [d, opacity?, dasharray?]  (all coordinates on the 24x24 grid)
 const STROKES = {
@@ -33,8 +48,13 @@ const STROKES = {
   miner:     [['M12 3.5 14.5 9h-5Z'], ['M7.5 12h9l1.5 8h-12Z'], ['M12 9v3', 0.9], ['M9.5 15.5h5', 0.55]],
   freighter: [['M4 8.5h13l3 4v5H4Z'], ['M9 8.5v9M14 8.5v9', 0.6], ['M6 17.5v2.5h12v-2.5', 0.55]],
   station:   [['M19.5 12A7.5 7.5 0 1 0 4.5 12A7.5 7.5 0 1 0 19.5 12'], ['M14.2 12A2.2 2.2 0 1 0 9.8 12A2.2 2.2 0 1 0 14.2 12'], ['M12 4.5V7M12 17v2.5M4.5 12H7M17 12h2.5', 0.8]],
-  wreck:     [['M12 3.5 5 12.5l3.5 1.5 2.5-3 2 1.2Z'], ['M15 12 13 15.5l2.5 4.5 3.5-3Z'], ['M7 7l1.8 1M18.5 6.5v2M19.5 10.5h-2', 0.7]],
-  asteroid:  [['M8 5.5 15 4l5 5-1 6-5.5 4.5L7 18l-3.5-5Z'], ['M11.4 11A1.4 1.4 0 1 0 8.6 11A1.4 1.4 0 1 0 11.4 11', 0.7], ['M16 15A1 1 0 1 0 14 15A1 1 0 1 0 16 15', 0.5]],
+  // A wreck is a hull torn across: the bow with its nose and shoulders, the stern drifted off the
+  // line, one splinter come away.
+  wreck:     [[shape([[12, 3.4], [17.2, 12.4], [14.4, 11.2], [12.6, 12.8], [10.6, 11.4], [8.4, 12.6], [6.8, 12.4]])],
+              [shape([[10.4, 14.6], [17.8, 15.2], [15.2, 17.8], [17.6, 20.6], [11.4, 19.6]])],
+              [shape([[5.4, 14.6], [7.8, 14.2], [6.6, 16.4]]), 0.8]],
+  // One rock, one crater.
+  asteroid:  [[rock(12, 12, 8.6, [1, .86, .97, .9, 1, .84, .94, .88], 14)], [ring(9.5, 10.2, 1.9), 0.8]],
 
   // ---- B. receipts ---------------------------------------------------------------------------
   ok:      [['M4.5 12.5 9.5 17.5 19.5 6.5']],
@@ -47,8 +67,9 @@ const STROKES = {
   // ---- C. hazards ----------------------------------------------------------------------------
   radiation:      [['M13.5 12A1.5 1.5 0 1 0 10.5 12A1.5 1.5 0 1 0 13.5 12'], ['M14.1 8.4 16.4 4.4A8.8 8.8 0 0 0 7.6 4.4L9.9 8.4A4.2 4.2 0 0 1 14.1 8.4Z'], ['M14.1 15.6 16.4 19.6A8.8 8.8 0 0 0 20.8 12L16.2 12A4.2 4.2 0 0 1 14.1 15.6Z'], ['M9.9 15.6 7.6 19.6A8.8 8.8 0 0 1 3.2 12L7.8 12A4.2 4.2 0 0 0 9.9 15.6Z']],
   nebula:         [['M12 4.5 13.7 10.3 19.5 12l-5.8 1.7L12 19.5l-1.7-5.8L4.5 12l5.8-1.7Z'], ['M17.5 4.5 19.5 7.5 17.5 10.5 15.5 7.5Z', 0.8]],
-  dense_asteroid: [['M11 4 17.5 3.5 20.5 8 18.5 13.5 12.5 14 9.5 9Z'], ['M11 4 14 9l4.5 4.5', 0.55], ['M4.5 14.5 9 13.5l2 3.5-3.5 3.5-3.5-2Z', 0.85], ['M17 17l2.5-.5 1 3-2.5 1-1.5-2Z', 0.7]],
-  debris:         [['M4.5 9 12 4.5l4 6-7.5 4.5Z'], ['M8.5 7 12 12.5', 0.55], ['M14.5 14 19.5 13l-1 5.5-4.5-.5Z', 0.85], ['M3.5 16.5l3.5 2.5M19 5.5 21 7', 0.75]],
+  dense_asteroid: [[rock(13.4, 9, 5.6, [1, .88, .97, .9, 1, .86, .93], 8)], [rock(6.4, 16.6, 3.2, [1, .86, .95, .9, 1, .88], 40), 0.9], [rock(17, 17.8, 2.6, [1, .88, .96, .9, 1], 20), 0.9]],
+  // Debris is what a body has become: three thin shards, nothing closed around a centre.
+  debris:         [[shape([[4, 10.8], [11.6, 6], [9.4, 11.6]])], [shape([[13, 13.6], [19.8, 11.2], [17.2, 16.6]])], [shape([[6.6, 15.4], [11.2, 16.6], [8, 19.8]]), 0.9]],
 
   // ---- D. IFF echoes (solid = scanned) + ghosts (dashed = unconfirmed) -----------------------
   // Shapes are orthogonal to SEMANTIC_PALETTE.shape (triangle/diamond/square/ring) so the roster

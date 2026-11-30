@@ -5,13 +5,16 @@
 // so the whole belt's opinion of you reads at a glance. The Standing Scale is the ladder as a ruler:
 // the nine tiers as ticks from Sworn Enemy to Hero, the aggro line in red, a light cursor at your rep.
 //
-// The crests are the produced art in assets/ui/generated/crests/. A screen hands in the host, calls
+// The rim wears the crest every small surface draws (orrery/crests.js, cut in the instrument hand):
+// at 38 px the produced emblem is a grey blob. The centre holds the produced hero from
+// assets/ui/generated/crests/, where it has the size to be read. A screen hands in the host, calls
 // `set()` with the powers and the chosen one, and keeps its own click handling: every crest is a
 // button carrying `data-fac`, the same hook the screen's rail rows carry.
 
 import { svg, polar, arcD, ticksD } from './svg.js';
 import { createSpring, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
+import { crestSvg } from './crests.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const STYLE_ID = 'orr-crest-orbit-style';
@@ -35,11 +38,18 @@ const CSS = `
 .orr-crest::before { content:""; display:none; position:absolute; left:50%; top:50%; width:58px; height:58px; margin:-29px 0 0 -29px; border-radius:50%; background:radial-gradient(circle, rgb(248 244 234 / .18), rgb(248 244 234 / .06) 46%, rgb(248 244 234 / 0) 70%); pointer-events:none; }
 /* the bloom marks the chosen rim crest only when the sun is not the chosen power: one lit object on the orbit */
 .orr-crestorbit.is-pivoted .orr-crest.is-chosen::before { display:block; }
+/* the rim's crest is line work, so it needs none of the emblem's dimming to sit back on the ring —
+   and it carries its own bone: the button's inherited colour is the faint one its words are reset from */
+.orr-crestorbit:not(.is-pivoted) .orr-crest.is-chosen > svg { opacity:1; color:rgb(248 244 234); }
+.orr-crest > svg { position:relative; display:block; width:38px; height:38px; margin:6px; opacity:.84; color:rgb(${BONE} / .92); transition:opacity .18s linear, transform .28s var(--dp-ease-over, ease-out); pointer-events:none; }
+.orr-crest:is(:hover, :focus-visible) > svg { opacity:1; transform:scale(1.12); }
+.orr-crest:focus-visible { outline:none; }
+.orr-crest.is-chosen > svg { opacity:1; }
+/* a power with no crest in the hand wears its produced emblem small, as before */
 .orr-crestorbit:not(.is-pivoted) .orr-crest.is-chosen > img { opacity:1; }
 .orr-crest > img { position:relative; display:block; width:38px; height:38px; margin:6px; opacity:.52; transition:opacity .18s linear, transform .28s var(--dp-ease-over, ease-out); pointer-events:none;
   filter:brightness(1.18) drop-shadow(0 0 4px rgb(0 0 0 / .8)); }
 .orr-crest:is(:hover, :focus-visible) > img { opacity:.82; transform:scale(1.12); }
-.orr-crest:focus-visible { outline:none; }
 .orr-crest.is-chosen > img { opacity:1; }
 .orr-crest.is-authority::after { display:none; }
 .orr-crest__words { position:absolute; display:flex; flex-direction:column; gap:1px; pointer-events:none; white-space:nowrap; hyphens:none; word-break:keep-all; }
@@ -65,7 +75,7 @@ const CSS = `
 /* hovering a power in the list ghosts the Hand toward its crest: the orbit previews what a pick would do */
 .orr-svg .orr-crestorbit__preview { stroke:var(--dp-hand, #f2b950); opacity:0; transition:opacity .16s linear; }
 .orr-svg .orr-crestorbit__preview.is-on { opacity:.42; }
-.orr-crest.is-previewed > img { opacity:.9; }
+.orr-crest.is-previewed > svg, .orr-crest.is-previewed > img { opacity:.9; }
 .orr-crest.is-previewed .orr-crest__name { color:rgb(248 244 234); }
 .orr-crestorbit__armlayer { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:2; }
 .orr-crestorbit__centre { z-index:1; }
@@ -95,13 +105,15 @@ html.sf-reduce-motion .orr-svg .orr-crestorbit__rel-beadbloom { animation:none; 
 html.sf-reduce-motion .orr-svg .orr-crestorbit__rel-bead { animation:none; }
 .orr-svg .orr-crestorbit__rel-bead.is-hostile { fill:rgb(255 80 56 / .8); }
 .orr-crestorbit.has-relations .orr-crest:not(.is-related):not(.is-chosen) > img { opacity:.47; }
+.orr-crestorbit.has-relations .orr-crest:not(.is-related):not(.is-chosen) > svg { opacity:.4; }
 .orr-crestorbit.has-relations .orr-crest.is-related > img { opacity:.92; }
+.orr-crestorbit.has-relations .orr-crest.is-related > svg { opacity:1; }
 .orr-crestorbit__rise { opacity:0; animation:orr-crestorbit-rise .5s var(--dp-ease-out, ease-out) forwards; animation-delay:var(--orr-delay, 0ms); }
 @keyframes orr-crestorbit-rise { to { opacity:1; } }
 html.sf-reduce-motion .orr-crestorbit__rise { animation:none; opacity:1; }
-html.sf-reduce-motion .orr-crest, html.sf-reduce-motion .orr-crest > img { transition:none; }
+html.sf-reduce-motion .orr-crest, html.sf-reduce-motion .orr-crest > img, html.sf-reduce-motion .orr-crest > svg { transition:none; }
 .orr-crestorbit.is-small .orr-crest { width:40px; height:40px; margin:-20px 0 0 -20px; }
-.orr-crestorbit.is-small .orr-crest > img { width:30px; height:30px; margin:5px; }
+.orr-crestorbit.is-small .orr-crest > img, .orr-crestorbit.is-small .orr-crest > svg { width:30px; height:30px; margin:5px; }
 .orr-crestorbit.is-small .orr-crest::before { width:48px; height:48px; margin:-24px 0 0 -24px; }
 .orr-crestorbit.is-small .orr-crest__name { font-size: 12px; letter-spacing:.1em; }
 .orr-crestorbit.is-small .orr-crest.is-authority::after { display:none; }
@@ -457,12 +469,16 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
           btn.type = 'button';
           btn.className = 'orr-crest';
           btn.setAttribute('data-fac', item.id);
-          const img = doc.createElement('img');
-          img.alt = '';
-          img.decoding = 'sync';
-          img.draggable = false;
-          img.src = crestUrl(item.id);
-          btn.appendChild(img);
+          const mark = crestSvg(item.id, 38, 'orr-crest__mark');
+          if (mark) btn.insertAdjacentHTML('afterbegin', mark);
+          else {
+            const img = doc.createElement('img');
+            img.alt = '';
+            img.decoding = 'sync';
+            img.draggable = false;
+            img.src = crestUrl(item.id);
+            btn.appendChild(img);
+          }
           const words = doc.createElement('span');
           words.className = 'orr-crest__words';
           const name = doc.createElement('span');

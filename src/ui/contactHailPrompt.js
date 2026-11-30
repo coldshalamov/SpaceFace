@@ -10,7 +10,8 @@ import { markTold } from '../systems/deedRecord.js';
 import { trapOverlayTab, focusFirstControl } from './overlayFocusTrap.js';
 import { isUiInteractionFenced } from './input.js';
 import { createMorphLabel } from './effects/morphLabel.js';
-import { factionIcon, icon as stationIcon } from './station/icons.js';
+import { icon as stationIcon } from './station/icons.js';
+import { crestSvg } from './orrery/crests.js';
 import {
   buildHailRibbonPath,
   hailCaseLine,
@@ -137,7 +138,7 @@ export function createContactHailPrompt(ctx) {
       return;
     }
     deckBtn.hidden = false;
-    crestEl.innerHTML = visual.factionId ? factionIcon(visual.factionId, 22) : stationIcon('target', 22);
+    crestEl.innerHTML = crestSvg(visual.factionId, 22) || stationIcon('target', 22);
     pilotEl.textContent = visual.pilot;
     // A selected route can contain actionable prose, not a ship-class word.
     classEl.textContent = payload?.choice === 'route' ? 'Route details · snapshot' : hailCaseWord(visual.classWord);

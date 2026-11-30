@@ -22,7 +22,8 @@ import { buildSlotList, fits } from '../systems/ships.js';
 import { isUiInteractionFenced, spatialFocusTarget } from './input.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { laneInputWrite } from '../core/simLaneCommands.js';
-import { factionIcon, icon as stationIcon } from './station/icons.js';
+import { icon as stationIcon } from './station/icons.js';
+import { crestSvg } from './orrery/crests.js';
 import { dpIcon } from './deckplate/icons.js';
 import { injectCommsLayouts } from './orrery/commsLayouts.js';
 import { injectFlightRadialsLayouts, syncRadialOwnsFrame } from './orrery/flight-radialsLayouts.js';
@@ -464,7 +465,7 @@ export function createCommsRadial(ctx) {
   function updateHubVisual(payload = activePayload) {
     const visual = resolveHailVisual(state, payload, currentAvailability);
     if (!visual) return;
-    crestEl.innerHTML = visual.factionId ? factionIcon(visual.factionId, 22) : stationIcon('target', 22);
+    crestEl.innerHTML = crestSvg(visual.factionId, 22) || stationIcon('target', 22);
     pilotEl.textContent = visual.pilot;
     classEl.textContent = hailCaseWord(visual.classWord);
     if (deckOpen) {
@@ -677,7 +678,7 @@ export function createCommsRadial(ctx) {
       repRecord && repRecord.lastDelta || null,
       { hideLastDelta: false },
     );
-    deckCrestEl.innerHTML = factionId ? factionIcon(factionId, 22) : stationIcon('target', 22);
+    deckCrestEl.innerHTML = crestSvg(factionId, 22) || stationIcon('target', 22);
     deckTitleEl.textContent = visual.pilot;
     deckKickerEl.textContent = hailCaseWord(visual.classWord);
     // lines[0] is "CALLSIGN · CLASS" — the title and kicker directly above already say it, so the

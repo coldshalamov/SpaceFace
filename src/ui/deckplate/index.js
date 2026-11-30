@@ -9,7 +9,7 @@
 
 import { injectDeckplatePaint } from './paint.js';
 export { withScreenTransition } from './transition.js';
-export { dpMark, setDpMark, hasDpMark, factionCrestName, DP_MARK_NAMES } from './marks.js';
+export { dpMark, setDpMark, hasDpMark, DP_MARK_NAMES } from './marks.js';
 export { attachAttentionLamp } from './attend.js';
 export { injectDeckplatePaint, DECKPLATE_TYPED_PROPERTIES } from './paint.js';
 export { DP_MOTION, replayDpAnimation, dpReducedMotion } from './motion.js';

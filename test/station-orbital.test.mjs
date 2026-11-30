@@ -35,10 +35,11 @@ test('Max search is logarithmic for large capacity', () => {
   const result=maxAffordableQuantity({limit:1000000,credits:500001,quote:q=>{calls++;return {ok:true,qty:q,total:q};}});
   assert.equal(result,500001);assert.ok(calls<=21, String(calls));
 });
-test('20 unique authored icon symbols have stable view boxes', () => {
-  const art=stationSymbolsHtml();const ids=[...art.matchAll(/<symbol id="([^"]+)"/g)].map(m=>m[1]);
-  assert.equal(ids.length,20);assert.equal(new Set(ids).size,20);
-  assert.equal((art.match(/<symbol[^>]+viewBox="0 0 24 24"/g)||[]).length,20);
+test('the chrome\'s 13 authored icon symbols have stable view boxes, and not one of them is a tab: the seven tab glyphs are a single set, icons/stationGlyphs.js', () => {
+  const art=stationSymbolsHtml();const ids=[...art.matchAll(/<symbol id="so-([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(ids.length,13);assert.equal(new Set(ids).size,13);
+  assert.equal((art.match(/<symbol[^>]+viewBox="0 0 24 24"/g)||[]).length,13);
+  for(const tab of ['market','shipworks','industry','contracts','factions','bar','ledger']) assert.ok(!ids.includes(tab), `${tab}: a tab mark drawn here would be a second tab set`);
   assert.doesNotMatch(art,/<script|onload=|(?:href|src)="https?:/i);
 });
 test('icon names cannot inject SVG and unknown names resolve to the cargo glyph', () => {

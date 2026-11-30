@@ -1,9 +1,10 @@
 // Deckplate marks — the produced heraldry, placed.
 //
-// 37 marks were rendered for this game and ONE was wired: faction crests as hex shields, mode and
-// arena dials, difficulty chevrons, system marks. They are the highest-detail art the frontend has
-// and they were invisible, while the screens that needed them printed names in a list
-// (design/frontend/ONE_PHOTOGRAPH.md §4.12: a glyph where a mark exists is a defect).
+// 37 marks were rendered for this game and ONE was wired: mode and arena dials, difficulty chevrons,
+// system marks. They are the highest-detail art the frontend has and they were invisible, while the
+// screens that needed them printed names in a list (design/frontend/ONE_PHOTOGRAPH.md §4.12: a glyph
+// where a mark exists is a defect). The faction crests among them were unwired again: a crest is worn
+// too small for a produced plate, so it is drawn (src/ui/orrery/crests.js).
 //
 // Inline SVG, like the icons, for two reasons: forced colours keeps inline SVG and currentColor
 // and drops background images; and a two-tone mark needs its `.accent` path reachable in the DOM
@@ -11,24 +12,11 @@
 
 import { DP_MARKS } from './markPaths.js';
 
-/** Every mark name, as it appears on disk (crest-mts, mark-swarm, insignia-difficulty-3, ...). */
+/** Every mark name, as it appears on disk (mark-swarm, insignia-difficulty-3, ...). */
 export const DP_MARK_NAMES = Object.freeze(Object.keys(DP_MARKS).sort());
 
 export function hasDpMark(name) {
   return Object.prototype.hasOwnProperty.call(DP_MARKS, String(name));
-}
-
-/** A faction id maps to its crest. Unknown factions get nothing rather than a wrong crest. */
-export function factionCrestName(factionId) {
-  if (!factionId) return '';
-  const bare = String(factionId).replace(/^faction[_-]/, '');
-  // The 14 faction ids map 1:1 to the 14 crest files, but the two spellings disagree on the
-  // separator for the one id that has one: faction_verge_layers / crest-verge_layers. Try the id
-  // as written first, then the hyphenated form, rather than guessing which convention won.
-  for (const slug of [bare, bare.replace(/_/g, '-')]) {
-    if (hasDpMark(`crest-${slug}`)) return `crest-${slug}`;
-  }
-  return '';
 }
 
 /**

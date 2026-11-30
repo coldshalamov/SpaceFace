@@ -35,7 +35,8 @@ import {
 } from '../../missionPreflight.js';
 import { book4MissionChips } from '../../book4Choice.js';
 import { mountDataState } from '../../uiPrimitives.js';
-import { factionIcon, icon } from '../icons.js';
+import { icon } from '../icons.js';
+import { crestSvg } from '../../orrery/crests.js';
 import { missionBoardReadiness } from '../stationHubModel.js';
 import { recommendMissionBoardOffer } from '../stationMissionModel.js';
 import { acceptMissionOnLane, chooseAdventureDecision, presentSurfaceDecisions } from '../../adventureDecisions.js';
@@ -104,10 +105,9 @@ const typeLabel = (t, m = null) => (m && m.params && m.params.works && WORKS_KIN
   || String(t || 'mission').replace(/_/g, ' ');
 const facName = (m) => { const f = FAC.get(m.factionId); return (f && f.name) || (m.factionName) || 'Open mission'; };
 
-/** The client's crest at row size (the kit's `.k-crest--row`; a generic mark when unknown). */
+/** The client's crest at row size (the kit's `.k-crest--row`; a neutral mark when the power has none). */
 function crestHtml(factionId) {
-  const svg = factionIcon(factionId, 24) || icon('contracts', 24);
-  return svg.replace(/class="sx-ico[^"]*"/, 'class="k-crest k-crest--row sx-ico"');
+  return crestSvg(factionId, 24, 'k-crest k-crest--row sx-ico') || icon('info', 24);
 }
 
 export function missionOffersFollowUp(mission) {

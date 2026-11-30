@@ -1,6 +1,7 @@
 // One isolated page using the exported builders. All numbers are fixtures, not market quotes.
 import { el, words, rows, table, hero, title, cut, settle, stamp,
   TEMPERATURES, setTemperature, bindSound, cue } from './index.js';
+import { crestSvg } from '../orrery/crests.js';
 
 const root = document.getElementById('kit');
 const format = value => Number(value).toLocaleString('en-US');
@@ -13,8 +14,8 @@ const commodities = [
   ['hydrogen', 'Hydrogen Gas', 20, 18, 740], ['helium', 'Helium-3', 80, 72, 190],
   ['alloys', 'Composite Alloys', 140, 127, 64], ['fuel', 'Fuel Cells', 95, 86, 300],
 ];
-// This exact crest is copied from src/ui/station/icons.js FACTION_RAW.helix at the base.
-const HELIX = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.6C7 7.5 17 8 17 12s-10 4.5-10 8.4M17 3.6C17 7.5 7 8 7 12s10 4.5 10 8.4"/><path d="M8.2 6h7.6M7 12h10M8.2 18h7.6" opacity="0.8"/></g></svg>';
+// The Helix Directorate's crest, the one every screen draws (orrery/crests.js).
+const HELIX = crestSvg('helix', 24);
 const cues = [];
 const status = el('output', 'k-t-fine k-62', 'Muted isolation fixture · no world mounted');
 status.id = 'kit-status'; status.setAttribute('aria-live', 'polite');

@@ -17,15 +17,27 @@
 // a station may stock the good). Tier 2–3 draws a short bar under the silhouette, tier 4 a
 // full-width one — the premium lots (platinoids, gems, credentials) carry a heavier keel.
 // Deterministic from data; no ambient state is read.
+//
+// Geometry comes from the instrument hand (orrery/insignia.js) where a glyph has been redrawn: a
+// shape is divided off a centre, never typed by eye. The hand's three line weights are not used
+// here — at 16 px they are under a pixel apart — so `cut` keeps a drawing's paths and gives them
+// this set's one stroke.
 
 import { COMMODITIES } from '../../data/commodities.js';
+import { insignia } from '../orrery/insignia.js';
 
 const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"';
 
+/** A drawing's paths, in this set's stroke. */
+const cut = (draw) => { const pen = insignia(12, 12); draw(pen); return pen.parts.map(({ d }) => `<path ${STROKE} d="${d}"/>`).join(''); };
+
 /** The 16 catalogue categories, each a distinct silhouette. */
 export const COMMODITY_CATEGORY_GLYPHS = Object.freeze({
-  // a fractured boulder: angular lump, two fault faces
-  'raw ore': `<path ${STROKE} d="M4.5 15 7 8l5-3.5 5.5 3.5 1.5 7-5 4.5H9Z"/><path ${STROKE} d="m7 8 4.5 3.5 7.5-.5M11.5 11.5 10.5 19.5" opacity="0.75"/>`,
+  // raw ore: one boulder, and the fault that will break it
+  'raw ore': cut((p) => {
+    p.stroke(p.path([1, .86, .97, .9, 1, .84, .94, .88].map((k, i) => p.at(8.6 * k, 14 + 45 * i)), true));
+    p.line([p.at(7.2, 239), p.at(3.4, 112)]);
+  }),
   // a gas bottle: tall cylinder, valve stem, shoulder seam
   gas: `<rect x="7.5" y="8" width="9" height="11.5" rx="2.4" ${STROKE}/><path ${STROKE} d="M10.5 8V5h3v3M9.5 12.5h5" opacity="0.8"/>`,
   // a prism crystal: tall rhombus, one longitudinal seam
@@ -46,8 +58,12 @@ export const COMMODITY_CATEGORY_GLYPHS = Object.freeze({
   tech: `<rect x="7.5" y="7.5" width="9" height="9" ${STROKE}/><rect x="10.6" y="10.6" width="2.8" height="2.8" ${STROKE}/><path ${STROKE} d="M10 7.5V5M14 7.5V5M10 19v-2.5M14 19v-2.5" opacity="0.8"/>`,
   // consumer: a lidded crate, strap band
   consumer: `<rect x="4.5" y="8" width="15" height="11" ${STROKE}/><path ${STROKE} d="M4.5 12h15M9.5 8 12 4.5 14.5 8" opacity="0.8"/>`,
-  // luxury: a brilliant-cut gem, table and facets
-  luxury: `<path ${STROKE} d="M4 9.5 8 5h8l4 4.5-8 10Z"/><path ${STROKE} d="M4 9.5h16M8 5l2.7 4.5L12 19.5M16 5l-2.7 4.5" opacity="0.75"/>`,
+  // luxury: a brilliant-cut gem — its girdle, and the two facets that meet at the point
+  luxury: cut((p) => {
+    p.stroke(p.path([[4, 9.5], [8, 5], [16, 5], [20, 9.5], [12, 19.5]], true));
+    p.line([[4, 9.5], [20, 9.5]]);
+    p.line([[8.6, 9.5], [12, 19.5], [15.4, 9.5]]);
+  }),
   // food: a grain head on its stalk
   food: `<path ${STROKE} d="M12 20.5V7"/><path ${STROKE} d="m12 10-3.5-2.5M12 10l3.5-2.5M12 13.5 8.5 11M12 13.5l3.5-2.5M12 7 10.2 4M12 7l1.8-3" opacity="0.85"/>`,
   // med: a plain bold cross — the one glyph that is its symbol and nothing else

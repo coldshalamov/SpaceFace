@@ -1,6 +1,6 @@
 import { createMorphLabel } from './morphLabel.js';
 import { prefersReducedMotion } from './effectRuntime.js';
-import { factionIcon } from '../station/icons.js';
+import { crestSvg } from '../orrery/crests.js';
 
 export const CUE = Object.freeze({
   effect: 'commsTrace',
@@ -65,7 +65,7 @@ export function createCommsTrace(mountEl, opts = {}) {
     const next = String(factionId || DEFAULT_FACTION);
     if (next === lastFaction) return;
     lastFaction = next;
-    crest.innerHTML = factionIcon(next, 14) || factionIcon(DEFAULT_FACTION, 14) || '';
+    crest.innerHTML = crestSvg(next, 14) || crestSvg(DEFAULT_FACTION, 14) || '';
   }
 
   function setActive(on) {
