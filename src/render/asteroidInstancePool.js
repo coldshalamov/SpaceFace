@@ -108,12 +108,14 @@ export function collectAsteroidInstancePoolRoots(pool) {
   if (!pool || pool.disposed || !Array.isArray(pool.variants)) return [];
   const roots = [];
   for (const bucket of allBuckets(pool)) {
-    if (bucket && bucket.mesh && bucket.mesh.visible !== false && bucket.mesh.count > 0) {
-      roots.push(bucket.mesh);
-    }
+    // Dormant buckets are admission subjects too: count is still zero when the opening
+    // cook runs, but the first activation is a real bloom-scene draw. The leaf/pooled
+    // censuses decide what is drawable; hiding them here would defer exactly the
+    // SF_CommonRockInstances_v* / SF_KeyedAsteroidInstances_* links they must warm.
+    if (bucket && bucket.mesh) roots.push(bucket.mesh);
     // The outgoing batch bridging a growth is still a drawing pool root.
     const retiring = bucket && bucket.retiring && bucket.retiring.mesh;
-    if (retiring && retiring.visible !== false && retiring.count > 0) roots.push(retiring);
+    if (retiring) roots.push(retiring);
   }
   return roots;
 }
