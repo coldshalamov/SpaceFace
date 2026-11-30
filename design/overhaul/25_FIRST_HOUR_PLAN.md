@@ -43,6 +43,9 @@ gates, startup residency, instance pools, LOD) — four can hide the same object
 - A6 ☐ Flat white diamond pickups read as stickers — give them a body/light that belongs in the world.
 - A7 ☐ After A3: merge the overlapping draw gates toward one residency owner (doc 22 S4); delete what A3 makes dead.
 - A8 ☐ Adventure: run the same census in Helios (stations, traffic, freight) and fix pop-in there.
+- A9 ☐ Rocks that look broken (fresh-eyes): dark navy glassy see-through rocks, one black untextured blob, white
+  untextured cubes floating (crop-012-rocks.png, crop-010-ghostrock.png, P/012, P/014). Likely the bloom compile
+  guard's ~100 fallback draws per fight (last-proven material) and stand-in geometry — fixed by A3; verify on frames.
 
 ## B. Smooth: no hitches, one clock
 - B1 ◐ HITCH-AUDIT-1 (ember) — what is in the long frames (11–14 % of frames > 50 ms; 0–2/min > 100 ms) → top fixes.
@@ -66,6 +69,8 @@ gates, startup residency, instance pools, LOD) — four can hide the same object
   the fast one; warm the Swarm cast while the player sits on the title.
 - C3 ☐ The loading movie never hitches (R25) — verify on the owner's preset.
 - C4 ☐ Again → control ≤ 5 s, stable over five consecutive runs.
+- C5 ◐ FIRST-PICTURE-1 (ember): no second off-brand splash ("SPACE FLIGHT & EXPLORATION · PRESS ANY KEY"), no ring-
+  compass over wireframe, loading bar never parks at 88 % for 30 s, one arena name.
 
 ## D. Swarm, first fifteen minutes (the hook)
 - D1 ☐ Fresh-eyes findings from the first-hour footage review (folded in below when it reports).
@@ -78,12 +83,19 @@ gates, startup residency, instance pools, LOD) — four can hide the same object
 - D6 ☐ Shove / Bomb / Pin reworks accepted at real frame rate.
 - D7 ☐ Camera framing and player-ship findability at 50 bodies (the density test) — Foundry reads as flat blocks.
 - D8 ☐ Run over → Again → next run, five times: no leak, no stall, no stale state (wave-stock hold fix live).
+- D9 ◐ SWARM-SURVIVE-1 (wonder) — BLOCKER: newcomers die in 18–35 s on Easy (rim hits 150+ dmg at boost, shield
+  100→43 in 9 s idle, round 2 after 17 s).
+- D10 ☐ Teaching order: round 1 asks for the Line before a shot is fired; Wasps are 40 px slivers; F gave "NO BODY
+  AIMED" with the cursor on a Wasp. Shoot first, then the Line on something big.
 
 ## E. Adventure, first fifteen minutes
 - E1 ☐ ADV-ROUTE-1: "ALREADY HELD" label blocks "Latch the loose rock"; drive dock → first job → undock end to end.
 - E2 ☐ New Game → control time measured and cut.
 - E3 ☐ Dark wedge hides the stars at cruise boost (build_map M.7).
 - E4 ☐ Helios first look: station, traffic and freight all drawn on arrival (A8).
+- E5 ☐ ADV-PICTURE-1 (after ADV-ROUTE-1): opening is wide with a ~20 px ship beside an untextured blue pyramid; the
+  "RMB / F Latch" callout points at the station not the rock; a clip-art ringed planet hangs at ship scale and follows
+  you; the kill feed shows someone else's fight within 4 s (breaks calm start). Hitch hull shows noisy stripes in flight.
 
 ## F. Every screen and control
 - F1 ☐ Every first-hour popup at 1920×1080, 1280×720 and phone: fix MASKS/2-picks overlap, cargo third row cut.
@@ -92,15 +104,23 @@ gates, startup residency, instance pools, LOD) — four can hide the same object
 - F4 ☐ Controller walk through the first hour (title → Swarm run → Again; Adventure first job).
 - F5 ☐ Banned words and the ×10 distance-unit error out of the HUD.
 - F6 ☐ Settings defaults sane on the owner's laptop preset; nothing adapts at runtime (owner rule).
+- F7 ☑ Developer "Mark ]" pill and "Hitch recorded" toast hidden from players (ea51689a4f; opt-in flags).
+- F8 ☐ COMBAT-READ-1: rings (shield bubble around the player, red sphere on the Bruiser, cyan rims on canisters);
+  red "[■] Hull" hit-direction marks read as an enemy; text collisions (FLYBY card over labels, INCOMING over Bruiser,
+  round brief through Run Over); jargon ("NO BODY AIMED", "ALREADY HELD", "You Wasp Collision", "CRUSHING HIT 134");
+  boost trail 4–5× ship length hides your own ship.
 
 ## G. Look
 - G1 ☐ Arena stage lights must not force lit-shader recompiles on arena entry (verify; fix with A3).
 - G2 ☐ Fresh-eyes look defects (rings, stickers, cheap glows, empty frames) — folded in when the review reports.
+- G3 ☐ Arena reads unfinished: flat blocks, overexposed beige slabs near the camera, floor ends in a hard edge over
+  space; loading art (lit foundry, painted Helios) promises more than play shows. Pull power = purple spiral sticker;
+  flat yellow chevron bolts and full-screen purple streaks read as 2D.
 
 ## H. Stability
 - H1 ☐ Save/restore stall (test/worker-paused-save-completion); crash-safe autosave.
 - H2 ☐ Pre-commit check: generated ship manifests never land without their asset bytes (REVIEW-NIGHT-1 F1).
-- H3 ☐ Abandoned working-tree changes reviewed and landed or set aside (crest system, 2026-11-29).
+- H3 ☑ Abandoned crest system (2026-11-29) reviewed and landed (83219f6e4c).
 - H4 ☐ Review the large unreviewed landings (READY-RESERVE-1, POWERS-LOOK-1/2, ARENA-LOOK-1, TUNE-3, SWARM-RAMP).
 
 ## I. A repo agents can understand
@@ -128,5 +148,7 @@ preset, rounds 11–30 and new bosses, the rest of ASSET-COOK-2, economy screens
 shrink, giant-file splits, dependency upgrades, Pilot Tree remainder, Steam/release engineering.
 
 ## Log
+- 2026-11-30 09:10 fresh-eyes review folded in (A9, C5, D9, D10, E5, F7, F8, G3). Show-off list: title, Run Over
+  ("You made my room do the killing."), level-up cards, New Game screen, combat callouts ("That was his friend.").
 - 2026-11-30 08:40 plan written. Running: ONGLASS-1 (devin3), HITCH-AUDIT-1 + CLOCK-AUDIT-1 (ember), crest review,
   fresh-eyes footage review.
