@@ -11895,7 +11895,7 @@
       "priority": "P1",
       "file": "wholeships/last_argument.glb",
       "tris": 27652,
-      "bytes": 3130584,
+      "bytes": 4736312,
       "hooks": [
         "HOOK_DRIVE_CORE"
       ],
