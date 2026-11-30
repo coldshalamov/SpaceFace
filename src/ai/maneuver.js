@@ -1544,7 +1544,15 @@ function applyObstacleAvoidance(desired, self, contacts, intent, config, counter
   const selfMarginBase = Math.min(config.obstacleClearance, Math.max(6, selfRadius * 0.6)) + selfRadius;
   const movingMinSpeedSq = MOVING_BODY_MIN_SPEED * MOVING_BODY_MIN_SPEED;
   const seekTargetId = maneuverSeeksContact(intent.kind) ? intent.targetId : null;
+  // A closed level's fixed pieces are boxes (config.levelBox answers their footprint): avoid the
+  // surface point nearest the hull's next stretch of path, not a disc round the box's corners
+  // (a 250-WU conveyor as a disc sealed every lane of its bay).
+  const levelBox = typeof config.levelBox === 'function' ? config.levelBox : null;
+  const probe = Math.min(lookahead, 120);
+  const probeX = selfX + dirX * probe;
+  const probeZ = selfZ + dirZ * probe;
   let obstacle = null, nearest = Infinity, clearance = 0, lateral = 0, along = 0;
+  let obstacleX = 0, obstacleZ = 0;
   for (let i = 0; i < contacts.length; i++) {
     const contact = contacts[i];
     if (counters) countContactVisit(counters, counterMode);
@@ -1557,7 +1565,16 @@ function applyObstacleAvoidance(desired, self, contacts, intent, config, counter
     // past the target (D38). Dead hulks still count as cover.
     if (kind === ContactKind.SHIP && contact.alive !== false) continue;
     // Reject contacts behind the ship before checking velocity/radius (~50% culled in 4 flops).
-    const dx = contact.pos.x - selfX, dz = contact.pos.z - selfZ;
+    let cx = contact.pos.x, cz = contact.pos.z, boxRadius = -1;
+    if (levelBox) {
+      const box = levelBox(contact.id);
+      if (box) {
+        cx = Math.max(box.x - box.hx, Math.min(box.x + box.hx, probeX));
+        cz = Math.max(box.z - box.hz, Math.min(box.z + box.hz, probeZ));
+        boxRadius = 4;
+      }
+    }
+    const dx = cx - selfX, dz = cz - selfZ;
     const ahead = dx * dirX + dz * dirZ;
     if (ahead < 0) continue;
     // A thrown body is not cover: a hazard moving at the thrown-body floor is dodged, not steered around.
@@ -1573,11 +1590,12 @@ function applyObstacleAvoidance(desired, self, contacts, intent, config, counter
     if (seekTargetId != null && contact.id === seekTargetId) continue;
     const across = -dx * dirZ + dz * dirX;
     // Leave real hull clearance without sealing every authored choke with a 55-WU halo.
-    const margin = selfMarginBase + bodyRadius(contact);
+    const margin = selfMarginBase + (boxRadius >= 0 ? boxRadius : bodyRadius(contact));
     if (ahead > lookahead + margin || Math.abs(across) >= margin) continue;
     const entry = ahead - Math.sqrt(Math.max(0, margin * margin - across * across));
     if (entry >= nearest) continue;
     obstacle = contact; nearest = entry; clearance = margin; lateral = across; along = ahead;
+    obstacleX = cx; obstacleZ = cz;
   }
   if (!obstacle) return desired;
   // A two-unit nudge cannot alter a 600-unit seek vector. More importantly, tracked
@@ -1586,8 +1604,8 @@ function applyObstacleAvoidance(desired, self, contacts, intent, config, counter
   const side = Math.abs(lateral) > 1 ? -Math.sign(lateral)
     : (hashUnit(0, self.id, obstacle.id, 'rock_pass') < 0.5 ? -1 : 1);
   const point = {
-    x: obstacle.pos.x - dir.x * clearance * 0.4 - dir.z * side * clearance * 1.25,
-    z: obstacle.pos.z - dir.z * clearance * 0.4 + dir.x * side * clearance * 1.25,
+    x: obstacleX - dir.x * clearance * 0.4 - dir.z * side * clearance * 1.25,
+    z: obstacleZ - dir.z * clearance * 0.4 + dir.x * side * clearance * 1.25,
   };
   const route = unit2(point.x - self.pos.x, point.z - self.pos.z);
   const committedContact = intent && intent.contactRun === true && intent.committedRun === true;

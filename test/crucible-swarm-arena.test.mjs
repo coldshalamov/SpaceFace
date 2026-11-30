@@ -143,8 +143,10 @@ test('a swarm wave installs a real debris field, not three landmarks', () => {
   const field = rocks(h);
   // "About fourteen": placement is a seeded search in a deliberately crowded band, so it can come
   // up one short. What must never happen is a silently thin arena. The wave-1 ladder tier adds
-  // its authored opening pocket (up to five pebbles) on top of the seeded field.
-  assert.ok(field.length >= TIER1.target - 1, `field is dense (${field.length})`);
+  // its authored opening pocket (up to five pebbles) on top of the seeded field. FOUNDRY-HALL-1:
+  // the round-one gatehouse stands in the band beside the start pocket, so the search there can
+  // come up two short.
+  assert.ok(field.length >= TIER1.target - 2, `field is dense (${field.length})`);
   assert.ok(field.length <= TIER1.target + 5);
   // terrainAnchors caps at three rocks and refuses to add any when two are present. This is the
   // whole reason this system exists, so assert the difference outright.

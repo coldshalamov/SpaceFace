@@ -427,7 +427,7 @@ export function createTacticalAISystem({
     trace: config.trace === undefined ? defaultTraceConfig() : config.trace,
     freezeResults: config.freezeResults === undefined ? false : config.freezeResults,
     // FOUNDRY-HALL-1: production hulls route through a closed level's partition gaps.
-    ...(productionPortDefaults ? { maneuver: { ...(config.maneuver || {}), levelRoute } } : {}),
+    ...(productionPortDefaults ? { maneuver: { ...(config.maneuver || {}), levelRoute, levelBox } } : {}),
   };
   // The live run's closed level, if it has one: a pursuer whose straight line to its goal runs
   // into a partition steers for the gap that makes the shortest path (pure geometry, no RNG).
@@ -435,6 +435,19 @@ export function createTacticalAISystem({
     const live = ctxRef && ctxRef.state;
     const hall = live ? activeFoundryHall(live) : null;
     return hall ? foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) : false;
+  }
+  // A closed level's fixed piece by id: its axis-aligned footprint (shared scratch, read at once).
+  const levelBoxScratch = { x: 0, z: 0, hx: 0, hz: 0 };
+  function levelBox(id) {
+    const live = ctxRef && ctxRef.state;
+    const entity = live && live.entities && id != null ? live.entities.get(id) : null;
+    const box = entity && entity.data && entity.data.foundryHallBox;
+    if (!box || !entity.pos) return null;
+    levelBoxScratch.x = entity.pos.x;
+    levelBoxScratch.z = entity.pos.z;
+    levelBoxScratch.hx = box.hx;
+    levelBoxScratch.hz = box.hz;
+    return levelBoxScratch;
   }
   // Round one's gatehouse hold in a closed level (src/systems/foundryGate.js).
   function levelHold(entity, out) {

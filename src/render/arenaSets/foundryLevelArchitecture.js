@@ -9,7 +9,7 @@
 
 import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_FREIGHT_LANE_Z, FOUNDRY_FREIGHT_STRIP_HALF, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
-  FOUNDRY_BAYS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_PARTITION_GAPS, FOUNDRY_PARTITION_X,
+  FOUNDRY_BAYS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_PARTITION_GAPS, FOUNDRY_PARTITION_X,
   FOUNDRY_RACK_PITCH, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y, planFoundryHall,
 } from '../../data/foundryHall.js';
 
@@ -220,30 +220,31 @@ function gatehouseRows(rows, lamps, hot) {
   const h = top - FLOOR - 0.35;
   const cy = FLOOR + h / 2;
   const w = g.wall;
-  // Outer walls (north, south, east) and the two jambs either side of the door.
+  const out = -g.dir; // the door's outward normal (x)
+  // Outer walls (the two long sides and the back) and the two jambs either side of the door.
   rows.push([g.x, cy, g.z - g.hz + w / 2, g.hx * 2, h, w, LEVEL_COLORS.wall]);
   rows.push([g.x, cy, g.z + g.hz - w / 2, g.hx * 2, h, w, LEVEL_COLORS.wall]);
-  rows.push([g.x + g.hx - w / 2, cy, g.z, w, h, g.hz * 2 - 2 * w, LEVEL_COLORS.wall]);
+  rows.push([FOUNDRY_GATE_BACK_X - g.dir * w / 2, cy, g.z, w, h, g.hz * 2 - 2 * w, LEVEL_COLORS.wall]);
   const jamb = g.hz - g.doorHalfWidth;
   for (const s of [-1, 1]) {
     // A hair lower than the walls they butt against (no shared top plane where they meet).
-    rows.push([FOUNDRY_GATE_FACE_X + w / 2, cy - 0.15, g.z + s * (g.doorHalfWidth + jamb / 2), w, h - 0.3, jamb, LEVEL_COLORS.wallDark]);
+    rows.push([FOUNDRY_GATE_FACE_X + g.dir * w / 2, cy - 0.15, g.z + s * (g.doorHalfWidth + jamb / 2), w, h - 0.3, jamb, LEVEL_COLORS.wallDark]);
   }
   // The roof (proud of the wall tops), its hazard edge and ribs: the bay below stays hidden.
   rows.push([g.x, top + 1.6, g.z, g.hx * 2 + 6, 3, g.hz * 2 + 6, LEVEL_COLORS.wallDark]);
-  rows.push([g.x - g.hx - 1.5, top + 1.9, g.z, 4, 3.2, g.hz * 2 + 8, LEVEL_COLORS.hazard]);
-  for (let t = -g.hz + 20; t <= g.hz - 20; t += 40) rows.push([g.x + 6, top + 3.6, g.z + t, g.hx * 2 - 24, 1.2, 6, LEVEL_COLORS.rib]);
-  // Buttresses on the outer corners and a hazard kick band round the walls.
+  rows.push([FOUNDRY_GATE_FACE_X + out * 1.5, top + 1.9, g.z, 4, 3.2, g.hz * 2 + 8, LEVEL_COLORS.hazard]);
+  for (let t = -g.hz + 20; t <= g.hz - 20; t += 40) rows.push([g.x - out * 6, top + 3.6, g.z + t, g.hx * 2 - 24, 1.2, 6, LEVEL_COLORS.rib]);
+  // Buttresses on the back corners and a hazard kick band round the walls.
   for (const sz of [-1, 1]) {
-    rows.push([g.x + g.hx + 3, FLOOR + (top + 6 - FLOOR) / 2, g.z + sz * (g.hz - 12), 8, top + 6 - FLOOR, 18, LEVEL_COLORS.buttress]);
+    rows.push([FOUNDRY_GATE_BACK_X + g.dir * 3, FLOOR + (top + 6 - FLOOR) / 2, g.z + sz * (g.hz - 12), 8, top + 6 - FLOOR, 18, LEVEL_COLORS.buttress]);
   }
   rows.push([g.x, FLOOR + 4, g.z - g.hz - 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.hazard]);
   rows.push([g.x, FLOOR + 4, g.z + g.hz + 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.hazard]);
   // The lift sign over the door and lamps along the roof edge.
-  lamps.push([FOUNDRY_GATE_FACE_X - 3, top + 4.2, g.z, 3, 3, g.doorHalfWidth * 1.4]);
-  for (const sz of [-1, 1]) lamps.push([FOUNDRY_GATE_FACE_X - 2, top + 2.2, g.z + sz * (g.hz - 6), 5, 2, 5]);
+  lamps.push([FOUNDRY_GATE_FACE_X + out * 3, top + 4.2, g.z, 3, 3, g.doorHalfWidth * 1.4]);
+  for (const sz of [-1, 1]) lamps.push([FOUNDRY_GATE_FACE_X + out * 2, top + 2.2, g.z + sz * (g.hz - 6), 5, 2, 5]);
   // The lift shaft's glow at the back of the bay (under the roof; seen through the open door).
-  hot.push([g.x + g.hx - w - 1, FLOOR + 10, g.z, 1.2, 18, g.doorHalfWidth * 1.4]);
+  hot.push([FOUNDRY_GATE_BACK_X - g.dir * (w + 1), FLOOR + 10, g.z, 1.2, 18, g.doorHalfWidth * 1.4]);
 }
 
 /** Door rows: posts and a striped lintel (static); the dark opening; leaf and lamp seats (dynamic). */
@@ -265,6 +266,7 @@ function doorRows(door, rows, openings) {
   for (const s of [-1, 1]) box(s * (w + 5), FLOOR + (h + 0.4) / 2, 4, 10, h + 0.4, 8, LEVEL_COLORS.wallDark);
   box(0, top - 3.6, 4, w * 2 + 20, 8.8, 9, LEVEL_COLORS.hazard);
   for (let i = -3; i <= 3; i++) box(i * (w * 2 + 20) / 7, top - 3.6, 8.8, 6, 8.2, 0.6, LEVEL_COLORS.hazardDark);
+  if (door.opening === true) return;
   openings.push(alongX
     ? [x + nx * 1.2, FLOOR + (h - 8) / 2, z + nz * 1.2, w * 2, h - 8, 1.6, LEVEL_COLORS.opening]
     : [x + nx * 1.2, FLOOR + (h - 8) / 2, z + nz * 1.2, 1.6, h - 8, w * 2, LEVEL_COLORS.opening]);
@@ -276,21 +278,21 @@ function outsideRows(rows, lamps) {
   const south = HZ + 2 * D;
   const west = -(HX + 2 * D);
   const east = HX + 2 * D;
-  // North: the far wall the camera looks at — tall structure behind it.
+  // South: the far wall the camera looks at (+z is screen up) — tall structure behind it.
   for (let x = -HX; x <= HX; x += 260) {
-    rows.push([x, FLOOR + 75, north - 30, 40, 150, 60, LEVEL_COLORS.buttress]);
-    rows.push([x, FLOOR + 152, north - 30, 52, 6, 70, LEVEL_COLORS.wallDark]);
+    rows.push([x, FLOOR + 75, south + 30, 40, 150, 60, LEVEL_COLORS.buttress]);
+    rows.push([x, FLOOR + 152, south + 30, 52, 6, 70, LEVEL_COLORS.wallDark]);
   }
-  rows.push([0, FLOOR + 58, north - 72, 2 * HX + 200, 9, 9, LEVEL_COLORS.pipe]);
-  rows.push([0, FLOOR + 80, north - 84, 2 * HX + 200, 12, 12, LEVEL_COLORS.pipe]);
-  rows.push([0, FOUNDRY_WALL_TOP_Y.north + 14, north + D, 2 * HX + 2 * D, 3, 26, LEVEL_COLORS.grate]);
-  for (let x = -HX; x <= HX; x += 90) rows.push([x, FOUNDRY_WALL_TOP_Y.north + 20, north + D + 12, 2, 12, 2, LEVEL_COLORS.rail]);
-  rows.push([0, FOUNDRY_WALL_TOP_Y.north + 26, north + D + 12, 2 * HX + 2 * D, 2, 2, LEVEL_COLORS.rail]);
-  rows.push([0, FLOOR + 170, north - 150, 2 * HX + 600, 14, 22, LEVEL_COLORS.wallDark]);
-  rows.push([0, FLOOR + 170, north - 230, 2 * HX + 600, 14, 22, LEVEL_COLORS.wallDark]);
+  rows.push([0, FLOOR + 58, south + 72, 2 * HX + 200, 9, 9, LEVEL_COLORS.pipe]);
+  rows.push([0, FLOOR + 80, south + 84, 2 * HX + 200, 12, 12, LEVEL_COLORS.pipe]);
+  rows.push([0, FOUNDRY_WALL_TOP_Y.south + 14, south - D, 2 * HX + 2 * D, 3, 26, LEVEL_COLORS.grate]);
+  for (let x = -HX; x <= HX; x += 90) rows.push([x, FOUNDRY_WALL_TOP_Y.south + 20, south - D - 12, 2, 12, 2, LEVEL_COLORS.rail]);
+  rows.push([0, FOUNDRY_WALL_TOP_Y.south + 26, south - D - 12, 2 * HX + 2 * D, 2, 2, LEVEL_COLORS.rail]);
+  rows.push([0, FLOOR + 170, south + 150, 2 * HX + 600, 14, 22, LEVEL_COLORS.wallDark]);
+  rows.push([0, FLOOR + 170, south + 230, 2 * HX + 600, 14, 22, LEVEL_COLORS.wallDark]);
   for (const x of [-1500, 400, 1900]) {
-    rows.push([x, FLOOR + 160, north - 190, 70, 18, 110, LEVEL_COLORS.hazard]);
-    lamps.push([x, FLOOR + 150, north - 190, 30, 2, 8]);
+    rows.push([x, FLOOR + 160, south + 190, 70, 18, 110, LEVEL_COLORS.hazard]);
+    lamps.push([x, FLOOR + 150, south + 190, 30, 2, 8]);
   }
   // Sides: buttresses and a pipe run along each long wall.
   for (const sx of [west, east]) {
@@ -302,11 +304,11 @@ function outsideRows(rows, lamps) {
     rows.push([sx + dir * 70, FLOOR + 46, 0, 9, 9, 2 * HZ + 200, LEVEL_COLORS.pipe]);
     rows.push([sx + dir * 90, FLOOR + 62, 0, 12, 12, 2 * HZ + 200, LEVEL_COLORS.pipe]);
   }
-  // South (camera side): only a low gutter near the bulwark; tall tanks well beyond it.
-  rows.push([0, FLOOR + 1, south + 40, 2 * HX + 400, 2, 50, LEVEL_COLORS.grate]);
+  // North (camera side): only a low gutter past the bulwark; tall tanks well beyond it.
+  rows.push([0, FLOOR + 1, north - 40, 2 * HX + 400, 2, 50, LEVEL_COLORS.grate]);
   for (let x = -HX + 200; x <= HX - 200; x += 600) {
-    rows.push([x, FLOOR + 50, south + 260, 120, 100, 120, LEVEL_COLORS.tank]);
-    rows.push([x, FLOOR + 102, south + 260, 100, 4, 100, LEVEL_COLORS.cap]);
+    rows.push([x, FLOOR + 50, north - 260, 120, 100, 120, LEVEL_COLORS.tank]);
+    rows.push([x, FLOOR + 102, north - 260, 100, 4, 100, LEVEL_COLORS.cap]);
   }
 }
 
@@ -487,8 +489,8 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
   outsideRows(blocks, lamps);
   freightRows(blocks);
   hearthRows(blocks, hot);
-  // Wall lamps over the main floor and wings: lit fixtures every 300 along the north wall top.
-  for (let x = -HX + 150; x < HX; x += 300) lamps.push([x, FOUNDRY_WALL_TOP_Y.north + 1, -(HZ + D), 18, 2, 5]);
+  // Wall lamps over the main floor and wings: lit fixtures every 300 along the far (south) wall top.
+  for (let x = -HX + 150; x < HX; x += 300) lamps.push([x, FOUNDRY_WALL_TOP_Y.south + 1, HZ + D, 18, 2, 5]);
   for (const sx of [-1, 1]) for (let z = -HZ + 250; z < HZ; z += 500) {
     lamps.push([sx * (HX + D), FOUNDRY_WALL_TOP_Y.east + 1, z, 5, 2, 18]);
     lamps.push([sx * FOUNDRY_PARTITION_X, FOUNDRY_WALL_TOP_Y.partition + 1, z, 5, 2, 18]);

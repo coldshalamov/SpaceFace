@@ -11,8 +11,9 @@
 // (swarmSafety) seats packs at its doors, the debris owner keeps loose mass inside it, and the
 // render set draws the same numbers.
 //
-// Frame: hall-local x runs east, z runs south (screen down — the chase camera looks north and
-// never yaws). The interior is the rectangle |x| <= HALF_X, |z| <= HALF_Z.
+// Frame: hall-local x and z. The chase camera sits on the -z ("north") side, tilted ~60 degrees
+// and never yaws, so +z ("south") is screen UP (the far side) and +x is screen LEFT. The north wall
+// is the near, camera-side wall; the south wall, with the freight line, is the far wall. The interior is the rectangle |x| <= HALF_X, |z| <= HALF_Z.
 
 import { foundryPlateShape } from './foundryPlate.js';
 import { SWARM_FLOOR_PLANS } from './swarmFloor.js';
@@ -29,12 +30,13 @@ export const FOUNDRY_WALL_MAX_HALF_WIDTH = 160;
 /** Pieces overlap by this much at every joint so no fast body finds a seam. */
 const JOINT_OVERLAP = 2;
 /**
- * Visible wall tops (world y). Walls the camera looks along or at from the front stand tall; any
- * wall running east-west inside or on the near (south) side is a cut-away bulwark, because the
- * chase camera is tilted ~60 degrees, looks north and never yaws: a tall wall there would bury a
- * ship flying just north of it. FLOOR-GRAVITY-1 sizes its wall colliders off these.
+ * Visible wall tops (world y). The far (south) wall the camera looks at stands tall; the near
+ * (north) wall is a low bulwark, because the chase camera sits on the north side tilted ~60
+ * degrees and never yaws: a tall wall there would bury a ship flying just inside it. Side walls
+ * and partitions run along the view and stand tall. FLOOR-GRAVITY-1 sizes its wall colliders
+ * off these (and may raise invisible collider tops; these are the visible ones).
  */
-export const FOUNDRY_WALL_TOP_Y = Object.freeze({ north: 52, east: 44, west: 44, south: 6, partition: 44 });
+export const FOUNDRY_WALL_TOP_Y = Object.freeze({ north: 14, east: 44, west: 44, south: 52, partition: 44 });
 /** Where the pilot stands at run start, hall-local: on the main floor, south of the furnace hearth. */
 export const FOUNDRY_HALL_START = Object.freeze({ x: 0, z: 260 });
 /** The freight line runs west to east near the south wall, through tunnels in both side walls. */
@@ -223,12 +225,15 @@ function planDoors(at) {
 // ---- the gatehouse: round one's door, on camera -------------------------------------------------
 //
 // Owner (2026-11-30): round one's "Doors Open" happens ON camera. A roofed lift house stands on
-// the main floor just east of the start pocket with one big blast door facing the pilot; round
+// the main floor just screen-right (-x) of the start pocket, clear of the left-hand HUD, with one
+// big blast door facing the pilot; round
 // one's pack is lifted into its bay, the door's lamps spin up, it grinds open and the pack pours
 // out, holding just inside the room until the pilot acts. Later rounds use the perimeter doors.
-// Hall-local: the door face is FOUNDRY_GATEHOUSE.faceX east of the start pocket's centre line.
+// Hall-local. `dir` is the side the gatehouse stands on (-1: -x, screen right); its door faces
+// back toward the start pocket.
 export const FOUNDRY_GATEHOUSE = Object.freeze({
-  x: FOUNDRY_HALL_START.x + 360,
+  dir: -1,
+  x: FOUNDRY_HALL_START.x - 360,
   z: FOUNDRY_HALL_START.z,
   hx: 60,
   hz: 90,
@@ -237,7 +242,9 @@ export const FOUNDRY_GATEHOUSE = Object.freeze({
   doorHalfWidth: 72,
 });
 /** The gatehouse door's room-side face (hall-local x). */
-export const FOUNDRY_GATE_FACE_X = FOUNDRY_GATEHOUSE.x - FOUNDRY_GATEHOUSE.hx;
+export const FOUNDRY_GATE_FACE_X = FOUNDRY_GATEHOUSE.x - FOUNDRY_GATEHOUSE.dir * FOUNDRY_GATEHOUSE.hx;
+/** The gatehouse's back wall line (hall-local x of its outer face). */
+export const FOUNDRY_GATE_BACK_X = FOUNDRY_GATEHOUSE.x + FOUNDRY_GATEHOUSE.dir * FOUNDRY_GATEHOUSE.hx;
 export const FOUNDRY_GATE_DOOR_ID = 'door_gate';
 /** A blast door's warning lamps spin up this long, then its leaves grind open over the next. */
 export const FOUNDRY_GATE_LAMP_S = 1.0;
@@ -275,9 +282,9 @@ function planGatehouse(at) {
   const solids = [
     gatehouseBlock('foundry_gatehouse_n', { x: g.x, z: g.z - g.hz + w }, g.hx, w, at),
     gatehouseBlock('foundry_gatehouse_s', { x: g.x, z: g.z + g.hz - w }, g.hx, w, at),
-    gatehouseBlock('foundry_gatehouse_e', { x: g.x + g.hx - w, z: g.z }, w, g.hz - g.wall, at),
-    gatehouseBlock('foundry_gatehouse_jamb_n', { x: FOUNDRY_GATE_FACE_X + w, z: g.z - g.doorHalfWidth - jamb }, w, jamb, at),
-    gatehouseBlock('foundry_gatehouse_jamb_s', { x: FOUNDRY_GATE_FACE_X + w, z: g.z + g.doorHalfWidth + jamb }, w, jamb, at),
+    gatehouseBlock('foundry_gatehouse_back', { x: FOUNDRY_GATE_BACK_X - g.dir * w, z: g.z }, w, g.hz - g.wall, at),
+    gatehouseBlock('foundry_gatehouse_jamb_n', { x: FOUNDRY_GATE_FACE_X + g.dir * w, z: g.z - g.doorHalfWidth - jamb }, w, jamb, at),
+    gatehouseBlock('foundry_gatehouse_jamb_s', { x: FOUNDRY_GATE_FACE_X + g.dir * w, z: g.z + g.doorHalfWidth + jamb }, w, jamb, at),
   ];
   const local = { x: FOUNDRY_GATE_FACE_X, z: g.z };
   const door = Object.freeze({
@@ -285,7 +292,7 @@ function planGatehouse(at) {
     side: 'gatehouse',
     opening: true,
     halfWidth: g.doorHalfWidth,
-    normal: Object.freeze({ x: -1, z: 0 }),
+    normal: Object.freeze({ x: -g.dir, z: 0 }),
     along: Object.freeze({ x: 0, z: 1 }),
     local: Object.freeze(local),
     pos: Object.freeze({ x: at.x + local.x, z: at.z + local.z }),
@@ -608,8 +615,9 @@ export function foundryGatehouseBay(hall, x, z, radius = 0) {
   const r = Math.max(0, Number(radius) || 0);
   const lx = x - hall.at.x;
   const lz = z - hall.at.z;
-  return lx >= FOUNDRY_GATE_FACE_X + g.wall + r && lx <= g.x + g.hx - g.wall - r
-    && Math.abs(lz - g.z) <= g.hz - g.wall - r;
+  const lo = Math.min(FOUNDRY_GATE_FACE_X, FOUNDRY_GATE_BACK_X) + g.wall + r;
+  const hi = Math.max(FOUNDRY_GATE_FACE_X, FOUNDRY_GATE_BACK_X) - g.wall - r;
+  return lx >= lo && lx <= hi && Math.abs(lz - g.z) <= g.hz - g.wall - r;
 }
 
 /** Doors nearer than this read as "just off the edge of the fight"; beyond it, distance costs. */

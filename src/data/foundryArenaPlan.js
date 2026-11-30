@@ -1,6 +1,7 @@
 import { mulberry32 } from '../core/rng.js';
 import { CRUSHER_CYCLE } from './arenaModuleLibrary.js';
 import { foundryPlateShape } from './foundryPlate.js';
+import { FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X } from './foundryHall.js';
 import { gateBearing } from './swarmArenaLayout.js';
 
 const TAU = Math.PI * 2;
@@ -64,13 +65,28 @@ export const FOUNDRY_CRUSHER_WAVE_PERIOD = 10;
 const FOUNDRY_CRUSHER_MOUTH_WU = 330;
 const FOUNDRY_CRUSHER_ANVIL_WU = 366;
 
+/** True when hall-local (x, z) is on the gatehouse or in its door's apron (plate radius padded). */
+function onGatehouseApron(x, z) {
+  const g = FOUNDRY_GATEHOUSE;
+  const pad = 70;
+  const lo = Math.min(g.x - g.hx, FOUNDRY_GATE_FACE_X - g.dir * 150) - pad;
+  const hi = Math.max(g.x + g.hx, FOUNDRY_GATE_FACE_X - g.dir * 150) + pad;
+  return x >= lo && x <= hi && Math.abs(z - g.z) <= g.hz + pad;
+}
+
 export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hall = null }) {
   const rng = mulberry32((arenaStreamSeed(seed, wave) ^ FOUNDRY_TOY_SALT) >>> 0);
   const toys = [];
   for (let i = 0; i < 3; i++) {
-    const bearing = spin + (i / 3) * TAU + (rng() - 0.5) * 0.5;
+    let bearing = spin + (i / 3) * TAU + (rng() - 0.5) * 0.5;
     const distance = 240 + rng() * 70;
-    const pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
+    let pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
+    // FOUNDRY-HALL-1: in the closed level a plate never stands on the gatehouse or in the mouth
+    // round one pours out of; it swings a sixth of a turn round the room instead (no extra RNG).
+    for (let k = 0; hall && k < 5 && onGatehouseApron(pos.x - at.x, pos.z - at.z); k++) {
+      bearing += TAU / 6;
+      pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
+    }
     const length = Math.hypot(pos.x - at.x, pos.z - at.z) || 1;
     toys.push({
       id: `foundry_plate_${i + 1}`,

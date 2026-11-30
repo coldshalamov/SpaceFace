@@ -40,16 +40,17 @@ const CONVEYORS = [-1, 1].map(side => ({
   x: side * 1525, z: -60, yaw: Math.PI / 2, fit: BELT_LENGTH,
   y: FOUNDRY_DECK_Y - BELT_HEIGHT + 1, height: BELT_HEIGHT,
 }));
-// Tall authored machinery stands past the north wall, where the camera sees it over the wall.
+// Tall authored machinery stands past the far (south) wall, where the camera sees it over the
+// wall (the camera sits on the north side: +z is screen up).
 const RACKS = [
-  { x: -2250, z: -(FOUNDRY_HALL_HALF_Z + 150), yaw: 0, fit: 91 },
-  { x: -950, z: -(FOUNDRY_HALL_HALF_Z + 160), yaw: 0, fit: 91 },
-  { x: 1150, z: -(FOUNDRY_HALL_HALF_Z + 150), yaw: 0, fit: 91 },
-  { x: 2300, z: -(FOUNDRY_HALL_HALF_Z + 160), yaw: 0, fit: 91 },
+  { x: -2250, z: FOUNDRY_HALL_HALF_Z + 150, yaw: Math.PI, fit: 91 },
+  { x: -950, z: FOUNDRY_HALL_HALF_Z + 160, yaw: Math.PI, fit: 91 },
+  { x: 1150, z: FOUNDRY_HALL_HALF_Z + 150, yaw: Math.PI, fit: 91 },
+  { x: 2300, z: FOUNDRY_HALL_HALF_Z + 160, yaw: Math.PI, fit: 91 },
 ];
 const GANTRIES = [
-  { x: -300, z: -(FOUNDRY_HALL_HALF_Z + 175), yaw: 0, fit: 95 },
-  { x: 1750, z: -(FOUNDRY_HALL_HALF_Z + 175), yaw: Math.PI, fit: 95 },
+  { x: -300, z: FOUNDRY_HALL_HALF_Z + 175, yaw: Math.PI, fit: 95 },
+  { x: 1750, z: FOUNDRY_HALL_HALF_Z + 175, yaw: 0, fit: 95 },
 ];
 // Hall-local seat of every hall piece, so the set finds the hall's centre from any live piece.
 const HALL_LOCAL = new Map(FOUNDRY_LEVEL_PLAN.solids.map(toy => [toy.id, toy.local]));
@@ -805,26 +806,28 @@ export function createFoundrySet(scene, {
     ['place_conveyor_truss', CONVEYORS, 'Foundry conveyor truss', STATIC_PROP_LOD],
     ['place_container_rack', RACKS, 'Foundry panel racks', STATIC_PROP_LOD],
     ['place_maintenance_gantry', GANTRIES, 'Foundry maintenance gantries', STATIC_PROP_LOD],
-    // The bays' authored machines (racks, gantries, conveyor trusses), at the camera's LOD: dozens
-    // of them merge into the same few per-material draws as the pieces above.
-    ['place_container_rack', LEVEL_ROWS.props.racks, 'Foundry bay racks', LEVEL_PROP_LOD],
-    ['place_maintenance_gantry', LEVEL_ROWS.props.gantries, 'Foundry bay gantries', LEVEL_PROP_LOD],
-    ['place_conveyor_truss', LEVEL_ROWS.props.trusses, 'Foundry bay conveyors', LEVEL_PROP_LOD],
+    // The bays' authored machines (racks, gantries, conveyor trusses), at the camera's LOD, drawn
+    // INSTANCED: one draw per prop primitive for all of them. (Merging them into the static chunk
+    // pool failed whenever the package had released its CPU arrays, which left every primitive of
+    // every placement a mesh of its own: +110 draw calls on the gate fight.)
+    ['place_container_rack', LEVEL_ROWS.props.racks, 'Foundry bay racks', LEVEL_PROP_LOD, true],
+    ['place_maintenance_gantry', LEVEL_ROWS.props.gantries, 'Foundry bay gantries', LEVEL_PROP_LOD, true],
+    ['place_conveyor_truss', LEVEL_ROWS.props.trusses, 'Foundry bay conveyors', LEVEL_PROP_LOD, true],
     ['place_cargo_pod_standard', CONVEYORS.flatMap(belt => Array.from({ length: CRATES_PER_BELT }, () =>
       ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + 1, yaw: belt.yaw, fit: 12 }))), 'Foundry cargo', STATIC_PROP_LOD],
   ];
-  const propsReady = renderer ? Promise.all(jobs.map(async ([file, placements, name, preferredLod]) => {
+  const propsReady = renderer ? Promise.all(jobs.map(async ([file, placements, name, preferredLod, instanced = false]) => {
     const record = await loadPart(`${assetRoot}${file}.glb`, {
       renderer, slot: 'place', optional: !requireAuthoredProps, signal,
       residencyOwner: owner, isResidencyOwnerActive: active,
     });
-    return { record, placements, name, preferredLod };
+    return { record, placements, name, preferredLod, instanced };
   })).then((loaded) => {
     if (!active()) return;
     const staticChunks = [];
-    for (const { record, placements, name, preferredLod } of loaded) {
+    for (const { record, placements, name, preferredLod, instanced } of loaded) {
       const mounted = record?.primitives?.length
-        && mountPart(root, record, placements, name, cargo, own, staticChunks, preferredLod, cheapMat);
+        && mountPart(root, record, placements, name, cargo, own, instanced ? null : staticChunks, preferredLod, cheapMat);
       if (requireAuthoredProps && !mounted) throw new Error(`${name} did not mount authored geometry`);
     }
     if (staticChunks.length > 0) mountStaticChunksMerged(root, staticChunks, own, cheapMat);
