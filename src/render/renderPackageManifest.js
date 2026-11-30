@@ -1908,7 +1908,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.kilnback",
-    "expectedContentHash": "2284dc2cd7d9c69374c41c6e77cfbd04d643587aed4f4b08398db102be49db2f",
+    "expectedContentHash": "5fffe2c054e48949509ccd5919949a528bbbaf18850300efe2c39da848a89b2a",
     "key": "kilnback",
     "metadataUrl": "assets/ships/release/render-packages/kilnback/render-package.json",
     "runtimeAssetId": "SF_SHIP_KILNBACK",
@@ -1948,7 +1948,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.kilnback-lod1",
-    "expectedContentHash": "d03cac16cbc4d49569c20746089c31b511fda1cbecfdadc8574d6869d3a602df",
+    "expectedContentHash": "9df65a2949ad19b036284aeff92215b384d133a83711e7e7b34599a624c016fa",
     "key": "kilnback-lod1",
     "metadataUrl": "assets/ships/release/render-packages/kilnback-lod1/render-package.json",
     "runtimeAssetId": "SF_SHIP_KILNBACK",
@@ -1958,7 +1958,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.kilnback-lod2",
-    "expectedContentHash": "5d114573b2b0a846d04d7d274c6e3f516287640512a528d572cf2e67e8f6aa85",
+    "expectedContentHash": "c485ba4b9dc6f4986f2292e3ebfa540bb7530c102352a9179c2761c82f5a3a03",
     "key": "kilnback-lod2",
     "metadataUrl": "assets/ships/release/render-packages/kilnback-lod2/render-package.json",
     "runtimeAssetId": "SF_SHIP_KILNBACK",
