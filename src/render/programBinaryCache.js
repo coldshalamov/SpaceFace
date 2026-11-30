@@ -17,12 +17,17 @@ const programShaders = new WeakMap();
 
 // Persisted layer (boot lane, wave-1): MEMORY alone makes every cold boot replay the
 // opening-cohort links at full cost. Binaries persist to IndexedDB keyed by fnv1a(salted
-// shader sources) under a bounded ~4MB LRU, so a repeat boot on the same renderer+driver
-// replays the warm set at ~free. Hydration is async — links racing it miss the cache and
-// backfill it at harvest — but the bulk of the opening cohort lands after the ~ms read.
+// shader sources) under a bounded LRU, so a repeat boot on the same renderer+driver replays
+// the warm set at ~free. LOAD-1: the opening cohort issues ~300 programs per launch (a
+// Foundry cook mints 278 + the stock's palette variants), and 4 MB held only a fraction of
+// them — the LRU evicted the opening set while its own boot was still backfilling it. 32 MB
+// holds a full opening cohort with room for the next sector; the cap is still a cap (binaries
+// are per driver, so a stale set is dead weight, never a wrong program). Hydration is async —
+// links racing it miss the cache and backfill it at harvest — but the bulk of the opening
+// cohort lands after the ~ms read.
 const IDB_DB = 'spaceface-program-binaries';
 const IDB_STORE = 'binaries';
-const IDB_MAX_BYTES = 4 * 1024 * 1024;
+const IDB_MAX_BYTES = 32 * 1024 * 1024;
 const idbMeta = new Map(); // key -> { t, size }
 let idbBytes = 0;
 let idbDb = null;

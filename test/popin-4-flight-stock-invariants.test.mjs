@@ -174,6 +174,19 @@ test('run:waveStockHold enforces a bounded ceiling so a wedged client cannot sof
   }
 });
 
+test('LOAD-1: a first launch holds stock behind the opening picture; Again starts it at once', () => {
+  // The player's hull is the opening picture's one required body. A first launch used to hand
+  // its admission to a lane already carrying 41 stock bodies; the stock build waits (bounded)
+  // for the opening pending set to clear, so the same work is ordered behind the first picture
+  // instead of in front of it. Again has no opening wait: its recook call passes no gate.
+  assert.match(RENDERER_SOURCE, /async _buildRunFlightReserve\(isStale, flushLane, \{ waitForOpening = false \} = \{\}\)/);
+  assert.match(RENDERER_SOURCE, /const pending = authoredCriticalVisualReadiness\(state\)\?\.openingPending \|\| \[\];/);
+  assert.match(RENDERER_SOURCE, /performance\.now\(\) - gateStart < 3000/);
+  assert.match(RENDERER_SOURCE, /waitForOpening: true/);
+  assert.doesNotMatch(RENDERER_SOURCE, /_buildRunFlightReserve\(recookStale,[^)]*waitForOpening/,
+    'Again starts stock immediately: no opening gate on the recook path');
+});
+
 test('Again, paused between-round screens, and ambient budget priority are wired structurally', () => {
   // Fresh non-recook loading resets openingCohort so Again is never rejected as late-opening-root.
   assert.match(RENDERER_SOURCE, /this\._resetOpeningAdmissionCohort\?\.\(\)/);

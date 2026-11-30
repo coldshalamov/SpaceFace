@@ -52,6 +52,8 @@ const BOSS_CAP_S = Number(argv['boss-cap-s'] || 480);
 const UNTIL_S = argv['until-s'] ? Number(argv['until-s']) : null;
 const PROFILE = argv.profile ? String(argv.profile) : '';
 const ARENAS = String(argv.arenas || 'helios_core,asteroid_mill,cinder_sluice,the_hive,helios_core').split(',').filter(Boolean);
+// --shot-period=<s>: the periodic frame cadence in flight (default 10 s; a look at fast events wants 2).
+const SHOT_PERIOD_MS = Math.max(1000, Number(argv['shot-period'] || 10) * 1000);
 if (PIN_REFERENCE && (CAPTURE !== 'swarm' || START_ROUND < 2)) throw new Error('--pin-reference requires --capture=swarm --start-round=<round 2+>');
 if (PIN_REFERENCE && !(REFERENCE_WINDOW_END_S > REFERENCE_WINDOW_START_S)) throw new Error('reference window end must be after its start');
 if (PIN_REFERENCE && REFERENCE_WINDOW_END_S * 60 > REFERENCE_TAPE_STEPS) throw new Error('reference window extends beyond the generated input tape');
@@ -169,6 +171,7 @@ function installRecorder(invulnOn) {
   // opt-in and default-off. Arm it for the capture window only; the added cost
   // is two performance.now() clocks per bloom pass.
   try { if (S.perfRuntime && typeof S.perfRuntime.setRenderWorkEnabled === 'function') S.perfRuntime.setRenderWorkEnabled(true); } catch (_) { /* diagnostic only */ }
+  try { globalThis.__SF_TASK_TRACE__ = true; } catch (_) { /* diagnostic only */ }
   window.__bl = B;
   window.addEventListener('keydown', (e) => { if (e && e.code) B.keys[e.code] = true; }, true);
   window.addEventListener('keyup', (e) => { if (e && e.code) B.keys[e.code] = false; }, true);
@@ -376,6 +379,10 @@ function installRecorder(invulnOn) {
       replyEvents: g?.workerLastReplyWork?.events ?? null, replyDomain: g?.workerLastReplyWork?.domainUpdates ?? null,
       replyVitals: g?.workerLastReplyWork?.entityVitals ?? null, replyJournal: g?.workerLastReplyWork?.journalRecords ?? null,
       replySteps: g?.workerLastReplyWork?.stepsExecuted ?? null,
+      sbgAdmit: S.render?.staticBatchGeometryCache?.admissions ?? null, sbgHit: S.render?.staticBatchGeometryCache?.hits ?? null,
+      sbgMiss: S.render?.staticBatchGeometryCache?.misses ?? null, sbgEvict: S.render?.staticBatchGeometryCache?.evictions ?? null,
+      smgBuild: S.render?.staticMergeGeometryCache?.builds ?? null, smgHit: S.render?.staticMergeGeometryCache?.hits ?? null,
+      smgMiss: S.render?.staticMergeGeometryCache?.misses ?? null, smgEvict: S.render?.staticMergeGeometryCache?.evictions ?? null,
       queue: g?.replyQueue?.pending ?? null, workerUnacked: c.unacked ?? null, workerRetained: g?.poseTable?.workerRetained ?? null,
       batchedReplies: c.batchedEmptyReplies ?? null, shedEvents: c.shedEvents ?? null,
       fastFacts: g?.combatDrawPackets?.requiredGameplayFactsReceived ?? null,
@@ -484,7 +491,7 @@ function installRecorder(invulnOn) {
         .map((x) => ({ ...x }));
       if (render.openingPlanCaptureFailure) rec.captureFailure = render.openingPlanCaptureFailure;
     }
-    const res = render.foundryFlightReserve;
+    const res = render.foundryFlightReserve || render.adventureFlightReserve;
     if (res && typeof res === 'object') {
       let rec = B.reserveSeen.get(res);
       if (!rec) {
@@ -575,7 +582,8 @@ function installRecorder(invulnOn) {
   let drained = { rows: 0, loaf: 0, tasks: 0, samples: 0, events: 0, programs: 0, obs: 0 };
   B.drain = () => {
     const out = { rows: B.rows.splice(0), mirror: B.mirror.splice(0), clock: B.clock.splice(0), clockLast: B.clockLast || null, loaf: B.loaf.splice(0), tasks: B.tasks.splice(0), samples: B.samples.splice(0), events: B.events.splice(0),
-      renderSplit: B.renderSplit.splice(0), programs: B.programs.splice(0), obs: B.obs.splice(0), kills: B.kills.splice(0), zeroHolds: B.zeroHolds.splice(0), hullMin: B.hullMin };
+      renderSplit: B.renderSplit.splice(0), programs: B.programs.splice(0), obs: B.obs.splice(0), kills: B.kills.splice(0), zeroHolds: B.zeroHolds.splice(0), hullMin: B.hullMin,
+      bgTasks: globalThis.__SF_BG_TASKS__ ? globalThis.__SF_BG_TASKS__() : null };
     drained = null;
     return out;
   };
@@ -585,6 +593,8 @@ function installRecorder(invulnOn) {
       zeroOpen: B.zeroOpen, reserve: { cookLedgers: B.cookLedgers, builds: B.reserveBuilds } };
     try { out.freezeLog = JSON.parse(JSON.stringify(window.__SF_FREEZE_LOG__ || [])); } catch (_) { out.freezeLog = null; }
     try { out.poseAge = window.__SF_POSE_AGE__ ? window.__SF_POSE_AGE__.read() : null; } catch (_) { out.poseAge = null; }
+    try { out.bgTasks = globalThis.__SF_BG_TASKS__ ? globalThis.__SF_BG_TASKS__() : null; } catch (_) { out.bgTasks = null; }
+    try { out.geometryCaches = { staticBatch: S.render?.staticBatchGeometryCache ?? null, staticMerge: S.render?.staticMergeGeometryCache ?? null }; } catch (_) { out.geometryCaches = null; }
     try { out.onGlass = globalThis.__SF_LIVE_PROGRAMS__ ? globalThis.__SF_LIVE_PROGRAMS__() : null; } catch (_) { out.onGlass = null; }
     try { const m = S.render.renderer.__sfResidencyManager || renderOwner?._residencyManager; out.residency = m && m.snapshot ? m.snapshot() : null; } catch (_) { out.residency = null; }
     try { const d = typeof globalThis.__sfPackageDetachDiagnostics === 'function' ? globalThis.__sfPackageDetachDiagnostics() : null; out.detachBlocks = d ? { total: d.presentedBlocks, byCause: d.presentedBlocksByCause } : null; } catch (_) { out.detachBlocks = null; }
@@ -862,7 +872,7 @@ try {
   const t0 = Date.now();
   const wallCap = t0 + MAX_MIN * 60_000;
   let lastPeriodic = Date.now();
-  const periodic = async (st) => { if (Date.now() - lastPeriodic >= 10_000) { lastPeriodic = Date.now(); await shot(`t${String(Math.round((Date.now() - t0) / 1000)).padStart(4, '0')}`, { wave: st?.wave ?? null, phase: st?.phase ?? null }); } };
+  const periodic = async (st) => { if (Date.now() - lastPeriodic >= SHOT_PERIOD_MS) { lastPeriodic = Date.now(); await shot(`t${String(Math.round((Date.now() - t0) / 1000)).padStart(4, '0')}`, { wave: st?.wave ?? null, phase: st?.phase ?? null }); } };
 
   if (CAPTURE === 'swarm') {
     let launchAt;

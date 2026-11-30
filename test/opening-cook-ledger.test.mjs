@@ -153,6 +153,10 @@ test('the live-sector cook flushes the admission lane while it waits', async () 
   const broadCook = cook.indexOf('await state.render.cookLiveSceneGpu({');
   assert.ok(reserveStart > openingWait && reserveStart < openingAwait,
     'flight stock starts once opening-picture jobs are kicked, then overlaps their settle');
+  // LOAD-1: the stock's own admissions then wait behind the opening picture's pending set
+  // (bounded), so a first launch's player hull is not queued behind the wave's stock bodies.
+  assert.match(cook, /_buildRunFlightReserve\(\s*cookStale,\s*flushPipelinesBehindShell,\s*\{ waitForOpening: true \}/,
+    'LOAD-1: a first launch hands the opening picture the admission lane before stock');
   assert.ok(reserveAwait > broadCook,
     'the broad arena cook runs alongside the reserve instead of waiting for it');
   assert.ok(reserveAwait > openingAwait,

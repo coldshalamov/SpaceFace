@@ -32,7 +32,7 @@ import {
   validateSectorPrewarmPopulationCoverage,
   settleLiveSectorBoundaryAdmissions,
 } from './runtime/sectorPrewarmPopulation.js';
-import { createContactShadowSelection, selectContactShadowsOnReceivers } from './contactShadowReceivers.js';
+import { arenaFloorShadowY, createContactShadowSelection, selectContactShadowsOnReceivers } from './contactShadowReceivers.js';
 import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPlace, machineryRequestedPresentation, invalidateMachineryPresentation } from '../core/machineryPresentation.js';
 import { createVeilSettle } from './veilSettle.js';
 import { noteLaneFault, serviceFaultEpoch } from '../core/warnDedup.js';
@@ -7610,9 +7610,11 @@ function contactShadowCapacityDemand(records, meshes) {
   for (const item of records) {
     const entity = item && item.entity || item;
     if (!entity || entity.alive === false || entity._noShadow) continue;
-    if (entity.type !== 'ship' && entity.type !== 'station') continue;
     const mesh = item && item.mesh || (meshes && meshes.get(entity.id));
-    if (!mesh || mesh.visible === false || !(mesh.userData && mesh.userData.hasContactShadow)) continue;
+    // FLOOR-GRAVITY-1: a free body on an arena floor casts the same pooled ink.
+    const freeBody = !!(mesh && mesh.userData && mesh.userData.freeAttitude === true);
+    if (entity.type !== 'ship' && entity.type !== 'station' && !freeBody) continue;
+    if (!mesh || mesh.visible === false || !(mesh.userData && (mesh.userData.hasContactShadow || freeBody))) continue;
     demand++;
   }
   return demand;
@@ -7691,9 +7693,9 @@ function queueContactShadowGrowth(pool, demand) {
 
 export function syncContactShadowPool(pool, frameOrRecords, meshes) {
   if (!pool || !pool.mesh) return;
-  const records = selectContactShadowsOnReceivers(
-    pool.receiverSelection ||= createContactShadowSelection(), frameOrRecords, meshes,
-  );
+  const selection = pool.receiverSelection ||= createContactShadowSelection();
+  selection.floorY = Number.isFinite(pool.floorY) ? pool.floorY : null;
+  const records = selectContactShadowsOnReceivers(selection, frameOrRecords, meshes);
   // Synchronous growth uploads the new instance buffer inside the presented pass. During flight
   // the pool defers: demand beyond capacity queues a detached replacement that is uploaded
   // post-paint and activated atomically; this frame's overflow simply skips a shadow.
@@ -7713,9 +7715,11 @@ export function syncContactShadowPool(pool, frameOrRecords, meshes) {
   for (const item of records) {
     const entity = item && item.entity || item;
     if (!entity || entity.alive === false || entity._noShadow) continue;
-    if (entity.type !== 'ship' && entity.type !== 'station') continue;
     const mesh = item && item.mesh || (meshes && meshes.get(entity.id));
-    if (!mesh || mesh.visible === false || !(mesh.userData && mesh.userData.hasContactShadow)) continue;
+    // FLOOR-GRAVITY-1: a free body on an arena floor casts the same pooled ink.
+    const freeBody = !!(mesh && mesh.userData && mesh.userData.freeAttitude === true);
+    if (entity.type !== 'ship' && entity.type !== 'station' && !freeBody) continue;
+    if (!mesh || mesh.visible === false || !(mesh.userData && (mesh.userData.hasContactShadow || freeBody))) continue;
     if (deferred) {
       if (count >= pool.capacity) break;
     } else {
@@ -16215,6 +16219,7 @@ export const render = {
         runFlightReservePromise = observePipelineAdmission(this._buildRunFlightReserve(
           cookStale,
           flushPipelinesBehindShell,
+          { waitForOpening: true },
         ));
         return runFlightReservePromise;
       };
@@ -26996,8 +27001,15 @@ export const render = {
    * The run's flight stock, built behind the loading shell: one prepared root per body the
    * opening wave can field. It belongs to the run, not to the sector cook - a first launch and
    * Again (new run, sector already cooked) both build it before the veil lifts.
+   *
+   * LOAD-1 / R27: on a first launch the stock build used to start in the same turn as the
+   * opening-picture wait, so the player's own hull queued behind stock bodies in the admission
+   * lane. The composition gate then burned its whole settle window waiting for that hull and the
+   * round began when the window expired. `waitForOpening` holds the stock build (bounded) until
+   * the opening picture's own bodies have left the lane. It is the same work in a better order:
+   * nothing is deferred past the veil, and Again (no opening wait) starts stock immediately.
    */
-  async _buildRunFlightReserve(isStale, flushLane) {
+  async _buildRunFlightReserve(isStale, flushLane, { waitForOpening = false } = {}) {
     const { state } = this;
     const run = state.run;
     const reserveStarted = performance.now();
@@ -27007,6 +27019,17 @@ export const render = {
         reason: `mode:${state.mode || 'unknown'}`,
       });
       return null;
+    }
+    if (waitForOpening) {
+      const gateStart = performance.now();
+      // Bounded by the stock budget as well: a stuck opening never holds stock forever. Three
+      // seconds is longer than a healthy opening picture settles (round 1: 184 ms) and short
+      // enough that a stock build that is needed for the veil cannot lose its overlap.
+      while (state.mode === 'loading' && !isStale() && performance.now() - gateStart < 3000) {
+        const pending = authoredCriticalVisualReadiness(state)?.openingPending || [];
+        if (!pending.length) break;
+        await yieldToBrowser();
+      }
     }
     // Reclaim/park healthy prior-run hulls and release dead-run claimed seats before reconciling
     // so Again reuses idle stock immediately and never hits stale row-full refusals.
@@ -27129,7 +27152,7 @@ export const render = {
       startedIn: state.mode, startedPhase: state.run?.phase ?? null,
       target, staged, missing: Math.max(0, target - staged), retained: staged,
       shipTarget, shipStaged, shipMissing: Math.max(0, shipTarget - shipStaged),
-      bound: 0, parked: 0, reused: 0, rows: countsByRow };
+      bound: 0, parked: 0, reused: 0, rows: countsByRow, bodyTimings: [] };
     state.render[foundry ? 'foundryFlightReserve' : 'adventureFlightReserve'] = report;
     const holdBetweenRounds = foundry && Number.isInteger(wave) && wave > 0
       && state.mode !== 'loading' && report.shipMissing > 0
@@ -27176,6 +27199,8 @@ export const render = {
               ...row.exemplar, id: `${role}:${group.id}:${row.key}:${index}`,
             });
             let boundary;
+            const bodyStartedAt = performance.now();
+            let buildAt = 0;
             try {
               counts.lastStatus = 'preparing';
               boundary = this.vf.build(spec);
@@ -27191,10 +27216,19 @@ export const render = {
                 deferPackagePoolActivation: true,
                 isResidencyOwnerActive: mayFinish,
               });
+              buildAt = performance.now();
               const ready = mayFinish()
                 && await stageFoundryFlightBoundary(spec, boundary, renderer, scene, {
                   capacity: row.capacity, state, stowawayCount: row.stowawayCount ?? 0,
                 });
+              // LOAD-1 measurement: where a stock body's wall time goes. `request` is decode and
+              // pipeline preparation, `stage` is the deferred publication touch (the program
+              // link the body actually pays), reported per row on the reserve receipt.
+              if (Array.isArray(report.bodyTimings) && report.bodyTimings.length < 96) {
+                report.bodyTimings.push({ key: row.key, ship: isShipRow(row),
+                  requestMs: Math.round(buildAt - bodyStartedAt),
+                  stageMs: Math.round(performance.now() - buildAt) });
+              }
               counts.lastStatus = ready ? 'ready' : boundary.userData.authoredAssetState;
               if (!ready) counts.requestStatus = request?.status ?? null;
               if (!ready) counts.stageRefusal = boundary.userData.foundryStageRefusal ?? (mayFinish() ? null : 'window-closed');
@@ -31965,11 +31999,13 @@ export const render = {
       const blend = this._drawnBlendScratch || (this._drawnBlendScratch = { x: 0, z: 0, yaw: 0 });
       fence.blendDrawnPose(entityId, world.slotGenerations?.[slot],
         mesh.position.x + bx, mesh.position.z + bz, mesh.rotation.y, blend, slot);
+      // FLOOR-GRAVITY-1: a free body (falling, tumbling) owns its whole attitude; heal position only.
+      const freeAttitude = mesh.userData?.freeAttitude === true;
       if (blend.x - bx !== mesh.position.x || blend.z - bz !== mesh.position.z
-        || blend.yaw !== mesh.rotation.y) {
+        || (!freeAttitude && blend.yaw !== mesh.rotation.y)) {
         mesh.position.x = blend.x - bx;
         mesh.position.z = blend.z - bz;
-        mesh.rotation.y = blend.yaw;
+        if (!freeAttitude) mesh.rotation.y = blend.yaw;
         if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
       }
     }
@@ -34089,6 +34125,7 @@ export const render = {
       !(this._marrowSpot && this._marrowSpot.intensity > 0), !!this._foundrySet));
     yield;
     tryPresentedCall(this, 'contact-shadow-pool', () => {
+      if (this._contactShadowPool) this._contactShadowPool.floorY = this._foundrySet ? arenaFloorShadowY(this.state) : null;
       syncContactShadowPool(this._contactShadowPool, this._entityFrame);
     });
     yield;
@@ -35260,6 +35297,7 @@ export const render = {
     }
     if (!holdOpeningPicture && !holdLoadingGpu) {
       tryPresentedCall(this, 'contact-shadow-pool', () => {
+        if (this._contactShadowPool) this._contactShadowPool.floorY = this._foundrySet ? arenaFloorShadowY(this.state) : null;
         syncContactShadowPool(this._contactShadowPool, this._entityFrame);
       });
       tryPresentedCall(this, 'shield-shell-clock', () => {
