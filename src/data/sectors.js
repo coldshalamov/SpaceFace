@@ -94,11 +94,11 @@ const CORE_SECTORS = [
     // authored activity cast so no filler top-up spawns onto the opening frame. 18 drew six-plus.
     trafficPerMin: 12, enemyDensity: 0, enemyLevel: [1, 2],
     // FIRST HOUR: a new Adventure game opens inside the working harbour picture. Helios Station
-    // (anchored at 1280,-420 in sectorAnchors.js) is ~170 WU ahead: at the rest chase frame its lit
+    // (anchored at 1280,-420 in sectorAnchors.js) is ~140 WU ahead: at the rest chase frame its lit
     // hull, berth mouth, lane markers and harbour traffic stand behind the loose lesson rock instead
     // of beyond the glass. The Candle Fleet memorial glows off to one side, and the starter belt lies
     // farther out. Only the live new-game route seats here; the deterministic harness keeps origin.
-    openingSeat: { x: 1280, z: -590, heading: Math.PI / 2 },
+    openingSeat: { x: 1280, z: -560, heading: Math.PI / 2 },
     neighbors: ['sector_ceres_belt', 'sector_tethys_junction', 'sector_vesta_forge'],
     stations: [
       { id: 'station_helios',     name: 'Helios Station',  type: 'trade_hub', factionId: 'faction_scn', size: 'L', services: ['trade','shipyard','refuel','repair','missions'],
