@@ -4758,7 +4758,7 @@ export function entityInsideNearSolidDeadlineBand(entity, state) {
   if (distance <= 0) return true;
   const relVx = (Number(player.vel && player.vel.x) || 0) - (Number(entity.vel && entity.vel.x) || 0);
   const relVz = (Number(player.vel && player.vel.z) || 0) - (Number(entity.vel && entity.vel.z) || 0);
-  const closingSpeed = Math.abs((dx * relVx + dz * relVz) / distance);
+  const closingSpeed = (dx * relVx + dz * relVz) / distance;
   const reach = Math.max(
     STREAM_CENSUS_CONTACT_WU,
     Math.max(0, closingSpeed) * RESIDENCY_LOOKAHEAD_S + radius,
