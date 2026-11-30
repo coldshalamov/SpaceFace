@@ -65,7 +65,7 @@ import { createRouteOrrery, sectorOfStation } from '../../orrery/routeOrrery.js'
 import { injectOrreryStationContracts } from '../../orrery/station-contractsLayouts.js';
 import { arcGauge } from '../../orrery/instruments.js';
 import { polar } from '../../orrery/svg.js';
-import { createCounter, decrypt } from '../../orrery/text.js';
+import { createCounter, decrypt, typewriter } from '../../orrery/text.js';
 import { reducedMotion, stagger } from '../../orrery/motion.js';
 import { syncScrollExtent } from '../../orrery/scrollExtent.js';
 import { dressLampKey } from '../../orrery/lampKey.js';
@@ -88,6 +88,29 @@ const ONBOARDING_CHOICE_SOURCE = 'onboardingChoice';
 const mid = (m) => (m && (m.id != null ? m.id : m.missionId));
 const num = (v) => Math.max(0, Math.round(Number(v) || 0));
 const cr = (v) => `${num(v).toLocaleString('en-US')} cr`;
+
+// A job title that wraps to several lines must not turn into a wall of block glyphs while the
+// dossier opens. Count rendered line boxes when layout is available; export the read so the focused
+// proof uses the same rule rather than pinning a character-count proxy.
+export function dossierTextLineCount(node) {
+  if (!node) return 1;
+  try {
+    if (typeof document !== 'undefined' && typeof document.createRange === 'function') {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const count = range.getClientRects().length;
+      if (count > 0) return count;
+    }
+    const own = typeof node.getClientRects === 'function' ? node.getClientRects().length : 0;
+    return Math.max(1, own);
+  } catch (_) {
+    return 1;
+  }
+}
+
+export function dossierTitleTextEffect(node) {
+  return dossierTextLineCount(node) > 1 ? 'typewriter' : 'decrypt';
+}
 
 /** Tier-2 "why" for a clause/condition chip, from the ENUMERATED catalog only (grammar §7):
  * CONTRACT_CLAUSES / missionConditions via contractTermById. An unknown id renders NOTHING —
@@ -1355,7 +1378,12 @@ export function createContractsScreen(ctx) {
       ].filter(Boolean);
       targets.forEach((node, i) => {
         const text = node.textContent;
-        if (text) stopDecrypt.push(decrypt(node, text, { duration: 240, delay: 40 + i * 50 }));
+        if (!text) return;
+        if (i === 0 && dossierTitleTextEffect(node) === 'typewriter') {
+          stopDecrypt.push(typewriter(node, text, { cps: 82, delay: 40 }));
+        } else {
+          stopDecrypt.push(decrypt(node, text, { duration: 240, delay: 40 + i * 50 }));
+        }
       });
     }
     const heroN = dossier.querySelector('.sx-dossier__reward .k-hero__n');
