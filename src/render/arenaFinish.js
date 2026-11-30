@@ -186,6 +186,27 @@ export function arenaMaterials() {
     // mood-coloured rim, never a mirror.
     paint: standard('paint', { color: ARENA_PALETTE.paint, metalness: 0.12, roughness: 0.42 }),
     hazard: standard('hazard', { color: ARENA_PALETTE.hazard, metalness: 0.24, roughness: 0.5 }),
+    // Trim-only variants. Hazard bands and panel plates are decals-in-geometry: their visible face
+    // is deliberately proud while their sides intersect the parent body. At chase-camera depth the
+    // sub-centimetre overlap is inside depth-buffer precision, so the shared trim materials use the
+    // standard polygon-offset decal solve instead of relying on a fixed world-unit gap. The body
+    // materials are untouched (a whole prop must not be depth-shifted because it carries one plate).
+    hazardTrim: standard('hazard-trim', {
+      color: ARENA_PALETTE.hazard,
+      metalness: 0.24,
+      roughness: 0.5,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    }),
+    panelTrim: standard('panel-trim', {
+      color: ARENA_PALETTE.mid,
+      metalness: 0.86,
+      roughness: 0.4,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    }),
     // X1 third review: gate/block/shutter carry their light/mid/dark deck in ONE vertex-coloured
     // body so the three-value finish does not add a third solid. The white base is the carrier.
     threeValue: standard('three-value', {
@@ -206,14 +227,15 @@ export function arenaBox() {
 }
 
 /**
- * Add a thin hazard band across one face of a prop. `size` is in the prop's local units; the
- * band sits proud by 0.01 so it never z-fights the body. One extra draw, shared material.
+ * Add a thin hazard band across one face of a prop. `size` is in the prop's local units. The
+ * band is shallowly embedded so its edges meet the body; the trim material's polygon offset keeps
+ * that intersection stable instead of z-fighting at chase depth. One extra draw, shared material.
  */
 export function addHazardBand(group, {
   width = 1, height = 0.08, depth = 0.02, x = 0, y = 0, z = 0.5, rotationY = 0,
 } = {}) {
   if (!group) return null;
-  const band = new THREE.Mesh(machinedBoxGeometry(), arenaMaterials().hazard);
+  const band = new THREE.Mesh(machinedBoxGeometry(), arenaMaterials().hazardTrim);
   band.name = 'sf-arena-hazard';
   band.scale.set(width, height, depth);
   band.position.set(x, y, z);
@@ -242,7 +264,7 @@ export function addPanelPlate(group, {
   width = 0.6, height = 0.02, depth = 0.4, x = 0, y = 0.5, z = 0,
 } = {}) {
   if (!group) return null;
-  const plate = new THREE.Mesh(machinedBoxGeometry(), arenaMaterials().mid);
+  const plate = new THREE.Mesh(machinedBoxGeometry(), arenaMaterials().panelTrim);
   plate.name = 'sf-arena-panel';
   plate.scale.set(width, height, depth);
   plate.position.set(x, y, z);
