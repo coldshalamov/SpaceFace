@@ -43,3 +43,10 @@ receipt) covered the stowaway Wasp.
   every rock textured and solid, no white cubes.
 - `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18.
 - Commit by exact paths, one commit per step. Save `git diff -- <files>` as VISIBLE-1.patch before any revert.
+
+## Note (2026-11-30 09:30): ONGLASS-1 landed (a88fe75f24)
+The three on-glass programs were the parallax layers re-keying their shader when textures arrived (fixed). Wasp stock
+now reserves two stowaway seats. ONGLASS-1 found `bodiesLate 2` counts concealed PL-61 riders from spawn while they are
+intentionally hidden inside freight — make the late-body census count a rider from its reveal, not its birth (keep it
+able to catch a real late body). Other lanes run beside you (UI, gameplay, audits); a gate run that reports exit 2
+(machine busy) is retried later, not skipped.
