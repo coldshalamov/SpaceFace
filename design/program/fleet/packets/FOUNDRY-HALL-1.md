@@ -88,3 +88,5 @@ bays joined by openings or blast doors (doc 12 "Doors open another wing"), the f
 tunnels, machinery and obstacles at fight density everywhere (no empty field), arrivals through perimeter doors that
 travel to the fight, mass bodies spread through the level. Performance at that size per R27: instanced/merged static
 geometry, frustum culling, a fixed light budget owned by areas, everything warmed before the veil.
+Refinement (owner, minutes later): "probably 5x the current size is fine, because it did get larger with the bounding
+it looked like" — target = 5x the width of the bounded hall as first built in this packet.
