@@ -224,10 +224,11 @@ export function circuitMarkGlyph(player, mark) {
   return MARK_GLYPHS[(octant + 8) % 8];
 }
 
-/** Keep the setup's room names for arenas whose IDs predate those names. */
+/** FIRST-PICTURE-1: one room name everywhere — the default room is
+ *  "Madame Kiln's Foundry" (title + loading + catalog). */
 export function arenaLabel(arenaId) {
   if (!arenaId) return 'ARENA';
-  if (arenaId === 'helios_core') return 'RICOCHET FOUNDRY';
+  if (arenaId === 'helios_core') return 'MADAME KILN’S FOUNDRY';
   if (arenaId === 'tethys_hub') return 'TETHYS EXCHANGE';
   return String(arenaId).replace(/_/g, ' ').toUpperCase();
 }
@@ -1112,7 +1113,7 @@ export const survivalHud = {
     const overtime = !!(circuit && circuit.status === 'overtime');
     const waveProgress = this._waveProgress?.wave === run.wave ? this._waveProgress : null;
     const kicker = formatSwarmRoundKicker(run, circuitRound, overtime);
-    const fallbackArena = run.arenaId === 'helios_core' ? 'Ricochet Foundry'
+    const fallbackArena = run.arenaId === 'helios_core' ? 'Madame Kiln’s Foundry'
       : run.arenaId === 'tethys_hub' ? 'Tethys Exchange' : 'Arena';
 
     v.bannerOwnsTop = !!swarmChainBridge.bannerActive;

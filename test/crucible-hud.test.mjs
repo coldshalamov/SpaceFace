@@ -155,7 +155,9 @@ test('the flight HUD keeps the arena name selected in setup', () => {
   withHudDocument(() => {
     const harness = boot();
     harness.state.mode = 'flight';
-    const setupName = 'Ricochet Foundry';
+    // FIRST-PICTURE-1: one room name everywhere — the setup says the same
+    // name the title and loading say.
+    const setupName = 'Madame Kiln’s Foundry';
     const run = reachActive(harness);
     assert.equal(run.phase, 'active');
     assert.equal(run.arenaId, crucibleArenaIdForName(setupName));

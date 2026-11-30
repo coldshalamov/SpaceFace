@@ -88,7 +88,7 @@ export function formatSwarmRoundKicker(run, circuitRound = null, overtime = fals
 }
 
 /** Authored round name in the display face (e.g. `Mind the Gap`, `Iron Maw`, `The Charge`). */
-export function formatSwarmRoundName(run, fallbackArena = 'Ricochet Foundry', waveOverride = null) {
+export function formatSwarmRoundName(run, fallbackArena = 'Madame Kiln’s Foundry', waveOverride = null) {
   const wave = Number.isInteger(waveOverride) && waveOverride >= 1
     ? waveOverride
     : Math.max(1, (run && run.wave) || 1);

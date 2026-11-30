@@ -114,12 +114,25 @@ test('real work receipts advance only successful units and observer teardown is 
   assert.equal(receipts.at(-1).completed,4);assert.equal(receipts.at(-1).owner,owner);
   off();bad();reportBootWork(owner,{status:'complete'});assert.equal(receipts.length,4);
 });
-test('dynamic totals cannot rewind stage fraction or exhaust late-work reserve',()=>{
+// FIRST-PICTURE-1 rewrote this rule: counted work is the honest fraction of
+// the stage's band, so complete work reaches the ceiling (the old 18%
+// reserve parked the bar at 88-89%). Dynamic totals still never rewind it.
+test('counted work reaches the stage ceiling; dynamic totals never rewind it',()=>{
   const acc=createBootWorkAccumulator({id:'gpu-resources',progress:.9});
   const a=acc.accept({key:1,total:10,completed:10});const b=acc.accept({key:2,total:100,completed:0});
-  assert.ok(a.progress<.94);assert.equal(a.progress,b.progress);
+  assert.ok(a.progress>.93 && a.progress<=.94+1e-9, `complete work reaches the ceiling, got ${a.progress}`);
+  assert.equal(a.progress,b.progress);
   assert.equal(acc.accept({kind:'cook-step',step:'lane',outcome:'sample'}),null);
   assert.equal(acc.accept({kind:'cook-step',step:'failed',outcome:'timeout'}),null);
+});
+test('warm-up milestones earn visible progress, never a step count',()=>{
+  const acc=createBootWorkAccumulator({id:'render-pipelines',progress:.78});
+  let last=null;
+  for(let i=0;i<5;i++){
+    last=acc.accept({kind:'cook-step',step:`exact.stage-${i}`,outcome:'resolved'});
+  }
+  assert.ok(last.progress>.78, 'each milestone moves the bar inside its band');
+  assert.equal(last.milestones,5);
 });
 test('worker runtime serializes without closure dependencies, pauses and tags reset epochs',()=>{
   const posted=[],timers=new Map();let serial=0,time=0;

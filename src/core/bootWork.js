@@ -30,7 +30,12 @@ export function beginBootWork(owner, kind, total) {
 }
 
 /** Map REAL sub-work into the current coarse stage. Denominators can grow; the model, not the
- * readiness code, absorbs that uncertainty. Reserve 18% of the phase for late-discovered work.
+ * readiness code, absorbs that uncertainty. Counted work (programs linked of total, uploads
+ * of total) is the honest fraction of the stage's band — complete work reaches the ceiling.
+ * FIRST-PICTURE-1: the old 18% reserve parked the bar at 88–89% for half a minute after the
+ * counted work finished, reading as a hang. Honesty now: every unit a receipt counts for
+ * moves the bar, and each warm-up milestone earns a visible slice of the band too, so while
+ * work is happening the bar never sits still for more than a second or two.
  */
 export function createBootWorkAccumulator(stage) {
   const base = Number(stage.progress) || 0;
@@ -56,10 +61,12 @@ export function createBootWorkAccumulator(stage) {
       }
       let total = 0, completed = 0;
       for (const job of jobs.values()) { total += job.total; completed += job.completed; }
-      const workFraction = total ? completed / total : 0;
-      // Cook steps have no promised total. Treat them as evidence, never "all work complete".
-      const stepFraction = milestones.size / (milestones.size + 5);
-      const fraction = Math.max(workFraction * .82, stepFraction * .82);
+      const workFraction = total ? Math.min(1, completed / total) : 0;
+      // Cook steps have no promised total. Each distinct milestone earns a twentieth of the
+      // band — visible in whole percents at every step, capped at the ceiling so a long
+      // warm-up can never claim the next phase. Counted work outranks milestones.
+      const stepFraction = Math.min(1, milestones.size / 20);
+      const fraction = Math.max(workFraction, stepFraction);
       high = Math.max(high, base + Math.max(0, end - base) * fraction);
       return { progress: high, completed, total, milestones: milestones.size };
     },

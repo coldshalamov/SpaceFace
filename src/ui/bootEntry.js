@@ -1,6 +1,6 @@
 // The instrument and native media own the first frame BEFORE the game graph.
 import { bootMark } from '../core/bootTimeline.js';
-import { mountBootRing } from './orrery/bootRing.js';
+import { getSharedLoadingDriver } from './loadingProgressDriver.js';
 import { yieldForBootPaint } from '../core/bootScheduler.js';
 import { getBootVisualizer } from './bootVisualizer.js';
 import {
@@ -64,7 +64,10 @@ async function start() {
   watchBootVeil(overlay);
   let ring = null, artwork = null;
   try {
-    ring = mountBootRing(document, overlay);
+    // FIRST-PICTURE-1: the shared linear bar (no ring). The loading
+    // presenter takes over this same driver when main.js lands, so the
+    // boot's first percent is also the presenter's first percent.
+    ring = getSharedLoadingDriver(document, window);
     ring.report({ id: 'boot-modules', progress: .01, ceiling: .14, label: 'Loading flight systems' });
     ring.start();
     bootMark('boot-instrument-mounted');

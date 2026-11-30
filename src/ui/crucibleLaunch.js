@@ -155,9 +155,12 @@ export function crucibleHullSetupFor({
   return result;
 }
 
-/** The door's display names, so `?swarmArena=` accepts what the arena row shows. */
+/** The door's display names, so `?swarmArena=` accepts what the arena row shows.
+ *  FIRST-PICTURE-1: one name everywhere — the default room is "Madame Kiln's
+ *  Foundry" (title + loading + catalog). The old setup wording stays as a
+ *  link alias below. */
 const SWARM_ARENA_DOOR_NAMES = Object.freeze({
-  helios_core: 'Ricochet Foundry',
+  helios_core: 'Madame Kiln’s Foundry',
   lagrange_crucible: 'Lagrange Arena',
   cinder_sluice: 'Cinder Sluice',
   cryo_drift: 'Cryo Drift',
@@ -170,6 +173,12 @@ function arenaNameKey(name) {
   return typeof name === 'string' ? name.toLowerCase().replace(/[^a-z0-9]+/g, '') : '';
 }
 
+/** Legacy link aliases for the default room: the old setup wording and the
+ *  retired catalog label still resolve, so shared links keep working. */
+const SWARM_ARENA_LEGACY_ALIASES = Object.freeze({
+  helios_core: Object.freeze(['Ricochet Foundry', 'Helios Core']),
+});
+
 /**
  * Resolve a `?swarmArena=` value to an arena id: the id itself, the catalog label, or the
  * door's display name, compared case- and punctuation-insensitively. Null when nothing
@@ -180,7 +189,8 @@ export function crucibleArenaIdForName(name) {
   if (!key) return null;
   const match = COMBAT_LAB_ARENAS.find((arena) => arenaNameKey(arena.id) === key
     || arenaNameKey(arena.label) === key
-    || arenaNameKey(SWARM_ARENA_DOOR_NAMES[arena.id]) === key);
+    || arenaNameKey(SWARM_ARENA_DOOR_NAMES[arena.id]) === key
+    || (SWARM_ARENA_LEGACY_ALIASES[arena.id] || []).some((alias) => arenaNameKey(alias) === key));
   return match ? match.id : null;
 }
 

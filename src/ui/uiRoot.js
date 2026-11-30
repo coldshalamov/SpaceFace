@@ -33,7 +33,6 @@ import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
 import { listSelectableComponents, nextComponentSelection } from '../systems/interactionDescriptors.js';
 import { pointerLockIsLegitimate } from '../systems/autoTargetAssist.js';
 import { isPirateDisengaged } from '../systems/pirateDisengage.js';
-import { armCinematicAutoDismiss, createCinematicInputFence } from './cinematicInputFence.js';
 import { isMapScreenId, openGalaxyMap } from './mapAuthority.js';
 import { IS_DEV } from '../core/devMode.js';
 import { installSandboxGameStartedHook } from './sandbox/sandboxSetup.js';
@@ -1309,11 +1308,12 @@ export const ui = {
     // initial
     setTimeout(refreshFlightUI, 50);
 
-    // === Cinematic title splash (styles/intro.css owns look + reveal choreography) ===
-    // Full-bleed C-INTRO still with a slow approach drift, film-title lockup, and the
-    // Contract 47-A signal readout. Click/any key to proceed to menu. First load per
-    // session only, so returning players land straight on the menu.
-    const CINEMATIC_SEEN_KEY = 'sf.cinematicSeen';
+    // === Title route: launch straight to the title (FIRST-PICTURE-1) ===
+    // The old cinematic splash ("SPACE FLIGHT & EXPLORATION · CLICK OR PRESS
+    // ANY KEY") is gone: boot lands on the title with no key/click gate and
+    // no second splash. Chromium audio unlock stays global — audioSystem
+    // creates/resumes its AudioContext on the first real pointerdown/keydown,
+    // which now happens on the title itself.
     this._cinematicActive = false;
     this._pendingMainMenu = false;
     this._registeredScreens = new Set();
@@ -1322,8 +1322,8 @@ export const ui = {
         this._pendingMainMenu = false;
         return;
       }
-      // Do not build/focus the menu underneath the cinematic. Besides being inaccessible, that lets
-      // the dismissal key's native activation land on the newly focused New Game button.
+      // FIRST-PICTURE-1: there is no splash to build/focus under anymore —
+      // the menu is the first surface after the boot, so it comes up at once.
       if (this._cinematicActive) {
         this._pendingMainMenu = true;
         return;
@@ -1347,168 +1347,13 @@ export const ui = {
     };
     this._showMainMenuWhenReady = showMainMenuWhenReady;
 
-    let shouldShowCinematic = false;
-    // OPENING-1b (doc 20 rule 5): the splash is mood, not a gate - once per INSTALL (a later launch
-    // goes straight to the title), and the first one yields to any key/click and to a short timer.
-    try { shouldShowCinematic = !sessionStorage.getItem(CINEMATIC_SEEN_KEY) && !localStorage.getItem(CINEMATIC_SEEN_KEY); } catch (e) { shouldShowCinematic = true; }
-    if (shouldShowCinematic) {
-      this._cinematicActive = true;
-      const cinematic = document.createElement('div');
-      cinematic.id = 'cinematic-splash';
-      cinematic.tabIndex = -1;
-      cinematic.setAttribute('role', 'dialog');
-      cinematic.setAttribute('aria-modal', 'true');
-      cinematic.setAttribute('aria-labelledby', 'cinematic-title');
-      cinematic.setAttribute('aria-describedby', 'cinematic-summary');
-      // Styling + reveal choreography live in styles/intro.css. Every layer starts
-      // invisible and animates in, so the boot console crossfades into "optics
-      // online" instead of snapping. IDs are behavior hooks — other scripts and
-      // the a11y wiring key off #cinematic-title / #cinematic-summary / #cinematic-signal.
-      cinematic.innerHTML = `
-        <div class="cine-bg"><video class="cine-video" muted loop playsinline preload="auto" poster="assets/cinematics/intro-visualizer.jpg" aria-hidden="true"><source src="assets/cinematics/intro-visualizer.mp4" type="video/mp4" /></video></div>
-        <div class="cine-scrim"></div>
-        <div class="cine-grain"></div>
-        <div class="cine-tag">Helios System · Frontier Sector</div>
-        <div class="cine-lockup">
-          <div class="cine-eyebrow">Deep Space Flight Systems</div>
-          <div class="cine-title" id="cinematic-title">SPACEFACE</div>
-          <div class="cine-rule"></div>
-          <div class="cine-contract" id="cinematic-summary">Space Flight &amp; Exploration</div>
-          <div class="cine-begin">${window.matchMedia?.('(pointer: coarse)').matches ? 'Tap to begin' : 'Click or press any key to begin'}</div>
-        </div>
-        <div class="cine-signal" id="cinematic-signal">
-          <div class="cine-signal__k">Beacon signal</div>
-          <div class="cine-signal__t">HELIOS TRANSIT</div>
-          <div class="cine-signal__s">All channels open</div>
-        </div>
-      `;
-      // The baked clip is a bonus layer over the .cine-bg still: drop the
-      // element on any failure and the Ken-Burns still simply remains.
-      const cineVideo = cinematic.querySelector('.cine-video');
-      // Hoisted beside cineVideo: mountCinematic's play() fallback calls this, and a nested
-      // declaration here left it out of scope there (ReferenceError on every autoplay
-      // rejection, which also stranded the clip and its fetch pipeline).
-      const dropVideo = () => { try { if (cineVideo) cineVideo.remove(); } catch (_) {} };
-      const motionReduced = () => document.documentElement?.classList.contains('sf-reduce-motion')
-        || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      if (cineVideo) {
-        cineVideo.addEventListener('error', dropVideo);
-        const cineSource = cineVideo.querySelector('source');
-        if (cineSource) cineSource.addEventListener('error', dropVideo);
-        if (motionReduced()) dropVideo();
-        // play() stays inside mountCinematic: calling it here spun up a second fetch+decoder
-        // pipeline on the same 28.8 MB clip inside the registry-init crunch (the boot intro
-        // video already plays the file), competing with init + contract fetch + authored
-        // preload for decode threads every launch.
-      }
-
-      let dismissed = false;
-      let cancelAutoDismiss = null;
-      let fadeRemovalTimer = null;
-      let inputFence = null;
-      let bootOverlayWatcher = null;
-      const finalizeCinematic = () => {
-        if (dismissed) return;
-        dismissed = true;
-        this._cinematicActive = false;
-        this._cinematicInputFence = null;
-        cinematic.removeEventListener('click', requestPointerDismissal);
-        cancelAutoDismiss?.();
-        cancelAutoDismiss = null;
-        cinematic.classList.add('is-closing'); // intro.css: .65s opacity settle
-        fadeRemovalTimer = setTimeout(() => {
-          if (cinematic.parentNode) cinematic.parentNode.removeChild(cinematic);
-          document.body?.classList.remove('sf-cinematic-open');
-          if (this._cinematicTeardown === teardownCinematic) this._cinematicTeardown = null;
-        }, 700);
-        try { sessionStorage.setItem(CINEMATIC_SEEN_KEY, '1'); } catch (e) {}
-        try { localStorage.setItem(CINEMATIC_SEEN_KEY, '1'); } catch (e) {}
-        showMainMenuWhenReady();
-      };
-      const requestPointerDismissal = () => inputFence && inputFence.requestDismiss('pointer');
-      const teardownCinematic = () => {
-        const wasActive = !dismissed;
-        dismissed = true;
-        this._cinematicActive = false;
-        if (bootOverlayWatcher) { bootOverlayWatcher.disconnect(); bootOverlayWatcher = null; }
-        if (inputFence) inputFence.teardown();
-        cinematic.removeEventListener('click', requestPointerDismissal);
-        cancelAutoDismiss?.();
-        cancelAutoDismiss = null;
-        if (fadeRemovalTimer) clearTimeout(fadeRemovalTimer);
-        if (cinematic.parentNode) cinematic.parentNode.removeChild(cinematic);
-        document.body?.classList.remove('sf-cinematic-open');
-        if (wasActive) this._pendingMainMenu = false;
-        this._cinematicInputFence = null;
-        if (this._cinematicTeardown === teardownCinematic) this._cinematicTeardown = null;
-        return wasActive;
-      };
-
-      // Mount the splash only once the loading shell has handed off. Mounting it during boot put
-      // a "press any key" surface over a still-running loader: dismissing it early stepped the
-      // player BACK to the loading screen, which is what read as the keypress doing nothing.
-      const mountCinematic = () => {
-        if (dismissed || cinematic.isConnected) return;
-        if (this.state?.mode !== 'menu') { teardownCinematic(); return; }
-        const host = document.getElementById('ui-root');
-        // No mount point means there is no surface to gate — release the menu instead of
-        // sitting between it and the player forever.
-        if (!host) { this._cinematicActive = false; showMainMenuWhenReady(); return; }
-        host.appendChild(cinematic);
-        document.body?.classList.add('sf-cinematic-open');
-        inputFence = createCinematicInputFence({
-          keyboardTarget: window,
-          visibilityTarget: document,
-          focusOwner: () => {
-            // A live modal owns focus outright (its focusin trap answers any steal with its own
-            // focus() — a synchronous ping-pong, seen as RangeError stacks on the live title).
-            if (
-              !dismissed && cinematic.isConnected && document.activeElement !== cinematic
-              && !(document.body && document.body.classList.contains('ui-modal-open'))
-            ) {
-              try { cinematic.focus({ preventScroll: true }); } catch (_) { cinematic.focus(); }
-            }
-          },
-          onFinalize: finalizeCinematic,
-        });
-        this._cinematicInputFence = inputFence;
-        cinematic.addEventListener('click', requestPointerDismissal);
-        cancelAutoDismiss = armCinematicAutoDismiss({
-          video: cineVideo?.isConnected ? cineVideo : null,
-          canPresent: () => cineVideo?.isConnected && !document.hidden && !motionReduced(),
-          onElapsed: () => { if (cinematic.parentNode) inputFence.requestDismiss('timer'); },
-        });
-        // Start the decoder at the visible handoff, with first-frame observation already armed.
-        if (cineVideo?.isConnected) {
-          try {
-            const p = cineVideo.play();
-            if (p && typeof p.catch === 'function') p.catch(dropVideo);
-          } catch (_) { dropVideo(); }
-        }
-      };
-      this._cinematicTeardown = teardownCinematic;
-
-      const bootOverlay = document.getElementById('boot-overlay');
-      const bootOverlayGone = () => {
-        const o = document.getElementById('boot-overlay');
-        return !o || o.classList.contains('hidden') || o.style.display === 'none';
-      };
-      if (bootOverlayGone() || !bootOverlay || typeof MutationObserver !== 'function') {
-        mountCinematic();
-      } else {
-        bootOverlayWatcher = new MutationObserver(() => {
-          if (!bootOverlayGone()) return;
-          if (bootOverlayWatcher) { bootOverlayWatcher.disconnect(); bootOverlayWatcher = null; }
-          mountCinematic();
-        });
-        bootOverlayWatcher.observe(bootOverlay, { attributes: true });
-      }
-    } else {
-      // If already seen this session, ensure we land on the menu
-      setTimeout(() => {
-        showMainMenuWhenReady();
-      }, 80);
-    }
+    // FIRST-PICTURE-1: no splash, no gate — land on the title as soon as
+    // the boot shell hands off. One boot sequence, then the title.
+    this._cinematicTeardown = null;
+    this._cinematicInputFence = null;
+    setTimeout(() => {
+      showMainMenuWhenReady();
+    }, 80);
 
     // Expose a simple professional video player for the generated C-INTRO clips (cool factor, uses the 6s videos we created).
     this.playCinematic = (videoPath = 'assets/cinematics/C-INTRO-01_6s.mp4', title = 'Intro') => {
@@ -2463,9 +2308,8 @@ export const ui = {
     if (this._destroyFlightCursor) this._destroyFlightCursor();
     this.windowTitle?.stop();
     this.windowTitle = null;
-    // The rest of the UI is process-lifetime today, but the first-session cinematic has temporary
-    // global capture listeners and timers. Re-init/destroy must remove them without marking the
-    // cinematic seen or opening a menu behind the caller.
+    // FIRST-PICTURE-1: the splash is gone, so re-init/destroy only needs
+    // the title-flow stamp below — no capture listeners or timers remain.
     this._titleFlowDisposed = true;
     invalidateScreenRegistrationCycle(this);
     this._screenRegistrationCycle = null;

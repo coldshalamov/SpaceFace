@@ -1,6 +1,5 @@
 import { getBootVisualizer } from './bootVisualizer.js';
-import { mountBootRing } from './orrery/bootRing.js';
-import { createLoadingProgressDriver } from './loadingProgressDriver.js';
+import { getSharedLoadingDriver } from './loadingProgressDriver.js';
 import { observeBootWork, createBootWorkAccumulator } from '../core/bootWork.js';
 import { dataState } from './uiPrimitives.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
@@ -151,11 +150,36 @@ const WORK_KIND_WORDS = Object.freeze({
   'first-draws': 'Warming the first look',
   meshes: 'Building the arena',
 });
+/** FIRST-PICTURE-1: warm-up milestones in player words. The cook ledger
+ *  names its steps after the work it just finished (mesh staging, the
+ *  sector cook, the pipeline drain, GPU residency) — the player reads
+ *  what is happening in league of "Preparing ships" / "Lighting the
+ *  arena", never a step count. */
+export const COOK_STEP_WORDS = Object.freeze([
+  ['mesh', 'Preparing ships'],
+  ['library', 'Preparing ships'],
+  ['pipeline', 'Lighting the arena'],
+  ['drain', 'Lighting the arena'],
+  ['residency', 'Bringing the textures in'],
+  ['gpu', 'Bringing the textures in'],
+  ['sector', 'Building the scene'],
+  ['seal', 'Preparing the first look'],
+  ['capture', 'Preparing the first look'],
+  ['submission', 'Preparing the first look'],
+  ['composition', 'Preparing the first look'],
+  ['first-picture', 'Preparing the first look'],
+]);
+export function plainCookWords(step) {
+  const name = String(step || '').toLowerCase();
+  for (const [needle, words] of COOK_STEP_WORDS) {
+    if (name.includes(needle)) return words;
+  }
+  return 'Preparing the scene';
+}
 export function plainWorkDetail(receipt, work) {
   if (!receipt) return '';
   if (receipt.kind === 'cook-step') {
-    const steps = Math.max(0, Number(work && work.milestones) || 0);
-    return steps > 0 ? `Warming up — step ${steps} done` : '';
+    return plainCookWords(receipt.step);
   }
   const words = WORK_KIND_WORDS[receipt.kind] || 'Preparing';
   const done = Number(receipt.completed);
@@ -178,9 +202,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   const raf = host.requestAnimationFrame?.bind(host);
   const cancelRaf = host.cancelAnimationFrame?.bind(host);
   const now = () => host.performance?.now?.() ?? Date.now();
-  let ring;
-  try { ring = mountBootRing(document, overlay); } catch { ring = null; }
-  if (!ring?.mounted) ring = createLoadingProgressDriver(host);
+  // FIRST-PICTURE-1: one linear progress track everywhere — the ring
+  // instrument is gone (the owner bans rings), so the boot, the title
+  // handoff and every launch paint the same bar. Shared per document so
+  // the entry shell's boot progress carries into this presenter.
+  const ring = getSharedLoadingDriver(document, host);
   // Only phase sentences are live. Numeric progress is a queryable progressbar, not 10 spoken
   // announcements per second; the existing hidden span hooks remain available to tools.
   overlay.setAttribute('aria-live', 'off');

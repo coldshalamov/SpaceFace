@@ -87,7 +87,8 @@ test('counted renderer work paints a plain n-of-m detail under the stage label',
   programs.update(40);
   reportBootWork(rendererOwner, { kind: 'cook-step', step: 'wait.prepareLiveSectorBeforeFlight', outcome: 'resolved' });
   await new Promise((resolve) => setTimeout(resolve, 150));
-  assert.equal(detail.textContent, 'Warming up — step 1 done');
+  // FIRST-PICTURE-1: warm-up milestones read as player words, never steps.
+  assert.equal(detail.textContent, 'Building the scene');
   presenter.destroy();
 });
 

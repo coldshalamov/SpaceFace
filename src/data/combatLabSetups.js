@@ -255,7 +255,7 @@ export const COMBAT_LAB_ENEMY_PACKAGES = freezeDeep([
 export const COMBAT_LAB_ARENAS = freezeDeep([
   {
     id: 'helios_core',
-    label: 'Helios Core',
+    label: 'Madame Kiln’s Foundry',
     sectorId: 'sector_helios_prime',
     // THE ARENA IS SOMEWHERE ELSE NOW (PQ-135).
     //

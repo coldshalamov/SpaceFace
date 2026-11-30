@@ -23,7 +23,7 @@ export const ADVENTURE_ARENA_SITES = freezeDeep([
     center: { x: -480, z: 720 },
     standingPhase: 'loose_plate',
     machinery: 'reflective industrial plant — plates, shutters, and a slow sag',
-    fiction: 'Ricochet Foundry as an industrial weapons plant. Bounce is the room, not a draft.',
+    fiction: 'Madame Kiln’s Foundry as an industrial weapons plant. Bounce is the room, not a draft.',
     living: ['ambushes', 'missions', 'salvage', 'faction battles'],
   },
   {
