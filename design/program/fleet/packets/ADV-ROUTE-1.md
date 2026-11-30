@@ -17,3 +17,10 @@ Fix the blockers in the smallest correct way (onboarding beat logic, target plac
 owner's ruling R16: calm harbour opening, the player chooses the first fight. Re-drive the route after the
 fixes and report time per beat before/after. Run touched tests and `npm run check:sim` (the recorded
 flight is the 47-A Adventure scenario: if it moves because of an intended opening change, re-record and say so).
+
+## Context (2026-11-30, doc 25 E1)
+The owner plays the game in front of people tomorrow evening; this route is the first thing an Adventure player
+does. Another Devin lane (ONGLASS-1) edits src/render/renderer.js at the same time — stay out of renderer.js unless
+the blocker is there, and then use small Edit-tool hunks. Do not touch src/ui/screens/crucible.js, styles/crucible.css,
+src/ui/swarmCabinet.js (another agent's live work). Commit by exact paths (`git commit -m ... -- <paths>`), never
+`git add -A`. `check-game-playable` 18/18 before you commit.
