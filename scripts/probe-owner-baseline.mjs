@@ -156,7 +156,7 @@ function installRecorder(invulnOn) {
   const S = window.SF.state;
   const renderOwner = window.SF.registry?.get('render');
   const helpers = window.SF.ctx?.helpers;
-  const B = { rows: [], mirror: [], clock: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], ships: {}, standIns: {}, censusMax: { onScreenStandIns: 0, solidUndrawn600: 0, solidUndrawn: [] },
+  const B = { rows: [], mirror: [], clock: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], ships: {}, shipLife: {}, standIns: {}, censusMax: { onScreenStandIns: 0, solidUndrawn600: 0, solidUndrawn: [] },
     kills: [], zeroHolds: [], zeroOpen: null, keys: Object.create(null),
     reserveBuilds: [], reserveSeen: new Map(), cookLedgers: [], cookSeen: new Map(),
     on: true, seenPrograms: -1, sample: {}, last: {}, invuln: invulnOn, hullMin: null };
@@ -421,7 +421,16 @@ function installRecorder(invulnOn) {
             : [];
         }
         for (const s of census.ships || []) {
-          const key = `${s.id}:${s.spawnS}`;
+          // One record per ship life. The census re-stamps a concealed rider's spawnS every
+          // sample while it rides (PL-61 freight stowaways), so keying on spawnS minted a new
+          // "ship" per sample for every rider — 300+ phantom ships on a long freight line. A life
+          // is the id plus its occupant generation; a recycled id starts a new record.
+          let life = null;
+          try { const now = S.entities.get(s.id); life = now && now.occupantGeneration != null ? now.occupantGeneration : null; } catch (_) { /* read model busy */ }
+          const seat = B.shipLife[s.id];
+          if (!seat || (life != null && seat.life != null && seat.life !== life)) B.shipLife[s.id] = { life, key: `${s.id}:${s.spawnS}` };
+          else if (seat.life == null && life != null) seat.life = life;
+          const key = B.shipLife[s.id].key;
           const rec = B.ships[key] || (B.ships[key] = { id: s.id, def: s.def, spawnS: s.spawnS, wave: wave(), firstT: row.t, spawnToRealS: null, lastAgeS: 0, minD: null, lastSimS: null, goneS: null });
           rec.spawnToRealS = s.spawnToRealS; rec.lastAgeS = s.ageS; if (s.d != null && (rec.minD == null || s.d < rec.minD)) rec.minD = s.d;
           rec.lastSimS = Number.isFinite(census.atS) ? census.atS : row.sim;
