@@ -47,7 +47,7 @@ test('FB-028 seed 4242: three stunt rows and two readings, the run named', () =>
     kitBoard: kitBalanceBoard(history.map((row) => ({ kit: row.kitId, seed: row.seed, score: row.score }))),
     overconfidenceStreak: overconfidenceStreak(history),
   });
-  assert.equal(model.runName, 'Helios Core');
+  assert.equal(model.runName, 'Madame Kiln’s Foundry');
   assert.equal(model.runName.includes('helios_core'), false);
   assert.equal(namedRunLabel('not_a_real_arena'), 'This run');
   assert.equal(resultsSheetModel({ result: { arenaId: 'helios_core' } }).stuntRows.length, 0);
@@ -68,7 +68,7 @@ test('FB-028 seed 4242: three stunt rows and two readings, the run named', () =>
   try {
     const node = renderResultsSheet(model);
     const text = textLines(node).join('\n');
-    assert.match(text, /Helios Core/);
+    assert.match(text, /Madame Kiln’s Foundry/);
     assert.match(text, /Ricochet/);
     assert.match(text, /Wrecking Ball/);
     assert.match(text, /Sling/);
@@ -108,7 +108,7 @@ test('FB-028 the results plate prints the sheet beside the ledger', () => {
       state: {},
     });
     const text = textLines(root).join('\n');
-    assert.match(text, /Ricochet Foundry/);
+    assert.match(text, /Madame Kiln’s Foundry/);
     assert.match(text, /Ricochet/);
     assert.match(text, /Overconfidence: 2 runs/);
     assert.equal(text.includes('helios_core'), false);

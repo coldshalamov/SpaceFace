@@ -270,7 +270,7 @@ test('SVG card contains actual results and a reversible code, escapes labels and
   const code = doorRunShareCode({starterId:'physics_toolkit',seed:4242,arenaId:'helios_core',ruleset:'swarm'}).code;
   const model = runCardModel(result({dailyDateKey:'2026-10-20'}),{initials:'AB7',code});
   const svg = runCardSvg(model); assert.match(svg,/width="1200" height="675"/);
-  for (const fact of ['AB7','4242','Helios Core','defeat','1200','7','2026-10-20','Highest round entered: 4','Last round cleared: 3','50\/100']) assert.match(svg,new RegExp(fact));
+  for (const fact of ['AB7','4242','Madame Kiln’s Foundry','defeat','1200','7','2026-10-20','Highest round entered: 4','Last round cleared: 3','50\/100']) assert.match(svg,new RegExp(fact));
   const chunks = [...svg.matchAll(/<text[^>]*font-family="monospace"[^>]*>(.*?)<\/text>/g)].map(m=>m[1]).join('');
   assert.equal(chunks,code); const decoded = applyRunShareCode(chunks);
   assert.equal(decoded.ok,true); assert.equal(decoded.seed,4242); assert.equal(decoded.starterId,'physics_toolkit');

@@ -359,7 +359,7 @@ test('Copy result: the summary of a finished seed-4242 swarm run is one stable l
   // Plain words, design/overhaul/08_INTERFACE.md §5: the share line names the mode Swarm.
   assert.equal(
     line,
-    `SpaceFace Swarm - Helios Core - Round 14, chain x41, score 1.2M - seed 4242 - build: Ram, Reel - code ${code}`,
+    `SpaceFace Swarm - Madame Kiln’s Foundry - Round 14, chain x41, score 1.2M - seed 4242 - build: Ram, Reel - code ${code}`,
   );
   assert.ok(!/[\r\n]/.test(line), 'one line: it never wraps');
   assert.ok(!line.includes('helios_core'), 'an arena id never reaches a pasted line');
@@ -377,7 +377,7 @@ test('Copy result: partial results degrade to fewer words, never to nonsense', (
     { ruleset: 'scored', seed: 77, arenaId: 'helios_core', wave: 5, bestChain: 9, score: 12_345 },
     { code },
   );
-  assert.equal(gauntlet, `SpaceFace Swarm - Helios Core - Wave 5, score 12.3K - seed 77 - code ${code}`);
+  assert.equal(gauntlet, `SpaceFace Swarm - Madame Kiln’s Foundry - Wave 5, score 12.3K - seed 77 - code ${code}`);
   // An unknown arena is left out rather than named "This run" or by its id.
   const unknown = runShareSummary({ ruleset: 'swarm', seed: 9, arenaId: 'not_a_real_arena', wave: 3 }, { code: null });
   assert.equal(unknown, 'SpaceFace Swarm - Round 3 - seed 9');
@@ -456,7 +456,7 @@ test('Copy result: one click puts the one-line summary on the clipboard exactly 
       assert.equal(written[0], runShareSummary(PLATE_4242, { code }));
       assert.match(written[0], /seed 4242/);
       assert.match(written[0], /Round 14/);
-      assert.match(written[0], /Helios Core/);
+      assert.match(written[0], /Madame Kiln’s Foundry/);
       assert.ok(written[0].endsWith(code), 'the run code rides the line');
       const status = byClass(plate.root, 'sf-crres__share-status')[0];
       assert.ok(status, 'the feedback has its own line');
