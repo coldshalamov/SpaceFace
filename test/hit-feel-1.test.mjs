@@ -10,6 +10,7 @@ import {
 import { impactVoicePerformance } from '../src/audio/hitVoice.js';
 import { addHazardBand, addPanelPlate, arenaMaterials } from '../src/render/arenaFinish.js';
 import { createImpactRecord, writeImpactRecord } from '../src/render/combat/impactEventRecord.js';
+import { buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 
 const pulse = { family: 'plasma', variant: 'pulse-bolt', scale: 1 };
 const autocannon = { family: 'kinetic', variant: 'autocannon', scale: 1 };
@@ -72,4 +73,21 @@ test('impact records are rewritten in their pooled slot without replacing the ob
   assert.equal(rec.z, 4);
   assert.equal(rec.materialId, 'ice');
   assert.equal(rec.eventClass, 'fracture');
+});
+
+
+test('foundry pillar caps stand physically proud instead of sharing a coplanar top', () => {
+  const rows = buildFoundryLevelRows().blocks;
+  const bodies = rows.filter((r) => r[3] === 44 && r[5] === 44);
+  assert.ok(bodies.length >= 10, 'the generated hall contains structural pillars');
+  let capped = 0;
+  for (const body of bodies) {
+    const cap = rows.find((r) => r[0] === body[0] && r[2] === body[2] && r[3] === 52 && r[5] === 52);
+    assert.ok(cap, 'pillar body has its cap');
+    const bodyTop = body[1] + body[4] / 2;
+    const capTop = cap[1] + cap[4] / 2;
+    assert.ok(capTop > bodyTop, `cap top ${capTop} must clear body top ${bodyTop}`);
+    capped += 1;
+  }
+  assert.equal(capped, bodies.length);
 });
