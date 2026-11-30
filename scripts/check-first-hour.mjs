@@ -249,7 +249,7 @@ for (const id of [
 
 // ── §3 menu polish ───────────────────────────────────────────────────────────────────────────
 assert.match(mainMenuSrc, /_startIdleAttract/, 'main menu must start an idle attract (spec2/03 §3)');
-assert.match(mainMenuSrc, /ATTRACT_IDLE_MS = 6_000/, 'idle attract must trigger after the tuned 6s idle window');
+assert.match(mainMenuSrc, /scene: calm \|\| this\._attractLive === false \? 'title-field' : 'title-attract'/, 'the live Foundry attract is the title default, with the still only for reduced motion/failure');
 assert.match(mainMenuSrc, /stamp\(words, \{ gap: 60/, 'main menu items must stamp in on a per-item delay on first show (kit motion; was sf-stagger/90 ms pre-ORRERY)');
 assert.match(mainMenuSrc, /sf-continue-fade/, 'CONTINUE must fade to game with a location label');
 assert.match(newGameSrc, /showFirstRunSplash/, 'NEW GAME first-run must show the splash line');

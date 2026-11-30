@@ -65,13 +65,12 @@ ${LIST} > li.of-title-door.is-adventure { order:1; }
 ${ROW_LI} { order:2; flex:0 0 auto !important; }
 
 /* ── THE PICTURE ───────────────────────────────────────────────────────────────────────────── */
-/* The authored "Field at dusk" still is the title's picture, with its idle drift (kit.css k-plate-drift).
-   Looked at on the desktop build's own GPU (2026-11-23), the live title-field scene drew an unlit hull
-   over a dark, flat-faceted rock — far below the still it was built from — so on the default title the
-   still no longer steps aside when the stage reports live. The lab replay (?titleLab=1) sets
-   data-attract="live" and swaps the stage to title-attract; only then the plate may fade so that
-   fight is the picture. Default idle attract stays "1" (still-drift over title-field) and keeps
-   the still. uiStage skips per-frame draws while this plate covers title-field. */
+/* TITLE-ATTRACT-1: the default title picture is the live Foundry fight. The authored
+   "Field at dusk" still covers assembly and remains the fallback when the stage cannot run
+   (or when reduced motion asks for a calm title). The plate may fade only while
+   data-attract="live" marks the fight as the intended picture; without that marker the
+   still always wins, even over a residual title-field stage. uiStage skips per-frame draws
+   while this plate covers title-field. */
 ${T}[data-k-stage]:not([data-attract="live"]) .k-world--plate { opacity:1 !important; }
 
 /* the mark is flat at rest, as on the first-run prompt: the band of light that crossed it every eleven

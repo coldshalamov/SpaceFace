@@ -354,7 +354,7 @@ export async function buildTitleAttractStage(built, io) {
   try {
     foundry = await createFoundrySetSliced(built.scene, {
       renderer: built.renderer,
-      gpu: built.renderer?.userData?.gpu || null,
+      gpu: built.gpu || null,
       shadows: built.videoShadows !== false,
       loadPart: async (url, options = {}) => {
         // uiStage's loader owns release/source fallback and the stage residency owner. The

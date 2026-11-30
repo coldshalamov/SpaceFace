@@ -443,6 +443,7 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
       stage = buildStage(sceneId, renderer, request, hullFile, {
         environment,
         videoShadows: state?.settings?.video?.shadows !== false,
+        gpu: state?.render?.gpu || null,
         isRequested: () => {
           const current = uiStageRequestFor(state);
           return current?.scene === sceneId && hullFileForRequest(current) === hullFile;
@@ -872,6 +873,7 @@ function buildStage(id, renderer, request, hullFile, options = {}) {
     prepared: false,
     generation: (buildStage.generation = (buildStage.generation || 0) + 1),
     renderer,
+    gpu: options.gpu || null,
     // A berth prewarm uses the existing residency lane before the player docks.
     prewarm: options.prewarm === true,
     videoShadows: options.videoShadows !== false,

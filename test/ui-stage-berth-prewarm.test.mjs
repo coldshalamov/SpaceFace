@@ -445,7 +445,13 @@ test('late live-stage completion releases its CPU owners without old-context dis
   lost = true;
   assert.equal(retireUiStageForContextLoss(renderer), 1);
   resumeUiStageAfterContextRestore(renderer);
-  for (const resolve of pending.splice(0)) resolve(null);
+  // The replay admits its unique hull/place files in bounded batches. Resolving only the
+  // first batch would strand the build forever; drain each batch as it is posted so the
+  // late-completion path itself is what reaches the CPU disposer.
+  for (let round = 0; round < 12 && poolDisposals.length === 0; round++) {
+    for (const resolve of pending.splice(0)) resolve(null);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
 
   await settle(() => poolDisposals.length === 1, 'late title content CPU disposal');
   assert.equal(poolDisposals[0]?.disposeGpu, false,
