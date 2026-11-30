@@ -201,8 +201,8 @@ test('a nearby NPC kill and its physical rupture leave the player camera steady'
     assert.ok(entry, 'the NPC kill still schedules the local explosion');
     visual._emitExplosionPhase('rupture', entry);
     assert.ok(sprites.length > 0 && rupture.activeCount > 0, 'local fire and fracture still render');
-    assert.equal(published.length, 2, 'exercise both actual shake producers at 40 WU');
-    assert.deepEqual(published.map(event => event.amount), [0, 0]);
+    assert.equal(published.length, 1, 'only the combat kill receipt remains; the rupture emits no shake');
+    assert.deepEqual(published.map(event => event.amount), [0]);
     assert.equal(admission.energy(), 0, 'ambient events cannot use the player’s shake budget');
     assert.equal(receive({ amount: 0.4 }), 0.4, 'the player-hit envelope still arrives in full');
     const hero = { amount: 0.55, audience: 'hero', position: { x: target.pos.x, z: target.pos.z } };

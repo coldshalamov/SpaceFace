@@ -204,11 +204,6 @@ export function createExplosionPresentationMethods({
             distance: 100 + entry.radius * 4,
           });
         }
-        if (phase === 'rupture') this.bus.emit('camera:shake', {
-          amount: (accessibility.id === 'full' ? 0.28 : 0.12) * (entry.classId === 'capital' ? 1.5 : 1),
-          position: { x: entry.x, z: entry.z },
-          cause: 'explosion',
-        });
       }
       return;
     }
@@ -502,12 +497,6 @@ export function createExplosionPresentationMethods({
         sizeMul: scale,
         distance: 180 + r * 7,
       });
-      const shake = entry.classId === 'capital' ? 0.62 : (entry.classId === 'small' ? 0.16 : 0.34);
-      // A ship blowing up is a WORLD event: send where it happened so the consumer can fall it off
-      // with distance. Untagged, this kicked the player's camera identically whether the wreck was on
-      // their nose or across the sector — measured as six unearned kicks in ~30 s of tutorial flight.
-      this.bus.emit('camera:shake', { amount: reduced ? shake * 0.55 : shake, position: { x, z }, cause: 'explosion' });
-      return;
     }
 
     if (phase === 'debris') {
@@ -852,11 +841,6 @@ export function createExplosionPresentationMethods({
           severity: 'tear', sizeMul: scale, distance: 140 + r * 5,
         });
       }
-      this.bus.emit('camera:shake', {
-        amount: (reduced ? 0.16 : 0.30) * (entry.classId === 'capital' ? 1.5 : 1),
-        position: { x, z },
-        cause: 'explosion',
-      });
       return;
     }
 
