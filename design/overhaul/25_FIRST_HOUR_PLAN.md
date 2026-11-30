@@ -170,6 +170,14 @@ design/program/experience-commissions/12_SWARM_THE_PIT.md.
   the menu (M — after the queue clears).
 - K7 ☐ Speed reads only from the dial in open space: verify parallax dust is visible at cruise (S).
 - K8 ☐ Sound is all generated synth; music on by default at 0.32 — set the level for the show (J checklist).
+- K9 ◐ TUMBLE-READ-1 (owner 2026-11-30; neon, else deepseek): an enemy knocked far enough off its line tumbles END
+  OVER END on its inertia, stunned, a bowling ball, until it slows and fights back to level. The sim already has
+  status_tumbling (massline/collision/weapon/well) + recovery; tune triggers and make it READ (3D spin, entry snap,
+  exit thrust bursts, bowling chains).
+- K10 ☐ HIT-FEEL-1 (devin3 after HITCH-RENDER-1): impact-point heat, material sparks/sound/decals, kill beat, and the
+  vanquish (fire, pieces that keep momentum, smoke) — calibrated on frames; stripes / interpenetration cause.
+- After the show: weapon variety as a rich vein (owner) — fire as a readable debuff (status_burning exists, the
+  Incinerator exists), a flamethrower / fire-AoE gun, other debuffs; each weapon class reads and plays differently.
 - After the show (L): every other Swarm arena commits to inside or outside (interiors Sluice/Storm/Mill/Hive reuse
   the hall + gravity; open rooms Ceres/Lagrange/Cryo/Tethys lose the floor and gain a physical edge); per-arena
   round-5 bosses; Kiln portrait + voice; first travel commits to flying through the gate with a sector vista on
