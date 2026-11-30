@@ -32,3 +32,30 @@ duplicates (doc 23 "Scout verdicts"). The pipeline is `scripts/cook-collapse-mat
   ship count varies per run, report it.
 - `npm run check:sim`: top-level "sha256" equals "baselineSha256".
 Receipt: the census table, per-family before/after draws, the PNG paths you looked at.
+
+## Lead review (2026-11-30 07:20): stopped; four families reverted; how to continue
+HungerG cooked ~20 families and logged each "identical to eye". Measured, four were not, and are reverted
+(a73cbdd91b, 7928c19367): **scissorwake, red_kite, helios_span_dmc** lost their engine plume, and **scissorwake,
+kilnback** shifted tint (arms/tanks went bright yellow). Causes found:
+- The cook drops node `extras` on the nodes it rebuilds. `LOD0_HOOK_DRIVE_CORE` loses
+  `{"spaceface":{"drive":"core"}}` — the runtime's plume anchor — so the engine plume disappears. It also renames
+  merged nodes (`..._Beacon_Amber` → `..._Lights_Amber`). Every node's name and extras must survive a cook.
+- Tint into COLOR_0 is not colour-exact for some material pairs (kilnback, scissorwake). Check the product
+  baseColor × vertex colour against the original factor per primitive before accepting a family.
+Kept (measured identical): Drifter, Kestrel, salvage-cutter, repair-tender, helios-cradle, mule, survey-pin, ranger,
+Towline, volatiles_tanker, helios_lark, yard_tug, ilex_ark, sable_patchwork, mothlight, pallet_jack, last_argument,
+atlas, helios-span base/mts/reach (their family commit was reverted together with dmc).
+The unverified batch in flight when stopped (apron-shuttle, ceres-breaker, helios-arclight, inspection-cutter,
+ore-barge, prospector-skiff, rescue-lifter, scrap-sweeper, stormshift-receiver) is saved, not landed:
+`.devshots/fleet/runs/ASSET-COOK-2.hungerg.2026-11-30T10-18-17/ASSET-COOK-2.unverified-batch.patch`.
+
+Required from now on, per family, before its commit:
+1. `python .devshots/asset-cook-2/drift-check.py <every sheet>` — any plume drop or |dRGB| > 3 is a fail; open
+   every sheet anyway.
+2. Stage `assets/ships/parts/parts_manifest.json` and the motion bank with the family; after the commit run
+   `node scripts/audit-render-package-freshness.mjs` — no newly stale package.
+3. If the family is in `src/data/wreckHulkCollision.js` QUALIFIED_RELEASES, re-measure it
+   (`node scripts/model-truth-census.mjs --only=<id> --update-selected`, compare to the committed row, then restore
+   the committed census) and update its release hash, or its wrecks silently lose fitted collision (778ec44c16).
+4. A shared-service OpenCode seat keeps running after its client is killed; see the lead's memory note
+   on `/api/session/<id>/interrupt`.
