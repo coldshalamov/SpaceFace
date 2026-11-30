@@ -2660,12 +2660,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.salvage-cutter",
-    "expectedContentHash": "3266b7010d4c6dac646e07cba39904ab2c1faf478ee5c9e839f7735d4f20534f",
+    "expectedContentHash": "5d6180a51257fa6e398539b6212bdf4bf87da8bcf3581bef4c9428d9266761af",
     "key": "salvage-cutter",
     "metadataUrl": "assets/ships/release/render-packages/salvage-cutter/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_SALVAGE_CUTTER",
     "slot": "hull",
-    "sourceSha256": "4b5df619a48f5ff71dcf3d10e07abbd3a05860db515b2968ccefc98e6d0b1273",
+    "sourceSha256": "348a6cadadde8a87cbe893620e3a4413d8085a1973d59562f0366eb9825c6056",
     "sourceUrl": "assets/ships/release/parts/wholeships/salvage_cutter.glb"
   },
   {

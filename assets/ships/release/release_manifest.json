@@ -4018,20 +4018,6 @@
       "contractNodeCount": 56
     },
     {
-      "id": "wholeship_salvage_cutter",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/salvage_cutter.glb",
-      "release": "assets/ships/release/parts/wholeships/salvage_cutter.glb",
-      "sourceSha256": "cb0d26da5db2d5b040b47e1cdf12a84c8c7ff96cf270dbc4189a66bd1fd7a7cd",
-      "releaseSha256": "4b5df619a48f5ff71dcf3d10e07abbd3a05860db515b2968ccefc98e6d0b1273",
-      "sourceBytes": 2263044,
-      "releaseBytes": 978856,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 292,
-      "contractNodeCount": 92
-    },
-    {
       "id": "wholeship_scrap_sweeper",
       "kind": "part:wholeships",
       "source": "assets/ships/parts/wholeships/scrap_sweeper.glb",
@@ -7077,6 +7063,20 @@
       "ktx2Textures": 10,
       "meshoptBufferViews": 349,
       "contractNodeCount": 93
+    },
+    {
+      "id": "wholeship_salvage_cutter",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/salvage_cutter.glb",
+      "release": "assets/ships/release/parts/wholeships/salvage_cutter.glb",
+      "sourceSha256": "231296a750a1bb8085e1c62765e5c7727b2a191ffe48221ca1fa2957a89aca93",
+      "releaseSha256": "348a6cadadde8a87cbe893620e3a4413d8085a1973d59562f0366eb9825c6056",
+      "sourceBytes": 2608056,
+      "releaseBytes": 925932,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 220,
+      "contractNodeCount": 66
     }
   ]
 }

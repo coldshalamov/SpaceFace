@@ -5110,8 +5110,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_salvage_cutter",
       "sourceUrl": "assets/ships/release/parts/wholeships/salvage_cutter.glb",
-      "releaseSha256": "4b5df619a48f5ff71dcf3d10e07abbd3a05860db515b2968ccefc98e6d0b1273",
-      "releaseBytes": 978856,
+      "releaseSha256": "348a6cadadde8a87cbe893620e3a4413d8085a1973d59562f0366eb9825c6056",
+      "releaseBytes": 925932,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
