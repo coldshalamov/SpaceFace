@@ -47,6 +47,7 @@ const OPENCODE = existsSync(join(REAL_HOME, 'AppData', 'Roaming', 'npm', 'node_m
   : join(REAL_HOME, '.opencode', 'bin', 'opencode.exe');
 const AGY = join(HOME, 'AppData', 'Local', 'agy', 'bin', 'agy.exe');
 const CURSOR = join(HOME, 'AppData', 'Local', 'cursor-agent', 'cursor-agent.cmd');
+const MUSE = join(HOME, 'AppData', 'Local', 'Programs', 'muse', 'muse.cmd');
 const CODEX_JS = join(HOME, 'AppData', 'Roaming', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
 
 const args = process.argv.slice(2);
@@ -57,7 +58,7 @@ if (args[0] === '--list') {
 const [packetId, backend] = args;
 const timeoutMin = Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]);
 if (!packetId || !backend) {
-  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|deepseek|hungerg|hungerg2|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
+  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|deepseek|hungerg|hungerg2|ember|wonder|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
 }
 const packetPath = join(PACKETS, `${packetId}.md`);
@@ -181,6 +182,14 @@ if (devin) {
 } else if (backend === 'flash') {
   cmd = AGY;
   cmdArgs = ['--print', prompt, '--model', 'gemini-3.8-flash-high', '--dangerously-skip-permissions', '--output-format', 'text'];
+} else if (backend === 'ember' || backend === 'wonder') {
+  // muse CLI (owner 2026-11-30): Ember = fast, heavily RL'd coder, large allowance — grunt work, exploration,
+  // reviews; Wonder = the stronger muse model. Not for 3D look work. Max reasoning (owner rule).
+  const model = backend === 'ember' ? 'muse-ember-1.0' : 'muse-wonder-1.0-contributor';
+  cmd = process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe';
+  const promptFile = join(runDir, 'PROMPT.txt');
+  const contributor = backend === 'wonder' ? ' --contributor-mode on' : '';
+  cmdArgs = ['/d', '/s', '/c', `""${MUSE}" exec --model ${model}${contributor} --reasoning-effort max --workspace "${REPO}" --disable-approval --disable-sandbox --no-session-log --prompt-file "${promptFile}""`];
 } else if (backend === 'hydrogen') {
   // Gemini 4 Hydrogen XHigh via agy (owner 2026-11-15: large separate budget). Reads images; good critic and investigator.
   cmd = AGY;
@@ -229,7 +238,7 @@ function launch(resume) {
   log.write(`
 [fleet] attempt ${attempt}${resume ? ' (resume)' : ''} at ${new Date().toISOString()}
 `);
-  const child = spawn(cmd, a, { cwd: REPO, env, windowsHide: true, windowsVerbatimArguments: backend === 'grok' || backend === 'grok46' || backend === 'dsx' });
+  const child = spawn(cmd, a, { cwd: REPO, env, windowsHide: true, windowsVerbatimArguments: backend === 'grok' || backend === 'grok46' || backend === 'dsx' || backend === 'ember' || backend === 'wonder' });
   if (backend === 'codex' || backend === 'codexro') child.stdin.end(prompt); else child.stdin.end();
   const onData = (d) => { log.write(d); tail = (tail + d.toString()).slice(-4000); };
   child.stdout.on('data', onData);
