@@ -54,10 +54,9 @@ import { isCrackerRunWorkLoad } from './crackerRunGuidance.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { verbChip } from './controlPrompts.js';
 import { releaseWindowOpen, throwActionCue } from './throwCue.js';
-import { lineLessonBody } from '../data/lineProgression.js';
 import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
 import { isAdventureFlight } from './attentionGlass.js';
-import { openingQuiet } from '../onboarding/openingQuiet.js';
+import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
 
 // Lead moving intercept targets by half a fixed sim step. The 60 ms CSS tween then bridges the
 // slower real-time cadence when bullet time reduces sim updates to ~21 Hz.
@@ -1763,8 +1762,7 @@ export const masslineHud = {
     const playerMass = lineBodyMassT(player);
     const massRead = massPreviewRead(target, playerMass);
     const relation = seedPreview ? '' : lineRelationWord(target, playerMass);
-    const heavyHushed = openingQuiet(state) && !(state.onboarding && state.onboarding.firstThrowSeen === true)
-      && relation === 'ANCHOR' && !lineLessonBody(target);
+    const heavyHushed = openingHushesLatchVerb(state, target);
     const massText = !seedPreview && ready && !heavyHushed
       ? (quietTelemetry
         ? verbChip(state, 'tether', readyDetonator ? 'Latch Detonator' : (relation || 'LATCH'))

@@ -20,9 +20,8 @@ import { createHoverTag, placeHoverTag, paintHoverTagVitals } from './orrery/hov
 import { laneInputWrite, laneSetComponentSelection, reconcileLaneComponentSelection } from '../core/simLaneCommands.js';
 import { formatDistance } from './units.js';
 import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
-import { lineLessonBody } from '../data/lineProgression.js';
 import { isSwarmControls } from '../data/swarmControls.js';
-import { openingQuiet } from '../onboarding/openingQuiet.js';
+import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
 import { verbBindingLabel } from '../onboarding/verbSpeech.js';
 import { HUD_RATES } from './hudRates.js';
 
@@ -640,8 +639,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     if (!lineWord) return '';
     // OPENING-1b's hush: before the first throw lands, a body you would only swing round stays unlabelled
     // so the light lesson rock is the one thing that speaks.
-    const hushed = openingQuiet(state)
-      && !(state.onboarding && state.onboarding.firstThrowSeen === true) && !lineLessonBody(entity);
+    const hushed = openingHushesLatchVerb(state, entity);
     // The world tag names the press: `F · Latch` on any body the Line can take, with the live key.
     // Who moves (TOW / TUG / ANCHOR) is the acquisition bracket's line, not this chip's.
     return hushed ? '' : verbChip(state, 'tether', 'Latch');
