@@ -1,0 +1,51 @@
+# PLAYER-BUILD-1 — one lean player build to play and show, one dev build with every tool
+
+Seat: Opus (continue the WASTE hunt agent — it has just inventoried the dev instrumentation) or Devin. Files:
+scripts/build-bundle.mjs (production bundle, esbuild → build/web), the launchers (SpaceFace.bat, SpaceFace-Desktop.bat,
+scripts/launch-browser.mjs, scripts/launch-electron.mjs), electron/main.cjs (window + Chromium switches), server.js,
+one dev flag module (new, e.g. src/core/devBuild.js) and the call sites that gate dev-only work behind it, plus tests.
+Small Edit-tool hunks only in src/render/renderer.js (other lanes edit it). Never break the gates: check:backend,
+check-game-playable, probe-owner-baseline and ui-bench keep running on the DEV build.
+
+## The owner's words (2026-11-30)
+"There should just be a launcher for the player build and a launcher for the dev build that has telemetry. We should
+have a copy of the game that's not bogged down with dev tools that aren't needed for gameplay — the leanest we can get.
+If it's not Electron maybe it's Chrome or something else, anything — whatever the configuration is if I was really to
+play the game and I want it to run optimally. Obviously that needs to be a choice for a demo as well."
+
+## What exists (2026-11-30)
+- `SpaceFace.bat` → scripts/launch-browser.mjs → `node server.js` → raw ES modules (zero-build dev path; ~700 module
+  revalidations per cold boot, see ruling R25). `SpaceFace-Desktop.bat` → scripts/launch-electron.mjs → Electron.
+- `npm run build:bundle` (scripts/build-bundle.mjs) makes a tree-shaken, minified bundle in build/web for
+  `npm run dist`; dist/win-unpacked is from 2026-11-02 (stale — may not even run on today's tree).
+- Dev tooling runs in a normal launch (examples, verify each): hitch recorder + frame-truth ring, perf runtime tier-1
+  sampling, streaming census (`updateStreamingCensus`), worker slow-apply rings and diagnostics, presentation journal /
+  traces, GPU-brick console warnings, the `]` agent-feedback hotkey, probe hooks on window, extra logging.
+
+## Do
+1. **One dev flag.** A single build-time constant (e.g. `SF_DEV`): esbuild `define` sets it false in the player bundle
+   so dev-only code is dead-code-eliminated; the zero-build dev path reads it true (or from the URL/env). Gate every
+   piece of dev-only work behind it: recorders, rings, census, journals/traces kept only for tools, probe hooks,
+   agent hotkeys, diagnostic logging. Gameplay, saves and the HUD must be identical in both builds — determinism too
+   (the sim must not branch on the flag in a way that changes state; `npm run check:sim` must match in both).
+2. **Player build that works today.** Make `npm run build:bundle` produce a working player bundle from today's tree
+   (worker bundle, Rapier WASM, dynamic screens, assets, importmap). Fix what is broken; validate it completely.
+3. **Two launchers.** `Play SpaceFace.bat` — builds the player bundle if the tree changed since the last build, then
+   launches the leanest, fastest runtime configuration (window/fullscreen, no dev tools, the owner's preset). And
+   `SpaceFace Dev.bat` — today's dev path with every tool. Keep the old launchers working (or point them at the right
+   one) so nothing the owner relies on breaks.
+4. **Pick the runtime by measurement on this laptop.** Same player bundle, same scene (the Foundry round-6 tape or a
+   Swarm round-1 capture), quiet machine: Electron (current version, its Chromium switches) vs installed Chrome in
+   `--app` mode vs Edge; try the switches that matter (ANGLE D3D11 vs D3D12, background throttling off, GPU raster,
+   frame cap/vsync per the owner's fixed 30 fps preset — no runtime adaptive quality). Report frame p50/p95, over-50 ms
+   per minute, load time, memory. The player launcher uses the winner; say why.
+
+## Check (all required)
+- Player build: `node scripts/fleet/game-lock.mjs run -- <a smoke that boots the player build to the title, starts
+  Swarm round 1 and Adventure New Game, and reaches control in both>`; no console errors; open frames of both.
+- Dev build: `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18;
+  `npm run check:backend` scores as before (takes the lock itself; do not wrap).
+- `npm run check:sim` equal (both flag states if the sim imports anything gated).
+- A table in the receipt: what was removed from the player build (bytes and per-frame ms where measurable) and the
+  runtime comparison.
+- Commit by exact paths.
