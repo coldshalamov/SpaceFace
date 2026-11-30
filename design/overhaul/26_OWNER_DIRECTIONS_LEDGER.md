@@ -41,10 +41,10 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 | 12 | Find the "dumb things" computed for nothing; deterministic-until-touched for off-screen things | waste hunt report (lead resume 15:10); SIM-WASTE-1; hall pieces → FOUNDRY-HALL-1 | deepseek; Opus builder | REPORT DONE; fixes QUEUED (dormant shelving already exists for bodies — systems/plants next) |
 | 13 | A lean player build/launcher and a dev build/launcher; pick the fastest runtime (Electron/Chrome/…) | PLAYER-BUILD-1; plan J4 | ember | QUEUED |
 | 14 | Hit flash goes flat white and wipes the texture | 225c94f212 | lead | LANDED (not seen live) |
-| 15 | Striped/ribbed surfaces; bodies sinking in and violently repelled | HIT-FEEL-1 item 3 | devin3 | QUEUED (after HITCH-RENDER-1) |
-| 16 | Shots landing must feel visceral, calibrated, satisfying | HIT-FEEL-1 | devin3 | QUEUED |
+| 15 | Striped/ribbed surfaces; bodies sinking in and violently repelled | HIT-FEEL-1 item 3 | devin3 | LANDED (stripes = coplanar pillar caps, fixed; seen in after-frames) |
+| 16 | Shots landing must feel visceral, calibrated, satisfying | HIT-FEEL-1 | devin3 | LANDED (material + force-scaled impacts and audio; Bruiser/rock sequences not yet looked at) |
 | 17 | Knocked-off-line enemies TUMBLE end over end, bowling balls until they recover | TUMBLE-READ-1; K9 | devin3 (agy out of credits) | QUEUED (after ADV-HARBOUR-1) |
-| 18 | A satisfying vanquish (flames, pieces) when enemies die | HIT-FEEL-1 "vanquish" | devin3 | QUEUED |
+| 18 | A satisfying vanquish (flames, pieces) when enemies die | VANQUISH-1 | devin3 | IN PROGRESS (kill shake removed in HIT-FEEL-1) |
 | 19 | Debuffs like burning; a flamethrower / fire-AoE gun; weapon variety as a rich vein | plan 25 K (after the show) | — | RECORDED |
 | 20 | Every other Swarm arena commits to inside-with-gravity or open-space-with-an-edge | plan 25 K (after the show) | — | RECORDED |
 | 21 | Planet surfaces later reuse the gravity law | FLOOR-GRAVITY-1 design | — | RECORDED |
