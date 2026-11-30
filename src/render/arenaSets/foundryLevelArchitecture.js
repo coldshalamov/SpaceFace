@@ -40,6 +40,7 @@ export const LEVEL_COLORS = Object.freeze({
   smelterTop: 0x3e3632,
   stack: 0x33363a,
   pillarCap: 0x3c4044,
+  hearthRim: 0x3c4044,
   bed: 0x373e43,
   roller: 0x565d62,
   edge: 0x6a7075,
@@ -355,10 +356,10 @@ function freightRows(rows) {
 /** The furnace hearth at the hall's centre: a pit rim and a glowing grate flush with the floor. */
 function hearthRows(rows, hot) {
   const r = 70;
-  rows.push([0, FLOOR + 2, -r, 2 * r + 16, 4, 16, LEVEL_COLORS.wallDark]);
-  rows.push([0, FLOOR + 2, r, 2 * r + 16, 4, 16, LEVEL_COLORS.wallDark]);
-  rows.push([-r, FLOOR + 2, 0, 16, 4, 2 * r, LEVEL_COLORS.wallDark]);
-  rows.push([r, FLOOR + 2, 0, 16, 4, 2 * r, LEVEL_COLORS.wallDark]);
+  rows.push([0, FLOOR + 2, -r, 2 * r + 16, 4, 16, LEVEL_COLORS.hearthRim]);
+  rows.push([0, FLOOR + 2, r, 2 * r + 16, 4, 16, LEVEL_COLORS.hearthRim]);
+  rows.push([-r, FLOOR + 2, 0, 16, 4, 2 * r, LEVEL_COLORS.hearthRim]);
+  rows.push([r, FLOOR + 2, 0, 16, 4, 2 * r, LEVEL_COLORS.hearthRim]);
   for (let i = -5; i <= 5; i++) {
     hot.push([i * 12, FLOOR + 0.6, 0, 5, 1, 2 * r - 12]);
     rows.push([i * 12 + 6, FLOOR + 1.2, 0, 3, 1.4, 2 * r - 12, LEVEL_COLORS.grate]);
