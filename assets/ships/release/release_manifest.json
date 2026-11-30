@@ -3850,20 +3850,6 @@
       "contractNodeCount": 29
     },
     {
-      "id": "wholeship_mule_production_v1",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/mule_production_v1.glb",
-      "release": "assets/ships/release/parts/wholeships/mule_production_v1.glb",
-      "sourceSha256": "52009bca2e3b73e82b9377767fe361bd5a19b31031f84410b431228e6129fce5",
-      "releaseSha256": "252961fde9a6485a44cdf1449112229edf4d2986bbb8b93b76c0eeba725981d0",
-      "sourceBytes": 1721560,
-      "releaseBytes": 712592,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 79,
-      "contractNodeCount": 34
-    },
-    {
       "id": "wholeship_ore_barge",
       "kind": "part:wholeships",
       "source": "assets/ships/parts/wholeships/ore_barge.glb",
@@ -4086,34 +4072,6 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 86,
       "contractNodeCount": 34
-    },
-    {
-      "id": "wholeship_mule_production_v1_lod1",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/mule_production_v1_lod1.glb",
-      "release": "assets/ships/release/parts/wholeships/mule_production_v1_lod1.glb",
-      "sourceSha256": "b2ac865e0165a73fbcd5c4d24f661f6ec1deb228bb369831d6730ce1aa1c10b4",
-      "releaseSha256": "bfc1854a9d52307146990a1f902e22c324f615f98be6e8b14795b888df302323",
-      "sourceBytes": 838440,
-      "releaseBytes": 506340,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 75,
-      "contractNodeCount": 33
-    },
-    {
-      "id": "wholeship_mule_production_v1_lod2",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/mule_production_v1_lod2.glb",
-      "release": "assets/ships/release/parts/wholeships/mule_production_v1_lod2.glb",
-      "sourceSha256": "19637749fc7a58cfe902054a4e9269454d0f1877632109ebbe33d7c7dbbdbb03",
-      "releaseSha256": "8c4cc780b0c725e45c9c3db55b5114e918bdcfa6422b55edca6b136bf0f13f6e",
-      "sourceBytes": 533868,
-      "releaseBytes": 420956,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 60,
-      "contractNodeCount": 28
     },
     {
       "id": "wholeship_ranger_production_v1_lod1",
@@ -4943,34 +4901,6 @@
         "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
         "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
       }
-    },
-    {
-      "id": "wholeship_mule_fulfillment_hauler",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/mule_fulfillment_hauler.glb",
-      "release": "assets/ships/release/parts/wholeships/mule_fulfillment_hauler.glb",
-      "sourceSha256": "4b94ebd0a3f47ddaa0bdf65af4f5ca92734e0752a49ed7db54b32b374089ccdd",
-      "releaseSha256": "6e9e16f173f1b43b3a196005fedc5edc11fb15fe61f61875341f1cf71d7f2a8d",
-      "sourceBytes": 3781400,
-      "releaseBytes": 1343468,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 222,
-      "contractNodeCount": 77
-    },
-    {
-      "id": "wholeship_mule_pitborn_junk",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/mule_pitborn_junk.glb",
-      "release": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb",
-      "sourceSha256": "700aaee9ef122b7b573181db204bda856fae659295eff317d1ba7aa63df0e0d0",
-      "releaseSha256": "5db2242bc86a1d0de0f3d82dc8d5b7d78d5f03303839735a665d62aefb466286",
-      "sourceBytes": 2830292,
-      "releaseBytes": 1097460,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 252,
-      "contractNodeCount": 86
     },
     {
       "id": "wholeship_ironback_pitborn_junk",
@@ -7077,6 +7007,76 @@
       "ktx2Textures": 7,
       "meshoptBufferViews": 85,
       "contractNodeCount": 35
+    },
+    {
+      "id": "wholeship_mule_production_v1",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/mule_production_v1.glb",
+      "release": "assets/ships/release/parts/wholeships/mule_production_v1.glb",
+      "sourceSha256": "2c74b0885a07be00450b3ed1bcb1580c0ee49dfa5b5a1712d73e15718236be1e",
+      "releaseSha256": "dfbfffadffea08673df0d915097a51b9b24bfdb3ab46ea57ef83401bc8783c2c",
+      "sourceBytes": 2026156,
+      "releaseBytes": 694452,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 60,
+      "contractNodeCount": 27
+    },
+    {
+      "id": "wholeship_mule_fulfillment_hauler",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/mule_fulfillment_hauler.glb",
+      "release": "assets/ships/release/parts/wholeships/mule_fulfillment_hauler.glb",
+      "sourceSha256": "194b782d55d073d5c63660973a12250f71254631a2949a305e54c253eae637d5",
+      "releaseSha256": "93cf2b86e34aaf7fd7ec896661ef99c48f10a70bf6eb99c937c84eaa209894e0",
+      "sourceBytes": 4510912,
+      "releaseBytes": 1297268,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 160,
+      "contractNodeCount": 55
+    },
+    {
+      "id": "wholeship_mule_pitborn_junk",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/mule_pitborn_junk.glb",
+      "release": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb",
+      "sourceSha256": "2b5fc3eb4b48cad9c89a3be27b9679f48352c6f2f81d5fbb588f867b80a61560",
+      "releaseSha256": "4b6a5a23f964d8b5c15ced88b1bb9bd98b2cbfd1efea295d88dd85347d510743",
+      "sourceBytes": 3330132,
+      "releaseBytes": 1041484,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 179,
+      "contractNodeCount": 61
+    },
+    {
+      "id": "wholeship_mule_production_v1_lod1",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/mule_production_v1_lod1.glb",
+      "release": "assets/ships/release/parts/wholeships/mule_production_v1_lod1.glb",
+      "sourceSha256": "e4523b5a562ea193ce578bf88caee68d3c1c418539d5a74d0af5f0a33ea81ecb",
+      "releaseSha256": "83d466dcebb0798a9369fdfce10640474b7d1562c99e4b2bc0625e71d27b4dab",
+      "sourceBytes": 948588,
+      "releaseBytes": 491244,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 55,
+      "contractNodeCount": 26
+    },
+    {
+      "id": "wholeship_mule_production_v1_lod2",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/mule_production_v1_lod2.glb",
+      "release": "assets/ships/release/parts/wholeships/mule_production_v1_lod2.glb",
+      "sourceSha256": "465e1b2e1654e283f36331fcf1dc18481b62b8e90de1c3cb4c04bef17bfa6c49",
+      "releaseSha256": "27cc91cc9a7642f0ff5ab3920b85dcac08917af5449375af07c705fd9f58ef48",
+      "sourceBytes": 580572,
+      "releaseBytes": 401100,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 32,
+      "contractNodeCount": 20
     }
   ]
 }

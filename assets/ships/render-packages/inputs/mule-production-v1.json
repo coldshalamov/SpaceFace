@@ -32,26 +32,26 @@
     "metadataUrl": "assets/ships/release/render-packages/mule-production-v1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/mule-production-v1",
     "releaseAssetId": "wholeship_mule_production_v1",
-    "releaseBytes": 712592,
-    "releaseSha256": "252961fde9a6485a44cdf1449112229edf4d2986bbb8b93b76c0eeba725981d0",
+    "releaseBytes": 694452,
+    "releaseSha256": "dfbfffadffea08673df0d915097a51b9b24bfdb3ab46ea57ef83401bc8783c2c",
     "runtimeAssetId": "SF_MULE_PRODUCTION_V1",
     "sceneRoot": true,
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/wholeships/mule_production_v1.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 34,
+    "contractNodeCount": 27,
     "id": "wholeship_mule_production_v1",
     "kind": "part:wholeships",
-    "ktx2Textures": 6,
-    "meshoptBufferViews": 79,
+    "ktx2Textures": 7,
+    "meshoptBufferViews": 60,
     "release": "assets/ships/release/parts/wholeships/mule_production_v1.glb",
-    "releaseBytes": 712592,
-    "releaseSha256": "252961fde9a6485a44cdf1449112229edf4d2986bbb8b93b76c0eeba725981d0",
+    "releaseBytes": 694452,
+    "releaseSha256": "dfbfffadffea08673df0d915097a51b9b24bfdb3ab46ea57ef83401bc8783c2c",
     "source": "assets/ships/parts/wholeships/mule_production_v1.glb",
-    "sourceBytes": 1721560,
-    "sourceSha256": "52009bca2e3b73e82b9377767fe361bd5a19b31031f84410b431228e6129fce5",
-    "textures": 6
+    "sourceBytes": 2026156,
+    "sourceSha256": "2c74b0885a07be00450b3ed1bcb1580c0ee49dfa5b5a1712d73e15718236be1e",
+    "textures": 7
   },
   "runtime": {
     "assetId": "SF_MULE_PRODUCTION_V1",
@@ -195,19 +195,9 @@
         "nodeId": "sf.render.mule-production-v1.node.lod0-motion-hull-core-hook-secondary-turret-mechanical"
       },
       {
-        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark.dynamic",
-        "kind": "moving-part",
-        "nodeId": "sf.render.mule-production-v1.node.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark"
-      },
-      {
         "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-hook-sensor-dome-lights-cyan.dynamic",
         "kind": "moving-part",
         "nodeId": "sf.render.mule-production-v1.node.lod0-motion-hull-core-hook-sensor-dome-lights-cyan"
-      },
-      {
-        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-hook-sensor-dome-mechanical.dynamic",
-        "kind": "moving-part",
-        "nodeId": "sf.render.mule-production-v1.node.lod0-motion-hull-core-hook-sensor-dome-mechanical"
       }
     ],
     "hlods": [],
@@ -224,30 +214,6 @@
         "node": "COLLISION_HULL",
         "parentId": "sf.render.mule-production-v1.node.mule-production-v1-lod0-root",
         "pipelineKey": "non-render",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.mule-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor",
-        "node": "LOD0_MOTION_HULL_CORE_Armor",
-        "parentId": "sf.render.mule-production-v1.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.mule-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-beacon-amber-beacon",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Beacon_Amber_beacon",
-        "node": "LOD0_MOTION_HULL_CORE_Beacon_Amber_beacon",
-        "parentId": "sf.render.mule-production-v1.node.motion-hull-core",
-        "pipelineKey": "opaque",
         "role": "immutable",
         "spatialClusterId": "sf.render.mule-production-v1.body",
         "transparency": "opaque"
@@ -374,34 +340,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
-        "parentId": "sf.render.mule-production-v1.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.mule-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-hook-sensor-dome-lights-cyan",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Lights_Cyan",
         "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Lights_Cyan",
-        "parentId": "sf.render.mule-production-v1.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.mule-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-hook-sensor-dome-mechanical",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Mechanical",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Mechanical",
         "parentId": "sf.render.mule-production-v1.node.motion-hull-core",
         "pipelineKey": "opaque",
         "role": "dynamic",
@@ -422,10 +364,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-lights-cyan-cream",
+        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-lights-amber-beacon",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan_cream",
-        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan_cream",
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Amber_beacon",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Amber_beacon",
         "parentId": "sf.render.mule-production-v1.node.motion-hull-core",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -434,22 +376,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-lights-warm",
+        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-lights-cyan",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Warm",
-        "node": "LOD0_MOTION_HULL_CORE_Lights_Warm",
-        "parentId": "sf.render.mule-production-v1.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.mule-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-livery",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Livery",
-        "node": "LOD0_MOTION_HULL_CORE_Livery",
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
         "parentId": "sf.render.mule-production-v1.node.motion-hull-core",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -462,30 +392,6 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_MOTION_HULL_CORE_Mechanical",
         "node": "LOD0_MOTION_HULL_CORE_Mechanical",
-        "parentId": "sf.render.mule-production-v1.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.mule-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_MechanicalDark",
-        "node": "LOD0_MOTION_HULL_CORE_MechanicalDark",
-        "parentId": "sf.render.mule-production-v1.node.motion-hull-core",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.mule-production-v1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.mule-production-v1.node.lod0-motion-hull-core-warning",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Warning",
-        "node": "LOD0_MOTION_HULL_CORE_Warning",
         "parentId": "sf.render.mule-production-v1.node.motion-hull-core",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -663,8 +569,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 712592,
-    "sha256": "252961fde9a6485a44cdf1449112229edf4d2986bbb8b93b76c0eeba725981d0",
+    "bytes": 694452,
+    "sha256": "dfbfffadffea08673df0d915097a51b9b24bfdb3ab46ea57ef83401bc8783c2c",
     "uri": "assets/ships/release/parts/wholeships/mule_production_v1.glb"
   }
 }
