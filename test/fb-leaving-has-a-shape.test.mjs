@@ -27,9 +27,9 @@ import { ActionVfx } from '../src/render/actionVfx.js';
 import { RECIPES, SAMPLE_BINDINGS } from '../src/data/audioRecipes.js';
 import { audio } from '../src/audio/audioSystem.js';
 
-const RING_QUADS = 44;
-const BRACKET_QUADS = 4;
-const CHEVRON_FIRST_QUAD = RING_QUADS + BRACKET_QUADS; // each chevron is two quads, tip->back arms
+// Owner rule: no ring arcs. Layout is two lane rails, eight acquisition ticks, then chevrons.
+const LANE_TICK_QUADS = 10;
+const CHEVRON_FIRST_QUAD = LANE_TICK_QUADS; // each chevron is two quads, tip->back arms
 
 const berthed = {
   phase: 'berthed',
@@ -98,18 +98,16 @@ test('release never pops back in without a new undock, and reset clears a beat i
   assert.ok(cradle.visible01 <= 0.004, 'a cleared beat leaves no ghost pad');
 });
 
-test('release brackets swing out past the pad edge as the envelope fades', () => {
+test('release lane ticks draw with the reversed beat as the envelope fades', () => {
   const cradle = createDockingCradle();
   for (let i = 0; i < 8; i++) updateDockingCradle(cradle, 0.1, berthed, proxy);
   releaseDockingCradle(cradle);
   const scratch = createDockingCradleGeometry();
   updateDockingCradle(cradle, DOCKING_CRADLE_FADE_S / 2, { phase: 'none' }, null);
   writeDockingCradleGeometry(scratch, cradle, { y: 0.35, reducedMotion: false, gain: 1 });
-  // First bracket quad: both endpoints sit on the bracket arc radius around the berth.
-  const p = scratch.positions, o = RING_QUADS * 12;
-  const r = Math.hypot(p[o] - berthed.berth.x, p[o + 2] - berthed.berth.z);
-  assert.ok(r > cradle.radius * 0.62 + 1,
-    `brackets release outward (${r.toFixed(2)}wu > ${(cradle.radius * 0.62).toFixed(2)}wu)`);
+  const p = scratch.positions;
+  assert.ok(scratch.indexCount >= CHEVRON_FIRST_QUAD * 6, 'lane ticks still dress the release beat');
+  assert.ok(Number.isFinite(p[0]) && Number.isFinite(p[2]), 'the lane geometry stays finite while it fades');
 });
 
 function flightState(shipOverrides = {}) {

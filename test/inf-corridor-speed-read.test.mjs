@@ -67,8 +67,8 @@ function hueShares(color) {
   return { r: color.r / total, g: color.g / total, b: color.b / total };
 }
 
-// Layout: ring 44 quads, brackets 4, chevrons 6, pip 8 — the chevrons are the 6 quads after 48.
-const CHEVRON_FROM = 48, CHEVRON_TO = 54;
+// Layout: lane rails 2 quads, acquisition ticks 8, chevrons 6, settle mark 2.
+const CHEVRON_FROM = 10, CHEVRON_TO = 16;
 
 const HOT_LANE = {
   phase: 'approach',
@@ -157,7 +157,7 @@ test('the inbound chevron march rides the speed-aware clock; reduced motion keep
   for (let i = 0; i < Math.round(3.2 / DT); i++) {
     updateDockingCradle(marching, DT, readout, PROXY);
     const geo = writeDockingCradleGeometry(out, marching, { y: 0.35, reducedMotion: false, gain: 1 });
-    const col = averageColor(geo, 52, 54);
+    const col = averageColor(geo, 14, 16);
     minG = Math.min(minG, col.g); maxG = Math.max(maxG, col.g);
   }
   assert.ok(maxG - minG > 0.04,
@@ -170,7 +170,7 @@ test('the inbound chevron march rides the speed-aware clock; reduced motion keep
     updateDockingCradle(still, DT, readout, PROXY);
     const geo = writeDockingCradleGeometry(stillOut, still, { y: 0.35, reducedMotion: true, gain: 1 });
     if (i >= Math.round(1.0 / DT)) { // past the envelope fade-in: measure the held read only
-      const col = averageColor(geo, 52, 54);
+      const col = averageColor(geo, 14, 16);
       stillMin = Math.min(stillMin, col.g); stillMax = Math.max(stillMax, col.g);
     }
   }
