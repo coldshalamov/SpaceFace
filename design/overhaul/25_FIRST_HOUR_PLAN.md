@@ -65,6 +65,9 @@ gates, startup residency, instance pools, LOD) — four can hide the same object
 - B10 ☐ Kill conservation (emitted = counted = shown); death burst never before the killing bolt (CLOCK-KILL-1).
 
 ## C. Fast to play
+Ruling R27 (owner 2026-11-30): smooth play is never traded for load time — he would wait two minutes to play
+smooth. Loads get faster only by doing the same work better. LOAD-1 (deepseek, after SIM-COST-1) measures the real
+cold/warm paths and uses title/Run Over idle time.
 - C1 ☐ Measure and publish: boot → title, title → control (Swarm door, Adventure New Game), Again → control,
   cold vs warm launch (51 s vs 32 s seen).
 - C2 ☐ Persist the GPU program cache across launches (Electron/Chromium shader disk cache) so the second launch is
