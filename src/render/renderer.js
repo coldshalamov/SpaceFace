@@ -2986,8 +2986,15 @@ function releaseSectorPrewarmRecord(owner, record, reason) {
 const STREAM_CENSUS_SECONDS = 0.25;
 const STREAM_CENSUS_CONTACT_WU = 600;
 const STREAM_CENSUS_SIGHT_WU = 1500;
+// A rider is revealed by a sim event; the presenting lane learns of it on its next sample and
+// gets this long to put the stock hull on the glass before the late clock charges it.
+const RIDER_REVEAL_DRAW_GRACE_S = 0.5;
 const STREAM_CENSUS_SOLID_TYPES = new Set([
   'ship', 'asteroid', 'wreck', 'station', 'drone', 'prop', 'structure', 'payload',
+  // A freight string's 400 t containers and loose debris are ordinary collision bodies:
+  // the player rams them and throws them, so they owe a real drawable inside the band
+  // exactly like a rock. Leaving them out made the census blind to the whole class.
+  'container', 'cargo', 'debris',
 ]);
 let _streamCensusVec = null;
 function _streamCensusDraws(mesh) {
@@ -3067,6 +3074,7 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
   };
   const shipTrack = owner._streamCensusShips || (owner._streamCensusShips = new Map());
   const standInTrack = owner._streamCensusStandIns || (owner._streamCensusStandIns = new Map());
+  const asteroidPool = owner && owner._asteroidInstancePool ? owner._asteroidInstancePool : null;
   const seen = new Set();
   let onScreenStandIns = 0;
   let solidUndrawn600 = 0;
@@ -3077,13 +3085,35 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
     // A body riding inside another one has no picture yet: it is neither late nor a stand-in.
     // Its record starts when it comes out, which is when a hull is first owed to the glass.
     if (entityRidesConcealed(entity, state)) {
-      // A rider link can land after the first loose-ship census. Concealment means no hull
-      // was ever owed for that hidden interval, so drop the partial record instead of letting
-      // it expire as a never-drawn late ship.
-      shipTrack.delete(entity.id);
+      if (entity.type === 'ship') {
+        // A seated rider still belongs to the scene the run launched: keep its record so the
+        // census names the body, but hold the first-draw clock at "now" while it rides. The
+        // first sample after the reveal restarts the clock (below), so neither its birth nor a
+        // later retirement can charge it as a hull that arrived late.
+        let rec = shipTrack.get(entity.id);
+        const life = entity.occupantGeneration ?? null;
+        if (!rec || rec.life !== life) {
+          rec = { id: entity.id, life, def: (entity.data && (entity.data.defId || entity.data.typeId)) || null,
+            spawnS: simTime, realS: simTime, goneS: null, d: null, concealed: true };
+          shipTrack.set(entity.id, rec);
+        }
+        rec.spawnS = simTime;
+        rec.realS = simTime;
+        rec.goneS = null;
+        rec.concealed = true;
+        seen.add(entity.id);
+      } else {
+        // A rider link can land after the first loose-ship census. Concealment means no hull
+        // was ever owed for that hidden interval, so drop the partial record instead of letting
+        // it expire as a never-drawn late ship.
+        shipTrack.delete(entity.id);
+      }
       standInTrack.delete(entity.id);
       continue;
     }
+    // A producer stamped this body meshless on purpose (a collision proxy, or a body drawn
+    // by another presentation). Only a renderer build-failure latch is a real miss.
+    if (entity._noMesh === true && entity._noMeshByRenderer !== true) continue;
     const ex = Number(entity.pos && entity.pos.x);
     const ez = Number(entity.pos && entity.pos.z);
     const d = Number.isFinite(ex) && Number.isFinite(ez) ? Math.hypot(ex - px, ez - pz) : null;
@@ -3091,12 +3121,22 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
     if (entity.type !== 'ship' && !(solid && d !== null && d <= STREAM_CENSUS_SIGHT_WU)) continue;
     seen.add(entity.id);
     const mesh = meshes && meshes.get(entity.id);
-    const draws = _streamCensusDraws(mesh);
+    let draws = _streamCensusDraws(mesh);
+    // Asteroids are drawn either by their own root or by the shared keyed instance pool.
+    // An adopted pool leaf hides the per-entity root's body, and field-rock rows can have no
+    // per-entity root at all; both are live draws when the pool has submitted the id. Reading
+    // the pool's own membership keeps the census honest without resurrecting a hidden root.
+    if (entity.type === 'asteroid' && draws.real === 0 && draws.standIn === 0 && asteroidPool) {
+      const membership = asteroidInstanceMembership(asteroidPool, entity.id);
+      // `registered` is membership, not this frame's camera-culled submit slice: a rock
+      // behind the lens is still owned by a real batch and draws the moment it enters.
+      if (membership.registered === true) draws = { real: 1, standIn: 0 };
+    }
     const isStandIn = draws.real === 0 && draws.standIn > 0;
     const undrawn = draws.real === 0 && draws.standIn === 0;
     if (solid && d !== null && d < STREAM_CENSUS_CONTACT_WU && undrawn) {
       solidUndrawn600++;
-      if (solidUndrawn.length < 12) {
+      if (solidUndrawn.length < 24) {
         const data = mesh && mesh.userData ? mesh.userData : {};
         solidUndrawn.push({
           id: entity.id,
@@ -3125,6 +3165,26 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
         rec = { id: entity.id, life, def: (entity.data && (entity.data.defId || entity.data.typeId)) || null,
           spawnS: simTime, realS: null, goneS: null, d: null };
         shipTrack.set(entity.id, rec);
+      } else if (rec.concealed === true) {
+        // First sample after the reveal: this is the moment the hull is first owed, so the
+        // late clock starts here rather than at the rider's birth inside the freight. The
+        // reveal gets a short draw grace: the submit pass runs between census samples, and a
+        // stock hull revealed this beat must not be charged for its first render beat.
+        rec.concealed = false;
+        rec.spawnS = simTime;
+        rec.realS = simTime;
+        rec.revealAt = simTime;
+      }
+      if (rec.revealAt != null) {
+        if (draws.real > 0) {
+          rec.revealAt = null;
+        } else if (simTime - rec.revealAt >= RIDER_REVEAL_DRAW_GRACE_S) {
+          // The grace expired without a drawable: the late clock starts now, so the measured
+          // late time is the real post-reveal failure rather than the grace window.
+          rec.revealAt = null;
+          rec.realS = null;
+          rec.spawnS = simTime;
+        }
       }
       rec.d = d;
       rec.goneS = null;
@@ -3132,11 +3192,13 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
       // A ship outside the picture is culled, so it has no draws to count. If its finished hull
       // is already mounted and admitted (a prepared stock body), nothing is owed and nothing can
       // pop: it draws on the first frame it enters the picture. Only a hull that is still
-      // loading, compiling or held is late while off the glass.
+      // loading, compiling or held is late while off the glass. The mesh's own concealed stamp
+      // can lag a revealed rider's row (the submit pass only visits it once it is on camera), so
+      // the entity rule read above decides — a concealed body already left this loop.
       if (rec.realS == null && draws.real === 0 && mesh && mesh.userData
           && mesh.userData.authoredAssetState === 'authored' && mesh.userData.sfAdmittedOnce === true
           && mesh.userData.geometryPending !== true && mesh.userData.pipelinesPending !== true
-          && mesh.userData.authoredPending !== true && mesh.userData.presentationConcealed !== true
+          && mesh.userData.authoredPending !== true
           && onScreen(entity) === false) rec.realS = simTime;
     }
     if (isStandIn && solid && onScreen(entity) === true) {
@@ -4704,6 +4766,15 @@ export function enqueueSpawnedEntityMesh(owner, entity, state = owner && owner.s
  */
 function entityRidesConcealed(entity, state = null) {
   const data = entity && entity.data;
+  // PL-61 stowaways are seated in the freight string. The sim's reveal is `collides`:
+  // false while the wasp rides (no body, no picture) and true when it steps off. The
+  // riding link alone cannot decide this on the presenting lane: its entity data is a
+  // clone taken at spawn (vitals do not transport the link), so a revealed rider keyed
+  // on it never draws and the census starts its late clock at birth instead of reveal.
+  if (data && data.pl61Stowaway === true) {
+    if (entity.collides === true) return false;
+    if (entity.collides === false) return true;
+  }
   if (data && data.ridingContainerId != null) return true;
   // The presentation row for a ship can be a packet view that carries only picture fields; the
   // riding link lives on the mirrored entity itself.
@@ -4713,9 +4784,10 @@ function entityRidesConcealed(entity, state = null) {
 }
 
 function entityInsideContactHorizon(entity, state, root) {
-  return !!(entity && entity.alive !== false && entity.collides !== false
-    && (playerPlanarDistance(entity, state)
-      - entityVisualCullRadius(entity, root || entity.mesh)) <= STREAM_CENSUS_CONTACT_WU);
+  // One band, two callers: the submit pass and the build/ordering deadline lane. A body
+  // closing fast is already owed its mesh before it crosses the static 600 wu disc, and
+  // the submit pass used to be the stricter of the two. Keep them identical.
+  return entityInsideNearSolidDeadlineBand(entity, state, root);
 }
 
 function entityIsOnDeadlineGlass(entity, state) {
@@ -4750,7 +4822,7 @@ function entityIsOnDeadlineGlass(entity, state) {
  * existing approach-aware time-to-glass query (relative velocity, ledger rows, camera lead) so
  * there is one predictor, not two.
  */
-export function entityInsideNearSolidDeadlineBand(entity, state) {
+export function entityInsideNearSolidDeadlineBand(entity, state, root = null) {
   if (!entity || entity.alive === false || entity.collides === false || !state
       || !STREAM_CENSUS_SOLID_TYPES.has(entity.type)) return false;
   const player = playerEntityForRenderState(state);
@@ -4759,7 +4831,7 @@ export function entityInsideNearSolidDeadlineBand(entity, state) {
   const dz = (Number(entity.pos.z) || 0) - (Number(player.pos.z) || 0);
   const distance = Math.hypot(dx, dz);
   if (!Number.isFinite(distance)) return false;
-  const radius = Math.max(0, Number(entityVisualCullRadius(entity, entity.mesh)) || Number(entity.radius) || 0);
+  const radius = Math.max(0, Number(entityVisualCullRadius(entity, root || entity.mesh)) || Number(entity.radius) || 0);
   if (distance <= Math.max(STREAM_CENSUS_CONTACT_WU, radius)) return true;
   if (distance <= 0) return true;
   const relVx = (Number(player.vel && player.vel.x) || 0) - (Number(entity.vel && entity.vel.x) || 0);
@@ -4771,6 +4843,32 @@ export function entityInsideNearSolidDeadlineBand(entity, state) {
   );
   if (globalThis.__SF_DEBUG_NEAR_BAND__) console.log(near-band,{distance,radius,relVx,relVz,closingSpeed,reach,type:entity.type,collides:entity.collides,has:STREAM_CENSUS_SOLID_TYPES.has(entity.type),player:!!player});
   return distance <= reach;
+}
+
+/**
+ * Every solid inside the contact band this pass, as entity ids. The presentation query
+ * only admits rows inside the camera's submit rectangle (glass + runway + skirt), so a
+ * loose cargo pod 500 wu behind the camera was never visited by either submit sweep —
+ * its mesh stayed in whatever visibility the last pass left it, while the census (which
+ * measures the player's collision reach, not the screen) correctly counted it undrawn.
+ * The submit pass cannot decide "can be hit but is off camera" for rows it never sees,
+ * so membership is computed here and handed to the query, which stays the only owner of
+ * the visible set.
+ */
+function collectContactHorizonIds(state, meshes, target) {
+  target.clear();
+  if (!state || state.mode === 'menu') return target;
+  const entities = state.entities;
+  const list = entities && typeof entities.values === 'function' ? entities.values()
+    : Array.isArray(state.entityList) ? state.entityList : null;
+  if (!list) return target;
+  for (const entity of list) {
+    if (!entity || entity.alive === false || entity.id === state.playerId) continue;
+    if (entity.collides === false || !STREAM_CENSUS_SOLID_TYPES.has(entity.type)) continue;
+    const mesh = meshes && typeof meshes.get === 'function' ? meshes.get(entity.id) : null;
+    if (entityInsideNearSolidDeadlineBand(entity, state, mesh)) target.add(entity.id);
+  }
+  return target;
 }
 
 function entityPredictedOnDeadlineGlass(entity, state, env = null) {
@@ -11778,7 +11876,7 @@ export const render = {
     this._openingFirstPicturePrepared = false;
     this._sessionRecookKeepGpu = false;
     this._presentationHandleScratch = {};
-    this._presentationQueryOptions = { bounds: null, origin: null, playerId: null };
+    this._presentationQueryOptions = { bounds: null, origin: null, playerId: null, contactIds: null };
     this._entityViewBounds = { x: 0, z: 0, halfX: 0, halfZ: 0, margin: 0 };
     this._entityViewDiagnostics = {
       totalMeshes: 0,
@@ -32026,6 +32124,13 @@ export const render = {
     queryOptions.bounds = bounds;
     queryOptions.origin = this._frameMembrane.origin;
     queryOptions.playerId = framePlayer?.id ?? this.state.playerId;
+    // A solid inside the contact band is owed a submitted drawable even when the camera
+    // rectangle cannot contain it; the query must see those ids or the submit rule never runs.
+    queryOptions.contactIds = collectContactHorizonIds(
+      this.state,
+      this._meshes,
+      this._contactHorizonIds || (this._contactHorizonIds = new Set()),
+    );
     const query = this._presentationQueries.query(queryOptions);
     // PERF-HOT-03: chip roots this pass will hand to the instanced batch; refilled below and
     // consumed at the end of the same pass. Clearing here (not only after the sync) keeps a pass
@@ -35114,7 +35219,9 @@ export const render = {
           ? pm.position
           : null;
         tryPresentedCall(this, 'camera-follow', () => {
-          this.cam.follow(worldFrame.dt, alpha, presented, this._cameraClearanceAt);
+          // World-attached camera motion takes the world frame; the steered framing (and Photo's
+          // free camera, while the world is paused) takes the wall present step (camera.js).
+          this.cam.follow(worldFrame.dt, alpha, presented, this._cameraClearanceAt, cameraFrameDt);
           this._updateCameraOccluders(worldFrame.dt);
         });
       }
