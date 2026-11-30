@@ -7080,20 +7080,28 @@ function spacefaceShapeFallbackDefines( prefix, parameters ) {
 
 }
 
+function spacefaceHasDefine( prefix, name ) {
+
+	return prefix.split( '\n' ).some( ( line ) => line === '#define ' + name || line.startsWith( '#define ' + name + ' ' ) );
+
+}
+
 function spacefaceShapeFallbackVertexPrefix( prefix, parameters ) {
 
 	prefix = spacefaceShapeFallbackDefines( prefix, parameters );
 	const instancingAttributes = [
-		parameters.instancing ? '#ifdef USE_INSTANCING\n\n\tattribute mat4 instanceMatrix;\n\n#endif' : '',
-		parameters.instancingColor ? '#ifdef USE_INSTANCING_COLOR\n\n\tattribute vec3 instanceColor;\n\n#endif' : '',
+		spacefaceHasDefine( prefix, 'USE_INSTANCING' ) ? '#ifdef USE_INSTANCING\n\n\tattribute mat4 instanceMatrix;\n\n#endif' : '',
+		spacefaceHasDefine( prefix, 'USE_INSTANCING_COLOR' ) ? '#ifdef USE_INSTANCING_COLOR\n\n\tattribute vec3 instanceColor;\n\n#endif' : '',
 	].filter( filterEmptyLine ).join( '\n' );
 	prefix = prefix.replace(
 		'uniform vec4 sfVertexFeatureFlags;\nattribute mat4 instanceMatrix;\nattribute vec3 instanceColor;',
 		instancingAttributes
 	);
-	const colorAttribute = parameters.vertexAlphas
+	// ShaderMaterial defines (three.quarks particles use USE_COLOR_ALPHA this way) activate
+	// the stock color attribute exactly like renderer-owned vertex-color defines do.
+	const colorAttribute = spacefaceHasDefine( prefix, 'USE_COLOR_ALPHA' )
 		? '#if defined( USE_COLOR_ALPHA )\n\n\tattribute vec4 color;\n\n#endif'
-		: ( parameters.vertexColors ? '#if defined( USE_COLOR )\n\n\tattribute vec3 color;\n\n#endif' : '' );
+		: ( spacefaceHasDefine( prefix, 'USE_COLOR' ) ? '#if defined( USE_COLOR )\n\n\tattribute vec3 color;\n\n#endif' : '' );
 	return prefix.replace( 'attribute vec4 color;', colorAttribute );
 
 }

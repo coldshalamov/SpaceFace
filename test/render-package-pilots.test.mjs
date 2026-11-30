@@ -3226,3 +3226,41 @@ test('a built-in material with injected attributes keeps shape-specific fallback
     material.dispose(); geometry.dispose(); renderer.dispose();
   }
 });
+
+
+test('define-driven particle color fallback declares the stock vec4 color attribute', () => {
+  const canvas = createEventCanvas();
+  const activeAttributes = [
+    { name: 'position', location: 0, type: 0x8b52 },
+    { name: 'color', location: 1, type: 0x8b53 },
+  ];
+  const context = createDeterministicWebGl2Context(canvas, activeAttributes);
+  const shaderSources = [];
+  context.shaderSource = (_shader, text) => shaderSources.push(text);
+  const renderer = new RetailTHREE.WebGLRenderer({ canvas, context });
+  const scene = new RetailTHREE.Scene();
+  const camera = new RetailTHREE.PerspectiveCamera(50, 1, 0.1, 100);
+  const geometry = new RetailTHREE.BufferGeometry();
+  geometry.setAttribute('position', new RetailTHREE.BufferAttribute(new Float32Array([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+  ]), 3));
+  geometry.setAttribute('color', new RetailTHREE.BufferAttribute(new Float32Array([
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  ]), 4));
+  const material = new RetailTHREE.ShaderMaterial({
+    defines: { USE_COLOR_ALPHA: '' },
+    vertexShader: '#include <color_pars_vertex>\nvoid main(){vColor=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader: 'void main(){gl_FragColor=vec4(1.0);}',
+  });
+  scene.add(new RetailTHREE.Mesh(geometry, material));
+  try {
+    renderer.render(scene, camera);
+    const vertex = shaderSources.find(text => text.includes('vColor=color'));
+    assert.ok(vertex);
+    assert.equal(vertex.includes('attribute vec4 color;'), true,
+      'custom USE_COLOR_ALPHA defines keep the stock vec4 color attribute');
+    assert.equal(vertex.includes('sfVertexFeatureFlags'), false);
+  } finally {
+    material.dispose(); geometry.dispose(); renderer.dispose();
+  }
+});
