@@ -64,7 +64,7 @@ import {
 import { configurePlanarAdditiveMaterial } from './planarAdditivePolicy.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { canonicalizeObjectSurfaceProgramKeys, canonicalizeObjectSurfaceProgramKeysSteps, installIllustratedSurface } from './illustratedSurface.js';
-import { opticCellGeometry, opticCellBodyMaterial, opticCellKindOf, dressOpticCell, opticCellPoolResources } from './opticCellPresentation.js';
+import { opticCellGeometry, opticCellBodyMaterial, opticCellKindOf, dressOpticCell, opticCellPoolResources, registerCommonRockPbrConfigure } from './opticCellPresentation.js';
 import { buildPlanetSiteVisual } from './planetSiteVisual.js'; // PQ-013 colossal planet-site body
 import { buildFaunaMesh } from './faunaVisuals.js'; // Alien Ecology program — organic fauna bodies
 import { buildNurseryMineralRib } from './veilRayNurseryVisuals.js';
@@ -2713,6 +2713,9 @@ function configureCommonRockPbr(material) {
   };
   return material;
 }
+// One-way wiring: the optic stone skin borrows this exact configurator so its
+// absorber rock compiles the shared common-rock program (OPTIC-LOOK-1).
+registerCommonRockPbrConfigure(configureCommonRockPbr);
 
 /**
  * A common rock built before its surface library has decoded gets a BARE material (white base

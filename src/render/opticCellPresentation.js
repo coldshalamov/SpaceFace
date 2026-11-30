@@ -1,22 +1,30 @@
 // Optic lattice cell presentation — the visual half of the optic grammar
 // (build_map §24 "the picture and the sound"). A lattice cell is an ordinary
 // asteroid entity whose data.opticMaterial names its role. The stand-in was a
-// flat tint on the shared asteroid material; this module replaces it with three
+// flat tint on the shared asteroid material; this module replaces it with four
 // physically distinct bodies a stranger can name before firing:
 //
-//   stone   — matte rock: the real common-rock surface maps, dark basalt tint,
-//             high roughness, near-zero metalness. It reads as dead mass — the
-//             thing that EATS bolts. Keeps the displaced common-rock silhouette.
+//   stone   — matte absorber rock on the shared common-rock PBR surface
+//             (configureCommonRockPbr via registerCommonRockPbrConfigure):
+//             same maps, geology response and albedo floor as ordinary rocks,
+//             high roughness, near-zero metalness, plus a static scorch darkening.
+//             It reads as dead mass — the thing that EATS bolts. Keeps the
+//             displaced common-rock silhouette.
 //   metal   — a mirror: clean-cut icosahedron facets, full metalness, low
 //             roughness, high environment response. Bright moving speculars off
 //             the PMREM rig say "this reflects". No ore veins — veins are the
 //             valuable-mineral language, not the mirror language.
-//   diamond — a clear prism: a stretched octahedral shard in MeshPhysicalMaterial
-//             environment-alpha glass with pale internal facet inclusions and a faint
-//             iridescent film — the splitter reads as optics, not neon.
-//   spent   — the same prism burned dark: smoky alpha glass, no
-//             iridescence, no internal glints. A discharged cell must read dead
-//             at the same glance that reads the live one as charged.
+//   diamond — a clear prism: an authored beveled hexagonal crystal (custom
+//             BufferGeometry, never an OctahedronGeometry primitive) in
+//             MeshPhysicalMaterial transmission glass that samples the opaque
+//             scene colour behind it with a normal-offset refraction, fresnel
+//             edge and iridescent dispersion sparkle. A pulse of inner light
+//             is the readable "shoot me" cue — no ring or halo.
+//   spent   — the same crystal burned: opaque sooty cracked stone-glass
+//             (MeshStandardMaterial with procedural soot/crack), no
+//             transmission, no iridescence, no internal glints. A discharged
+//             cell must read dead at the same glance that reads the live one
+//             as charged.
 //
 // Runtime: the sim flips entity.data.opticMaterial (diamond -> spent on
 // discharge, spent -> diamond on rekindle) without rebuilding the mesh.
@@ -42,6 +50,19 @@ export const OPTIC_VARIANT_USERDATA_KEY = 'sfOpticVariant';
 // ── caches (shared, session-lifetime — same contract as visualFactory's maps) ──
 const _opticGeo = new Map();
 const _opticMat = new Map();
+
+// Shared common-rock PBR configurator, injected by visualFactory at module init
+// (one-way: visualFactory already imports this module, so optic never imports
+// visualFactory back and no cycle forms). The stone skin calls it when present
+// so its shader program is the common-rock program, not a fork; when a test
+// imports this module alone the stone falls back to a plain mapped matte.
+let _configureCommonRockPbr = null;
+export function registerCommonRockPbrConfigure(fn) {
+  if (typeof fn === 'function') _configureCommonRockPbr = fn;
+}
+export function hasCommonRockPbrConfigure() {
+  return typeof _configureCommonRockPbr === 'function';
+}
 
 function noDispose(obj) { obj.dispose = () => {}; return obj; }
 function getOpticGeometry(key, build) {
@@ -107,10 +128,78 @@ function buildOpticMirrorGeometry() {
   return surfaced;
 }
 
-/** Tall four-sided shard — the prism silhouette at top-down range. */
+/**
+ * Authored beveled crystal — hexagonal bipyramid with blunt tips, stepped
+ * bevel rings and a pinched girdle. Built as a custom non-indexed
+ * BufferGeometry (flat facets) so the prism body is never an
+ * OctahedronGeometry primitive. Unit extent matches the old shard
+ * (XZ ~0.78, Y ~1.42) so callers that scale by entity radius keep the
+ * authored lattice clearance. Ring radii (y, r): blunt tip -> lower bevel ->
+ * lower waist -> girdle -> upper waist -> crown bevel -> blunt apex. A
+ * slight twist per ring throws each facet onto a different light angle.
+ */
 function buildOpticPrismGeometry() {
-  const geo = new THREE.OctahedronGeometry(1, 0);
-  geo.scale(0.78, 1.42, 0.78);
+  const SIDES = 6;
+  const rings = [
+    { y: -1.55, r: 0.0 },
+    { y: -1.42, r: 0.10 },
+    { y: -1.02, r: 0.52 },
+    { y: -0.62, r: 0.70 },
+    { y: 0.0, r: 0.60 },
+    { y: 0.62, r: 0.70 },
+    { y: 1.02, r: 0.52 },
+    { y: 1.42, r: 0.10 },
+    { y: 1.55, r: 0.0 },
+  ];
+  const twistStep = 0.16;
+  // Ring vertex positions (centre point rings have r=0, all vertices coincide).
+  const ringVerts = rings.map((ring, ri) => {
+    const pts = [];
+    const twist = ri * twistStep;
+    for (let s = 0; s < SIDES; s++) {
+      const a = (s / SIDES) * Math.PI * 2 + twist + Math.PI / 6;
+      pts.push([Math.cos(a) * ring.r, ring.y, Math.sin(a) * ring.r]);
+    }
+    return pts;
+  });
+  const positions = [];
+  const uvs = [];
+  const pushTri = (a, b, c) => {
+    positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    uvs.push(0, 0, 1, 0, 0.5, 1);
+  };
+  // Side quads between consecutive rings (CCW from outside — signed volume > 0).
+  for (let ri = 0; ri < ringVerts.length - 1; ri++) {
+    const lo = ringVerts[ri];
+    const hi = ringVerts[ri + 1];
+    for (let s = 0; s < SIDES; s++) {
+      const s2 = (s + 1) % SIDES;
+      pushTri(lo[s], hi[s], lo[s2]);
+      pushTri(lo[s2], hi[s], hi[s2]);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  // Non-indexed: computeVertexNormals yields flat facet normals — the bevel read.
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  return geo;
+}
+
+/** Small tetrahedral inclusion shard — authored facet, not an octahedron. */
+function buildOpticInclusionGeometry() {
+  const positions = new Float32Array([
+    0.0, 0.22, 0.0, -0.14, -0.14, 0.10, 0.14, -0.14, 0.10,
+    0.0, 0.22, 0.0, 0.14, -0.14, 0.10, 0.0, -0.14, -0.16,
+    0.0, 0.22, 0.0, 0.0, -0.14, -0.16, -0.14, -0.14, 0.10,
+    -0.14, -0.14, 0.10, 0.0, -0.14, -0.16, 0.14, -0.14, 0.10,
+  ]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(12 * 2).fill(0.5), 2));
+  geo.computeVertexNormals();
   geo.computeBoundingSphere();
   return geo;
 }
@@ -132,14 +221,16 @@ export function opticCellGeometry(kind) {
 function buildOpticStoneMaterial(variantIdx) {
   const surf = getReadyRockSurfaceTextures(); // null until the decode lands — see factory contract
   const spec = rockSurfaceVariantSpec(variantIdx);
-  // Cool slate-basalt stone with neutral desaturation so optic absorber monoliths in Foundry and
-  // Helios read as solid dark cut basalt rather than fuzzy brown clay blobs.
-  const color = new THREE.Color(0xa6b0bc).multiply(new THREE.Color(spec.tint[0], spec.tint[1], spec.tint[2]));
+  // Real absorber rock: white base like ast_common_rock (never the crushed
+  // 0xa6b0bc basalt hook) so the shared maps read at full albedo and the key
+  // light shapes the silhouette. The common-rock PBR pass lifts the substrate
+  // with an albedo floor (max(..., 0.035)) — no navy-glass crush.
+  const color = new THREE.Color(0xffffff).multiply(new THREE.Color(spec.tint[0], spec.tint[1], spec.tint[2]));
   const material = stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color,
     map: surf ? surf.baseColor : null,
     normalMap: surf ? surf.normal : null,
-    normalScale: new THREE.Vector2(spec.normalScale * 1.25, spec.normalScale * 1.25),
+    normalScale: new THREE.Vector2(spec.normalScale, spec.normalScale),
     aoMap: surf ? surf.orm : null,
     aoMapIntensity: surf ? spec.aoIntensity : 1,
     roughnessMap: surf ? surf.orm : null,
@@ -152,19 +243,51 @@ function buildOpticStoneMaterial(variantIdx) {
     // common-rock material test asserts.
     emissive: new THREE.Color(0x000000),
     emissiveIntensity: 0,
-    envMapIntensity: 0.48,
+    // Matte: low environment so the Look's blue rim cannot glaze it navy. The
+    // key light alone shapes the rock; the rim stays a whisper.
+    envMapIntensity: 0.42,
     flatShading: false,
   }), SHARED_MATERIAL_ROLE.ROCK);
-  if (surf) {
-    material.customProgramCacheKey = () => 'spaceface-optic-stone-basalt-v1';
+  if (surf && typeof _configureCommonRockPbr === 'function') {
+    // Shared common-rock program: same geology response as ordinary rocks.
+    // configureCommonRockPbr stamps name/role/cache-key/onBeforeCompile; only
+    // a static scorch darkening is layered on top for the absorber read.
+    _configureCommonRockPbr(material);
+    const baseCompile = material.onBeforeCompile;
+    const baseCacheKey = material.customProgramCacheKey;
+    material.customProgramCacheKey = () => 'spaceface-optic-stone-scorched-base';
+    material.onBeforeCompile = (shader, renderer) => {
+      if (typeof baseCompile === 'function') baseCompile(shader, renderer);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSfOpticStonePos;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfOpticStonePos = position;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSfOpticStonePos;')
+        .replace('#include <map_fragment>', [
+          '#include <map_fragment>',
+          // Static scorch where bolts have landed: irregular char blotches
+          // darkened toward matte carbon, floored so the key light still shapes.
+          'float sfScorchN = sin(vSfOpticStonePos.x * 7.3 + cos(vSfOpticStonePos.y * 5.1 + vSfOpticStonePos.z * 6.2))',
+          '  * cos(vSfOpticStonePos.y * 6.7 - sin(vSfOpticStonePos.x * 4.3 + vSfOpticStonePos.z * 5.7));',
+          'float sfScorch = smoothstep(0.35, 0.95, sfScorchN * 0.5 + 0.5);',
+          'vec3 sfScorched = diffuseColor.rgb * vec3(0.34, 0.32, 0.31);',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, max(sfScorched, vec3(0.10)), sfScorch * 0.55);',
+        ].join('\n'));
+    };
+    // Keep the geology varyings the shared pass expects; only the key gains a suffix.
+    void baseCacheKey;
+  } else if (surf) {
+    // Isolated-import fallback (no visualFactory): same albedo floor inline so
+    // the stone never crushes even without the shared configurator.
+    material.customProgramCacheKey = () => 'spaceface-optic-stone-fallback-v1';
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
         [
           '#include <map_fragment>',
           'float sfOpticStoneY = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));',
-          'vec3 sfOpticBasalt = mix(diffuseColor.rgb, vec3(sfOpticStoneY) * vec3(0.90, 0.95, 1.05), 0.88);',
-          'diffuseColor.rgb = max((sfOpticBasalt - 0.06) * 1.42 + 0.09, vec3(0.03));',
+          'vec3 sfOpticStoneNeutral = mix(diffuseColor.rgb, vec3(sfOpticStoneY) * vec3(0.92, 0.96, 1.04), 0.86);',
+          'diffuseColor.rgb = max((sfOpticStoneNeutral - 0.07) * 1.48 + 0.12, vec3(0.035));',
         ].join('\n'),
       );
     };
@@ -226,70 +349,116 @@ function buildOpticMetalMaterial() {
 }
 
 function buildOpticDiamondMaterial() {
-  // The live prism: reflective alpha glass with pale internal facets and a whisper
-  // of iridescent film — the "splits light" tell without glow-spam. A faint cool
-  // emissive marks it charged; spent turns both off.
+  // The live prism: real transmission glass. Three's transmission pass samples
+  // the opaque scene colour behind the crystal with an offset by the surface
+  // normal (ior/thickness refraction), a fresnel edge from specimen specular,
+  // and iridescent dispersion sparkle — the shipped-games fake, not flat alpha.
+  // Internal facets ride in the transmission buffer (opaque children render
+  // first), so they show through the refracted backdrop. One variant, warmed
+  // before the veil (see precompile addOpticCellPipelineWarmup). Inner light
+  // pulses via updateOpticDiamondPulse — the shoot-me cue, never a ring.
   const material = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0xecfaff),
-    roughness: 0.05,
+    color: new THREE.Color(0xe6f6ff),
+    roughness: 0.06,
     metalness: 0.0,
-    transmission: 0.85,
-    ior: 1.52,
-    thickness: 1.5,
-    attenuationColor: new THREE.Color(0x9fdcff),
-    attenuationDistance: 1.7,
+    transmission: 0.92,
+    ior: 1.45,
+    thickness: 1.35,
+    attenuationColor: new THREE.Color(0xbfecff),
+    attenuationDistance: 2.4,
     specularIntensity: 1.0,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.18,
-    iridescence: 0.32,
-    iridescenceIOR: 1.9,
-    emissive: new THREE.Color(0x8fd8ff),
-    emissiveIntensity: 0.16,
-    envMapIntensity: 1.2,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.12,
+    iridescence: 0.45,
+    iridescenceIOR: 1.35,
+    emissive: new THREE.Color(0x7fd4ff),
+    emissiveIntensity: 0.42,
+    envMapIntensity: 1.35,
     flatShading: true,
   });
+  material.name = 'SF_OpticDiamond_Refract_v1';
   material.userData.spacefaceTransmissionBudget = {
-    family: 'optic-diamond', strategy: 'environment-alpha',
+    family: 'optic-diamond', strategy: 'transmission-refraction',
     original: { transmission: material.transmission, opacity: material.opacity,
       transparent: material.transparent, depthWrite: material.depthWrite },
   };
-  material.transmission = 0;
-  material.opacity = Math.min(material.opacity, 0.70);
-  material.transparent = true;
-  material.depthWrite = false;
+  // Transmission owns the queue; opaque + depthWrite keeps the refracted
+  // backdrop order-stable and lets the opaque inclusions show through it.
+  material.transparent = false;
+  material.opacity = 1;
+  material.depthWrite = true;
+  material.customProgramCacheKey = () => 'spaceface-optic-diamond-refract-v1';
+  // Dispersion sparkle: a whisper of chromatic luma shift on the refracted
+  // outgoing light, keyed on view-facing so edges shimmer without a new pass.
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', [
+        '#include <common>',
+        'float sfOpticDispersion(vec3 nrm, vec3 viewDir) {',
+        '  float fres = pow(1.0 - clamp(dot(normalize(nrm), normalize(viewDir)), 0.0, 1.0), 3.0);',
+        '  return fres;',
+        '}',
+      ].join('\n'))
+      .replace('#include <opaque_fragment>', [
+        '#include <opaque_fragment>',
+        'float sfOpticFres = sfOpticDispersion(normal, vViewPosition);',
+        'outgoingLight.r += sfOpticFres * 0.10;',
+        'outgoingLight.g += sfOpticFres * 0.02;',
+        'outgoingLight.b -= sfOpticFres * 0.06;',
+      ].join('\n'));
+  };
   return stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.GLASS);
 }
 
 function buildOpticSpentMaterial() {
-  // Burned-out glass: same prism family, but smoky and lightless — alpha thickens,
-  // the cool emissive and the film are gone. Reads dead, not hidden.
-  const material = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0x222c37),
-    roughness: 0.46,
-    metalness: 0.0,
-    transmission: 0.26,
-    ior: 1.45,
-    thickness: 1.1,
-    attenuationColor: new THREE.Color(0x0f1820),
-    attenuationDistance: 0.65,
-    specularIntensity: 0.7,
-    clearcoat: 0.3,
-    clearcoatRoughness: 0.5,
-    emissive: new THREE.Color(0x0a141c),
-    emissiveIntensity: 0.05,
-    envMapIntensity: 0.55,
+  // Burned-out prism: opaque sooty cracked stone-glass — a different material
+  // class from the live prism (MeshStandardMaterial, no transmission, no
+  // iridescence), not a darker copy. Procedural soot blotches and crack veins
+  // in object space read as burnt crystal at the same glance that reads the
+  // live one as charged. Dim, matte, lightless.
+  const material = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(0x333a41),
+    roughness: 0.88,
+    metalness: 0.06,
+    emissive: new THREE.Color(0x000000),
+    emissiveIntensity: 0,
+    envMapIntensity: 0.35,
     flatShading: true,
   });
+  material.name = 'SF_OpticSpent_Soot_v1';
   material.userData.spacefaceTransmissionBudget = {
-    family: 'optic-spent', strategy: 'environment-alpha',
-    original: { transmission: material.transmission, opacity: material.opacity,
-      transparent: material.transparent, depthWrite: material.depthWrite },
+    family: 'optic-spent', strategy: 'opaque-soot',
+    original: { transmission: 0, opacity: 1,
+      transparent: false, depthWrite: true },
   };
-  material.transmission = 0;
-  material.opacity = Math.min(material.opacity, 0.88);
-  material.transparent = true;
-  material.depthWrite = false;
-  return stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.GLASS);
+  material.transparent = false;
+  material.opacity = 1;
+  material.depthWrite = true;
+  material.customProgramCacheKey = () => 'spaceface-optic-spent-soot-v1';
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSfSpentPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfSpentPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSfSpentPos;')
+      .replace('#include <map_fragment>', [
+        '#include <map_fragment>',
+        'float sfSpentN = sin(vSfSpentPos.x * 9.1 + cos(vSfSpentPos.y * 7.7 + vSfSpentPos.z * 8.4))',
+        '  * cos(vSfSpentPos.y * 8.3 - sin(vSfSpentPos.x * 6.1 + vSfSpentPos.z * 7.2));',
+        'float sfSoot = smoothstep(0.15, 0.9, sfSpentN * 0.5 + 0.5);',
+        'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.058, 0.062), sfSoot * 0.78);',
+        // Crack veins: thin dark network where the lattice of wedges almost meets.
+        'float sfCrackV = abs(sin(vSfSpentPos.x * 18.0 + sin(vSfSpentPos.y * 16.0) * 2.0));',
+        'float sfCrackH = abs(sin(vSfSpentPos.z * 18.0 + cos(vSfSpentPos.x * 15.0) * 2.0));',
+        'float sfCrack = smoothstep(0.94, 1.0, max(sfCrackV, sfCrackH));',
+        'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.032, 0.034), sfCrack * 0.85);',
+      ].join('\n'))
+      .replace('#include <roughnessmap_fragment>', [
+        '#include <roughnessmap_fragment>',
+        'roughnessFactor = clamp(max(roughnessFactor, 0.82 + sfSoot * 0.10), 0.0, 1.0);',
+      ].join('\n'));
+  };
+  return stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.ROCK);
 }
 
 /**
@@ -315,7 +484,8 @@ export function opticCellBodyMaterial(kind, variantIdx = 0) {
 
 function buildOpticFacetLiveMaterial() {
   // Pale glinting inclusions inside the glass — the internal structure that makes a
-  // transmissive shard read as a cut prism rather than a bubble.
+  // transmissive crystal read as cut, not a bubble. Their inner light pulses
+  // with the body (updateOpticDiamondPulse) for the shoot-me cue.
   return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: new THREE.Color(0xd8f2ff),
     roughness: 0.12,
@@ -328,16 +498,54 @@ function buildOpticFacetLiveMaterial() {
 }
 
 function buildOpticFacetDeadMaterial() {
-  // Soot-dark dead inclusions: still visible through the smoky shell, never lit.
-  return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: new THREE.Color(0x1d242c),
-    roughness: 0.8,
-    metalness: 0.2,
+  // Soot-cracked dead inclusions: charred, matte, never lit — the spent
+  // crystal's own interior, not a dark copy of the live one.
+  const material = stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: new THREE.Color(0x23282e),
+    roughness: 0.92,
+    metalness: 0.05,
     emissive: new THREE.Color(0x000000),
     emissiveIntensity: 0,
-    envMapIntensity: 0.3,
+    envMapIntensity: 0.25,
     flatShading: true,
   }), SHARED_MATERIAL_ROLE.ROCK);
+  material.name = 'SF_OpticFacet_Dead_v1';
+  material.customProgramCacheKey = () => 'spaceface-optic-facet-dead-v1';
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSfFacetPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfFacetPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSfFacetPos;')
+      .replace('#include <map_fragment>', [
+        '#include <map_fragment>',
+        'float sfFacetCrack = abs(sin(vSfFacetPos.x * 22.0 + vSfFacetPos.y * 19.0));',
+        'float sfFacetVein = smoothstep(0.92, 1.0, sfFacetCrack);',
+        'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.022, 0.024), sfFacetVein * 0.9);',
+      ].join('\n'));
+  };
+  return material;
+}
+
+// ── live-prism inner-light pulse (the shoot-me cue) ─────────────────────────
+// The lattice heartbeat: one sine on the shared diamond body + facet
+// emissiveIntensity, advanced from syncOpticCellSkin so every diamond cell
+// pulses together at 1.1 Hz. No ring, halo or marker — just inner light.
+// Render-only clock: sim state never reads this.
+export const OPTIC_DIAMOND_PULSE_BASE = 0.42;
+export const OPTIC_DIAMOND_PULSE_AMP = 0.28;
+export const OPTIC_FACET_PULSE_BASE = 0.85;
+export const OPTIC_FACET_PULSE_AMP = 0.55;
+export function opticDiamondPulseIntensity(nowSeconds) {
+  const t = Number.isFinite(nowSeconds) ? nowSeconds : 0;
+  return OPTIC_DIAMOND_PULSE_BASE + Math.sin(t * Math.PI * 2 * 1.1) * OPTIC_DIAMOND_PULSE_AMP;
+}
+export function updateOpticDiamondPulse(nowSeconds) {
+  const t = Number.isFinite(nowSeconds) ? nowSeconds : 0;
+  const body = _opticMat.get('optic:body:diamond');
+  if (body) body.emissiveIntensity = opticDiamondPulseIntensity(t);
+  const facet = _opticMat.get('optic:facet:live');
+  if (facet) facet.emissiveIntensity = OPTIC_FACET_PULSE_BASE + Math.sin(t * Math.PI * 2 * 1.1) * OPTIC_FACET_PULSE_AMP;
 }
 
 /** The detail finish a kind wears on its inclusions, or null when it carries none. */
@@ -352,7 +560,7 @@ export function opticCellDetailMaterial(kind) {
 const OPTIC_INCLUSION_COUNT = 5;
 
 function opticInclusionGeometry() {
-  return getOpticGeometry('optic:inclusion', () => new THREE.OctahedronGeometry(0.16, 0));
+  return getOpticGeometry('optic:inclusion', buildOpticInclusionGeometry);
 }
 
 /**
@@ -486,9 +694,16 @@ export function opticCellPoolResources(stoneGeometryFor) {
  * steady-state optic cells exit on two field reads with no allocation. Returns true
  * when a swap happened.
  */
-export function syncOpticCellSkin(entity, root) {
+export function syncOpticCellSkin(entity, root, nowSeconds) {
   const kind = opticCellKindOf(entity);
   if (!kind || !root || !root.userData) return false;
+  // Live-prism heartbeat — advanced on every per-frame optic visit so the cue
+  // animates even when the kind stamp already matches (fast path below).
+  if (kind === 'diamond') {
+    const t = Number.isFinite(nowSeconds) ? nowSeconds
+      : (typeof performance !== 'undefined' && performance.now ? performance.now() / 1000 : Date.now() / 1000);
+    updateOpticDiamondPulse(t);
+  }
   const ud = root.userData;
   // Fast path: the applied kind still matches and the skin is final — two field reads,
   // no cache-key string built.

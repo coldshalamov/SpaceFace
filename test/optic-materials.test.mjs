@@ -87,6 +87,8 @@ test('the three live kinds produce measurably different body materials', () => {
   assert.ok(stone.roughness >= 0.9, `stone roughness ${stone.roughness} must read matte`);
   assert.ok(!stone.metalnessMap ? stone.metalness <= 0.05 : true, 'bare stone stays non-metallic');
   assert.ok(stone.envMapIntensity <= 1.0, 'stone must not chase the environment');
+  // OPTIC-LOOK-1: never a crushed albedo — white * variant tint with a floor.
+  assert.ok(luminance(stone) > 0.5, `OPTIC-LOOK-1: stone albedo floor (luminance ${luminance(stone).toFixed(3)})`);
 
   // metal — dark forged iron reflector: cleaved metallic faces catch directional glints without
   // reading as a mirror-chrome disco ball (ROCK-LOOK).
@@ -98,15 +100,19 @@ test('the three live kinds produce measurably different body materials', () => {
     'a forged reflector catches the environment without blowing out');
   assert.equal(metal.transmission || 0, 0);
 
-  // diamond — the prism: reflective alpha glass, the only live kind that lets light through.
-  assert.equal(diamond.transmission, 0, 'ordinary prism avoids a full-scene refraction pass');
-  assert.equal(diamond.transparent, true);
-  assert.ok(diamond.opacity <= 0.70, `diamond opacity ${diamond.opacity} keeps its internal facets visible`);
+  // diamond — the prism (OPTIC-LOOK-1 new rule): transmission glass that samples
+  // the opaque scene behind it with normal-offset refraction, fresnel edge and
+  // iridescent dispersion. The old "transmission 0 alpha octahedron" rule is gone.
+  assert.ok(diamond.transmission >= 0.5, `OPTIC-LOOK-1: prism refracts (transmission ${diamond.transmission})`);
+  assert.equal(diamond.transparent, false, 'transmission owns the queue');
+  assert.equal(diamond.opacity, 1);
   assert.ok(diamond.isMeshPhysicalMaterial, 'the prism uses the physical material path');
+  assert.ok(diamond.ior > 1.3 && diamond.thickness > 0.5, 'refraction offset is authored');
+  assert.ok((diamond.iridescence || 0) > 0, 'dispersion sparkle is present');
 
   // Pairwise gaps a stranger can see without numbers: matte-vs-polished and clear-vs-solid.
   assert.ok(stone.roughness - metal.roughness >= 0.5, 'matte vs mirror must be unmissable');
-  assert.ok(stone.opacity - diamond.opacity >= 0.29, 'prism remains translucent beside opaque stone');
+  assert.ok(stone.roughness - diamond.roughness >= 0.5, 'matte rock vs polished crystal must be unmissable');
   assert.ok((diamond.emissiveIntensity || 0) > (stone.emissiveIntensity || 0),
     'the charged prism carries a whisper of light the absorber does not');
 });
@@ -115,14 +121,20 @@ test('spent prism is measurably dead beside the live diamond', () => {
   const live = opticCellBodyMaterial('diamond');
   const spent = opticCellBodyMaterial('spent');
   assert.notEqual(live, spent);
-  assert.ok(spent.opacity - live.opacity >= 0.17,
-    `spent must thicken: live ${live.opacity} vs spent ${spent.opacity}`);
+  // OPTIC-LOOK-1 new rule: spent is opaque sooty cracked stone-glass (its own
+  // material class), not a dark copy of the live transmissive prism.
+  assert.equal(live.isMeshPhysicalMaterial, true, 'live prism is physical transmission glass');
+  assert.ok(!spent.isMeshPhysicalMaterial, 'OPTIC-LOOK-1: spent is its own opaque standard class');
+  assert.equal(spent.transmission || 0, 0, 'spent refracts nothing');
+  assert.ok(spent.roughness >= 0.8, 'spent reads sooty matte');
   assert.ok(luminance(spent) < luminance(live) * 0.6,
     `spent color must be visibly darker (${luminance(spent).toFixed(3)} vs ${luminance(live).toFixed(3)})`);
   assert.ok(spent.emissiveIntensity < live.emissiveIntensity * 0.5,
     'the dead prism loses its internal light');
+  assert.equal(spent.emissiveIntensity, 0, 'sooty cracked stone is lightless');
   assert.ok((spent.iridescence || 0) < (live.iridescence || 0),
     'the dead prism loses the spectral film');
+  assert.equal(spent.iridescence || 0, 0);
 });
 
 test('built cells carry the kind stamp; prism bodies dress internal facet inclusions', () => {

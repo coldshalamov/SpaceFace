@@ -28,6 +28,7 @@ import { createBombPresentationPrecompileMesh } from './bombPresentation.js';
 import { createActionPrimitivePrecompileMesh } from './vfx/actionPrimitives.js';
 export { visiblePointLightBudget };
 import { waitForRockSurfaceLibraryReady } from './rockSurfaceLibrary.js';
+import { opticCellBodyMaterial } from './opticCellPresentation.js';
 import { createDynamicBufferCoordinator } from './dynamicBufferRanges.js';
 import { compileScenePipelinesSafely } from './compilePipelinesSafely.js';
 import { compileScenePipelinesForRenderTarget } from './bloom.js';
@@ -398,6 +399,9 @@ async function precompileNow(
       // the synchronous decoder contract holds (the same promise gates _initPools at boot).
       await Promise.all([GAS_VOLUME_PAYLOAD_READY, DENSITY_VOLUME_PAYLOAD_READY]);
       const commonRockWarmup = addCommonRockPipelineWarmup(canopyPipelineWarmup, vf);
+      // OPTIC-LOOK-1: the refractive prism and scorched absorber compile behind
+      // the veil so programsOnGlass stays 0 when the Foundry lattice appears.
+      addOpticCellPipelineWarmup(canopyPipelineWarmup, vf);
       const vfxWarmup = createVfxPrecompileSalvo();
       globalWarmup.add(vfxWarmup);
       retainVfxPipelineWarmups(vfxWarmup, canopyPipelineWarmup);
@@ -1454,6 +1458,61 @@ function addCommonRockPipelineWarmup(root, vf) {
   mesh.userData.precompileBorrowedResources = true;
   getCommonRockShadowDepthRoot(root).add(mesh);
   return mesh;
+}
+
+/**
+ * OPTIC-LOOK-1: warm the Foundry lattice looks behind the veil — one
+ * refractive diamond body (transmission), its sooty spent twin, the scorched
+ * absorber stone, the iron reflector and both facet families. Builds go
+ * through the visual factory so the warmed programs are byte-identical to the
+ * live lattice (shared caches, same geometry/material objects).
+ */
+export function addOpticCellPipelineWarmup(root, vf) {
+  if (!root || !vf || typeof vf.build !== 'function') return null;
+  const warmRoot = new THREE.Group();
+  warmRoot.name = 'SF_Precompile_OpticCell_KeepAlive';
+  warmRoot.userData.precompileRetainedPipeline = 'optic-cell';
+  const specs = [
+    { kind: 'diamond', typeId: 'ast_crystalline', radius: 13, tint: 0xe7fbff },
+    { kind: 'spent', typeId: 'ast_crystalline', radius: 13, tint: 0x3a4a58 },
+    { kind: 'metal', typeId: 'ast_metallic', radius: 16, tint: 0xd5dee8 },
+  ];
+  // All five stone variants share the scorched common-rock program; build one
+  // live stone per variant slot (hash-picked in the factory) so each displaced
+  // geometry uploads once.
+  for (let v = 0; v < 5; v++) {
+    specs.push({ kind: 'stone', typeId: 'ast_common_rock', radius: 34, tint: 0x6b6358, variant: v });
+  }
+  for (let i = 0; i < specs.length; i++) {
+    const spec = specs[i];
+    const entity = {
+      id: `warm:optic:${spec.kind}:${spec.variant ?? 'x'}:${i}`,
+      type: 'asteroid',
+      radius: spec.radius,
+      data: {
+        typeId: spec.typeId,
+        opticMaterial: spec.kind,
+        opticStructureId: 'warm:optic',
+        opticCell: `${i},0`,
+        tint: spec.tint,
+      },
+    };
+    const built = vf.build(entity);
+    if (!built) continue;
+    built.position.set(i * 28, 52, 0);
+    // Retain the exact shared resources; disposal must not free the lattice.
+    built.traverse((object) => {
+      if (object.userData) object.userData.precompileBorrowedResources = true;
+    });
+    warmRoot.add(built);
+  }
+  // Direct material pins: the test and any future optic finish read the same
+  // cache keys this warmup compiles.
+  for (const kind of ['diamond', 'spent']) {
+    void opticCellBodyMaterial(kind);
+  }
+  root.add(warmRoot);
+  return warmRoot;
 }
 
 function addCommonRockShadowDepthWarmups(root, commonRockWarmup) {
