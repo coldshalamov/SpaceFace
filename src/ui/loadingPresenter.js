@@ -641,10 +641,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const admission = render?.continueAdmission;
     return admission && !admission.uncoveredFrame && admission.admission === render.admissionRunGeneration ? admission : null;
   }
-  function continueWorkerFrame(admission) {
-    return state?.render?.workerPicture && admission.workerSubmission
-      ? admission.workerSubmittedFrame : null;
-  }
   function releaseHoldNow() {
     if (pendingRelease) {
       if (pendingRelease.raf !== null) cancelRaf?.(pendingRelease.raf);
@@ -659,27 +655,21 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const readWindowFrame = Number.isFinite(state?.render?.worldSubmittedFrames)
       ? () => state.render?.worldSubmittedFrames : windowFrameNow;
     const windowBase = readWindowFrame();
-    const workerBase = continueAdmission ? continueWorkerFrame(continueAdmission) : workerFrameNow();
-    if ((workerBase ?? windowBase) === null || !raf) {
+    if (windowBase === null || !raf) {
       if (continueAdmission) continueAdmission.fail?.();
       else releaseHoldNow();
       return;
     }
-    const release = { raf: null, fallback: null, waitedForRecovery: false };
+    const release = { raf: null, fallback: null };
     pendingRelease = release;
     const finishIfSubmitted = () => {
       if (pendingRelease !== release) return true;
-      if (state?.render?.workerPictureRecovering) return false;
       if (continueAdmission && currentContinueAdmission() !== continueAdmission) {
         releaseHoldNow();
         return true;
       }
-      const workerFrame = continueAdmission ? continueWorkerFrame(continueAdmission) : workerFrameNow();
-      const frame = workerFrame ?? (continueAdmission ? continueAdmission.submittedFrame : readWindowFrame());
-      // A retired worker hands back to the window's own counter. A window frame
-      // from before the swap cannot satisfy the uncovered-frame hold.
-      const base = workerFrame === null ? windowBase : workerBase ?? 0;
-      if (frame > base) {
+      const frame = continueAdmission ? continueAdmission.submittedFrame : readWindowFrame();
+      if (frame > windowBase) {
         if (continueAdmission) continueAdmission.uncoveredFrame = frame;
         releaseHoldNow();
         return true;
@@ -691,32 +681,16 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       clearTimeout(release.fallback);
       release.fallback = setTimeout(() => {
         release.fallback = null;
-        if (finishIfSubmitted() || waitForRecovery()) return;
+        if (finishIfSubmitted()) return;
         if (continueAdmission) continueAdmission.fail?.();
-        else if (!state?.render?.workerPictureRecovering) releaseHoldNow();
+        else releaseHoldNow();
       }, delay);
-    }
-    function waitForRecovery() {
-      if (!continueAdmission) return false;
-      if (state?.render?.workerPictureRecovering) {
-        // The GPU recovery owner has its own deadline and terminal error.
-        release.waitedForRecovery = true;
-        if (release.fallback === null) scheduleFallback(200);
-        return true;
-      }
-      if (!release.waitedForRecovery) return false;
-      release.waitedForRecovery = false;
-      scheduleFallback(timeout);
-      return true;
     }
     scheduleFallback(timeout);
     const check = () => {
       if (pendingRelease !== release) return;
       release.raf = null;
-      if (!finishIfSubmitted()) {
-        waitForRecovery();
-        release.raf = raf(check);
-      }
+      if (!finishIfSubmitted()) release.raf = raf(check);
     };
     release.raf = raf(check);
   }
@@ -752,12 +726,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   const windowFrameNow = () => {
     const count = state?.render?.renderer?.info?.render?.frame;
     return Number.isFinite(count) ? count : null;
-  };
-  const workerFrameNow = () => {
-    const render = state?.render;
-    if (!render?.workerPicture) return null;
-    const count = render.workerOpeningPaints;
-    return Number.isSafeInteger(count) && count > 0 ? count : 0;
   };
 
   function openingArmoryPresented() {
@@ -812,8 +780,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     cancelRevealWait(); clearWork(); accumulator = null;
     const continueAdmission = currentContinueAdmission();
     const windowBaseline = windowFrameNow();
-    const readWorkerFrame = () => continueAdmission ? continueWorkerFrame(continueAdmission) : workerFrameNow();
-    if ((readWorkerFrame() ?? windowBaseline) === null || !raf || !visible()) {
+    if ((continueAdmission ? continueAdmission.submittedFrame : windowBaseline) === null || !raf || !visible()) {
       if (continueAdmission) {
         setFlightVeilHold(state?.render, true);
         releaseHoldAfterWorldSubmit();
@@ -833,12 +800,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // The fade itself is unchanged.
     const render = state?.render;
     const tracksFirstDraw = !!render && Object.prototype.hasOwnProperty.call(render, 'firstPlayableFrameAt');
-    const firstDrawSubmitted = () => {
-      const workerFrame = readWorkerFrame();
-      if (workerFrame !== null) return workerFrame > 0 && Number.isFinite(render.firstPlayableFrameAt);
-      return (!continueAdmission || continueAdmission.submittedFrame > 0)
-        && (!tracksFirstDraw || Number.isFinite(render.firstPlayableFrameAt));
-    };
+    const firstDrawSubmitted = () => (!continueAdmission || continueAdmission.submittedFrame > 0)
+      && (!tracksFirstDraw || Number.isFinite(render.firstPlayableFrameAt));
     let capped = false;
     // After the first playable paint, keep the veil (sim still held) while the renderer's
     // per-object pipeline admissions drain: streamed meshes for what the camera sees compile and
@@ -849,7 +812,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ? performance.now() : Date.now());
     let firstDrawSeenAt = null;
     const admissionsSettled = () => {
-      if (readWorkerFrame() !== null) return true;
       // The drain has its own short cap past the first draw: smooth-from-the-first-second must
       // not cost a long load. Whatever is still pending then links after the lift.
       if (firstDrawSeenAt === null) firstDrawSeenAt = clockNow();
@@ -874,17 +836,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ring?.report({ id: 'rendering-sector', progress: .96, ceiling: .997, label: 'Rendering the sector…' });
     }, FIRST_DRAW_STAGE_LABEL_MS);
     // Hold the sim at spawn while the veil waits (presentationRunner reads this); every hide clears it.
-    if (tracksFirstDraw || readWorkerFrame() !== null) setFlightVeilHold(render, true);
-    let revealWaitedForRecovery = false;
-    function pauseContinueRevealDeadline() {
-      if (!continueAdmission || !render?.workerPictureRecovering) return false;
-      revealWaitedForRecovery = true;
-      clearTimeout(revealCapTimer); revealCapTimer = null;
-      clearTimeout(revealDeadlineTimer); revealDeadlineTimer = null;
-      return true;
-    }
+    if (tracksFirstDraw) setFlightVeilHold(render, true);
     function onRevealCap() {
-      if (pauseContinueRevealDeadline()) return;
       revealCapTimer = null; capped = true;
       if (continueAdmission && !firstDrawSubmitted()) {
         cancelRevealWait();
@@ -898,39 +851,22 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       revealCapTimer = setTimeout(onRevealCap, FIRST_DRAW_REVEAL_CAP_MS);
       // A timeout is not evidence of readiness or 100%.
       revealDeadlineTimer = setTimeout(() => {
-        if (pauseContinueRevealDeadline()) return;
         if (continueAdmission && currentContinueAdmission() === continueAdmission) continueAdmission.fail?.();
-        else if (!render?.workerPictureRecovering) hide({ completed: false });
+        else hide({ completed: false });
       }, 20500);
     }
     // Each channel clears only its own handle: the cap must not orphan a live poll timer.
     const poll = (source) => {
       if (source === 'timer') revealPollTimer = null; else if (source === 'raf') revealRaf = null;
       if (disposed) return;
-      const recoveringContinue = pauseContinueRevealDeadline();
-      if (!recoveringContinue && revealWaitedForRecovery) {
-        revealWaitedForRecovery = false;
-        capped = false;
-        armRevealDeadlines();
-      }
       const armoryPresented = (state?.mode === 'flight' || state?.mode === 'paused') && openingArmoryPresented();
-      // The worker's first accepted paint can precede the flight-mode event.
-      const workerFrame = readWorkerFrame();
-      const paintAdvanced = workerFrame === null
-        ? !render?.workerPictureRecovering && windowFrameNow() > windowBaseline : workerFrame > 0;
-      if (!recoveringContinue && (armoryPresented || (paintAdvanced && (capped || (firstDrawSubmitted() && admissionsSettled()))))) {
+      const paintAdvanced = windowFrameNow() > windowBaseline;
+      if (armoryPresented || (paintAdvanced && (capped || (firstDrawSubmitted() && admissionsSettled())))) {
         // Debug flag: tells a capped lift apart from a first-draw lift.
         if (render) render.veilLiftReason = armoryPresented ? 'opening-armory' : firstDrawSubmitted() ? 'first-draw' : 'cap';
         cancelRevealWait(); ring?.finish();
         // A small, bounded finish interval lets the needle settle before removing the shell.
-        const workerOwner = workerFrame === null ? null : render.workerPicture;
-        const reveal = () => {
-          if (workerOwner && render.workerPicture !== workerOwner) {
-            hideAfterFirstFlightFrame();
-            return;
-          }
-          hide({ releaseAfterReveal: !armoryPresented });
-        };
+        const reveal = () => hide({ releaseAfterReveal: !armoryPresented });
         if (ring?.mounted) revealDeadlineTimer = setTimeout(reveal, REVEAL_FINISH_MS);
         else reveal(); // no decorative instrument to finish on minimal shells
         return;
@@ -1073,7 +1009,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         show(activeStage || DEFAULT_STAGE);
       }
       else if (mode === 'flight') {
-        if (state?.render?.workerOpening) return;
         newGamePending = false;
         if (startupFailure && state?.mode === 'flight') clearStartupFailure();
         if (!startupFailure) { activeStage = null; hideAfterFirstFlightFrame(); }

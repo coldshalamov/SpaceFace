@@ -7921,57 +7921,22 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
       // behind them (D38). Evaluated at call time so a body that crossed the
       // glass while its job waited still promotes; loading-mode admissions keep
       // the ambient lane because the opening submission plan owns that order.
-      ? async (root, { reportRecoveryLeg = true } = {}) => {
+      ? async (root) => {
           const st = getAuthoredRuntimeState();
           const liveEntity = boundaryLiveEntity(boundary, entity);
           const onGlass = !!(st && st.mode === 'flight' && entityIsOnscreen(liveEntity, st));
           const required = openingRequired();
-          const recoveryStatus = render?.workerPictureStatus;
-          const world = st?.world;
-          const enterSerial = world?.enterSerial;
-          const context = nativeRenderer?.properties;
-          const life = entity?.occupantGeneration;
-          const facade = st?.entities?.get(entity.id);
-          const sameRecoveryBoundary = () => {
-            if (Number.isSafeInteger(life) && life > 0) {
-              return boundary.userData.presentationOccupantGeneration === life
-                && st.entities?.get(entity.id)?.occupantGeneration === life;
-            }
-            return life == null && liveEntity === facade && facade?.dressingResident === true
-              && st.entities.get(entity.id) === facade && facade.occupantGeneration == null
-              && boundary.userData.kind === 'place' && boundary.userData.presentationOccupantGeneration == null
-              && render.isWindowRecoveryAuthoredBlocker?.(facade, boundary) === true;
-          };
-          const recoveryIsCurrent = () => compile.isActive() && residency?.isActive()
-            && st?.mode === 'flight' && render?.workerPictureRecovering === true
-            && !render.windowGpuParked && recoveryStatus?.status === 'recovering'
-            && render.workerPictureStatus === recoveryStatus && nativeRenderer?.properties === context
-            && st.world === world && world?.enterSerial === enterSerial
-            && world?.currentSectorId === sectorId && boundary?.parent === scene
-            && sameRecoveryBoundary()
-            && boundary.userData.admissionEpoch === admissionEpoch;
-          const recovering = recoveryIsCurrent();
-          const recoveryUrgent = recovering && reportRecoveryLeg
-            && render.isWindowRecoveryAuthoredBlocker?.(liveEntity, boundary) === true;
           const isFoundryReserve = foundryPreparationEntities.has(liveEntity);
           const foundryShipBetweenRounds = isFoundryReserve && liveEntity?.type !== 'asteroid'
             && (st?.mode === 'paused'
               || ['cleanup', 'draft', 'refit', 'wave_intro'].includes(st?.run?.phase));
           const compileOptions = {
-            urgent: onGlass || recoveryUrgent || foundryShipBetweenRounds,
+            urgent: onGlass || foundryShipBetweenRounds,
             openingRequired: required,
             foundryFlightReserve: isFoundryReserve,
             debugBy: isFoundryReserve ? 'foundry-flight-reserve' : 'authored-prepare',
             isActive: compile.isActive,
           };
-          if (recovering) {
-            compileOptions.includeResidencyReceipt = true;
-            if (reportRecoveryLeg) {
-              compileOptions.onPreparationLeg = (leg, dedicatedUrgent) => {
-                if (recoveryIsCurrent()) boundary.userData.authoredRecoveryGpuLeg = dedicatedUrgent ? 'urgent-pipeline' : leg;
-              };
-            }
-          }
           const work = (async () => {
             for (let attempt = 0; ; attempt++) {
               try {
@@ -7979,15 +7944,14 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
                 // The required loading renderer uploads this same root on the
                 // shared residency tracker before it returns its strict receipt.
                 const loading = required && liveState?.mode === 'loading';
-                if ((loading || (recovering && recoveryIsCurrent())) && result?.pipelines
+                if (loading && result?.pipelines
                     && residency && isCompleteOpeningAuthoredResidency(result.gpuResidency)) {
                   authoredCompileResidencyReceipts.set(result, {
                     root,
                     upload: boundaryOptions.prepareAuthoredGpuResidency,
-                    isCurrent: loading ? () => compile.isActive() && residency.isActive()
+                    isCurrent: () => compile.isActive() && residency.isActive()
                       && liveState.mode === 'loading' && openingRequired()
-                      && (Number(boundary?.userData?.admissionEpoch) || 0) === admissionEpoch
-                      : recoveryIsCurrent,
+                      && (Number(boundary?.userData?.admissionEpoch) || 0) === admissionEpoch,
                   });
                 }
                 return result;
@@ -7999,11 +7963,6 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
                     || !openingRequired() || !compile.isActive()) throw error;
                 if (present) await present.call();
                 if (liveState?.mode !== 'loading' || !openingRequired() || !compile.isActive()) throw error;
-              }
-              finally {
-                if (recovering && reportRecoveryLeg && boundary?.userData.admissionEpoch === admissionEpoch) {
-                  delete boundary.userData.authoredRecoveryGpuLeg;
-                }
               }
             }
           })();
@@ -9907,9 +9866,7 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   let pipelines;
   try {
     pipelines = typeof preparePipelines === 'function'
-      ? await waitForAuthoredGpuSettlement(preparePipelines(root, {
-        reportRecoveryLeg: options.reportRecoveryLeg !== false,
-      }), options)
+      ? await waitForAuthoredGpuSettlement(preparePipelines(root), options)
       : { skipped: true, reason: 'pipeline compiler unavailable' };
   } finally {
     settleCanonicalProgramSpecimens(root, programSpecimenMount);
@@ -17529,7 +17486,6 @@ function prepareRenderPackagePoolAdmission(admission, options) {
     };
     admission.preparation = prepareAuthoredVisualPipelines(admission.target, {
       ...options,
-      reportRecoveryLeg: false,
       // A cancelled admission is a dead owner for this exact target: let an in-flight compile
       // settle, but never let it start a residency upload the retired chunk can never use. The
       // between-stage assert in prepareAuthoredVisualPipelines is the same abort the boundary's
