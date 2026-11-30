@@ -57,3 +57,12 @@ failed. Never ship a janky version.
   bodies at rest, a throw hitting a ship, shadows. Describe each in the receipt.
 - Gate budgets no worse (cbP50 22.2 ± 3.3, programsOnGlass 0, standIns 0). Playable 18/18.
 - Commit by exact paths.
+
+## Added 2026-11-30 15:20 — the hall collapses into one static body here
+FOUNDRY-HALL-1 left the hall's ~195 static pieces (82 walls, 107 machines, 6 tunnel pieces) as `_noMesh` entities held
+at activity S1, drawn by the set as ~5 instanced draws, because projectile hits/bank shots, AI avoidance, impact
+consequences (room kills, the player wall law), radar and tether anchors all key off entities. This packet owns the
+physics world anyway (floor + wall colliders), so it does the clean version: ONE fixed compound body for floor + walls +
+machines, plus a hall geometry query (static spatial index) that AI avoidance, projectile hits/bank shots, slam/room-kill
+detection, radar and tether anchoring read — then the hall entities are removed. Measure: entities, AI sensor batch
+share (8.7 % of the step with the hall pieces as contacts), step p50, and every hall interaction still working.
