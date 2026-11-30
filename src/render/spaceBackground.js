@@ -1444,6 +1444,18 @@ export class SpaceBackground {
     // noDispose matches the materialLibrary/visualFactory shared-material pattern; real disposal
     // happens only in dispose() at module teardown.
     this._spriteMatCache = new Map();
+    // The illustrated planet impostor program must exist before the opening material
+    // settle: sectors can introduce their first planet after the veil, and the comet's
+    // plain SpriteMaterial does not cover this custom shader key. Keep one hidden
+    // exemplar in the live group; the under-shell settle reveals/compiles/touches it
+    // and restores the hidden bit, so no pixel or draw call is added in flight.
+    this._planetSpriteWarmTexture = new THREE.Texture();
+    this._planetSpriteWarmTexture.name = 'L5_planet_GPU_warm_texture';
+    this._planetSpriteWarm = new THREE.Sprite(this._getPlanetSpriteMaterial(this._planetSpriteWarmTexture));
+    this._planetSpriteWarm.name = 'L5_planet_GPU_warm';
+    this._planetSpriteWarm.visible = false;
+    this._planetSpriteWarm.frustumCulled = false;
+    this.group.add(this._planetSpriteWarm);
     this._cometMat = null;
     this._cometTex = null;
     this.planetCacheOrder = [];
@@ -4041,6 +4053,8 @@ export class SpaceBackground {
     this._spriteMatCache.clear();
     if (this._cometMat) { THREE.Material.prototype.dispose.call(this._cometMat); this._cometMat = null; }
     if (this._cometTex) { this._cometTex.dispose(); this._cometTex = null; }
+    if (this._planetSpriteWarmTexture) { this._planetSpriteWarmTexture.dispose(); this._planetSpriteWarmTexture = null; }
+    this._planetSpriteWarm = null;
     this._disposePlanetBakeMaterial();
     const layerGeometry = this.layerGeometry;
     this.group.traverse((o) => {
