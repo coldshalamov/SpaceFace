@@ -287,3 +287,40 @@ test('round one: the pack is lifted into the gatehouse, pours out the door on ca
   }
   assert.ok(closest < 120, `once the pilot acts the pack closes (${Math.round(closest)} WU)`);
 });
+
+test('round five: the boss comes through the gatehouse, seats a few hundred WU off the pilot and follows a far pilot', { timeout: 300_000 }, async (t) => {
+  const { FOUNDRY_CAPITAL_SEAT_WU, FOUNDRY_CAPITAL_RESEAT_S } = await import('../src/systems/foundryGate.js');
+  const { runtime, state, player } = await bootFoundrySwarm({ startWave: 5 });
+  t.after(() => runtime.dispose());
+  player.hull = player.hullMax = 1e7;
+  const hall = activeFoundryHall(state);
+  const start = { x: player.pos.x, z: player.pos.z };
+  const boss = () => state.entityList.find((e) => e.alive !== false && e.data && e.data.missionTag === 'capital_boss');
+  let hold = start;
+  const step = (n) => {
+    for (let i = 0; i < n; i++) {
+      player.hull = 1e7;
+      player.pos.x = hold.x; player.pos.z = hold.z; player.vel.x = 0; player.vel.z = 0;
+      runtime.step(DT);
+    }
+  };
+  step(1);
+  const b = boss();
+  assert.ok(b, 'round five has its capital boss');
+  assert.ok(foundryGatehouseBay(hall, b.pos.x, b.pos.z, 0), 'the boss is lifted into the gatehouse bay');
+  let closest = Infinity;
+  for (let s = 0; s < 24; s++) {
+    step(60);
+    closest = Math.min(closest, Math.hypot(b.pos.x - start.x, b.pos.z - start.z));
+  }
+  const seated = Math.hypot(b.pos.x - start.x, b.pos.z - start.z);
+  assert.ok(!foundryGatehouseBay(hall, b.pos.x, b.pos.z, 0), 'it came out through the door');
+  assert.ok(Math.abs(seated - FOUNDRY_CAPITAL_SEAT_WU) < 70, `it holds about a seat's distance off the pilot (${Math.round(seated)} WU)`);
+  assert.ok(closest > Number(b.radius) + 60, `its leg never sweeps over the pilot (closest ${Math.round(closest)} WU)`);
+  // The pilot leaves for the far side of the main floor: the boss re-seats toward them.
+  hold = { x: hall.at.x + 700, z: hall.at.z - 1100 };
+  const before = Math.hypot(b.pos.x - hold.x, b.pos.z - hold.z);
+  step(Math.ceil((FOUNDRY_CAPITAL_RESEAT_S + 20) * 60));
+  const after = Math.hypot(b.pos.x - hold.x, b.pos.z - hold.z);
+  assert.ok(after < before - 400, `the boss follows a far pilot along open floor (${Math.round(before)} -> ${Math.round(after)} WU)`);
+});

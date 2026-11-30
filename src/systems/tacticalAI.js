@@ -14,7 +14,8 @@ import { createSG03ActionPort } from '../ai/sg03ActionPort.js';
 import { TacticalAIStack } from '../ai/stack.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { foundryHallRoute } from '../data/foundryHall.js';
-import { foundryGateHold } from './foundryGate.js';
+import { foundryCapitalSeat, foundryGateHold } from './foundryGate.js';
+import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
 import { kilnbackDecision } from '../ai/kilnback.js';
 import { palletJackDecision } from '../ai/palletJack.js';
 import {
@@ -516,6 +517,7 @@ export function createTacticalAISystem({
     return stack;
   }
 
+  const capitalLegPoint = { x: 0, z: 0, speed: Infinity };
   function heavyAwareManeuverPort(basePort, stateProvider) {
     if (!basePort || typeof basePort.request !== 'function') return basePort;
     return {
@@ -529,11 +531,17 @@ export function createTacticalAISystem({
         const sensorPort = sensors || (ctxRef && ctxRef.helpers && ctxRef.helpers.aiSensors);
         const frame = actorIsNemesis && sensorPort && typeof sensorPort.frameFor === 'function'
           ? sensorPort.frameFor(request.entityId, state.tick) : null;
-        return basePort.request(shapeCapitalBossManeuverRequest(shapeHeavyManeuverRequest(
+        const shaped = shapeCapitalBossManeuverRequest(shapeHeavyManeuverRequest(
           shapeAdventureSenseManeuverRequest(
             actorIsNemesis ? shapeNemesisManeuverRequest(request, state, frame) : request, state,
           ), state,
-        ), state));
+        ), state);
+        // FOUNDRY-HALL-1: a capital boss in a closed level flies its arrival / re-seat leg.
+        if (actor && actor.data && actor.data.missionTag === 'capital_boss' && state
+          && foundryCapitalSeat(state, actor, capitalLegPoint)) {
+          return basePort.request(shapeLevelTransitRequest(shaped, state, actor, capitalLegPoint));
+        }
+        return basePort.request(shaped);
       },
     };
   }

@@ -964,8 +964,7 @@ export function createFoundrySet(scene, {
       let li = 0;
       let ki = 0;
       for (const d of doors) {
-        // The gatehouse door stays open once round one has poured through it.
-        if (d.target === 1 && elapsed > d.closeAt && d.door.opening !== true) d.target = 0;
+        if (d.target === 1 && elapsed > d.closeAt) d.target = 0;
         // The lamps spin up first; the leaves only start to grind once they have warned.
         const warned = d.target === 1 && elapsed - d.lampsAt >= DOOR_LAMP_S;
         if (d.target === 1 ? warned : true) {

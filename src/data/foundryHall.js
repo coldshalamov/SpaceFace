@@ -235,7 +235,8 @@ export const FOUNDRY_GATEHOUSE = Object.freeze({
   dir: -1,
   x: FOUNDRY_HALL_START.x - 360,
   z: FOUNDRY_HALL_START.z,
-  hx: 60,
+  // Deep enough that a capital (radius 60) fits the bay and comes out through the 144-WU door.
+  hx: 80,
   hz: 90,
   top: 52,
   wall: 10,

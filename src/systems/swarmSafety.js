@@ -135,6 +135,8 @@ export function findSwarmArrival(state, proposed, radius, options = {}) {
 export const FOUNDRY_DOOR_SEAT_DEPTH_WU = 190;
 /** Hulls this big (capital bosses) arrive at the door nearest the pilot. */
 export const FOUNDRY_CAPITAL_ARRIVAL_RADIUS = 40;
+/** A capital comes through the gatehouse when the pilot is within this of its door. */
+export const FOUNDRY_CAPITAL_GATE_REACH_WU = 900;
 const DOOR_SEAT_SAMPLES = 96;
 
 /**
@@ -162,6 +164,13 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   // A capital-class hull (a round-five boss) holds its broadside where it arrives, so it comes in
   // through the door nearest the pilot (the gatehouse included) — the way an open arena seats it a
   // couple of hundred WU off — not through the bearing's door across the level.
+  // Near the start pocket that door is the gatehouse: the capital is lifted into its bay and the
+  // big door opens again for something much bigger.
+  if (r >= FOUNDRY_CAPITAL_ARRIVAL_RADIUS && pilot && hall.gateDoor
+    && Math.hypot(hall.gateDoor.pos.x - pilot.x, hall.gateDoor.pos.z - pilot.z) <= FOUNDRY_CAPITAL_GATE_REACH_WU) {
+    const seat = findGatehouseBaySeat(state, hall, r, pilot, pilotFloor, clearOptions, predicate);
+    if (seat) return seat;
+  }
   const doors = r >= FOUNDRY_CAPITAL_ARRIVAL_RADIUS && pilot
     ? hall.doors.slice().sort((a, b) => Math.hypot(a.pos.x - pilot.x, a.pos.z - pilot.z)
       - Math.hypot(b.pos.x - pilot.x, b.pos.z - pilot.z))
