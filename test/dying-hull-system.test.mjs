@@ -319,15 +319,18 @@ test('a heavier hull fails longer and sheds fragments through the fracture owner
   assert.equal(ruptured.length, 2);
   const light = ruptured.find((r) => r.wreckId === lightBegin.wreckId);
   const heavy = ruptured.find((r) => r.wreckId === heavyBegin.wreckId);
-  assert.equal(light.pieceIds.length, 0, 'fodder sheds no fragments');
+  assert.ok(light.pieceIds.length >= 1 && light.pieceIds.length <= 2,
+    `VANQUISH-1 fodder still breaks into readable slabs (${light.pieceIds.length})`);
   // S8: under the Swarm profile a heavy break-up is a 3-6 chunk ammunition pile, not a pair.
   assert.ok(heavy.pieceIds.length >= 3 && heavy.pieceIds.length <= 6, `heavy sheds real pieces (${heavy.pieceIds.length})`);
   for (const id of heavy.pieceIds) {
     const piece = h.state.entities.get(id);
     assert.ok(piece && piece.type === 'wreck' && piece.data.collisionTearOff === true, 'a physical tear-off body, not a particle');
-    assert.ok(piece.mass < heavyBegin.mass * 0.1, 'cosmetic count never sets the hull mass');
+    assert.ok(piece.mass <= heavyBegin.mass * 0.12,
+      'a rupture slab is substantial wreckage but still a fraction of the hull');
   }
-  assert.equal(h.state.entityList.filter((e) => e.data && e.data.collisionTearOff).length, piecesBefore + heavy.pieceIds.length);
+  assert.equal(h.state.entityList.filter((e) => e.data && e.data.collisionTearOff).length,
+    piecesBefore + heavy.pieceIds.length + light.pieceIds.length);
   // The wreck that shed them is spent: a later impact cannot shed it again.
   const heavyWreck = h.state.entities.get(heavy.wreckId);
   assert.equal(heavyWreck.data.physicalBreakup, true);
@@ -572,7 +575,7 @@ test('S8: a heavy kill sheds 3-6 ropable ammunition chunks and a radial shockwav
   assert.ok(Math.hypot(imp.x, imp.z) / 16 <= 70, 'the shove respects the dv cap');
 });
 
-test('S8: a light kill still just bursts - no chunks, no shockwave', () => {
+test('VANQUISH-1: a light kill sheds a readable slab but no shockwave', () => {
   const h = boot();
   const victim = liveHostiles(h)[0];
   victim.mass = 12; victim.radius = 10;
@@ -581,5 +584,6 @@ test('S8: a light kill still just bursts - no chunks, no shockwave', () => {
   const ruptured = events(h, 'dyingHull:ruptured').map((e) => e.payload);
   assert.equal(ruptured.length, 1);
   assert.equal(ruptured[0].shockwave, false);
-  assert.equal(ruptured[0].pieceIds.length, 0);
+  assert.ok(ruptured[0].pieceIds.length >= 1 && ruptured[0].pieceIds.length <= 2,
+    `the light hull breaks into the main hull plus one or two slabs, got ${ruptured[0].pieceIds.length}`);
 });

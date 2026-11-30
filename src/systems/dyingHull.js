@@ -92,8 +92,9 @@ function motionReduced(state) {
   return !!(settings && ((settings.video && settings.video.motionReduce) || (settings.accessibility && settings.accessibility.flashReduce)));
 }
 
-/** Tear-off pieces shed at the rupture, by tier. Light hulls just burst. */
-export const DYING_FRAGMENTS = Object.freeze({ light: 0, medium: 1, heavy: 2, capital: 2 });
+/** Tear-off pieces shed at the rupture, by tier. The remaining hull is the largest piece; these
+ * are the large slabs torn free beside it. Even a light hull loses one readable fragment. */
+export const DYING_FRAGMENTS = Object.freeze({ light: 1, medium: 1, heavy: 2, capital: 3 });
 
 const STAMP_WINDOW_TICKS = 3; // a successor older than this was not minted by the kill we heard
 const KILL_NOTE_TTL_TICKS = 4;
