@@ -8555,7 +8555,7 @@
       "priority": "P1",
       "file": "wholeships/helios_lark.glb",
       "tris": 24590,
-      "bytes": 1613444,
+      "bytes": 1862564,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
