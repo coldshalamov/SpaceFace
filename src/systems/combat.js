@@ -886,11 +886,6 @@ export const combat = {
         pos: { x: t.pos.x, z: t.pos.z },
       });
     }
-    // World event, not a player event: this fires for EVERY entity killed, so with no position it hit
-    // the player's camera at full 0.5 trauma for a kill anywhere in the sector — three times the
-    // amplitude of the destruction-VFX shake. The neighbouring emitters in this file are all
-    // player-scoped by construction (player hit, player death, respawn) and correctly send none.
-    bus.emit('camera:shake', { amount: 0.5, position: { x: t.pos.x, z: t.pos.z }, cause: 'kill' });
     const bounty = Math.max(0, Math.round(d.bountyCr || 0));
     if (bounty > 0 && authoredRewardEligible && !shardsOwnKillBurst) {
       bus.emit('economy:grantCredits', { amount: bounty, reason: 'bounty' });
