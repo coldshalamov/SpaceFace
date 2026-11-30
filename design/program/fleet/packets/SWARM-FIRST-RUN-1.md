@@ -37,3 +37,9 @@ developers tomorrow evening. An experience audit (2026-11-30) found the first ru
 - Focused tests per item (door list, pick timing, words per arena, Kiln moments). `npm run check:sim` unchanged (if the
   pick timing moves a Swarm hash only, say so). `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18.
 - Commit each item by exact paths.
+
+## Continue (2026-11-30): first attempt timed out on quota; its work is committed in 5fba976e3c
+Done: items 1 (door), 3 (Round), 4 (room-true words, Kiln room lines), Kiln moment lines in src/data/swarmJuice.js.
+Left: (a) item 5's host PLATE at round start / boss / clear — test/swarm-first-run-1.test.mjs "the host plate rides the
+round start, the boss and the clear" fails until it is wired; (b) item 2 — level-up picks wait for the breath between
+rounds (rulings decision #1), never freeze the fight mid-round, never lead with a shortfall line. Then the checks.
