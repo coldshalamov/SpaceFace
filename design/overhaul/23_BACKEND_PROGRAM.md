@@ -243,3 +243,10 @@ loadWindowLibrary repair), R2 pin, HUD redesign (W3).
 - Gate on 9c8819966d (33 ships): 28.2 fps, p95 50.1, callback p50 14.6, worker complete-step p99 38.2 (over budget;
   render-only changes, sim untouched — scene variance until R2 pins the reference).
 Next (only devin3 works): R2 pinned reference scene; BIND-3 smallest piece; ROUTE-RESIDUE re-land in pieces; W3 HUD.
+
+**2026-11-30 ~05:30 — ROUTE-RESIDUE-2 landed (1d4b0b5be7, Devin):** the worker-picture route's leftover readers,
+recovery-only legs and probe arms are gone (−3,062 / +182 lines) without BIND-3's dormancy hunks; playable 18/18 three
+runs in a row, check:sim unchanged. **New blocker found by three lanes: about one New Game in five fails to start**
+("Required authored publish touch failed: no-selected-color-draw") on unmodified master — a startup race, now
+STARTUP-FLAKE-1 (Devin). HungerG (OpenCode, free) joined the fleet and is on ASSET-COOK-2 (R16 for the rest of the
+fleet); DeepSeek waits for account 2's OpenCode Go key.
