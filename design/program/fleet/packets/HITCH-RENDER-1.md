@@ -29,3 +29,11 @@ The owner's #1 complaint is hitching. HITCH-AUDIT-1 (read its receipt in full:
   per minute, longTasks by owner; every other line no worse. Open 3 PNGs from frames/.
 - `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18 at the end.
 - Commit each kept fix separately by exact paths. Save `git diff -- <files>` as HITCH-RENDER-1.patch before any revert.
+
+## Added 2026-11-30 12:40 — background bodies still compile on glass
+The playable check on 4623655e11..ce70cb659d logged `[GPU brick] bloomScene 526.4ms` with owner `L5_planet`
+(SpriteMaterial, parent SpaceBackground — the Helios ringed backdrop planet ADV-PICTURE-1 resized). Earlier fleet runs
+logged the same class: `Parallax_FarDust_Instances` 705 / 374 ms, `SF_CommonRockInstances_v0/v1` 482 / 672 ms,
+`SF_KeyedAsteroidInstances_32..34` 279–671 ms. Find whether these land behind the veil or in flight (the playable check
+and the Adventure probe both log them). Every background / parallax / instanced-rock material variant that a run can
+show must be in the warm set before the veil lifts (bloom scene included) — no half-second GPU stall in play.
