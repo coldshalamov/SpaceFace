@@ -470,8 +470,9 @@ function stepSubTumbleReaction(rec, dt, simTime, reducedMotion) {
     }
   }
 
-  // Solver tumble read: the root spin belongs to the physics body; this child-channel precession
-  // makes that spin read as a heavy body rolling over itself, then settles as the tumble ends.
+  // Solver tumble read: shipPitchPresentation owns the large end-over-end angle; this
+  // child channel adds only small precession and the late cold-gas fight, so the two
+  // presentation lanes never fight over the same rotation.
   let tumbleRoll = 0;
   let tumblePitch = 0;
   let tumbleSpool = 0;
@@ -485,7 +486,8 @@ function stepSubTumbleReaction(rec, dt, simTime, reducedMotion) {
     const phase = rec.tumbleReadPhase + age * (2.2 + spin * 0.55);
     tumbleRoll = Math.sin(phase) * TUMBLE_READ_ROLL * env * rec.tumbleReadSeverity * poseScale;
     tumblePitch = Math.cos(phase * 0.83 + 1.1) * TUMBLE_READ_PITCH * env * rec.tumbleReadSeverity * poseScale;
-    tumbleSpool = env * (0.35 + 0.25 * Math.abs(Math.sin(phase)));
+    const fight = Math.min(1, Math.max(0, (age / span - 0.55) / 0.45));
+    tumbleSpool = fight * (0.25 + 0.35 * Math.abs(Math.sin(phase * 1.7)));
   } else if (until > simTime) {
     // Retrograde read from a dead sim epoch: expire it rather than wobble forever.
     rec.tumbleReadUntil = -1;
@@ -496,7 +498,7 @@ function stepSubTumbleReaction(rec, dt, simTime, reducedMotion) {
   rec.subTumbleYaw = yaw;
   rec.subTumbleHeave = heave;
   rec.subTumbleSpoolNow = Math.max(spool, tumbleSpool);
-  rec.subTumbleRcsNow = rcs;
+  rec.subTumbleRcsNow = Math.max(rcs, tumbleSpool * 0.7);
 }
 
 // Start (or refresh) the beat for one struck hull. `nx`/`nz` are the hit normal in ship-local

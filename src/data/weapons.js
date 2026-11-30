@@ -147,7 +147,9 @@ export const SHIPPED_WEAPONS = [
     dmg: 18, rof: 4.0, dps: 72, damageType: 'kinetic', energyCost: 2,
     projSpeed: 340, range: 260, tracking: 'fixed', spreadDeg: 1.6,
     heatPerShot: 14, heatMax: 100, heatDissip: 28, armorPierce: 0.5,
-    impulsePerHit: 48, tumbleTorque: 7, impulseProvenance: 'heavy_autocannon_slug',
+    // TUMBLE-READ-1: one slug is still sub-stun knockback on a Wasp; four close
+    // slugs accumulate through the hitstun burst threshold into a real tumble.
+    impulsePerHit: 96, tumbleTorque: 7, impulseProvenance: 'heavy_autocannon_slug',
   },
   {
     id: 'unique_ironsong_ac', baseId: 'wpn_autocannon_m', name: 'Ironsong AC', slotType: 'weapon', size: 'M', tier: 2, mass: 9, price: 0,

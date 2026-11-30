@@ -14,7 +14,7 @@ import {
 import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
 import { vfx } from '../src/render/vfx.js';
 
-test('tumble body language is multi-axis and thrash-then-failing', () => {
+test('tumble body language is end-over-end, engines-dead early and fighting back late', () => {
   const early = resolveTumbleBodyLanguage({
     mode: 'tumbling',
     angVel: 4.2,
@@ -34,8 +34,12 @@ test('tumble body language is multi-axis and thrash-then-failing', () => {
   assert.equal(early.mode, 'tumbling');
   assert.ok(Math.abs(early.bank) > 0.02 || Math.abs(early.pitch) > 0.02,
     'tumbling ships must leave the flat plane on bank/pitch');
-  assert.ok(early.rcsThrash > late.rcsThrash,
-    'RCS thrash must fall as the tumble ages / spin bleeds');
+  assert.ok(late.rcsThrash > early.rcsThrash,
+    'RCS thrash must rise late as the ship fights back against the bleed-down');
+  assert.ok(early.deadThruster > late.deadThruster,
+    'the drive reads dead on entry and returns during the exit fight');
+  assert.ok(late.visualSpinRate < early.visualSpinRate,
+    'the presented spin rate bleeds down over the tumble');
   assert.ok(early.spinRibbon > 0.2, 'spin ribbons active during thrash');
   assert.ok(early.muzzleScatter > 0.3, 'muzzle scatter while tumbling');
   assert.ok(early.thrashCadenceHz >= 6, 'thrash cadence is continuous, not one-shot');

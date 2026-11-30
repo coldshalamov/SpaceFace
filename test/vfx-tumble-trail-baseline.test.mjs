@@ -197,19 +197,26 @@ test('vfx-tumble-trail-baseline: characterization of scene-graph socket sampler 
 
   assert.equal(straight.meanLateralDeviation, 0, 'Condition A straight flight must have 0 lateral deviation');
 
-  // Assert current socket behavior: only tiny accidental Euler cross-coupling, far below visual legibility
+  // The tumble pose is now a true end-over-end rotation rather than the old bounded Euler wobble.
+  // This synthetic frozen-yaw socket remains only a smoke measurement; the production path below is
+  // the authoritative characterization.
   assert.ok(
-    tumbleNominal.meanLateralDeviation > 0.20 && tumbleNominal.meanLateralDeviation < 0.45,
-    `SYNTHETIC BASELINE PIN: Scene-graph socket with frozen rot=0 produces only accidental Euler cross-coupling ` +
-    `(${tumbleNominal.meanLateralDeviation.toFixed(4)} WU measured), and discards all vertical corkscrew motion. ` +
-    'This synthetic measurement is superseded by the real production path characterization below.',
+    tumbleNominal.meanLateralDeviation > 0.20 && tumbleNominal.meanLateralDeviation < 0.75,
+    `scene-graph socket with frozen rot=0 shows legible end-over-end cross-coupling ` +
+    `(${tumbleNominal.meanLateralDeviation.toFixed(4)} WU measured) without exploding the synthetic rig`,
   );
 
-  // Assert spin sensitivity ordering for peak excursion
+  // A real flip is periodic, not monotonic: higher spin can pass through the sampled
+  // attitude sooner and show a smaller peak in this sparse synthetic sampler. Require
+  // every rate to remain visible and bounded instead.
   assert.ok(
-    tumbleLow.maxLateralDeviation < tumbleNominal.maxLateralDeviation &&
-    tumbleNominal.maxLateralDeviation <= tumbleHigh.maxLateralDeviation,
-    'Tumble socket peak lateral excursion scales with spin rate',
+    tumbleLow.maxLateralDeviation > 0.05 &&
+    tumbleNominal.maxLateralDeviation > 0.05 &&
+    tumbleHigh.maxLateralDeviation > 0.05 &&
+    tumbleLow.maxLateralDeviation < 1.2 &&
+    tumbleNominal.maxLateralDeviation < 1.2 &&
+    tumbleHigh.maxLateralDeviation < 1.2,
+    'tumble socket peak lateral excursion stays visible and bounded across spin rates',
   );
 });
 

@@ -68,6 +68,11 @@ const THROW_RELEASE_ECHO_TICKS = 2;
 // stamped on entity data so save/load cannot strand or skip it.
 const TUMBLE_RECOVERY_S = 0.9;
 const TUMBLE_RECOVERY_THRUST_SCALE = 0.35;
+// A burst is one coherent weapon drill, not a single projectile. The window spans a four-to-five-shot
+// heavy-autocannon burst at its authored rate and closes before ordinary re-aim noise
+// can merge separate engagements. The individual impulses still move the hull; this
+// accumulator only decides when repeated sub-stun pushes together crossed the helm-loss law.
+const SHOVE_BURST_WINDOW_S = 1.05;
 /** Rescan while quiet-latched (0.5 s @ 60 Hz) — catches drive-disabled drift without impulse. */
 const TUMBLE_QUIET_RESCAN_TICKS = 30;
 
@@ -122,6 +127,7 @@ export const tumbleStates = {
     this.helpers = ctx.helpers;
     this.registry = ctx.registry;
     this._rcsDisrupt = new WeakMap();
+    this._burstImpulses = new WeakMap();
     this._quietLatch = null;
     this._unsubs = [];
     if (this.bus && typeof this.bus.on === 'function') {
@@ -152,6 +158,7 @@ export const tumbleStates = {
     for (const off of this._unsubs || []) { if (typeof off === 'function') off(); }
     this._unsubs = [];
     this._rcsDisrupt = new WeakMap();
+    this._burstImpulses = new WeakMap();
     this._quietLatch = null;
   },
 
@@ -360,6 +367,8 @@ export const tumbleStates = {
       attackerId: state.playerId,
       attackerMass: massOf(entityById(state, state.playerId)),
       hitSide: numericParity(payload.payloadId) ? 1 : -1,
+      dirX: Number.isFinite(payload.exitAngle) ? Math.cos(payload.exitAngle) : undefined,
+      dirZ: Number.isFinite(payload.exitAngle) ? Math.sin(payload.exitAngle) : undefined,
       requireMassline: true,
       provenance: Object.freeze({
         schemaVersion: 1,
@@ -428,6 +437,51 @@ export const tumbleStates = {
     });
   },
 
+  _accumulateShoveBurst(victim, input, now) {
+    if (!victim || !input || !input.provenance) return false;
+    const weaponId = typeof input.provenance.weaponId === 'string' ? input.provenance.weaponId : null;
+    const tag = typeof input.provenance.tag === 'string' ? input.provenance.tag : null;
+    if (!weaponId && !tag) return false;
+    let byKey = this._burstImpulses.get(victim);
+    if (!byKey) {
+      byKey = new Map();
+      this._burstImpulses.set(victim, byKey);
+    }
+    const key = `${input.attackerId == null ? '-' : input.attackerId}|${input.source}|${weaponId || '-'}|${tag || '-'}`;
+    let rec = byKey.get(key);
+    if (!rec || !(now - rec.at <= SHOVE_BURST_WINDOW_S)) {
+      rec = { at: now, x: 0, z: 0, hits: 0 };
+      byKey.set(key, rec);
+    }
+    rec.at = now;
+    rec.hits++;
+    const dv = Math.max(0, finite(input.deltaV, 0));
+    let dx = finite(input.dirX, NaN);
+    let dz = finite(input.dirZ, NaN);
+    const len = Math.hypot(dx, dz);
+    if (!(len > 1e-6)) {
+      dx = 1;
+      dz = 0;
+    } else {
+      dx /= len;
+      dz /= len;
+    }
+    rec.x += dx * dv;
+    rec.z += dz * dv;
+    const total = Math.hypot(rec.x, rec.z);
+    if (!(total > dv) || rec.hits < 2) return false;
+    input.lastHitDeltaV = dv;
+    input.deltaV = total;
+    input.dirX = rec.x / total;
+    input.dirZ = rec.z / total;
+    input.burstHits = rec.hits;
+    return true;
+  },
+
+  _clearShoveBurst(victim) {
+    if (victim && this._burstImpulses) this._burstImpulses.delete(victim);
+  },
+
   _beginFromImpulse(victim, input) {
     const state = this.state;
     if (!victim || victim.alive === false || !victim.data) return;
@@ -450,6 +504,13 @@ export const tumbleStates = {
       : (recovering ? (Number.isFinite(victim.data && victim.data.lastTumbleChainCount)
         ? victim.data.lastTumbleChainCount : 1) : 0);
     const chainCount = (existing || recovering) ? prevChain + 1 : 0;
+    // A committed burst is a different threshold case from a lone sub-stun slug. Accumulate
+    // its close, same-weapon pushes as one control-loss dose only while the hull is not already
+    // tumbling or stabilizing; chained hits still use the chain law below.
+    input.lastHitDeltaV = finite(input.deltaV, 0);
+    if (!existing && !recovering && isShoveClassHitstunSource(input.source)) {
+      this._accumulateShoveBurst(victim, input, now);
+    }
     // Shove-class hits (the delivered-impulse weapon family) extend the helm loss to the coast
     // that carries a light victim about one screen off its line (SHOVE_BEAT_LAW); every other
     // source keeps the base law alone.
@@ -464,6 +525,7 @@ export const tumbleStates = {
       recovering,
     });
     if (!(law.durationS > 0)) return;
+    this._clearShoveBurst(victim);
 
     const existingUntil = existing && existing.data ? finite(existing.data.until, 0) : 0;
     const startedAt = existing && existing.data && Number.isFinite(existing.data.startedAt)
@@ -476,6 +538,16 @@ export const tumbleStates = {
     // The kernel may have expired the capped status earlier this tick. Keep stabilization
     // intact rather than scheduling a fresh minimum-tick tumble from an exhausted chain.
     if (!(until > now)) return;
+    const velX = finite(victim.vel && victim.vel.x, 0);
+    const velZ = finite(victim.vel && victim.vel.z, 0);
+    let impulseX = 0;
+    let impulseZ = 0;
+    const dirLen = Math.hypot(finite(input.dirX, 0), finite(input.dirZ, 0));
+    if (dirLen > 1e-6) {
+      impulseX = (finite(input.dirX, 0) / dirLen) * finite(input.lastHitDeltaV, input.deltaV);
+      impulseZ = (finite(input.dirZ, 0) / dirLen) * finite(input.lastHitDeltaV, input.deltaV);
+    }
+    const measuredStartSpeed = Math.hypot(velX + impulseX, velZ + impulseZ);
     const scheduled = this._scheduleTumbleStatus(victim, until - now, {
       kind: input.kind,
       startedAt,
@@ -488,6 +560,15 @@ export const tumbleStates = {
       mF: law.mF,
       shoveBeatS: law.shoveBeatS,
       chainCount,
+      dirX: Number.isFinite(input.dirX) ? input.dirX : null,
+      dirZ: Number.isFinite(input.dirZ) ? input.dirZ : null,
+      hitSide: input.hitSide === -1 ? -1 : 1,
+      startRot: existing && existing.data && Number.isFinite(existing.data.startRot)
+        ? existing.data.startRot
+        : finite(victim.rot, 0),
+      startSpeed: existing && existing.data && Number.isFinite(existing.data.startSpeed)
+        ? existing.data.startSpeed
+        : measuredStartSpeed,
     });
     if (!scheduled) return;
     if (victim.data) victim.data.lastTumbleChainCount = chainCount;
@@ -545,6 +626,8 @@ export const tumbleStates = {
         cause: input.cause,
         deltaV: finite(input.deltaV),
         hitSide: input.hitSide === -1 ? -1 : 1,
+        dirX: finite(input.dirX, NaN),
+        dirZ: finite(input.dirZ, NaN),
         worldBody: input.worldBody === true,
         k: law.k,
         mF: law.mF,
@@ -755,6 +838,8 @@ function freezeTumbleAnnouncement(payload) {
     cause: payload.cause,
     deltaV: finite(payload.deltaV),
     hitSide: payload.hitSide === -1 ? -1 : 1,
+    dirX: finite(payload.dirX, NaN),
+    dirZ: finite(payload.dirZ, NaN),
     worldBody: payload.worldBody === true,
     k: finite(payload.k),
     mF: finite(payload.mF),

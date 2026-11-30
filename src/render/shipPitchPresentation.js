@@ -37,6 +37,11 @@ const CONTROL_LOSS_SCRATCH = {
   cause: null,
   attackerId: null,
   playerCaused: false,
+  dirX: NaN,
+  dirZ: NaN,
+  hitSide: 1,
+  startRot: NaN,
+  startSpeed: NaN,
 };
 
 const THROWN_TRAIL_INPUT = {
@@ -53,8 +58,8 @@ const THROWN_TRAIL_INPUT = {
 };
 
 // Reused option records for the massline presentation resolvers. The resolvers only read these,
-// and every field is rewritten per craft before each call; the resolver results stay fresh
-// allocations because `pres.tumble` retains them for VFX consumers. The idle-path record is
+// and every field is rewritten per craft before each call. Their results write back into the
+// resident `pres.tumble` record so the frame pose path does not allocate; the idle-path record is
 // separate so a prior craft's tumble cause/attacker can never leak into an idle result.
 const TUMBLE_RECOVER_OPTS = {
   ageS: 0,
@@ -63,6 +68,8 @@ const TUMBLE_RECOVER_OPTS = {
   fromPitch: 0,
   flightBank: 0,
   flightPitch: 0,
+  flipAxis: 'pitch',
+  visualSpinRate: 0,
 };
 
 const TUMBLE_BODY_OPTS = {
@@ -79,6 +86,13 @@ const TUMBLE_BODY_OPTS = {
   phaseBias: 0,
   flightBank: 0,
   flightPitch: 0,
+  rot: 0,
+  dirX: NaN,
+  dirZ: NaN,
+  velX: 0,
+  velZ: 0,
+  hitSide: 1,
+  startSpeed: NaN,
 };
 
 const TUMBLE_IDLE_OPTS = {
@@ -244,7 +258,9 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       TUMBLE_RECOVER_OPTS.fromPitch = finite(recover.fromPitch, entity.pitch);
       TUMBLE_RECOVER_OPTS.flightBank = 0;
       TUMBLE_RECOVER_OPTS.flightPitch = flightPitch;
-      const body = resolveTumbleRecoverPose(TUMBLE_RECOVER_OPTS);
+      TUMBLE_RECOVER_OPTS.flipAxis = recover.flipAxis;
+      TUMBLE_RECOVER_OPTS.visualSpinRate = recover.visualSpinRate;
+      const body = resolveTumbleRecoverPose(TUMBLE_RECOVER_OPTS, pres.tumble || (pres.tumble = {}));
       writeShipPresentationAngles(entity, body.bank, body.pitch, noteChanged);
       pres.tumble = body;
       if (!body.recovering) delete pres.tumbleRecover;
@@ -265,14 +281,23 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       TUMBLE_BODY_OPTS.remainS = loss.remainS;
       TUMBLE_BODY_OPTS.motionReduce = motionReduce;
       TUMBLE_BODY_OPTS.phaseBias = Number(entity.id) % 17;
-      TUMBLE_BODY_OPTS.flightBank = entity.bank;
+      TUMBLE_BODY_OPTS.flightBank = 0;
       TUMBLE_BODY_OPTS.flightPitch = flightPitch;
-      const body = resolveTumbleBodyLanguage(TUMBLE_BODY_OPTS);
+      TUMBLE_BODY_OPTS.rot = Number.isFinite(loss.startRot) ? loss.startRot : entity.rot;
+      TUMBLE_BODY_OPTS.dirX = loss.dirX;
+      TUMBLE_BODY_OPTS.dirZ = loss.dirZ;
+      TUMBLE_BODY_OPTS.velX = entity.vel && entity.vel.x;
+      TUMBLE_BODY_OPTS.velZ = entity.vel && entity.vel.z;
+      TUMBLE_BODY_OPTS.hitSide = loss.hitSide;
+      TUMBLE_BODY_OPTS.startSpeed = loss.startSpeed;
+      const body = resolveTumbleBodyLanguage(TUMBLE_BODY_OPTS, pres.tumble || (pres.tumble = {}));
       // Own bank/pitch for the thrash window (last presentation writer before mesh pose apply).
       writeShipPresentationAngles(entity, body.bank, body.pitch, noteChanged);
       // Remember thrash pose so recover can ease out when status clears next frames.
       pres._lastTumbleBank = body.bank;
       pres._lastTumblePitch = body.pitch;
+      pres._lastTumbleFlipAxis = body.flipAxis;
+      pres._lastTumbleSpinRate = body.visualSpinRate;
       pres.tumble = body;
       anyActiveBodyLanguage = true;
       if (loss.mode === 'tumbling') {
@@ -285,19 +310,26 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
     // Transition: was tumbling last frames, status cleared → start recover settle.
     if (pres.wasTumbling) {
       pres.wasTumbling = false;
+      const simRecoverUntil = entity.data && Number.isFinite(entity.data.recoveringUntil)
+        ? entity.data.recoveringUntil : NaN;
+      const recoverUntil = simRecoverUntil > now ? simRecoverUntil : now + 0.35;
       pres.tumbleRecover = {
         startedAt: now,
-        until: now + 0.35,
+        until: recoverUntil,
         fromBank: finite(pres._lastTumbleBank, entity.bank),
         fromPitch: finite(pres._lastTumblePitch, entity.pitch),
+        flipAxis: pres._lastTumbleFlipAxis,
+        visualSpinRate: finite(pres._lastTumbleSpinRate, 0),
       };
       TUMBLE_RECOVER_OPTS.ageS = 0;
-      TUMBLE_RECOVER_OPTS.windowS = 0.35;
+      TUMBLE_RECOVER_OPTS.windowS = Math.max(0.05, recoverUntil - now);
       TUMBLE_RECOVER_OPTS.fromBank = pres.tumbleRecover.fromBank;
       TUMBLE_RECOVER_OPTS.fromPitch = pres.tumbleRecover.fromPitch;
       TUMBLE_RECOVER_OPTS.flightBank = 0;
       TUMBLE_RECOVER_OPTS.flightPitch = flightPitch;
-      const body = resolveTumbleRecoverPose(TUMBLE_RECOVER_OPTS);
+      TUMBLE_RECOVER_OPTS.flipAxis = pres.tumbleRecover.flipAxis;
+      TUMBLE_RECOVER_OPTS.visualSpinRate = pres.tumbleRecover.visualSpinRate;
+      const body = resolveTumbleRecoverPose(TUMBLE_RECOVER_OPTS, pres.tumble || (pres.tumble = {}));
       writeShipPresentationAngles(entity, body.bank, body.pitch, noteChanged);
       pres.tumble = body;
       anyActiveBodyLanguage = true;
@@ -309,15 +341,19 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       anyActiveBodyLanguage=true;updated++;continue;
     }
 
-    // Normal thrust lean (pitch only; bank remains flight-owned).
+    // Normal thrust lean (pitch only; bank remains flight-owned). If a tumble
+    // completed whole turns, keep the numerically large but visually identical
+    // nearest level angle: easing toward the small canonical angle would unwind
+    // every turn the hull made while ballistic.
     const previousPitch = entity.pitch;
-    entity.pitch += (flightPitch - entity.pitch) * (1 - Math.exp(-rate * dt));
+    const levelPitch = flightPitch + Math.round((entity.pitch - flightPitch) / (Math.PI * 2)) * Math.PI * 2;
+    entity.pitch += (levelPitch - entity.pitch) * (1 - Math.exp(-rate * dt));
     if (Math.abs(entity.pitch) < 0.0005 && Math.abs(flightPitch) < 0.0005) entity.pitch = 0;
     if (noteChanged && !Object.is(entity.pitch, previousPitch)) noteChanged(entity);
     if (pres.tumble) {
       TUMBLE_IDLE_OPTS.flightBank = entity.bank;
       TUMBLE_IDLE_OPTS.flightPitch = entity.pitch;
-      pres.tumble = resolveTumbleBodyLanguage(TUMBLE_IDLE_OPTS);
+      pres.tumble = resolveTumbleBodyLanguage(TUMBLE_IDLE_OPTS, pres.tumble);
     }
     updated++;
   }

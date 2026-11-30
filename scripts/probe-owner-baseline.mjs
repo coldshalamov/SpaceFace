@@ -981,6 +981,16 @@ try {
         mark('hitch-capture', { ok: hitchCaptureResult?.ok === true, path: hitchCaptureResult?.path || null, backend: hitchCaptureResult?.backend || null });
       }
       await periodic(st);
+      // Measurement page hooks may request a reaction-frame capture; the hook stays
+      // observer-only and this Node side owns the actual compositor screenshot.
+      const shotRequest = await page.evaluate(() => {
+        const request = window.__sfShotRequest;
+        window.__sfShotRequest = null;
+        return request || null;
+      }).catch(() => null);
+      if (shotRequest && shotRequest.label) {
+        await shot(String(shotRequest.label), { wave: st.wave, phase: st.phase, tumble: shotRequest.tumble || null });
+      }
       await sleep(150);
     }
     report.hitchCapture = hitchCaptureResult;

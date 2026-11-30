@@ -54,6 +54,11 @@ export function readControlLossPresentation(state, entity, out = null) {
   result.cause = cause;
   result.attackerId = attackerId;
   result.playerCaused = playerCaused;
+  result.dirX = tumbling && data ? finite(data.dirX, NaN) : NaN;
+  result.dirZ = tumbling && data ? finite(data.dirZ, NaN) : NaN;
+  result.hitSide = tumbling && data ? finite(data.hitSide, 1) : 1;
+  result.startRot = tumbling && data ? finite(data.startRot, NaN) : NaN;
+  result.startSpeed = tumbling && data ? finite(data.startSpeed, NaN) : NaN;
   return result;
 }
 
@@ -69,6 +74,11 @@ function writeIdleControlLossPresentation(result) {
   result.cause = null;
   result.attackerId = null;
   result.playerCaused = false;
+  result.dirX = NaN;
+  result.dirZ = NaN;
+  result.hitSide = 1;
+  result.startRot = NaN;
+  result.startSpeed = NaN;
   return result;
 }
 
@@ -153,10 +163,45 @@ function clearThrownBodyTrailPlan(plan) {
 }
 
 /**
- * Sustained multi-axis hull pose + thrash/dead-drive intent while control is lost.
+ * Sustained hull pose + thrash/dead-drive intent while control is lost.
  * bank/pitch are the existing cosmetic axes applied to hull.rotation.x / .z.
+ *
+ * TUMBLE-READ-1: this is one continuous end-over-end rotation, not a bounded
+ * decorative wobble. The horizontal rotation axis is chosen from the inertia
+ * direction recorded by the sim; the rate comes from entry spin and bleeds down
+ * over the tumble. Everything is a pure function of sim-time inputs.
  */
-export function resolveTumbleBodyLanguage(input = {}) {
+const TUMBLE_ENTRY_SNAP_S = 0.055;
+const TUMBLE_SPIN_BLEED = 0.42;
+const TUMBLE_TWO_PI = Math.PI * 2;
+
+function smooth01(x) {
+  const t = clamp01(x);
+  return t * t * (3 - 2 * t);
+}
+
+function writeIdleTumbleBodyLanguage(input, out, mode, cause, attackerId, playerCaused, motionReduce) {
+  out.mode = motionReduce && mode !== 'idle' ? mode : 'idle';
+  out.cause = cause;
+  out.attackerId = attackerId;
+  out.playerCaused = playerCaused;
+  out.bank = finite(input.flightBank, 0);
+  out.pitch = finite(input.flightPitch, 0);
+  out.poseIntensity = 0;
+  out.rcsThrash = 0;
+  out.deadThruster = mode === 'drifting' && !motionReduce ? 1 : 0;
+  out.spinRibbon = 0;
+  out.muzzleScatter = 0;
+  out.hullBlur = 0;
+  out.thrashCadenceHz = 0;
+  out.flipAxis = 'pitch';
+  out.flipAngle = 0;
+  out.visualSpinRate = 0;
+  out.recovering = false;
+  return out;
+}
+
+export function resolveTumbleBodyLanguage(input = {}, out = {}) {
   const mode = input.mode || 'idle';
   const cause = typeof input.cause === 'string' ? input.cause : null;
   const attackerId = Object.prototype.hasOwnProperty.call(input, 'attackerId')
@@ -171,66 +216,97 @@ export function resolveTumbleBodyLanguage(input = {}) {
   const motionReduce = !!input.motionReduce;
 
   if (mode === 'idle' || motionReduce) {
-    return {
-      mode: motionReduce && mode !== 'idle' ? mode : 'idle',
-      cause,
-      attackerId,
-      playerCaused,
-      bank: finite(input.flightBank, 0),
-      pitch: finite(input.flightPitch, 0),
-      poseIntensity: 0,
-      rcsThrash: 0,
-      deadThruster: mode === 'drifting' && !motionReduce ? 1 : 0,
-      spinRibbon: 0,
-      muzzleScatter: 0,
-      hullBlur: 0,
-      thrashCadenceHz: 0,
-      recovering: false,
-    };
+    return writeIdleTumbleBodyLanguage(input, out, mode, cause, attackerId, playerCaused, motionReduce);
   }
 
-  // Thrash-then-fail: RCS loud early, dies as spin bleeds / time runs out.
   const spinNorm = clamp01(spinAuth / 4.5);
-  const life = remainS > 0 ? clamp01(remainS / Math.max(remainS + elapsedS, 0.001)) : (mode === 'tumbling' ? 0.55 : 0.35);
-  const thrashLife = mode === 'tumbling'
-    ? clamp01(0.25 + life * 0.85) * (0.45 + spinNorm * 0.55)
-    : 0.12 * spinNorm;
+  const durationS = Math.max(0.001, elapsedS + remainS);
+  const timeProgress = mode === 'tumbling' ? clamp01(elapsedS / durationS) : 0.75;
+  const startSpeed = Math.max(0, finite(input.startSpeed, 0));
+  const currentSpeed = Math.hypot(finite(input.velX, 0), finite(input.velZ, 0));
+  const speedLoss = startSpeed > 1 ? clamp01(1 - currentSpeed / startSpeed) : timeProgress;
+  const progress = clamp01(timeProgress * 0.65 + speedLoss * 0.35);
+  const life = 1 - progress;
+  const snapTau = TUMBLE_ENTRY_SNAP_S;
+  const snapRate = elapsedS > 0 ? 1 - Math.exp(-elapsedS / snapTau) : 0;
+  const rampedAge = Math.max(0, elapsedS - snapTau * (1 - Math.exp(-elapsedS / snapTau)));
+  const rateFactor = Math.max(0.18, 1 - TUMBLE_SPIN_BLEED * progress);
+  const integratedBleed = Math.max(0.2, 1 - TUMBLE_SPIN_BLEED * 0.5 * progress);
+  const spinAngle = spinAuth * rampedAge * integratedBleed;
+  const visualSpinRate = spinAuth * snapRate * rateFactor;
+
+  let dx = finite(input.dirX, NaN);
+  let dz = finite(input.dirZ, NaN);
+  let len = Math.hypot(dx, dz);
+  if (!(len > 1e-5)) {
+    dx = finite(input.velX, 0);
+    dz = finite(input.velZ, 0);
+    len = Math.hypot(dx, dz);
+  }
+  if (!(len > 1e-5)) {
+    dx = 1;
+    dz = 0;
+    len = 1;
+  }
+  dx /= len;
+  dz /= len;
+  const rot = finite(input.rot, 0);
+  const cosR = Math.cos(rot);
+  const sinR = Math.sin(rot);
+  const forward = dx * cosR + dz * sinR;
+  const lateral = -dx * sinR + dz * cosR;
+  const flipAxis = Math.abs(forward) >= Math.abs(lateral) ? 'pitch' : 'roll';
+  const axisSign = flipAxis === 'pitch'
+    ? (forward < 0 ? -1 : 1)
+    : (lateral < 0 ? -1 : 1);
+  const hitSide = finite(input.hitSide, 1) < 0 ? -1 : 1;
+  const flipAngle = hitSide * axisSign * spinAngle;
+
+  const wobblePhase = simTime * (2.2 + spinAuth * 0.85) + finite(input.phaseBias, 0);
+  const wobbleAmp = (0.045 + spinNorm * 0.055) * (0.45 + life * 0.55) * (0.15 + snapRate * 0.85);
+  const wobbleA = Math.sin(wobblePhase) * wobbleAmp;
+  const wobbleB = Math.cos(wobblePhase * 0.83) * wobbleAmp * 0.55;
+  let bank;
+  let pitch;
+  if (flipAxis === 'pitch') {
+    pitch = flipAngle + wobbleB;
+    bank = wobbleA;
+  } else {
+    bank = flipAngle + wobbleA;
+    pitch = wobbleB;
+  }
+
+  const exitFight = smooth01((progress - 0.62) / 0.38);
+  const sputter = progress < 0.22 && Math.sin(simTime * 39 + finite(input.phaseBias, 0)) > 0.25 ? 1 : 0;
+  const thrashLife = clamp01(exitFight * (0.42 + spinNorm * 0.58) + sputter * 0.16);
   const poseIntensity = mode === 'tumbling'
-    ? clamp01(0.35 + spinNorm * 0.65) * (0.55 + life * 0.45)
+    ? clamp01(0.42 + spinNorm * 0.58) * (0.65 + life * 0.35)
     : clamp01(0.18 + spinNorm * 0.35);
-
-  // Multi-axis thrash driven by angVel (and simTime so pose is continuous, not tick-noisy).
-  const phase = simTime * (2.2 + spinAuth * 0.85) + finite(input.phaseBias, 0);
-  const bankAmp = mode === 'tumbling' ? 0.55 : 0.22;
-  const pitchAmp = mode === 'tumbling' ? 0.38 : 0.16;
-  const bank = Math.sin(phase) * bankAmp * poseIntensity
-    + Math.sin(phase * 1.7) * bankAmp * 0.22 * poseIntensity;
-  const pitch = Math.cos(phase * 0.83) * pitchAmp * poseIntensity
-    + Math.sin(phase * 2.1) * pitchAmp * 0.18 * poseIntensity;
-
-  const deadThruster = mode === 'drifting' ? 1 : clamp01(1 - thrashLife * 0.35);
+  const deadThruster = mode === 'drifting' ? 1 : clamp01(1 - exitFight * 0.72);
   const rcsThrash = mode === 'tumbling' ? thrashLife : thrashLife * 0.4;
-  const spinRibbon = mode === 'tumbling' ? clamp01(spinNorm * 0.9 + thrashLife * 0.25) : spinNorm * 0.25;
+  const spinRibbon = mode === 'tumbling' ? clamp01(spinNorm * 0.9 + rateFactor * 0.25) : spinNorm * 0.25;
   const muzzleScatter = mode === 'tumbling' ? clamp01(0.4 + spinNorm * 0.6) : 0.15 * spinNorm;
   const hullBlur = mode === 'tumbling' ? clamp01(spinNorm * 0.75) : spinNorm * 0.2;
-  const thrashCadenceHz = rcsThrash > 0.08 ? (6 + rcsThrash * 10) : 0;
+  const thrashCadenceHz = rcsThrash > 0.08 ? (5 + rcsThrash * 12) : 0;
 
-  return {
-    mode,
-    cause,
-    attackerId,
-    playerCaused,
-    bank,
-    pitch,
-    poseIntensity,
-    rcsThrash,
-    deadThruster,
-    spinRibbon,
-    muzzleScatter,
-    hullBlur,
-    thrashCadenceHz,
-    recovering: false,
-  };
+  out.mode = mode;
+  out.cause = cause;
+  out.attackerId = attackerId;
+  out.playerCaused = playerCaused;
+  out.bank = bank;
+  out.pitch = pitch;
+  out.poseIntensity = poseIntensity;
+  out.rcsThrash = rcsThrash;
+  out.deadThruster = deadThruster;
+  out.spinRibbon = spinRibbon;
+  out.muzzleScatter = muzzleScatter;
+  out.hullBlur = hullBlur;
+  out.thrashCadenceHz = thrashCadenceHz;
+  out.flipAxis = flipAxis;
+  out.flipAngle = flipAngle;
+  out.visualSpinRate = visualSpinRate;
+  out.recovering = false;
+  return out;
 }
 
 /**
@@ -257,30 +333,39 @@ export function resolveTumbleContinuousVfxPlan(tumble = {}) {
   };
 }
 
-/** Brief settle after tumble end — damp residual thrash pose toward flight lean. */
-export function resolveTumbleRecoverPose(input = {}) {
+/** Brief settle after tumble end — damp the residual flip toward the nearest level pose. */
+function nearestLevelEquivalent(from, to) {
+  return to + Math.round((from - to) / TUMBLE_TWO_PI) * TUMBLE_TWO_PI;
+}
+
+export function resolveTumbleRecoverPose(input = {}, out = {}) {
   const age = Math.max(0, finite(input.ageS, 0));
   const windowS = Math.max(0.05, finite(input.windowS, 0.35));
   const t = clamp01(age / windowS);
   const ease = t * t * (3 - 2 * t);
   const fromBank = finite(input.fromBank, 0);
   const fromPitch = finite(input.fromPitch, 0);
-  const toBank = finite(input.flightBank, 0);
-  const toPitch = finite(input.flightPitch, 0);
-  return {
-    mode: t >= 1 ? 'idle' : 'recovering',
-    bank: fromBank + (toBank - fromBank) * ease,
-    pitch: fromPitch + (toPitch - fromPitch) * ease,
-    poseIntensity: (1 - ease) * 0.35,
-    rcsThrash: 0,
-    deadThruster: 0,
-    spinRibbon: (1 - ease) * 0.2,
-    muzzleScatter: 0,
-    hullBlur: 0,
-    thrashCadenceHz: 0,
-    recovering: t < 1,
-    settle: ease,
-  };
+  const flightBank = finite(input.flightBank, 0);
+  const flightPitch = finite(input.flightPitch, 0);
+  const toBank = nearestLevelEquivalent(fromBank, flightBank);
+  const toPitch = nearestLevelEquivalent(fromPitch, flightPitch);
+  const fight = Math.sin(Math.PI * t);
+  out.mode = t >= 1 ? 'idle' : 'recovering';
+  out.bank = fromBank + (toBank - fromBank) * ease;
+  out.pitch = fromPitch + (toPitch - fromPitch) * ease;
+  out.poseIntensity = (1 - ease) * 0.35;
+  out.rcsThrash = fight * 0.85;
+  out.deadThruster = 0;
+  out.spinRibbon = (1 - ease) * 0.2;
+  out.muzzleScatter = 0;
+  out.hullBlur = 0;
+  out.thrashCadenceHz = fight > 0.05 ? 7 + fight * 9 : 0;
+  out.flipAxis = typeof input.flipAxis === 'string' ? input.flipAxis : 'pitch';
+  out.flipAngle = 0;
+  out.visualSpinRate = (1 - ease) * Math.max(0, finite(input.visualSpinRate, 0));
+  out.recovering = t < 1;
+  out.settle = ease;
+  return out;
 }
 
 /**
