@@ -3195,6 +3195,8 @@ test('a built-in material with injected attributes keeps shape-specific fallback
     { name: 'instanceColor', location: 8, type: 0x8b52 },
   ];
   const context = createDeterministicWebGl2Context(canvas, activeAttributes);
+  const shaderSources = [];
+  context.shaderSource = (_shader, text) => shaderSources.push(text);
   let created = 0;
   const createProgram = context.createProgram.bind(context);
   context.createProgram = () => { created += 1; return createProgram(); };
@@ -3218,6 +3220,8 @@ test('a built-in material with injected attributes keeps shape-specific fallback
     const program = renderer.properties.get(material).currentProgram;
     assert.equal(program.spacefaceCanonicalVertexFeatures, false);
     assert.equal(created, 2, 'plain and instanced fallback shapes cannot share one program');
+    assert.equal(shaderSources.some(text => text.includes('sfVertexFeatureFlags')), false,
+      'fallback programs use stock compile-time shape chunks');
   } finally {
     material.dispose(); geometry.dispose(); renderer.dispose();
   }
