@@ -25,9 +25,14 @@ const RENDERER_SOURCE = readFileSync(
 const DRAFT_SOURCE = readFileSync(
   new URL('../src/ui/screens/crucibleDraft.js', import.meta.url), 'utf8',
 );
-const { warmHullFilesForSpecs } = await import('../src/render/renderer.js');
+const PARTS_SOURCE = readFileSync(
+  new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8',
+);
+const { warmHullFilesForSpecs, withFoundryStowawayReserve } = await import('../src/render/renderer.js');
 const { WHOLE_SHIP_LOD_RUNTIME_DEMOTION } = await import('../src/render/wholeShipLodPolicy.js');
 const { representativeCombatRecipeForEntity } = await import('../src/runtime/representativeCombatActors.js');
+const { planOrdinarySwarmRound } = await import('../src/runtime/survivalRoundPlan.js');
+const { planFoundryVisualReserve } = await import('../src/runtime/foundryVisualReservePlan.js');
 
 const ALL_ROSTER_IDS = [
   ...new Set([
@@ -245,4 +250,40 @@ test('the draft exit holds launch until the next-wave reserve settles', () => {
     'the launch click waits for the reserve promise before emitting the pick');
   assert.match(DRAFT_SOURCE, /current\?\.phase === phase/,
     'a stale resolve cannot answer a draft that already moved on');
+});
+
+
+
+test('a freight-bearing round reserves two provably touched stowaway Wasp bodies before opening', () => {
+  const wavePlan = planOrdinarySwarmRound({
+    ruleset: 'swarm', seed: 73311, arenaId: 'helios_core', modifiers: [], telemetry: {},
+  }, 6);
+  const planned = planFoundryVisualReserve(wavePlan, {
+    arenaId: 'helios_core', seed: 73311, carried: [], carriedSharesWaveBudget: true, oneFamilyRootBudget: 64,
+  });
+  const rows = withFoundryStowawayReserve(planned.rows);
+  const wasp = rows.find((row) => row.enemyId === 'wasp_swarmer');
+  const base = planned.rows.find((row) => row.enemyId === 'wasp_swarmer');
+  assert.equal(rows[0], wasp, 'the round reserve stages the shared Wasp family first');
+  assert.equal(wasp.warmCount, base.warmCount + 2, 'the round plan carries both stowaway bodies');
+  assert.equal(wasp.stowawayCount, 2, 'those two seats stay reserved for the riders');
+  assert.match(PARTS_SOURCE, /publishPreparedAuthoredBoundary\(boundary\)[\s\S]*?await receipt\.touch/,
+    'a stock body enters the reserve only after its attached programs have been touched');
+});
+
+test('freight stowaway seats lead the same Wasp flight-stock reserve', () => {
+  const wasp = { enemyId: 'wasp_swarmer', key: 10, capacity: 5, warmCount: 4 };
+  const bastion = { enemyId: 'bastion_cutter', key: 11, capacity: 7, warmCount: 6 };
+  const rows = withFoundryStowawayReserve([bastion, wasp]);
+  assert.equal(rows[0].enemyId, 'wasp_swarmer',
+    'the Wasp family stages first so stowaway seats are prepared before the round opens');
+  assert.equal(rows[0].capacity, 7);
+  assert.equal(rows[0].warmCount, 6);
+  assert.equal(rows[0].stowawayCount, 2,
+    "PL-61's two riders are extra seats in the ordinary Wasp family, not a parallel system");
+  assert.equal(rows[1], bastion, 'other families keep their existing rows and order');
+  assert.match(PARTS_SOURCE, /available\.length > reservedForStowaways/,
+    'ordinary Wasps cannot consume the two earmarked stowaway seats before the riders appear');
+  assert.match(RENDERER_SOURCE, /entityRidesConcealed\(actor, this\.state\)/,
+    'a hidden direct bridge still hands the slot to prepared stock while the rider is concealed');
 });

@@ -1544,10 +1544,19 @@ function foundryGeologyReserveOptions(owner) {
 // swarm Wasp stock body but sit outside the wave owner's spawn budget, so the
 // family carries two extra idle roots in every round rather than stealing the
 // reinforcement batch's seats.
-function withFoundryStowawayReserve(rows) {
-  return rows.map((row) => row?.enemyId === 'wasp_swarmer'
-    ? { ...row, capacity: row.capacity + 2, warmCount: row.warmCount + 2 }
-    : row);
+export function withFoundryStowawayReserve(rows) {
+  let stowawayRow = null;
+  const mapped = rows.map((row) => {
+    if (row?.enemyId !== 'wasp_swarmer') return row;
+    stowawayRow = { ...row, capacity: row.capacity + 2, warmCount: row.warmCount + 2, stowawayCount: 2 };
+    return stowawayRow;
+  });
+  // Freight can already be crossing the room when the next round's draft opens, so PL-61
+  // may adopt its riders before the roster stream's ordinary families finish staging.
+  // Build the Wasp family first and hold two idle seats behind the stowaway quota:
+  // the same stock path, not a second admission path or seats stolen from the rostered wave.
+  if (!stowawayRow) return mapped;
+  return [stowawayRow, ...mapped.filter((row) => row !== stowawayRow)];
 }
 
 function isAdventureEntryTraffic(entity, state) {
@@ -26875,7 +26884,9 @@ export const render = {
                 isResidencyOwnerActive: mayFinish,
               });
               const ready = mayFinish()
-                && await stageFoundryFlightBoundary(spec, boundary, renderer, scene, { capacity: row.capacity, state });
+                && await stageFoundryFlightBoundary(spec, boundary, renderer, scene, {
+                  capacity: row.capacity, state, stowawayCount: row.stowawayCount ?? 0,
+                });
               counts.lastStatus = ready ? 'ready' : boundary.userData.authoredAssetState;
               if (!ready) counts.requestStatus = request?.status ?? null;
               if (!ready) counts.stageRefusal = boundary.userData.foundryStageRefusal ?? (mayFinish() ? null : 'window-closed');
@@ -28426,7 +28437,7 @@ export const render = {
     // That pending direct root is only a bridge: when the prepared exact hull becomes available,
     // hand the slot to stock instead of letting the bridge finish as a second visual path.
     const pendingDirectRoot = mesh && mesh.userData?.foundryPreparedRecipeKey == null
-      && mesh.userData.authoredAssetState !== 'authored' ? mesh : null;
+      && (mesh.userData.authoredAssetState !== 'authored' || entityRidesConcealed(actor, this.state)) ? mesh : null;
     if (!mesh || openingPlaceholder || pendingDirectRoot) {
       if (this._tryMountPreparedFlightStock(actor, openingPlaceholder || pendingDirectRoot)) return;
       mesh = this._meshes.get(actor.id);

@@ -12613,6 +12613,7 @@ export function reconcileFoundryFlightBoundaries(renderer, scene, state, planRow
   }
   const planByKey = new Map(planRows.map(row => [row.key, row]));
   reserve.capacities = new Map(planRows.map(row => [row.key, row.capacity]));
+  reserve.stowawayCounts = new Map(planRows.map(row => [row.key, row.stowawayCount ?? 0]));
   for (const [key, rows] of reserve.byKey) {
     const plan = planByKey.get(key);
     const count = plan ? Math.min(plan.warmCount, Math.max(0, plan.capacity - (reserve.claimed.get(key) ?? 0))) : 0;
@@ -12627,7 +12628,7 @@ export function reconcileFoundryFlightBoundaries(renderer, scene, state, planRow
 
 /** Adopt one independently composed, proven-resident witness. True transfers cleanup ownership. */
 export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene, {
-  capacity, state = authoredRuntimeState(scene), allowGeologyTemplate = true,
+  capacity, state = authoredRuntimeState(scene), allowGeologyTemplate = true, stowawayCount = 0,
 } = {}) {
   const key = flightStockKey(spec, state);
   const receipt = preparedFoundryInstanceReceipts.get(boundary);
@@ -12662,10 +12663,12 @@ export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene
       sectorId: state.world?.currentSectorId, enterSerial: state.world?.enterSerial,
       admission: state.render?.admissionRunGeneration, context: state.contextRestoreSeq,
       generation: receipt.generation, gl: receipt.gl, environment: receipt.environment,
-      signature: receipt.signature, byKey: new Map(), capacities: new Map(), claimed: new Map(), geologyTemplates: new Map() };
+      signature: receipt.signature, byKey: new Map(), capacities: new Map(), claimed: new Map(), geologyTemplates: new Map(),
+      stowawayCounts: new Map() };
     if (!foundryReserveIsCurrent(reserve, renderer, scene, state)) return refuse('new-reserve-not-current');
     foundryInstanceReserves.set(renderer, reserve);
   }
+  reserve.stowawayCounts.set(key, Math.max(0, Number.isSafeInteger(stowawayCount) ? stowawayCount : 0));
   const knownCapacity = reserve.capacities.get(key);
   if (knownCapacity !== undefined && knownCapacity !== capacity) return refuse('capacity-changed');
   reserve.capacities.set(key, capacity);
@@ -12862,9 +12865,15 @@ export function takeFoundryFlightBoundary(entity, renderer, scene, state = autho
   const key = flightStockKey(entity, state);
   if (!key || !Number.isSafeInteger(entity.occupantGeneration) || entity.occupantGeneration <= 0) return null;
   const rows = reserve.byKey.get(key);
-  const row = rows?.find((entry) => (entry.reusableAfterFrame < 0
+  const stowaway = isFoundryStowaway(entity, state);
+  const stockAvailable = (entry) => (entry.reusableAfterFrame < 0
       || state.render.worldSubmittedFrames > entry.reusableAfterFrame)
-    && flightStockAppearanceMatches(entry, entity, state));
+    && flightStockAppearanceMatches(entry, entity, state);
+  const available = rows?.filter(stockAvailable) ?? [];
+  const reservedForStowaways = reserve.stowawayCounts?.get(key) ?? 0;
+  const row = stowaway
+    ? available[0]
+    : (available.length > reservedForStowaways ? available[0] : null);
   if (!row) return allowGeologyTemplate ? takeReadyFlightStockGeology(reserve, key, entity, renderer) : null;
   rows.splice(rows.indexOf(row), 1);
   const { boundary, spec, receipt, motion } = row;

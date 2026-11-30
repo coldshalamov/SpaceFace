@@ -417,8 +417,9 @@ class ParallaxLayers {
   // Wire the shared common-rock maps into the existing band materials, matching the texture
   // slots createChipMaterial fills when the library is already decoded at construction. The
   // palette finish keeps owning the roughness/metalness scalars (_applyPaletteColor wrote them
-  // unconditionally at construction), so only the map slots are seated. needsUpdate re-links
-  // each band program once — the same reskin cost upgradeBareRockMaterials accepts for rocks.
+  // unconditionally at construction), so only the map slots are seated. Forcing needsUpdate
+  // here would re-link each band program inside the next presented pass; the neutral constructor
+  // textures below make that rekey unnecessary.
   _seatRockSurfaceMaps(maps) {
     if (!maps) return;
     this._sharedMaps = maps;
@@ -430,7 +431,6 @@ class ParallaxLayers {
       material.roughnessMap = maps.orm || null;
       material.metalnessMap = maps.orm || null;
       material.aoMap = maps.orm || null;
-      material.needsUpdate = true;
     }
     this._publishOpeningSubmissionPackages();
   }
@@ -574,15 +574,38 @@ class ParallaxLayers {
   }
 }
 
+let neutralSurfaceMaps = null;
+function neutralChipSurfaceMaps() {
+  if (neutralSurfaceMaps) return neutralSurfaceMaps;
+  const texel = (rgba) => {
+    const texture = new THREE.DataTexture(new Uint8Array(rgba), 1, 1, THREE.RGBAFormat);
+    texture.needsUpdate = true;
+    return texture;
+  };
+  neutralSurfaceMaps = {
+    baseColor: texel([255, 255, 255, 255]),
+    normal: texel([128, 128, 255, 255]),
+    orm: texel([255, 128, 0, 255]),
+  };
+  neutralSurfaceMaps.baseColor.colorSpace = THREE.SRGBColorSpace;
+  neutralSurfaceMaps.normal.colorSpace = THREE.NoColorSpace;
+  neutralSurfaceMaps.orm.colorSpace = THREE.NoColorSpace;
+  return neutralSurfaceMaps;
+}
+
 function createChipMaterial(maps, colorMul) {
+  // Never toggle a map slot from null after the veil: that re-keys the shader and the
+  // re-link lands in a presented pass. A neutral one-pixel surface keeps the program key
+  // stable; the decoded rock textures then swap in as uniforms rather than a recompile.
+  const surfaceMaps = maps || neutralChipSurfaceMaps();
   return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: new THREE.Color(ROCK_BASE).multiplyScalar(colorMul),
-    map: maps && maps.baseColor || null,
-    normalMap: maps && maps.normal || null,
+    map: surfaceMaps.baseColor || null,
+    normalMap: surfaceMaps.normal || null,
     normalScale: new THREE.Vector2(0.82, 0.82),
-    roughnessMap: maps && maps.orm || null,
-    metalnessMap: maps && maps.orm || null,
-    aoMap: maps && maps.orm || null,
+    roughnessMap: surfaceMaps.orm || null,
+    metalnessMap: surfaceMaps.orm || null,
+    aoMap: surfaceMaps.orm || null,
     roughness: maps ? 1 : 0.9,
     metalness: maps ? 1 : 0.05,
     envMapIntensity: 0.28,
