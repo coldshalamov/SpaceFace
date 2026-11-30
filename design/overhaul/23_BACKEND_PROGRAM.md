@@ -211,3 +211,13 @@ marker glow overflows). Native time outside the callback 6.86 → 6.47 ms/frame 
 40.7 per frame; bench shots unchanged (pixel diff confined to the easing speed dial). The 2 ms target needs a redesign:
 ~40 genuine per-frame mutations remain (world markers, contact rows, instruments) — doc 23 W3 (canvas HUD layer) or one
 batched compositor-only marker layer.
+
+**2026-11-30 ~01:40 — two reverts, one open blocker (third lead).** `node scripts/check-game-playable.mjs` (New Game →
+Adventure → Save → Continue; never run by the Swarm round-6 gate) found New Game broken twice: MEMORY-2 eae3a7f74a
+(canonical vertex programs pushed SF_ActionPrimitiveMatter over the vertex-attribute limit — pushed, reverted) and
+ROUTE-RESIDUE-1 a120f5ed53 (opening publish touch "no-selected-color-draw"; it had also swept in BIND-3's unverified
+chunk-dormancy hunks — never pushed, reverted in 90bf393e96; re-land in pieces). Open: HULL~LOAD — after Continue
+the player's ship is not drawn (not POPIN-4) → CONTINUE-HULL-1 (Devin, bisecting today's commits).
+**Rule added:** the gate covers only the Swarm seam. Every landing that touches loading, opening, shaders or the
+renderer also runs `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` and must not
+lose a check. (Doc 23 R21 should fold it into `check:backend`.)
