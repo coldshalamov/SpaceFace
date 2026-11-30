@@ -7,7 +7,7 @@ nearly risk-free and unblock the rest; rows further down are larger and riskier 
 exist. Companions: [21](21_ONE_OWNER_PLAN.md) (owners, measured split, the owner's symptom table) and
 [22](22_UNIFIED_SYSTEMS.md) (contracts C1–C3 and the ten systems S1–S10).
 
-Units: ms = main-thread milliseconds per frame at the reference scene (Swarm R6 Foundry), from today's
+Performance targets of record: [28](28_PERFORMANCE_TARGETS.md). Units: ms = main-thread milliseconds per frame at the reference scene (Swarm R6 Foundry), from today's
 measured split; "sessions" = one strong agent session. Values marked ≈ are estimates until R2's ladder measures
 them. A packet file exists where named; otherwise the row IS the brief.
 

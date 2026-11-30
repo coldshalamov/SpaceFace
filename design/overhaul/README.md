@@ -8,6 +8,7 @@ quality that anyone would notice".
 | Page | What it decides |
 |---|---|
 | [23 Backend program](23_BACKEND_PROGRAM.md) | **The complete solution set (2026-11-29):** safety net first (reference scenes, budget gate, visual baselines, hitch recorder, motion invariants), the systematic waste hunt, every system package in dependency order with gates, the convergence loop, and WebGPU as a deliberate later step |
+| [28 Performance targets](28_PERFORMANCE_TARGETS.md) | **The table of record (2026-11-30):** today's fixed 30 fps preset and the pinned gate budgets; the later 60 fps preset **(later, not current)** |
 | [24 Finish program](24_FINISH_PROGRAM.md) | **After the backend program (2026-11-29):** loose ends and integrity (reviews, honest tests, unintegrated assets, duplicate sweep), quality runs (stranger first hour, screen photo sweep, tuning, later levels, soak), ranked improvements with obvious upside, content completion, the ship gate |
 | [22 Unified systems](22_UNIFIED_SYSTEMS.md) | **The spec (2026-11-29):** contracts (presented world table, fact stream, run content manifest) and the ten unified systems that replace the layers — input, output, budget, gate, deletion ledger, build order |
 | [21 One owner per job](21_ONE_OWNER_PLAN.md) | **Read first for any performance or presentation work (2026-11-29):** the seven owners (clock, quality, asset lifetime, drawing, sim step, sim-to-picture feed, render route), their gates, the chain, the deletion ledger |
