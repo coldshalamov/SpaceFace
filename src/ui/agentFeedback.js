@@ -1112,6 +1112,13 @@ export function mountAgentFeedback(ctx) {
     ev.stopPropagation();
     open();
   });
+  // The pill is opt-in (localStorage sf.markPill = '1' or ?markPill in the URL): the `]` hotkey always works,
+  // but a developer badge must not sit on every screen of a build someone is playing in front of people.
+  let showPill = false;
+  try {
+    showPill = win.localStorage?.getItem?.('sf.markPill') === '1' || /[?&]markPill/.test(win.location?.search || '');
+  } catch { showPill = false; }
+  if (!showPill) triggerBtn.style.display = 'none';
   doc.body.appendChild(triggerBtn);
 
   let overlayEl = null;

@@ -4,6 +4,12 @@
 
 import { setHitchTelemetrySink } from './hitchTelemetry.js';
 
+// The recorder saves reports silently. A toast is a developer aid, opt-in only (localStorage sf.hitchToast = '1'):
+// a player must never be told on screen that the game just stuttered.
+function hitchToastsWanted() {
+  try { return globalThis.localStorage?.getItem?.('sf.hitchToast') === '1'; } catch { return false; }
+}
+
 export const HITCH_TRIGGER_MS = 750;
 export const HITCH_AUTOSAVE_RATE_LIMIT_MS = 20_000;
 export const HITCH_REPORT_SCHEMA = 'spaceface.hitchReport.v1';
@@ -493,16 +499,16 @@ export function ensureHitchRecorder(state, options = {}) {
             frameTruth.noteEvent('hitchReportSaved', {
               reason, filename, backend: result.backend || null, bytes: result.bytes || text.length,
             });
-            if (bus && typeof bus.emit === 'function') {
+            if (hitchToastsWanted() && bus && typeof bus.emit === 'function') {
               bus.emit('toast', { text: 'Hitch recorded', kind: 'good', ttl: 2.2 });
             }
-          } else if (bus && typeof bus.emit === 'function') {
+          } else if (hitchToastsWanted() && bus && typeof bus.emit === 'function') {
             bus.emit('toast', { text: 'Hitch record failed', kind: 'warn', ttl: 3.2 });
           }
           return lastSaveResult;
         } catch (error) {
           lastSaveResult = { ok: false, filename, error: String(error && error.message || error).slice(0, 240) };
-          if (bus && typeof bus.emit === 'function') {
+          if (hitchToastsWanted() && bus && typeof bus.emit === 'function') {
             bus.emit('toast', { text: 'Hitch record failed', kind: 'warn', ttl: 3.2 });
           }
           return lastSaveResult;
