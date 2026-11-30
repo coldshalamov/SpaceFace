@@ -372,6 +372,24 @@ Authority, highest first:
   the movie may not hitch for it. Pinned by `test/boot-media-playback.test.mjs`
   ("the entry markup never wire-streams the boot movie").
 
+### R26 — Every place commits to what it is: bounded places have gravity, open space is space
+
+- **Owner, 2026-11-30:** "it just makes sense for all or at least most bounded levels like that to be in regular
+  gravity, and then when you see space in the background or whatever it's recognizably space, but you can go down to
+  places that have gravity." The Swarm Foundry was a factory floor that ended and left you floating in space, with
+  conveyor belts (which imply gravity in the model itself) in zero-g: "the level is much better one way and kind of
+  weak the way it was." And: "whatever a part of the game is trying to produce experientially, that should be hill
+  climbed to that experience ... building on ideas and making it fit itself stylistically in all ways."
+- **Ruling:** (1) A bounded place — a hall, an interior, a surface, a megastructure — is enclosed and has downward
+  gravity for loose bodies (ships hover); you never see the edge of the world or the space sky from inside it. Open
+  space is zero-g and looks like space. A player can tell which one they are in at a glance. (2) Gravity is real
+  rigid-body physics, never a faked height that disagrees with collisions: "this game is entirely based on physics
+  ... we can't do janky physics." (3) Every place and moment names the experience it is reaching for and is judged
+  against that on real frames — props, mass objects, light, sound, enemies and words all serve it. A half-built idea
+  is finished or cut, never left reading as unfinished.
+- Built first in Madame Kiln's Foundry (FOUNDRY-HALL-1, FLOOR-GRAVITY-1); the gravity law is per arena so planet
+  surfaces reuse it.
+
 ## Decisions the director made that the owner may want to overrule
 
 These are judgment calls inside the owner's vision, made so work can proceed. Each is easy to flip.
