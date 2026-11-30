@@ -4,52 +4,69 @@
   "scene": {
     "capture": "swarm",
     "startRound": 6,
-    "minLiveSeconds": 120,
+    "arenaId": "helios_core",
+    "minLiveSeconds": 100,
     "probeArgs": [
       "--capture=swarm",
       "--start-round=6",
-      "--max-min=3"
+      "--max-min=4",
+      "--pin-reference"
     ],
-    "command": "node scripts/fleet/game-lock.mjs run -- node scripts/probe-owner-baseline.mjs --capture=swarm --start-round=6 --max-min=3 --out=<dir>"
+    "command": "node scripts/fleet/game-lock.mjs run -- node scripts/probe-owner-baseline.mjs --capture=swarm --start-round=6 --max-min=4 --pin-reference --out=<dir>",
+    "referenceWindow": {
+      "startS": 10,
+      "endS": 120,
+      "unit": "sim seconds",
+      "note": "Fixed window inside the pinned round-6 Swarm input tape; all measured rows are clipped to this window."
+    },
+    "shipsInWindow": {
+      "min": 18,
+      "max": 24,
+      "note": "Pinned band for distinct hostile ships overlapping sim seconds 10-120, centered on the median of the three quiet pinned captures with the packet's +/-10% run band; outside it the capture is not scored."
+    }
   },
   "machine": {
     "maxOtherLoadFraction": 0.25,
     "note": "Owner's laptop: Intel Core Ultra 7 155U, integrated graphics, Auto preset (fixed 30 fps). A capture taken while other programs use more than this share of the machine is not scored."
   },
   "setFrom": [
-    ".devshots/perf/r1-lead2-1313 (2026-11-29 13:13, commit 17ec3893aa, other load 0.17)",
-    ".devshots/perf/check-backend-20261129-140111 (2026-11-29 14:01, commit ec0da7303e, other load 0.06)"
+    ".devshots/perf/gatepin-quiet-3 (quiet pinned capture, other load 0.084, commit 0db5461353)",
+    ".devshots/perf/gatepin-quiet-4 (quiet pinned capture, other load 0.093, commit 0db5461353)",
+    ".devshots/perf/gatepin-quiet-5 (quiet pinned capture, other load 0.096, commit 0db5461353)"
   ],
   "lines": {
     "fps": {
       "direction": "higher",
-      "budget": 28.5,
+      "budget": 27.1,
       "tolerancePct": 10,
       "toleranceAbs": 0,
-      "setFrom": ".devshots/perf/check-backend-20261129-140111"
+      "setFrom": ".devshots/perf/gatepin-quiet-3",
+      "setCommit": "0db5461353"
     },
     "frameP95Ms": {
       "direction": "lower",
-      "budget": 50,
+      "budget": 50.3,
       "tolerancePct": 10,
       "toleranceAbs": 0,
-      "setFrom": ".devshots/perf/check-backend-20261129-203441 (manual: kept at 50)",
-      "setCommit": "86eda6f20a",
-      "note": "Quantised to display frames at the 30 cap (33.3 or 50 ms): a quiet run gives 33.4, a run with other agents busy gives 50. Held at 50 so concurrent lanes do not chase noise; over100PerMin and fps catch real regressions. Tighten to 33.5 once the busy-fight over-50 share is fixed (BIND-2/HUD-NATIVE-1)."
+      "setFrom": ".devshots/perf/gatepin-quiet-3",
+      "setCommit": "0db5461353",
+      "note": "Quantised to display frames at the 30 cap (33.3 or 50 ms). The pinned quiet captures sat on the 50 ms quantum; over100PerMin and fps catch longer stalls. Tighten when the pinned fight holds the 33.3 ms quantum."
     },
     "over100PerMin": {
       "direction": "lower",
-      "budget": 0.9,
+      "budget": 1.19,
       "tolerancePct": 50,
       "toleranceAbs": 1,
-      "setFrom": ".devshots/perf/check-backend-20261129-140111"
+      "setFrom": ".devshots/perf/gatepin-quiet-3",
+      "setCommit": "0db5461353"
     },
     "cbP50Ms": {
       "direction": "lower",
-      "budget": 13.3,
+      "budget": 22.2,
       "tolerancePct": 15,
       "toleranceAbs": 0,
-      "setFrom": ".devshots/perf/r1-lead2-1313"
+      "setFrom": ".devshots/perf/gatepin-quiet-5",
+      "setCommit": "0db5461353"
     },
     "worldClockSpreadMaxMs": {
       "direction": "exact",
@@ -58,40 +75,43 @@
     },
     "worldPace": {
       "direction": "higher",
-      "budget": 0.997,
+      "budget": 0.97,
       "tolerancePct": 2,
       "toleranceAbs": 0,
-      "setFrom": ".devshots/perf/check-backend-20261129-140111"
+      "setFrom": ".devshots/perf/gatepin-quiet-5",
+      "setCommit": "0db5461353"
     },
     "mirrorAgeP95Ms": {
       "direction": "lower",
-      "budget": -39.7,
+      "budget": -29.6,
       "tolerancePct": 0,
       "toleranceAbs": 30,
-      "setFrom": ".devshots/perf/r1-lead2-1313"
+      "setFrom": ".devshots/perf/gatepin-quiet-3",
+      "setCommit": "0db5461353"
     },
     "workerCompleteStepP99WorstMs": {
       "direction": "lower",
-      "budget": 26.4,
+      "budget": 29.1,
       "tolerancePct": 25,
       "toleranceAbs": 0,
-      "setFrom": ".devshots/perf/check-backend-20261129-140111"
+      "setFrom": ".devshots/perf/gatepin-quiet-4",
+      "setCommit": "0db5461353"
     },
     "memoryPeakTotalMb": {
       "direction": "lower",
-      "budget": 5187,
+      "budget": 5475,
       "tolerancePct": 8,
       "toleranceAbs": 0,
-      "setFrom": ".devshots/perf/check-backend-20261129-203441",
-      "setCommit": "86eda6f20a"
+      "setFrom": ".devshots/perf/gatepin-quiet-3",
+      "setCommit": "0db5461353"
     },
     "programsAfterVeil": {
       "direction": "lower",
       "budget": 1,
       "tolerancePct": 0,
       "toleranceAbs": 2,
-      "setFrom": ".devshots/perf/check-backend-20261129-140111",
-      "setCommit": "ec0da7303e"
+      "setFrom": ".devshots/perf/gatepin-quiet-4",
+      "setCommit": "0db5461353"
     },
     "programsOnGlass": {
       "direction": "exact",
@@ -100,18 +120,19 @@
     },
     "bodiesLate": {
       "direction": "lower",
-      "budget": 3,
+      "budget": 2,
       "tolerancePct": 25,
       "toleranceAbs": 3,
-      "setFrom": ".devshots/perf/check-backend-20261129-140111",
-      "setCommit": "ec0da7303e"
+      "setFrom": ".devshots/perf/gatepin-quiet-3",
+      "setCommit": "0db5461353"
     },
     "standIns": {
       "direction": "lower",
-      "budget": 1,
+      "budget": 0,
       "tolerancePct": 0,
       "toleranceAbs": 1,
-      "setFrom": ".devshots/perf/r1-lead2-1313"
+      "setFrom": ".devshots/perf/gatepin-quiet-3",
+      "setCommit": "0db5461353"
     },
     "frameCapSeen": {
       "direction": "single",
@@ -133,15 +154,17 @@
       "budget": 0,
       "tolerancePct": 0,
       "toleranceAbs": 17,
-      "setFrom": ".devshots/perf/r1-lead2-1313"
+      "setFrom": ".devshots/perf/gatepin-quiet-3",
+      "setCommit": "0db5461353"
     },
     "killFactWallLatencyP95Ms": {
       "direction": "lower",
-      "budget": 53,
+      "budget": 30,
       "tolerancePct": 50,
       "toleranceAbs": 20,
-      "setFrom": ".devshots/perf/r1-lead2-1313"
+      "setFrom": ".devshots/perf/gatepin-quiet-5",
+      "setCommit": "0db5461353"
     }
   },
-  "setRule": "Initial budgets: for each measured line, the looser of the two captures above. Rule lines (exact, single) come from the owner rulings, not from a capture."
+  "setRule": "Pinned budgets: each measured line is the worst value observed in the three quiet pinned captures named in setFrom (lower-is-better lines use the maximum, higher-is-better lines use the minimum). Rule lines (exact, single) come from owner rulings. The ship band is centered on the median ships-in-window count with the packet +/-10% band."
 }

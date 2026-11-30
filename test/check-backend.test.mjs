@@ -9,7 +9,7 @@ import { BUDGETS_PATH, EXIT, LINES, evaluate, extract } from '../scripts/check-b
 function fakeReport(change = () => {}) {
   const r = {
     ok: true, capture: 'swarm', commit: 'abc1234567', dirtyTrackedFiles: 0, errors: [],
-    seamLaunch: { wave: 6 },
+    seamLaunch: { wave: 6, arenaId: 'helios_core' },
     machine: { otherLoadFraction: 0.1 },
     memory: { peakTotalMb: 5000 },
     analysis: {
@@ -20,7 +20,7 @@ function fakeReport(change = () => {}) {
       worker: { completeStepP99WorstWindow: 20 },
       killFacts: { latencyMs: { p95: 0 }, wallLatencyMs: { p95: 50 } },
       programs: { afterVeil: 4, onGlass: { programs: 0 } },
-      bodies: { shipsSeen: 37, shipsLateReal: 10, standInsOnScreen: 1 },
+      bodies: { shipsSeen: 37, shipsInWindow: 37, shipsLateReal: 10, standInsOnScreen: 1 },
       rounds: { fight: { frameCapSeen: [30], dynResMin: 1 } },
     },
   };
@@ -30,7 +30,7 @@ function fakeReport(change = () => {}) {
 
 function fakeBudgets() {
   return {
-    scene: { capture: 'swarm', startRound: 6, minLiveSeconds: 120 },
+    scene: { capture: 'swarm', startRound: 6, minLiveSeconds: 120, shipsInWindow: { min: 34, max: 40 } },
     machine: { maxOtherLoadFraction: 0.25 },
     lines: {
       fps: { direction: 'higher', budget: 30, tolerancePct: 10, toleranceAbs: 0 },
@@ -60,10 +60,13 @@ test('every line the gate reads has a budget in the fixture, and extract finds e
   assert.deepEqual(Object.keys(fakeBudgets().lines).sort(), LINES.map((l) => l.name).sort());
   for (const line of LINES) assert.notEqual(s.values[line.name], null, `${line.name} must be read from the report`);
   assert.equal(s.values.over100PerMin, 1, 'five long frames in five minutes is one per minute');
+  assert.equal(s.shipsInWindow, 37, 'the fixed-window ship count is extracted');
 });
 
 test('a capture on its budgets passes, and a re-run inside the noise allowance still passes', () => {
-  assert.equal(evaluate(extract(fakeReport()), fakeBudgets()).exitCode, EXIT.PASS);
+  const base = evaluate(extract(fakeReport()), fakeBudgets());
+  assert.equal(base.exitCode, EXIT.PASS);
+  assert.ok(base.rows.every((row) => row.shipsInWindow === 37), 'every scored row carries ships-in-window');
   const noisy = fakeReport((r) => { r.analysis.frames.cleanLive.fps = 27.5; r.memory.peakTotalMb = 5300; r.analysis.mirror.p95 = -15; r.analysis.bodies.shipsLateReal = 13; });
   const res = evaluate(extract(noisy), fakeBudgets());
   assert.equal(res.status, 'pass', res.failures.join('; '));
@@ -119,6 +122,21 @@ test('a busy machine is not scored: exit 2, no failures, no ratchet, whether the
   assert.equal(evaluate(extract(fakeReport((r) => { r.machine.otherLoadFraction = 0.25; })), fakeBudgets()).exitCode, EXIT.PASS, 'the limit itself is allowed');
 });
 
+test('a capture outside the pinned ship band is not scored: exit 2 and no budgets move', () => {
+  for (const ships of [33, 41, null]) {
+    const res = evaluate(extract(fakeReport((r) => {
+      if (ships === null) delete r.analysis.bodies.shipsInWindow;
+      else r.analysis.bodies.shipsInWindow = ships;
+      r.analysis.frames.cleanLive.fps = 12;
+    })), fakeBudgets(), { ratchet: true });
+    assert.equal(res.status, 'busy');
+    assert.equal(res.exitCode, EXIT.NOT_SCORED);
+    assert.match(res.reason, /^reference fight not pinned — not scored/);
+    assert.equal(res.failures.length, 0);
+    assert.deepEqual(res.budgets, fakeBudgets());
+  }
+});
+
 test('--ratchet tightens only the lines that beat the noise allowance, and never loosens one', () => {
   const better = fakeReport((r) => {
     r.analysis.frames.cleanLive.fps = 40;        // beyond +10%: tightens
@@ -155,6 +173,9 @@ test('the committed budgets file covers every line with a usable budget', () => 
   const budgets = JSON.parse(readFileSync(BUDGETS_PATH, 'utf8'));
   assert.deepEqual(Object.keys(budgets.lines).sort(), LINES.map((l) => l.name).sort());
   assert.equal(budgets.machine.maxOtherLoadFraction, 0.25);
+  assert.equal(typeof budgets.scene.shipsInWindow?.min, 'number', 'the committed scene pins the low end of the ship band');
+  assert.equal(typeof budgets.scene.shipsInWindow?.max, 'number', 'the committed scene pins the high end of the ship band');
+  assert.ok(budgets.scene.probeArgs.includes('--pin-reference'), 'the committed capture args pin the reference input tape');
   for (const [name, b] of Object.entries(budgets.lines)) {
     assert.ok(['lower', 'higher', 'exact', 'single'].includes(b.direction), `${name} direction`);
     if (b.direction === 'lower' || b.direction === 'higher') {

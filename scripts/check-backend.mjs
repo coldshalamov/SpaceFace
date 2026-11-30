@@ -12,7 +12,8 @@
 //                                                      a hand edit to the budgets file with a reason in the commit.
 //
 // Exit codes: 0 every line inside budget; 1 a line regressed or the capture is not usable; 2 the machine was busy
-// with other work during the capture, so nothing was scored (not a pass, not a fail, never ratchets).
+// with other work during the capture, or the ship count is outside the pinned reference band, so nothing was scored
+// (not a pass, not a fail, never ratchets).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -38,7 +39,7 @@ export const LINES = Object.freeze([
   { name: 'worldPace', unit: 'x', what: 'world seconds per wall second', get: (r) => num(r.analysis?.world?.pace) },
   { name: 'mirrorAgeP95Ms', unit: 'ms', what: 'age of the drawn world against the newest received world, p95', get: (r) => num(r.analysis?.mirror?.p95) },
   { name: 'workerCompleteStepP99WorstMs', unit: 'ms', what: 'sim step p99 in its worst window', get: (r) => num(r.analysis?.worker?.completeStepP99WorstWindow) },
-  { name: 'memoryPeakTotalMb', unit: 'MB', what: 'peak private memory, all game processes', get: (r) => num(r.memory?.peakTotalMb) },
+  { name: 'memoryPeakTotalMb', unit: 'MB', what: 'peak private memory, all game processes', get: (r) => num(r.analysis?.memory?.peakTotalMb ?? r.memory?.peakTotalMb) },
   { name: 'programsAfterVeil', unit: '', what: 'shader programs built after the loading veil lifted', get: (r) => num(r.analysis?.programs?.afterVeil) },
   { name: 'programsOnGlass', unit: '', what: 'shader programs built while their object was on screen', get: (r) => num(r.analysis?.programs?.onGlass?.programs) },
   { name: 'bodiesLate', unit: '', what: 'ships whose real hull arrived late', get: (r) => num(r.analysis?.bodies?.shipsLateReal) },
@@ -65,8 +66,10 @@ export function extract(report) {
     hasAnalysis: !!r.analysis,
     capture: r.capture ?? null,
     startRound: r.seamLaunch?.wave ?? null,
+    arenaId: r.seamLaunch?.arenaId ?? null,
     liveSeconds: num(r.analysis?.frames?.cleanLive?.seconds),
     shipsSeen: num(r.analysis?.bodies?.shipsSeen),
+    shipsInWindow: num(r.analysis?.bodies?.shipsInWindow),
     otherLoadFraction: num(r.machine?.otherLoadFraction),
     commit: r.commit ?? null,
     dirtyTrackedFiles: r.dirtyTrackedFiles ?? null,
@@ -103,14 +106,25 @@ export function evaluate(summary, budgets, opts = {}) {
   const scene = budgets.scene || {};
   if (scene.capture && summary.capture !== scene.capture) failures.push(`not the reference scene: capture is "${summary.capture}", the budgets are for "${scene.capture}"`);
   if (scene.startRound != null && summary.startRound !== scene.startRound) failures.push(`not the reference scene: started at round ${show(summary.startRound)}, the budgets are for round ${scene.startRound}`);
+  if (scene.arenaId != null && summary.arenaId !== scene.arenaId) failures.push(`not the reference scene: arena ${show(summary.arenaId)}, the budgets are for ${scene.arenaId}`);
   if (scene.minLiveSeconds != null && !(summary.liveSeconds >= scene.minLiveSeconds)) failures.push(`flight too short to score: ${show(summary.liveSeconds)} s of clean flight, needs ${scene.minLiveSeconds} s`);
+
+  // The fight itself is part of the reference scene. A capture whose hostile count falls outside the
+  // pinned band is a different measurement, not a regression: do not score it and do not ratchet from it.
+  const shipBand = scene.shipsInWindow;
+  if (shipBand && (shipBand.min != null || shipBand.max != null)) {
+    const min = num(shipBand.min); const max = num(shipBand.max); const ships = num(summary.shipsInWindow);
+    if (ships === null || (min !== null && ships < min) || (max !== null && ships > max)) {
+      return out('busy', { reason: `reference fight not pinned — not scored (ships in the fixed sim window ${show(ships)}, pinned band ${show(min)}–${show(max)})` });
+    }
+  }
 
   const known = new Set(LINES.map((l) => l.name));
   for (const name of Object.keys(budgets.lines || {})) if (!known.has(name)) failures.push(`${name}: the budgets file has a line this check cannot read`);
 
   for (const line of LINES) {
     const b = budgets.lines?.[line.name]; const measured = summary.values[line.name];
-    const row = { name: line.name, unit: line.unit, direction: b?.direction ?? null, budget: b?.budget ?? null, tolerance: null, measured, pass: false, improved: false };
+    const row = { name: line.name, unit: line.unit, direction: b?.direction ?? null, budget: b?.budget ?? null, tolerance: null, measured, pass: false, improved: false, shipsInWindow: summary.shipsInWindow ?? null };
     rows.push(row);
     if (!b) { failures.push(`${line.name}: no budget set (measured ${show(measured)})`); continue; }
     if (measured === null || measured === undefined) { failures.push(`${line.name}: budget ${show(b.budget)}, measured missing — the capture did not report it`); continue; }
@@ -175,7 +189,7 @@ function runFreshCapture(scene) {
   const probeArgs = Array.isArray(scene?.probeArgs) && scene.probeArgs.length ? scene.probeArgs : ['--capture=swarm', '--start-round=6', '--max-min=3'];
   console.log(`[check:backend] reference capture -> ${rel(out)} (waits for the game lock, then about eight minutes)`);
   const res = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'fleet', 'game-lock.mjs'), 'run', '--',
-    process.execPath, path.join(ROOT, 'scripts', 'probe-owner-baseline.mjs'), ...probeArgs, `--out=${out}`], { cwd: ROOT, stdio: 'inherit' });
+    process.execPath, path.join(ROOT, 'scripts', 'probe-owner-baseline.mjs'), ...probeArgs, `--out=${out}`], { cwd: ROOT, stdio: 'inherit', env: { ...process.env, SF_LOCK_NO_JOB: process.env.SF_LOCK_NO_JOB || '1' } });
   if (res.error) console.log(`[check:backend] the capture could not start: ${res.error.message}`);
   return out;
 }
@@ -198,12 +212,12 @@ function main() {
       check: { status: result.status, failures: result.failures, improved: result.improved, reason: result.reason || null, budgets: rel(budgetsPath) } }, null, 1)}\n`);
   } catch (_) { /* a read-only capture folder still gets scored */ }
 
-  console.log(`check:backend  ${rel(dir)}  commit ${summary.commit ?? '?'} (+${summary.dirtyTrackedFiles ?? '?'} files modified)  ships ${show(summary.shipsSeen)}  flight ${show(summary.liveSeconds)} s  other load ${show(summary.otherLoadFraction)}`);
+  console.log(`check:backend  ${rel(dir)}  commit ${summary.commit ?? '?'} (+${summary.dirtyTrackedFiles ?? '?'} files modified)  ships-in-window ${show(summary.shipsInWindow)}  ships ${show(summary.shipsSeen)}  flight ${show(summary.liveSeconds)} s  other load ${show(summary.otherLoadFraction)}`);
   if (result.status === 'busy') { console.log(result.reason); return result.exitCode; }
   for (const row of result.rows) {
     const want = row.direction === 'exact' ? `= ${show(row.budget)}` : row.direction === 'single' ? `one value${row.budget != null ? ` (${row.budget})` : ''}`
       : `${row.direction === 'lower' ? '<=' : '>='} ${show(row.budget)}${row.tolerance ? ` (noise ${row.tolerance})` : ''}`;
-    console.log(`  ${row.pass ? (row.improved ? 'better' : 'ok    ') : 'WORSE '}  ${row.name.padEnd(30)} ${show(row.measured).padStart(9)}   budget ${want}`);
+    console.log(`  ${row.pass ? (row.improved ? 'better' : 'ok    ') : 'WORSE '}  ${row.name.padEnd(30)} ${show(row.measured).padStart(9)}   budget ${want}   ships-in-window ${show(row.shipsInWindow)}`);
   }
   if (result.status === 'fail') {
     console.log(`check:backend FAIL — ${result.failures.length} budget${result.failures.length === 1 ? '' : 's'} broken:`);

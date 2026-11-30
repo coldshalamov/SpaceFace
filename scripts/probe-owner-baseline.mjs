@@ -7,6 +7,9 @@
 //   node scripts/fleet/game-lock.mjs run -- node scripts/probe-owner-baseline.mjs \
 //     --capture=swarm|adventure|arena --out=<dir> [--profile=<name>] [--rounds=10] [--max-min=30]
 //     [--minutes=8] [--arenas=helios_core,asteroid_mill,...] [--no-invuln] [--analyze-only]
+//     [--pin-reference]  swarm only: generate the deterministic round-N reference input tape,
+//                       replay it in the production worker, and score sim seconds 10-120.
+//                       The tape is cached under .devshots/perf; --refresh-reference-tape remakes it.
 //
 // swarm     title -> Swarm door -> Launch round 1 -> rounds 1..N through the ordinary screens. The
 //           pilot is invulnerable (bus event debug:invulnerable {probe:true}, re-sent every second)
@@ -19,7 +22,8 @@
 // the page and drained to <out>/raw.ndjson every 20 s, so a killed run still reports. Screenshots
 // and owner scans are stamped; the frame statistics are given with and without those windows.
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,10 +41,17 @@ const MAX_MIN = Number(argv['max-min'] || 30);
 const MINUTES = Number(argv.minutes || 8);
 const INVULN = argv['no-invuln'] !== true;
 const START_ROUND = Number(argv['start-round'] || 1);
+const PIN_REFERENCE = argv['pin-reference'] === true;
+const REFERENCE_TAPE_STEPS = Number(argv['reference-tape-steps'] || 7200);
+const REFERENCE_WINDOW_START_S = Number(argv['reference-window-start'] ?? 10);
+const REFERENCE_WINDOW_END_S = Number(argv['reference-window-end'] ?? 120);
 const BOSS_CAP_S = Number(argv['boss-cap-s'] || 480);
 const UNTIL_S = argv['until-s'] ? Number(argv['until-s']) : null;
 const PROFILE = argv.profile ? String(argv.profile) : '';
 const ARENAS = String(argv.arenas || 'helios_core,asteroid_mill,cinder_sluice,the_hive,helios_core').split(',').filter(Boolean);
+if (PIN_REFERENCE && (CAPTURE !== 'swarm' || START_ROUND < 2)) throw new Error('--pin-reference requires --capture=swarm --start-round=<round 2+>');
+if (PIN_REFERENCE && !(REFERENCE_WINDOW_END_S > REFERENCE_WINDOW_START_S)) throw new Error('reference window end must be after its start');
+if (PIN_REFERENCE && REFERENCE_WINDOW_END_S * 60 > REFERENCE_TAPE_STEPS) throw new Error('reference window extends beyond the generated input tape');
 const WANT = { w: 1536, h: 864, dpr: 1.25 };
 const FIXED_PORT = 41793; // a fixed origin so a named profile keeps its storage between boots
 mkdirSync(OUT, { recursive: true });
@@ -390,8 +401,10 @@ function installRecorder(invulnOn) {
         if ((census.solidUndrawn600 | 0) > B.censusMax.solidUndrawn600) B.censusMax.solidUndrawn600 = census.solidUndrawn600 | 0;
         for (const s of census.ships || []) {
           const key = `${s.id}:${s.spawnS}`;
-          const rec = B.ships[key] || (B.ships[key] = { id: s.id, def: s.def, spawnS: s.spawnS, wave: wave(), firstT: row.t, spawnToRealS: null, lastAgeS: 0, minD: null });
+          const rec = B.ships[key] || (B.ships[key] = { id: s.id, def: s.def, spawnS: s.spawnS, wave: wave(), firstT: row.t, spawnToRealS: null, lastAgeS: 0, minD: null, lastSimS: null, goneS: null });
           rec.spawnToRealS = s.spawnToRealS; rec.lastAgeS = s.ageS; if (s.d != null && (rec.minD == null || s.d < rec.minD)) rec.minD = s.d;
+          rec.lastSimS = Number.isFinite(census.atS) ? census.atS : row.sim;
+          if (s.gone && rec.goneS == null) rec.goneS = rec.lastSimS;
           // who a late ship is: identity at first sight, and the pool/queue state the first time it is seen late
           if (!rec.who) { try { rec.who = B.shipWho(s.id); } catch (_) { rec.who = { err: 1 }; } }
           // the census tracks by id alone: a new life in a recycled id inherits the old record
@@ -400,8 +413,8 @@ function installRecorder(invulnOn) {
         }
         for (const s of census.standIns || []) {
           const key = `${s.id}:${s.occupantGeneration ?? 0}`;
-          const rec = B.standIns[key] || (B.standIns[key] = { id: s.id, type: s.type, def: s.def, wave: wave(), firstT: row.t, maxAgeS: 0, minD: null });
-          if (s.ageS > rec.maxAgeS) rec.maxAgeS = s.ageS; if (s.d != null && (rec.minD == null || s.d < rec.minD)) rec.minD = s.d;
+          const rec = B.standIns[key] || (B.standIns[key] = { id: s.id, type: s.type, def: s.def, wave: wave(), firstT: row.t, maxAgeS: 0, minD: null, firstSimS: row.sim, lastSimS: row.sim });
+          if (s.ageS > rec.maxAgeS) rec.maxAgeS = s.ageS; if (s.d != null && (rec.minD == null || s.d < rec.minD)) rec.minD = s.d; rec.lastSimS = row.sim;
         }
       }
       if (B.invuln) { try { window.SF.bus.emit('debug:invulnerable', { on: true, probe: true }); } catch (_) { /* dev switch */ } }
@@ -486,7 +499,8 @@ function installRecorder(invulnOn) {
       top: window.SF.ctx?.screenManager?.top?.() ?? null, card: visible(document.querySelector('[data-pilot-cards]')),
       runOver: visible(document.querySelector('.sf-runover__again')), docked: !!(S.ui && S.ui.docked), dockInRange: !!(S.ui && S.ui.dockInRange),
       hull: me && Number.isFinite(me.hull) ? me.hull : null, hullMax: me ? me.hullMax ?? null : null, alive: me ? me.alive !== false : false,
-      speed: me && me.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : 0, sim: S.simTime, programs: B.seenPrograms,
+      speed: me && me.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : 0,
+      sim: (() => { const g = laneNow(); return g?.poseTable?.active && Number.isFinite(g.poseTable.simTime) ? g.poseTable.simTime : S.simTime; })(), programs: B.seenPrograms,
       tether: (() => { const t = S.player && S.player.tether; const byId = S.combat && S.combat.attachments && S.combat.attachments.byId; const n = byId ? (byId.size ?? Object.keys(byId).length) : 0; return (t && (t.count > 0 || t.phase === 'latched' || t.phase === 'carry')) || n > 0; })(),
       buttons: [...document.querySelectorAll('#screens button, #screens [role="button"]')].filter(visible).slice(0, 14).map((b) => String(b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40)),
       hostile: null, rock: null, nav: null, hostiles: 0 };
@@ -562,6 +576,14 @@ async function drain() {
   appendFileSync(RAW, `${JSON.stringify(d)}\n`);
 }
 const status = async () => { const a = Date.now(); const st = await page.evaluate(() => window.__bl.status()).catch(() => null); statusLag.push(Date.now() - a); return st; };
+const referenceTapeProgress = async () => page.evaluate(async () => {
+  try {
+    const reply = await window.SF.laneRpc('probeState', {});
+    const result = reply && reply.result;
+    if (!result || !result.referenceInputTape) return null;
+    return { tick: result.tick, simTime: result.simTime, tape: result.referenceInputTape };
+  } catch (_) { return null; }
+}).catch(() => null);
 const clickButton = (source) => page.evaluate((src) => {
   const re = new RegExp(src, 'i');
   const b = [...document.querySelectorAll('#screens button, #screens [role="button"]')].filter((x) => x.offsetParent !== null && !x.disabled)
@@ -665,7 +687,48 @@ function createPilot(vp) {
 let cpu0 = null; let appCpuSamples = []; const memSamples = [];
 // Per-process memory every 10 s (Electron app metrics; private bytes on Windows): peak per process type and total.
 const sampleMemory = (p) => { const by = {}; let total = 0; for (const m of p) { if (!Number.isFinite(m.privMb)) continue; by[m.type] = (by[m.type] || 0) + m.privMb; total += m.privMb; } memSamples.push({ at: Date.now(), total, by }); };
+let referenceTape = null;
 try {
+  if (PIN_REFERENCE) {
+    const tapePath = path.join(OUT, 'reference-input-tape.json');
+    const cachePath = path.join(ROOT, '.devshots', 'perf', `reference-input-tape-round${START_ROUND}-seed73311.json`);
+    const refresh = argv['refresh-reference-tape'] === true;
+    const tapeStarted = Date.now();
+    let cacheHit = false;
+    if (!refresh && existsSync(cachePath)) {
+      copyFileSync(cachePath, tapePath);
+      cacheHit = true;
+    } else {
+      const tapeArgs = [path.join(ROOT, 'scripts/runtime-engine-comparison/capture-tape.mjs'),
+        '--input-only', `--round=${START_ROUND}`, `--steps=${REFERENCE_TAPE_STEPS}`, `--out=${tapePath}`];
+      log(`generating deterministic round ${START_ROUND} reference input tape (${REFERENCE_TAPE_STEPS} authority steps)`);
+      const generated = spawnSync(process.execPath, tapeArgs, { cwd: ROOT, encoding: 'utf8', timeout: 8 * 60_000, maxBuffer: 8 * 1024 * 1024 });
+      report.referenceTape = {
+        generator: 'scripts/runtime-engine-comparison/capture-tape.mjs --input-only',
+        round: START_ROUND, steps: REFERENCE_TAPE_STEPS, path: tapePath,
+        generationS: +((Date.now() - tapeStarted) / 1000).toFixed(2),
+        status: generated.status, stdout: String(generated.stdout || '').trim().slice(-1200), stderr: String(generated.stderr || '').trim().slice(-1200),
+      };
+      if (generated.error) throw generated.error;
+      if (generated.status !== 0) throw new Error(`reference tape generation failed (${generated.status}): ${report.referenceTape.stderr || report.referenceTape.stdout}`);
+      copyFileSync(tapePath, cachePath);
+    }
+    referenceTape = JSON.parse(readFileSync(tapePath, 'utf8'));
+    if (referenceTape.schema !== 'spaceface.reference-input-tape.v1' || !Array.isArray(referenceTape.commands) || !referenceTape.commands.length) {
+      throw new Error('reference tape is missing the v1 command tape');
+    }
+    if (referenceTape.wave !== START_ROUND || referenceTape.seed !== 73311) throw new Error(`reference tape is for wave ${referenceTape.wave} seed ${referenceTape.seed}, not round ${START_ROUND} seed 73311`);
+    const tapeBytes = readFileSync(tapePath);
+    report.referenceTape = { ...(report.referenceTape || {}),
+      generator: 'scripts/runtime-engine-comparison/capture-tape.mjs --input-only',
+      round: START_ROUND, steps: REFERENCE_TAPE_STEPS, path: tapePath, cachePath, cacheHit,
+      generationS: +((Date.now() - tapeStarted) / 1000).toFixed(2),
+      schema: referenceTape.schema, arenaId: referenceTape.arenaId, seed: referenceTape.seed, wave: referenceTape.wave,
+      commands: referenceTape.commands.length, lastTick: referenceTape.commands.at(-1)?.tick ?? null,
+      sha256: createHash('sha256').update(tapeBytes).digest('hex'),
+    };
+    log(`reference input tape ${JSON.stringify({ wave: referenceTape.wave, seed: referenceTape.seed, commands: referenceTape.commands.length, cacheHit })}`);
+  }
   const { _electron: electron } = await loadPlaywright({ disposableScratch: !PROFILE });
   const launchedAt = Date.now();
   report.times.launchedAt = launchedAt;
@@ -682,19 +745,38 @@ try {
   await installFirstLightPromptHandler(page, () => {});
   page.on('pageerror', (e) => { if (report.errors.length < 40) report.errors.push({ at: Date.now(), text: String(e.message || e).slice(0, 300) }); });
   page.on('console', (m) => { const t = m.text(); if (/GPU brick/.test(t) && (report.bricks ||= []).length < 80) report.bricks.push({ at: Date.now(), text: t.slice(0, 600) }); });
+  if (referenceTape) {
+    await page.addInitScript((tape) => {
+      const originalPostMessage = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function postMessage(message, ...options) {
+        if (!globalThis.__sfReferenceTapeSent && message && message.kind === 'init'
+          && message.profile === 'production' && message.clockMode === 'worker-local') {
+          Worker.prototype.postMessage = originalPostMessage;
+          globalThis.__sfReferenceTapeSent = true;
+          return Reflect.apply(originalPostMessage, this, [{ ...message, referenceInputTape: tape }, ...options]);
+        }
+        return Reflect.apply(originalPostMessage, this, [message, ...options]);
+      };
+    }, referenceTape);
+  }
   await waitTitle('boot1');
   report.times.launchToTitleS = +((Date.now() - launchedAt) / 1000).toFixed(2);
   // his settings: seeded into this profile's storage; a boot that already has them is not reloaded
   const have = await page.evaluate(() => { try { return localStorage.getItem('sf.settings.profile.v1'); } catch (_) { return null; } });
-  if (ownerSettings && have !== ownerSettings.text) {
-    await page.evaluate((text) => { try { localStorage.setItem('sf.settings.profile.v1', text); } catch (_) { /* storage gated */ } }, ownerSettings.text);
-    const reloadAt = mark('settings-reload');
+  const settingsNeedReload = !!(ownerSettings && have !== ownerSettings.text);
+  if (settingsNeedReload) await page.evaluate((text) => { try { localStorage.setItem('sf.settings.profile.v1', text); } catch (_) { /* storage gated */ } }, ownerSettings.text);
+  if (settingsNeedReload || referenceTape) {
+    const reloadAt = mark(settingsNeedReload ? 'settings-reference-reload' : 'reference-tape-reload');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitTitle('boot2');
     report.times.reloadToTitleS = +((Date.now() - reloadAt) / 1000).toFixed(2);
-    report.times.settingsReload = true;
-    report.notes.push('his settings were not in this profile: they were seeded and the page reloaded once, so launch -> title is split into a first boot on game defaults and a reload on his settings');
+    report.times.settingsReload = settingsNeedReload;
+    if (settingsNeedReload) report.notes.push('his settings were not in this profile: they were seeded and the page reloaded once, so launch -> title is split into a first boot on game defaults and a reload on his settings');
+    if (referenceTape) report.notes.push('the pinned reference input tape was attached to the production worker after one controlled reload; live keyboard and mouse input are suppressed during the taped fight');
   } else report.times.settingsReload = false;
+  if (referenceTape && !await page.evaluate(() => globalThis.__sfReferenceTapeSent === true)) {
+    throw new Error('reference input tape was not delivered to the production sim worker');
+  }
   if (!ownerSettings) report.notes.push('his settings file was not found: game defaults were used');
   if (!await page.evaluate(() => typeof window.SF.simLaneDiag === 'function')) {
     await page.waitForFunction(() => typeof window.SF.simLaneDiag === 'function', null, { timeout: 120_000 }).catch(() => { report.notes.push('no sim worker lane (simLaneDiag missing): the game fell back to the main-thread simulation'); });
@@ -722,7 +804,7 @@ try {
   cpu0 = cpuTimes();
   const vp = { w: WANT.w, h: WANT.h };
   hand = createHand(cdp, vp);
-  hand.start();
+  if (!PIN_REFERENCE) hand.start();
   const pilot = createPilot(vp);
   await shot('title');
   const drainTimer = setInterval(() => { drain().catch(() => {}); }, 60_000);
@@ -778,6 +860,25 @@ try {
     await timeToControl('playToControl', launchAt, { onPoll: async () => { if (START_ROUND > 1) await clickButton('^(Launch round \\d+|Launch|Keep current loadout|Continue|Start run)'); if (Date.now() - lastPeriodic > 4000) { lastPeriodic = Date.now(); await shot('loading'); } } });
     report.times.launchToFirstControlS = +(((report.times.playToControl.movedS ?? report.times.playToControl.liveS ?? NaN) * 1000 + (launchAt - report.times.launchedAt)) / 1000).toFixed(2);
     report.configInFlight = await readConfig();
+    let referenceWindow = null;
+    if (PIN_REFERENCE) {
+      for (let tries = 0; tries < 60 && !referenceWindow; tries++) {
+        const progress = await referenceTapeProgress();
+        if (progress?.tape?.firstAuthorityTick != null && Number.isFinite(progress.tick) && Number.isFinite(progress.simTime)) {
+          const tapeStartSim = progress.simTime - ((progress.tick - progress.tape.firstAuthorityTick) / 60);
+          referenceWindow = {
+            startS: REFERENCE_WINDOW_START_S, endS: REFERENCE_WINDOW_END_S,
+            tapeFirstAuthorityTick: progress.tape.firstAuthorityTick,
+            tapeStartSim: +tapeStartSim.toFixed(6),
+            startSim: +(tapeStartSim + REFERENCE_WINDOW_START_S).toFixed(6),
+            endSim: +(tapeStartSim + REFERENCE_WINDOW_END_S).toFixed(6),
+          };
+        } else await sleep(250);
+      }
+      if (!referenceWindow) throw new Error('reference input tape never entered the pinned Swarm fight');
+      report.referenceWindow = referenceWindow;
+      mark('reference-window', referenceWindow);
+    }
     await shot(`round-${START_ROUND}-start`, { wave: START_ROUND });
     const swarmControlAt = Date.now();
     let hitchCaptureRequested = false; let hitchCaptureResult = null;
@@ -791,6 +892,7 @@ try {
         if (st.live) await shot(`round-${st.wave}-start${st.wave % 5 === 0 ? '-boss' : ''}`, { wave: st.wave });
       }
       if (st.phase !== lastPhase) { mark('phase', { wave: st.wave, phase: st.phase }); lastPhase = st.phase; }
+      if (referenceWindow && Number.isFinite(st.sim) && st.sim >= referenceWindow.endSim + 0.5) { ended = `reference window ${referenceWindow.startS}-${referenceWindow.endS}s complete`; break; }
       if (st.wave != null && st.wave > ROUNDS && st.live) { ended = `round ${ROUNDS} cleared`; break; }
       if (st.wave != null && st.wave % 5 === 0 && Date.now() - waveSince > BOSS_CAP_S * 1000) { ended = `boss round ${st.wave} not cleared in ${BOSS_CAP_S} s`; await shot(`boss-${st.wave}-cap`, { wave: st.wave }); break; }
       if (st.runOver) {
@@ -819,7 +921,7 @@ try {
         await sleep(400);
         continue;
       }
-      pilot.fly(st);
+      if (!PIN_REFERENCE) pilot.fly(st);
       if (!hitchCaptureRequested && Date.now() - swarmControlAt > 8000) {
         hitchCaptureRequested = true;
         hitchCaptureResult = await page.evaluate(async () => {
@@ -847,7 +949,9 @@ try {
     report.hitchCapture = hitchCaptureResult;
     report.swarm = { ended, cards, runOversUnplanned: runOvers, reachedWave: lastWave, pilot: pilot.counts, playedS: Math.round((Date.now() - t0) / 1000) };
     mark('swarm-main-ended', report.swarm);
+    if (PIN_REFERENCE && report.referenceTape) report.referenceTape.finalProgress = await referenceTapeProgress();
     await drain();
+    if (!PIN_REFERENCE) {
     // ---- the planned death: switch off, stop fighting, Run Over, Again -> control
     await page.evaluate(() => { window.__bl.invuln = false; try { window.SF.bus.emit('debug:invulnerable', { on: false, probe: true }); } catch (_) { /* dev switch */ } });
     mark('invulnerability-off');
@@ -878,6 +982,7 @@ try {
       await shot('again-round-1-12s');
     } else report.notes.push('the ship did not die within 300 s of switching invulnerability off: Run Over and Again -> control were not measured');
     pilot.rest();
+    }
   } else if (CAPTURE === 'adventure') {
     const pressAt = mark('new-game-door-press');
     await page.evaluate(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="newGame"]'); if (b) b.click(); });
@@ -985,7 +1090,8 @@ try {
     for (const x of memSamples) for (const [k, v] of Object.entries(x.by)) peakBy[k] = Math.max(peakBy[k] || 0, v);
     const last = memSamples[memSamples.length - 1] || null;
     report.memory = { samples: memSamples.length, peakTotalMb: peak?.total ?? null, peakByTypeMb: peakBy, lastTotalMb: last?.total ?? null, lastByTypeMb: last?.by ?? null,
-      series: memSamples.map((x) => [Math.round((x.at - memSamples[0].at) / 1000), x.total]) }; }
+      series: memSamples.map((x) => [Math.round((x.at - memSamples[0].at) / 1000), x.total]),
+      seriesAt: memSamples.map((x) => [x.at, x.total, x.by]) }; }
   report.ok = true;
 } catch (e) {
   report.ok = false;
@@ -1017,6 +1123,42 @@ function analyze(rep) {
     if (d.clockLast) clockLast = d.clockLast;
   }
   if (UNTIL_S != null) { const lim = UNTIL_S * 1000; rep.analysisUntilS = UNTIL_S; const keep = []; for (let i = 0; i < raw.rows.length; i += 7) { if (raw.rows[i] > lim) break; for (let j = 0; j < 7; j++) keep.push(raw.rows[i + j]); } raw.rows = keep; raw.loaf = raw.loaf.filter((x) => x.at <= lim); raw.tasks = raw.tasks.filter((x) => x[0] <= lim); raw.samples = raw.samples.filter((x) => x.t <= lim); raw.events = raw.events.filter((x) => x.t <= lim); raw.programs = raw.programs.filter((x) => x.t <= lim); raw.kills = raw.kills.filter((x) => x.t <= lim); }
+  const referenceWindow = rep.referenceWindow && Number.isFinite(rep.referenceWindow.startSim) && Number.isFinite(rep.referenceWindow.endSim) ? rep.referenceWindow : null;
+  let referenceSimAtWall = null;
+  if (referenceWindow && raw.rows.length >= 7) {
+    const points = [];
+    for (let i = 0; i + 3 < raw.rows.length; i += 7) points.push({ t: raw.rows[i], sim: raw.rows[i + 3] });
+    const simAtWall = (t) => {
+      if (!points.length || !Number.isFinite(t)) return null;
+      if (t <= points[0].t) return points[0].sim;
+      if (t >= points.at(-1).t) return points.at(-1).sim;
+      let lo = 0; let hi = points.length - 1;
+      while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (points[mid].t <= t) lo = mid; else hi = mid; }
+      const a = points[lo]; const b = points[hi];
+      return a.sim + ((b.sim - a.sim) * ((t - a.t) / Math.max(1e-6, b.t - a.t)));
+    };
+    referenceSimAtWall = simAtWall;
+    const inWindowAt = (t) => { const sim = simAtWall(t); return sim != null && sim >= referenceWindow.startSim && sim <= referenceWindow.endSim; };
+    const keptRows = [];
+    for (let i = 0; i + 6 < raw.rows.length; i += 7) {
+      const sim = raw.rows[i + 3];
+      if (sim >= referenceWindow.startSim - 0.25 && sim <= referenceWindow.endSim + 0.25) for (let j = 0; j < 7; j++) keptRows.push(raw.rows[i + j]);
+    }
+    raw.rows = keptRows;
+    raw.loaf = raw.loaf.filter((x) => inWindowAt(x.at));
+    raw.tasks = raw.tasks.filter((x) => inWindowAt(x[0]));
+    raw.samples = raw.samples.filter((x) => Number.isFinite(x.sim) ? x.sim >= referenceWindow.startSim && x.sim <= referenceWindow.endSim : inWindowAt(x.t));
+    raw.events = raw.events.filter((x) => inWindowAt(x.t));
+    raw.programs = raw.programs.filter((x) => inWindowAt(x.t));
+    raw.kills = raw.kills.filter((x) => inWindowAt(x.t));
+    raw.zeroHolds = raw.zeroHolds.filter((x) => inWindowAt(x.openedAt));
+    const mirror = [];
+    for (let i = 0; i + 1 < raw.mirror.length; i += 2) if (inWindowAt(raw.mirror[i])) mirror.push(raw.mirror[i], raw.mirror[i + 1]);
+    raw.mirror = mirror;
+    const clock = [];
+    for (let i = 0; i + 5 < raw.clock.length; i += 6) if (inWindowAt(raw.clock[i])) for (let j = 0; j < 6; j++) clock.push(raw.clock[i + j]);
+    raw.clock = clock;
+  }
   const obs = [...raw.obs, ...(rep.obs || [])].filter((o) => o.to > o.from).sort((a, b) => a.from - b.from);
   const inObs = (a, b) => obs.some((o) => o.from < b + 30 && o.to > a - 30);
   const n = raw.rows.length / 7;
@@ -1042,6 +1184,7 @@ function analyze(rep) {
   };
   const clean = sub.filter((x) => !x.obs);
   const A = rep.analysis = { rafCallbacks: n, observerWindows: { count: obs.length, seconds: +(obs.reduce((s, o) => s + (o.to - o.from), 0) / 1000).toFixed(1), byKind: {} } };
+  if (referenceWindow) A.window = { startS: referenceWindow.startS, endS: referenceWindow.endS, startSim: referenceWindow.startSim, endSim: referenceWindow.endSim, tapeFirstAuthorityTick: referenceWindow.tapeFirstAuthorityTick };
   for (const o of obs) { const b = A.observerWindows.byKind[o.kind] || (A.observerWindows.byKind[o.kind] = { n: 0, ms: 0 }); b.n++; b.ms = Math.round(b.ms + o.to - o.from); }
   A.frames = { allLive: stats(sub), cleanLive: stats(clean) };
   // worst 10 s window by frame time (clean intervals only)
@@ -1159,11 +1302,26 @@ function analyze(rep) {
   // bodies: the game's own streaming census
   { const f = rep.final || {};
     const ships = (f.ships || []);
-    const late = ships.filter((s) => s.spawnToRealS == null ? s.lastAgeS > 0.5 : s.spawnToRealS > 0.25);
+    const overlapsWindow = (ship) => {
+      if (!referenceWindow) return true;
+      const spawn = Number(ship.spawnS);
+      if (!Number.isFinite(spawn)) return true;
+      const last = Number.isFinite(ship.goneS) ? ship.goneS : (Number.isFinite(ship.lastSimS) ? ship.lastSimS : Infinity);
+      return spawn < referenceWindow.endSim && last > referenceWindow.startSim;
+    };
+    const shipsInWindow = ships.filter(overlapsWindow);
+    const late = shipsInWindow.filter((s) => s.spawnToRealS == null ? s.lastAgeS > 0.5 : s.spawnToRealS > 0.25);
     const by = new Map();
     for (const s of late) { const key = `${s.def || '?'}|${s.wave ?? 'none'}`; const o = by.get(key) || { def: s.def, wave: s.wave, n: 0, neverReal: 0, worstS: 0 }; o.n++; if (s.spawnToRealS == null) { o.neverReal++; o.worstS = Math.max(o.worstS, s.lastAgeS); } else o.worstS = Math.max(o.worstS, s.spawnToRealS); by.set(key, o); }
+    const standIns = (f.standIns || []).filter((standIn) => {
+      if (!referenceWindow) return true;
+      const first = Number(standIn.firstSimS);
+      if (!Number.isFinite(first)) return true;
+      const last = Number.isFinite(standIn.lastSimS) ? standIn.lastSimS : Infinity;
+      return first < referenceWindow.endSim && last > referenceWindow.startSim;
+    });
     const standBy = new Map();
-    for (const s of f.standIns || []) { const key = `${s.type}:${s.def || '?'}|${s.wave ?? 'none'}`; const o = standBy.get(key) || { type: s.type, def: s.def, wave: s.wave, n: 0, worstS: 0 }; o.n++; o.worstS = Math.max(o.worstS, s.maxAgeS); standBy.set(key, o); }
+    for (const s of standIns) { const key = `${s.type}:${s.def || '?'}|${s.wave ?? 'none'}`; const o = standBy.get(key) || { type: s.type, def: s.def, wave: s.wave, n: 0, worstS: 0 }; o.n++; o.worstS = Math.max(o.worstS, s.maxAgeS); standBy.set(key, o); }
     const lateWho = late.slice().sort((x, y) => (y.spawnToRealS ?? y.lastAgeS) - (x.spawnToRealS ?? x.lastAgeS)).slice(0, 40).map((x) => ({ id: x.id, def: x.def, wave: x.wave, spawnS: +(+x.spawnS).toFixed(1), toRealS: x.spawnToRealS, ageS: x.lastAgeS, minD: x.minD, reusedId: !!x.reusedId, who: x.who || null, lateAt: x.lateAt || null }));
     const cookLedgers = f.reserve?.cookLedgers || [];
     const openingReserveSteps = [];
@@ -1174,8 +1332,8 @@ function analyze(rep) {
         }
       }
     }
-    A.bodies = { lateWho, censusIdsReused: ships.filter((x) => x.reusedId).length, shipsSeen: ships.length, shipsLateReal: late.length, lateByDefAndWave: [...by.values()].sort((a, b) => b.worstS - a.worstS).slice(0, 40),
-      standInsOnScreen: (f.standIns || []).length, standInsByDefAndWave: [...standBy.values()].sort((a, b) => b.worstS - a.worstS).slice(0, 40),
+    A.bodies = { lateWho, censusIdsReused: ships.filter((x) => x.reusedId).length, shipsSeen: ships.length, shipsInWindow: shipsInWindow.length, shipsLateReal: late.length, lateByDefAndWave: [...by.values()].sort((a, b) => b.worstS - a.worstS).slice(0, 40),
+      standInsOnScreen: standIns.length, standInsByDefAndWave: [...standBy.values()].sort((a, b) => b.worstS - a.worstS).slice(0, 40),
       censusMax: f.censusMax || null,
       reserve: f.reserve ? { openingSteps: openingReserveSteps, cookLedgers, builds: f.reserve.builds || [] } : null,
       residency: f.residency ? { visibleUnready: f.residency.visibleUnready, visibleUnreadyDraws: f.residency.visibleUnreadyDraws, preAdmittedHolds: f.residency.preAdmittedHolds, heldRoots: f.residency.heldRoots, failOpenReleases: f.residency.failOpenReleases, refusedDraws: f.residency.refusedDraws, refusedByReason: f.residency.refusedByReason, uploadMsMax: f.residency.uploadMsMax } : null,
@@ -1201,6 +1359,20 @@ function analyze(rep) {
       fight: { shipsMedian: pct(waveRows.filter((s) => s.live).map((s) => s.ships), 0.5), shipsMax: Math.max(0, ...waveRows.map((s) => s.ships || 0)), entsMax: Math.max(0, ...waveRows.map((s) => s.ents || 0)), drawCallsMedian: pct(waveRows.filter((s) => s.live).map((s) => s.calls), 0.5), hullMin: rep.final ? rep.final.hullMin : null,
         frameCapSeen: [...new Set(raw.samples.map((s) => s.cap))], dynResMin: Math.min(1, ...waveRows.filter((s) => Number.isFinite(s.dyn)).map((s) => s.dyn)) } };
     A.events = raw.events.filter((e) => ['mode', 'top', 'veil', 'docked', 'waypoint', 'sector', 'freeze', 'phase', 'onboarding'].includes(e.kind)).slice(0, 400).map((e) => ({ atS: +(e.t / 1000).toFixed(1), kind: e.kind, from: e.from, to: e.to, wave: e.wave })); }
+  if (referenceWindow && referenceSimAtWall && Array.isArray(rep.memory?.seriesAt)) {
+    const rows = rep.memory.seriesAt.filter((row) => {
+      const sim = referenceSimAtWall(row[0] + (rep.pageClockOffset || 0));
+      return sim != null && sim >= referenceWindow.startSim && sim <= referenceWindow.endSim;
+    });
+    if (rows.length) {
+      const peakBy = {}; let peak = null;
+      for (const row of rows) {
+        if (peak == null || row[1] > peak) peak = row[1];
+        for (const [kind, value] of Object.entries(row[2] || {})) peakBy[kind] = Math.max(peakBy[kind] || 0, value);
+      }
+      A.memory = { samples: rows.length, peakTotalMb: peak, peakByTypeMb: peakBy, lastTotalMb: rows.at(-1)[1], lastByTypeMb: rows.at(-1)[2] || null };
+    }
+  }
   if (rep.arenas) {
     for (const a of rep.arenas) {
       const from = a.launchAtPage; const to = from + ((a.toControl.movedS ?? a.toControl.liveS ?? 60) + 25) * 1000;
