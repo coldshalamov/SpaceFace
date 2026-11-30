@@ -13,7 +13,6 @@ import {
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 import { machinedBoxGeometry } from '../arenaFinish.js';
-import { applyArenaSurface } from '../arenaSurface.js';
 import { loadAuthoredPart } from '../assetLoader.js';
 import { getAssetResidency } from '../assetResidency.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
@@ -670,12 +669,14 @@ function* createFoundrySetSteps(scene, {
   const own = resource => { resources.add(resource); return resource; };
   let disposed = false;
   const canLoadDeckTexture = loadDeckTexture !== null || (typeof document !== 'undefined' && typeof Image !== 'undefined');
-  // The level's walls, machines and paint wear the shared arena finish (triplanar panel seams and
-  // grime in the set's own frame), so no instanced box reads as a flat greybox slab.
-  const steel = own(applyArenaSurface(cheapMat
+  // The level's walls and machines are dark steel. The shared triplanar finish
+  // (src/render/arenaSurface.js) is NOT applied here: measured in game (probe-diag2, a page hook
+  // that recompiled the batch without it mid-run), the patched batch drew near-white while the
+  // same batch unpatched drew the dark steel its instance colours ask for; an isolated three r186
+  // page draws the patch correctly, so the in-game interaction is still to be found.
+  const steel = own(cheapMat
     ? new THREE.MeshLambertMaterial({ color: 0xffffff })
-    : new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.12, color: 0xffffff }),
-  { floorY: FOUNDRY_FLOOR_TOP_Y }));
+    : new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.12, color: 0xffffff }));
   // A closed hall has no sky. The shared deep-space environment (normalised bright for hull
   // reflections) lit the level's dark steel near-white and pale blue; the level is lit only by its
   // key, its practicals and its pools, so the steel takes none of it.

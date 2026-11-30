@@ -37,7 +37,6 @@ import { beginRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { nocturneForScene } from './nocturne/bridge.js';
 import { createBeaconLampPrecompileMesh } from './beaconLampLife.js';
 import { arenaMaterials } from './arenaFinish.js';
-import { applyArenaSurface } from './arenaSurface.js';
 import { createArenaStagePrecompileGroup } from './arenaSets/arenaStageSet.js';
 import { createCanonicalShaderWarmupGroup } from './canonicalMaterials.js';
 
@@ -1374,14 +1373,7 @@ export function createLateCombatPipelineWarmupGroup() {
   addRetainedMesh('SF_Precompile_FoundryStandardInstanced', tinyBox.clone(),
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.22 }),
     { instanced: true, instanceColor: true, castShadow: true, receiveShadow: true });
-  // FOUNDRY-HALL-1: the level's finished steel (shared arena surface: triplanar panel + grime) on
-  // both tiers, and its flat decal batches (light pools, scorch: basic + map + instance colour).
-  addRetainedMesh('SF_Precompile_FoundrySurfaceStandard', tinyBox.clone(),
-    applyArenaSurface(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.22 })),
-    { instanced: true, instanceColor: true, castShadow: true, receiveShadow: true });
-  addRetainedMesh('SF_Precompile_FoundrySurfaceLambert', tinyBox.clone(),
-    applyArenaSurface(new THREE.MeshLambertMaterial({ color: 0xffffff })),
-    { instanced: true, instanceColor: true, castShadow: true, receiveShadow: true });
+  // FOUNDRY-HALL-1: the level's flat decal batches (light pools, scorch: basic + map + instance colour).
   {
     const decalMap = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
     decalMap.needsUpdate = true;
