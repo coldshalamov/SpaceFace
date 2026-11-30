@@ -1146,6 +1146,10 @@ try {
       lastStatus = st;
       await periodic({ wave: null, phase });
       const now = Date.now();
+      if (['latch', 'reel', 'throw-aim', 'throw-wait', 'swing-wait', 'berth'].includes(phase)) {
+        const openingFlight = await status();
+        if (openingFlight?.live) pilot.fly(openingFlight);
+      }
       if (phase === 'latch') {
         if (st.line.active && st.rock && st.line.targetId === st.rock.id) {
           phase = 'reel'; phaseAt = now; reelStartedAt = now; await hand.down('KeyF');
